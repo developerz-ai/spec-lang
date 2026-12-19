@@ -3,7 +3,7 @@
 > **Hand projection.** There is no `spec-lang build` for a game app. This folder is what one model session wrote by hand from `src/hop/*.slg`, `src/apps/bun.slg`, `docs/game-vocabulary.md` and `docs/contract.md`, standing in for `spec-lang build --target bun`. Paths are relative to the POC root (`pocs/platformer/`) unless they start with `out/bun/`.
 
 - **Projected by:** Claude Fable 5.2 (`claude-fable-5-2`), one session, `As of 2026-11-24`.
-- **Toolchain:** Bun 1.4.5, TypeScript 5.9.3 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.3.8, the system `cc` for the shim.
+- **Toolchain:** Bun 1.5.0, TypeScript 5.9.3 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.3.8, the system `cc` for the shim.
 - **Gate:** `out/bun/bin/check` (`bun install --frozen-lockfile`, shim, `biome check`, `tsc --noEmit`, `bun test` under `xvfb-run -a` when no display is set, `bin/build`). Passes: 172 tests, 0 failures.
 - **Parity:** `bun scripts/parity/run.ts --only bun` gives 46/46. Run with `--only bun,rust`, the four `shot` hashes agree with the Rust backend's.
 - **Wall-clock:** about 20 minutes from the first read to this file, measurements included.
@@ -64,7 +64,7 @@ Other things the interface left to this code:
 - **Struct layouts are written by hand as byte offsets** in `src/screen/structs.ts` (`Model.materialCount` at 68, `Model.materials` at 80, `Material` 40 bytes, `Image.width` at 8, `RenderTexture2D.texture` at 4, `Camera3D` 44 bytes). TypeScript cannot read `raylib.h`, so `native/shim.c` carries `_Static_assert`s for every one of them: a raylib with another layout fails the build, not the frame. They are LP64 layouts.
 - **`materials[i].shader = lit`** is done from TypeScript: the pointer is read out of the `Model` bytes and the 16 `Shader` bytes are copied into raylib's own array through `toArrayBuffer`. No shim function, since the shim only marshals.
 - **Image bytes are hashed in place**: `toArrayBuffer(img.data, 0, width * height * 4)`, no copy.
-- **`.ptr` on a bound symbol is not in `bun-types` 1.3.3**; one cast in `src/screen/raylib.ts` reaches it.
+- **`.ptr` on a bound symbol is not in `bun-types` 1.5.0**; one cast in `src/screen/raylib.ts` reaches it.
 - **A `Color` could be passed as a `u32`** on x86-64 and arm64 (a 4-byte struct travels in one integer register; `ColorToInt` called that way gave the right answer). Not used: it is an ABI coincidence, not a declared type.
 - **Cost of the extra hop:** about 13 ns per call (1,000,000 `CheckCollisionBoxes` calls through a shim of this shape in 12.5 to 13.9 ms, one run each inside `bun` and inside a compiled executable, other agents' load present). A frame of the meadow at tick 0 makes 22 raylib calls, 20 of them through the shim.
 
@@ -73,7 +73,7 @@ Other things the interface left to this code:
 | Package | Version | Kind | Replaces |
 |---|---|---|---|
 | `fast-check` | 4.10.2 | dev | a hand-written seeded generator for law traces, box pairs and the hash differential; shrinks a failing trace |
-| `typescript`, `@types/bun`, `@biomejs/biome` | 5.9.3, 1.3.3, 2.3.8 | dev | (toolchain) |
+| `typescript`, `@types/bun`, `@biomejs/biome` | 5.9.3, 1.5.0, 2.3.8 | dev | (toolchain) |
 
 No runtime dependency; `trustedDependencies` is `[]`. The argument parser is by hand because contract section 2 fixes its bytes.
 
