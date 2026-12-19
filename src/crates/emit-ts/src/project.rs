@@ -55,7 +55,7 @@ pub fn common(package: &str, generated_from: &str) -> Vec<OutFile> {
     files.push(text(
         "package.json",
         format!(
-            "{{\n  \"name\": \"{package}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {{\n    \"@biomejs/biome\": \"2.3.8\",\n    \"@types/bun\": \"1.3.3\",\n    \"typescript\": \"5.9.3\"\n  }}\n}}\n"
+            "{{\n  \"name\": \"{package}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {{\n    \"@biomejs/biome\": \"2.3.8\",\n    \"@types/bun\": \"1.5.0\",\n    \"typescript\": \"5.9.3\"\n  }}\n}}\n"
         ),
     ));
     files.push(text("bun.lock", LOCK.replacen(LOCK_NAME, package, 1)));
