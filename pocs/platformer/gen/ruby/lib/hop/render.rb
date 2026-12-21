@@ -98,7 +98,7 @@ module Hop
 
     # fn bob (hop/render.slg:38)
     # @why a gem bobs a quarter of a metre and turns three degrees a tick
-    def self.bob(t) = Hop::Geom.triangle(t, 32) * 2 - 32
+    def self.bob(t) = Spec.int(Spec.int(Hop::Geom.triangle(t, 32) * 2) - 32)
 
     # fn block (hop/render.slg:42)
     def self.block(box, color) = [Draw::Cube.new(box:, color:), Draw::Wires.new(box:, color: edge)]
@@ -129,8 +129,8 @@ module Hop
       v.stage.gems.select { |g| !v.taken.include?(g.no) }.each do |g|
         draws = draws + [Draw::Mesh.new(
           asset: Asset::GemMesh,
-          at: g.at.with(y: g.at.y + bob(v.ticks)),
-          yaw: v.ticks * 3 % 360
+          at: g.at.with(y: Spec.int(g.at.y + bob(v.ticks))),
+          yaw: Spec.int(v.ticks * 3) % 360
         )]
       end
       v.crawlers.each do |c|

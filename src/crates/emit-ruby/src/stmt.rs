@@ -66,11 +66,11 @@ impl Fx<'_> {
         let Some((last, rest)) = b.stmts.split_last() else {
             return Ok(if value { vec!["nil".into()] } else { lines });
         };
-        for s in rest {
-            lines.extend(self.stmt(s)?);
+        for (i, s) in rest.iter().enumerate() {
+            lines.extend(self.stmt(s, &b.stmts[i + 1..])?);
         }
         if !ends_in_return(b) {
-            lines.extend(self.stmt(last)?);
+            lines.extend(self.stmt(last, &[])?);
             if value && b.ty == LTy::Unit {
                 lines.push("nil".into());
             }
@@ -156,29 +156,38 @@ impl Fx<'_> {
             ExprKind::Match { scrutinee, arms } => self.match_lines(scrutinee, arms, false),
             ExprKind::Block(b) if inlinable(b) => self.body_lines(b, None, false),
             ExprKind::Unit => Ok(Vec::new()),
-            _ => self.value_lines(e),
+            // A call stands alone; of anything else Ruby says that its value is not used.
+            ExprKind::CallFn { .. }
+            | ExprKind::CallRule { .. }
+            | ExprKind::CallLambda { .. }
+            | ExprKind::Effect { .. }
+            | ExprKind::Fail { .. }
+            | ExprKind::Hole(_)
+            | ExprKind::Else { .. } => self.value_lines(e),
+            _ => Ok(vec![assign("_", &self.expr(e)?.s)]),
         }
     }
 
     fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
         self.scoped(|fx| {
             let mut lines = Vec::new();
-            for s in &b.stmts {
-                lines.extend(fx.stmt(s)?);
+            for (i, s) in b.stmts.iter().enumerate() {
+                lines.extend(fx.stmt(s, &b.stmts[i + 1..])?);
             }
             Ok(lines)
         })
     }
 
-    /// One statement that does not end its body.
-    pub(crate) fn stmt(&mut self, s: &Stmt) -> R<Vec<String>> {
+    /// One statement that does not end its body; `rest` is what follows it in its block.
+    fn stmt(&mut self, s: &Stmt, rest: &[Stmt]) -> R<Vec<String>> {
         Ok(match &s.kind {
             StmtKind::Let { name, mutable, check, value, .. } => {
                 let mut v = self.expr(value)?.s;
                 if let Some(t) = check {
                     v = self.checked(t, v, &format!("`{name}`"))?;
                 }
-                let ruby = self.bind(name, *mutable);
+                let read = walk::locals(rest).read.contains(name);
+                let ruby = self.bind(name, *mutable, read);
                 vec![assign(&ruby, &v)]
             }
             StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,
@@ -293,10 +302,13 @@ impl Fx<'_> {
     /// `place = value`: the value, the keys, the value's check, the last key's, then the write.
     fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
         let mut lines = Vec::new();
-        let gives = self.g.facts.expr(value);
-        let keys: Vec<_> = walk::keys(place).map(|k| self.g.facts.expr(k)).collect();
-        // `Spec.put` reads the root, then the keys, then the value.
-        let hold = !place.path.is_empty() && (gives.changes() || keys.iter().any(|k| !k.commutes(&gives)));
+        let facts = &self.g.facts;
+        let gives = facts.expr(value);
+        let keys: Vec<_> = walk::keys(place).map(|k| facts.expr(k)).collect();
+        let key_check = place.key.iter().map(|t| facts.check(t));
+        // `Spec.put` reads the root, then the keys and checks the last one, then the value.
+        let late = keys.iter().cloned().chain(key_check).any(|k| !k.commutes(&gives));
+        let hold = !place.path.is_empty() && (gives.changes() || late);
         let mut v = self.held(value, hold, "value", &mut lines)?;
         let twice = place.around.iter().any(|(depth, _)| *depth > 0);
         let mut steps = self.steps(place, twice || keys.iter().any(Effects::changes), &mut lines)?;

@@ -30,7 +30,7 @@ module Hop
 
     # fn q (hop/levels.slg:18)
     # @why levels are laid out on a quarter-metre grid: 64 sub-metres
-    def self.q(n) = n * 64
+    def self.q(n) = Spec.int(n * 64)
 
     # fn at (hop/levels.slg:22)
     def self.at(x, y, z) = Hop::Geom::Vec3.new(x: q(x), y: q(y), z: q(z))

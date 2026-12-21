@@ -80,7 +80,7 @@ module Hop
       Spec.rule do
         Spec.guard("Over") { mode == Hop::Model::Mode::Playing }
         Spec.effect("cli.out", :line, "#{ticks} #{why}")
-        self.lives = Spec::Type.range(0, 3).check(lives - 1, "a write to hop.world.lives")
+        self.lives = Spec::Type.range(0, 3).check(Spec.int(lives - 1), "a write to hop.world.lives")
         self.player = Hop::Model::Player.new(at: stage.start)
         if lives == 0
           self.mode = Hop::Model::Mode::Lost
@@ -95,7 +95,7 @@ module Hop
     def self.step(pad)
       Spec.rule do
         Spec.guard("Over") { mode == Hop::Model::Mode::Playing }
-        t = ticks + 1
+        t = Spec.int(ticks + 1)
         self.ticks = t
         was = player
         tops = stage.movers.map { |m| Hop::Physics::Placed.new(no: m.no, box: Hop::Physics.mover_box(m, t)) }
@@ -117,7 +117,7 @@ module Hop
         elsif !pad.jump && vy > Hop::Physics.hop_cut
           vy = Hop::Physics.hop_cut
         end
-        vy = [vy - Hop::Physics.gravity, 0 - Hop::Physics.max_fall].max
+        vy = [Spec.int(vy - Hop::Physics.gravity), Spec.int(0 - Hop::Physics.max_fall)].max
         sx = Hop::Physics.slide_x(at, Hop::Geom.approach(was.vel.x, target.x, accel), stage.solids)
         at = at.with(x: sx.pos)
         sz = Hop::Physics.slide_z(at, Hop::Geom.approach(was.vel.z, target.z, accel), stage.solids)
@@ -131,7 +131,7 @@ module Hop
           at:,
           vel: Hop::Geom::Vec3.new(x: sx.vel, y: f.vel, z: sz.vel),
           grounded: f.grounded,
-          coyote: f.grounded ? Hop::Physics.coyote_ticks : [coyote - 1, 0].max,
+          coyote: f.grounded ? Hop::Physics.coyote_ticks : [Spec.int(coyote - 1), 0].max,
           jump_held: pad.jump,
           riding: f.riding,
           yaw: Hop::Physics.facing(pad, was.yaw)

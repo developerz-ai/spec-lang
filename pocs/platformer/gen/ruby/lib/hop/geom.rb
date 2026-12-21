@@ -33,13 +33,17 @@ module Hop
     end
 
     # fn plus (hop/geom.slg:14)
-    def self.plus(a, b) = Vec3.new(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
+    def self.plus(a, b)
+      Vec3.new(x: Spec.int(a.x + b.x), y: Spec.int(a.y + b.y), z: Spec.int(a.z + b.z))
+    end
 
     # fn minus (hop/geom.slg:17)
-    def self.minus(a, b) = Vec3.new(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
+    def self.minus(a, b)
+      Vec3.new(x: Spec.int(a.x - b.x), y: Spec.int(a.y - b.y), z: Spec.int(a.z - b.z))
+    end
 
     # fn scaled (hop/geom.slg:19)
-    def self.scaled(v, k) = Vec3.new(x: v.x * k, y: v.y * k, z: v.z * k)
+    def self.scaled(v, k) = Vec3.new(x: Spec.int(v.x * k), y: Spec.int(v.y * k), z: Spec.int(v.z * k))
 
     # fn shifted (hop/geom.slg:21)
     def self.shifted(b, by) = Box.new(lo: plus(b.lo, by), hi: plus(b.hi, by))
@@ -48,8 +52,8 @@ module Hop
     # @why a body is placed by the centre of its base: its feet
     def self.around_feet(feet, half)
       Box.new(
-        lo: Vec3.new(x: feet.x - half.x, y: feet.y, z: feet.z - half.z),
-        hi: Vec3.new(x: feet.x + half.x, y: feet.y + half.y, z: feet.z + half.z)
+        lo: Vec3.new(x: Spec.int(feet.x - half.x), y: feet.y, z: Spec.int(feet.z - half.z)),
+        hi: Vec3.new(x: Spec.int(feet.x + half.x), y: Spec.int(feet.y + half.y), z: Spec.int(feet.z + half.z))
       )
     end
 
@@ -57,8 +61,8 @@ module Hop
     # @why a gem is placed by its centre
     def self.around_centre(c, half)
       Box.new(
-        lo: Vec3.new(x: c.x - half, y: c.y - half, z: c.z - half),
-        hi: Vec3.new(x: c.x + half, y: c.y + half, z: c.z + half)
+        lo: Vec3.new(x: Spec.int(c.x - half), y: Spec.int(c.y - half), z: Spec.int(c.z - half)),
+        hi: Vec3.new(x: Spec.int(c.x + half), y: Spec.int(c.y + half), z: Spec.int(c.z + half))
       )
     end
 
@@ -91,12 +95,14 @@ module Hop
     # fn triangle (hop/geom.slg:51)
     # @why back and forth along a path without division: 0 up to n, then down to 0, period 2n
     def self.triangle(t, n)
-      p = Spec::Ints.mod(t, 2 * n)
-      p <= n ? p : 2 * n - p
+      p = Spec::Ints.mod(t, Spec.int(2 * n))
+      p <= n ? p : Spec.int(Spec.int(2 * n) - p)
     end
 
     # fn approach (hop/geom.slg:58)
-    def self.approach(v, target, step) = v < target ? [v + step, target].min : [v - step, target].max
+    def self.approach(v, target, step)
+      v < target ? [Spec.int(v + step), target].min : [Spec.int(v - step), target].max
+    end
 
     # fn vec_text (hop/geom.slg:62)
     def self.vec_text(v) = "#{v.x},#{v.y},#{v.z}"

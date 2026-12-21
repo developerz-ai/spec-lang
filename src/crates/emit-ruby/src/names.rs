@@ -103,8 +103,10 @@ const CONSTANTS: &[&str] = &[
     "Warning",
 ];
 
-/// A local variable, a parameter or a keyword argument, before it is made different from the others.
+/// A local variable, a parameter or a keyword argument, before it is made different from the others. The LIR marks
+/// the locals it makes itself with a `$`, which in Ruby would be a variable of the whole program.
 pub(crate) fn local(name: &str) -> String {
+    let name = name.trim_start_matches('$');
     if name == "self" {
         return "this".into();
     }

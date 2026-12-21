@@ -7,6 +7,7 @@ use crate::stmt::assign;
 use spec_lang_emit::Text;
 use spec_lang_lir::node::*;
 use spec_lang_lir::{LTy, TypeDef, walk};
+use std::collections::BTreeSet;
 
 /// One arm as Ruby: the condition (none: it always matches), then what to bind.
 struct Tests {
@@ -54,8 +55,9 @@ impl Fx<'_> {
         }
     }
 
-    /// The steps of a pattern against `subject`. Bindings are made in the current scope.
-    fn tests(&mut self, pat: &Pat, subject: &str) -> R<Tests> {
+    /// The steps of a pattern against `subject`. The bindings that `read` names, and those the pattern compares with,
+    /// are made in the current scope.
+    fn tests(&mut self, pat: &Pat, subject: &str, read: &BTreeSet<String>) -> R<Tests> {
         let bound: Vec<&str> = pat
             .steps
             .iter()
@@ -86,9 +88,10 @@ impl Fx<'_> {
                     conds.push(format!("{} == {}", self.access(subject, path), v.at(code::CMP)));
                 }
                 PatStep::Never => conds.push("false".into()),
+                PatStep::Bind { name, .. } if !entangled && !read.contains(name) => {}
                 PatStep::Bind { name, path, .. } => {
                     let at = self.access(subject, path);
-                    let ruby = self.bind(name, false);
+                    let ruby = self.bind(name, false, true);
                     if entangled {
                         conds.push(format!("({ruby} = {at}; true)"));
                     } else {
@@ -105,11 +108,12 @@ impl Fx<'_> {
         let v = self.expr(value)?;
         let once = pat.steps.len() <= 1 || matches!(value.kind, ExprKind::Local(_));
         let subject = if once { v.at(ATOM) } else { self.fresh("subject") };
-        let tests = self.scoped(|fx| fx.tests(pat, &subject))?;
-        let cond = tests.cond.unwrap_or_else(|| "true".into());
+        let tests = self.scoped(|fx| fx.tests(pat, &subject, &BTreeSet::new()))?;
+        let Some(cond) = tests.cond else {
+            // Whatever the value is, it is evaluated: it may end first.
+            return Ok(Text::atom(if repeatable(value) { "true".into() } else { format!("(_ = {}; true)", v.s) }));
+        };
         Ok(match (once, pat.steps.len()) {
-            (true, 0) if repeatable(value) => Text::atom("true"),
-            (true, 0) => Text::atom(format!("({}; true)", v.s)),
             (true, 1) => Text::new(cond.clone(), if cond.contains(" == ") { code::EQ } else { ATOM }),
             (true, _) => Text::new(cond, code::AND),
             (false, _) => Text::atom(format!("({subject} = {}; {cond})", v.s)),
@@ -159,22 +163,21 @@ impl Fx<'_> {
 
     /// A `match`: the first arm whose pattern matches. `value` asks for the arm's value.
     pub(crate) fn match_lines(&mut self, scrutinee: &Expr, arms: &[Arm], value: bool) -> R<Vec<String>> {
-        let mut lines = Vec::new();
-        let subject = match &scrutinee.kind {
-            ExprKind::Local(n) => self.lookup(n, scrutinee.span)?,
+        let (subject, held) = match &scrutinee.kind {
+            ExprKind::Local(n) => (self.lookup(n, scrutinee.span)?, None),
             _ => {
                 let v = self.expr(scrutinee)?.s;
-                let name = self.fresh("subject");
-                lines.push(assign(&name, &v));
-                name
+                (self.fresh("subject"), Some(v))
             }
         };
         let whens: Option<Vec<Option<String>>> = arms.iter().map(|a| self.when_of(&a.pat)).collect();
         let none = format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{Spec.show({subject})}}\")");
         let mut branches: Vec<(Option<String>, Vec<String>)> = Vec::new();
+        let mut looked_at = false;
         for (i, arm) in arms.iter().enumerate() {
             let (cond, body) = self.scoped(|fx| {
-                let t = fx.tests(&arm.pat, &subject)?;
+                let t = fx.tests(&arm.pat, &subject, &walk::locals(&arm.value).read)?;
+                looked_at |= t.cond.is_some() || !t.binds.is_empty();
                 let mut body = t.binds;
                 body.extend(if value { fx.value_lines(&arm.value)? } else { fx.effect_lines(&arm.value)? });
                 if value && body.is_empty() {
@@ -196,6 +199,9 @@ impl Fx<'_> {
         if !closed {
             branches.push((None, vec![none]));
         }
+        // A scrutinee no arm looks at is evaluated all the same: it may end first.
+        let name = if looked_at { &subject } else { "_" };
+        let mut lines: Vec<String> = held.iter().map(|v| assign(name, v)).collect();
         if let [(None, body)] = branches.as_slice() {
             lines.extend(body.iter().cloned());
             return Ok(lines);

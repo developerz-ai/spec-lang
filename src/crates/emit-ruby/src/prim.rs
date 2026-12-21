@@ -68,7 +68,7 @@ impl Fx<'_> {
             (ListFlatMap, [_, f]) => (f, format!("{at}.flat_map")),
             (ListAll, [_, f]) => (f, format!("{at}.all?")),
             (ListAny, [_, f]) => (f, format!("{at}.any?")),
-            (ListSumBy, [_, f]) => (f, format!("{at}.sum")),
+            (ListSumBy, [_, f]) => (f, format!("Spec::Lists.sum_by({})", recv.s)),
             (ListFold, [_, start, f]) => (f, format!("{at}.reduce({})", self.expr(start)?.s)),
             (ListFind, [_, f]) => (f, format!("Spec::Lists.find({})", recv.s)),
             (ListPosition, [_, f]) => (f, format!("Spec::Lists.position({})", recv.s)),
@@ -97,11 +97,13 @@ impl Fx<'_> {
             (Eq, [x, y]) => Text::new(format!("{} == {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Ne, [x, y]) => Text::new(format!("{} != {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Not, [x]) => Text::new(format!("!{}", x.at(ATOM)), UNARY),
-            (IntAdd, [x, y]) => binary("+", ADD, x, y),
-            (IntSub, [x, y]) => binary("-", ADD, x, y),
-            (IntMul, [x, y]) => binary("*", MUL, x, y),
-            (IntNeg, [x]) => Text::new(format!("-{}", x.at(ATOM)), UNARY),
-            (IntMod, [x, y]) if nonzero_literal(y) => binary("%", MUL, x, y),
+            (IntAdd, [x, y]) => int(&binary("+", ADD, x, y)),
+            (IntSub, [x, y]) => int(&binary("-", ADD, x, y)),
+            (IntMul, [x, y]) => int(&binary("*", MUL, x, y)),
+            (IntNeg, [x]) if literal(x).is_some() => negative(x),
+            (IntNeg, [x]) => int(&negative(x)),
+            // The least Int by -1 leaves the range; any other divisor but 0 stays in it.
+            (IntMod, [x, y]) if literal(y).is_some_and(|n| n != 0 && n != -1) => binary("%", MUL, x, y),
             (IntMod, _) => helper("Spec::Ints.mod", &a),
             (IntPow, _) => helper("Spec::Ints.pow", &a),
             (IntDiv, _) => helper("Spec::Ints.div", &a),
@@ -114,7 +116,7 @@ impl Fx<'_> {
             (IntLe | TextLe, [x, y]) => compare("<=", x, y),
             (IntGt | TextGt, [x, y]) => compare(">", x, y),
             (IntGe | TextGe, [x, y]) => compare(">=", x, y),
-            (IntAbs, [x]) => method(x, "abs"),
+            (IntAbs, _) => helper("Spec::Ints.abs", &a),
             (IntMin, [x, y]) => Text::atom(format!("[{}, {}].min", x.s, y.s)),
             (IntMax, [x, y]) => Text::atom(format!("[{}, {}].max", x.s, y.s)),
             (IntClamp, [x, lo, hi]) => send(x, "clamp", &[lo, hi]),
@@ -132,7 +134,7 @@ impl Fx<'_> {
             (ListLast, _) => helper("Spec::Lists.last", &a),
             (ListGet, _) => helper("Spec::Lists.get", &a),
             (ListIndex, _) => helper("Spec::Lists.at", &a),
-            (ListSum, [x]) => method(x, "sum"),
+            (ListSum, _) => helper("Spec::Lists.sum", &a),
             (ListMin, _) => helper("Spec::Lists.min", &a),
             (ListMax, _) => helper("Spec::Lists.max", &a),
             (ListDistinct, [x]) => method(x, "uniq"),
@@ -173,8 +175,18 @@ impl Fx<'_> {
     }
 }
 
-fn nonzero_literal(c: &Text) -> bool {
-    c.s.parse::<i128>().is_ok_and(|n| n != 0)
+/// A result the program computes: it stops there when it leaves 128 bits, before anything that comes after it.
+fn int(result: &Text) -> Text {
+    code::call("Spec.int", std::slice::from_ref(&result.s))
+}
+
+fn negative(x: &Text) -> Text {
+    Text::new(format!("-{}", x.at(ATOM)), UNARY)
+}
+
+/// The number a literal is.
+fn literal(c: &Text) -> Option<i128> {
+    c.s.replace('_', "").parse().ok()
 }
 
 fn wrong(op: Prim) -> Diag {

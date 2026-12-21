@@ -1,6 +1,6 @@
 # emit-ruby: the Ruby printer
 
-> **State `As of 2026-12-21`.** A printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)), `spec_lang_lir::Printer` for `@target(ruby)`. On the 44 programs of `src/bin/corpus`, 1282 checks, its printed checks end as the engine's do, check by check. The two POC apps build with it: `pocs/todo-app/gen/ruby` (parity 68 of 68) and `pocs/platformer/gen/ruby` (parity 46 of 46, the four `shot` lines alike with `out/ruby`). It names no program and no library.
+> **State `As of 2026-12-21`.** A printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)), `spec_lang_lir::Printer` for `@target(ruby)`. On the 56 programs of `src/bin/corpus`, 1383 checks, its printed checks end as the engine's do and saw the same values, check by check. The two POC apps build with it: `pocs/todo-app/gen/ruby` (parity 68 of 68) and `pocs/platformer/gen/ruby` (parity 46 of 46, the four `shot` lines alike with `out/ruby`). It names no program and no library.
 
 ```bash
 spec-lang build <project> --target ruby --tests --out <dir>   # then <dir>/bin/test: one JSON line per check
@@ -23,9 +23,11 @@ A library's `real/ruby/runtime.conf` says what the printer needs of it: `entry` 
 
 ## Representation
 
+Everything is evaluated in the LIR's order, whether its value is read or not. Where Ruby's own order differs (`xs.include?(x)` evaluates `xs` first) or a check stands before a value, a local holds what comes first, unless `lir::facts` says that the two commute.
+
 | spec-lang | Ruby |
 |---|---|
-| `Int` | `Integer`: exact at any size, so nothing wraps and nothing stops for width (the corpus reaches 2^127 - 1) |
+| `Int` | `Integer`, held to the engine's 128 bits: `Spec.int(a + b)` stops with `E-RUNTIME` where the result is computed, so before anything that comes after it. A command line or a store with a larger number holds no `Int` |
 | `Text`, `Bool`, `()` | a UTF-8 `String`, `true`/`false`, `nil` |
 | `List`, `Set`, `Map`, tuple | `Array`; `::Set` and `Hash` built in ascending value order; `Spec::Tuple` |
 | `Option[T]` | `Spec::Some` or `Spec::NONE`, never `nil` |
@@ -46,15 +48,15 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 2898 |
-| its runtime, `prelude/` | 2134 |
+| this printer, `src/*.rs` | 2933 |
+| its runtime, `prelude/` | 2175 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 79 |
 
 `spec-lang build` of the platformer app: below 0.1 s. Median per run of the parity suites, generated against hand-written program, side by side in one suite run: 165 ms against 257 ms for the todo app, 138 ms against 120 ms for the platformer. Other work ran beside them, so only their order of size means something.
 
-Judging all 44 programs costs 115 CPU seconds in Ruby, 65 of them the platformer (`src/bin/corpus --force --times`).
+Judging 54 programs costs 117 CPU seconds in Ruby, 61 of them the platformer (`src/bin/corpus --force --times`).
 
 ## Open choices
 
@@ -68,9 +70,8 @@ Judging all 44 programs costs 115 CPU seconds in Ruby, 65 of them the platformer
 
 ## Limits
 
-- Agreement is of statuses on the programs of the corpus; messages differ.
+- Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
-- No overflow stop exists, since `Integer` has no width. A program that the engine stops with `E-RUNTIME` past 128 bits gives a value here.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.
 - The whole program and its type table load on every run of an app; no lazy loading, no fast store reader.
 - `libs/raylib`'s asset loading (one model per variant of the sum `raylib#DrawModelEx` takes, the `lit` shader) is the platformer's shape, written generically; a second game will find what it assumes.

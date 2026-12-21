@@ -211,10 +211,9 @@ impl Fx<'_> {
         for ((f, a), member) in fields.iter().zip(args).zip(self.g.names.members(ty, tag)) {
             let value = match (a, &f.default) {
                 (Some(x), _) => self.expr(x)?.s,
-                // A record's defaults are its `initialize`'s; a variant's are written out here.
+                // A record's defaults are its `initialize`'s; a variant has none.
                 (None, Some(_)) if tag.is_none() => continue,
-                (None, Some(d)) => self.closed(d)?,
-                (None, None) => return Err(self.g.unsupported(e.span, format!("no value for field `{}`", f.name))),
+                (None, _) => return Err(self.g.unsupported(e.span, format!("no value for field `{}`", f.name))),
             };
             items.push(keyword(member, &value));
         }
@@ -223,14 +222,6 @@ impl Fx<'_> {
         } else {
             code::call(&format!("{target}.new"), &items)
         })
-    }
-
-    /// An expression "evaluated in no scope" (a default), printed where it is used.
-    pub(crate) fn closed(&mut self, e: &Expr) -> R<String> {
-        let bare = std::mem::replace(&mut self.bare, false);
-        let out = self.expr(e);
-        self.bare = bare;
-        Ok(out?.s)
     }
 
     /// Arguments of a `fn`, a rule or a test: by position up to the first parameter with a default, by keyword
@@ -275,9 +266,17 @@ impl Fx<'_> {
     /// `a < b <= c`: each right side once, and only while every earlier link held.
     fn compare(&mut self, first: &Expr, links: &[(spec_lang_lir::Prim, Expr)]) -> R<Text> {
         let mut left = self.expr(first)?;
+        let mut before = first;
         let mut parts = Vec::new();
         for (i, (op, x)) in links.iter().enumerate() {
             let mut right = self.expr(x)?;
+            if op.is_containment() && !repeatable(before) && !self.g.facts.expr(before).commutes(&self.g.facts.expr(x))
+            {
+                // Ruby evaluates the collection first: what is looked for goes before it.
+                let name = self.fresh("item");
+                right = Text::atom(format!("({name} = {}; {})", left.s, right.s));
+                left = Text::atom(name);
+            }
             // The right side is read again by the next link: hold it unless reading it twice is the same.
             let held = i + 1 < links.len() && !repeatable(x);
             let name = if held { self.fresh("link") } else { String::new() };
@@ -292,6 +291,7 @@ impl Fx<'_> {
             };
             parts.push(link);
             left = next;
+            before = x;
         }
         if let [one] = parts.as_slice() {
             return Ok(one.clone());

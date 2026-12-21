@@ -176,6 +176,16 @@ fn agrees(name: &str) {
 }
 
 #[test]
+fn what_ends_first_ends_the_check() {
+    agrees("order");
+}
+
+#[test]
+fn a_value_nothing_reads_is_evaluated() {
+    agrees("unused");
+}
+
+#[test]
 fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
 }

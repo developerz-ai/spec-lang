@@ -150,9 +150,12 @@ impl<'a> Fx<'a> {
         out
     }
 
-    /// A new local made by an assignment: a `let`, a pattern's binding.
-    pub(crate) fn bind(&mut self, spec: &str, mutable: bool) -> String {
-        self.scopes.bind(spec, &names::local(spec), mutable || self.whiles > 0)
+    /// A new local made by an assignment: a `let`, a pattern's binding. One that nothing reads starts with `_`, which
+    /// tells Ruby that this is meant.
+    pub(crate) fn bind(&mut self, spec: &str, mutable: bool, read: bool) -> String {
+        let name = names::local(spec);
+        let name = if read { name } else { format!("_{name}") };
+        self.scopes.bind(spec, &name, mutable || self.whiles > 0)
     }
 
     /// A parameter of a block or a lambda.

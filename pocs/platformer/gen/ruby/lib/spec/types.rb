@@ -43,7 +43,7 @@ module Spec
 
     UNIT = Base.new(:unit, "()", [nil])
     BOOL = Base.new(:bool, "a Bool", [true, false])
-    INT = Base.new(:int, "an Int", [Integer])
+    INT = Base.new(:int, "an Int", [->(value) { Integer === value && Ints.fits?(value) }])
     TEXT = Base.new(:text, "Text", [String])
 
     # `lo..=hi` or `lo..<hi` as a type.

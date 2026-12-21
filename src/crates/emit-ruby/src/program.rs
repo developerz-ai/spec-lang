@@ -192,7 +192,7 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
         let text = match arm {
             None => head,
             Some((p, arm)) => {
-                let mut locals: Vec<String> = p.state.iter().map(|s| fx.bind(&s.name, true)).collect();
+                let mut locals: Vec<String> = p.state.iter().map(|s| fx.bind(&s.name, true, true)).collect();
                 let state = locals.clone();
                 locals.extend(arm.params.iter().map(|(n, _)| fx.bind_param(n)));
                 let reply = fx.fresh("reply");

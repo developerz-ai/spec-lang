@@ -19,9 +19,9 @@ module Hop
     # @why speeds stay in bounds, so a body never passes through a solid in one tick
     def self.speed_is_bounded(t)
       t.states.all? do |w|
-        w.player.vel.x.abs <= Hop::Physics.run_speed &&
-          w.player.vel.z.abs <= Hop::Physics.run_speed &&
-          (0 - Hop::Physics.max_fall <= (link = w.player.vel.y) && link <= Hop::Physics.jump_speed)
+        Spec::Ints.abs(w.player.vel.x) <= Hop::Physics.run_speed &&
+          Spec::Ints.abs(w.player.vel.z) <= Hop::Physics.run_speed &&
+          (Spec.int(0 - Hop::Physics.max_fall) <= (link = w.player.vel.y) && link <= Hop::Physics.jump_speed)
       end
     end
 
@@ -52,7 +52,7 @@ module Hop
     # law one_tick_per_step (hop/laws.slg:35)
     # @why time moves one tick per accepted step
     def self.one_tick_per_step(t)
-      t.steps.all? { |s| !s.reply.is_a?(Spec::Ok) || s.after.ticks == s.before.ticks + 1 }
+      t.steps.all? { |s| !s.reply.is_a?(Spec::Ok) || s.after.ticks == Spec.int(s.before.ticks + 1) }
     end
 
     # law taken_are_real_gems (hop/laws.slg:39)
