@@ -1,5 +1,6 @@
 //! Refused programs: every case of `src/golden/<CODE>/<name>/` gets exactly
-//! the diagnostics its `//~` marks name, and every registered code has a case.
+//! the diagnostics its `//~` marks name, and every registered code but the
+//! reserved ones has a case.
 //! The layout is in `src/golden/README.md`; `BLESS=1` rewrites `want.*`.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
@@ -239,13 +240,18 @@ fn every_case_reports_exactly_what_it_marks() {
 fn every_registered_code_has_a_case_and_every_case_a_registered_code() {
     let cases = cases();
     let shown: BTreeSet<&str> = cases.iter().map(|c| c.code.as_str()).collect();
-    let registered: BTreeSet<&str> = spec_lang_diag::CODES
-        .lines()
-        .filter_map(|line| line.strip_prefix("| `")?.split_once('`'))
-        .map(|(code, _)| code)
-        .collect();
-    let no_case: Vec<_> = registered.difference(&shown).collect();
-    let no_code: Vec<_> = shown.difference(&registered).collect();
+    let (raised, reserved) =
+        spec_lang_diag::CODES.split_once("\n## Reserved\n").expect("codes.md has a section Reserved");
+    let (raised, reserved) = (codes(raised), codes(reserved));
+    let no_case: Vec<_> = raised.difference(&shown).collect();
+    let too_early: Vec<_> = shown.intersection(&reserved).collect();
+    let no_code: Vec<_> = shown.iter().filter(|c| !raised.contains(*c) && !reserved.contains(*c)).collect();
     assert!(no_case.is_empty(), "codes of diag/codes.md without a case in src/golden/: {no_case:?}");
+    assert!(too_early.is_empty(), "reserved codes with a case: move their rows in diag/codes.md up: {too_early:?}");
     assert!(no_code.is_empty(), "directories of src/golden/ that name no code of diag/codes.md: {no_code:?}");
+}
+
+/// The code of each row of the tables in `text`.
+fn codes(text: &str) -> BTreeSet<&str> {
+    text.lines().filter_map(|line| Some(line.strip_prefix("| `")?.split_once('`')?.0)).collect()
 }

@@ -30,6 +30,7 @@ pub mod ids;
 pub mod library;
 mod load;
 mod lower;
+pub mod num;
 pub mod program;
 pub mod shape;
 pub mod ty;
