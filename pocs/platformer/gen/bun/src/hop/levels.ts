@@ -76,7 +76,7 @@ export const ridge = rt.lazy(
 
 /** fn q (hop/levels.slg:18): levels are laid out on a quarter-metre grid: 64 sub-metres */
 export function q(n: bigint): bigint {
-  return n * 64n;
+  return rt.mul(n, 64n);
 }
 
 /** fn at (hop/levels.slg:22) */

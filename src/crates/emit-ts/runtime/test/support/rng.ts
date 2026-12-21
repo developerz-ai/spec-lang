@@ -15,6 +15,13 @@ function mulHigh(a: number, b: number): number {
   return (ah * bh + Math.floor(mid / 0x10000) + Math.floor(cross / 0x10000)) >>> 0;
 }
 
+/** `a % n` for whole numbers below 2^53: a division, where `%` on numbers this large is a loop. */
+function rem(a: number, n: number): number {
+  const r = a - Math.floor(a / n) * n;
+  // The quotient may have been rounded up to the next whole number.
+  return r < 0 ? r + n : r;
+}
+
 /** SplitMix64, its 64 bits kept as two 32-bit halves: a BigInt is made only where a draw needs all of them. */
 export class Rng {
   private stateHigh: number;
@@ -56,7 +63,7 @@ export class Rng {
   below(n: number): number {
     if (n === 0) return 0;
     this.step();
-    return ((this.high % n) * 0x100000000 + this.low) % n;
+    return rem(rem(this.high, n) * 0x100000000 + this.low, n);
   }
 
   /** In `lo..=hi`: two draws make a 128-bit number, high first, modulo the span. */
@@ -76,10 +83,10 @@ export class Rng {
 
   /** `(r * 2^64 + drawn) % n`, sixteen bits at a time so every step is exact; `r < n < 2^32`. */
   private mod(r: number, n: number): number {
-    let m = (r * 0x10000 + (this.high >>> 16)) % n;
-    m = (m * 0x10000 + (this.high & 0xffff)) % n;
-    m = (m * 0x10000 + (this.low >>> 16)) % n;
-    return (m * 0x10000 + (this.low & 0xffff)) % n;
+    let m = rem(r * 0x10000 + (this.high >>> 16), n);
+    m = rem(m * 0x10000 + (this.high & 0xffff), n);
+    m = rem(m * 0x10000 + (this.low >>> 16), n);
+    return rem(m * 0x10000 + (this.low & 0xffff), n);
   }
 
   /** True with probability `num / den`. */

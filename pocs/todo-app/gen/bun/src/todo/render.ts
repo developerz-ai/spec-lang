@@ -11,7 +11,7 @@ export function mark(s: model.Status): string {
   if (s.kind === "Done") {
     return "x";
   }
-  return rt.noMatch();
+  rt.noMatch();
 }
 
 /** fn badge (todo/render.slg:13) */
@@ -25,7 +25,7 @@ export function badge(p: model.Priority): string {
   if (p.kind === "High") {
     return " !high";
   }
-  return rt.noMatch();
+  rt.noMatch();
 }
 
 /** fn tag_text (todo/render.slg:19) */
@@ -48,7 +48,7 @@ export function urgency(p: model.Priority): bigint {
   if (p.kind === "Low") {
     return 2n;
   }
-  return rt.noMatch();
+  rt.noMatch();
 }
 
 /** fn rank (todo/render.slg:28): most urgent first, then oldest first */

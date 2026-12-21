@@ -1,0 +1,167 @@
+//! The body of one TypeScript function being printed: its locals, each with a name unlike any other in sight, so no
+//! TypeScript scope shadows another; its lines; and, in the modules below, every expression and statement in it. An
+//! expression prints as text with its precedence. One that needs statements prints them where it stands at the end of
+//! the function, and as an immediately called arrow function elsewhere.
+
+mod call;
+mod choice;
+mod compare;
+mod expr;
+mod known;
+mod pattern;
+mod place;
+pub mod prec;
+mod prim;
+mod stmt;
+
+pub use stmt::{Sink, thunk};
+
+use known::Known;
+
+use crate::names::camel;
+use crate::out::Out;
+use spec_lang_emit::{Scopes, Text};
+use spec_lang_lir::node::ExprKind;
+use spec_lang_lir::{DTy, LTy};
+use spec_lang_syntax::Span;
+
+#[derive(Debug)]
+pub struct Code<'o, 'a, 'l> {
+    pub out: &'o mut Out<'a, 'l>,
+    /// Beside each local: whether a statement assigns it after its declaration.
+    locals: Scopes<bool>,
+    /// Whether `w`, the world, is in scope.
+    world: bool,
+    /// Whether what was printed reads `w`.
+    pub world_used: bool,
+    /// What a `return` of the function being printed checks its value against; none inside a function in it.
+    result: Option<&'l DTy>,
+    /// What the conditions passed so far say of the values they read.
+    known: Vec<Known>,
+    lines: Vec<String>,
+}
+
+impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
+    pub fn new(out: &'o mut Out<'a, 'l>, world: bool) -> Self {
+        let plan = out.plan;
+        let mut locals = Scopes::new("");
+        if let Some(m) = out.module {
+            plan.module(m).names.iter().for_each(|n| locals.reserve(n));
+        }
+        plan.modules().for_each(|m| locals.reserve(&plan.module(m).alias));
+        Code { out, locals, world, world_used: false, result: None, known: Vec::new(), lines: Vec::new() }
+    }
+
+    /// From here on, `return` checks its value against `check`.
+    pub fn returns(&mut self, check: Option<&'l DTy>) {
+        self.result = check;
+    }
+
+    // ---- lines ----
+
+    pub fn line(&mut self, text: impl Into<String>) {
+        self.lines.push(text.into());
+    }
+
+    /// How many lines there are: where a later [`Code::mark`] starts.
+    pub fn position(&self) -> usize {
+        self.lines.len()
+    }
+
+    pub fn finish(self) -> Vec<String> {
+        self.lines
+    }
+
+    /// The statements `f` prints, as the text of a function inside this one.
+    fn inside(&mut self, f: impl FnOnce(&mut Self)) -> String {
+        let lines = std::mem::take(&mut self.lines);
+        let result = self.result.take();
+        self.locals.push();
+        self.apart(f);
+        self.locals.pop();
+        self.result = result;
+        std::mem::replace(&mut self.lines, lines).join("\n")
+    }
+
+    /// Those statements as a value: a function called where it stands.
+    fn called(&mut self, f: impl FnOnce(&mut Self)) -> Text {
+        let body = self.inside(f);
+        Text::new(format!("(() => {{\n{body}\n}})()"), prec::CALL)
+    }
+
+    // ---- locals ----
+
+    /// Declares the local `spec`, which nothing assigns later.
+    pub fn bind(&mut self, spec: &str) -> String {
+        self.locals.bind(spec, &camel(spec), false)
+    }
+
+    /// Declares the local `spec`, `assigned` when a later statement assigns it.
+    pub fn bind_var(&mut self, spec: &str, assigned: bool) -> String {
+        self.locals.bind(spec, &camel(spec), assigned)
+    }
+
+    /// A local nothing reads: its name starts with `_`.
+    pub fn bind_unused(&mut self, spec: &str) -> String {
+        self.locals.bind(spec, &format!("_{}", spec_lang_emit::names::camel(spec)), false)
+    }
+
+    /// The local `spec` reads as `text`: a name chosen elsewhere, or a pattern's path.
+    pub fn bind_as(&mut self, spec: &str, text: &str, assigned: bool) {
+        self.locals.bind_as(spec, text, assigned);
+    }
+
+    /// What the local `spec` reads as, and whether a statement assigns it.
+    fn local(&mut self, spec: &str, span: Span) -> (String, bool) {
+        if let Some(l) = self.locals.lookup(spec) {
+            return (l.text.clone(), l.data);
+        }
+        self.out.unsupported(span, &format!("`{spec}` has no value here"));
+        (camel(spec), false)
+    }
+
+    /// `const name = value;`, the name the printer's own.
+    pub fn hold(&mut self, name: &str, value: &str, ty: Option<&LTy>) -> String {
+        let name = self.locals.fresh(&camel(name));
+        let ty = ty.map_or_else(String::new, |t| format!(": {}", self.out.type_text(t)));
+        self.line(format!("const {name}{ty} = {value};"));
+        name
+    }
+
+    /// `w`, the world.
+    fn world(&mut self, span: Span) -> &'static str {
+        self.world_used = true;
+        if !self.world {
+            self.out.unsupported(span, "reading the world where none is in scope: a constant, a claim or a default");
+        }
+        "w"
+    }
+
+    // ---- checks ----
+
+    /// The value, checked against `check` where something in the type can say no. `made` is what the value is: a
+    /// constructor of that very type has checked it.
+    fn checked(&mut self, check: &DTy, made: Option<&ExprKind>, value: String) -> String {
+        let built = matches!((check, made), (DTy::Named(t), Some(ExprKind::Construct { ty, .. })) if t == ty);
+        if built || self.out.plan.facts.check_is_trivial(check) {
+            return value;
+        }
+        let check = self.out.declared_value(check);
+        format!("{}({check}, {value})", self.out.rt("check"))
+    }
+}
+
+/// An expression where a statement or the body of an arrow function may stand: one that starts with `{` would be read
+/// as a block.
+pub fn guarded(text: &str) -> String {
+    if text.starts_with('{') { format!("({text})") } else { text.to_string() }
+}
+
+/// `if (cond) {`, for conditions that must all hold.
+fn all_of(conds: Vec<Text>) -> Text {
+    match <[Text; 1]>::try_from(conds) {
+        Ok([one]) => one,
+        Err(none) if none.is_empty() => Text::atom("true"),
+        Err(many) => Text::new(many.iter().map(|c| c.at(prec::AND)).collect::<Vec<_>>().join(" && "), prec::AND),
+    }
+}

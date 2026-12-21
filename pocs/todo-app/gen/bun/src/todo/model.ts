@@ -5,19 +5,28 @@ import * as rt from "../runtime/index.ts";
 /** type Title (todo/model.slg:14) */
 export type Title = string;
 export const Title: rt.AliasType<string> = rt.alias<string>("todo.model.Title", () =>
-  rt.where(rt.text, (self: string) => isTitle(self), "is_title(self)", 0),
+  rt.where(
+    rt.text,
+    rt.claim(0, "is_title(self)", (self: string) => isTitle(self)),
+  ),
 );
 
 /** type Tag (todo/model.slg:15) */
 export type Tag = string;
 export const Tag: rt.AliasType<string> = rt.alias<string>("todo.model.Tag", () =>
-  rt.where(rt.text, (self: string) => isTag(self), "is_tag(self)", 1),
+  rt.where(
+    rt.text,
+    rt.claim(1, "is_tag(self)", (self: string) => isTag(self)),
+  ),
 );
 
 /** type TaskNo (todo/model.slg:16) */
 export type TaskNo = bigint;
 export const TaskNo: rt.AliasType<bigint> = rt.alias<bigint>("todo.model.TaskNo", () =>
-  rt.where(rt.int, (self: bigint) => self >= 1n, "self >= 1", 2),
+  rt.where(
+    rt.int,
+    rt.claim(2, "self >= 1", (self: bigint) => self >= 1n),
+  ),
 );
 
 /** type Status (todo/model.slg:18) */
@@ -68,10 +77,10 @@ export function isTitle(t: string): boolean {
 export function isTag(t: string): boolean {
   return (
     (() => {
-      const left = 1n;
-      const right = rt.textSize(t);
+      const left: bigint = 1n;
+      const right: bigint = rt.textSize(t);
       if (!(left <= right)) return false;
-      const right2 = 32n;
+      const right2: bigint = 32n;
       if (!(right <= right2)) return false;
       return true;
     })() &&

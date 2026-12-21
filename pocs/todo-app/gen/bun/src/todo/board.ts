@@ -16,7 +16,7 @@ export function hasTag(t: model.Task, tag: rt.Option<string>): boolean {
     const x = tag.value;
     return t.tags.has(x);
   }
-  return rt.noMatch();
+  rt.noMatch();
 }
 
 /** rule add (todo/board.slg:21): a number is never reused, so an old note that says 'task 3' never names a new task */
@@ -30,8 +30,8 @@ export function add(
     rt.check(model.Title, title, "argument `title`");
     rt.check(rt.set(model.Tag), tags, "argument `tags`");
     const no = w.nextNo;
-    w.tasks = w.tasks.set(no, model.Task.make([no, title, undefined, priority, tags]));
-    w.nextNo = rt.check(model.TaskNo, no + 1n);
+    w.tasks = w.tasks.set(rt.check(model.TaskNo, no), model.Task.make([no, title, undefined, priority, tags]));
+    w.nextNo = rt.check(model.TaskNo, rt.add(no, 1n));
     w.fx.out.line(`added ${no}`);
     return rt.check(model.TaskNo, no);
   });
@@ -63,7 +63,7 @@ export function done(w: World, no: bigint): null {
     rt.check(model.TaskNo, no, "argument `no`");
     if (!w.tasks.has(no)) rt.fail("NoTask");
     if (!rt.holds(() => w.tasks.at(no).status.kind === "Open")) rt.fail("AlreadyDone");
-    w.tasks = w.tasks.set(no, { ...w.tasks.at(no), status: model.Status.make("Done") });
+    w.tasks = w.tasks.update(no, (task) => ({ ...task, status: model.Status.make("Done") }));
     w.fx.out.line(render.line(w.tasks.at(no)));
     return null;
   });
@@ -75,7 +75,7 @@ export function reopen(w: World, no: bigint): null {
     rt.check(model.TaskNo, no, "argument `no`");
     if (!w.tasks.has(no)) rt.fail("NoTask");
     if (!rt.holds(() => w.tasks.at(no).status.kind === "Done")) rt.fail("NotDone");
-    w.tasks = w.tasks.set(no, { ...w.tasks.at(no), status: model.Status.make("Open") });
+    w.tasks = w.tasks.update(no, (task) => ({ ...task, status: model.Status.make("Open") }));
     w.fx.out.line(render.line(w.tasks.at(no)));
     return null;
   });
@@ -88,7 +88,7 @@ export function rename(w: World, no: bigint, title: string): null {
     rt.check(model.Title, title, "argument `title`");
     if (!w.tasks.has(no)) rt.fail("NoTask");
     rt.check(model.Title, title);
-    w.tasks = w.tasks.set(no, { ...w.tasks.at(no), title: title });
+    w.tasks = w.tasks.update(no, (task) => ({ ...task, title }));
     w.fx.out.line(render.line(w.tasks.at(no)));
     return null;
   });
@@ -99,7 +99,7 @@ export function remove(w: World, no: bigint): null {
   return rt.atomic(w, () => {
     rt.check(model.TaskNo, no, "argument `no`");
     if (!w.tasks.has(no)) rt.fail("NoTask");
-    w.tasks = rt.check(rt.map(model.TaskNo, model.Task), w.tasks.remove(no));
+    w.tasks = w.tasks.remove(no);
     w.fx.out.line(`removed ${no}`);
     return null;
   });
@@ -110,7 +110,7 @@ export function clear(w: World): bigint {
   return rt.atomic(w, () => {
     const gone = w.tasks.values().filter((it: model.Task) => it.status.kind === "Done");
     for (const t of gone) {
-      w.tasks = rt.check(rt.map(model.TaskNo, model.Task), w.tasks.remove(t.no));
+      w.tasks = w.tasks.remove(t.no);
     }
     w.fx.out.line(`cleared ${BigInt(gone.length)}`);
     return BigInt(gone.length);
@@ -119,9 +119,7 @@ export function clear(w: World): bigint {
 
 /** rule stats (todo/board.slg:90): a count at a glance, without listing */
 export function stats(w: World): null {
-  return rt.atomic(w, () => {
-    const open = BigInt(w.tasks.values().filter((it: model.Task) => it.status.kind === "Open").length);
-    w.fx.out.line(`${open} open, ${w.tasks.size - open} done`);
-    return null;
-  });
+  const open = BigInt(w.tasks.values().filter((it: model.Task) => it.status.kind === "Open").length);
+  w.fx.out.line(`${open} open, ${rt.sub(w.tasks.size, open)} done`);
+  return null;
 }

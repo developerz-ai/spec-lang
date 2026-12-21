@@ -1,0 +1,169 @@
+//! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
+
+use super::expr::conditional;
+use super::{Code, Sink, all_of, prec};
+use spec_lang_emit::Text;
+use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
+use spec_lang_lir::{LTy, walk};
+
+impl Code<'_, '_, '_> {
+    pub(super) fn logic(&mut self, op: Logic, left: &Expr, right: &Expr) -> Text {
+        let l = self.expr(left);
+        let r = self.under(left, op != Logic::Or, |c| c.expr(right));
+        // `a && b || c` is parenthesised, as a reader wants it.
+        let or = |l: String| Text::new(format!("{l} || {}", r.at(prec::AND + 1)), prec::OR);
+        match op {
+            Logic::And => Text::new(format!("{} && {}", l.at(prec::AND), r.at(prec::AND)), prec::AND),
+            Logic::Or => or(l.at(prec::AND + 1)),
+            Logic::Implies => or(format!("!{}", l.at(prec::UNARY))),
+        }
+    }
+
+    /// `value else fallback`.
+    pub(super) fn otherwise(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Text {
+        let fails = self.out.plan.facts.expr(value).can_fail();
+        let given = self.expr(value);
+        if !fails && !unwrap {
+            return given;
+        }
+        let fallback = format!("() => {}", super::guarded(&self.expr(fallback).at(prec::ARROW)));
+        let tried = format!("() => {}", super::guarded(&given.at(prec::ARROW)));
+        match (unwrap, fails) {
+            (true, false) => self.runtime("someOr", &[given.s, fallback]),
+            (true, true) => self.runtime("someOrElse", &[tried, fallback]),
+            (false, _) => self.runtime("orElse", &[tried, fallback]),
+        }
+    }
+
+    pub(super) fn is(&mut self, value: &Expr, pat: &Pat) -> Text {
+        // One test reads the value once, so it can stand where the test reads it.
+        let once =
+            matches!(pat.steps.as_slice(), [PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Equals { .. }]);
+        let subject = if once { Some(self.unknown(value).at(prec::CALL)) } else { self.settled(value) };
+        if let Some(subject) = subject {
+            self.locals.push();
+            let conds = self.pattern(&subject, pat).tests;
+            self.locals.pop();
+            return all_of(conds);
+        }
+        let value_text = self.expr(value).s;
+        let ty = self.out.type_text(&value.ty);
+        self.locals.push();
+        let subject = self.locals.fresh("subject");
+        let conds = self.pattern(&subject, pat).tests;
+        self.locals.pop();
+        let holds = all_of(conds).at(prec::ARROW);
+        Text::new(format!("(({subject}: {ty}) => {holds})({value_text})"), prec::CALL)
+    }
+
+    /// The text of a value that can be read again for nothing: a local, a state, or a field of one.
+    fn settled(&mut self, e: &Expr) -> Option<String> {
+        root_of(e).map(|_| self.expr(e).s).filter(|text| !self.is_narrowed(text))
+    }
+
+    pub(super) fn block_expr(&mut self, b: &Block) -> Text {
+        match b.stmts.as_slice() {
+            [] => Text::atom("null"),
+            [Stmt { kind: StmtKind::Return(Some(x)), .. }] => self.expr(x),
+            _ => self.called(|c| c.tail_block(b)),
+        }
+    }
+
+    /// A chain of conditionals, when the arms read the subject from its path; else statements in a function.
+    pub(super) fn match_expr(&mut self, scrutinee: &Expr, arms: &[Arm]) -> Text {
+        let subject = if self.stays(scrutinee, arms) { self.settled(scrutinee) } else { None };
+        let Some(subject) = subject else {
+            return self.called(|c| {
+                let value = c.unknown(scrutinee).s;
+                let subject = c.hold("subject", &value, None);
+                c.match_arms(&subject, arms, Sink::Return);
+            });
+        };
+        let mut chain: Vec<(Text, Text)> = Vec::new();
+        let mut last = None;
+        let before = self.known.clone();
+        for arm in arms {
+            self.locals.push();
+            let conds = self.pattern(&subject, &arm.pat).tests;
+            let value = self.apart(|c| {
+                c.assume_pattern(&subject, &arm.pat, true);
+                c.expr(&arm.value)
+            });
+            self.assume_pattern(&subject, &arm.pat, false);
+            self.locals.pop();
+            if conds.is_empty() {
+                last = Some(value);
+                break;
+            }
+            chain.push((all_of(conds), value));
+        }
+        self.known = before;
+        let last = last.unwrap_or_else(|| self.runtime("noMatch", &[]));
+        chain.into_iter().rev().fold(last, |els, (cond, value)| conditional(&cond, &value, &els))
+    }
+
+    /// Whether what the arms bind can be read from the subject's path for as long as an arm runs: no arm writes the
+    /// subject, and none makes a function that would read a binding after something else wrote it.
+    fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
+        let Some(root) = root_of(scrutinee) else { return false };
+        let facts = &self.out.plan.facts;
+        let fixed = match &root.kind {
+            ExprKind::Local(n) => self.locals.lookup(n).is_some_and(|l| !l.data),
+            _ => false,
+        };
+        fixed
+            || arms.iter().all(|arm| {
+                let does = facts.expr(&arm.value);
+                let written = match &root.kind {
+                    ExprKind::Local(n) => does.locals_written.contains(n),
+                    ExprKind::State(s) => does.writes.contains(s),
+                    _ => true,
+                };
+                !written && !keeps_a_binding(arm)
+            })
+    }
+}
+
+/// The local or the state a chain of field reads starts from.
+fn root_of(e: &Expr) -> Option<&Expr> {
+    match &e.kind {
+        ExprKind::Local(_) | ExprKind::State(_) => Some(e),
+        ExprKind::Field { recv, .. } | ExprKind::WorldState { recv, .. } => root_of(recv),
+        _ => None,
+    }
+}
+
+/// Whether the arm makes a function that reads what its pattern binds.
+fn keeps_a_binding(arm: &Arm) -> bool {
+    let binds = |n: &String| arm.pat.steps.iter().any(|s| matches!(s, PatStep::Bind { name, .. } if name == n));
+    let mut kept = false;
+    walk::exprs(&arm.value, &mut |x| {
+        if let ExprKind::Lambda(l) = &x.kind {
+            kept |= l.captures.iter().any(|(n, _)| binds(n));
+        }
+    });
+    kept
+}
+
+/// Whether an expression is better printed as statements than as one expression.
+pub(super) fn is_long(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Block(b) => !matches!(b.stmts.as_slice(), [] | [Stmt { kind: StmtKind::Return(Some(_)), .. }]),
+        ExprKind::Match { .. } => true,
+        ExprKind::If { then, els, .. } => is_long(then) || is_long(els),
+        _ => false,
+    }
+}
+
+/// `()` or an empty block: nothing to evaluate.
+pub(super) fn is_nothing(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Unit => true,
+        ExprKind::Block(b) => b.stmts.is_empty(),
+        _ => false,
+    }
+}
+
+pub(super) fn is_never(e: &Expr) -> bool {
+    e.ty == LTy::Never
+}

@@ -37,20 +37,20 @@ export const unit: bigint = 256n;
 export function plus(a: Vec3, b: Vec3): Vec3 {
   rt.check(Vec3, a, "argument `a`");
   rt.check(Vec3, b, "argument `b`");
-  return Vec3.make([a.x + b.x, a.y + b.y, a.z + b.z]);
+  return Vec3.make([rt.add(a.x, b.x), rt.add(a.y, b.y), rt.add(a.z, b.z)]);
 }
 
 /** fn minus (hop/geom.slg:17) */
 export function minus(a: Vec3, b: Vec3): Vec3 {
   rt.check(Vec3, a, "argument `a`");
   rt.check(Vec3, b, "argument `b`");
-  return Vec3.make([a.x - b.x, a.y - b.y, a.z - b.z]);
+  return Vec3.make([rt.sub(a.x, b.x), rt.sub(a.y, b.y), rt.sub(a.z, b.z)]);
 }
 
 /** fn scaled (hop/geom.slg:19) */
 export function scaled(v: Vec3, k: bigint): Vec3 {
   rt.check(Vec3, v, "argument `v`");
-  return Vec3.make([v.x * k, v.y * k, v.z * k]);
+  return Vec3.make([rt.mul(v.x, k), rt.mul(v.y, k), rt.mul(v.z, k)]);
 }
 
 /** fn shifted (hop/geom.slg:21) */
@@ -65,15 +65,18 @@ export function aroundFeet(feet: Vec3, half: Vec3): Box {
   rt.check(Vec3, feet, "argument `feet`");
   rt.check(Vec3, half, "argument `half`");
   return Box.make([
-    Vec3.make([feet.x - half.x, feet.y, feet.z - half.z]),
-    Vec3.make([feet.x + half.x, feet.y + half.y, feet.z + half.z]),
+    Vec3.make([rt.sub(feet.x, half.x), feet.y, rt.sub(feet.z, half.z)]),
+    Vec3.make([rt.add(feet.x, half.x), rt.add(feet.y, half.y), rt.add(feet.z, half.z)]),
   ]);
 }
 
 /** fn around_centre (hop/geom.slg:28): a gem is placed by its centre */
 export function aroundCentre(c: Vec3, half: bigint): Box {
   rt.check(Vec3, c, "argument `c`");
-  return Box.make([Vec3.make([c.x - half, c.y - half, c.z - half]), Vec3.make([c.x + half, c.y + half, c.z + half])]);
+  return Box.make([
+    Vec3.make([rt.sub(c.x, half), rt.sub(c.y, half), rt.sub(c.z, half)]),
+    Vec3.make([rt.add(c.x, half), rt.add(c.y, half), rt.add(c.z, half)]),
+  ]);
 }
 
 /** fn overlaps (hop/geom.slg:32): solids block only when they share volume: a body standing on a floor touches it and is not inside it */
@@ -101,13 +104,13 @@ export function over(a: Box, b: Box): boolean {
 
 /** fn triangle (hop/geom.slg:51): back and forth along a path without division: 0 up to n, then down to 0, period 2n */
 export function triangle(t: bigint, n: bigint): bigint {
-  const p = rt.mod(t, 2n * n);
-  return p <= n ? p : 2n * n - p;
+  const p = rt.mod(t, rt.mul(2n, n));
+  return p <= n ? p : rt.sub(rt.mul(2n, n), p);
 }
 
 /** fn approach (hop/geom.slg:58) */
 export function approach(v: bigint, target: bigint, step: bigint): bigint {
-  return v < target ? rt.minInt(v + step, target) : rt.maxInt(v - step, target);
+  return v < target ? rt.minInt(rt.add(v, step), target) : rt.maxInt(rt.sub(v, step), target);
 }
 
 /** fn vec_text (hop/geom.slg:62) */

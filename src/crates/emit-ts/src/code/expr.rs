@@ -1,0 +1,174 @@
+//! Expressions: which module prints each kind, and the plain ones: literals, names, texts, collections.
+
+use super::{Code, prec};
+use crate::names::{int_literal, string_literal, template_part};
+use crate::plan::is_literal;
+use spec_lang_emit::Text;
+use spec_lang_ir::{ConstId, TypeId};
+use spec_lang_lir::node::{Expr, ExprKind, Part};
+use spec_lang_lir::program::TypeDef;
+use spec_lang_lir::{LTy, Lir};
+
+impl Code<'_, '_, '_> {
+    pub fn expr(&mut self, e: &Expr) -> Text {
+        match &e.kind {
+            ExprKind::Unit => Text::atom("null"),
+            ExprKind::Bool(b) => Text::atom(b.to_string()),
+            ExprKind::Int(n) if *n < 0 => Text::new(int_literal(*n), prec::UNARY),
+            ExprKind::Int(n) => Text::atom(int_literal(*n)),
+            ExprKind::Text(t) => Text::atom(string_literal(t)),
+            ExprKind::Interp(parts) => self.interp(parts),
+            ExprKind::Local(n) => Text::atom(self.local(n, e.span).0),
+            ExprKind::Const(c) => self.constant(*c),
+            ExprKind::State(s) => {
+                let w = self.world(e.span);
+                Text::atom(format!("{w}.{}", self.out.plan.state(*s)))
+            }
+            ExprKind::Variant { ty, tag } => self.variant(*ty, *tag),
+            ExprKind::Some(x) => {
+                let x = self.expr(x).s;
+                self.runtime("some", &[x])
+            }
+            ExprKind::None => Text::atom(self.out.rt("none")),
+            ExprKind::Construct { ty, tag, args } => self.construct(*ty, *tag, args),
+            ExprKind::CallFn { func, args } => {
+                let plan = self.out.plan;
+                let needs_world = plan.facts.fns[func.index()].needs_machine();
+                self.call(&plan.lir.func(*func).info, needs_world, args, e.span)
+            }
+            ExprKind::CallRule { rule, args } => {
+                let plan = self.out.plan;
+                self.call(&plan.lir.rule(*rule).info, true, args, e.span)
+            }
+            ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
+            ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
+            ExprKind::Prim { op, args } => {
+                let texts: Vec<Text> = args.iter().map(|a| self.operand(*op, a)).collect();
+                self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
+            }
+            ExprKind::Lambda(l) => self.lambda(l, e.span),
+            ExprKind::CallLambda { callee, args } => self.call_lambda(callee, args),
+            ExprKind::Field { recv, ty, index, .. } => {
+                let recv = self.expr(recv).at(prec::CALL);
+                Text::new(format!("{recv}.{}", self.out.plan.field(*ty, 0, *index as usize)), prec::CALL)
+            }
+            ExprKind::VariantField { recv, ty, by_tag, .. } => self.variant_field(recv, *ty, by_tag, &e.ty),
+            ExprKind::WorldState { recv, state } => {
+                let recv = self.expr(recv).at(prec::CALL);
+                Text::new(format!("{recv}.{}", self.out.plan.state(*state)), prec::CALL)
+            }
+            ExprKind::EventArg { recv, name, by_rule } => {
+                let recv = self.expr(recv).s;
+                let lir = self.out.plan.lir;
+                let id = |r: &spec_lang_ir::RuleId| string_literal(&lir.rule(*r).info.qualified);
+                let at: Vec<String> =
+                    by_rule.iter().filter_map(|(r, i)| i.map(|i| format!("{}: {i}", id(r)))).collect();
+                let ty = self.out.type_text(&e.ty);
+                let f = self.out.rt("eventArg");
+                Text::new(format!("{f}({recv}, {}, {{ {} }}) as {ty}", string_literal(name), at.join(", ")), prec::AS)
+            }
+            ExprKind::With { recv, ty, changes } => self.with(recv, *ty, changes),
+            ExprKind::Is { value, pat } => self.is(value, pat),
+            ExprKind::If { cond, then, els } => {
+                if let ExprKind::Bool(holds) = cond.kind {
+                    return self.expr(if holds { then } else { els });
+                }
+                let then = self.under(cond, true, |c| c.expr(then));
+                let els = self.under(cond, false, |c| c.expr(els));
+                conditional(&self.expr(cond), &then, &els)
+            }
+            ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
+            ExprKind::Compare { first, links } => self.compare(first, links),
+            ExprKind::Else { value, fallback, unwrap } => self.otherwise(value, fallback, *unwrap),
+            ExprKind::Fail { name, args } => self.fail(name, args),
+            ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms),
+            ExprKind::Block(b) => self.block_expr(b),
+            ExprKind::Hole(h) => self.runtime("hole", &[string_literal(h)]),
+            ExprKind::Tuple(xs) => Text::new(format!("[{}] as const", self.list(xs)), prec::AS),
+            ExprKind::List(xs) => Text::atom(format!("[{}]", self.list(xs))),
+            ExprKind::SetOf(xs) => self.set_of(&e.ty, xs),
+            ExprKind::MapOf(pairs) => self.map_of(&e.ty, pairs),
+            ExprKind::Range { lo, hi, inclusive } => {
+                let args = [self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
+                self.runtime("range", &args)
+            }
+        }
+    }
+
+    /// A call of the runtime's function `name`.
+    pub(super) fn runtime(&mut self, name: &str, args: &[String]) -> Text {
+        Text::new(format!("{}({})", self.out.rt(name), args.join(", ")), prec::CALL)
+    }
+
+    /// Expressions in order, with commas between.
+    pub fn list(&mut self, xs: &[Expr]) -> String {
+        xs.iter().map(|x| self.expr(x).s).collect::<Vec<_>>().join(", ")
+    }
+
+    fn constant(&mut self, c: ConstId) -> Text {
+        let plan = self.out.plan;
+        let decl = plan.lir.constant(c);
+        let name = self.out.decl(&decl.info);
+        if is_literal(&decl.value) { Text::atom(name) } else { Text::new(format!("{name}()"), prec::CALL) }
+    }
+
+    fn interp(&mut self, parts: &[Part]) -> Text {
+        if parts.iter().all(|p| matches!(p, Part::Lit(_))) {
+            let text: String = parts.iter().map(|p| if let Part::Lit(l) = p { l.as_str() } else { "" }).collect();
+            return Text::atom(string_literal(&text));
+        }
+        let mut out = String::from("`");
+        for p in parts {
+            match p {
+                Part::Lit(l) => out.push_str(&template_part(l)),
+                Part::Show(x) => {
+                    let value = self.expr(x).s;
+                    let shown = match &x.ty {
+                        LTy::Text | LTy::Int | LTy::Bool => value,
+                        t => format!("{}.show({value})", self.out.type_value(t)),
+                    };
+                    out.push_str(&format!("${{{shown}}}"));
+                }
+            }
+        }
+        out.push('`');
+        Text::atom(out)
+    }
+
+    fn set_of(&mut self, ty: &LTy, xs: &[Expr]) -> Text {
+        let of = match ty {
+            LTy::Set(of) => self.out.type_value(of),
+            _ => self.out.rt("anyType"),
+        };
+        if xs.is_empty() {
+            return self.runtime("OrdSet.empty", &[of]);
+        }
+        let items = format!("[{}]", self.list(xs));
+        self.runtime("OrdSet.of", &[of, items])
+    }
+
+    fn map_of(&mut self, ty: &LTy, pairs: &[(Expr, Expr)]) -> Text {
+        let LTy::Map(k, v) = ty else { return self.runtime("OrdMap.empty", &[]) };
+        let types = format!("<{}, {}>", self.out.type_text(k), self.out.type_text(v));
+        let keys = self.out.type_value(k);
+        if pairs.is_empty() {
+            return self.runtime(&format!("OrdMap.empty{types}"), &[keys]);
+        }
+        let entry = |(k, v): &(Expr, Expr)| format!("[{}, {}]", self.expr(k).s, self.expr(v).s);
+        let entries: Vec<String> = pairs.iter().map(entry).collect();
+        self.runtime(&format!("OrdMap.of{types}"), &[keys, format!("[{}]", entries.join(", "))])
+    }
+}
+
+/// `cond ? then : els`.
+pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
+    let above = prec::COND + 1;
+    Text::new(format!("{} ? {} : {}", cond.at(above), then.at(above), els.at(prec::COND)), prec::COND)
+}
+
+pub(super) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
+    match &lir.ty(ty).def {
+        TypeDef::Sum { variants } => variants.get(tag as usize).map_or("", |v| v.name.as_str()),
+        TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } => "",
+    }
+}

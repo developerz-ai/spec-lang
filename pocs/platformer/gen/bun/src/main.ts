@@ -7,4 +7,4 @@ import { raylib } from "./lib/raylib/index.ts";
 import { program } from "./program.ts";
 import * as rt from "./runtime/index.ts";
 
-rt.start(app, program, [cli, game, raylib]);
+rt.start(app, program, [game, cli, raylib]);

@@ -1,0 +1,12 @@
+//! How tightly each form of the JavaScript grammar binds, as far as the printer uses them: loosest first.
+
+pub const ARROW: u8 = 2;
+/// `x as T`, whose operand is any expression and which every operator needs in parentheses.
+pub const AS: u8 = 3;
+pub const COND: u8 = 4;
+pub const OR: u8 = 5;
+pub const AND: u8 = 6;
+pub const EQ: u8 = 8;
+pub const REL: u8 = 9;
+pub const UNARY: u8 = 14;
+pub const CALL: u8 = 17;

@@ -24,7 +24,6 @@ import type * as rt from "./runtime/index.ts";
 export const app: rt.App<World> = {
   name: "SkyhopBun",
   qualified: "apps.bun.SkyhopBun",
-  why: undefined,
   target: "bun",
   shape: "game",
   notes: [

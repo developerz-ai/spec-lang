@@ -1,23 +1,28 @@
-//! The TypeScript-on-Bun printer of `spec-lang build` (decision 009): the LIR of any program to a Bun
-//! project in strict TypeScript, with a small runtime of its own (`runtime/`) and, for an app, the runtimes
-//! of its libraries from `libs/<name>/real/ts/`. It knows TypeScript and its runtime, never a program or a
-//! library by name. See `README.md` in this crate.
+//! The TypeScript-on-Bun printer of `spec-lang build` (decision 009): the LIR of any program to a Bun project in strict
+//! TypeScript, with a small runtime of its own (`runtime/`) and, for an app, the runtimes of its libraries from
+//! `libs/<name>/real/ts/`. It knows TypeScript and its runtime, never a program or a library by name. See `README.md`
+//! in this crate.
 
 mod app;
 mod checks;
-mod expr;
+mod code;
+mod decl;
 mod file;
-mod format;
+mod layout;
 mod machine;
 mod module;
 mod names;
+mod out;
 mod plan;
+mod pretend;
+mod program;
 mod project;
-mod stmt;
 mod types;
 
+use file::Printed;
 use plan::Plan;
 use spec_lang_diag::Diag;
+use spec_lang_emit::Project;
 use spec_lang_lir::{Lir, OutFile, Printer};
 
 /// The printer `spec-lang build` finds by target.
@@ -34,10 +39,10 @@ impl Printer for TypeScript {
 
     fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
         let plan = Plan::new(lir);
-        let mut files = project::common("spec-lang-checks", "the program's checks");
-        files.extend(program(&plan)?);
-        files.sort_by(|a, b| a.path.cmp(&b.path));
-        Ok(files)
+        let mut files = Project::new();
+        project::common(&mut files, "spec-lang-checks", "the program's checks");
+        project::sources(&mut files, program(&plan)?)?;
+        files.finish()
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
@@ -46,28 +51,26 @@ impl Printer for TypeScript {
     }
 }
 
-/// The program's code and its checks: every module, the machine, the program as data, the tests.
-fn program(plan: &Plan<'_>) -> Result<Vec<OutFile>, Vec<Diag>> {
+/// The program's code and its checks: every module, the machine, the program as data, the tests; or everything that
+/// cannot be printed, each at its place.
+fn program(plan: &Plan<'_>) -> Result<Vec<Printed>, Vec<Diag>> {
+    let mut printed = Vec::new();
+    for m in plan.modules() {
+        printed.push(module::module_file(plan, m));
+        printed.extend(checks::test_file(plan, m));
+    }
+    printed.push(machine::machine_file(plan));
+    printed.push(program::program_file(plan));
+    printed.push(pretend::pretend_file(plan));
+    printed.push(checks::checks_file(plan));
+
     let mut files = Vec::new();
     let mut errors = Vec::new();
-    let mut add = |r: Result<(String, String), Vec<Diag>>| match r {
-        Ok((p, t)) => match project::source(&p, &t) {
+    for file in printed {
+        match file {
             Ok(f) => files.push(f),
-            Err(mut e) => errors.append(&mut e),
-        },
-        Err(mut e) => errors.append(&mut e),
-    };
-    for m in plan.printed_modules() {
-        add(module::module_file(plan, m));
-        match checks::test_file(plan, m) {
-            Ok(Some(f)) => add(Ok(f)),
-            Ok(None) => {}
-            Err(e) => add(Err(e)),
+            Err(found) => errors.extend(found),
         }
     }
-    add(machine::machine_file(plan));
-    add(machine::program_file(plan));
-    add(checks::pretend_file(plan));
-    add(checks::checks_file(plan));
     if errors.is_empty() { Ok(files) } else { Err(errors) }
 }

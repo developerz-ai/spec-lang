@@ -63,7 +63,11 @@ export function encode(t: rt.Type, v: unknown): string {
     return o.kind === "Some" ? encode(b.of, o.value) : "null";
   }
   if (b instanceof rt.ListType) return `[${(v as readonly unknown[]).map((x) => encode(b.of, x)).join(",")}]`;
-  if (b instanceof rt.SetType) return `[${(v as rt.OrdSet<unknown>).items.map((x) => encode(b.of, x)).join(",")}]`;
+  if (b instanceof rt.SetType)
+    return `[${(v as rt.OrdSet<unknown>)
+      .list()
+      .map((x) => encode(b.of, x))
+      .join(",")}]`;
   if (b instanceof rt.TupleType) {
     return `[${(v as readonly unknown[]).map((x, i) => encode(b.items[i] ?? rt.anyType, x)).join(",")}]`;
   }
@@ -72,10 +76,14 @@ export function encode(t: rt.Type, v: unknown): string {
     const records = keyedRecords(b);
     const first = records?.fields[0];
     if (records !== undefined && first !== undefined) {
-      const keyed = m.keyList.every((k, i) => rt.equal(k, (m.valueList[i] as Record<string, unknown>)[first.prop]));
-      if (keyed) return `[${m.valueList.map((x) => encode(records, x)).join(",")}]`;
+      const keyed = [...m].every(([k, x]) => rt.equal(k, (x as Record<string, unknown>)[first.prop]));
+      if (keyed)
+        return `[${m
+          .values()
+          .map((x) => encode(records, x))
+          .join(",")}]`;
     }
-    return `[${m.keyList.map((k, i) => `[${encode(b.keys, k)},${encode(b.values, m.valueList[i])}]`).join(",")}]`;
+    return `[${[...m].map(([k, x]) => `[${encode(b.keys, k)},${encode(b.values, x)}]`).join(",")}]`;
   }
   if (b instanceof rt.RecordType) return fields(b.fields, v as Record<string, unknown>);
   if (b instanceof rt.SumType) {
@@ -106,7 +114,7 @@ export function decode(t: rt.Type, json: Json): unknown {
   if (json.kind === "array" && b instanceof rt.SetType) {
     const items = json.items.map((x) => decode(b.of, x));
     const set = rt.OrdSet.of(b.of, items);
-    if (set.items.length !== items.length) unfit("an element twice");
+    if (set.list().length !== items.length) unfit("an element twice");
     return set;
   }
   if (json.kind === "array" && b instanceof rt.TupleType) {

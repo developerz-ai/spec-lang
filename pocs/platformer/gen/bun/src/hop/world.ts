@@ -39,7 +39,7 @@ export function modeText(m: model.Mode): string {
   if (m.kind === "Lost") {
     return "lost";
   }
-  return rt.noMatch();
+  rt.noMatch();
 }
 
 /** fn summary (hop/world.slg:141): one line that sums up a run, printed after the last tick */
@@ -63,8 +63,7 @@ export function start(w: World, level: bigint): null {
     w.taken = rt.OrdSet.empty(rt.int);
     w.crawlers = rt.check(rt.map(rt.int, model.Crawler), rt.OrdMap.empty<bigint, model.Crawler>(rt.int));
     for (const c of l.crawlers) {
-      const key = c.no;
-      w.crawlers = w.crawlers.set(key, rt.check(model.Crawler, c));
+      w.crawlers = w.crawlers.set(c.no, rt.check(model.Crawler, c));
     }
     w.lives = rt.check(rt.inRange(0n, 3n, true), 3n);
     w.mode = model.Mode.make("Playing");
@@ -78,7 +77,7 @@ export function lose(w: World, why: string): null {
   return rt.atomic(w, () => {
     if (!(w.mode.kind === "Playing")) rt.fail("Over");
     w.fx.out.line(`${w.ticks} ${why}`);
-    w.lives = rt.check(rt.inRange(0n, 3n, true), w.lives - 1n);
+    w.lives = rt.check(rt.inRange(0n, 3n, true), rt.sub(w.lives, 1n));
     w.player = model.Player.make([w.stage.start]);
     if (w.lives === 0n) {
       w.mode = model.Mode.make("Lost");
@@ -92,7 +91,7 @@ export function lose(w: World, why: string): null {
 export function step(w: World, pad: model.Pad): null {
   return rt.atomic(w, () => {
     if (!(w.mode.kind === "Playing")) rt.fail("Over");
-    const t = w.ticks + 1n;
+    const t = rt.add(w.ticks, 1n);
     w.ticks = t;
     const was = w.player;
     const tops = w.stage.movers.map((m: model.Mover) => physics.Placed.make([m.no, physics.moverBox(m, t)]));
@@ -114,7 +113,7 @@ export function step(w: World, pad: model.Pad): null {
     } else if (!pad.jump && vy > physics.hopCut) {
       vy = physics.hopCut;
     }
-    vy = rt.maxInt(vy - physics.gravity, 0n - physics.maxFall);
+    vy = rt.maxInt(rt.sub(vy, physics.gravity), rt.sub(0n, physics.maxFall));
     const sx = physics.slideX(at, geom.approach(was.vel.x, target.x, accel), w.stage.solids);
     at = geom.Vec3.with(at, { x: sx.pos });
     const sz = physics.slideZ(at, geom.approach(was.vel.z, target.z, accel), w.stage.solids);
@@ -128,15 +127,13 @@ export function step(w: World, pad: model.Pad): null {
       at,
       geom.Vec3.make([sx.vel, f.vel, sz.vel]),
       f.grounded,
-      f.grounded ? physics.coyoteTicks : rt.maxInt(coyote - 1n, 0n),
+      f.grounded ? physics.coyoteTicks : rt.maxInt(rt.sub(coyote, 1n), 0n),
       pad.jump,
       f.riding,
       physics.facing(pad, was.yaw),
     ]);
     for (const c of w.crawlers.values()) {
-      const value: model.Crawler = physics.patrol(c);
-      const key = c.no;
-      w.crawlers = w.crawlers.set(key, rt.check(model.Crawler, value));
+      w.crawlers = w.crawlers.set(c.no, rt.check(model.Crawler, physics.patrol(c)));
     }
     for (const g of w.stage.gems) {
       if (!w.taken.has(g.no) && geom.touches(physics.body(at), geom.aroundCentre(g.at, physics.gemHalf))) {
@@ -148,7 +145,7 @@ export function step(w: World, pad: model.Pad): null {
     for (const c of w.crawlers.values()) {
       if (alive && geom.touches(physics.body(at), physics.crawlerBox(c))) {
         if (physics.stomps(at.y, vy, c)) {
-          w.crawlers = rt.check(rt.map(rt.int, model.Crawler), w.crawlers.remove(c.no));
+          w.crawlers = w.crawlers.remove(c.no);
           w.player = rt.check(
             model.Player,
             model.Player.with(w.player, {

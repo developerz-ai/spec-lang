@@ -9,106 +9,105 @@ import * as render from "./hop/render.ts";
 import * as screen from "./hop/screen.ts";
 import * as runs from "./hop/tests/runs.ts";
 import * as world from "./hop/world.ts";
-import { states, World, type WorldValue, worldType } from "./machine.ts";
+import { type Handlers, states, World, type WorldValue, worldType } from "./machine.ts";
 import * as rt from "./runtime/index.ts";
 
 export const hopScreenClearBackgroundRule: rt.RuleInfo<World> = {
   id: "hop.screen.clear_background",
   name: "clear_background",
-  module: "screen",
   why: undefined,
   params: [{ name: "color", type: model.Rgb, hasDefault: false }],
   result: rt.unit,
+  call: (w, a) => screen.clearBackground(w, a[0] as model.Rgb),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.clearBackground(w, a[0] as model.Rgb),
 };
 
 export const hopScreenBeginMode3dRule: rt.RuleInfo<World> = {
   id: "hop.screen.begin_mode_3d",
   name: "begin_mode_3d",
-  module: "screen",
   why: "a perspective camera, y up, 45 degrees of vertical view",
   params: [
     { name: "eye", type: geom.Vec3, hasDefault: false },
     { name: "target", type: geom.Vec3, hasDefault: false },
   ],
   result: rt.unit,
+  call: (w, a) => screen.beginMode3d(w, a[0] as geom.Vec3, a[1] as geom.Vec3),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.beginMode3d(w, a[0] as geom.Vec3, a[1] as geom.Vec3),
 };
 
 export const hopScreenEndMode3dRule: rt.RuleInfo<World> = {
   id: "hop.screen.end_mode_3d",
   name: "end_mode_3d",
-  module: "screen",
   why: undefined,
   params: [],
   result: rt.unit,
+  call: (w, _a) => screen.endMode3d(w),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, _a) => screen.endMode3d(w),
 };
 
 export const hopScreenBeginLitRule: rt.RuleInfo<World> = {
   id: "hop.screen.begin_lit",
   name: "begin_lit",
-  module: "screen",
   why: "the lit shader for the whole 3D pass; its one uniform is the tick count",
   params: [{ name: "time", type: rt.int, hasDefault: false }],
   result: rt.unit,
+  call: (w, a) => screen.beginLit(w, a[0] as bigint),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.beginLit(w, a[0] as bigint),
 };
 
 export const hopScreenEndLitRule: rt.RuleInfo<World> = {
   id: "hop.screen.end_lit",
   name: "end_lit",
-  module: "screen",
   why: undefined,
   params: [],
   result: rt.unit,
+  call: (w, _a) => screen.endLit(w),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, _a) => screen.endLit(w),
 };
 
 export const hopScreenDrawCubeRule: rt.RuleInfo<World> = {
   id: "hop.screen.draw_cube",
   name: "draw_cube",
-  module: "screen",
   why: undefined,
   params: [
     { name: "box", type: geom.Box, hasDefault: false },
     { name: "color", type: model.Rgb, hasDefault: false },
   ],
   result: rt.unit,
+  call: (w, a) => screen.drawCube(w, a[0] as geom.Box, a[1] as model.Rgb),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.drawCube(w, a[0] as geom.Box, a[1] as model.Rgb),
 };
 
 export const hopScreenDrawCubeWiresRule: rt.RuleInfo<World> = {
   id: "hop.screen.draw_cube_wires",
   name: "draw_cube_wires",
-  module: "screen",
   why: undefined,
   params: [
     { name: "box", type: geom.Box, hasDefault: false },
     { name: "color", type: model.Rgb, hasDefault: false },
   ],
   result: rt.unit,
+  call: (w, a) => screen.drawCubeWires(w, a[0] as geom.Box, a[1] as model.Rgb),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.drawCubeWires(w, a[0] as geom.Box, a[1] as model.Rgb),
 };
 
 export const hopScreenDrawModelRule: rt.RuleInfo<World> = {
   id: "hop.screen.draw_model",
   name: "draw_model",
-  module: "screen",
   why: undefined,
   params: [
     { name: "asset", type: render.Asset, hasDefault: false },
@@ -116,15 +115,15 @@ export const hopScreenDrawModelRule: rt.RuleInfo<World> = {
     { name: "yaw", type: rt.inRange(0n, 359n, true), hasDefault: false },
   ],
   result: rt.unit,
+  call: (w, a) => screen.drawModel(w, a[0] as render.Asset, a[1] as geom.Vec3, a[2] as bigint),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.drawModel(w, a[0] as render.Asset, a[1] as geom.Vec3, a[2] as bigint),
 };
 
 export const hopScreenDrawTextRule: rt.RuleInfo<World> = {
   id: "hop.screen.draw_text",
   name: "draw_text",
-  module: "screen",
   why: undefined,
   params: [
     { name: "text", type: rt.text, hasDefault: false },
@@ -134,59 +133,60 @@ export const hopScreenDrawTextRule: rt.RuleInfo<World> = {
     { name: "color", type: model.Rgb, hasDefault: false },
   ],
   result: rt.unit,
+  call: (w, a) => screen.drawText(w, a[0] as string, a[1] as bigint, a[2] as bigint, a[3] as bigint, a[4] as model.Rgb),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, a) => screen.drawText(w, a[0] as string, a[1] as bigint, a[2] as bigint, a[3] as bigint, a[4] as model.Rgb),
 };
 
 export const hopScreenPresentRule: rt.RuleInfo<World> = {
   id: "hop.screen.present",
   name: "present",
-  module: "screen",
   why: "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD",
   params: [],
   result: rt.unit,
+  call: (w, _a) => screen.present(w),
+  module: "screen",
   triggers: [],
   reads: true,
-  call: (w, _a) => screen.present(w),
 };
 
 export const hopWorldStartRule: rt.RuleInfo<World> = {
   id: "hop.world.start",
   name: "start",
-  module: "world",
   why: "every level starts the same way: three lives, nothing taken, every crawler home",
   params: [{ name: "level", type: levels.LevelNo, hasDefault: false }],
   result: rt.unit,
+  call: (w, a) => world.start(w, a[0] as bigint),
+  module: "world",
   triggers: [],
   reads: false,
-  call: (w, a) => world.start(w, a[0] as bigint),
 };
 
 export const hopWorldLoseRule: rt.RuleInfo<World> = {
   id: "hop.world.lose",
   name: "lose",
-  module: "world",
   why: "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game",
   params: [{ name: "why", type: rt.text, hasDefault: false }],
   result: rt.unit,
+  call: (w, a) => world.lose(w, a[0] as string),
+  module: "world",
   triggers: [],
   reads: false,
-  call: (w, a) => world.lose(w, a[0] as string),
 };
 
 export const hopWorldStepRule: rt.RuleInfo<World> = {
   id: "hop.world.step",
   name: "step",
-  module: "world",
   why: "one tick of play: carry, steer, jump, fall, then everything the hero touches",
   params: [{ name: "pad", type: model.Pad, hasDefault: false }],
   result: rt.unit,
+  call: (w, a) => world.step(w, a[0] as model.Pad),
+  module: "world",
   triggers: [
     { library: "game", name: "tick", args: [{ param: "rate", value: { kind: "quantity", value: 60n, unit: "Hz" } }] },
   ],
   reads: false,
-  call: (w, a) => world.step(w, a[0] as model.Pad),
 };
 
 export const hopGeomPlusFn: rt.FnInfo<World> = {
@@ -737,8 +737,8 @@ export const hopLawsTakenAreRealGemsLaw: rt.LawInfo<World> = {
 
 /** The program as data. */
 export const program: rt.Program<World, WorldValue> = {
-  world: (handlers) => new World(handlers as unknown as ConstructorParameters<typeof World>[0]),
-  states,
+  world: (handlers) => new World(handlers as unknown as Handlers),
+  states: states(),
   value: (w) => w.value(),
   rules: [
     hopScreenClearBackgroundRule,

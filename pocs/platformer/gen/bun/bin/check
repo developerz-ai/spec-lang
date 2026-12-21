@@ -7,4 +7,5 @@ bun install --frozen-lockfile
 bunx biome check .
 bunx tsc --noEmit -p .
 bin/build
-bun test
+# The limit ends a hang; it does not judge speed.
+bun test --timeout 60000

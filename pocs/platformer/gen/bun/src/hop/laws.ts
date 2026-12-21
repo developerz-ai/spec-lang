@@ -19,14 +19,8 @@ export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
     (w_: WorldValue) =>
       rt.abs(w_.player.vel.x) <= physics.runSpeed &&
       rt.abs(w_.player.vel.z) <= physics.runSpeed &&
-      (() => {
-        const left = 0n - physics.maxFall;
-        const right = w_.player.vel.y;
-        if (!(left <= right)) return false;
-        const right2 = physics.jumpSpeed;
-        if (!(right <= right2)) return false;
-        return true;
-      })(),
+      rt.sub(0n, physics.maxFall) <= w_.player.vel.y &&
+      w_.player.vel.y <= physics.jumpSpeed,
   );
 }
 
@@ -49,16 +43,14 @@ export function lostMeansNoLives(t: rt.Trace<WorldValue>): boolean {
 export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
-      !(s.before.mode.kind !== "Playing") ||
-      (((subject: rt.Reply) => subject.kind === "Err")(s.reply) && rt.equal(s.after, s.before)),
+      !(s.before.mode.kind !== "Playing") || (s.reply.kind === "Err" && rt.equal(s.after, s.before)),
   );
 }
 
 /** law one_tick_per_step (hop/laws.slg:35): time moves one tick per accepted step */
 export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
-    (s: rt.Step<WorldValue>) =>
-      !((subject: rt.Reply) => subject.kind === "Ok")(s.reply) || s.after.ticks === s.before.ticks + 1n,
+    (s: rt.Step<WorldValue>) => !(s.reply.kind === "Ok") || s.after.ticks === rt.add(s.before.ticks, 1n),
   );
 }
 

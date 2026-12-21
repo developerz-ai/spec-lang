@@ -88,11 +88,9 @@ export const clearBackgroundForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function clearBackground(w: World, color: model.Rgb): null {
-  return rt.atomic(w, () => {
-    rt.check(model.Rgb, color, "argument `color`");
-    return rt.foreign(clearBackgroundForeign, [color]) as null;
-  });
+export function clearBackground(_w: World, color: model.Rgb): null {
+  rt.check(model.Rgb, color, "argument `color`");
+  return rt.foreign(clearBackgroundForeign, [color]) as null;
 }
 
 /** rule begin_mode_3d (hop/screen.slg:16): a perspective camera, y up, 45 degrees of vertical view */
@@ -108,12 +106,10 @@ export const beginMode3dForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function beginMode3d(w: World, eye: geom.Vec3, target: geom.Vec3): null {
-  return rt.atomic(w, () => {
-    rt.check(geom.Vec3, eye, "argument `eye`");
-    rt.check(geom.Vec3, target, "argument `target`");
-    return rt.foreign(beginMode3dForeign, [eye, target]) as null;
-  });
+export function beginMode3d(_w: World, eye: geom.Vec3, target: geom.Vec3): null {
+  rt.check(geom.Vec3, eye, "argument `eye`");
+  rt.check(geom.Vec3, target, "argument `target`");
+  return rt.foreign(beginMode3dForeign, [eye, target]) as null;
 }
 
 /** rule end_mode_3d (hop/screen.slg:20) */
@@ -126,10 +122,8 @@ export const endMode3dForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function endMode3d(w: World): null {
-  return rt.atomic(w, () => {
-    return rt.foreign(endMode3dForeign, []) as null;
-  });
+export function endMode3d(_w: World): null {
+  return rt.foreign(endMode3dForeign, []) as null;
 }
 
 /** rule begin_lit (hop/screen.slg:23): the lit shader for the whole 3D pass; its one uniform is the tick count */
@@ -142,10 +136,8 @@ export const beginLitForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function beginLit(w: World, time: bigint): null {
-  return rt.atomic(w, () => {
-    return rt.foreign(beginLitForeign, [time]) as null;
-  });
+export function beginLit(_w: World, time: bigint): null {
+  return rt.foreign(beginLitForeign, [time]) as null;
 }
 
 /** rule end_lit (hop/screen.slg:27) */
@@ -158,10 +150,8 @@ export const endLitForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function endLit(w: World): null {
-  return rt.atomic(w, () => {
-    return rt.foreign(endLitForeign, []) as null;
-  });
+export function endLit(_w: World): null {
+  return rt.foreign(endLitForeign, []) as null;
 }
 
 /** rule draw_cube (hop/screen.slg:30) */
@@ -177,12 +167,10 @@ export const drawCubeForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function drawCube(w: World, box: geom.Box, color: model.Rgb): null {
-  return rt.atomic(w, () => {
-    rt.check(geom.Box, box, "argument `box`");
-    rt.check(model.Rgb, color, "argument `color`");
-    return rt.foreign(drawCubeForeign, [box, color]) as null;
-  });
+export function drawCube(_w: World, box: geom.Box, color: model.Rgb): null {
+  rt.check(geom.Box, box, "argument `box`");
+  rt.check(model.Rgb, color, "argument `color`");
+  return rt.foreign(drawCubeForeign, [box, color]) as null;
 }
 
 /** rule draw_cube_wires (hop/screen.slg:33) */
@@ -198,12 +186,10 @@ export const drawCubeWiresForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function drawCubeWires(w: World, box: geom.Box, color: model.Rgb): null {
-  return rt.atomic(w, () => {
-    rt.check(geom.Box, box, "argument `box`");
-    rt.check(model.Rgb, color, "argument `color`");
-    return rt.foreign(drawCubeWiresForeign, [box, color]) as null;
-  });
+export function drawCubeWires(_w: World, box: geom.Box, color: model.Rgb): null {
+  rt.check(geom.Box, box, "argument `box`");
+  rt.check(model.Rgb, color, "argument `color`");
+  return rt.foreign(drawCubeWiresForeign, [box, color]) as null;
 }
 
 /** rule draw_model (hop/screen.slg:36) */
@@ -220,12 +206,10 @@ export const drawModelForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function drawModel(w: World, asset: render.Asset, at: geom.Vec3, yaw: bigint): null {
-  return rt.atomic(w, () => {
-    rt.check(geom.Vec3, at, "argument `at`");
-    rt.check(rt.inRange(0n, 359n, true), yaw, "argument `yaw`");
-    return rt.foreign(drawModelForeign, [asset, at, yaw]) as null;
-  });
+export function drawModel(_w: World, asset: render.Asset, at: geom.Vec3, yaw: bigint): null {
+  rt.check(geom.Vec3, at, "argument `at`");
+  rt.check(rt.inRange(0n, 359n, true), yaw, "argument `yaw`");
+  return rt.foreign(drawModelForeign, [asset, at, yaw]) as null;
 }
 
 /** rule draw_text (hop/screen.slg:39) */
@@ -244,43 +228,39 @@ export const drawTextForeign: rt.ExternInfo = {
   result: rt.unit,
 };
 
-export function drawText(w: World, text: string, x: bigint, y: bigint, size: bigint, color: model.Rgb): null {
-  return rt.atomic(w, () => {
-    rt.check(model.Rgb, color, "argument `color`");
-    return rt.foreign(drawTextForeign, [text, x, y, size, color]) as null;
-  });
+export function drawText(_w: World, text: string, x: bigint, y: bigint, size: bigint, color: model.Rgb): null {
+  rt.check(model.Rgb, color, "argument `color`");
+  return rt.foreign(drawTextForeign, [text, x, y, size, color]) as null;
 }
 
 /** rule present (hop/screen.slg:68): the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD */
 export function present(w: World): null {
-  return rt.atomic(w, () => {
-    const f = render.scene(world.view(w));
-    clearBackground(w, f.sky);
-    beginMode3d(w, f.eye, f.target);
-    beginLit(w, f.time);
-    for (const d of f.world) {
-      if (d.kind === "Cube") {
-        const b = d.box;
-        const color = d.color;
-        drawCube(w, b, color);
-      } else if (d.kind === "Wires") {
-        const b = d.box;
-        const color = d.color;
-        drawCubeWires(w, b, color);
-      } else if (d.kind === "Mesh") {
-        const asset = d.asset;
-        const at = d.at;
-        const yaw = d.yaw;
-        drawModel(w, asset, at, yaw);
-      } else {
-        rt.noMatch();
-      }
+  const f = render.scene(world.view(w));
+  clearBackground(w, f.sky);
+  beginMode3d(w, f.eye, f.target);
+  beginLit(w, f.time);
+  for (const d of f.world) {
+    if (d.kind === "Cube") {
+      const b = d.box;
+      const color = d.color;
+      drawCube(w, b, color);
+    } else if (d.kind === "Wires") {
+      const b = d.box;
+      const color = d.color;
+      drawCubeWires(w, b, color);
+    } else if (d.kind === "Mesh") {
+      const asset = d.asset;
+      const at = d.at;
+      const yaw = d.yaw;
+      drawModel(w, asset, at, yaw);
+    } else {
+      rt.noMatch();
     }
-    endLit(w);
-    endMode3d(w);
-    for (const l of f.labels) {
-      drawText(w, l.text, l.x, l.y, l.size, l.color);
-    }
-    return null;
-  });
+  }
+  endLit(w);
+  endMode3d(w);
+  for (const l of f.labels) {
+    drawText(w, l.text, l.x, l.y, l.size, l.color);
+  }
+  return null;
 }

@@ -65,7 +65,7 @@ export function theLastLifeEndsTheGame(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.lives === 0n);
   check.assert(w.mode.kind === "Lost");
-  check.expectFail(() => world.step(w, testsTouches.rest()), "Over");
+  check.fails(rt.unit, () => world.step(w, testsTouches.rest()), "Over");
   return null;
 }
 
@@ -73,7 +73,7 @@ export function theLastLifeEndsTheGame(w: World): null {
 export function reachingTheFlagWins(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.mode.kind === "Won");
-  check.expectFail(() => world.step(w, testsTouches.rest()), "Over");
+  check.fails(rt.unit, () => world.step(w, testsTouches.rest()), "Over");
   return null;
 }
 
