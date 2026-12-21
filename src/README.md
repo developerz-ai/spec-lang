@@ -10,6 +10,7 @@ The engine exists to **check, lint and test** a spec, never to run it as a progr
 bin/check src                                    # the gate; CI runs the same legs (wrap in `heavy` locally)
 cd src && cargo build --release -p spec-lang-cli
 target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
+target/release/spec-lang fmt --check ../pocs/todo-app/src     # name the files not in the one layout; without --check, rewrite them
 target/release/spec-lang test ../pocs/todo-app/src            # parse, check, lint, test
 target/release/spec-lang test ../pocs/todo-app/src --json     # the same, one JSON object per line
 target/release/spec-lang view ../pocs/todo-app/src board.done # one declaration and every check that reaches it
@@ -20,6 +21,20 @@ target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (
 ```
 
 `spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--deny warnings`. Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+
+## `spec-lang parse` and `spec-lang fmt`
+
+`parse` reports every syntax error of a file: after one it goes on at the next declaration, statement or arm. An error carries an edit only when the file reads without that error once the edit is made. `test` and `build` still show the first one only. Nesting stops at 1,000 levels with an error, never an abort.
+
+`fmt` writes the one layout and changes nothing else: same tokens, same comments, same order. In a `.md` file it only checks the `slg` fences.
+
+| Choice | Is |
+|---|---|
+| a declaration's block | always opens over lines, one statement each |
+| past 100 columns | one item per line: `@cases` rows, arguments, `and` operands; short list literals and `@uses` fill lines |
+| a trailing comma | keeps a list vertical |
+| notes and `use` lines | stay in the order written |
+| a text longer than the line | stays whole |
 
 ## Stages of `spec-lang test`
 

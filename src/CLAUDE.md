@@ -23,7 +23,8 @@ heavy ../bin/check src                            # the gate: fmt, clippy -D war
 ../bin/test cli mutations --no-capture            # the mutation table
 bin/corpus f02-sums --target rust                 # one program on one target
 cargo build --release -p spec-lang-cli
-target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
+target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md   # every syntax error
+target/release/spec-lang fmt [--check] <path>...   # the one layout; never over golden/, it moves the //~ marks
 target/release/spec-lang test ../pocs/todo-app/src [--json] [--seed N] [--deny warnings]
 target/release/spec-lang view ../pocs/todo-app/src board.done [--json]
 target/release/spec-lang build ../pocs/todo-app/src --out <dir> [--app <name>]

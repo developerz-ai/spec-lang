@@ -3,7 +3,7 @@
 use super::Formatter;
 use super::doc::{Doc, STEP, WIDTH};
 use super::stmt::Rows;
-use crate::ast::{Body, Decl, File, Path, Tail, Use, Value};
+use crate::ast::{Body, Decl, File, Path, ResultSep, Tail, Use, Value};
 
 impl<'a> Formatter<'a> {
     /// `file: use* decl*`, then the comments after them.
@@ -27,7 +27,7 @@ impl<'a> Formatter<'a> {
         vec![self.words.word(), Doc::Space, self.path(&u.path), self.words.separator()].into()
     }
 
-    fn path(&mut self, p: &'a Path) -> Doc<'a> {
+    pub(super) fn path(&mut self, p: &'a Path) -> Doc<'a> {
         (1..p.segments.len() * 2).map(|_| self.words.word()).collect::<Vec<_>>().into()
     }
 
@@ -56,7 +56,7 @@ impl<'a> Formatter<'a> {
             docs.push(self.params(params));
         }
         if let Some(result) = &d.result {
-            if result.sep == crate::ast::ResultSep::Arrow {
+            if result.sep == ResultSep::Arrow {
                 docs.push(Doc::Space);
             }
             docs.extend([self.words.word(), Doc::Space, self.tail(&result.ty)]);

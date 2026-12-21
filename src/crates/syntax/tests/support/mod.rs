@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 pub const FILE: FileId = FileId(0);
 
 /// Where the texts are: every `.slg` file and every `slg` fence of a Markdown file under these.
-const ROOTS: [&str; 7] =
-    ["README.md", "docs", "libs", "pocs/todo-app/src", "pocs/platformer/src", "src/corpus", "src/golden"];
+const ROOTS: [&str; 8] =
+    ["README.md", "docs", "libs", "pocs/todo-app/src", "pocs/platformer/src", "src/corpus", "src/golden", "src/crates"];
 
 /// Each text with where it is.
 pub fn texts() -> Vec<(String, String)> {
@@ -36,6 +36,9 @@ pub fn texts() -> Vec<(String, String)> {
 }
 
 fn walk(at: &Path, out: &mut Vec<PathBuf>) {
+    if at.ends_with("node_modules") || at.ends_with("target") {
+        return;
+    }
     if at.is_dir() {
         let mut inside: Vec<_> = std::fs::read_dir(at).unwrap().map(|e| e.unwrap().path()).collect();
         inside.sort();

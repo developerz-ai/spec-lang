@@ -26,8 +26,7 @@ pub(super) enum Items {
 impl<'a> Formatter<'a> {
     /// `note: "@" path ("(" args? ")")?`.
     pub(super) fn note(&mut self, n: &'a Note) -> Doc<'a> {
-        let mut docs = vec![self.words.word()];
-        docs.extend((1..n.path.segments.len() * 2).map(|_| self.words.word()));
+        let mut docs = vec![self.words.word(), self.path(&n.path)];
         if let Some(args) = &n.args {
             let items = if args.iter().all(is_path) { Items::Fill } else { shape(args, Items::Rows) };
             docs.push(self.list(args, items, Self::arg));

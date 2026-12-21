@@ -6,10 +6,10 @@
 //! between two statements, declarations or comments stays (one of them), and
 //! a comma after the last item of a list keeps it at one item per line.
 //!
-//! Three laws, tested on every source of this repository and on mutants of
-//! them (`tests/format.rs`): formatting twice changes nothing more, the
-//! parsed tree is the same, and so are the words and the comments, in order;
-//! only that last comma may be added.
+//! Three laws, tested on every text of this repository (`tests/format.rs`)
+//! and on the same texts laid out at random (`tests/mutants.rs`): formatting
+//! twice changes nothing more, the parsed tree is the same, and so are the
+//! words and the comments, in order; only that last comma may be added.
 
 mod decl;
 mod doc;

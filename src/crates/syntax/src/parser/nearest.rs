@@ -3,7 +3,7 @@
 //! Most errors are a form another language has. Each rule here knows one
 //! by the words around the error, and says what spec-lang writes instead.
 //! An edit is offered only after the parser has read the declaration with
-//! it and found fewer errors: a guess that is not legal is never shown.
+//! it and the error was gone: a guess that is not legal is never shown.
 
 use super::{Parser, read};
 use crate::diag::Diagnostic;

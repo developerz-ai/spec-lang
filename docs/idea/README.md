@@ -123,6 +123,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@given` one entry of a map, `@given` a handler | refused | E-UNSUPPORTED/given-entry, E-UNSUPPORTED/given-handler |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |
+| `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
 | `edit` `prove` `land` | refused | spec-lang edit, spec-lang prove, spec-lang land |
