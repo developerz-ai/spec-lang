@@ -51,7 +51,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// `e;` for its effects.
-    fn discard(&mut self, e: &Expr, out: &mut String) {
+    pub fn discard(&mut self, e: &Expr, out: &mut String) {
         if matches!(e.kind, ExprKind::Unit) {
             return;
         }
@@ -326,7 +326,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         let key_checked = p.key.as_ref().filter(|c| self.g.checks(c));
         let what = string_literal(&format!("a write to {}", self.place_name(p)));
         let then = Self::finding(p);
-        let named = if checked.is_some() {
+        // A value stands inside the write only when no check comes between the two.
+        let named = if checked.is_some() || key_checked.is_some() {
             let name = self.fresh("value");
             let _ = writeln!(out, "{} {name} = {};", self.g.ty(&value_ty(p, value)), self.expr_typed(value));
             Some(name)

@@ -215,7 +215,7 @@ impl Needs<'_, '_> {
                     n.dty(&f.check);
                     n.hard = true;
                     // `{}` needs no more than the field's type.
-                    f.default.iter().filter(|d| !is_empty(d) && g.is_in_struct(d)).for_each(|d| n.expr(d));
+                    g.default_in_struct(f).iter().filter(|d| !is_empty(d)).for_each(|d| n.expr(d));
                 }
             }
             Item::Const(i) => {
@@ -295,8 +295,8 @@ fn header_order(g: &Gen<'_>, decls: &ModuleDecls) -> (Vec<Item>, Vec<TypeId>) {
     (done, early)
 }
 
-/// The comparisons of a struct, as its friends. Those of a type that can hold itself are defined in the source, where
-/// everything it holds is complete.
+/// The comparisons of a struct, as its friends. Those of a type that can hold itself are written out in the source: a
+/// defaulted one asks whether it exists itself, and compilers disagree about the answer.
 fn order(g: &Gen<'_>, t: TypeId, name: &str) -> String {
     let end = if g.lir.ty(t).recursive { ";" } else { " = default;" };
     format!(
@@ -304,10 +304,19 @@ fn order(g: &Gen<'_>, t: TypeId, name: &str) -> String {
     )
 }
 
-fn order_impl(name: &str) -> String {
-    format!(
-        "std::strong_ordering operator<=>(const {name}&, const {name}&) = default;\nbool operator==(const {name}&, const {name}&) = default;\n\n"
-    )
+fn order_impl(name: &str, fields: &[String]) -> String {
+    let mut out = String::new();
+    let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
+    let params = format!("{unused}const {name}& a, {unused}const {name}& b");
+    let _ = writeln!(out, "std::strong_ordering operator<=>({params}) {{");
+    for f in fields {
+        let _ = writeln!(out, "if (const auto order = a.{f} <=> b.{f}; order != 0) {{\nreturn order;\n}}");
+    }
+    let same: Vec<String> = fields.iter().map(|f| format!("a.{f} == b.{f}")).collect();
+    let same = if same.is_empty() { "true".into() } else { same.join(" && ") };
+    let _ =
+        writeln!(out, "return std::strong_ordering::equal;\n}}\nbool operator==({params}) {{\nreturn {same};\n}}\n");
+    out
 }
 
 fn field_decls(g: &Gen<'_>, t: TypeId, tag: Option<u32>, fields: &[spec_lang_lir::Field], out: &mut String) {
@@ -315,7 +324,7 @@ fn field_decls(g: &Gen<'_>, t: TypeId, tag: Option<u32>, fields: &[spec_lang_lir
         let ty = g.dty(&f.check);
         let ty = if g.is_boxed(t, tag, i as u32) { format!("rt::Box<{ty}>") } else { ty };
         let _ = write!(out, "{ty} {}", g.field_name(t, tag, i as u32));
-        if let Some(d) = f.default.as_ref().filter(|d| g.is_in_struct(d)) {
+        if let Some(d) = g.default_in_struct(f) {
             let mut fx = Fx::new(g, None, d.span);
             let value = fx.expr_typed(d);
             let _ = write!(out, " = {}", fx.resolve(&value));
@@ -419,8 +428,13 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let checks = g.checks(&DTy::Named(t));
     let mut fx = Fx::new(g, None, d.info.span);
     if d.recursive {
-        of_variant.iter().for_each(|vn| out.push_str(&order_impl(&format!("{name}::{vn}"))));
-        out.push_str(&order_impl(name));
+        let fields = &g.names.fields[t.index()];
+        for (vn, fields) in of_variant.iter().zip(fields) {
+            out.push_str(&order_impl(&format!("{name}::{vn}"), fields));
+        }
+        let alt = ["alt".to_string()];
+        let own = if of_variant.is_empty() { fields.first().map_or(&[][..], Vec::as_slice) } else { &alt };
+        out.push_str(&order_impl(name, own));
     }
     match &d.def {
         TypeDef::RuleSet { .. } => {}
@@ -499,7 +513,8 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
 
 /// The start of a `fn` or rule body: every parameter conforms to its declared type.
 pub fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
-    for p in ps {
+    let g = fx.g;
+    for p in ps.iter().filter(|p| g.checks(&p.check)) {
         let name = fx.local(&p.name);
         if let Some(c) = fx.conform(&p.check, &name) {
             let _ = writeln!(out, "rt::claim({c}, {});", string_literal(&format!("argument `{}`", p.name)));

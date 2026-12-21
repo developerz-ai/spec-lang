@@ -71,11 +71,11 @@ The ticks gain little from the undo log: the platformer's world is one small lev
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 4,946 |
+| this printer, `src/` | 4,991 |
 | runtime (`runtime/include`, `runtime/src`) | 2,386 |
 | test runner (`runtime/tests`) | 798 |
 
-`bin/corpus --target cpp --force`: 49 of 49 programs, 1,329 checks, agree with the engine, digests included.
+`bin/corpus --target cpp --force`: 58 of 58 programs, 1,444 checks, agree with the engine, digests included.
 
 A hundred lambdas with blocks inside each other, and a hundred matches, print in 3.5 s together in a debug build (`tests/print.rs`). `LambdaBodyIndentation: OuterScope` in the style is what `clang-format` needs for that: without it 12 levels took over 7 s.
 
@@ -100,6 +100,6 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
 - A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one.
-- The printed checks run on one thread per process; `--shard` splits them. The generated project needs CMake 3.28, GCC or Clang with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
+- The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program without a warning (`-fsyntax-only`: nothing it built was run) and refuses an app: `rt::meta::NoteValue` and the `cli` runtime's `Json` give a default to a list of themselves. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.
 - The raylib runtime links raylib 5.5 from `RAYLIB_ROOT` (default `../../vendor/raylib` from the project); the shader's file names and the asset folder layout are the platformer's, written into the runtime because the card has no form for a resource.

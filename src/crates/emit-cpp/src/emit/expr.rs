@@ -227,7 +227,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         // Designated initializers run in field order; a field not given takes its default member initializer.
         let mut items = Vec::new();
         for ((i, a), f) in (0..).zip(args).zip(self.g.fields(ty, tag)) {
-            let written = || f.default.as_ref().filter(|d| !self.g.is_in_struct(d));
+            let written = || f.default.as_ref().filter(|_| self.g.default_in_struct(f).is_none());
             if let Some(a) = a.as_ref().or_else(written) {
                 items.push(format!(".{} = {}", self.g.field_name(ty, tag, i), self.expr_typed(a)));
             }

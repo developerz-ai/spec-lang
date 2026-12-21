@@ -328,16 +328,17 @@ impl<'a> Gen<'a> {
         params.iter().rposition(|p| !p.default.as_ref().is_some_and(closed)).map_or(0, |i| i + 1)
     }
 
-    /// Whether a field's default stands in the struct. One that makes a value of a type that can hold itself could need
-    /// its own struct whole there: it is written where a constructor leaves it out.
-    pub fn is_in_struct(&self, default: &Expr) -> bool {
-        let mut recursive = false;
+    /// A field's default when it stands in the struct. One that makes a value of a type that can hold itself, or a
+    /// collection of them, could need its own struct whole there: it is written where a constructor leaves it out.
+    pub fn default_in_struct<'f>(&self, field: &'f spec_lang_lir::Field) -> Option<&'f Expr> {
+        let default = field.default.as_ref()?;
+        let mut recursive = self.lir.holds_recursive(&field.check);
         walk::exprs(default, &mut |x| {
             if let ExprKind::Construct { ty, .. } | ExprKind::Variant { ty, .. } = &x.kind {
                 recursive |= self.lir.ty(*ty).recursive;
             }
         });
-        !recursive
+        (!recursive).then_some(default)
     }
 
     pub fn fields(&self, t: TypeId, tag: Option<u32>) -> &'a [spec_lang_lir::Field] {

@@ -9,9 +9,16 @@ use spec_lang_lir::{Lir, Printer};
 use std::path::Path;
 use std::process::{Command, Output};
 
-/// Of `src/corpus/`: defaults, names, order of ends, undone writes and recursive types.
-const PROGRAMS: [&str; 5] =
-    ["defaults-that-end", "names-of-a-runtime", "order-of-ends", "state-undeclared-writes", "types-in-circles"];
+/// Of `src/corpus/`: defaults, names, order of ends, undone writes, recursive types, and what nothing reads.
+const PROGRAMS: [&str; 7] = [
+    "defaults-that-end",
+    "evaluation-order",
+    "names-of-a-runtime",
+    "order-of-ends",
+    "state-undeclared-writes",
+    "types-in-circles",
+    "unused-values",
+];
 
 fn programs() -> Vec<(String, Lir)> {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");

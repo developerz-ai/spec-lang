@@ -122,8 +122,10 @@ const RESERVED: &[&str] = &[
     "valid",
 ];
 
-/// A name as a C++ identifier: itself, or with `_` after it when C++ or the printer owns the word.
+/// A name as a C++ identifier: itself, or with `_` after it when C++ or the printer owns the word. A name the lowering
+/// made starts with `$`, which only some compilers take.
 pub fn ident(name: &str) -> String {
+    let name = name.trim_start_matches('$');
     if RESERVED.contains(&name) || name.is_empty() || name.contains("__") || name.starts_with('_') {
         format!("{}_", name.trim_start_matches('_').replace("__", "_"))
     } else {

@@ -108,8 +108,16 @@ impl<'g, 'a> Fx<'g, 'a> {
         out
     }
 
-    /// The scrutinee as something a pattern can name more than once: itself when it is a place, else a copy.
-    fn scrutinee(&mut self, e: &Expr, out: &mut String) -> String {
+    /// The scrutinee as something a pattern can name more than once: itself when it is a place, else a copy. When no
+    /// pattern is `read` it has no name, and is evaluated only for how it can end and what it does.
+    fn scrutinee(&mut self, e: &Expr, read: bool, out: &mut String) -> String {
+        if !read {
+            let fx = self.g.facts.expr(e);
+            if !fx.is_total() || fx.changes() {
+                self.discard(e, out);
+            }
+            return String::new();
+        }
         if is_place(e) {
             return self.expr(e).at(16);
         }
@@ -122,7 +130,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {
         let mut pre = String::new();
         self.push_scope();
-        let scrut = self.scrutinee(value, &mut pre);
+        let scrut = self.scrutinee(value, looks(pat), &mut pre);
         let steps = self.steps(&scrut, &value.ty, pat);
         self.pop_scope();
         let tests_only = steps.iter().all(|s| matches!(s, Step::Test(_)));
@@ -141,7 +149,8 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
         }
         let (open, close) = nest(&steps);
-        Code::atom(format!("[&]() -> bool {{\n{pre}{open}return true;\n{close}return false;\n}}()"))
+        let last = if steps.iter().any(|s| matches!(s, Step::Test(_))) { "return false;\n" } else { "" };
+        Code::atom(format!("[&]() -> bool {{\n{pre}{open}return true;\n{close}{last}}}()"))
     }
 
     /// A match as statements: the first arm whose pattern matches. `tail`: its value is the body's.
@@ -161,7 +170,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             return;
         }
-        let scrut = self.scrutinee(scrutinee, out);
+        let scrut = self.scrutinee(scrutinee, looks_at_any(arms), out);
         if self.switch(&scrut, scrutinee, arms, out, ret, true) {
             return;
         }
@@ -203,7 +212,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// A match on an `enum class` whose arms each name one variant: a `switch`.
+    /// A match on an `enum class` whose arms each name one variant, the last perhaps none: a `switch`.
     fn switch(&mut self, scrut: &str, scrutinee: &Expr, arms: &[Arm], out: &mut String, ret: Ret, tail: bool) -> bool {
         let LTy::Named(sum) = &scrutinee.ty else { return false };
         if !self.g.is_enum(*sum) {
@@ -216,6 +225,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                 [] if i + 1 == arms.len() => cases.push(None),
                 _ => return false,
             }
+        }
+        if cases.iter().all(Option::is_none) {
+            return false;
         }
         let mut seen: Vec<u32> = Vec::new();
         for tag in cases.iter().flatten() {
@@ -256,7 +268,7 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// A statement match as `if / else if`, for arms that all test before they bind.
     fn chain(&mut self, scrutinee: &Expr, arms: &[Arm], out: &mut String) {
-        let scrut = self.scrutinee(scrutinee, out);
+        let scrut = self.scrutinee(scrutinee, looks_at_any(arms), out);
         if self.switch(&scrut, scrutinee, arms, out, Ret::Void, false) {
             return;
         }
@@ -294,6 +306,18 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         out.push_str("}\n");
     }
+}
+
+/// Whether matching the pattern reads the value.
+fn looks(p: &Pat) -> bool {
+    p.steps.iter().any(|s| !matches!(s, PatStep::Never))
+}
+
+/// Whether finding the arm reads the value: one does before an arm that takes everything, or there is no such arm and
+/// the value is named in what stops the match.
+fn looks_at_any(arms: &[Arm]) -> bool {
+    let reached = arms.iter().position(|a| a.pat.steps.is_empty());
+    reached.is_none_or(|end| arms[..end].iter().any(|a| looks(&a.pat)))
 }
 
 /// Whether no arm's pattern tests anything once it has bound a name. Asked of the patterns, before any arm is printed:

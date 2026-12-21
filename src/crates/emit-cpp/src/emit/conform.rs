@@ -1,7 +1,7 @@
 //! `conform`: whether a value is of a declared type, claims included, as a
 //! C++ condition. A type with nothing to check gives no condition.
 
-use super::Fx;
+use super::{Fx, closed};
 use spec_lang_lir::{ClaimId, DTy};
 
 impl<'g, 'a> Fx<'g, 'a> {
@@ -62,11 +62,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.bind("self", v);
         let body = self.expr(&c.body);
         self.pop_scope();
-        if self.g.facts.expr(&c.body).can_fail() {
+        let holds = if self.g.facts.expr(&c.body).can_fail() {
             format!("rt::holds([&] {{ return {}; }})", body.s)
         } else {
             body.at(5)
-        }
+        };
+        // A claim need not look at its value; the parameter that carries it is still named.
+        if closed(&c.body) { format!("(static_cast<void>({v}), {holds})") } else { holds }
     }
 }
 
