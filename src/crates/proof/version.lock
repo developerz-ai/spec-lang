@@ -1,0 +1,2 @@
+# The kernel's versions, each with the hash of src/ that `tests/version.rs` computes. A line is added, never changed.
+1 d49317176bdb0374
