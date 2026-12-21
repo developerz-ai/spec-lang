@@ -1,0 +1,17 @@
+// What a rule writes is what a call of it does, whether it says so or not.
+
+state n: Int = 0;
+state seen: Int = 0;
+
+rule quiet() -> () = { n = n + 1; }
+rule through() -> () = { quiet(); }
+
+@why("writes one state itself and one through a rule")
+@uses(n.write, seen.write)
+pub rule both() -> () = { through(); seen = n; }
+
+@why("only reads")
+@uses(n.read)
+pub rule look() -> Int = n;
+
+test all_of_them = { both() -> (); look() -> 1; assert seen == 1; }

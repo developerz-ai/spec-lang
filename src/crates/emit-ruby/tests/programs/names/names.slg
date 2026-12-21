@@ -1,0 +1,42 @@
+// Names Ruby cannot take, beside names that are what those become.
+
+type Pair(new: Int, new_: Int, end: Int, end_: Int, hash: Int, hash_: Int);
+type Form = Round(class: Int, class_: Int) | Square(class_: Int, side: Int);
+
+state hash: Int = 1;
+state hash_: Int = 2;
+
+fn send(x: Int) -> Int = x + 1;
+fn send_(x: Int) -> Int = x + 2;
+fn end(x: Int, then: Int = 0, then_: Int = then + 1) -> Int = x + then * 10 + then_ * 100;
+fn self_(this: Int) -> Int = this;
+fn class_of(f: Form) -> Int = f.class_;
+
+fn locals(then: Int, then_: Int) -> Int = {
+  let next = then + 1;
+  let next_ = then_ + 2;
+  return next * 100 + next_;
+}
+
+test calls = {
+  send(1) -> 2;
+  send_(1) -> 3;
+  end(1) -> 101;
+  end(1, then_: 2) -> 201;
+  end(1, then: 2) -> 321;
+  self_(4) -> 4;
+  locals(1, then_: 2) -> 204;
+}
+
+test fields = {
+  let p = Pair(1, new_: 2, end: 3, end_: 4, hash: 5, hash_: 6);
+  assert p.new == 1 and p.new_ == 2 and p.end == 3 and p.end_ == 4 and p.hash == 5 and p.hash_ == 6;
+  assert "{p}" == "Pair(1, new_: 2, end: 3, end_: 4, hash: 5, hash_: 6)";
+}
+
+test fields_of_variants = {
+  class_of(Round(1, class_: 2)) -> 2;
+  class_of(Square(3, side: 4)) -> 3;
+}
+
+test states = { assert hash == 1 and hash_ == 2; }

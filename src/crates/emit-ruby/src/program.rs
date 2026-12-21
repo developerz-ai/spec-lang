@@ -2,21 +2,21 @@
 //! name, with its parameters' declared types; nothing here is specific to a library.
 
 use crate::code;
-use crate::decls::HEADER;
 use crate::expr::keywords_from;
+use crate::file::HEADER;
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::{Handler, Info, Manifest, OpKind, Param};
 
-pub(crate) fn file(g: &Gen<'_>, requires: &[String]) -> R<String> {
+pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
     let mut fx = Fx::outside(g);
     let mut entries = Vec::new();
     for (i, s) in lir.states.iter().enumerate() {
         let ty = fx.dty(&s.check)?;
         let init = match (&s.init, Fx::empty_of(&s.ty)) {
-            (Some(e), _) => fx.expr(e)?.text,
+            (Some(e), _) => fx.expr(e)?.s,
             (None, Some(empty)) => empty.to_string(),
             (None, None) => {
                 return Err(g.unsupported(
@@ -26,31 +26,36 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[String]) -> R<String> {
             }
         };
         let args = vec![code::string(&s.info.qualified), format!(":{}", g.names.world[i]), thunk(&ty), thunk(&init)];
-        entries.push(code::call("p.state", &args).text);
+        entries.push(code::call("p.state", &args).s);
     }
-    for r in &lir.rules {
+    for (i, r) in lir.rules.iter().enumerate() {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
         if !r.triggers.is_empty() {
             let notes: Vec<String> = r.triggers.iter().map(note).collect();
             args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));
         }
-        args.extend(meta(&r.info, &r.uses));
+        args.extend(why(&r.info));
+        let writes: Vec<String> =
+            g.facts.rules[i].writes.iter().map(|s| lir.state(*s).info.qualified.clone()).collect();
+        if !writes.is_empty() {
+            args.push(format!("writes: {}", code::words(&writes)));
+        }
         args.extend(foreign(&r.body));
-        entries.push(code::call("p.rule", &args).text);
+        entries.push(code::call("p.rule", &args).s);
     }
     for f in &lir.fns {
         let mut args = callable(&mut fx, &f.info, &f.params)?;
         if let Some(t) = &f.result_check {
             args.push(format!("result: {}", thunk(&fx.dty(t)?)));
         }
-        args.extend(meta(&f.info, &f.uses));
+        args.extend(why(&f.info));
         args.extend(foreign(&f.body));
-        entries.push(code::call("p.fn", &args).text);
+        entries.push(code::call("p.fn", &args).s);
     }
     for l in &lir.laws {
         let params = params(&mut fx, &l.params)?;
-        let locals: Vec<String> = l.params.iter().map(|p| names::local(&p.name)).collect();
-        let call = fx.call_named(l.info.module, &l.info.name, &locals).text;
+        let locals = names::params(&l.params);
+        let call = fx.call_named(&l.info, &locals).s;
         let names_of = |ids: &[spec_lang_ir::RuleId]| {
             code::words(&ids.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect::<Vec<_>>())
         };
@@ -62,7 +67,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[String]) -> R<String> {
             format!("traced: {}", names_of(&l.traced)),
             format!("start: {}", names_of(&l.start_rules)),
         ];
-        entries.push(code::call("p.law", &args).text);
+        entries.push(code::call("p.law", &args).s);
     }
     for h in &lir.handlers {
         entries.push(handler(g, h)?);
@@ -96,15 +101,8 @@ fn thunk(body: &str) -> String {
     if body.contains('\n') { format!("lambda do\n{}\nend", code::indent(body)) } else { format!("-> {{ {body} }}") }
 }
 
-fn meta(info: &Info, uses: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    if let Some(why) = &info.why {
-        out.push(format!("why: {}", code::string(why)));
-    }
-    if !uses.is_empty() {
-        out.push(format!("uses: {}", code::words(uses)));
-    }
-    out
+fn why(info: &Info) -> Option<String> {
+    info.why.as_ref().map(|why| format!("why: {}", code::string(why)))
 }
 
 /// `[p.param("title", -> { Title }), p.param("tags", -> { ... }, optional: true)]`.
@@ -115,7 +113,7 @@ fn params(fx: &mut Fx<'_>, params: &[Param]) -> R<String> {
         if p.default.is_some() {
             args.push("optional: true".into());
         }
-        out.push(code::call("p.param", &args).text);
+        out.push(code::call("p.param", &args).s);
     }
     Ok(code::list("", "[", &out, "]"))
 }
@@ -126,12 +124,12 @@ fn callable(fx: &mut Fx<'_>, info: &Info, ps: &[Param]) -> R<Vec<String>> {
     let keywords = keywords_from(ps);
     let positional: Vec<String> = (0..keywords.min(ps.len())).map(|i| format!("a[{i}]")).collect();
     let named: Vec<String> =
-        ps.iter().enumerate().skip(keywords).map(|(i, p)| format!("{}: a[{i}]", names::local(&p.name))).collect();
+        names::params(ps).iter().enumerate().skip(keywords).map(|(i, name)| format!("{name}: a[{i}]")).collect();
     let mut args = positional;
     if !named.is_empty() {
         args.push(format!("**Spec.given({})", named.join(", ")));
     }
-    let call = fx.call_named(info.module, &info.name, &args).text;
+    let call = fx.call_named(info, &args).s;
     let a = if ps.is_empty() { "_a" } else { "a" };
     Ok(vec![code::string(&info.qualified), params(fx, ps)?, format!("->({a}) {{ {call} }}")])
 }
@@ -139,11 +137,11 @@ fn callable(fx: &mut Fx<'_>, info: &Info, ps: &[Param]) -> R<Vec<String>> {
 fn note(n: &Note) -> String {
     let mut args = vec![code::string(&n.library), code::string(&n.name)];
     args.extend(n.args.iter().map(note_arg));
-    code::call("p.note", &args).text
+    code::call("p.note", &args).s
 }
 
 fn note_arg(a: &NoteArg) -> String {
-    format!("{}: {}", names::local(&a.param), note_value(&a.value))
+    format!("{}: {}", a.param, note_value(&a.value))
 }
 
 fn note_value(v: &NoteValue) -> String {
@@ -169,7 +167,7 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
         for s in &p.state {
             let mut fx = Fx::outside(g);
             let init = match (&s.default, Fx::empty_of(&s.ty)) {
-                (Some(e), _) => fx.expr(e)?.text,
+                (Some(e), _) => fx.expr(e)?.s,
                 (None, Some(empty)) => empty.to_string(),
                 (None, None) => "nil".into(),
             };
@@ -189,7 +187,7 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
         if let Some(ps) = &op.params {
             op_args.push(params(&mut fx, ps)?);
         }
-        let head = code::call("p.operation", &op_args).text;
+        let head = code::call("p.operation", &op_args).s;
         let arm = pretend.and_then(|p| p.arms.get(i).and_then(|a| a.as_ref().map(|a| (p, a))));
         let text = match arm {
             None => head,
@@ -198,17 +196,17 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
                 let state = locals.clone();
                 locals.extend(arm.params.iter().map(|(n, _)| fx.bind_param(n)));
                 let reply = fx.fresh("reply");
-                let value = fx.expr(&arm.body)?.text;
+                let value = fx.expr(&arm.body)?.s;
                 let body = vec![crate::stmt::assign(&reply, &value), format!("[{reply}, [{}]]", state.join(", "))];
-                code::block(&head, &locals, &body).text
+                code::block(&head, &locals, &body).s
             }
         };
-        ops.push(format!("{}: {text}", names::method(&op.name)));
+        ops.push(format!("{}: {text}", op.name));
     }
     if !ops.is_empty() {
         args.push(format!("ops: {}", code::list("", "{", &ops, "}")));
     }
-    Ok(code::call("p.handler", &args).text)
+    Ok(code::call("p.handler", &args).s)
 }
 
 /// One app's manifest.
@@ -236,5 +234,5 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
             code::words(&a.rules.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect::<Vec<_>>())
         ),
     ];
-    code::call("p.app", &args).text
+    code::call("p.app", &args).s
 }

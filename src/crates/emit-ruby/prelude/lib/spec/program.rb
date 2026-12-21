@@ -17,20 +17,21 @@ module Spec
 
     def initialize(name, type, optional: false)
       @name = name
-      @type = type
+      @type_of = type
       @optional = optional
     end
 
-    def type = @type.call
+    def type = @type ||= @type_of.call
 
     def optional? = @optional
   end
 
   # A rule or a fn as a library's runtime and the trace generator see it. `call` takes every argument, in order.
   class Callable
-    attr_reader :id, :name, :params, :triggers, :why, :uses, :extern
+    # `writes` names every state a call can write, itself or through a rule it calls.
+    attr_reader :id, :name, :params, :triggers, :why, :writes, :extern
 
-    def initialize(id, name, params, body, result: nil, triggers: [], why: nil, uses: [], extern: nil)
+    def initialize(id, name, params, body, result: nil, triggers: [], why: nil, writes: [], extern: nil)
       @id = id
       @name = name
       @params = params
@@ -38,7 +39,7 @@ module Spec
       @result = result
       @triggers = triggers
       @why = why
-      @uses = uses
+      @writes = writes
       @extern = extern
     end
 
@@ -66,11 +67,11 @@ module Spec
     def initialize(name, member, type, init)
       @name = name
       @member = member
-      @type = type
+      @type_of = type
       @init = init
     end
 
-    def type = @type.call
+    def type = @type ||= @type_of.call
 
     def initial = @init.call
   end

@@ -1,0 +1,33 @@
+// `@cases` on tests: a row's arguments are bound as a call binds them, and what the body gives is compared.
+
+type Small = 0..=9;
+
+state n: Int = 4;
+
+@why("a row can expect a refusal, with its data or without")
+@uses(n.write)
+pub rule add(k: Small) -> Int = {
+  if k == 7 { fail Unlucky(k); }
+  n = n + k;
+  return n;
+}
+
+@cases(
+  (1) -> 5,
+  (3) -> 8,
+  (7) -> fail Unlucky(7),
+  (7) -> fail Unlucky,
+  (7) -> fail Unlucky(8),
+  (7) -> 11,
+  (11) -> 15,
+)
+test adding(k: Small) = { return add(k); }
+
+@cases(
+  (1) -> (),
+  (0) -> (),
+)
+test nothing_given_back(k: Small, more: Int = k + 1) = {
+  assert k + more > 2;
+  add(k) -> 4 + k;
+}

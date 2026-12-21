@@ -12,6 +12,11 @@ require "app"
 module Libs
   module Cli
     class CommandLineTest < Minitest::Test
+      # An app that another library runs has `cli` for its output alone.
+      def setup
+        skip "another library runs this app" unless App::LIBRARIES.first.equal?(Cli)
+      end
+
       def run_app(*argv, env: {})
         out = StringIO.new
         err = StringIO.new

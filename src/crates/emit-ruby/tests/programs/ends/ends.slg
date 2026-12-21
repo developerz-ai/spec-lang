@@ -1,0 +1,30 @@
+// What would never end (a loop, a recursion, a value drawn from a type that holds itself), and what only takes long.
+
+type Tree = Leaf | Node(left: Tree, value: 0..=9, right: Tree);
+type Rose(n: 0..=3, kids: List[Rose]);
+
+state roots: Map[Tree, Rose];
+
+fn forever(n: Int) -> Int = {
+  var x = n;
+  while x >= 0 { x = x + 1; }
+  return x;
+}
+fn climb(n: Int) -> Int = {
+  var x = 0;
+  while x < n { x = x + 1; }
+  return x;
+}
+fn deeper(n: Int) -> Int = deeper(n) + 1;
+fn size(t: Tree) -> Int = match t { Leaf => 0; Node(l, _, r) => 1 + size(l) + size(r); }
+fn count(r: Rose) -> Int = 1 + r.kids.map(count(it)).sum();
+
+@why("trees as keys and values of the world")
+@uses(roots.write)
+pub rule plant(t: Tree, r: Rose) -> Int = { roots[t] = r; return roots.size; }
+
+test a_loop = { forever(1) -> 0; }
+test a_long_loop = { climb(200000) -> 200000; }
+test a_recursion = { deeper(1) -> 0; }
+test trees_end(t: Tree, r: Rose) = { assert size(t) < 64; assert count(r) >= 1; }
+law none_is_lost(t: Trace[plant]) = t.states.last.roots.size >= t.states.first.roots.size;

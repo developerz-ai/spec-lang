@@ -13,6 +13,11 @@ module Libs
   module Cli
     module Store
       class StoreTest < Minitest::Test
+        # An app that another library runs has `cli` for its output alone.
+        def setup
+          skip "another library runs this app" unless App::LIBRARIES.first.equal?(Cli)
+        end
+
         def schema = Schema.new(PROGRAM, App::MANIFEST)
 
         def test_the_initial_world_survives_the_store

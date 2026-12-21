@@ -1,30 +1,31 @@
 //! The LIR's primitives. Where a Ruby method means exactly the primitive it is called; the rest are in the
 //! runtime (`lib/spec/prims.rb`), each once.
 
-use crate::code::{self, ADD, ATOM, CMP, Code, EQ, MUL, UNARY};
+use crate::code::{self, ADD, ATOM, CMP, EQ, MUL, UNARY};
 use crate::gen_::{Fx, R};
 use spec_lang_diag::Diag;
+use spec_lang_emit::Text;
 use spec_lang_lir::Prim;
 use spec_lang_lir::node::{Expr, ExprKind};
 
-fn binary(op: &str, prec: u8, a: &Code, b: &Code) -> Code {
-    Code::new(format!("{} {op} {}", a.at(prec), b.at(prec + 1)), prec)
+fn binary(op: &str, prec: u8, a: &Text, b: &Text) -> Text {
+    Text::new(format!("{} {op} {}", a.at(prec), b.at(prec + 1)), prec)
 }
 
-fn compare(op: &str, a: &Code, b: &Code) -> Code {
-    Code::new(format!("{} {op} {}", a.at(CMP + 1), b.at(CMP + 1)), CMP)
+fn compare(op: &str, a: &Text, b: &Text) -> Text {
+    Text::new(format!("{} {op} {}", a.at(CMP + 1), b.at(CMP + 1)), CMP)
 }
 
-fn method(recv: &Code, name: &str) -> Code {
-    Code::atom(format!("{}.{name}", recv.at(ATOM)))
+fn method(recv: &Text, name: &str) -> Text {
+    Text::atom(format!("{}.{name}", recv.at(ATOM)))
 }
 
-fn send(recv: &Code, name: &str, args: &[&Code]) -> Code {
-    code::call(&format!("{}.{name}", recv.at(ATOM)), &args.iter().map(|a| a.text.clone()).collect::<Vec<_>>())
+fn send(recv: &Text, name: &str, args: &[&Text]) -> Text {
+    code::call(&format!("{}.{name}", recv.at(ATOM)), &args.iter().map(|a| a.s.clone()).collect::<Vec<_>>())
 }
 
-fn helper(name: &str, args: &[Code]) -> Code {
-    code::call(name, &args.iter().map(|a| a.text.clone()).collect::<Vec<_>>())
+fn helper(name: &str, args: &[Text]) -> Text {
+    code::call(name, &args.iter().map(|a| a.s.clone()).collect::<Vec<_>>())
 }
 
 /// Whether the last argument of the primitive is a function.
@@ -49,7 +50,7 @@ fn takes_function(op: Prim) -> bool {
 }
 
 impl Fx<'_> {
-    pub(crate) fn prim(&mut self, op: Prim, args: &[Expr]) -> R<Code> {
+    pub(crate) fn prim(&mut self, op: Prim, args: &[Expr]) -> R<Text> {
         if !takes_function(op) {
             let codes = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
             return self.prim_of(op, codes);
@@ -68,13 +69,13 @@ impl Fx<'_> {
             (ListAll, [_, f]) => (f, format!("{at}.all?")),
             (ListAny, [_, f]) => (f, format!("{at}.any?")),
             (ListSumBy, [_, f]) => (f, format!("{at}.sum")),
-            (ListFold, [_, start, f]) => (f, format!("{at}.reduce({})", self.expr(start)?.text)),
-            (ListFind, [_, f]) => (f, format!("Spec::Lists.find({})", recv.text)),
-            (ListPosition, [_, f]) => (f, format!("Spec::Lists.position({})", recv.text)),
-            (ListMinBy, [_, f]) => (f, format!("Spec::Lists.min_by({})", recv.text)),
-            (ListMaxBy, [_, f]) => (f, format!("Spec::Lists.max_by({})", recv.text)),
-            (ListGroupBy, [_, f]) => (f, format!("Spec::Lists.group_by({})", recv.text)),
-            (ListSortBy, [_, f, desc]) => (f, format!("Spec::Lists.sort_by({}{})", recv.text, self.desc(desc)?)),
+            (ListFold, [_, start, f]) => (f, format!("{at}.reduce({})", self.expr(start)?.s)),
+            (ListFind, [_, f]) => (f, format!("Spec::Lists.find({})", recv.s)),
+            (ListPosition, [_, f]) => (f, format!("Spec::Lists.position({})", recv.s)),
+            (ListMinBy, [_, f]) => (f, format!("Spec::Lists.min_by({})", recv.s)),
+            (ListMaxBy, [_, f]) => (f, format!("Spec::Lists.max_by({})", recv.s)),
+            (ListGroupBy, [_, f]) => (f, format!("Spec::Lists.group_by({})", recv.s)),
+            (ListSortBy, [_, f, desc]) => (f, format!("Spec::Lists.sort_by({}{})", recv.s, self.desc(desc)?)),
             _ => return Err(wrong(op)),
         };
         self.with_block(&head, f)
@@ -85,21 +86,21 @@ impl Fx<'_> {
         Ok(match desc.kind {
             ExprKind::Bool(false) => String::new(),
             ExprKind::Bool(true) => ", desc: true".into(),
-            _ => format!(", desc: {}", self.expr(desc)?.text),
+            _ => format!(", desc: {}", self.expr(desc)?.s),
         })
     }
 
     /// A primitive over arguments already printed, in the primitive's order.
-    pub(crate) fn prim_of(&mut self, op: Prim, a: Vec<Code>) -> R<Code> {
+    pub(crate) fn prim_of(&mut self, op: Prim, a: Vec<Text>) -> R<Text> {
         use Prim::*;
         Ok(match (op, a.as_slice()) {
-            (Eq, [x, y]) => Code::new(format!("{} == {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
-            (Ne, [x, y]) => Code::new(format!("{} != {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
-            (Not, [x]) => Code::new(format!("!{}", x.at(ATOM)), UNARY),
+            (Eq, [x, y]) => Text::new(format!("{} == {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
+            (Ne, [x, y]) => Text::new(format!("{} != {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
+            (Not, [x]) => Text::new(format!("!{}", x.at(ATOM)), UNARY),
             (IntAdd, [x, y]) => binary("+", ADD, x, y),
             (IntSub, [x, y]) => binary("-", ADD, x, y),
             (IntMul, [x, y]) => binary("*", MUL, x, y),
-            (IntNeg, [x]) => Code::new(format!("-{}", x.at(ATOM)), UNARY),
+            (IntNeg, [x]) => Text::new(format!("-{}", x.at(ATOM)), UNARY),
             (IntMod, [x, y]) if nonzero_literal(y) => binary("%", MUL, x, y),
             (IntMod, _) => helper("Spec::Ints.mod", &a),
             (IntPow, _) => helper("Spec::Ints.pow", &a),
@@ -114,8 +115,8 @@ impl Fx<'_> {
             (IntGt | TextGt, [x, y]) => compare(">", x, y),
             (IntGe | TextGe, [x, y]) => compare(">=", x, y),
             (IntAbs, [x]) => method(x, "abs"),
-            (IntMin, [x, y]) => Code::atom(format!("[{}, {}].min", x.text, y.text)),
-            (IntMax, [x, y]) => Code::atom(format!("[{}, {}].max", x.text, y.text)),
+            (IntMin, [x, y]) => Text::atom(format!("[{}, {}].min", x.s, y.s)),
+            (IntMax, [x, y]) => Text::atom(format!("[{}, {}].max", x.s, y.s)),
             (IntClamp, [x, lo, hi]) => send(x, "clamp", &[lo, hi]),
             (TextSize | ListSize | SetSize | MapSize, [x]) => method(x, "size"),
             (TextBytes, [x]) => method(x, "bytes"),
@@ -135,16 +136,16 @@ impl Fx<'_> {
             (ListMin, _) => helper("Spec::Lists.min", &a),
             (ListMax, _) => helper("Spec::Lists.max", &a),
             (ListDistinct, [x]) => method(x, "uniq"),
-            (ListSort, [x, desc]) if desc.text == "false" => helper("Spec::Lists.sort", std::slice::from_ref(x)),
-            (ListSort, [x, desc]) => Code::atom(format!("Spec::Lists.sort({}, desc: {})", x.text, desc.text)),
+            (ListSort, [x, desc]) if desc.s == "false" => helper("Spec::Lists.sort", std::slice::from_ref(x)),
+            (ListSort, [x, desc]) => Text::atom(format!("Spec::Lists.sort({}, desc: {})", x.s, desc.s)),
             (ListReversed, [x]) => method(x, "reverse"),
             (ListTake, [x, n]) => send(x, "take", &[n]),
             (ListDrop, [x, n]) => send(x, "drop", &[n]),
             (ListZip, _) => helper("Spec::Lists.zip", &a),
-            (ListJoin, [x, sep]) if sep.text == "\"\"" => method(x, "join"),
+            (ListJoin, [x, sep]) if sep.s == "\"\"" => method(x, "join"),
             (ListJoin, [x, sep]) => send(x, "join", &[sep]),
             (ListConcat, [x, y]) => binary("+", ADD, x, y),
-            (ListPush, [x, y]) => Code::new(format!("{} + [{}]", x.at(ADD), y.text), ADD),
+            (ListPush, [x, y]) => Text::new(format!("{} + [{}]", x.at(ADD), y.s), ADD),
             (ListInsert, _) => helper("Spec::Lists.insert", &a),
             (ListRemove, _) => helper("Spec::Lists.remove", &a),
             (SetList, [x]) => method(x, "to_a"),
@@ -152,7 +153,7 @@ impl Fx<'_> {
             (SetUnion, _) => helper("Spec::Sets.union", &a),
             (SetDifference, [x, y]) => binary("-", ADD, x, y),
             (SetInsert, _) => helper("Spec::Sets.add", &a),
-            (SetRemove, [x, y]) => Code::new(format!("{} - [{}]", x.at(ADD), y.text), ADD),
+            (SetRemove, [x, y]) => Text::new(format!("{} - [{}]", x.at(ADD), y.s), ADD),
             (MapKeys, [x]) => method(x, "keys"),
             (MapValues, [x]) => method(x, "values"),
             (MapGet, _) => helper("Spec::Maps.get", &a),
@@ -172,8 +173,8 @@ impl Fx<'_> {
     }
 }
 
-fn nonzero_literal(c: &Code) -> bool {
-    c.text.parse::<i128>().is_ok_and(|n| n != 0)
+fn nonzero_literal(c: &Text) -> bool {
+    c.s.parse::<i128>().is_ok_and(|n| n != 0)
 }
 
 fn wrong(op: Prim) -> Diag {

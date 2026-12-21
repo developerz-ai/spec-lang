@@ -1,0 +1,35 @@
+// The order of a write whose key or value changes state (the value, then the keys), and claims on what a removal leaves.
+
+type Some2 = List[Int] where self.size >= 1;
+type Two = Map[Int, Int] where self.size >= 1;
+state n: Int = 0;
+state m: Map[Int, Int];
+state l: Some2 = [4, 5];
+state k: Two = Map(1 -> 1);
+
+@why("counts")
+@uses(n.write)
+pub rule next() -> Int = { n = n + 1; return n; }
+
+@why("a key that writes")
+@uses(m.write, n.write)
+pub rule put(v: Int) -> () = { m[next()] = v + n; }
+
+@why("a value that writes what the key read")
+@uses(m.write, n.write)
+pub rule both() -> () = { m[n] = next(); }
+
+@why("removal")
+@uses(l.write, k.write)
+pub rule cut(i: Int) -> () = { l.remove(i); }
+@why("removal")
+@uses(k.write)
+pub rule cut_key(i: Int) -> () = { k.remove(i); }
+
+test a_key_that_writes = { put(1) -> (); put(5) -> (); assert m == Map(1 -> 1, 2 -> 6) and n == 2; }
+test a_value_that_writes = { put(1) -> (); both() -> (); both() -> (); assert m == Map(1 -> 1, 2 -> 2, 3 -> 3); }
+test cut_one = { cut(0) -> (); assert l == [5]; }
+test cut_all = { cut(0) -> (); cut(0) -> (); }
+test cut_4 = { cut(4) -> (); }
+test cut_keys = { cut_key(1) -> (); }
+test cut_no_key = { cut_key(2) -> (); }

@@ -1,0 +1,58 @@
+// What a write and a constructor must refuse: a field's range, a claim on the record around a written place, a map's
+// key, and the same for a `var`.
+
+type Small = 0..=9;
+type Ends(lo: Int, hi: Int);
+type Span = Ends where self.lo <= self.hi;
+type Item(name: Text, qty: Small, tags: List[Small] = [], span: Span = Ends(1, hi: 5));
+type Shelf(first: Item, rest: Map[Small, Item]);
+type Token = Num(n: Small) | Pair(a: Token, b: Token) | End;
+type Few = Map[Small, Int] where self.size <= 2;
+type Sized = Item where self.qty <= self.tags.size + 5;
+
+state shelf: Shelf = Shelf(Item("a", qty: 1), rest: Map(1 -> Item("x", qty: 2)));
+state few: Few;
+state range: Span = Ends(1, hi: 5);
+
+@why("a write to a field of a claimed record")
+@uses(range.write)
+pub rule stretch(lo: Int) -> () = { range.lo = lo; }
+
+@why("a write to a claimed map")
+@uses(few.write)
+pub rule put(k: Int, v: Int) -> () = { few[k] = v; }
+
+@why("a write under a key")
+@uses(shelf.write)
+pub rule widen(k: Int, hi: Int) -> () = { shelf.rest[k].span.hi = hi; }
+
+@why("an operation on a list inside a record")
+@uses(shelf.write)
+pub rule tag(n: Int) -> () = { shelf.first.tags.push(n); }
+
+fn token(n: Int) -> Token = Num(n);
+fn sized(i: Item) -> Sized = i;
+
+test a_record_checks_its_fields = { assert Item("a", qty: 10).qty == 10; }
+test a_change_checks_its_field = { assert Item("a", qty: 1).with(qty: 11).qty == 11; }
+test a_variant_checks_its_fields = { assert token(10).is(Num(_)); }
+test a_variant_inside_a_variant = { assert Pair(token(1), b: token(10)).is(Pair(_, _)); }
+test a_variant_that_conforms = { assert Pair(token(1), b: token(9)) == Pair(Num(1), b: Num(9)); }
+
+test stretch_ok = { stretch(3) -> (); assert range.lo == 3; }
+test stretch_too_far = { stretch(6) -> (); }
+test put_ok = { put(1, v: 1) -> (); put(9, v: 2) -> (); assert few.size == 2; }
+test put_a_third = { put(1, v: 1) -> (); put(9, v: 2) -> (); put(3, v: 2) -> (); }
+test put_a_key_out_of_range = { put(10, v: 1) -> (); }
+test widen_ok = { widen(1, hi: 7) -> (); assert shelf.rest[1].span.hi == 7; }
+test widen_below_lo = { widen(1, hi: 0) -> (); }
+test widen_what_is_missing = { widen(3, hi: 0) -> fail Missing; }
+test tag_ok = { tag(9) -> (); assert shelf.first.tags == [9]; }
+test tag_out_of_range = { tag(10) -> (); }
+
+test a_var_of_a_claimed_type = { var s: Span = Ends(1, hi: 5); s.lo = 9; }
+test a_var_of_a_range = { var n: Small = 3; n = n + 10; }
+test a_key_of_a_var = { var m: Map[Small, Int] = Map(1 -> 1); m[11] = 2; }
+test a_field_of_an_untyped_var = { var i = Item("a", qty: 1); i.qty = 10; }
+test a_var_stays_what_it_was = { var i = Item("a", qty: 1); i.qty = 9; assert i.qty == 9; }
+test a_record_that_is_no_longer_sized = { var i = Item("a", qty: 1); i.qty = 9; sized(i) -> i; }

@@ -7,6 +7,7 @@ mod checks;
 mod code;
 mod decls;
 mod expr;
+mod file;
 mod gen_;
 mod names;
 mod pattern;
@@ -33,12 +34,12 @@ impl Printer for Ruby {
 
     fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
         let g = gen_::Gen::new(lir);
-        project::base(&g).map_err(|d| vec![d])
+        project::base(&g).map_err(|d| vec![d])?.finish()
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         let g = gen_::Gen::new(lir);
-        app::project(&g, app).map_err(|d| vec![d])
+        app::project(&g, app)
     }
 }
 

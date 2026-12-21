@@ -40,6 +40,15 @@ module Spec
     end
 
     def conforms?(value) = reject(value).nil?
+
+    # The type's own values can hold values of the type.
+    def recursive? = @recursive
+
+    def holds_recursive?
+      return @holds_recursive unless @holds_recursive.nil?
+
+      @holds_recursive = recursive? || part_types.any?(&:holds_recursive?)
+    end
   end
 
   # What a record class is extended with: its name and field types, for claims, show, order and the libraries.
@@ -47,9 +56,10 @@ module Spec
     include Declared
 
     # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names.
-    def spec(name, field_names = nil, &types)
+    def spec(name, field_names = nil, recursive: false, &types)
       @spec_name = name
       @field_names = field_names
+      @recursive = recursive
       @types = types
     end
 
@@ -60,6 +70,8 @@ module Spec
     def field_names = @field_names ||= members.map(&:to_s)
 
     def field_types = @field_types ||= @types.call
+
+    alias part_types field_types
 
     # [name, member, type] per field, in declared order.
     def fields = @fields ||= field_names.zip(members, field_types)
@@ -90,14 +102,18 @@ module Spec
       end
       nil
     end
-
   end
 
   # What a sum's module is extended with: `Open = variant("Open")`, `Held = variant("Held", :by) { [TEXT] }`.
   module Sum
     include Declared
 
-    def spec(name) = @spec_name = name
+    # `shortest` names the variants with the fewest values inside one another, when the sum can hold itself.
+    def spec(name, shortest: nil)
+      @spec_name = name
+      @recursive = !shortest.nil?
+      @shortest_names = shortest
+    end
 
     def spec_name = @spec_name
 
@@ -105,9 +121,15 @@ module Spec
 
     def variants = @variants ||= []
 
+    def shortest = @shortest ||= variants.select { |v| @shortest_names.include?(v.variant_name) }
+
+    def part_types = variants.grep(Class).flat_map(&:field_types)
+
     # A variant without fields is one frozen value; one with fields is a Data class.
-    def variant(name, *members, field_names: nil, &types)
+    # `claims`: the type of one of its fields can refuse a value.
+    def variant(name, *members, field_names: nil, claims: false, &types)
       made = members.empty? ? Constant.new(self, variants.size, name) : fielded(name, members, field_names, types)
+      made.include(Claimed) if claims
       variants << made
       made
     end
@@ -116,7 +138,7 @@ module Spec
       return @strict unless @strict.nil?
 
       @strict = false
-      @strict = variants.any? { |v| v.is_a?(Class) && v.field_types.any?(&:strict?) }
+      @strict = part_types.any?(&:strict?)
     end
 
     def reject(value)
@@ -188,6 +210,14 @@ module Spec
       end
     end
 
+    # Every constructor of a variant checks its fields.
+    module Claimed
+      def initialize(...)
+        super
+        self.class.claim!(self)
+      end
+    end
+
     # Instance side of a variant with fields.
     module Fielded
       def spec_sum = self.class.spec_sum
@@ -198,6 +228,13 @@ module Spec
 
       def spec_fields = deconstruct
     end
+  end
+
+  # `value.name` on a sum: `members` has the member of each variant, nil for one without such a field.
+  def self.field(value, name, members)
+    member = members[value.spec_tag]
+    stop!("E-TYPE-MISMATCH", "#{show(value)} has no field `#{name}`") if member.nil?
+    value.public_send(member)
   end
 
   # A call of a rule as a trace records it. `rule` is the program's Spec::Rule.

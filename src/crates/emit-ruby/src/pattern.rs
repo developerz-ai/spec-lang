@@ -1,8 +1,10 @@
 //! `match` and `.is(...)`: a compiled pattern's tests become one Ruby condition, its bindings assignments.
 
-use crate::code::{self, ATOM, Code};
+use crate::code::{self, ATOM};
+use crate::expr::repeatable;
 use crate::gen_::{Fx, R};
 use crate::stmt::assign;
+use spec_lang_emit::Text;
 use spec_lang_lir::node::*;
 use spec_lang_lir::{LTy, TypeDef, walk};
 
@@ -99,19 +101,18 @@ impl Fx<'_> {
     }
 
     /// `x.is(pattern)`.
-    pub(crate) fn is(&mut self, value: &Expr, pat: &Pat) -> R<Code> {
+    pub(crate) fn is(&mut self, value: &Expr, pat: &Pat) -> R<Text> {
         let v = self.expr(value)?;
         let once = pat.steps.len() <= 1 || matches!(value.kind, ExprKind::Local(_));
         let subject = if once { v.at(ATOM) } else { self.fresh("subject") };
-        self.push();
-        let tests = self.tests(pat, &subject);
-        self.pop();
-        let cond = tests?.cond.unwrap_or_else(|| "true".into());
+        let tests = self.scoped(|fx| fx.tests(pat, &subject))?;
+        let cond = tests.cond.unwrap_or_else(|| "true".into());
         Ok(match (once, pat.steps.len()) {
-            (true, 0) => Code::atom(format!("({}; true)", v.text)),
-            (true, 1) => Code::new(cond.clone(), if cond.contains(" == ") { code::EQ } else { ATOM }),
-            (true, _) => Code::new(cond, code::AND),
-            (false, _) => Code::atom(format!("({subject} = {}; {cond})", v.text)),
+            (true, 0) if repeatable(value) => Text::atom("true"),
+            (true, 0) => Text::atom(format!("({}; true)", v.s)),
+            (true, 1) => Text::new(cond.clone(), if cond.contains(" == ") { code::EQ } else { ATOM }),
+            (true, _) => Text::new(cond, code::AND),
+            (false, _) => Text::atom(format!("({subject} = {}; {cond})", v.s)),
         })
     }
 
@@ -160,9 +161,9 @@ impl Fx<'_> {
     pub(crate) fn match_lines(&mut self, scrutinee: &Expr, arms: &[Arm], value: bool) -> R<Vec<String>> {
         let mut lines = Vec::new();
         let subject = match &scrutinee.kind {
-            ExprKind::Local(n) => self.lookup(n),
+            ExprKind::Local(n) => self.lookup(n, scrutinee.span)?,
             _ => {
-                let v = self.expr(scrutinee)?.text;
+                let v = self.expr(scrutinee)?.s;
                 let name = self.fresh("subject");
                 lines.push(assign(&name, &v));
                 name
@@ -172,18 +173,15 @@ impl Fx<'_> {
         let none = format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{Spec.show({subject})}}\")");
         let mut branches: Vec<(Option<String>, Vec<String>)> = Vec::new();
         for (i, arm) in arms.iter().enumerate() {
-            self.push();
-            let tests = self.tests(&arm.pat, &subject);
-            let body = tests.and_then(|t| {
+            let (cond, body) = self.scoped(|fx| {
+                let t = fx.tests(&arm.pat, &subject)?;
                 let mut body = t.binds;
-                body.extend(if value { self.value_lines(&arm.value)? } else { self.effect_lines(&arm.value)? });
+                body.extend(if value { fx.value_lines(&arm.value)? } else { fx.effect_lines(&arm.value)? });
                 if value && body.is_empty() {
                     body.push("nil".into());
                 }
                 Ok((t.cond, body))
-            });
-            self.pop();
-            let (cond, body) = body?;
+            })?;
             let cond = match &whens {
                 Some(w) => w.get(i).cloned().flatten(),
                 None => cond,

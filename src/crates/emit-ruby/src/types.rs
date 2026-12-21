@@ -1,8 +1,9 @@
 //! Declared types as Ruby values (`Spec::Type`), and whether a check against one can ever fail.
 
+use crate::code;
 use crate::gen_::{Fx, R};
 use spec_lang_ir::TypeId;
-use spec_lang_lir::{DTy, LTy, TypeDef};
+use spec_lang_lir::{ClaimId, DTy, LTy, TypeDef};
 
 impl Fx<'_> {
     /// Whether a value of the right `LTy` can be outside `t`: a range or a claim inside. A record or a sum
@@ -48,15 +49,20 @@ impl Fx<'_> {
             DTy::Range { lo, hi, inclusive: true } => format!("Spec::Type.range({lo}, {hi})"),
             DTy::Range { lo, hi, inclusive: false } => format!("Spec::Type.range({lo}, {hi}, exclusive: true)"),
             DTy::Where(base, claim) => {
-                let c = self.g.lir.claim(*claim);
-                let base = self.dty(base)?;
-                self.push();
-                let this = self.bind_param("self");
-                let body = self.expr(&c.body);
-                self.pop();
-                let head = format!("Spec::Type.where({}, {}, -> {{ {base} }})", claim.0, crate::code::string(&c.text));
-                crate::code::block(&head, &[this], &[body?.text]).text
+                let text = code::string(&self.g.lir.claim(*claim).text);
+                let head = format!("Spec::Type.where({}, {text}, -> {{ {} }})", claim.0, self.dty(base)?);
+                self.with_claim(&head, *claim)?
             }
+        })
+    }
+
+    /// `head { |this| ... }`: a call that takes the claim as its block.
+    pub(crate) fn with_claim(&mut self, head: &str, claim: ClaimId) -> R<String> {
+        let c = self.g.lir.claim(claim);
+        self.in_block(|fx| {
+            let this = fx.bind_param("self");
+            let body = fx.expr(&c.body)?.s;
+            Ok(code::block(head, &[this], &[body]).s)
         })
     }
 
@@ -65,7 +71,15 @@ impl Fx<'_> {
         if !self.strict(t) {
             return Ok(value);
         }
-        Ok(crate::code::call(&format!("{}.check", self.dty_recv(t)?), &[value, crate::code::string(what)]).text)
+        Ok(code::call(&format!("{}.check", self.dty_recv(t)?), &[value, code::string(what)]).s)
+    }
+
+    /// What a body checks the value it gives against, or nothing when every value conforms.
+    pub(crate) fn result_type(&mut self, t: Option<&DTy>) -> R<Option<String>> {
+        match t {
+            Some(t) if self.strict(t) => Ok(Some(self.dty_recv(t)?)),
+            _ => Ok(None),
+        }
     }
 
     fn dty_recv(&mut self, t: &DTy) -> R<String> {
