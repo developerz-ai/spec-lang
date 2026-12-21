@@ -97,8 +97,8 @@ void encode(std::string& out, const Type& type, const Data& data) {
       const Type& value = (*type.args.at(1))();
       const auto& entries = data.entries();
       const bool keyed = keyed_records(type) && std::ranges::all_of(entries, [&](const auto& e) {
-                           return encoded(key, e.first) == encoded(key, e.second.values().at(0));
-                         });
+        return encoded(key, e.first) == encoded(key, e.second.values().at(0));
+      });
       out.push_back('[');
       for (std::size_t i = 0; i < entries.size(); ++i) {
         if (i > 0) out.push_back(',');

@@ -21,7 +21,7 @@ struct Vec3 {
   friend rt::Text show(const Vec3& value);
 };
 // Whether a value conforms to Vec3: its claims and its fields'.
-bool valid_vec3(const Vec3& value);
+bool valid(const Vec3& value);
 
 // lo is the corner nearest minus infinity on every axis
 // type hop.geom.Box (hop/geom.slg:11)
@@ -33,7 +33,7 @@ struct Box {
   friend rt::Text show(const Box& value);
 };
 // Whether a value conforms to Box: its claims and its fields'.
-bool valid_box(const Box& value);
+bool valid(const Box& value);
 
 // 256 sub-metres to the metre: a power of two, so metres are exact binary fractions
 // const hop.geom.unit (hop/geom.slg:6)
@@ -77,7 +77,7 @@ bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Bo
 rt::Int triangle(rt::Int t, rt::Int n);
 
 // fn hop.geom.approach (hop/geom.slg:58)
-rt::Int approach(rt::Int v, rt::Int target, rt::Int step_2);
+rt::Int approach(rt::Int v, rt::Int target, rt::Int step);
 
 // fn hop.geom.vec_text (hop/geom.slg:62)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v);

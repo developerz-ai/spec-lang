@@ -1,0 +1,16 @@
+// Types in circles through their defaults.
+type Shape = Circle(r: Int, holes: List[Shape]) | Square(side: Int, inner: Option[Shape]);
+type A(b: List[B] = []);
+type B(a: Option[A] = none, n: 0..=3 = 1);
+type Leafy(kids: List[Leafy] = [Leafy(kids: [])], n: Int = 4);
+fn area(s: Shape) -> Int = match s { Circle(r, _) => 3 + r; Square(n, _) => n; }
+test defaults_in_records = {
+  assert area(Circle(1, [])) == 4 and area(Square(2, none)) == 2;
+  assert A(b: [B(), B(a: Some(A()))]).b.size == 2;
+  assert Leafy(kids: []).n == 4;
+}
+test drawn(s: Shape, a: A) = { assert area(s) == area(s) and a == a; }
+test a_default_of_its_own_type = {
+  assert Leafy() == Leafy(kids: [Leafy(kids: [], n: 4)], n: 4);
+  assert Leafy().kids.size == 1;
+}

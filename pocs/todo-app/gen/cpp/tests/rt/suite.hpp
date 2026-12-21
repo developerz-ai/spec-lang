@@ -1,9 +1,11 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // Runs every check of a program as `spec-lang test` does and prints one JSON line per check:
-// {"check": "<name>", "status": "pass" | "fail" | "blocked"}. A `@cases` row, a test (its `@given` world,
-// then its steps), a property (generated arguments), a law (random traces).
+// {"check": "<name>", "status": "pass" | "fail" | "blocked"}, and what a passing one saw as "digest".
+// A `@cases` row, a test (its `@given` world, then its steps), a property (generated arguments), a law
+// (random traces).
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -12,19 +14,28 @@
 #include <variant>
 #include <vector>
 
+#include "rt/budget.hpp"
+#include "rt/digest.hpp"
 #include "rt/random.hpp"
 #include "rt/value.hpp"
 
 namespace rt::test {
 
-// Counts and the base seed: the defaults of `spec-lang test`.
+// What to run: the counts and the base seed, by default those of `spec-lang test`, and which checks.
 struct Config {
   std::uint64_t seed = 0;
-  std::uint32_t runs = 100;
-  std::uint32_t traces = 200;
-  std::uint32_t steps = 40;
-  std::uint32_t prefix = 10;
+  std::uint64_t runs = 100;
+  std::uint64_t traces = 200;
+  std::uint64_t steps = 40;
+  std::uint64_t prefix = 10;
+  // The checks whose index, counted from 0, leaves `shard` when divided by `shards`.
+  std::uint64_t shard = 0;
+  std::uint64_t shards = 1;
 };
+
+// The body of `main`: reads the options, runs `checks` where deep calls have room, and gives the exit code: 0,
+// 1 when a check failed, 2 for options that are none.
+int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks);
 
 // Why a check did not pass, with the toolchain's diagnostic code.
 struct Diag {
@@ -35,157 +46,152 @@ struct Diag {
 // The exception being handled, as a diagnostic. Call only inside a catch block.
 Diag current_diag();
 
-// `subject -> value;`
+// How a step or a `@cases` row went: its value or its refusal as text, and whether it is the expected one.
+struct Answer {
+  std::string reply;
+  bool holds = false;
+  std::string wanted;
+};
+
+// `subject` evaluated, then `wanted`: the same value.
 template <class F, class G>
-void expect_value(F&& subject, G&& wanted) {
-  std::optional<Failure> refused;
+Answer gives(F&& subject, G&& wanted) {
   using T = std::decay_t<std::invoke_result_t<G>>;
   std::optional<T> got;
+  Answer answer;
   try {
     got.emplace(subject());
-  } catch (const Failure& f) {
-    refused = f;
+    answer.reply = str(*got);
+  } catch (const Failure& refusal) {
+    answer.reply = str(refusal);
   }
   const T want = wanted();
-  if (refused) throw CheckFailed{"the step gave " + show(*refused) + ", expected " + str(want)};
-  if (!(*got == want)) throw CheckFailed{"the step gave " + str(*got) + ", expected " + str(want)};
+  answer.wanted = str(want);
+  answer.holds = got.has_value() && *got == want;
+  return answer;
 }
 
-// `subject -> fail E;` or `subject -> fail E(data);`: with data, the data must be equal too.
-template <class F>
-void expect_fail(F&& subject, const Failure& wanted) {
-  try {
-    subject();
-  } catch (const Failure& f) {
-    if (f.name == wanted.name && (wanted.data.empty() || f.data == wanted.data)) return;
-    throw CheckFailed{"the step gave " + show(f) + ", expected " + show(wanted)};
-  }
-  throw CheckFailed{"the step gave a value, expected " + show(wanted)};
-}
-
-template <class F>
-void expect_fail(F&& subject, const char* name) {
-  expect_fail(subject, Failure{name});
-}
-// The wanted failure's data is evaluated after the subject ran.
+// `subject` evaluated, then `wanted`, a Failure: refused with its name and, where it has data, its data.
 template <class F, class G>
-  requires std::is_invocable_r_v<Failure, G>
-void expect_fail(F&& subject, G&& wanted) {
+Answer refuses(F&& subject, G&& wanted) {
   std::optional<Failure> got;
+  Answer answer;
   try {
     subject();
-  } catch (const Failure& f) {
-    got = f;
+    answer.reply = "a value";
+  } catch (const Failure& refusal) {
+    got = refusal;
+    answer.reply = str(refusal);
   }
   const Failure want = wanted();
-  expect_fail(
-      [&] {
-        if (got) throw *got;
-      },
-      want);
+  answer.wanted = str(want);
+  answer.holds = got && got->name == want.name && (want.data.empty() || got->data == want.data);
+  return answer;
 }
 
-// A `@cases` row on a fn: its value equals the expected one.
-template <class F, class G>
-bool gives(F&& call, G&& wanted) {
-  using T = std::decay_t<std::invoke_result_t<G>>;
-  std::optional<T> got;
-  try {
-    got.emplace(call());
-  } catch (const Failure&) {
-  }
-  const T want = wanted();
-  return got.has_value() && *got == want;
+// A test's `->` step: what it replied is part of the run, and another reply than the expected one ends it.
+void step(const Answer& answer);
+// A parameter of the test being run.
+template <class T>
+void argument(const char* name, const T& value) {
+  record(line(name, value));
 }
 
-// A `@cases` row that expects a refusal: compared by name only.
-template <class F>
-bool refuses(F&& call, const char* name) {
-  try {
-    call();
-  } catch (const Failure& f) {
-    return f.name == name;
-  }
-  return false;
-}
+// The lines printed: a check that passed with the digest of what it saw, or one that did not.
+void report_pass(const std::string& check, const Digest& seen);
+void report(const std::string& check, const char* status, const Diag& diag);
 
-void report(const std::string& check, const char* status, const std::optional<Diag>& diag);
-// 1 when a check failed, else 0: what the checks' executable exits with.
-int exit_code();
-
-// How one run of a test ended.
+// How one run of a test ended, and what it saw.
 template <class World>
 struct Run {
   enum class Kind { Pass, Fail, Blocked } kind;
   World world = {};
   Diag diag = {};
+  std::string lines = {};
 };
 
-// One generated value needs the generator, the pools of values already in a world, and a machine to check claims on.
-template <class Machine, class Pools>
+// What one draw needs: the generator, and the pools of values already in a world.
+template <class Pools>
 struct Gen {
   Rng& rng;
   const Pools& pools;
-  Machine& m;
+  // How deep values of recursive types may still nest here: at 0 a sum is one of its lowest variants, and a
+  // collection that could hold another is empty.
+  int left = 5;
+  // Inside a value of a recursive type.
+  void enter() {
+    left = std::max(left - 1, 0);
+  }
 };
 
 template <class Machine, class World, class Pools>
 class Suite {
  public:
   using RunT = Run<World>;
-  using GenT = Gen<Machine, Pools>;
-  // A law with its parameters besides the trace drawn: true when it holds on the trace.
-  using Bound = std::function<bool(Machine&, const Trace<World>&)>;
+  using GenT = Gen<Pools>;
+  // Builds the world a test starts from; empty for the initial one.
+  using Given = std::function<void(Suite&, Machine&)>;
+  using Steps = std::function<void(Machine&)>;
 
   struct RuleDriver {
-    std::function<Event(GenT&)> draw;
+    std::function<Event(GenT)> draw;
     std::function<Reply(Machine&, const Event&)> call;
+  };
+  // A law with its parameters besides the trace drawn: whether it holds on a trace, and the lines that name
+  // what was drawn (empty when it has no such parameter).
+  struct Bound {
+    std::function<bool(Machine&, const Trace<World>&)> holds;
+    std::function<std::string()> drawn = {};
   };
   struct LawDef {
     std::string name;
-    std::string decl;
-    // Draws the law's other parameters, in order.
-    std::function<Bound(GenT&)> bind;
+    std::function<Bound(GenT)> bind;
     std::vector<int> traced;
     std::vector<int> start;
   };
 
-  explicit Suite(Config config = {}) : config_(config) {}
+  explicit Suite(const Config& config) : config_(config) {}
 
-  std::function<World(GenT&)> draw_world;
+  std::function<World(GenT)> draw_world;
+  // `<state> = <value>` for each state, in order.
+  std::function<std::string(const World&)> world_lines;
   std::map<int, RuleDriver> rules;
   std::vector<LawDef> laws;
 
   // ---- tests ----
 
-  // The world a test starts from is built by `given`; `body` runs its steps.
-  RunT run(const std::function<void(Suite&, Machine&)>& given, const std::function<void(Machine&)>& body) {
+  // One run of a test: its `@given` world, then its steps.
+  RunT run(const Given& given, const Steps& steps) {
     std::optional<Machine> machine;
+    budget::refill();
     try {
       machine.emplace();
-      given(*this, *machine);
+      if (given) given(*this, *machine);
     } catch (const GivenEnd& end) {
       return end.run;
     } catch (...) {
-      return RunT{RunT::Kind::Fail, {}, current_diag()};
+      return failed();
     }
+    // A parent's run took turns of the same count.
+    budget::refill();
+    std::string lines;
     try {
-      body(*machine);
+      const Recording on{lines};
+      steps(*machine);
     } catch (const Blocked& b) {
       return RunT{RunT::Kind::Blocked, {}, Diag{b.code, b.message}};
     } catch (const Failure& f) {
       return RunT{RunT::Kind::Fail, {}, Diag{"F-TEST", "this step was refused: " + show(f)}};
     } catch (...) {
-      return RunT{RunT::Kind::Fail, {}, current_diag()};
+      return failed();
     }
-    return RunT{RunT::Kind::Pass, std::move(machine->world), {}};
+    lines += world_lines(machine->world);
+    return RunT{RunT::Kind::Pass, std::move(machine->world), {}, std::move(lines)};
   }
 
   // `@given(test)`: the end world of another test, run once and remembered.
-  World end_world(int test, const char* name, const std::function<RunT(Suite&)>& run_it) {
-    auto found = ends_.find(test);
-    if (found == ends_.end()) found = ends_.emplace(test, run_it(*this)).first;
-    const RunT& r = found->second;
+  World end_world(int test, const char* name, const Given& given, const Steps& steps) {
+    const RunT& r = remembered(test, given, steps);
     if (r.kind == RunT::Kind::Pass) return r.world;
     if (r.kind == RunT::Kind::Blocked && r.diag.code == "B-FOREIGN") {
       throw GivenEnd{RunT{RunT::Kind::Blocked,
@@ -196,96 +202,85 @@ class Suite {
   }
 
   // A test without parameters, as a check.
-  void test(const std::string& name, int id, const std::function<RunT(Suite&)>& run_it) {
-    auto found = ends_.find(id);
-    if (found == ends_.end()) found = ends_.emplace(id, run_it(*this)).first;
-    settle(name, found->second, false);
+  void test(const std::string& name, int id, const Given& given, const Steps& steps) {
+    if (mine()) settle(name, remembered(id, given, steps));
   }
 
-  // A `@cases` row on a fn: `row` gives whether the row holds.
-  void case_fn(const std::string& name, const std::function<bool()>& row) {
+  // A `@cases` row on a fn.
+  void case_fn(const std::string& name, const std::function<Answer(Machine&)>& row) {
+    if (!mine()) return;
+    budget::refill();
     try {
-      if (row()) {
-        report(name, "pass", std::nullopt);
-      } else {
-        report(name, "fail", Diag{"F-CASE", "the case gave another result"});
-      }
+      Machine machine;
+      const Answer answer = row(machine);
+      expect_row(answer);
+      Digest seen;
+      seen.add(answer.reply + "\n");
+      report_pass(name, seen);
     } catch (...) {
-      const Diag d = current_diag();
-      report(name, d.code == "F-BLOCKED" || d.code == "B-FOREIGN" ? "blocked" : "fail", d);
+      settle(name, failed());
     }
   }
 
-  // A `@cases` row on a test: `given` builds its world, `row` evaluates the row's values there and runs the test.
-  void case_test(const std::string& name, const std::function<void(Suite&, Machine&)>& given,
-                 const std::function<RunT(Suite&, Machine&)>& row) {
-    RunT r = run(given, [](Machine&) {});
-    if (r.kind == RunT::Kind::Pass) {
-      try {
-        Machine m;
-        m.world = std::move(r.world);
-        r = row(*this, m);
-      } catch (...) {
-        r = RunT{RunT::Kind::Fail, {}, current_diag()};
-      }
-    }
-    settle(name, r, true);
+  // A `@cases` row on a test: `row` runs the steps with the row's values and compares what the body gave.
+  void case_test(const std::string& name, const Given& given, const std::function<Answer(Machine&)>& row) {
+    if (!mine()) return;
+    std::string reply;
+    RunT r = run(given, [&](Machine& machine) {
+      const Answer answer = row(machine);
+      expect_row(answer);
+      reply = answer.reply;
+    });
+    r.lines += reply + "\n";
+    settle(name, r);
   }
 
-  // A property: each run draws its arguments from its own seed; the lowest run that does not pass decides.
-  void property(const std::string& name, const std::string& decl, const std::function<RunT(Suite&, GenT&)>& one) {
-    for (std::uint32_t i = 0; i < config_.runs; ++i) {
+  // A property: `draw` gives each run's steps, their arguments drawn from the run's own seed; the lowest run that
+  // does not pass decides.
+  void property(const std::string& name, const std::string& decl, const Given& given,
+                const std::function<Steps(GenT)>& draw) {
+    if (!mine()) return;
+    Digest seen;
+    for (std::uint64_t i = 0; i < config_.runs; ++i) {
       Rng rng{seed_for(config_.seed, decl, i)};
       const Pools pools{};
-      RunT r{RunT::Kind::Pass, {}, {}};
+      RunT r{RunT::Kind::Pass};
       try {
-        Machine m;
-        GenT g{rng, pools, m};
-        r = one(*this, g);
+        budget::refill();
+        r = run(given, draw(GenT{rng, pools}));
       } catch (...) {
-        r = RunT{RunT::Kind::Fail, {}, current_diag()};
+        r = failed();
       }
       if (r.kind != RunT::Kind::Pass) {
         r.diag.message += " (run " + std::to_string(i) + ")";
-        settle(name, r, false);
+        settle(name, r);
         return;
       }
+      seen.add(r.lines);
     }
-    report(name, "pass", std::nullopt);
+    report_pass(name, seen);
   }
 
   // A law: every trace must hold; the lowest trace that does not decides.
   void law(std::size_t index) {
+    if (!mine()) return;
     const LawDef& def = laws[index];
-    for (std::uint32_t i = 0; i < config_.traces; ++i) {
-      std::optional<Diag> broken;
-      try {
-        Rng rng{seed_for(config_.seed, def.decl, i)};
-        std::optional<World> start;
-        if (i % 2 == 1) start = lawful_world(rng);
-        const Walk walk = generate(rng, def.traced, def.start, std::move(start));
-        const Bound bound = bind(def, walk.worlds, rng);
-        broken = verdict(def, bound, walk.trace(walk.steps.size()));
-        if (broken && broken->code == "F-LAW-FALSE") {
-          broken = Diag{"F-LAW", "law " + def.name + " is false on trace " + std::to_string(i)};
-        }
-      } catch (...) {
-        broken = current_diag();
-      }
-      if (broken) {
-        report(def.name, broken->code == "B-FOREIGN" ? "blocked" : "fail", broken);
+    Digest seen;
+    for (std::uint64_t i = 0; i < config_.traces; ++i) {
+      if (const auto broken = trace(def, i, seen)) {
+        report(def.name, broken->code == "B-FOREIGN" ? "blocked" : "fail", *broken);
         return;
       }
     }
-    report(def.name, "pass", std::nullopt);
+    report_pass(def.name, seen);
   }
 
+ private:
   // Thrown by a `@given` item that ends the test before its steps.
   struct GivenEnd {
     RunT run;
   };
 
- private:
   // One executed trace: its steps, and the start world followed by the world after each step.
   struct Walk {
     std::vector<std::pair<Event, Reply>> steps;
@@ -300,31 +295,77 @@ class Suite {
     }
   };
 
-  void settle(const std::string& name, const RunT& r, bool as_case) {
+  // Whether the check about to run is one of this shard's.
+  bool mine() {
+    return next_check_++ % config_.shards == config_.shard;
+  }
+
+  static RunT failed() {
+    return RunT{RunT::Kind::Fail, {}, current_diag()};
+  }
+
+  const RunT& remembered(int test, const Given& given, const Steps& steps) {
+    const auto found = ends_.find(test);
+    return found != ends_.end() ? found->second : ends_.emplace(test, run(given, steps)).first->second;
+  }
+
+  static void expect_row(const Answer& answer) {
+    if (!answer.holds) throw Stop{"F-CASE", "the case gave " + answer.reply + ", expected " + answer.wanted};
+  }
+
+  void settle(const std::string& name, const RunT& r) {
     if (r.kind == RunT::Kind::Pass) {
-      report(name, "pass", std::nullopt);
+      Digest seen;
+      seen.add(r.lines);
+      report_pass(name, seen);
       return;
     }
-    bool blocked = r.kind == RunT::Kind::Blocked || r.diag.code == "B-FOREIGN";
-    if (as_case) blocked = r.diag.code == "F-BLOCKED" || r.diag.code == "B-FOREIGN";
+    const bool blocked = r.kind == RunT::Kind::Blocked || r.diag.code == "F-BLOCKED" || r.diag.code == "B-FOREIGN";
     report(name, blocked ? "blocked" : "fail", r.diag);
+  }
+
+  // Trace `i` of a law: nothing when the law holds on it.
+  std::optional<Diag> trace(const LawDef& def, std::uint64_t i, Digest& seen) {
+    try {
+      Rng rng{seed_for(config_.seed, def.name, i)};
+      std::optional<World> start;
+      if (i % 2 == 1) start = lawful_world(rng);
+      const bool drawn = start.has_value();
+      const Walk walk = generate(rng, def.traced, def.start, std::move(start));
+      const Bound bound = bind(def, walk.worlds, rng);
+      const Trace<World> whole = walk.trace(walk.steps.size());
+      auto broken = verdict(def, bound, whole);
+      if (broken && broken->code == kFalse) {
+        // A start its own parameters refute was never allowed for them: the trace says nothing.
+        const bool lawful = !drawn || !verdict(def, bound, walk.trace(0));
+        broken = lawful ? std::optional{Diag{"F-LAW", "law " + def.name + " is false on trace " + std::to_string(i)}}
+                        : std::nullopt;
+      }
+      for (const auto& step : whole.steps) seen.add(show(step) + "\n");
+      seen.add(world_lines(walk.worlds.back()));
+      if (bound.drawn) seen.add(bound.drawn());
+      return broken;
+    } catch (...) {
+      return current_diag();
+    }
   }
 
   // The law's other parameters, drawn with pools of every world given.
   Bound bind(const LawDef& def, const std::vector<World>& worlds, Rng& rng) {
     Pools pools{};
     for (const auto& w : worlds) pools.add(w);
-    Machine m;
-    GenT g{rng, pools, m};
-    return def.bind(g);
+    budget::refill();
+    return def.bind(GenT{rng, pools});
   }
 
-  // Nothing when the law holds; F-LAW-FALSE when it is false; else what broke it.
+  // Nothing when the law holds; kFalse when it is false; else what broke it.
+  static constexpr const char* kFalse = "F-LAW-FALSE";
   std::optional<Diag> verdict(const LawDef& def, const Bound& bound, const Trace<World>& trace) {
+    budget::refill();
     try {
       Machine m;
-      if (bound(m, trace)) return std::nullopt;
-      return Diag{"F-LAW-FALSE", ""};
+      if (bound.holds(m, trace)) return std::nullopt;
+      return Diag{kFalse, ""};
     } catch (const Failure& f) {
       return Diag{"F-LAW", "the law " + def.name + " failed with " + f.name + " instead of giving a Bool"};
     } catch (...) {
@@ -334,11 +375,9 @@ class Suite {
 
   // A world drawn from the states' declared types on which every law holds at the start, if 200 tries find one.
   std::optional<World> lawful_world(Rng& rng) {
-    Machine m;
     for (int tries = 0; tries < 200; ++tries) {
       const Pools none{};
-      GenT g{rng, none, m};
-      World w = draw_world(g);
+      World w = draw_world(GenT{rng, none});
       const Walk walk{{}, {w}};
       bool lawful = true;
       for (const LawDef& def : laws) {
@@ -358,25 +397,25 @@ class Suite {
     const int rule = from[rng.below(from.size())];
     Pools pools{};
     pools.add(m.world);
-    GenT g{rng, pools, m};
-    return rules.at(rule).draw(g);
+    return rules.at(rule).draw(GenT{rng, pools});
   }
 
   Walk generate(Rng& rng, const std::vector<int>& traced, const std::vector<int>& start_rules,
                 std::optional<World> start) {
+    budget::refill();
     Machine m;
     std::uint64_t prefix = 0;
     if (start) {
       m.world = std::move(*start);
     } else {
-      prefix = rng.below(std::uint64_t{config_.prefix} + 1);
+      prefix = rng.below(config_.prefix + 1);
     }
     for (; prefix > 0; --prefix) {
       const Event e = random_event(m, rng, start_rules);
       rules.at(e.rule).call(m, e);
     }
     Walk walk{{}, {m.world}};
-    for (std::uint32_t i = 0; i < config_.steps; ++i) {
+    for (std::uint64_t i = 0; i < config_.steps; ++i) {
       Event e = random_event(m, rng, traced);
       Reply r = rules.at(e.rule).call(m, e);
       walk.steps.emplace_back(std::move(e), std::move(r));
@@ -386,6 +425,7 @@ class Suite {
   }
 
   Config config_;
+  std::uint64_t next_check_ = 0;
   std::map<int, RunT> ends_;
 };
 

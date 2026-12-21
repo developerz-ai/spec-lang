@@ -1,11 +1,13 @@
 //! One header and one source per module: its types, constants, `fn`s and rules.
 
-use crate::emit::{Fx, Gen, Ret};
-use crate::names::{ident, path, string_literal};
-use crate::source::{Lines, Reach, file_of};
-use spec_lang_ir::{ModuleId, TypeId};
-use spec_lang_lir::node::Expr;
-use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Param, TypeDef};
+use crate::emit::{Declared, Fx, Gen, Ret, file_of, machine_param};
+use crate::names::{comment, path, string_literal};
+use crate::reach::Reach;
+use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
+use spec_lang_lir::facts::{Callee, Commit};
+use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::print::text::note;
+use spec_lang_lir::{Body, DTy, Info, LTy, Param, TypeDef};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -45,12 +47,12 @@ impl ModuleDecls {
 }
 
 /// The comment above a declaration: its `@why`, then what it is and where it was written.
-pub fn origin(g: &Gen<'_>, lines: &Lines, kind: &str, info: &Info) -> String {
+pub fn origin(g: &Gen<'_>, kind: &str, info: &Info) -> String {
     let mut out = String::new();
     if let Some(why) = &info.why {
-        let _ = writeln!(out, "// {}", why.replace('\n', " "));
+        out.push_str(&comment(&why.replace('\n', " ")));
     }
-    let _ = writeln!(out, "// {kind} {} ({})", info.qualified, lines.at(g.lir, info));
+    let _ = writeln!(out, "// {kind} {} ({})", info.qualified, g.location(info));
     out
 }
 
@@ -60,13 +62,13 @@ pub fn banner(what: &str) -> String {
 }
 
 /// The parameter list of a `fn` or rule, without and with its C++ default arguments.
-fn params(g: &Gen<'_>, fx: &mut Fx<'_, '_>, ps: &[Param], lead: Option<&str>) -> (String, String) {
+pub fn params(g: &Gen<'_>, fx: &mut Fx<'_, '_>, ps: &[Param], lead: Option<&str>) -> (String, String) {
     let mut plain: Vec<String> = lead.map(str::to_string).into_iter().collect();
     let mut defaulted = plain.clone();
     let from = g.first_cpp_default(ps);
     for (i, p) in ps.iter().enumerate() {
-        let name = fx.declare(&p.name);
-        let one = format!("{}{} {name}", fx.mark(&name), g.param_dty(&p.ty, &p.check));
+        let Declared { mark, name } = fx.declare(&p.name);
+        let one = format!("{mark}{} {name}", g.param_dty(&p.ty, &p.check));
         plain.push(one.clone());
         match (&p.default, i >= from) {
             (Some(d), true) => {
@@ -80,11 +82,21 @@ fn params(g: &Gen<'_>, fx: &mut Fx<'_, '_>, ps: &[Param], lead: Option<&str>) ->
     (plain.join(", "), defaulted.join(", "))
 }
 
-fn result(g: &Gen<'_>, t: &LTy, check: &Option<DTy>) -> String {
+pub fn result(g: &Gen<'_>, t: &LTy, check: &Option<DTy>) -> String {
     match (t, check) {
         (LTy::Unit, _) => "void".into(),
         (LTy::Func(..) | LTy::Step(_) | LTy::Event(_) | LTy::Reply(_) | LTy::World, _) | (_, None) => g.ty(t),
         (_, Some(d)) => g.dty(d),
+    }
+}
+
+/// Whether the value prints as `{}`.
+fn is_empty(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::None => true,
+        ExprKind::List(xs) | ExprKind::SetOf(xs) => xs.is_empty(),
+        ExprKind::MapOf(pairs) => pairs.is_empty(),
+        _ => false,
     }
 }
 
@@ -111,7 +123,13 @@ impl Needs<'_, '_> {
     }
     fn dty(&mut self, d: &DTy) {
         match d {
-            DTy::Named(t) => self.push(Item::Type(*t)),
+            DTy::Named(t) => {
+                self.push(Item::Type(*t));
+                // An alias is as complete as what it names.
+                if let TypeDef::Alias { of } = &self.g.lir.ty(*t).def {
+                    self.dty(of);
+                }
+            }
             DTy::Option(t) | DTy::Where(t, _) => self.dty(t),
             DTy::List(t) | DTy::Set(t) => {
                 let hard = std::mem::replace(&mut self.hard, false);
@@ -146,7 +164,6 @@ impl Needs<'_, '_> {
     }
     /// An expression printed in the header: a default, a constant's value.
     fn expr(&mut self, e: &Expr) {
-        use spec_lang_lir::node::ExprKind;
         let mut found = Vec::new();
         let mut types = Vec::new();
         spec_lang_lir::walk::exprs(e, &mut |x| {
@@ -179,6 +196,7 @@ impl Needs<'_, '_> {
             Item::Type(t) => {
                 let fields: Vec<(Option<u32>, u32, &spec_lang_lir::Field)> = match &lir.ty(t).def {
                     TypeDef::Alias { of } => {
+                        n.hard = false;
                         n.dty(of);
                         Vec::new()
                     }
@@ -196,7 +214,8 @@ impl Needs<'_, '_> {
                     n.hard = !g.is_boxed(t, tag, i);
                     n.dty(&f.check);
                     n.hard = true;
-                    f.default.iter().for_each(|d| n.expr(d));
+                    // `{}` needs no more than the field's type.
+                    f.default.iter().filter(|d| !is_empty(d) && g.is_in_struct(d)).for_each(|d| n.expr(d));
                 }
             }
             Item::Const(i) => {
@@ -238,8 +257,10 @@ fn header_order(g: &Gen<'_>, decls: &ModuleDecls) -> (Vec<Item>, Vec<TypeId>) {
         if done.contains(&item) || !mine.contains(&item) {
             return;
         }
-        if let (true, false, Item::Type(t)) = (open.contains(&item), hard, item) {
-            // Named before it is defined, where C++ only needs it declared.
+        // Named before it is defined, where C++ only needs it declared: types that hold each other have no order.
+        if let (false, Item::Type(t)) = (hard, item)
+            && g.lir.ty(t).recursive
+        {
             if !early.contains(&t) {
                 early.push(t);
             }
@@ -274,14 +295,27 @@ fn header_order(g: &Gen<'_>, decls: &ModuleDecls) -> (Vec<Item>, Vec<TypeId>) {
     (done, early)
 }
 
-const ORDER: &str = "friend std::strong_ordering operator<=>(const {T}&, const {T}&) = default;\nfriend bool operator==(const {T}&, const {T}&) = default;\n";
+/// The comparisons of a struct, as its friends. Those of a type that can hold itself are defined in the source, where
+/// everything it holds is complete.
+fn order(g: &Gen<'_>, t: TypeId, name: &str) -> String {
+    let end = if g.lir.ty(t).recursive { ";" } else { " = default;" };
+    format!(
+        "friend std::strong_ordering operator<=>(const {name}&, const {name}&){end}\nfriend bool operator==(const {name}&, const {name}&){end}\n"
+    )
+}
+
+fn order_impl(name: &str) -> String {
+    format!(
+        "std::strong_ordering operator<=>(const {name}&, const {name}&) = default;\nbool operator==(const {name}&, const {name}&) = default;\n\n"
+    )
+}
 
 fn field_decls(g: &Gen<'_>, t: TypeId, tag: Option<u32>, fields: &[spec_lang_lir::Field], out: &mut String) {
     for (i, f) in fields.iter().enumerate() {
         let ty = g.dty(&f.check);
         let ty = if g.is_boxed(t, tag, i as u32) { format!("rt::Box<{ty}>") } else { ty };
-        let _ = write!(out, "{ty} {}", ident(&f.name));
-        if let Some(d) = &f.default {
+        let _ = write!(out, "{ty} {}", g.field_name(t, tag, i as u32));
+        if let Some(d) = f.default.as_ref().filter(|d| g.is_in_struct(d)) {
             let mut fx = Fx::new(g, None, d.span);
             let value = fx.expr_typed(d);
             let _ = write!(out, " = {}", fx.resolve(&value));
@@ -290,22 +324,31 @@ fn field_decls(g: &Gen<'_>, t: TypeId, tag: Option<u32>, fields: &[spec_lang_lir
     }
 }
 
-/// The fields of a sum some expression reads by name, with the type they have in every variant that has them.
-fn accessors(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>) -> Vec<(String, String)> {
+/// A field of a sum some expression reads by name: the function that does, and the type the field has in every
+/// variant that has it.
+struct Accessor {
+    field: String,
+    function: String,
+    ty: String,
+}
+
+fn accessors(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>) -> Vec<Accessor> {
     let TypeDef::Sum { variants } = &g.lir.ty(t).def else { return Vec::new() };
-    let mut out: Vec<(String, String)> = Vec::new();
+    let mut out: Vec<Accessor> = Vec::new();
     for f in variants.iter().flat_map(|v| &v.fields) {
-        if used.contains(&(t.0, f.name.clone())) && !out.iter().any(|(n, _)| *n == f.name) {
-            out.push((f.name.clone(), g.dty(&f.check)));
+        if used.contains(&(t.0, f.name.clone())) && !out.iter().any(|a| a.field == f.name) {
+            let function = g.names.accessors[t.index()].get(&f.name).cloned().unwrap_or_default();
+            out.push(Accessor { field: f.name.clone(), function, ty: g.dty(&f.check) });
         }
     }
     out
 }
 
-fn type_decl(g: &Gen<'_>, lines: &Lines, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut String) {
+fn type_decl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut String) {
     let d = g.lir.ty(t);
-    let name = ident(&d.info.name);
-    out.push_str(&origin(g, lines, "type", &d.info));
+    let name = &g.names.types[t.index()];
+    let of_variant = &g.names.variants[t.index()];
+    out.push_str(&origin(g, "type", &d.info));
     match &d.def {
         TypeDef::Alias { of } => {
             let _ = writeln!(out, "using {name} = {};", g.dty(of));
@@ -316,72 +359,81 @@ fn type_decl(g: &Gen<'_>, lines: &Lines, t: TypeId, used: &BTreeSet<(u32, String
         TypeDef::Record { fields } => {
             let _ = writeln!(out, "struct {name} {{");
             field_decls(g, t, None, fields, out);
-            out.push_str(&ORDER.replace("{T}", &name));
+            out.push_str(&order(g, t, name));
             let _ = writeln!(out, "friend rt::Text show(const {name}& value);\n}};");
         }
-        TypeDef::Sum { variants } if g.is_enum(t) => {
-            let names: Vec<String> = variants.iter().map(|v| ident(&v.name)).collect();
-            let _ = writeln!(out, "enum class {name} {{ {} }};\nrt::Text show({name} value);", names.join(", "));
+        TypeDef::Sum { .. } if g.is_enum(t) => {
+            let all = of_variant.join(", ");
+            let _ = writeln!(out, "enum class {name} {{ {all} }};\nrt::Text show({name} value);");
         }
         TypeDef::Sum { variants } => {
             let _ = writeln!(out, "struct {name} {{");
-            for (tag, v) in variants.iter().enumerate() {
-                let vn = ident(&v.name);
+            for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
                 let _ = writeln!(out, "struct {vn} {{");
-                field_decls(g, t, Some(tag as u32), &v.fields, out);
-                out.push_str(&ORDER.replace("{T}", &vn));
+                field_decls(g, t, Some(tag), &v.fields, out);
+                out.push_str(&order(g, t, vn));
                 out.push_str("};\n");
             }
-            let alts: Vec<String> = variants.iter().map(|v| ident(&v.name)).collect();
-            let _ = writeln!(out, "std::variant<{}> alt;", alts.join(", "));
-            for (field, ty) in accessors(g, t, used) {
+            let _ = writeln!(out, "std::variant<{}> alt;", of_variant.join(", "));
+            for Accessor { field, function, ty } in accessors(g, t, used) {
                 let _ = writeln!(
                     out,
-                    "// `value.{field}`: stops E-TYPE-MISMATCH on a variant without it.\nconst {ty}& {}() const;",
-                    ident(&field)
+                    "// `value.{field}`: stops E-TYPE-MISMATCH on a variant without it.\nconst {ty}& {function}() const;"
                 );
             }
-            out.push_str(&ORDER.replace("{T}", &name));
+            out.push_str(&order(g, t, name));
             let _ = writeln!(out, "friend rt::Text show(const {name}& value);\n}};");
         }
     }
-    if g.facts.type_checks[t.index()] {
+    if g.checks(&DTy::Named(t)) {
         let _ = writeln!(out, "// Whether a value conforms to {}: its claims and its fields'.", d.info.name);
         let _ = writeln!(out, "bool {}(const {name}& value);", bare(&g.valid_name(t)));
     }
     out.push('\n');
 }
 
+/// A field of the variant `v` points to.
+fn of_pointer(g: &Gen<'_>, t: TypeId, tag: u32, index: u32) -> String {
+    let field = format!("v->{}", g.field_name(t, Some(tag), index));
+    if g.is_boxed(t, Some(tag), index) { format!("(*{field})") } else { field }
+}
+
 fn bare(qualified: &str) -> &str {
     qualified.rsplit("::").next().unwrap_or(qualified)
 }
 
-fn shown(fields: &[spec_lang_lir::Field], name: &str, from: &str) -> String {
+/// `show` of a record or a variant: its name, then each field.
+fn shown(g: &Gen<'_>, t: TypeId, tag: Option<u32>, name: &str, from: &str) -> String {
     let mut s = format!("rt::Shown({})", string_literal(name));
-    for f in fields {
-        let _ = write!(s, ".field({}, {from}{})", string_literal(&f.name), ident(&f.name));
+    for (i, f) in (0..).zip(g.fields(t, tag)) {
+        let _ = write!(s, ".field({}, {from}{})", string_literal(&f.name), g.field_name(t, tag, i));
     }
     s + ".done()"
 }
 
 fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut String) {
     let d = g.lir.ty(t);
-    let name = ident(&d.info.name);
-    let valid = bare(&g.valid_name(t)).to_string();
-    let checks = g.facts.type_checks[t.index()];
+    let name = &g.names.types[t.index()];
+    let of_variant = &g.names.variants[t.index()];
+    let valid = format!("bool {}(const {name}& value)", bare(&g.valid_name(t)));
+    let checks = g.checks(&DTy::Named(t));
     let mut fx = Fx::new(g, None, d.info.span);
+    if d.recursive {
+        of_variant.iter().for_each(|vn| out.push_str(&order_impl(&format!("{name}::{vn}"))));
+        out.push_str(&order_impl(name));
+    }
     match &d.def {
         TypeDef::RuleSet { .. } => {}
         TypeDef::Alias { of } => {
             if let Some(c) = fx.conform(of, "value") {
-                let _ = writeln!(out, "bool {valid}(const {name}& value) {{\nreturn {c};\n}}\n");
+                let _ = writeln!(out, "{valid} {{\nreturn {c};\n}}\n");
             }
         }
         TypeDef::Record { fields } => {
             let _ = writeln!(
                 out,
                 "rt::Text show(const {name}& value) {{\nreturn {};\n}}\n",
-                shown(fields, &d.info.name, "value.")
+                shown(g, t, None, &d.info.name, "value.")
             );
             if checks {
                 let parts: Vec<String> = fields
@@ -389,42 +441,34 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                     .enumerate()
                     .filter_map(|(i, f)| fx.conform(&f.check, &g.field("value", t, None, i as u32)))
                     .collect();
-                let _ = writeln!(out, "bool {valid}(const {name}& value) {{\nreturn {};\n}}\n", parts.join(" && "));
+                let _ = writeln!(out, "{valid} {{\nreturn {};\n}}\n", parts.join(" && "));
             }
         }
         TypeDef::Sum { variants } if g.is_enum(t) => {
             let _ = writeln!(out, "rt::Text show({name} value) {{\nswitch (value) {{");
-            for v in variants {
-                let _ = writeln!(out, "case {name}::{}:\nreturn {};", ident(&v.name), string_literal(&v.name));
+            for (v, vn) in variants.iter().zip(of_variant) {
+                let _ = writeln!(out, "case {name}::{vn}:\nreturn {};", string_literal(&v.name));
             }
             out.push_str("}\nreturn \"?\";\n}\n\n");
         }
         TypeDef::Sum { variants } => {
             let _ = writeln!(out, "rt::Text show(const {name}& value) {{");
-            for v in variants {
-                let vn = ident(&v.name);
+            for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
                 let _ = writeln!(
                     out,
                     "if ({}const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
                     if v.fields.is_empty() { "[[maybe_unused]] " } else { "" },
-                    shown(&v.fields, &v.name, "v->")
+                    shown(g, t, Some(tag), &v.name, "v->")
                 );
             }
             out.push_str("return \"?\";\n}\n\n");
-            for (field, ty) in accessors(g, t, used) {
-                let _ = writeln!(out, "const {ty}& {name}::{}() const {{", ident(&field));
-                let is_boxed = |v: &spec_lang_lir::Variant, field: &str| {
-                    let tag = variants.iter().position(|x| std::ptr::eq(x, v)).unwrap_or(0) as u32;
-                    v.fields.iter().position(|f| f.name == field).is_some_and(|i| g.is_boxed(t, Some(tag), i as u32))
-                };
-                for v in variants.iter().filter(|v| v.fields.iter().any(|f| f.name == field)) {
-                    let _ = writeln!(
-                        out,
-                        "if (const auto* v = std::get_if<{}>(&alt)) {{\nreturn {}v->{};\n}}",
-                        ident(&v.name),
-                        if is_boxed(v, &field) { "*" } else { "" },
-                        ident(&field)
-                    );
+            for Accessor { field, function, ty } in accessors(g, t, used) {
+                let _ = writeln!(out, "const {ty}& {name}::{function}() const {{");
+                for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
+                    if let Some((i, _)) = (0..).zip(&v.fields).find(|(_, f)| f.name == field) {
+                        let value = of_pointer(g, t, tag, i);
+                        let _ = writeln!(out, "if (const auto* v = std::get_if<{vn}>(&alt)) {{\nreturn {value};\n}}");
+                    }
                 }
                 let _ = writeln!(
                     out,
@@ -433,16 +477,16 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                 );
             }
             if checks {
-                let _ = writeln!(out, "bool {valid}(const {name}& value) {{");
-                for (tag, v) in variants.iter().enumerate() {
-                    let parts: Vec<String> = (0..v.fields.len())
-                        .filter_map(|i| fx.conform(&v.fields[i].check, &g.field("(*v)", t, Some(tag as u32), i as u32)))
+                let _ = writeln!(out, "{valid} {{");
+                for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
+                    let parts: Vec<String> = (0..)
+                        .zip(&v.fields)
+                        .filter_map(|(i, f)| fx.conform(&f.check, &of_pointer(g, t, tag, i)))
                         .collect();
                     if !parts.is_empty() {
                         let _ = writeln!(
                             out,
-                            "if (const auto* v = std::get_if<{name}::{}>(&value.alt)) {{\nreturn {};\n}}",
-                            ident(&v.name),
+                            "if (const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
                             parts.join(" && ")
                         );
                     }
@@ -454,7 +498,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
 }
 
 /// The start of a `fn` or rule body: every parameter conforms to its declared type.
-fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
+pub fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
     for p in ps {
         let name = fx.local(&p.name);
         if let Some(c) = fx.conform(&p.check, &name) {
@@ -463,14 +507,8 @@ fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
     }
 }
 
-/// The foreign function a declaration is bound to, as the generated code names it.
-pub fn foreign_name(x: &Extern) -> String {
-    let library = if x.library.is_empty() { &x.lang } else { &x.library };
-    format!("foreign::{}::{}", ident(library), ident(&x.symbol))
-}
-
 /// The body after the prologue: its value, checked against the declared result when that has claims.
-fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Option<DTy>, out: &mut String) {
+pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Option<DTy>, out: &mut String) {
     let g = fx.g;
     let ret = if *res == LTy::Unit { Ret::Void } else { Ret::Value };
     let mut inner = String::new();
@@ -478,11 +516,11 @@ fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Option<D
         Body::Expr(e) => fx.tail(e, &mut inner, ret),
         Body::Extern(x) => {
             let args: Vec<String> = ps.iter().map(|p| fx.local(&p.name)).collect();
-            let call = format!("{}({})", foreign_name(x), args.join(", "));
+            let call = format!("{}({})", g.foreign_name(x), args.join(", "));
             let _ = writeln!(inner, "{}{call};", if ret == Ret::Value { "return " } else { "" });
         }
     }
-    match check.as_ref().filter(|c| g.facts.checks(c) && ret == Ret::Value) {
+    match check.as_ref().filter(|c| g.checks(c) && ret == Ret::Value) {
         Some(c) => {
             let name = fx.fresh("result");
             let _ = writeln!(out, "const auto {name} = [&]() -> {} {{\n{inner}}}();", g.ty(res));
@@ -500,59 +538,79 @@ struct Printed {
     def: String,
 }
 
-fn print_fn(g: &Gen<'_>, lines: &Lines, i: usize) -> Printed {
+/// What a declaration that can reach itself starts with: a recursion without end stops with E-RUNTIME.
+fn call_guard(g: &Gen<'_>, own: Callee) -> &'static str {
+    if g.facts.is_recursive(own) { "const rt::Call call;\n" } else { "" }
+}
+
+fn print_fn(g: &Gen<'_>, i: usize) -> Printed {
     let d = &g.lir.fns[i];
-    let ctx = g.facts.fn_ctx[i];
-    let lead = ctx.then_some("program::Machine& ctx");
-    let name = ident(&d.info.name);
+    let id = FnId(i as u32);
+    let ctx = g.fn_ctx(id);
+    let lead = ctx.then(machine_param);
+    let name = &g.names.fns[i];
     let res = result(g, &d.result, &d.result_check);
     let mut fx = Fx::new(g, ctx.then_some("ctx"), d.info.span);
-    let (plain, defaulted) = params(g, &mut fx, &d.params, lead);
-    let mut out = String::new();
+    let (plain, defaulted) = params(g, &mut fx, &d.params, lead.as_deref());
+    let mut out = String::from(call_guard(g, Callee::Fn(id)));
     prologue(&mut fx, &d.params, &mut out);
     body(&mut fx, &d.body, &d.params, &d.result, &d.result_check, &mut out);
-    let head = origin(g, lines, "fn", &d.info);
+    let head = origin(g, "fn", &d.info);
     Printed {
         decl: fx.resolve(&format!("{head}{res} {name}({defaulted});\n")).replace("[[maybe_unused]] ", ""),
         def: fx.resolve(&format!("{head}{res} {name}({plain}) {{\n{out}}}\n\n")),
     }
 }
 
-fn print_rule(g: &Gen<'_>, lines: &Lines, i: usize) -> Printed {
+fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     let d = &g.lir.rules[i];
-    let name = ident(&d.info.name);
+    let name = &g.names.rules[i];
     let res = result(g, &d.result, &d.result_check);
     let mut fx = Fx::new(g, Some("ctx"), d.info.span);
-    let (plain, defaulted) = params(g, &mut fx, &d.params, Some("program::Machine& ctx"));
-    let mut out = String::new();
+    fx.reserve("rule");
+    let (plain, defaulted) = params(g, &mut fx, &d.params, Some(&machine_param()));
+    let id = RuleId(i as u32);
+    let mut out = String::from(call_guard(g, Callee::Rule(id)));
+    // Left by a failure or a stop, the rule puts back what it wrote. One that writes nothing, or that nothing can end
+    // once it has written, has nothing to put back.
+    let undo = g.facts.commit(id) == Commit::Undo;
+    let writes = |e: &Expr| {
+        let fx = g.facts.expr(e);
+        !fx.writes.is_empty() || !fx.ops.is_empty()
+    };
+    let early = d.guards.iter().any(|x| writes(&x.cond));
+    let atomic = |fx: &mut Fx<'_, '_>, out: &mut String| {
+        let _ = writeln!(out, "const auto rule = {}.atomic();", fx.ctx(d.info.span));
+    };
+    if undo && early {
+        atomic(&mut fx, &mut out);
+    }
     prologue(&mut fx, &d.params, &mut out);
     for guard in &d.guards {
         let cond = fx.expr(&guard.cond);
         let error = string_literal(&guard.error);
-        if g.facts.effects(&guard.cond).can_fail() {
+        if g.facts.expr(&guard.cond).can_fail() {
             let _ = writeln!(out, "rt::guard([&] {{ return {}; }}, {error});", cond.s);
         } else {
             let _ = writeln!(out, "rt::guard({}, {error});", cond.s);
         }
     }
+    if undo && !early {
+        atomic(&mut fx, &mut out);
+    }
     body(&mut fx, &d.body, &d.params, &d.result, &d.result_check, &mut out);
-    let lambda_ret = if d.result == LTy::Unit { String::new() } else { format!("() -> {}", g.ty(&d.result)) };
-    let give = if d.result == LTy::Unit { "" } else { "return " };
-    let mut head = origin(g, lines, "rule", &d.info);
+    let mut head = origin(g, "rule", &d.info);
     for t in &d.triggers {
-        let _ = writeln!(head, "// @on({})", crate::manifest::note_text(t));
+        head.push_str(&comment(&format!("@on({})", note(t))));
     }
     Printed {
         decl: fx.resolve(&format!("{head}{res} {name}({defaulted});\n")).replace("[[maybe_unused]] ", ""),
-        // A rule is atomic: on any failure the world and the handlers go back to what they were.
-        def: fx.resolve(&format!(
-            "{head}{res} {name}({plain}) {{\n{give}ctx.atomic([&]{lambda_ret} {{\n{out}}});\n}}\n\n"
-        )),
+        def: fx.resolve(&format!("{head}{res} {name}({plain}) {{\n{out}}}\n\n")),
     }
 }
 
 /// The header and the source of one module.
-pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<Unit> {
+pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<Unit> {
     let lir = g.lir;
     let decls = ModuleDecls::of(g, m);
     if decls.is_empty() {
@@ -567,7 +625,7 @@ pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, Str
 
     let (order, early) = header_order(g, &decls);
     for t in early {
-        let _ = writeln!(h, "struct {};", ident(&lir.ty(t).info.name));
+        let _ = writeln!(h, "struct {};", g.names.types[t.index()]);
     }
     for item in order {
         match item {
@@ -589,28 +647,33 @@ pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, Str
                     }),
                     TypeDef::RuleSet { .. } => {}
                 }
-                type_decl(g, lines, t, used, &mut h);
-                type_impl(g, t, used, &mut c);
+                let info = &lir.ty(t).info;
+                let (mut decl, mut def) = (String::new(), String::new());
+                type_decl(g, t, used, &mut decl);
+                type_impl(g, t, used, &mut def);
+                h.push_str(&g.marked("type", info, &decl));
+                c.push_str(&g.marked("type", info, &def));
             }
             Item::Const(i) => {
                 let d = &lir.consts[i];
                 let ty = d.declared.as_ref().map_or_else(|| g.ty(&d.ty), |t| g.dty(t));
-                let name = ident(&d.info.name);
+                let name = &g.names.consts[i];
                 let mut fx = Fx::new(g, None, d.info.span);
                 let value = fx.expr_typed(&d.value);
                 let value = fx.resolve(&value);
-                h.push_str(&origin(g, lines, "const", &d.info));
+                let from = origin(g, "const", &d.info);
                 head.lty(lir, &d.ty);
                 d.declared.iter().for_each(|t| head.dty(lir, t));
                 if g.const_is_plain(spec_lang_ir::ConstId(i as u32)) {
                     head.expr(lir, &d.value);
-                    let _ = writeln!(h, "inline const {ty} {name} = {value};\n");
+                    h.push_str(&g.marked("const", &d.info, &format!("{from}inline const {ty} {name} = {value};\n\n")));
                 } else {
                     all.expr(lir, &d.value);
                     // Evaluated once, on first use.
-                    let _ = writeln!(h, "const {ty}& {name}();\n");
-                    let _ =
-                        writeln!(c, "const {ty}& {name}() {{\nstatic const {ty} value = {value};\nreturn value;\n}}\n");
+                    h.push_str(&g.marked("const", &d.info, &format!("{from}const {ty}& {name}();\n\n")));
+                    let def =
+                        format!("const {ty}& {name}() {{\nstatic const {ty} value = {value};\nreturn value;\n}}\n\n");
+                    c.push_str(&g.marked("const", &d.info, &def));
                 }
             }
             Item::Fn(i) => {
@@ -618,16 +681,16 @@ pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, Str
                 head.params(lir, &d.params);
                 head.lty(lir, &d.result);
                 d.result_check.iter().for_each(|x| head.dty(lir, x));
-                head.machine |= g.facts.fn_ctx[i];
-                d.params.iter().filter_map(|p| p.default.as_ref()).for_each(|x| head.expr(lir, x));
+                head.machine |= g.fn_ctx(FnId(i as u32));
+                defaults(g, &d.params, &mut head);
                 d.params.iter().for_each(|p| claim_reach(g, &p.check, &mut all));
                 if let Body::Expr(e) = &d.body {
                     all.expr(lir, e);
                 }
-                let p = print_fn(g, lines, i);
-                h.push_str(&p.decl);
+                let p = print_fn(g, i);
+                h.push_str(&g.marked("fn", &d.info, &p.decl));
                 h.push('\n');
-                c.push_str(&p.def);
+                c.push_str(&g.marked("fn", &d.info, &p.def));
             }
             Item::Rule(i) => {
                 let d = &lir.rules[i];
@@ -635,16 +698,16 @@ pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, Str
                 head.lty(lir, &d.result);
                 d.result_check.iter().for_each(|x| head.dty(lir, x));
                 head.machine = true;
-                d.params.iter().filter_map(|p| p.default.as_ref()).for_each(|x| head.expr(lir, x));
+                defaults(g, &d.params, &mut head);
                 d.params.iter().for_each(|p| claim_reach(g, &p.check, &mut all));
                 d.guards.iter().for_each(|x| all.expr(lir, &x.cond));
                 if let Body::Expr(e) = &d.body {
                     all.expr(lir, e);
                 }
-                let p = print_rule(g, lines, i);
-                h.push_str(&p.decl);
+                let p = print_rule(g, i);
+                h.push_str(&g.marked("rule", &d.info, &p.decl));
                 h.push('\n');
-                c.push_str(&p.def);
+                c.push_str(&g.marked("rule", &d.info, &p.def));
             }
         }
     }
@@ -680,6 +743,12 @@ pub fn module(g: &Gen<'_>, lines: &Lines, m: ModuleId, used: &BTreeSet<(u32, Str
         Unit { path: format!("include/{here}.hpp"), text: header },
         Unit { path: format!("src/{here}.cpp"), text: source },
     ]
+}
+
+/// What the default arguments C++ holds name.
+fn defaults(g: &Gen<'_>, params: &[Param], reach: &mut Reach) {
+    let held = params.iter().skip(g.first_cpp_default(params)).filter_map(|p| p.default.as_ref());
+    held.for_each(|d| reach.expr(g.lir, d));
 }
 
 /// What the claims of a declared type call.

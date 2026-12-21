@@ -1,52 +1,33 @@
 //! `program::World` (every state), the handlers' interfaces with their
-//! pretends, and `program::Machine`: the world, the handlers, and the atomic
-//! step that takes both back on a failure.
+//! pretends, and `program::Machine`: the world and the handlers, written
+//! through `rt::Atomic`, which takes both back on a failure.
 
-use crate::decls::{ModuleDecls, Unit, banner, foreign_name};
-use crate::emit::{Fx, Gen, Ret};
-use crate::names::{flat, ident, path, string_literal};
-use crate::source::{Lines, Reach};
-use spec_lang_lir::{Body, Extern, Handler, LTy, Param};
+use crate::decls::{ModuleDecls, Unit, banner};
+use crate::emit::{Declared, Fx, Gen, Ret};
+use crate::names::{HandlerNames, different, ident, path, string_literal};
+use crate::reach::Reach;
+use spec_lang_ir::StateId;
+use spec_lang_lir::{Body, Extern, Handler, Info, LTy, Param};
 use std::fmt::Write;
 
-/// `out` as `Out`.
-pub fn class_name(handler: &str) -> String {
-    let mut c = handler.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
+/// The handlers a program can call, those with operations, and their names.
+pub fn handlers<'g>(g: &'g Gen<'_>) -> Vec<(&'g Handler, &'g HandlerNames)> {
+    g.lir.handlers.iter().zip(&g.names.handlers).filter(|(h, _)| !h.ops.is_empty()).collect()
 }
 
-/// The handlers a program can call: those with operations.
-pub fn handlers<'a>(g: &Gen<'a>) -> Vec<&'a Handler> {
-    g.lir.handlers.iter().filter(|h| !h.ops.is_empty()).collect()
-}
-
-fn op_params(g: &Gen<'_>, ps: &[Param], fx: Option<&mut Fx<'_, '_>>, names: Option<&[(String, LTy)]>) -> String {
-    let mut fx = fx;
-    ps.iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let source = names.and_then(|n| n.get(i)).map_or(p.name.as_str(), |(n, _)| n.as_str());
-            match fx.as_deref_mut() {
-                Some(fx) => {
-                    let name = fx.declare(source);
-                    format!("{}{} {name}", fx.mark(&name), g.param_ty(&p.ty))
-                }
-                None => format!("{} {}", g.param_ty(&p.ty), ident(source)),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+/// A parameter list of a declaration without a body.
+fn declared_params(g: &Gen<'_>, ps: &[Param]) -> String {
+    let names = different(ps.iter().map(|p| p.name.as_str()));
+    let one = |(p, name): (&Param, String)| format!("{} {name}", g.param_ty(&p.ty));
+    ps.iter().zip(names).map(one).collect::<Vec<_>>().join(", ")
 }
 
 fn op_result(g: &Gen<'_>, t: &LTy) -> String {
     if *t == LTy::Unit { "void".into() } else { g.ty(t) }
 }
 
-fn handler_decl(g: &Gen<'_>, h: &Handler, out: &mut String) {
-    let class = class_name(&h.name);
+fn handler_decl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String) {
+    let HandlerNames { class, pretend, ops, state, .. } = names;
     let _ = writeln!(
         out,
         "// handler {}.{}: what a rule may ask of the world outside. A library's runtime performs it in an app;",
@@ -56,59 +37,49 @@ fn handler_decl(g: &Gen<'_>, h: &Handler, out: &mut String) {
         out,
         "// in tests its pretend does. Until one is installed every operation stops E-UNSUPPORTED.\nclass {class} {{\npublic:\nvirtual ~{class}() = default;"
     );
-    for o in &h.ops {
-        let ps = o.params.as_deref().unwrap_or(&[]);
-        let _ =
-            writeln!(out, "virtual {} {}({});", op_result(g, &o.result), ident(&o.name), op_params(g, ps, None, None));
+    let signature = |o: &spec_lang_lir::HandlerOp, name: &str| {
+        format!("{} {name}({})", op_result(g, &o.result), declared_params(g, o.params.as_deref().unwrap_or(&[])))
+    };
+    for (o, name) in h.ops.iter().zip(ops) {
+        let _ = writeln!(out, "virtual {};", signature(o, name));
     }
     let _ = writeln!(
         out,
         "// A copy of the handler as it is now: what a refused rule goes back to.\nvirtual std::unique_ptr<{class}> clone() const;\n}};\n"
     );
-    if let Some(p) = &h.pretend {
-        let name = ident(&p.name);
-        let _ = writeln!(
-            out,
-            "// pretend {}: what tests run for `{}`.\nclass {name} final : public {class} {{\npublic:",
-            p.name, h.name
-        );
-        for (o, arm) in h.ops.iter().zip(&p.arms) {
-            if arm.is_some() {
-                let ps = o.params.as_deref().unwrap_or(&[]);
-                let _ = writeln!(
-                    out,
-                    "{} {}({}) override;",
-                    op_result(g, &o.result),
-                    ident(&o.name),
-                    op_params(g, ps, None, None)
-                );
-            }
-        }
-        let _ = writeln!(out, "std::unique_ptr<{class}> clone() const override;\n\nprivate:");
-        for s in &p.state {
-            let _ = write!(out, "{} {}", g.dty(&s.check), ident(&s.name));
-            if let Some(d) = &s.default {
-                let mut fx = Fx::new(g, None, d.span);
-                let _ = write!(out, " = {}", fx.expr_typed(d));
-            }
-            out.push_str(";\n");
-        }
-        out.push_str("};\n\n");
+    let Some(p) = &h.pretend else { return };
+    let _ = writeln!(
+        out,
+        "// pretend {}: what tests run for `{}`.\nclass {pretend} final : public {class} {{\npublic:",
+        p.name, h.name
+    );
+    for ((o, name), _) in h.ops.iter().zip(ops).zip(&p.arms).filter(|(_, arm)| arm.is_some()) {
+        let _ = writeln!(out, "{} override;", signature(o, name));
     }
+    let _ = writeln!(out, "std::unique_ptr<{class}> clone() const override;\n\nprivate:");
+    for (s, name) in p.state.iter().zip(state) {
+        let _ = write!(out, "{} {name}", g.dty(&s.check));
+        if let Some(d) = &s.default {
+            let mut fx = Fx::new(g, None, d.span);
+            let value = fx.expr_typed(d);
+            let _ = write!(out, " = {}", fx.resolve(&value));
+        }
+        out.push_str(";\n");
+    }
+    out.push_str("};\n\n");
 }
 
-fn handler_impl(g: &Gen<'_>, h: &Handler, out: &mut String) {
-    let class = class_name(&h.name);
-    for o in &h.ops {
+fn handler_impl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String) {
+    let HandlerNames { class, pretend, ops, state, .. } = names;
+    for (o, name) in h.ops.iter().zip(ops) {
         let ps = o.params.as_deref().unwrap_or(&[]);
         let unnamed: Vec<String> = ps.iter().map(|p| g.param_ty(&p.ty)).collect();
         let what =
             string_literal(&format!("`{}.{}`: no runtime of library `{}` is installed", h.name, o.name, h.library));
         let _ = writeln!(
             out,
-            "{} {class}::{}({}) {{\nrt::stop(\"E-UNSUPPORTED\", {what});\n}}\n",
+            "{} {class}::{name}({}) {{\nrt::stop(\"E-UNSUPPORTED\", {what});\n}}\n",
             op_result(g, &o.result),
-            ident(&o.name),
             unnamed.join(", ")
         );
     }
@@ -117,40 +88,38 @@ fn handler_impl(g: &Gen<'_>, h: &Handler, out: &mut String) {
         "std::unique_ptr<{class}> {class}::clone() const {{\nreturn std::make_unique<{class}>(*this);\n}}\n"
     );
     let Some(p) = &h.pretend else { return };
-    let name = ident(&p.name);
-    for (o, arm) in h.ops.iter().zip(&p.arms) {
+    for ((o, name), arm) in h.ops.iter().zip(ops).zip(&p.arms) {
         let Some(arm) = arm else { continue };
         let ps = o.params.as_deref().unwrap_or(&[]);
         let mut fx = Fx::new(g, None, arm.body.span);
         // The pretend's state is the object's: an arm reads and changes its members.
-        for s in &p.state {
-            fx.bind(&s.name, &ident(&s.name));
-        }
-        let params = op_params(g, ps, Some(&mut fx), Some(&arm.params));
+        p.state.iter().zip(state).for_each(|(s, member)| fx.bind(&s.name, member));
+        let mut params = Vec::new();
         let mut body = String::new();
+        for (param, (source, _)) in ps.iter().zip(&arm.params) {
+            let Declared { mark, name } = fx.declare(source);
+            params.push(format!("{mark}{} {name}", g.param_ty(&param.ty)));
+        }
         for (param, (source, _)) in ps.iter().zip(&arm.params) {
             let cpp = fx.local(source);
             if let Some(c) = fx.conform(&param.check, &cpp) {
-                let _ = writeln!(
-                    body,
-                    "rt::claim({c}, {});",
-                    string_literal(&format!("argument `{}` of `{}.{}`", param.name, h.name, o.name))
-                );
+                let what = string_literal(&format!("argument `{}` of `{}.{}`", param.name, h.name, o.name));
+                let _ = writeln!(body, "rt::claim({c}, {what});");
             }
         }
         let ret = if o.result == LTy::Unit { Ret::Void } else { Ret::Value };
         fx.tail(&arm.body, &mut body, ret);
-        let text = format!("{} {name}::{}({params}) {{\n{body}}}\n", op_result(g, &o.result), ident(&o.name));
-        let _ = writeln!(out, "{}", fx.resolve(&text));
+        let head = format!("{} {pretend}::{name}({})", op_result(g, &o.result), params.join(", "));
+        let _ = writeln!(out, "{}", fx.resolve(&format!("{head} {{\n{body}}}\n")));
     }
     let _ = writeln!(
         out,
-        "std::unique_ptr<{class}> {name}::clone() const {{\nreturn std::make_unique<{name}>(*this);\n}}\n"
+        "std::unique_ptr<{class}> {pretend}::clone() const {{\nreturn std::make_unique<{pretend}>(*this);\n}}\n"
     );
 }
 
 /// `include/program/machine.hpp` and `src/program/machine.cpp`.
-pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
+pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     let lir = g.lir;
     let hs = handlers(g);
     let mut reach = Reach::default();
@@ -159,7 +128,7 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
         reach.dty(lir, &s.check);
         s.init.iter().for_each(|e| src_reach.expr(lir, e));
     }
-    for h in &hs {
+    for (h, _) in &hs {
         for o in &h.ops {
             reach.params(lir, o.params.as_deref().unwrap_or(&[]));
             reach.lty(lir, &o.result);
@@ -184,33 +153,24 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
     let _ =
         writeln!(h, "#pragma once\n\n#include \"rt/prelude.hpp\"\n{}\nnamespace program {{\n", includes(&reach, None));
     h.push_str("// Every rule's number, as an event of a trace names it.\nnamespace rule {\n");
-    for (i, r) in lir.rules.iter().enumerate() {
-        let _ = writeln!(h, "inline constexpr int {} = {i};", flat(&r.info.qualified));
+    for (i, name) in g.names.rule_numbers.iter().enumerate() {
+        let _ = writeln!(h, "inline constexpr int {name} = {i};");
     }
     h.push_str("}  // namespace rule\n\n// Every state of the program at one moment.\nstruct World {\n");
     for (i, s) in lir.states.iter().enumerate() {
-        let _ = writeln!(h, "// state {} ({})", s.info.qualified, lines.at(lir, &s.info));
-        let _ = writeln!(h, "{} {};", g.dty(&s.check), g.state_field(spec_lang_ir::StateId(i as u32)));
+        let from = format!("// state {} ({})", s.info.qualified, g.location(&s.info));
+        let field = format!("{from}\n{} {};\n", g.dty(&s.check), g.state_field(StateId(i as u32)));
+        h.push_str(&g.marked("state", &s.info, &field));
     }
     h.push_str("friend std::strong_ordering operator<=>(const World&, const World&) = default;\nfriend bool operator==(const World&, const World&) = default;\nfriend rt::Text show(const World& value);\n};\n\n");
-    for hd in &hs {
-        handler_decl(g, hd, &mut h);
+    for (hd, names) in &hs {
+        handler_decl(g, hd, names, &mut h);
     }
-    h.push_str("// The world and the handlers. A rule runs as one atomic step of it.\nstruct Machine {\n// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
-    for hd in &hs {
-        let _ = writeln!(h, "std::unique_ptr<{}> {};", class_name(&hd.name), ident(&hd.name));
+    h.push_str("// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.\nstruct Machine : rt::Atomic {\n// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
+    for (_, names) in &hs {
+        let _ = writeln!(h, "std::unique_ptr<{}> {};", names.class, names.field);
     }
-    h.push_str("\n// Runs `step`; on any failure the world and the handlers go back to what they were, and the failure goes on.\ntemplate <class F>\nauto atomic(F&& step) -> std::invoke_result_t<F> {\nWorld saved_world = world;\n");
-    for hd in &hs {
-        let n = ident(&hd.name);
-        let _ = writeln!(h, "auto saved_{n} = {n}->clone();");
-    }
-    h.push_str("try {\nreturn step();\n} catch (...) {\nworld = std::move(saved_world);\n");
-    for hd in &hs {
-        let n = ident(&hd.name);
-        let _ = writeln!(h, "{n} = std::move(saved_{n});");
-    }
-    h.push_str("throw;\n}\n}\n};\n\n}  // namespace program\n");
+    h.push_str("};\n\n}  // namespace program\n");
 
     let mut c = banner("the program's states, rules and handlers");
     let _ = writeln!(
@@ -225,22 +185,22 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
             c,
             "out += {} + rt::str(value.{});",
             string_literal(&format!("{sep}{}: ", s.info.qualified)),
-            g.state_field(spec_lang_ir::StateId(i as u32))
+            g.state_field(StateId(i as u32))
         );
     }
     if lir.states.is_empty() {
         c.push_str("static_cast<void>(value);\n");
     }
     c.push_str("return out + \")\";\n}\n\n");
-    for hd in &hs {
-        handler_impl(g, hd, &mut c);
+    for (hd, names) in &hs {
+        handler_impl(g, hd, names, &mut c);
     }
     // The initial world: each state's initial value, then each conformed to its declared type.
     let mut init = String::new();
     let mut fx = Fx::new(g, Some("ctx"), crate::emit::no_span());
     for (i, s) in lir.states.iter().enumerate() {
         fx.span = s.info.span;
-        let field = g.state_field(spec_lang_ir::StateId(i as u32));
+        let field = g.state_field(StateId(i as u32));
         match &s.init {
             Some(e) => {
                 let _ = writeln!(init, "world.{field} = {};", fx.expr_typed(e));
@@ -259,7 +219,7 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
         }
     }
     for (i, s) in lir.states.iter().enumerate() {
-        let field = format!("world.{}", g.state_field(spec_lang_ir::StateId(i as u32)));
+        let field = format!("world.{}", g.state_field(StateId(i as u32)));
         if let Some(cond) = fx.conform(&s.check, &field) {
             let _ = writeln!(
                 init,
@@ -269,9 +229,9 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
         }
     }
     let mut ctor = String::from("Machine::Machine() {\n");
-    for hd in &hs {
-        let class = hd.pretend.as_ref().map_or_else(|| class_name(&hd.name), |p| ident(&p.name));
-        let _ = writeln!(ctor, "{} = std::make_unique<{class}>();", ident(&hd.name));
+    for (hd, names) in &hs {
+        let class = if hd.pretend.is_some() { &names.pretend } else { &names.class };
+        let _ = writeln!(ctor, "{} = std::make_unique<{class}>();", names.field);
     }
     if fx.ctx_used {
         ctor.push_str("Machine& ctx = *this;\n");
@@ -283,56 +243,58 @@ pub fn machine(g: &Gen<'_>, lines: &Lines) -> Vec<Unit> {
     ]
 }
 
-/// Every foreign declaration of the program, once per symbol and signature.
-fn externs<'a>(g: &Gen<'a>) -> Vec<(&'a Extern, &'a [Param], &'a LTy, &'a spec_lang_lir::Info)> {
-    let lir = g.lir;
-    let mut out: Vec<(&Extern, &[Param], &LTy, &spec_lang_lir::Info)> = Vec::new();
-    let fns = lir.fns.iter().map(|d| (&d.body, d.params.as_slice(), &d.result, &d.info));
-    let rules = lir.rules.iter().map(|d| (&d.body, d.params.as_slice(), &d.result, &d.info));
+/// A foreign declaration of the program.
+struct Foreign<'a> {
+    body: &'a Extern,
+    params: &'a [Param],
+    result: &'a LTy,
+    info: &'a Info,
+}
+
+/// Every foreign declaration, once per symbol and parameters.
+fn externs<'a>(g: &Gen<'a>) -> Vec<Foreign<'a>> {
+    let fns = g.lir.fns.iter().map(|d| (&d.body, d.params.as_slice(), &d.result, &d.info));
+    let rules = g.lir.rules.iter().map(|d| (&d.body, d.params.as_slice(), &d.result, &d.info));
+    let mut out: Vec<Foreign<'a>> = Vec::new();
     for (body, params, result, info) in fns.chain(rules) {
-        if let Body::Extern(x) = body {
-            let sig = |ps: &[Param]| ps.iter().map(|p| g.ty(&p.ty)).collect::<Vec<_>>();
-            let twice = out.iter().any(|(o, ps, _, _)| foreign_name(o) == foreign_name(x) && sig(ps) == sig(params));
-            if !twice {
-                out.push((x, params, result, info));
+        let Body::Extern(body) = body else { continue };
+        let same = |o: &Foreign<'_>| {
+            g.foreign_name(o.body) == g.foreign_name(body)
+                && o.params.iter().map(|p| &p.ty).eq(params.iter().map(|p| &p.ty))
+        };
+        match out.iter().find(|o| same(o)) {
+            Some(o) if o.result != result => {
+                let what = format!("`{}` declared a second time with another result", body.symbol);
+                g.unsupported(info.span, what);
             }
+            Some(_) => {}
+            None => out.push(Foreign { body, params, result, info }),
         }
     }
     out
 }
 
-fn extern_sig(g: &Gen<'_>, x: &Extern, params: &[Param], result: &LTy, named: bool) -> String {
-    let ps: Vec<String> = params
-        .iter()
-        .map(|p| if named { format!("{} {}", g.param_ty(&p.ty), ident(&p.name)) } else { g.param_ty(&p.ty) })
-        .collect();
-    format!("{} {}({})", op_result(g, result), ident(&x.symbol), ps.join(", "))
-}
-
-/// The libraries whose foreign symbols the program declares.
-pub fn foreign_libraries(g: &Gen<'_>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (x, ..) in externs(g) {
-        let library = if x.library.is_empty() { x.lang.clone() } else { x.library.clone() };
-        if !out.contains(&library) {
-            out.push(library);
-        }
-    }
-    out
+/// Whether the program declares a foreign symbol.
+pub fn has_foreign(g: &Gen<'_>) -> bool {
+    !g.names.foreign.is_empty()
 }
 
 /// `include/program/foreign.hpp`, and its two bodies: blocked for tests, and bound to the libraries'
 /// runtimes for an app (`real`).
-pub fn foreign(g: &Gen<'_>, lines: &Lines, real: bool) -> Vec<Unit> {
+pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     let lir = g.lir;
     let all = externs(g);
     if all.is_empty() {
         return Vec::new();
     }
+    let mut libraries: Vec<&str> = Vec::new();
     let mut reach = Reach::default();
-    for (_, params, result, _) in &all {
-        reach.params(lir, params);
-        reach.lty(lir, result);
+    for f in &all {
+        reach.params(lir, f.params);
+        reach.lty(lir, f.result);
+        if !libraries.contains(&f.body.library.as_str()) {
+            libraries.push(&f.body.library);
+        }
     }
     let mut h = banner("the program's foreign declarations");
     h.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
@@ -346,48 +308,39 @@ pub fn foreign(g: &Gen<'_>, lines: &Lines, real: bool) -> Vec<Unit> {
     blocked.push_str("// No library is linked here: a check that reaches a foreign body is blocked.\n#include \"program/foreign.hpp\"\n\n");
     let mut bound = banner("the program's foreign declarations");
     bound.push_str("// Each foreign declaration, bound to its library's runtime.\n#include \"program/foreign.hpp\"\n\n#include \"program/data.hpp\"\n");
-    for library in foreign_libraries(g) {
+    for library in &libraries {
         let _ = writeln!(bound, "#include \"lib/{library}/foreign.hpp\"");
     }
     bound.push('\n');
-    for library in foreign_libraries(g) {
-        let ns = format!("foreign::{}", ident(&library));
-        let _ = writeln!(h, "namespace {ns} {{");
-        let _ = writeln!(blocked, "namespace {ns} {{");
-        let _ = writeln!(bound, "namespace {ns} {{");
-        for (x, params, result, info) in
-            all.iter().filter(|(x, ..)| if x.library.is_empty() { x.lang == library } else { x.library == library })
-        {
-            let written = format!(
-                "foreign {} \"{}{}{}\"",
-                x.lang,
-                x.library,
-                if x.library.is_empty() { "" } else { "#" },
-                x.symbol
-            );
-            let _ = writeln!(h, "// {} ({}) = {written}", info.qualified, lines.at(lir, info));
-            let _ = writeln!(h, "{};", extern_sig(g, x, params, result, true));
+    for library in libraries {
+        let ns = Gen::foreign_ns(library);
+        for text in [&mut h, &mut blocked, &mut bound] {
+            let _ = writeln!(text, "namespace {ns} {{");
+        }
+        for f in all.iter().filter(|f| f.body.library == library) {
+            let x = f.body;
+            let hash = if x.library.is_empty() { "" } else { "#" };
+            let written = format!("foreign {} \"{}{hash}{}\"", x.lang, x.library, x.symbol);
+            let head = format!("{} {}", op_result(g, f.result), g.foreign_symbol(x));
+            let named = format!("{head}({})", declared_params(g, f.params));
+            let types: Vec<String> = f.params.iter().map(|p| g.param_ty(&p.ty)).collect();
+            let from = format!("// {} ({}) = {written}", f.info.qualified, g.location(f.info));
+            let _ = writeln!(h, "{from}\n{named};");
             let _ = writeln!(
                 blocked,
-                "{} {{\nrt::foreign({}, {});\n}}",
-                extern_sig(g, x, params, result, false),
-                string_literal(&info.qualified),
+                "{head}({}) {{\nrt::foreign({}, {});\n}}",
+                types.join(", "),
+                string_literal(&f.info.qualified),
                 string_literal(&written)
             );
-            let args: Vec<String> = params.iter().map(|p| ident(&p.name)).collect();
-            let give = if **result == LTy::Unit { "" } else { "return " };
-            let _ = writeln!(
-                bound,
-                "{} {{\n{give}lib::{}::{}({});\n}}",
-                extern_sig(g, x, params, result, true),
-                ident(&library),
-                ident(&x.symbol),
-                args.join(", ")
-            );
+            let args = different(f.params.iter().map(|p| p.name.as_str())).join(", ");
+            let give = if *f.result == LTy::Unit { "" } else { "return " };
+            let call = format!("lib::{}::{}({args})", ident(library), g.foreign_symbol(x));
+            let _ = writeln!(bound, "{named} {{\n{give}{call};\n}}");
         }
-        let _ = writeln!(h, "}}  // namespace {ns}\n");
-        let _ = writeln!(blocked, "}}  // namespace {ns}\n");
-        let _ = writeln!(bound, "}}  // namespace {ns}\n");
+        for text in [&mut h, &mut blocked, &mut bound] {
+            let _ = writeln!(text, "}}  // namespace {ns}\n");
+        }
     }
     let mut out = vec![
         Unit { path: "include/program/foreign.hpp".into(), text: h },

@@ -45,7 +45,7 @@ struct Draw {
   friend rt::Text show(const Draw& value);
 };
 // Whether a value conforms to Draw: its claims and its fields'.
-bool valid_draw(const Draw& value);
+bool valid(const Draw& value);
 
 // type hop.render.Label (hop/render.slg:17)
 struct Label {
@@ -59,7 +59,7 @@ struct Label {
   friend rt::Text show(const Label& value);
 };
 // Whether a value conforms to Label: its claims and its fields'.
-bool valid_label(const Label& value);
+bool valid(const Label& value);
 
 // time is the tick count, an exact integer; the shader divides it into seconds
 // type hop.render.Frame (hop/render.slg:19)
@@ -75,20 +75,24 @@ struct Frame {
   friend rt::Text show(const Frame& value);
 };
 // Whether a value conforms to Frame: its claims and its fields'.
-bool valid_frame(const Frame& value);
+bool valid(const Frame& value);
 
 // const hop.render.sky (hop/render.slg:22)
-const slg_program::hop::model::Rgb& sky();
+inline const slg_program::hop::model::Rgb sky =
+    rt::checked(slg_program::hop::model::Rgb{.r = 135_i, .g = 206_i, .b = 235_i});
 
 // const hop.render.edge (hop/render.slg:23)
-const slg_program::hop::model::Rgb& edge();
+inline const slg_program::hop::model::Rgb edge =
+    rt::checked(slg_program::hop::model::Rgb{.r = 30_i, .g = 40_i, .b = 30_i});
 
 // const hop.render.ink (hop/render.slg:24)
-const slg_program::hop::model::Rgb& ink();
+inline const slg_program::hop::model::Rgb ink =
+    rt::checked(slg_program::hop::model::Rgb{.r = 255_i, .g = 255_i, .b = 255_i});
 
 // the camera looks at the hero from the side and a little above, at a fixed distance
 // const hop.render.eye_offset (hop/render.slg:26)
-const slg_program::hop::geom::Vec3& eye_offset();
+inline const slg_program::hop::geom::Vec3 eye_offset =
+    rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 512_i, .z = 2048_i});
 
 // const hop.render.look_height (hop/render.slg:28)
 inline const rt::Int look_height = 192_i;

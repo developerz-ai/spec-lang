@@ -148,7 +148,6 @@ dependencies = [
  "spec-lang-check",
  "spec-lang-ir",
  "spec-lang-syntax",
- "spec-lang-view",
  "spec-lang-wire",
 ]
 

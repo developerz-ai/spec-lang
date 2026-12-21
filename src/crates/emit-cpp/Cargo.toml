@@ -11,7 +11,10 @@ spec-lang-ir.workspace = true
 spec-lang-syntax.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-lir.workspace = true
+spec-lang-emit.workspace = true
 
+[dev-dependencies]
+spec-lang-check.workspace = true
 
 [lints]
 workspace = true

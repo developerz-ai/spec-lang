@@ -1,9 +1,8 @@
 //! Patterns: steps run in order against the scrutinee; the first failing test is no match.
 
-use super::stmt::{always_returns, contains_return};
-use super::{Code, Fx, Ret};
+use super::{Code, Declared, Fx, Ret};
 use spec_lang_lir::node::*;
-use spec_lang_lir::{LTy, TypeDef};
+use spec_lang_lir::{LTy, TypeDef, walk};
 use std::fmt::Write;
 
 /// The static type at the end of a path: known, or a value whose type the pattern states.
@@ -101,9 +100,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                         At::Known(_) => cur,
                         At::Dyn => format!("{cur}.as<{}>()", self.g.ty(bound)),
                     };
-                    let cpp = self.declare(name);
-                    let unused = self.mark(&cpp);
-                    out.push(Step::Bind(format!("{unused}const auto {cpp} = {cur};")));
+                    let Declared { mark, name } = self.declare(name);
+                    out.push(Step::Bind(format!("{mark}const auto {name} = {cur};")));
                 }
             }
         }
@@ -151,16 +149,15 @@ impl<'g, 'a> Fx<'g, 'a> {
         if !tail {
             // As a statement the arms' values are dropped and control goes on after the match.
             let leaves = arms.iter().any(|a| match &a.value.kind {
-                ExprKind::Block(b) => contains_return(&b.stmts),
+                ExprKind::Block(b) => walk::returns(&b.stmts),
                 _ => false,
             });
-            let mut body = String::new();
-            if leaves || !self.chain(scrutinee, arms, &mut body) {
-                body.clear();
+            if leaves || !tests_first(arms) {
+                let mut body = String::new();
                 self.match_(scrutinee, arms, &mut body, Ret::Void, true);
                 let _ = writeln!(out, "[&] {{\n{body}}}();");
             } else {
-                out.push_str(&body);
+                self.chain(scrutinee, arms, out);
             }
             return;
         }
@@ -198,7 +195,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     fn arm(&mut self, value: &Expr, out: &mut String, ret: Ret) {
         self.tail(value, out, ret);
         let returned = match &value.kind {
-            ExprKind::Block(b) => always_returns(&b.stmts),
+            ExprKind::Block(b) => walk::diverges(&b.stmts),
             _ => matches!(value.ty, LTy::Never),
         };
         if ret == Ret::Void && !returned {
@@ -257,11 +254,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         true
     }
 
-    /// A statement match as `if / else if`: possible when every arm tests before it binds.
-    fn chain(&mut self, scrutinee: &Expr, arms: &[Arm], out: &mut String) -> bool {
+    /// A statement match as `if / else if`, for arms that all test before they bind.
+    fn chain(&mut self, scrutinee: &Expr, arms: &[Arm], out: &mut String) {
         let scrut = self.scrutinee(scrutinee, out);
         if self.switch(&scrut, scrutinee, arms, out, Ret::Void, false) {
-            return true;
+            return;
         }
         let mut total = false;
         for (i, arm) in arms.iter().enumerate() {
@@ -274,10 +271,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                     Step::Bind(_) => None,
                 })
                 .collect();
-            if steps[tests.len()..].iter().any(|s| matches!(s, Step::Test(_))) {
-                self.pop_scope();
-                return false;
-            }
             let keyword = if i == 0 { "" } else { "} else " };
             if tests.is_empty() {
                 total = true;
@@ -300,8 +293,14 @@ impl<'g, 'a> Fx<'g, 'a> {
             let _ = writeln!(out, "}} else {{\nrt::no_arm(rt::str({scrut}));");
         }
         out.push_str("}\n");
-        true
     }
+}
+
+/// Whether no arm's pattern tests anything once it has bound a name. Asked of the patterns, before any arm is printed:
+/// arms printed twice would double with every match inside another.
+fn tests_first(arms: &[Arm]) -> bool {
+    let binds = |s: &&PatStep| matches!(s, PatStep::Bind { .. });
+    arms.iter().all(|a| a.pat.steps.iter().skip_while(|s| !binds(s)).all(|s| binds(&s)))
 }
 
 /// The steps as nested `if`s and declarations: what opens them, and what closes them.

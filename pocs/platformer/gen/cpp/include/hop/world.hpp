@@ -27,7 +27,7 @@ struct View {
   friend rt::Text show(const View& value);
 };
 // Whether a value conforms to View: its claims and its fields'.
-bool valid_view(const View& value);
+bool valid(const View& value);
 
 // fn hop.world.mode_text (hop/world.slg:135)
 rt::Text mode_text(slg_program::hop::model::Mode m);
@@ -41,7 +41,7 @@ slg_program::hop::world::View view(program::Machine& ctx);
 
 // every level starts the same way: three lives, nothing taken, every crawler home
 // rule hop.world.start (hop/world.slg:26)
-void start(program::Machine& ctx, slg_program::hop::levels::LevelNo level_2);
+void start(program::Machine& ctx, slg_program::hop::levels::LevelNo level);
 
 // a hit or a fall costs a life and sends the hero back to the start; the last one ends the game
 // rule hop.world.lose (hop/world.slg:41)

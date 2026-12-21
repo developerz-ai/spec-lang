@@ -13,13 +13,16 @@ using LevelNo = rt::Int;
 bool valid_level_no(const LevelNo& value);
 
 // const hop.levels.grass (hop/levels.slg:14)
-const slg_program::hop::model::Rgb& grass();
+inline const slg_program::hop::model::Rgb grass =
+    rt::checked(slg_program::hop::model::Rgb{.r = 98_i, .g = 170_i, .b = 80_i});
 
 // const hop.levels.stone (hop/levels.slg:15)
-const slg_program::hop::model::Rgb& stone();
+inline const slg_program::hop::model::Rgb stone =
+    rt::checked(slg_program::hop::model::Rgb{.r = 150_i, .g = 150_i, .b = 160_i});
 
 // const hop.levels.wood (hop/levels.slg:16)
-const slg_program::hop::model::Rgb& wood();
+inline const slg_program::hop::model::Rgb wood =
+    rt::checked(slg_program::hop::model::Rgb{.r = 210_i, .g = 150_i, .b = 60_i});
 
 // teaches running, a gap, a step up, a crawler and the flag
 // const hop.levels.meadow (hop/levels.slg:26)

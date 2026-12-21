@@ -95,15 +95,14 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
     }
 }
 
-/// A `Mutate` done in place: the statement, given the place and the other arguments.
-pub fn in_place(op: Prim, place: &str, a: &[Code]) -> Option<String> {
-    let args = a.iter().map(|x| x.at(2)).collect::<Vec<_>>().join(", ");
+/// The runtime's name for a `Mutate` done in place, the same on a local and through `rt::Atomic`.
+pub fn in_place(op: Prim) -> Option<&'static str> {
     Some(match op {
-        Prim::ListPush => format!("rt::push({place}, {args});"),
-        Prim::ListInsert => format!("rt::insert_at({place}, {args});"),
-        Prim::ListRemove => format!("rt::remove_at({place}, {args});"),
-        Prim::SetInsert => format!("{place}.insert({args});"),
-        Prim::SetRemove | Prim::MapRemove => format!("{place}.erase({args});"),
+        Prim::ListPush => "push",
+        Prim::ListInsert => "insert_at",
+        Prim::ListRemove => "remove_at",
+        Prim::SetInsert => "insert",
+        Prim::SetRemove | Prim::MapRemove => "erase",
         _ => return None,
     })
 }

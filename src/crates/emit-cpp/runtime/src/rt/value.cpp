@@ -174,18 +174,12 @@ Never stop(const char* code, const Text& message) {
   throw Stop{code, message};
 }
 
-void claim(bool holds, const char* what) {
-  if (!holds) throw Stop{"E-CLAIM", Text{what} + " breaks its declared type"};
+void broken_claim(const char* what) {
+  throw Stop{"E-CLAIM", Text{what} + " breaks its declared type"};
 }
 
 void check(bool holds) {
   if (!holds) throw CheckFailed{"an assert is false"};
-}
-
-void tick() {
-  thread_local unsigned long long turns_left = 20'000'000;
-  if (turns_left == 0) throw Stop{"E-RUNTIME", "the evaluation budget ran out (a loop that does not end?)"};
-  --turns_left;
 }
 
 void guard(bool holds, const char* error) {

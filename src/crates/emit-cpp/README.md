@@ -1,79 +1,105 @@
 # emit-cpp
 
-> **Status `As of 2026-11-24`.** The C++23 printer of [decision 009](../../../docs/decisions/009-one-compiler-any-language.md): `spec_lang_lir::Printer` for target `cpp`. On the 40 programs of `src/bin/corpus` its printed checks report what `spec-lang test` reports; the two POCs' `gen/cpp` pass their gates and parity suites. It names no program and no library.
+> **Status `As of 2026-12-22`.** The C++23 printer of [decision 009](../../../docs/decisions/009-one-compiler-any-language.md): `spec_lang_lir::Printer` for target `cpp`. On every program of `src/bin/corpus` its printed checks end as `spec-lang test` ends them, having seen the same values; the two POCs' `gen/cpp` pass their gates and parity suites. It names no program and no library.
 
 ## What it prints
 
 ```text
 Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types, constants, fns, rules; each under `// rule a.b (file.slg:line)`
-    ──machine.rs──> program/machine    World (every state), one class per handler and its pretend, Machine::atomic
+    ──machine.rs──> program/machine    World (every state), one class per handler and its pretend, Machine
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
     ──checks.rs───> tests/checks.cpp   every check, the generators of its properties and laws
     ──app.rs──────> program/data       every record and sum as rt::Data and back
                     program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world
-                    lib/<library>/     copied from libs/<library>/real/cpp/, each with its runtime.cmake
-    + runtime/ (verbatim), CMakeLists.txt, bin/, .clang-format; every C++ file through clang-format once
+                    lib/<library>/     libs/<library>/real/cpp/, as its runtime.conf says
+    + runtime/ (verbatim), CMakeLists.txt, bin/, .clang-format, provenance.json
 ```
+
+| Method | Gives |
+|---|---|
+| `tests` | one program's checks as a project of its own, formatted |
+| `app` | an app with its libraries' runtimes, its manifest and its checks, formatted |
+| `batch` | many programs' checks as one project for the judge: `rt` is one static library and one precompiled header for all; not formatted, only a compiler reads it |
 
 | File | Does |
 |---|---|
 | `src/emit/` | expressions, statements, patterns, `conform`, the 93 primitives; `Fx` is one body being printed |
-| `src/facts.rs` | what an expression can do (fail, stop, read or write state), so siblings keep left-to-right order where C++ leaves it open |
+| `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
-| `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces |
-| `runtime/tests/rt` | the test runner and the engine's generator (SplitMix64, FNV-1a seeds) |
+| `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core |
+| `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
+| `runtime/tests/rt` | the test runner, the digest, and the engine's generator (SplitMix64, FNV-1a seeds) |
+| `runtime/test` | the runtime's own test, printed nowhere |
 
-**`Int` is a checked 128-bit integer** (`__int128` with `__builtin_*_overflow`): an exact result outside -2^127 .. 2^127 - 1 stops `E-RUNTIME`, as the engine's `i128` does. It needs GCC or Clang.
+What an expression can do (fail, stop, read or write a state) comes from `lir::facts`; names, provenance, the manifest's model and the libraries' runtimes come from [`emit`](../emit/README.md).
 
-A language failure is a C++ exception (`rt::Failure`); a rule is `ctx.atomic([&] { ... })`, which copies the world and the handlers and puts them back on any exception.
+## How it keeps the LIR's meaning
+
+| Meaning | In C++ |
+|---|---|
+| `Int` | a checked 128-bit integer (`__int128`, `__builtin_*_overflow`): a result outside -2^127 .. 2^127 - 1 stops `E-RUNTIME`, as the engine's `i128` does |
+| a language failure, a stop | the exceptions `rt::Failure` and `rt::Stop`; only the first is ever handled |
+| left to right | arguments that could be told apart by their order are named first, each on its own line |
+| a rule is atomic | `const auto rule = ctx.atomic();`, an RAII guard over an undo log: each write first keeps what puts the old value back, and a guard left by an exception runs those entries, newest first. Past 64 entries a rule keeps the states it still writes whole. A rule that cannot fail after a write has no guard |
+| a program that does not end | a `while` turn and a call of a function that can reach itself count: 20,000,000 of them in one check, or 30,000 such calls nested, stop `E-RUNTIME`. Checks, and an app when its program recurses, run on a thread with a 512 MB stack |
+| a claim | `valid(value)` beside its type; a record or sum is checked where it is made, an argument, a result and a write where the LIR says |
+| a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given |
 
 ## Run it
 
 ```bash
 target/release/spec-lang build ../pocs/todo-app/src --target cpp --tests --out <dir> && <dir>/bin/test
 target/release/spec-lang build ../pocs/platformer/src --app SkyhopCpp --out <dir> && <dir>/bin/check
-SPEC_LANG=$PWD/target/release/spec-lang bin/corpus     # the judge
-cargo test -p spec-lang-emit-cpp                        # what is printed (needs clang-format)
+bin/corpus --target cpp                # the judge
+../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
+
+`tests/agree.rs` runs `tests/programs/` against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers.
 
 ## Measured
 
-Method: `wc -l` over the files named; build time is the wall time of `spec-lang build --app` (release binary, three runs, the middle one), which includes one `clang-format` process per C++ file. Caveat: one machine, 16 threads, other builds running.
+Method: user CPU seconds of `/usr/bin/time`, this printer against the one before it (a process of `clang-format` per file, a project per program, a copy of the world per rule call), run in turn on one machine with 16 threads. Caveat: other builds were running, so wall times are left out and CPU times are high; compare the columns, not the numbers with those of another day.
 
-| What | Lines |
+| What | Before | This printer |
+|---|---|---|
+| `SkyhopCpp` printed, median of three | 6.3 s | 1.6 s |
+| Five programs (`f01`, `f24`, `f30`, `p02`, `p05`) printed, built and run, no compiler cache, one run | 71 s | 34 s |
+| 1,000,000 idle ticks of `SkyhopCpp`: `run` on ten `100000 -` lines, median of seven | 2.15 s | 1.72 s |
+| 10,000 calls of a rule that writes one entry of a map of 10,000 | 4.9 s | under 0.01 s |
+
+The ticks gain little from the undo log: the platformer's world is one small level, so copying it was a few percent of the instructions (`valgrind --tool=callgrind`, 5,000 ticks), and nearly all of the gain is `rt::claim`, whose passing side is inline. The last row is what the log is for: a rule costs what it writes, not what the world holds.
+
+| What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 5,287 |
-| the todo-shaped emitter it replaces, `src/` | 5,431 |
-| runtime prelude (`runtime/include`, `runtime/src`) | 1,932 |
-| test runner (`runtime/tests`) | 621 |
-| `libs/cli/real/cpp` | 1,435, and 155 of tests |
-| `libs/game/real/cpp` | 693, and 91 of tests |
-| `libs/raylib/real/cpp` | 426, and 50 of tests |
+| this printer, `src/` | 4,946 |
+| runtime (`runtime/include`, `runtime/src`) | 2,386 |
+| test runner (`runtime/tests`) | 798 |
 
-| Program | `spec-lang build --app` |
-|---|---|
-| `pocs/todo-app/src`, `TodoCpp` | 0.20 s |
-| `pocs/platformer/src`, `SkyhopCpp` | 0.85 s |
+`bin/corpus --target cpp --force`: 49 of 49 programs, 1,329 checks, agree with the engine, digests included.
 
-The corpus run (`heavy bin/corpus`, all four printers and both evaluators, 40 programs) took 123.5 s on that machine; the C++ column agreed on 40 of 40.
+A hundred lambdas with blocks inside each other, and a hundred matches, print in 3.5 s together in a debug build (`tests/print.rs`). `LambdaBodyIndentation: OuterScope` in the style is what `clang-format` needs for that: without it 12 levels took over 7 s.
 
 ## Open choices
 
 | Question | Chosen | Where |
 |---|---|---|
-| The evaluation budget | only `while` loops count (20,000,000 turns), not every node; recursion without end overflows the stack | `runtime/src/rt/value.cpp`, `tick` |
+| What the evaluation budget counts | `while` turns and calls of functions that can reach themselves, not every node; in an app turns have no end | `runtime/include/rt/budget.hpp` |
 | A rule that stops (`E-CLAIM`, `E-RUNTIME`) in a built app | `error: <code>: <message>`, exit 1 | `libs/cli/real/cpp/run.cpp`, `libs/game/real/cpp/app.cpp` |
 | A number argument past 128 bits | not a value of its type (a usage error) | `libs/cli/real/cpp/args.cpp`, `parse_int` |
 | `start`'s parameter when its flag is absent and it has no default | the first of 1 and 0 its type admits | `libs/game/real/cpp/args.cpp`, `start_default` |
 | Which files a `DrawModelEx` model loads | one per variant of the model's sum, named by the program's public fn from that sum to Text | `libs/raylib/real/cpp/binding.cpp`, `model_names` |
-| The store's laws | a stored world must meet every law whose one parameter is the trace | `src/app.rs`, `manifest` |
+| The store's laws | a stored world must meet every law whose one parameter is the trace | `src/app.rs`, `laws` |
 
 ## Limits
 
-- Agreement with the engine was judged on the corpus only; statuses agree, messages do not.
+- Agreement with the engine was judged on the corpus, the POCs and `tests/programs/` only; statuses and digests agree, messages do not.
+- Layout is not linear for every shape: a match on a call that takes a lambda, inside such a lambda, took `clang-format` 1.6 s at 10 levels and 4.4 s at 20.
+- The budget is not the engine's: a program that runs long without looping or recursing is bounded by its data alone.
+- `provenance.json` names declarations, not the statements inside them.
+- A claim is checked again wherever the LIR says so, also where a value has just been checked: nothing is proved and dropped.
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
 - A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one.
-- The printed checks run on one thread. The generated project needs CMake 3.28, GCC or Clang with C++23, and `clang-format` for its gate; the printer itself needs `clang-format` on the path and fails with a load error without it.
+- The printed checks run on one thread per process; `--shard` splits them. The generated project needs CMake 3.28, GCC or Clang with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.
 - The raylib runtime links raylib 5.5 from `RAYLIB_ROOT` (default `../../vendor/raylib` from the project); the shader's file names and the asset folder layout are the platformer's, written into the runtime because the card has no form for a resource.

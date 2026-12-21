@@ -40,7 +40,7 @@ struct Task {
   friend rt::Text show(const Task& value);
 };
 // Whether a value conforms to Task: its claims and its fields'.
-bool valid_task(const Task& value);
+bool valid(const Task& value);
 
 // a title fits on one line of a terminal list
 // fn todo.model.is_title (todo/model.slg:3)

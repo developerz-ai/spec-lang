@@ -2,6 +2,9 @@
 //! exactly as `spec-lang test` does.
 
 use std::fmt::Write;
+use std::sync::LazyLock;
+
+const TEMPLATE: &str = include_str!("../runtime/src/rt/lower.cpp.in");
 
 fn ranges(holds: impl Fn(char) -> bool) -> String {
     let mut out = String::new();
@@ -26,7 +29,12 @@ fn ranges(holds: impl Fn(char) -> bool) -> String {
 }
 
 /// `src/rt/lower.cpp`: the template with its three tables filled in.
-pub fn lower_source(template: &str) -> String {
+pub fn lower_source() -> &'static str {
+    static SOURCE: LazyLock<String> = LazyLock::new(filled_in);
+    &SOURCE
+}
+
+fn filled_in() -> String {
     // A capital sigma lowers to its final form after a cased letter: what the standard library does with
     // `cΣ` and `AcΣ` says whether `c` is cased and whether it is case-ignorable.
     let final_after = |s: String| s.to_lowercase().ends_with('ς');
@@ -47,7 +55,7 @@ pub fn lower_source(template: &str) -> String {
             );
         }
     }
-    template
+    TEMPLATE
         .replace("@LOWERED@", &lowered)
         .replace("@CASED@", &ranges(cased))
         .replace("@IGNORABLE@", &ranges(ignorable))

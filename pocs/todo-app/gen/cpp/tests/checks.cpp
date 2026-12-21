@@ -23,334 +23,282 @@ struct Pools {
 };
 
 using Suite = rt::test::Suite<Machine, World, Pools>;
-using Gen = rt::test::Gen<Machine, Pools>;
-using Run = rt::test::Run<World>;
+using Gen = rt::test::Gen<Pools>;
 
 // One generator per declared type a property or a law draws: the engine's algorithm, step for step.
-slg_program::todo::model::TaskNo draw_0(Gen& g);
-slg_program::todo::model::Title draw_1(Gen& g);
-slg_program::todo::model::Priority draw_2(Gen& g);
-rt::Set<slg_program::todo::model::Tag> draw_3(Gen& g);
-bool draw_4(Gen& g);
-rt::Option<slg_program::todo::model::Tag> draw_5(Gen& g);
-rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> draw_6(Gen& g);
-rt::Int draw_7(Gen& g);
-rt::Text draw_8(Gen& g);
-slg_program::todo::model::Tag draw_9(Gen& g);
-slg_program::todo::model::Task draw_10(Gen& g);
-rt::Int draw_11(Gen& g);
-rt::Text draw_12(Gen& g);
-rt::Text draw_13(Gen& g);
-slg_program::todo::model::Status draw_14(Gen& g);
+slg_program::todo::model::TaskNo draw_0(Gen g);
+slg_program::todo::model::Title draw_1(Gen g);
+slg_program::todo::model::Priority draw_2(Gen g);
+rt::Set<slg_program::todo::model::Tag> draw_3(Gen g);
+bool draw_4(Gen g);
+rt::Option<slg_program::todo::model::Tag> draw_5(Gen g);
+rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> draw_6(Gen g);
+rt::Int draw_7(Gen g);
+rt::Text draw_8(Gen g);
+slg_program::todo::model::Tag draw_9(Gen g);
+slg_program::todo::model::Task draw_10(Gen g);
+rt::Int draw_11(Gen g);
+rt::Text draw_12(Gen g);
+rt::Text draw_13(Gen g);
+slg_program::todo::model::Status draw_14(Gen g);
 
-slg_program::todo::model::TaskNo draw_0([[maybe_unused]] Gen& g) {
+slg_program::todo::model::TaskNo draw_0([[maybe_unused]] Gen g) {
   return rt::test::keep<slg_program::todo::model::TaskNo>(
       g.rng, &g.pools.pool_0, [&]() -> slg_program::todo::model::TaskNo { return draw_7(g); },
       [&](const slg_program::todo::model::TaskNo& value) { return slg_program::todo::model::valid_task_no(value); },
       "slg_program::todo::model::TaskNo");
 }
 
-slg_program::todo::model::Title draw_1([[maybe_unused]] Gen& g) {
-  return rt::test::keep<slg_program::todo::model::Title>(
-      g.rng, nullptr, [&]() -> slg_program::todo::model::Title { return draw_8(g); },
-      [&](const slg_program::todo::model::Title& value) { return slg_program::todo::model::valid_title(value); },
-      "slg_program::todo::model::Title");
+slg_program::todo::model::Title draw_1([[maybe_unused]] Gen g) {
+  return rt::test::keep<slg_program::todo::model::Title>(g.rng, nullptr, [&]() -> slg_program::todo::model::Title {
+    return draw_8(g);
+  }, [&](const slg_program::todo::model::Title& value) {
+    return slg_program::todo::model::valid_title(value);
+  }, "slg_program::todo::model::Title");
 }
 
-slg_program::todo::model::Priority draw_2([[maybe_unused]] Gen& g) {
+slg_program::todo::model::Priority draw_2([[maybe_unused]] Gen g) {
   return static_cast<slg_program::todo::model::Priority>(g.rng.below(3));
 }
 
-rt::Set<slg_program::todo::model::Tag> draw_3([[maybe_unused]] Gen& g) {
-  return rt::test::keep<rt::Set<slg_program::todo::model::Tag>>(
-      g.rng, nullptr,
-      [&]() -> rt::Set<slg_program::todo::model::Tag> {
-        return rt::test::draw_set<slg_program::todo::model::Tag>(g.rng, [&] { return draw_9(g); });
-      },
-      [&](const rt::Set<slg_program::todo::model::Tag>& value) {
-        return std::ranges::all_of(value, [](const auto& item) { return slg_program::todo::model::valid_tag(item); });
-      },
-      "rt::Set<slg_program::todo::model::Tag>");
+rt::Set<slg_program::todo::model::Tag> draw_3([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::Set<slg_program::todo::model::Tag>>(g.rng, nullptr,
+                                                                [&]() -> rt::Set<slg_program::todo::model::Tag> {
+    return rt::test::draw_set<slg_program::todo::model::Tag>(g.rng, [&] { return draw_9(g); });
+  }, [&](const rt::Set<slg_program::todo::model::Tag>& value) {
+    return std::ranges::all_of(value, [](const auto& item) { return slg_program::todo::model::valid_tag(item); });
+  }, "rt::Set<slg_program::todo::model::Tag>");
 }
 
-bool draw_4([[maybe_unused]] Gen& g) {
+bool draw_4([[maybe_unused]] Gen g) {
   return g.rng.chance(1, 2);
 }
 
-rt::Option<slg_program::todo::model::Tag> draw_5([[maybe_unused]] Gen& g) {
-  return rt::test::keep<rt::Option<slg_program::todo::model::Tag>>(
-      g.rng, nullptr,
-      [&]() -> rt::Option<slg_program::todo::model::Tag> {
-        if (g.rng.chance(1, 3)) {
-          return {};
-        }
-        return rt::Option<slg_program::todo::model::Tag>{draw_9(g)};
-      },
-      [&](const rt::Option<slg_program::todo::model::Tag>& value) {
-        return (!value.has_value() || slg_program::todo::model::valid_tag((*value)));
-      },
-      "rt::Option<slg_program::todo::model::Tag>");
+rt::Option<slg_program::todo::model::Tag> draw_5([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::Option<slg_program::todo::model::Tag>>(g.rng, nullptr,
+                                                                   [&]() -> rt::Option<slg_program::todo::model::Tag> {
+    if (g.rng.chance(1, 3)) return {};
+    return rt::Option<slg_program::todo::model::Tag>{draw_9(g)};
+  }, [&](const rt::Option<slg_program::todo::model::Tag>& value) {
+    return (!value.has_value() || slg_program::todo::model::valid_tag((*value)));
+  }, "rt::Option<slg_program::todo::model::Tag>");
 }
 
-rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> draw_6([[maybe_unused]] Gen& g) {
+rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> draw_6([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>>(
-      g.rng, nullptr,
-      [&]() -> rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> {
-        return rt::test::draw_map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>(
-            g.rng, [&] { return draw_0(g); }, [&] { return draw_10(g); });
-      },
-      [&](const rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>& value) {
-        return (std::ranges::all_of(
-                    value, [](const auto& entry) { return slg_program::todo::model::valid_task_no(entry.first); }) &&
-                std::ranges::all_of(
-                    value, [](const auto& entry) { return slg_program::todo::model::valid_task(entry.second); }));
-      },
-      "rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>");
+      g.rng, nullptr, [&]() -> rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> {
+    return rt::test::draw_map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>(
+        g.rng, [&] { return draw_0(g); }, [&] { return draw_10(g); });
+  }, [&](const rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>& value) {
+    return (std::ranges::all_of(value, [](const auto& entry) {
+      return slg_program::todo::model::valid_task_no(entry.first);
+    }) && std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
+  }, "rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>");
 }
 
-rt::Int draw_7([[maybe_unused]] Gen& g) {
-  return rt::test::keep<rt::Int>(
-      g.rng, nullptr, [&]() -> rt::Int { return draw_11(g); }, [&](const rt::Int& value) { return value >= 1_i; },
-      "rt::Int");
+rt::Int draw_7([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::Int>(g.rng, nullptr, [&]() -> rt::Int { return draw_11(g); },
+                                 [&](const rt::Int& value) { return value >= 1_i; }, "rt::Int");
 }
 
-rt::Text draw_8([[maybe_unused]] Gen& g) {
-  return rt::test::keep<rt::Text>(
-      g.rng, nullptr, [&]() -> rt::Text { return draw_12(g); },
-      [&](const rt::Text& value) { return slg_program::todo::model::is_title(value); }, "rt::Text");
+rt::Text draw_8([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::Text>(g.rng, nullptr, [&]() -> rt::Text { return draw_12(g); }, [&](const rt::Text& value) {
+    return slg_program::todo::model::is_title(value);
+  }, "rt::Text");
 }
 
-slg_program::todo::model::Tag draw_9([[maybe_unused]] Gen& g) {
-  return rt::test::keep<slg_program::todo::model::Tag>(
-      g.rng, nullptr, [&]() -> slg_program::todo::model::Tag { return draw_13(g); },
-      [&](const slg_program::todo::model::Tag& value) { return slg_program::todo::model::valid_tag(value); },
-      "slg_program::todo::model::Tag");
+slg_program::todo::model::Tag draw_9([[maybe_unused]] Gen g) {
+  return rt::test::keep<slg_program::todo::model::Tag>(g.rng, nullptr, [&]() -> slg_program::todo::model::Tag {
+    return draw_13(g);
+  }, [&](const slg_program::todo::model::Tag& value) {
+    return slg_program::todo::model::valid_tag(value);
+  }, "slg_program::todo::model::Tag");
 }
 
-slg_program::todo::model::Task draw_10([[maybe_unused]] Gen& g) {
-  return rt::test::keep<slg_program::todo::model::Task>(
-      g.rng, nullptr,
-      [&]() -> slg_program::todo::model::Task {
-        return slg_program::todo::model::Task{draw_0(g), draw_1(g), draw_14(g), draw_2(g), draw_3(g)};
-      },
-      [&](const slg_program::todo::model::Task& value) { return slg_program::todo::model::valid_task(value); },
-      "slg_program::todo::model::Task");
+slg_program::todo::model::Task draw_10([[maybe_unused]] Gen g) {
+  return rt::test::keep<slg_program::todo::model::Task>(g.rng, nullptr, [&]() -> slg_program::todo::model::Task {
+    return slg_program::todo::model::Task{draw_0(g), draw_1(g), draw_14(g), draw_2(g), draw_3(g)};
+  }, [&](const slg_program::todo::model::Task& value) { return valid(value); }, "slg_program::todo::model::Task");
 }
 
-rt::Int draw_11([[maybe_unused]] Gen& g) {
+rt::Int draw_11([[maybe_unused]] Gen g) {
   return rt::test::draw_int(g.rng);
 }
 
-rt::Text draw_12([[maybe_unused]] Gen& g) {
+rt::Text draw_12([[maybe_unused]] Gen g) {
   return rt::test::draw_text(g.rng);
 }
 
-rt::Text draw_13([[maybe_unused]] Gen& g) {
-  return rt::test::keep<rt::Text>(
-      g.rng, nullptr, [&]() -> rt::Text { return draw_12(g); },
-      [&](const rt::Text& value) { return slg_program::todo::model::is_tag(value); }, "rt::Text");
+rt::Text draw_13([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::Text>(g.rng, nullptr, [&]() -> rt::Text { return draw_12(g); }, [&](const rt::Text& value) {
+    return slg_program::todo::model::is_tag(value);
+  }, "rt::Text");
 }
 
-slg_program::todo::model::Status draw_14([[maybe_unused]] Gen& g) {
+slg_program::todo::model::Status draw_14([[maybe_unused]] Gen g) {
   return static_cast<slg_program::todo::model::Status>(g.rng.below(2));
 }
 
-Run run_todo_board_three_open_one_done(Suite& suite);
-Run run_todo_tests_scenarios_numbers_start_at_one(Suite& suite);
-Run run_todo_tests_scenarios_numbers_are_never_reused(Suite& suite);
-Run run_todo_tests_scenarios_empty_board_says_so(Suite& suite);
-Run run_todo_tests_scenarios_list_ranks_urgent_first(Suite& suite);
-Run run_todo_tests_scenarios_list_all_and_by_tag(Suite& suite);
-Run run_todo_tests_scenarios_done_and_reopen_move_once(Suite& suite);
-Run run_todo_tests_scenarios_rename_keeps_the_rest(Suite& suite);
-Run run_todo_tests_scenarios_clear_removes_only_done(Suite& suite);
-Run run_todo_tests_scenarios_unknown_numbers_are_refused(Suite& suite, slg_program::todo::model::TaskNo no);
+void given_todo_board_three_open_one_done(Suite& suite, Machine& ctx);
+void steps_todo_board_three_open_one_done(program::Machine& ctx);
+void steps_todo_tests_scenarios_numbers_start_at_one(program::Machine& ctx);
+void steps_todo_tests_scenarios_numbers_are_never_reused(program::Machine& ctx);
+void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx);
+void given_todo_tests_scenarios_list_ranks_urgent_first(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx);
+void given_todo_tests_scenarios_list_all_and_by_tag(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx);
+void given_todo_tests_scenarios_done_and_reopen_move_once(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx);
+void given_todo_tests_scenarios_rename_keeps_the_rest(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx);
+void given_todo_tests_scenarios_clear_removes_only_done(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx);
+void given_todo_tests_scenarios_unknown_numbers_are_refused(Suite& suite, Machine& ctx);
+void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx, slg_program::todo::model::TaskNo no);
 
 // a named start world for tests in other modules: three open tasks, one done
 // test todo.board.three_open_one_done (todo/board.slg:98)
 void given_todo_board_three_open_one_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> value =
       rt::Map<rt::Int, slg_program::todo::model::Task>{
-          {1_i, rt::conforming(
-                    slg_program::todo::model::Task{
-                        .no = 1_i, .title = "low one"s, .priority = slg_program::todo::model::Priority::Low},
-                    slg_program::todo::model::valid_task, "a new Task")},
-          {2_i, rt::conforming(slg_program::todo::model::Task{.no = 2_i, .title = "plain"s},
-                               slg_program::todo::model::valid_task, "a new Task")},
-          {3_i, rt::conforming(slg_program::todo::model::Task{.no = 3_i,
-                                                              .title = "urgent"s,
-                                                              .priority = slg_program::todo::model::Priority::High,
-                                                              .tags = rt::Set<rt::Text>{"work"s}},
-                               slg_program::todo::model::valid_task, "a new Task")},
-          {4_i, rt::conforming(slg_program::todo::model::Task{.no = 4_i,
-                                                              .title = "finished"s,
-                                                              .status = slg_program::todo::model::Status::Done,
-                                                              .tags = rt::Set<rt::Text>{"work"s, "home"s}},
-                               slg_program::todo::model::valid_task, "a new Task")}};
+          {1_i, rt::checked(slg_program::todo::model::Task{
+                    .no = 1_i, .title = "low one"s, .priority = slg_program::todo::model::Priority::Low})},
+          {2_i, rt::checked(slg_program::todo::model::Task{.no = 2_i, .title = "plain"s})},
+          {3_i, rt::checked(slg_program::todo::model::Task{.no = 3_i,
+                                                           .title = "urgent"s,
+                                                           .priority = slg_program::todo::model::Priority::High,
+                                                           .tags = rt::Set<rt::Text>{"work"s}})},
+          {4_i, rt::checked(slg_program::todo::model::Task{.no = 4_i,
+                                                           .title = "finished"s,
+                                                           .status = slg_program::todo::model::Status::Done,
+                                                           .tags = rt::Set<rt::Text>{"work"s, "home"s}})}};
   rt::claim((std::ranges::all_of(
-                 value, [](const auto& entry_2) { return slg_program::todo::model::valid_task_no(entry_2.first); }) &&
-             std::ranges::all_of(
-                 value, [](const auto& entry_2) { return slg_program::todo::model::valid_task(entry_2.second); })),
+                 value, [](const auto& entry) { return slg_program::todo::model::valid_task_no(entry.first); }) &&
+             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); })),
             "this `@given` value of todo.board.tasks");
   ctx.world.tasks = std::move(value);
-  slg_program::todo::model::TaskNo value_3 = 5_i;
-  rt::claim(slg_program::todo::model::valid_task_no(value_3), "this `@given` value of todo.board.next_no");
-  ctx.world.next_no = std::move(value_3);
+  slg_program::todo::model::TaskNo value_2 = 5_i;
+  rt::claim(slg_program::todo::model::valid_task_no(value_2), "this `@given` value of todo.board.next_no");
+  ctx.world.next_no = std::move(value_2);
 }
-void steps_todo_board_three_open_one_done([[maybe_unused]] Machine& ctx) {}
-Run run_todo_board_three_open_one_done(Suite& suite) {
-  return suite.run(given_todo_board_three_open_one_done,
-                   [&](Machine& ctx) { steps_todo_board_three_open_one_done(ctx); });
-}
+void steps_todo_board_three_open_one_done([[maybe_unused]] program::Machine& ctx) {}
 
 // test todo.tests.scenarios.numbers_start_at_one (todo/tests/scenarios.slg:8)
-void given_todo_tests_scenarios_numbers_start_at_one([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {}
-void steps_todo_tests_scenarios_numbers_start_at_one([[maybe_unused]] Machine& ctx) {
-  rt::test::expect_value([&] { return slg_program::todo::board::add(ctx, "milk"s); }, [&] { return 1_i; });
-  rt::test::expect_value(
-      [&] {
-        return slg_program::todo::board::add(ctx, "bread"s, slg_program::todo::model::Priority::Normal,
-                                             rt::Set<rt::Text>{"shop"s, "home"s});
-      },
-      [&] { return 2_i; });
-  rt::check(ctx.out->text() == "added 1\nadded 2\n"s);
-}
-Run run_todo_tests_scenarios_numbers_start_at_one(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_numbers_start_at_one,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_numbers_start_at_one(ctx); });
+void steps_todo_tests_scenarios_numbers_start_at_one(program::Machine& ctx) {
+  rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "milk"s); }, [&] { return 1_i; }));
+  rt::test::step(rt::test::gives([&] {
+    return slg_program::todo::board::add(ctx, "bread"s, slg_program::todo::model::Priority::Normal,
+                                         rt::Set<rt::Text>{"shop"s, "home"s});
+  }, [&] { return 2_i; }));
+  rt::check(ctx.use(ctx.out).text() == "added 1\nadded 2\n"s);
 }
 
 // test todo.tests.scenarios.numbers_are_never_reused (todo/tests/scenarios.slg:14)
-void given_todo_tests_scenarios_numbers_are_never_reused([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-}
-void steps_todo_tests_scenarios_numbers_are_never_reused([[maybe_unused]] Machine& ctx) {
-  rt::test::expect_value([&] { return slg_program::todo::board::add(ctx, "a"s); }, [&] { return 1_i; });
-  rt::test::expect_value([&] { return slg_program::todo::board::add(ctx, "b"s); }, [&] { return 2_i; });
+void steps_todo_tests_scenarios_numbers_are_never_reused(program::Machine& ctx) {
+  rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "a"s); }, [&] { return 1_i; }));
+  rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "b"s); }, [&] { return 2_i; }));
   slg_program::todo::board::remove(ctx, 2_i);
-  rt::test::expect_value([&] { return slg_program::todo::board::add(ctx, "c"s); }, [&] { return 3_i; });
-}
-Run run_todo_tests_scenarios_numbers_are_never_reused(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_numbers_are_never_reused,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_numbers_are_never_reused(ctx); });
+  rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "c"s); }, [&] { return 3_i; }));
 }
 
 // test todo.tests.scenarios.empty_board_says_so (todo/tests/scenarios.slg:21)
-void given_todo_tests_scenarios_empty_board_says_so([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {}
-void steps_todo_tests_scenarios_empty_board_says_so([[maybe_unused]] Machine& ctx) {
+void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx) {
   slg_program::todo::board::list(ctx);
   slg_program::todo::board::stats(ctx);
-  rt::check(ctx.out->text() == "nothing to do\n0 open, 0 done\n"s);
-}
-Run run_todo_tests_scenarios_empty_board_says_so(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_empty_board_says_so,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_empty_board_says_so(ctx); });
+  rt::check(ctx.use(ctx.out).text() == "nothing to do\n0 open, 0 done\n"s);
 }
 
 // test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:27)
 void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Machine& ctx) {
+void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
   slg_program::todo::board::list(ctx);
-  rt::check(ctx.out->text() == "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n"s);
-}
-Run run_todo_tests_scenarios_list_ranks_urgent_first(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_list_ranks_urgent_first,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_list_ranks_urgent_first(ctx); });
+  rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n"s);
 }
 
 // test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:33)
 void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Machine& ctx) {
+void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
   slg_program::todo::board::list(ctx, true, rt::some("work"s));
-  rt::check(ctx.out->text() == "3 [ ] urgent !high #work\n4 [x] finished #home #work\n"s);
-}
-Run run_todo_tests_scenarios_list_all_and_by_tag(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_list_all_and_by_tag,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_list_all_and_by_tag(ctx); });
+  rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n4 [x] finished #home #work\n"s);
 }
 
 // test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:39)
 void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Suite& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Machine& ctx) {
+void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx) {
   slg_program::todo::board::done(ctx, 2_i);
-  rt::test::expect_fail([&] { slg_program::todo::board::done(ctx, 2_i); }, "AlreadyDone");
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::todo::board::done(ctx, 2_i); }, [&] { return rt::Failure{"AlreadyDone"}; }));
   slg_program::todo::board::reopen(ctx, 2_i);
-  rt::test::expect_fail([&] { slg_program::todo::board::reopen(ctx, 2_i); }, "NotDone");
-  rt::check(ctx.out->text() == "2 [x] plain\n2 [ ] plain\n"s);
-}
-Run run_todo_tests_scenarios_done_and_reopen_move_once(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_done_and_reopen_move_once,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_done_and_reopen_move_once(ctx); });
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::todo::board::reopen(ctx, 2_i); }, [&] { return rt::Failure{"NotDone"}; }));
+  rt::check(ctx.use(ctx.out).text() == "2 [x] plain\n2 [ ] plain\n"s);
 }
 
 // test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:48)
 void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Machine& ctx) {
+void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
   slg_program::todo::board::rename(ctx, 3_i, "urgent, really"s);
   rt::check([&]() -> bool {
     const auto arg = rt::at(ctx.world.tasks, 3_i);
-    const auto arg_2 =
-        rt::conforming(slg_program::todo::model::Task{.no = 3_i,
-                                                      .title = "urgent, really"s,
-                                                      .priority = slg_program::todo::model::Priority::High,
-                                                      .tags = rt::Set<rt::Text>{"work"s}},
-                       slg_program::todo::model::valid_task, "a new Task");
-    return arg == arg_2;
+    return arg == rt::checked(slg_program::todo::model::Task{.no = 3_i,
+                                                             .title = "urgent, really"s,
+                                                             .priority = slg_program::todo::model::Priority::High,
+                                                             .tags = rt::Set<rt::Text>{"work"s}});
   }());
-}
-Run run_todo_tests_scenarios_rename_keeps_the_rest(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_rename_keeps_the_rest,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_rename_keeps_the_rest(ctx); });
 }
 
 // test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:54)
 void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Machine& ctx) {
-  rt::test::expect_value([&] { return slg_program::todo::board::clear(ctx); }, [&] { return 1_i; });
+void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx) {
+  rt::test::step(rt::test::gives([&] { return slg_program::todo::board::clear(ctx); }, [&] { return 1_i; }));
   slg_program::todo::board::stats(ctx);
-  rt::check(ctx.out->text() == "cleared 1\n3 open, 0 done\n"s);
+  rt::check(ctx.use(ctx.out).text() == "cleared 1\n3 open, 0 done\n"s);
   rt::check(!rt::contains(ctx.world.tasks, 4_i));
-}
-Run run_todo_tests_scenarios_clear_removes_only_done(Suite& suite) {
-  return suite.run(given_todo_tests_scenarios_clear_removes_only_done,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_clear_removes_only_done(ctx); });
 }
 
 // test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:62)
 void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Suite& suite,
                                                             [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", run_todo_board_three_open_one_done);
+  ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+                              steps_todo_board_three_open_one_done);
 }
-void steps_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Machine& ctx,
+void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx,
                                                             slg_program::todo::model::TaskNo no) {
+  rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
+  rt::test::argument("no", no);
   if (no <= 4_i) {
     return;
   }
-  rt::test::expect_fail([&] { slg_program::todo::board::done(ctx, no); }, "NoTask");
-  rt::test::expect_fail([&] { slg_program::todo::board::reopen(ctx, no); }, "NoTask");
-  rt::test::expect_fail([&] { slg_program::todo::board::rename(ctx, no, "x"s); }, "NoTask");
-  rt::test::expect_fail([&] { slg_program::todo::board::remove(ctx, no); }, "NoTask");
-  rt::check(ctx.out->text() == ""s);
-}
-Run run_todo_tests_scenarios_unknown_numbers_are_refused(Suite& suite, slg_program::todo::model::TaskNo no) {
-  return suite.run(given_todo_tests_scenarios_unknown_numbers_are_refused,
-                   [&](Machine& ctx) { steps_todo_tests_scenarios_unknown_numbers_are_refused(ctx, no); });
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::todo::board::done(ctx, no); }, [&] { return rt::Failure{"NoTask"}; }));
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::todo::board::reopen(ctx, no); }, [&] { return rt::Failure{"NoTask"}; }));
+  rt::test::step(rt::test::refuses([&] { slg_program::todo::board::rename(ctx, no, "x"s); },
+                                   [&] { return rt::Failure{"NoTask"}; }));
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::todo::board::remove(ctx, no); }, [&] { return rt::Failure{"NoTask"}; }));
+  rt::check(ctx.use(ctx.out).text() == ""s);
 }
 
-}  // namespace
-
-int main() {
-  Suite suite;
+void run(const rt::test::Config& config) {
+  Suite suite{config};
   rt::name_rules({
       {"board", "add", {"title", "priority", "tags"}},
       {"board", "list", {"all", "tag"}},
@@ -361,77 +309,75 @@ int main() {
       {"board", "clear", {}},
       {"board", "stats", {}},
   });
-  suite.draw_world = []([[maybe_unused]] Gen& g) {
+  suite.world_lines = []([[maybe_unused]] const World& world) {
+    std::string lines;
+    lines += rt::test::line("todo.board.tasks", world.tasks);
+    lines += rt::test::line("todo.board.next_no", world.next_no);
+    return lines;
+  };
+  suite.draw_world = []([[maybe_unused]] Gen g) {
     World world;
     world.tasks = draw_6(g);
     world.next_no = draw_0(g);
     return world;
   };
-  suite.rules[program::rule::todo_board_add] = {
-      []([[maybe_unused]] Gen& g) {
-        return rt::Event{program::rule::todo_board_add, {rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
-      },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] {
-          return slg_program::todo::board::add(ctx, e.args.at(0).as<rt::Text>(),
-                                               e.args.at(1).as<slg_program::todo::model::Priority>(),
-                                               e.args.at(2).as<rt::Set<rt::Text>>());
-        });
-      }};
-  suite.rules[program::rule::todo_board_list] = {
-      []([[maybe_unused]] Gen& g) {
-        return rt::Event{program::rule::todo_board_list, {rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g)}}};
-      },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] {
-          slg_program::todo::board::list(ctx, e.args.at(0).as<bool>(), e.args.at(1).as<rt::Option<rt::Text>>());
-        });
-      }};
-  suite.rules[program::rule::todo_board_done] = {
-      []([[maybe_unused]] Gen& g) { return rt::Event{program::rule::todo_board_done, {rt::Dyn{draw_0(g)}}}; },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] { slg_program::todo::board::done(ctx, e.args.at(0).as<rt::Int>()); });
-      }};
-  suite.rules[program::rule::todo_board_reopen] = {
-      []([[maybe_unused]] Gen& g) { return rt::Event{program::rule::todo_board_reopen, {rt::Dyn{draw_0(g)}}}; },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] { slg_program::todo::board::reopen(ctx, e.args.at(0).as<rt::Int>()); });
-      }};
-  suite.rules[program::rule::todo_board_rename] = {
-      []([[maybe_unused]] Gen& g) {
-        return rt::Event{program::rule::todo_board_rename, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
-      },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of(
-            [&] { slg_program::todo::board::rename(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Text>()); });
-      }};
-  suite.rules[program::rule::todo_board_remove] = {
-      []([[maybe_unused]] Gen& g) { return rt::Event{program::rule::todo_board_remove, {rt::Dyn{draw_0(g)}}}; },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] { slg_program::todo::board::remove(ctx, e.args.at(0).as<rt::Int>()); });
-      }};
-  suite.rules[program::rule::todo_board_clear] = {
-      []([[maybe_unused]] Gen& g) { return rt::Event{program::rule::todo_board_clear, {}}; },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] { return slg_program::todo::board::clear(ctx); });
-      }};
-  suite.rules[program::rule::todo_board_stats] = {
-      []([[maybe_unused]] Gen& g) { return rt::Event{program::rule::todo_board_stats, {}}; },
-      [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
-        return rt::reply_of([&] { slg_program::todo::board::stats(ctx); });
-      }};
+  suite.rules[program::rule::todo_board_add] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_add, {rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] {
+      return slg_program::todo::board::add(ctx, e.args.at(0).as<rt::Text>(),
+                                           e.args.at(1).as<slg_program::todo::model::Priority>(),
+                                           e.args.at(2).as<rt::Set<rt::Text>>());
+    });
+  }};
+  suite.rules[program::rule::todo_board_list] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_list, {rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of(
+        [&] { slg_program::todo::board::list(ctx, e.args.at(0).as<bool>(), e.args.at(1).as<rt::Option<rt::Text>>()); });
+  }};
+  suite.rules[program::rule::todo_board_done] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_done, {rt::Dyn{draw_0(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] { slg_program::todo::board::done(ctx, e.args.at(0).as<rt::Int>()); });
+  }};
+  suite.rules[program::rule::todo_board_reopen] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_reopen, {rt::Dyn{draw_0(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] { slg_program::todo::board::reopen(ctx, e.args.at(0).as<rt::Int>()); });
+  }};
+  suite.rules[program::rule::todo_board_rename] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_rename, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of(
+        [&] { slg_program::todo::board::rename(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Text>()); });
+  }};
+  suite.rules[program::rule::todo_board_remove] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_remove, {rt::Dyn{draw_0(g)}}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] { slg_program::todo::board::remove(ctx, e.args.at(0).as<rt::Int>()); });
+  }};
+  suite.rules[program::rule::todo_board_clear] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_clear, {}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] { return slg_program::todo::board::clear(ctx); });
+  }};
+  suite.rules[program::rule::todo_board_stats] = {[]([[maybe_unused]] Gen g) {
+    return rt::Event{program::rule::todo_board_stats, {}};
+  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+    return rt::reply_of([&] { slg_program::todo::board::stats(ctx); });
+  }};
   // a number is never reused
   // law todo.laws.numbers_below_next (todo/laws.slg:9)
   suite.laws.push_back(
       {"todo.laws.numbers_below_next",
-       "todo.laws.numbers_below_next",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.states, [&](const program::World& w) {
-             return rt::all(rt::keys(w.tasks), [&](rt::Int it) { return it < w.next_no; });
-           });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::all(rt::keys(w.tasks), [&](rt::Int it) { return it < w.next_no; });
+      });
+    }};
+  },
        {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
@@ -441,13 +387,12 @@ int main() {
   // law todo.laws.next_only_grows (todo/laws.slg:13)
   suite.laws.push_back(
       {"todo.laws.next_only_grows",
-       "todo.laws.next_only_grows",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.steps,
-                          [&](const rt::Step<program::World>& it) { return it.after.next_no >= it.before.next_no; });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.steps,
+                     [&](const rt::Step<program::World>& it) { return it.after.next_no >= it.before.next_no; });
+    }};
+  },
        {program::rule::todo_board_add},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
@@ -456,19 +401,18 @@ int main() {
   // law todo.laws.others_untouched (todo/laws.slg:17)
   suite.laws.push_back(
       {"todo.laws.others_untouched",
-       "todo.laws.others_untouched",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         const auto k = draw_0(g);
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-             return !(s.event.arg<rt::Int>("no", {{program::rule::todo_board_done, 0},
-                                                  {program::rule::todo_board_reopen, 0},
-                                                  {program::rule::todo_board_rename, 0},
-                                                  {program::rule::todo_board_remove, 0}}) != k) ||
-                    rt::get(s.after.tasks, k) == rt::get(s.before.tasks, k);
-           });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    const auto k = draw_0(g);
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
+        return !(s.event.arg<rt::Int>("no", {{program::rule::todo_board_done, 0},
+                                             {program::rule::todo_board_reopen, 0},
+                                             {program::rule::todo_board_rename, 0},
+                                             {program::rule::todo_board_remove, 0}}) != k) ||
+               rt::get(s.after.tasks, k) == rt::get(s.before.tasks, k);
+      });
+    }, [=] { return rt::test::line("k", k); }};
+  },
        {program::rule::todo_board_done, program::rule::todo_board_reopen, program::rule::todo_board_rename,
         program::rule::todo_board_remove},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
@@ -477,23 +421,20 @@ int main() {
   // law todo.laws.clear_keeps_every_open_task (todo/laws.slg:21)
   suite.laws.push_back(
       {"todo.laws.clear_keeps_every_open_task",
-       "todo.laws.clear_keeps_every_open_task",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-             return !(s.event.rule == program::rule::todo_board_clear) ||
-                    (rt::all(rt::values(s.after.tasks),
-                             [&](const slg_program::todo::model::Task& it) {
-                               return it.status == slg_program::todo::model::Status::Open;
-                             }) &&
-                     rt::size(s.after.tasks) == rt::size(rt::filter(rt::values(s.before.tasks),
-                                                                    [&](const slg_program::todo::model::Task& it_2) {
-                                                                      return it_2.status ==
-                                                                             slg_program::todo::model::Status::Open;
-                                                                    })));
-           });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
+        return !(s.event.rule == program::rule::todo_board_clear) ||
+               (rt::all(rt::values(s.after.tasks),
+                        [&](const slg_program::todo::model::Task& it) {
+          return it.status == slg_program::todo::model::Status::Open;
+        }) && rt::size(s.after.tasks) ==
+                    rt::size(rt::filter(rt::values(s.before.tasks), [&](const slg_program::todo::model::Task& it) {
+          return it.status == slg_program::todo::model::Status::Open;
+        })));
+      });
+    }};
+  },
        {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
@@ -502,12 +443,11 @@ int main() {
   // law todo.laws.reads_change_nothing (todo/laws.slg:26)
   suite.laws.push_back(
       {"todo.laws.reads_change_nothing",
-       "todo.laws.reads_change_nothing",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after == it.before; });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after == it.before; });
+    }};
+  },
        {program::rule::todo_board_list, program::rule::todo_board_stats},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
@@ -516,13 +456,11 @@ int main() {
   // law todo.laws.refusal_changes_nothing (todo/laws.slg:29)
   suite.laws.push_back(
       {"todo.laws.refusal_changes_nothing",
-       "todo.laws.refusal_changes_nothing",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.steps,
-                          [&](const rt::Step<program::World>& s) { return !!s.reply.ok() || s.after == s.before; });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return !!s.reply.ok() || s.after == s.before; });
+    }};
+  },
        {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
@@ -532,21 +470,21 @@ int main() {
   // law todo.laws.stored_under_its_number (todo/laws.slg:33)
   suite.laws.push_back(
       {"todo.laws.stored_under_its_number",
-       "todo.laws.stored_under_its_number",
-       []([[maybe_unused]] Gen& g) -> Suite::Bound {
-         return [=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-           return rt::all(t.states, [&](const program::World& w) {
-             return rt::all(rt::keys(w.tasks), [&](rt::Int k) { return rt::at(w.tasks, k).no == k; });
-           });
-         };
-       },
+       []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::all(rt::keys(w.tasks), [&](rt::Int k) { return rt::at(w.tasks, k).no == k; });
+      });
+    }};
+  },
        {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
         program::rule::todo_board_clear, program::rule::todo_board_stats}});
 
-  suite.test("todo.board.three_open_one_done", 0, run_todo_board_three_open_one_done);
+  suite.test("todo.board.three_open_one_done", 0, given_todo_board_three_open_one_done,
+             steps_todo_board_three_open_one_done);
   suite.law(0);
   suite.law(1);
   suite.law(2);
@@ -554,116 +492,108 @@ int main() {
   suite.law(4);
   suite.law(5);
   suite.law(6);
-  suite.case_fn("todo.model.is_title case[0]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "milk"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return true; });
   });
-  suite.case_fn("todo.model.is_title case[1]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[1]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_title case[2]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[2]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "   "s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_title case[3]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[3]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\tb"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_title case[4]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[4]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "　"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_title case[5]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\342\200\250b"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_title case[6]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_title case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\302\205b"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_tag case[0]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "home"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return true; });
   });
-  suite.case_fn("todo.model.is_tag case[1]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[1]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "deep-work"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return true; });
   });
-  suite.case_fn("todo.model.is_tag case[2]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[2]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "Home"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_tag case[3]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[3]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_tag case[4]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[4]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a b"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_tag case[5]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "-x"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.model.is_tag case[6]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.model.is_tag case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "--all"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("todo.render.tag_text case[0]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.render.tag_text case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::Set<rt::Text>{};
     return rt::test::gives([&] { return slg_program::todo::render::tag_text(arg_0); }, [&] { return ""s; });
   });
-  suite.case_fn("todo.render.tag_text case[1]", [] {
-    [[maybe_unused]] Machine ctx;
+  suite.case_fn("todo.render.tag_text case[1]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::Set<rt::Text>{"work"s, "home"s};
     return rt::test::gives([&] { return slg_program::todo::render::tag_text(arg_0); }, [&] { return " #home #work"s; });
   });
-  suite.case_fn("todo.render.line case[0]", [] {
-    [[maybe_unused]] Machine ctx;
-    const auto arg_0 = rt::conforming(slg_program::todo::model::Task{.no = 1_i, .title = "milk"s},
-                                      slg_program::todo::model::valid_task, "a new Task");
+  suite.case_fn("todo.render.line case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::todo::model::Task{.no = 1_i, .title = "milk"s});
     return rt::test::gives([&] { return slg_program::todo::render::line(arg_0); }, [&] { return "1 [ ] milk"s; });
   });
-  suite.case_fn("todo.render.line case[1]", [] {
-    [[maybe_unused]] Machine ctx;
-    const auto arg_0 =
-        rt::conforming(slg_program::todo::model::Task{.no = 2_i,
-                                                      .title = "ship"s,
-                                                      .status = slg_program::todo::model::Status::Done,
-                                                      .priority = slg_program::todo::model::Priority::High,
-                                                      .tags = rt::Set<rt::Text>{"work"s}},
-                       slg_program::todo::model::valid_task, "a new Task");
+  suite.case_fn("todo.render.line case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::todo::model::Task{.no = 2_i,
+                                                                  .title = "ship"s,
+                                                                  .status = slg_program::todo::model::Status::Done,
+                                                                  .priority = slg_program::todo::model::Priority::High,
+                                                                  .tags = rt::Set<rt::Text>{"work"s}});
     return rt::test::gives([&] { return slg_program::todo::render::line(arg_0); },
                            [&] { return "2 [x] ship !high #work"s; });
   });
-  suite.test("todo.tests.scenarios.numbers_start_at_one", 1, run_todo_tests_scenarios_numbers_start_at_one);
-  suite.test("todo.tests.scenarios.numbers_are_never_reused", 2, run_todo_tests_scenarios_numbers_are_never_reused);
-  suite.test("todo.tests.scenarios.empty_board_says_so", 3, run_todo_tests_scenarios_empty_board_says_so);
-  suite.test("todo.tests.scenarios.list_ranks_urgent_first", 4, run_todo_tests_scenarios_list_ranks_urgent_first);
-  suite.test("todo.tests.scenarios.list_all_and_by_tag", 5, run_todo_tests_scenarios_list_all_and_by_tag);
-  suite.test("todo.tests.scenarios.done_and_reopen_move_once", 6, run_todo_tests_scenarios_done_and_reopen_move_once);
-  suite.test("todo.tests.scenarios.rename_keeps_the_rest", 7, run_todo_tests_scenarios_rename_keeps_the_rest);
-  suite.test("todo.tests.scenarios.clear_removes_only_done", 8, run_todo_tests_scenarios_clear_removes_only_done);
+  suite.test("todo.tests.scenarios.numbers_start_at_one", 1, {}, steps_todo_tests_scenarios_numbers_start_at_one);
+  suite.test("todo.tests.scenarios.numbers_are_never_reused", 2, {},
+             steps_todo_tests_scenarios_numbers_are_never_reused);
+  suite.test("todo.tests.scenarios.empty_board_says_so", 3, {}, steps_todo_tests_scenarios_empty_board_says_so);
+  suite.test("todo.tests.scenarios.list_ranks_urgent_first", 4, given_todo_tests_scenarios_list_ranks_urgent_first,
+             steps_todo_tests_scenarios_list_ranks_urgent_first);
+  suite.test("todo.tests.scenarios.list_all_and_by_tag", 5, given_todo_tests_scenarios_list_all_and_by_tag,
+             steps_todo_tests_scenarios_list_all_and_by_tag);
+  suite.test("todo.tests.scenarios.done_and_reopen_move_once", 6, given_todo_tests_scenarios_done_and_reopen_move_once,
+             steps_todo_tests_scenarios_done_and_reopen_move_once);
+  suite.test("todo.tests.scenarios.rename_keeps_the_rest", 7, given_todo_tests_scenarios_rename_keeps_the_rest,
+             steps_todo_tests_scenarios_rename_keeps_the_rest);
+  suite.test("todo.tests.scenarios.clear_removes_only_done", 8, given_todo_tests_scenarios_clear_removes_only_done,
+             steps_todo_tests_scenarios_clear_removes_only_done);
   suite.property("todo.tests.scenarios.unknown_numbers_are_refused", "todo.tests.scenarios.unknown_numbers_are_refused",
-                 [](Suite& suite, [[maybe_unused]] Gen& g) {
-                   const auto arg_0 = draw_0(g);
-                   return run_todo_tests_scenarios_unknown_numbers_are_refused(suite, arg_0);
-                 });
-  return rt::test::exit_code();
+                 given_todo_tests_scenarios_unknown_numbers_are_refused, []([[maybe_unused]] Gen g) -> Suite::Steps {
+    const auto arg_0 = draw_0(g);
+    return [=](Machine& ctx) {
+      steps_todo_tests_scenarios_unknown_numbers_are_refused(ctx, arg_0);
+    };
+  });
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  return rt::test::run_checks(argc, argv, run);
 }

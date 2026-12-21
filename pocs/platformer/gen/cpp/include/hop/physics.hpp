@@ -36,20 +36,23 @@ struct Placed {
   friend rt::Text show(const Placed& value);
 };
 // Whether a value conforms to Placed: its claims and its fields'.
-bool valid_placed(const Placed& value);
+bool valid(const Placed& value);
 
 // half the width, the full height and half the depth of the hero: 0.5 m by 0.75 m by 0.5 m
 // const hop.physics.body_half (hop/physics.slg:11)
-const slg_program::hop::geom::Vec3& body_half();
+inline const slg_program::hop::geom::Vec3 body_half =
+    rt::checked(slg_program::hop::geom::Vec3{.x = 64_i, .y = 192_i, .z = 64_i});
 
 // const hop.physics.crawler_half (hop/physics.slg:13)
-const slg_program::hop::geom::Vec3& crawler_half();
+inline const slg_program::hop::geom::Vec3 crawler_half =
+    rt::checked(slg_program::hop::geom::Vec3{.x = 96_i, .y = 128_i, .z = 96_i});
 
 // const hop.physics.gem_half (hop/physics.slg:14)
 inline const rt::Int gem_half = 64_i;
 
 // const hop.physics.goal_half (hop/physics.slg:15)
-const slg_program::hop::geom::Vec3& goal_half();
+inline const slg_program::hop::geom::Vec3 goal_half =
+    rt::checked(slg_program::hop::geom::Vec3{.x = 64_i, .y = 768_i, .z = 64_i});
 
 // 3.75 m/s flat out; about the same speed on a diagonal, so a diagonal is not a shortcut
 // const hop.physics.run_speed (hop/physics.slg:17)
@@ -93,7 +96,7 @@ inline const rt::Int stomp_line = 64_i;
 inline const rt::Int kill_y = -2048_i;
 
 // fn hop.physics.body (hop/physics.slg:39)
-slg_program::hop::geom::Box body(const slg_program::hop::geom::Vec3& at_2);
+slg_program::hop::geom::Box body(const slg_program::hop::geom::Vec3& at);
 
 // fn hop.physics.crawler_box (hop/physics.slg:41)
 slg_program::hop::geom::Box crawler_box(const slg_program::hop::model::Crawler& c);
@@ -118,16 +121,16 @@ rt::Int facing(const slg_program::hop::model::Pad& pad, rt::Int was);
 
 // move on one axis, then stop flush against the first solid in the way
 // fn hop.physics.slide_x (hop/physics.slg:69)
-slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at_2, rt::Int v,
+slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids);
 
 // fn hop.physics.slide_z (hop/physics.slg:78)
-slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at_2, rt::Int v,
+slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids);
 
 // solids stop the body both ways; a mover's top only catches feet that were above it
 // fn hop.physics.fall (hop/physics.slg:86)
-slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at_2, rt::Int v,
+slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                      const rt::List<slg_program::hop::model::Solid>& solids,
                                      const rt::List<slg_program::hop::physics::Placed>& tops);
 

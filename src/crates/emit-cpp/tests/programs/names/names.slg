@@ -1,0 +1,29 @@
+// Names C++ or the printer owns, beside the names they are given.
+type new_(int: Int, int_: Int);
+type Email = Mail(text: Text) | NULL | Phone(new: Int, new_: Int);
+
+state world: Int = 0;
+state world_: Int = 0;
+
+fn new(class: Int, class_: Int) -> Int = class * 10 + class_;
+fn new2(class: Int) -> Int = class;
+fn show(n: Int) -> Int = n + 1;
+fn valid(n: Int) -> Int = n + 2;
+
+@uses(world.write, world_.write)
+pub rule delete(this: Int, this_: Int) = {
+  world = this;
+  world_ = this_;
+}
+
+test names_do_not_meet = {
+  let class = new(1, class_: 2);
+  let class_ = new2(3);
+  assert class == 12 and class_ == 3;
+  assert show(1) == 2 and valid(1) == 3;
+  let e = Phone(1, new_: 2);
+  assert e.new == 1 and e.new_ == 2;
+  assert Mail("a").text == "a";
+  delete(4, this_: 5);
+  assert world == 4 and world_ == 5;
+}

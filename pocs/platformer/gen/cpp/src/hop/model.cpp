@@ -19,7 +19,7 @@ rt::Text show(const Rgb& value) {
   return rt::Shown("Rgb").field("r", value.r).field("g", value.g).field("b", value.b).done();
 }
 
-bool valid_rgb(const Rgb& value) {
+bool valid(const Rgb& value) {
   return (value.r >= 0_i && value.r <= 255_i) && (value.g >= 0_i && value.g <= 255_i) &&
          (value.b >= 0_i && value.b <= 255_i);
 }
@@ -28,8 +28,8 @@ rt::Text show(const Solid& value) {
   return rt::Shown("Solid").field("box", value.box).field("color", value.color).done();
 }
 
-bool valid_solid(const Solid& value) {
-  return slg_program::hop::geom::valid_box(value.box) && slg_program::hop::model::valid_rgb(value.color);
+bool valid(const Solid& value) {
+  return valid(value.box) && valid(value.color);
 }
 
 rt::Text show(const Mover& value) {
@@ -42,17 +42,16 @@ rt::Text show(const Mover& value) {
       .done();
 }
 
-bool valid_mover(const Mover& value) {
-  return slg_program::hop::geom::valid_box(value.home) && slg_program::hop::geom::valid_vec3(value.step) &&
-         (value.span >= 1_i && value.span <= 1024_i) && slg_program::hop::model::valid_rgb(value.color);
+bool valid(const Mover& value) {
+  return valid(value.home) && valid(value.step) && (value.span >= 1_i && value.span <= 1024_i) && valid(value.color);
 }
 
 rt::Text show(const Gem& value) {
   return rt::Shown("Gem").field("no", value.no).field("at", value.at).done();
 }
 
-bool valid_gem(const Gem& value) {
-  return slg_program::hop::geom::valid_vec3(value.at);
+bool valid(const Gem& value) {
+  return valid(value.at);
 }
 
 rt::Text show(const Crawler& value) {
@@ -66,9 +65,8 @@ rt::Text show(const Crawler& value) {
       .done();
 }
 
-bool valid_crawler(const Crawler& value) {
-  return slg_program::hop::geom::valid_vec3(value.at) && (value.dir >= -1_i && value.dir <= 1_i) &&
-         (value.speed >= 1_i && value.speed <= 8_i);
+bool valid(const Crawler& value) {
+  return valid(value.at) && (value.dir >= -1_i && value.dir <= 1_i) && (value.speed >= 1_i && value.speed <= 8_i);
 }
 
 rt::Text show(const Level& value) {
@@ -83,17 +81,11 @@ rt::Text show(const Level& value) {
       .done();
 }
 
-bool valid_level(const Level& value) {
-  return slg_program::hop::geom::valid_vec3(value.start) &&
-         std::ranges::all_of(value.solids,
-                             [](const auto& item) { return slg_program::hop::model::valid_solid(item); }) &&
-         std::ranges::all_of(value.movers,
-                             [](const auto& item_2) { return slg_program::hop::model::valid_mover(item_2); }) &&
-         std::ranges::all_of(value.gems,
-                             [](const auto& item_3) { return slg_program::hop::model::valid_gem(item_3); }) &&
-         std::ranges::all_of(value.crawlers,
-                             [](const auto& item_4) { return slg_program::hop::model::valid_crawler(item_4); }) &&
-         slg_program::hop::geom::valid_vec3(value.goal);
+bool valid(const Level& value) {
+  return valid(value.start) && std::ranges::all_of(value.solids, [](const auto& item) { return valid(item); }) &&
+         std::ranges::all_of(value.movers, [](const auto& item_2) { return valid(item_2); }) &&
+         std::ranges::all_of(value.gems, [](const auto& item_3) { return valid(item_3); }) &&
+         std::ranges::all_of(value.crawlers, [](const auto& item_4) { return valid(item_4); }) && valid(value.goal);
 }
 
 rt::Text show(Mode value) {
@@ -120,9 +112,9 @@ rt::Text show(const Player& value) {
       .done();
 }
 
-bool valid_player(const Player& value) {
-  return slg_program::hop::geom::valid_vec3(value.at) && slg_program::hop::geom::valid_vec3(value.vel) &&
-         (value.coyote >= 0_i && value.coyote <= 6_i) && (value.yaw >= 0_i && value.yaw <= 359_i);
+bool valid(const Player& value) {
+  return valid(value.at) && valid(value.vel) && (value.coyote >= 0_i && value.coyote <= 6_i) &&
+         (value.yaw >= 0_i && value.yaw <= 359_i);
 }
 
 }  // namespace slg_program::hop::model
