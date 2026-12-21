@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Prints the path of a `spec-lang` binary built from src/ as it is now, building it when needed.
+exec bun "$(dirname "$0")/../scripts/gate/toolchain.ts" "$@"

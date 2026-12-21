@@ -18,9 +18,10 @@ Rust workspace: parser, IR, check, lint, interpreter, test engine, CLI. Read `RE
 
 ## Commands
 ```bash
-heavy bin/check                                   # the gate: fmt, clippy -D warnings, all tests, parse docs, test the POC
-cargo test -p spec-lang-syntax                    # one crate
-cargo test -p spec-lang-cli --test mutations -- --nocapture   # the mutation table
+heavy ../bin/check src                            # the gate: fmt, clippy -D warnings, all tests, the corpus on every target
+../bin/test syntax                                # one crate
+../bin/test cli mutations --no-capture            # the mutation table
+bin/corpus f02-sums --target rust                 # one program on one target
 cargo build --release -p spec-lang-cli
 target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
 target/release/spec-lang test ../pocs/todo-app/src [--json] [--seed N] [--deny warnings]

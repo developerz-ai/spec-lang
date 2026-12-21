@@ -2,7 +2,7 @@ version: 2
 # Monthly and grouped: this is a pre-release repo, and a weekly PR per patch release is noise.
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, /.github/actions/leg]
     schedule:
       interval: monthly
     cooldown:
@@ -11,6 +11,12 @@ updates:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
   - package-ecosystem: cargo
     directory: /src
     schedule:

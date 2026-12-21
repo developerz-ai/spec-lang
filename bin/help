@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Every command of this repository, one line each: the first comment of each script.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for dir in bin src/bin pocs/*/bin; do
+  printf '\n%s/\n' "$dir"
+  for f in "$dir"/*; do
+    printf '  %-10s %s\n' "$(basename "$f")" "$(sed -n '2s/^# *//p' "$f")"
+  done
+done

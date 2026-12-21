@@ -1,15 +1,32 @@
 #!/usr/bin/env bash
-# Fresh clone to a green bin/check. Safe to rerun.
+# Fresh clone to a green bin/check: checks the toolchains, installs what the scripts and POCs need. Safe to rerun.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ok() { printf '\033[0;32m✔\033[0m  %s\n' "$*"; }
-need() { command -v "$1" >/dev/null || { echo "✗ $1 not found: $2"; exit 1; }; }
+missing=0
+need() { command -v "$1" >/dev/null || { echo "✗  $1: $2"; missing=1; }; }
 
 need bun "https://bun.sh"
-need uv  "https://docs.astral.sh/uv/ (runs the grammar check)"
-(cd scripts && bun install --frozen-lockfile >/dev/null) && ok "scripts deps"
+need uv "https://docs.astral.sh/uv/ (runs the grammar check)"
+need cargo "https://rustup.rs (rust-toolchain.toml picks the version)"
+need cargo-nextest "cargo install --locked cargo-nextest, or https://nexte.st"
+need ruby "Ruby 4.0"
+need cmake "CMake 3.28 or newer"
+need c++ "g++ 14 or clang 18, or newer"
+need clang-format "uv tool install clang-format==22.1.8"
+need shellcheck "apt install shellcheck"
+need Xvfb "apt install xvfb (off-screen frames of the platformer)"
+pkg-config --exists xrandr xinerama xcursor xi gl || {
+  echo "✗  X11 and GL headers (raylib): apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
+  missing=1
+}
+[ "$missing" -eq 0 ] || exit 1
 
-if [ -f src/Cargo.toml ]; then need cargo "https://rustup.rs"; ok "src: cargo $(cargo --version | cut -d' ' -f2)"; fi
+formatter=$(clang-format --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+[ "$formatter" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ (uv tool install clang-format==22.1.8)"
+ok "toolchains"
+
+(cd scripts && bun install --frozen-lockfile --silent) && ok "scripts"
 for setup in pocs/*/bin/setup; do "$setup"; done
-ok "setup complete. Next: bin/check"
+ok "ready: bin/check runs the gate, bin/help lists every command"

@@ -33,5 +33,21 @@ dbg_macro = "deny"
 result_large_err = "allow"
 large_enum_variant = "allow"
 
-[profile.release]
-debug = 1
+# Line tables are enough for a backtrace, and are most of what a debug build writes.
+[profile.dev]
+debug = "line-tables-only"
+
+# The tests run whole programs on the evaluators, thousands of traces each: unoptimised, running them costs more than
+# compiling these crates optimised. Debug assertions and overflow checks stay on.
+[profile.dev.package.spec-lang-syntax]
+opt-level = 2
+[profile.dev.package.spec-lang-ir]
+opt-level = 2
+[profile.dev.package.spec-lang-check]
+opt-level = 2
+[profile.dev.package.spec-lang-engine]
+opt-level = 2
+[profile.dev.package.spec-lang-testing]
+opt-level = 2
+[profile.dev.package.spec-lang-lir]
+opt-level = 2

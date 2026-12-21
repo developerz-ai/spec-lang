@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Runs a command again on every save: `bin/watch bin/test engine`, `bin/watch src/bin/corpus f02-sums`. Default: bin/check.
+exec bun "$(dirname "$0")/../scripts/watch.ts" "$@"

@@ -1,36 +1,34 @@
 #!/usr/bin/env bash
-# The gate. CI runs exactly this file; scripts/lint/gate-parity.test.ts fails if they drift.
+# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, the scripts lint and pass
+#   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, and the parity suite holds
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/steps.sh
+source ../../scripts/lib/steps.sh
 
-step() { printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
+spec() {
+  local slg
+  slg=$(../../bin/toolchain)
+  step "spec parses" ../../bin/slg-check src docs README.md findings.md
+  step "spec checks, lints and tests" "$slg" test src --deny warnings
+  step "generated code is current" bin/regen --check
+  step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
+  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test"
+}
 
-step "spec parses"
-../../bin/slg-check src docs README.md findings.md
+apps() {
+  step "gems" ruby_deps out/ruby gen/ruby
+  # shellcheck disable=SC2046 # one word per gate
+  together "backends: each builds and passes its own gate" $(printf '%s/bin/check\n' {out,gen}/{rust,bun,ruby,cpp})
+  step "parity: each backend alone" bun scripts/parity/run.ts
+  step "parity: one store, every program" bun scripts/parity/run.ts --mix
+  step "parity: 80 concurrent adds" bun scripts/parity/run.ts --race 80
+}
 
-step "spec checks, lints and tests (spec-lang test)"
-(cd ../../src && cargo build --release -q -p spec-lang-cli)
-../../src/target/release/spec-lang test src --deny warnings
-
-step "generated code is current (spec-lang build)"
-bin/regen --check
-
-step "scripts: lint, types, tests"
-(cd scripts && bunx biome check . && bunx tsc -p . && bun test)
-
-for b in rust bun ruby cpp; do
-  step "hand-written backend $b"
-  "out/$b/bin/check"
-done
-
-for b in rust bun ruby cpp; do
-  step "generated backend $b"
-  "gen/$b/bin/check"
-done
-
-step "parity: each backend alone"
-bun scripts/parity/run.ts
-step "parity: one store, every program"
-bun scripts/parity/run.ts --mix
-step "parity: 80 concurrent adds"
-bun scripts/parity/run.ts --race 80
+case "${1:-all}" in
+  spec) spec ;;
+  apps) apps ;;
+  all) spec; apps ;;
+  *) echo "usage: bin/check [spec|apps]" >&2; exit 2 ;;
+esac

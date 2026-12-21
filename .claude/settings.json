@@ -5,9 +5,13 @@
       "Bash(bin/check:*)",
       "Bash(bin/setup:*)",
       "Bash(bin/slg-check:*)",
+      "Bash(bin/test:*)",
+      "Bash(bin/toolchain:*)",
+      "Bash(bin/pr:*)",
+      "Bash(bin/help:*)",
+      "Bash(src/bin/corpus:*)",
       "Bash(bun scripts/*:*)",
       "Bash(pocs/todo-app/bin/*:*)",
-      "Bash(src/bin/check:*)",
       "Bash(gh run view:*)",
       "Bash(gh run list:*)"
     ]

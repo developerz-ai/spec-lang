@@ -7,14 +7,14 @@ The engine exists to **check, lint and test** a spec, never to run it as a progr
 ## Run it
 
 ```bash
-src/bin/check                                    # the gate; CI runs exactly this (wrap in `heavy` locally)
+bin/check src                                    # the gate; CI runs the same legs (wrap in `heavy` locally)
 cd src && cargo build --release -p spec-lang-cli
 target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
 target/release/spec-lang test ../pocs/todo-app/src            # parse, check, lint, test
 target/release/spec-lang test ../pocs/todo-app/src --json     # the same, one JSON object per line
 target/release/spec-lang view ../pocs/todo-app/src board.done # one declaration and every check that reaches it
 target/release/spec-lang build ../pocs/todo-app/src --out gen [--app TodoRust]  # check, then print each app
-src/bin/corpus [name...]                         # the judge: engine, LIR and printers on every corpus program (needs jq)
+src/bin/corpus [name...] [--target rust]         # the judge: engine, LIR and printers on every corpus program
 src/bin/lark-diff 1 5000                         # differential fuzz against the Lark grammar (needs uv)
 target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (crates/lir/README.md); --eval runs every check on it
 ```
@@ -123,7 +123,7 @@ The extra user time is the cost of a fresh interpreter per run and of threads; i
 
 `src/corpus/` is what "any program" means for the compiler of [decision 009](../docs/decisions/009-one-compiler-any-language.md): one small program per feature of the card the engine runs (`f01-records` to `f33-modules-consts`) and the five design POCs ported to what the engine runs (`p01` to `p05`, each with the list of forms it had to cut). [`corpus/README.md`](corpus/README.md) says what each pins.
 
-`src/bin/corpus` is the judge, and the last step of `src/bin/check`. For every corpus program and the two POCs it takes the status of every check (`pass`, `fail`, `blocked`) from `spec-lang test --json`, from `spec-lang lir <p> --eval --json`, and from `<out>/bin/test` after `spec-lang build <p> --target T --tests --out <out>` for each target in its `targets` line, and prints one row per program: `agree`, `DISAGREE` with the first check that differs, `error`, or `not built` when the command or flag does not exist yet (exit 2). It exits 1 on a disagreement or an error among the sides that are built, or when the engine is not green on a program (corpus programs run with `--deny warnings`). Each side prints one JSON object per line and check, `{"check": "<name>", "status": "..."}`; a check's name is its declaration path, and `<path> case[<i>]` for row `i`, from 0, of a `@cases` table.
+`src/bin/corpus` is the judge, a leg of `bin/check` per target. For every corpus program and the two POCs it takes the status of every check (`pass`, `fail`, `blocked`) from `spec-lang test --json`, from `spec-lang lir <p> --eval --json`, and from `<out>/bin/test` after `spec-lang build <p> --target T --tests --out <out>`, and prints what differs, first difference first (`--table` for a row per program). It exits 1 on a difference, when a side does not build, or when the engine is not green on a program (corpus programs run with `--deny warnings`). Each side prints one JSON object per line and check, `{"check": "<name>", "status": "..."}`; a check's name is its declaration path, and `<path> case[<i>]` for row `i`, from 0, of a `@cases` table. What a printed program answered is kept under the hash of its files and its target's toolchain, so a program whose output did not change is not built again (`--force` builds it).
 
 ## Proof that the tests can fail
 

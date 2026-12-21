@@ -16,9 +16,9 @@ One spec-lang program in `src/`, built into four backends twice: `out/` by hand 
 ## Commands
 ```bash
 bin/setup                              # toolchains, deps, build all four
-bin/check                              # the gate; CI runs exactly this
+bin/check                              # the gate: `spec`, `apps` or both; the repository's gate runs each as a leg
 bin/regen [--check]                    # rebuild gen/ with spec-lang build, or check it is current
-../../src/target/release/spec-lang test src   # check, lint and test the spec
+"$(../../bin/toolchain)" test src           # check, lint and test the spec
 bin/build rust                         # one backend
 bin/todo ruby add "buy milk" --tags home
 bun scripts/parity/run.ts --only cpp   # parity for one backend; --mix, --race 40
