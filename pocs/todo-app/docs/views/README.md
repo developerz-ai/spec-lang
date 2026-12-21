@@ -20,7 +20,7 @@ The explorer is [site/index.html](site/index.html): 65 files, one page per modul
 Regenerate:
 
 ```bash
-cd src && VIEW_BLESS=1 cargo test -p view --test golden
+cd src && VIEW_BLESS=1 cargo test -p spec-lang-view --test golden
 ```
 
 ## Limits

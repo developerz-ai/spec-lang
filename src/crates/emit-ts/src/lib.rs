@@ -22,9 +22,12 @@ use spec_lang_lir::{Lir, OutFile, Printer};
 
 /// The printer `spec-lang build` finds by target.
 #[derive(Debug)]
-pub struct TsPrinter;
+pub struct TypeScript;
 
-impl Printer for TsPrinter {
+/// The printer the command line lists.
+pub static PRINTER: TypeScript = TypeScript;
+
+impl Printer for TypeScript {
     fn targets(&self) -> &'static [&'static str] {
         &["ts", "bun"]
     }

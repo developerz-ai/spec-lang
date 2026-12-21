@@ -1,6 +1,6 @@
 # emit-ts: the TypeScript printer
 
-> **Status `As of 2026-11-24`.** `TsPrinter` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus` reports `agree` in its column for 40 of 40 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
+> **Status `As of 2026-11-24`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus` reports `agree` in its column for 40 of 40 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
 
 ## What it prints
 

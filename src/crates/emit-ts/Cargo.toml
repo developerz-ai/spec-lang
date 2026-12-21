@@ -1,5 +1,5 @@
 [package]
-name = "emit-ts"
+name = "spec-lang-emit-ts"
 description = "The TypeScript-on-Bun printer of spec-lang build: the LIR to a Bun project, with its runtime."
 version.workspace = true
 edition.workspace = true

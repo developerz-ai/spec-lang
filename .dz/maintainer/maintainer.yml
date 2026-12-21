@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=https://developerz.ai/schemas/maintainer.v1.json
+# developerz.ai on this repository: it reviews pull requests, and does nothing else. It merges nothing, closes nothing,
+# writes no code and files no ideas; each of those is one key below, switched off on purpose.
+version: 1
+
+review:
+  enabled: true
+  force: true # review also when another review bot is active
+  depth: inline
+  profile: chill
+  request_changes: true # a finding that must be fixed reads as one
+  approval: false
+  high_level_summary: true
+  chat_auto_reply: true
+  mandatory_passes: [correctness, tests]
+  auto_review:
+    enabled: true
+    incremental: true # a push is reviewed for what it changed
+    drafts: false # a draft is not ready to be read
+    ignore_title_keywords: [WIP, "DO NOT MERGE"]
+  anti_noise:
+    severity_floor: minor
+    max_comments: 25 # pull requests here are large on purpose
+    dedupe: true
+  # Printed by the compiler, or locked by a tool: a finding belongs on the printer or the source that made it.
+  path_filters:
+    - "!pocs/*/gen/**"
+    - "!pocs/*/docs/views/**"
+    - "!**/*.lock"
+    - "!src/crates/syntax/src/unicode_tables.rs"
+  path_instructions:
+    - path: "src/crates/{syntax,ir,check,engine,testing}/**"
+      instructions: >-
+        The engine is the authority on meaning: a wrong answer here is copied by every backend. Look for a form that is
+        skipped or guessed instead of refused with E-UNSUPPORTED, an answer that depends on hash order, thread count or
+        the clock, and a behaviour the language card (docs/idea/01-language-card.md) states differently.
+    - path: "src/crates/{lir,emit-rust,emit-ts,emit-ruby,emit-cpp}/**"
+      instructions: >-
+        Printed code must give the engine's status on every check. Look for evaluation order, integer width, text by
+        code point, and atomicity on failure that differ from the engine, and for a program or library named in Rust.
+    - path: "src/corpus/**"
+      instructions: >-
+        These programs judge the compiler. A check removed, loosened or made trivially true is a must-fix finding.
+    - path: "docs/idea/**"
+      instructions: >-
+        Design prose. The card wins over every other doc. Flag a claim that something is built when it is not, a number
+        without its method, and a doc that does not end with Limits.
+
+pr:
+  auto_merge: false
+  wait_for_other_bots: []
+  required_checks: ["check"] # the last job of .github/workflows/ci.yml
+  close_inactive_after_days: false
+
+triage:
+  close_inactive_after_days: false
+
+handoff:
+  mode: none
+
+branches:
+  close_inactive_after_days: false
+
+release:
+  manager: none
+  channels: []
+
+plan_issues:
+  enabled: false
+
+error_issues:
+  enabled: false
+
+scout:
+  survey: "off" # quoted: YAML 1.1 reads a bare off as false
+
+devops:
+  watch: "off"
+
+care:
+  docs_drift: "off"
+  flaky_tests: "off"

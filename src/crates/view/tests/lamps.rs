@@ -3,7 +3,7 @@
 // A helper that cannot load its fixture has nothing to return: failing the test is the handling.
 #![allow(clippy::panic)]
 
-use view::facts::Facts;
+use spec_lang_view::facts::Facts;
 
 const LAMPS: &str = r#"
 type Light = Red | Green;
@@ -52,7 +52,7 @@ fn program() -> spec_lang_ir::Program {
 fn state_machine_is_read_off_assignments_and_guards() {
     let p = program();
     let f = Facts::of(&p);
-    let machines = view::state::state_machines(&f, &[]);
+    let machines = spec_lang_view::state::state_machines(&f, &[]);
     assert_eq!(machines.len(), 1);
     let want = "stateDiagram-v2
   state \"street.Lamp.light #58; Light\" as machine {
@@ -72,7 +72,7 @@ fn state_machine_is_read_off_assignments_and_guards() {
 #[test]
 fn class_diagram_has_fields_defaults_and_the_state_association() {
     let p = program();
-    let d = view::class::class_diagram(&Facts::of(&p));
+    let d = spec_lang_view::class::class_diagram(&Facts::of(&p));
     let want = "classDiagram
   class street_Light[\"Light\"] {
     <<enumeration>>
@@ -103,7 +103,7 @@ fn class_diagram_has_fields_defaults_and_the_state_association() {
 fn effects_list_the_pairs_whose_order_matters() {
     let p = program();
     let f = Facts::of(&p);
-    let e = view::effects::effects(&f);
+    let e = spec_lang_view::effects::effects(&f);
     let install = e.rows.iter().find(|r| r.rule == "street.install").unwrap();
     assert_eq!(install.reads, ["street.count"]);
     assert_eq!(install.writes, ["street.lamps", "street.count"]);
@@ -119,7 +119,7 @@ fn effects_list_the_pairs_whose_order_matters() {
 fn sequence_shows_guard_reads_only_for_a_refusal() {
     let p = program();
     let f = Facts::of(&p);
-    let seqs = view::sequence::test_sequences(&f);
+    let seqs = spec_lang_view::sequence::test_sequences(&f);
     let want = "sequenceDiagram
   actor caller as green_once
   participant m_street as street
@@ -145,11 +145,14 @@ fn impact_follows_names_transitively() {
     let p = program();
     let f = Facts::of(&p);
     let count = f.find("count").unwrap();
-    let i = view::impact::impact(&f, count, &[]);
+    let i = spec_lang_view::impact::impact(&f, count, &[]);
     assert_eq!(i.direct, ["street.total", "street.install"]);
-    assert_eq!(i.of(view::facts::Kind::Test), ["street.green_once"]);
-    let light = view::impact::impact(&f, f.find("street.Light").unwrap(), &[]);
-    assert_eq!(light.of(view::facts::Kind::Rule), ["street.go", "street.stop", "street.install", "street.scrap"]);
+    assert_eq!(i.of(spec_lang_view::facts::Kind::Test), ["street.green_once"]);
+    let light = spec_lang_view::impact::impact(&f, f.find("street.Light").unwrap(), &[]);
+    assert_eq!(
+        light.of(spec_lang_view::facts::Kind::Rule),
+        ["street.go", "street.stop", "street.install", "street.scrap"]
+    );
     assert!(f.find("nothing").is_err());
 }
 
@@ -157,7 +160,7 @@ fn impact_follows_names_transitively() {
 fn call_graph_counts_what_it_draws() {
     let p = program();
     let f = Facts::of(&p);
-    let g = view::calls::call_graph(&f, view::calls::Scope::Product);
+    let g = spec_lang_view::calls::call_graph(&f, spec_lang_view::calls::Scope::Product);
     let c = g.counts();
     assert_eq!(c.nodes, g.nodes.len());
     assert_eq!(c.edges, g.edges.len());
@@ -169,7 +172,7 @@ fn call_graph_counts_what_it_draws() {
 #[test]
 fn pseudocode_puts_guards_first() {
     let p = program();
-    let text = view::pseudo(&p, None).unwrap();
+    let text = spec_lang_view::pseudo(&p, None).unwrap();
     let want = "rule go(id: Int)
   require id in lamps else fail NoLamp
   require lamps[id].light = Red else fail AlreadyGreen
@@ -184,18 +187,19 @@ end
 fn provenance_reaches_impact_and_the_site() {
     let p = program();
     let f = Facts::of(&p);
-    let prov = view::provenance::Provenance::parse(
+    let prov = spec_lang_view::provenance::Provenance::parse(
         r#"{"target": "rust", "spans": [{"file": "src/go.rs", "start": 1, "end": 9, "decl": "street.go", "role": "rule body"}]}"#,
         "rust",
         "../../out/rust/",
     )
     .unwrap();
     let provs = [prov];
-    let i = view::impact::impact(&f, f.find("street.Light").unwrap(), &provs);
+    let i = spec_lang_view::impact::impact(&f, f.find("street.Light").unwrap(), &provs);
     assert_eq!(i.files.len(), 1);
     assert_eq!(i.files[0].at, "src/go.rs:1-9");
-    let options = view::site::SiteOptions { provenance: &provs, ..view::site::SiteOptions::new("lamps") };
-    let pages = view::site::site(&f, &options);
+    let options =
+        spec_lang_view::site::SiteOptions { provenance: &provs, ..spec_lang_view::site::SiteOptions::new("lamps") };
+    let pages = spec_lang_view::site::site(&f, &options);
     let go = pages.iter().find(|x| x.path == "decl/street_go.html").unwrap();
     assert!(go.contents.contains(
         "<a href=\"../../../out/rust/src/go.rs\"><code>src/go.rs:1-9</code></a> <span class=\"dim\">rule body</span>"

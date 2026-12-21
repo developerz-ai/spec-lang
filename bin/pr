@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The pull request loop: what CI and the review still want, and answering it. `bin/pr --help`.
+exec bun "$(dirname "$0")/../scripts/pr/run.ts" "$@"

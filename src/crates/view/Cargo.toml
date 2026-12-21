@@ -1,5 +1,5 @@
 [package]
-name = "view"
+name = "spec-lang-view"
 description = "Projections of spec-lang view: UML diagrams, codebase graphs, pseudocode and a static explorer site, computed from the IR."
 version.workspace = true
 edition.workspace = true

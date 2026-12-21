@@ -18,11 +18,11 @@ spec-lang-testing.workspace = true
 spec-lang-check.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-lir.workspace = true
-view = { path = "../view" }
-spec-lang-emit-rust = { path = "../emit-rust" }
-spec-lang-emit-cpp = { path = "../emit-cpp" }
-emit-ts = { path = "../emit-ts" }
-emit-ruby = { path = "../emit-ruby" }
+spec-lang-view.workspace = true
+spec-lang-emit-rust.workspace = true
+spec-lang-emit-ts.workspace = true
+spec-lang-emit-ruby.workspace = true
+spec-lang-emit-cpp.workspace = true
 
 [lints]
 workspace = true

@@ -39,7 +39,7 @@ pub fn run(args: &[String]) -> u8 {
 
 fn projection(prog: &Program, how: &str, args: &[String]) -> u8 {
     let result = match how {
-        "pseudo" => view::pseudo(prog, args.first().map(String::as_str)),
+        "pseudo" => spec_lang_view::pseudo(prog, args.first().map(String::as_str)),
         "diagram" => {
             let mut kind = None;
             let mut format = "markdown".to_string();
@@ -56,9 +56,10 @@ fn projection(prog: &Program, how: &str, args: &[String]) -> u8 {
                 eprintln!("error: --as diagram needs --kind <kind>");
                 return 2;
             };
-            view::DiagramKind::parse(&kind).and_then(|k| {
-                view::Format::parse(&format)
-                    .and_then(|f| view::diagram(prog, k, subject.as_deref(), f, view::Inputs::default()))
+            spec_lang_view::DiagramKind::parse(&kind).and_then(|k| {
+                spec_lang_view::Format::parse(&format).and_then(|f| {
+                    spec_lang_view::diagram(prog, k, subject.as_deref(), f, spec_lang_view::Inputs::default())
+                })
             })
         }
         other => {

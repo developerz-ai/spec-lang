@@ -1,0 +1,5 @@
+# One compiler on every machine and in CI: a new clippy lint arrives in its own pull request, not in somebody else's.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

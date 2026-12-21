@@ -1,0 +1,105 @@
+# One leg of the gate (scripts/gate/legs.ts): installs what the leg says it needs, runs `bin/check <leg>`, and records
+# a green verdict under the hash of the leg's inputs, so the next commit that leaves them alone skips it.
+name: leg
+description: Run one leg of bin/check
+inputs:
+  name:
+    description: The leg's name
+    required: true
+  key:
+    description: The cache key that records its green verdict
+    required: true
+  tools:
+    description: The leg's tools, as `,rust,ruby,`
+    required: true
+  compiler:
+    description: The cache key of the spec-lang binary
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: .bun-version
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        enable-cache: false
+
+    - name: spec-lang, built once by the toolchain job
+      if: contains(inputs.tools, ',compiler,')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/toolchain
+        key: ${{ inputs.compiler }}
+        fail-on-cache-miss: true
+
+    - name: rust, the version rust-toolchain.toml pins
+      if: contains(inputs.tools, ',rust,')
+      shell: bash
+      run: rustup toolchain install
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      if: contains(inputs.tools, ',rust,')
+      with:
+        shared-key: ${{ inputs.name }}
+        save-if: ${{ github.ref == 'refs/heads/main' }} # a pull request reads main's
+        workspaces: |
+          src
+          pocs/todo-app/out/rust
+          pocs/todo-app/gen/rust
+          pocs/platformer/out/rust
+          pocs/platformer/gen/rust
+    - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+      if: inputs.name == 'rust-test'
+      with:
+        tool: nextest@0.9.152
+
+    - uses: ruby/setup-ruby@78c62f2208e480ce3d5ae4dfd9b9e181acf48b63 # v1.344.0
+      if: contains(inputs.tools, ',ruby,')
+      with:
+        ruby-version: "4.0"
+
+    # The C++ printer formats with clang-format, so its version decides printed bytes: pinned.
+    - name: clang-format
+      if: contains(inputs.tools, ',cpp,') || contains(inputs.tools, ',compiler,')
+      shell: bash
+      run: uv tool install --quiet clang-format==22.1.8 && clang-format --version
+
+    - name: raylib, X and software GL
+      if: contains(inputs.tools, ',raylib,')
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri xvfb
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: contains(inputs.tools, ',raylib,')
+      with:
+        path: pocs/platformer/vendor/raylib
+        key: raylib-${{ hashFiles('pocs/platformer/bin/raylib') }}
+
+    # What each printed program answered, by the hash of its files (scripts/corpus/run.ts).
+    - name: corpus results of earlier commits
+      if: startsWith(inputs.name, 'corpus-')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/corpus/results
+        key: ${{ inputs.name }}-results-${{ github.sha }}
+        restore-keys: ${{ inputs.name }}-results-
+
+    - name: bin/check ${{ inputs.name }}
+      shell: bash
+      env:
+        LEG: ${{ inputs.name }}
+      run: bin/check "$LEG" --verbose
+
+    - name: keep corpus results
+      if: always() && startsWith(inputs.name, 'corpus-')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/corpus/results
+        key: ${{ inputs.name }}-results-${{ github.sha }}
+    - name: record green
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/gate/green
+        key: ${{ inputs.key }}

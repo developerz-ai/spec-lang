@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The toolchain's tests: bin/test [crate] [nextest argument]..., as in `bin/test engine atomic`. No crate: all of them.
+set -euo pipefail
+cd "$(dirname "$0")/../src"
+scope=(--workspace)
+if [ $# -gt 0 ] && [ -f "crates/$1/Cargo.toml" ]; then
+  scope=(-p "$(sed -n 's/^name = "\(.*\)"/\1/p' "crates/$1/Cargo.toml" | head -1)")
+  shift
+fi
+exec cargo nextest run "${scope[@]}" --no-tests=warn "$@"

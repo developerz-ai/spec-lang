@@ -1,16 +1,16 @@
 //! Write every view of a project.
 //!
 //! ```text
-//! cargo run -p view --example generate -- <src dir> <out dir> [--title <name>]
+//! cargo run -p spec-lang-view --example generate -- <src dir> <out dir> [--title <name>]
 //!     [--regenerate <command printed in the index>]
 //!     [--provenance <backend>=<provenance.json>=<href of the generated project from site/>]...
 //! ```
 //!
 //! Exit codes: 0 written, 1 the project does not load or a file cannot be written, 2 usage.
 
+use spec_lang_view::provenance::Provenance;
 use std::path::Path;
 use std::process::ExitCode;
-use view::provenance::Provenance;
 
 const USAGE: &str = "usage: generate <src dir> <out dir> [--title <name>] [--regenerate <command>] [--provenance <backend>=<file>=<href>]...";
 
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let mut title = "program".to_string();
-    let mut regenerate = "cargo run -p view --example generate -- <src dir> <this folder>".to_string();
+    let mut regenerate = "cargo run -p spec-lang-view --example generate -- <src dir> <this folder>".to_string();
     let mut provenance = Vec::new();
     let mut rest = args.iter().skip(2);
     while let Some(flag) = rest.next() {
@@ -62,8 +62,8 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let inputs = view::Inputs { provenance: &provenance, flows: &[] };
-    let files = view::bundle(&program, &title, &regenerate, inputs);
+    let inputs = spec_lang_view::Inputs { provenance: &provenance, flows: &[] };
+    let files = spec_lang_view::bundle(&program, &title, &regenerate, inputs);
     // The explorer is wholly generated: a page of a declaration that is gone must not stay.
     match std::fs::remove_dir_all(Path::new(out).join("site")) {
         Ok(()) => {}
@@ -73,7 +73,7 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     }
-    if let Err(e) = view::write_files(Path::new(out), &files) {
+    if let Err(e) = spec_lang_view::write_files(Path::new(out), &files) {
         eprintln!("{out}: {e}");
         return ExitCode::from(1);
     }

@@ -2,7 +2,7 @@
 
 > **Status `As of 2026-11-24`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus` shows `agree` in its column on all 40 programs; the todo app and the platformer build from it and pass their gates and parity suites.
 
-`RustPrinter` implements `spec_lang_lir::Printer` for `@target(rust)`. `tests(lir)` is a Cargo project whose `bin/test` runs every check; `app(lir, name)` adds the manifest as Rust data and the runtimes of the app's libraries. It names no program and no library.
+`Rust` implements `spec_lang_lir::Printer` for `@target(rust)`. `tests(lir)` is a Cargo project whose `bin/test` runs every check; `app(lir, name)` adds the manifest as Rust data and the runtimes of the app's libraries. It names no program and no library.
 
 ## Where things are
 

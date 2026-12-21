@@ -23,7 +23,12 @@ const TARGETS: &[&str] = &["rust", "cpp", "bun", "ruby"];
 
 /// The printers over the LIR, one line each.
 fn printers() -> Vec<&'static dyn Printer> {
-    vec![&emit_ruby::PRINTER, &emit_ts::TsPrinter, &spec_lang_emit_cpp::PRINTER, &spec_lang_emit_rust::RustPrinter]
+    vec![
+        &spec_lang_emit_ruby::PRINTER,
+        &spec_lang_emit_ts::PRINTER,
+        &spec_lang_emit_cpp::PRINTER,
+        &spec_lang_emit_rust::PRINTER,
+    ]
 }
 
 fn printer_for(target: &str) -> Option<&'static dyn Printer> {

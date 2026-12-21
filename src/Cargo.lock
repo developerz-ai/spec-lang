@@ -551,32 +551,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "emit-ruby"
-version = "0.1.0"
-dependencies = [
- "spec-lang-check",
- "spec-lang-diag",
- "spec-lang-ir",
- "spec-lang-lir",
- "spec-lang-syntax",
-]
-
-[[package]]
-name = "emit-ts"
-version = "0.1.0"
-dependencies = [
- "biome_formatter",
- "biome_js_formatter",
- "biome_js_parser",
- "biome_languages",
- "spec-lang-check",
- "spec-lang-diag",
- "spec-lang-ir",
- "spec-lang-lir",
- "spec-lang-syntax",
-]
-
-[[package]]
 name = "enumflags2"
 version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1110,18 +1084,18 @@ dependencies = [
 name = "spec-lang-cli"
 version = "0.1.0"
 dependencies = [
- "emit-ruby",
- "emit-ts",
  "spec-lang-check",
  "spec-lang-diag",
  "spec-lang-emit-cpp",
+ "spec-lang-emit-ruby",
  "spec-lang-emit-rust",
+ "spec-lang-emit-ts",
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
  "spec-lang-testing",
- "view",
+ "spec-lang-view",
 ]
 
 [[package]]
@@ -1142,6 +1116,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-emit-ruby"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-lir",
+ "spec-lang-syntax",
+]
+
+[[package]]
 name = "spec-lang-emit-rust"
 version = "0.1.0"
 dependencies = [
@@ -1153,6 +1138,21 @@ dependencies = [
  "spec-lang-lir",
  "spec-lang-syntax",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "spec-lang-emit-ts"
+version = "0.1.0"
+dependencies = [
+ "biome_formatter",
+ "biome_js_formatter",
+ "biome_js_parser",
+ "biome_languages",
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-lir",
+ "spec-lang-syntax",
 ]
 
 [[package]]
@@ -1193,6 +1193,14 @@ version = "0.1.0"
 dependencies = [
  "spec-lang-diag",
  "spec-lang-engine",
+ "spec-lang-ir",
+ "spec-lang-syntax",
+]
+
+[[package]]
+name = "spec-lang-view"
+version = "0.1.0"
+dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
 ]
@@ -1333,14 +1341,6 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
-
-[[package]]
-name = "view"
-version = "0.1.0"
-dependencies = [
- "spec-lang-ir",
- "spec-lang-syntax",
-]
 
 [[package]]
 name = "winapi-util"

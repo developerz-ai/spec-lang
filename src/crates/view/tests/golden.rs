@@ -3,7 +3,7 @@
 //! `pocs/todo-app/docs/views/` is generated output under version control. This
 //! test regenerates it in memory and compares bytes, so a stale view, a
 //! hand-edited view and a printer that is not deterministic all fail here.
-//! To accept a change: `VIEW_BLESS=1 cargo test -p view --test golden`.
+//! To accept a change: `VIEW_BLESS=1 cargo test -p spec-lang-view --test golden`.
 
 // A helper that cannot load its fixture has nothing to return: failing the test is the handling.
 #![allow(clippy::panic)]
@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-const REGENERATE: &str = "cd src && VIEW_BLESS=1 cargo test -p view --test golden";
+const REGENERATE: &str = "cd src && VIEW_BLESS=1 cargo test -p spec-lang-view --test golden";
 
 fn todo_app() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app")
@@ -24,9 +24,9 @@ fn load() -> spec_lang_ir::Program {
     }
 }
 
-fn generate() -> Vec<view::File> {
+fn generate() -> Vec<spec_lang_view::File> {
     let program = load();
-    view::bundle(&program, "todo-app", REGENERATE, view::Inputs::default())
+    spec_lang_view::bundle(&program, "todo-app", REGENERATE, spec_lang_view::Inputs::default())
 }
 
 fn files_under(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
@@ -52,7 +52,7 @@ fn committed_views_are_current() {
     let files = generate();
     if std::env::var_os("VIEW_BLESS").is_some() {
         let _ = std::fs::remove_dir_all(&dir);
-        view::write_files(&dir, &files).unwrap();
+        spec_lang_view::write_files(&dir, &files).unwrap();
     }
     let mut stale = Vec::new();
     for f in &files {
@@ -84,57 +84,66 @@ fn no_view_names_a_local_path() {
 #[test]
 fn the_todo_board_reads_as_designed() {
     let program = load();
-    let state = view::diagram(&program, view::DiagramKind::State, None, view::Format::Mermaid, view::Inputs::default())
-        .unwrap();
+    let state = spec_lang_view::diagram(
+        &program,
+        spec_lang_view::DiagramKind::State,
+        None,
+        spec_lang_view::Format::Mermaid,
+        spec_lang_view::Inputs::default(),
+    )
+    .unwrap();
     assert!(state.contains("Open --> Done : done [no in tasks] / out.line"), "{state}");
     assert!(state.contains("Done --> Open : reopen [no in tasks] / out.line"), "{state}");
     assert!(state.contains("[*] --> Open : add / out.line"), "{state}");
 
-    let seq = view::diagram(
+    let seq = spec_lang_view::diagram(
         &program,
-        view::DiagramKind::Sequence,
+        spec_lang_view::DiagramKind::Sequence,
         Some("done_and_reopen_move_once"),
-        view::Format::Mermaid,
-        view::Inputs::default(),
+        spec_lang_view::Format::Mermaid,
+        spec_lang_view::Inputs::default(),
     )
     .unwrap();
     assert!(seq.contains("m_todo_board--xcaller: fail AlreadyDone"), "{seq}");
 
-    let pseudo = view::pseudo(&program, Some("todo.board")).unwrap();
+    let pseudo = spec_lang_view::pseudo(&program, Some("todo.board")).unwrap();
     assert!(pseudo.contains("  require tasks[no].status = Open else fail AlreadyDone\n"), "{pseudo}");
 }
 
 #[test]
 fn a_subject_that_names_nothing_is_an_error() {
     let program = load();
-    let ask = |kind, subject, format| view::diagram(&program, kind, subject, format, view::Inputs::default());
+    let ask = |kind, subject, format| {
+        spec_lang_view::diagram(&program, kind, subject, format, spec_lang_view::Inputs::default())
+    };
     assert!(matches!(
-        ask(view::DiagramKind::Impact, Some("nope"), view::Format::Json),
-        Err(view::ViewError::UnknownSubject { .. })
+        ask(spec_lang_view::DiagramKind::Impact, Some("nope"), spec_lang_view::Format::Json),
+        Err(spec_lang_view::ViewError::UnknownSubject { .. })
     ));
     assert!(matches!(
-        ask(view::DiagramKind::Sequence, None, view::Format::Mermaid),
-        Err(view::ViewError::NeedsSubject { .. })
+        ask(spec_lang_view::DiagramKind::Sequence, None, spec_lang_view::Format::Mermaid),
+        Err(spec_lang_view::ViewError::NeedsSubject { .. })
     ));
     assert!(matches!(
-        ask(view::DiagramKind::Calls, None, view::Format::PlantUml),
-        Err(view::ViewError::NoPrinter { .. })
+        ask(spec_lang_view::DiagramKind::Calls, None, spec_lang_view::Format::PlantUml),
+        Err(spec_lang_view::ViewError::NoPrinter { .. })
     ));
-    assert!(ask(view::DiagramKind::Impact, Some("board.done"), view::Format::Mermaid).is_ok());
+    assert!(ask(spec_lang_view::DiagramKind::Impact, Some("board.done"), spec_lang_view::Format::Mermaid).is_ok());
 }
 
 /// The emitters' `provenance.json` files, where a generated project exists, are read as they are written.
 #[test]
 fn generated_projects_have_provenance_the_views_can_read() {
     let program = load();
-    let facts = view::facts::Facts::of(&program);
+    let facts = spec_lang_view::facts::Facts::of(&program);
     let Ok(backends) = std::fs::read_dir(todo_app().join("gen")) else { return };
     for dir in backends.flatten() {
         let Ok(text) = std::fs::read_to_string(dir.path().join("provenance.json")) else { continue };
         let name = dir.file_name().to_string_lossy().into_owned();
-        let prov = view::provenance::Provenance::parse(&text, &name, "").unwrap_or_else(|e| panic!("{name}: {e}"));
+        let prov =
+            spec_lang_view::provenance::Provenance::parse(&text, &name, "").unwrap_or_else(|e| panic!("{name}: {e}"));
         let done = facts.find("todo.board.done").unwrap();
-        let impact = view::impact::impact(&facts, done, std::slice::from_ref(&prov));
+        let impact = spec_lang_view::impact::impact(&facts, done, std::slice::from_ref(&prov));
         assert!(
             impact.files.iter().any(|f| f.decl == "todo.board.done"),
             "{name}: no emitted span names todo.board.done"

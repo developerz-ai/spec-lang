@@ -1,0 +1,146 @@
+# The gate, on GitHub: the legs of scripts/gate/legs.ts, the same ones bin/check runs on a laptop.
+#
+#   scope      hashes what each leg reads and drops the legs already green for that hash
+#   toolchain  builds the spec-lang binary once, only when its sources changed
+#   legs       the legs that need no binary, at once; the others when it is there
+#   check      the one check to require: red when any of the above is
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Every leg from scratch: catches what moves without a commit, like the runner image.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the caches that hold earlier green verdicts
+    outputs:
+      compiler: ${{ steps.scope.outputs.compiler }}
+      build: ${{ steps.scope.outputs.build }}
+      now: ${{ steps.scope.outputs.now }}
+      after: ${{ steps.scope.outputs.after }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - id: scope
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FROM_SCRATCH: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          flags=()
+          if [[ $FROM_SCRATCH == true ]]; then flags+=(--all); fi
+          bun scripts/gate/scope.ts "${flags[@]}" 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) >> "$GITHUB_OUTPUT"
+
+  toolchain:
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: rustup toolchain install # the version rust-toolchain.toml pins
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: toolchain
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: src
+      - run: bin/toolchain
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/toolchain
+          key: ${{ needs.scope.outputs.compiler }}
+
+  now:
+    needs: scope
+    if: needs.scope.outputs.now != '[]'
+    name: ${{ matrix.leg.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.scope.outputs.now) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/leg
+        with:
+          name: ${{ matrix.leg.name }}
+          key: ${{ matrix.leg.key }}
+          tools: ${{ matrix.leg.tools }}
+          compiler: ${{ needs.scope.outputs.compiler }}
+
+  after:
+    needs: [scope, toolchain]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.after != '[]'
+      && (needs.toolchain.result == 'success' || needs.toolchain.result == 'skipped')
+    name: ${{ matrix.leg.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.scope.outputs.after) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/leg
+        with:
+          name: ${{ matrix.leg.name }}
+          key: ${{ matrix.leg.key }}
+          tools: ${{ matrix.leg.tools }}
+          compiler: ${{ needs.scope.outputs.compiler }}
+
+  check:
+    needs: [scope, toolchain, now, after]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every job that ran is green, and none was dropped by a failure before it
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          TOOLCHAIN: ${{ needs.toolchain.result }}
+          BUILD: ${{ needs.scope.outputs.build }}
+          NOW: ${{ needs.now.result }}
+          NOW_LEGS: ${{ needs.scope.outputs.now }}
+          AFTER: ${{ needs.after.result }}
+          AFTER_LEGS: ${{ needs.scope.outputs.after }}
+        run: |
+          fail=0
+          expect() { # <job> <result> <did it have to run>
+            echo "$1: $2 (had to run: $3)"
+            [[ $2 == success || ($2 == skipped && $3 == no) ]] || fail=1
+          }
+          expect scope "$SCOPE" yes
+          expect toolchain "$TOOLCHAIN" "$([[ $BUILD == true ]] && echo yes || echo no)"
+          expect now "$NOW" "$([[ $NOW_LEGS == '[]' ]] && echo no || echo yes)"
+          expect after "$AFTER" "$([[ $AFTER_LEGS == '[]' ]] && echo no || echo yes)"
+          exit "$fail"

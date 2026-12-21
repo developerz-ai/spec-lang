@@ -17,8 +17,8 @@ One spec-lang program in `src/`: Skyhop, an original 3D platformer. Its logic is
 ## Commands
 ```bash
 bin/setup                              # toolchains, raylib into vendor/, deps, build all four
-bin/check                              # the gate; CI runs exactly this
-../../src/target/release/spec-lang test src   # check, lint and test the spec
+bin/check                              # the gate: `spec`, `apps` or both; the repository's gate runs each as a leg
+"$(../../bin/toolchain)" test src           # check, lint and test the spec
 bin/regen [--check]                    # rebuild gen/ with spec-lang build, or check it is current
 bin/build rust                         # one backend
 bin/skyhop cpp play --level 2          # play: arrows or WASD, space to jump
