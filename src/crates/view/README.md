@@ -75,10 +75,10 @@ Every JSON graph has `counts` (nodes and edges, in total and by kind), `nodes` a
 
 ```bash
 cd src
-VIEW_BLESS=1 cargo test -p view --test golden      # regenerate pocs/todo-app/docs/views, then compare
-heavy cargo test -p view                           # fails when the committed views are stale
-cargo fmt --check && cargo clippy -p view --all-targets -- -D warnings
-cargo run -p view --example generate -- <src dir> <out dir> --title <name>   # any other project
+VIEW_BLESS=1 cargo test -p spec-lang-view --test golden      # regenerate pocs/todo-app/docs/views, then compare
+heavy cargo test -p spec-lang-view                           # fails when the committed views are stale
+cargo fmt --check && cargo clippy -p spec-lang-view --all-targets -- -D warnings
+cargo run -p spec-lang-view --example generate -- <src dir> <out dir> --title <name>   # any other project
 ```
 
 To the last command add `--provenance rust=<project>/provenance.json=<href of the project from site/>` to list and link emitted files.

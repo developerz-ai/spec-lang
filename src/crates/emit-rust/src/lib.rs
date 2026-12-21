@@ -1,7 +1,7 @@
 //! The Rust printer over the LIR (`docs/decisions/009-one-compiler-any-language.md`).
 //!
-//! [`RustPrinter::tests`] prints a whole program as a Cargo project whose `bin/test` runs every check;
-//! [`RustPrinter::app`] prints one app with the runtimes of the libraries it uses. Values are typed Rust: records
+//! [`Rust::tests`] prints a whole program as a Cargo project whose `bin/test` runs every check;
+//! [`Rust::app`] prints one app with the runtimes of the libraries it uses. Values are typed Rust: records
 //! as structs, sums as enums, `Int` as a checked `i128`, `Text` as `String`, `Map`/`Set` as `BTreeMap`/`BTreeSet`;
 //! the program's functions take the machine (`m: &mut Machine`, the world and the handlers' state) when they
 //! need it. The runtime in `runtime/rt/` is copied verbatim and names no program; nothing here names a program
@@ -27,9 +27,12 @@ use spec_lang_lir::{Lir, OutFile, Printer};
 
 /// The Rust printer: `@target(rust)`.
 #[derive(Debug)]
-pub struct RustPrinter;
+pub struct Rust;
 
-impl Printer for RustPrinter {
+/// The printer the command line lists.
+pub static PRINTER: Rust = Rust;
+
+impl Printer for Rust {
     fn targets(&self) -> &'static [&'static str] {
         &["rust"]
     }

@@ -4,7 +4,7 @@
 #![allow(clippy::panic)]
 
 use spec_lang_diag::Diag;
-use spec_lang_emit_rust::RustPrinter;
+use spec_lang_emit_rust::PRINTER;
 use spec_lang_lir::{Lir, OutFile, Printer};
 use std::path::{Path, PathBuf};
 
@@ -41,9 +41,9 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
     for p in programs {
         let lir = lowered(&p);
         let Ok(lir) = lir else { panic_at(&p, lir.err()) };
-        let first = RustPrinter.tests(&lir);
+        let first = PRINTER.tests(&lir);
         let Ok(files) = first else { panic_at(&p, first.err().map(|d| format!("{d:?}"))) };
-        assert_eq!(Ok(&files), RustPrinter.tests(&lir).as_ref().map_err(|_| ()), "{}", p.display());
+        assert_eq!(Ok(&files), PRINTER.tests(&lir).as_ref().map_err(|_| ()), "{}", p.display());
         for f in &files {
             let body = String::from_utf8_lossy(&f.bytes);
             assert!(!body.contains("#![allow"), "{}: {} switches a lint off", p.display(), f.path);
@@ -64,7 +64,7 @@ fn an_app_is_its_program_its_manifest_and_its_libraries_runtimes() {
     ] {
         let p = root().join("pocs").join(poc).join("src");
         let Ok(lir) = lowered(&p) else { panic_at(&p, None) };
-        let printed = RustPrinter.app(&lir, app);
+        let printed = PRINTER.app(&lir, app);
         let Ok(files) = printed else { panic_at(&p, printed.err().map(|d| format!("{d:?}"))) };
         assert!(text(&files, "Cargo.toml").is_some_and(|t| t.contains(&format!("name = \"{exe}\""))), "{poc}");
         assert!(text(&files, "src/manifest.rs").is_some(), "{poc}");
@@ -76,7 +76,7 @@ fn an_app_is_its_program_its_manifest_and_its_libraries_runtimes() {
 fn provenance_names_real_lines() {
     let p = root().join("pocs/todo-app/src");
     let Ok(lir) = lowered(&p) else { panic_at(&p, None) };
-    let Ok(files) = RustPrinter.tests(&lir) else { panic_at(&p, None) };
+    let Ok(files) = PRINTER.tests(&lir) else { panic_at(&p, None) };
     let Some(prov) = text(&files, "provenance.json") else { panic_at(&p, Some("no provenance.json".into())) };
     for d in lir
         .fns
@@ -114,7 +114,7 @@ fn a_library_without_a_rust_runtime_is_unsupported() {
         )
     });
     assert!(made.is_ok(), "{made:?}");
-    let printed = lowered(&src).map(|lir| RustPrinter.app(&lir, "Hello"));
+    let printed = lowered(&src).map(|lir| PRINTER.app(&lir, "Hello"));
     let _ = std::fs::remove_dir_all(&dir);
     let codes = |ds: &[Diag]| ds.iter().map(|d| d.code).collect::<Vec<_>>();
     match printed {

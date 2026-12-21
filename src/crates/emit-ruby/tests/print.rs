@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use emit_ruby::PRINTER;
+use spec_lang_emit_ruby::PRINTER;
 use spec_lang_lir::{Lir, OutFile, Printer};
 use std::path::{Path, PathBuf};
 use std::process::Command;

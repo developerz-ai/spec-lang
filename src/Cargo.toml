@@ -17,6 +17,11 @@ spec-lang-engine = { path = "crates/engine" }
 spec-lang-testing = { path = "crates/testing" }
 spec-lang-check = { path = "crates/check" }
 spec-lang-lir = { path = "crates/lir" }
+spec-lang-view = { path = "crates/view" }
+spec-lang-emit-rust = { path = "crates/emit-rust" }
+spec-lang-emit-ts = { path = "crates/emit-ts" }
+spec-lang-emit-ruby = { path = "crates/emit-ruby" }
+spec-lang-emit-cpp = { path = "crates/emit-cpp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
