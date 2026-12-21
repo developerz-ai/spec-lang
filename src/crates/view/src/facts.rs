@@ -461,7 +461,7 @@ impl Collector<'_> {
                 self.phase = Phase::Body;
                 self.expr(&l.body);
             }
-            DeclRef::App(id) => p.app(id).rules.iter().for_each(|r| self.to(RefKind::Exposes, DeclRef::Rule(*r))),
+            DeclRef::App(id) => p.app(id).named().into_iter().for_each(|d| self.to(RefKind::Exposes, d)),
         }
     }
 

@@ -1,0 +1,4 @@
+fn f(n: Int) -> Int = {
+  n = n + 1; //~ E-PLACE-ASSIGN
+  return n;
+}

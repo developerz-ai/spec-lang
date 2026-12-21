@@ -1,0 +1,2 @@
+use tools;
+const n: Int = tools.secret(); //~ E-NAME-PRIVATE

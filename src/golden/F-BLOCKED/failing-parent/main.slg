@@ -1,0 +1,5 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+test one = { up(); assert n == 2; } //~ F-TEST
+@given(one) //~ F-BLOCKED
+test two = { up(); assert n == 2; }

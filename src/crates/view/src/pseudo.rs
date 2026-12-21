@@ -155,7 +155,7 @@ impl Printer<'_, '_> {
     fn place(&self, place: &Place) -> String {
         let mut s = match &place.root {
             PlaceRoot::State(id) => self.name(DeclRef::State(*id)),
-            PlaceRoot::Local(n) => n.clone(),
+            PlaceRoot::Local { name, .. } => name.clone(),
         };
         for step in &place.path {
             match step {

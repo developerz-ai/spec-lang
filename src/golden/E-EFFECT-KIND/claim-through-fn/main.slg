@@ -1,0 +1,9 @@
+state lim: Int = 3;
+fn top() -> Int = lim;
+fn cap() -> Int = top() - 1;
+type Low = Int where self < cap(); //~ E-EFFECT-KIND
+type Box(size: Int = cap()); //~ E-EFFECT-KIND
+fn next(n: Int = cap()) -> Int = n + 1; //~ E-EFFECT-KIND
+state x: Low = 0;
+
+test starts = { assert x == 0 and next() == 3 and Box().size == 2; }

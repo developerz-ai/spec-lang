@@ -1,0 +1,7 @@
+type Size = 1..=10; //~ W-LINT-UNUSED-DECL
+const limit: Int = 3; //~ W-LINT-UNUSED-DECL
+state seen: Int = 0; //~ W-LINT-UNUSED-DECL
+fn unused() -> Int = 1; //~ W-LINT-UNUSED-DECL
+fn used() -> Int = 2;
+pub fn offered() -> Int = 3;
+test calls = { assert used() == 2; }

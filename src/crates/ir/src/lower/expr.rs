@@ -7,6 +7,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::program::{ERR_TAG, NONE_TAG, OK_TAG, SOME_TAG};
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
@@ -29,6 +30,8 @@ pub(crate) enum Body {
 struct Local {
     name: String,
     mutable: bool,
+    /// The type written on it (`var x: T`).
+    ty: Option<Ty>,
 }
 
 /// The lowering context of one body.
@@ -58,6 +61,19 @@ impl Cx {
 
     pub(crate) fn is_local(&self, name: &str) -> bool {
         self.local(name).is_some()
+    }
+
+    /// Write a type on the innermost local.
+    pub(crate) fn type_last(&mut self, ty: &Ty) {
+        if let Some(l) = self.locals.last_mut() {
+            l.ty = Some(ty.clone());
+        }
+    }
+
+    /// The place a changeable local names; `None` for a `let`, a parameter or a loop variable.
+    pub(crate) fn place_root(&self, name: &str) -> Option<PlaceRoot> {
+        let l = self.local(name).filter(|l| l.mutable)?;
+        Some(PlaceRoot::Local { name: l.name.clone(), ty: l.ty.clone() })
     }
 }
 
@@ -138,8 +154,18 @@ impl Lowerer {
                 format!("`{name}` is already a name here; nothing shadows, so pick another"),
             ));
         }
-        cx.locals.push(Local { name: name.to_string(), mutable });
+        cx.locals.push(Local { name: name.to_string(), mutable, ty: None });
         Ok(())
+    }
+
+    /// The error of a name that did not resolve.
+    pub(crate) fn unresolved(&self, cx: &Cx, name: &str, span: Span, why: LookupError) -> IrError {
+        match why {
+            LookupError::Unknown => self.unknown_name(cx, name, span),
+            LookupError::Ambiguous => {
+                IrError::error("E-NAME-AMBIG", span, format!("`{name}` is both declared here and bound by `use`"))
+            }
+        }
     }
 
     pub(crate) fn unknown_name(&self, cx: &Cx, name: &str, span: Span) -> IrError {
@@ -151,15 +177,19 @@ impl Lowerer {
     }
 
     fn nearest_name(&self, cx: &Cx, name: &str) -> Option<String> {
-        let own = self.scopes.own.get(cx.module.index()).into_iter().flat_map(|s| s.keys());
-        let imported = self.scopes.imported.get(cx.module.index()).into_iter().flat_map(|s| s.keys());
         let locals = cx.locals.iter().map(|l| &l.name);
-        own.chain(imported)
-            .chain(locals)
-            .map(|c| (edit_distance(c, name), c))
-            .filter(|(d, c)| *d <= 2 && *d < c.len())
-            .min()
-            .map(|(_, c)| c.clone())
+        nearest(name, self.module_names(cx).map(|(n, _)| n).chain(locals))
+    }
+
+    /// The variant in scope whose name is nearest to `name`.
+    pub(crate) fn nearest_variant(&self, cx: &Cx, name: &str) -> Option<String> {
+        nearest(name, self.module_names(cx).filter(|(_, b)| matches!(b, Binding::Variant(..))).map(|(n, _)| n))
+    }
+
+    /// What the module declares and what its `use` items bind.
+    fn module_names(&self, cx: &Cx) -> impl Iterator<Item = (&String, &Binding)> {
+        let own = self.scopes.own.get(cx.module.index()).into_iter().flatten();
+        own.chain(self.scopes.imported.get(cx.module.index()).into_iter().flatten())
     }
 
     /// The module a `use`-bound name denotes, if `e` is one.
@@ -211,6 +241,7 @@ impl Lowerer {
         match &e.kind {
             AK::Name(n) => match self.resolve(cx, n) {
                 Ok(Named::Bind(b)) => Some(Ok(b)),
+                Err(LookupError::Ambiguous) => Some(Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous))),
                 _ => None,
             },
             AK::Field(recv, name) => self.module_of(cx, recv).map(|m| self.member(m, &name.name, name.span)),
@@ -355,10 +386,7 @@ impl Lowerer {
             Ok(Named::Core(_)) => {
                 Err(IrError::error("E-NAME-KIND", span, format!("`{n}` is called, not used as a value")))
             }
-            Err(LookupError::Ambiguous) => {
-                Err(IrError::error("E-NAME-AMBIG", span, format!("`{n}` is both declared here and bound by `use`")))
-            }
-            Err(LookupError::Unknown) => Err(self.unknown_name(cx, n, span)),
+            Err(why) => Err(self.unresolved(cx, n, span, why)),
         }
     }
 
@@ -396,7 +424,6 @@ impl Lowerer {
                 return Err(IrError::error("E-NAME-KIND", span, format!("`{n}` is not a value")));
             }
         };
-        let _ = cx;
         Ok(Expr::new(kind, span))
     }
 
@@ -585,7 +612,7 @@ impl Lowerer {
                 "`it` inside an argument that already has `it`: name one with `x => ...`",
             ));
         }
-        cx.locals.push(Local { name: "it".into(), mutable: false });
+        self.push_local(cx, "it", false);
         let body = self.lower_expr(cx, e);
         cx.pop_to(mark);
         let id = self.push_lambda(Lambda {
@@ -642,11 +669,7 @@ impl Lowerer {
     }
 
     pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool) {
-        cx.locals.push(Local { name: name.to_string(), mutable });
-    }
-
-    pub(crate) fn local_mutable(&self, cx: &Cx, name: &str) -> Option<bool> {
-        cx.local(name).map(|l| l.mutable)
+        cx.locals.push(Local { name: name.to_string(), mutable, ty: None });
     }
 }
 
@@ -681,6 +704,15 @@ pub(crate) fn parse_int(s: &str) -> Option<i128> {
         return i128::from_str_radix(hex, 16).ok();
     }
     if clean.chars().all(|c| c.is_ascii_digit()) { clean.parse().ok() } else { None }
+}
+
+/// The candidate at most two edits from `name`, the first of equals in the alphabet.
+fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
+    candidates
+        .map(|c| (edit_distance(c, name), c))
+        .filter(|(d, c)| *d <= 2 && *d < c.len())
+        .min()
+        .map(|(_, c)| c.clone())
 }
 
 fn edit_distance(a: &str, b: &str) -> usize {

@@ -1,0 +1,4 @@
+state first: Int = 1;
+state second: Int = first; //~ E-EFFECT-KIND
+
+test starts = { assert second == 1; }

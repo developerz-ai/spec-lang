@@ -1,0 +1,4 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+test runs = { up(); } //~ W-LINT-NO-EXPECT
+test one = { up(); assert n == 1; }

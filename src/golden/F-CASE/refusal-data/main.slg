@@ -1,0 +1,4 @@
+@cases((1) -> fail Bad(1),
+       (1) -> fail Bad,
+       (1) -> fail Bad(99)) //~ F-CASE
+pub fn never(x: Int) -> Int = fail Bad(x);

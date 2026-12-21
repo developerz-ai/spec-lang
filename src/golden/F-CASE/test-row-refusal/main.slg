@@ -1,0 +1,17 @@
+state open: Bool = true;
+rule take(n: Int) = {
+  if n > 3 { fail TooMany(n); }
+  open = false;
+}
+
+@cases((1) -> false,
+       (4) -> fail TooMany(4),
+       (4) -> fail TooMany,
+       (4) -> fail TooMany(5), //~ F-CASE
+       (4) -> fail Closed, //~ F-CASE
+       (4) -> true, //~ F-CASE
+       (1) -> fail TooMany) //~ F-CASE
+test takes(n: Int) -> Bool = {
+  take(n);
+  return open;
+}

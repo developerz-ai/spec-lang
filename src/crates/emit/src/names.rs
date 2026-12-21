@@ -1,0 +1,238 @@
+//! Names: spec-lang's to a language's case, words a language reserves, and names that must differ in one place.
+//! Which words are reserved is each printer's to know.
+
+use spec_lang_lir::{DTy, Info, LTy, Lir};
+use std::collections::BTreeSet;
+
+/// The words of a name, in lower case: `next_no`, `nextNo`, `next-no` and `next.no` all give `next`, `no`;
+/// `HTTPServer2` gives `http`, `server2`.
+pub fn words(name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in name.split(['_', '-', '.']) {
+        let cs: Vec<char> = part.chars().collect();
+        let mut word = String::new();
+        for (i, c) in cs.iter().enumerate() {
+            let after = i.checked_sub(1).map(|k| cs[k]);
+            let starts = c.is_uppercase()
+                && after.is_some_and(|b| !b.is_uppercase() || cs.get(i + 1).is_some_and(|n| n.is_lowercase()));
+            if starts && !word.is_empty() {
+                out.push(std::mem::take(&mut word));
+            }
+            word.extend(c.to_lowercase());
+        }
+        if !word.is_empty() {
+            out.push(word);
+        }
+    }
+    out
+}
+
+fn capital(w: &str) -> String {
+    let mut cs = w.chars();
+    cs.next().map_or_else(String::new, |c| c.to_uppercase().chain(cs).collect())
+}
+
+/// `next_no` as `nextNo`.
+pub fn camel(name: &str) -> String {
+    let ws = words(name);
+    ws.iter().enumerate().map(|(i, w)| if i == 0 { w.clone() } else { capital(w) }).collect()
+}
+
+/// `next_no` as `NextNo`. A single word that starts with a capital stays as it is: `HTTPServer`.
+pub fn pascal(name: &str) -> String {
+    if name.starts_with(char::is_uppercase) && !name.contains(['_', '-', '.']) {
+        return name.to_string();
+    }
+    words(name).iter().map(|w| capital(w)).collect()
+}
+
+/// `TaskNo` as `task_no`.
+pub fn snake(name: &str) -> String {
+    words(name).join("_")
+}
+
+/// `todo.TaskNo` as `todo-task-no`.
+pub fn kebab(name: &str) -> String {
+    words(name).join("-")
+}
+
+/// `max_seats` as `MAX_SEATS`.
+pub fn screaming(name: &str) -> String {
+    snake(name).to_uppercase()
+}
+
+/// The name, with `_` after it when it is one of the reserved words. What it gives is a name like any other: where a
+/// declared `new_` can stand beside `new`, take it through [`Unique`] or [`distinct`].
+pub fn unreserved(name: String, reserved: &[&str]) -> String {
+    if reserved.contains(&name.as_str()) { name + "_" } else { name }
+}
+
+/// `wanted`, or `wanted`, `join` and the first number from 2 that `taken` leaves free.
+pub(crate) fn free(wanted: &str, join: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = wanted.to_string();
+    let mut n = 2;
+    while taken(&name) {
+        name = format!("{wanted}{join}{n}");
+        n += 1;
+    }
+    name
+}
+
+/// Names that differ from each other in one place: a file, a module, a struct. A second `base` is `base2`, or
+/// `base_2` when `join` is `_`.
+#[derive(Clone, Debug)]
+pub struct Unique {
+    join: &'static str,
+    taken: BTreeSet<String>,
+}
+
+impl Unique {
+    pub fn new(join: &'static str) -> Unique {
+        Unique { join, taken: BTreeSet::new() }
+    }
+
+    /// A name [`Unique::take`] will not give.
+    pub fn reserve(&mut self, name: impl Into<String>) {
+        self.taken.insert(name.into());
+    }
+
+    pub fn is_taken(&self, name: &str) -> bool {
+        self.taken.contains(name)
+    }
+
+    /// `wanted`, numbered when it is taken; taken from here on.
+    pub fn take(&mut self, wanted: &str) -> String {
+        let name = free(wanted, self.join, |n| self.taken.contains(n));
+        self.taken.insert(name.clone());
+        name
+    }
+}
+
+/// A name for each declaration, in their order, all different as `spell` writes them: its own name; its qualified name
+/// where two are spelled alike; a number where even those are. `spell` is given `add` and `todo.board.add`.
+///
+/// Declaring one more thing renames only what it shares its name with.
+pub fn distinct<'a>(
+    infos: impl IntoIterator<Item = &'a Info>,
+    join: &'static str,
+    spell: impl Fn(&str) -> String,
+) -> Vec<String> {
+    let infos: Vec<&Info> = infos.into_iter().collect();
+    let own: Vec<String> = infos.iter().map(|i| spell(&i.name)).collect();
+    let alone = |n: &String| own.iter().filter(|o| *o == n).count() == 1;
+    let mut taken = Unique::new(join);
+    own.iter().filter(|n| alone(n)).for_each(|n| taken.reserve(n));
+    own.iter().zip(&infos).map(|(n, i)| if alone(n) { n.clone() } else { taken.take(&spell(&i.qualified)) }).collect()
+}
+
+/// The name of every state, by `StateId`: a member of the world, or its key in a store.
+pub fn state_names(lir: &Lir, join: &'static str, spell: impl Fn(&str) -> String) -> Vec<String> {
+    distinct(lir.states.iter().map(|s| &s.info), join, spell)
+}
+
+/// A declared type as words for a name: `List[Task]` is `list_task`, `1..=5` is `range_1_5`. Two types can share it
+/// (`a.Task` and `b.Task`), so take it through [`Unique`].
+pub fn type_word(lir: &Lir, d: &DTy) -> String {
+    let word = |d: &DTy| type_word(lir, d);
+    match d {
+        DTy::Unit => "unit".into(),
+        DTy::Bool => "bool".into(),
+        DTy::Int => "int".into(),
+        DTy::Text => "text".into(),
+        DTy::Named(t) => snake(&lir.ty(*t).info.name),
+        DTy::Option(x) => format!("option_{}", word(x)),
+        DTy::List(x) => format!("list_{}", word(x)),
+        DTy::Set(x) => format!("set_{}", word(x)),
+        DTy::Map(k, v) => format!("map_{}_{}", word(k), word(v)),
+        DTy::Tuple(xs) => joined("tuple", xs.iter().map(word)),
+        DTy::Range { lo, hi, inclusive } => {
+            format!("range_{}_{}{}", number(*lo), number(*hi), if *inclusive { "" } else { "_open" })
+        }
+        DTy::Where(base, claim) => format!("{}_where{}", word(base), claim.index()),
+        DTy::Trace(_) => "trace".into(),
+    }
+}
+
+/// The same for the type an expression has: `Option[Int]` is `option_int`.
+pub fn value_word(lir: &Lir, t: &LTy) -> String {
+    let word = |t: &LTy| value_word(lir, t);
+    match t {
+        LTy::Unit => "unit".into(),
+        LTy::Bool => "bool".into(),
+        LTy::Int => "int".into(),
+        LTy::Text => "text".into(),
+        LTy::Named(id) => snake(&lir.ty(*id).info.name),
+        LTy::Option(x) => format!("option_{}", word(x)),
+        LTy::List(x) => format!("list_{}", word(x)),
+        LTy::Set(x) => format!("set_{}", word(x)),
+        LTy::Map(k, v) => format!("map_{}_{}", word(k), word(v)),
+        LTy::Tuple(xs) => joined("tuple", xs.iter().map(word)),
+        LTy::Range => "range".into(),
+        LTy::Func(ps, r) => format!("{}_to_{}", joined("fn", ps.iter().map(word)), word(r)),
+        LTy::Event(_) => "event".into(),
+        LTy::Reply(_) => "reply".into(),
+        LTy::Failure => "failure".into(),
+        LTy::Step(_) => "step".into(),
+        LTy::World => "world".into(),
+        LTy::Trace(_) => "trace".into(),
+        LTy::Never | LTy::Var(_) => "never".into(),
+    }
+}
+
+fn joined(head: &str, rest: impl Iterator<Item = String>) -> String {
+    std::iter::once(head.to_string()).chain(rest).collect::<Vec<_>>().join("_")
+}
+
+fn number(n: i128) -> String {
+    if n < 0 { format!("minus{}", n.unsigned_abs()) } else { n.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spec_lang_ir::ModuleId;
+    use spec_lang_syntax::{FileId, Span};
+
+    #[test]
+    fn a_name_is_words_in_every_case() {
+        for (name, all) in [
+            ("next_no", "nextNo NextNo next_no next-no NEXT_NO"),
+            ("TaskNo", "taskNo TaskNo task_no task-no TASK_NO"),
+            ("todo.board", "todoBoard TodoBoard todo_board todo-board TODO_BOARD"),
+            ("HTTPServer2", "httpServer2 HTTPServer2 http_server2 http-server2 HTTP_SERVER2"),
+            ("x", "x X x x X"),
+            ("p2P", "p2P P2P p2_p p2-p P2_P"),
+        ] {
+            let got = [camel(name), pascal(name), snake(name), kebab(name), screaming(name)];
+            assert_eq!(got.join(" "), all, "{name}");
+        }
+    }
+
+    fn info(qualified: &str) -> Info {
+        Info {
+            module: ModuleId(0),
+            name: qualified.rsplit('.').next().unwrap_or("").into(),
+            qualified: qualified.into(),
+            is_pub: true,
+            why: None,
+            span: Span::new(FileId(0), 0, 0),
+        }
+    }
+
+    #[test]
+    fn two_declarations_spelled_alike_take_their_qualified_names() {
+        let infos = [info("a.task_no"), info("a.seats"), info("b.taskNo"), info("c.a_task_no")];
+        assert_eq!(distinct(&infos, "", camel), ["aTaskNo2", "seats", "bTaskNo", "aTaskNo"]);
+        assert_eq!(distinct(&infos, "", str::to_string), ["task_no", "seats", "taskNo", "a_task_no"]);
+    }
+
+    #[test]
+    fn an_escaped_name_meets_a_declared_one() {
+        let spell = |n: &str| unreserved(snake(n), &["new"]);
+        assert_eq!(distinct(&[info("a.new"), info("a.new_")], "_", spell), ["a_new", "a_new_2"]);
+        let mut names = Unique::new("_");
+        names.reserve("rt");
+        let taken: Vec<String> = ["rt", "new_", "new_", "new_"].iter().map(|n| names.take(n)).collect();
+        assert_eq!(taken, ["rt_2", "new_", "new__2", "new__3"]);
+    }
+}

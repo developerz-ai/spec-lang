@@ -31,6 +31,7 @@ pub mod library;
 mod load;
 mod lower;
 pub mod program;
+pub mod shape;
 pub mod ty;
 pub mod visit;
 
@@ -39,5 +40,7 @@ pub use expr::*;
 pub use ids::*;
 pub use library::*;
 pub use load::{LoadFailure, load_file, load_project, load_project_with, load_sources, load_sources_with};
+pub use lower::text::{escape, note_text};
 pub use program::*;
+pub use shape::{Shapes, is_refined, open};
 pub use ty::{Claim, Ty};

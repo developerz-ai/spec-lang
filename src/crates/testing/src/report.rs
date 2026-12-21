@@ -1,8 +1,8 @@
 //! Results, and their human and JSON renderings.
 
-use crate::config::Config;
 use spec_lang_diag::{Diag, JsonWriter};
 use spec_lang_syntax::SourceMap;
+use spec_lang_world::Config;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

@@ -1,0 +1,3 @@
+use cli;
+@on(cli(7)) //~ E-NOTE-ARG
+rule run() = { }

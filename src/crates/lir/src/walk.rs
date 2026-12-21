@@ -1,10 +1,55 @@
-//! Read-only walks over LIR trees: every expression, in source order.
+//! Walks over LIR trees, in source order: every expression, every statement, and what a piece of a body says of its
+//! locals and of how it ends.
 
 use crate::node::*;
+use crate::program::{Body, CheckWhat, Field, Given, Lir, Param, TypeDef};
+use crate::ty::LTy;
+use std::collections::BTreeSet;
 
-/// `e` and every expression inside it, lambdas and blocks included.
-pub fn exprs<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
-    f(e);
+/// A piece of a body: what a question about locals is asked of.
+#[derive(Clone, Copy, Debug)]
+pub enum Piece<'a> {
+    Expr(&'a Expr),
+    /// Statements from some point of a block to its end.
+    Stmts(&'a [Stmt]),
+}
+
+impl<'a> From<&'a Expr> for Piece<'a> {
+    fn from(e: &'a Expr) -> Self {
+        Piece::Expr(e)
+    }
+}
+impl<'a> From<&'a [Stmt]> for Piece<'a> {
+    fn from(s: &'a [Stmt]) -> Self {
+        Piece::Stmts(s)
+    }
+}
+impl<'a> From<&'a Block> for Piece<'a> {
+    fn from(b: &'a Block) -> Self {
+        Piece::Stmts(&b.stmts)
+    }
+}
+impl<'a> From<&'a LambdaBody> for Piece<'a> {
+    fn from(b: &'a LambdaBody) -> Self {
+        match b {
+            LambdaBody::Expr(e) => Piece::Expr(e),
+            LambdaBody::Block(b) => Piece::Stmts(&b.stmts),
+        }
+    }
+}
+
+// ---- expressions and statements ----
+
+/// What stands directly inside an expression.
+enum Child<'a> {
+    Expr(&'a Expr),
+    Pat(&'a Pat),
+    Arm(&'a Arm),
+    Lambda(&'a Lambda),
+    Block(&'a Block),
+}
+
+fn children<'a>(e: &'a Expr, f: &mut dyn FnMut(Child<'a>)) {
     match &e.kind {
         ExprKind::Unit
         | ExprKind::Bool(_)
@@ -19,154 +64,477 @@ pub fn exprs<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         | ExprKind::Hole(_) => {}
         ExprKind::Interp(parts) => {
             for p in parts {
-                if let Part::Show(x) = p {
-                    exprs(x, f);
+                match p {
+                    Part::Lit(_) => {}
+                    Part::Show(x) => f(Child::Expr(x)),
                 }
             }
         }
-        ExprKind::Some(x) => exprs(x, f),
+        ExprKind::Some(x) => f(Child::Expr(x)),
         ExprKind::Construct { args, .. } | ExprKind::CallFn { args, .. } | ExprKind::CallRule { args, .. } => {
-            for a in args.iter().flatten() {
-                exprs(a, f);
-            }
+            args.iter().flatten().for_each(|a| f(Child::Expr(a)));
         }
         ExprKind::Effect { args, .. }
         | ExprKind::Prim { args, .. }
         | ExprKind::Fail { args, .. }
         | ExprKind::Tuple(args)
         | ExprKind::List(args)
-        | ExprKind::SetOf(args) => {
-            for a in args {
-                exprs(a, f);
-            }
-        }
-        ExprKind::Lambda(l) => match &l.body {
-            LambdaBody::Expr(x) => exprs(x, f),
-            LambdaBody::Block(b) => block_exprs(b, f),
-        },
+        | ExprKind::SetOf(args) => args.iter().for_each(|a| f(Child::Expr(a))),
+        ExprKind::Lambda(l) => f(Child::Lambda(l)),
         ExprKind::CallLambda { callee, args } => {
-            exprs(callee, f);
-            for a in args {
-                exprs(a, f);
-            }
+            f(Child::Expr(callee));
+            args.iter().for_each(|a| f(Child::Expr(a)));
         }
         ExprKind::Field { recv, .. }
         | ExprKind::VariantField { recv, .. }
         | ExprKind::WorldState { recv, .. }
-        | ExprKind::EventArg { recv, .. } => exprs(recv, f),
+        | ExprKind::EventArg { recv, .. } => f(Child::Expr(recv)),
         ExprKind::With { recv, changes, .. } => {
-            exprs(recv, f);
-            for (_, x) in changes {
-                exprs(x, f);
-            }
+            f(Child::Expr(recv));
+            changes.iter().for_each(|(_, x)| f(Child::Expr(x)));
         }
         ExprKind::Is { value, pat } => {
-            exprs(value, f);
-            pat_exprs(pat, f);
+            f(Child::Expr(value));
+            f(Child::Pat(pat));
         }
-        ExprKind::If { cond, then, els } => {
-            exprs(cond, f);
-            exprs(then, f);
-            exprs(els, f);
-        }
-        ExprKind::Logic { left, right, .. } => {
-            exprs(left, f);
-            exprs(right, f);
-        }
+        ExprKind::If { cond, then, els } => [cond, then, els].into_iter().for_each(|x| f(Child::Expr(x))),
+        ExprKind::Logic { left, right, .. } => [left, right].into_iter().for_each(|x| f(Child::Expr(x))),
         ExprKind::Compare { first, links } => {
-            exprs(first, f);
-            for (_, x) in links {
-                exprs(x, f);
-            }
+            f(Child::Expr(first));
+            links.iter().for_each(|(_, x)| f(Child::Expr(x)));
         }
-        ExprKind::Else { value, fallback, .. } => {
-            exprs(value, f);
-            exprs(fallback, f);
-        }
+        ExprKind::Else { value, fallback, .. } => [value, fallback].into_iter().for_each(|x| f(Child::Expr(x))),
         ExprKind::Match { scrutinee, arms } => {
-            exprs(scrutinee, f);
-            for a in arms {
-                pat_exprs(&a.pat, f);
-                exprs(&a.value, f);
-            }
+            f(Child::Expr(scrutinee));
+            arms.iter().for_each(|a| f(Child::Arm(a)));
         }
-        ExprKind::Block(b) => block_exprs(b, f),
-        ExprKind::MapOf(pairs) => {
-            for (k, v) in pairs {
-                exprs(k, f);
-                exprs(v, f);
-            }
-        }
-        ExprKind::Range { lo, hi, .. } => {
-            exprs(lo, f);
-            exprs(hi, f);
-        }
+        ExprKind::Block(b) => f(Child::Block(b)),
+        ExprKind::MapOf(pairs) => pairs.iter().flat_map(|(k, v)| [k, v]).for_each(|x| f(Child::Expr(x))),
+        ExprKind::Range { lo, hi, .. } => [lo, hi].into_iter().for_each(|x| f(Child::Expr(x))),
     }
 }
 
-fn pat_exprs<'a>(p: &'a Pat, f: &mut dyn FnMut(&'a Expr)) {
-    for s in &p.steps {
-        if let PatStep::Equals { value, .. } = s {
-            exprs(value, f);
+/// `e` and every expression inside it, lambdas and blocks included.
+pub fn exprs<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+    f(e);
+    children(e, &mut |c| match c {
+        Child::Expr(x) => exprs(x, f),
+        Child::Pat(p) => pat_exprs(p, f),
+        Child::Arm(a) => {
+            pat_exprs(&a.pat, f);
+            exprs(&a.value, f);
         }
-    }
+        Child::Lambda(l) => match &l.body {
+            LambdaBody::Expr(x) => exprs(x, f),
+            LambdaBody::Block(b) => block_exprs(b, f),
+        },
+        Child::Block(b) => block_exprs(b, f),
+    });
+}
+
+/// The expressions `e` evaluates itself, one level down: its arguments, its patterns' values, every arm. Not what is
+/// in a lambda, which making it does not run, nor in a block, which has statements.
+pub fn operands<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+    children(e, &mut |c| match c {
+        Child::Expr(x) => f(x),
+        Child::Pat(p) => pat_values(p).for_each(&mut *f),
+        Child::Arm(a) => {
+            pat_values(&a.pat).for_each(&mut *f);
+            f(&a.value);
+        }
+        Child::Lambda(_) | Child::Block(_) => {}
+    });
 }
 
 /// Every expression of every statement of a block.
 pub fn block_exprs<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Expr)) {
-    for s in &b.stmts {
+    b.stmts.iter().for_each(|s| stmt_exprs(s, f));
+}
+
+/// Every expression of one statement, its nested blocks included.
+pub fn stmt_exprs<'a>(s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
+    match &s.kind {
+        StmtKind::Let { value, .. } => exprs(value, f),
+        StmtKind::Assign { place, value } => {
+            place_exprs(place, f);
+            exprs(value, f);
+        }
+        StmtKind::Mutate { place, args, .. } => {
+            place_exprs(place, f);
+            args.iter().for_each(|a| exprs(a, f));
+        }
+        StmtKind::Expr(e) | StmtKind::Assert(e) => exprs(e, f),
+        StmtKind::Return(v) => v.iter().for_each(|e| exprs(e, f)),
+        StmtKind::For { iter, body, .. } => {
+            exprs(iter, f);
+            block_exprs(body, f);
+        }
+        StmtKind::While { cond, body } => {
+            exprs(cond, f);
+            block_exprs(body, f);
+        }
+        StmtKind::If { cond, then, els } => {
+            exprs(cond, f);
+            block_exprs(then, f);
+            els.iter().for_each(|b| block_exprs(b, f));
+        }
+        StmtKind::Expect { subject, expect } => {
+            exprs(subject, f);
+            expected_exprs(expect, f);
+        }
+    }
+}
+
+fn expected_exprs<'a>(e: &'a Expected, f: &mut dyn FnMut(&'a Expr)) {
+    match e {
+        Expected::Value(x) => exprs(x, f),
+        Expected::Fail { args, .. } => args.iter().for_each(|a| exprs(a, f)),
+    }
+}
+
+fn pat_exprs<'a>(p: &'a Pat, f: &mut dyn FnMut(&'a Expr)) {
+    pat_values(p).for_each(|v| exprs(v, f));
+}
+
+/// The values a pattern compares with, in order.
+pub fn pat_values(p: &Pat) -> impl Iterator<Item = &Expr> {
+    p.steps.iter().filter_map(|s| match s {
+        PatStep::Equals { value, .. } => Some(value),
+        PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never | PatStep::Bind { .. } => None,
+    })
+}
+
+fn place_exprs<'a>(p: &'a Place, f: &mut dyn FnMut(&'a Expr)) {
+    keys(p).for_each(|k| exprs(k, f));
+}
+
+/// The keys of a place's path, in order.
+pub fn keys(p: &Place) -> impl Iterator<Item = &Expr> {
+    p.path.iter().filter_map(|s| match s {
+        PlaceStep::Field { .. } => None,
+        PlaceStep::MapKey(k) | PlaceStep::ListIndex(k) => Some(k),
+    })
+}
+
+/// Every statement of a piece: those of nested blocks, of lambdas and of blocks used as values too.
+pub fn stmts<'a>(p: impl Into<Piece<'a>>, f: &mut dyn FnMut(&'a Stmt)) {
+    match p.into() {
+        Piece::Expr(e) => exprs(e, &mut |x| inner_stmts(x, f)),
+        Piece::Stmts(list) => {
+            own_stmts(list, f);
+            list.iter().for_each(|s| stmt_exprs(s, &mut |x| inner_stmts(x, f)));
+        }
+    }
+}
+
+/// The statements of the block `x` is, if it is one; the caller walks into expressions.
+fn inner_stmts<'a>(x: &'a Expr, f: &mut dyn FnMut(&'a Stmt)) {
+    match &x.kind {
+        ExprKind::Block(b) => own_stmts(&b.stmts, f),
+        ExprKind::Lambda(l) => match &l.body {
+            LambdaBody::Block(b) => own_stmts(&b.stmts, f),
+            LambdaBody::Expr(_) => {}
+        },
+        _ => {}
+    }
+}
+
+/// These statements and those of the `if`, `for` and `while` among them.
+fn own_stmts<'a>(list: &'a [Stmt], f: &mut dyn FnMut(&'a Stmt)) {
+    for s in list {
+        f(s);
+        nested(s).into_iter().for_each(|b| own_stmts(&b.stmts, f));
+    }
+}
+
+/// The blocks of an `if`, a `for` or a `while`.
+fn nested(s: &Stmt) -> Vec<&Block> {
+    match &s.kind {
+        StmtKind::For { body, .. } | StmtKind::While { body, .. } => vec![body],
+        StmtKind::If { then, els, .. } => std::iter::once(then).chain(els).collect(),
+        StmtKind::Let { .. }
+        | StmtKind::Assign { .. }
+        | StmtKind::Mutate { .. }
+        | StmtKind::Expr(_)
+        | StmtKind::Return(_)
+        | StmtKind::Assert(_)
+        | StmtKind::Expect { .. } => Vec::new(),
+    }
+}
+
+// ---- the whole program ----
+
+/// Every expression of a program: of its declarations, its checks and its handlers' pretends.
+pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
+    fn params<'a>(ps: &'a [Param], f: &mut dyn FnMut(&'a Expr)) {
+        ps.iter().filter_map(|p| p.default.as_ref()).for_each(|e| exprs(e, f));
+    }
+    fn fields<'a>(fs: &'a [Field], f: &mut dyn FnMut(&'a Expr)) {
+        fs.iter().filter_map(|x| x.default.as_ref()).for_each(|e| exprs(e, f));
+    }
+    fn body<'a>(b: &'a Body, f: &mut dyn FnMut(&'a Expr)) {
+        match b {
+            Body::Expr(e) => exprs(e, f),
+            Body::Extern(_) => {}
+        }
+    }
+    for t in &lir.types {
+        match &t.def {
+            TypeDef::Record { fields: fs } => fields(fs, f),
+            TypeDef::Sum { variants } => variants.iter().for_each(|v| fields(&v.fields, f)),
+            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => {}
+        }
+    }
+    lir.claims.iter().for_each(|c| exprs(&c.body, f));
+    lir.consts.iter().for_each(|c| exprs(&c.value, f));
+    lir.states.iter().filter_map(|s| s.init.as_ref()).for_each(|e| exprs(e, f));
+    for d in &lir.fns {
+        params(&d.params, f);
+        body(&d.body, f);
+    }
+    for d in &lir.rules {
+        params(&d.params, f);
+        d.guards.iter().for_each(|g| exprs(&g.cond, f));
+        body(&d.body, f);
+    }
+    for h in &lir.handlers {
+        h.ops.iter().filter_map(|o| o.params.as_ref()).for_each(|ps| params(ps, f));
+        if let Some(p) = &h.pretend {
+            params(&p.state, f);
+            p.arms.iter().flatten().for_each(|a| exprs(&a.body, f));
+        }
+    }
+    for t in &lir.tests {
+        params(&t.params, f);
+        for g in &t.given {
+            match g {
+                Given::State { value, .. } => exprs(value, f),
+                Given::Test(_) => {}
+            }
+        }
+        block_exprs(&t.body, f);
+    }
+    for l in &lir.laws {
+        params(&l.params, f);
+        exprs(&l.body, f);
+    }
+    for c in &lir.checks {
+        match &c.what {
+            CheckWhat::Case { args, expect, .. } => {
+                args.iter().flatten().for_each(|e| exprs(e, f));
+                expected_exprs(expect, f);
+            }
+            CheckWhat::Test(_) | CheckWhat::Property(_) | CheckWhat::Law(_) => {}
+        }
+    }
+}
+
+// ---- locals ----
+
+/// The locals a piece uses and does not bind itself, by source name. A lambda copies what it captures when it is
+/// made, so what its body does to a captured local is a read here, never a write.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Locals {
+    pub read: BTreeSet<String>,
+    /// Assigned or changed in place; also in `read` when the old value matters (`xs.push(1)`, `p.x = 2`).
+    pub written: BTreeSet<String>,
+}
+
+/// The locals of a piece that come from outside it. Asked of the statements after a `var`, it says whether that
+/// `var` is ever assigned, whatever a nested block calls its own locals.
+pub fn locals<'a>(p: impl Into<Piece<'a>>) -> Locals {
+    let mut free = Free::default();
+    match p.into() {
+        Piece::Expr(e) => free.expr(e),
+        Piece::Stmts(s) => free.scoped(|f| s.iter().for_each(|s| f.stmt(s))),
+    }
+    free.found
+}
+
+/// Every local some statement of the piece assigns, the piece's own and its lambdas' included, by source name.
+pub fn assigned<'a>(p: impl Into<Piece<'a>>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    stmts(p, &mut |s| match &s.kind {
+        StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } => match &place.root {
+            PlaceRoot::Local(n) => {
+                out.insert(n.clone());
+            }
+            PlaceRoot::State(_) => {}
+        },
+        StmtKind::Let { .. }
+        | StmtKind::Expr(_)
+        | StmtKind::Return(_)
+        | StmtKind::Assert(_)
+        | StmtKind::For { .. }
+        | StmtKind::While { .. }
+        | StmtKind::If { .. }
+        | StmtKind::Expect { .. } => {}
+    });
+    out
+}
+
+/// Whether the piece reads or writes the outer local `name`.
+pub fn mentions<'a>(p: impl Into<Piece<'a>>, name: &str) -> bool {
+    let l = locals(p);
+    l.read.contains(name) || l.written.contains(name)
+}
+
+/// Finds free locals: a stack of the names in scope, and what was used while not in it.
+#[derive(Default)]
+struct Free<'a> {
+    bound: Vec<&'a str>,
+    found: Locals,
+}
+
+impl<'a> Free<'a> {
+    fn scoped(&mut self, f: impl FnOnce(&mut Self)) {
+        let mark = self.bound.len();
+        f(self);
+        self.bound.truncate(mark);
+    }
+
+    fn read(&mut self, n: &str) {
+        if !self.bound.contains(&n) {
+            self.found.read.insert(n.to_string());
+        }
+    }
+
+    fn write(&mut self, n: &str) {
+        if !self.bound.contains(&n) {
+            self.found.written.insert(n.to_string());
+        }
+    }
+
+    fn expr(&mut self, e: &'a Expr) {
+        if let ExprKind::Local(n) = &e.kind {
+            self.read(n);
+        }
+        // An `Is` binds for the rest of its pattern only.
+        self.scoped(|me| {
+            children(e, &mut |c| match c {
+                Child::Expr(x) => me.expr(x),
+                Child::Pat(p) => me.pat(p),
+                Child::Arm(a) => me.scoped(|me| {
+                    me.pat(&a.pat);
+                    me.expr(&a.value);
+                }),
+                Child::Lambda(l) => me.lambda(l),
+                Child::Block(b) => me.block(b),
+            });
+        });
+    }
+
+    fn lambda(&mut self, l: &'a Lambda) {
+        let outer = std::mem::take(&mut self.found.written);
+        self.scoped(|me| {
+            me.bound.extend(l.params.iter().map(|(n, _)| n.as_str()));
+            match &l.body {
+                LambdaBody::Expr(x) => me.expr(x),
+                LambdaBody::Block(b) => me.block(b),
+            }
+        });
+        let captured = std::mem::replace(&mut self.found.written, outer);
+        self.found.read.extend(captured);
+    }
+
+    fn pat(&mut self, p: &'a Pat) {
+        for s in &p.steps {
+            match s {
+                PatStep::Equals { value, .. } => self.expr(value),
+                PatStep::Bind { name, .. } => self.bound.push(name),
+                PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never => {}
+            }
+        }
+    }
+
+    fn block(&mut self, b: &'a Block) {
+        self.scoped(|me| b.stmts.iter().for_each(|s| me.stmt(s)));
+    }
+
+    fn place(&mut self, p: &'a Place, old_value: bool) {
+        keys(p).for_each(|k| self.expr(k));
+        match &p.root {
+            PlaceRoot::Local(n) => {
+                if old_value || !p.path.is_empty() {
+                    self.read(n);
+                }
+                self.write(n);
+            }
+            PlaceRoot::State(_) => {}
+        }
+    }
+
+    fn stmt(&mut self, s: &'a Stmt) {
         match &s.kind {
-            StmtKind::Let { value, .. } => exprs(value, f),
+            StmtKind::Let { name, value, .. } => {
+                self.expr(value);
+                self.bound.push(name);
+            }
             StmtKind::Assign { place, value } => {
-                place_exprs(place, f);
-                exprs(value, f);
+                self.expr(value);
+                self.place(place, false);
             }
             StmtKind::Mutate { place, args, .. } => {
-                place_exprs(place, f);
-                for a in args {
-                    exprs(a, f);
-                }
+                args.iter().for_each(|a| self.expr(a));
+                self.place(place, true);
             }
-            StmtKind::Expr(e) | StmtKind::Assert(e) => exprs(e, f),
-            StmtKind::Return(v) => {
-                if let Some(e) = v {
-                    exprs(e, f);
-                }
-            }
-            StmtKind::For { iter, body, .. } => {
-                exprs(iter, f);
-                block_exprs(body, f);
+            StmtKind::Expr(e) | StmtKind::Assert(e) => self.expr(e),
+            StmtKind::Return(v) => v.iter().for_each(|e| self.expr(e)),
+            StmtKind::For { var, iter, body, .. } => {
+                self.expr(iter);
+                self.scoped(|me| {
+                    me.bound.push(var);
+                    me.block(body);
+                });
             }
             StmtKind::While { cond, body } => {
-                exprs(cond, f);
-                block_exprs(body, f);
+                self.expr(cond);
+                self.block(body);
             }
             StmtKind::If { cond, then, els } => {
-                exprs(cond, f);
-                block_exprs(then, f);
-                if let Some(b) = els {
-                    block_exprs(b, f);
-                }
+                self.expr(cond);
+                self.block(then);
+                els.iter().for_each(|b| self.block(b));
             }
             StmtKind::Expect { subject, expect } => {
-                exprs(subject, f);
+                self.expr(subject);
                 match expect {
-                    Expected::Value(x) => exprs(x, f),
-                    Expected::Fail { args, .. } => {
-                        for a in args {
-                            exprs(a, f);
-                        }
-                    }
+                    Expected::Value(x) => self.expr(x),
+                    Expected::Fail { args, .. } => args.iter().for_each(|a| self.expr(a)),
                 }
             }
         }
     }
 }
 
-fn place_exprs<'a>(p: &'a Place, f: &mut dyn FnMut(&'a Expr)) {
-    for s in &p.path {
-        if let PlaceStep::MapKey(x) | PlaceStep::ListIndex(x) = s {
-            exprs(x, f);
+// ---- how statements end ----
+
+/// Whether running the statements never reaches their end: a `return`, a failure or a hole on every path. A `while`
+/// counts as ending, whatever its condition.
+pub fn diverges(list: &[Stmt]) -> bool {
+    list.iter().any(|s| match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::If { cond, then, els } => {
+            never(cond) || diverges(&then.stmts) && els.as_ref().is_some_and(|b| diverges(&b.stmts))
         }
-    }
+        StmtKind::Let { value, .. } | StmtKind::Assign { value, .. } => never(value),
+        StmtKind::Expr(e) | StmtKind::Assert(e) => never(e),
+        StmtKind::Mutate { args, .. } => args.iter().any(never),
+        StmtKind::For { iter, .. } => never(iter),
+        StmtKind::While { cond, .. } => never(cond),
+        // Its subject may fail and the step still pass.
+        StmtKind::Expect { .. } => false,
+    })
+}
+
+fn never(e: &Expr) -> bool {
+    e.ty == LTy::Never
+}
+
+/// Whether a `return` is among the statements or in their `if`, `for` or `while`: one that leaves the block they
+/// belong to. A `return` in a block used as a value or in a lambda leaves only that.
+pub fn returns(list: &[Stmt]) -> bool {
+    let mut found = false;
+    own_stmts(list, &mut |s| found |= matches!(s.kind, StmtKind::Return(_)));
+    found
 }

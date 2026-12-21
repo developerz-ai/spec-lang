@@ -1,0 +1,3 @@
+use board;
+@given(board.count -> 3) //~ E-STATE-FOREIGN
+test starts_at_three = { assert board.count == 3; }

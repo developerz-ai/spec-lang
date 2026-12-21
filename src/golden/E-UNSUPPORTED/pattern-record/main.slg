@@ -1,0 +1,5 @@
+type Point(x: Int, y: Int);
+fn on_axis(p: Point) -> Bool = match p {
+  Point(x: 0) => true; //~ E-UNSUPPORTED
+  _ => false;
+}

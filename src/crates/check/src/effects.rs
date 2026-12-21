@@ -54,7 +54,7 @@ impl Effects {
 }
 
 /// A `foreign` body's effects: its `@uses` world effects, as written.
-fn stated(p: &Program, uses: &[String]) -> Effects {
+pub(crate) fn stated(p: &Program, uses: &[String]) -> Effects {
     let labels = p.world_labels();
     let world = uses.iter().filter(|u| labels.contains(*u)).cloned().collect();
     Effects { world, ..Effects::default() }
@@ -69,7 +69,8 @@ impl Effects {
     }
 }
 
-fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
+/// The effects of `exprs` themselves; what they call is named, not looked into.
+pub(crate) fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
     let mut e = Effects::default();
     for x in exprs {
         walk_expr(p, x, &mut |x| match &x.kind {
@@ -82,7 +83,7 @@ fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
             ExprKind::Call { callee: Callee::Fn(f), .. } => {
                 e.fns.insert(*f);
             }
-            ExprKind::Call { callee: Callee::Effect(op), .. } => {
+            ExprKind::Call { callee: Callee::Effect(op), .. } | ExprKind::EffectRead(op) => {
                 e.world.extend(p.effect_op(*op).into_iter().flat_map(|o| o.uses.iter().cloned()));
             }
             _ => {}
@@ -155,8 +156,7 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 /// body does more, and every `pub fn` with a world effect and no `@uses`.
 /// `E-EFFECT-KIND` for a `fn` that writes the world. `E-UNSUPPORTED` for a
 /// `foreign` declaration whose `@uses` names more than world effects.
-pub(crate) fn check_uses(p: &Program) -> Vec<Diag> {
-    let (fns, rules) = infer(p);
+pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     for f in &p.fns {
         out.extend(foreign_uses(p, &f.info, f.foreign.is_some(), &f.uses));
@@ -164,7 +164,7 @@ pub(crate) fn check_uses(p: &Program) -> Vec<Diag> {
     for r in &p.rules {
         out.extend(foreign_uses(p, &r.info, r.foreign.is_some(), &r.uses));
     }
-    for (f, eff) in p.fns.iter().zip(&fns) {
+    for (f, eff) in p.fns.iter().zip(fns) {
         if let Some(w) = eff.world.iter().find(|w| w.ends_with(".write")) {
             out.push(
                 Diag::error(
@@ -187,7 +187,7 @@ pub(crate) fn check_uses(p: &Program) -> Vec<Diag> {
         };
         out.extend(undeclared(p, &f.info, "fn", &f.uses, &required));
     }
-    for (r, eff) in p.rules.iter().zip(&rules) {
+    for (r, eff) in p.rules.iter().zip(rules) {
         if r.info.is_pub {
             out.extend(undeclared(p, &r.info, "rule", &r.uses, &eff.labels(p, r.info.module)));
         }

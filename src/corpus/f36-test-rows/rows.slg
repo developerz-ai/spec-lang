@@ -1,0 +1,118 @@
+// f36-test-rows pins: a `@cases` table on a test. A row is one run of the
+// test: its `@given` world, the row's arguments bound as a call binds them,
+// its steps; then the value the body returns is compared, or the refusal
+// that ended it, with its data when the row writes data. `expected.tsv` names
+// the rows that must fail: comparing nothing passes every one of them.
+
+type Percent = 0..=100;
+type Coin = Heads | Tails(edge: Bool);
+
+state purse: Int = 10;
+state log: List[Text];
+
+@why("a purse holds what it holds: nobody spends more")
+@uses(purse.write, log.write)
+@guard(n > 0 else Nothing)
+pub rule spend(n: Int, on: Text = "bread") -> Int = {
+  log.push(on);
+  if n > purse { fail Short(n - purse, on); }
+  purse = purse - n;
+  return purse;
+}
+
+// Rows on a fn compare a refusal's data as rows on a test do.
+@cases(
+  (7, 2) -> (3, 1),
+  (7, 0) -> fail ByZero(7),
+  (7, 0) -> fail ByZero,
+  (7, 0) -> fail ByZero(8),
+  (9, 3) -> (3, 0),
+)
+pub fn split(n: Int, by: Int) -> (Int, Int) = {
+  if by == 0 { fail ByZero(n); }
+  var left = n;
+  var times = 0;
+  while left >= by {
+    left = left - by;
+    times = times + 1;
+  }
+  return (times, left);
+}
+
+// A tuple of one is no Int, and prints its comma.
+@cases(2 -> (2,), 0 -> (0,))
+fn alone(n: Int) -> (Int,) = (n,);
+
+@cases(2 -> "(2,)", -1 -> "(-1,)")
+pub fn alone_printed(n: Int) -> Text = "{alone(n)}";
+
+@cases((1, 2) -> 3, (-3, 3) -> 0, (1, 2) -> 99, (1, 2) -> fail Nope)
+test a_value_is_compared(a: Int, b: Int) -> Int = {
+  assert a + b == b + a;
+  return a + b;
+}
+
+@cases(
+  3 -> 7,
+  (10, on: "rent") -> 0,
+  12 -> fail Short(2, "bread"),
+  (12, on: "rent") -> fail Short(2, "rent"),
+  12 -> fail Short,
+  0 -> fail Nothing,
+  12 -> fail Short(2, "rent"),
+  12 -> fail Nothing,
+  12 -> 0,
+  3 -> fail Short,
+)
+test a_refusal_ends_the_run(n: Int, on: Text = "bread") -> Int = {
+  let left = spend(n, on: on);
+  assert log == [on];
+  return left;
+}
+
+// An absent argument takes its default, which may lean on the ones before it.
+@cases(() -> (1, 2, 3), 5 -> (5, 6, 11), (b: 9) -> (1, 9, 10), (2, c: 0) -> (2, 3, 0), (b: 9) -> (9, 9, 18))
+test defaults_are_filled_in_order(a: Int = 1, b: Int = a + 1, c: Int = a + b) -> (Int, Int, Int) = {
+  return (a, b, c);
+}
+
+@cases(1 -> (), 2 -> (), 11 -> ())
+test a_run_without_a_return_gives_nothing(n: Int) = {
+  spend(n) -> 10 - n;
+}
+
+@given(purse -> 3, log -> ["rent"])
+@cases(3 -> ["rent", "bread"], 4 -> fail Short(1, "bread"), 3 -> ["bread"])
+test a_run_starts_at_its_given_world(n: Int) -> List[Text] = {
+  spend(n);
+  return log;
+}
+
+// What a row expects may read the world the run ended in; the refused write is not in it.
+@cases(4 -> purse, 11 -> fail Short(purse - 9, "bread"))
+test a_row_may_read_the_end_world(n: Int) -> Int = {
+  return spend(n);
+}
+
+@cases((Heads, 1) -> 1, (Tails(true), 1) -> 2, (Tails(false), 5) -> fail Fell(Tails(false), 5), (Heads, 2) -> 1)
+test an_early_return_is_the_value(c: Coin, n: Int) -> Int = {
+  match c {
+    Heads => {}
+    Tails(edge) => { if not edge { fail Fell(c, n); } }
+  }
+  if c == Heads { return n; }
+  return n + 1;
+}
+
+// The arguments and the result keep their types: 101 is no Percent.
+@cases((40, 2) -> 80, (101, 1) -> 101, (60, 2) -> 120)
+test types_are_checked(p: Percent, times: Int) -> Percent = {
+  return p * times;
+}
+
+// A step that does not hold fails the row, whatever the row expects.
+@cases(1 -> 1, 2 -> 2)
+test a_failed_step_fails_the_row(n: Int) -> Int = {
+  assert n == 1;
+  return n;
+}

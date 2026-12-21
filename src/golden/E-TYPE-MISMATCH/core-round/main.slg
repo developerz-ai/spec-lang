@@ -1,0 +1,2 @@
+@cases((7) -> 7)
+pub fn whole(n: Int) -> Int = n.round(1); //~ E-TYPE-MISMATCH

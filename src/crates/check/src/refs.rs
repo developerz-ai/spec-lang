@@ -1,6 +1,6 @@
 //! Which declarations each declaration names, in code or in its signature.
 
-use spec_lang_ir::visit::{named_types, walk_block, walk_expr};
+use spec_lang_ir::visit::{claims_in, exprs_of, named_types, types_of, walk_block, walk_expr};
 use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,107 +39,37 @@ struct Collect<'a, 'p> {
 impl Collect<'_, '_> {
     fn decl(&mut self, d: DeclRef) {
         let p = self.p;
+        types_of(p, d).into_iter().for_each(|t| self.ty(t));
+        exprs_of(p, d).into_iter().for_each(|e| self.expr(e));
         match d {
-            DeclRef::Type(t) => match &p.ty(t).def {
-                TypeDef::Alias(a) => self.ty(a),
-                TypeDef::Record(fs) => fs.iter().for_each(|f| self.field(f)),
-                TypeDef::Sum(vs) => vs.iter().flat_map(|v| &v.fields).for_each(|f| self.field(f)),
-                TypeDef::Rules(rs) => self.set.extend(rs.iter().map(|r| DeclRef::Rule(*r))),
-            },
-            DeclRef::State(s) => {
-                self.ty(&p.state(s).ty);
-                if let Some(e) = &p.state(s).init {
-                    self.expr(e);
+            DeclRef::Type(t) => {
+                if let TypeDef::Rules(rs) = &p.ty(t).def {
+                    self.set.extend(rs.iter().map(|r| DeclRef::Rule(*r)));
                 }
-            }
-            DeclRef::Const(c) => {
-                if let Some(t) = &p.constant(c).ty {
-                    self.ty(t);
-                }
-                self.expr(&p.constant(c).value);
-            }
-            DeclRef::Fn(f) => {
-                let f = p.func(f);
-                self.params(&f.params);
-                f.result.iter().for_each(|t| self.ty(t));
-                self.expr(&f.body);
-                self.cases(&f.cases);
-            }
-            DeclRef::Rule(r) => {
-                let r = p.rule(r);
-                self.params(&r.params);
-                r.result.iter().for_each(|t| self.ty(t));
-                r.guards.iter().for_each(|g| self.expr(&g.cond));
-                self.expr(&r.body);
             }
             DeclRef::Test(t) => {
-                let t = p.test(t);
-                self.params(&t.params);
-                self.cases(&t.cases);
-                for g in &t.given {
-                    match g {
-                        Given::State { state, value, .. } => {
-                            self.set.insert(DeclRef::State(*state));
-                            self.expr(value);
-                        }
-                        Given::Test { test, .. } => {
-                            self.set.insert(DeclRef::Test(*test));
-                        }
-                    }
-                }
+                self.set.extend(p.test(t).given.iter().map(|g| match g {
+                    Given::State { state, .. } => DeclRef::State(*state),
+                    Given::Test { test, .. } => DeclRef::Test(*test),
+                }));
                 let set = &mut *self.set;
-                walk_block(p, &t.body, &mut |e| one(e, set));
-            }
-            DeclRef::Law(l) => {
-                self.params(&p.law(l).params);
-                self.expr(&p.law(l).body);
+                walk_block(p, &p.test(t).body, &mut |e| one(e, set));
             }
             DeclRef::App(a) => self.set.extend(p.app(a).named()),
-        }
-    }
-
-    fn field(&mut self, f: &Field) {
-        self.ty(&f.ty);
-        if let Some(d) = &f.default {
-            self.expr(d);
-        }
-    }
-
-    fn params(&mut self, ps: &[Param]) {
-        for prm in ps {
-            self.ty(&prm.ty);
-            if let Some(d) = &prm.default {
-                self.expr(d);
-            }
-        }
-    }
-
-    fn cases(&mut self, cs: &[Case]) {
-        for c in cs {
-            c.args.iter().flatten().for_each(|a| self.expr(a));
-            if let Expect::Value(e) = &c.expect {
-                self.expr(e);
-            }
+            _ => {}
         }
     }
 
     fn ty(&mut self, t: &Ty) {
-        let mut ts = Vec::new();
-        named_types(t, &mut ts);
-        self.set.extend(ts.into_iter().map(DeclRef::Type));
-        match t {
-            Ty::Trace(rs) => self.set.extend(rs.iter().map(|r| DeclRef::Rule(*r))),
-            Ty::Where(b, c) => {
-                self.expr(&c.expr);
-                self.ty(b);
-            }
-            Ty::Option(x) | Ty::List(x) | Ty::Set(x) => self.ty(x),
-            Ty::Map(k, v) => {
-                self.ty(k);
-                self.ty(v);
-            }
-            Ty::Tuple(xs) => xs.iter().for_each(|x| self.ty(x)),
-            _ => {}
+        let mut types = Vec::new();
+        named_types(t, &mut types);
+        self.set.extend(types.into_iter().map(DeclRef::Type));
+        let mut claims = Vec::new();
+        claims_in(t, &mut claims);
+        claims.into_iter().for_each(|c| self.expr(&c.expr));
+        // Only a whole parameter is a trace.
+        if let Ty::Trace(rs) = t {
+            self.set.extend(rs.iter().map(|r| DeclRef::Rule(*r)));
         }
     }
 

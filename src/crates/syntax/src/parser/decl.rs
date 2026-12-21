@@ -32,6 +32,10 @@ impl Parser<'_> {
 
     /// `decl: note* "pub"? path NAME generics? params? result? tail`.
     pub(super) fn decl(&mut self) -> PResult<Decl> {
+        self.nest(Self::decl_here)
+    }
+
+    fn decl_here(&mut self) -> PResult<Decl> {
         self.refuse_after_value("a declaration")?;
         let lo = self.tok().span;
         let mut notes = Vec::new();
@@ -123,15 +127,13 @@ impl Parser<'_> {
 
     pub(super) fn args_with_trailing(&mut self) -> PResult<(Vec<Arg>, bool)> {
         let mut out = vec![self.arg()?];
-        let mut trailing = false;
         while self.eat_punct(Punct::Comma) {
             if self.is_punct(Punct::RParen) || self.is_punct(Punct::RBracket) {
-                trailing = true;
-                break;
+                return Ok((out, true));
             }
             out.push(self.arg()?);
         }
-        Ok((out, trailing))
+        Ok((out, false))
     }
 
     /// `arg: (NAME ":")? expr`.
@@ -156,21 +158,23 @@ impl Parser<'_> {
     fn tail(&mut self) -> PResult<Tail> {
         if self.eat_punct(Punct::Semi) {
             Ok(Tail::Semi)
-        } else if self.eat_punct(Punct::LBrace) {
-            let mut decls = Vec::new();
-            while !self.is_punct(Punct::RBrace) {
-                if self.at_eof() {
-                    return Err(self.expected("a declaration or `}`"));
-                }
-                decls.push(self.decl()?);
-            }
+        } else if self.is_punct(Punct::LBrace) {
+            let open = self.pos;
             self.bump();
-            Ok(Tail::Children(decls))
+            self.trail.children.push(open);
+            let decls = self.items(open, "a declaration or `}`", Self::child);
+            self.trail.children.pop();
+            Ok(Tail::Children(decls?))
         } else if self.eat_punct(Punct::Eq) {
             Ok(Tail::Body(self.body()?))
         } else {
             Err(self.expected("`;`, `{` or `=`"))
         }
+    }
+
+    /// A declaration inside `{ }`. When it is none, the `{` may be a body that lacks its `=`.
+    fn child(&mut self) -> PResult<Decl> {
+        self.decl().map_err(|e| self.or_body_without_equals(e))
     }
 
     /// `body: value | "machine" "{" stmt* "}" | "foreign" NAME TEXT ";"`.

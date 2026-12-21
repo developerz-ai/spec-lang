@@ -12,6 +12,7 @@
 pub mod ast;
 pub mod diag;
 pub mod fence;
+mod fmt;
 pub mod lexer;
 pub mod parser;
 pub mod span;
@@ -20,5 +21,6 @@ mod unicode;
 mod unicode_tables;
 
 pub use diag::Diagnostic;
-pub use parser::{parse_expr, parse_file};
+pub use fmt::format;
+pub use parser::{MAX_DEPTH, parse_all, parse_expr, parse_file};
 pub use span::{FileId, Location, SourceFile, SourceMap, Span};

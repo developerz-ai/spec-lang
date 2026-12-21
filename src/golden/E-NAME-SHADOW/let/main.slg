@@ -1,0 +1,8 @@
+fn f(a: Int) -> Int = {
+  let b = a + 1;
+  if b > 1 {
+    let a = 2; //~ E-NAME-SHADOW
+    return a;
+  }
+  return b;
+}

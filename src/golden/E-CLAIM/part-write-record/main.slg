@@ -1,0 +1,13 @@
+type Raw(lo: Int, hi: Int);
+type Span = Raw where self.lo <= self.hi;
+type Row(span: Span, tag: Int = 0);
+state s: Span = Raw(0, hi: 1);
+state rows: Map[Int, Row] = Map(1 -> Row(Raw(0, hi: 1)));
+
+rule move(lo: Int) = { s.lo = lo; } //~ E-CLAIM
+rule move_row(lo: Int) = { rows[1].span.lo = lo; } //~ E-CLAIM
+rule tag(n: Int) = { rows[1].tag = n; }
+
+test allowed = { move(1); move_row(-1); tag(2); assert s.lo == 1 and rows[1].span.lo == -1; }
+test own = { move(5); assert s.lo == 5; }
+test inside = { move_row(5); assert rows[1].span.lo == 5; }

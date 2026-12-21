@@ -1,0 +1,17 @@
+places.a_field_breaks_its_record	fail	E-CLAIM
+places.a_deep_field_breaks_a_record_on_the_way	fail	E-CLAIM
+places.a_whole_part_breaks_its_own_claim	fail	E-CLAIM
+places.an_entry_breaks_the_size_of_its_map	fail	E-CLAIM
+places.an_entry_breaks_the_size_of_the_state	fail	E-CLAIM
+places.a_key_is_of_its_type	fail	E-CLAIM
+places.a_push_breaks_a_list_in_a_record	fail	E-CLAIM
+places.an_item_breaks_the_sum_of_its_list	fail	E-CLAIM
+places.an_item_is_of_its_type	fail	E-CLAIM
+places.an_insert_breaks_its_set	fail	E-CLAIM
+places.kept case[2]	fail	E-CLAIM
+places.moved case[1]	fail	E-CLAIM
+places.shares case[2]	fail	E-CLAIM
+places.shares case[3]	fail	E-CLAIM
+places.shares case[4]	fail	E-CLAIM
+places.renumbered case[1]	fail	E-CLAIM
+places.paired case[1]	fail	E-CLAIM

@@ -2,12 +2,12 @@
 //! algorithm, step for step, so the same seed gives the same values.
 
 use super::machine::{Halt, Machine};
-use super::rng::Rng;
 use super::value::Value;
-use crate::program::{Lir, TypeDef};
+use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
+use spec_lang_world::{Rng, draw};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -87,14 +87,31 @@ impl GenError<'_> {
     }
 }
 
+/// Recursive types a drawn value may nest before it takes the shortest way to its end.
+const NESTED: u32 = 5;
+
+/// What one draw leans on.
+pub struct Draw<'a, 'l> {
+    rng: &'a mut Rng,
+    pools: &'a Pools<'l>,
+    /// How many more recursive types may nest here.
+    left: u32,
+}
+
+impl<'a, 'l> Draw<'a, 'l> {
+    pub fn new(rng: &'a mut Rng, pools: &'a Pools<'l>) -> Self {
+        Draw { rng, pools, left: NESTED }
+    }
+}
+
 /// A value of `ty`: half the time (when a pool has values of exactly this
 /// type) one of them, else a fresh base value; kept when it conforms, else
 /// drawn again, at most [`TRIES`] times.
-pub fn value<'l>(m: &mut Machine<'l>, rng: &mut Rng, pools: &Pools<'l>, ty: &DTy) -> Result<Value<'l>, GenError<'l>> {
+pub fn value<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &DTy) -> Result<Value<'l>, GenError<'l>> {
     for _ in 0..TRIES {
-        let v = match pools.get(ty) {
-            Some(vals) if rng.chance(1, 2) => rng.pick(&vals).cloned().unwrap_or(Value::Unit),
-            _ => base(m, rng, pools, ty)?,
+        let v = match draw.pools.get(ty) {
+            Some(vals) if draw.rng.chance(1, 2) => draw.rng.pick(&vals).cloned().unwrap_or(Value::Unit),
+            _ => base(m, draw, ty)?,
         };
         if m.conform(&v, ty)?.is_none() {
             return Ok(v);
@@ -103,76 +120,58 @@ pub fn value<'l>(m: &mut Machine<'l>, rng: &mut Rng, pools: &Pools<'l>, ty: &DTy
     Err(GenError::Exhausted(format!("{ty:?}")))
 }
 
-fn base<'l>(m: &mut Machine<'l>, rng: &mut Rng, pools: &Pools<'l>, ty: &DTy) -> Result<Value<'l>, GenError<'l>> {
+fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &DTy) -> Result<Value<'l>, GenError<'l>> {
+    let lir = m.lir;
+    // Where no recursive type may nest any more, what could hold one stays empty.
+    let end = draw.left == 0 && lir.holds_recursive(ty);
     Ok(match ty {
         DTy::Unit => Value::Unit,
-        DTy::Bool => Value::Bool(rng.chance(1, 2)),
-        DTy::Int => Value::Int(int(rng)),
-        DTy::Text => Value::text(&text(rng)),
+        DTy::Bool => Value::Bool(draw.rng.chance(1, 2)),
+        DTy::Int => Value::Int(draw::int(draw.rng)),
+        DTy::Text => Value::text(&draw::text(draw.rng)),
         DTy::Range { lo, hi, inclusive } => {
-            let hi = if *inclusive { *hi } else { hi - 1 };
+            let (rng, hi) = (&mut *draw.rng, if *inclusive { *hi } else { hi - 1 });
             Value::Int(if rng.chance(1, 5) { if rng.chance(1, 2) { *lo } else { hi } } else { rng.between(*lo, hi) })
         }
         DTy::Option(inner) => {
-            if rng.chance(1, 3) {
+            if end || draw.rng.chance(1, 3) {
                 m.none()
             } else {
-                let v = value(m, rng, pools, inner)?;
+                let v = value(m, draw, inner)?;
                 m.some(v)
             }
         }
         DTy::List(t) => {
-            let n = rng.below(4);
-            let mut xs = Vec::new();
-            for _ in 0..n {
-                xs.push(value(m, rng, pools, t)?);
-            }
-            Value::list(xs)
+            let n = if end { 0 } else { draw.rng.below(4) };
+            Value::list((0..n).map(|_| value(m, draw, t)).collect::<Result<_, _>>()?)
         }
         DTy::Set(t) => {
-            let n = rng.below(4);
-            let mut xs = BTreeSet::new();
-            for _ in 0..n {
-                xs.insert(value(m, rng, pools, t)?);
-            }
-            Value::Set(Rc::new(xs))
+            let n = if end { 0 } else { draw.rng.below(4) };
+            Value::Set(Rc::new((0..n).map(|_| value(m, draw, t)).collect::<Result<BTreeSet<_>, _>>()?))
         }
         DTy::Map(k, v) => {
-            let n = rng.below(4);
+            let n = if end { 0 } else { draw.rng.below(4) };
             let mut map = BTreeMap::new();
             for _ in 0..n {
-                let key = value(m, rng, pools, k)?;
-                let val = value(m, rng, pools, v)?;
-                map.insert(key, val);
+                map.insert(value(m, draw, k)?, value(m, draw, v)?);
             }
             Value::Map(Rc::new(map))
         }
-        DTy::Tuple(ts) => {
-            let mut xs = Vec::new();
-            for t in ts {
-                xs.push(value(m, rng, pools, t)?);
-            }
-            Value::Tuple(Rc::new(xs))
-        }
-        DTy::Where(b, _) => value(m, rng, pools, b)?,
+        DTy::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| value(m, draw, t)).collect::<Result<_, _>>()?)),
+        DTy::Where(b, _) => value(m, draw, b)?,
         DTy::Named(t) => {
-            let lir = m.lir;
-            match &lir.ty(*t).def {
-                TypeDef::Alias { of } => value(m, rng, pools, of)?,
-                TypeDef::Record { fields } => {
-                    let mut xs = Vec::new();
-                    for f in fields {
-                        xs.push(value(m, rng, pools, &f.check)?);
-                    }
-                    Value::Record(*t, Rc::new(xs))
-                }
-                TypeDef::Sum { variants } if !lir.ty(*t).builtin => {
-                    let tag = rng.below(variants.len() as u64);
-                    let mut xs = Vec::new();
-                    for f in variants.get(tag as usize).map(|v| v.fields.as_slice()).unwrap_or(&[]) {
-                        xs.push(value(m, rng, pools, &f.check)?);
-                    }
-                    Value::Variant(*t, u32::try_from(tag).unwrap_or(0), Rc::new(xs))
+            let decl = lir.ty(*t);
+            match &decl.def {
+                TypeDef::Alias { of } => value(m, draw, of)?,
+                TypeDef::Record { fields } => Value::Record(*t, Rc::new(parts(m, draw, decl, fields)?)),
+                TypeDef::Sum { variants } if !decl.builtin => {
+                    let least = variants.iter().map(|v| v.height).min();
+                    let ends = |v: &Variant| !(end && decl.recursive) || Some(v.height) == least;
+                    let open: Vec<(u32, &Variant)> = (0..).zip(variants).filter(|(_, v)| ends(v)).collect();
+                    let Some((tag, v)) = draw.rng.pick(&open).copied() else {
+                        return Err(GenError::Exhausted("a sum without variants".into()));
+                    };
+                    Value::Variant(*t, tag, Rc::new(parts(m, draw, decl, &v.fields)?))
                 }
                 TypeDef::Sum { .. } => return Err(GenError::Exhausted("a built-in sum".into())),
                 TypeDef::RuleSet { .. } => return Err(GenError::Exhausted("a rule set".into())),
@@ -182,52 +181,18 @@ fn base<'l>(m: &mut Machine<'l>, rng: &mut Rng, pools: &Pools<'l>, ty: &DTy) -> 
     })
 }
 
-/// Small numbers most of the time, then boundaries a machine word breaks at.
-fn int(rng: &mut Rng) -> i128 {
-    const EDGES: &[i128] = &[
-        0,
-        1,
-        -1,
-        2_147_483_647,
-        2_147_483_648,
-        9_007_199_254_740_992,
-        9_007_199_254_740_993,
-        9_223_372_036_854_775_807,
-        9_223_372_036_854_775_808,
-        -9_223_372_036_854_775_808,
-        18_446_744_073_709_551_616,
-    ];
-    match rng.below(100) {
-        0..35 => rng.between(0, 10),
-        35..55 => rng.between(11, 100),
-        55..70 => rng.between(-10, -1),
-        70..80 => rng.pick(EDGES).copied().unwrap_or(0),
-        80..90 => rng.between(101, 1 << 62),
-        _ => -rng.between(11, 1 << 62),
+/// The fields of one value of the type `decl`, in order.
+fn parts<'l>(
+    m: &mut Machine<'l>,
+    draw: &mut Draw<'_, 'l>,
+    decl: &TypeDecl,
+    fields: &[Field],
+) -> Result<Vec<Value<'l>>, GenError<'l>> {
+    let around = draw.left;
+    if decl.recursive {
+        draw.left = around.saturating_sub(1);
     }
-}
-
-/// Text from one of four alphabets: shell-safe words, printable ASCII, a mix
-/// with Unicode space, controls and astral characters, or empty.
-fn text(rng: &mut Rng) -> String {
-    const MIX: &[char] = &[
-        'a', 'Z', ' ', '\t', '\n', 'é', 'ß', '中', '😀', '\u{3000}', '\u{85}', '\u{A0}', '\u{200B}', '\u{FEFF}',
-        '\u{7F}', '\u{1}', '"', '\\', '{', '}', '#', '-',
-    ];
-    let pick = |rng: &mut Rng, n: u64, f: &dyn Fn(&mut Rng) -> char| (0..n).map(|_| f(rng)).collect::<String>();
-    match rng.below(4) {
-        0 => {
-            let n = 1 + rng.below(8);
-            pick(rng, n, &|r| *r.pick(b"abcdefghijklmnopqrstuvwxyz0123456789-").unwrap_or(&b'a') as char)
-        }
-        1 => {
-            let n = rng.below(13);
-            pick(rng, n, &|r| char::from(u8::try_from(32 + r.below(95)).unwrap_or(b'a')))
-        }
-        2 => {
-            let n = rng.below(9);
-            pick(rng, n, &|r| *r.pick(MIX).unwrap_or(&'a'))
-        }
-        _ => String::new(),
-    }
+    let out = fields.iter().map(|f| value(m, draw, &f.check)).collect();
+    draw.left = around;
+    out
 }

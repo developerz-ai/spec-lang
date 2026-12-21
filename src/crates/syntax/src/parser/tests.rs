@@ -1,7 +1,7 @@
-//! Parser unit tests. Each `accepts`/`rejects` pair below was checked against
-//! the Lark reference checker (`pocs/todo-app/scripts/slg/check.py`).
+//! Parser unit tests. Each text that is accepted or rejected below was checked
+//! against the Lark reference checker (`scripts/slg/check.py`).
 
-use super::parse_file;
+use super::{parse_all, parse_file};
 use crate::ast::{ExprKind, StmtKind, Tail};
 use crate::span::FileId;
 
@@ -110,4 +110,189 @@ fn errors_name_line_column_and_what_was_expected() {
     let id = map.add(crate::span::SourceFile::new("m.slg", src, 1));
     let e = parse_file(id, src).unwrap_err();
     assert_eq!(e.render(&map), "m.slg:2:7: does not parse: expected a name, found `=`");
+}
+
+/// Every error of a text, each as `line:column message`, without the stage that found it.
+fn errors(src: &str) -> Vec<String> {
+    let mut map = crate::span::SourceMap::new();
+    let id = map.add(crate::span::SourceFile::new("m", src, 1));
+    let (_, errors) = parse_all(id, src);
+    errors.iter().map(|e| e.render(&map).replacen("m:", "", 1).replacen(": does not parse:", "", 1)).collect()
+}
+
+/// `src` with the edits of its only error.
+fn fixed(src: &str) -> String {
+    let (_, errors) = parse_all(FileId(0), src);
+    let [e] = errors.as_slice() else { panic!("{src:?} has {} errors: {errors:?}", errors.len()) };
+    let mut out = src.to_string();
+    for (span, with) in e.edits.iter().rev() {
+        out.replace_range(span.lo as usize..span.hi as usize, with);
+    }
+    out
+}
+
+#[test]
+fn every_broken_declaration_is_reported_and_the_others_are_read() {
+    let src = "fn f( = 2;\ntype A = 1;\nrule 3() = { }\nstate n: Int = 0;\nuse a.b;\nfn g() = 1;";
+    let found = errors(src);
+    assert_eq!(
+        found,
+        [
+            "1:7 expected a name, found `=`",
+            "3:6 expected a name, found number `3`",
+            "5:6 expected `;`, `{` or `=`, found `.`",
+        ]
+    );
+    let names: Vec<String> = parse_all(FileId(0), src).0.decls.into_iter().map(|d| d.name.name).collect();
+    assert_eq!(names, ["A", "n", "g"]);
+}
+
+#[test]
+fn every_broken_statement_is_reported_wherever_its_block_is() {
+    let found = errors(
+        "rule f() = {
+  foo(1, 2;
+  if a b { c(); }
+  qux(x => {
+    bad bad;
+    good();
+    worse worse;
+  });
+  match x {
+    A = 1;
+    B => 2;
+  }
+  for x of xs {
+    c();
+  }
+  baz() baz();
+}
+fn g() = ;",
+    );
+    assert_eq!(
+        found,
+        [
+            "2:11 expected `)`, found `;`",
+            "3:8 expected `{`, found name `b`",
+            "5:9 expected `;`, found name `bad`",
+            "7:11 expected `;`, found name `worse`",
+            "10:7 expected `=>`, found `=`; an arm is `pattern => value;`, a lambda `x => value`",
+            "13:9 expected `in`, found name `of`",
+            "16:9 expected `;`, found name `baz`",
+            "18:10 expected an expression, found `;`",
+        ]
+    );
+}
+
+#[test]
+fn a_block_that_nothing_closes_is_one_error_at_the_block() {
+    let found = errors("rule up() = {\n  if n < 3 {\n    n = 1;\n}\n\nrule down() = { n = 0; }\ntype A = ;\n");
+    assert_eq!(
+        found,
+        [
+            "6:1 expected `}`, found the declaration `rule down`; no `}` closes `if n < 3 {`",
+            "7:10 expected an expression, found `;`",
+        ]
+    );
+    let found = errors("rule up() = {\n  n = 1;\n");
+    assert_eq!(found, ["3:1 expected a statement or `}`, found end of input; no `}` closes `rule up() = {`"]);
+}
+
+#[test]
+fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
+    for (src, message, legal) in [
+        (
+            "fn f() = { let a = 1\n return a; }",
+            "put `;` after `fn f() = { let a = 1`",
+            "fn f() = { let a = 1;\n return a; }",
+        ),
+        ("fn f() -> Int { return 1; }", "a body follows `=`", "fn f() -> Int = { return 1; }"),
+        ("fn f(a: Map<Id, List<Int>>) = 1;", "type arguments stand in `[ ]`", "fn f(a: Map[Id, List[Int]]) = 1;"),
+        ("fn f(a: Int b: Int) = 1;", "items are separated by `,`", "fn f(a: Int, b: Int) = 1;"),
+        ("fn f() = a&&b;", "logic is in words: `a and b`", "fn f() = a and b;"),
+        ("fn f() = a || b;", "logic is in words: `a or b`", "fn f() = a or b;"),
+        ("fn f() = !a;", "logic is in words: `not a`", "fn f() = not a;"),
+        ("fn f() = 5 % 2;", "the remainder is `a mod b`", "fn f() = 5 mod 2;"),
+        ("fn f() = 'hi';", "a text stands in double quotes", "fn f() = \"hi\";"),
+        ("fn f() = { let mut a = 1; }", "a local that changes is a `var`", "fn f() = { var a = 1; }"),
+        ("fn f() = { let a := 1; }", "`=` alone gives a name its value", "fn f() = { let a = 1; }"),
+        ("fn f() = { assert a = 1; }", "`==` compares, `=` assigns", "fn f() = { assert a == 1; }"),
+        ("fn f() = match a { B -> 1; }", "an arm is `pattern => value;`", "fn f() = match a { B => 1; }"),
+        (
+            "fn f() = match a { B => 1, C => 2; }",
+            "a statement and an arm end in `;`",
+            "fn f() = match a { B => 1; C => 2; }",
+        ),
+    ] {
+        let found = errors(src);
+        assert!(found.len() == 1 && found[0].contains(message), "{src:?}: {found:?}");
+        assert_eq!(fixed(src), legal);
+        ok(legal);
+    }
+}
+
+#[test]
+fn an_edit_is_offered_though_the_text_has_another_error_further_on() {
+    let (_, errors) = parse_all(FileId(0), "fn f() = a && b && c;");
+    let edits: Vec<_> = errors.iter().map(|e| (e.span.lo, e.edits.len())).collect();
+    assert_eq!(edits, [(11, 1)]);
+}
+
+#[test]
+fn a_form_that_is_not_certain_comes_without_an_edit() {
+    for (src, help) in [
+        ("fn f() = { a += 1; }", "write `x = x + 1;`"),
+        ("fn f() = { a++; }", "write `x = x + 1;`"),
+        ("fn f() = a ? b : c;", "a choice is `if c then a else b`"),
+        ("fn f() = g(a, b = 1);", "an argument is named with `:`, and `==` compares"),
+        ("type A = 1..2;", "`1..=9` has the 9, `1..<9` has not"),
+        ("pub @n fn f() = 1;", "notes stand before `pub`"),
+    ] {
+        let found = errors(src);
+        assert!(found.len() == 1 && found[0].contains(help), "{src:?}: {found:?}");
+        assert_eq!(fixed(src), src);
+    }
+    // No form is near: the error says what it found, and nothing it does not know.
+    assert_eq!(errors("fn f() = { return 1 2 }"), ["1:21 expected `;`, found number `2`"]);
+}
+
+#[test]
+fn a_text_nests_a_thousand_deep_and_no_deeper() {
+    let n = super::MAX_DEPTH as usize;
+    let shapes: [(&str, &str, &str, &str); 12] = [
+        ("fn f() = ", "(", "1", ")"),
+        ("fn f() = ", "[", "", "]"),
+        ("fn f() = ", "g(", "", ")"),
+        ("fn f() = ", "not ", "a", ""),
+        ("fn f() = ", "- ", "a", ""),
+        ("fn f() = ", "a + ", "a", ""),
+        ("fn f() = ", "a else ", "a", ""),
+        ("fn f() = ", "if a then b else ", "a", ""),
+        ("fn f() = ", "x => ", "a", ""),
+        ("fn f() = a", ".b", "", ""),
+        ("fn f() = { ", "if a { ", "", "} "),
+        ("", "handler a { ", "", "} "),
+    ];
+    for (head, open, middle, close) in shapes {
+        let text = |n: usize| {
+            let tail = if head.is_empty() {
+                ""
+            } else if head.ends_with("{ ") {
+                "}"
+            } else {
+                ";"
+            };
+            format!("{head}{}{middle}{}{tail}", open.repeat(n), close.repeat(n))
+        };
+        // The stack of a program's first thread, not the smaller one a test gets.
+        let read = |n: usize| {
+            let src = text(n);
+            let parse = move || parse_file(FileId(0), &src).map(|_| ()).map_err(|e| e.message);
+            std::thread::Builder::new().stack_size(8 << 20).spawn(parse).unwrap()
+        };
+        let too_deep = Err("nested more than 1000 deep".to_string());
+        for (read, answer) in [(read(n), Ok(())), (read(n + 4), too_deep.clone()), (read(100 * n), too_deep)] {
+            assert_eq!(read.join().unwrap(), answer, "{open:?}");
+        }
+    }
 }

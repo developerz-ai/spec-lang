@@ -21,7 +21,7 @@ impl Lowerer {
                 let label = self.prog.snippet(a.value.span).to_string();
                 let owner = self.prog.handlers.iter().find(|h| h.labels.contains(&label));
                 if let Some(h) = owner
-                    && self.visible_handler(m, &h.name).is_none()
+                    && self.visible_handler(m, &h.name, a.span)?.is_none()
                 {
                     return Err(IrError::error(
                         "E-NAME-UNKNOWN",

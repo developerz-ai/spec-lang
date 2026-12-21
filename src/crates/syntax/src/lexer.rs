@@ -1,6 +1,7 @@
 //! Text to tokens. Implements the terminals of `docs/idea/25-grammar.md`:
 //! `NUM`, `TEXT`, `NAME`, the symbols, `COMMENT` and white space.
 
+use crate::ast::Comment;
 use crate::span::{FileId, Span, to_u32};
 use crate::token::{LexError, PUNCTS, Token, TokenKind};
 use crate::unicode::{is_name_continue, is_name_start, is_space};
@@ -17,6 +18,39 @@ pub fn lex_from(file: FileId, src: &str, start: usize) -> Vec<Token> {
 /// Lex a whole text.
 pub fn lex(file: FileId, src: &str) -> Vec<Token> {
     lex_from(file, src, 0)
+}
+
+/// The comments of `src`, which stand between the tokens lexed from it.
+pub(crate) fn comments(file: FileId, src: &str, toks: &[Token]) -> Vec<Comment> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for t in toks {
+        let end = t.span.lo as usize;
+        // Between two tokens there is white space and comments, nothing else.
+        while let Some(lo) = src.get(at..end).and_then(|gap| gap.find("//")).map(|i| at + i) {
+            let line = src.get(lo..end).unwrap_or("");
+            let hi = lo + line.find('\n').unwrap_or(line.len());
+            let text = src.get(lo..hi).unwrap_or("").trim_end_matches(is_space).to_string();
+            let span = Span::new(file, to_u32(lo), to_u32(lo + text.len()));
+            out.push(Comment { text, own_line: margin(src, lo).is_some(), span });
+            at = hi;
+        }
+        at = t.span.hi as usize;
+    }
+    out
+}
+
+/// How many characters of white space stand before byte `at` on its line;
+/// `None` when something else does.
+pub(crate) fn margin(src: &str, at: usize) -> Option<usize> {
+    let mut width = 0;
+    for c in src.get(..at)?.chars().rev().take_while(|&c| c != '\n') {
+        if !is_space(c) {
+            return None;
+        }
+        width += 1;
+    }
+    Some(width)
 }
 
 struct Lexer<'a> {
@@ -196,6 +230,14 @@ mod tests {
         assert_eq!(k[1].0, TokenKind::Punct(Punct::Le));
         assert_eq!(k[3].0, TokenKind::Punct(Punct::Arrow));
         assert_eq!(k[5].0, TokenKind::Punct(Punct::Elem));
+    }
+
+    #[test]
+    fn comments_know_whether_they_own_their_line() {
+        let src = "// head\na // tail  \n  // own\n\"// text\" b";
+        let found: Vec<_> =
+            comments(FileId(0), src, &lex(FileId(0), src)).into_iter().map(|c| (c.text, c.own_line)).collect();
+        assert_eq!(found, [("// head".into(), true), ("// tail".into(), false), ("// own".into(), true)]);
     }
 
     #[test]

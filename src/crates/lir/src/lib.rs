@@ -8,16 +8,19 @@
 //! * Each `app` gets a [`Manifest`]: plain data a library's runtime reads.
 //! * [`eval`] runs every check of a program on the LIR, so the lowering can
 //!   be judged against the engine check by check.
+//! * [`facts`] is what a program's code can do, worked out once for every printer.
 //! * [`print`] renders the LIR as readable text or JSON.
 //! * [`Printer`] is what a language's printer implements; `spec-lang build` picks one by target.
 //!
 //! `README.md` is the contract a printer for a new language implements.
 
 pub mod eval;
+pub mod facts;
 mod lower;
 pub mod manifest;
 mod manifest_of;
 pub mod node;
+pub mod pending;
 pub mod prim;
 pub mod print;
 pub mod program;

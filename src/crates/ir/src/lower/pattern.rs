@@ -2,7 +2,7 @@
 
 use super::Lowerer;
 use super::expr::{Core, Cx, Named, R};
-use super::scope::Binding;
+use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
@@ -23,7 +23,8 @@ impl Lowerer {
                     Ok(Pattern::Variant { ty: self.prog.option_type, tag: NONE_TAG, args: Vec::new() })
                 }
                 Ok(_) => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"))),
-                Err(_) => {
+                Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
+                Err(LookupError::Unknown) => {
                     self.push_local(cx, n, false);
                     binds.push(n.clone());
                     Ok(Pattern::Bind(n.clone()))
@@ -31,15 +32,14 @@ impl Lowerer {
             },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
             AK::Unary(AU::Neg, x) if matches!(x.kind, AK::Num(_)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
-            AK::Group { args, .. } if args.len() == 1 && args[0].name.is_none() => {
-                self.lower_pattern(cx, &args[0].value, binds)
-            }
-            AK::Group { args, .. } => {
-                let mut out = Vec::new();
-                for a in args {
-                    out.push(self.lower_pattern(cx, &a.value, binds)?);
+            AK::Group { args, .. } if args.is_empty() => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
+            AK::Group { args, trailing_comma } => {
+                no_item_names(args)?;
+                if let ([one], false) = (args.as_slice(), trailing_comma) {
+                    return self.lower_pattern(cx, &one.value, binds);
                 }
-                Ok(Pattern::Tuple(out))
+                let items = args.iter().map(|a| self.lower_pattern(cx, &a.value, binds));
+                Ok(Pattern::Tuple(items.collect::<R<_>>()?))
             }
             AK::Fail(x) => Err(self.fail_pattern(e, x.span)),
             AK::Call(callee, args) => {
@@ -94,5 +94,14 @@ impl Lowerer {
         let fixed = text.strip_prefix("fail").map(|rest| format!("Err{rest}")).unwrap_or_else(|| "Err(_)".into());
         IrError::error("E-NAME-KIND", fail_word, "`fail(...)` is not a pattern: a refused reply is `Err(_)`")
             .with_edit(e.span, fixed)
+    }
+}
+
+/// `(x: a)`: an item of a tuple has a position, not a name.
+pub(super) fn no_item_names(items: &[ast::Arg]) -> R<()> {
+    match items.iter().find_map(|a| a.name.as_ref()) {
+        Some(n) => Err(IrError::error("E-TYPE-ARITY", n.span, "a tuple's items have no names")
+            .with_note("take them by position, or declare a record: `type Point(x: Int, y: Int);`")),
+        None => Ok(()),
     }
 }

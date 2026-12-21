@@ -16,7 +16,7 @@ pub enum Flow {
     Return(Value),
 }
 
-impl Interp<'_> {
+impl<'p> Interp<'p> {
     pub(crate) fn exec_block(&mut self, env: &mut Env, b: &Block) -> Halted<Flow> {
         let mark = env.mark();
         let r = self.exec_stmts(env, &b.stmts);
@@ -37,6 +37,10 @@ impl Interp<'_> {
     /// failure names the step.
     pub fn exec(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         self.tick(s.span)?;
+        self.nest(Some(s.span), |it| it.exec_kind(env, s))
+    }
+
+    fn exec_kind(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         match &s.kind {
             StmtKind::Let { name, ty, value, .. } => {
                 let v = self.eval(env, value)?;
@@ -54,13 +58,16 @@ impl Interp<'_> {
             }
             StmtKind::Assign { place, value } => {
                 let v = self.eval(env, value)?;
-                self.assign(env, place, v)?;
+                let keys = self.keys(env, place)?;
+                self.assign(env, place, &keys, v)?;
             }
             StmtKind::Mutate { place, op, args } => {
                 let args = self.eval_all(env, args)?;
-                let cur = self.read_place(env, place)?;
+                let keys = self.keys(env, place)?;
+                let cur = self.root(env, place)?;
+                let cur = self.read(cur, &keys, place.span)?;
                 let new = self.mutated(cur, *op, args, s.span)?;
-                self.assign(env, place, new)?;
+                self.assign(env, place, &keys, new)?;
             }
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;
@@ -188,60 +195,120 @@ impl Interp<'_> {
         Err(Halt::Check(Box::new(d)))
     }
 
-    fn read_place(&mut self, env: &mut Env, p: &Place) -> Halted<Value> {
-        let mut v = match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()].clone(),
-            PlaceRoot::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(p.span, format!("`{n}` has no value")))?,
-        };
-        for step in &p.path {
-            v = match step {
-                PlaceStep::Field(f) => self.prop(v, f, p.span)?,
-                PlaceStep::Index(k) => {
-                    let k = self.eval(env, k)?;
-                    self.index(&v, &k, p.span)?
-                }
+    /// The value of a place's root: a state, or a `var`.
+    fn root(&self, env: &Env, p: &Place) -> Halted<Value> {
+        match &p.root {
+            PlaceRoot::State(s) => self.state(*s, p.span),
+            PlaceRoot::Local { name, .. } => {
+                env.get(name).cloned().ok_or_else(|| runtime(p.span, format!("`{name}` has no value")))
+            }
+        }
+    }
+
+    /// The keys of a place, evaluated left to right.
+    fn keys(&mut self, env: &mut Env, p: &Place) -> Halted<Vec<Key>> {
+        p.path
+            .iter()
+            .map(|step| match step {
+                PlaceStep::Field(f) => Ok(Key::Field(f.clone())),
+                PlaceStep::Index(k) => Ok(Key::Index(self.eval(env, k)?)),
+            })
+            .collect()
+    }
+
+    /// The part of `v` the keys lead to.
+    fn read(&mut self, mut v: Value, keys: &[Key], span: spec_lang_syntax::Span) -> Halted<Value> {
+        for k in keys {
+            v = match k {
+                Key::Field(f) => self.prop(v, f, span)?,
+                Key::Index(k) => self.index(&v, k, span)?,
             };
         }
         Ok(v)
     }
 
-    /// Write `v` at a place. The value is checked against the place's type:
-    /// a state write is where a claim is an obligation (O-Sub).
-    fn assign(&mut self, env: &mut Env, p: &Place, v: Value) -> Halted<()> {
-        let mut keys = Vec::new();
-        for step in &p.path {
-            keys.push(match step {
-                PlaceStep::Field(f) => Key::Field(f.clone()),
-                PlaceStep::Index(k) => Key::Index(self.eval(env, k)?),
-            });
-        }
-        if let PlaceRoot::State(s) = &p.root {
-            let ty = self.prog.state(*s).ty.clone();
-            if let Some(leaf) = self.place_ty(&ty, &keys)
-                && let Some(reason) = self.conform(&v, &leaf)?
-            {
-                let name = self.prog.qualified(&self.prog.state(*s).info);
+    /// Write `v` at a place, as an obligation of every declared type on the
+    /// way (O-Sub): the value and a map's key meet theirs, and the value made
+    /// holds the claims of what encloses the place. Only then is it stored.
+    fn assign(&mut self, env: &mut Env, p: &Place, keys: &[Key], v: Value) -> Halted<()> {
+        let root = self.root(env, p)?;
+        let types = self.place_types(p, &root, keys);
+        let key = keys.last().and_then(|k| match k {
+            Key::Index(k) => types.key.map(|ty| (ty, k)),
+            Key::Field(_) => None,
+        });
+        for (ty, v) in types.value.map(|ty| (ty, &v)).into_iter().chain(key) {
+            if let Some(reason) = self.conform(v, ty)? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
-                    format!("a write to {name} breaks its type {}: {reason}", show_ty(self.prog, &leaf)),
+                    format!("a write to {} breaks its type {}: {reason}", self.place_name(p), show_ty(self.prog, ty)),
                 )
-                .with_expected(show_ty(self.prog, &leaf), show(self.prog, &v))
+                .with_expected(show_ty(self.prog, ty), show(self.prog, v))
                 .into());
             }
         }
-        let root = match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()].clone(),
-            PlaceRoot::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(p.span, format!("`{n}` has no value")))?,
-        };
-        let new = self.update(root, &keys, v, p.span)?;
+        let new = self.update(root, keys, v, p.span)?;
+        for (depth, claim) in &types.around {
+            let part = self.read(new.clone(), &keys[..*depth], p.span)?;
+            if let Some(reason) = self.claim(&part, claim)? {
+                return Err(Diag::error(
+                    "E-CLAIM",
+                    p.span,
+                    format!("a write to {} breaks a claim around it: {reason}", self.place_name(p)),
+                )
+                .with_expected(self.prog.snippet(claim.expr.span), show(self.prog, &part))
+                .into());
+            }
+        }
         match &p.root {
             PlaceRoot::State(s) => self.world.states[s.index()] = new,
-            PlaceRoot::Local(n) => {
-                env.set(n, new);
+            PlaceRoot::Local { name, .. } => {
+                env.set(name, new);
             }
         }
         Ok(())
+    }
+
+    fn place_name(&self, p: &Place) -> String {
+        match &p.root {
+            PlaceRoot::State(s) => self.prog.qualified(&self.prog.state(*s).info),
+            PlaceRoot::Local { name, .. } => format!("`{name}`"),
+        }
+    }
+
+    /// The declared types a write at a place keeps. The root's is written on
+    /// its `state` or `var`; a record's field has its own wherever the record
+    /// is, so where no type is written the walk asks the value.
+    fn place_types<'a>(&self, p: &'a Place, root: &Value, keys: &[Key]) -> PlaceTypes<'a>
+    where
+        'p: 'a,
+    {
+        let prog: &'a Program = self.prog;
+        let mut value = match &p.root {
+            PlaceRoot::State(s) => Some(&prog.state(*s).ty),
+            PlaceRoot::Local { ty, .. } => ty.as_ref(),
+        };
+        let mut at = Some(root.clone());
+        let mut key = None;
+        let mut around = Vec::new();
+        for (depth, k) in keys.iter().enumerate() {
+            let (inner, claims) = value.map_or((None, Vec::new()), |t| {
+                let (inner, claims) = open(prog, t);
+                (Some(inner), claims)
+            });
+            around.push(claims.into_iter().map(|c| (depth, c)).collect::<Vec<_>>());
+            (key, value) = match (k, inner, &at) {
+                (Key::Index(_), Some(Ty::Map(k, v)), _) => (Some(&**k), Some(&**v)),
+                (Key::Index(_), Some(Ty::List(v)), _) => (None, Some(&**v)),
+                (Key::Field(f), Some(Ty::Named(t)), _) | (Key::Field(f), None, Some(Value::Record(t, _))) => {
+                    (None, field_ty(prog, *t, f))
+                }
+                _ => (None, None),
+            };
+            at = at.and_then(|v| part(prog, &v, k));
+        }
+        PlaceTypes { value, key, around: around.into_iter().rev().flatten().collect() }
     }
 
     fn update(&self, cur: Value, keys: &[Key], v: Value, span: spec_lang_syntax::Span) -> Halted<Value> {
@@ -279,25 +346,6 @@ impl Interp<'_> {
                 Ok(Value::Record(t, fs))
             }
             (cur, _) => Err(runtime(span, format!("cannot write inside {}", show(self.prog, &cur)))),
-        }
-    }
-
-    fn place_ty(&self, ty: &Ty, keys: &[Key]) -> Option<Ty> {
-        let Some((k, rest)) = keys.split_first() else {
-            return Some(ty.clone());
-        };
-        match (ty, k) {
-            (Ty::Map(_, v), Key::Index(_)) | (Ty::List(v), Key::Index(_)) => self.place_ty(v, rest),
-            (Ty::Named(t), _) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.place_ty(a, keys),
-                TypeDef::Record(fs) => match k {
-                    Key::Field(f) => fs.iter().find(|x| &x.name == f).and_then(|x| self.place_ty(&x.ty, rest)),
-                    Key::Index(_) => None,
-                },
-                _ => None,
-            },
-            (Ty::Where(b, _), _) => self.place_ty(b, keys),
-            _ => None,
         }
     }
 
@@ -350,4 +398,34 @@ impl Interp<'_> {
 enum Key {
     Field(String),
     Index(Value),
+}
+
+/// What a write at a place must keep.
+struct PlaceTypes<'a> {
+    /// The type of the written value.
+    value: Option<&'a Ty>,
+    /// The type of the map key the place ends in.
+    key: Option<&'a Ty>,
+    /// The claims of the places around it: each holds of what the first `depth` keys lead to. Innermost first.
+    around: Vec<(usize, &'a Claim)>,
+}
+
+fn field_ty<'a>(prog: &'a Program, t: TypeId, name: &str) -> Option<&'a Ty> {
+    match &prog.ty(t).def {
+        TypeDef::Record(fields) => fields.iter().find(|f| f.name == name).map(|f| &f.ty),
+        _ => None,
+    }
+}
+
+/// The part of `v` one key leads to, if it is there.
+fn part(prog: &Program, v: &Value, k: &Key) -> Option<Value> {
+    match (v, k) {
+        (Value::Record(t, xs), Key::Field(f)) => match &prog.ty(*t).def {
+            TypeDef::Record(fields) => xs.get(fields.iter().position(|x| x.name == *f)?).cloned(),
+            _ => None,
+        },
+        (Value::Map(m), Key::Index(k)) => m.get(k).cloned(),
+        (Value::List(xs), Key::Index(Value::Int(i))) => xs.get(usize::try_from(*i).ok()?).cloned(),
+        _ => None,
+    }
 }

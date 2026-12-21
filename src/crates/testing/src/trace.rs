@@ -1,12 +1,12 @@
 //! Random traces: a start world reached by random calls, then random calls
 //! of the traced rules, every argument generated from its parameter's type.
 
-use crate::generate::{Pools, value};
-use crate::rng::Rng;
+use crate::generate::{Draw, Pools, value};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Event, Interp, Outcome, Step, Trace, Value, World};
 use spec_lang_ir::*;
+use spec_lang_world::Rng;
 use std::rc::Rc;
 
 /// One executed trace.
@@ -102,7 +102,7 @@ fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[Rule
     let pools = Pools::from_worlds(ctx.prog, std::iter::once(&it.world));
     let mut args = Vec::new();
     for p in &ctx.prog.rule(rule).params {
-        args.push(value(it, rng, &pools, &p.ty).map_err(|e| e.into_diag(p.span))?);
+        args.push(value(it, &mut Draw::new(rng, &pools, &ctx.shapes), &p.ty).map_err(|e| e.into_diag(p.span))?);
     }
     Ok(Rc::new(Event { rule, args }))
 }

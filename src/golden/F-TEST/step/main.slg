@@ -1,0 +1,20 @@
+state n: Int = 0;
+@guard(n < 1 else Full)
+rule up() -> Int = {
+  n = n + 1;
+  return n;
+}
+test another_value = {
+  up() -> 2; //~ F-TEST
+}
+test no_refusal = {
+  up() -> fail Full; //~ F-TEST
+}
+test another_refusal = {
+  up() -> 1;
+  up() -> fail Empty; //~ F-TEST
+}
+test an_unhandled_refusal = {
+  up() -> 1;
+  up(); //~ F-TEST
+}

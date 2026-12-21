@@ -1,0 +1,34 @@
+// Each check hands what it drew to `drawn`, whose claim is false for any text, so the report holds the draw itself.
+// Properties draw one tuple: a tuple is never shrunk.
+
+type Small = -3..=3;
+type Name = Text where 1 <= self.size <= 6;
+type Colour = Red | Green | Blue;
+type Token = Word(text: Name) | Number(n: Small) | Pair(a: Colour, b: Colour);
+type Box(w: 1..=9, label: Name, tint: Option[Colour] = none);
+type Key = Text where self.size >= 1;
+
+state rows: Map[Key, Small];
+state tags: Set[Small];
+state mark: 0..=9 = 0;
+
+pub rule put(k: Key, n: Small) = { rows[k] = n; }
+pub rule drop(k: Key) = { rows.remove(k); }
+pub rule tag(n: Small) -> Int = { tags.insert(n); return tags.size; }
+
+fn drawn(what: Text where self == "") -> Bool = true;
+
+test numbers_and_text(x: (Int, Text, Bool, Int, Text)) = { drawn("{x}"); }
+test ranges_and_claims(x: (Small, Name, 5..<9, 1000000000000..=1000000000009)) = { drawn("{x}"); }
+test collections(x: (List[Small], Set[Int], Map[Small, Text])) = { drawn("{x}"); }
+test options(x: (Option[Int], Option[Option[Bool]], List[Option[(Bool, Small)]])) = { drawn("{x}"); }
+test records(x: (Box, List[Box])) = { drawn("{x}"); }
+test sums(x: (Colour, Token, List[Token])) = { drawn("{x}"); }
+test two_parameters(x: (Int, Text), y: (Text, Int)) = { drawn("{(x, y)}"); }
+
+// A law must hold on a start world alone, or no world would be lawful: each looks only at traces with steps.
+law from_a_reached_world(t: Trace[put | drop | tag]) =
+  t.steps.size == 0 or drawn("{(t.states, t.steps.map(s => s.event))}");
+law from_a_lawful_world(t: Trace[put | tag]) =
+  t.steps.size == 0 or t.states[0].mark == 0 or drawn("{(t.states, t.steps.map(s => s.event))}");
+law with_pools(t: Trace[put], x: (Key, Small)) = t.steps.size == 0 or drawn("{(t.states.last, x)}");

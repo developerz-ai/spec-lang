@@ -1,0 +1,167 @@
+// f35-recursive-types pins: types that hold themselves, in a field, a list,
+// an Option, a map, or through one another; folding them; comparing, sorting
+// and printing them; and drawing them. A drawn value ends: five of its own
+// kind may nest in it, then a sum takes a variant with the smallest values
+// and a collection of the type is empty. A claim on such a type is asked of
+// every value drawn, the parts of it included.
+
+type Tree = Leaf | Fork(left: Tree, mid: Tree, right: Tree);
+type Rose(name: 0..=9, kids: List[Rose] = []);
+type Chain(item: Int, next: Option[Chain] = none);
+type Key = Text where 1 <= self.size <= 3;
+type Json = Null | Num(n: Int) | Arr(items: List[Json]) | Obj(fields: Map[Key, Json]);
+// Neither ends alone: a lamp is lit by a wire or not at all.
+type Lamp = Dark | Lit(by: Wire);
+type Wire(to: Lamp);
+type Bush = Tree where forks(self) <= 9;
+
+state garden: Map[1..=4, Rose];
+state tallest: Tree = Leaf;
+
+@cases(Leaf -> 0, Fork(Leaf, mid: Leaf, right: Leaf) -> 1, Fork(Fork(Leaf, mid: Leaf, right: Leaf), mid: Leaf, right: Leaf) -> 2)
+fn forks(t: Tree) -> Int = match t {
+  Leaf => 0;
+  Fork(a, b, c) => 1 + forks(a) + forks(b) + forks(c);
+}
+
+fn leaves(t: Tree) -> Int = match t {
+  Leaf => 1;
+  Fork(a, b, c) => leaves(a) + leaves(b) + leaves(c);
+}
+
+@cases(Leaf -> 0, Fork(Leaf, mid: Fork(Leaf, mid: Leaf, right: Leaf), right: Leaf) -> 2)
+fn height(t: Tree) -> Int = match t {
+  Leaf => 0;
+  Fork(a, b, c) => 1 + [height(a), height(b), height(c)].max();
+}
+
+fn mirror(t: Tree) -> Tree = match t {
+  Leaf => Leaf;
+  Fork(a, b, c) => Fork(mirror(c), mid: mirror(b), right: mirror(a));
+}
+
+@cases(Rose(1) -> 1, Rose(1, kids: [Rose(2), Rose(3, kids: [Rose(4)])]) -> 4)
+fn blooms(r: Rose) -> Int = 1 + r.kids.sum(blooms(it));
+
+fn levels(r: Rose) -> Int = 1 + (r.kids.map(levels(it)).max() else 0);
+
+@cases(Chain(1) -> [1], Chain(1, next: Some(Chain(2, next: Some(Chain(3))))) -> [1, 2, 3])
+fn items(c: Chain) -> List[Int] = match c.next {
+  none => [c.item];
+  Some(rest) => [c.item] + items(rest);
+}
+
+@cases(
+  Null -> 1,
+  Arr([]) -> 1,
+  Arr([Null, Num(-3)]) -> 3,
+  Obj(Map("a" -> Num(1), "b" -> Arr([Null]))) -> 4,
+)
+fn nodes(j: Json) -> Int = match j {
+  Null => 1;
+  Num(_) => 1;
+  Arr(xs) => 1 + xs.sum(nodes(it));
+  Obj(m) => 1 + m.values.sum(nodes(it));
+}
+
+fn wires(l: Lamp) -> Int = match l {
+  Dark => 0;
+  Lit(w) => 1 + wires(w.to);
+}
+
+@why("a rose grows where it is planted, in place of what stood there")
+@uses(garden.write)
+@guard(blooms(r) <= 40 else TooBig)
+pub rule plant(at: 1..=4, r: Rose) = {
+  garden[at] = r;
+}
+
+@why("a graft goes under the root and leaves the rest of the garden alone")
+@uses(garden.write)
+@guard(at in garden else Bare, garden[at].kids.size < 3 else Full, blooms(garden[at]) + blooms(r) <= 40 else TooBig)
+pub rule graft(at: 1..=4, r: Rose) -> Int = {
+  garden[at].kids.push(r);
+  return garden[at].kids.size;
+}
+
+@why("the tallest tree seen is the one to beat")
+@uses(tallest.write)
+@guard(height(t) > height(tallest) else NotTaller)
+pub rule measure(t: Tree) = {
+  tallest = t;
+}
+
+test a_tree_has_two_leaves_a_fork_and_one(t: Tree) = {
+  assert leaves(t) == 2 * forks(t) + 1;
+  assert mirror(mirror(t)) == t and forks(mirror(t)) == forks(t);
+}
+
+test a_drawn_tree_nests_five_forks_at_most(t: Tree) = {
+  assert height(t) <= 5;
+}
+
+test a_drawn_rose_has_six_levels_at_most(r: Rose) = {
+  assert levels(r) <= 6 and blooms(r) >= levels(r);
+}
+
+test a_chain_keeps_its_order(c: Chain) = {
+  assert items(c).size <= 6;
+  assert items(Chain(0, next: Some(c))) == [0] + items(c);
+}
+
+test json_nodes_are_counted_once(j: Json, more: List[Json]) = {
+  assert nodes(Arr(more + [j])) == 1 + nodes(j) + more.sum(nodes(it));
+}
+
+test types_that_hold_each_other_end(l: Lamp, w: Wire) = {
+  assert wires(l) <= 3 and wires(w.to) <= 3;
+  assert Lit(Wire(l)) != l;
+}
+
+test a_claim_is_asked_of_every_tree(b: Bush, m: Map[Bool, Bush]) = {
+  assert forks(b) <= 9 and m.values.all(forks(it) <= 9);
+}
+
+test trees_have_an_order(ts: List[Tree]) = {
+  assert ts.sort().sort() == ts.sort() and ts.sort().size == ts.size;
+  assert ts.all(Leaf == it or it != Leaf);
+  assert ([Leaf] + ts).min() == Leaf;
+}
+
+test a_tree_prints_as_its_source = {
+  let t = Fork(Leaf, mid: Fork(Leaf, mid: Leaf, right: Leaf), right: Leaf);
+  let printed = "{t}";
+  assert printed == "Fork(Leaf, mid: Fork(Leaf, mid: Leaf, right: Leaf), right: Leaf)";
+  let rose = "{Rose(1, kids: [Rose(2)])}";
+  assert rose == "Rose(1, kids: [Rose(2, kids: [])])";
+}
+
+test grafts_go_under_the_root = {
+  graft(1, r: Rose(2)) -> fail Bare;
+  plant(1, r: Rose(1));
+  graft(1, r: Rose(2, kids: [Rose(3)])) -> 1;
+  graft(1, r: Rose(4)) -> 2;
+  assert garden[1] == Rose(1, kids: [Rose(2, kids: [Rose(3)]), Rose(4)]);
+  assert blooms(garden[1]) == 4;
+}
+
+test only_a_taller_tree_counts(t: Tree) = {
+  if height(t) == 0 {
+    measure(t) -> fail NotTaller;
+    return;
+  }
+  measure(t);
+  measure(t) -> fail NotTaller;
+  assert tallest == t;
+}
+
+law the_tallest_never_shrinks(t: Trace[measure]) =
+  t.steps.all(s => height(s.before.tallest) <= height(s.after.tallest));
+
+law a_garden_only_grows(t: Trace[plant | graft], at: 1..=4) =
+  t.steps.all(s => at in s.before.garden implies at in s.after.garden);
+
+// A drawn garden may hold a rose no rule would plant. Where `at` names one,
+// the start itself breaks the law, and the trace says nothing of the rules.
+law no_rose_outgrows_its_place(t: Trace[plant | graft], at: 1..=4) =
+  t.states.all(w => at in w.garden implies blooms(w.garden[at]) <= 40);

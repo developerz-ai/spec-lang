@@ -1,0 +1,5 @@
+// A refused reply is `Err(e)`: `fail(...)` is no pattern.
+state n: Int = 0;
+@guard(n < 3 else Full)
+rule up() = { n = n + 1; }
+law stops(t: Trace[up]) = t.steps.all(s => s.reply.is(fail(Full)) implies s.after == s.before); //~ E-NAME-KIND

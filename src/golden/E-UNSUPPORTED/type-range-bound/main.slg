@@ -1,0 +1,2 @@
+const top: Int = 10;
+type Seat = 1..=top; //~ E-UNSUPPORTED

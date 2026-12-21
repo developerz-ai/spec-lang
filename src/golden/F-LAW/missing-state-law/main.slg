@@ -1,0 +1,13 @@
+// `remove` trusts the record's own number: no law says that it is the key.
+type Task(no: 1..=99, name: Text);
+state tasks: Map[1..=99, Task];
+
+rule add(no: 1..=99) = { tasks[no] = Task(no, name: "new"); }
+
+@guard(no in tasks else NoTask)
+rule remove(no: 1..=99) = { tasks.remove(tasks[no].no); }
+
+law removed_is_gone(t: Trace[remove]) =
+  t.steps.all(s => s.reply.is(Ok(_)) implies s.after.tasks.size == s.before.tasks.size - 1); //~ F-LAW
+
+test adds = { add(1); assert tasks.size == 1; }

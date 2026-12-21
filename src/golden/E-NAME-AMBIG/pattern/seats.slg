@@ -1,0 +1,1 @@
+pub type Seat = Open | Taken;

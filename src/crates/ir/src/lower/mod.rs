@@ -8,12 +8,13 @@
 //! 5. lower declared types: fields, parameters, states, constants;
 //! 6. lower bodies and notes;
 //! 7. check what needs every body: an app field that names a rule has the
-//!    trigger its library's shape asks for.
+//!    trigger its library's shape asks for, and no declaration needs itself.
 //!
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
 
 mod apps;
+mod cycle;
 mod declare;
 mod decls;
 mod expr;
@@ -22,7 +23,7 @@ mod notes;
 mod pattern;
 mod scope;
 mod stmt;
-mod text;
+pub(crate) mod text;
 mod ty;
 
 use crate::error::IrError;
@@ -164,6 +165,7 @@ impl Lowerer {
         }
         if self.errors.is_empty() {
             self.check_app_triggers();
+            self.check_decl_cycles();
         }
     }
 

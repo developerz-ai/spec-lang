@@ -4,8 +4,9 @@ use super::value::{Failure, Value};
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId};
+use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
 use spec_lang_syntax::Span;
+use spec_lang_world::stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -97,6 +98,8 @@ pub struct Machine<'l> {
     pub handlers: Vec<Vec<Value<'l>>>,
     consts: Vec<Option<Value<'l>>>,
     steps_left: u64,
+    /// Evaluations that may still nest in this one, on this thread's stack.
+    depth_left: u32,
 }
 
 impl<'l> Machine<'l> {
@@ -108,6 +111,7 @@ impl<'l> Machine<'l> {
             handlers: Vec::new(),
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
+            depth_left: stack::depth_limit(),
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -150,6 +154,18 @@ impl<'l> Machine<'l> {
         Ok(m)
     }
 
+    /// A machine at this one's world, with a full budget.
+    pub fn fork(&self) -> Self {
+        Machine {
+            lir: self.lir,
+            world: self.world.clone(),
+            handlers: self.handlers.clone(),
+            consts: self.consts.clone(),
+            steps_left: BUDGET,
+            depth_left: stack::depth_limit(),
+        }
+    }
+
     /// The value a state "starts empty" with.
     pub fn empty_of(&self, ty: &LTy) -> Option<Value<'l>> {
         match ty {
@@ -184,6 +200,23 @@ impl<'l> Machine<'l> {
         Ok(())
     }
 
+    /// Run `f` one evaluation deeper; past what the thread's stack holds it
+    /// is `E-RUNTIME`.
+    pub(crate) fn nest<T>(&mut self, span: Option<Span>, f: impl FnOnce(&mut Self) -> Halted<'l, T>) -> Halted<'l, T> {
+        if self.depth_left == 0 {
+            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+            return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
+        }
+        self.depth_left -= 1;
+        let r = f(self);
+        self.depth_left += 1;
+        r
+    }
+
+    pub(crate) fn state(&self, s: StateId, span: Span) -> Halted<'l, Value<'l>> {
+        self.world.get(s.index()).cloned().ok_or_else(|| runtime(span, "a state read before the world exists"))
+    }
+
     pub(crate) fn constant(&mut self, c: ConstId) -> Halted<'l, Value<'l>> {
         if let Some(v) = &self.consts[c.index()] {
             return Ok(v.clone());
@@ -194,7 +227,12 @@ impl<'l> Machine<'l> {
     }
 
     /// The prologue: defaults filled in order, then every parameter conformed.
-    fn prologue(&mut self, decl: &Info, params: &'l [Param], args: Vec<Option<Value<'l>>>) -> Halted<'l, Env<'l>> {
+    pub(crate) fn prologue(
+        &mut self,
+        decl: &Info,
+        params: &'l [Param],
+        args: Vec<Option<Value<'l>>>,
+    ) -> Halted<'l, Env<'l>> {
         let mut env = Env::default();
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
@@ -222,7 +260,7 @@ impl<'l> Machine<'l> {
         Ok(env)
     }
 
-    fn epilogue(&mut self, decl: &Info, check: &Option<crate::ty::DTy>, v: &Value<'l>) -> Halted<'l, ()> {
+    pub(crate) fn epilogue(&mut self, decl: &Info, check: &Option<crate::ty::DTy>, v: &Value<'l>) -> Halted<'l, ()> {
         if let Some(ty) = check
             && let Some(reason) = self.conform(v, ty)?
         {

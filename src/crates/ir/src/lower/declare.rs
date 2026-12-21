@@ -1,7 +1,9 @@
 //! Passes 2 to 4: declare names, resolve `use`, classify `type` bodies.
 
 use super::Lowerer;
+use super::expr::R;
 use super::scope::Binding;
+use super::text::note_text;
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::*;
@@ -39,14 +41,15 @@ pub(super) fn add_core(prog: &mut Program) {
 }
 
 /// The text of a `@why("...")` note, if the declaration has one.
-fn why_of(decl: &ast::Decl) -> Option<String> {
-    decl.notes.iter().find(|n| n.path.dotted() == "why").and_then(|n| {
-        let arg = n.args.as_ref()?.first()?;
-        match &arg.value.kind {
-            AK::Text(t) if t.prefix.is_none() => Some(t.raw.clone()),
-            _ => None,
-        }
-    })
+fn why_of(decl: &ast::Decl) -> R<Option<String>> {
+    let note = decl.notes.iter().find(|n| n.path.dotted() == "why");
+    match note.and_then(|n| n.args.as_ref()?.first()).map(|a| &a.value.kind) {
+        Some(AK::Text(t)) if t.prefix.is_none() => match note_text(&t.raw) {
+            Ok(why) => Ok(Some(why)),
+            Err(what) => Err(IrError::unsupported(t.span, format!("{what} in a note's text"))),
+        },
+        _ => Ok(None),
+    }
 }
 
 impl Lowerer {
@@ -70,13 +73,17 @@ impl Lowerer {
 
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
+        let why = why_of(decl).unwrap_or_else(|e| {
+            self.err(e);
+            None
+        });
         let info = DeclInfo {
             module: m,
             name: decl.name.name.clone(),
             span: decl.span,
             name_span: decl.name.span,
             is_pub: decl.is_pub,
-            why: why_of(decl),
+            why,
         };
         if let Tail::Children(_) = decl.tail {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
@@ -129,7 +136,14 @@ impl Lowerer {
             }
             "test" => {
                 let body = crate::expr::Block { stmts: Vec::new(), span: decl.span };
-                self.prog.tests.push(TestDecl { info, params: Vec::new(), given: Vec::new(), cases: Vec::new(), body });
+                self.prog.tests.push(TestDecl {
+                    info,
+                    params: Vec::new(),
+                    result: None,
+                    given: Vec::new(),
+                    cases: Vec::new(),
+                    body,
+                });
                 DeclRef::Test(TestId(next_id(self.prog.tests.len() - 1)))
             }
             "law" => {

@@ -1,0 +1,12 @@
+[package]
+name = "spec-lang-world"
+description = "What a run draws on besides the program: seeded numbers, how much to sample, numbered runs over threads, a deep stack."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

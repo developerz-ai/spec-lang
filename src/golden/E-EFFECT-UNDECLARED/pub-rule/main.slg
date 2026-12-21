@@ -1,0 +1,8 @@
+state n: Int = 0;
+state log: List[Int];
+@why("counts")
+@uses(n.write)
+pub rule up() = { //~ E-EFFECT-UNDECLARED
+  n = n + 1;
+  log.push(n);
+}

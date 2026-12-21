@@ -1,0 +1,6 @@
+state n: Int = 0;
+state log: List[Int];
+rule up() = { n = n + 1; }
+rule clear() = { log = []; }
+law grows(t: Trace[up | clear]) = t.steps.all(s => s.after.n >= s.before.n); //~ W-LINT-LAW-INERT
+test starts_empty = { up(); assert log == []; }

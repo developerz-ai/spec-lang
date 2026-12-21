@@ -1,0 +1,2 @@
+@access(by == 1 else NotFound) //~ E-UNSUPPORTED
+rule open(by: Int) = { }

@@ -1,31 +1,27 @@
 # The corpus
 
-> **Status `As of 2026-11-24`.** 39 programs, each green under `spec-lang test <program> --deny warnings`, and a judge, `src/bin/corpus`, that runs them. The engine is the only side that exists: the LIR evaluator and every printer report `not built`.
+> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs. On `f01` to `f34`, the ports and the POCs, 41 programs, the LIR evaluator and the four printers agree with the engine on every check. `f35` to `f37` pin the engine; the other sides have not been judged on them.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
 ## The judge
 
 ```bash
-src/bin/corpus                 # every program here, plus pocs/todo-app/src and pocs/platformer/src
-src/bin/corpus f05-int-mod     # some programs
+src/bin/corpus                               # every program here, plus todo-app and platformer
+src/bin/corpus f05-int-mod --target ruby     # some programs, one printer; --help has the rest
 ```
 
-For each program it collects one status per check from each side and compares them with the engine's:
+| Side | Command |
+|---|---|
+| engine | `spec-lang test <p> --json` (`--deny warnings` for the programs here) |
+| `lir` | `spec-lang lir <p> --eval --json` |
+| `rust` `ts` `ruby` `cpp` | `spec-lang build <p> --target T --tests --out <dir>`, then `<dir>/bin/test` |
 
-| Side | Command | Status |
-|---|---|---|
-| engine | `spec-lang test <p> --json` (`--deny warnings` for the programs here) | runs |
-| lir | `spec-lang lir <p> --eval --json` | not built |
-| `rust` `ts` `ruby` `cpp` | `spec-lang build <p> --target T --tests --out <tmp>`, then `<tmp>/bin/test` | not built |
-
-**The contract of a side:** one JSON object per line and per check, `{"check": "<name>", "status": "pass" | "fail" | "blocked"}`; other fields and lines that are not such objects are ignored. A check's name is its declaration path (`tank.laws.a_refusal_changes_nothing`) for a test, property or law, and `<path> case[<i>]` for row `i`, from 0 in written order, of a `@cases` table (`ints.pow case[4]`): the names `spec-lang lir --eval` prints. The judge derives the engine's names from `kind` and `decl` of `spec-lang test --json`. The exit code of `bin/test` is not read.
-
-A cell is `agree`, `DISAGREE <check>: engine <status>, <side> <status>` (the first differing check in the engine's order; a check one side lacks is `missing`), `error` (the side exists and printed no check: a build that failed, a runner that crashed; its first lines are printed under the table), or `not built` (the command or flag is unknown: exit 2). The run exits 1 on a `DISAGREE` or an `error`, or when the engine is not green on a program. Programs run in parallel; the table is in name order and holds no timing, so two runs print the same bytes. A new target is one word in the `targets` line of the script.
+The engine says what a check answers; a side agrees or the run exits 1. What a side reports, how a check is named and when an answer is kept is the judge's contract: [`scripts/corpus/README.md`](../../scripts/corpus/README.md). A new target is one entry there.
 
 ## Feature programs
 
-One per feature of the card the engine runs. Each file starts with a comment that says what it pins; this table is the index.
+One per feature of the card the engine runs. Each file starts with a comment that says what it pins; this table is the index. A check that must not be green is named, with its code, in the program's `expected.tsv`.
 
 | Program | Checks | Pins |
 |---|---|---|
@@ -63,6 +59,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f32-effects-out` | 7 | `out.line`: one `\n` per call, call order, raw text, nothing from a refused call |
 | `f33-modules-consts` | 23 | path is the module, `use` of a module and of a declaration, a sum's variants, constants of every shape |
 | `f34-host-names` | 4 | modules, functions, types, fields, variants, states and a rule named like host-language and C-library names |
+| `f35-recursive-types` | 27 | types that hold themselves in a field, a list, an Option, a map or through one another: folded, compared, sorted, printed, drawn |
+| `f36-test-rows` | 45 | a `@cases` row on a test is one run: its world, its arguments, its steps, then the value the body returns or the refusal that ended it |
+| `f37-place-claims` | 27 | a write to a part keeps the claims of every type around it; a `var` with a written type keeps it at every write |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 
@@ -90,7 +89,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `@idempotent(request)` | `E-UNSUPPORTED` unsupported: the note `@idempotent` on a `rule` | p02 |
 | `flow` with `@edge` | `E-UNSUPPORTED` unsupported: kind `flow` | p03 |
 | `event`, `accepted.emit(..)` | `E-UNSUPPORTED` unsupported: kind `event`; `E-NAME-UNKNOWN` no `accepted` in scope | p03 |
-| `@secret token: Text` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
+| `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
 | `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | p03 |
 | `Time` | `E-NAME-UNKNOWN` no `Time` in scope | p04 |
 | `5min`, `7d`, `40s`, `1s` | `E-UNSUPPORTED` unsupported: the number `5min`: only whole numbers without a unit | p03, p04, p05 |
@@ -107,24 +106,18 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 
 ## Engine findings
 
-Found while writing the corpus. Unless marked fixed, no program pins the behaviour in question.
+Found while writing the corpus. No program here pins them.
 
-1. **Fixed.** A handled failure of an inner rule kept the inner rule's writes and lines. The engine now undoes them, as the card says; `f25-rules-in-rules` pins it.
-
-2. **`Ok(v)` cannot be written with a value.** `assert Ok(1) == Ok(1);` stops with `E-CLAIM`: field `value` is not a (): 1 is not (). So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
-3. **A law with a second parameter is judged on a start world that breaks it.** The start world is accepted as lawful for one value of the parameter and the trace is then judged with another, so the law is "false after 0 call(s) from a random lawful world". Reproduction and the workaround (quantify inside the law) are in [`p02-ledger/README.md`](p02-ledger/README.md).
-4. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
-5. **Missing forms that are not `E-UNSUPPORTED`.** `try_call(..)`, `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
-6. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
-7. **A text literal cannot hold `"` inside `{...}`.** `"{xs.join(",")}"` is a parse error: the grammar's `TEXT` token ends at the inner quote. This is the grammar, not the engine; the workaround is a `let`.
+1. **`Ok(v)` cannot be written with a value.** `assert Ok(1) == Ok(1);` stops with `E-CLAIM`: field `value` is not a (): 1 is not (). So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
+2. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
+3. **Missing forms that are not `E-UNSUPPORTED`.** `try_call(..)`, `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
+4. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
+5. **A text literal cannot hold `"` inside `{...}`.** `"{xs.join(",")}"` is a parse error: the grammar's `TEXT` token ends at the inner quote. This is the grammar, not the engine; the workaround is a `let`.
 
 ## Limits
 
-- **Only the engine has run these programs.** No LIR evaluator and no printer exists yet, so the judge has compared nothing real. Its `agree`, `DISAGREE`, `missing`, `error` and `not built` cells were exercised once by hand with a stand-in binary that altered one status, dropped one check and added one.
-- **A green corpus cannot hold a failing check, so three behaviours are not pinned:** a broken claim (`E-CLAIM` is a failed check, not a refusal a test can expect), an overflow past the engine's `Int` (`E-RUNTIME`), and a compile-time refusal such as writing another module's state (`E-STATE-FOREIGN`). A backend that does not monitor claims passes every program here.
-- **Properties and laws that pass say little about the generator.** The judge compares statuses, not generated values: a backend with another generator agrees wherever the claim is true for every value. Only a failing property or law would show that seeds differ.
-- **Check names are a convention**, shared with `crates/lir` (`lower/checks.rs`) and written nowhere in `docs/`; each printer's test runner has to meet it.
+- **Two behaviours are not pinned:** an overflow past the engine's `Int` (`E-RUNTIME`; TypeScript and Ruby compute the value), and a compile-time refusal such as writing another module's state, which [`golden/`](../golden/README.md) pins for the engine.
+- **Properties and laws that pass say little about the generator.** Where a side reports no digest, the judge compares statuses alone, and a backend with another generator agrees wherever the claim is true for every value.
 - **No mutation run on the feature programs.** That their tests "would catch a wrong translation" rests on exact expected values and on rows chosen where host languages are known to differ, not on a measured kill rate. The ports' READMEs list the mutants tried on them, once, by hand.
-- **Six feature programs exceed 120 lines** (`f19-loops-var-return` is 185).
 - **The ports are smaller than their designs**: the cut list above is what they lack, and a modelled clock or access check is not the form it stands for.
 - The expected values from Python depend on its Unicode version for `lower` and on nothing else; the 25 white-space code points were written from the Unicode property list, not from Python's `isspace` (which differs).

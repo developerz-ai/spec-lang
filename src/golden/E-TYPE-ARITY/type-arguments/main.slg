@@ -1,0 +1,2 @@
+state a: List[Int, Int]; //~ E-TYPE-ARITY
+state b: Map[Int]; //~ E-TYPE-ARITY

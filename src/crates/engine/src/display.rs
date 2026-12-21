@@ -35,7 +35,7 @@ fn write(p: &Program, v: &Value, out: &mut String) {
         Value::List(xs) => list(p, xs.iter().map(|x| show(p, x)), "[", "]", out),
         Value::Set(xs) => list(p, xs.iter().map(|x| show(p, x)), "Set(", ")", out),
         Value::Map(m) => list(p, m.iter().map(|(k, x)| format!("{} -> {}", show(p, k), show(p, x))), "Map(", ")", out),
-        Value::Tuple(xs) => list(p, xs.iter().map(|x| show(p, x)), "(", ")", out),
+        Value::Tuple(xs) => list(p, xs.iter().map(|x| show(p, x)), "(", tuple_end(xs.len()), out),
         Value::Record(t, fields) => {
             let names: Vec<String> = match &p.ty(*t).def {
                 TypeDef::Record(fs) => fs.iter().map(|f| f.name.clone()).collect(),
@@ -82,6 +82,11 @@ fn write(p: &Program, v: &Value, out: &mut String) {
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(p, &s.event), show(p, &s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
     }
+}
+
+/// How a tuple of `n` items closes: `(2)` would read back as `2`, so a tuple of one keeps its comma, `(2,)`.
+fn tuple_end(n: usize) -> &'static str {
+    if n == 1 { ",)" } else { ")" }
 }
 
 /// `board.done(2)`: a rule call as a test would write it, named arguments
@@ -133,7 +138,9 @@ pub fn show_ty(p: &Program, t: &Ty) -> String {
         Ty::List(x) => format!("List[{}]", show_ty(p, x)),
         Ty::Set(x) => format!("Set[{}]", show_ty(p, x)),
         Ty::Map(k, v) => format!("Map[{}, {}]", show_ty(p, k), show_ty(p, v)),
-        Ty::Tuple(xs) => format!("({})", xs.iter().map(|x| show_ty(p, x)).collect::<Vec<_>>().join(", ")),
+        Ty::Tuple(xs) => {
+            format!("({}{}", xs.iter().map(|x| show_ty(p, x)).collect::<Vec<_>>().join(", "), tuple_end(xs.len()))
+        }
         Ty::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
         Ty::Where(b, c) => format!("{} where {}", show_ty(p, b), p.snippet(c.expr.span)),
         Ty::Trace(rs) => {

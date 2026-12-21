@@ -1,0 +1,28 @@
+parse   ok       1 files
+check   ok       names, notes, guards, arity, state ownership, effects, defaults
+lint    ok       0 warnings
+test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
+  main
+    FAIL    law      removed_is_gone (t: Trace[remove])      sampled(200 traces x 40 steps, 1 from lawful worlds)
+        failure[F-LAW]: law removed_is_gone is false after 1 call(s) from a random lawful world
+          --> <dir>/main.slg:11:3-11:92  in main.removed_is_gone
+           |
+        11 |   t.steps.all(s => s.reply.is(Ok(_)) implies s.after.tasks.size == s.before.tasks.size - 1); //~ F-LAW
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = option: no rule can reach this world: say so with a state law: insert "\n\n@why(\"...\")\nlaw tasks_under_their_no(t: Trace[remove]) =\n  t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k));" at <dir>/main.slg:11:93-11:93
+           = option: a rule is wrong: change it so the law holds from this world too: 
+           = start: a random world its types and every law allow; no rule call was searched for that reaches it, so a missing state law is as likely as a bug
+           = shrunk from 40 to 1 call(s):
+             @given(
+               main.tasks -> Map(45 -> Task(1, name: "")),
+             )
+             test removed_is_gone_counterexample = {
+               // the trace starts here
+               main.remove(45);
+             }
+           = broke at step 1: main.remove(45);
+           = changed: nothing
+           = missing law? `t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k))` is false on this start world and held on all 1640 worlds of 40 reached traces (sampled, not proven)
+           = trace 1 of 200, seed 391624255481388103 (base seed 0)
+    pass    test     adds                                    example
+2 checks: 1 passed, 1 failed, 0 blocked

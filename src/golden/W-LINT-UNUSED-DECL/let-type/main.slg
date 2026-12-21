@@ -1,0 +1,7 @@
+type Small = 1..=5;
+type Unused = 1..=5; //~ W-LINT-UNUSED-DECL
+
+pub fn three() -> Int = {
+  let x: Small = 3;
+  return x;
+}

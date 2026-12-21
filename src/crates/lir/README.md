@@ -1,6 +1,6 @@
 # spec-lang-lir
 
-> **Status `As of 2026-11-24`.** The LIR of [decision 009](../../../docs/decisions/009-one-compiler-any-language.md): `lower` turns every program the engine runs into one typed, language-neutral tree; each `app` gets a manifest; an evaluator of the LIR runs every check. On the 40 programs of `src/corpus` and the two POCs, `spec-lang lir <p> --eval --json` reports what `spec-lang test <p> --json` reports, check by check (`src/bin/corpus`). No printer reads the LIR yet.
+> **Status `As of 2026-12-21`.** The LIR of [decision 009](../../../docs/decisions/009-one-compiler-any-language.md): `lower` turns every program the engine runs into one typed, language-neutral tree; each `app` gets a manifest; an evaluator of the LIR runs every check; four printers (`emit-{rust,ts,ruby,cpp}`) read it and nothing else. On every program of the judge (`src/bin/corpus`), `spec-lang lir <p> --eval --json` reports what `spec-lang test <p> --json` reports, check by check.
 
 ## Run it
 
@@ -18,13 +18,14 @@ SPEC_LANG=$PWD/target/release/spec-lang bin/corpus                 # the judge: 
 ```text
 Lir      modules · types · claims · consts · states · fns · rules · handlers · tests · laws · checks · apps
          (ids are the IR's: a TypeId, FnId, RuleId ... names the same declaration in both)
-TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants} | RuleSet{rules}     field = name, LTy, check DTy, default Expr?
+TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants: name, fields, height} | RuleSet{rules}, and recursive: Bool
+         field = name, LTy, check DTy, default Expr?
 Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where points at it)
 State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none)
 Func     params (name, LTy, check DTy, default Expr?), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
 Rule     as Func, plus guards [(cond, Error)] in order and triggers (library notes as data)
 Handler  a library's operations (out.line, out.text) and its pretend: state + one arm per operation, run by tests
-Test     params, given [state := Expr | end world of Test], body Block
+Test     params, result LTy + check, given [state := Expr | end world of Test], body Block
 Law      params, which is the trace, traced rules, start rules, body Expr
 Check    name, kind (case | test | property | law), what: Case{target, args, expect} | Test | Property | Law
 Manifest per app: target, shape, notes, params naming declarations, every reachable rule
@@ -37,7 +38,8 @@ Expr     every node has its LTy
   Is{value, Pat} · If · Logic{and|or|implies} · Compare{first, links} · Else{unwrap} · Fail{name, args}
   Match{arms: (Pat, Expr)} · Block · Hole · Tuple · List · SetOf · MapOf · Range
 Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim} · Expr · Return · Assert · For(over a List) · While · If · Expect
-Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?
+Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?, key DTy?,
+         around [(depth, claim)]
 Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Equals{path, e} | Never | Bind{name, path, LTy}
          path = [VariantField{ty, tag, index} | TupleItem(i) | EventArg{rule, index}] from the scrutinee
 ```
@@ -52,22 +54,24 @@ The engine is the authority; these are its semantics, written so a printer can f
 |---|---|
 | Order | left to right: a call's arguments, then the callee; a primitive's arguments in its signature's order; `Construct` evaluates the given arguments, then per field in order its default (evaluated in no scope) when absent, then `conform` |
 | `conform(v, DTy)` | the base first, then the claim (`true` holds; `false`, a failure or a non-`Bool` does not); collections item by item (a map's keys, then its values); records and variants field by field; `Option`'s payload; `Result` and builtin sums are not looked into. Broken: stops `E-CLAIM` |
-| Where `conform` runs | every argument after defaults are filled (a `fn`'s and a rule's prologue), every result, every constructed field, every `.with` change, a typed `let`, every state write (`Place.check`; a whole collection after `push`/`insert`/`remove`), every `@given` state value, every state's initial value, a handler operation's arguments. A `const` is not checked at run time (the check stage does) |
+| Where `conform` runs | every argument after defaults are filled (a `fn`'s and a rule's prologue), every result, every constructed field, every `.with` change, a typed `let`, every write ("Writes", below), every `@given` state value, every state's initial value, a handler operation's arguments. A `const` is not checked at run time (the check stage does) |
 | `fn` | prologue: absent arguments take their default with the earlier parameters in scope; then `conform` each; an `Extern` body blocks (`B-FOREIGN`); else the body; then `conform` the result |
 | rule | prologue as `fn`; guards in order: `false`, or a failure while evaluating the condition, fails with that guard's error; then the body. **Atomic**: on any halt, the world and every handler's pretend state go back to what they were before the call, for a rule called inside a rule as well (its failure, when the caller handles it with `else`, undoes only its own writes); otherwise an inner rule joins the caller's step |
 | `Effect` | the handler's pretend arm runs: its state and the arguments are locals, the body runs, the state's locals as they end are the new state; the body's value is the reply. A runtime does the real thing (a line on standard output) |
 | Failure | `fail E(data)`, `Missing` (absent key or index, empty `first`/`min`), `DivByZero`, `Uneven`: handled by `else`, a rule's refusal, a test's `-> fail E`. Anything else halts the check |
+| Writes | `Assign` and `Mutate` end alike, and in this order: `conform` the value to `Place.check`; when the path ends in a map key, `conform` that key to `Place.key`; put the value at the path (a missing key or index on the way fails Missing); then for each `(depth, claim)` of `Place.around`, in order, the claim holds of the root's new value after the first `depth` steps of the path (0: the root itself), as a `conform` to `T where claim` asks after its base. A broken one stops `E-CLAIM`; siblings are not looked at again. `None` and an empty list ask nothing: the types leave nothing to check. `Place.check` of a state is always there; of a local it is there when the `var`'s written type, or the declared type of the record field the path ends in, has a range or a claim. Nothing is stored after a stop. A printer may write in place and check `around` after: no program sees the difference, because `E-CLAIM` is never handled and the rule's world is restored |
 | `Else{unwrap}` | a failure of the value gives the fallback; with `unwrap`, `none` too, and `Some(v)` gives `v`. `unwrap` is false on `m[k] else v`, so a stored `none` stays |
 | Blocks | a `Block` expression's value is its `return`, or `()` when it ends; a `return` inside `if`/`for`/`while` leaves the innermost `Block` expression (a body, a lambda, a match arm's block) |
 | `For` | its list is evaluated once, before the loop (a `Set` iterates through `set.list`, a range through `range.list`) |
 | Lambdas | captured locals are copied when the lambda is made |
 | `Compare` | a link is `op(left, right)`, except `x in c`, which is `op(c, x)`; each right side runs only while every earlier link held |
 | Patterns | steps in order; the first failing test is no match; bindings do not escape an `Is` |
-| Show | `"{x}"` prints Text raw and anything else as source: `src/eval/show.rs` is the format, character for character |
+| Show | `"{x}"` prints Text raw and anything else as source: `src/eval/show.rs` is the format, character for character. A tuple of one item prints its comma, `(2,)`, because `(2)` reads back as `2` |
 | Value order | `false < true`; numbers by value; Text by code point (a prefix first); records field by field; sums by declared variant, then fields; lists and tuples item by item; sets and maps as their ascending sequences. `Set` and `Map` iterate ascending; every `sort`, `min`, `max`, `distinct`, `group_by` uses this order |
 | Int | exact. A printer may use any representation that stops with `E-RUNTIME` where the exact result leaves it: the engine and the evaluator use `i128` with checked `+ - * neg pow shl abs`, and every corpus program stays inside it. 64 bits are not enough: `f04-int-edges` computes up to `2^127 - 1` |
 | Text | sizes, `take` and `drop` count code points; `trim` removes the 25 `White_Space` code points; nothing is normalised |
 | Budget | 20,000,000 evaluation steps per machine, then `E-RUNTIME` (the engine's; the counts are not identical, so a program that runs out may disagree) |
+| Depth | 30,000 nested evaluations on a stack of 512 MB, then `E-RUNTIME` (`crates/world/src/stack.rs`): a recursion that does not end is a failing check, never a crash of the runner. A printer has its language's own stack and no such count; the judge has no program that recurses past it |
 
 ## Primitives
 
@@ -174,18 +178,30 @@ The engine is the authority; these are its semantics, written so a printer can f
 
 | Check | LIR | Run as |
 |---|---|---|
-| `@cases` row | `Case{target: Fn | Test, args (None: default), expect}` | a fresh machine, the arguments in no scope, one call; a refusal is compared by name only. On a test: its `@given` world, then the test with the row's values |
+| `@cases` row | `Case{target: Fn | Test, args (None: default), expect}` | a fresh machine; the row's arguments, left to right, in no scope. On a `fn`: one call. On a test: one run of it, from its `@given` world, with the arguments bound as a call binds them (an absent one takes its default, the earlier parameters in scope; then `conform` each); its value is the body's `return`, `()` without one, after `conform` to `Test.result_check`; a refusal no `else` and no `->` step handled is the run's refusal, not a failed step. Then `expect`, evaluated in no scope on the machine the target ran on: `Value(v)` passes when the target gave a value equal to `v`; `Fail{name, args}` passes when it was refused with that name and, when `args` is not empty, with data equal to them, item by item. Anything else fails `F-CASE`; a step or an `assert` that does not hold fails the row as it fails the test |
 | test | `Test` id | `@given` items in order (a state set after `conform`; a parent test's end world, run once and remembered; a parent that failed or reached a hole blocks it `F-BLOCKED`, one that reached a foreign body blocks it `B-FOREIGN`); then the steps. Handler state starts fresh in every test |
-| property | `Property` id; parameters carry their `DTy` | `runs` runs; run `i` draws every parameter from `seed_for(seed, "<test path>", i)` with empty pools, on a fresh machine; the lowest-numbered run that does not pass decides |
-| law | `Law` id; traced rules, start rules | trace `i` from `Rng(seed_for(seed, "<law path>", i))`: odd `i` first draws a lawful world (every state from its `DTy`, up to 200 tries, kept when every law of the program holds on it alone with its other parameters drawn); even `i`, or no lawful world, starts at the initial world and makes `below(prefix + 1)` random calls of the start rules; then `steps` random calls of the traced rules; then the law's other parameters with pools of every world of the trace. A call picks a rule with `pick`, then its arguments with pools of the current world |
+| property | `Property` id; parameters carry their `DTy` | `runs` runs of the test; a refusal that ends the body fails the run, and what the body returns is not looked at but by `conform` to `Test.result_check`; run `i` draws every parameter from `seed_for(seed, "<test path>", i)` with empty pools, on a fresh machine; the lowest-numbered run that does not pass decides |
+| law | `Law` id; traced rules, start rules | trace `i` from `Rng(seed_for(seed, "<law path>", i))`: odd `i` first draws a lawful world (every state from its `DTy`, up to 200 tries, kept when every law of the program holds on it alone with its other parameters drawn); even `i`, or no lawful world, starts at the initial world and makes `below(prefix + 1)` random calls of the start rules; then `steps` random calls of the traced rules; then the law's other parameters with pools of every world of the trace. A call picks a rule with `pick`, then its arguments with pools of the current world. **A start its own parameters refute**: when the law is false on a trace that started from a lawful world, it is evaluated once more on that start alone (no steps, one state), with the same other parameters. Anything but `true` there says the start was never allowed for them: the trace is dropped, neither a failure nor one of the "N from lawful worlds". Nothing is drawn again, so no other trace changes. A law that fails or stops on the trace itself is reported as it is, and a trace that started from the initial world is never dropped |
 
-**Generation** (`src/eval/rng.rs`, `generate.rs`): SplitMix64; `seed_for` is FNV-1a of the check's path, mixed with the base seed and the run number, then one SplitMix64 step. A value of a `DTy`: when a pool holds values of exactly that type, half the time one of them (`chance(1, 2)`, `pick`); else a base value; kept when it conforms, else drawn again (400 tries, then `E-GEN`). Base values: `Bool` `chance(1, 2)`; `Int` by `below(100)` bands (0..=10, 11..=100, -10..=-1, eleven word edges, 101..=2^62, -(11..=2^62)); `Text` from one of four alphabets; a range one of its ends one time in five, else uniform; `Option` `none` one time in three; `List`, `Set`, `Map` `below(4)` items; records field by field; sums `below(variants)`. Pools hold the keys of each state declared `Map[K, V]` and the elements of each declared `Set[K]`.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/generate.rs`): SplitMix64; `seed_for` is FNV-1a of the check's path, mixed with the base seed and the run number, then one SplitMix64 step. A value of a `DTy`: when a pool holds values of exactly that type, half the time one of them (`chance(1, 2)`, `pick`); else a base value; kept when it conforms, else drawn again (400 tries, then `E-GEN`). Base values: `Bool` `chance(1, 2)`; `Int` by `below(100)` bands (0..=10, 11..=100, -10..=-1, eleven word edges, 101..=2^62, -(11..=2^62)); `Text` from one of four alphabets; a range one of its ends one time in five, else uniform; `Option` `none` one time in three; `List`, `Set`, `Map` `below(4)` items; records field by field; sums `below(variants)`. **Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type `left` is one less than around it, and never less than 0. Where `left` is 0, a value of a recursive *sum* is drawn among its variants of least `height` only, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` whose item, key or value can hold a recursive type (`Lir::holds_recursive`) is empty, with no draw at all. The pool is asked first, as everywhere. A type that holds no recursive type draws as if there were no count. Pools hold the keys of each state declared `Map[K, V]` and the elements of each declared `Set[K]`.
 
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
 
 ## The manifest
 
-`Manifest` per app: `name`, `qualified`, `module`, `target` (`@target`), `shape` (the library whose app shape it has, `game`), `notes` (each library note as `{library, name, args: [{param, value}]}`, values `Int | Text | Quantity{value, unit} | Variant{name, args}`), `params` (`rules: [...]`, then the shape's parameters, each naming rules or `fn`s), and `rules`: every rule a named declaration reaches through calls. The JSON spells each rule out: parameters with `LTy`, `DTy` and default, result, triggers (library notes, `cli("add")`, `tick(60Hz)`), `why`, `uses`, and its `extern` when foreign. Nothing in this crate knows a library by name.
+`Manifest` per app: `name`, `qualified`, `module`, `target` (`@target`), `shape` (the library whose app shape it has, `game`), `notes` (each library note as `{library, name, args: [{param, value}]}`, values `Int | Text | Quantity{value, unit} | Variant{name, args}`; a `Text` is the text its literal stands for, its escapes read), `params` (`rules: [...]`, then the shape's parameters, each naming rules or `fn`s), and `rules`: every rule a named declaration reaches through calls. The JSON spells each rule out: parameters with `LTy`, `DTy` and default, result, triggers (library notes, `cli("add")`, `tick(60Hz)`), `why` (its escapes read as well), `uses`, and its `extern` when foreign. Nothing in this crate knows a library by name.
+
+## Facts
+
+`facts::Facts::of(&lir)` works out once what a printer or an optimiser may rely on, so none derives it again. It is computed beside the LIR and changes nothing in it.
+
+| Ask | Answer |
+|---|---|
+| `fns` `rules` `consts` `claims`, by id; `expr` `block` `stmts` `lambda` | the `Effects` of evaluating it: whether it can fail, stop, touch the machine or change the world, what it calls (`can_fail`, `halts`, `needs_machine`, `changes`, `is_total`, `is_constant`), and whether two of them may swap (`commutes`, `any_order`) |
+| `check(DTy)`, `check_is_trivial(DTy)` | what `conform` against the type can do; trivial when it can never say no |
+| `is_boxed(type, tag, field)` | the field holds its own type, so a language with inline values needs an indirection |
+| `callee`, `is_recursive`, `reached_rules(roots)` | the call graph |
+| `commit(rule)` | what the rule needs to undo its writes |
 
 ## A new printer, checklist
 
@@ -228,4 +244,4 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
-- No printer exists; the checklist above is untested by one.
+- The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

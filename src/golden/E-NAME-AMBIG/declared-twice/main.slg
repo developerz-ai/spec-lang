@@ -1,0 +1,2 @@
+const limit: Int = 1;
+fn limit() -> Int = 2; //~ E-NAME-AMBIG

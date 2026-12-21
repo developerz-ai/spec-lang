@@ -7,15 +7,9 @@ use crate::token::Punct;
 impl Parser<'_> {
     /// `"{" stmt* "}"`.
     pub(super) fn block(&mut self) -> PResult<Block> {
+        let open = self.pos;
         let lo = self.expect_punct(Punct::LBrace)?;
-        let mut stmts = Vec::new();
-        while !self.is_punct(Punct::RBrace) {
-            if self.at_eof() {
-                return Err(self.expected("a statement or `}`"));
-            }
-            stmts.push(self.stmt()?);
-        }
-        self.bump();
+        let stmts = self.nest(|p| p.items(open, "a statement or `}`", Self::stmt))?;
         Ok(Block { stmts, span: self.span_from(lo) })
     }
 
@@ -23,21 +17,20 @@ impl Parser<'_> {
     pub(super) fn match_expr(&mut self) -> PResult<Match> {
         let lo = self.bump().span;
         let scrutinee = self.expr()?;
+        let open = self.pos;
         self.expect_punct(Punct::LBrace)?;
-        let mut arms = Vec::new();
-        while !self.is_punct(Punct::RBrace) {
-            if self.at_eof() {
-                return Err(self.expected("a match arm or `}`"));
-            }
-            self.refuse_after_value("a match arm or `}`")?;
-            let alo = self.tok().span;
-            let pattern = self.bar()?;
-            self.expect_punct(Punct::FatArrow)?;
-            let value = self.value()?;
-            arms.push(Arm { pattern, value, span: self.span_from(alo) });
-        }
-        self.bump();
+        let arms = self.nest(|p| p.items(open, "a match arm or `}`", Self::arm))?;
         Ok(Match { scrutinee, arms, span: self.span_from(lo) })
+    }
+
+    /// `arm: bar "=>" value`.
+    fn arm(&mut self) -> PResult<Arm> {
+        self.refuse_after_value("a match arm or `}`")?;
+        let lo = self.tok().span;
+        let pattern = self.bar()?;
+        self.expect_punct(Punct::FatArrow)?;
+        let value = self.value()?;
+        Ok(Arm { pattern, value, span: self.span_from(lo) })
     }
 
     fn stmt(&mut self) -> PResult<Stmt> {
@@ -104,19 +97,20 @@ impl Parser<'_> {
     /// expression `if c then a else b`. The LALR parser decides after the
     /// condition; so does this: parse the wider `expr`, then look.
     fn if_stmt_or_cond(&mut self) -> PResult<IfOrCond> {
+        self.spine(Self::if_stmt_or_cond_here)
+    }
+
+    fn if_stmt_or_cond_here(&mut self) -> PResult<IfOrCond> {
         let lo = self.bump().span;
         let cond = self.expr()?;
         if self.is_punct(Punct::LBrace) {
             return Ok(IfOrCond::Stmt(self.if_rest(lo, cond)?));
         }
-        if !is_wexpr_level(&cond) {
+        if !is_wexpr_level(&cond) || !self.at_kw_prefix("then") {
             return Err(self.expected("`{`"));
         }
         let e = self.cond_rest(lo, cond)?;
-        let e = self.alt_rest(e)?;
-        let e = self.edge_rest(e)?;
-        let e = self.expr_rest(e)?;
-        Ok(IfOrCond::Cond(e))
+        Ok(IfOrCond::Cond(self.after_last(e)?))
     }
 
     /// `ifs: "if" expr "{" stmt* "}" ("else" (ifs | "{" stmt* "}"))?` after the condition.
@@ -125,8 +119,11 @@ impl Parser<'_> {
         let els = if self.eat_kw("else") {
             if self.eat_kw_prefix("if") {
                 let ilo = self.prev_span();
-                let c = self.expr()?;
-                Some(Else::If(Box::new(self.if_rest(ilo, c)?)))
+                let next = self.nest(|p| {
+                    let c = p.expr()?;
+                    p.if_rest(ilo, c)
+                })?;
+                Some(Else::If(Box::new(next)))
             } else if self.is_punct(Punct::LBrace) {
                 Some(Else::Block(self.block()?))
             } else {

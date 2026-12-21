@@ -1,0 +1,6 @@
+{"stage":"parse","status":"ok","detail":"1 files"}
+{"stage":"check","status":"ok","detail":"names, notes, guards, arity, state ownership, effects, defaults"}
+{"stage":"lint","status":"ok","detail":"0 warnings"}
+{"stage":"test","status":"failure","detail":"seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow"}
+{"stage":"test","kind":"test","decl":"main.counts","label":"","status":"fail","evidence":"example","micros":0,"diagnostic":{"severity":"failure","code":"F-TEST","message":"assert n == 1 is false","span":{"file":"<dir>/main.slg","start":{"line":7,"col":10},"end":{"line":7,"col":16}},"decl":"main.counts","at":"body.stmt[3]","expected":"1","found":"2","edits":[],"alternatives":[],"notes":[]}}
+{"stage":"summary","checks":1,"passed":0,"failed":1,"blocked":0,"micros":0}

@@ -1,0 +1,2 @@
+@guard(n > 0 else Negative) //~ E-NOTE-PLACE
+fn half(n: Int) -> Int = n shr 1;

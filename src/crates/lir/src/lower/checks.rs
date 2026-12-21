@@ -27,8 +27,16 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let mut t = Typer::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
     let mut body = t.value_block(&d.body)?;
+    let declared = d.result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
+    if let Some((want, _)) = &declared {
+        t.unify(&body.ty, want, d.body.span)?;
+    }
     t.finish_block(&mut body);
-    Ok(Test { info, params, given, body })
+    let result = match &body.ty {
+        LTy::Never => LTy::Unit,
+        ty => ty.clone(),
+    };
+    Ok(Test { info, params, result, result_check: declared.map(|(_, check)| check), given, body })
 }
 
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
@@ -83,12 +91,12 @@ pub(crate) fn reaches_foreign(prog: &ir::Program, r: RuleId) -> bool {
     false
 }
 
-/// One `@cases` row.
-fn case<'p>(low: &mut Lowerer<'p>, decl: &str, target: CaseTarget, case: &'p ir::Case) -> R<CheckWhat> {
+/// One `@cases` row of a target that gives a `result`.
+fn case<'p>(low: &mut Lowerer<'p>, decl: &str, target: CaseTarget, result: &LTy, case: &'p ir::Case) -> R<CheckWhat> {
     let prog = low.prog;
-    let (ps, result): (&[ir::Param], Option<LTy>) = match target {
-        CaseTarget::Fn(f) => (&prog.func(f).params, Some(low.fn_result(f)?)),
-        CaseTarget::Test(t) => (&prog.test(t).params, None),
+    let ps: &[ir::Param] = match target {
+        CaseTarget::Fn(f) => &prog.func(f).params,
+        CaseTarget::Test(t) => &prog.test(t).params,
     };
     let mut t = Typer::new(low, decl.to_string());
     let mut args = Vec::new();
@@ -103,25 +111,18 @@ fn case<'p>(low: &mut Lowerer<'p>, decl: &str, target: CaseTarget, case: &'p ir:
             None => None,
         });
     }
-    let expect = match (&case.expect, &result) {
-        (ir::Expect::Value(x), Some(r)) => {
-            let mut v = t.expr_as(x, r)?;
-            t.finish_expr(&mut v);
-            Expected::Value(v)
-        }
-        (ir::Expect::Value(x), None) => {
-            let mut v = t.expr(x)?;
-            t.finish_expr(&mut v);
-            Expected::Value(v)
-        }
-        (ir::Expect::Fail(f), _) => Expected::Fail { name: f.name.clone(), args: Vec::new() },
-    };
+    let mut expect = t.expected(&case.expect, result)?;
+    match &mut expect {
+        Expected::Value(v) => t.finish_expr(v),
+        Expected::Fail { args, .. } => args.iter_mut().for_each(|a| t.finish_expr(a)),
+    }
     Ok(CheckWhat::Case { target, args, expect })
 }
 
 /// Every check: modules by name, declarations in order; a `fn`'s rows, a
 /// test's rows or the test itself (a property when it has parameters), a law.
-pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
+/// `tests` holds every test, lowered.
+pub(super) fn checks(low: &mut Lowerer<'_>, tests: &[Test]) -> R<Vec<Check>> {
     let prog = low.prog;
     let mut modules: Vec<&ir::Module> = prog.modules.iter().skip(1).collect();
     modules.sort_by(|a, b| a.name.cmp(&b.name));
@@ -135,7 +136,8 @@ pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
                 ir::DeclRef::Fn(f) => {
                     let decl = prog.qualified(&prog.func(f).info);
                     for (i, c) in prog.func(f).cases.iter().enumerate() {
-                        let what = case(low, &decl, CaseTarget::Fn(f), c)?;
+                        let result = low.fn_result(f)?;
+                        let what = case(low, &decl, CaseTarget::Fn(f), &result, c)?;
                         push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                     }
                 }
@@ -144,7 +146,7 @@ pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
                     let decl = prog.qualified(&test.info);
                     if !test.cases.is_empty() {
                         for (i, c) in test.cases.iter().enumerate() {
-                            let what = case(low, &decl, CaseTarget::Test(t), c)?;
+                            let what = case(low, &decl, CaseTarget::Test(t), &tests[t.index()].result, c)?;
                             push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                         }
                     } else if !test.params.is_empty() {

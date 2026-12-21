@@ -103,7 +103,7 @@ impl ClaimId {
 }
 
 /// A declared type: what `conform` checks and what a generator draws from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DTy {
     Unit,
     Bool,

@@ -35,6 +35,10 @@ impl<'l> Machine<'l> {
 
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
+        self.nest(Some(e.span), |m| m.eval_kind(env, e))
+    }
+
+    fn eval_kind(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         let span = e.span;
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
@@ -56,7 +60,7 @@ impl<'l> Machine<'l> {
             }
             ExprKind::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(span, format!("`{n}` has no value here"))),
             ExprKind::Const(c) => self.constant(*c),
-            ExprKind::State(s) => Ok(self.world[s.index()].clone()),
+            ExprKind::State(s) => self.state(*s, span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
             ExprKind::Some(x) => {
                 let v = self.eval(env, x)?;

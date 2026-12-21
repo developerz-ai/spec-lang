@@ -1,0 +1,4 @@
+fn f(n: Int) -> Int = {
+  if n > 0 { let m = n; assert m > 0; }
+  return m; //~ E-NAME-UNKNOWN
+}

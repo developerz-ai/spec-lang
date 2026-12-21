@@ -1,0 +1,8 @@
+use seats.Seat;
+
+pub type Door = Open | Shut;
+
+pub fn number(s: Seat) -> Int = match s {
+  Open => 1; //~ E-NAME-AMBIG
+  Taken => 2;
+}

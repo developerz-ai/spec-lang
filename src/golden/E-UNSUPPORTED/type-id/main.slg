@@ -1,0 +1,2 @@
+type User(name: Text);
+state owner: Map[Int, Id[User]]; //~ E-UNSUPPORTED

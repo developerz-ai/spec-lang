@@ -1,0 +1,16 @@
+[package]
+name = "spec-lang-emit"
+description = "What the printers share: names, text with precedence, scopes, an app as data, its libraries' runtimes, project files and provenance."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-lang-syntax.workspace = true
+spec-lang-diag.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-lir.workspace = true
+
+[lints]
+workspace = true

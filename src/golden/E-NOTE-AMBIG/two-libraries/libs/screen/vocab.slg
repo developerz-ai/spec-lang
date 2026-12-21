@@ -1,0 +1,2 @@
+@allows(app)
+note theme(name: Text);

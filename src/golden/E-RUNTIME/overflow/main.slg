@@ -1,0 +1,4 @@
+// This engine's Int holds 128 bits; past them it stops, it never wraps.
+@cases((126) -> 85070591730234615865843651857942052864,
+       (127) -> 0)
+pub fn power(n: Int) -> Int = 2 ^ n; //~ E-RUNTIME

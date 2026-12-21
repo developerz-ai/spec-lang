@@ -1,0 +1,3 @@
+@assume("checked by the vendor") //~ E-UNSUPPORTED
+law always(t: Trace[step]) = t.states.all(w => true);
+rule step() = { }

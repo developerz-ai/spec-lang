@@ -1,0 +1,4 @@
+// The smallest list that breaks it is what the report shows.
+test sums_are_small(xs: List[0..=9]) = {
+  assert xs.sum() < 10; //~ F-TEST
+}

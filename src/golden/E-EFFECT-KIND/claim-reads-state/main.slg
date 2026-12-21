@@ -1,0 +1,2 @@
+state cap: Int = 3;
+type Seat = Int where self < cap; //~ E-EFFECT-KIND

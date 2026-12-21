@@ -38,20 +38,33 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
     let def = match &d.def {
         _ if builtin => {
             let ir::TypeDef::Sum(vs) = &d.def else { return Err(spec_lang_diag::Diag::load("bad built-in type")) };
-            TypeDef::Sum { variants: vs.iter().map(|v| Variant { name: v.name.clone(), fields: Vec::new() }).collect() }
+            let variants = vs.iter().map(|v| Variant { name: v.name.clone(), fields: Vec::new(), height: 1 }).collect();
+            TypeDef::Sum { variants }
         }
         ir::TypeDef::Alias(t) => TypeDef::Alias { of: low.dty(t) },
         ir::TypeDef::Record(fs) => TypeDef::Record { fields: fields(low, &info.qualified, fs)? },
         ir::TypeDef::Sum(vs) => {
             let mut variants = Vec::new();
-            for v in vs {
-                variants.push(Variant { name: v.name.clone(), fields: fields(low, &info.qualified, &v.fields)? });
+            for (tag, v) in vs.iter().enumerate() {
+                let Some(height) = low.shapes.variant(id, super::id32(tag)) else {
+                    return Err(spec_lang_diag::Diag::error(
+                        "E-DECL-CYCLE",
+                        v.span,
+                        "a variant without a finite value",
+                    )
+                    .with_decl(info.qualified));
+                };
+                variants.push(Variant {
+                    name: v.name.clone(),
+                    fields: fields(low, &info.qualified, &v.fields)?,
+                    height,
+                });
             }
             TypeDef::Sum { variants }
         }
         ir::TypeDef::Rules(rs) => TypeDef::RuleSet { rules: rs.clone() },
     };
-    Ok(TypeDecl { info, builtin, def })
+    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), def })
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
@@ -174,6 +187,6 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
         guards.push(Guard { cond, error: g.error.clone() });
     }
     let (body, result, result_check) = body(&mut t, &d.body, &d.result, &d.foreign, &d.uses)?;
-    let triggers = d.triggers.iter().map(crate::manifest_of::note).collect();
+    let triggers = d.triggers.iter().map(crate::manifest_of::note).collect::<R<_>>()?;
     Ok(Rule { info, params, result, result_check, guards, body, uses: d.uses.clone(), triggers })
 }

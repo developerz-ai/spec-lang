@@ -6,11 +6,15 @@ use super::machine::{Env, Halt, Halted, Machine};
 use super::show::show;
 use super::value::Value;
 use crate::program::TypeDef;
-use crate::ty::DTy;
+use crate::ty::{ClaimId, DTy};
 
 impl<'l> Machine<'l> {
     /// `Ok(None)`: it is; `Ok(Some(reason))`: it is not.
     pub fn conform(&mut self, v: &Value<'l>, ty: &DTy) -> Halted<'l, Option<String>> {
+        self.nest(None, |m| m.conform_kind(v, ty))
+    }
+
+    fn conform_kind(&mut self, v: &Value<'l>, ty: &DTy) -> Halted<'l, Option<String>> {
         let lir = self.lir;
         let no = |what: &str| Ok(Some(format!("{} is not {what}", show(lir, v))));
         match (ty, v) {
@@ -62,16 +66,7 @@ impl<'l> Machine<'l> {
                 if let Some(r) = self.conform(v, base)? {
                     return Ok(Some(r));
                 }
-                let c = lir.claim(*claim);
-                let mut env = Env::default();
-                env.push("self", v.clone());
-                match self.eval(&mut env, &c.body) {
-                    Ok(Value::Bool(true)) => Ok(None),
-                    Ok(Value::Bool(false)) => Ok(Some(format!("`{}` is false for {}", c.text, show(lir, v)))),
-                    Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(lir, &other)))),
-                    Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
-                    Err(h) => Err(h),
-                }
+                self.claim(v, *claim)
             }
             (DTy::Named(t), _) => {
                 let decl = lir.ty(*t);
@@ -112,6 +107,21 @@ impl<'l> Machine<'l> {
             }
             (DTy::Trace(_), Value::Trace(_)) => Ok(None),
             (DTy::Trace(_), _) => no("a Trace"),
+        }
+    }
+
+    /// Whether a claim holds of a value: `Ok(None)` when it does.
+    pub(crate) fn claim(&mut self, v: &Value<'l>, claim: ClaimId) -> Halted<'l, Option<String>> {
+        let lir = self.lir;
+        let c = lir.claim(claim);
+        let mut env = Env::default();
+        env.push("self", v.clone());
+        match self.eval(&mut env, &c.body) {
+            Ok(Value::Bool(true)) => Ok(None),
+            Ok(Value::Bool(false)) => Ok(Some(format!("`{}` is false for {}", c.text, show(lir, v)))),
+            Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(lir, &other)))),
+            Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
+            Err(h) => Err(h),
         }
     }
 

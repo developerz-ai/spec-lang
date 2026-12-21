@@ -67,7 +67,11 @@ impl Lowerer {
                 Ok(())
             }
             DeclRef::Test(t) => {
-                self.prog.tests[t.index()].params = self.lower_params(m, decl)?;
+                let params = self.lower_params(m, decl)?;
+                let result = self.lower_result(m, decl)?;
+                let x = &mut self.prog.tests[t.index()];
+                x.params = params;
+                x.result = result;
                 Ok(())
             }
             DeclRef::Law(l) => {
@@ -110,7 +114,7 @@ impl Lowerer {
                                 ));
                             };
                             fields.push(Field {
-                                name: n.name.clone(),
+                                name: new_field(&fields, n)?,
                                 ty: self.lower_ty(m, &a.value)?,
                                 default: None,
                                 span: a.span,
@@ -145,7 +149,7 @@ impl Lowerer {
                 Some(d) => Some(self.lower_expr(&mut Cx::new(m, Body::Value), d)?),
                 None => None,
             };
-            out.push(Field { name: p.name.name.clone(), ty, default, span: p.span });
+            out.push(Field { name: new_field(&out, &p.name)?, ty, default, span: p.span });
         }
         Ok(out)
     }
@@ -384,6 +388,14 @@ impl Lowerer {
 /// not know [`Foreign`] meets a hole, never a wrong value.
 pub(super) fn foreign_body(f: Foreign) -> (Expr, Option<Foreign>) {
     (Expr::new(ExprKind::Hole("foreign".to_string()), f.span), Some(f))
+}
+
+/// The name of a field none of `fields` has.
+fn new_field(fields: &[Field], name: &ast::Ident) -> R<String> {
+    if fields.iter().any(|f| f.name == name.name) {
+        return Err(IrError::error("E-NAME-AMBIG", name.span, format!("field `{}` is declared twice", name.name)));
+    }
+    Ok(name.name.clone())
 }
 
 fn body_value(decl: &ast::Decl) -> Option<&ast::Value> {

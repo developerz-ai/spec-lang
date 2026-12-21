@@ -12,6 +12,10 @@ use spec_lang_ir::*;
 impl Interp<'_> {
     /// `Ok(None)` when `v` is a `ty`; `Ok(Some(reason))` when it is not.
     pub fn conform(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
+        self.nest(None, |it| it.conform_kind(v, ty))
+    }
+
+    fn conform_kind(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
         let no = |what: &str| Ok(Some(format!("{} is not {what}", show(self.prog, v))));
         match (ty, v) {
             (Ty::Unit, Value::Unit)
@@ -62,19 +66,7 @@ impl Interp<'_> {
                 if let Some(r) = self.conform(v, base)? {
                     return Ok(Some(r));
                 }
-                let mut env = Env::default();
-                env.push("self", v.clone());
-                match self.eval(&mut env, &claim.expr) {
-                    Ok(Value::Bool(true)) => Ok(None),
-                    Ok(Value::Bool(false)) => Ok(Some(format!(
-                        "`{}` is false for {}",
-                        self.prog.snippet(claim.expr.span),
-                        show(self.prog, v)
-                    ))),
-                    Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(self.prog, &other)))),
-                    Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
-                    Err(h) => Err(h),
-                }
+                self.claim(v, claim)
             }
             (Ty::Named(t), _) => match &self.prog.ty(*t).def {
                 TypeDef::Alias(a) => self.conform(v, a),
@@ -100,6 +92,21 @@ impl Interp<'_> {
             },
             (Ty::Trace(_), Value::Trace(_)) => Ok(None),
             (Ty::Trace(_), _) => no("a Trace"),
+        }
+    }
+
+    /// Whether a claim holds of `v`: `Ok(None)` when it does.
+    pub(crate) fn claim(&mut self, v: &Value, claim: &Claim) -> Halted<Option<String>> {
+        let mut env = Env::default();
+        env.push("self", v.clone());
+        match self.eval(&mut env, &claim.expr) {
+            Ok(Value::Bool(true)) => Ok(None),
+            Ok(Value::Bool(false)) => {
+                Ok(Some(format!("`{}` is false for {}", self.prog.snippet(claim.expr.span), show(self.prog, v))))
+            }
+            Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(self.prog, &other)))),
+            Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
+            Err(h) => Err(h),
         }
     }
 

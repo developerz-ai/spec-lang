@@ -1,0 +1,1 @@
+kind query(name: Text); //~ E-UNSUPPORTED

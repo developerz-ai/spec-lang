@@ -1,0 +1,1 @@
+rule grow(xs: mut List[Int]) = { xs.push(1); } //~ E-UNSUPPORTED

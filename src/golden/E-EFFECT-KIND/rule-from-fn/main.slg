@@ -1,0 +1,6 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+fn f() -> Int = {
+  up(); //~ E-EFFECT-KIND
+  return n;
+}

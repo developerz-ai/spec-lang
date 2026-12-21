@@ -223,6 +223,8 @@ fn place(p: &Place) -> J {
         )
         .set("ty", lty(&p.ty))
         .set("check", p.check.as_ref().map_or(J::Null, dty))
+        .set("key", p.key.as_ref().map_or(J::Null, dty))
+        .set("around", arr(&p.around, |(depth, claim)| J::obj().set("depth", int(*depth)).set("claim", int(claim.0))))
 }
 
 pub fn block(b: &Block) -> J {
@@ -385,11 +387,20 @@ pub fn program(lir: &Lir) -> J {
                     TypeDef::Record { fields: fs } => node("record").set("fields", fields(fs)),
                     TypeDef::Sum { variants } => node("sum").set(
                         "variants",
-                        arr(variants, |v| J::obj().set("name", s(&v.name)).set("fields", fields(&v.fields))),
+                        arr(variants, |v| {
+                            J::obj()
+                                .set("name", s(&v.name))
+                                .set("fields", fields(&v.fields))
+                                .set("height", int(v.height))
+                        }),
                     ),
                     TypeDef::RuleSet { rules: rs } => node("rule_set").set("rules", rules(rs)),
                 };
-                J::obj().set("info", info(&t.info)).set("builtin", J::Bool(t.builtin)).set("def", def)
+                J::obj()
+                    .set("info", info(&t.info))
+                    .set("builtin", J::Bool(t.builtin))
+                    .set("recursive", J::Bool(t.recursive))
+                    .set("def", def)
             }),
         )
         .set(
@@ -454,6 +465,8 @@ pub fn program(lir: &Lir) -> J {
                 J::obj()
                     .set("info", info(&t.info))
                     .set("params", params(&t.params))
+                    .set("result", lty(&t.result))
+                    .set("result_check", t.result_check.as_ref().map_or(J::Null, dty))
                     .set(
                         "given",
                         arr(&t.given, |g| match g {

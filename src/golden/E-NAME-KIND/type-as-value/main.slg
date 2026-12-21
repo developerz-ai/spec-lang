@@ -1,0 +1,2 @@
+type Size = 1..=10;
+fn f() -> Int = Size; //~ E-NAME-KIND

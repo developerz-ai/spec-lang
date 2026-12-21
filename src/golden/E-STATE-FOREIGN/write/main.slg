@@ -1,0 +1,4 @@
+use board;
+rule reset() = {
+  board.count = 0; //~ E-STATE-FOREIGN
+}

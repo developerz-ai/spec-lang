@@ -1,0 +1,15 @@
+@cases((1, 2) -> 3,
+       (1, 2) -> 99, //~ F-CASE
+       (1, 2) -> fail Nope) //~ F-CASE
+test sum(a: Int, b: Int) -> Int = {
+  assert a < b;
+  return a + b;
+}
+
+@cases((1) -> (),
+       (1) -> 1) //~ F-CASE
+test nothing(a: Int) = { assert a == 1; }
+
+@cases((b: 9) -> 10,
+       (2, 9) -> 10) //~ F-CASE
+test with_a_default(a: Int = 1, b: Int) -> Int = { return a + b; }

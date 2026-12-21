@@ -28,6 +28,18 @@ impl Path {
 pub struct File {
     pub uses: Vec<Use>,
     pub decls: Vec<Decl>,
+    /// Every comment of the text, in source order.
+    pub comments: Vec<Comment>,
+    pub span: Span,
+}
+
+/// `// text` up to the end of its line. No node holds one: a comment carries no meaning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Comment {
+    /// With its `//`, without white space at its end.
+    pub text: String,
+    /// Only white space stands before it on its line.
+    pub own_line: bool,
     pub span: Span,
 }
 
@@ -250,7 +262,7 @@ pub enum LambdaBody {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExprKind {
     Name(String),
-    /// A number with its unit suffix, as written.
+    /// A number with its unit suffix, as written but for the micro sign: `5µs` is `5us`.
     Num(String),
     Text(TextLit),
     /// `?name`.
@@ -258,6 +270,8 @@ pub enum ExprKind {
     /// `( args? )`: grouping, a tuple, or a record of named values.
     Group {
         args: Vec<Arg>,
+        /// `(a,)`: a comma after the only item makes it a tuple of one.
+        /// After several items a comma says nothing, and this is false.
         trailing_comma: bool,
     },
     /// `[ args? ]`.

@@ -74,12 +74,14 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
             Err(d) => errors.push(d),
         }
     }
-    let checks = match checks::checks(&mut low) {
-        Ok(c) => c,
-        Err(d) => {
+    // A row's expected value has the type its test gives, so a test that did not lower leaves its rows unread.
+    let checks = match errors.is_empty().then(|| checks::checks(&mut low, &tests)) {
+        Some(Ok(c)) => c,
+        Some(Err(d)) => {
             errors.push(d);
             Vec::new()
         }
+        None => Vec::new(),
     };
     // Claims last: lowering one can name another.
     let mut claims = Vec::new();
@@ -131,8 +133,15 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.dir.clone() }).collect(),
         sources: copy_sources(&prog.sources),
     };
-    lir.apps = prog.apps.iter().map(|a| crate::manifest_of::manifest(prog, &lir, a)).collect();
-    Ok(lir)
+    let facts = crate::facts::Facts::of(&lir);
+    let mut errors = Vec::new();
+    for a in &prog.apps {
+        match crate::manifest_of::manifest(prog, &facts, a) {
+            Ok(m) => lir.apps.push(m),
+            Err(d) => errors.push(d.with_decl(prog.qualified(&a.info))),
+        }
+    }
+    if errors.is_empty() { Ok(lir) } else { Err(errors) }
 }
 
 /// The program's files again, for [`Lir::sources`].
@@ -170,6 +179,7 @@ pub(crate) struct ClaimSlot<'p> {
 #[derive(Debug)]
 pub(crate) struct Lowerer<'p> {
     pub(crate) prog: &'p ir::Program,
+    pub(crate) shapes: ir::Shapes,
     pub(crate) claims: Vec<ClaimSlot<'p>>,
     fn_slots: Vec<Slot>,
     rule_slots: Vec<Slot>,
@@ -183,6 +193,7 @@ impl<'p> Lowerer<'p> {
     fn new(prog: &'p ir::Program) -> Self {
         Lowerer {
             prog,
+            shapes: ir::Shapes::of(prog),
             claims: Vec::new(),
             fn_slots: vec![Slot::Todo; prog.fns.len()],
             rule_slots: vec![Slot::Todo; prog.rules.len()],
@@ -242,17 +253,35 @@ impl<'p> Lowerer<'p> {
             Ty::Range { lo, hi, inclusive } => DTy::Range { lo: *lo, hi: *hi, inclusive: *inclusive },
             Ty::Where(b, c) => {
                 let base = self.dty(b);
-                let id = match self.claims.iter().position(|s| std::ptr::eq(s.src, &**c) || *s.src == **c) {
-                    Some(i) => ClaimId(id32(i)),
-                    None => {
-                        let self_ty = self.erase(b);
-                        self.claims.push(ClaimSlot { src: c, self_ty });
-                        ClaimId(id32(self.claims.len() - 1))
-                    }
-                };
-                DTy::Where(Box::new(base), id)
+                DTy::Where(Box::new(base), self.claim(b, c))
             }
             Ty::Trace(rs) => DTy::Trace(rs.clone()),
+        }
+    }
+
+    /// The claim `c` on values of `base`, interned.
+    fn claim(&mut self, base: &'p Ty, c: &'p ir::Claim) -> ClaimId {
+        let i = self.claims.iter().position(|s| std::ptr::eq(s.src, c) || s.src == c).unwrap_or_else(|| {
+            let self_ty = self.erase(base);
+            self.claims.push(ClaimSlot { src: c, self_ty });
+            self.claims.len() - 1
+        });
+        ClaimId(id32(i))
+    }
+
+    /// A declared type without its aliases and claims, and those claims, the innermost first.
+    pub(crate) fn open(&mut self, t: &'p Ty) -> (&'p Ty, Vec<ClaimId>) {
+        match t {
+            Ty::Where(b, c) => {
+                let (inner, mut claims) = self.open(b);
+                claims.push(self.claim(b, c));
+                (inner, claims)
+            }
+            Ty::Named(id) => match &self.prog.ty(*id).def {
+                IrTypeDef::Alias(a) => self.open(a),
+                _ => (t, Vec::new()),
+            },
+            _ => (t, Vec::new()),
         }
     }
 

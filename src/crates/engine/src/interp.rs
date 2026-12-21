@@ -4,8 +4,9 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::value::{Failure, Value};
 use crate::world::World;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
+use spec_lang_world::stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -32,6 +33,8 @@ pub struct Interp<'p> {
     consts: Vec<Option<Value>>,
     /// Evaluation steps left before `E-RUNTIME`.
     pub steps_left: u64,
+    /// Evaluations that may still nest in this one, on this thread's stack.
+    depth_left: u32,
 }
 
 impl<'p> Interp<'p> {
@@ -43,11 +46,18 @@ impl<'p> Interp<'p> {
             handlers: Vec::new(),
             consts: vec![None; prog.consts.len()],
             steps_left: DEFAULT_BUDGET,
+            depth_left: stack::depth_limit(),
         };
         let mut states = Vec::new();
         for s in &prog.states {
             let v = match &s.init {
-                Some(e) => it.eval(&mut Env::default(), e)?,
+                Some(e) => it.eval(&mut Env::default(), e).map_err(|h| match h {
+                    Halt::Fail(f) => {
+                        let message = format!("the initial value failed with {}", f.name);
+                        Diag::error("E-TYPE-MISMATCH", e.span, message).in_decl(&prog.qualified(&s.info)).into()
+                    }
+                    h => h,
+                })?,
                 None => it.empty_of(&s.ty).ok_or_else(|| {
                     Diag::error(
                         "E-TYPE-MISMATCH",
@@ -63,7 +73,7 @@ impl<'p> Interp<'p> {
             if let Some(reason) = it.conform(&states[i], &s.ty)? {
                 return Err(Diag::error(
                     "E-CLAIM",
-                    s.info.span,
+                    s.init.as_ref().map_or(s.info.name_span, |e| e.span),
                     format!("the initial value breaks its type: {reason}"),
                 )
                 .in_decl(&prog.qualified(&s.info))
@@ -83,6 +93,18 @@ impl<'p> Interp<'p> {
             it.handlers.push(state);
         }
         Ok(it)
+    }
+
+    /// An interpreter at this one's world, with a full budget.
+    pub fn fork(&self) -> Self {
+        Interp {
+            prog: self.prog,
+            world: self.world.clone(),
+            handlers: self.handlers.clone(),
+            consts: self.consts.clone(),
+            steps_left: DEFAULT_BUDGET,
+            depth_left: stack::depth_limit(),
+        }
     }
 
     /// The empty value of a collection or `Option` type: where a state "starts empty".
@@ -111,6 +133,28 @@ impl<'p> Interp<'p> {
         Ok(())
     }
 
+    /// Run `f` one evaluation deeper; past what the thread's stack holds it
+    /// is `E-RUNTIME`.
+    pub(crate) fn nest<T>(
+        &mut self,
+        span: Option<spec_lang_syntax::Span>,
+        f: impl FnOnce(&mut Self) -> Halted<T>,
+    ) -> Halted<T> {
+        if self.depth_left == 0 {
+            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+            return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
+        }
+        self.depth_left -= 1;
+        let r = f(self);
+        self.depth_left += 1;
+        r
+    }
+
+    pub(crate) fn state(&self, s: StateId, span: spec_lang_syntax::Span) -> Halted<Value> {
+        let missing = || Diag::error("E-RUNTIME", span, "a state read before the world exists");
+        Ok(self.world.states.get(s.index()).cloned().ok_or_else(missing)?)
+    }
+
     pub(crate) fn constant(&mut self, c: ConstId) -> Halted<Value> {
         if let Some(v) = &self.consts[c.index()] {
             return Ok(v.clone());
@@ -120,31 +164,24 @@ impl<'p> Interp<'p> {
         Ok(v)
     }
 
-    /// Fill defaults: `None` arguments take the parameter's default,
-    /// evaluated with the earlier parameters in scope.
-    pub(crate) fn complete_args(&mut self, params: &[Param], args: Vec<Option<Value>>) -> Halted<(Env, Vec<Value>)> {
+    /// Bind `args` to `params` as a call does: an absent one takes its
+    /// default, with the earlier parameters in scope; then each is checked
+    /// against its type, claims included.
+    pub fn bind(&mut self, decl: &DeclInfo, params: &[Param], args: Vec<Option<Value>>) -> Halted<Env> {
         let mut env = Env::default();
-        let mut out = Vec::new();
+        let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
-            let v = match a {
-                Some(v) => v,
-                None => match &p.default {
-                    Some(d) => self.eval(&mut env, d)?,
-                    None => {
-                        return Err(
-                            Diag::error("E-TYPE-ARITY", p.span, format!("missing argument `{}`", p.name)).into()
-                        );
-                    }
-                },
+            let v = match (a, &p.default) {
+                (Some(v), _) => v,
+                (None, Some(d)) => self.eval(&mut env, d)?,
+                (None, None) => {
+                    return Err(Diag::error("E-TYPE-ARITY", p.span, format!("missing argument `{}`", p.name)).into());
+                }
             };
             env.push(&p.name, v.clone());
-            out.push(v);
+            vals.push(v);
         }
-        Ok((env, out))
-    }
-
-    fn check_params(&mut self, decl: &DeclInfo, params: &[Param], args: &[Value]) -> Halted<()> {
-        for (p, a) in params.iter().zip(args) {
+        for (p, a) in params.iter().zip(&vals) {
             if let Some(reason) = self.conform(a, &p.ty)? {
                 return Err(Diag::error(
                     "E-CLAIM",
@@ -156,10 +193,11 @@ impl<'p> Interp<'p> {
                 .into());
             }
         }
-        Ok(())
+        Ok(env)
     }
 
-    fn check_result(&mut self, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
+    /// Whether `v` is of the declared result type, claims included.
+    pub fn check_result(&mut self, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
         if let Some(ty) = result
             && let Some(reason) = self.conform(v, ty)?
         {
@@ -179,8 +217,7 @@ impl<'p> Interp<'p> {
     /// claims included.
     pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.func(f);
-        let (mut env, vals) = self.complete_args(&d.params, args)?;
-        self.check_params(&d.info, &d.params, &vals)?;
+        let mut env = self.bind(&d.info, &d.params, args)?;
         if let Some(f) = &d.foreign {
             return Err(Halt::foreign(&self.prog.qualified(&d.info), f));
         }
@@ -214,8 +251,7 @@ impl<'p> Interp<'p> {
 
     fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
-        let (mut env, vals) = self.complete_args(&d.params, args)?;
-        self.check_params(&d.info, &d.params, &vals)?;
+        let mut env = self.bind(&d.info, &d.params, args)?;
         for g in &d.guards {
             match self.eval(&mut env, &g.cond) {
                 Ok(Value::Bool(true)) => {}

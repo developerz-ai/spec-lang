@@ -116,3 +116,13 @@ fn replies_match_ok_and_err_and_fail_is_no_pattern() {
     assert_eq!(f.errors[0].code, "E-NAME-KIND");
     assert_eq!(f.errors[0].edits[0].text, "Err(_)");
 }
+
+#[test]
+fn a_why_is_the_text_its_literal_stands_for() {
+    let why = |lit: &str| one(&format!("@why({lit})\nfn f() -> Int = 1;\n")).map(|p| p.fns[0].info.why.clone());
+    let read = why(r#""a \"b\" \{c}\n\\ \u{e9}\t""#).unwrap_or_else(|f| panic!("{}", f.render()));
+    assert_eq!(read.as_deref(), Some("a \"b\" {c}\n\\ \u{e9}\t"));
+    // It is a constant: nothing is evaluated in it, and no escape is passed on unread.
+    assert_eq!(code(one("@why(\"{1}\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
+    assert_eq!(code(one("@why(\"\\q\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
+}

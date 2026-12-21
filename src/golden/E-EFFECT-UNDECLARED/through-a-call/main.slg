@@ -1,0 +1,7 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+@why("counts twice")
+pub rule up_twice() = { //~ E-EFFECT-UNDECLARED
+  up();
+  up();
+}

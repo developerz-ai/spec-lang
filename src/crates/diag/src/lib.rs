@@ -121,6 +121,8 @@ impl Diag {
             out.expected = Some(exp.to_string());
             out.found = Some(found.to_string());
         }
+        out.notes.extend(d.help.clone());
+        out.edits.extend(d.edits.iter().map(|(span, text)| Edit { span: *span, text: text.clone() }));
         out
     }
 

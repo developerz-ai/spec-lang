@@ -1,0 +1,9 @@
+@cases((1) -> 1,
+       (0) -> 0, //~ F-CASE
+       (0) -> fail Zero,
+       (0) -> fail Nought, //~ F-CASE
+       (2) -> fail Zero) //~ F-CASE
+pub fn positive(n: Int) -> Int = {
+  if n == 0 { fail Zero; }
+  return n;
+}

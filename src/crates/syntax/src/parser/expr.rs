@@ -1,18 +1,63 @@
-//! Expressions, one function per precedence level of the grammar, loosest first.
+//! Expressions. The levels from `where` to `*` are one loop over [`level`];
+//! what is looser and what is tighter has a function each.
 
 use super::{PResult, Parser};
 use crate::ast::{BinOp, CmpOp, Expr, ExprKind, Ident, LambdaBody, TextLit, UnOp};
 use crate::span::Span;
-use crate::token::{Punct, TokenKind};
+use crate::token::{Punct, TokenKind, ascii_unit};
+
+/// The grammar's levels of infix operators, loosest first.
+mod level {
+    /// `wexpr`
+    pub(super) const WHERE: u8 = 0;
+    /// `imp`
+    pub(super) const IMPLIES: u8 = 1;
+    /// `or_`
+    pub(super) const OR: u8 = 2;
+    /// `and_`
+    pub(super) const AND: u8 = 3;
+    /// `not_`: a prefix, so no infix operator has it.
+    pub(super) const NOT: u8 = 4;
+    /// `cmp`
+    pub(super) const COMPARE: u8 = 5;
+    /// `bar`
+    pub(super) const BAR: u8 = 6;
+    /// `bits`: one operator, not a chain.
+    pub(super) const BITS: u8 = 7;
+    /// `range`: one operator, not a chain.
+    pub(super) const RANGE: u8 = 8;
+    /// `sum`
+    pub(super) const SUM: u8 = 9;
+    /// `prod`
+    pub(super) const PRODUCT: u8 = 10;
+}
+
+#[derive(Clone, Copy)]
+enum Infix {
+    Binary(BinOp),
+    Compare(CmpOp),
+}
 
 impl Parser<'_> {
     /// `?expr: edge | edge "=>" expr | edge "=>" "{" stmt* "}"`.
-    pub(crate) fn expr(&mut self) -> PResult<Expr> {
-        let e = self.edge()?;
-        self.expr_rest(e)
+    pub(super) fn expr(&mut self) -> PResult<Expr> {
+        self.nest(|p| {
+            p.spine(|p| {
+                let e = p.last()?;
+                p.after_last(e)
+            })
+        })
     }
 
-    pub(super) fn expr_rest(&mut self, e: Expr) -> PResult<Expr> {
+    /// What may follow a `last` that begins an `expr`: `else`, then `->`, then `=>`.
+    pub(super) fn after_last(&mut self, e: Expr) -> PResult<Expr> {
+        let mut e = self.elses(e)?;
+        while self.eat_punct(Punct::Arrow) {
+            self.grow()?;
+            let r = self.alt()?;
+            let span = e.span.to(r.span);
+            e = Expr::new(ExprKind::Arrow(Box::new(e), Box::new(r)), span);
+        }
         if !self.eat_punct(Punct::FatArrow) {
             return Ok(e);
         }
@@ -25,29 +70,17 @@ impl Parser<'_> {
         Ok(Expr::new(ExprKind::Lambda(Box::new(e), body), span))
     }
 
-    /// `?edge: alt | edge ARROW alt`.
-    fn edge(&mut self) -> PResult<Expr> {
-        let e = self.alt()?;
-        self.edge_rest(e)
-    }
-
-    pub(super) fn edge_rest(&mut self, mut e: Expr) -> PResult<Expr> {
-        while self.eat_punct(Punct::Arrow) {
-            let r = self.alt()?;
-            let span = e.span.to(r.span);
-            e = Expr::new(ExprKind::Arrow(Box::new(e), Box::new(r)), span);
-        }
-        Ok(e)
-    }
-
     /// `?alt: wexpr | alt "else" last | cond | fail`.
     fn alt(&mut self) -> PResult<Expr> {
-        let e = self.last()?;
-        self.alt_rest(e)
+        self.spine(|p| {
+            let e = p.last()?;
+            p.elses(e)
+        })
     }
 
-    pub(super) fn alt_rest(&mut self, mut e: Expr) -> PResult<Expr> {
+    fn elses(&mut self, mut e: Expr) -> PResult<Expr> {
         while self.eat_kw_prefix("else") {
+            self.grow()?;
             let r = self.last()?;
             let span = e.span.to(r.span);
             e = Expr::new(ExprKind::Else(Box::new(e), Box::new(r)), span);
@@ -80,199 +113,148 @@ impl Parser<'_> {
         if !self.eat_kw_prefix("else") {
             return Err(self.expected("`else`"));
         }
-        let b = self.last()?;
+        let b = self.nest(Self::last)?;
         let span = lo.to(b.span);
         Ok(Expr::new(ExprKind::Cond(Box::new(c), Box::new(a), Box::new(b)), span))
     }
 
-    /// `?wexpr: imp | wexpr "where" imp`.
+    /// `?wexpr`: a value without `else`, `->`, `=>`, `fail` or `if` at its top.
     pub(super) fn wexpr(&mut self) -> PResult<Expr> {
-        let mut e = self.imp()?;
-        while self.eat_kw_prefix("where") {
-            let r = self.imp()?;
-            e = bin(BinOp::Where, e, r);
-        }
-        Ok(e)
+        self.infix(level::WHERE)
     }
 
-    /// `?imp: or_ | or_ IMPLIES imp`.
-    fn imp(&mut self) -> PResult<Expr> {
-        let e = self.or()?;
-        if self.eat_kw("implies") || self.eat_punct(Punct::ImpliesSym) {
-            let r = self.imp()?;
-            return Ok(bin(BinOp::Implies, e, r));
-        }
-        Ok(e)
-    }
-
-    /// `?or_: and_ | or_ OR and_`.
-    fn or(&mut self) -> PResult<Expr> {
-        let mut e = self.and()?;
-        while self.eat_kw("or") || self.eat_punct(Punct::OrSym) {
-            let r = self.and()?;
-            e = bin(BinOp::Or, e, r);
-        }
-        Ok(e)
-    }
-
-    /// `?and_: not_ | and_ AND not_`.
-    fn and(&mut self) -> PResult<Expr> {
-        let mut e = self.not()?;
-        while self.eat_kw("and") || self.eat_punct(Punct::AndSym) {
-            let r = self.not()?;
-            e = bin(BinOp::And, e, r);
-        }
-        Ok(e)
-    }
-
-    /// `?not_: cmp | NOT not_`.
-    fn not(&mut self) -> PResult<Expr> {
-        if self.is_kw("not") || self.is_punct(Punct::NotSym) {
-            let lo = self.bump().span;
-            let e = self.not()?;
-            let span = lo.to(e.span);
-            return Ok(Expr::new(ExprKind::Unary(UnOp::Not, Box::new(e)), span));
-        }
-        self.cmp()
-    }
-
-    /// `?cmp: bar ((CMP|IN) bar)*`.
-    fn cmp(&mut self) -> PResult<Expr> {
-        let first = self.bar()?;
-        let mut rest = Vec::new();
-        while let Some(op) = self.cmp_op() {
-            rest.push((op, self.bar()?));
-        }
-        if rest.is_empty() {
-            return Ok(first);
-        }
-        let span = rest.last().map_or(first.span, |(_, e)| first.span.to(e.span));
-        Ok(Expr::new(ExprKind::Compare(Box::new(first), rest), span))
-    }
-
-    fn cmp_op(&mut self) -> Option<CmpOp> {
-        if self.eat_kw("in") {
-            return Some(CmpOp::In);
-        }
-        let op = match self.tok().kind {
-            TokenKind::Punct(Punct::EqEq) => CmpOp::Eq,
-            TokenKind::Punct(Punct::NotEq) => CmpOp::Ne,
-            TokenKind::Punct(Punct::Lt) => CmpOp::Lt,
-            TokenKind::Punct(Punct::Le) => CmpOp::Le,
-            TokenKind::Punct(Punct::Gt) => CmpOp::Gt,
-            TokenKind::Punct(Punct::Ge) => CmpOp::Ge,
-            TokenKind::Punct(Punct::Elem) => CmpOp::In,
-            _ => return None,
-        };
-        self.bump();
-        Some(op)
-    }
-
-    /// `?bar: bits | bar "|" bits`.
+    /// `?bar`: a pattern.
     pub(super) fn bar(&mut self) -> PResult<Expr> {
-        let mut e = self.bits()?;
-        while self.eat_punct(Punct::Bar) {
-            let r = self.bits()?;
-            e = bin(BinOp::Bar, e, r);
-        }
-        Ok(e)
+        self.infix(level::BAR)
     }
 
-    /// `?bits: range | range ("band"|"bor"|"bxor"|"shl"|"shr") range`.
-    fn bits(&mut self) -> PResult<Expr> {
-        let e = self.range()?;
-        for (kw, op) in [
-            ("band", BinOp::Band),
-            ("bor", BinOp::Bor),
-            ("bxor", BinOp::Bxor),
-            ("shl", BinOp::Shl),
-            ("shr", BinOp::Shr),
-        ] {
-            if self.eat_kw_prefix(kw) {
-                let r = self.range()?;
-                return Ok(bin(op, e, r));
+    /// An expression whose infix operators are of level `min` or tighter.
+    fn infix(&mut self, min: u8) -> PResult<Expr> {
+        self.spine(|p| p.infix_here(min))
+    }
+
+    fn infix_here(&mut self, min: u8) -> PResult<Expr> {
+        // The tightest level an operator may have here: an operand on the
+        // right has taken what is tighter, and some levels allow one operator.
+        let mut max = level::PRODUCT;
+        let mut e = if min <= level::NOT && (self.is_kw("not") || self.is_punct(Punct::NotSym)) {
+            max = level::AND;
+            let lo = self.bump().span;
+            let e = self.nest(|p| p.infix(level::NOT))?;
+            let span = lo.to(e.span);
+            Expr::new(ExprKind::Unary(UnOp::Not, Box::new(e)), span)
+        } else {
+            self.un()?
+        };
+        while let Some((level, op)) = self.eat_infix(min, max) {
+            self.grow()?;
+            match op {
+                Infix::Binary(op) => {
+                    let r = match level {
+                        level::IMPLIES => self.nest(|p| p.infix(level::IMPLIES))?,
+                        tightest => self.infix(tightest + 1)?,
+                    };
+                    e = bin(op, e, r);
+                    let once = matches!(level, level::IMPLIES | level::BITS | level::RANGE);
+                    max = if once { level - 1 } else { level };
+                }
+                Infix::Compare(op) => {
+                    let mut rest = vec![(op, self.bar()?)];
+                    while let Some((_, Infix::Compare(op))) = self.eat_infix(level::COMPARE, level::COMPARE) {
+                        rest.push((op, self.bar()?));
+                    }
+                    let span = rest.last().map_or(e.span, |(_, r)| e.span.to(r.span));
+                    e = Expr::new(ExprKind::Compare(Box::new(e), rest), span);
+                    max = level::AND;
+                }
             }
         }
         Ok(e)
     }
 
-    /// `?range: sum | sum (RNG|PM) sum`.
-    fn range(&mut self) -> PResult<Expr> {
-        let e = self.sum()?;
-        let op = match self.tok().kind {
-            TokenKind::Punct(Punct::RangeIncl) => BinOp::RangeIncl,
-            TokenKind::Punct(Punct::RangeExcl) => BinOp::RangeExcl,
-            TokenKind::Punct(Punct::PlusMinus) => BinOp::PlusMinus,
-            _ => return Ok(e),
+    /// Take the infix operator at the cursor if its level is in `min..=max`.
+    fn eat_infix(&mut self, min: u8, max: u8) -> Option<(u8, Infix)> {
+        use Infix::{Binary, Compare};
+        let allowed = |level: u8| (min..=max).contains(&level);
+        let t = self.tok();
+        let found = match t.kind {
+            TokenKind::Punct(p) => match p {
+                Punct::ImpliesSym => (level::IMPLIES, Binary(BinOp::Implies)),
+                Punct::OrSym => (level::OR, Binary(BinOp::Or)),
+                Punct::AndSym => (level::AND, Binary(BinOp::And)),
+                Punct::EqEq => (level::COMPARE, Compare(CmpOp::Eq)),
+                Punct::NotEq => (level::COMPARE, Compare(CmpOp::Ne)),
+                Punct::Lt => (level::COMPARE, Compare(CmpOp::Lt)),
+                Punct::Le => (level::COMPARE, Compare(CmpOp::Le)),
+                Punct::Gt => (level::COMPARE, Compare(CmpOp::Gt)),
+                Punct::Ge => (level::COMPARE, Compare(CmpOp::Ge)),
+                Punct::Elem => (level::COMPARE, Compare(CmpOp::In)),
+                Punct::Bar => (level::BAR, Binary(BinOp::Bar)),
+                Punct::RangeIncl => (level::RANGE, Binary(BinOp::RangeIncl)),
+                Punct::RangeExcl => (level::RANGE, Binary(BinOp::RangeExcl)),
+                Punct::PlusMinus => (level::RANGE, Binary(BinOp::PlusMinus)),
+                Punct::Plus => (level::SUM, Binary(BinOp::Add)),
+                Punct::Minus => (level::SUM, Binary(BinOp::Sub)),
+                Punct::Star => (level::PRODUCT, Binary(BinOp::Mul)),
+                Punct::Slash => (level::PRODUCT, Binary(BinOp::Div)),
+                _ => return None,
+            },
+            TokenKind::Word | TokenKind::Text => {
+                // A name could not stand here, but the grammar gives these a word's end.
+                let whole = [
+                    ("implies", level::IMPLIES, Binary(BinOp::Implies)),
+                    ("or", level::OR, Binary(BinOp::Or)),
+                    ("and", level::AND, Binary(BinOp::And)),
+                    ("in", level::COMPARE, Compare(CmpOp::In)),
+                ];
+                if let Some(&(_, level, op)) = whole.iter().find(|(kw, ..)| self.is_kw(kw)) {
+                    (level, op)
+                } else {
+                    let prefixes = [
+                        ("where", level::WHERE, BinOp::Where),
+                        ("band", level::BITS, BinOp::Band),
+                        ("bor", level::BITS, BinOp::Bor),
+                        ("bxor", level::BITS, BinOp::Bxor),
+                        ("shl", level::BITS, BinOp::Shl),
+                        ("shr", level::BITS, BinOp::Shr),
+                        ("mod", level::PRODUCT, BinOp::Mod),
+                    ];
+                    let &(kw, level, op) = prefixes.iter().find(|(kw, ..)| self.at_kw_prefix(kw))?;
+                    return (allowed(level) && self.eat_kw_prefix(kw)).then_some((level, Binary(op)));
+                }
+            }
+            _ => return None,
         };
+        if !allowed(found.0) {
+            return None;
+        }
         self.bump();
-        let r = self.sum()?;
-        Ok(bin(op, e, r))
+        Some(found)
     }
 
-    /// `?sum: prod | sum SIGN prod`.
-    fn sum(&mut self) -> PResult<Expr> {
-        let mut e = self.prod()?;
-        loop {
-            let op = if self.eat_punct(Punct::Plus) {
-                BinOp::Add
-            } else if self.eat_punct(Punct::Minus) {
-                BinOp::Sub
-            } else {
-                return Ok(e);
-            };
-            let r = self.prod()?;
-            e = bin(op, e, r);
-        }
-    }
-
-    /// `?prod: un | prod (MULOP|"mod") un`.
-    fn prod(&mut self) -> PResult<Expr> {
-        let mut e = self.un()?;
-        loop {
-            let op = if self.eat_punct(Punct::Star) {
-                BinOp::Mul
-            } else if self.eat_punct(Punct::Slash) {
-                BinOp::Div
-            } else if self.eat_kw_prefix("mod") {
-                BinOp::Mod
-            } else {
-                return Ok(e);
-            };
-            let r = self.un()?;
-            e = bin(op, e, r);
-        }
-    }
-
-    /// `?un: pow | SIGN un | ("own"|"ref"|"mut") un`.
+    /// `?un: pow | SIGN un | ("own"|"ref"|"mut") un`, `?pow: post | post "^" un | post SUP`.
     fn un(&mut self) -> PResult<Expr> {
-        let op = if self.is_punct(Punct::Minus) {
-            Some(UnOp::Neg)
-        } else if self.is_punct(Punct::Plus) {
-            Some(UnOp::Pos)
-        } else if self.is_kw("own") {
-            Some(UnOp::Own)
-        } else if self.is_kw("ref") {
-            Some(UnOp::Ref)
-        } else if self.is_kw("mut") {
-            Some(UnOp::Mut)
-        } else {
-            None
+        let t = self.tok();
+        let prefix = match t.kind {
+            TokenKind::Punct(Punct::Minus) => Some(UnOp::Neg),
+            TokenKind::Punct(Punct::Plus) => Some(UnOp::Pos),
+            TokenKind::Word => match self.text_of(t) {
+                "own" => Some(UnOp::Own),
+                "ref" => Some(UnOp::Ref),
+                "mut" => Some(UnOp::Mut),
+                _ => None,
+            },
+            _ => None,
         };
-        if let Some(op) = op {
-            let lo = self.bump().span;
-            let e = self.un()?;
-            let span = lo.to(e.span);
+        if let Some(op) = prefix {
+            self.bump();
+            let e = self.nest(Self::un)?;
+            let span = t.span.to(e.span);
             return Ok(Expr::new(ExprKind::Unary(op, Box::new(e)), span));
         }
-        self.pow()
-    }
-
-    /// `?pow: post | post "^" un | post SUP`.
-    fn pow(&mut self) -> PResult<Expr> {
         let e = self.post()?;
         if self.eat_punct(Punct::Caret) {
-            let r = self.un()?;
+            let r = self.nest(Self::un)?;
             return Ok(bin(BinOp::Pow, e, r));
         }
         for (p, n) in [(Punct::Sup2, 2), (Punct::Sup3, 3)] {
@@ -286,25 +268,33 @@ impl Parser<'_> {
 
     /// `?post: atom | post "." NAME | post "(" args? ")" | post "[" args "]"`.
     fn post(&mut self) -> PResult<Expr> {
+        self.spine(Self::post_here)
+    }
+
+    fn post_here(&mut self) -> PResult<Expr> {
         let mut e = self.atom()?;
         loop {
-            if self.eat_punct(Punct::Dot) {
-                let name = self.expect_name()?;
-                let span = e.span.to(name.span);
-                e = Expr::new(ExprKind::Field(Box::new(e), name), span);
-            } else if self.eat_punct(Punct::LParen) {
-                let args = if self.is_punct(Punct::RParen) { Vec::new() } else { self.args()? };
-                self.expect_punct(Punct::RParen)?;
-                let span = self.span_from(e.span);
-                e = Expr::new(ExprKind::Call(Box::new(e), args), span);
-            } else if self.eat_punct(Punct::LBracket) {
-                let args = self.args()?;
-                self.expect_punct(Punct::RBracket)?;
-                let span = self.span_from(e.span);
-                e = Expr::new(ExprKind::Index(Box::new(e), args), span);
-            } else {
+            let TokenKind::Punct(p @ (Punct::Dot | Punct::LParen | Punct::LBracket)) = self.tok().kind else {
                 return Ok(e);
-            }
+            };
+            self.bump();
+            self.grow()?;
+            let callee = Box::new(e);
+            let lo = callee.span;
+            let kind = match p {
+                Punct::Dot => ExprKind::Field(callee, self.expect_name()?),
+                Punct::LParen => {
+                    let args = if self.is_punct(Punct::RParen) { Vec::new() } else { self.args()? };
+                    self.expect_punct(Punct::RParen)?;
+                    ExprKind::Call(callee, args)
+                }
+                _ => {
+                    let args = self.args()?;
+                    self.expect_punct(Punct::RBracket)?;
+                    ExprKind::Index(callee, args)
+                }
+            };
+            e = Expr::new(kind, self.span_from(lo));
         }
     }
 
@@ -318,7 +308,7 @@ impl Parser<'_> {
             }
             TokenKind::Num => {
                 self.bump();
-                Ok(Expr::new(ExprKind::Num(self.text_of(t).to_string()), t.span))
+                Ok(Expr::new(ExprKind::Num(ascii_unit(self.text_of(t))), t.span))
             }
             TokenKind::Text => {
                 let lit = self.text_lit()?;
@@ -331,9 +321,10 @@ impl Parser<'_> {
             }
             TokenKind::Punct(Punct::LParen) => {
                 self.bump();
-                let (args, trailing_comma) =
+                let (args, comma) =
                     if self.is_punct(Punct::RParen) { (Vec::new(), false) } else { self.args_with_trailing()? };
                 self.expect_punct(Punct::RParen)?;
+                let trailing_comma = comma && args.len() == 1;
                 Ok(Expr::new(ExprKind::Group { args, trailing_comma }, self.span_from(t.span)))
             }
             TokenKind::Punct(Punct::LBracket) => {

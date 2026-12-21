@@ -334,6 +334,8 @@ pub struct TestDecl {
     pub info: DeclInfo,
     /// Generated from their types when the test has no `@cases`: a property.
     pub params: Vec<Param>,
+    /// The written type of what the body returns: what a `@cases` row compares.
+    pub result: Option<Ty>,
     pub given: Vec<Given>,
     pub cases: Vec<Case>,
     pub body: Block,

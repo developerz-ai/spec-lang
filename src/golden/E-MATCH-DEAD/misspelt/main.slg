@@ -1,0 +1,11 @@
+type Seat = Open | Taken;
+
+pub fn number(s: Seat) -> Int = match s {
+  Opne => 1;
+  Taken => 2; //~ E-MATCH-DEAD
+}
+
+pub fn anything(s: Seat) -> Int = match s {
+  _ => 1;
+  Open => 2; //~ E-MATCH-DEAD
+}

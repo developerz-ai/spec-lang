@@ -57,6 +57,10 @@ pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> H
 impl Interp<'_> {
     pub(crate) fn eval(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
         self.tick(e.span)?;
+        self.nest(Some(e.span), |it| it.eval_kind(env, e))
+    }
+
+    fn eval_kind(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
@@ -79,7 +83,7 @@ impl Interp<'_> {
                 env.get(n).cloned().ok_or_else(|| runtime(e.span, format!("`{n}` has no value here")))
             }
             ExprKind::Const(c) => self.constant(*c),
-            ExprKind::State(s) => Ok(self.world.states[s.index()].clone()),
+            ExprKind::State(s) => self.state(*s, e.span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
             ExprKind::Call { callee, args } => self.eval_call(env, *callee, args, e.span),
             ExprKind::CallValue { callee, args } => {

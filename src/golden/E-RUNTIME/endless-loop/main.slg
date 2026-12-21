@@ -1,0 +1,5 @@
+rule spin() = {
+  while true { } //~ E-RUNTIME
+}
+test spins = { spin(); assert true; }
+test another_check_still_runs = { assert true; }

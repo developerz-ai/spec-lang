@@ -1,9 +1,8 @@
 //! Laws over random traces, with a shrunk counterexample written as a test.
 
-use crate::generate::{Pools, value};
-use crate::parallel::{RunResult, first_failure};
+use crate::counterexample::{BrokenTrace, Counterexample, Ended};
+use crate::generate::{Draw, Pools, value};
 use crate::report::Status;
-use crate::rng::{Rng, seed_for};
 use crate::scenario::{Ctx, halt_diag};
 use crate::shrink::candidates;
 use crate::trace::{TraceRun, generate, prefix_rules, replay};
@@ -11,6 +10,8 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, show};
 use spec_lang_engine::{Env, Event, Halt, Value, World};
 use spec_lang_ir::*;
+use spec_lang_world::parallel::{RunResult, first_failure};
+use spec_lang_world::{Rng, seed_for};
 use std::rc::Rc;
 
 /// What one evaluation of a law gave.
@@ -52,54 +53,68 @@ fn verdict(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, n: usize, others: &[(St
     }
 }
 
-/// Check a law; `lawful` counts the traces that started from a lawful random world.
-pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> (Status, Option<Diag>) {
+/// Whether the law holds of the run's start world alone, for these parameters.
+fn holds_at_start(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, others: &[(String, Value)]) -> bool {
+    matches!(verdict(ctx, law, run, 0, others), Verdict::Holds)
+}
+
+/// Check a law; `lawful` counts the traces that were judged from a lawful random world.
+pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
     let prog = ctx.prog;
     let law = prog.law(l);
     let decl = prog.qualified(&law.info);
     let Some((ti, traced)) = law.trace() else {
-        return (
-            Status::Fail,
-            Some(Diag::error("E-TYPE-MISMATCH", law.info.span, "a law needs a Trace parameter").with_decl(decl)),
-        );
+        let d = Diag::error("E-TYPE-MISMATCH", law.info.span, "a law needs a Trace parameter").with_decl(decl);
+        return Ended::stopped(Status::Fail, d);
     };
     let prefix = prefix_rules(prog, traced);
     let cfg = ctx.cfg;
-    // Every trace on a worker with its own interpreter; merged by trace number.
-    let merged = first_failure(cfg.traces, cfg.jobs, |i| {
-        let ctx = Ctx::new(prog, cfg);
-        match one_trace(&ctx, law, &decl, ti, traced, &prefix, i) {
-            Err(d) => RunResult { tally: 0, failure: Some(LawFailure::Broken(d)) },
-            Ok(t) => {
-                let failure = match verdict(&ctx, law, &t.run, t.run.steps.len(), &t.others) {
-                    Verdict::Holds => None,
-                    Verdict::Broken(d) => Some(LawFailure::Broken(d.in_decl(&decl).with_note(t.at()))),
-                    Verdict::False => Some(LawFailure::False),
-                };
-                RunResult { tally: u32::from(t.run.start.is_some()), failure }
+    let one = |ctx: &mut Ctx<'_>, i| {
+        let t = match one_trace(ctx, law, &decl, ti, traced, &prefix, i) {
+            Ok(t) => t,
+            Err(d) => return RunResult { tally: 0, failure: Some(LawFailure::Broken(d)) },
+        };
+        let failure = match verdict(ctx, law, &t.run, t.run.steps.len(), &t.others) {
+            Verdict::Holds => None,
+            Verdict::Broken(d) => Some(LawFailure::Broken(d.in_decl(&decl).with_note(t.at()))),
+            // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
+            Verdict::False if t.run.start.is_some() && !holds_at_start(ctx, law, &t.run, &t.others) => {
+                return RunResult { tally: 0, failure: None };
             }
-        }
-    });
+            Verdict::False => Some(LawFailure::False),
+        };
+        RunResult { tally: u32::from(t.run.start.is_some()), failure }
+    };
+    let merged = first_failure(cfg.traces, cfg.jobs, || Ctx::new(prog, cfg), one);
     *lawful = merged.tally;
     match merged.first {
-        None => (Status::Pass, None),
-        Some((_, LawFailure::Broken(d))) => (Status::Fail, Some(d)),
+        None => Ended::pass(),
+        Some((_, LawFailure::Broken(d))) => Ended::stopped(Status::Fail, d),
         Some((i, LawFailure::False)) => {
             // Run that trace again here, where its values can live, and shrink it.
             let t = match one_trace(ctx, law, &decl, ti, traced, &prefix, i) {
                 Ok(t) => t,
-                Err(d) => return (Status::Fail, Some(d)),
+                Err(d) => return Ended::stopped(Status::Fail, d),
             };
             let total = t.run.prefix.len() + t.run.steps.len();
             let run = shrink(ctx, law, t.run, &t.others);
-            let mut d = counterexample(ctx, law, &run, &t.others, total);
+            let broke_at = broke_at(ctx, law, &run, &t.others);
+            let mut d = counterexample(ctx, law, &run, &t.others, broke_at, total);
             if let Some(w) = &run.start {
                 d = crate::missing::offer(ctx, law, w, d);
             }
             let d = d
                 .in_decl(&decl)
                 .with_note(format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed));
-            (Status::Fail, Some(d))
+            let calls = |xs: Vec<(Rc<Event>, Value)>| xs.into_iter().map(|(e, _)| e).collect();
+            let trace = BrokenTrace {
+                start: run.start,
+                prefix: calls(run.prefix),
+                steps: calls(run.steps),
+                others: t.others,
+                broke_at,
+            };
+            Ended::broken_by(d, Counterexample::Trace(trace))
         }
     }
 }
@@ -155,10 +170,12 @@ const WORLD_TRIES: u32 = 200;
 fn lawful_world(ctx: &Ctx<'_>, rng: &mut Rng) -> Result<Option<World>, Diag> {
     let prog = ctx.prog;
     let mut it = ctx.interp()?;
+    let pools = Pools::default();
     for _ in 0..WORLD_TRIES {
         let mut states = Vec::new();
         for s in &prog.states {
-            states.push(value(&mut it, rng, &Pools::default(), &s.ty).map_err(|e| e.into_diag(s.info.span))?);
+            let mut draw = Draw::new(rng, &pools, &ctx.shapes);
+            states.push(value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?);
         }
         let w = World { states };
         let run = TraceRun { start: Some(w.clone()), prefix: Vec::new(), steps: Vec::new(), worlds: vec![w.clone()] };
@@ -209,7 +226,8 @@ fn shrink_start(
                 w.states[i] = c;
                 let alone =
                     TraceRun { start: Some(w.clone()), prefix: Vec::new(), steps: Vec::new(), worlds: vec![w.clone()] };
-                if !matches!(is_lawful(ctx, &alone, &mut Rng::new(0)), Ok(true)) {
+                let allowed = matches!(is_lawful(ctx, &alone, &mut Rng::new(0)), Ok(true));
+                if !allowed || !holds_at_start(ctx, law, &alone, others) {
                     continue;
                 }
                 if let Ok(r) = replay(ctx, &Some(w.clone()), &[], &steps)
@@ -240,7 +258,8 @@ fn other_params(
     let mut out = Vec::new();
     for (i, p) in law.params.iter().enumerate() {
         if i != ti {
-            out.push((p.name.clone(), value(&mut it, rng, &pools, &p.ty).map_err(|e| e.into_diag(p.span))?));
+            let mut draw = Draw::new(rng, &pools, &ctx.shapes);
+            out.push((p.name.clone(), value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?));
         }
     }
     Ok(out)
@@ -337,12 +356,23 @@ fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
     }
 }
 
-/// The counterexample as a pasteable test, where it broke, and what changed.
-fn counterexample(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, others: &[(String, Value)], from: usize) -> Diag {
-    let prog = ctx.prog;
-    let n = (0..=run.steps.len())
+/// The fewest steps of the run after which the law is false.
+fn broke_at(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, others: &[(String, Value)]) -> usize {
+    (0..=run.steps.len())
         .find(|n| matches!(verdict(ctx, law, run, *n, others), Verdict::False))
-        .unwrap_or(run.steps.len());
+        .unwrap_or(run.steps.len())
+}
+
+/// The counterexample as a pasteable test, that it broke at step `n`, and what changed.
+fn counterexample(
+    ctx: &Ctx<'_>,
+    law: &LawDecl,
+    run: &TraceRun,
+    others: &[(String, Value)],
+    n: usize,
+    from: usize,
+) -> Diag {
+    let prog = ctx.prog;
     let mut test = String::new();
     if let Some(w) = &run.start {
         let items: Vec<String> = w

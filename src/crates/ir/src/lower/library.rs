@@ -15,7 +15,7 @@ use crate::library::*;
 use crate::program::Param;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, Tail, UnOp as AU};
 use spec_lang_syntax::{SourceFile, SourceMap, Span, parse_file};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A library's files, parsed.
 pub(crate) struct LibSource {
@@ -74,10 +74,10 @@ fn load_one(
     visiting.push(name.to_string());
     let mut parse = |file: &str, required: bool| -> Option<ast::File> {
         let path = dir.join(file);
-        if !required && !path.is_file() {
+        if !required && !libs.is_file(&path) {
             return None;
         }
-        let text = match crate::load::read(&path) {
+        let text = match libs.read(&path) {
             Ok(t) => t,
             Err(f) => {
                 errors.extend(f.errors);
@@ -437,6 +437,7 @@ impl Lowerer {
                 let start = p.default.as_ref().ok_or_else(|| form(p.span, "a pretend's state needs a start value"))?;
                 let default = Some(self.lower_expr(&mut Cx::new(ModuleId(0), Body::Value), start)?);
                 self.bind_local(&mut cx, &p.name.name, true, p.name.span)?;
+                cx.type_last(&ty);
                 state.push(Param { name: p.name.name.clone(), ty, default, span: p.span });
             }
             let mut target: Option<HandlerId> = None;
@@ -528,8 +529,12 @@ impl Lowerer {
         if !matches!(self.resolve(cx, h), Err(super::scope::LookupError::Unknown)) {
             return Ok(None);
         }
-        let visible = self.visible_handler(cx.module, h);
-        let Some(hid) = visible.or_else(|| self.loaded_handler(h)) else { return Ok(None) };
+        let visible = self.visible_handler(cx.module, h, recv.span)?;
+        let found = match visible {
+            Some(h) => Some(h),
+            None => self.loaded_handler(h, recv.span)?,
+        };
+        let Some(hid) = found else { return Ok(None) };
         let handler = self.prog.handler(hid);
         let written = format!("{h}.{}", op.name);
         let Some(i) = handler.ops.iter().position(|o| o.name == op.name) else {
@@ -609,16 +614,27 @@ impl Lowerer {
     }
 
     /// The handler `name` the module may call, from its libraries.
-    pub(crate) fn visible_handler(&self, m: ModuleId, name: &str) -> Option<HandlerId> {
-        self.module_libraries(m)
-            .into_iter()
-            .flat_map(|l| l.handlers.iter().copied())
-            .find(|h| self.prog.handler(*h).name == name)
+    pub(crate) fn visible_handler(&self, m: ModuleId, name: &str, span: Span) -> R<Option<HandlerId>> {
+        self.one_handler(name, span, self.module_libraries(m).into_iter().flat_map(|l| l.handlers.iter().copied()))
     }
 
     /// Any loaded handler named `name`.
-    pub(crate) fn loaded_handler(&self, name: &str) -> Option<HandlerId> {
-        (0..self.prog.handlers.len()).map(|i| HandlerId(next_id(i))).find(|h| self.prog.handler(*h).name == name)
+    fn loaded_handler(&self, name: &str, span: Span) -> R<Option<HandlerId>> {
+        self.one_handler(name, span, (0..self.prog.handlers.len()).map(|i| HandlerId(next_id(i))))
+    }
+
+    /// The handler named `name` among `offered`. Two libraries may share one; two of one name are `E-NAME-AMBIG`.
+    fn one_handler(&self, name: &str, span: Span, offered: impl Iterator<Item = HandlerId>) -> R<Option<HandlerId>> {
+        let found: BTreeSet<HandlerId> = offered.filter(|h| self.prog.handler(*h).name == name).collect();
+        if found.len() > 1 {
+            let from: Vec<String> = found.iter().map(|h| format!("`{}`", self.prog.handler(*h).library)).collect();
+            return Err(IrError::error(
+                "E-NAME-AMBIG",
+                span,
+                format!("handler `{name}` is offered by {}: use one of them in this module", from.join(" and ")),
+            ));
+        }
+        Ok(found.first().copied())
     }
 
     /// Arguments of a library note checked against its signature, in parameter order.

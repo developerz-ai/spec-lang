@@ -126,6 +126,11 @@ impl Punct {
     }
 }
 
+/// `5µs` and `5us` are one number. Unicode has two micro signs.
+pub(crate) fn ascii_unit(number: &str) -> String {
+    number.replace(['µ', 'μ'], "u")
+}
+
 /// Symbol spellings, longest first so that a prefix never wins.
 pub(crate) const PUNCTS: &[(&str, Punct)] = &[
     ("..=", Punct::RangeIncl),
