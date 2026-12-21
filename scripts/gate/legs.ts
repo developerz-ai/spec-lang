@@ -101,7 +101,7 @@ export const LEGS: Leg[] = [
     about: "every test of the toolchain's crates",
     inputs: ["src/**", "rust-toolchain.toml", "libs/**", "docs/**", "pocs/*/src/**", "README.md"],
     tools: ["rust", "ruby", "cpp"],
-    run: ["cd src && cargo nextest run --workspace"],
+    run: ["cd src && cargo nextest run --workspace --no-fail-fast"],
   },
   {
     name: "parser-diff",

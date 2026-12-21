@@ -70,3 +70,23 @@ export function next(p: Pull): Next {
   const actionable = p.mergeable === "CONFLICTING" || failed.length > 0;
   return { done: actionable || (pending.length === 0 && (review !== undefined || open.length > 0)), lines };
 }
+
+const LOG_TAIL = 80;
+/** What a build or a test run says while nothing is wrong. */
+const PROGRESS = /^\s*(PASS|SLOW|Compiling|Checking|Downloaded|Downloading|Finished|Fresh)\b/;
+
+/** What a failed job's log says of the failure: the output of the step that failed, without its passes and progress. */
+export function failure(log: string): string[] {
+  const lines = log
+    .trimEnd()
+    .split("\n")
+    .map((l) => Bun.stripANSI(l.replace(/^\S+Z /, "")));
+  const last = lines.findLastIndex((l) => l.startsWith("##[error]"));
+  const end = last < 0 ? lines.length : last;
+  // A step prints its command and environment in a group, then its output.
+  const start = lines.slice(0, end).findLastIndex((l) => l.startsWith("##[endgroup]")) + 1;
+  return lines
+    .slice(start, end)
+    .filter((l) => !PROGRESS.test(l) && !l.startsWith("##["))
+    .slice(-LOG_TAIL);
+}

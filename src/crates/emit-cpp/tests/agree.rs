@@ -75,6 +75,6 @@ fn every_check_ends_as_the_evaluator_says() {
             assert_eq!(halves[k % 2].next(), Some(line), "{name}");
         }
     }
-    let wrong = run(&test, &["order", "--shard", "2/2"]);
+    let wrong = run(&test, &[PROGRAMS[0], "--shard", "2/2"]);
     assert_eq!((wrong.status.code(), wrong.stdout.is_empty()), (Some(2), true));
 }
