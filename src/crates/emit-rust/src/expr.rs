@@ -457,12 +457,14 @@ impl Fx<'_, '_> {
     fn compare(&mut self, first: &Expr, links: &[(spec_lang_lir::Prim, Expr)]) -> Code {
         // One link: the primitive itself. More: each right side runs only while the earlier links held.
         if let [(op, right)] = links {
-            let args = if op.is_containment() {
-                vec![right.clone(), first.clone()]
-            } else {
-                vec![first.clone(), right.clone()]
-            };
-            return self.prim(*op, &args, &LTy::Bool);
+            if !op.is_containment() {
+                return self.prim(*op, &[first.clone(), right.clone()], &LTy::Bool);
+            }
+            // `x in xs` prints as `xs.contains(x)`, yet `x` runs first. Where that shows, both are bound in order below.
+            let shows = |c: Code| c.fail || c.m;
+            if !(shows(self.value(first)) && shows(self.value(right))) {
+                return self.prim(*op, &[right.clone(), first.clone()], &LTy::Bool);
+            }
         }
         let l = self.value(first);
         let lt = self.tmp();

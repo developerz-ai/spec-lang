@@ -68,7 +68,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 | Patterns | steps in order; the first failing test is no match; bindings do not escape an `Is` |
 | Show | `"{x}"` prints Text raw and anything else as source: `src/eval/show.rs` is the format, character for character. A tuple of one item prints its comma, `(2,)`, because `(2)` reads back as `2` |
 | Value order | `false < true`; numbers by value; Text by code point (a prefix first); records field by field; sums by declared variant, then fields; lists and tuples item by item; sets and maps as their ascending sequences. `Set` and `Map` iterate ascending; every `sort`, `min`, `max`, `distinct`, `group_by` uses this order |
-| Int | exact. A printer may use any representation that stops with `E-RUNTIME` where the exact result leaves it: the engine and the evaluator use `i128` with checked `+ - * neg pow shl abs`, and every corpus program stays inside it. 64 bits are not enough: `f04-int-edges` computes up to `2^127 - 1` |
+| Int | exact, from `-2^127` to `2^127 - 1`. An operation whose exact result leaves that range stops with `E-RUNTIME` **where it is computed**: before anything to its right is evaluated, and also when nothing reads the result. A host with unbounded integers checks each result just the same (`overflow-everywhere`, `order-of-ends`); it may leave a check out only where `lir::facts` shows that nobody can see it |
 | Text | sizes, `take` and `drop` count code points; `trim` removes the 25 `White_Space` code points; nothing is normalised |
 | Budget | 20,000,000 evaluation steps per machine, then `E-RUNTIME` (the engine's; the counts are not identical, so a program that runs out may disagree) |
 | Depth | 30,000 nested evaluations on a stack of 512 MB, then `E-RUNTIME` (`crates/world/src/stack.rs`): a recursion that does not end is a failing check, never a crash of the runner. A printer has its language's own stack and no such count; the judge has no program that recurses past it |
@@ -82,7 +82,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 | `eq` | `(T, T) -> Bool` | structural equality on every type but functions |
 | `ne` | `(T, T) -> Bool` | not `eq` |
 | `not` | `(Bool) -> Bool` | negation |
-| `int.add` | `(Int, Int) -> Int` | exact sum; stops E-RUNTIME outside the printer's integer range (the engine's is i128) |
+| `int.add` | `(Int, Int) -> Int` | exact sum; stops E-RUNTIME outside 128 bits |
 | `int.sub` | `(Int, Int) -> Int` | exact difference; stops E-RUNTIME on overflow |
 | `int.mul` | `(Int, Int) -> Int` | exact product; stops E-RUNTIME on overflow |
 | `int.neg` | `(Int) -> Int` | negation; stops E-RUNTIME on overflow |
