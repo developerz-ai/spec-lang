@@ -1,5 +1,5 @@
-//! Small programs, one for each thing the corpus does not show, printed as one batch project: every check ends in C++
-//! as it does in the LIR's evaluator. It needs `cmake` and `c++`, as every printed project does.
+//! A few programs of the corpus printed as one batch project: every check ends in C++ as it does in the LIR's
+//! evaluator, whole and in shards. It needs `cmake` and `c++`, as every printed project does.
 
 #![allow(clippy::panic, clippy::expect_used)]
 
@@ -9,21 +9,19 @@ use spec_lang_lir::{Lir, Printer};
 use std::path::Path;
 use std::process::{Command, Output};
 
+/// Of `src/corpus/`: defaults, names, order of ends, undone writes and recursive types.
+const PROGRAMS: [&str; 5] =
+    ["defaults-that-end", "names-of-a-runtime", "order-of-ends", "state-undeclared-writes", "types-in-circles"];
+
 fn programs() -> Vec<(String, Lir)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
-    let entries = std::fs::read_dir(&dir).expect("tests/programs");
-    let mut all: Vec<(String, Lir)> = entries
-        .map(|e| {
-            let path = e.expect("a directory entry").path();
-            let program = spec_lang_ir::load_project(&path).unwrap_or_else(|f| panic!("{}", f.render()));
-            let errors = spec_lang_check::check(&program);
-            assert!(errors.is_empty(), "{errors:?}");
-            let lir = spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"));
-            (path.file_name().expect("a name").to_string_lossy().into_owned(), lir)
-        })
-        .collect();
-    all.sort_by(|a, b| a.0.cmp(&b.0));
-    all
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let lowered = |name: &str| {
+        let program = spec_lang_ir::load_project(&corpus.join(name)).unwrap_or_else(|f| panic!("{}", f.render()));
+        let errors = spec_lang_check::check(&program);
+        assert!(errors.is_empty(), "{errors:?}");
+        spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
+    };
+    PROGRAMS.iter().map(|name| (name.to_string(), lowered(name))).collect()
 }
 
 fn run(script: &Path, args: &[&str]) -> Output {

@@ -4,8 +4,10 @@ state m: Map[Int, Int];
 fn head(xs: List[Int]) -> Int = xs[0];
 fn add(a: Int, b: Int) -> Int = a + b;
 fn endless(n: Int) -> Int = 1 + endless(n + 1);
+@why("a new key is a plain write")
 @uses(m.write)
 pub rule put(k: Int, v: Int) = { m[k] = v; }
+@why("the value ends before anything is written")
 @uses(m.write)
 pub rule put_twice(k: Int) -> Int = { m[k] = head([]); return 1; }
 

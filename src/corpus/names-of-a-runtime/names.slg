@@ -1,4 +1,4 @@
-// Names C++ or the printer owns, beside the names they are given.
+// Names a target language or a printed runtime owns, beside the names they are given.
 type new_(int: Int, int_: Int);
 type Email = Mail(text: Text) | NULL | Phone(new: Int, new_: Int);
 
@@ -10,6 +10,7 @@ fn new2(class: Int) -> Int = class;
 fn show(n: Int) -> Int = n + 1;
 fn valid(n: Int) -> Int = n + 2;
 
+@why("a rule may be called what C++ calls an operator")
 @uses(world.write, world_.write)
 pub rule delete(this: Int, this_: Int) = {
   world = this;
@@ -24,6 +25,7 @@ test names_do_not_meet = {
   let e = Phone(1, new_: 2);
   assert e.new == 1 and e.new_ == 2;
   assert Mail("a").text == "a";
+  assert new_(1, int_: 2) == new_(int: 1, int_: 2);
   delete(4, this_: 5);
   assert world == 4 and world_ == 5;
 }

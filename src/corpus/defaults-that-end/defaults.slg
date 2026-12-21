@@ -1,4 +1,4 @@
-// Defaults that end without a value, or read what C++ cannot hold.
+// Defaults that end without a value, or read what 128 bits cannot hold.
 state base: Int = 5;
 const LIMIT = 170141183460469231731687303715884105727;
 const BAD = head([]);
@@ -11,7 +11,7 @@ fn over(n: Int, m: Int = n + LIMIT) -> Int = n - m;
 fn uses_bad(n: Int) -> Int = if n > 0 then BAD else n;
 
 @cases((1, 2) -> 3, 1 -> fail Missing, 0 -> 0)
-fn late_case(a: Int, b: Int = head(if a > 0 then [] else [a])) -> Int = a + b;
+pub fn late_case(a: Int, b: Int = head(if a > 0 then [] else [a])) -> Int = a + b;
 
 test a_default_refuses = {
   late(1) -> fail Missing;

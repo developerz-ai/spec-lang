@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 49 programs, 1,329 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
+> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 54 programs, 1,349 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes, but for one: TypeScript and Ruby miss an overflow in `order-of-ends`.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
@@ -67,6 +67,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-write-order` | 7 | a write takes its value, then its keys, when either changes state; a removal keeps the claims on what is left |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
+| `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
+| `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
+| `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
+| `order-of-ends` | 4 | which of two ends is reached, left to right: a refusal, an overflow, a recursion without end |
+| `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

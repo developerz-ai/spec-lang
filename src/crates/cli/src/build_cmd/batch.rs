@@ -13,6 +13,7 @@ use crate::output::emit;
 use spec_lang_diag::{Diag, JsonWriter};
 use spec_lang_ir::Program;
 use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_world::stack::with_stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
@@ -142,6 +143,12 @@ fn line(target: &str, name: &str, result: &Result<Vec<OutFile>, Refused>) -> Jso
     }
 }
 
+/// The next item nobody has taken, and its place.
+fn take<'a, T>(items: &'a [T], next: &AtomicUsize) -> Option<(usize, &'a T)> {
+    let i = next.fetch_add(1, Ordering::Relaxed);
+    items.get(i).map(|item| (i, item))
+}
+
 /// `f` of every item on every core, in the items' order.
 fn parallel<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
     let next = AtomicUsize::new(0);
@@ -149,13 +156,14 @@ fn parallel<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U>
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     std::thread::scope(|s| {
         for _ in 0..cores.min(items.len()) {
+            // A program may nest as deep here as it may when it is built alone.
             s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(item) = items.get(i) else { break };
-                    let result = f(item);
-                    done.lock().unwrap_or_else(|e| e.into_inner()).push((i, result));
-                }
+                with_stack(|| {
+                    while let Some((i, item)) = take(items, &next) {
+                        let result = f(item);
+                        done.lock().unwrap_or_else(|e| e.into_inner()).push((i, result));
+                    }
+                })
             });
         }
     });
