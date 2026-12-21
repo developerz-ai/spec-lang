@@ -7,7 +7,7 @@ import * as levels from "./levels.ts";
 import * as model from "./model.ts";
 import * as physics from "./physics.ts";
 
-/** type View (hop/world.slg:145): everything the screen needs, read once per frame */
+/** type View (hop/world.slg:162): everything the screen needs, read once per frame */
 export interface View {
   readonly stage: model.Level;
   readonly ticks: bigint;
@@ -28,7 +28,7 @@ export const View: rt.RecordType<View> = rt.record<View>("hop.world.View", () =>
   rt.field("mode", "mode", model.Mode),
 ]);
 
-/** fn mode_text (hop/world.slg:135) */
+/** fn mode_text (hop/world.slg:152) */
 export function modeText(m: model.Mode): string {
   if (m.kind === "Playing") {
     return "playing";
@@ -42,12 +42,12 @@ export function modeText(m: model.Mode): string {
   return rt.noMatch();
 }
 
-/** fn summary (hop/world.slg:141): one line that sums up a run, printed after the last tick */
+/** fn summary (hop/world.slg:158): one line that sums up a run, printed after the last tick */
 export function summary(w: World): string {
   return `end ${w.ticks} ${modeText(w.mode)} gems ${w.taken.size}/${BigInt(w.stage.gems.length)} lives ${w.lives} at ${geom.vecText(w.player.at)}`;
 }
 
-/** fn view (hop/world.slg:148) */
+/** fn view (hop/world.slg:173) */
 export function view(w: World): View {
   return View.make([w.stage, w.ticks, w.player, w.taken, w.crawlers.values(), w.lives, w.mode]);
 }
@@ -72,7 +72,7 @@ export function start(w: World, level: bigint): null {
   });
 }
 
-/** rule lose (hop/world.slg:41): a hit or a fall costs a life and sends the hero back to the start; the last one ends the game */
+/** rule lose (hop/world.slg:44): a hit or a fall costs a life and sends the hero back to the start; the last one ends the game */
 export function lose(w: World, why: string): null {
   return rt.atomic(w, () => {
     if (!(w.mode.kind === "Playing")) rt.fail("Over");
@@ -87,7 +87,7 @@ export function lose(w: World, why: string): null {
   });
 }
 
-/** rule step (hop/world.slg:53): one tick of play: carry, steer, jump, fall, then everything the hero touches */
+/** rule step (hop/world.slg:56): one tick of play: carry, steer, jump, fall, then everything the hero touches */
 export function step(w: World, pad: model.Pad): null {
   return rt.atomic(w, () => {
     if (!(w.mode.kind === "Playing")) rt.fail("Over");

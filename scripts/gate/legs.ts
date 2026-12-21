@@ -120,6 +120,15 @@ export const LEGS: Leg[] = [
     tools: ["compiler"],
     run: ["src/bin/lark-diff"],
   },
+  {
+    name: "slg-fmt",
+    area: "src",
+    about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
+    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,src/corpus,play/examples,pocs/*/src}/**/*.slg"],
+    tools: ["compiler"],
+    // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
+    run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
+  },
   corpus("rust", ["rust"]),
   corpus("ts", []),
   corpus("ruby", ["ruby"]),

@@ -521,7 +521,7 @@ void steps_hop_tests_moves_a_fast_fall_lands(program::Machine& ctx) {
 }
 
 // the meadow is winnable, with every gem, without losing a life
-// test hop.tests.runs.the_meadow_can_be_won (hop/tests/runs.slg:42)
+// test hop.tests.runs.the_meadow_can_be_won (hop/tests/runs.slg:46)
 void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   for (const auto& h : slg_program::hop::tests::runs::meadow_win) {
@@ -536,7 +536,7 @@ void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx) {
 }
 
 // the ridge is winnable too
-// test hop.tests.runs.the_ridge_can_be_won (hop/tests/runs.slg:54)
+// test hop.tests.runs.the_ridge_can_be_won (hop/tests/runs.slg:58)
 void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 2_i);
   for (const auto& h : slg_program::hop::tests::runs::ridge_win) {
@@ -668,7 +668,7 @@ void steps_hop_tests_touches_starting_again_resets_everything(program::Machine& 
 }
 
 // a body just past the first ledge of the meadow, still within its coyote ticks
-// test hop.world.past_the_first_ledge (hop/world.slg:152)
+// test hop.world.past_the_first_ledge (hop/world.slg:185)
 void given_hop_world_past_the_first_ledge([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -683,7 +683,7 @@ void given_hop_world_past_the_first_ledge([[maybe_unused]] Suite& suite, [[maybe
 void steps_hop_world_past_the_first_ledge([[maybe_unused]] program::Machine& ctx) {}
 
 // running at the stone step of the meadow
-// test hop.world.running_at_the_step (hop/world.slg:156)
+// test hop.world.running_at_the_step (hop/world.slg:189)
 void given_hop_world_running_at_the_step([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -698,7 +698,7 @@ void given_hop_world_running_at_the_step([[maybe_unused]] Suite& suite, [[maybe_
 void steps_hop_world_running_at_the_step([[maybe_unused]] program::Machine& ctx) {}
 
 // a one-metre room whose ceiling is lower than a jump
-// test hop.world.under_a_low_ceiling (hop/world.slg:160)
+// test hop.world.under_a_low_ceiling (hop/world.slg:196)
 void given_hop_world_under_a_low_ceiling([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value =
       rt::checked(
@@ -727,7 +727,7 @@ void given_hop_world_under_a_low_ceiling([[maybe_unused]] Suite& suite, [[maybe_
 }
 void steps_hop_world_under_a_low_ceiling([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.riding_the_mover (hop/world.slg:173)
+// test hop.world.riding_the_mover (hop/world.slg:217)
 void given_hop_world_riding_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -741,7 +741,7 @@ void given_hop_world_riding_the_mover([[maybe_unused]] Suite& suite, [[maybe_unu
 }
 void steps_hop_world_riding_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.above_the_mover (hop/world.slg:176)
+// test hop.world.above_the_mover (hop/world.slg:223)
 void given_hop_world_above_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -753,7 +753,7 @@ void given_hop_world_above_the_mover([[maybe_unused]] Suite& suite, [[maybe_unus
 }
 void steps_hop_world_above_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.at_the_third_gem (hop/world.slg:179)
+// test hop.world.at_the_third_gem (hop/world.slg:226)
 void given_hop_world_at_the_third_gem([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -765,7 +765,7 @@ void given_hop_world_at_the_third_gem([[maybe_unused]] Suite& suite, [[maybe_unu
 }
 void steps_hop_world_at_the_third_gem([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.falling_on_the_crawler (hop/world.slg:182)
+// test hop.world.falling_on_the_crawler (hop/world.slg:229)
 void given_hop_world_falling_on_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -789,7 +789,7 @@ void given_hop_world_falling_on_the_crawler([[maybe_unused]] Suite& suite, [[may
 }
 void steps_hop_world_falling_on_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.running_at_the_crawler (hop/world.slg:189)
+// test hop.world.running_at_the_crawler (hop/world.slg:237)
 void given_hop_world_running_at_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -814,7 +814,7 @@ void given_hop_world_running_at_the_crawler([[maybe_unused]] Suite& suite, [[may
 }
 void steps_hop_world_running_at_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out (hop/world.slg:196)
+// test hop.world.about_to_fall_out (hop/world.slg:245)
 void given_hop_world_about_to_fall_out([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -827,7 +827,7 @@ void given_hop_world_about_to_fall_out([[maybe_unused]] Suite& suite, [[maybe_un
 }
 void steps_hop_world_about_to_fall_out([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:199)
+// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:251)
 void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -843,7 +843,7 @@ void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Suite&
 }
 void steps_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.beside_the_flag (hop/world.slg:202)
+// test hop.world.beside_the_flag (hop/world.slg:258)
 void given_hop_world_beside_the_flag([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -856,7 +856,7 @@ void given_hop_world_beside_the_flag([[maybe_unused]] Suite& suite, [[maybe_unus
 void steps_hop_world_beside_the_flag([[maybe_unused]] program::Machine& ctx) {}
 
 // a gem already taken, then a fall
-// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:205)
+// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:261)
 void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -872,7 +872,7 @@ void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Suite& sui
 void steps_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] program::Machine& ctx) {}
 
 // rising beside a crawler, feet above its middle
-// test hop.world.rising_beside_the_crawler (hop/world.slg:209)
+// test hop.world.rising_beside_the_crawler (hop/world.slg:269)
 void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -897,7 +897,7 @@ void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Suite& suite, [[
 void steps_hop_world_rising_beside_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
 // under the mover, inside its thickness, falling
-// test hop.world.under_the_mover (hop/world.slg:217)
+// test hop.world.under_the_mover (hop/world.slg:278)
 void given_hop_world_under_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -910,7 +910,7 @@ void given_hop_world_under_the_mover([[maybe_unused]] Suite& suite, [[maybe_unus
 void steps_hop_world_under_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // falling as fast as anything falls, onto the first floor
-// test hop.world.falling_fast_onto_the_floor (hop/world.slg:221)
+// test hop.world.falling_fast_onto_the_floor (hop/world.slg:282)
 void given_hop_world_falling_fast_onto_the_floor([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -993,7 +993,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_start, program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // speeds stay in bounds, so a body never passes through a solid in one tick
-  // law hop.laws.speed_is_bounded (hop/laws.slg:14)
+  // law hop.laws.speed_is_bounded (hop/laws.slg:15)
   suite.laws.push_back(
       {"hop.laws.speed_is_bounded",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1014,7 +1014,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_start, program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // a gem once taken stays taken until the level starts again
-  // law hop.laws.taken_only_grows (hop/laws.slg:19)
+  // law hop.laws.taken_only_grows (hop/laws.slg:21)
   suite.laws.push_back(
       {"hop.laws.taken_only_grows",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1027,7 +1027,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // lives only go down during play
-  // law hop.laws.lives_never_rise (hop/laws.slg:23)
+  // law hop.laws.lives_never_rise (hop/laws.slg:25)
   suite.laws.push_back(
       {"hop.laws.lives_never_rise",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1038,7 +1038,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // no lives left is exactly a lost game
-  // law hop.laws.lost_means_no_lives (hop/laws.slg:27)
+  // law hop.laws.lost_means_no_lives (hop/laws.slg:29)
   suite.laws.push_back(
       {"hop.laws.lost_means_no_lives",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1051,7 +1051,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_start, program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // a finished game is final: a step is refused and nothing moves
-  // law hop.laws.over_is_final (hop/laws.slg:31)
+  // law hop.laws.over_is_final (hop/laws.slg:33)
   suite.laws.push_back(
       {"hop.laws.over_is_final",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1064,7 +1064,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // time moves one tick per accepted step
-  // law hop.laws.one_tick_per_step (hop/laws.slg:35)
+  // law hop.laws.one_tick_per_step (hop/laws.slg:37)
   suite.laws.push_back(
       {"hop.laws.one_tick_per_step",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
@@ -1077,7 +1077,7 @@ void run(const rt::test::Config& config) {
        {program::rule::hop_world_step},
        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
   // a taken gem is one the level has
-  // law hop.laws.taken_are_real_gems (hop/laws.slg:39)
+  // law hop.laws.taken_are_real_gems (hop/laws.slg:41)
   suite.laws.push_back(
       {"hop.laws.taken_are_real_gems",
        []([[maybe_unused]] Gen g) -> Suite::Bound {

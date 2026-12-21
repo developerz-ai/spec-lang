@@ -40,7 +40,7 @@ export const meadow = rt.lazy(
     ]),
 );
 
-/** const ridge (hop/levels.slg:41): a moving platform over a wide gap, then two crawlers on high ground a jump can reach */
+/** const ridge (hop/levels.slg:45): a moving platform over a wide gap, then two crawlers on high ground a jump can reach */
 export const ridge = rt.lazy(
   (): model.Level =>
     model.Level.make([
@@ -92,7 +92,7 @@ export function slab(from: geom.Vec3, to: geom.Vec3, color: model.Rgb): model.So
   return model.Solid.make([geom.Box.make([from, to]), color]);
 }
 
-/** fn level (hop/levels.slg:60) */
+/** fn level (hop/levels.slg:76) */
 export function level(n: bigint): model.Level {
   rt.check(LevelNo, n, "argument `n`");
   return rt.check(model.Level, n === 1n ? meadow() : ridge());

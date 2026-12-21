@@ -18,7 +18,11 @@ type Bush = Tree where forks(self) <= 9;
 state garden: Map[1..=4, Rose];
 state tallest: Tree = Leaf;
 
-@cases(Leaf -> 0, Fork(Leaf, mid: Leaf, right: Leaf) -> 1, Fork(Fork(Leaf, mid: Leaf, right: Leaf), mid: Leaf, right: Leaf) -> 2)
+@cases(
+  Leaf -> 0,
+  Fork(Leaf, mid: Leaf, right: Leaf) -> 1,
+  Fork(Fork(Leaf, mid: Leaf, right: Leaf), mid: Leaf, right: Leaf) -> 2,
+)
 fn forks(t: Tree) -> Int = match t {
   Leaf => 0;
   Fork(a, b, c) => 1 + forks(a) + forks(b) + forks(c);
@@ -78,7 +82,11 @@ pub rule plant(at: 1..=4, r: Rose) = {
 
 @why("a graft goes under the root and leaves the rest of the garden alone")
 @uses(garden.write)
-@guard(at in garden else Bare, garden[at].kids.size < 3 else Full, blooms(garden[at]) + blooms(r) <= 40 else TooBig)
+@guard(
+  at in garden else Bare,
+  garden[at].kids.size < 3 else Full,
+  blooms(garden[at]) + blooms(r) <= 40 else TooBig,
+)
 pub rule graft(at: 1..=4, r: Rose) -> Int = {
   garden[at].kids.push(r);
   return garden[at].kids.size;

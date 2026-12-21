@@ -158,7 +158,7 @@ void given_todo_tests_scenarios_unknown_numbers_are_refused(Suite& suite, Machin
 void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx, slg_program::todo::model::TaskNo no);
 
 // a named start world for tests in other modules: three open tasks, one done
-// test todo.board.three_open_one_done (todo/board.slg:98)
+// test todo.board.three_open_one_done (todo/board.slg:99)
 void given_todo_board_three_open_one_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> value =
       rt::Map<rt::Int, slg_program::todo::model::Task>{

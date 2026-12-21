@@ -66,7 +66,10 @@ pub fn read_pad() -> Pad = Pad(
 );
 
 @why("the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD")
-@uses(screen.write, world.stage.read, world.ticks.read, world.player.read, world.taken.read, world.crawlers.read, world.lives.read, world.mode.read)
+@uses(
+  screen.write, world.stage.read, world.ticks.read, world.player.read, world.taken.read,
+  world.crawlers.read, world.lives.read, world.mode.read,
+)
 pub rule present() = {
   let f = render.scene(world.view());
   clear_background(f.sky);

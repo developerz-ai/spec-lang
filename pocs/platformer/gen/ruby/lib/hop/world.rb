@@ -74,7 +74,7 @@ module Hop
       end
     end
 
-    # rule lose (hop/world.slg:41)
+    # rule lose (hop/world.slg:44)
     # @why a hit or a fall costs a life and sends the hero back to the start; the last one ends the game
     def self.lose(why)
       Spec.rule do
@@ -90,7 +90,7 @@ module Hop
       end
     end
 
-    # rule step (hop/world.slg:53)
+    # rule step (hop/world.slg:56)
     # @why one tick of play: carry, steer, jump, fall, then everything the hero touches
     def self.step(pad)
       Spec.rule do
@@ -172,7 +172,7 @@ module Hop
       end
     end
 
-    # fn mode_text (hop/world.slg:135)
+    # fn mode_text (hop/world.slg:152)
     def self.mode_text(m)
       case m
       when Hop::Model::Mode::Playing then "playing"
@@ -181,13 +181,13 @@ module Hop
       end
     end
 
-    # fn summary (hop/world.slg:141)
+    # fn summary (hop/world.slg:158)
     # @why one line that sums up a run, printed after the last tick
     def self.summary
       "end #{ticks} #{mode_text(mode)} gems #{taken.size}/#{stage.gems.size} lives #{lives} at #{Hop::Geom.vec_text(player.at)}"
     end
 
-    # type View (hop/world.slg:145)
+    # type View (hop/world.slg:162)
     # @why everything the screen needs, read once per frame
     View = Data.define(:stage, :ticks, :player, :taken, :crawlers, :lives, :mode) do
       extend Spec::Record
@@ -205,7 +205,7 @@ module Hop
       end
     end
 
-    # fn view (hop/world.slg:148)
+    # fn view (hop/world.slg:173)
     def self.view = View.new(stage:, ticks:, player:, taken:, crawlers: crawlers.values, lives:, mode:)
   end
 end

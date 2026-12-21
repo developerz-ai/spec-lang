@@ -39,4 +39,6 @@ test fields_of_variants = {
   class_of(Square(3, side: 4)) -> 3;
 }
 
-test states = { assert hash == 1 and hash_ == 2; }
+test states = {
+  assert hash == 1 and hash_ == 2;
+}

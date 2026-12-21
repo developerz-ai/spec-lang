@@ -6,14 +6,27 @@
 type Card(rank: Int, suit: Text);
 
 const hand: List[Card] = [
-  Card(7, suit: "h"), Card(2, suit: "s"), Card(7, suit: "c"), Card(9, suit: "d"), Card(2, suit: "h"), Card(7, suit: "d"),
+  Card(7, suit: "h"), Card(2, suit: "s"), Card(7, suit: "c"), Card(9, suit: "d"),
+  Card(2, suit: "h"), Card(7, suit: "d"),
 ];
 
-@cases([] -> [], [1] -> [1], [3, 1, 2] -> [1, 2, 3], [2, 1, 2, 1] -> [1, 1, 2, 2], [-1, -10, 5, 0] -> [-10, -1, 0, 5],
-  [10, 9, 100] -> [9, 10, 100], [18446744073709551616, 9007199254740993, 9007199254740992] -> [9007199254740992, 9007199254740993, 18446744073709551616])
+@cases(
+  [] -> [],
+  [1] -> [1],
+  [3, 1, 2] -> [1, 2, 3],
+  [2, 1, 2, 1] -> [1, 1, 2, 2],
+  [-1, -10, 5, 0] -> [-10, -1, 0, 5],
+  [10, 9, 100] -> [9, 10, 100],
+  [18446744073709551616, 9007199254740993, 9007199254740992]
+    -> [9007199254740992, 9007199254740993, 18446744073709551616],
+)
 pub fn sorted(xs: List[Int]) -> List[Int] = xs.sort();
 
-@cases(["b", "a", "C"] -> ["C", "a", "b"], ["10", "9", "1"] -> ["1", "10", "9"], ["ab", "a", ""] -> ["", "a", "ab"])
+@cases(
+  ["b", "a", "C"] -> ["C", "a", "b"],
+  ["10", "9", "1"] -> ["1", "10", "9"],
+  ["ab", "a", ""] -> ["", "a", "ab"],
+)
 pub fn sorted_text(xs: List[Text]) -> List[Text] = xs.sort();
 
 @cases(["ccc", "a", "bb", "dd", "e"] -> ["a", "e", "bb", "dd", "ccc"])
@@ -67,9 +80,12 @@ test desc_keeps_ties_and_reversed_turns_them = {
 }
 
 test sort_by_two_keys = {
-  assert hand.sort(c => (c.rank, c.suit)).map(c => "{c.rank}{c.suit}").join(" ") == "2h 2s 7c 7d 7h 9d";
-  assert hand.sort(c => (c.suit, 0 - c.rank)).map(c => "{c.rank}{c.suit}").join(" ") == "7c 9d 7d 7h 2h 2s";
-  assert hand.sort(it.suit).sort(it.rank).map(c => "{c.rank}{c.suit}").join(" ") == "2h 2s 7c 7d 7h 9d";
+  assert hand.sort(c => (c.rank, c.suit)).map(c => "{c.rank}{c.suit}").join(" ")
+    == "2h 2s 7c 7d 7h 9d";
+  assert hand.sort(c => (c.suit, 0 - c.rank)).map(c => "{c.rank}{c.suit}").join(" ")
+    == "7c 9d 7d 7h 2h 2s";
+  assert hand.sort(it.suit).sort(it.rank).map(c => "{c.rank}{c.suit}").join(" ")
+    == "2h 2s 7c 7d 7h 9d";
 }
 
 test distinct_keeps_the_earliest = {

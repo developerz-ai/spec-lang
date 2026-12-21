@@ -23,8 +23,19 @@ pub fn levels(xs: List[Level]) -> List[Level] = xs.sort();
 pub fn shapes(xs: List[Shape]) -> List[Shape] = xs.sort();
 
 @cases(
-  [Version(1, minor: 10), Version(1, minor: 9), Version(0, minor: 99), Version(1, minor: 9, tag: "rc"), Version(1, minor: 9, tag: "b")]
-    -> [Version(0, minor: 99), Version(1, minor: 9), Version(1, minor: 9, tag: "b"), Version(1, minor: 9, tag: "rc"), Version(1, minor: 10)],
+  [
+    Version(1, minor: 10),
+    Version(1, minor: 9),
+    Version(0, minor: 99),
+    Version(1, minor: 9, tag: "rc"),
+    Version(1, minor: 9, tag: "b"),
+  ] -> [
+    Version(0, minor: 99),
+    Version(1, minor: 9),
+    Version(1, minor: 9, tag: "b"),
+    Version(1, minor: 9, tag: "rc"),
+    Version(1, minor: 10),
+  ],
 )
 pub fn versions(xs: List[Version]) -> List[Version] = xs.sort();
 
@@ -48,7 +59,10 @@ pub fn options(xs: List[Option[Int]]) -> List[Option[Int]] = xs.sort();
 )
 pub fn sets(xs: List[Set[Int]]) -> List[Set[Int]] = xs.sort();
 
-@cases([-1, 9007199254740993, 9007199254740992, -18446744073709551616, 0] -> [-18446744073709551616, -1, 0, 9007199254740992, 9007199254740993])
+@cases(
+  [-1, 9007199254740993, 9007199254740992, -18446744073709551616, 0]
+    -> [-18446744073709551616, -1, 0, 9007199254740992, 9007199254740993],
+)
 pub fn numbers(xs: List[Int]) -> List[Int] = xs.sort();
 
 test min_max_follow_the_same_order = {
@@ -66,7 +80,8 @@ test sets_and_maps_iterate_in_that_order = {
   assert Set(Rect(1, h: 1), Dot, Circle(1)).list == [Dot, Circle(1), Rect(1, h: 1)];
   assert Set(true, false).list == [false, true];
   assert Map(High -> 1, Low -> 2).keys == [Low, High];
-  assert Map(Job(High, name: "a") -> 1, Job(Low, name: "z") -> 2, Job(Low, name: "b") -> 3).values == [3, 2, 1];
+  assert Map(Job(High, name: "a") -> 1, Job(Low, name: "z") -> 2, Job(Low, name: "b") -> 3).values
+    == [3, 2, 1];
   assert Map([2] -> "x", [1, 9] -> "y", [] -> "z").values == ["z", "y", "x"];
   assert Set(none, Some(3), Some(1)).list == [Some(1), Some(3), none];
 }

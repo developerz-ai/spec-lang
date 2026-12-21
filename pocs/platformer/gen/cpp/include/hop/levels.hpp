@@ -29,7 +29,7 @@ inline const slg_program::hop::model::Rgb wood =
 const slg_program::hop::model::Level& meadow();
 
 // a moving platform over a wide gap, then two crawlers on high ground a jump can reach
-// const hop.levels.ridge (hop/levels.slg:41)
+// const hop.levels.ridge (hop/levels.slg:45)
 const slg_program::hop::model::Level& ridge();
 
 // levels are laid out on a quarter-metre grid: 64 sub-metres
@@ -43,7 +43,7 @@ slg_program::hop::geom::Vec3 at(rt::Int x, rt::Int y, rt::Int z);
 slg_program::hop::model::Solid slab(const slg_program::hop::geom::Vec3& from, const slg_program::hop::geom::Vec3& to,
                                     const slg_program::hop::model::Rgb& color);
 
-// fn hop.levels.level (hop/levels.slg:60)
+// fn hop.levels.level (hop/levels.slg:76)
 slg_program::hop::model::Level level(slg_program::hop::levels::LevelNo n);
 
 }  // namespace slg_program::hop::levels

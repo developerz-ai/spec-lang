@@ -69,7 +69,7 @@ void list(program::Machine& ctx, bool all, const rt::Option<slg_program::todo::m
 }
 
 // finishing is one step, and only open work can finish
-// rule todo.board.done (todo/board.slg:44)
+// rule todo.board.done (todo/board.slg:45)
 // @on(cli("done"))
 void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
   rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
@@ -84,7 +84,7 @@ void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
 }
 
 // a mistaken done is undone, not re-added under a new number
-// rule todo.board.reopen (todo/board.slg:53)
+// rule todo.board.reopen (todo/board.slg:54)
 // @on(cli("reopen"))
 void reopen(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
   rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
@@ -98,7 +98,7 @@ void reopen(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
 }
 
 // a title changes without losing its number, status or tags
-// rule todo.board.rename (todo/board.slg:62)
+// rule todo.board.rename (todo/board.slg:63)
 // @on(cli("rename"))
 void rename(program::Machine& ctx, slg_program::todo::model::TaskNo no, const slg_program::todo::model::Title& title) {
   rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
@@ -114,7 +114,7 @@ void rename(program::Machine& ctx, slg_program::todo::model::TaskNo no, const sl
 }
 
 // removing frees nothing: the number stays used
-// rule todo.board.remove (todo/board.slg:71)
+// rule todo.board.remove (todo/board.slg:72)
 // @on(cli("remove"))
 void remove(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
   rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
@@ -130,7 +130,7 @@ void remove(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
 }
 
 // finished work leaves the list in one step
-// rule todo.board.clear (todo/board.slg:80)
+// rule todo.board.clear (todo/board.slg:81)
 // @on(cli("clear"))
 rt::Int clear(program::Machine& ctx) {
   const auto rule = ctx.atomic();
@@ -150,7 +150,7 @@ rt::Int clear(program::Machine& ctx) {
 }
 
 // a count at a glance, without listing
-// rule todo.board.stats (todo/board.slg:90)
+// rule todo.board.stats (todo/board.slg:91)
 // @on(cli("stats"))
 void stats(program::Machine& ctx) {
   const auto open = rt::size(rt::filter(rt::values(ctx.world.tasks), [&](const slg_program::todo::model::Task& it) {

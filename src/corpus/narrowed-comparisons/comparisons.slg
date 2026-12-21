@@ -20,7 +20,11 @@ rule cycle() -> Bool = {
 @cases(Red -> 1, Amber -> 2, Green -> 3)
 pub fn twice(l: Light) -> Int = match l {
   Red => if l == Red then 1 else if l == Green then 9 else 8;
-  Amber => match l { Red => 0; Amber => 2; Green => 7; }
+  Amber => match l {
+    Red => 0;
+    Amber => 2;
+    Green => 7;
+  }
   Green => if not (l != Amber) then 5 else 3;
 }
 
@@ -31,7 +35,10 @@ pub fn nested(l: Lamp) -> Int = {
     return 1;
   }
   assert l.light != Red;
-  return match l.light { Red => 0 - l.no; _ => l.no; }
+  return match l.light {
+    Red => 0 - l.no;
+    _ => l.no;
+  }
 }
 
 @cases(1 -> true, 2 -> false)

@@ -15,7 +15,7 @@ module Todo
         !t.include?("\u{2029}")
     end
 
-    # fn is_tag (todo/model.slg:9)
+    # fn is_tag (todo/model.slg:21)
     # @why a tag is typed in a shell without quotes, and never reads as a flag
     def self.is_tag(t)
       1 <= (link = t.size) && link <= 32 &&
@@ -23,22 +23,22 @@ module Todo
         !t.start_with?("-")
     end
 
-    # type Title (todo/model.slg:14)
+    # type Title (todo/model.slg:36)
     Title = Spec::Type.alias("Title") do
       Spec::Type.where(0, "is_title(self)", -> { Spec::Type::TEXT }) { |this| is_title(this) }
     end
 
-    # type Tag (todo/model.slg:15)
+    # type Tag (todo/model.slg:37)
     Tag = Spec::Type.alias("Tag") do
       Spec::Type.where(1, "is_tag(self)", -> { Spec::Type::TEXT }) { |this| is_tag(this) }
     end
 
-    # type TaskNo (todo/model.slg:16)
+    # type TaskNo (todo/model.slg:38)
     TaskNo = Spec::Type.alias("TaskNo") do
       Spec::Type.where(2, "self >= 1", -> { Spec::Type::INT }) { |this| this >= 1 }
     end
 
-    # type Status (todo/model.slg:18)
+    # type Status (todo/model.slg:40)
     module Status
       extend Spec::Sum
 
@@ -47,7 +47,7 @@ module Todo
       Done = variant("Done")
     end
 
-    # type Priority (todo/model.slg:19)
+    # type Priority (todo/model.slg:41)
     module Priority
       extend Spec::Sum
 
@@ -57,7 +57,7 @@ module Todo
       High = variant("High")
     end
 
-    # type Task (todo/model.slg:21)
+    # type Task (todo/model.slg:43)
     Task = Data.define(:no, :title, :status, :priority, :tags) do
       extend Spec::Record
 

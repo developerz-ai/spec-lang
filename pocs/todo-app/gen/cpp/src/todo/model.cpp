@@ -63,7 +63,7 @@ bool is_title(const rt::Text& t) {
 }
 
 // a tag is typed in a shell without quotes, and never reads as a flag
-// fn todo.model.is_tag (todo/model.slg:9)
+// fn todo.model.is_tag (todo/model.slg:21)
 bool is_tag(const rt::Text& t) {
   return [&]() -> bool {
     const auto right = rt::size(t);

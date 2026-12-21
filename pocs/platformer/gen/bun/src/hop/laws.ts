@@ -13,7 +13,7 @@ export function neverInsideASolid(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law speed_is_bounded (hop/laws.slg:14): speeds stay in bounds, so a body never passes through a solid in one tick */
+/** law speed_is_bounded (hop/laws.slg:15): speeds stay in bounds, so a body never passes through a solid in one tick */
 export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
@@ -24,22 +24,22 @@ export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law taken_only_grows (hop/laws.slg:19): a gem once taken stays taken until the level starts again */
+/** law taken_only_grows (hop/laws.slg:21): a gem once taken stays taken until the level starts again */
 export function takenOnlyGrows(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => s.before.taken.list().every((g: bigint) => s.after.taken.has(g)));
 }
 
-/** law lives_never_rise (hop/laws.slg:23): lives only go down during play */
+/** law lives_never_rise (hop/laws.slg:25): lives only go down during play */
 export function livesNeverRise(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((it: rt.Step<WorldValue>) => it.after.lives <= it.before.lives);
 }
 
-/** law lost_means_no_lives (hop/laws.slg:27): no lives left is exactly a lost game */
+/** law lost_means_no_lives (hop/laws.slg:29): no lives left is exactly a lost game */
 export function lostMeansNoLives(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => (w2.lives === 0n) === (w2.mode.kind === "Lost"));
 }
 
-/** law over_is_final (hop/laws.slg:31): a finished game is final: a step is refused and nothing moves */
+/** law over_is_final (hop/laws.slg:33): a finished game is final: a step is refused and nothing moves */
 export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
@@ -47,14 +47,14 @@ export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law one_tick_per_step (hop/laws.slg:35): time moves one tick per accepted step */
+/** law one_tick_per_step (hop/laws.slg:37): time moves one tick per accepted step */
 export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) => !(s.reply.kind === "Ok") || s.after.ticks === rt.add(s.before.ticks, 1n),
   );
 }
 
-/** law taken_are_real_gems (hop/laws.slg:39): a taken gem is one the level has */
+/** law taken_are_real_gems (hop/laws.slg:41): a taken gem is one the level has */
 export function takenAreRealGems(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.taken.list().every((n: bigint) => w2.stage.gems.some((it: model.Gem) => it.no === n)),

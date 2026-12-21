@@ -8,10 +8,18 @@
 type Cell(row: Int, col: Int);
 type Stock(qty: Int = 0, note: Text = "");
 
-@cases(Map() -> [], Map(3 -> "c", 1 -> "a", 2 -> "b") -> [1, 2, 3], Map(-1 -> "", 10 -> "", 9 -> "") -> [-1, 9, 10])
+@cases(
+  Map() -> [],
+  Map(3 -> "c", 1 -> "a", 2 -> "b") -> [1, 2, 3],
+  Map(-1 -> "", 10 -> "", 9 -> "") -> [-1, 9, 10],
+)
 pub fn key_list(m: Map[Int, Text]) -> List[Int] = m.keys;
 
-@cases(Map() -> [], Map(3 -> "c", 1 -> "a", 2 -> "b") -> ["a", "b", "c"], Map(2 -> "x", 1 -> "x") -> ["x", "x"])
+@cases(
+  Map() -> [],
+  Map(3 -> "c", 1 -> "a", 2 -> "b") -> ["a", "b", "c"],
+  Map(2 -> "x", 1 -> "x") -> ["x", "x"],
+)
 pub fn value_list(m: Map[Int, Text]) -> List[Text] = m.values;
 
 @cases((Map(1 -> "a"), 1) -> Some("a"), (Map(1 -> "a"), 2) -> none, (Map(), 0) -> none)
@@ -44,7 +52,9 @@ test a_missing_key_fails = {
 
 test a_map_is_its_content = {
   assert Map(1 -> "a", 2 -> "b") == Map(2 -> "b", 1 -> "a");
-  assert Map(1 -> "a") != Map(1 -> "b") and Map(1 -> "a") != Map(2 -> "a") and Map() != Map(1 -> "a");
+  assert Map(1 -> "a") != Map(1 -> "b")
+    and Map(1 -> "a") != Map(2 -> "a")
+    and Map() != Map(1 -> "a");
   assert Map(1 -> "a", 1 -> "b") == Map(1 -> "b");
   assert Map(1 -> "a").size == 1 and Map().size == 0;
 }

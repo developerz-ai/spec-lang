@@ -6,7 +6,7 @@ import type { World } from "../../../src/machine.ts";
 import * as rt from "../../../src/runtime/index.ts";
 import * as check from "../../support/checks.ts";
 
-/** test the_meadow_can_be_won (hop/tests/runs.slg:42): the meadow is winnable, with every gem, without losing a life */
+/** test the_meadow_can_be_won (hop/tests/runs.slg:46): the meadow is winnable, with every gem, without losing a life */
 export function theMeadowCanBeWon(w: World): null {
   world.start(w, 1n);
   for (const h of runs.meadowWin()) {
@@ -21,7 +21,7 @@ export function theMeadowCanBeWon(w: World): null {
   return null;
 }
 
-/** test the_ridge_can_be_won (hop/tests/runs.slg:54): the ridge is winnable too */
+/** test the_ridge_can_be_won (hop/tests/runs.slg:58): the ridge is winnable too */
 export function theRidgeCanBeWon(w: World): null {
   world.start(w, 2n);
   for (const h of runs.ridgeWin()) {

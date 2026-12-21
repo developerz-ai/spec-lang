@@ -64,7 +64,7 @@ module Hop
       )
     end
 
-    # const ridge (hop/levels.slg:41)
+    # const ridge (hop/levels.slg:45)
     # @why a moving platform over a wide gap, then two crawlers on high ground a jump can reach
     def self.ridge
       return @ridge if defined?(@ridge)
@@ -100,7 +100,7 @@ module Hop
       )
     end
 
-    # fn level (hop/levels.slg:60)
+    # fn level (hop/levels.slg:76)
     def self.level(n)
       LevelNo.check(n, "argument `n`")
       n == 1 ? meadow : ridge

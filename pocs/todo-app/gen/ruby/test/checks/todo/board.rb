@@ -6,7 +6,7 @@ module Checks
   module TodoBoardChecks
     SUITE = Spec::Testing.suite
 
-    # test three_open_one_done (todo/board.slg:98)
+    # test three_open_one_done (todo/board.slg:99)
     # @why a named start world for tests in other modules: three open tasks, one done
     def self.three_open_one_done = nil
     SUITE.test(

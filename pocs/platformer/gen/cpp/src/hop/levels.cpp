@@ -126,7 +126,7 @@ slg_program::hop::model::Solid slab(const slg_program::hop::geom::Vec3& from, co
   return result;
 }
 
-// fn hop.levels.level (hop/levels.slg:60)
+// fn hop.levels.level (hop/levels.slg:76)
 slg_program::hop::model::Level level(slg_program::hop::levels::LevelNo n) {
   rt::claim(slg_program::hop::levels::valid_level_no(n), "argument `n`");
   const auto result = [&]() -> slg_program::hop::model::Level {

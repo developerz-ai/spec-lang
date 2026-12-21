@@ -92,7 +92,10 @@ test a_second_leg_that_fails_undoes_the_first = {
 @given(two_people)
 test three_levels_deep_is_still_one_call = {
   transfer_with_fee("ana", to: "bob", n: 10) -> fail CannotPayFee;
-  assert balance == Map("ana" -> 10, "bob" -> 0) and fee_pot == 0 and ledger == [] and out.text == "";
+  assert balance == Map("ana" -> 10, "bob" -> 0)
+    and fee_pot == 0
+    and ledger == []
+    and out.text == "";
   transfer_with_fee("ana", to: "bob", n: 9);
   assert balance == Map("ana" -> 0, "bob" -> 9) and fee_pot == 1;
   assert ledger == ["-9 ana", "+9 bob", "-1 ana"];
@@ -129,7 +132,9 @@ test transfer_moves_or_refuses(n: -3..=14) = {
 law transfers_conserve_money(t: Trace[transfer | sweep]) =
   t.steps.all(s => s.after.balance.values.sum() == s.before.balance.values.sum());
 
-law a_refusal_at_any_depth_changes_nothing(t: Trace[take | give | transfer | transfer_with_fee | sweep]) =
+law a_refusal_at_any_depth_changes_nothing(
+  t: Trace[take | give | transfer | transfer_with_fee | sweep],
+) =
   t.steps.all(s => s.reply.is(Err(_)) implies s.after == s.before);
 
 law nobody_goes_negative(t: Trace[take | give | transfer | transfer_with_fee | sweep]) =

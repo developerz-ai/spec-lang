@@ -2,7 +2,7 @@
 
 import type { World } from "../../src/machine.ts";
 
-/** test three_open_one_done (todo/board.slg:98): a named start world for tests in other modules: three open tasks, one done */
+/** test three_open_one_done (todo/board.slg:99): a named start world for tests in other modules: three open tasks, one done */
 export function threeOpenOneDone(_w: World): null {
   return null;
 }

@@ -6,7 +6,7 @@ module Checks
   module HopTestsRunsChecks
     SUITE = Spec::Testing.suite
 
-    # test the_meadow_can_be_won (hop/tests/runs.slg:42)
+    # test the_meadow_can_be_won (hop/tests/runs.slg:46)
     # @why the meadow is winnable, with every gem, without losing a life
     def self.the_meadow_can_be_won
       Hop::World.start(1)
@@ -23,7 +23,7 @@ module Checks
     end
     SUITE.test("hop.tests.runs.the_meadow_can_be_won", method(:the_meadow_can_be_won))
 
-    # test the_ridge_can_be_won (hop/tests/runs.slg:54)
+    # test the_ridge_can_be_won (hop/tests/runs.slg:58)
     # @why the ridge is winnable too
     def self.the_ridge_can_be_won
       Hop::World.start(2)

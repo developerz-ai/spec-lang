@@ -121,7 +121,7 @@ pub fn list(m: &mut Machine, all: Option<bool>, tag: Option<Opt<String>>) -> R<(
 
 /// finishing is one step, and only open work can finish
 ///
-/// Rule `todo.board.done`, `todo/board.slg:44`.
+/// Rule `todo.board.done`, `todo/board.slg:45`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn done(m: &mut Machine, no: Int) -> R<()> {
@@ -154,7 +154,7 @@ pub fn done(m: &mut Machine, no: Int) -> R<()> {
 
 /// a mistaken done is undone, not re-added under a new number
 ///
-/// Rule `todo.board.reopen`, `todo/board.slg:53`.
+/// Rule `todo.board.reopen`, `todo/board.slg:54`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn reopen(m: &mut Machine, no: Int) -> R<()> {
@@ -187,7 +187,7 @@ pub fn reopen(m: &mut Machine, no: Int) -> R<()> {
 
 /// a title changes without losing its number, status or tags
 ///
-/// Rule `todo.board.rename`, `todo/board.slg:62`.
+/// Rule `todo.board.rename`, `todo/board.slg:63`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn rename(m: &mut Machine, no: Int, title: String) -> R<()> {
@@ -219,7 +219,7 @@ pub fn rename(m: &mut Machine, no: Int, title: String) -> R<()> {
 
 /// removing frees nothing: the number stays used
 ///
-/// Rule `todo.board.remove`, `todo/board.slg:71`.
+/// Rule `todo.board.remove`, `todo/board.slg:72`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn remove(m: &mut Machine, no: Int) -> R<()> {
@@ -242,7 +242,7 @@ pub fn remove(m: &mut Machine, no: Int) -> R<()> {
 
 /// finished work leaves the list in one step
 ///
-/// Rule `todo.board.clear`, `todo/board.slg:80`.
+/// Rule `todo.board.clear`, `todo/board.slg:81`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn clear(m: &mut Machine) -> R<Int> {
@@ -269,7 +269,7 @@ pub fn clear(m: &mut Machine) -> R<Int> {
 
 /// a count at a glance, without listing
 ///
-/// Rule `todo.board.stats`, `todo/board.slg:90`.
+/// Rule `todo.board.stats`, `todo/board.slg:91`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn stats(m: &mut Machine) -> R<()> {
@@ -294,7 +294,7 @@ pub fn stats(m: &mut Machine) -> R<()> {
 
 /// a named start world for tests in other modules: three open tasks, one done
 ///
-/// Test `todo.board.three_open_one_done`, `todo/board.slg:98`.
+/// Test `todo.board.three_open_one_done`, `todo/board.slg:99`.
 pub fn three_open_one_done(_m: &mut Machine) -> R<()> {
     Ok(())
 }

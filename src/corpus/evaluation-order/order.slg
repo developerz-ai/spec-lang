@@ -19,6 +19,7 @@ fn keyed(k: Small, x: Int) -> Int = 1;
 fn leaning(k: Small, xs: List[Int], b: Int = head(xs), c: Int = 0) -> Int = 1;
 fn after(a: Int, b: Int = a + 1, c: Int = 0) -> Int = 1;
 fn drawn(s: Shape) -> Int = 1;
+
 fn unused(xs: List[Int]) -> Int = {
   let x = LIMIT + 1;
   return head(xs);
@@ -26,78 +27,243 @@ fn unused(xs: List[Int]) -> Int = {
 
 @why("the value, then the key, then what each must be")
 @uses(m.write)
-pub rule put(k: Int, xs: List[Int]) -> Int = { m[k] = head(xs); return 1; }
+pub rule put(k: Int, xs: List[Int]) -> Int = {
+  m[k] = head(xs);
+  return 1;
+}
 
 @why("the value, then the key")
 @uses(m.write)
-pub rule put_beyond(xs: List[Int]) -> Int = { m[head(xs)] = LIMIT + 1; return 1; }
+pub rule put_beyond(xs: List[Int]) -> Int = {
+  m[head(xs)] = LIMIT + 1;
+  return 1;
+}
 
 @why("a field takes a sum")
 @uses(box.write)
-pub rule grow(by: Int, xs: List[Int]) -> Int = { box.a = box.a + by; return head(xs); }
+pub rule grow(by: Int, xs: List[Int]) -> Int = {
+  box.a = box.a + by;
+  return head(xs);
+}
 
 // Every operator that can leave 128 bits, before a refusal and after one.
-test add_first = { assert ([LIMIT + 1, head([])].size else 1) == 1; }
-test sub_first = { assert ([LEAST - 1, head([])].size else 1) == 1; }
-test mul_first = { assert ([LIMIT * 2, head([])].size else 1) == 1; }
-test neg_first = { assert ([-LEAST, head([])].size else 1) == 1; }
-test pow_first = { assert ([2 ^ 127, head([])].size else 1) == 1; }
-test huge_pow_first = { assert ([3 ^ 4000000000, head([])].size else 1) == 1; }
-test shl_first = { assert ([1 shl 127, head([])].size else 1) == 1; }
-test abs_first = { assert ([LEAST.abs(), head([])].size else 1) == 1; }
-test mod_first = { assert ([LEAST mod -1, head([])].size else 1) == 1; }
-test sum_first = { assert ([[LIMIT, 1].sum(), head([])].size else 1) == 1; }
-test a_sum_that_comes_back = { assert ([[LIMIT, 1, -5].sum(), head([])].size else 1) == 1; }
-test a_total_that_comes_back = { assert LIMIT + 1 - 1 == LIMIT; }
-test sum_by_first = { assert ([LIMIT, 1, 0].sum(if it == 0 then head([]) else it) else 1) == 1; }
+test add_first = {
+  assert ([LIMIT + 1, head([])].size else 1) == 1;
+}
+
+test sub_first = {
+  assert ([LEAST - 1, head([])].size else 1) == 1;
+}
+
+test mul_first = {
+  assert ([LIMIT * 2, head([])].size else 1) == 1;
+}
+
+test neg_first = {
+  assert ([-LEAST, head([])].size else 1) == 1;
+}
+
+test pow_first = {
+  assert ([2 ^ 127, head([])].size else 1) == 1;
+}
+
+test huge_pow_first = {
+  assert ([3 ^ 4000000000, head([])].size else 1) == 1;
+}
+
+test shl_first = {
+  assert ([1 shl 127, head([])].size else 1) == 1;
+}
+
+test abs_first = {
+  assert ([LEAST.abs(), head([])].size else 1) == 1;
+}
+
+test mod_first = {
+  assert ([LEAST mod -1, head([])].size else 1) == 1;
+}
+
+test sum_first = {
+  assert ([[LIMIT, 1].sum(), head([])].size else 1) == 1;
+}
+
+test a_sum_that_comes_back = {
+  assert ([[LIMIT, 1, -5].sum(), head([])].size else 1) == 1;
+}
+
+test a_total_that_comes_back = {
+  assert LIMIT + 1 - 1 == LIMIT;
+}
+
+test sum_by_first = {
+  assert ([LIMIT, 1, 0].sum(if it == 0 then head([]) else it) else 1) == 1;
+}
+
 test edges = {
-  assert LIMIT + LEAST == -1 and LEAST + 0 == LEAST and -LIMIT - 1 == LEAST and LIMIT.abs() == LIMIT;
+  assert LIMIT + LEAST == -1
+    and LEAST + 0 == LEAST
+    and -LIMIT - 1 == LEAST
+    and LIMIT.abs() == LIMIT;
   assert (-2) ^ 127 == LEAST and 2 ^ 126 + (2 ^ 126 - 1) == LIMIT and 1 shl 126 == 2 ^ 126;
   assert [LIMIT, LEAST, 1].sum() == 0 and [LIMIT, LEAST].sum(it) == -1 and LEAST mod 7 == 5;
 }
-test refusal_first = { assert ([head([]), LIMIT + 1].size else 1) == 1; }
+
+test refusal_first = {
+  assert ([head([]), LIMIT + 1].size else 1) == 1;
+}
 
 fn total(hi: Int) -> Int = (0..=hi).sum();
-test the_longest_range = { total(10000000) -> 50000005000000; }
-test a_longer_range = { total(10000001) -> 50000015000001; }
+
+test the_longest_range = {
+  total(10000000) -> 50000005000000;
+}
+
+test a_longer_range = {
+  total(10000001) -> 50000015000001;
+}
 
 // Where a value stands.
-test list_first = { assert ([one(LIMIT + 1), head([])].size else 1) == 1; }
-test set_first = { assert (Set(LIMIT + 1, head([])).size else 1) == 1; }
-test map_first = { assert (Map(1 -> LIMIT + 1, head([]) -> 2).size else 1) == 1; }
-test map_key_first = { assert (Map(LIMIT + 1 -> head([])).size else 1) == 1; }
-test map_refusal_first = { assert (Map(1 -> head([]), LIMIT + 1 -> 2).size else 1) == 1; }
-test tuple_first = { assert (one([(LIMIT + 1, head([]))].size) else 1) == 1; }
-test record_first = { assert (Pair(LIMIT + 1, b: head([])).a else 1) == 1; }
-test record_named_first = { assert (Pair(b: LIMIT + 1, a: head([])).a else 1) == 1; }
-test with_first = { assert (Pair(1, b: 2).with(a: LIMIT + 1, b: head([])).a else 1) == 1; }
-test variant_first = { assert (drawn(Line(LIMIT + 1, b: head([]))) else 1) == 1; }
-test text_first = { assert ("{LIMIT + 1} {head([])}".size else 1) == 1; }
-test text_refusal_first = { assert ("{head([])} {LIMIT + 1}".size else 1) == 1; }
-test unused_let = { let x = LIMIT + 1; assert true; }
-test unused_const = { let x = BEYOND; assert true; }
-test let_first = { assert (unused([]) else 1) == 1; }
-test unused_statement = { LIMIT + 1; assert true; }
-test compare_first = { assert (LIMIT + 1 < head([]) else true); }
-test link_first = { assert (1 < LIMIT + 1 < head([]) else true); }
-test in_first = { assert (LIMIT + 1 in [head([])] else true); }
-test in_refusal_first = { assert (head([]) in [LIMIT + 1] else true); }
-test in_range_first = { assert (LIMIT + 1 in head([])..=5 else true); }
-test in_range_refusal_first = { assert (head([]) in 0..=LIMIT + 1 else true); }
-test clamp_first = { assert ((LIMIT + 1).clamp(head([]), 5) else 1) == 1; }
+test list_first = {
+  assert ([one(LIMIT + 1), head([])].size else 1) == 1;
+}
+
+test set_first = {
+  assert (Set(LIMIT + 1, head([])).size else 1) == 1;
+}
+
+test map_first = {
+  assert (Map(1 -> LIMIT + 1, head([]) -> 2).size else 1) == 1;
+}
+
+test map_key_first = {
+  assert (Map(LIMIT + 1 -> head([])).size else 1) == 1;
+}
+
+test map_refusal_first = {
+  assert (Map(1 -> head([]), LIMIT + 1 -> 2).size else 1) == 1;
+}
+
+test tuple_first = {
+  assert (one([(LIMIT + 1, head([]))].size) else 1) == 1;
+}
+
+test record_first = {
+  assert (Pair(LIMIT + 1, b: head([])).a else 1) == 1;
+}
+
+test record_named_first = {
+  assert (Pair(b: LIMIT + 1, a: head([])).a else 1) == 1;
+}
+
+test with_first = {
+  assert (Pair(1, b: 2).with(a: LIMIT + 1, b: head([])).a else 1) == 1;
+}
+
+test variant_first = {
+  assert (drawn(Line(LIMIT + 1, b: head([]))) else 1) == 1;
+}
+
+test text_first = {
+  assert ("{LIMIT + 1} {head([])}".size else 1) == 1;
+}
+
+test text_refusal_first = {
+  assert ("{head([])} {LIMIT + 1}".size else 1) == 1;
+}
+
+test unused_let = {
+  let x = LIMIT + 1;
+  assert true;
+}
+
+test unused_const = {
+  let x = BEYOND;
+  assert true;
+}
+
+test let_first = {
+  assert (unused([]) else 1) == 1;
+}
+
+test unused_statement = {
+  LIMIT + 1;
+  assert true;
+}
+
+test compare_first = {
+  assert (LIMIT + 1 < head([]) else true);
+}
+
+test link_first = {
+  assert (1 < LIMIT + 1 < head([]) else true);
+}
+
+test in_first = {
+  assert (LIMIT + 1 in [head([])] else true);
+}
+
+test in_refusal_first = {
+  assert (head([]) in [LIMIT + 1] else true);
+}
+
+test in_range_first = {
+  assert (LIMIT + 1 in head([])..=5 else true);
+}
+
+test in_range_refusal_first = {
+  assert (head([]) in 0..=LIMIT + 1 else true);
+}
+
+test clamp_first = {
+  assert ((LIMIT + 1).clamp(head([]), 5) else 1) == 1;
+}
 
 // Arguments, then defaults that lean on them, then what each must be.
-test a_default_after_the_given = { assert (after(LIMIT, c: head([])) else 1) == 1; }
-test a_default_that_leaves = { assert (after(LIMIT) else 1) == 1; }
-test a_default_before_a_check = { assert (leaning(10, xs: []) else 1) == 1; }
-test a_check_after_a_default = { assert (leaning(10, xs: [1]) else 1) == 1; }
-test a_variant_argument_before_its_check = { assert (drawn(Dot(head([]))) else 1) == 1; }
-test an_argument_before_its_check = { assert (keyed(10, x: head([])) else 1) == 1; }
+test a_default_after_the_given = {
+  assert (after(LIMIT, c: head([])) else 1) == 1;
+}
+
+test a_default_that_leaves = {
+  assert (after(LIMIT) else 1) == 1;
+}
+
+test a_default_before_a_check = {
+  assert (leaning(10, xs: []) else 1) == 1;
+}
+
+test a_check_after_a_default = {
+  assert (leaning(10, xs: [1]) else 1) == 1;
+}
+
+test a_variant_argument_before_its_check = {
+  assert (drawn(Dot(head([]))) else 1) == 1;
+}
+
+test an_argument_before_its_check = {
+  assert (keyed(10, x: head([])) else 1) == 1;
+}
 
 // Writes: the value, the key, what the value must be, what the key must be.
-test a_value_before_the_check_of_its_key = { put(10, xs: []) -> fail Missing; }
-test a_key_that_breaks_its_type = { put(10, xs: [1]) -> 1; }
-test a_value_before_its_key = { put_beyond([]) -> fail Missing; }
-test a_sum_into_a_field = { grow(LIMIT, xs: []) -> fail Missing; }
-test a_sum_into_a_field_then_a_refusal = { grow(1, xs: []) -> fail Missing; }
-test nothing_was_put = { assert m.size == 0; }
+test a_value_before_the_check_of_its_key = {
+  put(10, xs: []) -> fail Missing;
+}
+
+test a_key_that_breaks_its_type = {
+  put(10, xs: [1]) -> 1;
+}
+
+test a_value_before_its_key = {
+  put_beyond([]) -> fail Missing;
+}
+
+test a_sum_into_a_field = {
+  grow(LIMIT, xs: []) -> fail Missing;
+}
+
+test a_sum_into_a_field_then_a_refusal = {
+  grow(1, xs: []) -> fail Missing;
+}
+
+test nothing_was_put = {
+  assert m.size == 0;
+}

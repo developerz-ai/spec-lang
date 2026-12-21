@@ -57,7 +57,7 @@ export function list(w: World, all: boolean = false, tag: rt.Option<string> = rt
   });
 }
 
-/** rule done (todo/board.slg:44): finishing is one step, and only open work can finish */
+/** rule done (todo/board.slg:45): finishing is one step, and only open work can finish */
 export function done(w: World, no: bigint): null {
   return rt.atomic(w, () => {
     rt.check(model.TaskNo, no, "argument `no`");
@@ -69,7 +69,7 @@ export function done(w: World, no: bigint): null {
   });
 }
 
-/** rule reopen (todo/board.slg:53): a mistaken done is undone, not re-added under a new number */
+/** rule reopen (todo/board.slg:54): a mistaken done is undone, not re-added under a new number */
 export function reopen(w: World, no: bigint): null {
   return rt.atomic(w, () => {
     rt.check(model.TaskNo, no, "argument `no`");
@@ -81,7 +81,7 @@ export function reopen(w: World, no: bigint): null {
   });
 }
 
-/** rule rename (todo/board.slg:62): a title changes without losing its number, status or tags */
+/** rule rename (todo/board.slg:63): a title changes without losing its number, status or tags */
 export function rename(w: World, no: bigint, title: string): null {
   return rt.atomic(w, () => {
     rt.check(model.TaskNo, no, "argument `no`");
@@ -94,7 +94,7 @@ export function rename(w: World, no: bigint, title: string): null {
   });
 }
 
-/** rule remove (todo/board.slg:71): removing frees nothing: the number stays used */
+/** rule remove (todo/board.slg:72): removing frees nothing: the number stays used */
 export function remove(w: World, no: bigint): null {
   return rt.atomic(w, () => {
     rt.check(model.TaskNo, no, "argument `no`");
@@ -105,7 +105,7 @@ export function remove(w: World, no: bigint): null {
   });
 }
 
-/** rule clear (todo/board.slg:80): finished work leaves the list in one step */
+/** rule clear (todo/board.slg:81): finished work leaves the list in one step */
 export function clear(w: World): bigint {
   return rt.atomic(w, () => {
     const gone = w.tasks.values().filter((it: model.Task) => it.status.kind === "Done");
@@ -117,7 +117,7 @@ export function clear(w: World): bigint {
   });
 }
 
-/** rule stats (todo/board.slg:90): a count at a glance, without listing */
+/** rule stats (todo/board.slg:91): a count at a glance, without listing */
 export function stats(w: World): null {
   const open = BigInt(w.tasks.values().filter((it: model.Task) => it.status.kind === "Open").length);
   w.fx.out.line(`${open} open, ${rt.sub(w.tasks.size, open)} done`);

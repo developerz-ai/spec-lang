@@ -31,7 +31,7 @@ pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 
 /// speeds stay in bounds, so a body never passes through a solid in one tick
 ///
-/// Law `hop.laws.speed_is_bounded`, `hop/laws.slg:14`.
+/// Law `hop.laws.speed_is_bounded`, `hop/laws.slg:15`.
 pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -57,7 +57,7 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// a gem once taken stays taken until the level starts again
 ///
-/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:19`.
+/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:21`.
 pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -72,7 +72,7 @@ pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// lives only go down during play
 ///
-/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:23`.
+/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:25`.
 pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -82,7 +82,7 @@ pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// no lives left is exactly a lost game
 ///
-/// Law `hop.laws.lost_means_no_lives`, `hop/laws.slg:27`.
+/// Law `hop.laws.lost_means_no_lives`, `hop/laws.slg:29`.
 pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -94,7 +94,7 @@ pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool
 
 /// a finished game is final: a step is refused and nothing moves
 ///
-/// Law `hop.laws.over_is_final`, `hop/laws.slg:31`.
+/// Law `hop.laws.over_is_final`, `hop/laws.slg:33`.
 pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -110,7 +110,7 @@ pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// time moves one tick per accepted step
 ///
-/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:35`.
+/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:37`.
 pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -125,7 +125,7 @@ pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> 
 
 /// a taken gem is one the level has
 ///
-/// Law `hop.laws.taken_are_real_gems`, `hop/laws.slg:39`.
+/// Law `hop.laws.taken_are_real_gems`, `hop/laws.slg:41`.
 pub fn taken_are_real_gems(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,

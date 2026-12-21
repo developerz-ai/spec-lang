@@ -32,7 +32,9 @@ rule transfer(request: RequestId, from: AccountId, to: AccountId, amount: Cents)
 
 @why("a transfer creates and destroys nothing")
 law conserved(t: Trace[transfer]) =
-  t.steps.all(it.before.accounts.values.sum(y => y.balance) == it.after.accounts.values.sum(y => y.balance));
+  t.steps.all(
+    it.before.accounts.values.sum(y => y.balance) == it.after.accounts.values.sum(y => y.balance),
+  );
 
 @why("every balance is its opening balance plus what the history moved")
 law history_explains(t: Trace[transfer]) =
@@ -44,7 +46,10 @@ const right: AccountId = 2;
 const r1: RequestId = 1;
 const r2: RequestId = 2;
 
-@given(accounts -> Map(left -> Account(100), right -> Account(5)), opening -> Map(left -> 100, right -> 5))
+@given(
+  accounts -> Map(left -> Account(100), right -> Account(5)),
+  opening -> Map(left -> 100, right -> 5),
+)
 test two_accounts = {
   assert history.size == 0;
 }

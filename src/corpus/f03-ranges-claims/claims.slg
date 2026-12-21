@@ -16,7 +16,8 @@ state at: Floor = 0;
 state doses: List[Dose];
 
 @cases("AB12" -> true, "ab12" -> false, "" -> false, "ABCDEFGHI" -> false, "A B" -> false)
-pub fn is_code(t: Text) -> Bool = 1 <= t.size <= 8 and t.bytes.all(65 <= it <= 90 or 48 <= it <= 57);
+pub fn is_code(t: Text) -> Bool =
+  1 <= t.size <= 8 and t.bytes.all(65 <= it <= 90 or 48 <= it <= 57);
 
 @cases((-2, 12) -> 15, (3, 3) -> 1, (0, 1) -> 2)
 pub fn width(lo: Floor, hi: Floor) -> Int = Ends(lo, hi: hi).hi - lo + 1;

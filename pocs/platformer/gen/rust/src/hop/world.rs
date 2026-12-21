@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// everything the screen needs, read once per frame
 ///
-/// Record `hop.world.View`, `hop/world.slg:145`.
+/// Record `hop.world.View`, `hop/world.slg:162`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct View {
     pub stage: crate::hop::model::Level,
@@ -35,7 +35,7 @@ impl Show for View {
     }
 }
 
-/// Fn `hop.world.mode_text`, `hop/world.slg:135`.
+/// Fn `hop.world.mode_text`, `hop/world.slg:152`.
 pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
     Ok(
         match &m_ {
@@ -48,7 +48,7 @@ pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
 
 /// one line that sums up a run, printed after the last tick
 ///
-/// Fn `hop.world.summary`, `hop/world.slg:141`.
+/// Fn `hop.world.summary`, `hop/world.slg:158`.
 pub fn summary(m: &mut Machine) -> R<String> {
     let tmp1 = m.world.ticks.show();
     let tmp2 = mode_text(m.world.mode.clone())?;
@@ -68,7 +68,7 @@ pub fn summary(m: &mut Machine) -> R<String> {
     )
 }
 
-/// Fn `hop.world.view`, `hop/world.slg:148`.
+/// Fn `hop.world.view`, `hop/world.slg:173`.
 pub fn view(m: &mut Machine) -> R<View> {
     let tmp1 = m.world.stage.clone();
     let tmp2 = m.world.ticks;
@@ -131,7 +131,7 @@ pub fn start(m: &mut Machine, level: Int) -> R<()> {
 
 /// a hit or a fall costs a life and sends the hero back to the start; the last one ends the game
 ///
-/// Rule `hop.world.lose`, `hop/world.slg:41`.
+/// Rule `hop.world.lose`, `hop/world.slg:44`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn lose(m: &mut Machine, why: String) -> R<()> {
@@ -169,7 +169,7 @@ pub fn lose(m: &mut Machine, why: String) -> R<()> {
 
 /// one tick of play: carry, steer, jump, fall, then everything the hero touches
 ///
-/// Rule `hop.world.step`, `hop/world.slg:53`.
+/// Rule `hop.world.step`, `hop/world.slg:56`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
@@ -361,89 +361,89 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
 
 /// a body just past the first ledge of the meadow, still within its coyote ticks
 ///
-/// Test `hop.world.past_the_first_ledge`, `hop/world.slg:152`.
+/// Test `hop.world.past_the_first_ledge`, `hop/world.slg:185`.
 pub fn past_the_first_ledge(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// running at the stone step of the meadow
 ///
-/// Test `hop.world.running_at_the_step`, `hop/world.slg:156`.
+/// Test `hop.world.running_at_the_step`, `hop/world.slg:189`.
 pub fn running_at_the_step(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// a one-metre room whose ceiling is lower than a jump
 ///
-/// Test `hop.world.under_a_low_ceiling`, `hop/world.slg:160`.
+/// Test `hop.world.under_a_low_ceiling`, `hop/world.slg:196`.
 pub fn under_a_low_ceiling(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.riding_the_mover`, `hop/world.slg:173`.
+/// Test `hop.world.riding_the_mover`, `hop/world.slg:217`.
 pub fn riding_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.above_the_mover`, `hop/world.slg:176`.
+/// Test `hop.world.above_the_mover`, `hop/world.slg:223`.
 pub fn above_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.at_the_third_gem`, `hop/world.slg:179`.
+/// Test `hop.world.at_the_third_gem`, `hop/world.slg:226`.
 pub fn at_the_third_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:182`.
+/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:229`.
 pub fn falling_on_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:189`.
+/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:237`.
 pub fn running_at_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out`, `hop/world.slg:196`.
+/// Test `hop.world.about_to_fall_out`, `hop/world.slg:245`.
 pub fn about_to_fall_out(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:199`.
+/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:251`.
 pub fn about_to_fall_out_for_the_last_time(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.beside_the_flag`, `hop/world.slg:202`.
+/// Test `hop.world.beside_the_flag`, `hop/world.slg:258`.
 pub fn beside_the_flag(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// a gem already taken, then a fall
 ///
-/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:205`.
+/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:261`.
 pub fn about_to_fall_out_holding_a_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// rising beside a crawler, feet above its middle
 ///
-/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:209`.
+/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:269`.
 pub fn rising_beside_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// under the mover, inside its thickness, falling
 ///
-/// Test `hop.world.under_the_mover`, `hop/world.slg:217`.
+/// Test `hop.world.under_the_mover`, `hop/world.slg:278`.
 pub fn under_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// falling as fast as anything falls, onto the first floor
 ///
-/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:221`.
+/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:282`.
 pub fn falling_fast_onto_the_floor(_m: &mut Machine) -> R<()> {
     Ok(())
 }

@@ -28,7 +28,7 @@ module Hop
       end
     end
 
-    # type Label (hop/render.slg:17)
+    # type Label (hop/render.slg:20)
     Label = Data.define(:x, :y, :size, :text, :color) do
       extend Spec::Record
 
@@ -37,7 +37,7 @@ module Hop
       end
     end
 
-    # type Frame (hop/render.slg:19)
+    # type Frame (hop/render.slg:22)
     # @why time is the tick count, an exact integer; the shader divides it into seconds
     Frame = Data.define(:sky, :eye, :target, :time, :world, :labels) do
       extend Spec::Record
@@ -54,28 +54,28 @@ module Hop
       end
     end
 
-    # const sky (hop/render.slg:22)
+    # const sky (hop/render.slg:32)
     def self.sky
       return @sky if defined?(@sky)
 
       @sky = Hop::Model::Rgb.new(r: 135, g: 206, b: 235)
     end
 
-    # const edge (hop/render.slg:23)
+    # const edge (hop/render.slg:33)
     def self.edge
       return @edge if defined?(@edge)
 
       @edge = Hop::Model::Rgb.new(r: 30, g: 40, b: 30)
     end
 
-    # const ink (hop/render.slg:24)
+    # const ink (hop/render.slg:34)
     def self.ink
       return @ink if defined?(@ink)
 
       @ink = Hop::Model::Rgb.new(r: 255, g: 255, b: 255)
     end
 
-    # const eye_offset (hop/render.slg:26)
+    # const eye_offset (hop/render.slg:36)
     # @why the camera looks at the hero from the side and a little above, at a fixed distance
     def self.eye_offset
       return @eye_offset if defined?(@eye_offset)
@@ -83,10 +83,10 @@ module Hop
       @eye_offset = Hop::Geom::Vec3.new(x: 0, y: 512, z: 2048)
     end
 
-    # const look_height (hop/render.slg:28)
+    # const look_height (hop/render.slg:39)
     def self.look_height = 192
 
-    # fn asset_name (hop/render.slg:30)
+    # fn asset_name (hop/render.slg:41)
     def self.asset_name(a)
       case a
       when Asset::PipMesh then "pip"
@@ -96,14 +96,14 @@ module Hop
       end
     end
 
-    # fn bob (hop/render.slg:38)
+    # fn bob (hop/render.slg:49)
     # @why a gem bobs a quarter of a metre and turns three degrees a tick
     def self.bob(t) = Spec.int(Spec.int(Hop::Geom.triangle(t, 32) * 2) - 32)
 
-    # fn block (hop/render.slg:42)
+    # fn block (hop/render.slg:53)
     def self.block(box, color) = [Draw::Cube.new(box:, color:), Draw::Wires.new(box:, color: edge)]
 
-    # fn banner (hop/render.slg:44)
+    # fn banner (hop/render.slg:55)
     def self.banner(m)
       case m
       when Hop::Model::Mode::Playing
@@ -115,7 +115,7 @@ module Hop
       end
     end
 
-    # fn scene (hop/render.slg:50)
+    # fn scene (hop/render.slg:61)
     # @why solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
     def self.scene(v)
       target = Hop::Geom.plus(v.player.at, Hop::Geom::Vec3.new(x: 0, y: look_height, z: 0))
@@ -152,10 +152,10 @@ module Hop
       )
     end
 
-    # fn rgb_text (hop/render.slg:69)
+    # fn rgb_text (hop/render.slg:91)
     def self.rgb_text(c) = "#{c.r},#{c.g},#{c.b}"
 
-    # fn draw_text (hop/render.slg:71)
+    # fn draw_text (hop/render.slg:93)
     def self.draw_text(d)
       case d
       when Draw::Cube
@@ -174,7 +174,7 @@ module Hop
       end
     end
 
-    # fn frame_lines (hop/render.slg:81)
+    # fn frame_lines (hop/render.slg:104)
     # @why a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
     def self.frame_lines(f)
       [
@@ -184,7 +184,7 @@ module Hop
       ] + f.world.map { |d| draw_text(d) } + f.labels.map { |l| "label #{l.x} #{l.y} #{l.size} #{rgb_text(l.color)} #{l.text}" }
     end
 
-    # fn dump (hop/render.slg:87)
+    # fn dump (hop/render.slg:114)
     def self.dump = frame_lines(scene(Hop::World.view))
   end
 end

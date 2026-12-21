@@ -193,31 +193,31 @@ return to_data(slg_program::todo::board::add(ctx, rt::from<rt::Text>(args.at(0))
 slg_program::todo::board::list(ctx, rt::from<bool>(args.at(0)), rt::from<rt::Option<rt::Text>>(args.at(1)));
 return rt::Data{rt::unit};
 }},
-// rule todo.board.done (todo/board.slg:44)
+// rule todo.board.done (todo/board.slg:45)
 {.qualified = "todo.board.done", .name = "done", .why = "finishing is one step, and only open work can finish", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "done"}}}}}, .params = {{"no", &type_task_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::todo::board::done(ctx, rt::from<rt::Int>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule todo.board.reopen (todo/board.slg:53)
+// rule todo.board.reopen (todo/board.slg:54)
 {.qualified = "todo.board.reopen", .name = "reopen", .why = "a mistaken done is undone, not re-added under a new number", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "reopen"}}}}}, .params = {{"no", &type_task_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::todo::board::reopen(ctx, rt::from<rt::Int>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule todo.board.rename (todo/board.slg:62)
+// rule todo.board.rename (todo/board.slg:63)
 {.qualified = "todo.board.rename", .name = "rename", .why = "a title changes without losing its number, status or tags", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "rename"}}}}}, .params = {{"no", &type_task_no, false}, {"title", &type_title, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::todo::board::rename(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Text>(args.at(1)));
 return rt::Data{rt::unit};
 }},
-// rule todo.board.remove (todo/board.slg:71)
+// rule todo.board.remove (todo/board.slg:72)
 {.qualified = "todo.board.remove", .name = "remove", .why = "removing frees nothing: the number stays used", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "remove"}}}}}, .params = {{"no", &type_task_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::todo::board::remove(ctx, rt::from<rt::Int>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule todo.board.clear (todo/board.slg:80)
+// rule todo.board.clear (todo/board.slg:81)
 {.qualified = "todo.board.clear", .name = "clear", .why = "finished work leaves the list in one step", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "clear"}}}}}, .params = {}, .result = &type_int, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
 return to_data(slg_program::todo::board::clear(ctx));
 }},
-// rule todo.board.stats (todo/board.slg:90)
+// rule todo.board.stats (todo/board.slg:91)
 {.qualified = "todo.board.stats", .name = "stats", .why = "a count at a glance, without listing", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", {.kind = rt::meta::NoteValue::Kind::Text, .text = "stats"}}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::todo::board::stats(ctx);
 return rt::Data{rt::unit};

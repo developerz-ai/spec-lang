@@ -91,7 +91,8 @@ test nothing_is_normalised = {
 }
 
 test sorting_text_is_by_code_point = {
-  assert ["b", "a", "B", "", "ab", "é", "😀", "\u{FFFD}"].sort() == ["", "B", "a", "ab", "b", "é", "\u{FFFD}", "😀"];
+  assert ["b", "a", "B", "", "ab", "é", "😀", "\u{FFFD}"].sort()
+    == ["", "B", "a", "ab", "b", "é", "\u{FFFD}", "😀"];
   assert ["10", "9", "1"].sort() == ["1", "10", "9"];
 }
 

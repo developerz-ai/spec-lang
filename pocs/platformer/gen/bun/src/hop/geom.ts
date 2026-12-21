@@ -70,7 +70,7 @@ export function aroundFeet(feet: Vec3, half: Vec3): Box {
   ]);
 }
 
-/** fn around_centre (hop/geom.slg:28): a gem is placed by its centre */
+/** fn around_centre (hop/geom.slg:30): a gem is placed by its centre */
 export function aroundCentre(c: Vec3, half: bigint): Box {
   rt.check(Vec3, c, "argument `c`");
   return Box.make([
@@ -79,14 +79,14 @@ export function aroundCentre(c: Vec3, half: bigint): Box {
   ]);
 }
 
-/** fn overlaps (hop/geom.slg:32): solids block only when they share volume: a body standing on a floor touches it and is not inside it */
+/** fn overlaps (hop/geom.slg:36): solids block only when they share volume: a body standing on a floor touches it and is not inside it */
 export function overlaps(a: Box, b: Box): boolean {
   rt.check(Box, a, "argument `a`");
   rt.check(Box, b, "argument `b`");
   return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y && a.lo.z < b.hi.z && b.lo.z < a.hi.z;
 }
 
-/** fn touches (hop/geom.slg:40): pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes */
+/** fn touches (hop/geom.slg:49): pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes */
 export function touches(a: Box, b: Box): boolean {
   rt.check(Box, a, "argument `a`");
   rt.check(Box, b, "argument `b`");
@@ -95,25 +95,25 @@ export function touches(a: Box, b: Box): boolean {
   );
 }
 
-/** fn over (hop/geom.slg:48): the footprints meet strictly: standing needs some floor under the feet, not an edge */
+/** fn over (hop/geom.slg:62): the footprints meet strictly: standing needs some floor under the feet, not an edge */
 export function over(a: Box, b: Box): boolean {
   rt.check(Box, a, "argument `a`");
   rt.check(Box, b, "argument `b`");
   return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z;
 }
 
-/** fn triangle (hop/geom.slg:51): back and forth along a path without division: 0 up to n, then down to 0, period 2n */
+/** fn triangle (hop/geom.slg:66): back and forth along a path without division: 0 up to n, then down to 0, period 2n */
 export function triangle(t: bigint, n: bigint): bigint {
   const p = rt.mod(t, rt.mul(2n, n));
   return p <= n ? p : rt.sub(rt.mul(2n, n), p);
 }
 
-/** fn approach (hop/geom.slg:58) */
+/** fn approach (hop/geom.slg:73) */
 export function approach(v: bigint, target: bigint, step: bigint): bigint {
   return v < target ? rt.minInt(rt.add(v, step), target) : rt.maxInt(rt.sub(v, step), target);
 }
 
-/** fn vec_text (hop/geom.slg:62) */
+/** fn vec_text (hop/geom.slg:77) */
 export function vecText(v: Vec3): string {
   rt.check(Vec3, v, "argument `v`");
   return `${v.x},${v.y},${v.z}`;

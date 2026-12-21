@@ -53,7 +53,7 @@ impl Pad {
     }
 }
 
-/// Record `hop.model.Rgb`, `hop/model.slg:9`.
+/// Record `hop.model.Rgb`, `hop/model.slg:15`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb {
     pub r: Int,
@@ -80,7 +80,7 @@ impl Rgb {
     }
 }
 
-/// Record `hop.model.Solid`, `hop/model.slg:11`.
+/// Record `hop.model.Solid`, `hop/model.slg:17`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Solid {
     pub r#box: crate::hop::geom::Box_,
@@ -98,7 +98,7 @@ impl Show for Solid {
 
 /// a one-way platform: it carries whoever lands on it from above and never blocks from the side or below
 ///
-/// Record `hop.model.Mover`, `hop/model.slg:13`.
+/// Record `hop.model.Mover`, `hop/model.slg:19`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Mover {
     pub no: Int,
@@ -143,7 +143,7 @@ impl Mover {
     }
 }
 
-/// Record `hop.model.Gem`, `hop/model.slg:16`.
+/// Record `hop.model.Gem`, `hop/model.slg:22`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Gem {
     pub no: Int,
@@ -158,7 +158,7 @@ impl Show for Gem {
 
 /// a crawler patrols along x between lo and hi
 ///
-/// Record `hop.model.Crawler`, `hop/model.slg:18`.
+/// Record `hop.model.Crawler`, `hop/model.slg:24`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Crawler {
     pub no: Int,
@@ -208,7 +208,7 @@ impl Crawler {
     }
 }
 
-/// Record `hop.model.Level`, `hop/model.slg:21`.
+/// Record `hop.model.Level`, `hop/model.slg:27`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Level {
     pub name: String,
@@ -263,7 +263,7 @@ impl Level {
     }
 }
 
-/// Sum `hop.model.Mode`, `hop/model.slg:31`.
+/// Sum `hop.model.Mode`, `hop/model.slg:37`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Playing,
@@ -283,7 +283,7 @@ impl Show for Mode {
 
 /// riding names the mover the feet are on, so the body moves with it
 ///
-/// Record `hop.model.Player`, `hop/model.slg:33`.
+/// Record `hop.model.Player`, `hop/model.slg:39`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Player {
     pub at: crate::hop::geom::Vec3,

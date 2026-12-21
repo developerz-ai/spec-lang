@@ -77,7 +77,7 @@ bool valid(const Frame& value) {
          std::ranges::all_of(value.labels, [](const auto& item_2) { return valid(item_2); });
 }
 
-// fn hop.render.asset_name (hop/render.slg:30)
+// fn hop.render.asset_name (hop/render.slg:41)
 rt::Text asset_name(slg_program::hop::render::Asset a) {
   switch (a) {
     case slg_program::hop::render::Asset::PipMesh: {
@@ -97,12 +97,12 @@ rt::Text asset_name(slg_program::hop::render::Asset a) {
 }
 
 // a gem bobs a quarter of a metre and turns three degrees a tick
-// fn hop.render.bob (hop/render.slg:38)
+// fn hop.render.bob (hop/render.slg:49)
 rt::Int bob(rt::Int t) {
   return slg_program::hop::geom::triangle(t, 32_i) * 2_i - 32_i;
 }
 
-// fn hop.render.block (hop/render.slg:42)
+// fn hop.render.block (hop/render.slg:53)
 rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box& box,
                                                const slg_program::hop::model::Rgb& color) {
   rt::claim(valid(box), "argument `box`");
@@ -117,7 +117,7 @@ rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box
   return result;
 }
 
-// fn hop.render.banner (hop/render.slg:44)
+// fn hop.render.banner (hop/render.slg:55)
 rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m) {
   const auto result = [&]() -> rt::List<slg_program::hop::render::Label> {
     switch (m) {
@@ -140,7 +140,7 @@ rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m
 }
 
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
-// fn hop.render.scene (hop/render.slg:50)
+// fn hop.render.scene (hop/render.slg:61)
 slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v) {
   rt::claim(valid(v), "argument `v`");
   const auto result = [&]() -> slg_program::hop::render::Frame {
@@ -200,13 +200,13 @@ slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v) {
   return result;
 }
 
-// fn hop.render.rgb_text (hop/render.slg:69)
+// fn hop.render.rgb_text (hop/render.slg:91)
 rt::Text rgb_text(const slg_program::hop::model::Rgb& c) {
   rt::claim(valid(c), "argument `c`");
   return rt::concat({rt::str(c.r), ",", rt::str(c.g), ",", rt::str(c.b)});
 }
 
-// fn hop.render.draw_text (hop/render.slg:71)
+// fn hop.render.draw_text (hop/render.slg:93)
 rt::Text draw_text(const slg_program::hop::render::Draw& d) {
   rt::claim(valid(d), "argument `d`");
   if (std::holds_alternative<slg_program::hop::render::Draw::Cube>(d.alt)) {
@@ -232,7 +232,7 @@ rt::Text draw_text(const slg_program::hop::render::Draw& d) {
 }
 
 // a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
-// fn hop.render.frame_lines (hop/render.slg:81)
+// fn hop.render.frame_lines (hop/render.slg:104)
 rt::List<rt::Text> frame_lines(const slg_program::hop::render::Frame& f) {
   rt::claim(valid(f), "argument `f`");
   return rt::concat(rt::concat(rt::List<rt::Text>{rt::concat({"sky ", slg_program::hop::render::rgb_text(f.sky)}),
@@ -249,7 +249,7 @@ rt::List<rt::Text> frame_lines(const slg_program::hop::render::Frame& f) {
   }));
 }
 
-// fn hop.render.dump (hop/render.slg:87)
+// fn hop.render.dump (hop/render.slg:114)
 rt::List<rt::Text> dump(program::Machine& ctx) {
   return slg_program::hop::render::frame_lines(slg_program::hop::render::scene(slg_program::hop::world::view(ctx)));
 }

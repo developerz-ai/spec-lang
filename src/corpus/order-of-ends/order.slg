@@ -4,19 +4,35 @@ state m: Map[Int, Int];
 fn head(xs: List[Int]) -> Int = xs[0];
 fn add(a: Int, b: Int) -> Int = a + b;
 fn endless(n: Int) -> Int = 1 + endless(n + 1);
+
 @why("a new key is a plain write")
 @uses(m.write)
-pub rule put(k: Int, v: Int) = { m[k] = v; }
+pub rule put(k: Int, v: Int) = {
+  m[k] = v;
+}
+
 @why("the value ends before anything is written")
 @uses(m.write)
-pub rule put_twice(k: Int) -> Int = { m[k] = head([]); return 1; }
+pub rule put_twice(k: Int) -> Int = {
+  m[k] = head([]);
+  return 1;
+}
 
-test a_refusal_before_an_overflow = { assert (add(head([]), b: LIMIT + 1) else 1) == 1; }
-test an_overflow_before_a_refusal = { assert (add(LIMIT + 1, b: head([])) else 1) == 1; }
+test a_refusal_before_an_overflow = {
+  assert (add(head([]), b: LIMIT + 1) else 1) == 1;
+}
+
+test an_overflow_before_a_refusal = {
+  assert (add(LIMIT + 1, b: head([])) else 1) == 1;
+}
+
 test a_new_key_is_added = {
   put(1, v: 2);
   assert m[1] == 2;
   put_twice(3) -> fail Missing;
   assert m.size == 1;
 }
-test a_recursion_without_end_stops = { assert (endless(0) else 1) == 1; }
+
+test a_recursion_without_end_stops = {
+  assert (endless(0) else 1) == 1;
+}

@@ -24,7 +24,7 @@ bool valid(const View& value) {
          std::ranges::all_of(value.crawlers, [](const auto& item) { return valid(item); });
 }
 
-// fn hop.world.mode_text (hop/world.slg:135)
+// fn hop.world.mode_text (hop/world.slg:152)
 rt::Text mode_text(slg_program::hop::model::Mode m) {
   switch (m) {
     case slg_program::hop::model::Mode::Playing: {
@@ -41,7 +41,7 @@ rt::Text mode_text(slg_program::hop::model::Mode m) {
 }
 
 // one line that sums up a run, printed after the last tick
-// fn hop.world.summary (hop/world.slg:141)
+// fn hop.world.summary (hop/world.slg:158)
 rt::Text summary(program::Machine& ctx) {
   return rt::concat({"end ", rt::str(ctx.world.ticks), " ", slg_program::hop::world::mode_text(ctx.world.mode),
                      " gems ", rt::str(rt::size(ctx.world.taken)), "/", rt::str(rt::size(ctx.world.stage.gems)),
@@ -49,7 +49,7 @@ rt::Text summary(program::Machine& ctx) {
                      slg_program::hop::geom::vec_text(ctx.world.player.at)});
 }
 
-// fn hop.world.view (hop/world.slg:148)
+// fn hop.world.view (hop/world.slg:173)
 slg_program::hop::world::View view(program::Machine& ctx) {
   const auto result = [&]() -> slg_program::hop::world::View {
     return rt::checked(slg_program::hop::world::View{.stage = ctx.world.stage,
@@ -96,7 +96,7 @@ void start(program::Machine& ctx, slg_program::hop::levels::LevelNo level) {
 }
 
 // a hit or a fall costs a life and sends the hero back to the start; the last one ends the game
-// rule hop.world.lose (hop/world.slg:41)
+// rule hop.world.lose (hop/world.slg:44)
 void lose(program::Machine& ctx, const rt::Text& why) {
   rt::guard(ctx.world.mode == slg_program::hop::model::Mode::Playing, "Over");
   const auto rule = ctx.atomic();
@@ -114,7 +114,7 @@ void lose(program::Machine& ctx, const rt::Text& why) {
 }
 
 // one tick of play: carry, steer, jump, fall, then everything the hero touches
-// rule hop.world.step (hop/world.slg:53)
+// rule hop.world.step (hop/world.slg:56)
 // @on(tick(60Hz))
 void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
   rt::guard(ctx.world.mode == slg_program::hop::model::Mode::Playing, "Over");

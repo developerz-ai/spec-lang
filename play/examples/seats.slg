@@ -27,13 +27,13 @@ pub rule pay(by: Person, seat: SeatNo) = {
 
 @why("only the person holding a seat can buy it")
 law sold_to_its_holder(t: Trace[hold | release | pay]) =
-  t.steps.all(s => s.event.is(pay()) and s.reply.is(Ok(_))
-    implies s.before.seats[s.event.seat] == Held(s.event.by));
+  t.steps.all(s => s.event.is(pay()) and s.reply.is(Ok(_)) implies
+    s.before.seats[s.event.seat] == Held(s.event.by));
 
 @why("a ticket is never taken back")
 law sold_is_final(t: Trace[hold | release | pay], seat: SeatNo) =
-  t.steps.all(s => s.before.seats.get(seat).is(Some(Sold(_)))
-    implies s.after.seats.get(seat) == s.before.seats.get(seat));
+  t.steps.all(s => s.before.seats.get(seat).is(Some(Sold(_))) implies
+    s.after.seats.get(seat) == s.before.seats.get(seat));
 
 test ana_buys_a_seat = {
   hold(Ana, seat: 12);

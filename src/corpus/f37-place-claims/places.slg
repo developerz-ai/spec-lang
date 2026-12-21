@@ -125,7 +125,10 @@ test a_missing_step_is_a_refusal = {
   reshare(0, p: 1) -> fail Missing;
 }
 
-test a_field_breaks_its_record = { start_at(9); assert shift.lo == 9; }
+test a_field_breaks_its_record = {
+  start_at(9);
+  assert shift.lo == 9;
+}
 
 test a_deep_field_breaks_a_record_on_the_way = {
   place("attic", no: 1);

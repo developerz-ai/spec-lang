@@ -3,7 +3,13 @@
 // `for`, `in`, bounds that are expressions, negative bounds, and bounds past
 // a 64-bit word.
 
-@cases((1, 5) -> [1, 2, 3, 4, 5], (3, 3) -> [3], (4, 3) -> [], (-2, 1) -> [-2, -1, 0, 1], (5, 1) -> [])
+@cases(
+  (1, 5) -> [1, 2, 3, 4, 5],
+  (3, 3) -> [3],
+  (4, 3) -> [],
+  (-2, 1) -> [-2, -1, 0, 1],
+  (5, 1) -> [],
+)
 pub fn closed(a: Int, b: Int) -> List[Int] = (a..=b).list;
 
 @cases((1, 5) -> [1, 2, 3, 4], (3, 3) -> [], (3, 4) -> [3], (-2, 1) -> [-2, -1, 0], (5, 1) -> [])
@@ -33,7 +39,14 @@ pub fn prime(n: Int) -> Bool = n >= 2 and (2..<n).all(n mod it != 0);
 @cases(12 -> true, 13 -> false)
 pub fn has_divisor(n: Int) -> Bool = (2..<n).any(n mod it == 0);
 
-@cases((5, 1, 9) -> true, (1, 1, 9) -> true, (9, 1, 9) -> true, (0, 1, 9) -> false, (10, 1, 9) -> false, (5, 9, 1) -> false)
+@cases(
+  (5, 1, 9) -> true,
+  (1, 1, 9) -> true,
+  (9, 1, 9) -> true,
+  (0, 1, 9) -> false,
+  (10, 1, 9) -> false,
+  (5, 9, 1) -> false,
+)
 pub fn inside(x: Int, lo: Int, hi: Int) -> Bool = x in lo..=hi;
 
 @cases((9, 1, 9) -> false, (8, 1, 9) -> true, (1, 1, 9) -> true, (1, 1, 1) -> false)
@@ -42,7 +55,8 @@ pub fn inside_half(x: Int, lo: Int, hi: Int) -> Bool = x in lo..<hi;
 test membership_and_short_ranges_work_past_a_word = {
   assert 9223372036854775808 in 0..=18446744073709551616;
   assert not (-1 in 0..=18446744073709551616);
-  assert (9007199254740992..=9007199254740994).list == [9007199254740992, 9007199254740993, 9007199254740994];
+  assert (9007199254740992..=9007199254740994).list
+    == [9007199254740992, 9007199254740993, 9007199254740994];
   assert (9223372036854775806..<9223372036854775809).sum() == 27670116110564327421;
 }
 

@@ -71,7 +71,13 @@ test a_refusal_ends_the_run(n: Int, on: Text = "bread") -> Int = {
 }
 
 // An absent argument takes its default, which may lean on the ones before it.
-@cases(() -> (1, 2, 3), 5 -> (5, 6, 11), (b: 9) -> (1, 9, 10), (2, c: 0) -> (2, 3, 0), (b: 9) -> (9, 9, 18))
+@cases(
+  () -> (1, 2, 3),
+  5 -> (5, 6, 11),
+  (b: 9) -> (1, 9, 10),
+  (2, c: 0) -> (2, 3, 0),
+  (b: 9) -> (9, 9, 18),
+)
 test defaults_are_filled_in_order(a: Int = 1, b: Int = a + 1, c: Int = a + b) -> (Int, Int, Int) = {
   return (a, b, c);
 }
@@ -94,11 +100,18 @@ test a_row_may_read_the_end_world(n: Int) -> Int = {
   return spend(n);
 }
 
-@cases((Heads, 1) -> 1, (Tails(true), 1) -> 2, (Tails(false), 5) -> fail Fell(Tails(false), 5), (Heads, 2) -> 1)
+@cases(
+  (Heads, 1) -> 1,
+  (Tails(true), 1) -> 2,
+  (Tails(false), 5) -> fail Fell(Tails(false), 5),
+  (Heads, 2) -> 1,
+)
 test an_early_return_is_the_value(c: Coin, n: Int) -> Int = {
   match c {
     Heads => {}
-    Tails(edge) => { if not edge { fail Fell(c, n); } }
+    Tails(edge) => {
+      if not edge { fail Fell(c, n); }
+    }
   }
   if c == Heads { return n; }
   return n + 1;

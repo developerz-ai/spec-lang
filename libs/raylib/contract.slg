@@ -43,15 +43,28 @@ pub rule draw_cube_wires(box: BoundingBox, color: Color) = foreign c "raylib#Dra
 
 @why("a loaded model, by its index in load order, turned about y")
 @uses(screen.write)
-pub rule draw_model_ex(model: Int, position: Vector3, yaw: 0..=359) = foreign c "raylib#DrawModelEx";
+pub rule draw_model_ex(
+  model: Int,
+  position: Vector3,
+  yaw: 0..=359,
+) = foreign c "raylib#DrawModelEx";
 
 @why("text in the default font, in pixels from the top left")
 @uses(screen.write)
-pub rule draw_text(text: Text, x: Int, y: Int, size: Int, color: Color) = foreign c "raylib#DrawText";
+pub rule draw_text(
+  text: Text,
+  x: Int,
+  y: Int,
+  size: Int,
+  color: Color,
+) = foreign c "raylib#DrawText";
 
 @why("whether a key is held now; key codes are raylib's")
 @uses(keys.read)
 pub fn is_key_down(key: Int) -> Bool = foreign c "raylib#IsKeyDown";
 
 @why("raylib's own box test: true when the boxes overlap or touch")
-pub fn check_collision_boxes(a: BoundingBox, b: BoundingBox) -> Bool = foreign c "raylib#CheckCollisionBoxes";
+pub fn check_collision_boxes(
+  a: BoundingBox,
+  b: BoundingBox,
+) -> Bool = foreign c "raylib#CheckCollisionBoxes";

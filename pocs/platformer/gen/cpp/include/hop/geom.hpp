@@ -57,29 +57,29 @@ slg_program::hop::geom::Box around_feet(const slg_program::hop::geom::Vec3& feet
                                         const slg_program::hop::geom::Vec3& half);
 
 // a gem is placed by its centre
-// fn hop.geom.around_centre (hop/geom.slg:28)
+// fn hop.geom.around_centre (hop/geom.slg:30)
 slg_program::hop::geom::Box around_centre(const slg_program::hop::geom::Vec3& c, rt::Int half);
 
 // solids block only when they share volume: a body standing on a floor touches it and is not inside it
-// fn hop.geom.overlaps (hop/geom.slg:32)
+// fn hop.geom.overlaps (hop/geom.slg:36)
 bool overlaps(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
-// fn hop.geom.touches (hop/geom.slg:40)
+// fn hop.geom.touches (hop/geom.slg:49)
 bool touches(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // the footprints meet strictly: standing needs some floor under the feet, not an edge
-// fn hop.geom.over (hop/geom.slg:48)
+// fn hop.geom.over (hop/geom.slg:62)
 bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // back and forth along a path without division: 0 up to n, then down to 0, period 2n
-// fn hop.geom.triangle (hop/geom.slg:51)
+// fn hop.geom.triangle (hop/geom.slg:66)
 rt::Int triangle(rt::Int t, rt::Int n);
 
-// fn hop.geom.approach (hop/geom.slg:58)
+// fn hop.geom.approach (hop/geom.slg:73)
 rt::Int approach(rt::Int v, rt::Int target, rt::Int step);
 
-// fn hop.geom.vec_text (hop/geom.slg:62)
+// fn hop.geom.vec_text (hop/geom.slg:77)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v);
 
 }  // namespace slg_program::hop::geom

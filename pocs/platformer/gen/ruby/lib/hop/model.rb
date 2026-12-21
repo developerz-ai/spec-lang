@@ -18,7 +18,7 @@ module Hop
       end
     end
 
-    # type Rgb (hop/model.slg:9)
+    # type Rgb (hop/model.slg:15)
     Rgb = Data.define(:r, :g, :b) do
       extend Spec::Record
 
@@ -30,14 +30,14 @@ module Hop
       end
     end
 
-    # type Solid (hop/model.slg:11)
+    # type Solid (hop/model.slg:17)
     Solid = Data.define(:box, :color) do
       extend Spec::Record
 
       spec("Solid") { [Hop::Geom::Box, Rgb] }
     end
 
-    # type Mover (hop/model.slg:13)
+    # type Mover (hop/model.slg:19)
     # @why a one-way platform: it carries whoever lands on it from above and never blocks from the side or below
     Mover = Data.define(:no, :home, :step, :span, :color) do
       extend Spec::Record
@@ -52,14 +52,14 @@ module Hop
       end
     end
 
-    # type Gem (hop/model.slg:16)
+    # type Gem (hop/model.slg:22)
     Gem = Data.define(:no, :at) do
       extend Spec::Record
 
       spec("Gem") { [Spec::Type::INT, Hop::Geom::Vec3] }
     end
 
-    # type Crawler (hop/model.slg:18)
+    # type Crawler (hop/model.slg:24)
     # @why a crawler patrols along x between lo and hi
     Crawler = Data.define(:no, :at, :lo, :hi, :dir, :speed) do
       extend Spec::Record
@@ -81,7 +81,7 @@ module Hop
       end
     end
 
-    # type Level (hop/model.slg:21)
+    # type Level (hop/model.slg:27)
     Level = Data.define(:name, :start, :solids, :movers, :gems, :crawlers, :goal) do
       extend Spec::Record
 
@@ -102,7 +102,7 @@ module Hop
       end
     end
 
-    # type Mode (hop/model.slg:31)
+    # type Mode (hop/model.slg:37)
     module Mode
       extend Spec::Sum
 
@@ -112,7 +112,7 @@ module Hop
       Lost = variant("Lost")
     end
 
-    # type Player (hop/model.slg:33)
+    # type Player (hop/model.slg:39)
     # @why riding names the mover the feet are on, so the body moves with it
     Player = Data.define(:at, :vel, :grounded, :coyote, :jump_held, :riding, :yaw) do
       extend Spec::Record

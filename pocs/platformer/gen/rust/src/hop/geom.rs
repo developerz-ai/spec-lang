@@ -98,7 +98,7 @@ pub fn around_feet(feet: Vec3, half: Vec3) -> R<Box_> {
 
 /// a gem is placed by its centre
 ///
-/// Fn `hop.geom.around_centre`, `hop/geom.slg:28`.
+/// Fn `hop.geom.around_centre`, `hop/geom.slg:30`.
 pub fn around_centre(c: Vec3, half: Int) -> R<Box_> {
     Ok(Box_ {
         lo: Vec3::new(
@@ -116,7 +116,7 @@ pub fn around_centre(c: Vec3, half: Int) -> R<Box_> {
 
 /// solids block only when they share volume: a body standing on a floor touches it and is not inside it
 ///
-/// Fn `hop.geom.overlaps`, `hop/geom.slg:32`.
+/// Fn `hop.geom.overlaps`, `hop/geom.slg:36`.
 pub fn overlaps(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.y < b.hi.y))
@@ -126,7 +126,7 @@ pub fn overlaps(a: Box_, b: Box_) -> R<bool> {
 
 /// pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
 ///
-/// Fn `hop.geom.touches`, `hop/geom.slg:40`.
+/// Fn `hop.geom.touches`, `hop/geom.slg:49`.
 pub fn touches(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((((a.lo.x <= b.hi.x) && (b.lo.x <= a.hi.x)) && (a.lo.y <= b.hi.y))
@@ -136,7 +136,7 @@ pub fn touches(a: Box_, b: Box_) -> R<bool> {
 
 /// the footprints meet strictly: standing needs some floor under the feet, not an edge
 ///
-/// Fn `hop.geom.over`, `hop/geom.slg:48`.
+/// Fn `hop.geom.over`, `hop/geom.slg:62`.
 pub fn over(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.z < b.hi.z))
@@ -146,13 +146,13 @@ pub fn over(a: Box_, b: Box_) -> R<bool> {
 
 /// back and forth along a path without division: 0 up to n, then down to 0, period 2n
 ///
-/// Fn `hop.geom.triangle`, `hop/geom.slg:51`.
+/// Fn `hop.geom.triangle`, `hop/geom.slg:66`.
 pub fn triangle(t: Int, n: Int) -> R<Int> {
     let p: Int = rt::int::modulo(t, rt::int::mul(2, n)?)?;
     Ok(if p <= n { p } else { rt::int::sub(rt::int::mul(2, n)?, p)? })
 }
 
-/// Fn `hop.geom.approach`, `hop/geom.slg:58`.
+/// Fn `hop.geom.approach`, `hop/geom.slg:73`.
 pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     Ok(
         if v < target {
@@ -163,7 +163,7 @@ pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     )
 }
 
-/// Fn `hop.geom.vec_text`, `hop/geom.slg:62`.
+/// Fn `hop.geom.vec_text`, `hop/geom.slg:77`.
 pub fn vec_text(v: Vec3) -> R<String> {
     Ok(format!("{},{},{}", v.x.show(), v.y.show(), v.z.show()))
 }

@@ -5,30 +5,30 @@
 
 namespace slg_program::todo::model {
 
-// type todo.model.Title (todo/model.slg:14)
+// type todo.model.Title (todo/model.slg:36)
 using Title = rt::Text;
 // Whether a value conforms to Title: its claims and its fields'.
 bool valid_title(const Title& value);
 
-// type todo.model.Tag (todo/model.slg:15)
+// type todo.model.Tag (todo/model.slg:37)
 using Tag = rt::Text;
 // Whether a value conforms to Tag: its claims and its fields'.
 bool valid_tag(const Tag& value);
 
-// type todo.model.TaskNo (todo/model.slg:16)
+// type todo.model.TaskNo (todo/model.slg:38)
 using TaskNo = rt::Int;
 // Whether a value conforms to TaskNo: its claims and its fields'.
 bool valid_task_no(const TaskNo& value);
 
-// type todo.model.Status (todo/model.slg:18)
+// type todo.model.Status (todo/model.slg:40)
 enum class Status { Open, Done };
 rt::Text show(Status value);
 
-// type todo.model.Priority (todo/model.slg:19)
+// type todo.model.Priority (todo/model.slg:41)
 enum class Priority { Low, Normal, High };
 rt::Text show(Priority value);
 
-// type todo.model.Task (todo/model.slg:21)
+// type todo.model.Task (todo/model.slg:43)
 struct Task {
   slg_program::todo::model::TaskNo no;
   slg_program::todo::model::Title title;
@@ -47,7 +47,7 @@ bool valid(const Task& value);
 bool is_title(const rt::Text& t);
 
 // a tag is typed in a shell without quotes, and never reads as a flag
-// fn todo.model.is_tag (todo/model.slg:9)
+// fn todo.model.is_tag (todo/model.slg:21)
 bool is_tag(const rt::Text& t);
 
 }  // namespace slg_program::todo::model

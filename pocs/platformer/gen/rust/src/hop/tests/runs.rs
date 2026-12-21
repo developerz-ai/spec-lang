@@ -29,7 +29,7 @@ impl Hold {
 
 /// run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem
 ///
-/// Constant `hop.tests.runs.meadow_win`, `hop/tests/runs.slg:20`.
+/// Constant `hop.tests.runs.meadow_win`, `hop/tests/runs.slg:24`.
 pub fn meadow_win() -> R<Vec<Hold>> {
     Ok(
         vec![
@@ -48,7 +48,7 @@ pub fn meadow_win() -> R<Vec<Hold>> {
 
 /// found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground
 ///
-/// Constant `hop.tests.runs.ridge_win`, `hop/tests/runs.slg:27`.
+/// Constant `hop.tests.runs.ridge_win`, `hop/tests/runs.slg:31`.
 pub fn ridge_win() -> R<Vec<Hold>> {
     Ok(
         vec![
@@ -113,7 +113,7 @@ pub fn pad_of(keys: String) -> R<crate::hop::model::Pad> {
 
 /// the meadow is winnable, with every gem, without losing a life
 ///
-/// Test `hop.tests.runs.the_meadow_can_be_won`, `hop/tests/runs.slg:42`.
+/// Test `hop.tests.runs.the_meadow_can_be_won`, `hop/tests/runs.slg:46`.
 pub fn the_meadow_can_be_won(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     for h in meadow_win()? {
@@ -136,7 +136,7 @@ pub fn the_meadow_can_be_won(m: &mut Machine) -> R<()> {
 
 /// the ridge is winnable too
 ///
-/// Test `hop.tests.runs.the_ridge_can_be_won`, `hop/tests/runs.slg:54`.
+/// Test `hop.tests.runs.the_ridge_can_be_won`, `hop/tests/runs.slg:58`.
 pub fn the_ridge_can_be_won(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 2)?;
     for h in ridge_win()? {

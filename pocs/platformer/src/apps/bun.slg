@@ -7,4 +7,11 @@ use hop.screen;
 @target(bun)
 @bin("skyhop")
 @window(960, 540, "Skyhop")
-app SkyhopBun(start: world.start, tick: world.step, input: screen.read_pad, frame: screen.present, dump: render.dump, report: world.summary);
+app SkyhopBun(
+  start: world.start,
+  tick: world.step,
+  input: screen.read_pad,
+  frame: screen.present,
+  dump: render.dump,
+  report: world.summary,
+);

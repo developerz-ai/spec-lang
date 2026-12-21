@@ -66,7 +66,7 @@ pub fn meadow() -> R<crate::hop::model::Level> {
 
 /// a moving platform over a wide gap, then two crawlers on high ground a jump can reach
 ///
-/// Constant `hop.levels.ridge`, `hop/levels.slg:41`.
+/// Constant `hop.levels.ridge`, `hop/levels.slg:45`.
 pub fn ridge() -> R<crate::hop::model::Level> {
     crate::hop::model::Level::new(
         String::from("ridge"),
@@ -155,7 +155,7 @@ pub fn slab(
     })
 }
 
-/// Fn `hop.levels.level`, `hop/levels.slg:60`.
+/// Fn `hop.levels.level`, `hop/levels.slg:76`.
 pub fn level(n: Int) -> R<crate::hop::model::Level> {
     rt::claim(crate::conform::level_no(&n)?, "argument `n` of hop.levels.level")?;
     Ok(if n == 1 { meadow()? } else { ridge()? })
