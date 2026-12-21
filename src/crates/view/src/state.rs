@@ -10,9 +10,10 @@
 //!
 //! Edges are labelled `rule [guard, ...] / effect`.
 
-use crate::facts::{Facts, Kind, Phase, RefKind, Target, each_stmt, stmt_exprs, walk};
+use crate::facts::{Facts, Kind, Phase, RefKind, Target, each_stmt, stmt_exprs};
 use crate::json::Json;
 use crate::text;
+use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
     Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, RuleDecl, StmtKind, Ty, TypeDef,
     TypeId,
@@ -161,7 +162,7 @@ fn source_guard(rule: &RuleDecl, place: &str, sum: TypeId, f: &Facts<'_>) -> Opt
 
 /// Every record construction `T(...)` in an expression, with its arguments.
 fn constructions<'a>(e: &'a Expr, f: &'a Facts<'_>, out: &mut Vec<(TypeId, &'a [Option<Expr>])>) {
-    walk(f.p, e, &mut |x| {
+    walk_expr(f.p, e, &mut |x| {
         if let ExprKind::Call { callee: Callee::Record(id), args } = &x.kind {
             out.push((*id, args.as_slice()));
         }

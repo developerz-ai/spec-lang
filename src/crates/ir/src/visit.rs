@@ -68,7 +68,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }),
         ExprKind::Lambda(id) => match &p.lambda(*id).body {
             LambdaBody::Expr(x) => go(x),
-            LambdaBody::Block(b) => walk_block(p, b, &mut go),
+            LambdaBody::Block(b) => walk_block(p, b, f),
         },
         ExprKind::If { cond, then, els } => {
             go(cond);
@@ -87,7 +87,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
                 go(&a.value);
             }
         }
-        ExprKind::Block(b) => walk_block(p, b, &mut go),
+        ExprKind::Block(b) => walk_block(p, b, f),
     }
 }
 
