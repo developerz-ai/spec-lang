@@ -3,6 +3,7 @@
 
 use super::choice::{is_long, is_never, is_nothing};
 use super::known::is_literal;
+use super::pattern::reads_subject;
 use super::{Code, guarded, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
@@ -19,6 +20,14 @@ pub enum Sink {
     Return,
     /// Nowhere: it is evaluated for what it does.
     Discard,
+}
+
+impl Sink {
+    /// What stands before an expression that never gives a value: a function that returns one ends in a `return` for the
+    /// linter, which does not see that nothing follows.
+    pub(super) fn returns(self) -> &'static str {
+        if self == Sink::Return { "return " } else { "" }
+    }
 }
 
 impl Code<'_, '_, '_> {
@@ -46,6 +55,13 @@ impl Code<'_, '_, '_> {
             {
                 self.tail_if(cond, then, els, sink);
             }
+            ExprKind::Match { scrutinee, arms } if !reads_subject(arms) => {
+                // The first arm takes any value. A name says nothing when it is evaluated.
+                if !matches!(scrutinee.kind, ExprKind::Local(_)) {
+                    self.tail(scrutinee, Sink::Discard);
+                }
+                self.match_arms("", arms, sink);
+            }
             ExprKind::Match { scrutinee, arms } => {
                 let value = self.unknown(scrutinee).s;
                 let subject = match &scrutinee.kind {
@@ -57,7 +73,7 @@ impl Code<'_, '_, '_> {
             // TypeScript sees that nothing follows these.
             ExprKind::Fail { .. } | ExprKind::Hole(_) => {
                 let halt = self.expr(e).s;
-                self.line(format!("{halt};"));
+                self.line(format!("{}{halt};", sink.returns()));
             }
             _ if sink == Sink::Return || is_never(e) => {
                 let value = self.expr(e).s;
@@ -142,10 +158,10 @@ impl Code<'_, '_, '_> {
                 let made = check.iter().fold(made, |made, check| self.checked(check, Some(&value.kind), made));
                 let after = walk::locals(later);
                 let assigned = *mutable && after.written.contains(name);
-                let bound = if assigned || after.read.contains(name) {
+                let bound = if after.read.contains(name) {
                     self.bind_var(name, assigned)
                 } else {
-                    self.bind_unused(name)
+                    self.bind_unread(name, assigned)
                 };
                 let ty = if assigned || needs_annotation(value) {
                     format!(": {}", self.out.type_text(ty))

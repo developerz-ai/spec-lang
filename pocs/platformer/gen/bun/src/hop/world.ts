@@ -39,7 +39,7 @@ export function modeText(m: model.Mode): string {
   if (m.kind === "Lost") {
     return "lost";
   }
-  rt.noMatch();
+  return rt.noMatch();
 }
 
 /** fn summary (hop/world.slg:141): one line that sums up a run, printed after the last tick */

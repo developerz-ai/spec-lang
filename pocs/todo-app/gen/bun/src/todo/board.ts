@@ -16,7 +16,7 @@ export function hasTag(t: model.Task, tag: rt.Option<string>): boolean {
     const x = tag.value;
     return t.tags.has(x);
   }
-  rt.noMatch();
+  return rt.noMatch();
 }
 
 /** rule add (todo/board.slg:21): a number is never reused, so an old note that says 'task 3' never names a new task */

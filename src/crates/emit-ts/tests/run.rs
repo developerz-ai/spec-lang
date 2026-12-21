@@ -19,7 +19,12 @@ law grows(t: Trace[add]) = t.steps.all(it.before.n < it.after.n);
 
 /// The project of a program's checks, written where the test named `test` may run it.
 fn project(test: &str, source: &str) -> PathBuf {
-    let sources = vec![("m".into(), "m.slg".into(), source.into())];
+    project_of(test, &[("m", source)])
+}
+
+/// As [`project`], of several modules, each a name and a source.
+fn project_of(test: &str, modules: &[(&str, &str)]) -> PathBuf {
+    let sources = modules.iter().map(|(m, s)| (m.to_string(), format!("{m}.slg"), s.to_string())).collect();
     let program = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
     let lir = spec_lang_lir::lower(&program).expect("it lowers");
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-ts-{test}"));
@@ -124,4 +129,108 @@ fn an_overflow_ends_a_check_where_it_is_computed() {
     for (body, check) in bodies.iter().zip(&checks[1..]) {
         assert!(check.contains("\"fail\""), "{body}: {check}");
     }
+}
+
+/// Every name a printed file uses for itself, and some it gives values it holds.
+const OWN: &[&str] = &[
+    "w",
+    "rt",
+    "check",
+    "a",
+    "r",
+    "v",
+    "fx",
+    "world",
+    "world_type",
+    "world_value",
+    "states",
+    "program",
+    "pretend",
+    "suite",
+    "checks",
+    "tests",
+    "app",
+    "value",
+    "left",
+    "right",
+    "subject",
+    "reply",
+    "item",
+    "key",
+    "inner",
+    "saved",
+    "undefined",
+    "big_int",
+    "handlers",
+    "_1",
+    "w_tests",
+];
+
+/// What a program declares under such a name keeps its own: a local, read or not, of every kind; a declaration; a test;
+/// a module.
+#[test]
+fn no_name_of_a_program_meets_one_of_the_output() {
+    let mut m = String::from("use names;\nstate count: Int = 0;\ntype Pair(x: Int, y: Int);\n");
+    let mut names = String::from("state kept: Int = 5;\n");
+    let mut modules = Vec::new();
+    for (i, n) in OWN.iter().enumerate() {
+        names += &format!("pub fn {n}() -> Int = {i};\ntype T{i} = Int where self >= {n}() - {i};\n");
+        names += &format!("pub rule {n}_(x: T{i} = 1) -> Int = kept + {n}();\n");
+        // A default reads the arguments before it from `a`.
+        let one = if *n == "a" { "b" } else { "a" };
+        m += &format!(
+            r#"
+fn read_{i}({n}: Int, {n}_: Int) -> Int = {{
+  var sum = {n} * 10 + {n}_;
+  for {n}2 in [1, 2] {{ let {n}3 = {n}2; sum = sum + {n}3; }}
+  sum = sum + [1, 2].map({n}4 => {n}4 + {n}).sum();
+  return match Some({n}) {{ Some({n}5) => sum + {n}5; none => 0; }}
+}}
+fn unread_{i}({n}: Int, {n}_: Int) -> Int = {{
+  let {n}2 = 1;
+  for {n}3 in [1, 2] {{ let {n}4 = 1; }}
+  let ones = [1, 2].map({n}5 => 1).sum();
+  return match Some(1) {{ Some({n}6) => ones + 1; none => 0; }}
+}}
+@uses(count.write)
+@guard({n} > 0 else Low)
+rule write_{i}({n}: Int, {n}_: Int = {n} + 1) -> Int = {{
+  let {n}2 = count;
+  let {n}3 = 1;
+  count = {n} + {n}_;
+  for {n}4 in [1] {{ count = count + 1; }}
+  return {n}2 + count;
+}}
+rule still_{i}({n}: Int) -> Int = {{ let {n}2 = 1; return 1; }}
+test quiet_{i} = {{ let {n} = 1; }}
+@cases(1 -> 7, (1, [2]) -> 3)
+test row_{i}({n}: Int, {n}_: List[Int] = [1, 2].map({one} => {one} + {n} + count) + [{n}]) -> Int = {{
+  let {n}2 = Pair(1, y: 2);
+  return {n}_.sum() + {n}2.x + [{n}].map({n}3 => {n}3 * {n}).sum() - {n};
+}}
+test locals_{i} = {{
+  let {n}2 = 3;
+  read_{i}(1, {n}_: 2) -> 21;
+  unread_{i}(1, {n}_: 2) -> 3;
+  write_{i}({n}2) -> 8;
+  write_{i}(0) -> fail Low;
+  still_{i}(0) -> 1;
+  names.{n}() -> {i};
+  names.{n}_() -> {};
+}}
+"#,
+            i + 5
+        );
+        modules.push(((*n).to_string(), format!("pub fn get() -> Int = {i};\ntest {n} = {{ get() -> {i}; }}\n")));
+    }
+    // Nothing shadows in spec-lang, so what uses a module of that name stands apart from the locals.
+    let used: Vec<(usize, &&str)> = OWN.iter().enumerate().filter(|(_, n)| **n != "_1").collect();
+    let mut uses: String = used.iter().map(|(_, n)| format!("use {n};\n")).collect();
+    uses.extend(used.iter().map(|(i, n)| format!("test reaches_{i} = {{ {n}.get() -> {i}; }}\n")));
+    let mut all = vec![("m", m.as_str()), ("names", names.as_str()), ("uses", uses.as_str())];
+    all.extend(modules.iter().map(|(n, s)| (n.as_str(), s.as_str())));
+    let checks = lines(&bun(&project_of("names", &all), &["test/run.ts"]));
+    assert_eq!(checks.len(), OWN.len() * 6 - 1, "{checks:?}");
+    let failed: Vec<&String> = checks.iter().filter(|c| !c.contains("\"pass\"")).collect();
+    assert!(failed.is_empty(), "{failed:#?}");
 }

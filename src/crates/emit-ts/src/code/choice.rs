@@ -1,6 +1,7 @@
 //! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
 
 use super::expr::conditional;
+use super::pattern::reads_subject;
 use super::{Code, Sink, all_of, prec};
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
@@ -49,7 +50,8 @@ impl Code<'_, '_, '_> {
         let value_text = self.expr(value).s;
         let ty = self.out.type_text(&value.ty);
         self.locals.push();
-        let subject = self.locals.fresh("subject");
+        let tested = pat.steps.iter().any(|s| !matches!(s, PatStep::Bind { .. }));
+        let subject = self.locals.fresh(if tested { "subject" } else { "_subject" });
         let conds = self.pattern(&subject, pat).tests;
         self.locals.pop();
         let holds = all_of(conds).at(prec::ARROW);
@@ -74,6 +76,10 @@ impl Code<'_, '_, '_> {
         let subject = if self.stays(scrutinee, arms) { self.settled(scrutinee) } else { None };
         let Some(subject) = subject else {
             return self.called(|c| {
+                if !reads_subject(arms) {
+                    c.tail(scrutinee, Sink::Discard);
+                    return c.match_arms("", arms, Sink::Return);
+                }
                 let value = c.unknown(scrutinee).s;
                 let subject = c.hold("subject", &value, None);
                 c.match_arms(&subject, arms, Sink::Return);

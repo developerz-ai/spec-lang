@@ -6,7 +6,7 @@ import type * as model from "./model.ts";
 
 /** law numbers_below_next (todo/laws.slg:9): a number is never reused */
 export function numbersBelowNext(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) => w_.tasks.keys().every((it: bigint) => it < w_.nextNo));
+  return t.states.every((w2: WorldValue) => w2.tasks.keys().every((it: bigint) => it < w2.nextNo));
 }
 
 /** law next_only_grows (todo/laws.slg:13): only add moves the counter, and only up */
@@ -52,5 +52,5 @@ export function refusalChangesNothing(t: rt.Trace<WorldValue>): boolean {
 
 /** law stored_under_its_number (todo/laws.slg:33): a task is stored under its own number */
 export function storedUnderItsNumber(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) => w_.tasks.keys().every((k: bigint) => w_.tasks.at(k).no === k));
+  return t.states.every((w2: WorldValue) => w2.tasks.keys().every((k: bigint) => w2.tasks.at(k).no === k));
 }

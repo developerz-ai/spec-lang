@@ -244,6 +244,25 @@ fn provenance_names_lines_the_files_have() {
     assert!(seen > 100, "{seen} spans");
 }
 
+#[test]
+fn what_nothing_reads_is_evaluated_and_says_so() {
+    let (m, _) = module(
+        r"
+type Light = Red | Green;
+type Any = Int where 1 < 2;
+fn head(xs: List[Int]) -> Int = xs[0];
+fn asked(xs: List[Int]) -> Int = match head(xs) { _ => 1; }
+fn written(k: Int) -> Int = { var x = 1; x = k; return k; }
+fn lit(xs: List[Light]) -> List[Int] = xs.map(l => { return match l { Red => 1; Green => 2; } });
+",
+    );
+    assert_eq!(body(&m, "asked"), "head(xs);\nreturn 1n;");
+    assert!(body(&m, "written").starts_with("let _x: bigint = 1n;\n_x = k;"), "{m}");
+    assert!(m.contains("(_self: bigint) => "), "{m}");
+    // The linter does not see that `rt.noMatch()` never comes back.
+    assert!(body(&m, "lit").contains("return rt.noMatch();"), "{m}");
+}
+
 /// Layout that measures a group again at every level around it would not come to an end here.
 #[test]
 fn a_hundred_nested_lambdas_are_printed_at_once() {

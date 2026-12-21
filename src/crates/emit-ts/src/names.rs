@@ -5,16 +5,20 @@ use spec_lang_emit::{marks, names};
 
 /// `next_no` as `nextNo`, never a word of the language.
 pub fn camel(name: &str) -> String {
-    let own = names::camel(name);
-    if own.is_empty() { "x".to_string() } else { names::unreserved(own, RESERVED) }
+    names::unreserved(started(names::camel(name)), RESERVED)
 }
 
 /// `task_no` as `TaskNo`, never a word of the language.
 pub fn pascal(name: &str) -> String {
-    names::unreserved(names::pascal(name), RESERVED)
+    names::unreserved(started(names::pascal(name)), RESERVED)
 }
 
-/// Words TypeScript reserves, and names the printed code itself uses in every file.
+/// `_1` and `__` are names in spec-lang; without their underscores they are none in TypeScript.
+fn started(name: String) -> String {
+    if name.starts_with(char::is_alphabetic) { name } else { format!("x{name}") }
+}
+
+/// Words TypeScript reserves, and the global names the printed code reads.
 const RESERVED: &[&str] = &[
     "arguments",
     "await",
@@ -91,12 +95,6 @@ const RESERVED: &[&str] = &[
     "JSON",
     "Promise",
     "Date",
-    "rt",
-    "w",
-    "check",
-    "World",
-    "WorldValue",
-    "Handlers",
 ];
 
 /// A string literal, in the quotes the project's formatter gives it: double, unless the text holds more double quotes
@@ -164,11 +162,9 @@ mod tests {
 
     #[test]
     fn a_word_of_the_language_is_no_name() {
-        assert_eq!(camel("next_no"), "nextNo");
-        assert_eq!(camel("new"), "new_");
-        assert_eq!(camel("_"), "x");
-        assert_eq!(pascal("task_no"), "TaskNo");
-        assert_eq!(pascal("world"), "World_");
+        assert_eq!(["next_no", "new", "class", "bigint"].map(camel), ["nextNo", "new_", "class_", "bigint_"]);
+        assert_eq!(["task_no", "map", "World"].map(pascal), ["TaskNo", "Map_", "World"]);
+        assert_eq!(["_1", "__", "_a"].map(camel), ["x1", "x", "a"]);
     }
 
     #[test]

@@ -125,7 +125,7 @@ impl Import {
         let types = self.types.difference(&self.values).map(|t| (t, true));
         let mut names: Vec<(&String, bool)> = self.values.iter().map(|v| (v, false)).chain(types).collect();
         if !names.is_empty() {
-            names.sort_by(|a, b| natural(a.0, b.0));
+            names.sort_by_key(|(n, _)| natural(n));
             let only_types = self.values.is_empty();
             let name = |(n, is_type): (&String, bool)| {
                 if is_type && !only_types { format!("type {n}") } else { n.clone() }
@@ -139,14 +139,45 @@ impl Import {
 }
 
 /// Farther paths before nearer ones, then by name: the formatter's order.
-fn import_rank(path: &str) -> (usize, String) {
-    (usize::MAX - path.matches("../").count(), path.to_string())
+fn import_rank(path: &str) -> (usize, Vec<Rank>) {
+    (usize::MAX - path.matches("../").count(), natural(path))
 }
 
-/// Names compared as the formatter sorts them: letter by letter, the upper case of a letter before its lower case.
-fn natural(a: &str, b: &str) -> std::cmp::Ordering {
-    let key = |s: &str| -> Vec<(String, bool)> {
-        s.chars().map(|c| (c.to_lowercase().to_string(), c.is_lowercase())).collect()
-    };
-    key(a).cmp(&key(b))
+/// What a letter, a mark or a number weighs in the formatter's order: its class, then how it stands in it.
+type Rank = (usize, usize, String, usize);
+
+/// Names and paths compare as the formatter sorts them, part by part: `/`, `.`, `_` and `-` first, then numbers by
+/// value, then letters, the upper case of one before its lower case.
+fn natural(text: &str) -> Vec<Rank> {
+    let mut ranks = Vec::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let digits = rest.len() - rest.trim_start_matches(|d: char| d.is_ascii_digit()).len();
+        let (part, after) = rest.split_at(digits.max(c.len_utf8()));
+        rest = after;
+        ranks.push(match "/._-".find(c) {
+            Some(mark) => (mark, 0, String::new(), 0),
+            None if digits > 0 => {
+                let number = part.trim_start_matches('0');
+                (4, number.len(), number.to_string(), digits)
+            }
+            None => (5, 0, c.to_lowercase().to_string(), usize::from(c.is_lowercase())),
+        });
+    }
+    ranks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::natural;
+
+    #[test]
+    fn names_and_paths_sort_as_the_formatter_sorts_them() {
+        let names = "A AB Ab a a_ a1b a2 a02 a10 aa aB ab B b ba bFn bFn2 bFn10 bZ state2Fn stateFn statefn statesFn";
+        let paths = "a.ts a_b.ts a-b.ts ab.ts b/c.ts b.c.ts b-c.ts bc.ts w.ts w-tests.ts w2.ts wA.ts wo.ts world.ts";
+        for list in [names, paths] {
+            let list: Vec<&str> = list.split(' ').collect();
+            assert!(list.is_sorted_by_key(|n| natural(n)), "{list:?}");
+        }
+    }
 }

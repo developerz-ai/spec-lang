@@ -102,8 +102,8 @@ impl Out<'_, '_> {
         let plan = self.plan;
         let id = string_literal(&t.info.qualified);
         let module = plan.module(t.info.module);
-        let alias = format!("{}Tests", module.alias);
-        self.file.namespace(&module.tests, &alias);
+        let alias = &module.tests_alias;
+        self.file.namespace(&module.tests, alias);
         let body = self.applied(&format!("{alias}.{}", plan.name(&t.info)), true, &t.params, false);
         let params = self.test_params(t);
         let given: Vec<String> = t.given.iter().map(|g| self.given(g)).collect();
@@ -121,6 +121,7 @@ impl Out<'_, '_> {
             let mut info = format!("name: {}, type: {}", string_literal(&p.name), self.declared_value(&p.check));
             if let Some(d) = &p.default {
                 let mut code = Code::new(self, true);
+                code.reserve("a");
                 for (k, earlier) in t.params[..i].iter().enumerate() {
                     let ty = code.out.type_text(&earlier.ty);
                     code.bind_as(&earlier.name, &format!("(a[{k}] as {ty})"), false);

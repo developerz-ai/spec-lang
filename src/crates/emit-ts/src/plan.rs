@@ -14,8 +14,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const TAKEN_PATHS: &[&str] =
     &["runtime", "lib", "machine", "program", "main", "app", "support", "pretend", "checks", "run"];
 
-/// Names the generated files give their own values, so no module is imported under one.
-const OWN: &[&str] = &["a", "r", "v", "program", "states", "worldType", "pretend", "suite", "checks", "tests", "app"];
+/// Names the files of a module and of its tests use for themselves: imports, and the world a function is given. Nothing
+/// a program declares gets one, and no local.
+pub const OWN: &[&str] = &["rt", "check", "w", "_w", "World", "WorldValue", "worldType"];
+
+/// Those of the files around the modules, which read a module through its alias.
+const AROUND: &[&str] = &["a", "_a", "r", "v", "fx", "program", "states", "pretend", "suite", "checks", "tests", "app"];
 
 /// What every world, and every handler, has beside the program's own.
 const WORLD_MEMBERS: &[&str] = &["fx", "save", "restore", "value", "constructor"];
@@ -28,8 +32,9 @@ pub struct ModuleFile {
     pub path: String,
     /// `test/todo/board.ts`, where its tests are.
     pub tests: String,
-    /// The name other files import it under.
+    /// The name other files import it under, and its tests.
     pub alias: String,
+    pub tests_alias: String,
     /// Every top-level name of the file.
     pub names: BTreeSet<String>,
 }
@@ -70,9 +75,9 @@ impl<'l> Plan<'l> {
             fields: lir.types.iter().map(|t| fields_of(&t.def)).collect(),
             handlers: unique(lir.handlers.iter().map(|h| camel(&h.name))),
             ops: lir.handlers.iter().map(|h| methods(h.ops.iter().map(|o| o.name.as_str()))).collect(),
-            rules: unique(lir.rules.iter().map(|r| camel(&r.info.qualified) + "Rule")),
-            fns: unique(lir.fns.iter().map(|f| camel(&f.info.qualified) + "Fn")),
-            laws: unique(lir.laws.iter().map(|l| camel(&l.info.qualified) + "Law")),
+            rules: Vec::new(),
+            fns: Vec::new(),
+            laws: Vec::new(),
         };
         let asked = claims_asked(lir);
         for m in &lir.modules {
@@ -82,10 +87,16 @@ impl<'l> Plan<'l> {
                 path: format!("src/{path}.ts"),
                 tests: format!("test/{path}.ts"),
                 alias: String::new(),
+                tests_alias: String::new(),
                 names,
             });
         }
-        plan.name_aliases();
+        let mut around = plan.name_aliases();
+        plan.name_tests();
+        let mut info = |i: &Info, kind: &str| around.take(&(camel(&i.qualified) + kind));
+        plan.rules = lir.rules.iter().map(|r| info(&r.info, "Rule")).collect();
+        plan.fns = lir.fns.iter().map(|f| info(&f.info, "Fn")).collect();
+        plan.laws = lir.laws.iter().map(|l| info(&l.info, "Law")).collect();
         plan
     }
 
@@ -99,9 +110,9 @@ impl<'l> Plan<'l> {
         let consts = lir.consts.iter().map(|c| &c.info);
         let laws = lir.laws.iter().map(|l| &l.info);
         let values: Vec<&Info> = fns.chain(rules).chain(consts).chain(laws).filter(own).collect();
-        let tests: Vec<&Info> = lir.tests.iter().map(|t| &t.info).filter(own).collect();
 
         let mut file = Unique::new("");
+        OWN.iter().for_each(|n| file.reserve(*n));
         let mut names = BTreeSet::new();
         for (infos, spell) in [(types, pascal as fn(&str) -> String), (values, camel)] {
             for (info, name) in infos.iter().zip(distinct(infos.iter().copied(), "", spell)) {
@@ -109,9 +120,6 @@ impl<'l> Plan<'l> {
                 names.insert(name.clone());
                 self.declared.insert(&info.qualified, name);
             }
-        }
-        for (info, name) in tests.iter().zip(distinct(tests.iter().copied(), "", camel)) {
-            self.declared.insert(&info.qualified, name);
         }
         let mut more = |wanted: String| {
             let name = file.take(&wanted);
@@ -131,10 +139,11 @@ impl<'l> Plan<'l> {
         names
     }
 
-    /// An alias is the last part of the module's path, longer where two modules would share one.
-    fn name_aliases(&mut self) {
+    /// An alias is the last part of the module's path, longer where two modules would share one. Gives the names no other
+    /// value of the files around the modules may have.
+    fn name_aliases(&mut self) -> Unique {
         let mut taken = Unique::new("");
-        OWN.iter().for_each(|n| taken.reserve(*n));
+        OWN.iter().chain(AROUND).for_each(|n| taken.reserve(*n));
         self.modules.iter().flat_map(|m| &m.names).for_each(|n| taken.reserve(n));
         for (m, file) in self.lir.modules.iter().zip(&mut self.modules) {
             let parts: Vec<&str> = m.name.split('.').collect();
@@ -142,6 +151,21 @@ impl<'l> Plan<'l> {
             let whole = camel(&m.name);
             let free = suffixes.into_iter().find(|a| !taken.is_taken(a)).unwrap_or(whole);
             file.alias = taken.take(&free);
+        }
+        self.modules.iter_mut().for_each(|file| file.tests_alias = taken.take(&format!("{}Tests", file.alias)));
+        taken
+    }
+
+    /// Names every test, each different from the others of its module and from what their file imports.
+    fn name_tests(&mut self) {
+        for m in &self.lir.modules {
+            let mut file = Unique::new("");
+            OWN.iter().for_each(|n| file.reserve(*n));
+            self.modules.iter().for_each(|m| file.reserve(&m.alias));
+            let tests: Vec<&Info> = self.lir.tests.iter().map(|t| &t.info).filter(|i| i.module == m.id).collect();
+            for (info, name) in tests.iter().zip(distinct(tests.iter().copied(), "", camel)) {
+                self.declared.insert(&info.qualified, file.take(&name));
+            }
         }
     }
 

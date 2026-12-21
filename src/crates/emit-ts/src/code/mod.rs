@@ -20,7 +20,8 @@ use known::Known;
 
 use crate::names::camel;
 use crate::out::Out;
-use spec_lang_emit::{Scopes, Text};
+use crate::plan::OWN;
+use spec_lang_emit::{Scopes, Text, names};
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::{DTy, LTy};
 use spec_lang_syntax::Span;
@@ -45,11 +46,17 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
     pub fn new(out: &'o mut Out<'a, 'l>, world: bool) -> Self {
         let plan = out.plan;
         let mut locals = Scopes::new("");
+        OWN.iter().for_each(|n| locals.reserve(*n));
         if let Some(m) = out.module {
             plan.module(m).names.iter().for_each(|n| locals.reserve(n));
         }
         plan.modules().for_each(|m| locals.reserve(&plan.module(m).alias));
         Code { out, locals, world, world_used: false, result: None, known: Vec::new(), lines: Vec::new() }
+    }
+
+    /// No local is called `name`, which what is printed around the body declares.
+    pub fn reserve(&mut self, name: &str) {
+        self.locals.reserve(name);
     }
 
     /// From here on, `return` checks its value against `check`.
@@ -103,7 +110,12 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// A local nothing reads: its name starts with `_`.
     pub fn bind_unused(&mut self, spec: &str) -> String {
-        self.locals.bind(spec, &format!("_{}", spec_lang_emit::names::camel(spec)), false)
+        self.bind_unread(spec, false)
+    }
+
+    /// As [`Code::bind_unused`], `assigned` when a later statement still assigns it.
+    pub fn bind_unread(&mut self, spec: &str, assigned: bool) -> String {
+        self.locals.bind(spec, &format!("_{}", names::camel(spec)), assigned)
     }
 
     /// The local `spec` reads as `text`: a name chosen elsewhere, or a pattern's path.

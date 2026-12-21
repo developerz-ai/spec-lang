@@ -106,11 +106,20 @@ impl Code<'_, '_, '_> {
                 return;
             }
         }
-        let none = self.runtime("noMatch", &[]).s;
+        let none = format!("{}{}", sink.returns(), self.runtime("noMatch", &[]).s);
         if open {
             self.line(format!("}} else {{\n{none};\n}}"));
         } else {
             self.line(format!("{none};"));
         }
     }
+}
+
+/// Whether an arm that can be reached tests the subject, or binds something its value reads.
+pub(super) fn reads_subject(arms: &[Arm]) -> bool {
+    let is_bind = |s: &PatStep| matches!(s, PatStep::Bind { .. });
+    let read = |arm: &Arm| {
+        arm.pat.steps.iter().any(|s| matches!(s, PatStep::Bind { name, .. } if walk::mentions(&arm.value, name)))
+    };
+    arms.first().is_none_or(|arm| !arm.pat.steps.iter().all(is_bind) || read(arm))
 }

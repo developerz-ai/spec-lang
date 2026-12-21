@@ -1,6 +1,6 @@
 # emit-ts: the TypeScript printer
 
-> **Status `As of 2026-12-22`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target ts` agrees on 54 of 54 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
+> **Status `As of 2026-12-22`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target ts` agrees on 59 of 59 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
 
 ```bash
 spec-lang build <project> --target ts --tests --out <dir>   # then <dir>/bin/test: one JSON line per check
@@ -87,7 +87,7 @@ The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 an
 | A loop that does not end | 3,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
 | `if` over a literal, `1 < 2`, `x < x` | the branch taken; a call of the runtime's comparison: the linter refuses the plain form |
 | What TypeScript knows of a value | recorded generously: a cast too many, never a program that does not type-check |
-| A name TypeScript or the project needs | `_` after it, and a number where the program declares that too |
+| A name TypeScript or the output needs | a word of TypeScript gets `_` after it (`new_`); a name the output uses for itself (`w`, `rt`, `check`; `plan.rs` lists them) or one already in sight gets a number (`w2`) |
 
 ## Limits
 

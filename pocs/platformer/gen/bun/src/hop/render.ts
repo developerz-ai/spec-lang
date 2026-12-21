@@ -100,7 +100,7 @@ export function assetName(a: Asset): string {
   if (a.kind === "FlagMesh") {
     return "flag";
   }
-  rt.noMatch();
+  return rt.noMatch();
 }
 
 /** fn bob (hop/render.slg:38): a gem bobs a quarter of a metre and turns three degrees a tick */
@@ -126,7 +126,7 @@ export function banner(m: model.Mode): readonly Label[] {
   if (m.kind === "Lost") {
     return rt.check(rt.list(Label), [Label.make([400n, 250n, 40n, "game over", ink()])]);
   }
-  rt.noMatch();
+  return rt.noMatch();
 }
 
 /** fn scene (hop/render.slg:50): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
@@ -187,7 +187,7 @@ export function drawText(d: Draw): string {
     const yaw = d.yaw;
     return `mesh ${assetName(asset)} ${geom.vecText(at)} ${yaw}`;
   }
-  rt.noMatch();
+  return rt.noMatch();
 }
 
 /** fn frame_lines (hop/render.slg:81): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */

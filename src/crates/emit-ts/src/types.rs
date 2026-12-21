@@ -6,7 +6,7 @@ use crate::names::{int_literal, string_literal};
 use crate::out::Out;
 use spec_lang_ir::TypeId;
 use spec_lang_lir::program::TypeDef;
-use spec_lang_lir::{ClaimId, DTy, LTy};
+use spec_lang_lir::{ClaimId, DTy, LTy, walk};
 
 impl Out<'_, '_> {
     // ---- as TypeScript types ----
@@ -168,10 +168,11 @@ impl Out<'_, '_> {
         let claim = plan.lir.claim(id);
         let self_type = self.type_text(&claim.self_ty);
         let mut code = Code::new(self, false);
-        code.bind_as("self", "self", false);
+        let read = walk::mentions(&claim.body, "self");
+        let this = if read { code.bind("self") } else { code.bind_unused("self") };
         let body = code.expr(&claim.body).at(prec::ARROW);
         let text = string_literal(&claim.text);
-        format!("{}({}, {text}, (self: {self_type}) => {body})", self.rt("claim"), id.0)
+        format!("{}({}, {text}, ({this}: {self_type}) => {body})", self.rt("claim"), id.0)
     }
 }
 

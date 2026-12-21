@@ -8,19 +8,19 @@ import * as physics from "./physics.ts";
 
 /** law never_inside_a_solid (hop/laws.slg:10): the hero is never inside a solid */
 export function neverInsideASolid(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) =>
-    w_.stage.solids.every((s: model.Solid) => !geom.overlaps(physics.body(w_.player.at), s.box)),
+  return t.states.every((w2: WorldValue) =>
+    w2.stage.solids.every((s: model.Solid) => !geom.overlaps(physics.body(w2.player.at), s.box)),
   );
 }
 
 /** law speed_is_bounded (hop/laws.slg:14): speeds stay in bounds, so a body never passes through a solid in one tick */
 export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
-    (w_: WorldValue) =>
-      rt.abs(w_.player.vel.x) <= physics.runSpeed &&
-      rt.abs(w_.player.vel.z) <= physics.runSpeed &&
-      rt.sub(0n, physics.maxFall) <= w_.player.vel.y &&
-      w_.player.vel.y <= physics.jumpSpeed,
+    (w2: WorldValue) =>
+      rt.abs(w2.player.vel.x) <= physics.runSpeed &&
+      rt.abs(w2.player.vel.z) <= physics.runSpeed &&
+      rt.sub(0n, physics.maxFall) <= w2.player.vel.y &&
+      w2.player.vel.y <= physics.jumpSpeed,
   );
 }
 
@@ -36,7 +36,7 @@ export function livesNeverRise(t: rt.Trace<WorldValue>): boolean {
 
 /** law lost_means_no_lives (hop/laws.slg:27): no lives left is exactly a lost game */
 export function lostMeansNoLives(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) => (w_.lives === 0n) === (w_.mode.kind === "Lost"));
+  return t.states.every((w2: WorldValue) => (w2.lives === 0n) === (w2.mode.kind === "Lost"));
 }
 
 /** law over_is_final (hop/laws.slg:31): a finished game is final: a step is refused and nothing moves */
@@ -56,7 +56,7 @@ export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
 
 /** law taken_are_real_gems (hop/laws.slg:39): a taken gem is one the level has */
 export function takenAreRealGems(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) =>
-    w_.taken.list().every((n: bigint) => w_.stage.gems.some((it: model.Gem) => it.no === n)),
+  return t.states.every((w2: WorldValue) =>
+    w2.taken.list().every((n: bigint) => w2.stage.gems.some((it: model.Gem) => it.no === n)),
   );
 }
