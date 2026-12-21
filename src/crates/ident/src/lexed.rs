@@ -11,7 +11,6 @@ use std::ops::Range;
 #[derive(Debug)]
 pub(crate) struct Lexed<'p> {
     pub(crate) p: &'p Program,
-    pub(crate) decl: DeclRef,
     pub(crate) file: FileId,
     /// Its file, up to its end.
     pub(crate) src: &'p str,
@@ -29,7 +28,7 @@ impl<'p> Lexed<'p> {
         let src = src.get(..hi as usize).unwrap_or("");
         let mut toks = lex_from(file, src, lo as usize);
         toks.retain(|t| t.kind != TokenKind::Eof);
-        let mut lexed = Lexed { p, decl, file, src, toks, notes: Vec::new(), head: 0..0 };
+        let mut lexed = Lexed { p, file, src, toks, notes: Vec::new(), head: 0..0 };
         let mut at = 0;
         while lexed.is(at, Punct::At) {
             let end = lexed.note_end(at);

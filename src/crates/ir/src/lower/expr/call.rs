@@ -15,7 +15,7 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 impl Lowerer {
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
         if let AK::Name(n) = &callee.kind {
-            match self.resolve(cx, n) {
+            match self.resolve(cx, n, callee.span) {
                 Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) => {
                     return Err(IrError::error(
                         "E-NAME-SHADOW",

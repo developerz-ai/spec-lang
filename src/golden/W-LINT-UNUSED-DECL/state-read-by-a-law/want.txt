@@ -1,0 +1,13 @@
+parse   ok       1 files
+check   ok       names, notes, guards, arity, state ownership, effects, defaults
+lint    warning  1 warnings
+  warning[W-LINT-UNUSED-DECL]: `lost` is written and never read
+    --> <dir>/main.slg:3:7-3:11  in main.lost
+    |
+  3 | state lost: Int = 0; //~ W-LINT-UNUSED-DECL
+    |       ^^^^
+test    ok       seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
+  main
+    pass    law      reads_the_world (t: Trace[up])         sampled(200 traces x 40 steps, 100 from lawful worlds)
+    pass    law      hands_its_trace_on (t: Trace[up])      sampled(200 traces x 40 steps, 100 from lawful worlds)
+2 checks: 2 passed, 0 failed, 0 blocked

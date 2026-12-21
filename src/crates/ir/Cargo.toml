@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 spec-lang-syntax.workspace = true
 spec-lang-diag.workspace = true
+spec-lang-wire.workspace = true
 
 [lints]
 workspace = true

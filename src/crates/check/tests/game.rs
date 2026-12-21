@@ -74,8 +74,8 @@ fn a_game_app_makes_its_entries_used() {
          fn pad() -> Int = 0;\nrule frame() = { return; }\nfn dump() -> List[Text] = [];\nfn report() -> Text = \"\";\n\
          app G(start: start, tick: step, input: pad, frame: frame, dump: dump, report: report);\n",
     );
-    let refs = spec_lang_check::refs::decl_refs(&p);
-    let app = refs.get(&Some(spec_lang_ir::DeclRef::App(spec_lang_ir::AppId(0)))).unwrap();
+    let refs = spec_lang_ir::refs::decl_refs(&p);
+    let app = refs.get(&spec_lang_ir::DeclRef::App(spec_lang_ir::AppId(0))).unwrap();
     assert_eq!(app.len(), 6);
     assert!(spec_lang_check::lint(&p).is_empty(), "{:?}", spec_lang_check::lint(&p));
 }

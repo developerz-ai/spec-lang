@@ -27,7 +27,8 @@ impl LoadFailure {
 
 /// Load every `.slg` file under `dir` (or the one file `dir` names). A file
 /// `a/b.slg` under the directory is module `a.b`; a single file is the module
-/// named by its stem. Libraries come from [`LibPath::for_project`].
+/// named by its stem. Hidden entries and the directories `out`, `node_modules`
+/// and `target` are not read. Libraries come from [`LibPath::for_project`].
 pub fn load_project(dir: &Path) -> Result<Program, LoadFailure> {
     load_project_with(dir, &LibPath::for_project(dir))
 }
@@ -77,10 +78,16 @@ pub(crate) fn read(path: &Path) -> Result<String, LoadFailure> {
         .map_err(|e| LoadFailure::plain(IrError::load(format!("{}: {e}", path.display()))))
 }
 
+/// Whether an entry is hidden, or a directory of what tools wrote: no module of the project.
+fn is_no_source(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with('.') || matches!(&*name, "out" | "node_modules" | "target")
+}
+
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?.map(|e| e.map(|e| e.path())).collect::<Result<_, _>>()?;
     entries.sort();
-    for e in entries {
+    for e in entries.into_iter().filter(|e| !is_no_source(e)) {
         if e.is_dir() {
             walk(&e, out)?;
         } else if e.extension().is_some_and(|x| x == "slg") {

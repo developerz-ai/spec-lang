@@ -4,31 +4,33 @@
 
 mod support;
 
-use spec_lang_view::facts::{Facts, Target};
+use spec_lang_ir::{DeclRef, NameTarget, Program};
 use std::collections::BTreeSet;
 use support::*;
 
-/// Against the reference graph the diagrams are drawn from, which is collected apart from this one.
+/// What the words of `d` name, but words of the core library.
+fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
+    let span = p.info(d).span;
+    let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
+    let decls = within.filter_map(|n| match n.to {
+        NameTarget::Decl(to) => Some(to),
+        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
+        _ => None,
+    });
+    decls.collect()
+}
+
 #[test]
 fn every_declaration_named_in_the_corpus_is_reached() {
     let mut checked = 0;
     for (name, dir) in corpus() {
         let p = load(&dir);
         let index = index(&p);
-        let facts = Facts::of(&p);
-        for d in &facts.decls {
+        for d in &index.decls {
             let closure = index.closure(&[d.r]);
-            assert_eq!(closure.get(&index.get(d.r).unwrap().id), Some(&index.get(d.r).unwrap().body));
-            // One step in the graph, and one more from there.
-            let next = |r: spec_lang_ir::DeclRef| {
-                let at = facts.index_of(r).unwrap();
-                let to = facts.decls[at].refs.iter().filter_map(|x| match x.to {
-                    Target::Decl(i) => Some(facts.decls[i].r),
-                    Target::Out => None,
-                });
-                to.collect::<BTreeSet<_>>()
-            };
-            for to in next(d.r).into_iter().flat_map(|to| next(to).into_iter().chain([to])) {
+            assert_eq!(closure.get(&d.id), Some(&d.body));
+            // What it names, and what that names.
+            for to in named(&p, d.r).into_iter().flat_map(|to| named(&p, to)) {
                 let to = &index.get(to).unwrap().id;
                 assert!(closure.contains_key(to), "{name}: {} does not reach {to}", d.name);
                 checked += 1;
@@ -36,6 +38,18 @@ fn every_declaration_named_in_the_corpus_is_reached() {
         }
     }
     assert!(checked > 1000, "only {checked} references");
+}
+
+/// `w.far` names a state that no rule of the trace writes: what the law says of it hangs on where it starts.
+#[test]
+fn a_state_is_reached_through_the_worlds_of_a_trace() {
+    let text = "state n: Int = 0;\nstate far: Int = 5;\nrule up() = { n = 1; }\n\
+                law low(t: Trace[up]) = t.states.all(w => w.far <= 5);";
+    let of = |text: &str| {
+        let p = module(text);
+        index(&p).closure(&[decl(&p, "low")])
+    };
+    assert_ne!(of(text), of(&text.replace("= 5;", "= 6;")));
 }
 
 #[test]

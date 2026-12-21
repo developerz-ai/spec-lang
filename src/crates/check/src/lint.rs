@@ -1,18 +1,18 @@
 //! Warnings: what is legal but probably not meant.
 
 use crate::effects::infer;
-use crate::refs::module_refs;
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
+use spec_lang_ir::refs::{RefKind, Target, refs_of, world_reads};
+use spec_lang_ir::visit::walk_stmts_in_expr;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
 pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     let mut out = Vec::new();
-    let refs = module_refs(p);
     why(p, &mut out);
-    unused_uses(p, &refs, &mut out);
-    unused_decls(p, &refs, &mut out);
+    unused_uses(p, &mut out);
+    unused_decls(p, &mut out);
     tests_without_expectations(p, &mut out);
     let (fn_effects, effects) = infer(p);
     let fns = p.fns.iter().map(|f| (&f.info, &f.uses)).zip(&fn_effects);
@@ -31,24 +31,47 @@ fn why(p: &Program, out: &mut Vec<Diag>) {
                 "a pub rule without `@why`: the reason is what tests and laws are traced to",
             )
             .with_decl(p.qualified(&r.info))
-            .with_edit(
-                spec_lang_syntax::Span::new(r.info.span.file, r.info.span.lo, r.info.span.lo),
-                "@why(\"...\")\n",
-            ),
+            .with_edit(Span::new(r.info.span.file, r.info.span.lo, r.info.span.lo), "@why(\"...\")\n"),
         );
     }
 }
 
-fn unused_uses(p: &Program, refs: &[BTreeSet<DeclRef>], out: &mut Vec<Diag>) {
+/// What the words of a module mean that lean on a `use`: not those of the `use` items themselves, nor a state in
+/// `@uses(board.tasks.write)`, which is called by its module whether or not a `use` binds that.
+fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameTarget> {
+    let Some(tree) = &m.ast else { return Vec::new() };
+    let within = |outer: Span, n: &NameUse| outer.lo <= n.span.lo && n.span.hi <= outer.hi;
+    let notes = tree.decls.iter().flat_map(|d| &d.notes);
+    let labels: Vec<Span> = notes.filter(|n| n.path.dotted() == "uses").map(|n| n.span).collect();
+    let here = p.names.iter().filter(|n| n.span.file == tree.span.file);
+    here.filter(|n| !tree.uses.iter().any(|u| within(u.span, n)))
+        .filter(|n| matches!(n.to, NameTarget::Handler(_)) || !labels.iter().any(|l| within(*l, n)))
+        .map(|n| &n.to)
+        .collect()
+}
+
+/// A module or a declaration is used by a word that means it, a library also by an app of its shape.
+fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
     for m in p.modules.iter().skip(1) {
-        let used = &refs[m.id.index()];
+        let names = names_in(p, m);
+        let library_used = |name: &str| {
+            let Some(lib) = p.library(name) else { return false };
+            let shaped = p.apps.iter().any(|a| a.info.module == m.id && a.shape.as_deref() == Some(name));
+            shaped
+                || names.iter().any(|to| match to {
+                    NameTarget::Note { library } => library == name,
+                    NameTarget::Handler(h) => lib.handlers.contains(h),
+                    _ => false,
+                })
+        };
         for u in &m.uses {
             let (is_used, span, name) = match u {
                 UseItem::Module { module, span, alias } => {
-                    (used.iter().any(|d| p.info(*d).module == *module), *span, alias.clone())
+                    let named = names.iter().any(|to| **to == NameTarget::Module(*module));
+                    (named || p.module(*module).library.as_deref().is_some_and(library_used), *span, alias)
                 }
-                UseItem::Decl { decl, span, name } => (used.contains(decl), *span, name.clone()),
-                UseItem::Vocabulary { name, span } => (vocabulary_used(p, m.id, name), *span, name.clone()),
+                UseItem::Decl { decl, span, name } => (names.iter().any(|to| declared(to) == Some(*decl)), *span, name),
+                UseItem::Vocabulary { name, span } => (library_used(name), *span, name),
             };
             if !is_used {
                 out.push(
@@ -61,54 +84,48 @@ fn unused_uses(p: &Program, refs: &[BTreeSet<DeclRef>], out: &mut Vec<Diag>) {
     }
 }
 
-/// A library is used by a module when the module writes one of its triggers
-/// or app notes, has its app shape, calls or reads an operation of one of
-/// its handlers, or names one of their effects in `@uses`.
-fn vocabulary_used(p: &Program, m: ModuleId, name: &str) -> bool {
-    let Some(lib) = p.library(name) else { return false };
-    let handlers: BTreeSet<HandlerId> = lib.handlers.iter().copied().collect();
-    let labels: BTreeSet<&String> = handlers.iter().flat_map(|h| &p.handler(*h).labels).collect();
-    let mut used = false;
-    for r in p.rules.iter().filter(|r| r.info.module == m) {
-        used |= r.triggers.iter().any(|t| t.library == name);
-        used |= r.uses.iter().any(|u| labels.contains(u));
-        walk_expr(p, &r.body, &mut |e| used |= calls_handler(e, &handlers));
-    }
-    for f in p.fns.iter().filter(|f| f.info.module == m) {
-        used |= f.uses.iter().any(|u| labels.contains(u));
-        walk_expr(p, &f.body, &mut |e| used |= calls_handler(e, &handlers));
-    }
-    for t in p.tests.iter().filter(|t| t.info.module == m) {
-        let body = Expr::new(ExprKind::Block(t.body.clone()), t.body.span);
-        walk_expr(p, &body, &mut |e| used |= calls_handler(e, &handlers));
-    }
-    let apps = p.apps.iter().filter(|a| a.info.module == m);
-    used || apps.into_iter().any(|a| a.shape.as_deref() == Some(name) || a.notes.iter().any(|n| n.library == name))
-}
-
-fn calls_handler(e: &Expr, handlers: &BTreeSet<HandlerId>) -> bool {
-    match &e.kind {
-        ExprKind::Call { callee: Callee::Effect(x), .. } | ExprKind::EffectRead(x) => handlers.contains(&x.handler),
-        _ => false,
+/// The declaration a word leans on: a variant is its type's.
+fn declared(to: &NameTarget) -> Option<DeclRef> {
+    match to {
+        NameTarget::Decl(d) => Some(*d),
+        NameTarget::Variant(t, _) => Some(DeclRef::Type(*t)),
+        _ => None,
     }
 }
 
-fn unused_decls(p: &Program, refs: &[BTreeSet<DeclRef>], out: &mut Vec<Diag>) {
-    let all: BTreeSet<DeclRef> = refs.iter().flatten().copied().collect();
-    for m in p.modules.iter().skip(1) {
-        for d in &m.decls {
-            if !matches!(d, DeclRef::Fn(_) | DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_)) {
-                continue;
+/// A private type, constant or `fn` that no other declaration names, and a private state that none reads: a write,
+/// and the `@uses` that says so, do not make it useful.
+fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
+    let elsewhere = |d: &DeclRef, n: &NameUse| {
+        let own = p.info(*d).span;
+        n.span.file != own.file || n.span.lo < own.lo || own.hi < n.span.hi
+    };
+    let named = p.names.iter().filter_map(|n| declared(&n.to).filter(|d| elsewhere(d, n)));
+    let mut useful: BTreeSet<DeclRef> = named.filter(|d| !matches!(d, DeclRef::State(_))).collect();
+    let mut written = BTreeSet::new();
+    for d in p.modules.iter().flat_map(|m| &m.decls) {
+        for r in refs_of(p, *d) {
+            if let Target::Decl(to @ DeclRef::State(_)) = r.to {
+                if r.kind == RefKind::Writes {
+                    written.insert(to)
+                } else {
+                    useful.insert(to)
+                };
             }
-            let info = p.info(*d);
-            if info.is_pub || all.contains(d) {
-                continue;
-            }
-            out.push(
-                Diag::warning("W-LINT-UNUSED-DECL", info.name_span, format!("`{}` is not used anywhere", info.name))
-                    .with_decl(p.qualified(info)),
-            );
         }
+        useful.extend(world_reads(p, *d).into_iter().map(DeclRef::State));
+    }
+    for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
+        let info = p.info(*d);
+        let lintable = matches!(d, DeclRef::Fn(_) | DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_));
+        if !lintable || info.is_pub || useful.contains(d) {
+            continue;
+        }
+        let what = if written.contains(d) { "is written and never read" } else { "is not used anywhere" };
+        out.push(
+            Diag::warning("W-LINT-UNUSED-DECL", info.name_span, format!("`{}` {what}", info.name))
+                .with_decl(p.qualified(info)),
+        );
     }
 }
 
@@ -167,21 +184,11 @@ fn effects_unused<'p>(
 /// A law that reads states by name, over a rule that writes none of them,
 /// checks nothing about that rule.
 fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Diag>) {
-    for l in &p.laws {
+    for d in p.modules.iter().flat_map(|m| &m.decls) {
+        let DeclRef::Law(l) = d else { continue };
+        let l = p.law(*l);
         let Some((_, rules)) = l.trace() else { continue };
-        let mut names = BTreeSet::new();
-        walk_expr(p, &l.body, &mut |e| {
-            if let ExprKind::Prop { name, .. } = &e.kind {
-                names.insert(name.clone());
-            }
-        });
-        let reads: BTreeSet<StateId> = p
-            .states
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| names.contains(&s.info.name))
-            .map(|(i, _)| StateId(u32::try_from(i).unwrap_or(0)))
-            .collect();
+        let reads = world_reads(p, *d);
         if reads.is_empty() {
             continue;
         }

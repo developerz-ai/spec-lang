@@ -7,6 +7,7 @@ use crate::library::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Body, Cx, R};
 use crate::program::Param;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail, UnOp as AU};
 use std::collections::BTreeMap;
 
@@ -123,10 +124,10 @@ impl Lowerer {
                     form(op.span, format!("handler `{}` has no operation `{}`", handler.name, op.name))
                 })?;
                 let (kind, arity) = (handler.ops[i].kind, handler.ops[i].params.as_ref().map(Vec::len));
-                let names: Vec<String> = match params {
+                let names: Vec<(String, Span)> = match params {
                     Some(ps) => ps
                         .iter()
-                        .map(|a| a.value.as_name().map(str::to_string).filter(|_| a.name.is_none()))
+                        .map(|a| Some((a.value.as_name().filter(|_| a.name.is_none())?.to_string(), a.value.span)))
                         .collect::<Option<_>>()
                         .ok_or_else(|| form(lhs.span, "a pretend arm binds names: `out.line(text)`"))?,
                     None => Vec::new(),
@@ -138,10 +139,11 @@ impl Lowerer {
                 cx.body = if kind == OpKind::Rule { Body::Rule } else { Body::Fn };
                 let body = names
                     .iter()
-                    .try_for_each(|n| self.bind_local(&mut cx, n, false, lhs.span))
+                    .try_for_each(|(n, word)| self.bind_local(&mut cx, n, false, *word))
                     .and_then(|()| self.arm_body(&mut cx, kind, rhs));
                 cx.pop_to(mark);
-                arms.insert(i, PretendArm { params: names, body: body?, span: s.span });
+                let params = names.into_iter().map(|(n, _)| n).collect();
+                arms.insert(i, PretendArm { params, body: body?, span: s.span });
             }
             let Some(hid) = target else { return Err(form(d.span, "a pretend handler with no arm")) };
             let n = self.prog.handler(hid).ops.len();

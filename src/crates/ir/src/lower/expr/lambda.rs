@@ -19,7 +19,7 @@ impl Lowerer {
                 "`it` inside an argument that already has `it`: name one with `x => ...`",
             ));
         }
-        self.push_local(cx, "it", false);
+        cx.push_implicit("it", e.span);
         let body = self.lower_expr(cx, e);
         cx.pop_to(mark);
         let id = self.push_lambda(Lambda {
@@ -41,7 +41,7 @@ impl Lowerer {
         let names: Vec<(String, Span)> = match &params.kind {
             AK::Name(n) => vec![(n.clone(), params.span)],
             AK::Group { args, .. } if args.iter().all(|a| a.name.is_none() && a.value.as_name().is_some()) => {
-                args.iter().map(|a| (a.value.as_name().unwrap_or_default().to_string(), a.span)).collect()
+                args.iter().map(|a| (a.value.as_name().unwrap_or_default().to_string(), a.value.span)).collect()
             }
             _ => return Err(IrError::unsupported(params.span, "lambda parameters other than names")),
         };

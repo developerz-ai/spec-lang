@@ -3,7 +3,8 @@
 use crate::error::IrError;
 use crate::library::LibPath;
 use spec_lang_syntax::ast;
-use spec_lang_syntax::{SourceFile, SourceMap, parse_file};
+use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
+use spec_lang_wire::Sha256;
 
 /// A library's files, parsed.
 pub(crate) struct LibSource {
@@ -13,6 +14,7 @@ pub(crate) struct LibSource {
     pub(crate) pretend: Option<ast::File>,
     /// The module name of its `contract.slg`, when that declares anything.
     pub(crate) contract: Option<String>,
+    pub(crate) hash: [u8; 32],
 }
 
 /// Every library the files `use`, transitively, in the order a library's own
@@ -60,6 +62,7 @@ fn load_one(
     }
     let Some(dir) = libs.find(name) else { return };
     visiting.push(name.to_string());
+    let mut hash = Sha256::new();
     let mut parse = |file: &str, required: bool| -> Option<ast::File> {
         let path = dir.join(file);
         if !required && !libs.is_file(&path) {
@@ -72,14 +75,12 @@ fn load_one(
                 return None;
             }
         };
+        hash.part(file.as_bytes());
+        hash.part(text.as_bytes());
         let id = map.add(SourceFile::new(path.display().to_string(), text.clone(), 1));
-        match parse_file(id, &text) {
-            Ok(f) => Some(f),
-            Err(d) => {
-                errors.push(IrError::syntax(&d));
-                None
-            }
-        }
+        let (tree, wrong) = parse_all(id, &text);
+        errors.extend(wrong.iter().map(IrError::syntax));
+        wrong.is_empty().then_some(tree)
     };
     let vocab = parse("vocab.slg", true);
     let pretend = parse("pretend.slg", false);
@@ -98,7 +99,8 @@ fn load_one(
         files.push((name.to_string(), dir.join("contract.slg").display().to_string(), c));
         name.to_string()
     });
-    out.push(LibSource { name: name.to_string(), dir: dir.display().to_string(), vocab, pretend, contract });
+    let (name, dir) = (name.to_string(), dir.display().to_string());
+    out.push(LibSource { name, dir, vocab, pretend, contract, hash: hash.finish() });
 }
 
 /// Where a library was looked for, for a `use` that found nothing.

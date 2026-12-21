@@ -1,11 +1,9 @@
-//! Small programs, and the tables of what their words mean that no program carries yet.
+//! Small programs, and every program of the repository.
 
 #![allow(dead_code)]
 
-use spec_lang_ident::names::{NameTarget, NameUse};
 use spec_lang_ident::{DeclEntry, Index, Moves};
 use spec_lang_ir::{DeclRef, LibPath, Program, load_project, load_sources_with};
-use spec_lang_syntax::Span;
 use std::path::{Path, PathBuf};
 
 /// A program of modules, each a name and its text, over a library `box` kept in memory.
@@ -39,50 +37,6 @@ pub fn entry(text: &str, name: &str) -> DeclEntry {
 
 pub fn decl(p: &Program, name: &str) -> DeclRef {
     p.find_decl(name).unwrap()
-}
-
-/// The meaning of words of a program, by the module, the word and which one of these words it is.
-pub struct Names<'p> {
-    p: &'p Program,
-    uses: Vec<NameUse>,
-}
-
-impl<'p> Names<'p> {
-    pub fn of(p: &'p Program) -> Self {
-        Names { p, uses: Vec::new() }
-    }
-
-    fn span(&self, module: &str, word: &str, nth: usize) -> Span {
-        let decls = &self.p.find_module(module).unwrap().decls;
-        let file = self.p.info(decls[0]).span.file;
-        let is_word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        let text = &self.p.sources.get(file).unwrap().text;
-        let whole = |(at, _): &(usize, &str)| {
-            !is_word(text[..*at].chars().next_back()) && !is_word(text[at + word.len()..].chars().next())
-        };
-        let (at, _) = text.match_indices(word).filter(whole).nth(nth).unwrap_or_else(|| panic!("no `{word}` {nth}"));
-        Span::new(file, at as u32, (at + word.len()) as u32)
-    }
-
-    pub fn is(mut self, module: &str, word: &str, nth: usize, to: NameTarget) -> Self {
-        let span = self.span(module, word, nth);
-        self.uses.push(NameUse { span, to });
-        self
-    }
-
-    /// Each of these words is the local that the first of them binds.
-    pub fn local(mut self, module: &str, word: &str, nths: &[usize]) -> Self {
-        let bound = self.span(module, word, nths[0]);
-        for nth in nths {
-            self = self.is(module, word, *nth, NameTarget::Local(bound));
-        }
-        self
-    }
-
-    pub fn index(mut self, moves: &Moves) -> Index {
-        self.uses.sort_by_key(|u| (u.span.file, u.span.lo));
-        Index::with_names(self.p, &self.uses, moves)
-    }
 }
 
 /// Every program of the corpus and of the proofs of concept, by its directory.

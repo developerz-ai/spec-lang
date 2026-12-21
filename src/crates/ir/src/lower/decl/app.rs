@@ -129,7 +129,7 @@ impl Lowerer {
                     }
                     _ => return Err(IrError::error("E-NOTE-ARG", n.span, "`@target(name)` takes one backend name")),
                 }
-            } else if let Some(sig) = self.library_note(m, &name, n.span)? {
+            } else if let Some(sig) = self.library_note(m, &name, n.path.span)? {
                 notes.push(self.note_use(&sig, args, n.span)?);
             }
         }

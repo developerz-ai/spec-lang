@@ -46,7 +46,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 |---|---|---|
 | `W-LINT-WHY` | a `pub` rule without `@why` | card, Core notes: `@why` is the reason |
 | `W-LINT-UNUSED-USE` | a `use` whose name is never used | `34-hygiene.md`: nothing unused |
-| `W-LINT-UNUSED-DECL` | a non-`pub` `fn`, `type`, `const` or `state` nothing refers to | `34-hygiene.md` |
+| `W-LINT-UNUSED-DECL` | a non-`pub` `fn`, `type` or `const` nothing refers to, or a `state` nothing reads | `34-hygiene.md` |
 | `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
 | `W-LINT-LAW-INERT` | a law's trace names a rule that writes no state the law reads | `06-logic-and-tests.md`: a law checks what rules change |

@@ -1,0 +1,2 @@
+state n: Int = 0;
+@why("A book arrives.") @uses(n.write) pub rule up() = { n = n + 1; }

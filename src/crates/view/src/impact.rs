@@ -6,11 +6,12 @@
 //! those edges: the rules, tests, laws and apps that may behave differently
 //! when it changes, and the generated files made from any of them.
 
-use crate::facts::{Facts, Kind, Phase, Target};
+use crate::facts::{Facts, Kind, Target};
 use crate::graph::Graph;
 use crate::json::Json;
 use crate::provenance::Provenance;
 use crate::text::Ids;
+use spec_lang_ir::refs::Phase;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

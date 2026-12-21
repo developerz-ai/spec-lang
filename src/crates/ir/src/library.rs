@@ -105,6 +105,8 @@ pub struct Library {
     pub app: Option<AppShape>,
     /// `contract.slg`, when it declares anything: the module `<name>`.
     pub contract: Option<ModuleId>,
+    /// SHA-256 over the name and the text of each of its files: all that a word of it can mean.
+    pub hash: [u8; 32],
 }
 
 impl Library {

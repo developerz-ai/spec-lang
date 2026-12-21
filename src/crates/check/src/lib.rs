@@ -16,7 +16,6 @@ mod closed;
 mod defaults;
 pub mod effects;
 mod lint;
-pub mod refs;
 
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};

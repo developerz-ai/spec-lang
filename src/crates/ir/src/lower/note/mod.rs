@@ -59,7 +59,7 @@ impl Lowerer {
             let core = core_note(&name);
             let library = match core {
                 Some(_) => None,
-                None => self.library_note(m, &name, n.span)?,
+                None => self.library_note(m, &name, n.path.span)?,
             };
             let places: Vec<&str> = match (core, &library) {
                 (Some(spec), _) => spec.on.to_vec(),

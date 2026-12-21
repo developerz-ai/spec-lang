@@ -13,7 +13,9 @@ pub use data::*;
 use crate::expr::Lambda;
 use crate::ids::*;
 use crate::library::{Handler, HandlerOp, Library};
-use spec_lang_syntax::{Location, SourceMap, Span};
+use crate::names::NameUse;
+use spec_lang_syntax::{FileId, Location, SourceMap, Span, ast};
+use std::sync::Arc;
 
 /// A whole resolved program. Every table is indexed by its id type; every
 /// declaration knows its module and span.
@@ -37,13 +39,12 @@ pub struct Program {
     /// The built-in `Result[T] = Ok(value: T) | Err(error)`: tag 0 is `Ok`, tag 1 `Err`.
     /// A trace step's `reply` is one; `Err` holds the failure.
     pub result_type: TypeId,
-    /// Rule-set types (`type Change = a | b;`) named inside a `Trace[...]`,
-    /// which [`crate::Ty::Trace`] has already flattened into rules.
-    pub rule_set_uses: Vec<TypeId>,
     /// Every library a `use` loaded, in load order ([`crate::library`]).
     pub libraries: Vec<Library>,
     /// Every handler of a loaded library, shared by the libraries that offer it.
     pub handlers: Vec<Handler>,
+    /// What each name in the text means, by file, then by offset; a word has one entry at most.
+    pub names: Vec<NameUse>,
 }
 
 /// The tag of `Some` in [`Program::option_type`].
@@ -121,6 +122,20 @@ impl Program {
         }
     }
 
+    /// The tree a declaration was read from; `None` for one of the core library.
+    pub fn ast_of(&self, d: DeclRef) -> Option<&ast::Decl> {
+        let info = self.info(d);
+        let decls = &self.module(info.module).ast.as_ref()?.decls;
+        decls.get(decls.binary_search_by_key(&info.span.lo, |decl| decl.span.lo).ok()?)
+    }
+
+    /// The name that covers a byte of a file.
+    pub fn name_at(&self, file: FileId, offset: u32) -> Option<&NameUse> {
+        let after = self.names.partition_point(|n| (n.span.file, n.span.lo) <= (file, offset));
+        let name = self.names.get(after.checked_sub(1)?)?;
+        (name.span.file == file && offset < name.span.hi).then_some(name)
+    }
+
     /// `path:line:col` of a span.
     pub fn location(&self, span: Span) -> Location {
         self.sources.location(span)
@@ -183,6 +198,8 @@ pub struct Module {
     pub decls: Vec<DeclRef>,
     /// The library whose `contract.slg` this module is; `None` for the project's own.
     pub library: Option<String>,
+    /// The file as parsed; `None` for `core`.
+    pub ast: Option<Arc<ast::File>>,
 }
 
 /// What one `use` bound.
@@ -208,4 +225,6 @@ pub struct DeclInfo {
     pub is_pub: bool,
     /// `@why("...")`.
     pub why: Option<String>,
+    /// Where that note stands.
+    pub why_span: Option<Span>,
 }

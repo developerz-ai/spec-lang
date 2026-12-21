@@ -10,9 +10,10 @@
 //!
 //! Edges are labelled `rule [guard, ...] / effect`.
 
-use crate::facts::{Facts, Kind, Phase, RefKind, Target, each_stmt, stmt_exprs};
+use crate::facts::{Facts, Kind, Target, each_stmt, stmt_exprs};
 use crate::json::Json;
 use crate::text;
+use spec_lang_ir::refs::{Phase, RefKind};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
     Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, RuleDecl, StmtKind, Ty, TypeDef,

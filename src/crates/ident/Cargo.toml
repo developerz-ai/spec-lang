@@ -12,8 +12,5 @@ spec-lang-syntax.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-check.workspace = true
 
-[dev-dependencies]
-spec-lang-view.workspace = true
-
 [lints]
 workspace = true

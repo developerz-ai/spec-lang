@@ -1,0 +1,3 @@
+use crate;
+rule start() = { }
+app Shaped(start: start);

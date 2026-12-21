@@ -17,7 +17,7 @@
 use crate::calls::{Scope, call_graph, neighbourhood};
 use crate::class::class_diagram;
 use crate::effects::effects;
-use crate::facts::{Facts, Kind, Phase, Target, module_file};
+use crate::facts::{Facts, Kind, Target, module_file};
 use crate::impact::impact;
 use crate::modules::module_graph;
 use crate::provenance::Provenance;
@@ -26,6 +26,7 @@ use crate::sequence::{test_sequence, test_sequences};
 use crate::state::{FlowEdge, state_machines};
 use crate::text::{Ids, html as h};
 use crate::{File, MERMAID_SRC};
+use spec_lang_ir::refs::Phase;
 use spec_lang_ir::{DeclRef, Given};
 use std::fmt::Write as _;
 

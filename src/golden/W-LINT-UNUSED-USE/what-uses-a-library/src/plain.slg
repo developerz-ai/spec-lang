@@ -1,0 +1,2 @@
+use box; //~ W-LINT-UNUSED-USE
+pub fn one() -> Int = 1;

@@ -60,7 +60,10 @@ fn rule_sets_flatten_into_traces() {
     let law = p.laws.iter().find(|l| l.info.name == "numbers_below_next").unwrap();
     let (_, rules) = law.trace().unwrap();
     assert_eq!(rules.len(), 6);
-    assert!(!p.rule_set_uses.is_empty(), "Trace[Change] names a rule-set type");
+    let named = p.ast_of(p.find_decl("numbers_below_next").unwrap()).unwrap().params.as_ref().unwrap();
+    let word = named.iter().find_map(|x| x.ty.as_ref()).unwrap().span;
+    let set = p.names.iter().find(|n| n.span.file == word.file && word.lo < n.span.lo && n.span.hi < word.hi).unwrap();
+    assert_eq!(set.to, NameTarget::Decl(p.find_decl("Change").unwrap()), "Trace[Change] names a rule-set type");
 }
 
 #[test]

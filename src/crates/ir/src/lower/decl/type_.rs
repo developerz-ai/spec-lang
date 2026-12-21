@@ -6,6 +6,7 @@ use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::R;
 use crate::lower::scope::Binding;
+use crate::names::NameTarget;
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
@@ -22,8 +23,17 @@ pub(crate) fn add_core(prog: &mut Program) {
         vocabularies: Vec::new(),
         decls: vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))],
         library: None,
+        ast: None,
     });
-    let info = DeclInfo { module: ModuleId(0), name: "Option".into(), span, name_span: span, is_pub: true, why: None };
+    let info = DeclInfo {
+        module: ModuleId(0),
+        name: "Option".into(),
+        span,
+        name_span: span,
+        is_pub: true,
+        why: None,
+        why_span: None,
+    };
     let some = Variant {
         name: "Some".into(),
         fields: vec![Field { name: "value".into(), ty: Ty::Unit, default: None, span }],
@@ -99,6 +109,7 @@ impl Lowerer {
             if self.scopes.own[m.index()].insert(name.clone(), Binding::Variant(t, tag)).is_some() {
                 self.err(IrError::error("E-NAME-AMBIG", span, format!("{name} is declared twice")));
             }
+            self.record(span, NameTarget::Variant(t, tag));
             variants.push(Variant { name, fields: Vec::new(), span });
         }
         self.prog.types[t.index()].def = TypeDef::Sum(variants);

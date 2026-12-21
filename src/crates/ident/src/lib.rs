@@ -12,17 +12,15 @@
 //! | [`DeclEntry::iface`] | only its body changes | what a caller is checked against changes (`docs/idea/30-type-rules.md` section 9, Pub) |
 //! | [`DeclEntry::text`] | only its layout or a comment changes | anything else does, its `@why` and its name included |
 //!
-//! A word whose meaning the program does not record ([`names`]) counts as
-//! written, with everything the module could mean by it beside it. So a
-//! missing record hashes too much, never too little.
+//! What a word means is in [`spec_lang_ir::Program::names`]. A word that is not
+//! there counts as written, with everything the module could mean by it beside
+//! it. So a missing record hashes too much, never too little.
 
 mod hash;
 mod iface;
 mod index;
 mod lexed;
-mod library;
 mod moves;
-pub mod names;
 mod pieces;
 mod scope;
 

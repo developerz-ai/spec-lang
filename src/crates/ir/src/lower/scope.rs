@@ -6,6 +6,7 @@
 //! this module and through `use` is ambiguous.
 
 use crate::ids::{DeclRef, ModuleId, TypeId};
+use crate::names::NameTarget;
 use std::collections::BTreeMap;
 
 /// What a module-level name is bound to.
@@ -14,6 +15,16 @@ pub(crate) enum Binding {
     Decl(DeclRef),
     Variant(TypeId, u32),
     Module(ModuleId),
+}
+
+impl From<Binding> for NameTarget {
+    fn from(b: Binding) -> Self {
+        match b {
+            Binding::Decl(d) => NameTarget::Decl(d),
+            Binding::Variant(t, tag) => NameTarget::Variant(t, tag),
+            Binding::Module(m) => NameTarget::Module(m),
+        }
+    }
 }
 
 #[derive(Debug, Default)]

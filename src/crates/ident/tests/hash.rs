@@ -4,9 +4,11 @@
 
 mod support;
 
-use spec_lang_ident::Moves;
-use spec_lang_ident::names::NameTarget;
-use spec_lang_ir::{LibPath, load_sources_with};
+use spec_lang_ident::{Index, Moves};
+use spec_lang_ir::{DeclRef, LibPath, NameTarget, Program, load_sources_with};
+use spec_lang_syntax::Span;
+use std::collections::HashSet;
+use std::path::Path;
 use support::*;
 
 /// `takes` in two texts: the same body, and whether the whole text is the same too.
@@ -103,27 +105,19 @@ fn a_local_goes_by_its_place_and_a_parameter_by_its_name() {
     let hash = |local: &str, param: &str| {
         let text =
             format!("fn takes({param}: Int) -> Int = {{ let {local} = {param} + 1; return {local} * {param}; }}");
-        let p = module(&text);
-        let names = Names::of(&p).local("m", local, &[0, 1]).local("m", param, &[0, 1, 2]);
-        names.index(&Moves::default()).by_name("m.takes").unwrap().body
+        entry(&text, "takes").body
     };
     assert_eq!(hash("sum", "k"), hash("total", "k"));
     assert_ne!(hash("sum", "k"), hash("sum", "j"));
     // With a type written on it a local is no parameter, and neither is that of a lambda in a claim.
     let typed = |local: &str, item: &str| {
         let head = format!("xs: List[Int] where self.all({item} => {item} > 0)");
-        let p = module(&format!("fn takes({head}) -> Int = {{ let {local}: Int = 1; return {local}; }}"));
-        let names = Names::of(&p).local("m", local, &[0, 1]).local("m", item, &[0, 1]);
-        names.index(&Moves::default()).by_name("m.takes").unwrap().body
+        entry(&format!("fn takes({head}) -> Int = {{ let {local}: Int = 1; return {local}; }}"), "takes").body
     };
     assert_eq!(typed("sum", "x"), typed("total", "y"));
     // Which local it is does count.
-    let swapped = |body: &str, a: [usize; 2], b: [usize; 2]| {
-        let p = module(&format!("fn takes() -> Int = {{ let a = 1; let b = 2; return {body}; }}"));
-        let names = Names::of(&p).local("m", "a", &a).local("m", "b", &b);
-        names.index(&Moves::default()).by_name("m.takes").unwrap().body
-    };
-    assert_ne!(swapped("a - b", [0, 1], [0, 1]), swapped("b - a", [0, 1], [0, 1]));
+    let less = "fn takes() -> Int = { let a = 1; let b = 2; return a - b; }";
+    different(less, &less.replace("a - b", "b - a"));
 }
 
 const BOARD: (&str, &str) = ("todo.board", "state n: Int = 0;\n@uses(n.write) pub rule add() = { n = n + 1; }");
@@ -132,21 +126,14 @@ const BOARD: (&str, &str) = ("todo.board", "state n: Int = 0;\n@uses(n.write) pu
 fn a_name_and_a_path_to_it_are_one() {
     let path = program(&[BOARD, ("m", "use todo.board;\nrule takes() = { board.add(); }")]);
     let name = program(&[BOARD, ("m", "use todo.board.add;\nrule takes() = { add(); }")]);
-    let add = |p| NameTarget::Decl(decl(p, "board.add"));
-    let board = NameTarget::Module(path.find_module("todo.board").unwrap().id);
-    let by_path = Names::of(&path).is("m", "board", 1, board).is("m", "add", 0, add(&path)).index(&Moves::default());
-    let by_name = Names::of(&name).is("m", "add", 1, add(&name)).index(&Moves::default());
-    assert_eq!(by_path.by_name("m.takes").unwrap().body, by_name.by_name("m.takes").unwrap().body);
-    // Nobody recorded the words: two hashes, which costs a run and hides nothing.
-    assert_ne!(index(&path).by_name("m.takes").unwrap().body, index(&name).by_name("m.takes").unwrap().body);
+    assert_eq!(index(&path).by_name("m.takes").unwrap().body, index(&name).by_name("m.takes").unwrap().body);
 }
 
 #[test]
 fn a_renamed_declaration_keeps_its_users_when_the_move_is_known() {
     let named = |callee: &str, moves: &Moves| {
         let p = module(&format!("fn {callee}() -> Int = 1;\nfn takes() -> Int = {callee}();"));
-        let to = NameTarget::Decl(decl(&p, callee));
-        let index = Names::of(&p).is("m", callee, 1, to).index(moves);
+        let index = Index::of(&p, moves);
         (index.by_name("m.takes").unwrap().clone(), index.by_name(&format!("m.{callee}")).unwrap().clone())
     };
     let none = Moves::default();
@@ -179,4 +166,77 @@ fn a_library_is_part_of_an_app_of_its_shape() {
     let text = "use box;\nstate n: Int = 0;\nrule go() = { n = 1; }\napp Shaped(start: go);";
     let of = |vocab: &str| index(&with_library(&[("m", text)], vocab)).by_name("m.Shaped").unwrap().body;
     assert_ne!(of(vocab), of(&vocab.replace("Text", "1..=9")));
+}
+
+/// The program of `dir` again, each word that `rename` gives a new name written so.
+fn renamed(dir: &Path, p: &Program, rename: impl Fn(&NameTarget, Span) -> Option<String>) -> Program {
+    let modules = p.modules.iter().skip(1).filter(|m| m.library.is_none());
+    let sources = modules.map(|m| {
+        let file = m.ast.as_ref().unwrap().span.file;
+        let mut text = p.sources.get(file).unwrap().text.clone();
+        for n in p.names.iter().rev().filter(|n| n.span.file == file) {
+            if let Some(new) = rename(&n.to, n.span) {
+                text.replace_range(n.span.lo as usize..n.span.hi as usize, &new);
+            }
+        }
+        (m.name.clone(), m.path.clone(), text)
+    });
+    match load_sources_with(sources.collect(), &LibPath::for_project(dir)) {
+        Ok(p) => p,
+        Err(e) => panic!("{}", e.render()),
+    }
+}
+
+/// Every local of a program at once, but its parameters: a caller writes those.
+#[test]
+fn renamed_locals_change_no_hash() {
+    let mut words = 0;
+    for (name, dir) in corpus() {
+        let p = load(&dir);
+        let params: HashSet<Span> = p
+            .modules
+            .iter()
+            .flat_map(|m| &m.decls)
+            .filter_map(|d| p.ast_of(*d)?.params.as_ref())
+            .flat_map(|params| params.iter().map(|x| x.name.span))
+            .collect();
+        let count = std::cell::Cell::new(0);
+        let new = renamed(&dir, &p, |to, word| match to {
+            NameTarget::Local(bound) if !params.contains(bound) && !["it", "self"].contains(&p.snippet(word)) => {
+                count.set(count.get() + 1);
+                Some(format!("{}_new", p.snippet(word)))
+            }
+            _ => None,
+        });
+        words += count.get();
+        assert_eq!(index(&p).program(), index(&new).program(), "{name}");
+    }
+    assert!(words > 1000, "renamed only {words} words");
+}
+
+/// Every declaration of a program at once, each move known: each keeps its identity, its body and its interface.
+#[test]
+fn renamed_declarations_change_no_hash_but_that_of_their_text() {
+    let mut checked = 0;
+    for (name, dir) in corpus() {
+        let p = load(&dir);
+        let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none();
+        let new = renamed(&dir, &p, |to, word| match to {
+            NameTarget::Decl(d) if own(d) => Some(format!("{}_new", p.snippet(word))),
+            _ => None,
+        });
+        let old = index(&p);
+        let mut moves = Moves::default();
+        for d in old.decls.iter().filter(|d| own(&d.r)) {
+            moves.moved(&d.name, &format!("{}_new", d.name));
+        }
+        let new = Index::of(&new, &moves);
+        for d in &old.decls {
+            let after = new.by_id(&d.id).unwrap_or_else(|| panic!("{name}: no {}", d.id));
+            assert_eq!((d.body, d.iface), (after.body, after.iface), "{name}: {}", d.name);
+            checked += 1;
+        }
+        assert_ne!(old.program(), new.program(), "{name}");
+    }
+    assert!(checked > 500, "only {checked} declarations");
 }

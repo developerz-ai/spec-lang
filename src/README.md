@@ -24,7 +24,7 @@ target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (
 
 ## `spec-lang parse` and `spec-lang fmt`
 
-`parse` reports every syntax error of a file: after one it goes on at the next declaration, statement or arm. An error carries an edit only when the file reads without that error once the edit is made. `test` and `build` still show the first one only. Nesting stops at 1,000 levels with an error, never an abort.
+Every command reports every syntax error of a file: after one the parser goes on at the next declaration, statement or arm. An error carries an edit only when the file reads without that error once the edit is made. Nesting stops at 1,000 levels with an error, never an abort.
 
 `fmt` writes the one layout and changes nothing else: same tokens, same comments, same order. In a `.md` file it only checks the `slg` fences.
 
@@ -89,9 +89,11 @@ Human output is rustc-style with the source line and carets; `--json` gives the 
 | Crate | Concern |
 |---|---|
 | `syntax` | text to AST; no meaning. `unicode` holds Python's `re` tables |
+| `wire` | what crosses a process boundary: one JSON type with its reader and writer, and SHA-256. No dependencies |
 | `diag` | the diagnostic shape; human and JSON renderings; the code registry, [`codes.md`](crates/diag/codes.md) |
-| `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program; **the public API emitters and views read** |
-| `check` | effects inferred against `@uses`; defaults; lint; per-declaration references |
+| `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program, what each word of the text means (`names`), what each declaration refers to (`refs`); **the public API emitters and views read** |
+| `check` | effects inferred against `@uses`; defaults; lint |
+| `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. No command calls it |
 | `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
@@ -102,13 +104,14 @@ Human output is rustc-style with the source line and carets; `--json` gives the 
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
 | `cli` | the binary: `parse`, `test`, `view`, `build`, `lir` |
 
-`ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`).
+`ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`). A project's hidden entries and its directories `out`, `node_modules` and `target` are not read.
 
 | `Program` | Holds |
 |---|---|
 | `types` `states` `consts` `fns` `rules` `tests` `laws` `apps` `lambdas` | typed tables addressed by ids |
 | a rule or `fn` | `uses`; `foreign: Option<Foreign { lang, symbol, span }>`, whose `body` is then the hole `?foreign`. A rule also `guards: Vec<Guard { cond, error }>` in written order, and `triggers: Vec<Trigger>`, each a `NoteUse` (`cli("add")`: library `cli`, arg `command`; `tick(60Hz)`: arg `rate`, `NoteValue::Num { value: 60, unit: "Hz" }`) |
 | an app | `rules`, `target`, `notes: Vec<NoteUse>` (`note(name)`, `arg(param)`, `text(param)`), `shape: Option<String>`, `fields: Vec<AppField { name, decl, span }>` (`field(name)`), `named()` |
+| `names` | per word of the text, what it was resolved to: a declaration, a variant, a module, a local, a handler, a library's note. `name_at(file, offset)` finds one; `ast_of(decl)` gives the tree a declaration was read from |
 | `libraries` `handlers` | `library(name)`, `handler(id)`, `effect_op(e)`, `effect_name(e)` (`out.line`), `world_labels()`; `Module.library` is set on a library's module |
 | an expression | what it names: `Local`, `State`, `Const`, `Variant`, `Call { callee: Fn, Rule, Record, Variant or Effect, args in parameter order }`, `EffectRead(Effect)` (`out.text`). Member access on values (`Prop`, `Method`) stays dynamic, because expressions are not typed |
 

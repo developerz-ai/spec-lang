@@ -78,7 +78,7 @@ impl Lowerer {
             AK::Binary(AB::Where, base, claim) => {
                 let base = self.lower_ty(m, base)?;
                 let mut cx = Cx::new(m, Body::Claim);
-                self.push_local(&mut cx, "self", false);
+                cx.push_implicit("self", claim.span);
                 let expr = self.lower_expr(&mut cx, claim)?;
                 Ok(Ty::Where(Box::new(base), Box::new(Claim { expr, module: m })))
             }
@@ -109,7 +109,7 @@ impl Lowerer {
     }
 
     /// `a | b.c | Change`: rules, and rule-set types, flattened; each rule once, where it is first named.
-    pub(crate) fn rule_set(&mut self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
+    pub(crate) fn rule_set(&self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
         let cx = Cx::new(m, Body::Value);
         let mut alts = Vec::new();
         flatten_bar(e, &mut alts);
@@ -118,10 +118,7 @@ impl Lowerer {
             match self.binding_of(&cx, a) {
                 Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => out.push(r),
                 Some(Ok(Binding::Decl(DeclRef::Type(t)))) => match &self.prog.ty(t).def {
-                    TypeDef::Rules(rs) => {
-                        out.extend(rs.iter().copied());
-                        self.prog.rule_set_uses.push(t);
-                    }
+                    TypeDef::Rules(rs) => out.extend(rs.iter().copied()),
                     _ => {
                         return Err(IrError::error(
                             "E-NAME-KIND",

@@ -1,10 +1,10 @@
 //! The context of one body being lowered: whose it is, what it may do, and its locals.
 
-use super::Lowerer;
 use crate::error::IrError;
 use crate::expr::PlaceRoot;
 use crate::ids::ModuleId;
 use crate::ty::Ty;
+use spec_lang_syntax::Span;
 
 pub(crate) type R<T> = Result<T, IrError>;
 
@@ -27,6 +27,8 @@ pub(super) struct Local {
     pub(super) mutable: bool,
     /// The type written on it (`var x: T`).
     pub(super) ty: Option<Ty>,
+    /// The word that binds it; for `it` and `self`, which no word binds, the argument or claim they stand in.
+    pub(super) bound: Span,
 }
 
 /// The lowering context of one body.
@@ -50,7 +52,12 @@ impl Cx {
         self.locals.truncate(mark);
     }
 
-    fn local(&self, name: &str) -> Option<&Local> {
+    /// `it` of an argument, or `self` of a claim.
+    pub(super) fn push_implicit(&mut self, name: &str, stands_in: Span) {
+        self.locals.push(Local { name: name.to_string(), mutable: false, ty: None, bound: stands_in });
+    }
+
+    pub(super) fn local(&self, name: &str) -> Option<&Local> {
         self.locals.iter().rev().find(|l| l.name == name)
     }
 
@@ -69,11 +76,5 @@ impl Cx {
     pub(crate) fn place_root(&self, name: &str) -> Option<PlaceRoot> {
         let l = self.local(name).filter(|l| l.mutable)?;
         Some(PlaceRoot::Local { name: l.name.clone(), ty: l.ty.clone() })
-    }
-}
-
-impl Lowerer {
-    pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool) {
-        cx.locals.push(Local { name: name.to_string(), mutable, ty: None });
     }
 }

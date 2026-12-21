@@ -2,7 +2,6 @@
 //! in ASCII, and each word taken for what it means.
 
 use crate::lexed::Lexed;
-use crate::names::{NameTarget, NameUse};
 use crate::scope::{Meaning, Scope};
 use spec_lang_ir::*;
 use spec_lang_syntax::lexer::lex_from;
@@ -156,12 +155,7 @@ impl<'l, 'p> Reader<'l, 'p> {
     /// One word. True when the dot after it is said with it.
     fn word(&mut self, span: Span, place: Place) -> bool {
         let p = self.lexed.p;
-        let info = p.info(self.lexed.decl);
         let text = self.lexed.text(span);
-        if span == info.name_span {
-            self.out.push(Piece::Decl(self.lexed.decl));
-            return false;
-        }
         match self.cx.recorded(span.file, span.lo) {
             Some(NameTarget::Module(_)) if place.before_dot => return true,
             Some(NameTarget::Module(m)) => self.out.push(Piece::Module(*m)),
@@ -250,7 +244,7 @@ impl<'l, 'p> Reader<'l, 'p> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn the_keywords_are_those_of_the_grammar() {
@@ -265,26 +259,47 @@ mod tests {
         assert_eq!(found, KEYWORDS.into());
     }
 
+    /// Every program of the corpus and of the proofs of concept.
+    fn programs() -> impl Iterator<Item = (PathBuf, Program)> {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let corpus = std::fs::read_dir(repo.join("src/corpus")).unwrap().map(|e| e.unwrap().path());
+        let pocs = ["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d));
+        corpus.filter(|d| d.is_dir()).chain(pocs).map(|dir| {
+            let p = load_project(&dir).unwrap();
+            (dir, p)
+        })
+    }
+
+    /// The scope adds nothing to what is recorded. Name resolution that forgets to record a word shows here.
+    #[test]
+    fn no_word_is_left_to_the_scope() {
+        let mut decls = 0;
+        for (dir, p) in programs() {
+            for m in p.modules.iter().skip(1) {
+                let (scope, nothing) = (Scope::of(&p, m), Scope::default());
+                for &d in &m.decls {
+                    let lexed = Lexed::of(&p, d);
+                    let with = |scope| lexed.body(&Context { names: &p.names, scope });
+                    assert_eq!(with(&scope), with(&nothing), "{}: {}", dir.display(), p.qualified(p.info(d)));
+                    decls += 1;
+                }
+            }
+        }
+        assert!(decls > 500, "only {decls} declarations");
+    }
+
     /// The pieces of a declaration say its whole text again, but for commas and its `@why`.
     #[test]
     fn nothing_is_lost_but_a_comma() {
-        let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
-        let programs = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir());
         let mut decls = 0;
-        for dir in programs {
-            let p = load_project(&dir).unwrap();
+        for (dir, p) in programs() {
             for m in p.modules.iter().skip(1) {
                 let scope = Scope::of(&p, m);
                 for &d in &m.decls {
                     let lexed = Lexed::of(&p, d);
-                    // A word that means the declaration itself is a text already: only its name is not.
-                    let mut unnamed = true;
-                    let said = lexed.body(&Context { names: &[], scope: &scope }).into_iter().map(|x| match x {
-                        Piece::Text(text) => text,
-                        Piece::Decl(own) if own == d && std::mem::take(&mut unnamed) => p.info(d).name.clone(),
-                        _ => String::new(),
-                    });
-                    let said: String = said.collect();
+                    let said = lexed.body(&Context { names: &[], scope: &scope }).into_iter();
+                    let said: String =
+                        said.filter_map(|x| if let Piece::Text(text) = x { Some(text) } else { None }).collect();
                     let why: String = lexed.why().collect();
                     let written: String = lexed
                         .toks

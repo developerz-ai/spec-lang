@@ -23,12 +23,12 @@ impl Lowerer {
             let [a] = args else {
                 return Err(IrError::error("E-NOTE-ARG", n.span, "`@on` takes one trigger"));
             };
-            let (name, targs): (&str, &[ast::Arg]) = match &a.value.kind {
-                AK::Call(c, targs) if c.as_name().is_some() => (c.as_name().unwrap_or_default(), targs),
-                AK::Name(x) => (x, &[]),
-                _ => ("", &[]),
+            let (word, targs): (&ast::Expr, &[ast::Arg]) = match &a.value.kind {
+                AK::Call(c, targs) => (c, targs),
+                _ => (&a.value, &[]),
             };
-            let sig = self.library_note(m, name, a.span)?.filter(|s| s.allows.iter().any(|k| k == "on"));
+            let name = word.as_name().unwrap_or_default();
+            let sig = self.library_note(m, name, word.span)?.filter(|s| s.allows.iter().any(|k| k == "on"));
             let Some(sig) = sig else {
                 return Err(IrError::unsupported(
                     a.span,

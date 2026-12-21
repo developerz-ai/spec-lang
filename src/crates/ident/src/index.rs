@@ -1,12 +1,11 @@
 //! Every declaration of a program, with its identity and its hashes.
 
 use crate::lexed::Lexed;
-use crate::library::library_hash;
-use crate::names::NameUse;
 use crate::pieces::{Context, Piece};
 use crate::scope::Scope;
 use crate::{Handle, HandleError, Hash, Moves, Prefix, Space, iface};
-use spec_lang_check::{effects, refs};
+use spec_lang_check::effects;
+use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,19 +57,13 @@ pub struct Index {
 }
 
 impl Index {
-    /// The index of a program of which no word is recorded: each counts as written and as what it could mean.
     pub fn of(p: &Program, moves: &Moves) -> Index {
-        Index::with_names(p, &[], moves)
-    }
-
-    /// The index of a program whose words mean what `names` says, sorted by file and offset.
-    pub fn with_names(p: &Program, names: &[NameUse], moves: &Moves) -> Index {
         let ids = Identities::of(p, moves);
         let (fns, rules) = effects::infer(p);
         let mut decls = Vec::new();
         for m in p.modules.iter().skip(1) {
             let scope = Scope::of(p, m);
-            let cx = Context { names, scope: &scope };
+            let cx = Context { names: &p.names, scope: &scope };
             for &d in &m.decls {
                 let inferred = match d {
                     DeclRef::Fn(f) => fns.get(f.index()),
@@ -80,10 +73,7 @@ impl Index {
                 decls.push(ids.entry(p, &cx, d, inferred));
             }
         }
-        let mut reach = refs::decl_refs(p);
-        reach.remove(&None);
-        let mut reach: BTreeMap<DeclRef, BTreeSet<DeclRef>> =
-            reach.into_iter().filter_map(|(d, to)| Some((d?, to))).collect();
+        let mut reach = decl_refs(p);
         for d in &decls {
             // A rule set named in a `Trace[...]`, and an effect of a `@uses`, are in the text and not in the IR.
             reach.entry(d.r).or_default().extend(d.mentions.iter().copied());
@@ -162,7 +152,7 @@ impl<'p> Identities<'p> {
         Identities {
             ids: decls.map(|d| (d, moves.id_of(&p.qualified(p.info(d))))).collect(),
             modules: p.modules.iter().map(|m| m.name.as_str()).collect(),
-            libraries: p.libraries.iter().map(|l| (l.name.as_str(), library_hash(p, l))).collect(),
+            libraries: p.libraries.iter().map(|l| (l.name.as_str(), Hash(l.hash))).collect(),
         }
     }
 

@@ -4,6 +4,7 @@ use super::Lowerer;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::ids::*;
+use crate::names::NameTarget;
 use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast;
@@ -20,14 +21,18 @@ impl Lowerer {
                     self.prog.modules[m.index()].vocabularies.push(dotted.clone());
                 }
                 let alias = u.path.segments.last().map(|s| s.name.clone()).unwrap_or_default();
+                self.record(u.path.span, NameTarget::Module(target));
                 UseItem::Module { alias, module: target, span: u.span }
-            } else if let Some((target, name)) = self.split_decl_path(&u.path) {
+            } else if let Some((target, written, last)) = self.split_decl_path(&u.path) {
+                let name = last.name.clone();
                 match self.scopes.member(target, &name) {
                     Some(Binding::Decl(d)) => {
                         if let Err(e) = self.check_visible(Binding::Decl(d), u.span) {
                             self.err(e);
                             continue;
                         }
+                        self.record(written, NameTarget::Module(target));
+                        self.record(last.span, NameTarget::Decl(d));
                         UseItem::Decl { name, decl: d, span: u.span }
                     }
                     _ => {
@@ -72,11 +77,13 @@ impl Lowerer {
         }
     }
 
-    fn split_decl_path(&self, path: &ast::Path) -> Option<(ModuleId, String)> {
+    /// `a.b.c` as the module `a.b`, where the path writes it, and the name `c`.
+    fn split_decl_path<'a>(&self, path: &'a ast::Path) -> Option<(ModuleId, Span, &'a ast::Ident)> {
         let (last, init) = path.segments.split_last()?;
+        let written = init.first()?.span.to(init.last()?.span);
         let module = init.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(".");
         let m = self.prog.find_module(&module)?;
-        Some((m.id, last.name.clone()))
+        Some((m.id, written, last))
     }
 
     fn module_deps(&self, m: &Module) -> Vec<ModuleId> {

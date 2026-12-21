@@ -1,4 +1,5 @@
-//! What a bare name, or `module.member`, means in a body.
+//! What a bare name, or `module.member`, means in a body, and the record of it.
+//! A way to resolve a word that does not end in [`Lowerer::record`] is one a rename does not reach.
 
 use super::Lowerer;
 use super::cx::{Cx, Local, R};
@@ -6,6 +7,7 @@ use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
+use crate::names::{NameTarget, NameUse};
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -53,12 +55,22 @@ pub(crate) const FN_TAKING: &[&str] =
 pub(crate) const MUTATING: &[&str] = &["push", "insert", "remove"];
 
 impl Lowerer {
-    pub(crate) fn resolve(&self, cx: &Cx, name: &str) -> Result<Named, LookupError> {
-        if cx.is_local(name) {
+    /// `span` is a word that means `to`.
+    pub(crate) fn record(&self, span: Span, to: NameTarget) {
+        self.names.borrow_mut().insert((span.file, span.lo), NameUse { span, to });
+    }
+
+    /// What `name`, the word at `span`, means in a body.
+    pub(crate) fn resolve(&self, cx: &Cx, name: &str, span: Span) -> Result<Named, LookupError> {
+        if let Some(local) = cx.local(name) {
+            self.record(span, NameTarget::Local(local.bound));
             return Ok(Named::Local);
         }
         match self.scopes.lookup(cx.module, name) {
-            Ok(b) => Ok(Named::Bind(b)),
+            Ok(b) => {
+                self.record(span, b.into());
+                Ok(Named::Bind(b))
+            }
             Err(LookupError::Unknown) => core(name).map(Named::Core).ok_or(LookupError::Unknown),
             Err(e) => Err(e),
         }
@@ -74,16 +86,24 @@ impl Lowerer {
     }
 
     /// Bind a local, refusing to shadow a local or a module-level name.
-    pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, span: Span) -> R<()> {
+    pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<()> {
         if name != "_" && (cx.is_local(name) || self.scopes.lookup(cx.module, name).is_ok()) {
             return Err(IrError::error(
                 "E-NAME-SHADOW",
-                span,
+                word,
                 format!("`{name}` is already a name here; nothing shadows, so pick another"),
             ));
         }
-        cx.locals.push(Local { name: name.to_string(), mutable, ty: None });
+        self.push_local(cx, name, mutable, word);
         Ok(())
+    }
+
+    /// [`Self::bind_local`] of a name known to be free.
+    pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) {
+        if name != "_" {
+            self.record(word, NameTarget::Local(word));
+        }
+        cx.locals.push(Local { name: name.to_string(), mutable, ty: None, bound: word });
     }
 
     /// The error of a name that did not resolve.
@@ -123,7 +143,7 @@ impl Lowerer {
     /// The module a `use`-bound name denotes, if `e` is one.
     pub(crate) fn module_of(&self, cx: &Cx, e: &ast::Expr) -> Option<ModuleId> {
         match &e.kind {
-            AK::Name(n) => match self.resolve(cx, n) {
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Bind(Binding::Module(m))) => Some(m),
                 _ => None,
             },
@@ -137,6 +157,7 @@ impl Lowerer {
             IrError::error("E-NAME-UNKNOWN", span, format!("module {} declares no `{name}`", self.prog.module(m).name))
         })?;
         self.check_visible(b, span)?;
+        self.record(span, b.into());
         Ok(b)
     }
 
@@ -167,7 +188,7 @@ impl Lowerer {
     /// A name or `module.member` that denotes a binding, if `e` is one.
     pub(crate) fn binding_of(&self, cx: &Cx, e: &ast::Expr) -> Option<R<Binding>> {
         match &e.kind {
-            AK::Name(n) => match self.resolve(cx, n) {
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Bind(b)) => Some(Ok(b)),
                 Err(LookupError::Ambiguous) => Some(Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous))),
                 _ => None,

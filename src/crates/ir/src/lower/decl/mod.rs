@@ -19,6 +19,7 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::*;
+use crate::names::NameTarget;
 use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, Tail};
@@ -28,26 +29,32 @@ impl Lowerer {
         Expr::new(ExprKind::Unit, span)
     }
 
-    /// Pass 2: a table entry per declaration and its name in the module scope.
-    pub(super) fn declare_module(&mut self, m: ModuleId, file: &ast::File) {
+    /// Pass 2: a table entry per declaration and its name in the module scope. Each entry, with its tree.
+    pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<(DeclRef, &'t ast::Decl)> {
+        let mut declared = Vec::new();
         for decl in &file.decls {
             if let Some(d) = self.declare(m, decl) {
                 let name = decl.name.name.clone();
                 if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
                     self.err(IrError::error("E-NAME-AMBIG", decl.name.span, format!("{name} is declared twice")));
                 }
+                self.record(decl.name.span, NameTarget::Decl(d));
                 self.prog.modules[m.index()].decls.push(d);
-                self.pending.push((d, decl.clone()));
+                declared.push((d, decl));
             }
         }
+        declared
     }
 
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
-        let why = why_of(decl).unwrap_or_else(|e| {
-            self.err(e);
-            None
-        });
+        let (why, why_span) = match why_of(decl) {
+            Ok(why) => why.unzip(),
+            Err(e) => {
+                self.err(e);
+                (None, None)
+            }
+        };
         let info = DeclInfo {
             module: m,
             name: decl.name.name.clone(),
@@ -55,6 +62,7 @@ impl Lowerer {
             name_span: decl.name.span,
             is_pub: decl.is_pub,
             why,
+            why_span,
         };
         if let Tail::Children(_) = decl.tail {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));

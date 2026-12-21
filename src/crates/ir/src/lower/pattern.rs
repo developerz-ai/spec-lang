@@ -15,7 +15,7 @@ impl Lowerer {
     pub(crate) fn lower_pattern(&mut self, cx: &mut Cx, e: &ast::Expr, binds: &mut Vec<String>) -> R<Pattern> {
         match &e.kind {
             AK::Name(n) if n == "_" => Ok(Pattern::Wild),
-            AK::Name(n) => match self.resolve(cx, n) {
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) => Ok(Pattern::Value(Expr::new(ExprKind::Local(n.clone()), e.span))),
                 Ok(Named::Bind(Binding::Variant(ty, tag))) => Ok(Pattern::Variant { ty, tag, args: Vec::new() }),
                 Ok(Named::Bind(Binding::Decl(DeclRef::Const(_)))) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
@@ -26,7 +26,7 @@ impl Lowerer {
                 Ok(_) => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"))),
                 Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
                 Err(LookupError::Unknown) => {
-                    self.push_local(cx, n, false);
+                    self.push_local(cx, n, false, e.span);
                     binds.push(n.clone());
                     Ok(Pattern::Bind(n.clone()))
                 }
@@ -48,7 +48,7 @@ impl Lowerer {
                     return Err(self.fail_pattern(e, callee.span));
                 }
                 let target = match &callee.kind {
-                    AK::Name(n) => match self.resolve(cx, n) {
+                    AK::Name(n) => match self.resolve(cx, n, callee.span) {
                         Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => match self.core_variant(k) {
                             Callee::Variant(t, tag) => Some(Ok(Binding::Variant(t, tag))),
                             _ => None,

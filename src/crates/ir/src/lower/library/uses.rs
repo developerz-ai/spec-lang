@@ -8,6 +8,7 @@ use crate::library::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Body, Cx, R};
 use crate::lower::scope::LookupError;
+use crate::names::NameTarget;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
@@ -26,7 +27,7 @@ impl Lowerer {
         span: Span,
     ) -> R<Option<Effect>> {
         let AK::Name(h) = &recv.kind else { return Ok(None) };
-        if !matches!(self.resolve(cx, h), Err(LookupError::Unknown)) {
+        if !matches!(self.resolve(cx, h, recv.span), Err(LookupError::Unknown)) {
             return Ok(None);
         }
         let visible = self.visible_handler(cx.module, h, recv.span)?;
@@ -35,6 +36,7 @@ impl Lowerer {
             None => self.loaded_handler(h, recv.span)?,
         };
         let Some(hid) = found else { return Ok(None) };
+        self.record(recv.span, NameTarget::Handler(hid));
         let handler = self.prog.handler(hid);
         let written = format!("{h}.{}", op.name);
         let Some(i) = handler.ops.iter().position(|o| o.name == op.name) else {
@@ -83,16 +85,19 @@ impl Lowerer {
         self.prog.module(m).vocabularies.iter().filter_map(|v| self.prog.library(v)).collect()
     }
 
-    /// The note or trigger `name` of the module's libraries. Two libraries
+    /// The note or trigger of the module's libraries that `name`, the word at `word`, is. Two libraries
     /// with one name is `E-NOTE-AMBIG`.
-    pub(crate) fn library_note(&self, m: ModuleId, name: &str, span: Span) -> R<Option<NoteSig>> {
+    pub(crate) fn library_note(&self, m: ModuleId, name: &str, word: Span) -> R<Option<NoteSig>> {
         let found: Vec<&NoteSig> = self.module_libraries(m).into_iter().filter_map(|l| l.note(name)).collect();
         match found.as_slice() {
             [] => Ok(None),
-            [one] => Ok(Some((*one).clone())),
+            [one] => {
+                self.record(word, NameTarget::Note { library: one.library.clone() });
+                Ok(Some((*one).clone()))
+            }
             many => Err(IrError::error(
                 "E-NOTE-AMBIG",
-                span,
+                word,
                 format!(
                     "`{name}` is declared by {}: use one of them in this module",
                     many.iter().map(|n| format!("`{}`", n.library)).collect::<Vec<_>>().join(" and ")

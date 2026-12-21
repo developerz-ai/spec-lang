@@ -64,7 +64,7 @@ impl Lowerer {
     pub(super) fn params_cx(&self, m: ModuleId, body: Body, params: &Option<Vec<ast::Param>>) -> Cx {
         let mut cx = Cx::new(m, body);
         for p in params.iter().flatten() {
-            self.push_local(&mut cx, &p.name.name, false);
+            self.push_local(&mut cx, &p.name.name, false, p.name.span);
         }
         cx
     }

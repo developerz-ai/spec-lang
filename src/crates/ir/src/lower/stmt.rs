@@ -175,7 +175,7 @@ impl Lowerer {
 
     fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
         match &e.kind {
-            AK::Name(n) => match self.resolve(cx, n) {
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) => match cx.place_root(n) {
                     Some(root) => Ok(Place { root, path: Vec::new(), span: e.span }),
                     None => Err(IrError::error(

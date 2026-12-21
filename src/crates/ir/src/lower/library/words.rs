@@ -87,6 +87,7 @@ impl Lowerer {
             handlers: Vec::new(),
             app: None,
             contract: src.contract.as_ref().and_then(|c| self.prog.find_module(c)).map(|m| m.id),
+            hash: src.hash,
         };
         if let Some(m) = lib.contract {
             self.prog.modules[m.index()].library = Some(src.name.clone());
