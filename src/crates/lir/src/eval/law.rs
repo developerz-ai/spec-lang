@@ -7,13 +7,14 @@
 
 use super::generate::{Draw, Pools, value};
 use super::machine::{Env, Machine};
-use super::run::{Ctx, Status, halt_diag};
+use super::run::{Ctx, Ended, Status, halt_diag, passed, stopped, world};
+use super::show::show;
 use super::value::{Event, Step, Trace, Value};
-use crate::program::Law;
+use crate::program::{Law, Lir};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{LawId, RuleId};
 use spec_lang_world::parallel::{RunResult, first_failure};
-use spec_lang_world::{Rng, seed_for};
+use spec_lang_world::{Record, Rng, seed_for};
 use std::rc::Rc;
 
 /// Tries to draw one lawful start world.
@@ -82,39 +83,55 @@ fn verdict<'l>(ctx: &Ctx<'l>, law: &'l Law, run: &TraceRun<'l>, n: usize, others
     }
 }
 
-pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> (Status, Option<Diag>) {
+pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
     let lir = ctx.lir;
     let cfg = ctx.cfg;
     let law = lir.law(l);
     let one = |ctx: &mut Ctx<'_>, i| {
-        let failure = match one_trace(ctx, law, i) {
-            Err(d) => Some(d),
-            Ok((run, others)) => match verdict(ctx, law, &run, run.steps.len(), &others) {
-                Verdict::Holds => None,
-                Verdict::Broken(d) => Some(d),
-                // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
-                Verdict::False
-                    if run.lawful_start && !matches!(verdict(ctx, law, &run, 0, &others), Verdict::Holds) =>
-                {
-                    None
-                }
-                Verdict::False => Some(
-                    Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.info.name))
-                        .with_span(law.body.span)
-                        .with_note(format!(
-                            "trace {i}, seed {}; `spec-lang test` shrinks it",
-                            seed_for(cfg.seed, &law.info.qualified, u64::from(i))
-                        )),
-                ),
-            },
+        let (run, others) = match one_trace(ctx, law, i) {
+            Ok(t) => t,
+            Err(d) => return RunResult { tally: 0, failure: Some(d), record: None },
         };
-        RunResult { tally: 0, failure }
+        let record = cfg.digests.then(|| recorded(lir, law, &run, &others));
+        let failure = match verdict(ctx, law, &run, run.steps.len(), &others) {
+            Verdict::Holds => None,
+            Verdict::Broken(d) => Some(d),
+            // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
+            Verdict::False if run.lawful_start && !matches!(verdict(ctx, law, &run, 0, &others), Verdict::Holds) => {
+                None
+            }
+            Verdict::False => Some(
+                Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.info.name))
+                    .with_span(law.body.span)
+                    .with_note(format!(
+                        "trace {i}, seed {}; `spec-lang test` shrinks it",
+                        seed_for(cfg.seed, &law.info.qualified, u64::from(i))
+                    )),
+            ),
+        };
+        RunResult { tally: 0, failure, record }
     };
     let merged = first_failure(cfg.traces, cfg.jobs, || Ctx::new(lir, cfg), one);
     match merged.first {
-        None => (Status::Pass, None),
-        Some((_, d)) => (Status::Fail, Some(d)),
+        None => passed(merged.digest),
+        Some((_, d)) => stopped(Status::Fail, d),
     }
+}
+
+/// What a trace saw: each call and what it gave, the world after the last, the law's other parameters.
+fn recorded(lir: &Lir, law: &Law, run: &TraceRun<'_>, others: &[Value<'_>]) -> Record {
+    let mut record = Record::default();
+    for (event, reply) in &run.steps {
+        record.line(&format!("{} -> {}", show(lir, &Value::Event(event.clone())), show(lir, reply)));
+    }
+    if let Some(end) = run.worlds.last() {
+        world(lir, end, &mut record);
+    }
+    let params = law.params.iter().enumerate().filter(|(i, _)| *i != law.trace).map(|(_, p)| p);
+    for (p, v) in params.zip(others) {
+        record.value(&p.name, &show(lir, v));
+    }
+    record
 }
 
 fn one_trace<'l>(ctx: &Ctx<'l>, law: &'l Law, i: u32) -> Result<(TraceRun<'l>, Vec<Value<'l>>), Diag> {
@@ -194,7 +211,7 @@ fn call<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, e: &Event<'l>) -> Result<Value<'
         Ok(Ok(v)) => (spec_lang_ir::OK_TAG, v),
         Ok(Err(f)) => (spec_lang_ir::ERR_TAG, Value::Failure(f)),
         Err(h) => {
-            let call = super::show::show(lir, &Value::Event(Rc::new(e.clone())));
+            let call = show(lir, &Value::Event(Rc::new(e.clone())));
             return Err(halt_diag(h, lir).with_note(format!("while running {call}")));
         }
     };

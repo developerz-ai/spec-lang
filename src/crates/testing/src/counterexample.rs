@@ -4,6 +4,7 @@
 use crate::report::{CheckResult, Status};
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Event, Value, World};
+use spec_lang_world::Digest;
 use std::rc::Rc;
 
 /// A check, and the counterexample that broke it.
@@ -42,18 +43,20 @@ pub(crate) struct Ended {
     pub(crate) status: Status,
     pub(crate) diag: Option<Diag>,
     pub(crate) counterexample: Option<Counterexample>,
+    /// What a check that passed saw, when digests were asked for.
+    pub(crate) digest: Option<Digest>,
 }
 
 impl Ended {
-    pub(crate) fn pass() -> Self {
-        Ended { status: Status::Pass, diag: None, counterexample: None }
+    pub(crate) fn pass(digest: Option<Digest>) -> Self {
+        Ended { status: Status::Pass, diag: None, counterexample: None, digest }
     }
 
     pub(crate) fn stopped(status: Status, d: Diag) -> Self {
-        Ended { status, diag: Some(d), counterexample: None }
+        Ended { status, diag: Some(d), counterexample: None, digest: None }
     }
 
     pub(crate) fn broken_by(d: Diag, c: Counterexample) -> Self {
-        Ended { status: Status::Fail, diag: Some(d), counterexample: Some(c) }
+        Ended { status: Status::Fail, diag: Some(d), counterexample: Some(c), digest: None }
     }
 }

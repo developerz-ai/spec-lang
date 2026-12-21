@@ -11,7 +11,7 @@ module Spec
     when String then quote(value)
     when Integer, true, false then value.to_s
     when nil then "()"
-    when Tuple then "(#{value.map { |item| show(item) }.join(", ")})"
+    when Tuple then "(#{value.map { |item| show(item) }.join(", ")}#{"," if value.size == 1})"
     when Array then "[#{value.map { |item| show(item) }.join(", ")}]"
     when ::Set then "Set(#{value.map { |item| show(item) }.join(", ")})"
     when Hash then "Map(#{value.map { |key, item| "#{show(key)} -> #{show(item)}" }.join(", ")})"

@@ -8,11 +8,13 @@
 //! | [`rng`] | SplitMix64, and the seed of a numbered run |
 //! | [`draw`] | an `Int` and a `Text` |
 //! | [`config`] | how much is sampled |
+//! | [`digest`] | what a passing check saw, as one hash |
 //! | [`parallel`] | numbered runs over threads, merged by number |
 //! | [`stack`] | the thread an evaluation runs on, and how deep it may nest |
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
 
 pub mod config;
+pub mod digest;
 pub mod draw;
 pub mod parallel;
 pub mod rng;
@@ -20,5 +22,6 @@ pub mod stack;
 pub mod stopwatch;
 
 pub use config::Config;
+pub use digest::{Digest, Record};
 pub use rng::{Rng, seed_for};
 pub use stopwatch::Stopwatch;

@@ -1,10 +1,10 @@
 # The corpus judge
 
-> **Status `As of 2026-12-21`.** Judges the engine, the LIR evaluator and four printers. The engine and the LIR evaluator report no digest, so digests are written by the printed projects that have them and compared with nothing yet.
+> **Status `As of 2026-12-21`.** Judges the engine, the LIR evaluator and four printers. Each reports a digest of what every passing check saw, and the judge compares them.
 
 `src/bin/corpus` runs every check of every program of `src/corpus/` and of both POCs on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
 
-A side is the engine (`spec-lang test --json`), `lir` (`spec-lang lir --eval --json`), or a target: `rust`, `ts`, `ruby`, `cpp`.
+A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir --eval --json --digests`), or a target: `rust`, `ts`, `ruby`, `cpp`.
 
 ## What a side reports
 
@@ -16,7 +16,7 @@ One JSON object per check, on its own line of standard output, in any order:
 | `"status"` | `"pass"`, `"fail"`, `"blocked"` | the same |
 | `"digest"` | when the status is `pass`: 16 hex digits, below | the same |
 
-Two sides agree on a check when their statuses are equal and, where both give a digest, their digests are equal. Other fields are ignored.
+Two sides agree on a check when their statuses and their digests are equal; a passing check without a digest agrees with nothing. Other fields are ignored.
 
 ## What a program says about itself
 
@@ -77,6 +77,6 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## Limits
 
-- Agreement is of statuses, and of digests where two sides give one: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
+- Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
 - A digest says that two runs differ, not where; run the check on both sides to see.
 - CPU seconds count what a command waited for. A daemon that outlives it, such as a compiler cache, is not in them.

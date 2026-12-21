@@ -6,7 +6,7 @@ module Checks
   module HopLevelsChecks
     SUITE = Spec::Testing.suite
 
-    SUITE.case("hop.levels.q case[0]", -> { Hop::Levels.q(4) }, gives: -> { 256 })
-    SUITE.case("hop.levels.q case[1]", -> { Hop::Levels.q(-2) }, gives: -> { -128 })
+    SUITE.case("hop.levels.q case[0]", -> { Hop::Levels.q(4) }, SUITE.gives { 256 })
+    SUITE.case("hop.levels.q case[1]", -> { Hop::Levels.q(-2) }, SUITE.gives { -128 })
   end
 end

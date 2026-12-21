@@ -3,7 +3,7 @@
 //! ```text
 //! spec-lang parse <path>...          form check of .slg files and ```slg fences in .md files
 //! spec-lang fmt [--check] <path>...  .slg files in the one layout
-//! spec-lang test <dir|file> [--seed N] [--runs N] [--traces N] [--steps N] [--json] [--deny warnings]
+//! spec-lang test <dir|file> [--seed N] [--runs N] [--traces N] [--steps N] [--json [--digests]] [--deny warnings]
 //! spec-lang view <dir|file> <decl> [--json] | --as pseudo|diagram ...
 //! spec-lang build <dir|file> [--app <name>] --out <dir>
 //! spec-lang build <dir|file> --target <t> --tests --out <dir>
@@ -38,6 +38,7 @@ commands:
     --steps <n>                    steps per trace (default 40)
     --jobs <n>                     worker threads (default: every core); output does not depend on it
     --json                         one JSON object per line
+    --digests                      with --json: each passing check has a hash of what it saw (scripts/corpus/README.md)
     --deny warnings                lint warnings fail the run
   view <project> <decl> [--json]   a declaration: source, what names it, every check that reaches it
   build <project> [--app <name>] --out <dir>   check, then print each app with the printer its @target names

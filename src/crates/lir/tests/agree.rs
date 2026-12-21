@@ -65,8 +65,9 @@ fn expected(program: &Path) -> BTreeSet<String> {
 
 /// The LIR's checks of the same run, or why it does not take the program.
 fn lir(prog: &Program, cfg: Config) -> Result<Statuses, Vec<Diag>> {
-    let Config { seed, runs, traces, steps, prefix, jobs } = cfg;
-    let checks = eval::run_all(&spec_lang_lir::lower(prog)?, eval::Config { seed, runs, traces, steps, prefix, jobs });
+    let Config { seed, runs, traces, steps, prefix, jobs, digests } = cfg;
+    let checks =
+        eval::run_all(&spec_lang_lir::lower(prog)?, eval::Config { seed, runs, traces, steps, prefix, jobs, digests });
     Ok(checks.into_iter().map(|c| (c.name, c.status.as_str())).collect())
 }
 

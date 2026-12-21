@@ -12,7 +12,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::TestId;
 use spec_lang_world::parallel::{RunResult, first_failure};
 use spec_lang_world::stack::with_stack;
-use spec_lang_world::{Config, Rng, seed_for};
+use spec_lang_world::{Config, Digest, Record, Rng, seed_for};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -40,6 +40,8 @@ pub struct CheckOutcome {
     pub kind: CheckKind,
     pub status: Status,
     pub diag: Option<Diag>,
+    /// What a passing check saw, when `Config::digests` asked for it.
+    pub digest: Option<Digest>,
 }
 
 impl CheckOutcome {
@@ -59,22 +61,43 @@ fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
     lir.checks
         .iter()
         .map(|c| {
-            let (mut status, diag) = match &c.what {
+            let (mut status, diag, digest) = match &c.what {
                 CheckWhat::Case { target, args, expect } => match run_case(&mut ctx, *target, args, expect) {
-                    Ok(()) => (Status::Pass, None),
-                    Err(d) if d.code == "F-BLOCKED" => (Status::Blocked, Some(d)),
-                    Err(d) => (Status::Fail, Some(d)),
+                    Ok(record) => passed(record.as_ref().map(Digest::from)),
+                    Err(d) if d.code == "F-BLOCKED" => stopped(Status::Blocked, d),
+                    Err(d) => stopped(Status::Fail, d),
                 },
-                CheckWhat::Test(t) => ctx.end_of(*t).failure().map_or((Status::Pass, None), |(s, d)| (s, Some(d))),
+                CheckWhat::Test(t) => {
+                    let Ran { run, record } = ctx.end_of(*t);
+                    let digest = record.as_ref().map(Digest::from);
+                    run.failure().map_or_else(|| passed(digest), |(s, d)| stopped(s, d))
+                }
                 CheckWhat::Property(t) => property(&ctx, *t),
                 CheckWhat::Law(l) => super::law::run_law(&ctx, *l),
             };
             if diag.as_ref().is_some_and(|d| d.code == "B-FOREIGN") {
                 status = Status::Blocked;
             }
-            CheckOutcome { name: c.name.clone(), kind: c.kind, status, diag: diag.map(|d| d.in_decl(&c.decl)) }
+            CheckOutcome {
+                name: c.name.clone(),
+                kind: c.kind,
+                status,
+                diag: diag.map(|d| d.in_decl(&c.decl)),
+                digest: digest.filter(|_| cfg.digests),
+            }
         })
         .collect()
+}
+
+/// How a check ended: why it did not pass, or what it saw when digests were asked for.
+pub(crate) type Ended = (Status, Option<Diag>, Option<Digest>);
+
+pub(crate) fn passed(digest: Option<Digest>) -> Ended {
+    (Status::Pass, None, digest)
+}
+
+pub(crate) fn stopped(status: Status, d: Diag) -> Ended {
+    (status, Some(d), None)
 }
 
 /// How one run of a test ended.
@@ -101,6 +124,13 @@ impl Run<'_> {
     }
 }
 
+/// A run, and what it saw when digests were asked for: its arguments, what its steps gave and its end world.
+#[derive(Clone, Debug)]
+pub(crate) struct Ran<'l> {
+    pub(crate) run: Run<'l>,
+    pub(crate) record: Option<Record>,
+}
+
 /// What the runs of one worker share: the initial world, and the end worlds
 /// of tests named by `@given`.
 pub(crate) struct Ctx<'l> {
@@ -108,7 +138,7 @@ pub(crate) struct Ctx<'l> {
     pub(crate) cfg: Config,
     /// A machine at the initial world, or why there is none.
     base: Result<Machine<'l>, Diag>,
-    end_worlds: BTreeMap<TestId, Run<'l>>,
+    end_worlds: BTreeMap<TestId, Ran<'l>>,
     running: Vec<TestId>,
 }
 
@@ -136,7 +166,7 @@ impl<'l> Ctx<'l> {
         }
     }
 
-    pub(crate) fn end_of(&mut self, t: TestId) -> Run<'l> {
+    pub(crate) fn end_of(&mut self, t: TestId) -> Ran<'l> {
         if let Some(r) = self.end_worlds.get(&t) {
             return r.clone();
         }
@@ -181,7 +211,7 @@ impl<'l> Ctx<'l> {
                         )));
                     }
                     self.running.push(t);
-                    let r = self.end_of(*parent);
+                    let r = self.end_of(*parent).run;
                     self.running.pop();
                     let name = &lir.test(*parent).info.qualified;
                     match r {
@@ -211,16 +241,33 @@ impl<'l> Ctx<'l> {
     }
 
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.
-    pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value<'l>>>) -> Run<'l> {
+    pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value<'l>>>) -> Ran<'l> {
         match self.given(t) {
-            Ok(mut m) => run_from(&mut m, t, args),
-            Err(r) => r,
+            Ok(mut m) => run_from(&mut m, t, args, self.cfg.digests),
+            Err(run) => Ran { run, record: None },
         }
     }
 }
 
-/// [`Ctx::run_test`] in the world `m` is at.
-fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) -> Run<'l> {
+/// [`Ctx::run_test`] in the world `m` is at. Only this run is on the record: `m` has none before and after.
+fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, digests: bool) -> Ran<'l> {
+    m.record = digests.then(Record::default);
+    let run = run_body(m, t, args);
+    let mut record = m.record.take();
+    if let Some(record) = &mut record {
+        world(m.lir, &m.world, record);
+    }
+    Ran { run, record }
+}
+
+/// A world as a record has it: every state, in the LIR's order.
+pub(crate) fn world(lir: &Lir, states: &[Value<'_>], record: &mut Record) {
+    for (state, v) in lir.states.iter().zip(states) {
+        record.value(&state.info.qualified, &show(lir, v));
+    }
+}
+
+fn run_body<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) -> Run<'l> {
     let lir = m.lir;
     let test = lir.test(t);
     let stopped = |h, span| match h {
@@ -235,6 +282,11 @@ fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) ->
         Ok(env) => env,
         Err(h) => return stopped(h, test.info.span),
     };
+    if let Some(record) = &mut m.record {
+        for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(&p.name)?))) {
+            record.value(&p.name, &show(lir, v));
+        }
+    }
     let mut value = Value::Unit;
     for s in &test.body.stmts {
         match m.exec(&mut env, s) {
@@ -252,36 +304,42 @@ fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) ->
     }
 }
 
-/// One `@cases` row: what the call, or the run of the test, gives must be what the row says.
+/// One `@cases` row: what the call, or the run of the test, gives must be what the row says. Gives what the row saw.
 fn run_case<'l>(
     ctx: &mut Ctx<'l>,
     target: CaseTarget,
     args: &'l [Option<crate::node::Expr>],
     expect: &'l Expected,
-) -> Result<(), Diag> {
+) -> Result<Option<Record>, Diag> {
     let lir = ctx.lir;
     let stopped = |h| halt_diag(h, lir);
     let closed = |m: &mut Machine<'l>, e: &'l crate::node::Expr| m.eval(&mut Env::default(), e).map_err(stopped);
+    // On a test the arguments are read in its `@given` world, so there is none before that world is built.
+    let args = |m: &mut Machine<'l>| -> Result<Vec<_>, Diag> {
+        args.iter().map(|a| a.as_ref().map(|e| closed(m, e)).transpose()).collect()
+    };
     let mut m = ctx.machine()?;
-    let mut vals = Vec::new();
-    for a in args {
-        vals.push(a.as_ref().map(|e| closed(&mut m, e)).transpose()?);
-    }
+    let mut record = ctx.cfg.digests.then(Record::default);
     let got = match target {
-        CaseTarget::Fn(f) => match m.call_fn(f, vals) {
-            Ok(v) => Ok(v),
-            Err(Halt::Fail(f)) => Err(f),
-            Err(h) => return Err(stopped(h)),
-        },
+        CaseTarget::Fn(f) => {
+            let args = args(&mut m)?;
+            match m.call_fn(f, args) {
+                Ok(v) => Ok(v),
+                Err(Halt::Fail(f)) => Err(f),
+                Err(h) => return Err(stopped(h)),
+            }
+        }
         CaseTarget::Test(t) => {
-            let run = match ctx.given(t) {
-                Ok(at) => {
-                    m = at;
-                    run_from(&mut m, t, vals)
+            let ran = match ctx.given(t) {
+                Ok(given) => {
+                    m = given;
+                    let args = args(&mut m)?;
+                    run_from(&mut m, t, args, ctx.cfg.digests)
                 }
-                Err(r) => r,
+                Err(run) => Ran { run, record: None },
             };
-            match run {
+            record = ran.record;
+            match ran.run {
                 Run::Pass { value, .. } => Ok(value),
                 Run::Refused(f, _) => Err(f),
                 Run::Fail(d) | Run::Blocked(d) => return Err(d),
@@ -301,35 +359,41 @@ fn run_case<'l>(
             (show(lir, &Value::Failure(Rc::new(Failure { name: name.clone(), data }))), same)
         }
     };
-    if same {
-        return Ok(());
-    }
-    let got = match got {
-        Ok(v) => show(lir, &v),
-        Err(f) => show(lir, &Value::Failure(f)),
+    let shown = || match &got {
+        Ok(v) => show(lir, v),
+        Err(f) => show(lir, &Value::Failure(f.clone())),
     };
+    if same {
+        if let Some(record) = &mut record {
+            record.line(&shown());
+        }
+        return Ok(record);
+    }
+    let got = shown();
     Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}")).with_expected(want, got))
 }
 
 /// A property: `runs` runs, each with arguments drawn from seed
 /// `seed_for(seed, decl, run)`; the first run that does not pass decides.
-fn property(ctx: &Ctx<'_>, t: TestId) -> (Status, Option<Diag>) {
+fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
     let lir = ctx.lir;
     let cfg = ctx.cfg;
     let decl = &lir.test(t).info.qualified;
     let one = |ctx: &mut Ctx<'_>, run| {
-        let failure = match args_of(ctx, t, decl, run) {
-            Err(d) => Some((Status::Fail, d)),
-            Ok(args) => ctx.run_test(t, args.into_iter().map(Some).collect()).failure().map(|(s, d)| {
-                (s, d.with_note(format!("run {run}, seed {}", seed_for(cfg.seed, decl, u64::from(run)))))
-            }),
+        let (failure, record) = match args_of(ctx, t, decl, run) {
+            Err(d) => (Some((Status::Fail, d)), None),
+            Ok(args) => {
+                let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
+                let note = || format!("run {run}, seed {}", seed_for(cfg.seed, decl, u64::from(run)));
+                (ran.run.failure().map(|(s, d)| (s, d.with_note(note()))), ran.record)
+            }
         };
-        RunResult { tally: 0, failure }
+        RunResult { tally: 0, failure, record }
     };
     let merged = first_failure(cfg.runs, cfg.jobs, || Ctx::new(lir, cfg), one);
     match merged.first {
-        None => (Status::Pass, None),
-        Some((_, (s, d))) => (s, Some(d)),
+        None => passed(merged.digest),
+        Some((_, (s, d))) => stopped(s, d),
     }
 }
 
@@ -345,4 +409,31 @@ fn args_of<'l>(ctx: &Ctx<'l>, t: TestId, decl: &str, run: u32) -> Result<Vec<Val
         );
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROGRAM: &str = include_str!("../../../testing/tests/digest.slg");
+
+    /// Runs that stop on the way, on one machine, then one that passes: only its own lines are on its record.
+    #[test]
+    fn a_run_that_stops_leaves_no_record_on_its_machine() {
+        let prog = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).unwrap();
+        let lir = crate::lower(&prog).unwrap();
+        let test =
+            |name: &str| TestId(u32::try_from(lir.tests.iter().position(|t| t.info.name == name).unwrap()).unwrap());
+        let mut wanted = Record::default();
+        ["2", "m.n = 1", "m.note = \"a\\n\""].iter().for_each(|l| wanted.line(l));
+        for digests in [true, false] {
+            let mut m = Ctx::new(&lir, Config::default()).machine().unwrap();
+            for name in ["refused", "blocked", "wrong"] {
+                assert!(run_from(&mut m, test(name), Vec::new(), digests).run.failure().is_some(), "{name}");
+                assert_eq!(m.record, None, "{name}");
+                let ran = run_from(&mut m, test("quiet"), Vec::new(), digests);
+                assert_eq!(ran.record, digests.then(|| wanted.clone()), "after {name}");
+            }
+        }
+    }
 }

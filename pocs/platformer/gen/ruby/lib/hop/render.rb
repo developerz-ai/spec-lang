@@ -23,7 +23,7 @@ module Hop
       spec "Draw"
       Cube = variant("Cube", :box, :color) { [::Hop::Geom::Box, ::Hop::Model::Rgb] }
       Wires = variant("Wires", :box, :color) { [::Hop::Geom::Box, ::Hop::Model::Rgb] }
-      Mesh = variant("Mesh", :asset, :at, :yaw) do
+      Mesh = variant("Mesh", :asset, :at, :yaw, claims: true) do
         [::Hop::Render::Asset, ::Hop::Geom::Vec3, Spec::Type.range(0, 359)]
       end
     end

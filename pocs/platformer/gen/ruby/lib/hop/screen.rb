@@ -6,68 +6,42 @@ module Hop
   module Screen
     # rule clear_background (hop/screen.slg:13)
     def self.clear_background(color)
-      Spec.rule do
-        Spec.extern("raylib#ClearBackground", "hop.screen.clear_background", color)
-      end
+      Spec.extern("raylib#ClearBackground", "hop.screen.clear_background", color)
     end
 
     # rule begin_mode_3d (hop/screen.slg:16)
     # @why a perspective camera, y up, 45 degrees of vertical view
     def self.begin_mode_3d(eye, target)
-      Spec.rule do
-        Spec.extern("raylib#BeginMode3D", "hop.screen.begin_mode_3d", eye, target)
-      end
+      Spec.extern("raylib#BeginMode3D", "hop.screen.begin_mode_3d", eye, target)
     end
 
     # rule end_mode_3d (hop/screen.slg:20)
-    def self.end_mode_3d
-      Spec.rule do
-        Spec.extern("raylib#EndMode3D", "hop.screen.end_mode_3d")
-      end
-    end
+    def self.end_mode_3d = Spec.extern("raylib#EndMode3D", "hop.screen.end_mode_3d")
 
     # rule begin_lit (hop/screen.slg:23)
     # @why the lit shader for the whole 3D pass; its one uniform is the tick count
-    def self.begin_lit(time)
-      Spec.rule do
-        Spec.extern("raylib#BeginShaderMode", "hop.screen.begin_lit", time)
-      end
-    end
+    def self.begin_lit(time) = Spec.extern("raylib#BeginShaderMode", "hop.screen.begin_lit", time)
 
     # rule end_lit (hop/screen.slg:27)
-    def self.end_lit
-      Spec.rule do
-        Spec.extern("raylib#EndShaderMode", "hop.screen.end_lit")
-      end
-    end
+    def self.end_lit = Spec.extern("raylib#EndShaderMode", "hop.screen.end_lit")
 
     # rule draw_cube (hop/screen.slg:30)
-    def self.draw_cube(box, color)
-      Spec.rule do
-        Spec.extern("raylib#DrawCube", "hop.screen.draw_cube", box, color)
-      end
-    end
+    def self.draw_cube(box, color) = Spec.extern("raylib#DrawCube", "hop.screen.draw_cube", box, color)
 
     # rule draw_cube_wires (hop/screen.slg:33)
     def self.draw_cube_wires(box, color)
-      Spec.rule do
-        Spec.extern("raylib#DrawCubeWires", "hop.screen.draw_cube_wires", box, color)
-      end
+      Spec.extern("raylib#DrawCubeWires", "hop.screen.draw_cube_wires", box, color)
     end
 
     # rule draw_model (hop/screen.slg:36)
     def self.draw_model(asset, at, yaw)
-      Spec.rule do
-        Spec::Type.range(0, 359).check(yaw, "argument `yaw`")
-        Spec.extern("raylib#DrawModelEx", "hop.screen.draw_model", asset, at, yaw)
-      end
+      Spec::Type.range(0, 359).check(yaw, "argument `yaw`")
+      Spec.extern("raylib#DrawModelEx", "hop.screen.draw_model", asset, at, yaw)
     end
 
     # rule draw_text (hop/screen.slg:39)
     def self.draw_text(text, x, y, size, color)
-      Spec.rule do
-        Spec.extern("raylib#DrawText", "hop.screen.draw_text", text, x, y, size, color)
-      end
+      Spec.extern("raylib#DrawText", "hop.screen.draw_text", text, x, y, size, color)
     end
 
     # fn key_down (hop/screen.slg:42)
@@ -121,35 +95,33 @@ module Hop
     # rule present (hop/screen.slg:68)
     # @why the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD
     def self.present
-      Spec.rule do
-        f = Hop::Render.scene(Hop::World.view)
-        clear_background(f.sky)
-        begin_mode_3d(f.eye, f.target)
-        begin_lit(f.time)
-        f.world.each do |d|
-          case d
-          when Hop::Render::Draw::Cube
-            b = d.box
-            color = d.color
-            draw_cube(b, color)
-          when Hop::Render::Draw::Wires
-            b2 = d.box
-            color2 = d.color
-            draw_cube_wires(b2, color2)
-          when Hop::Render::Draw::Mesh
-            asset = d.asset
-            at = d.at
-            yaw = d.yaw
-            draw_model(asset, at, yaw)
-          end
+      f = Hop::Render.scene(Hop::World.view)
+      clear_background(f.sky)
+      begin_mode_3d(f.eye, f.target)
+      begin_lit(f.time)
+      f.world.each do |d|
+        case d
+        when Hop::Render::Draw::Cube
+          b = d.box
+          color = d.color
+          draw_cube(b, color)
+        when Hop::Render::Draw::Wires
+          b2 = d.box
+          color2 = d.color
+          draw_cube_wires(b2, color2)
+        when Hop::Render::Draw::Mesh
+          asset = d.asset
+          at = d.at
+          yaw = d.yaw
+          draw_model(asset, at, yaw)
         end
-        end_lit
-        end_mode_3d
-        f.labels.each do |l|
-          draw_text(l.text, l.x, l.y, l.size, l.color)
-        end
-        nil
       end
+      end_lit
+      end_mode_3d
+      f.labels.each do |l|
+        draw_text(l.text, l.x, l.y, l.size, l.color)
+      end
+      nil
     end
   end
 end

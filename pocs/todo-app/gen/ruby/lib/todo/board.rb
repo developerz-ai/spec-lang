@@ -37,7 +37,11 @@ module Todo
         Todo::Model::Title.check(title, "argument `title`")
         Spec::Type.set(Todo::Model::Tag).check(tags, "argument `tags`")
         no = next_no
-        self.tasks = Spec::Maps.put(tasks, no, Todo::Model::Task.new(no:, title:, priority:, tags:))
+        self.tasks = Spec::Maps.put(
+          tasks,
+          Todo::Model::TaskNo.check(no, "a key of a write to todo.board.tasks"),
+          Todo::Model::Task.new(no:, title:, priority:, tags:)
+        )
         self.next_no = Todo::Model::TaskNo.check(no + 1, "a write to todo.board.next_no")
         Spec.effect("cli.out", :line, "added #{no}")
         Todo::Model::TaskNo.check(no, "the result")
@@ -130,11 +134,9 @@ module Todo
     # rule stats (todo/board.slg:90)
     # @why a count at a glance, without listing
     def self.stats
-      Spec.rule do
-        open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
-        Spec.effect("cli.out", :line, "#{open} open, #{tasks.size - open} done")
-        nil
-      end
+      open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
+      Spec.effect("cli.out", :line, "#{open} open, #{tasks.size - open} done")
+      nil
     end
   end
 end

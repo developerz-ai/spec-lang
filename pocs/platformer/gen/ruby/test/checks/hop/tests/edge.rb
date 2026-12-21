@@ -10,11 +10,12 @@ module Checks
     # @why the game's touch and raylib's are one test; only a backend linked to raylib can run the right-hand side
     def self.touch_matches_raylib(a, b)
       Spec.assert(Hop::Geom.touches(a, b) == Hop::Screen.check_collision_boxes(a, b))
+      nil
     end
     SUITE.test(
       "hop.tests.edge.touch_matches_raylib",
       method(:touch_matches_raylib),
-      params: [Spec::Param.new("a", -> { Hop::Geom::Box }), Spec::Param.new("b", -> { Hop::Geom::Box })]
+      params: [SUITE.argument("a", -> { Hop::Geom::Box }), SUITE.argument("b", -> { Hop::Geom::Box })]
     )
 
     SUITE.property("hop.tests.edge.touch_matches_raylib")

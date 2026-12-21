@@ -52,8 +52,15 @@ fn pipeline(a: &TestArgs, out: &mut Out) -> Result<bool, ()> {
     };
     out.stage("lint", lint_status, &format!("{} warnings", warnings.len()));
     out.diags("lint", &warnings, &prog.sources);
-    let cfg =
-        Config { seed: a.seed, runs: a.runs, traces: a.traces, steps: a.steps, jobs: a.jobs, ..Config::default() };
+    let cfg = Config {
+        seed: a.seed,
+        runs: a.runs,
+        traces: a.traces,
+        steps: a.steps,
+        jobs: a.jobs,
+        digests: a.digests,
+        ..Config::default()
+    };
     let report = run_all(&prog, cfg);
     let status = if report.green() { "ok" } else { "failure" };
     out.stage("test", status, &report.settings());

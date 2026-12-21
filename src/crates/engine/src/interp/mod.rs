@@ -11,7 +11,7 @@ use crate::value::{Failure, Value};
 use crate::world::World;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
-use spec_lang_world::stack;
+use spec_lang_world::{Record, stack};
 use std::rc::Rc;
 
 /// The default evaluation budget per run: steps of the evaluator.
@@ -39,6 +39,9 @@ pub struct Interp<'p> {
     pub steps_left: u64,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
+    /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
+    /// at its end, however it ends, and a fork has none.
+    pub record: Option<Record>,
 }
 
 impl<'p> Interp<'p> {
@@ -51,6 +54,7 @@ impl<'p> Interp<'p> {
             consts: self.consts.clone(),
             steps_left: DEFAULT_BUDGET,
             depth_left: stack::depth_limit(),
+            record: None,
         }
     }
 

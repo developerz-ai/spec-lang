@@ -9,27 +9,27 @@ module Checks
     SUITE.case(
       "hop.render.asset_name case[0]",
       -> { Hop::Render.asset_name(Hop::Render::Asset::PipMesh) },
-      gives: -> { "pip" }
+      SUITE.gives { "pip" }
     )
     SUITE.case(
       "hop.render.asset_name case[1]",
       -> { Hop::Render.asset_name(Hop::Render::Asset::CrawlerMesh) },
-      gives: -> { "crawler" }
+      SUITE.gives { "crawler" }
     )
     SUITE.case(
       "hop.render.asset_name case[2]",
       -> { Hop::Render.asset_name(Hop::Render::Asset::GemMesh) },
-      gives: -> { "gem" }
+      SUITE.gives { "gem" }
     )
     SUITE.case(
       "hop.render.asset_name case[3]",
       -> { Hop::Render.asset_name(Hop::Render::Asset::FlagMesh) },
-      gives: -> { "flag" }
+      SUITE.gives { "flag" }
     )
-    SUITE.case("hop.render.bob case[0]", -> { Hop::Render.bob(0) }, gives: -> { -32 })
-    SUITE.case("hop.render.bob case[1]", -> { Hop::Render.bob(16) }, gives: -> { 0 })
-    SUITE.case("hop.render.bob case[2]", -> { Hop::Render.bob(32) }, gives: -> { 32 })
-    SUITE.case("hop.render.bob case[3]", -> { Hop::Render.bob(48) }, gives: -> { 0 })
+    SUITE.case("hop.render.bob case[0]", -> { Hop::Render.bob(0) }, SUITE.gives { -32 })
+    SUITE.case("hop.render.bob case[1]", -> { Hop::Render.bob(16) }, SUITE.gives { 0 })
+    SUITE.case("hop.render.bob case[2]", -> { Hop::Render.bob(32) }, SUITE.gives { 32 })
+    SUITE.case("hop.render.bob case[3]", -> { Hop::Render.bob(48) }, SUITE.gives { 0 })
     SUITE.case(
       "hop.render.draw_text case[0]",
       lambda do
@@ -43,7 +43,7 @@ module Checks
           )
         )
       end,
-      gives: -> { "cube 0,0,0 64,64,64 1,2,3" }
+      SUITE.gives { "cube 0,0,0 64,64,64 1,2,3" }
     )
     SUITE.case(
       "hop.render.draw_text case[1]",
@@ -56,7 +56,7 @@ module Checks
           )
         )
       end,
-      gives: -> { "mesh pip 1,2,3 90" }
+      SUITE.gives { "mesh pip 1,2,3 90" }
     )
   end
 end

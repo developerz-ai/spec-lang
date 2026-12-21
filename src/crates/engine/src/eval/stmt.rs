@@ -163,11 +163,19 @@ impl Interp<'_> {
 
     /// A test step `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env, subject: &Expr, expect: &Expect, span: spec_lang_syntax::Span) -> Halted<()> {
+        let prog = self.prog;
+        let text = |r: &Result<Value, Rc<Failure>>| match r {
+            Ok(v) => show(prog, v),
+            Err(f) => show(prog, &Value::Failure(f.clone())),
+        };
         let got = match self.eval(env, subject) {
             Ok(v) => Ok(v),
             Err(Halt::Fail(f)) => Err(f),
             Err(h) => return Err(h),
         };
+        if let Some(record) = &mut self.record {
+            record.line(&text(&got));
+        }
         let wanted = match expect {
             Expect::Value(e) => Ok(self.eval(env, e)?),
             Expect::Fail(f) => Err(Rc::new(Failure { name: f.name.clone(), data: self.eval_all(env, &f.args)? })),
@@ -180,10 +188,6 @@ impl Interp<'_> {
         if ok {
             return Ok(());
         }
-        let text = |r: &Result<Value, Rc<Failure>>| match r {
-            Ok(v) => show(self.prog, v),
-            Err(f) => show(self.prog, &Value::Failure(f.clone())),
-        };
         let d = Diag::new(
             spec_lang_diag::Severity::Failure,
             "F-TEST",

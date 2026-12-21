@@ -1,0 +1,41 @@
+// One check of every kind, small enough to write down what each of them saw.
+
+state n: Int = 1;
+state note: Text = "a\n";
+
+@cases(2 -> 3, 0 -> fail Zero)
+fn next(k: Int) -> Int = {
+  if k == 0 { fail Zero(k); }
+  return k + 1;
+}
+
+rule add(k: Int) = { n = n + k; }
+rule two(by: 2..=2) -> Int = { n = n + by; return n; }
+
+test steps = {
+  for k in 1..=2 { next(k) -> k + 1; }
+  next(0) -> fail Zero;
+  add(3) -> ();
+}
+
+@given(steps)
+test after = { add(1) -> (); }
+
+@cases(2 -> 4, 9 -> fail Low)
+test row(k: 0..=9, twice: Int = k * 2) -> Int = {
+  add(k) -> ();
+  if k == 9 { fail Low(k); }
+  return twice;
+}
+
+test each(k: 3..=3) = { add(k) -> (); }
+
+law grows(t: Trace[two], k: 5..=5) = t.steps.all(it.after.n > it.before.n) and k == 5;
+
+test quiet = { next(1) -> 2; }
+
+// None of these passes, each after a step that did.
+test refused = { next(1) -> 2; next(0); }
+test blocked = { next(1) -> 2; let later: Int = ?later; }
+test wrong = { next(1) -> 2; next(2) -> 9; }
+test shrunk(k: 0..=9) = { next(1) -> 2; assert k > 9; }

@@ -69,8 +69,8 @@ export function differences(engine: Checks, side: Checks, sideName: string): str
     const other = side.get(name);
     if (other === undefined) out.push(`${name}: engine ${wanted.status}, ${sideName} missing`);
     else if (other.status !== wanted.status) out.push(`${name}: engine ${wanted.status}, ${sideName} ${other.status}`);
-    else if (wanted.digest !== undefined && other.digest !== undefined && wanted.digest !== other.digest)
-      out.push(`${name}: both ${wanted.status}, on other values: digest ${wanted.digest}, ${sideName} ${other.digest}`);
+    else if (wanted.digest !== other.digest)
+      out.push(`${name}: both ${wanted.status}, on other values: digest ${wanted.digest ?? "none"}, ${sideName} ${other.digest ?? "none"}`);
   }
   for (const [name, { status }] of side) if (!engine.has(name)) out.push(`${name}: engine missing, ${sideName} ${status}`);
   return out;

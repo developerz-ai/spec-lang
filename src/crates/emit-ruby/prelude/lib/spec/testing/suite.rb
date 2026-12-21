@@ -122,11 +122,10 @@ module Spec
         end
       end
 
-      # A `@cases` row on a test: one run of it with the row's arguments.
+      # A `@cases` row on a test: one run of it with the row's arguments, read in its `@given` world.
       def case_of(name, test, args, expected)
         row(name) do |digest|
-          values = Spec.on(machine) { args.call }
-          run = run_test(@tests.fetch(test), values, digest)
+          run = run_test(@tests.fetch(test), digest, &args)
           digest.reply(run.reply)
           Spec.on(run.machine) { expect(run.reply, expected) }
         end
@@ -159,11 +158,12 @@ module Spec
         Outcome.of(e, blocking:)
       end
 
-      # One run of a test, from its `@given` world. Raises Ended when it reached no end; a refusal is an end.
-      def run_test(test, args, digest)
+      # One run of a test, from its `@given` world, in which the block gives its arguments. Raises Ended when it reached
+      # no end; a refusal is an end.
+      def run_test(test, digest)
         at = given(test)
         Spec.on(at) do
-          values = guarded { bind(test, args) }
+          values = guarded { bind(test, yield) }
           digest.values(test.params, values)
           Testing.digest = digest
           reply = guarded { Testing.attempt { test.body.call(*values) } }
@@ -189,7 +189,7 @@ module Spec
 
       # A run no `@cases` row judges: nothing expected the refusal that ended its body.
       def run_through(test, args, digest)
-        run = run_test(test, args, digest)
+        run = run_test(test, digest) { args }
         return run.machine.world unless run.reply.is_a?(Failure)
 
         raise Ended.new("fail", "F-TEST", "this step was refused: #{Spec.show(run.reply)}")

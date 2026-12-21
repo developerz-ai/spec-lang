@@ -15,6 +15,9 @@ module Spec
     # Whether a value of the right shape can still be outside the type: a range or a claim somewhere inside.
     def strict? = false
 
+    # Whether a value of the type can hold one of a type that holds itself, so a generator must know when to stop.
+    def holds_recursive? = false
+
     # nil when the value is of the type, else why it is not.
     def reject(_value) = nil
 
@@ -77,6 +80,8 @@ module Spec
 
       def strict? = of.strict?
 
+      def holds_recursive? = of.holds_recursive?
+
       def reject(value)
         return nil unless strict?
 
@@ -106,6 +111,8 @@ module Spec
 
       def strict? = key.strict? || of.strict?
 
+      def holds_recursive? = key.holds_recursive? || of.holds_recursive?
+
       def reject(value)
         return nil unless strict?
 
@@ -123,6 +130,8 @@ module Spec
       end
 
       def strict? = items.any?(&:strict?)
+
+      def holds_recursive? = items.any?(&:holds_recursive?)
 
       def reject(value)
         items.each_with_index do |type, index|
@@ -144,18 +153,19 @@ module Spec
         @claim = claim
       end
 
-      def base = @base.call
+      def base = @resolved ||= @base.call
 
       def strict? = true
 
-      def reject(value)
-        reason = base.reject(value)
-        return reason if reason
+      def holds_recursive? = base.holds_recursive?
 
-        @claim.call(value) == true ? nil : "`#{text}` is false for #{Spec.show(value)}"
-      rescue Failure => e
-        "the claim failed with #{e.name}"
-      end
+      def reject(value) = base.reject(value) || refused(value)
+
+      # The claim alone, of a value that is of the base type.
+      def holds?(value) = refused(value).nil?
+
+      # Why the claim does not hold, or nil.
+      def refused(value) = Type.refused(value, text, @claim)
     end
 
     # `type Title = Text where ...`: a name for another type. A value of it is a value of `of` that conforms.
@@ -173,14 +183,21 @@ module Spec
       def strict?
         return @strict unless @strict.nil?
 
-        @strict = false
+        @strict = false # a type that holds itself: no claim found on the way round
         @strict = of.strict?
+      end
+
+      def holds_recursive?
+        return @holds_recursive unless @holds_recursive.nil?
+
+        @holds_recursive = false # as above: an alias that names itself
+        @holds_recursive = of.holds_recursive?
       end
 
       def reject(value) = of.reject(value)
     end
 
-    # `type Change = a | b;`: the calls of these rules.
+    # `type Change = a | b;`: the calls of these rules. What is of its shape is of the type: nothing to check.
     class Rules < Type
       attr_reader :name, :rules
 
@@ -188,12 +205,6 @@ module Spec
         super(:rules)
         @name = name
         @rules = rules
-      end
-
-      def strict? = true
-
-      def reject(value)
-        value.is_a?(Event) && rules.include?(value.rule.name) ? nil : "#{Spec.show(value)} is not a call of one of its rules"
       end
     end
 
@@ -220,6 +231,13 @@ module Spec
       def alias(name, &of) = Alias.new(name, of)
 
       def rules(name, *rules) = Rules.new(name, rules)
+
+      # Why a claim does not hold of a value, or nil: true holds; false or a failure does not.
+      def refused(value, text, claim)
+        claim.call(value) == true ? nil : "`#{text}` is false for #{Spec.show(value)}"
+      rescue Failure => e
+        "the claim failed with #{e.name}"
+      end
 
       private
 

@@ -8,7 +8,7 @@ module Checks
 
     # test three_open_one_done (todo/board.slg:98)
     # @why a named start world for tests in other modules: three open tasks, one done
-    def self.three_open_one_done; end
+    def self.three_open_one_done = nil
     SUITE.test(
       "todo.board.three_open_one_done",
       method(:three_open_one_done),

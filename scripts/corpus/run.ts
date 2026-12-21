@@ -144,7 +144,7 @@ async function main(): Promise<number> {
   const spec = toolchain(tree);
   // What the engine and the LIR evaluator answer depends on the binary, the program and the libraries it can load.
   const compiler = process.env.SPEC_LANG ? new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex") : tree.compiler();
-  const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, ...p.flags]);
+  const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...p.flags]);
 
   const times = new Times();
   const pool = new Pool(jobs);
@@ -164,7 +164,7 @@ async function main(): Promise<number> {
         "engine",
         sourceKey(p),
         force,
-        () => ask("engine", p, ["test", p.path, "--json", ...p.flags]),
+        () => ask("engine", p, ["test", p.path, "--json", "--digests", ...p.flags]),
         (r) => engineChecks(r.out).size > 0,
       ).then(({ out, err }) => {
         const checks = engineChecks(out);
@@ -177,7 +177,7 @@ async function main(): Promise<number> {
   const engineOf = async (p: Program) => (await engines.get(p.name))?.checks ?? new Map();
 
   const lir = async (p: Program): Promise<[string, Side]> => {
-    const command = ["lir", p.path, "--eval", "--json"];
+    const command = ["lir", p.path, "--eval", "--json", "--digests"];
     const answer = await remembered(
       "lir",
       sourceKey(p),

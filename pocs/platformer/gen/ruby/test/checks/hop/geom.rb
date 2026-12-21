@@ -9,7 +9,7 @@ module Checks
     SUITE.case(
       "hop.geom.plus case[0]",
       -> { Hop::Geom.plus(Hop::Geom::Vec3.new(x: 1, y: 2, z: 3), Hop::Geom::Vec3.new(x: 10, y: 20, z: 30)) },
-      gives: -> { Hop::Geom::Vec3.new(x: 11, y: 22, z: 33) }
+      SUITE.gives { Hop::Geom::Vec3.new(x: 11, y: 22, z: 33) }
     )
     SUITE.case(
       "hop.geom.around_feet case[0]",
@@ -19,7 +19,7 @@ module Checks
           Hop::Geom::Vec3.new(x: 64, y: 192, z: 64)
         )
       end,
-      gives: lambda do
+      SUITE.gives do
         Hop::Geom::Box.new(
           lo: Hop::Geom::Vec3.new(x: -64, y: 0, z: -64),
           hi: Hop::Geom::Vec3.new(x: 64, y: 192, z: 64)
@@ -40,7 +40,7 @@ module Checks
           )
         )
       end,
-      gives: -> { true }
+      SUITE.gives { true }
     )
     SUITE.case(
       "hop.geom.overlaps case[1]",
@@ -56,7 +56,7 @@ module Checks
           )
         )
       end,
-      gives: -> { false }
+      SUITE.gives { false }
     )
     SUITE.case(
       "hop.geom.touches case[0]",
@@ -72,7 +72,7 @@ module Checks
           )
         )
       end,
-      gives: -> { true }
+      SUITE.gives { true }
     )
     SUITE.case(
       "hop.geom.touches case[1]",
@@ -88,22 +88,22 @@ module Checks
           )
         )
       end,
-      gives: -> { false }
+      SUITE.gives { false }
     )
-    SUITE.case("hop.geom.triangle case[0]", -> { Hop::Geom.triangle(0, 4) }, gives: -> { 0 })
-    SUITE.case("hop.geom.triangle case[1]", -> { Hop::Geom.triangle(3, 4) }, gives: -> { 3 })
-    SUITE.case("hop.geom.triangle case[2]", -> { Hop::Geom.triangle(4, 4) }, gives: -> { 4 })
-    SUITE.case("hop.geom.triangle case[3]", -> { Hop::Geom.triangle(5, 4) }, gives: -> { 3 })
-    SUITE.case("hop.geom.triangle case[4]", -> { Hop::Geom.triangle(8, 4) }, gives: -> { 0 })
-    SUITE.case("hop.geom.triangle case[5]", -> { Hop::Geom.triangle(9, 4) }, gives: -> { 1 })
-    SUITE.case("hop.geom.approach case[0]", -> { Hop::Geom.approach(0, 3, 2) }, gives: -> { 2 })
-    SUITE.case("hop.geom.approach case[1]", -> { Hop::Geom.approach(5, 3, 2) }, gives: -> { 3 })
-    SUITE.case("hop.geom.approach case[2]", -> { Hop::Geom.approach(5, 0, 2) }, gives: -> { 3 })
-    SUITE.case("hop.geom.approach case[3]", -> { Hop::Geom.approach(-5, 0, 1) }, gives: -> { -4 })
+    SUITE.case("hop.geom.triangle case[0]", -> { Hop::Geom.triangle(0, 4) }, SUITE.gives { 0 })
+    SUITE.case("hop.geom.triangle case[1]", -> { Hop::Geom.triangle(3, 4) }, SUITE.gives { 3 })
+    SUITE.case("hop.geom.triangle case[2]", -> { Hop::Geom.triangle(4, 4) }, SUITE.gives { 4 })
+    SUITE.case("hop.geom.triangle case[3]", -> { Hop::Geom.triangle(5, 4) }, SUITE.gives { 3 })
+    SUITE.case("hop.geom.triangle case[4]", -> { Hop::Geom.triangle(8, 4) }, SUITE.gives { 0 })
+    SUITE.case("hop.geom.triangle case[5]", -> { Hop::Geom.triangle(9, 4) }, SUITE.gives { 1 })
+    SUITE.case("hop.geom.approach case[0]", -> { Hop::Geom.approach(0, 3, 2) }, SUITE.gives { 2 })
+    SUITE.case("hop.geom.approach case[1]", -> { Hop::Geom.approach(5, 3, 2) }, SUITE.gives { 3 })
+    SUITE.case("hop.geom.approach case[2]", -> { Hop::Geom.approach(5, 0, 2) }, SUITE.gives { 3 })
+    SUITE.case("hop.geom.approach case[3]", -> { Hop::Geom.approach(-5, 0, 1) }, SUITE.gives { -4 })
     SUITE.case(
       "hop.geom.vec_text case[0]",
       -> { Hop::Geom.vec_text(Hop::Geom::Vec3.new(x: 1, y: -2, z: 3)) },
-      gives: -> { "1,-2,3" }
+      SUITE.gives { "1,-2,3" }
     )
   end
 end

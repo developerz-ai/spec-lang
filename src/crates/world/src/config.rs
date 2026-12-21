@@ -1,4 +1,4 @@
-//! How much the test engine samples. The defaults are fixed and printed in
+//! How much the test engine samples, and whether it keeps what it saw. The defaults are fixed and printed in
 //! every report; they are choices, not measured optima.
 
 /// Counts and the base seed of one run.
@@ -17,11 +17,13 @@ pub struct Config {
     /// Worker threads for the runs of one law or property. Results never
     /// depend on it: runs are merged by number, not by thread.
     pub jobs: usize,
+    /// Give each passing check the digest of what it saw ([`crate::digest`]); without it nothing is kept.
+    pub digests: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let jobs = std::thread::available_parallelism().map_or(1, usize::from);
-        Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, jobs }
+        Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, jobs, digests: false }
     }
 }

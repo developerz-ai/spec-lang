@@ -5,7 +5,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
-use spec_lang_world::Config;
+use spec_lang_world::{Config, Record};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -35,6 +35,13 @@ impl Run {
     }
 }
 
+/// A run, and what it saw when digests were asked for: its arguments, what its steps gave and its end world.
+#[derive(Clone, Debug)]
+pub(crate) struct Ran {
+    pub(crate) run: Run,
+    pub(crate) record: Option<Record>,
+}
+
 /// What the runs of one worker share: the initial world, and the end worlds
 /// of tests named by `@given`.
 pub(crate) struct Ctx<'p> {
@@ -43,7 +50,7 @@ pub(crate) struct Ctx<'p> {
     /// An interpreter at the initial world, or why there is none.
     base: Result<Interp<'p>, Diag>,
     pub(crate) shapes: Shapes,
-    end_worlds: HashMap<TestId, Run>,
+    end_worlds: HashMap<TestId, Ran>,
     running: Vec<TestId>,
 }
 
@@ -62,7 +69,7 @@ impl<'p> Ctx<'p> {
     }
 
     /// The end of a parameterless test, run once and remembered.
-    pub(crate) fn end_of(&mut self, t: TestId) -> Run {
+    pub(crate) fn end_of(&mut self, t: TestId) -> Ran {
         if let Some(r) = self.end_worlds.get(&t) {
             return r.clone();
         }
@@ -116,7 +123,7 @@ impl<'p> Ctx<'p> {
                         ));
                     }
                     self.running.push(t);
-                    let parent = self.end_of(*test);
+                    let parent = self.end_of(*test).run;
                     self.running.pop();
                     let name = self.prog.qualified(&self.prog.test(*test).info);
                     match parent {
@@ -151,15 +158,27 @@ impl<'p> Ctx<'p> {
     }
 
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.
-    pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value>>) -> Run {
+    pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value>>) -> Ran {
         match self.given(t) {
             Ok(mut it) => self.run_from(&mut it, t, args),
-            Err(r) => r,
+            Err(run) => Ran { run, record: None },
         }
     }
 
-    /// [`Self::run_test`] in the world `it` is at.
-    fn run_from(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Run {
+    /// [`Self::run_test`] in the world `it` is at. Only this run is on the record: `it` has none before and after.
+    fn run_from(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Ran {
+        it.record = self.cfg.digests.then(Record::default);
+        let run = self.run_body(it, t, args);
+        let mut record = it.record.take();
+        if let Some(record) = &mut record {
+            for (state, v) in self.prog.states.iter().zip(&it.world.states) {
+                record.value(&self.prog.qualified(&state.info), &show(self.prog, v));
+            }
+        }
+        Ran { run, record }
+    }
+
+    fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Run {
         let test = self.prog.test(t);
         let decl = self.prog.qualified(&test.info);
         let stopped = |h: Halt, span, at: Option<String>| {
@@ -183,6 +202,11 @@ impl<'p> Ctx<'p> {
             Ok(env) => env,
             Err(h) => return stopped(h, test.info.name_span, None),
         };
+        if let Some(record) = &mut it.record {
+            for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(&p.name)?))) {
+                record.value(&p.name, &show(self.prog, v));
+            }
+        }
         let mut value = Value::Unit;
         for (i, s) in test.body.stmts.iter().enumerate() {
             match it.exec(&mut env, s) {
@@ -216,30 +240,42 @@ pub(crate) fn halt_diag(prog: &Program, h: Halt, span: Option<spec_lang_syntax::
     }
 }
 
-/// One `@cases` row: what the call, or the run of the test, gives must be what the row says.
-pub(crate) fn run_case(ctx: &mut Ctx<'_>, target: CaseTarget, case: &Case, decl: &str, at: String) -> Result<(), Diag> {
+/// One `@cases` row: what the call, or the run of the test, gives must be what the row says. Gives what the row saw.
+pub(crate) fn run_case(
+    ctx: &mut Ctx<'_>,
+    target: CaseTarget,
+    case: &Case,
+    decl: &str,
+    at: String,
+) -> Result<Option<Record>, Diag> {
     let prog = ctx.prog;
     let stopped = |h| halt_diag(prog, h, Some(case.span)).in_decl(decl).with_at(at.clone());
+    // On a test the arguments are read in its `@given` world, so there is none before that world is built.
+    let args = |it: &mut Interp<'_>| -> Result<Vec<_>, Diag> {
+        case.args.iter().map(|a| a.as_ref().map(|e| it.eval_closed(e)).transpose().map_err(stopped)).collect()
+    };
     let mut it = ctx.interp()?;
-    let mut args = Vec::new();
-    for a in &case.args {
-        args.push(a.as_ref().map(|e| it.eval_closed(e)).transpose().map_err(stopped)?);
-    }
+    let mut record = ctx.cfg.digests.then(Record::default);
     let got = match target {
-        CaseTarget::Fn(f) => match it.call_fn(f, args) {
-            Ok(v) => Ok(v),
-            Err(Halt::Fail(f)) => Err(f),
-            Err(h) => return Err(stopped(h)),
-        },
+        CaseTarget::Fn(f) => {
+            let args = args(&mut it)?;
+            match it.call_fn(f, args) {
+                Ok(v) => Ok(v),
+                Err(Halt::Fail(f)) => Err(f),
+                Err(h) => return Err(stopped(h)),
+            }
+        }
         CaseTarget::Test(t) => {
-            let run = match ctx.given(t) {
-                Ok(at) => {
-                    it = at;
+            let ran = match ctx.given(t) {
+                Ok(given) => {
+                    it = given;
+                    let args = args(&mut it)?;
                     ctx.run_from(&mut it, t, args)
                 }
-                Err(r) => r,
+                Err(run) => Ran { run, record: None },
             };
-            match run {
+            record = ran.record;
+            match ran.run {
                 Run::Pass { value, .. } => Ok(value),
                 Run::Refused(f, _) => Err(f),
                 Run::Fail(d) | Run::Blocked(d) => return Err(d.with_at(at)),
@@ -259,13 +295,17 @@ pub(crate) fn run_case(ctx: &mut Ctx<'_>, target: CaseTarget, case: &Case, decl:
             (show(prog, &Value::Failure(Rc::new(Failure { name: f.name.clone(), data }))), same)
         }
     };
-    if same {
-        return Ok(());
-    }
-    let got = match got {
-        Ok(v) => show(prog, &v),
-        Err(f) => show(prog, &Value::Failure(f)),
+    let shown = || match &got {
+        Ok(v) => show(prog, v),
+        Err(f) => show(prog, &Value::Failure(f.clone())),
     };
+    if same {
+        if let Some(record) = &mut record {
+            record.line(&shown());
+        }
+        return Ok(record);
+    }
+    let got = shown();
     Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}"))
         .with_span(case.span)
         .with_decl(decl)
@@ -277,4 +317,33 @@ pub(crate) fn run_case(ctx: &mut Ctx<'_>, target: CaseTarget, case: &Case, decl:
 pub(crate) enum CaseTarget {
     Fn(FnId),
     Test(TestId),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROGRAM: &str = include_str!("../tests/digest.slg");
+
+    /// Runs that stop on the way, on one interpreter, then one that passes: only its own lines are on its record.
+    #[test]
+    fn a_run_that_stops_leaves_no_record_on_its_interpreter() {
+        let prog = load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).unwrap();
+        let test = |name: &str| match prog.find_decl(name) {
+            Ok(DeclRef::Test(t)) => t,
+            other => panic!("{name} is {other:?}"),
+        };
+        let mut wanted = Record::default();
+        ["2", "m.n = 1", "m.note = \"a\\n\""].iter().for_each(|l| wanted.line(l));
+        for digests in [true, false] {
+            let mut ctx = Ctx::new(&prog, Config { digests, ..Config::default() });
+            let mut it = ctx.given(test("m.quiet")).unwrap();
+            for name in ["m.refused", "m.blocked", "m.wrong"] {
+                assert!(ctx.run_from(&mut it, test(name), Vec::new()).run.failure().is_some(), "{name}");
+                assert_eq!(it.record, None, "{name}");
+                let ran = ctx.run_from(&mut it, test("m.quiet"), Vec::new());
+                assert_eq!(ran.record, digests.then(|| wanted.clone()), "after {name}");
+            }
+        }
+    }
 }

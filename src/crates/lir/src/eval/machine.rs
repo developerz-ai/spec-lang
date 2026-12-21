@@ -6,7 +6,7 @@ use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
 use spec_lang_syntax::Span;
-use spec_lang_world::stack;
+use spec_lang_world::{Record, stack};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -100,6 +100,9 @@ pub struct Machine<'l> {
     steps_left: u64,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
+    /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
+    /// at its end, however it ends, and a fork has none.
+    pub(crate) record: Option<Record>,
 }
 
 impl<'l> Machine<'l> {
@@ -112,6 +115,7 @@ impl<'l> Machine<'l> {
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
+            record: None,
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -163,6 +167,7 @@ impl<'l> Machine<'l> {
             consts: self.consts.clone(),
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
+            record: None,
         }
     }
 

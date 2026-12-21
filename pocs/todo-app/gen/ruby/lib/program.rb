@@ -27,7 +27,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Board.add(a[0], **Spec.given(priority: a[1], tags: a[2])) },
     triggers: [p.note("cli", "cli", command: "add")],
     why: "a number is never reused, so an old note that says 'task 3' never names a new task",
-    uses: %w[tasks.write next_no.write out.write]
+    writes: %w[todo.board.tasks todo.board.next_no]
   )
   p.rule(
     "todo.board.list",
@@ -37,8 +37,7 @@ PROGRAM = Spec::Program.new do |p|
     ],
     ->(a) { Todo::Board.list(**Spec.given(all: a[0], tag: a[1])) },
     triggers: [p.note("cli", "cli", command: "list")],
-    why: "open work first; finished work only when asked for",
-    uses: %w[tasks.read out.write]
+    why: "open work first; finished work only when asked for"
   )
   p.rule(
     "todo.board.done",
@@ -46,7 +45,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Board.done(a[0]) },
     triggers: [p.note("cli", "cli", command: "done")],
     why: "finishing is one step, and only open work can finish",
-    uses: %w[tasks.write out.write]
+    writes: %w[todo.board.tasks]
   )
   p.rule(
     "todo.board.reopen",
@@ -54,7 +53,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Board.reopen(a[0]) },
     triggers: [p.note("cli", "cli", command: "reopen")],
     why: "a mistaken done is undone, not re-added under a new number",
-    uses: %w[tasks.write out.write]
+    writes: %w[todo.board.tasks]
   )
   p.rule(
     "todo.board.rename",
@@ -62,7 +61,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Board.rename(a[0], a[1]) },
     triggers: [p.note("cli", "cli", command: "rename")],
     why: "a title changes without losing its number, status or tags",
-    uses: %w[tasks.write out.write]
+    writes: %w[todo.board.tasks]
   )
   p.rule(
     "todo.board.remove",
@@ -70,7 +69,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Board.remove(a[0]) },
     triggers: [p.note("cli", "cli", command: "remove")],
     why: "removing frees nothing: the number stays used",
-    uses: %w[tasks.write out.write]
+    writes: %w[todo.board.tasks]
   )
   p.rule(
     "todo.board.clear",
@@ -78,15 +77,14 @@ PROGRAM = Spec::Program.new do |p|
     ->(_a) { Todo::Board.clear },
     triggers: [p.note("cli", "cli", command: "clear")],
     why: "finished work leaves the list in one step",
-    uses: %w[tasks.write out.write]
+    writes: %w[todo.board.tasks]
   )
   p.rule(
     "todo.board.stats",
     [],
     ->(_a) { Todo::Board.stats },
     triggers: [p.note("cli", "cli", command: "stats")],
-    why: "a count at a glance, without listing",
-    uses: %w[tasks.read out.write]
+    why: "a count at a glance, without listing"
   )
   p.fn(
     "todo.board.has_tag",

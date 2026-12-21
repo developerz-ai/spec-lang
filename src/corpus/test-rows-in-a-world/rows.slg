@@ -1,0 +1,47 @@
+// A `@cases` row on a test is one run of it: the `@given` world is built, then the row's arguments are evaluated in it,
+// left to right, then the body runs. What the row expects reads the world the run ended in.
+// `expected.tsv` names the rows that would pass if an argument saw the world the program starts with.
+
+state count: Int = 1;
+state names: Map[Int, Text] = Map(1 -> "start");
+
+@why("one more")
+@uses(count.write)
+pub rule more() -> Int = {
+  count = count + 1;
+  return count;
+}
+
+fn twice(n: Int) -> Int = n * 2;
+
+@given(count -> 10)
+@cases(count -> 10, twice(count) -> 20, count -> 1)
+test an_argument_reads_the_given_world(got: Int) -> Int = {
+  assert count == 10;
+  return got;
+}
+
+@given(names -> Map(7 -> "given"))
+@cases((names[7], names.size) -> "given 1", (names[7], n: 3) -> "given 3")
+test arguments_are_read_in_order(name: Text, n: Int = 0) -> Text = {
+  return "{name} {n}";
+}
+
+@given(count -> 5)
+test five = {
+  more() -> 6;
+}
+
+@given(five)
+@cases(count -> 6, 0 -> 0)
+test the_world_of_a_parent_is_the_start(was: Int) -> Int = {
+  assert count == 6;
+  return was;
+}
+
+@given(count -> 10)
+@cases(count -> count - 1, count -> count)
+test an_expectation_reads_the_end(before: Int) -> Int = {
+  more() -> 11;
+  return before;
+}

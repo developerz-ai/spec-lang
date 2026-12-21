@@ -12,10 +12,11 @@ use crate::trace::{TraceRun, generate, prefix_rules};
 use render::{broke_at, counterexample};
 use shrink::shrink;
 use spec_lang_diag::Diag;
+use spec_lang_engine::display::show;
 use spec_lang_engine::{Event, Value};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, first_failure};
-use spec_lang_world::{Rng, seed_for};
+use spec_lang_world::{Record, Rng, seed_for};
 use start::{lawful_world, other_params};
 use std::rc::Rc;
 use verdict::{Verdict, holds_at_start, verdict};
@@ -34,23 +35,24 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
     let one = |ctx: &mut Ctx<'_>, i| {
         let t = match one_trace(ctx, law, &decl, ti, traced, &prefix, i) {
             Ok(t) => t,
-            Err(d) => return RunResult { tally: 0, failure: Some(LawFailure::Broken(d)) },
+            Err(d) => return RunResult { tally: 0, failure: Some(LawFailure::Broken(d)), record: None },
         };
+        let record = ctx.cfg.digests.then(|| t.record(ctx));
         let failure = match verdict(ctx, law, &t.run, t.run.steps.len(), &t.others) {
             Verdict::Holds => None,
             Verdict::Broken(d) => Some(LawFailure::Broken(d.in_decl(&decl).with_note(t.at()))),
             // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
             Verdict::False if t.run.start.is_some() && !holds_at_start(ctx, law, &t.run, &t.others) => {
-                return RunResult { tally: 0, failure: None };
+                return RunResult { tally: 0, failure: None, record };
             }
             Verdict::False => Some(LawFailure::False),
         };
-        RunResult { tally: u32::from(t.run.start.is_some()), failure }
+        RunResult { tally: u32::from(t.run.start.is_some()), failure, record }
     };
     let merged = first_failure(cfg.traces, cfg.jobs, || Ctx::new(prog, cfg), one);
     *lawful = merged.tally;
     match merged.first {
-        None => Ended::pass(),
+        None => Ended::pass(merged.digest),
         Some((_, LawFailure::Broken(d))) => Ended::stopped(Status::Fail, d),
         Some((i, LawFailure::False)) => {
             // Run that trace again here, where its values can live, and shrink it.
@@ -97,6 +99,22 @@ struct OneTrace {
 }
 
 impl OneTrace {
+    /// Each call and what it gave, the world after the last, the other parameters.
+    fn record(&self, ctx: &Ctx<'_>) -> Record {
+        let prog = ctx.prog;
+        let mut record = Record::default();
+        for (event, reply) in &self.run.steps {
+            record.line(&format!("{} -> {}", show(prog, &Value::Event(event.clone())), show(prog, reply)));
+        }
+        for (state, v) in prog.states.iter().zip(self.run.worlds.last().iter().flat_map(|w| &w.states)) {
+            record.value(&prog.qualified(&state.info), &show(prog, v));
+        }
+        for (name, v) in &self.others {
+            record.value(name, &show(prog, v));
+        }
+        record
+    }
+
     fn at(&self) -> String {
         format!("trace {}, seed {}", self.index, self.seed)
     }

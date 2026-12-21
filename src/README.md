@@ -20,7 +20,7 @@ src/bin/lark-diff 1 5000                         # differential fuzz against the
 target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (crates/lir/README.md); --eval runs every check on it
 ```
 
-`spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--deny warnings`. Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+`spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--digests` (with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares; [definition](../scripts/corpus/README.md#the-digest)), `--deny warnings`. Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
 
 ## `spec-lang parse` and `spec-lang fmt`
 

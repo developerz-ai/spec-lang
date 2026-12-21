@@ -10,12 +10,21 @@ module Spec
     attr_accessor :world
     attr_reader :program
 
-    def initialize(program, world = program.initial_world)
+    # `turns` is how many a program may take before it counts as one that does not end; an app has no such count.
+    def initialize(program, world = program.initial_world, turns: nil)
       @program = program
+      @turns = turns
+      @taken = 0
       @world = world
       @handlers = program.initial_handlers
       @served = {}
       @externs = {}
+    end
+
+    # One turn of a `while`, or one call of a function that can call itself: only there can a program run for ever.
+    def turn
+      @taken += 1
+      Spec.stop!("E-RUNTIME", "the evaluation budget ran out (a loop that does not end?)") if @taken == @turns
     end
 
     # A rule call is one atomic step: on any way out but a value, the world and the handlers go back to what
@@ -70,6 +79,8 @@ module Spec
     end
 
     def rule(&) = machine.atomic(&)
+
+    def turn = machine.turn
 
     def effect(key, name, *args) = machine.effect(key, name, args)
 

@@ -137,8 +137,7 @@ module Hop
           yaw: Hop::Physics.facing(pad, was.yaw)
         )
         crawlers.values.each do |c|
-          value = Hop::Physics.patrol(c)
-          self.crawlers = Spec::Maps.put(crawlers, c.no, value)
+          self.crawlers = Spec::Maps.put(crawlers, c.no, Hop::Physics.patrol(c))
         end
         stage.gems.each do |g|
           if !taken.include?(g.no) &&

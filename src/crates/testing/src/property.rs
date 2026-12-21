@@ -21,15 +21,18 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
     let decl = prog.qualified(&test.info);
     let cfg = ctx.cfg;
     let one = |ctx: &mut Ctx<'_>, run| {
-        let failure = match args_of(ctx, t, &decl, run) {
-            Err(d) => Some((Status::Fail, d)),
-            Ok(args) => ctx.run_test(t, args.into_iter().map(Some).collect()).failure(),
+        let (failure, record) = match args_of(ctx, t, &decl, run) {
+            Err(d) => (Some((Status::Fail, d)), None),
+            Ok(args) => {
+                let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
+                (ran.run.failure(), ran.record)
+            }
         };
-        RunResult { tally: 0, failure }
+        RunResult { tally: 0, failure, record }
     };
     let merged = first_failure(cfg.runs, cfg.jobs, || Ctx::new(prog, cfg), one);
     let Some((run, (status, d))) = merged.first else {
-        return Ended::pass();
+        return Ended::pass(merged.digest);
     };
     if status != Status::Fail || d.code == "E-GEN" {
         return Ended::stopped(status, d);
@@ -79,7 +82,8 @@ fn shrink(ctx: &mut Ctx<'_>, t: TestId, mut args: Vec<Value>, mut d: Diag) -> (V
                 }
                 let mut next = args.clone();
                 next[i] = c;
-                if let Some((Status::Fail, nd)) = ctx.run_test(t, next.iter().cloned().map(Some).collect()).failure()
+                if let Some((Status::Fail, nd)) =
+                    ctx.run_test(t, next.iter().cloned().map(Some).collect()).run.failure()
                     && nd.code == d.code
                 {
                     args = next;

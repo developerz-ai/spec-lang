@@ -21,6 +21,7 @@ impl<'p> Interp<'p> {
             consts: vec![None; prog.consts.len()],
             steps_left: DEFAULT_BUDGET,
             depth_left: stack::depth_limit(),
+            record: None,
         };
         let mut states = Vec::new();
         for s in &prog.states {

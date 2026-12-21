@@ -119,11 +119,19 @@ impl<'l> Machine<'l> {
 
     /// `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env<'l>, subject: &'l Expr, expect: &'l Expected, span: Span) -> Halted<'l, ()> {
+        let lir = self.lir;
+        let text = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => show(lir, v),
+            Err(f) => show(lir, &Value::Failure(f.clone())),
+        };
         let got = match self.eval(env, subject) {
             Ok(v) => Ok(v),
             Err(Halt::Fail(f)) => Err(f),
             Err(h) => return Err(h),
         };
+        if let Some(record) = &mut self.record {
+            record.line(&text(&got));
+        }
         let wanted = match expect {
             Expected::Value(e) => Ok(self.eval(env, e)?),
             Expected::Fail { name, args } => {
@@ -138,11 +146,7 @@ impl<'l> Machine<'l> {
         if ok {
             return Ok(());
         }
-        let text = |m: &Machine<'l>, r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
-            Ok(v) => show(m.lir, v),
-            Err(f) => show(m.lir, &Value::Failure(f.clone())),
-        };
-        let (w, g) = (text(self, &wanted), text(self, &got));
+        let (w, g) = (text(&wanted), text(&got));
         Err(Halt::Check(Box::new(
             Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_expected(w, g),
         )))

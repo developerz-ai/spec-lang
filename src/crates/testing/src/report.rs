@@ -2,7 +2,7 @@
 
 use spec_lang_diag::{Diag, JsonWriter};
 use spec_lang_syntax::SourceMap;
-use spec_lang_world::Config;
+use spec_lang_world::{Config, Digest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -81,6 +81,8 @@ pub struct CheckResult {
     pub status: Status,
     pub evidence: Evidence,
     pub diag: Option<Diag>,
+    /// What a passing check saw, when `Config::digests` asked for it.
+    pub digest: Option<Digest>,
     pub micros: u128,
 }
 
@@ -163,7 +165,7 @@ impl Report {
         self.checks
             .iter()
             .map(|c| {
-                JsonWriter::obj()
+                let j = JsonWriter::obj()
                     .set("stage", JsonWriter::str("test"))
                     .set("kind", JsonWriter::str(c.kind.as_str()))
                     .set("decl", JsonWriter::str(&c.decl))
@@ -171,7 +173,11 @@ impl Report {
                     .set("status", JsonWriter::str(c.status.as_str().to_lowercase()))
                     .set("evidence", JsonWriter::str(c.evidence.to_string()))
                     .set("micros", JsonWriter::Int(c.micros as i128))
-                    .set("diagnostic", c.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(map)))
+                    .set("diagnostic", c.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(map)));
+                match c.digest {
+                    Some(d) => j.set("digest", JsonWriter::str(d.to_string())),
+                    None => j,
+                }
             })
             .collect()
     }

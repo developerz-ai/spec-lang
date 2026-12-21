@@ -5,11 +5,11 @@ use crate::counterexample::{Ended, Judged};
 use crate::law::run_law;
 use crate::property::run_property;
 use crate::report::{CheckResult, Evidence, Kind, Report, Status};
-use crate::scenario::{CaseTarget, Ctx, run_case};
+use crate::scenario::{CaseTarget, Ctx, Ran, run_case};
 use spec_lang_engine::Interp;
 use spec_lang_ir::*;
 use spec_lang_world::stack::with_stack;
-use spec_lang_world::{Config, Stopwatch};
+use spec_lang_world::{Config, Digest, Stopwatch};
 
 pub fn run_all(prog: &Program, cfg: Config) -> Report {
     with_stack(|| {
@@ -65,7 +65,9 @@ impl<'p> Runner<'p> {
                     self.cases(CaseTarget::Test(t), &test.info, &test.cases)
                 } else if test.params.is_empty() {
                     vec![self.timed(Kind::Test, &test.info, "", Evidence::Example, |ctx| {
-                        ctx.end_of(t).failure().map_or_else(Ended::pass, |(s, d)| Ended::stopped(s, d))
+                        let Ran { run, record } = ctx.end_of(t);
+                        let pass = || Ended::pass(record.as_ref().map(Digest::from));
+                        run.failure().map_or_else(pass, |(s, d)| Ended::stopped(s, d))
                     })]
                 } else {
                     let label = params_label(self.prog, &test.params);
@@ -94,7 +96,7 @@ impl<'p> Runner<'p> {
         let row = |(i, case): (usize, &Case)| {
             self.timed(Kind::Case, info, prog.snippet(case.span), Evidence::Example, |ctx| {
                 match run_case(ctx, target, case, &decl, format!("case[{i}]")) {
-                    Ok(()) => Ended::pass(),
+                    Ok(record) => Ended::pass(record.as_ref().map(Digest::from)),
                     Err(d) if d.code == "F-BLOCKED" => Ended::stopped(Status::Blocked, d),
                     Err(d) => Ended::stopped(Status::Fail, d),
                 }
@@ -112,7 +114,7 @@ impl<'p> Runner<'p> {
         f: impl FnOnce(&mut Ctx<'p>) -> Ended,
     ) -> Judged {
         let start = Stopwatch::start();
-        let Ended { mut status, diag, counterexample } = f(&mut self.ctx);
+        let Ended { mut status, diag, counterexample, digest } = f(&mut self.ctx);
         let mut evidence = evidence;
         // A check that reached a foreign body is blocked, whatever stage of it
         // reached the body (a case, a step, a trace, a generated run).
@@ -128,6 +130,7 @@ impl<'p> Runner<'p> {
             status,
             evidence,
             diag,
+            digest: digest.filter(|_| self.ctx.cfg.digests),
             micros: start.elapsed().as_micros(),
         };
         Judged { check, counterexample }

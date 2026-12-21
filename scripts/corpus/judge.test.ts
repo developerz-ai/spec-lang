@@ -21,9 +21,9 @@ describe("two sides", () => {
     ]);
   });
 
-  it("agree only when every check has the engine's status", () => {
+  it("agree when every check has the engine's status and digest", () => {
     const same = sideChecks(
-      '{"check":"a.f case[0]","status":"pass"}\n{"check":"a.f case[1]","status":"fail"}\n{"check":"a.l","status":"blocked"}',
+      '{"check":"a.f case[0]","status":"pass","digest":"00000000000000aa"}\n{"check":"a.f case[1]","status":"fail"}\n{"check":"a.l","status":"blocked"}',
     );
     expect(differences(engine, same, "rust")).toEqual([]);
   });
@@ -39,10 +39,10 @@ describe("two sides", () => {
     ]);
   });
 
-  it("differ on a digest where both give one", () => {
+  it("differ on another digest, and on none", () => {
     const only = engineChecks('{"stage":"test","kind":"test","decl":"a.t","status":"pass","digest":"00000000000000aa"}');
     const side = (digest: string) => sideChecks(`{"check":"a.t","status":"pass"${digest}}`);
-    expect(differences(only, side(""), "ts")).toEqual([]);
+    expect(differences(only, side(""), "ts")).toEqual(["a.t: both pass, on other values: digest 00000000000000aa, ts none"]);
     expect(differences(only, side(',"digest":"00000000000000aa"'), "ts")).toEqual([]);
     expect(differences(only, side(',"digest":"00000000000000ab"'), "ts")).toEqual([
       "a.t: both pass, on other values: digest 00000000000000aa, ts 00000000000000ab",
