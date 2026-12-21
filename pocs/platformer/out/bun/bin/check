@@ -7,9 +7,10 @@ bun install --frozen-lockfile
 bin/shim
 bunx biome check .
 bunx tsc --noEmit -p .
+# A frame drawn in software takes seconds on a busy machine: the limit is there to end a hang, not to judge speed.
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
-  xvfb-run -a bun test
+  xvfb-run -a bun test --timeout 60000
 else
-  bun test
+  bun test --timeout 60000
 fi
 bin/build
