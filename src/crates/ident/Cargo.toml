@@ -1,0 +1,19 @@
+[package]
+name = "spec-lang-ident"
+description = "What a declaration is called and whether it changed: its identity, its hashes, and what they reach."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-lang-wire.workspace = true
+spec-lang-syntax.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-check.workspace = true
+
+[dev-dependencies]
+spec-lang-view.workspace = true
+
+[lints]
+workspace = true

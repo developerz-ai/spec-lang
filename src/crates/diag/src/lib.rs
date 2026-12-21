@@ -7,14 +7,23 @@
 //! edits that would fix it: one [`Edit`] list when the fix is mechanical,
 //! several [`Alternative`]s when the fix is a question.
 //!
+//! Beyond these, a diagnostic carries what the contract of
+//! `docs/idea/07-agent-loop.md` asks for and its stage knows: the input, the
+//! counterexample, the suspects, the fixes that were run, the lesson
+//! ([`contract`]). A field nobody filled is not printed.
+//!
 //! [`Diag::human`] renders rustc-style with a source line and carets;
 //! [`Diag::json`] renders one JSON object, same content.
 
+pub mod contract;
 mod json;
 mod render;
+mod teach;
 
+use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
 pub use json::JsonWriter;
 use spec_lang_syntax::{Diagnostic, Span};
+pub use teach::{Lesson, family, lesson};
 
 /// Error, warning, a failed check, or a blocked one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +55,8 @@ pub struct Edit {
     pub text: String,
 }
 
-/// One answer to a question: what it does, and its edits.
+/// One answer to a question: what it does, and its edits. A proposal: nobody
+/// has run it, unlike a [`Fix`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alternative {
     pub does: String,
@@ -59,6 +69,8 @@ pub struct Diag {
     pub severity: Severity,
     /// Stable code from `codes.md`.
     pub code: &'static str,
+    /// The family of the code, once [`Diag::taught`].
+    pub family: Option<&'static str>,
     pub message: String,
     pub span: Option<Span>,
     /// The declaration, dotted: `todo.board.done`.
@@ -71,6 +83,25 @@ pub struct Diag {
     pub edits: Vec<Edit>,
     /// The possible fixes, when there are several (an `E-OPEN` question).
     pub alternatives: Vec<Alternative>,
+    /// The failing input, as a call: `accept(#1, t: t1)`.
+    pub input: Option<String>,
+    pub counterexample: Option<Counterexample>,
+    /// Every side that may be wrong.
+    pub suspects: Vec<Suspect>,
+    /// Fixes that were run, the best first. None of them weakens the program.
+    pub fixes: Vec<Fix>,
+    /// The tempting wrong one: it turns the check green by asking for less.
+    pub refused: Option<Fix>,
+    /// The way out when no edit keeps the promise: `land --dispute sold_is_final`.
+    pub otherwise: Option<String>,
+    pub evidence: Option<Evidence>,
+    pub cost: Option<Cost>,
+    /// Who may answer, when the choice is about intent: `the owner of share`.
+    pub owner: Option<String>,
+    pub hole: Option<Hole>,
+    pub lesson: Option<Lesson>,
+    /// Declarations and checks that fail for the same reason, reported here only.
+    pub related: Vec<String>,
     /// Further facts, one per line: a counterexample, a seed, a state diff.
     pub notes: Vec<String>,
 }
@@ -80,6 +111,7 @@ impl Diag {
         Diag {
             severity,
             code,
+            family: None,
             message: message.into(),
             span: None,
             decl: None,
@@ -88,6 +120,18 @@ impl Diag {
             found: None,
             edits: Vec::new(),
             alternatives: Vec::new(),
+            input: None,
+            counterexample: None,
+            suspects: Vec::new(),
+            fixes: Vec::new(),
+            refused: None,
+            otherwise: None,
+            evidence: None,
+            cost: None,
+            owner: None,
+            hole: None,
+            lesson: None,
+            related: Vec::new(),
             notes: Vec::new(),
         }
     }
@@ -159,6 +203,13 @@ impl Diag {
 
     pub fn with_note(mut self, note: impl Into<String>) -> Self {
         self.notes.push(note.into());
+        self
+    }
+
+    /// Say what its code teaches: the family it belongs to, and the lesson if there is one.
+    pub fn taught(mut self) -> Self {
+        self.family = Some(family(self.code));
+        self.lesson = lesson(self.code);
         self
     }
 

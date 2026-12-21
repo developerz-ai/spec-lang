@@ -68,3 +68,54 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | Code | Means | Enforces |
 |---|---|---|
 | `B-FOREIGN` | a check reached a `foreign` body, which only a backend runs; the check is `blocked`, its evidence `assumed (foreign <lang> "<symbol>": runs only on a backend)`, and the run stays green | card, Altitude is the form of the body: foreign evidence starts at assumed |
+
+## Reserved
+
+Codes the design gives and no stage reports. The owner is the area whose work reports it first: that change moves the row up to its stage, with what the code enforces, and adds a case under `src/golden/`. A reserved code in the Rust sources fails `every_code_is_registered`.
+
+| Code | Means | Owner |
+|---|---|---|
+| `E-TYPE-AMBIG` | a type cannot be known here: a literal beside a word, an empty collection nobody uses; write it | types |
+| `E-MATCH-MISSING` | the arms leave a value out; names one | types |
+| `E-FAIL-UNDECLARED` | a `pub` declaration can fail with an error its guards and `@fails` do not name | types |
+| `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
+| `E-CLAIM-PRE` | a caller broke a `@pre` | types |
+| `E-CLAIM-POST` | a body broke its own `@post` | types |
+| `E-HOLE-TYPE` | a hole where no type is expected and none is written | types |
+| `E-HOLE` | a hole in something that is built or landed | verbs |
+| `E-NOTE-CLASH` | two notes that exclude each other | types |
+| `W-LINT-FAIL-UNUSED` | `@fails` names an error the body cannot give | types |
+| `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
+| `E-UNIT-MISMATCH` | two units, currencies or widths that do not agree | numbers |
+| `E-UNIT-ROUND` | a literal that is not a whole number of its type's smallest unit | numbers |
+| `E-WORLD` | a `@given` world a law forbids; names the law and the nearest legal world | world |
+| `E-FLOW-EDGE` | an `@edge` that names no variant, no rule that writes the place, or a bad subject | access |
+| `E-FLOW-MOVE` | a rule writes a move no edge allows it | access |
+| `E-ACCESS-MISSING` | a rule or query reachable from outside that says nothing about its caller | access |
+| `E-ACCESS-ORPHAN` | an `@access` that names a caller the declaration does not have | access |
+| `E-ALTITUDE` | `own ref mut`, an atomic or a device outside a body that may use it | machine |
+| `E-PLACE-MOVED` | a use after a move | machine |
+| `E-PLACE-LEAK` | an owned value that a `machine` body neither moves nor consumes on every path | machine |
+| `E-PLACE-ALIAS` | two arguments that may be one place, one of them `mut` | machine |
+| `E-PLACE-ESCAPE` | a borrow or an owned type where it outlives the call | machine |
+| `E-PLACE-CAPTURE` | a lambda that captures a `var` or a borrow | types |
+| `E-PLACE-UNDO` | a rule that can fail after it touched a device | machine |
+| `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
+| `E-LAYOUT` | bytes that overlap, leave a gap, or miss the size | machine |
+| `E-BUDGET` | something that allocates under `@alloc(none)` | machine |
+| `W-LINT-WITHIN` | the limits of the callees add up to more than the caller's | machine |
+| `E-PLAN-REFUSED` | the target cannot keep a claim, a place or a budget; one per need | LIR |
+| `E-KIND-FORM` | a use that does not fit its kind | vocab |
+| `E-KIND-LOCAL` | a word used in the module that declares it | vocab |
+| `E-VOCAB-OVERLAP` | two libraries that give one declaration two meanings | vocab |
+| `E-PKG-MISSING` | a `use` of a package that is not in the lock or not in the store | vocab |
+| `E-PKG-CONFLICT` | two versions of one package | vocab |
+| `E-PKG-FORM` | a package that is not one: no version, a symlink, a submodule | vocab |
+| `E-LOCK-HASH` | bytes that differ from the lock | vocab |
+| `E-VACUOUS` | a law or test whose premise never held | prove |
+| `E-SPECIAL` | a branch on a value that only a test uses | prove |
+| `E-LEDGER` | a ledger that cannot be read, or is stale under `--check` | prove |
+| `E-PROVE-AUDIT` | the encoding of a rule disagrees with a run of it | prove |
+| `E-PROVE-UNSOUND` | a proven claim that a run refutes: a defect of the toolchain | prove |
+| `E-STALE` | an edit based on a text that has changed | verbs |
+| `E-WEAKER` | a guarantee that got weaker without an approval | verbs |

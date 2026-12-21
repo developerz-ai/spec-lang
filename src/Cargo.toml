@@ -10,6 +10,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+spec-lang-wire = { path = "crates/wire" }
 spec-lang-syntax = { path = "crates/syntax" }
 spec-lang-world = { path = "crates/world" }
 spec-lang-diag = { path = "crates/diag" }
@@ -46,6 +47,8 @@ debug = "line-tables-only"
 
 # The tests run whole programs on the evaluators, thousands of traces each: unoptimised, running them costs more than
 # compiling these crates optimised. Debug assertions and overflow checks stay on.
+[profile.dev.package.spec-lang-wire]
+opt-level = 2
 [profile.dev.package.spec-lang-syntax]
 opt-level = 2
 [profile.dev.package.spec-lang-world]
@@ -59,4 +62,7 @@ opt-level = 2
 [profile.dev.package.spec-lang-testing]
 opt-level = 2
 [profile.dev.package.spec-lang-lir]
+opt-level = 2
+
+[profile.dev.package.spec-lang-proof]
 opt-level = 2

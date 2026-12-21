@@ -1,0 +1,305 @@
+//! What the lexemes of a declaration say: without white space and comments,
+//! in ASCII, and each word taken for what it means.
+
+use crate::lexed::Lexed;
+use crate::names::{NameTarget, NameUse};
+use crate::scope::{Meaning, Scope};
+use spec_lang_ir::*;
+use spec_lang_syntax::lexer::lex_from;
+use spec_lang_syntax::token::{Punct, Token, TokenKind};
+use spec_lang_syntax::{FileId, Span};
+use std::collections::BTreeMap;
+
+/// A lexeme, or what stands for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Piece<'p> {
+    /// As written, in ASCII.
+    Text(String),
+    /// The local that the declaration names as its nth, from 0.
+    Local(usize),
+    Decl(DeclRef),
+    Variant(TypeId, &'p str),
+    Module(ModuleId),
+    /// Something of this library: what it means is in the library's files.
+    Library(&'p str),
+}
+
+/// What tells the meaning of a word: the program's record of it, else the scope of its module.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Context<'p> {
+    pub(crate) names: &'p [NameUse],
+    pub(crate) scope: &'p Scope<'p>,
+}
+
+impl<'p> Context<'p> {
+    fn recorded(&self, file: FileId, lo: u32) -> Option<&'p NameTarget> {
+        let at = self.names.binary_search_by_key(&(file, lo), |n| (n.span.file, n.span.lo)).ok()?;
+        Some(&self.names[at].to)
+    }
+}
+
+/// Every word the grammar has a use for. Behind one of them a `(` may open a value.
+const KEYWORDS: [&str; 30] = [
+    "and", "assert", "band", "bor", "bxor", "else", "fail", "for", "foreign", "if", "implies", "in", "let", "machine",
+    "match", "mod", "mut", "not", "or", "own", "pub", "ref", "return", "shl", "shr", "then", "use", "var", "where",
+    "while",
+];
+
+/// An open bracket.
+#[derive(Default)]
+struct Group {
+    /// `f(...)`, `rule add(...)`, `@note(...)`.
+    arguments: bool,
+    /// A comma has stood in it.
+    comma: bool,
+}
+
+/// What stands around a word.
+#[derive(Clone, Copy)]
+struct Place {
+    after_dot: bool,
+    before_dot: bool,
+    before_colon: bool,
+    in_head: bool,
+}
+
+/// Reads ranges of one declaration, one after the other, into pieces.
+pub(crate) struct Reader<'l, 'p> {
+    lexed: &'l Lexed<'p>,
+    cx: &'l Context<'p>,
+    /// Each local seen so far, by where it is bound, and its number.
+    locals: BTreeMap<(u32, u32), usize>,
+    pub(crate) out: Vec<Piece<'p>>,
+}
+
+impl<'l, 'p> Reader<'l, 'p> {
+    pub(crate) fn new(lexed: &'l Lexed<'p>, cx: &'l Context<'p>) -> Self {
+        Reader { lexed, cx, locals: BTreeMap::new(), out: Vec::new() }
+    }
+
+    pub(crate) fn read(&mut self, range: std::ops::Range<usize>) {
+        let in_head = range == self.lexed.head;
+        let lexed = self.lexed;
+        self.tokens(&lexed.toks[range], in_head);
+    }
+
+    fn tokens(&mut self, toks: &[Token], in_head: bool) {
+        // The brackets open here, the innermost last; the first stands for none.
+        let mut open = vec![Group::default()];
+        let mut at = 0;
+        while let Some(t) = toks.get(at) {
+            let is =
+                |i: Option<usize>, p: Punct| i.and_then(|i| toks.get(i)).is_some_and(|t| t.kind == TokenKind::Punct(p));
+            let place = Place {
+                after_dot: is(at.checked_sub(1), Punct::Dot),
+                before_dot: is(Some(at + 1), Punct::Dot),
+                before_colon: is(Some(at + 1), Punct::Colon),
+                in_head,
+            };
+            match t.kind {
+                TokenKind::Word => {
+                    // The module in `board.add` says where to look: its dot goes with it.
+                    at += usize::from(self.word(t.span, place));
+                }
+                TokenKind::Text => self.text(t.span, in_head),
+                // `5µs` and `5us` are one number, and Unicode has two micro signs.
+                TokenKind::Num => self.push(self.lexed.text(t.span).replace(['µ', 'μ'], "u")),
+                TokenKind::Punct(Punct::Comma) => {
+                    let group = open.last_mut().map(std::mem::take).unwrap_or_default();
+                    // After a last item a comma says nothing, but in `(a,)`, a tuple of one.
+                    let last = is(Some(at + 1), Punct::RBracket)
+                        || is(Some(at + 1), Punct::RParen) && (group.arguments || group.comma);
+                    if !last {
+                        self.push(Punct::Comma.ascii().to_string());
+                    }
+                    if let Some(top) = open.last_mut() {
+                        *top = Group { comma: true, ..group };
+                    }
+                }
+                TokenKind::Punct(p) => {
+                    match p {
+                        Punct::LParen => {
+                            open.push(Group { arguments: self.takes_arguments(&toks[..at]), comma: false })
+                        }
+                        Punct::LBracket | Punct::LBrace => open.push(Group::default()),
+                        Punct::RParen | Punct::RBracket | Punct::RBrace => {
+                            open.pop();
+                        }
+                        _ => {}
+                    }
+                    self.push(p.ascii().to_string());
+                }
+                TokenKind::Error(_) | TokenKind::Eof => self.push(self.lexed.text(t.span).to_string()),
+            }
+            at += 1;
+        }
+    }
+
+    /// Whether a `(` behind these lexemes opens arguments or parameters, and not a value of its own. In doubt it
+    /// is a value, of which the hash says more.
+    fn takes_arguments(&self, before: &[Token]) -> bool {
+        match before {
+            [.., dot, name] if dot.kind == TokenKind::Punct(Punct::Dot) => name.kind == TokenKind::Word,
+            [.., t] => match t.kind {
+                TokenKind::Word => !KEYWORDS.contains(&self.lexed.text(t.span)),
+                TokenKind::Punct(p) => matches!(p, Punct::RParen | Punct::RBracket),
+                _ => false,
+            },
+            [] => false,
+        }
+    }
+
+    fn push(&mut self, text: String) {
+        self.out.push(Piece::Text(text));
+    }
+
+    /// One word. True when the dot after it is said with it.
+    fn word(&mut self, span: Span, place: Place) -> bool {
+        let p = self.lexed.p;
+        let info = p.info(self.lexed.decl);
+        let text = self.lexed.text(span);
+        if span == info.name_span {
+            self.out.push(Piece::Decl(self.lexed.decl));
+            return false;
+        }
+        match self.cx.recorded(span.file, span.lo) {
+            Some(NameTarget::Module(_)) if place.before_dot => return true,
+            Some(NameTarget::Module(m)) => self.out.push(Piece::Module(*m)),
+            Some(NameTarget::Decl(d)) => self.out.push(Piece::Decl(*d)),
+            Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
+            Some(NameTarget::Local(bound)) => {
+                // Callers and traces name a parameter: where it is declared, its name counts.
+                if place.in_head && place.before_colon {
+                    self.push(text.to_string());
+                }
+                let next = self.locals.len();
+                let n = *self.locals.entry((bound.lo, bound.hi)).or_insert(next);
+                self.out.push(Piece::Local(n));
+            }
+            Some(NameTarget::Handler(h)) => {
+                self.push(text.to_string());
+                self.out.push(Piece::Library(&p.handler(*h).library));
+            }
+            Some(NameTarget::Note { library }) => {
+                self.push(text.to_string());
+                self.out.push(Piece::Library(library));
+            }
+            None => {
+                self.push(text.to_string());
+                // `x.name` and `name:` never name what a module declares.
+                if !place.after_dot && !place.before_colon {
+                    self.meanings(text);
+                }
+            }
+        }
+        false
+    }
+
+    /// All a word that nobody recorded could mean. `elseb` is `else b` where no name can stand, which only the
+    /// parser knows, so the rest of such a word counts too.
+    fn meanings(&mut self, word: &str) {
+        self.out.extend(self.cx.scope.meanings(word).iter().map(|m| match *m {
+            Meaning::Decl(d) => Piece::Decl(d),
+            Meaning::Variant(t, name) => Piece::Variant(t, name),
+            Meaning::Module(m) => Piece::Module(m),
+            Meaning::Library(name) => Piece::Library(name),
+        }));
+        KEYWORDS.iter().filter_map(|k| word.strip_prefix(k)).for_each(|rest| self.meanings(rest));
+    }
+
+    /// A variant by the name its type gives it.
+    fn variant(&self, t: TypeId, tag: u32, written: &'p str) -> Piece<'p> {
+        let name = match &self.lexed.p.ty(t).def {
+            TypeDef::Sum(variants) => variants.get(tag as usize).map(|v| v.name.as_str()),
+            _ => None,
+        };
+        Piece::Variant(t, name.unwrap_or(written))
+    }
+
+    /// `"hi {name}"`: the text around each interpolation, with the braces, and the lexemes in it.
+    fn text(&mut self, span: Span, in_head: bool) {
+        let whole = self.lexed.text(span);
+        let quote = whole.find('"').unwrap_or(0);
+        // `else"{n}"` is a keyword and a text. A text with another prefix, `re"a{2}"`, has a syntax of its own.
+        let plain = quote == 0 || KEYWORDS.contains(&&whole[..quote]);
+        let mut from = 0;
+        let mut at = quote;
+        while plain && at < whole.len() {
+            let rest = &whole[at..];
+            let close = if rest.starts_with('{') { rest.find('}') } else { None };
+            at += match (close, rest.chars().next()) {
+                (Some(close), _) => {
+                    self.push(whole[from..=at].to_string());
+                    let file_at = |i: usize| span.lo as usize + i;
+                    let head = self.lexed.src.get(..file_at(at + close)).unwrap_or("");
+                    let mut inside = lex_from(self.lexed.file, head, file_at(at + 1));
+                    inside.retain(|t| t.kind != TokenKind::Eof);
+                    self.tokens(&inside, in_head);
+                    from = at + close;
+                    close
+                }
+                (None, Some('\\')) => escape(rest).map_or(2, |(_, len)| len),
+                (None, c) => c.map_or(1, char::len_utf8),
+            };
+        }
+        self.push(whole[from..].to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    #[test]
+    fn the_keywords_are_those_of_the_grammar() {
+        let grammar = include_str!("../../../../docs/idea/25-grammar.md");
+        let (_, grammar) = grammar.split_once("```text\n").unwrap();
+        let (grammar, _) = grammar.split_once("\n```").unwrap();
+        let word = |w: &str| w.len() > 1 && w.bytes().all(|b| b.is_ascii_lowercase());
+        // `"use"` in a rule, `/in\b|...` in a terminal.
+        let rules = grammar.split('"').skip(1).step_by(2);
+        let terminals = grammar.split('/').filter_map(|t| Some(t.split_once("\\b")?.0));
+        let found: BTreeSet<&str> = rules.chain(terminals).filter(|w| word(w)).collect();
+        assert_eq!(found, KEYWORDS.into());
+    }
+
+    /// The pieces of a declaration say its whole text again, but for commas and its `@why`.
+    #[test]
+    fn nothing_is_lost_but_a_comma() {
+        let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+        let programs = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir());
+        let mut decls = 0;
+        for dir in programs {
+            let p = load_project(&dir).unwrap();
+            for m in p.modules.iter().skip(1) {
+                let scope = Scope::of(&p, m);
+                for &d in &m.decls {
+                    let lexed = Lexed::of(&p, d);
+                    // A word that means the declaration itself is a text already: only its name is not.
+                    let mut unnamed = true;
+                    let said = lexed.body(&Context { names: &[], scope: &scope }).into_iter().map(|x| match x {
+                        Piece::Text(text) => text,
+                        Piece::Decl(own) if own == d && std::mem::take(&mut unnamed) => p.info(d).name.clone(),
+                        _ => String::new(),
+                    });
+                    let said: String = said.collect();
+                    let why: String = lexed.why().collect();
+                    let written: String = lexed
+                        .toks
+                        .iter()
+                        .map(|t| match t.kind {
+                            TokenKind::Punct(p) => p.ascii(),
+                            _ => lexed.text(t.span),
+                        })
+                        .collect();
+                    let flat = |text: &str| text.replace([',', ' '], "");
+                    assert_eq!(flat(&said), flat(&written.replacen(&why, "", 1)), "{}", dir.display());
+                    decls += 1;
+                }
+            }
+        }
+        assert!(decls > 500, "only {decls} declarations");
+    }
+}

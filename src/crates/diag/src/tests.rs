@@ -74,15 +74,59 @@ fn json_escapes_what_json_must() {
     assert_eq!(text.to_string(), r#""\"\\\n\r\t\u0001é""#);
 }
 
-/// Every code used in the workspace sources is in `codes.md`. The other
-/// direction, a registered code nothing reports, is `cli/tests/golden.rs`.
+/// Every code used in the workspace sources has its row in `codes.md`, in the
+/// table of its stage and not in Reserved. The other direction, a registered
+/// code nothing reports, is `cli/tests/golden.rs`.
 #[test]
 fn every_code_is_registered() {
     let mut used = BTreeSet::new();
     codes_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), &mut used);
-    let missing: Vec<_> = used.iter().filter(|c| !CODES.contains(&format!("| `{c}` |"))).collect();
     assert!(used.len() > 30, "found only {} codes: are the crates there?", used.len());
-    assert!(missing.is_empty(), "codes missing from codes.md: {missing:?}");
+    let wrong = registry_faults(CODES, &used);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The made-up codes are in lower case, so that the scan of the sources above passes over them.
+#[test]
+fn a_code_has_one_row_and_leaves_reserved_when_it_is_used() {
+    let codes =
+        "| Code | Means |\n|---|---|\n| `E-a` | a |\n| `E-b` | b |\n\n## Reserved\n\n| `E-b` | b |\n| `E-c` | c |\n";
+    let used = ["E-a", "E-c", "E-d"].map(str::to_string).into();
+    let want = [
+        "E-b has 2 rows in codes.md",
+        "E-c is reserved in codes.md and used in the sources: move its row up to the table of its stage, and add a case \
+         under src/golden/",
+        "E-d is missing from codes.md",
+    ];
+    assert_eq!(registry_faults(codes, &used), want);
+    let used = ["E-a".to_string()].into();
+    assert_eq!(registry_faults(&codes.replace("`E-b` | b |\n| `E-c`", "`E-c`"), &used), [""; 0]);
+}
+
+/// What is wrong between the registry `codes` and the codes `used`, by code.
+fn registry_faults(codes: &str, used: &BTreeSet<String>) -> Vec<String> {
+    let (raised, reserved) = codes.split_once("\n## Reserved\n").expect("codes.md has a section Reserved");
+    let (raised, reserved) = (rows(raised), rows(reserved));
+    let known: BTreeSet<&str> =
+        raised.iter().chain(&reserved).copied().chain(used.iter().map(String::as_str)).collect();
+    let fault = |code: &str| {
+        let count = |table: &[&str]| table.iter().filter(|c| **c == code).count();
+        match (count(&raised), count(&reserved)) {
+            (0, 0) => Some(format!("{code} is missing from codes.md")),
+            (0, 1) if used.contains(code) => Some(format!(
+                "{code} is reserved in codes.md and used in the sources: move its row up to the table of its stage, and \
+                 add a case under src/golden/"
+            )),
+            (0, 1) | (1, 0) => None,
+            (a, b) => Some(format!("{code} has {} rows in codes.md", a + b)),
+        }
+    };
+    known.into_iter().filter_map(fault).collect()
+}
+
+/// The code of each row of the tables in `text`.
+fn rows(text: &str) -> Vec<&str> {
+    text.lines().filter_map(|line| Some(line.strip_prefix("| `")?.split_once('`')?.0)).collect()
 }
 
 /// The codes written as a whole string literal in the `.rs` files under `dir`, comments apart.
