@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs. On `f01` to `f34`, the ports and the POCs, 41 programs, the LIR evaluator and the four printers agree with the engine on every check. `f35` to `f37` pin the engine; the other sides have not been judged on them.
+> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 48 programs, 1,319 checks. The LIR evaluator, Rust, Ruby and C++ agree with the engine on every check. TypeScript does not yet: it refuses claimed `var` writes and drawing recursive types, and is wrong on `f36-test-rows`.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
@@ -62,6 +62,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f35-recursive-types` | 27 | types that hold themselves in a field, a list, an Option, a map or through one another: folded, compared, sorted, printed, drawn |
 | `f36-test-rows` | 45 | a `@cases` row on a test is one run: its world, its arguments, its steps, then the value the body returns or the refusal that ended it |
 | `f37-place-claims` | 27 | a write to a part keeps the claims of every type around it; a `var` with a written type keeps it at every write |
+| `state-claims` | 21 | a write or a constructor that breaks a range, a claim on a record around the written place, or a map's key is refused, for a state and for a `var` |
+| `state-write-order` | 7 | a write takes its value, then its keys, when either changes state; a removal keeps the claims on what is left |
+| `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
+| `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

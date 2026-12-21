@@ -20,7 +20,7 @@ pub rule put(v: Int) -> () = { m[next()] = v + n; }
 pub rule both() -> () = { m[n] = next(); }
 
 @why("removal")
-@uses(l.write, k.write)
+@uses(l.write)
 pub rule cut(i: Int) -> () = { l.remove(i); }
 @why("removal")
 @uses(k.write)
@@ -31,5 +31,5 @@ test a_value_that_writes = { put(1) -> (); both() -> (); both() -> (); assert m 
 test cut_one = { cut(0) -> (); assert l == [5]; }
 test cut_all = { cut(0) -> (); cut(0) -> (); }
 test cut_4 = { cut(4) -> (); }
-test cut_keys = { cut_key(1) -> (); }
+test cut_keys = { cut_key(1) -> (); assert k.size == 0; }
 test cut_no_key = { cut_key(2) -> (); }

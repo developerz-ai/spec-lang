@@ -24,6 +24,16 @@ export const TARGETS: Record<string, string[][]> = {
   ],
 };
 
+/**
+ * CMake starts the compiler through ccache where there is one: an object is a function of what ccache hashes. The
+ * programs share a precompiled header, which ccache takes only with these two, and GCC only with the flag: no source
+ * reads the time or a macro that the header defines for one program and not for another.
+ */
+const CXX_CACHE: Record<string, string> =
+  Bun.which("ccache") === null
+    ? {}
+    : { CMAKE_CXX_COMPILER_LAUNCHER: "ccache", CCACHE_SLOPPINESS: "pch_defines,time_macros", CXXFLAGS: "-fpch-preprocess" };
+
 /** What one side says of one program: empty `problems` is agreement. */
 export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" };
 
@@ -74,7 +84,7 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
 async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, string[]>> {
   const failed = new Map<string, string[]>();
   const attempt = async (some: string[]): Promise<Ran> => {
-    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMIT);
+    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMIT, CXX_CACHE);
     run.times.add(target, "build", ran.cost);
     return ran;
   };

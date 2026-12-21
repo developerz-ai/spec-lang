@@ -50,9 +50,9 @@ test widen_what_is_missing = { widen(3, hi: 0) -> fail Missing; }
 test tag_ok = { tag(9) -> (); assert shelf.first.tags == [9]; }
 test tag_out_of_range = { tag(10) -> (); }
 
-test a_var_of_a_claimed_type = { var s: Span = Ends(1, hi: 5); s.lo = 9; }
-test a_var_of_a_range = { var n: Small = 3; n = n + 10; }
-test a_key_of_a_var = { var m: Map[Small, Int] = Map(1 -> 1); m[11] = 2; }
-test a_field_of_an_untyped_var = { var i = Item("a", qty: 1); i.qty = 10; }
+test a_var_of_a_claimed_type = { var s: Span = Ends(1, hi: 5); s.lo = 9; assert s.lo == 9; }
+test a_var_of_a_range = { var n: Small = 3; n = n + 10; assert n == 13; }
+test a_key_of_a_var = { var m: Map[Small, Int] = Map(1 -> 1); m[11] = 2; assert m.size == 2; }
+test a_field_of_an_untyped_var = { var i = Item("a", qty: 1); i.qty = 10; assert i.qty == 10; }
 test a_var_stays_what_it_was = { var i = Item("a", qty: 1); i.qty = 9; assert i.qty == 9; }
 test a_record_that_is_no_longer_sized = { var i = Item("a", qty: 1); i.qty = 9; sized(i) -> i; }

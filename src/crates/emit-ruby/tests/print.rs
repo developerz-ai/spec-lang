@@ -176,28 +176,8 @@ fn agrees(name: &str) {
 }
 
 #[test]
-fn a_value_outside_its_type_stops_wherever_it_is_made_or_written() {
-    agrees("claims");
-}
-
-#[test]
-fn a_write_takes_its_value_then_its_keys() {
-    agrees("keys");
-}
-
-#[test]
-fn a_name_ruby_needs_does_not_meet_a_declared_one() {
-    agrees("names");
-}
-
-#[test]
 fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
-}
-
-#[test]
-fn what_has_no_end_stops() {
-    agrees("ends");
 }
 
 #[test]
