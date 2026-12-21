@@ -1,0 +1,15 @@
+@why("a leap year has a 29 February")
+@cases(
+  2023 -> false,
+  2024 -> true,
+  1900 -> false,
+  2000 -> true,
+)
+pub fn is_leap(year: Int) -> Bool = year mod 4 == 0;
+
+fn days(year: Int) -> Int = if is_leap(year) then 366 else 365;
+
+@why("four hundred years are a whole number of weeks, so the calendar repeats")
+test the_calendar_repeats = {
+  assert (1..=400).sum(days(it)) mod 7 == 0;
+}

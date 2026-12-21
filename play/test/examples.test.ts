@@ -1,0 +1,149 @@
+// Every example runs in the WebAssembly interpreter as in the native one, check by check, and still makes its point.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { FIRST_TRACES } from "../src/engine/checker.ts";
+import type { Interpreter } from "../src/engine/interpreter.ts";
+import type { Check, Edit, Source } from "../src/engine/protocol.ts";
+import { EXAMPLES } from "../src/page/examples.ts";
+import { checkBreaks, checkOpened, checkRan, checkReplay } from "./shapes.ts";
+import { interpreter } from "./wasm.ts";
+
+const SLOW = 120_000;
+let engine: Interpreter;
+beforeAll(async () => {
+  engine = await interpreter();
+});
+
+/** What both interpreters say of a check. The time it took is not part of it. */
+type Said = Pick<Check, "kind" | "decl" | "label" | "status" | "evidence"> & {
+  code?: string;
+  message?: string;
+  expected?: string;
+  found?: string;
+  notes?: string[];
+};
+
+function said(check: Omit<Check, "diagnostic"> & { diagnostic?: Partial<Said> | null }): Said {
+  const { kind, decl, label, status, evidence, diagnostic: d } = check;
+  const base = { kind, decl, label, status, evidence };
+  return d ? { ...base, code: d.code, message: d.message, expected: d.expected, found: d.found, notes: d.notes } : base;
+}
+
+/** `spec-lang test --json` on the same files. */
+async function native(files: Source[]): Promise<Said[]> {
+  const binary = process.env.SPEC_LANG;
+  if (!binary) throw new Error('SPEC_LANG names no binary: SPEC_LANG="$(bin/toolchain)", as play/bin/check does');
+  const dir = await mkdtemp(join(tmpdir(), "play-"));
+  try {
+    for (const { path, text } of files) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await Bun.write(join(dir, path), text);
+    }
+    const run = Bun.spawn([binary, "test", dir, "--json"], { stdout: "pipe", stderr: "inherit" });
+    const lines = (await new Response(run.stdout).text()).trim().split("\n");
+    return lines.map((line) => JSON.parse(line)).flatMap((x) => (x.stage === "test" && x.decl ? [said(x)] : []));
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+}
+
+/** Names of the units with a check that does not pass. */
+function broken(files: Source[], traces = 0): string[] {
+  const { units } = engine.open(files);
+  return units.filter((_, i) => engine.run(i, traces).checks.some((c) => c.status !== "pass")).map((u) => u.name);
+}
+
+function apply(files: Source[], edits: Edit[]): Source[] {
+  return files.map((f) => {
+    const own = edits.filter((e) => e.place.file === f.path).sort((a, b) => b.place.from - a.place.from);
+    return { path: f.path, text: own.reduce((t, e) => t.slice(0, e.place.from) + e.text + t.slice(e.place.to), f.text) };
+  });
+}
+
+function example(id: string) {
+  const found = EXAMPLES.find((e) => e.id === id);
+  if (!found) throw new Error(`no example ${id}`);
+  return found;
+}
+
+describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
+  test(
+    "gives the native interpreter's answer to every check",
+    async () => {
+      const opened = engine.open(files);
+      checkOpened(opened);
+      expect({ stage: opened.stage, diagnostics: opened.diagnostics }).toEqual({ stage: "ready", diagnostics: [] });
+      const here = opened.units.flatMap((_, i) => {
+        const ran = engine.run(i);
+        checkRan(ran);
+        checkReplay(engine.replay(i));
+        return ran.checks.map(said);
+      });
+      expect(here.length).toBeGreaterThan(0);
+      expect(here).toEqual(await native(files));
+    },
+    SLOW,
+  );
+
+  test(
+    "has breaks to offer, its own first one among them",
+    () => {
+      engine.open(files);
+      const breaks = engine.breaks();
+      checkBreaks(breaks);
+      expect(breaks.length).toBeGreaterThan(0);
+      if (breakFirst) expect(breaks.map((b) => b.does)).toContain(breakFirst);
+    },
+    SLOW,
+  );
+});
+
+describe("each example makes its point", () => {
+  test.each([
+    ["ledger", ["money_is_conserved"]],
+    ["ledger-guarded", []],
+    ["seats", ["sold_to_its_holder"]],
+    ["leap", ["is_leap", "the_calendar_repeats"]],
+    ["todo", []],
+  ])(
+    "%s: broken %j, known after the first few traces",
+    (id, names) => {
+      expect(broken(example(id).files, FIRST_TRACES)).toEqual(names);
+    },
+    SLOW,
+  );
+
+  test("ledger: money comes from paying oneself", () => {
+    const opened = engine.open(example("ledger").files);
+    const { replay } = engine.run(opened.units.findIndex((u) => u.kind === "law"));
+    expect(replay?.steps.map((s) => s.call)).toEqual(["open(Bob, amount: 1)", "transfer(Bob, to: Bob, amount: 1)"]);
+    expect(replay?.why?.sides.map((s) => s.value)).toEqual(["2", "1"]);
+  });
+
+  test("ledger-guarded: only the law sees the guard go", () => {
+    const { files, breakFirst } = example("ledger-guarded");
+    engine.open(files);
+    const first = engine.breaks().find((b) => b.does === breakFirst);
+    expect(broken(apply(files, first?.edits ?? []), FIRST_TRACES)).toEqual(["money_is_conserved"]);
+  });
+
+  test(
+    "ledger-guarded: some check catches every break",
+    () => {
+      const { files } = example("ledger-guarded");
+      engine.open(files);
+      const missed = engine.breaks().filter((b) => broken(apply(files, b.edits), FIRST_TRACES).length === 0);
+      expect(missed.map((b) => b.does)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  test("leap: the rule everybody knows makes it green", () => {
+    const [file] = example("leap").files;
+    const text = file?.text.replace("year mod 4 == 0;", "year mod 4 == 0 and (year mod 100 != 0 or year mod 400 == 0);") ?? "";
+    expect(broken([{ path: "leap.slg", text }])).toEqual([]);
+  });
+});

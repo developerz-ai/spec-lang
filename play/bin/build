@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Builds the playground: src/crates/play to WebAssembly, then one self-contained page, play/dist/index.html.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+target=wasm32-unknown-unknown
+rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+(
+  cd ../src
+  # Small: whole-program optimisation, no symbols, no unwinding. Level `s` is 40% smaller than 3 and takes about 10%
+  # longer over the laws of the todo program.
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  CARGO_PROFILE_RELEASE_PANIC=abort CARGO_PROFILE_RELEASE_STRIP=true \
+    cargo rustc --quiet --release -p spec-lang-play --lib --crate-type cdylib --target "$target"
+)
+[ -d node_modules ] || bun install --frozen-lockfile --silent
+bun scripts/build.ts "${CARGO_TARGET_DIR:-../src/target}/$target/release/spec_lang_play.wasm"

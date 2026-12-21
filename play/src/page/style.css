@@ -1,0 +1,768 @@
+/* A whiteboard by day, a blackboard by night: marker or chalk on a plain surface, no boxes around things that a line
+   can separate. Red is only ever "false", yellow only ever "changed". */
+
+@font-face {
+  font-family: "Board Mono";
+  src: url("../../fonts/mono.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Board Mono";
+  src: url("../../fonts/mono-bold.woff2") format("woff2");
+  font-weight: 650;
+}
+@font-face {
+  font-family: "Board Sans";
+  src: url("../../fonts/sans.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Board Hand";
+  src: url("../../fonts/hand.woff2") format("woff2");
+}
+
+:root {
+  --board: #f6f8f8;
+  --sheet: #ffffff;
+  --ink: #1b2226;
+  --soft: #56636a;
+  --line: #d3dbde;
+  --red: #c02a24;
+  --green: #1b7746;
+  --blue: #1d4fae;
+  --brown: #8a5a00;
+  --changed: #ffe680;
+  --now: #dfeafb;
+  --wrong: #fbe4e1;
+  --mono: "Board Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Board Sans", system-ui, sans-serif;
+  --hand: "Board Hand", "Board Sans", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --board: #1f2b28;
+    --sheet: #1a2421;
+    --ink: #ece8da;
+    --soft: #a5b3ab;
+    --line: #3a4a45;
+    --red: #ff9888;
+    --green: #97d8a6;
+    --blue: #a3cdf2;
+    --brown: #edca72;
+    --changed: #6b5a1f;
+    --now: #2c4350;
+    --wrong: #4a2f2c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --board: #1f2b28;
+  --sheet: #1a2421;
+  --ink: #ece8da;
+  --soft: #a5b3ab;
+  --line: #3a4a45;
+  --red: #ff9888;
+  --green: #97d8a6;
+  --blue: #a3cdf2;
+  --brown: #edca72;
+  --changed: #6b5a1f;
+  --now: #2c4350;
+  --wrong: #4a2f2c;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+body {
+  background: var(--board);
+  color: var(--ink);
+  font: 15px / 1.5 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+code,
+textarea,
+.paint,
+.gutter,
+kbd {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+code {
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+kbd {
+  font-size: 0.8em;
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 0.35em;
+}
+ul,
+ol {
+  list-style: none;
+}
+del {
+  color: var(--soft);
+}
+ins {
+  text-decoration: none;
+  background: var(--changed);
+  border-radius: 2px;
+  padding: 0 0.2em;
+  margin: 0 -0.1em;
+}
+
+/* Source text. */
+.t-comment {
+  color: var(--soft);
+}
+.t-text {
+  color: var(--green);
+}
+.t-number {
+  color: var(--brown);
+}
+.t-note {
+  color: var(--brown);
+}
+.t-word {
+  color: var(--blue);
+}
+.t-type {
+  font-weight: 650;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The page. */
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+  padding: 0.7rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.top h1 {
+  font: 1.15rem var(--hand);
+  white-space: nowrap;
+}
+.top h1 span {
+  color: var(--soft);
+}
+.top p {
+  flex: 1;
+  color: var(--soft);
+}
+#theme,
+.actions button,
+.tools button {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.25rem 0.7rem;
+  background: var(--sheet);
+  white-space: nowrap;
+}
+#theme:hover,
+.actions button:not(:disabled):hover,
+.tools button:hover {
+  border-color: var(--ink);
+}
+main {
+  display: grid;
+  grid-template: "pick stage" auto "program stage" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.12fr);
+}
+.pick {
+  grid-area: pick;
+  padding: 0.75rem 1.25rem 0.6rem;
+}
+#examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.1rem;
+}
+#examples button,
+#files button {
+  padding: 0.15rem 0;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+}
+#examples button:hover,
+#files button:hover {
+  color: var(--ink);
+}
+#examples [aria-pressed="true"],
+#files [aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+#prompt {
+  margin-top: 0.5rem;
+  max-width: 62ch;
+}
+.program {
+  grid-area: program;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 0.75rem;
+}
+#files {
+  display: flex;
+  gap: 0 1rem;
+  padding: 0 1.25rem 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.87rem;
+}
+#files:empty {
+  display: none;
+}
+#files .bad::after {
+  content: " ✗";
+  color: var(--red);
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 0;
+}
+#editor-help {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+/* The editor. The textarea and its painted copy share every rule that moves a character. */
+.editor {
+  flex: 1;
+  min-height: 12rem;
+  overflow: auto;
+  background: var(--sheet);
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+.sheet {
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+  min-height: 100%;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  min-width: 3.4rem;
+  padding: 0.6rem 0.8rem 0.6rem 0.5rem;
+  background: var(--sheet);
+  color: var(--soft);
+  text-align: right;
+  user-select: none;
+}
+.gutter .sign {
+  font-weight: 650;
+}
+.text {
+  position: relative;
+  flex: 1;
+}
+.text textarea,
+.paint {
+  padding: 0.6rem 2rem 0.6rem 0;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+  tab-size: 2;
+}
+.text textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.text textarea::selection {
+  background: var(--now);
+}
+.paint {
+  position: relative;
+  pointer-events: none;
+  min-height: 100%;
+}
+.line {
+  min-height: 1.6em;
+}
+.line.now {
+  box-shadow:
+    -0.55rem 0 0 var(--now),
+    inset 100vw 0 0 var(--now);
+}
+.mark-bad,
+.mark-warn {
+  text-decoration: underline wavy var(--red) 1px;
+  text-underline-offset: 3px;
+}
+.mark-warn {
+  text-decoration-color: var(--brown);
+}
+.mark-edited {
+  background: var(--changed);
+  border-radius: 2px;
+}
+.lens {
+  margin-left: 2.5ch;
+  font-family: var(--sans);
+}
+.lens .says {
+  color: var(--red);
+}
+.lens.warn .says {
+  color: var(--brown);
+}
+.lens button {
+  pointer-events: auto;
+  margin-left: 0.7rem;
+  padding: 0 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--blue);
+  background: var(--sheet);
+  line-height: 1.4;
+}
+.bad,
+.sign.bad {
+  color: var(--red);
+}
+.sign.good {
+  color: var(--green);
+}
+.sign.busy,
+.sign.blocked {
+  color: var(--soft);
+}
+
+/* The stage. */
+#stage {
+  grid-area: stage;
+  padding: 1.4rem 1.6rem 2rem;
+  border-left: 1px solid var(--line);
+  outline: 0;
+}
+#stage.stale {
+  opacity: 0.55;
+}
+#stage h2 {
+  font: 1.75rem / 1.2 var(--hand);
+  text-wrap: balance;
+  max-width: 26ch;
+}
+#stage h2.named {
+  font: 650 1.35rem / 1.3 var(--mono);
+  overflow-wrap: anywhere;
+}
+#stage h3 {
+  font: 0.95rem var(--hand);
+  color: var(--soft);
+  margin-bottom: 0.4rem;
+}
+.verdict {
+  margin-top: 0.5rem;
+  color: var(--soft);
+}
+.verdict b {
+  font: 1.15rem var(--hand);
+  color: var(--red);
+  padding-bottom: 0.3rem;
+  background:
+    no-repeat bottom / 100% 0.45rem
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M1 5C22 1 41 7 62 4S100 2 119 5' fill='none' stroke='%23d9534b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.tour .verdict b {
+  color: var(--green);
+  background: none;
+}
+.verdict b.blocked {
+  color: var(--ink);
+  background: none;
+}
+
+/* The claim, with what each side came to under it. */
+.why {
+  margin-top: 1.3rem;
+}
+.why .where {
+  color: var(--soft);
+}
+.why .where code {
+  color: var(--ink);
+}
+.sides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.6rem 0.9ch;
+  margin-top: 0.35rem;
+  font-size: 1rem;
+}
+.side {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+.side .came {
+  position: relative;
+  align-self: stretch;
+  margin-top: 0.3rem;
+  padding-top: 0.45rem;
+  text-align: center;
+  font: 650 1.3rem / 1.3 var(--mono);
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.side .came.long {
+  font-size: 1rem;
+}
+.side .came::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.4rem;
+  border: solid var(--red);
+  border-width: 0 1.5px 1.5px;
+  border-radius: 0 0 5px 5px;
+}
+
+/* The calls, and the world around the chosen one. */
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.trace {
+  counter-reset: call;
+  border-left: 1px solid var(--line);
+  margin-left: 1.6rem;
+}
+.moment {
+  position: relative;
+}
+.moment button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.2rem;
+  width: 100%;
+  padding: 0.22rem 0.6rem;
+}
+.moment button:hover {
+  background: color-mix(in srgb, var(--now) 45%, transparent);
+}
+.moment [aria-pressed="true"],
+.moment [aria-pressed="true"]:hover {
+  background: var(--now);
+}
+.moment .came {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.9em;
+  text-align: right;
+}
+.moment.origin {
+  color: var(--soft);
+}
+.moment.call {
+  counter-increment: call;
+}
+.moment.call::before {
+  content: counter(call);
+  position: absolute;
+  left: -1.6rem;
+  width: 1.1rem;
+  padding-top: 0.22rem;
+  text-align: right;
+  font-family: var(--hand);
+  color: var(--soft);
+}
+.moment.broke::before {
+  content: "✗";
+  color: var(--red);
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+.moment.inner button {
+  padding-left: 2rem;
+  font-size: 0.93em;
+}
+.reply.ok {
+  color: var(--green);
+}
+.reply.refused {
+  color: var(--brown);
+}
+.change .where {
+  color: var(--soft);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+.count {
+  color: var(--soft);
+}
+.replay aside {
+  min-width: 0;
+}
+.cell + .cell {
+  margin-top: 0.9rem;
+}
+.cell h4 {
+  font: 650 0.9rem var(--mono);
+}
+.owner {
+  font-weight: 400;
+  color: var(--soft);
+}
+.cell table {
+  border-collapse: collapse;
+  font: 0.87rem / 1.5 var(--mono);
+}
+.cell th,
+.cell td {
+  vertical-align: top;
+  padding: 0.1rem 0.9rem 0.1rem 0;
+  overflow-wrap: anywhere;
+}
+.cell th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--soft);
+}
+.empty {
+  color: var(--soft);
+}
+
+.cases {
+  margin-top: 1.2rem;
+  border-collapse: collapse;
+}
+.cases td {
+  padding: 0.3rem 2rem 0.3rem 0.6rem;
+}
+.cases .sign {
+  color: var(--green);
+}
+.cases .wrong {
+  background: var(--wrong);
+}
+.cases .wrong .sign {
+  color: var(--red);
+}
+
+.fixes {
+  margin-top: 1.1rem;
+}
+.fixes li + li {
+  margin-top: 0.3rem;
+}
+.fixes button {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.errors .error {
+  margin-top: 1rem;
+}
+.error .code {
+  color: var(--soft);
+  font: 0.8rem var(--mono);
+  margin-top: 0.3rem;
+}
+.holds p {
+  margin-top: 0.5rem;
+  max-width: 56ch;
+}
+.actions .loud {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--board);
+  padding: 0.4rem 1rem;
+}
+.loud kbd {
+  color: inherit;
+  border-color: currentColor;
+}
+.broken {
+  margin-bottom: 1.6rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.broken strong {
+  font-family: var(--mono);
+  font-size: 0.93em;
+}
+.checks,
+.warnings {
+  margin-top: 2rem;
+}
+.checks h4 {
+  margin: 0.7rem 0 0.15rem;
+  font: 0.9rem var(--mono);
+  color: var(--soft);
+}
+.checks li > * {
+  display: grid;
+  grid-template-columns: 1.3rem minmax(0, 1fr) auto;
+  gap: 0 0.5rem;
+  width: 100%;
+  padding: 0.18rem 0.4rem 0.18rem 0;
+}
+.checks button:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.checks [aria-current] .name {
+  font-weight: 650;
+}
+.checks .name {
+  font: 0.9rem var(--mono);
+  overflow-wrap: anywhere;
+}
+.checks .says {
+  color: var(--soft);
+  font-size: 0.9rem;
+  text-align: right;
+}
+.warnings li + li {
+  margin-top: 0.7rem;
+}
+#said {
+  position: fixed;
+  left: 50%;
+  bottom: 1.2rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--board);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+#said.shown {
+  animation: said 4s;
+}
+@keyframes said {
+  0%,
+  90% {
+    opacity: 1;
+  }
+}
+
+/* Wide: each side scrolls by itself, so the claim and the line it speaks of stay in sight together. */
+@media (min-width: 60rem) {
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+  }
+  #stage {
+    overflow: auto;
+  }
+}
+
+/* Narrow: what was found comes before the program it was found in. */
+@media (max-width: 60rem) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top p {
+    order: 3;
+    flex-basis: 100%;
+  }
+  #theme {
+    margin-left: auto;
+  }
+  main {
+    grid-template: "pick" auto "stage" auto "program" auto / minmax(0, 1fr);
+  }
+  #stage {
+    border: solid var(--line);
+    border-width: 1px 0;
+    padding: 1.1rem 1.25rem 1.6rem;
+  }
+  .program {
+    padding-top: 0.75rem;
+  }
+}
+@media (max-width: 40rem) {
+  .replay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #stage h2 {
+    font-size: 1.5rem;
+  }
+  #examples button,
+  #files button {
+    padding: 0.4rem 0;
+  }
+  .moment button {
+    padding-block: 0.4rem;
+  }
+  .moment.call::before {
+    padding-top: 0.4rem;
+  }
+  .lens,
+  #editor-help,
+  kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stage {
+    transition: opacity 0.15s 0.15s;
+  }
+}

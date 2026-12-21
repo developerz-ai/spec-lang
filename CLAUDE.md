@@ -31,14 +31,15 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | `pocs/` | runnable proofs: spec-lang source, hand-projected backends, their gate; each has its own `CLAUDE.md` |
 | `libs/` | libraries a program `use`s: `vocab.slg`, `contract.slg`, `pretend.slg`, `real/<lang>/` runtimes ([009](docs/decisions/009-one-compiler-any-language.md)) |
 | `editors/` | colours, folding and snippets: a VS Code extension, a tree-sitter grammar for Neovim and Helix |
+| `play/` | the playground: the interpreter as WebAssembly in one page, laws breaking as you type; `play/bin/build` writes it |
 
-Markdown only, except `src/`, `pocs/`, `libs/`, `editors/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
+Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
 
 ## Commands
 ```bash
 bin/setup                 # toolchains, script deps, every code area
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
-bin/check docs            # one area (docs, src, pocs, editors) or leg; `--list` names them, `--force` reruns green ones
+bin/check docs            # one area (docs, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
 bin/watch bin/test engine # any command again on every save
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program

@@ -7,12 +7,24 @@
 <p align="center"><em>An executable whiteboard: the program is theory that never runs, only gets verified, and compiles into software that does.</em></p>
 
 <p align="center">
+<a href="#try-it">Try it</a> ·
 <a href="docs/idea/00-thesis.md">Thesis</a> ·
 <a href="docs/idea/01-language-card.md">Language card</a> ·
 <a href="docs/idea/24-examples.md">Examples</a> ·
 <a href="docs/idea/README.md">All design docs</a> ·
 <a href="docs/decisions/README.md">Decisions</a>
 </p>
+
+## Try it
+
+```bash
+play/bin/build                 # the interpreter as WebAssembly, in one page
+xdg-open play/dist/index.html  # no server, no network
+```
+
+Three tests pass and the code reads fine. The law still breaks, because random calls found what nobody asked: what if Bob pays Bob?
+
+<p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with every step and the balance before and after"></p>
 
 ## At a glance
 

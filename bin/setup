@@ -29,5 +29,6 @@ ok "toolchains"
 
 (cd scripts && bun install --frozen-lockfile --silent) && ok "scripts"
 (cd editors && bun install --frozen-lockfile --silent) && ok "editors"
+(cd play && bun install --frozen-lockfile --silent) && ok "play"
 for setup in pocs/*/bin/setup; do "$setup"; done
 ok "ready: bin/check runs the gate, bin/help lists every command"

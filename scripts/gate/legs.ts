@@ -13,7 +13,7 @@ export type Tool =
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "src" | "pocs" | "editors";
+  area: "docs" | "src" | "pocs" | "editors" | "play";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -81,7 +81,7 @@ export const LEGS: Leg[] = [
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* scripts/lib/*.sh",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -133,6 +133,14 @@ export const LEGS: Leg[] = [
     inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
     tools: [],
     run: ["editors/bin/check"],
+  },
+  {
+    name: "play",
+    area: "play",
+    about: "the playground builds to WebAssembly, and every example ends there as in the native binary, check by check",
+    inputs: [...COMPILER_INPUTS, "play/**", "libs/**", "pocs/todo-app/src/**", "scripts/lib/*.sh"],
+    tools: ["rust", "compiler"],
+    run: ["play/bin/check"],
   },
 ];
 
