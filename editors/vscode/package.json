@@ -1,0 +1,35 @@
+{
+  "name": "spec-lang",
+  "displayName": "spec-lang",
+  "description": "Colours, brackets, folding and snippets for spec-lang (.slg)",
+  "version": "0.1.0",
+  "publisher": "developerz-ai",
+  "private": true,
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/developerz-ai/spec-lang.git", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Snippets"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "slg",
+        "aliases": ["spec-lang", "slg"],
+        "extensions": [".slg"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "slg", "scopeName": "source.slg", "path": "./syntaxes/slg.tmLanguage.json" },
+      {
+        "scopeName": "markdown.slg.codeblock",
+        "path": "./syntaxes/slg.markdown.tmLanguage.json",
+        "injectTo": ["text.html.markdown"],
+        "embeddedLanguages": { "meta.embedded.block.slg": "slg" }
+      }
+    ],
+    "snippets": [{ "language": "slg", "path": "./snippets/slg.json" }],
+    "configurationDefaults": {
+      "[slg]": { "editor.tabSize": 2, "editor.insertSpaces": true }
+    }
+  }
+}

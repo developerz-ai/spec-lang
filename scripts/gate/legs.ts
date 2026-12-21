@@ -13,7 +13,7 @@ export type Tool =
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "src" | "pocs";
+  area: "docs" | "src" | "pocs" | "editors";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -81,7 +81,7 @@ export const LEGS: Leg[] = [
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* scripts/lib/*.sh",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* scripts/lib/*.sh",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -126,6 +126,14 @@ export const LEGS: Leg[] = [
   corpus("cpp", ["cpp"]),
   ...poc("todo-app", []),
   ...poc("platformer", ["raylib"]),
+  {
+    name: "editors",
+    area: "editors",
+    about: "the TextMate and tree-sitter grammars colour and parse every .slg file and slg fence of the repository",
+    inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
+    tools: [],
+    run: ["editors/bin/check"],
+  },
 ];
 
 /** The command line asked for something that does not exist. */

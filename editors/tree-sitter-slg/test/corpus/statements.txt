@@ -1,0 +1,340 @@
+===========================
+Card: a rule changes places
+===========================
+
+rule pay(id: Id[Account], n: Cents) = {
+  let x = accounts[id] else fail NoAccount;
+  accounts[id].balance = x.balance + n;
+  accounts.remove(id);
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier)))
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (else_expression
+          left: (index
+            of: (identifier)
+            (identifier))
+          right: (fail_expression
+            error: (identifier))))
+      (assignment
+        place: (member
+          of: (index
+            of: (identifier)
+            (identifier))
+          name: (identifier))
+        value: (binary_expression
+          left: (member
+            of: (identifier)
+            name: (identifier))
+          right: (identifier)))
+      (expression_statement
+        (method_call
+          of: (identifier)
+          name: (identifier)
+          (arguments
+            (identifier)))))))
+
+===========
+Card: loops
+===========
+
+rule purge(n: Int) = {
+  for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
+  while left > 0 { left = left - 1; }
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    body: (block
+      (for_statement
+        name: (identifier)
+        over: (method_call
+          of: (method_call
+            of: (member
+              of: (identifier)
+              name: (identifier))
+            name: (identifier)
+            (arguments
+              (comparison
+                (binary_expression
+                  left: (member
+                    of: (identifier)
+                    name: (identifier))
+                  right: (number
+                    (unit)))
+                (call
+                  function: (identifier)
+                  (arguments)))))
+          name: (identifier)
+          (arguments
+            (identifier)))
+        body: (block
+          (expression_statement
+            (method_call
+              of: (identifier)
+              name: (identifier)
+              (arguments
+                (member
+                  of: (identifier)
+                  name: (identifier)))))))
+      (while_statement
+        condition: (comparison
+          (identifier)
+          (number))
+        body: (block
+          (assignment
+            place: (identifier)
+            value: (binary_expression
+              left: (identifier)
+              right: (number))))))))
+
+======================================
+Card: if as a statement and as a value
+======================================
+
+fn sign(n: Int) -> Int = {
+  if n < 0 { return; } else if n == 0 { assert n == 0; } else { }
+  if a then b else c;
+  return if n < 0 then -1 else if n == 0 then 0 else 1;
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (block
+      (if_statement
+        condition: (comparison
+          (identifier)
+          (number))
+        then: (block
+          (return_statement))
+        else: (if_statement
+          condition: (comparison
+            (identifier)
+            (number))
+          then: (block
+            (assert_statement
+              (comparison
+                (identifier)
+                (number))))
+          else: (block)))
+      (expression_statement
+        (if_expression
+          condition: (identifier)
+          then: (identifier)
+          else: (identifier)))
+      (return_statement
+        (if_expression
+          condition: (comparison
+            (identifier)
+            (number))
+          then: (unary_expression
+            operand: (number))
+          else: (if_expression
+            condition: (comparison
+              (identifier)
+              (number))
+            then: (number)
+            else: (number)))))))
+
+==================================
+Card: match with values and blocks
+==================================
+
+fn open(s: Seat, t: Time) -> Bool = match s {
+  Free => true;
+  Held(_, until) => t >= until;
+  A | B => { assert ok; }
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (match
+      value: (identifier)
+      arms: (arms
+        (arm
+          pattern: (identifier)
+          value: (identifier))
+        (arm
+          pattern: (call
+            function: (identifier)
+            (arguments
+              (identifier)
+              (identifier)))
+          value: (comparison
+            (identifier)
+            (identifier)))
+        (arm
+          pattern: (union
+            left: (identifier)
+            right: (identifier))
+          value: (block
+            (assert_statement
+              (identifier))))))))
+
+================
+Card: a scenario
+================
+
+@given(clock.at(0s), seats[1] -> Free)
+test ana_holds = {
+  hold(ana, 1) -> 10min;
+  hold(bob, 1) -> fail Taken;
+}
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (method_call
+          of: (identifier)
+          name: (identifier)
+          (arguments
+            (number
+              (unit))))
+        (arrow
+          left: (index
+            of: (identifier)
+            (number))
+          right: (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (block
+      (expression_statement
+        (arrow
+          left: (call
+            function: (identifier)
+            (arguments
+              (identifier)
+              (number)))
+          right: (number
+            (unit))))
+      (expression_statement
+        (arrow
+          left: (call
+            function: (identifier)
+            (arguments
+              (identifier)
+              (number)))
+          right: (fail_expression
+            error: (identifier)))))))
+
+==========================
+Doc 24: a match is a value
+==========================
+
+rule record(out: Outcome) -> Int = {
+  let status = match out { Answered(n) => Some(n); Failed(_) => none; }
+  let streak = if delivered(out) then 0 else (mine.last.streak else 0) + 1;
+  return streak;
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (match
+          value: (identifier)
+          arms: (arms
+            (arm
+              pattern: (call
+                function: (identifier)
+                (arguments
+                  (identifier)))
+              value: (call
+                function: (identifier)
+                (arguments
+                  (identifier))))
+            (arm
+              pattern: (call
+                function: (identifier)
+                (arguments
+                  (identifier)))
+              value: (identifier)))))
+      (let_statement
+        name: (identifier)
+        value: (if_expression
+          condition: (call
+            function: (identifier)
+            (arguments
+              (identifier)))
+          then: (number)
+          else: (binary_expression
+            left: (group
+              (else_expression
+                left: (member
+                  of: (member
+                    of: (identifier)
+                    name: (identifier))
+                  name: (identifier))
+                right: (number)))
+            right: (number))))
+      (return_statement
+        (identifier)))))

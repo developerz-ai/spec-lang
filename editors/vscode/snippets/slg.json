@@ -1,0 +1,95 @@
+{
+  "App: compose rules and pick a target": {
+    "prefix": "app",
+    "description": "A module of its own: what is built, for which target, from which rules",
+    "body": [
+      "use ${1:cli};",
+      "",
+      "@why(\"${2:the box office as one program}\")",
+      "@target(${3|rust,bun,ruby,cpp|})",
+      "@bin(\"${4:seats}\")",
+      "app ${5:Seats}(rules: [${6:hold}]);",
+      "$0"
+    ]
+  },
+  "Record: named fields": {
+    "prefix": "record",
+    "description": "One value with fields; a field may have a default and a claim in its type",
+    "body": ["type ${1:Ticket}(${2:no}: ${3:Int}, ${4:to}: ${5:Text}, ${6:paid}: ${7:Bool} = ${8:false});", "$0"]
+  },
+  "Sum: one of several shapes": {
+    "prefix": "sum",
+    "description": "A value is one of its variants; a variant may carry data",
+    "body": ["type ${1:Seat} = ${2:Free} | ${3:Held}(${4:by}: ${5:Text}) | ${6:Sold}(${7:to}: ${8:Text});", "$0"]
+  },
+  "Claim: a type that refuses values": {
+    "prefix": "claim",
+    "description": "`self` is the value; what breaks the claim never becomes one",
+    "body": ["type ${1:SeatNo} = ${2:Int} where ${3:self >= 1};", "$0"]
+  },
+  "State: a place that rules change": {
+    "prefix": "state",
+    "description": "Only the rules of this module write it; a Map starts empty",
+    "body": ["state ${1:seats}: ${2:Map[SeatNo, Seat]};", "$0"]
+  },
+  "Rule: guard, then change": {
+    "prefix": "rule",
+    "description": "State + event -> new state. Guards run first, top to bottom; all writes happen or none",
+    "body": [
+      "@why(\"${1:a seat is held by one person at a time}\")",
+      "@uses(${2:seats.write})",
+      "@guard(${3:seats[no] == Free} else ${4:Taken})",
+      "pub rule ${5:hold}(${6:no: SeatNo, by: Text}) = {",
+      "  ${7:seats[no] = Held(by);}",
+      "}",
+      "$0"
+    ]
+  },
+  "Function by cases: match": {
+    "prefix": "match",
+    "description": "Writes nothing. The arms cover every variant; `_` is any value",
+    "body": [
+      "fn ${1:open}(${2:s}: ${3:Seat}) -> ${4:Bool} = match $2 {",
+      "  ${5:Free} => ${6:true};",
+      "  ${7:Held(_)} => ${8:false};",
+      "  ${9:Sold(_)} => ${10:false};",
+      "}",
+      "$0"
+    ]
+  },
+  "Cases: a table of examples": {
+    "prefix": "cases",
+    "description": "Each row runs as a test: the arguments, then the value",
+    "body": [
+      "@cases(",
+      "  ${1:(1, 10)} -> ${2:10},",
+      "  ${3:(3, 10)} -> ${4:27},",
+      ")",
+      "fn ${5:price}(${6:count: Int, each: Int}) -> ${7:Int} = ${8:if count >= 3 then count * each - 3 else count * each};",
+      "$0"
+    ]
+  },
+  "Scenario: given, when, then": {
+    "prefix": "test",
+    "description": "@given sets the world; `call;` is when, `call -> value;` when and then, `-> fail E` a refusal",
+    "body": [
+      "@given(${1:seats -> Map(1 -> Free)})",
+      "test ${2:one_holder} = {",
+      "  ${3:hold(1, by: \"ana\")};",
+      "  ${4:hold(1, by: \"bob\")} -> fail ${5:Taken};",
+      "  assert ${6:seats[1] == Held(\"ana\")};",
+      "}",
+      "$0"
+    ]
+  },
+  "Law: over every trace": {
+    "prefix": "law",
+    "description": "Holds after any calls in any order: `Trace[a | b]` names them. A step has before, after, event, reply",
+    "body": [
+      "@why(\"${1:nobody takes a seat that is held}\")",
+      "law ${2:held_is_kept}(t: Trace[${3:hold}], ${4:no: SeatNo}) =",
+      "  t.steps.all(${5:it.before.seats.get(no).is(Some(Held(_))) implies it.after.seats.get(no) == it.before.seats.get(no)});",
+      "$0"
+    ]
+  }
+}

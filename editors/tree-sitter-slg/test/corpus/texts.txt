@@ -1,0 +1,107 @@
+===============================
+Card: interpolation and escapes
+===============================
+
+const t: Text = "hi {user.name}, {n + 1} \"new\"\n \{x} \u{1F600} // no comment";
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (text
+      (text_content)
+      (interpolation
+        (member
+          of: (identifier)
+          name: (identifier)))
+      (text_content)
+      (interpolation
+        (binary_expression
+          left: (identifier)
+          right: (number)))
+      (text_content)
+      (escape)
+      (text_content)
+      (escape)
+      (escape)
+      (text_content)
+      (escape)
+      (text_content)
+      (escape)
+      (text_content))))
+
+=========================
+Card: texts with a prefix
+=========================
+
+const t: L = [date"2026-11-24", re"^a{2}\d$", url"https://example.com/{id}", b"\x7f"];
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (list
+      (text
+        prefix: (text_prefix)
+        (text_content))
+      (text
+        prefix: (text_prefix)
+        (text_content))
+      (text
+        prefix: (text_prefix)
+        (text_content))
+      (text
+        prefix: (text_prefix)
+        (escape)
+        (text_content)))))
+
+===============================
+Card: a prefix touches its text
+===============================
+
+fn f() -> Int = foreign c"x";
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters)
+    result: (result
+      (identifier))
+    body: (foreign_body
+      language: (identifier)
+      symbol: (text
+        (text_content)))))
+
+=============================
+Card: a comment holds a quote
+=============================
+
+// it's "one
+const a: Int = 1; // and "another
+
+---
+
+(source_file
+  (comment)
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (number))
+  (comment))

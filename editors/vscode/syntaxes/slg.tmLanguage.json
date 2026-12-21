@@ -1,0 +1,350 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "spec-lang",
+  "scopeName": "source.slg",
+  "fileTypes": ["slg"],
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "comment": "One flat list: the language nests freely, and a word's meaning is read from what stands next to it. Order matters.",
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        { "include": "#number" },
+        { "include": "#note" },
+        { "include": "#use" },
+        { "include": "#body" },
+        { "include": "#declaration" },
+        { "include": "#binding" },
+        { "include": "#range" },
+        { "include": "#member" },
+        { "include": "#label" },
+        { "include": "#hole" },
+        { "include": "#word" },
+        { "include": "#operator" },
+        { "include": "#punctuation" },
+        { "include": "#unexpected" }
+      ]
+    },
+    "comment": {
+      "name": "comment.line.double-slash.slg",
+      "match": "(//).*$",
+      "captures": { "1": { "name": "punctuation.definition.comment.slg" } }
+    },
+    "text": {
+      "comment": "A text ends at the next bare quote of its line, whatever stands in between. Only a text without a prefix interpolates.",
+      "patterns": [
+        {
+          "comment": "No closing quote on this line: an error up to the end of it",
+          "match": "([a-z]+)?(\")((?:[^\"\\\\]|\\\\.)*\\\\?)$",
+          "captures": {
+            "1": { "name": "storage.type.string.slg" },
+            "2": { "name": "string.quoted.double.slg invalid.illegal.unterminated-text.slg" },
+            "3": { "name": "string.quoted.double.slg" }
+          }
+        },
+        {
+          "name": "string.regexp.slg",
+          "begin": "(re)(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.slg" },
+            "2": { "name": "punctuation.definition.string.begin.slg" }
+          },
+          "end": "\"",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.slg" } },
+          "patterns": [{ "name": "constant.character.escape.slg", "match": "\\\\." }]
+        },
+        {
+          "name": "string.quoted.double.slg",
+          "begin": "([a-z]+)(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.slg" },
+            "2": { "name": "punctuation.definition.string.begin.slg" }
+          },
+          "end": "\"",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.slg" } },
+          "patterns": [{ "name": "constant.character.escape.slg", "match": "\\\\." }]
+        },
+        {
+          "name": "string.quoted.double.slg",
+          "begin": "\"",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.slg" } },
+          "end": "\"",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.slg" } },
+          "patterns": [{ "include": "#escape" }, { "include": "#interpolation" }]
+        }
+      ]
+    },
+    "escape": {
+      "patterns": [
+        { "name": "constant.character.escape.slg", "match": "\\\\(?:[nt\\\\\"{]|u\\{[0-9A-Fa-f]+\\})" },
+        { "name": "invalid.illegal.escape.slg", "match": "\\\\." }
+      ]
+    },
+    "interpolation": {
+      "patterns": [
+        {
+          "comment": "The first closing brace ends it, and nothing in it is escaped",
+          "name": "meta.template.expression.slg meta.embedded.line.slg",
+          "match": "(\\{)([^{}\"\\\\]+)(\\})",
+          "captures": {
+            "1": { "name": "punctuation.definition.template-expression.begin.slg" },
+            "2": { "patterns": [{ "include": "#code" }] },
+            "3": { "name": "punctuation.definition.template-expression.end.slg" }
+          }
+        },
+        { "name": "invalid.illegal.interpolation.slg", "match": "\\{" }
+      ]
+    },
+    "number": {
+      "patterns": [
+        { "name": "constant.numeric.hex.slg", "match": "0x[0-9a-fA-F_]+" },
+        {
+          "comment": "9.81[m/s²]: a number is never indexed, so the brackets hold a unit",
+          "match": "([0-9][0-9_]*(?:\\.[0-9]+)?(?:e-?[0-9]+)?)(\\[)([^\\[\\]\"]*)(\\])",
+          "captures": {
+            "1": { "name": "constant.numeric.decimal.slg" },
+            "2": { "name": "punctuation.section.brackets.begin.slg" },
+            "3": { "patterns": [{ "include": "#unit" }] },
+            "4": { "name": "punctuation.section.brackets.end.slg" }
+          }
+        },
+        {
+          "match": "([0-9][0-9_]*(?:\\.[0-9]+)?(?:e-?[0-9]+)?)([°µμ]?[A-Za-z][A-Za-z0-9]*|%)?",
+          "captures": {
+            "1": { "name": "constant.numeric.decimal.slg" },
+            "2": { "name": "keyword.other.unit.slg" }
+          }
+        }
+      ]
+    },
+    "unit": {
+      "patterns": [
+        { "name": "keyword.other.unit.slg", "match": "[^\\W\\d²³](?:(?![²³])\\w)*" },
+        { "name": "constant.numeric.decimal.slg", "match": "[0-9]+" },
+        { "include": "#operator" },
+        { "include": "#punctuation" },
+        { "include": "#unexpected" }
+      ]
+    },
+    "note": {
+      "patterns": [
+        {
+          "comment": "A promise is the one place where `result` and `old` mean something",
+          "begin": "((@)\\s*post)\\s*(\\()",
+          "beginCaptures": {
+            "1": { "name": "entity.name.function.decorator.slg" },
+            "2": { "name": "punctuation.definition.decorator.slg" },
+            "3": { "name": "punctuation.section.parens.begin.slg" }
+          },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.section.parens.end.slg" } },
+          "patterns": [{ "include": "#promise" }]
+        },
+        {
+          "name": "entity.name.function.decorator.slg",
+          "match": "(@)\\s*([^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.decorator.slg" },
+            "2": { "patterns": [{ "include": "#dot" }] }
+          }
+        }
+      ]
+    },
+    "promise": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.slg" } },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.section.parens.end.slg" } },
+          "patterns": [{ "include": "#promise" }]
+        },
+        { "name": "variable.language.result.slg", "match": "\\bresult(?!(?![²³])\\w)(?!\\s*:)" },
+        { "name": "support.function.old.slg", "match": "\\bold\\b(?=\\s*\\()" },
+        { "include": "#code" }
+      ]
+    },
+    "use": {
+      "match": "\\b(use)\\s+((?:[^\\W\\d²³](?:(?![²³])\\w)*\\s*\\.\\s*)*)(?:(\\p{Lu}(?:(?![²³])\\w)*)|([^\\W\\d²³](?:(?![²³])\\w)*))",
+      "captures": {
+        "1": { "name": "keyword.control.import.slg" },
+        "2": {
+          "patterns": [
+            { "name": "entity.name.namespace.slg", "match": "[^\\W\\d²³](?:(?![²³])\\w)*" },
+            { "include": "#dot" }
+          ]
+        },
+        "3": { "name": "entity.name.type.class.slg" },
+        "4": { "name": "entity.name.namespace.slg" }
+      }
+    },
+    "body": {
+      "patterns": [
+        {
+          "match": "(?:(=)|^)\\s*(machine)\\b(?=\\s*\\{)",
+          "captures": {
+            "1": { "name": "keyword.operator.assignment.slg" },
+            "2": { "name": "keyword.other.machine.slg" }
+          }
+        },
+        {
+          "match": "\\b(foreign)\\s+([^\\W\\d²³](?:(?![²³])\\w)*)(?=\\s*\")",
+          "captures": {
+            "1": { "name": "keyword.other.foreign.slg" },
+            "2": { "name": "entity.name.namespace.slg" }
+          }
+        }
+      ]
+    },
+    "declaration": {
+      "comment": "Two names side by side are a kind and the name it declares: no expression puts them so. A name may be any word; one that could join two operands, as in `state in (a, b)`, counts as a name after `pub` or `fn`, or when what follows it opens a body or a result.",
+      "match": "\\b(?:(pub)\\s+([^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+[^\\W\\d²³](?:(?![²³])\\w)*)|(fn\\s+[^\\W\\d²³](?:(?![²³])\\w)*|(?!(?:let|var|return|assert|for|while|if|match|fail|not|own|ref|mut|else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr|use|pub)\\b)[^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+(?:(?!(?:else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr)\\b)[^\\W\\d²³](?:(?![²³])\\w)*|[^\\W\\d²³](?:(?![²³])\\w)*(?=\\s*(?:=(?![=>])|[:;{→]|->)))))",
+      "captures": {
+        "1": { "name": "storage.modifier.visibility.slg" },
+        "2": { "patterns": [{ "include": "#head" }] },
+        "3": { "patterns": [{ "include": "#head" }] }
+      }
+    },
+    "head": {
+      "patterns": [
+        {
+          "match": "(const)\\s+(\\w+)$",
+          "captures": { "1": { "name": "storage.type.kind.slg" }, "2": { "name": "variable.other.constant.slg constant.other.slg" } }
+        },
+        {
+          "match": "(state)\\s+(\\w+)$",
+          "captures": { "1": { "name": "storage.type.kind.slg" }, "2": { "name": "variable.other.state.slg" } }
+        },
+        {
+          "match": "(.*\\S)\\s+(\\p{Lu}(?:(?![²³])\\w)*)$",
+          "captures": {
+            "1": { "name": "storage.type.kind.slg", "patterns": [{ "include": "#dot" }] },
+            "2": { "name": "entity.name.type.class.slg" }
+          }
+        },
+        {
+          "match": "(.*\\S)\\s+(\\w+)$",
+          "captures": {
+            "1": { "name": "storage.type.kind.slg", "patterns": [{ "include": "#dot" }] },
+            "2": { "name": "entity.name.function.slg" }
+          }
+        }
+      ]
+    },
+    "binding": {
+      "patterns": [
+        {
+          "match": "\\b(let|var)\\s+([^\\W\\d²³](?:(?![²³])\\w)*)",
+          "captures": { "1": { "name": "storage.type.slg" }, "2": { "name": "variable.other.readwrite.slg" } }
+        },
+        {
+          "match": "\\b(for)\\s+([^\\W\\d²³](?:(?![²³])\\w)*)(?=\\s+in\\b|\\s*∈)",
+          "captures": { "1": { "name": "keyword.control.loop.slg" }, "2": { "name": "variable.other.readwrite.slg" } }
+        }
+      ]
+    },
+    "range": {
+      "patterns": [
+        { "name": "keyword.operator.range.slg", "match": "\\.\\.[=<]" },
+        { "comment": "Is the last number in or out? `..` does not say, so it is no range", "name": "invalid.illegal.range.slg", "match": "\\.\\." }
+      ]
+    },
+    "member": {
+      "comment": "After a dot every word is a name",
+      "patterns": [
+        {
+          "match": "(\\.)\\s*([A-Z][A-Z0-9_]+)(?!(?![²³])\\w)",
+          "captures": { "1": { "name": "punctuation.accessor.slg" }, "2": { "name": "variable.other.constant.slg constant.other.slg" } }
+        },
+        {
+          "match": "(\\.)\\s*(\\p{Lu}(?:(?![²³])\\w)*)",
+          "captures": { "1": { "name": "punctuation.accessor.slg" }, "2": { "name": "entity.name.type.class.slg" } }
+        },
+        {
+          "match": "(\\.)\\s*([^\\W\\d²³](?:(?![²³])\\w)*)(?=\\s*\\()",
+          "captures": { "1": { "name": "punctuation.accessor.slg" }, "2": { "name": "entity.name.function.member.slg" } }
+        },
+        {
+          "match": "(\\.)\\s*([^\\W\\d²³](?:(?![²³])\\w)*)",
+          "captures": { "1": { "name": "punctuation.accessor.slg" }, "2": { "name": "variable.other.property.slg" } }
+        }
+      ]
+    },
+    "label": {
+      "comment": "A parameter, a field or a named argument; an app's parameter may have a kind for its type",
+      "match": "([^\\W\\d²³](?:(?![²³])\\w)*)\\s*(:)(?:\\s*(rule|fn|task)(?=\\s*[,)=]))?",
+      "captures": {
+        "1": { "name": "variable.parameter.slg" },
+        "2": { "name": "punctuation.separator.type.slg" },
+        "3": { "name": "storage.type.kind.slg" }
+      }
+    },
+    "hole": {
+      "name": "keyword.other.hole.slg",
+      "match": "(\\?)\\s*[^\\W\\d²³](?:(?![²³])\\w)*",
+      "captures": { "1": { "name": "punctuation.definition.hole.slg" } }
+    },
+    "word": {
+      "patterns": [
+        {
+          "comment": "A keyword that wants an operand after it, and has none there, is a name: `f(match)`, `then + 1`",
+          "name": "variable.other.readwrite.slg",
+          "match": "\\b(?:let|var|assert|for|while|if|match|fail|not|own|ref|mut|else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr|use|pub)\\b(?=\\s*(?:[),;\\]}=<>*×÷^|±≤≥≠∈∧∨⇒→]|\\+\\s|->|/(?!/)|!=|\\.(?!\\.)))"
+        },
+        { "name": "keyword.control.conditional.slg", "match": "\\b(?:if|then|else|match)\\b" },
+        { "name": "keyword.control.loop.slg", "match": "\\b(?:for|while)\\b" },
+        { "name": "keyword.control.flow.slg", "match": "\\b(?:return|fail|assert)\\b" },
+        { "name": "keyword.other.where.slg", "match": "\\bwhere\\b" },
+        { "name": "keyword.operator.wordlike.logical.slg", "match": "\\b(?:and|or|not|implies)\\b" },
+        { "name": "keyword.operator.wordlike.membership.slg", "match": "\\bin\\b" },
+        { "name": "keyword.operator.wordlike.arithmetic.slg", "match": "\\bmod\\b" },
+        { "name": "keyword.operator.wordlike.bitwise.slg", "match": "\\b(?:band|bor|bxor|shl|shr)\\b" },
+        { "name": "storage.modifier.ownership.slg", "match": "\\b(?:own|ref|mut)\\b" },
+        { "name": "storage.modifier.visibility.slg", "match": "\\bpub\\b" },
+        { "name": "storage.type.slg", "match": "\\b(?:let|var)\\b" },
+        { "name": "constant.language.boolean.slg", "match": "\\b(?:true|false)(?!(?![²³])\\w)" },
+        { "name": "constant.language.none.slg", "match": "\\bnone(?!(?![²³])\\w)" },
+        { "name": "variable.language.slg", "match": "\\b(?:it|self|_)(?!(?![²³])\\w)" },
+        { "name": "support.function.core.slg", "match": "\\b(?:now|try_call|all|race|timeout)\\b(?=\\s*\\()" },
+        {
+          "name": "entity.name.type.slg support.type.core.slg",
+          "match": "\\b(?:Int|Decimal|Money|Float|Time|Text|Bytes|Bool|Option|Result|List|Set|Map|Id|Trace|Token|Atomic|Array|Replicated|[ui](?:8|16|32|64))\\b"
+        },
+        { "name": "variable.other.constant.slg constant.other.slg", "match": "\\b[A-Z][A-Z0-9_]+(?!(?![²³])\\w)" },
+        { "name": "entity.name.type.class.slg", "match": "\\p{Lu}(?:(?![²³])\\w)*" },
+        { "name": "entity.name.function.call.slg", "match": "[^\\W\\d²³](?:(?![²³])\\w)*(?=\\s*\\()" },
+        { "name": "variable.other.readwrite.slg", "match": "[^\\W\\d²³](?:(?![²³])\\w)*" }
+      ]
+    },
+    "operator": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.slg", "match": "->|→|=>" },
+        { "name": "keyword.operator.comparison.slg", "match": "==|!=|<=|>=|[<>≠≤≥]" },
+        { "name": "keyword.operator.assignment.slg", "match": "=" },
+        { "name": "keyword.operator.logical.slg", "match": "[∧∨¬⇒]" },
+        { "name": "keyword.operator.membership.slg", "match": "∈" },
+        { "name": "keyword.operator.arithmetic.slg", "match": "[-+*/×÷±^²³]" },
+        { "name": "keyword.operator.alternative.slg", "match": "\\|" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.terminator.statement.slg", "match": ";" },
+        { "name": "punctuation.separator.comma.slg", "match": "," },
+        { "name": "punctuation.separator.type.slg", "match": ":" },
+        { "include": "#dot" },
+        { "name": "punctuation.definition.decorator.slg", "match": "@" },
+        { "name": "punctuation.definition.hole.slg", "match": "\\?" },
+        { "name": "punctuation.section.parens.begin.slg", "match": "\\(" },
+        { "name": "punctuation.section.parens.end.slg", "match": "\\)" },
+        { "name": "punctuation.section.brackets.begin.slg", "match": "\\[" },
+        { "name": "punctuation.section.brackets.end.slg", "match": "\\]" },
+        { "name": "punctuation.section.block.begin.slg", "match": "\\{" },
+        { "name": "punctuation.section.block.end.slg", "match": "\\}" }
+      ]
+    },
+    "dot": { "name": "punctuation.accessor.slg", "match": "\\." },
+    "unexpected": { "name": "invalid.illegal.character.slg", "match": "\\S" }
+  }
+}

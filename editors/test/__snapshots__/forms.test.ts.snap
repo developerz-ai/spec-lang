@@ -1,0 +1,3256 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`TextMate 1`] = `
+"// Every form of the language card, once, for the editors' tests. It parses; it is not a program that runs.
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Every form of the language card, once, for the editors' tests. It parses; it is not a program that runs.  comment.line.double-slash.slg
+use web;
+    use  keyword.control.import.slg
+    web  entity.name.namespace.slg
+    ;  punctuation.terminator.statement.slg
+use seats.core;
+    use  keyword.control.import.slg
+    seats  entity.name.namespace.slg
+    .  punctuation.accessor.slg
+    core  entity.name.namespace.slg
+    ;  punctuation.terminator.statement.slg
+use seats.core.Seat;
+    use  keyword.control.import.slg
+    seats  entity.name.namespace.slg
+    .  punctuation.accessor.slg
+    core  entity.name.namespace.slg
+    .  punctuation.accessor.slg
+    Seat  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+
+// Data
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Data  comment.line.double-slash.slg
+type Vote = Up | Down;
+    type  storage.type.kind.slg
+    Vote  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    Up  entity.name.type.class.slg
+    |  keyword.operator.alternative.slg
+    Down  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+type Key(user: Id[User], message: Id[Message]);
+    type  storage.type.kind.slg
+    Key  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    user  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    User  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    message  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Message  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+type Cents = Int where self >= 0;
+    type  storage.type.kind.slg
+    Cents  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    Int  entity.name.type.slg support.type.core.slg
+    where  keyword.other.where.slg
+    self  variable.language.slg
+    >=  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+pub type Account(currency: Currency, balance: Cents = 0, tags: Set[Tag] = Set());
+    pub  storage.modifier.visibility.slg
+    type  storage.type.kind.slg
+    Account  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    currency  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Currency  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    balance  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Cents  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    0  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    tags  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Set  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Tag  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    Set  entity.name.type.slg support.type.core.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+state accounts: Map[Id[Account], Account];
+    state  storage.type.kind.slg
+    accounts  variable.other.state.slg
+    :  punctuation.separator.type.slg
+    Map  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Account  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    Account  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ;  punctuation.terminator.statement.slg
+state floor: Int = 0;
+    state  storage.type.kind.slg
+    floor  variable.other.state.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    0  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+state views: Replicated[Map[Id[Post], Int], causal];
+    state  storage.type.kind.slg
+    views  variable.other.state.slg
+    :  punctuation.separator.type.slg
+    Replicated  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Map  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Post  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    Int  entity.name.type.slg support.type.core.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    causal  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ;  punctuation.terminator.statement.slg
+const CAP: Int = 10;
+    const  storage.type.kind.slg
+    CAP  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    10  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+const ana: Id[User] = Id(1);
+    const  storage.type.kind.slg
+    ana  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    User  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    Id  entity.name.type.slg support.type.core.slg
+    (  punctuation.section.parens.begin.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+
+// Altitudes
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Altitudes  comment.line.double-slash.slg
+@post(result > x, old(total).sum(result: 1) < result) fn a(x: Int) -> Int;
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    post  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    result  variable.language.result.slg
+    >  keyword.operator.comparison.slg
+    x  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    old  support.function.old.slg
+    (  punctuation.section.parens.begin.slg
+    total  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    .  punctuation.accessor.slg
+    sum  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    result  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    <  keyword.operator.comparison.slg
+    result  variable.language.result.slg
+    )  punctuation.section.parens.end.slg
+    fn  storage.type.kind.slg
+    a  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    ;  punctuation.terminator.statement.slg
+@post(result > x) fn b(x: Int) -> Int = x + 1;
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    post  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    result  variable.language.result.slg
+    >  keyword.operator.comparison.slg
+    x  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    fn  storage.type.kind.slg
+    b  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    x  variable.other.readwrite.slg
+    +  keyword.operator.arithmetic.slg
+    1  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+@post(result > x) fn c(x: Int) -> Int = machine { return x + 1; }
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    post  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    result  variable.language.result.slg
+    >  keyword.operator.comparison.slg
+    x  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    fn  storage.type.kind.slg
+    c  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    machine  keyword.other.machine.slg
+    {  punctuation.section.block.begin.slg
+    return  keyword.control.flow.slg
+    x  variable.other.readwrite.slg
+    +  keyword.operator.arithmetic.slg
+    1  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+@post(result > x) fn d(x: Int) -> Int = foreign c "fast_inc";
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    post  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    result  variable.language.result.slg
+    >  keyword.operator.comparison.slg
+    x  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    fn  storage.type.kind.slg
+    d  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    foreign  keyword.other.foreign.slg
+    c  entity.name.namespace.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    fast_inc  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+fn e(x: Int) -> Int = ?e;
+    fn  storage.type.kind.slg
+    e  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    ?  keyword.other.hole.slg punctuation.definition.hole.slg
+    e  keyword.other.hole.slg
+    ;  punctuation.terminator.statement.slg
+
+// A rule with its notes
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     A rule with its notes  comment.line.double-slash.slg
+@why("a buyer gets ten minutes to pay")
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    why  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    a buyer gets ten minutes to pay  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    )  punctuation.section.parens.end.slg
+@uses(seats.write, clock.read)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    uses  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    seats  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    write  variable.other.property.slg
+    ,  punctuation.separator.comma.slg
+    clock  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    read  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+@fails(Contended)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    fails  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    Contended  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+@access(by in User else Forbidden)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    access  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.other.readwrite.slg
+    in  keyword.operator.wordlike.membership.slg
+    User  entity.name.type.class.slg
+    else  keyword.control.conditional.slg
+    Forbidden  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+@guard(open(seats[n], now()) else Taken, n in 1..=CAP else NoSeat)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    guard  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    open  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    seats  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    now  support.function.core.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    else  keyword.control.conditional.slg
+    Taken  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    n  variable.other.readwrite.slg
+    in  keyword.operator.wordlike.membership.slg
+    1  constant.numeric.decimal.slg
+    ..=  keyword.operator.range.slg
+    CAP  variable.other.constant.slg constant.other.slg
+    else  keyword.control.conditional.slg
+    NoSeat  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+@retry(5, backoff: 2s, on: Unreachable)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    retry  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    5  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    backoff  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    2  constant.numeric.decimal.slg
+    s  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    on  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Unreachable  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+@idempotent((by, n))
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    idempotent  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    n  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+pub rule hold(by: Id[User], n: SeatNo, @pii name: Text = "") -> Time = {
+    pub  storage.modifier.visibility.slg
+    rule  storage.type.kind.slg
+    hold  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    User  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    n  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    SeatNo  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    pii  entity.name.function.decorator.slg
+    name  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Text  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Time  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+  let until = now() + 10min;
+    let  storage.type.slg
+    until  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    now  support.function.core.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    +  keyword.operator.arithmetic.slg
+    10  constant.numeric.decimal.slg
+    min  keyword.other.unit.slg
+    ;  punctuation.terminator.statement.slg
+  var left: Int = 3;
+    var  storage.type.slg
+    left  variable.other.readwrite.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    3  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+  seats[n] = Held(by, until);
+    seats  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    Held  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    until  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  accounts[by].balance = accounts[by].balance - 5;
+    accounts  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    by  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    .  punctuation.accessor.slg
+    balance  variable.other.property.slg
+    =  keyword.operator.assignment.slg
+    accounts  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    by  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    .  punctuation.accessor.slg
+    balance  variable.other.property.slg
+    -  keyword.operator.arithmetic.slg
+    5  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+  accounts.remove(by);
+    accounts  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    remove  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  let kept = accounts[by] else fail NoAccount;
+    let  storage.type.slg
+    kept  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    accounts  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    by  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    else  keyword.control.conditional.slg
+    fail  keyword.control.flow.slg
+    NoAccount  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+  let moved = kept.with(balance: kept.balance + 5);
+    let  storage.type.slg
+    moved  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    kept  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    with  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    balance  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    kept  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    balance  variable.other.property.slg
+    +  keyword.operator.arithmetic.slg
+    5  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  while left > 0 { left = left - 1; }
+    while  keyword.control.loop.slg
+    left  variable.other.readwrite.slg
+    >  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    {  punctuation.section.block.begin.slg
+    left  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    left  variable.other.readwrite.slg
+    -  keyword.operator.arithmetic.slg
+    1  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+  for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
+    for  keyword.control.loop.slg
+    x  variable.other.readwrite.slg
+    in  keyword.operator.wordlike.membership.slg
+    notes  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    values  variable.other.property.slg
+    .  punctuation.accessor.slg
+    filter  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    it  variable.language.slg
+    .  punctuation.accessor.slg
+    at  variable.other.property.slg
+    +  keyword.operator.arithmetic.slg
+    90  constant.numeric.decimal.slg
+    d  keyword.other.unit.slg
+    <=  keyword.operator.comparison.slg
+    now  support.function.core.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    .  punctuation.accessor.slg
+    take  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    n  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    {  punctuation.section.block.begin.slg
+    notes  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    remove  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    id  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+  if moved.balance == 0 { return; } else if left != 0 { fail Late; } else { published.emit(n); }
+    if  keyword.control.conditional.slg
+    moved  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    balance  variable.other.property.slg
+    ==  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    {  punctuation.section.block.begin.slg
+    return  keyword.control.flow.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+    else  keyword.control.conditional.slg
+    if  keyword.control.conditional.slg
+    left  variable.other.readwrite.slg
+    !=  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    {  punctuation.section.block.begin.slg
+    fail  keyword.control.flow.slg
+    Late  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+    else  keyword.control.conditional.slg
+    {  punctuation.section.block.begin.slg
+    published  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    emit  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    n  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+  match try_call(pay(by)) {
+    match  keyword.control.conditional.slg
+    try_call  support.function.core.slg
+    (  punctuation.section.parens.begin.slg
+    pay  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    by  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    {  punctuation.section.block.begin.slg
+    Ok(v) => v;
+    Ok  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    v  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    =>  keyword.operator.arrow.slg
+    v  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+    Err(_) => { assert left == 0; }
+    Err  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    _  variable.language.slg
+    )  punctuation.section.parens.end.slg
+    =>  keyword.operator.arrow.slg
+    {  punctuation.section.block.begin.slg
+    assert  keyword.control.flow.slg
+    left  variable.other.readwrite.slg
+    ==  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+  }
+    }  punctuation.section.block.end.slg
+  return until;
+    return  keyword.control.flow.slg
+    until  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+
+// Choice, lambdas, logic
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Choice, lambdas, logic  comment.line.double-slash.slg
+fn open(s: Seat, t: Time) -> Bool = match s {
+    fn  storage.type.kind.slg
+    open  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    s  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Seat  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    t  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Time  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    match  keyword.control.conditional.slg
+    s  variable.other.readwrite.slg
+    {  punctuation.section.block.begin.slg
+  Free => true;
+    Free  entity.name.type.class.slg
+    =>  keyword.operator.arrow.slg
+    true  constant.language.boolean.slg
+    ;  punctuation.terminator.statement.slg
+  Held(_, until) => t >= until;
+    Held  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    _  variable.language.slg
+    ,  punctuation.separator.comma.slg
+    until  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    =>  keyword.operator.arrow.slg
+    t  variable.other.readwrite.slg
+    >=  keyword.operator.comparison.slg
+    until  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+  Sold(_) => false;
+    Sold  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    _  variable.language.slg
+    )  punctuation.section.parens.end.slg
+    =>  keyword.operator.arrow.slg
+    false  constant.language.boolean.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+fn pick[T](xs: List[T], n: Int) -> Option[T] = if xs.size > n then Some(xs[n]) else if n == 0 then none else xs.find(x => x.no == n);
+    fn  storage.type.kind.slg
+    pick  entity.name.function.slg
+    [  punctuation.section.brackets.begin.slg
+    T  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    (  punctuation.section.parens.begin.slg
+    xs  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    List  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    T  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    n  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Option  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    T  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    if  keyword.control.conditional.slg
+    xs  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    size  variable.other.property.slg
+    >  keyword.operator.comparison.slg
+    n  variable.other.readwrite.slg
+    then  keyword.control.conditional.slg
+    Some  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    xs  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    else  keyword.control.conditional.slg
+    if  keyword.control.conditional.slg
+    n  variable.other.readwrite.slg
+    ==  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    then  keyword.control.conditional.slg
+    none  constant.language.none.slg
+    else  keyword.control.conditional.slg
+    xs  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    find  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.other.readwrite.slg
+    =>  keyword.operator.arrow.slg
+    x  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    no  variable.other.property.slg
+    ==  keyword.operator.comparison.slg
+    n  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+fn logic(a: Bool, b: Bool) -> Bool = not a and (b or a implies b) and 1 <= 2 < 3;
+    fn  storage.type.kind.slg
+    logic  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    a  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    ,  punctuation.separator.comma.slg
+    b  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    not  keyword.operator.wordlike.logical.slg
+    a  variable.other.readwrite.slg
+    and  keyword.operator.wordlike.logical.slg
+    (  punctuation.section.parens.begin.slg
+    b  variable.other.readwrite.slg
+    or  keyword.operator.wordlike.logical.slg
+    a  variable.other.readwrite.slg
+    implies  keyword.operator.wordlike.logical.slg
+    b  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    and  keyword.operator.wordlike.logical.slg
+    1  constant.numeric.decimal.slg
+    <=  keyword.operator.comparison.slg
+    2  constant.numeric.decimal.slg
+    <  keyword.operator.comparison.slg
+    3  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+fn symbols(a: Bool, s: Set[Int]) → Bool = ¬a ∧ (1 ∈ s ∨ 2 ≤ 3) ⇒ 4 ≥ 3 and 1 ≠ 2;
+    fn  storage.type.kind.slg
+    symbols  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    a  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    ,  punctuation.separator.comma.slg
+    s  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Set  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Int  entity.name.type.slg support.type.core.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    →  keyword.operator.arrow.slg
+    Bool  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    ¬  keyword.operator.logical.slg
+    a  variable.other.readwrite.slg
+    ∧  keyword.operator.logical.slg
+    (  punctuation.section.parens.begin.slg
+    1  constant.numeric.decimal.slg
+    ∈  keyword.operator.membership.slg
+    s  variable.other.readwrite.slg
+    ∨  keyword.operator.logical.slg
+    2  constant.numeric.decimal.slg
+    ≤  keyword.operator.comparison.slg
+    3  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ⇒  keyword.operator.logical.slg
+    4  constant.numeric.decimal.slg
+    ≥  keyword.operator.comparison.slg
+    3  constant.numeric.decimal.slg
+    and  keyword.operator.wordlike.logical.slg
+    1  constant.numeric.decimal.slg
+    ≠  keyword.operator.comparison.slg
+    2  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+
+// Numbers, units, bits, ranges
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Numbers, units, bits, ranges  comment.line.double-slash.slg
+fn bits(h: u64) -> u64 = ((h band 0xFFFF_0000) bor (1u64 shl 3)) bxor ((h shr 2) mod 7);
+    fn  storage.type.kind.slg
+    bits  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    h  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    u64  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    u64  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    (  punctuation.section.parens.begin.slg
+    (  punctuation.section.parens.begin.slg
+    h  variable.other.readwrite.slg
+    band  keyword.operator.wordlike.bitwise.slg
+    0xFFFF_0000  constant.numeric.hex.slg
+    )  punctuation.section.parens.end.slg
+    bor  keyword.operator.wordlike.bitwise.slg
+    (  punctuation.section.parens.begin.slg
+    1  constant.numeric.decimal.slg
+    u64  keyword.other.unit.slg
+    shl  keyword.operator.wordlike.bitwise.slg
+    3  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    bxor  keyword.operator.wordlike.bitwise.slg
+    (  punctuation.section.parens.begin.slg
+    (  punctuation.section.parens.begin.slg
+    h  variable.other.readwrite.slg
+    shr  keyword.operator.wordlike.bitwise.slg
+    2  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    mod  keyword.operator.wordlike.arithmetic.slg
+    7  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+fn units(x: Float[m/s²]) -> Float = [10ms, 60Hz, 4KiB, 80°C, 70%, 19.99USD, 5µs, 1e-9, 9.81[m/s²], 5m ± 0.1m, x² + x³, x ^ 2, 6 × 7 ÷ 2];
+    fn  storage.type.kind.slg
+    units  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    x  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Float  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    m  variable.other.readwrite.slg
+    /  keyword.operator.arithmetic.slg
+    s  variable.other.readwrite.slg
+    ²  keyword.operator.arithmetic.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Float  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    [  punctuation.section.brackets.begin.slg
+    10  constant.numeric.decimal.slg
+    ms  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    60  constant.numeric.decimal.slg
+    Hz  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    4  constant.numeric.decimal.slg
+    KiB  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    80  constant.numeric.decimal.slg
+    °C  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    70  constant.numeric.decimal.slg
+    %  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    19.99  constant.numeric.decimal.slg
+    USD  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    5  constant.numeric.decimal.slg
+    µs  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    1e-9  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    9.81  constant.numeric.decimal.slg
+    [  punctuation.section.brackets.begin.slg
+    m  keyword.other.unit.slg
+    /  keyword.operator.arithmetic.slg
+    s  keyword.other.unit.slg
+    ²  keyword.operator.arithmetic.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    5  constant.numeric.decimal.slg
+    m  keyword.other.unit.slg
+    ±  keyword.operator.arithmetic.slg
+    0.1  constant.numeric.decimal.slg
+    m  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    x  variable.other.readwrite.slg
+    ²  keyword.operator.arithmetic.slg
+    +  keyword.operator.arithmetic.slg
+    x  variable.other.readwrite.slg
+    ³  keyword.operator.arithmetic.slg
+    ,  punctuation.separator.comma.slg
+    x  variable.other.readwrite.slg
+    ^  keyword.operator.arithmetic.slg
+    2  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    6  constant.numeric.decimal.slg
+    ×  keyword.operator.arithmetic.slg
+    7  constant.numeric.decimal.slg
+    ÷  keyword.operator.arithmetic.slg
+    2  constant.numeric.decimal.slg
+    ]  punctuation.section.brackets.end.slg
+    ;  punctuation.terminator.statement.slg
+type Half = 0..<10;
+    type  storage.type.kind.slg
+    Half  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    0  constant.numeric.decimal.slg
+    ..<  keyword.operator.range.slg
+    10  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+type Frame = Addr where self mod 4KiB == 0;
+    type  storage.type.kind.slg
+    Frame  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    Addr  entity.name.type.class.slg
+    where  keyword.other.where.slg
+    self  variable.language.slg
+    mod  keyword.operator.wordlike.arithmetic.slg
+    4  constant.numeric.decimal.slg
+    KiB  keyword.other.unit.slg
+    ==  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+
+// Texts
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Texts  comment.line.double-slash.slg
+const greeting: Text = "hi {user.name}, {xs.size + 1} \\"new\\"\\n\\t\\\\ \\{ \\u{1F600}";
+    const  storage.type.kind.slg
+    greeting  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Text  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    hi   string.quoted.double.slg
+    {  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.begin.slg
+    user  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg variable.other.readwrite.slg
+    .  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.accessor.slg
+    name  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg variable.other.property.slg
+    }  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.end.slg
+    ,   string.quoted.double.slg
+    {  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.begin.slg
+    xs  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg variable.other.readwrite.slg
+    .  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.accessor.slg
+    size  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg variable.other.property.slg
+    +  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg keyword.operator.arithmetic.slg
+    1  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg constant.numeric.decimal.slg
+    }  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.end.slg
+    \\"  string.quoted.double.slg constant.character.escape.slg
+    new  string.quoted.double.slg
+    \\"  string.quoted.double.slg constant.character.escape.slg
+    \\n  string.quoted.double.slg constant.character.escape.slg
+    \\t  string.quoted.double.slg constant.character.escape.slg
+    \\\\  string.quoted.double.slg constant.character.escape.slg
+    \\{  string.quoted.double.slg constant.character.escape.slg
+    \\u{1F600}  string.quoted.double.slg constant.character.escape.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+const day: Date = date"2026-11-24";
+    const  storage.type.kind.slg
+    day  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Date  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    date  string.quoted.double.slg storage.type.string.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    2026-11-24  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+const shape: Pattern = re"^a+\\d{2}$";
+    const  storage.type.kind.slg
+    shape  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Pattern  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    re  string.regexp.slg storage.type.string.slg
+    "  string.regexp.slg punctuation.definition.string.begin.slg
+    ^a+  string.regexp.slg
+    \\d  string.regexp.slg constant.character.escape.slg
+    {2}$  string.regexp.slg
+    "  string.regexp.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+const hook: Url = url"https://example.com/{id}";
+    const  storage.type.kind.slg
+    hook  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Url  entity.name.type.class.slg
+    =  keyword.operator.assignment.slg
+    url  string.quoted.double.slg storage.type.string.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    https://example.com/{id}  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+const magic: Bytes = b"\\x7fELF";
+    const  storage.type.kind.slg
+    magic  variable.other.constant.slg constant.other.slg
+    :  punctuation.separator.type.slg
+    Bytes  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    b  string.quoted.double.slg storage.type.string.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    \\x  string.quoted.double.slg constant.character.escape.slg
+    7fELF  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+
+// Flows, events, tasks, handlers
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Flows, events, tasks, handlers  comment.line.double-slash.slg
+@edge(Open -> Accepted, via: accept)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    edge  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    Open  entity.name.type.class.slg
+    ->  keyword.operator.arrow.slg
+    Accepted  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    via  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    accept  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+@edge(Open -> Expired, after: 7d)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    edge  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    Open  entity.name.type.class.slg
+    ->  keyword.operator.arrow.slg
+    Expired  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    after  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    7  constant.numeric.decimal.slg
+    d  keyword.other.unit.slg
+    )  punctuation.section.parens.end.slg
+flow InviteLife(at: Invite.status);
+    flow  storage.type.kind.slg
+    InviteLife  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    at  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Invite  entity.name.type.class.slg
+    .  punctuation.accessor.slg
+    status  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+event published(post: Id[Post]);
+    event  storage.type.kind.slg
+    published  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    post  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Post  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+
+@on(every(6h))
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    on  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    every  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    6  constant.numeric.decimal.slg
+    h  keyword.other.unit.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+@within(30s, over: stop)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    within  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    30  constant.numeric.decimal.slg
+    s  keyword.other.unit.slg
+    ,  punctuation.separator.comma.slg
+    over  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    stop  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+task sweep() = {
+    task  storage.type.kind.slg
+    sweep  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+  let reply = http.call(endpoint.url, body: post) else fail Unreachable;
+    let  storage.type.slg
+    reply  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    http  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    call  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    endpoint  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    url  variable.other.property.slg
+    ,  punctuation.separator.comma.slg
+    body  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    post  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    else  keyword.control.conditional.slg
+    fail  keyword.control.flow.slg
+    Unreachable  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+  deliver.start(post, endpoint: reply.id);
+    deliver  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    start  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    post  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    endpoint  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    reply  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    id  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+
+@allows(rule, query) note page(size: 1..=500) = page_policy;
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    allows  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    rule  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    query  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    note  storage.type.kind.slg
+    page  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    size  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    1  constant.numeric.decimal.slg
+    ..=  keyword.operator.range.slg
+    500  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    page_policy  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+
+@uses(out.write)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    uses  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    out  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    write  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+handler out {
+    handler  storage.type.kind.slg
+    out  entity.name.function.slg
+    {  punctuation.section.block.begin.slg
+  @uses(out.write) rule line(text: Text);
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    uses  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    out  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    write  variable.other.property.slg
+    )  punctuation.section.parens.end.slg
+    rule  storage.type.kind.slg
+    line  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    text  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Text  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  test text -> Text;
+    test  storage.type.kind.slg
+    text  entity.name.function.slg
+    ->  keyword.operator.arrow.slg
+    Text  entity.name.type.slg support.type.core.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+handler PretendOut(sent: mut List[Text] = []) = {
+    handler  storage.type.kind.slg
+    PretendOut  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    sent  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    mut  storage.modifier.ownership.slg
+    List  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    Text  entity.name.type.slg support.type.core.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    [  punctuation.section.brackets.begin.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+  out.line(text) -> sent.push(text);
+    out  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    line  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    text  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    sent  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    push  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    text  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  out.text -> sent.map(line => "{line}\\n").join("");
+    out  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    text  variable.other.property.slg
+    ->  keyword.operator.arrow.slg
+    sent  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    map  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    line  variable.other.readwrite.slg
+    =>  keyword.operator.arrow.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    {  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.begin.slg
+    line  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg variable.other.readwrite.slg
+    }  string.quoted.double.slg meta.template.expression.slg meta.embedded.line.slg punctuation.definition.template-expression.end.slg
+    \\n  string.quoted.double.slg constant.character.escape.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    )  punctuation.section.parens.end.slg
+    .  punctuation.accessor.slg
+    join  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+
+// Machine altitude
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Machine altitude  comment.line.double-slash.slg
+@mmio(0x4000_0000) layout Uart(data: u8, status: u8);
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    mmio  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    0x4000_0000  constant.numeric.hex.slg
+    )  punctuation.section.parens.end.slg
+    layout  storage.type.kind.slg
+    Uart  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    data  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    u8  entity.name.type.slg support.type.core.slg
+    ,  punctuation.separator.comma.slg
+    status  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    u8  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+@on(irq(5)) @alloc(none)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    on  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    irq  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    5  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    alloc  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    none  constant.language.none.slg
+    )  punctuation.section.parens.end.slg
+rule uart_rx(ring: mut Ring, frame: own Frame) = machine {
+    rule  storage.type.kind.slg
+    uart_rx  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    ring  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    mut  storage.modifier.ownership.slg
+    Ring  entity.name.type.class.slg
+    ,  punctuation.separator.comma.slg
+    frame  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    own  storage.modifier.ownership.slg
+    Frame  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    machine  keyword.other.machine.slg
+    {  punctuation.section.block.begin.slg
+  let h = ring.head.load(relaxed);
+    let  storage.type.slg
+    h  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    ring  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    head  variable.other.property.slg
+    .  punctuation.accessor.slg
+    load  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    relaxed  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+  if h - ring.tail.load(acquire) < 64 { ring.slots[h band 63] = Uart.data.read(); }
+    if  keyword.control.conditional.slg
+    h  variable.other.readwrite.slg
+    -  keyword.operator.arithmetic.slg
+    ring  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    tail  variable.other.property.slg
+    .  punctuation.accessor.slg
+    load  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    acquire  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    <  keyword.operator.comparison.slg
+    64  constant.numeric.decimal.slg
+    {  punctuation.section.block.begin.slg
+    ring  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    slots  variable.other.property.slg
+    [  punctuation.section.brackets.begin.slg
+    h  variable.other.readwrite.slg
+    band  keyword.operator.wordlike.bitwise.slg
+    63  constant.numeric.decimal.slg
+    ]  punctuation.section.brackets.end.slg
+    =  keyword.operator.assignment.slg
+    Uart  entity.name.type.class.slg
+    .  punctuation.accessor.slg
+    data  variable.other.property.slg
+    .  punctuation.accessor.slg
+    read  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+}
+    }  punctuation.section.block.end.slg
+fn borrowed(p: ref Page) -> Int = foreign rust "page_len";
+    fn  storage.type.kind.slg
+    borrowed  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    p  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    ref  storage.modifier.ownership.slg
+    Page  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    foreign  keyword.other.foreign.slg
+    rust  entity.name.namespace.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    page_len  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+
+// Domain kinds, laws, tests, an app
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Domain kinds, laws, tests, an app  comment.line.double-slash.slg
+@access(owner -> all, admin -> read)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    access  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    owner  variable.other.readwrite.slg
+    ->  keyword.operator.arrow.slg
+    all  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    admin  variable.other.readwrite.slg
+    ->  keyword.operator.arrow.slg
+    read  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+entity Note(owner: Id[User], @pii text: Text[1..=500], @secret key: Token);
+    entity  storage.type.kind.slg
+    Note  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    owner  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Id  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    User  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    pii  entity.name.function.decorator.slg
+    text  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Text  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    1  constant.numeric.decimal.slg
+    ..=  keyword.operator.range.slg
+    500  constant.numeric.decimal.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    secret  entity.name.function.decorator.slg
+    key  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Token  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+
+@cases((1, 2) -> 3, (0, 0) -> 0)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    cases  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    (  punctuation.section.parens.begin.slg
+    1  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    2  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    3  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    (  punctuation.section.parens.begin.slg
+    0  constant.numeric.decimal.slg
+    ,  punctuation.separator.comma.slg
+    0  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    0  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+fn add(a: Int, b: Int) -> Int = a + b;
+    fn  storage.type.kind.slg
+    add  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    a  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    ,  punctuation.separator.comma.slg
+    b  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    a  variable.other.readwrite.slg
+    +  keyword.operator.arithmetic.slg
+    b  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+
+law sold_is_final(t: Trace[hold | buy], n: SeatNo) =
+    law  storage.type.kind.slg
+    sold_is_final  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    t  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Trace  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    hold  variable.other.readwrite.slg
+    |  keyword.operator.alternative.slg
+    buy  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    n  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    SeatNo  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+  t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
+    t  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    steps  variable.other.property.slg
+    .  punctuation.accessor.slg
+    all  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    it  variable.language.slg
+    .  punctuation.accessor.slg
+    before  variable.other.property.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    .  punctuation.accessor.slg
+    is  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    Sold  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    _  variable.language.slg
+    )  punctuation.section.parens.end.slg
+    )  punctuation.section.parens.end.slg
+    implies  keyword.operator.wordlike.logical.slg
+    it  variable.language.slg
+    .  punctuation.accessor.slg
+    after  variable.other.property.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ==  keyword.operator.comparison.slg
+    it  variable.language.slg
+    .  punctuation.accessor.slg
+    before  variable.other.property.slg
+    [  punctuation.section.brackets.begin.slg
+    n  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+
+@given(clock.at(0s), seats[1] -> Free)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    given  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    clock  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    at  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    0  constant.numeric.decimal.slg
+    s  keyword.other.unit.slg
+    )  punctuation.section.parens.end.slg
+    ,  punctuation.separator.comma.slg
+    seats  variable.other.readwrite.slg
+    [  punctuation.section.brackets.begin.slg
+    1  constant.numeric.decimal.slg
+    ]  punctuation.section.brackets.end.slg
+    ->  keyword.operator.arrow.slg
+    Free  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+test ana_holds = {
+    test  storage.type.kind.slg
+    ana_holds  entity.name.function.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+  hold(ana, 1) -> 10min;
+    hold  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    ana  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    10  constant.numeric.decimal.slg
+    min  keyword.other.unit.slg
+    ;  punctuation.terminator.statement.slg
+  hold(ana, 1) -> fail Taken;
+    hold  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    ana  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    fail  keyword.control.flow.slg
+    Taken  entity.name.type.class.slg
+    ;  punctuation.terminator.statement.slg
+  clock.advance(10min);
+    clock  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    advance  entity.name.function.member.slg
+    (  punctuation.section.parens.begin.slg
+    10  constant.numeric.decimal.slg
+    min  keyword.other.unit.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
+
+app Game(start: rule, @on(tick) tick: rule, input: fn);
+    app  storage.type.kind.slg
+    Game  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    start  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    rule  storage.type.kind.slg
+    ,  punctuation.separator.comma.slg
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    on  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    tick  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    tick  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    rule  storage.type.kind.slg
+    ,  punctuation.separator.comma.slg
+    input  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    fn  storage.type.kind.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+@target(cortex_m4)
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    target  entity.name.function.decorator.slg
+    (  punctuation.section.parens.begin.slg
+    cortex_m4  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
+    app  storage.type.kind.slg
+    Site  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    rules  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    [  punctuation.section.brackets.begin.slg
+    deliver  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    sweep  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    pages  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    [  punctuation.section.brackets.begin.slg
+    web  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    Dashboard  entity.name.type.class.slg
+    ]  punctuation.section.brackets.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+
+// Any word is a name where only a name can stand
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     Any word is a name where only a name can stand  comment.line.double-slash.slg
+pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
+    pub  storage.modifier.visibility.slg
+    fn  storage.type.kind.slg
+    match  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    if  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    ,  punctuation.separator.comma.slg
+    in  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    f  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    match  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    in  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    .  punctuation.accessor.slg
+    where  variable.other.property.slg
+    +  keyword.operator.arithmetic.slg
+    in  variable.other.readwrite.slg
+    *  keyword.operator.arithmetic.slg
+    2  constant.numeric.decimal.slg
+    ;  punctuation.terminator.statement.slg
+@if.let fn mod(a: Int) -> Int = a;
+    @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
+    if  entity.name.function.decorator.slg
+    .  entity.name.function.decorator.slg punctuation.accessor.slg
+    let  entity.name.function.decorator.slg
+    fn  storage.type.kind.slg
+    mod  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    a  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ->  keyword.operator.arrow.slg
+    Int  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    a  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+test own = { for match in lib.CAP { f(match); } }
+    test  storage.type.kind.slg
+    own  entity.name.function.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+    for  keyword.control.loop.slg
+    match  variable.other.readwrite.slg
+    in  keyword.operator.wordlike.membership.slg
+    lib  variable.other.readwrite.slg
+    .  punctuation.accessor.slg
+    CAP  variable.other.constant.slg constant.other.slg
+    {  punctuation.section.block.begin.slg
+    f  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    match  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+    }  punctuation.section.block.end.slg
+
+// A kind may be a path
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     A kind may be a path  comment.line.double-slash.slg
+web.page Home(title: Text);
+    web  storage.type.kind.slg
+    .  storage.type.kind.slg punctuation.accessor.slg
+    page  storage.type.kind.slg
+    Home  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    title  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Text  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+web.route home(at: Url) = Home("hi");
+    web  storage.type.kind.slg
+    .  storage.type.kind.slg punctuation.accessor.slg
+    route  storage.type.kind.slg
+    home  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    at  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Url  entity.name.type.class.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    Home  entity.name.type.class.slg
+    (  punctuation.section.parens.begin.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    hi  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+"
+`;
+
+exports[`tree-sitter 1`] = `
+"// Every form of the language card, once, for the editors' tests. It parses; it is not a program that runs.
+    // Every form of the language card, once, for the editors' tests. It parses; it is not a program that runs.  comment
+use web;
+    use  keyword.import
+    web  module
+    ;  punctuation.delimiter
+use seats.core;
+    use  keyword.import
+    seats  module
+    .  punctuation.delimiter
+    core  module
+    ;  punctuation.delimiter
+use seats.core.Seat;
+    use  keyword.import
+    seats  module
+    .  punctuation.delimiter
+    core  module
+    .  punctuation.delimiter
+    Seat  type
+    ;  punctuation.delimiter
+
+// Data
+    // Data  comment
+type Vote = Up | Down;
+    type  keyword
+    Vote  type
+    =  operator
+    Up  type
+    |  operator
+    Down  type
+    ;  punctuation.delimiter
+type Key(user: Id[User], message: Id[Message]);
+    type  keyword
+    Key  type
+    (  punctuation.bracket
+    user  variable.parameter
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    User  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    message  variable.parameter
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    Message  type
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+type Cents = Int where self >= 0;
+    type  keyword
+    Cents  type
+    =  operator
+    Int  type
+    where  keyword
+    self  variable.builtin
+    >=  operator
+    0  constant.numeric
+    ;  punctuation.delimiter
+pub type Account(currency: Currency, balance: Cents = 0, tags: Set[Tag] = Set());
+    pub  keyword.modifier
+    type  keyword
+    Account  type
+    (  punctuation.bracket
+    currency  variable.parameter
+    :  punctuation.delimiter
+    Currency  type
+    ,  punctuation.delimiter
+    balance  variable.parameter
+    :  punctuation.delimiter
+    Cents  type
+    =  operator
+    0  constant.numeric
+    ,  punctuation.delimiter
+    tags  variable.parameter
+    :  punctuation.delimiter
+    Set  type
+    [  punctuation.bracket
+    Tag  type
+    ]  punctuation.bracket
+    =  operator
+    Set  type
+    (  punctuation.bracket
+    )  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+state accounts: Map[Id[Account], Account];
+    state  keyword
+    :  punctuation.delimiter
+    Map  type
+    [  punctuation.bracket
+    Id  type
+    [  punctuation.bracket
+    Account  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    Account  type
+    ]  punctuation.bracket
+    ;  punctuation.delimiter
+state floor: Int = 0;
+    state  keyword
+    :  punctuation.delimiter
+    Int  type
+    =  operator
+    0  constant.numeric
+    ;  punctuation.delimiter
+state views: Replicated[Map[Id[Post], Int], causal];
+    state  keyword
+    :  punctuation.delimiter
+    Replicated  type
+    [  punctuation.bracket
+    Map  type
+    [  punctuation.bracket
+    Id  type
+    [  punctuation.bracket
+    Post  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    Int  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    ]  punctuation.bracket
+    ;  punctuation.delimiter
+const CAP: Int = 10;
+    const  keyword
+    CAP  constant
+    :  punctuation.delimiter
+    Int  type
+    =  operator
+    10  constant.numeric
+    ;  punctuation.delimiter
+const ana: Id[User] = Id(1);
+    const  keyword
+    const  keyword
+    ana  constant
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    User  type
+    ]  punctuation.bracket
+    =  operator
+    Id  type
+    (  punctuation.bracket
+    1  constant.numeric
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+
+// Altitudes
+    // Altitudes  comment
+@post(result > x, old(total).sum(result: 1) < result) fn a(x: Int) -> Int;
+    @  attribute
+    post  attribute
+    (  punctuation.bracket
+    >  operator
+    ,  punctuation.delimiter
+    old  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    .  punctuation.delimiter
+    sum  function.method
+    (  punctuation.bracket
+    result  variable.parameter
+    :  punctuation.delimiter
+    1  constant.numeric
+    )  punctuation.bracket
+    <  operator
+    )  punctuation.bracket
+    fn  keyword
+    fn  keyword
+    a  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    ;  punctuation.delimiter
+@post(result > x) fn b(x: Int) -> Int = x + 1;
+    @  attribute
+    post  attribute
+    (  punctuation.bracket
+    >  operator
+    )  punctuation.bracket
+    fn  keyword
+    fn  keyword
+    b  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    +  operator
+    1  constant.numeric
+    ;  punctuation.delimiter
+@post(result > x) fn c(x: Int) -> Int = machine { return x + 1; }
+    @  attribute
+    post  attribute
+    (  punctuation.bracket
+    >  operator
+    )  punctuation.bracket
+    fn  keyword
+    fn  keyword
+    c  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    machine  keyword
+    {  punctuation.bracket
+    return  keyword.return
+    +  operator
+    1  constant.numeric
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+@post(result > x) fn d(x: Int) -> Int = foreign c "fast_inc";
+    @  attribute
+    post  attribute
+    (  punctuation.bracket
+    >  operator
+    )  punctuation.bracket
+    fn  keyword
+    fn  keyword
+    d  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    foreign  keyword
+    c  module
+    "  string
+    fast_inc  string
+    "  string
+    ;  punctuation.delimiter
+fn e(x: Int) -> Int = ?e;
+    fn  keyword
+    fn  keyword
+    e  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    ?  punctuation.special
+    e  label
+    ;  punctuation.delimiter
+
+// A rule with its notes
+    // A rule with its notes  comment
+@why("a buyer gets ten minutes to pay")
+    @  attribute
+    why  attribute
+    (  punctuation.bracket
+    "  string
+    a buyer gets ten minutes to pay  string
+    "  string
+    )  punctuation.bracket
+@uses(seats.write, clock.read)
+    @  attribute
+    uses  attribute
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    write  property
+    ,  punctuation.delimiter
+    .  punctuation.delimiter
+    read  property
+    )  punctuation.bracket
+@fails(Contended)
+    @  attribute
+    fails  attribute
+    (  punctuation.bracket
+    Contended  type
+    )  punctuation.bracket
+@access(by in User else Forbidden)
+    @  attribute
+    access  attribute
+    (  punctuation.bracket
+    in  keyword.operator
+    User  type
+    else  keyword.conditional
+    Forbidden  type
+    )  punctuation.bracket
+@guard(open(seats[n], now()) else Taken, n in 1..=CAP else NoSeat)
+    @  attribute
+    guard  attribute
+    (  punctuation.bracket
+    open  function
+    (  punctuation.bracket
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    now  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    )  punctuation.bracket
+    else  keyword.conditional
+    Taken  type
+    ,  punctuation.delimiter
+    in  keyword.operator
+    1  constant.numeric
+    ..=  operator
+    CAP  constant
+    else  keyword.conditional
+    NoSeat  type
+    )  punctuation.bracket
+@retry(5, backoff: 2s, on: Unreachable)
+    @  attribute
+    retry  attribute
+    (  punctuation.bracket
+    5  constant.numeric
+    ,  punctuation.delimiter
+    backoff  variable.parameter
+    :  punctuation.delimiter
+    2s  constant.numeric
+    ,  punctuation.delimiter
+    on  variable.parameter
+    :  punctuation.delimiter
+    Unreachable  type
+    )  punctuation.bracket
+@idempotent((by, n))
+    @  attribute
+    idempotent  attribute
+    (  punctuation.bracket
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    )  punctuation.bracket
+    )  punctuation.bracket
+pub rule hold(by: Id[User], n: SeatNo, @pii name: Text = "") -> Time = {
+    pub  keyword.modifier
+    rule  keyword
+    rule  keyword
+    hold  function
+    (  punctuation.bracket
+    by  variable.parameter
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    User  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    n  variable.parameter
+    :  punctuation.delimiter
+    SeatNo  type
+    ,  punctuation.delimiter
+    @  attribute
+    pii  attribute
+    name  variable.parameter
+    :  punctuation.delimiter
+    Text  type
+    =  operator
+    "  string
+    "  string
+    )  punctuation.bracket
+    ->  operator
+    Time  type
+    =  operator
+    {  punctuation.bracket
+  let until = now() + 10min;
+    let  keyword
+    =  operator
+    now  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    +  operator
+    10min  constant.numeric
+    ;  punctuation.delimiter
+  var left: Int = 3;
+    var  keyword
+    :  punctuation.delimiter
+    Int  type
+    =  operator
+    3  constant.numeric
+    ;  punctuation.delimiter
+  seats[n] = Held(by, until);
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    =  operator
+    Held  type
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  accounts[by].balance = accounts[by].balance - 5;
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    .  punctuation.delimiter
+    balance  property
+    =  operator
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    .  punctuation.delimiter
+    balance  property
+    -  operator
+    5  constant.numeric
+    ;  punctuation.delimiter
+  accounts.remove(by);
+    .  punctuation.delimiter
+    remove  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  let kept = accounts[by] else fail NoAccount;
+    let  keyword
+    =  operator
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    else  keyword.conditional
+    fail  keyword.return
+    NoAccount  type
+    ;  punctuation.delimiter
+  let moved = kept.with(balance: kept.balance + 5);
+    let  keyword
+    =  operator
+    .  punctuation.delimiter
+    with  function.method
+    (  punctuation.bracket
+    balance  variable.parameter
+    :  punctuation.delimiter
+    .  punctuation.delimiter
+    balance  property
+    +  operator
+    5  constant.numeric
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  while left > 0 { left = left - 1; }
+    while  keyword.repeat
+    >  operator
+    0  constant.numeric
+    {  punctuation.bracket
+    =  operator
+    -  operator
+    1  constant.numeric
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+  for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
+    for  keyword.repeat
+    in  keyword.operator
+    .  punctuation.delimiter
+    values  property
+    .  punctuation.delimiter
+    filter  function.method
+    (  punctuation.bracket
+    it  variable.builtin
+    .  punctuation.delimiter
+    at  property
+    +  operator
+    90d  constant.numeric
+    <=  operator
+    now  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    )  punctuation.bracket
+    .  punctuation.delimiter
+    take  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    {  punctuation.bracket
+    .  punctuation.delimiter
+    remove  function.method
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    id  property
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+  if moved.balance == 0 { return; } else if left != 0 { fail Late; } else { published.emit(n); }
+    if  keyword.conditional
+    .  punctuation.delimiter
+    balance  property
+    ==  operator
+    0  constant.numeric
+    {  punctuation.bracket
+    return  keyword.return
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+    else  keyword.conditional
+    if  keyword.conditional
+    !=  operator
+    0  constant.numeric
+    {  punctuation.bracket
+    fail  keyword.return
+    Late  type
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+    else  keyword.conditional
+    {  punctuation.bracket
+    .  punctuation.delimiter
+    emit  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+  match try_call(pay(by)) {
+    match  keyword.conditional
+    try_call  function
+    (  punctuation.bracket
+    pay  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    )  punctuation.bracket
+    {  punctuation.bracket
+    Ok(v) => v;
+    Ok  type
+    (  punctuation.bracket
+    )  punctuation.bracket
+    =>  operator
+    ;  punctuation.delimiter
+    Err(_) => { assert left == 0; }
+    Err  type
+    (  punctuation.bracket
+    _  variable.builtin
+    )  punctuation.bracket
+    =>  operator
+    {  punctuation.bracket
+    assert  keyword
+    ==  operator
+    0  constant.numeric
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+  }
+    }  punctuation.bracket
+  return until;
+    return  keyword.return
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+
+// Choice, lambdas, logic
+    // Choice, lambdas, logic  comment
+fn open(s: Seat, t: Time) -> Bool = match s {
+    fn  keyword
+    fn  keyword
+    open  function
+    (  punctuation.bracket
+    s  variable.parameter
+    :  punctuation.delimiter
+    Seat  type
+    ,  punctuation.delimiter
+    t  variable.parameter
+    :  punctuation.delimiter
+    Time  type
+    )  punctuation.bracket
+    ->  operator
+    Bool  type
+    =  operator
+    match  keyword.conditional
+    {  punctuation.bracket
+  Free => true;
+    Free  type
+    =>  operator
+    true  constant.builtin
+    ;  punctuation.delimiter
+  Held(_, until) => t >= until;
+    Held  type
+    (  punctuation.bracket
+    _  variable.builtin
+    ,  punctuation.delimiter
+    )  punctuation.bracket
+    =>  operator
+    >=  operator
+    ;  punctuation.delimiter
+  Sold(_) => false;
+    Sold  type
+    (  punctuation.bracket
+    _  variable.builtin
+    )  punctuation.bracket
+    =>  operator
+    false  constant.builtin
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+fn pick[T](xs: List[T], n: Int) -> Option[T] = if xs.size > n then Some(xs[n]) else if n == 0 then none else xs.find(x => x.no == n);
+    fn  keyword
+    fn  keyword
+    pick  function
+    [  punctuation.bracket
+    T  type
+    ]  punctuation.bracket
+    (  punctuation.bracket
+    xs  variable.parameter
+    :  punctuation.delimiter
+    List  type
+    [  punctuation.bracket
+    T  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    n  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Option  type
+    [  punctuation.bracket
+    T  type
+    ]  punctuation.bracket
+    =  operator
+    if  keyword.conditional
+    .  punctuation.delimiter
+    size  property
+    >  operator
+    then  keyword.conditional
+    Some  type
+    (  punctuation.bracket
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    else  keyword.conditional
+    if  keyword.conditional
+    ==  operator
+    0  constant.numeric
+    then  keyword.conditional
+    none  constant.builtin
+    else  keyword.conditional
+    .  punctuation.delimiter
+    find  function.method
+    (  punctuation.bracket
+    =>  operator
+    .  punctuation.delimiter
+    no  property
+    ==  operator
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+fn logic(a: Bool, b: Bool) -> Bool = not a and (b or a implies b) and 1 <= 2 < 3;
+    fn  keyword
+    fn  keyword
+    logic  function
+    (  punctuation.bracket
+    a  variable.parameter
+    :  punctuation.delimiter
+    Bool  type
+    ,  punctuation.delimiter
+    b  variable.parameter
+    :  punctuation.delimiter
+    Bool  type
+    )  punctuation.bracket
+    ->  operator
+    Bool  type
+    =  operator
+    not  keyword.operator
+    and  keyword.operator
+    (  punctuation.bracket
+    or  keyword.operator
+    implies  keyword.operator
+    )  punctuation.bracket
+    and  keyword.operator
+    1  constant.numeric
+    <=  operator
+    2  constant.numeric
+    <  operator
+    3  constant.numeric
+    ;  punctuation.delimiter
+fn symbols(a: Bool, s: Set[Int]) → Bool = ¬a ∧ (1 ∈ s ∨ 2 ≤ 3) ⇒ 4 ≥ 3 and 1 ≠ 2;
+    fn  keyword
+    fn  keyword
+    symbols  function
+    (  punctuation.bracket
+    a  variable.parameter
+    :  punctuation.delimiter
+    Bool  type
+    ,  punctuation.delimiter
+    s  variable.parameter
+    :  punctuation.delimiter
+    Set  type
+    [  punctuation.bracket
+    Int  type
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    →  operator
+    Bool  type
+    =  operator
+    ¬  operator
+    ∧  operator
+    (  punctuation.bracket
+    1  constant.numeric
+    ∈  operator
+    ∨  operator
+    2  constant.numeric
+    ≤  operator
+    3  constant.numeric
+    )  punctuation.bracket
+    ⇒  operator
+    4  constant.numeric
+    ≥  operator
+    3  constant.numeric
+    and  keyword.operator
+    1  constant.numeric
+    ≠  operator
+    2  constant.numeric
+    ;  punctuation.delimiter
+
+// Numbers, units, bits, ranges
+    // Numbers, units, bits, ranges  comment
+fn bits(h: u64) -> u64 = ((h band 0xFFFF_0000) bor (1u64 shl 3)) bxor ((h shr 2) mod 7);
+    fn  keyword
+    fn  keyword
+    bits  function
+    (  punctuation.bracket
+    h  variable.parameter
+    :  punctuation.delimiter
+    u64  type.builtin
+    )  punctuation.bracket
+    ->  operator
+    u64  type.builtin
+    =  operator
+    (  punctuation.bracket
+    (  punctuation.bracket
+    band  keyword.operator
+    0xFFFF_0000  constant.numeric
+    )  punctuation.bracket
+    bor  keyword.operator
+    (  punctuation.bracket
+    1u64  constant.numeric
+    shl  keyword.operator
+    3  constant.numeric
+    )  punctuation.bracket
+    )  punctuation.bracket
+    bxor  keyword.operator
+    (  punctuation.bracket
+    (  punctuation.bracket
+    shr  keyword.operator
+    2  constant.numeric
+    )  punctuation.bracket
+    mod  keyword.operator
+    7  constant.numeric
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+fn units(x: Float[m/s²]) -> Float = [10ms, 60Hz, 4KiB, 80°C, 70%, 19.99USD, 5µs, 1e-9, 9.81[m/s²], 5m ± 0.1m, x² + x³, x ^ 2, 6 × 7 ÷ 2];
+    fn  keyword
+    fn  keyword
+    units  function
+    (  punctuation.bracket
+    x  variable.parameter
+    :  punctuation.delimiter
+    Float  type
+    [  punctuation.bracket
+    /  operator
+    ²  operator
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    ->  operator
+    Float  type
+    =  operator
+    [  punctuation.bracket
+    10ms  constant.numeric
+    ,  punctuation.delimiter
+    60Hz  constant.numeric
+    ,  punctuation.delimiter
+    4KiB  constant.numeric
+    ,  punctuation.delimiter
+    80°C  constant.numeric
+    ,  punctuation.delimiter
+    70%  constant.numeric
+    ,  punctuation.delimiter
+    19.99USD  constant.numeric
+    ,  punctuation.delimiter
+    5µs  constant.numeric
+    ,  punctuation.delimiter
+    1e-9  constant.numeric
+    ,  punctuation.delimiter
+    9.81  constant.numeric
+    [  punctuation.bracket
+    /  operator
+    ²  operator
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    5m  constant.numeric
+    ±  operator
+    0.1m  constant.numeric
+    ,  punctuation.delimiter
+    ²  operator
+    +  operator
+    ³  operator
+    ,  punctuation.delimiter
+    ^  operator
+    2  constant.numeric
+    ,  punctuation.delimiter
+    6  constant.numeric
+    ×  operator
+    7  constant.numeric
+    ÷  operator
+    2  constant.numeric
+    ]  punctuation.bracket
+    ;  punctuation.delimiter
+type Half = 0..<10;
+    type  keyword
+    Half  type
+    =  operator
+    0  constant.numeric
+    ..<  operator
+    10  constant.numeric
+    ;  punctuation.delimiter
+type Frame = Addr where self mod 4KiB == 0;
+    type  keyword
+    Frame  type
+    =  operator
+    Addr  type
+    where  keyword
+    self  variable.builtin
+    mod  keyword.operator
+    4KiB  constant.numeric
+    ==  operator
+    0  constant.numeric
+    ;  punctuation.delimiter
+
+// Texts
+    // Texts  comment
+const greeting: Text = "hi {user.name}, {xs.size + 1} \\"new\\"\\n\\t\\\\ \\{ \\u{1F600}";
+    const  keyword
+    const  keyword
+    greeting  constant
+    :  punctuation.delimiter
+    Text  type
+    =  operator
+    "  string
+    hi   string
+    {  punctuation.special
+    .  punctuation.delimiter
+    name  property
+    }  punctuation.special
+    ,   string
+    {  punctuation.special
+    .  punctuation.delimiter
+    size  property
+    +  operator
+    1  constant.numeric
+    }  punctuation.special
+       string
+    \\"  string.escape
+    new  string
+    \\"  string.escape
+    \\n  string.escape
+    \\t  string.escape
+    \\\\  string.escape
+       string
+    \\{  string.escape
+       string
+    \\u{1F600}  string.escape
+    "  string
+    ;  punctuation.delimiter
+const day: Date = date"2026-11-24";
+    const  keyword
+    const  keyword
+    day  constant
+    :  punctuation.delimiter
+    Date  type
+    =  operator
+    date"  string.special
+    2026-11-24  string
+    "  string
+    ;  punctuation.delimiter
+const shape: Pattern = re"^a+\\d{2}$";
+    const  keyword
+    const  keyword
+    shape  constant
+    :  punctuation.delimiter
+    Pattern  type
+    =  operator
+    re"  string.special
+    ^a+\\d{2}$  string
+    "  string
+    ;  punctuation.delimiter
+const hook: Url = url"https://example.com/{id}";
+    const  keyword
+    const  keyword
+    hook  constant
+    :  punctuation.delimiter
+    Url  type
+    =  operator
+    url"  string.special
+    https://example.com/{id}  string
+    "  string
+    ;  punctuation.delimiter
+const magic: Bytes = b"\\x7fELF";
+    const  keyword
+    const  keyword
+    magic  constant
+    :  punctuation.delimiter
+    Bytes  type
+    =  operator
+    b"  string.special
+    \\x  string.escape
+    7fELF  string
+    "  string
+    ;  punctuation.delimiter
+
+// Flows, events, tasks, handlers
+    // Flows, events, tasks, handlers  comment
+@edge(Open -> Accepted, via: accept)
+    @  attribute
+    edge  attribute
+    (  punctuation.bracket
+    Open  type
+    ->  operator
+    Accepted  type
+    ,  punctuation.delimiter
+    via  variable.parameter
+    :  punctuation.delimiter
+    )  punctuation.bracket
+@edge(Open -> Expired, after: 7d)
+    @  attribute
+    edge  attribute
+    (  punctuation.bracket
+    Open  type
+    ->  operator
+    Expired  type
+    ,  punctuation.delimiter
+    after  variable.parameter
+    :  punctuation.delimiter
+    7d  constant.numeric
+    )  punctuation.bracket
+flow InviteLife(at: Invite.status);
+    flow  keyword
+    InviteLife  type
+    (  punctuation.bracket
+    at  variable.parameter
+    :  punctuation.delimiter
+    Invite  type
+    .  punctuation.delimiter
+    status  property
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+event published(post: Id[Post]);
+    event  keyword
+    event  keyword
+    published  function
+    (  punctuation.bracket
+    post  variable.parameter
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    Post  type
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+
+@on(every(6h))
+    @  attribute
+    on  attribute
+    (  punctuation.bracket
+    every  function
+    (  punctuation.bracket
+    6h  constant.numeric
+    )  punctuation.bracket
+    )  punctuation.bracket
+@within(30s, over: stop)
+    @  attribute
+    within  attribute
+    (  punctuation.bracket
+    30s  constant.numeric
+    ,  punctuation.delimiter
+    over  variable.parameter
+    :  punctuation.delimiter
+    )  punctuation.bracket
+task sweep() = {
+    task  keyword
+    task  keyword
+    sweep  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    =  operator
+    {  punctuation.bracket
+  let reply = http.call(endpoint.url, body: post) else fail Unreachable;
+    let  keyword
+    =  operator
+    .  punctuation.delimiter
+    call  function.method
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    url  property
+    ,  punctuation.delimiter
+    body  variable.parameter
+    :  punctuation.delimiter
+    )  punctuation.bracket
+    else  keyword.conditional
+    fail  keyword.return
+    Unreachable  type
+    ;  punctuation.delimiter
+  deliver.start(post, endpoint: reply.id);
+    .  punctuation.delimiter
+    start  function.method
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    endpoint  variable.parameter
+    :  punctuation.delimiter
+    .  punctuation.delimiter
+    id  property
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+
+@allows(rule, query) note page(size: 1..=500) = page_policy;
+    @  attribute
+    allows  attribute
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    )  punctuation.bracket
+    note  keyword
+    note  keyword
+    page  function
+    (  punctuation.bracket
+    size  variable.parameter
+    :  punctuation.delimiter
+    1  constant.numeric
+    ..=  operator
+    500  constant.numeric
+    )  punctuation.bracket
+    =  operator
+    ;  punctuation.delimiter
+
+@uses(out.write)
+    @  attribute
+    uses  attribute
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    write  property
+    )  punctuation.bracket
+handler out {
+    handler  keyword
+    handler  keyword
+    out  function
+    {  punctuation.bracket
+  @uses(out.write) rule line(text: Text);
+    @  attribute
+    uses  attribute
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    write  property
+    )  punctuation.bracket
+    rule  keyword
+    rule  keyword
+    line  function
+    (  punctuation.bracket
+    text  variable.parameter
+    :  punctuation.delimiter
+    Text  type
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  test text -> Text;
+    test  keyword
+    test  keyword
+    text  function
+    ->  operator
+    Text  type
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+handler PretendOut(sent: mut List[Text] = []) = {
+    handler  keyword
+    PretendOut  type
+    (  punctuation.bracket
+    sent  variable.parameter
+    :  punctuation.delimiter
+    mut  keyword.modifier
+    List  type
+    [  punctuation.bracket
+    Text  type
+    ]  punctuation.bracket
+    =  operator
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    =  operator
+    {  punctuation.bracket
+  out.line(text) -> sent.push(text);
+    .  punctuation.delimiter
+    line  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ->  operator
+    .  punctuation.delimiter
+    push  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  out.text -> sent.map(line => "{line}\\n").join("");
+    .  punctuation.delimiter
+    text  property
+    ->  operator
+    .  punctuation.delimiter
+    map  function.method
+    (  punctuation.bracket
+    =>  operator
+    "  string
+    {  punctuation.special
+    }  punctuation.special
+    \\n  string.escape
+    "  string
+    )  punctuation.bracket
+    .  punctuation.delimiter
+    join  function.method
+    (  punctuation.bracket
+    "  string
+    "  string
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+
+// Machine altitude
+    // Machine altitude  comment
+@mmio(0x4000_0000) layout Uart(data: u8, status: u8);
+    @  attribute
+    mmio  attribute
+    (  punctuation.bracket
+    0x4000_0000  constant.numeric
+    )  punctuation.bracket
+    layout  keyword
+    Uart  type
+    (  punctuation.bracket
+    data  variable.parameter
+    :  punctuation.delimiter
+    u8  type.builtin
+    ,  punctuation.delimiter
+    status  variable.parameter
+    :  punctuation.delimiter
+    u8  type.builtin
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+@on(irq(5)) @alloc(none)
+    @  attribute
+    on  attribute
+    (  punctuation.bracket
+    irq  function
+    (  punctuation.bracket
+    5  constant.numeric
+    )  punctuation.bracket
+    )  punctuation.bracket
+    @  attribute
+    alloc  attribute
+    (  punctuation.bracket
+    none  constant.builtin
+    )  punctuation.bracket
+rule uart_rx(ring: mut Ring, frame: own Frame) = machine {
+    rule  keyword
+    rule  keyword
+    uart_rx  function
+    (  punctuation.bracket
+    ring  variable.parameter
+    :  punctuation.delimiter
+    mut  keyword.modifier
+    Ring  type
+    ,  punctuation.delimiter
+    frame  variable.parameter
+    :  punctuation.delimiter
+    own  keyword.modifier
+    Frame  type
+    )  punctuation.bracket
+    =  operator
+    machine  keyword
+    {  punctuation.bracket
+  let h = ring.head.load(relaxed);
+    let  keyword
+    =  operator
+    .  punctuation.delimiter
+    head  property
+    .  punctuation.delimiter
+    load  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+  if h - ring.tail.load(acquire) < 64 { ring.slots[h band 63] = Uart.data.read(); }
+    if  keyword.conditional
+    -  operator
+    .  punctuation.delimiter
+    tail  property
+    .  punctuation.delimiter
+    load  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    <  operator
+    64  constant.numeric
+    {  punctuation.bracket
+    .  punctuation.delimiter
+    slots  property
+    [  punctuation.bracket
+    band  keyword.operator
+    63  constant.numeric
+    ]  punctuation.bracket
+    =  operator
+    Uart  type
+    .  punctuation.delimiter
+    data  property
+    .  punctuation.delimiter
+    read  function.method
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+}
+    }  punctuation.bracket
+fn borrowed(p: ref Page) -> Int = foreign rust "page_len";
+    fn  keyword
+    fn  keyword
+    borrowed  function
+    (  punctuation.bracket
+    p  variable.parameter
+    :  punctuation.delimiter
+    ref  keyword.modifier
+    Page  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    foreign  keyword
+    rust  module
+    "  string
+    page_len  string
+    "  string
+    ;  punctuation.delimiter
+
+// Domain kinds, laws, tests, an app
+    // Domain kinds, laws, tests, an app  comment
+@access(owner -> all, admin -> read)
+    @  attribute
+    access  attribute
+    (  punctuation.bracket
+    ->  operator
+    ,  punctuation.delimiter
+    ->  operator
+    )  punctuation.bracket
+entity Note(owner: Id[User], @pii text: Text[1..=500], @secret key: Token);
+    entity  keyword
+    Note  type
+    (  punctuation.bracket
+    owner  variable.parameter
+    :  punctuation.delimiter
+    Id  type
+    [  punctuation.bracket
+    User  type
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    @  attribute
+    pii  attribute
+    text  variable.parameter
+    :  punctuation.delimiter
+    Text  type
+    [  punctuation.bracket
+    1  constant.numeric
+    ..=  operator
+    500  constant.numeric
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    @  attribute
+    secret  attribute
+    key  variable.parameter
+    :  punctuation.delimiter
+    Token  type
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+
+@cases((1, 2) -> 3, (0, 0) -> 0)
+    @  attribute
+    cases  attribute
+    (  punctuation.bracket
+    (  punctuation.bracket
+    1  constant.numeric
+    ,  punctuation.delimiter
+    2  constant.numeric
+    )  punctuation.bracket
+    ->  operator
+    3  constant.numeric
+    ,  punctuation.delimiter
+    (  punctuation.bracket
+    0  constant.numeric
+    ,  punctuation.delimiter
+    0  constant.numeric
+    )  punctuation.bracket
+    ->  operator
+    0  constant.numeric
+    )  punctuation.bracket
+fn add(a: Int, b: Int) -> Int = a + b;
+    fn  keyword
+    fn  keyword
+    add  function
+    (  punctuation.bracket
+    a  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    ,  punctuation.delimiter
+    b  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    +  operator
+    ;  punctuation.delimiter
+
+law sold_is_final(t: Trace[hold | buy], n: SeatNo) =
+    law  keyword
+    law  keyword
+    sold_is_final  function
+    (  punctuation.bracket
+    t  variable.parameter
+    :  punctuation.delimiter
+    Trace  type
+    [  punctuation.bracket
+    |  operator
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    n  variable.parameter
+    :  punctuation.delimiter
+    SeatNo  type
+    )  punctuation.bracket
+    =  operator
+  t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
+    .  punctuation.delimiter
+    steps  property
+    .  punctuation.delimiter
+    all  function.method
+    (  punctuation.bracket
+    it  variable.builtin
+    .  punctuation.delimiter
+    before  property
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    .  punctuation.delimiter
+    is  function.method
+    (  punctuation.bracket
+    Sold  type
+    (  punctuation.bracket
+    _  variable.builtin
+    )  punctuation.bracket
+    )  punctuation.bracket
+    implies  keyword.operator
+    it  variable.builtin
+    .  punctuation.delimiter
+    after  property
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    ==  operator
+    it  variable.builtin
+    .  punctuation.delimiter
+    before  property
+    [  punctuation.bracket
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+
+@given(clock.at(0s), seats[1] -> Free)
+    @  attribute
+    given  attribute
+    (  punctuation.bracket
+    .  punctuation.delimiter
+    at  function.method
+    (  punctuation.bracket
+    0s  constant.numeric
+    )  punctuation.bracket
+    ,  punctuation.delimiter
+    [  punctuation.bracket
+    1  constant.numeric
+    ]  punctuation.bracket
+    ->  operator
+    Free  type
+    )  punctuation.bracket
+test ana_holds = {
+    test  keyword
+    test  keyword
+    ana_holds  function
+    =  operator
+    {  punctuation.bracket
+  hold(ana, 1) -> 10min;
+    hold  function
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    1  constant.numeric
+    )  punctuation.bracket
+    ->  operator
+    10min  constant.numeric
+    ;  punctuation.delimiter
+  hold(ana, 1) -> fail Taken;
+    hold  function
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    1  constant.numeric
+    )  punctuation.bracket
+    ->  operator
+    fail  keyword.return
+    Taken  type
+    ;  punctuation.delimiter
+  clock.advance(10min);
+    .  punctuation.delimiter
+    advance  function.method
+    (  punctuation.bracket
+    10min  constant.numeric
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
+
+app Game(start: rule, @on(tick) tick: rule, input: fn);
+    app  keyword
+    Game  type
+    (  punctuation.bracket
+    start  variable.parameter
+    :  punctuation.delimiter
+    ,  punctuation.delimiter
+    @  attribute
+    on  attribute
+    (  punctuation.bracket
+    )  punctuation.bracket
+    tick  variable.parameter
+    :  punctuation.delimiter
+    ,  punctuation.delimiter
+    input  variable.parameter
+    :  punctuation.delimiter
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+@target(cortex_m4)
+    @  attribute
+    target  attribute
+    (  punctuation.bracket
+    )  punctuation.bracket
+app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
+    app  keyword
+    Site  type
+    (  punctuation.bracket
+    rules  variable.parameter
+    :  punctuation.delimiter
+    [  punctuation.bracket
+    ,  punctuation.delimiter
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    pages  variable.parameter
+    :  punctuation.delimiter
+    [  punctuation.bracket
+    .  punctuation.delimiter
+    Dashboard  type
+    ]  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+
+// Any word is a name where only a name can stand
+    // Any word is a name where only a name can stand  comment
+pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
+    pub  keyword.modifier
+    fn  keyword
+    fn  keyword
+    match  function
+    (  punctuation.bracket
+    if  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    ,  punctuation.delimiter
+    in  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    f  function
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    in  variable.parameter
+    :  punctuation.delimiter
+    1  constant.numeric
+    )  punctuation.bracket
+    .  punctuation.delimiter
+    where  property
+    +  operator
+    *  operator
+    2  constant.numeric
+    ;  punctuation.delimiter
+@if.let fn mod(a: Int) -> Int = a;
+    @  attribute
+    if  attribute
+    .  punctuation.delimiter
+    let  attribute
+    fn  keyword
+    fn  keyword
+    mod  function
+    (  punctuation.bracket
+    a  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    ->  operator
+    Int  type
+    =  operator
+    ;  punctuation.delimiter
+test own = { for match in lib.CAP { f(match); } }
+    test  keyword
+    test  keyword
+    own  function
+    =  operator
+    {  punctuation.bracket
+    for  keyword.repeat
+    in  keyword.operator
+    .  punctuation.delimiter
+    CAP  constant
+    {  punctuation.bracket
+    f  function
+    (  punctuation.bracket
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+    }  punctuation.bracket
+
+// A kind may be a path
+    // A kind may be a path  comment
+web.page Home(title: Text);
+    web  keyword
+    .  punctuation.delimiter
+    page  keyword
+    Home  type
+    (  punctuation.bracket
+    title  variable.parameter
+    :  punctuation.delimiter
+    Text  type
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+web.route home(at: Url) = Home("hi");
+    web  keyword
+    .  punctuation.delimiter
+    route  keyword
+    home  function
+    (  punctuation.bracket
+    at  variable.parameter
+    :  punctuation.delimiter
+    Url  type
+    )  punctuation.bracket
+    =  operator
+    Home  type
+    (  punctuation.bracket
+    "  string
+    hi  string
+    "  string
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+"
+`;

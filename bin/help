@@ -2,7 +2,7 @@
 # Every command of this repository, one line each: the first comment of each script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for dir in bin src/bin pocs/*/bin; do
+for dir in bin src/bin pocs/*/bin editors/bin; do
   printf '\n%s/\n' "$dir"
   for f in "$dir"/*; do
     printf '  %-10s %s\n' "$(basename "$f")" "$(sed -n '2s/^# *//p' "$f")"
