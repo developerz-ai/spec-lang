@@ -1,0 +1,313 @@
+//! The runtime every printed program shares, and the `cli` and `game` libraries' runtimes, compiled here against a
+//! program written by hand: their own unit tests run, and what needs a whole program is asked of [`Counter`]. The
+//! `raylib` runtime is not here: it links a C library.
+
+#![allow(dead_code, missing_debug_implementations, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+#[path = "../runtime/rt/mod.rs"]
+mod rt;
+
+#[path = "../../../../libs/cli/real/rust/mod.rs"]
+mod cli;
+#[path = "../../../../libs/game/real/rust/mod.rs"]
+mod game;
+
+mod libs {
+    /// What the `game` library asks of a screen, with nothing behind it.
+    pub mod screen {
+        use crate::rt::app::App;
+        use crate::rt::program::Program;
+
+        pub struct Spec<'s> {
+            pub bin: &'s str,
+            pub title: &'s str,
+            pub width: i32,
+            pub height: i32,
+            pub hidden: bool,
+            pub fps: Option<i32>,
+        }
+
+        pub enum Window {}
+
+        pub fn open<P: Program>(_: &App<P>, _: &Spec<'_>) -> Result<Window, String> {
+            Err("no window here".into())
+        }
+
+        impl Drop for Window {
+            fn drop(&mut self) {}
+        }
+
+        impl Window {
+            pub fn capture<E>(&self, _: i32, _: i32, _: impl FnOnce() -> E) -> Result<(E, Picture), String> {
+                match *self {}
+            }
+
+            pub fn closing(&self) -> bool {
+                match *self {}
+            }
+
+            pub fn frame<E>(&self, _: impl FnOnce() -> E) -> E {
+                match *self {}
+            }
+        }
+
+        pub enum Picture {}
+
+        impl Picture {
+            pub fn export(&self, _: &std::path::Path) -> bool {
+                match *self {}
+            }
+
+            pub fn bytes(&self) -> &[u8] {
+                match *self {}
+            }
+        }
+    }
+}
+
+use rt::program::{Body, Check, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
+use rt::rng::Rng;
+use rt::runner::{Config, Shard, Verdict, run};
+use rt::undo::{Log, atomic};
+use rt::{Failure, Int, R, Show, budget, digest, fail, int, settle};
+
+/// One state, `n`; one rule, `add(k)`, which writes before it refuses to pass 10.
+#[derive(Clone, Debug)]
+struct Counter {
+    world: World,
+    log: Log<Int>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct World {
+    n: Int,
+}
+
+impl Show for World {
+    fn show(&self) -> String {
+        format!("World(n: {})", self.n.show())
+    }
+}
+
+impl Counter {
+    fn set_n(&mut self, value: Int) {
+        let old = std::mem::replace(&mut self.world.n, value);
+        self.log.push(old);
+    }
+}
+
+fn add(m: &mut Counter, k: Int) -> R<Int> {
+    atomic(m, |m| {
+        let n = int::add(m.world.n, k)?;
+        m.set_n(n);
+        if n > 10 { Err(fail("Full", vec![n.show()])) } else { Ok(n) }
+    })
+}
+
+/// Adds both, or nothing.
+fn add_two(m: &mut Counter, a: Int, b: Int) -> R<Int> {
+    atomic(m, |m| {
+        add(m, a)?;
+        add(m, b)
+    })
+}
+
+fn loops(_: &mut Counter) -> R<()> {
+    loop {
+        budget::turn()?;
+    }
+}
+
+fn recurses(m: &mut Counter) -> R<()> {
+    let _nested = budget::nested()?;
+    m.set_n(1);
+    recurses(m)?;
+    Ok(())
+}
+
+fn adds(m: &mut Counter) -> R<()> {
+    rt::expect_value(settle(add(m, 2))?, 2)
+}
+
+fn draw_adds(_: &mut Counter, rng: &mut Rng) -> R<Body<Counter>> {
+    let k = rt::rng::in_range(rng, 0, 9);
+    Ok(Box::new(move |m| {
+        digest::value("k", &k);
+        rt::expect_value(settle(add(m, k))?, k)
+    }))
+}
+
+/// `k` is drawn; a start other than 0 is allowed for `k = 0` only, and for any other `k` the law stops on it.
+fn draw_law(_: &mut Counter, rng: &mut Rng, _: &()) -> R<LawBody<Counter>> {
+    let k = rng.below(3);
+    Ok(Box::new(move |_, t: TraceOf<Counter>| match (t.states.first().map(|w| w.n), t.steps.is_empty()) {
+        (Some(0), _) => Ok(true),
+        (_, true) if k != 0 => Err(fail("NotAStart", Vec::new())),
+        _ => Ok(k == 0),
+    }))
+}
+
+const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Counter> {
+    TestDecl { name, has_params: false, given: &[], run }
+}
+
+static TESTS: &[TestDecl<Counter>] = &[test("m.loops", loops), test("m.recurses", recurses), test("m.adds", adds)];
+static LAWS: &[LawDecl<Counter>] = &[LawDecl { name: "m.law", traced: &[0], start: &[0], draw: draw_law }];
+static CHECKS: &[Check<Counter>] = &[
+    Check { name: "m.loops", what: What::Test(0) },
+    Check { name: "m.recurses", what: What::Test(1) },
+    Check { name: "m.adds", what: What::Test(2) },
+    Check { name: "m.property", what: What::Property { test: 2, draw: draw_adds } },
+    Check { name: "m.law", what: What::Law(0) },
+];
+
+impl Program for Counter {
+    type World = World;
+    type Event = Int;
+    type Out = Int;
+    type Pools = ();
+    type Undo = Int;
+
+    fn start() -> R<Self> {
+        Ok(Counter { world: World { n: 0 }, log: Log::default() })
+    }
+    fn world(&self) -> &World {
+        &self.world
+    }
+    fn set_world(&mut self, world: World) {
+        self.world = world;
+    }
+    fn undo_log(&mut self) -> &mut Log<Int> {
+        &mut self.log
+    }
+    fn put_back(&mut self, undo: Int) -> R<()> {
+        self.world.n = undo;
+        Ok(())
+    }
+    fn digest_world(world: &World) {
+        digest::value("m.n", &world.n);
+    }
+    fn tests() -> &'static [TestDecl<Self>] {
+        TESTS
+    }
+    fn laws() -> &'static [LawDecl<Self>] {
+        LAWS
+    }
+    fn checks() -> &'static [Check<Self>] {
+        CHECKS
+    }
+    fn pools(_: &[World]) {}
+    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
+        Ok(World { n: rt::rng::in_range(rng, 1, 5) })
+    }
+    /// A call that leaves the world as it is: a start is 0 unless it was drawn.
+    fn random_event(&mut self, _: &mut Rng, (): &(), _: usize) -> R<Int> {
+        Ok(0)
+    }
+    fn call(&mut self, event: &Int) -> R<Result<Int, Failure>> {
+        settle(add(self, *event))
+    }
+}
+
+fn fail_of(name: &'static str, n: Int) -> Failure {
+    Failure { name, data: vec![n.show()] }
+}
+
+fn verdicts(cfg: Config, part: Shard) -> Vec<(&'static str, Verdict)> {
+    budget::with_stack(|| {
+        let mut out = Vec::new();
+        run::<Counter>(cfg, part, |name, verdict| out.push((name, verdict)));
+        out
+    })
+}
+
+fn verdict(name: &str) -> Verdict {
+    let mut all = verdicts(Config::default(), Shard::ALL);
+    let at = all.iter().position(|(n, _)| *n == name).expect("a check of that name");
+    all.swap_remove(at).1
+}
+
+#[test]
+fn a_program_that_does_not_end_stops() {
+    for name in ["m.loops", "m.recurses"] {
+        let Verdict::Fail(note) = verdict(name) else { panic!("{name} ended") };
+        assert_eq!(note.code, "E-RUNTIME", "{name}: {}", note.message);
+    }
+    // Each check has a budget of its own: the ones before it spent theirs.
+    assert!(matches!(verdict("m.adds"), Verdict::Pass { .. }));
+}
+
+#[test]
+fn a_shard_runs_every_nth_check() {
+    let names = |index, of| verdicts(Config::default(), Shard { index, of }).into_iter().map(|(n, _)| n);
+    assert_eq!(names(0, 2).collect::<Vec<_>>(), ["m.loops", "m.adds", "m.law"]);
+    assert_eq!(names(1, 2).collect::<Vec<_>>(), ["m.recurses", "m.property"]);
+    let whole = verdicts(Config::default(), Shard::ALL);
+    let parts = verdicts(Config::default(), Shard { index: 2, of: 3 });
+    assert_eq!(parts, [whole[2].clone()], "a check gives what it gives beside the others");
+}
+
+#[test]
+fn a_start_that_a_law_does_not_allow_is_no_evidence() {
+    // Its parameters make the law false on most traces from a drawn world, and stop it on the start alone.
+    assert!(matches!(verdict("m.law"), Verdict::Pass { .. }), "{:?}", verdict("m.law"));
+}
+
+#[test]
+fn a_digest_is_of_the_lines_in_order() {
+    let of = |lines: &dyn Fn()| digest::record(digest::EMPTY, lines).1;
+    assert_eq!(of(&|| {}), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(of(&|| digest::reply(&Ok(true))), 0x8c17_8da7_271c_b65d);
+    assert_eq!(of(&|| digest::value("t", &"é😀".to_string())), 0xc324_6ce1_a0f6_3f07);
+    let three = || {
+        digest::value("n", &2);
+        digest::reply::<Int>(&Err(Failure { name: "Missing", data: Vec::new() }));
+        digest::value("board.next_no", &3);
+    };
+    assert_eq!(of(&three), 0xac78_1f2d_3272_f319);
+    // `adds`: its one step, then its end world.
+    let seen = || {
+        digest::reply(&Ok(2));
+        digest::value("m.n", &2);
+    };
+    assert_eq!(verdict("m.adds"), Verdict::Pass { digest: of(&seen) });
+}
+
+#[test]
+fn a_refused_step_leaves_what_was_there() {
+    let mut m = Counter::start().expect("a start");
+    m.set_n(3);
+    assert!(settle(add(&mut m, 8)).expect("a refusal is no halt").is_err());
+    assert_eq!(m.world.n, 3);
+    // The first call held, inside a step that did not.
+    assert!(settle(add_two(&mut m, 4, 5)).expect("a refusal is no halt").is_err());
+    assert_eq!(m.world.n, 3);
+    assert_eq!(settle(add_two(&mut m, 4, 1)).expect("no halt"), Ok(8));
+    // A step that was refused and caught is undone alone.
+    let caught = atomic(&mut m, |m| {
+        add(m, 1)?;
+        settle(add(m, 100)).map(|r| r.is_err())
+    });
+    assert!(caught.expect("no halt"));
+    assert_eq!(m.world.n, 9);
+}
+
+#[test]
+fn a_row_says_what_the_test_gives() {
+    let code = |r: R<()>| r.map_err(|h| h.code());
+    let refused = || Err(fail_of("Full", 11));
+    assert_eq!(code(rt::row_value(Ok(2), 2)), Ok(()));
+    assert_eq!(code(rt::row_value(Ok(2), 3)), Err("F-CASE"));
+    assert_eq!(code(rt::row_value(refused(), 3)), Err("F-CASE"));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![11.show()])), Ok(()));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![12.show()])), Err("F-CASE"));
+    assert_eq!(code(rt::row_fail(Ok(2), "Full", Vec::new())), Err("F-CASE"));
+    // A step inside a test is red as the test is.
+    assert_eq!(code(rt::expect_fail(Ok(2), "Full", Vec::new())), Err("F-TEST"));
+    assert_eq!(code(rt::assert(false)), Err("F-TEST"));
+}
+
+#[test]
+fn a_tuple_of_one_is_not_its_item() {
+    assert_eq!(((2,).show(), (2, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
+}

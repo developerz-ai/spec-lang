@@ -1,7 +1,8 @@
 //! The app's manifest: its notes, parameters and rules as data, with calls from plain data.
 
 use crate::rt::{self, Int, Opt, R};
-use crate::machine::{Machine, World};
+use crate::machine::Machine;
+use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
     App, AppParam, Decl, Extern, Func, Note, NoteArg, NoteValue, Param, Read, Rule, State,
@@ -38,14 +39,14 @@ fn call_end_lit_4(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
 
 fn call_draw_cube_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Box>(&mut args, "box")?;
+    let a0 = rt::app::arg::<crate::hop::geom::Box_>(&mut args, "box")?;
     let a1 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
     Ok(crate::hop::screen::draw_cube(m, a0, a1)?.to_data())
 }
 
 fn call_draw_cube_wires_6(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Box>(&mut args, "box")?;
+    let a0 = rt::app::arg::<crate::hop::geom::Box_>(&mut args, "box")?;
     let a1 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
     Ok(crate::hop::screen::draw_cube_wires(m, a0, a1)?.to_data())
 }
@@ -141,14 +142,17 @@ impl AsData for crate::hop::geom::Vec3 {
             return None;
         }
         Some(crate::hop::geom::Vec3 {
-            x: AsData::from_data(d.field("x")?)?,
-            y: AsData::from_data(d.field("y")?)?,
-            z: AsData::from_data(d.field("z")?)?,
+            x: AsData::from_data(d.field("x")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
+            y: AsData::from_data(d.field("y")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
+            z: AsData::from_data(d.field("z")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
         })
     }
 }
 
-impl AsData for crate::hop::geom::Box {
+impl AsData for crate::hop::geom::Box_ {
     fn to_data(&self) -> Data {
         Data::Record(vec![("lo", self.lo.to_data()), ("hi", self.hi.to_data())])
     }
@@ -156,7 +160,7 @@ impl AsData for crate::hop::geom::Box {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
-        Some(crate::hop::geom::Box {
+        Some(crate::hop::geom::Box_ {
             lo: AsData::from_data(d.field("lo")?)?,
             hi: AsData::from_data(d.field("hi")?)?,
         })
@@ -204,9 +208,12 @@ impl AsData for crate::hop::model::Rgb {
             return None;
         }
         Some(crate::hop::model::Rgb {
-            r: AsData::from_data(d.field("r")?)?,
-            g: AsData::from_data(d.field("g")?)?,
-            b: AsData::from_data(d.field("b")?)?,
+            r: AsData::from_data(d.field("r")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
+            g: AsData::from_data(d.field("g")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
+            b: AsData::from_data(d.field("b")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
         })
     }
 }
@@ -248,7 +255,8 @@ impl AsData for crate::hop::model::Mover {
             no: AsData::from_data(d.field("no")?)?,
             home: AsData::from_data(d.field("home")?)?,
             step: AsData::from_data(d.field("step")?)?,
-            span: AsData::from_data(d.field("span")?)?,
+            span: AsData::from_data(d.field("span")?)
+                .filter(|v: &Int| crate::conform::range_1_1024(v).unwrap_or(false))?,
             color: AsData::from_data(d.field("color")?)?,
         })
     }
@@ -291,8 +299,10 @@ impl AsData for crate::hop::model::Crawler {
             at: AsData::from_data(d.field("at")?)?,
             lo: AsData::from_data(d.field("lo")?)?,
             hi: AsData::from_data(d.field("hi")?)?,
-            dir: AsData::from_data(d.field("dir")?)?,
-            speed: AsData::from_data(d.field("speed")?)?,
+            dir: AsData::from_data(d.field("dir")?)
+                .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))?,
+            speed: AsData::from_data(d.field("speed")?)
+                .filter(|v: &Int| crate::conform::range_1_8(v).unwrap_or(false))?,
         })
     }
 }
@@ -368,64 +378,12 @@ impl AsData for crate::hop::model::Player {
             at: AsData::from_data(d.field("at")?)?,
             vel: AsData::from_data(d.field("vel")?)?,
             grounded: AsData::from_data(d.field("grounded")?)?,
-            coyote: AsData::from_data(d.field("coyote")?)?,
+            coyote: AsData::from_data(d.field("coyote")?)
+                .filter(|v: &Int| crate::conform::range_0_6(v).unwrap_or(false))?,
             jump_held: AsData::from_data(d.field("jump_held")?)?,
             riding: AsData::from_data(d.field("riding")?)?,
-            yaw: AsData::from_data(d.field("yaw")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::physics::Axis {
-    fn to_data(&self) -> Data {
-        Data::Record(vec![("pos", self.pos.to_data()), ("vel", self.vel.to_data())])
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::physics::Axis {
-            pos: AsData::from_data(d.field("pos")?)?,
-            vel: AsData::from_data(d.field("vel")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::physics::Fall {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("y", self.y.to_data()),
-                ("vel", self.vel.to_data()),
-                ("grounded", self.grounded.to_data()),
-                ("riding", self.riding.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::physics::Fall {
-            y: AsData::from_data(d.field("y")?)?,
-            vel: AsData::from_data(d.field("vel")?)?,
-            grounded: AsData::from_data(d.field("grounded")?)?,
-            riding: AsData::from_data(d.field("riding")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::physics::Placed {
-    fn to_data(&self) -> Data {
-        Data::Record(vec![("no", self.no.to_data()), ("box", self.r#box.to_data())])
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::physics::Placed {
-            no: AsData::from_data(d.field("no")?)?,
-            r#box: AsData::from_data(d.field("box")?)?,
+            yaw: AsData::from_data(d.field("yaw")?)
+                .filter(|v: &Int| crate::conform::range_0_359(v).unwrap_or(false))?,
         })
     }
 }
@@ -450,161 +408,6 @@ impl AsData for crate::hop::render::Asset {
             "FlagMesh" => Some(crate::hop::render::Asset::FlagMesh),
             _ => None,
         }
-    }
-}
-
-impl AsData for crate::hop::render::Draw {
-    fn to_data(&self) -> Data {
-        match self {
-            crate::hop::render::Draw::Cube { r#box, color } => {
-                Data::Variant(
-                    "Cube",
-                    vec![("box", r#box.to_data()), ("color", color.to_data())],
-                )
-            }
-            crate::hop::render::Draw::Wires { r#box, color } => {
-                Data::Variant(
-                    "Wires",
-                    vec![("box", r#box.to_data()), ("color", color.to_data())],
-                )
-            }
-            crate::hop::render::Draw::Mesh { asset, at, yaw } => {
-                Data::Variant(
-                    "Mesh",
-                    vec![
-                        ("asset", asset.to_data()),
-                        ("at", at.to_data()),
-                        ("yaw", yaw.to_data()),
-                    ],
-                )
-            }
-        }
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        let Data::Variant(name, _) = d else { return None };
-        match *name {
-            "Cube" => {
-                Some(crate::hop::render::Draw::Cube {
-                    r#box: AsData::from_data(d.field("box")?)?,
-                    color: AsData::from_data(d.field("color")?)?,
-                })
-            }
-            "Wires" => {
-                Some(crate::hop::render::Draw::Wires {
-                    r#box: AsData::from_data(d.field("box")?)?,
-                    color: AsData::from_data(d.field("color")?)?,
-                })
-            }
-            "Mesh" => {
-                Some(crate::hop::render::Draw::Mesh {
-                    asset: AsData::from_data(d.field("asset")?)?,
-                    at: AsData::from_data(d.field("at")?)?,
-                    yaw: AsData::from_data(d.field("yaw")?)?,
-                })
-            }
-            _ => None,
-        }
-    }
-}
-
-impl AsData for crate::hop::render::Label {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("x", self.x.to_data()),
-                ("y", self.y.to_data()),
-                ("size", self.size.to_data()),
-                ("text", self.text.to_data()),
-                ("color", self.color.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::render::Label {
-            x: AsData::from_data(d.field("x")?)?,
-            y: AsData::from_data(d.field("y")?)?,
-            size: AsData::from_data(d.field("size")?)?,
-            text: AsData::from_data(d.field("text")?)?,
-            color: AsData::from_data(d.field("color")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::render::Frame {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("sky", self.sky.to_data()),
-                ("eye", self.eye.to_data()),
-                ("target", self.target.to_data()),
-                ("time", self.time.to_data()),
-                ("world", self.world.to_data()),
-                ("labels", self.labels.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::render::Frame {
-            sky: AsData::from_data(d.field("sky")?)?,
-            eye: AsData::from_data(d.field("eye")?)?,
-            target: AsData::from_data(d.field("target")?)?,
-            time: AsData::from_data(d.field("time")?)?,
-            world: AsData::from_data(d.field("world")?)?,
-            labels: AsData::from_data(d.field("labels")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::tests::runs::Hold {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![("ticks", self.ticks.to_data()), ("keys", self.keys.to_data())],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::tests::runs::Hold {
-            ticks: AsData::from_data(d.field("ticks")?)?,
-            keys: AsData::from_data(d.field("keys")?)?,
-        })
-    }
-}
-
-impl AsData for crate::hop::world::View {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("stage", self.stage.to_data()),
-                ("ticks", self.ticks.to_data()),
-                ("player", self.player.to_data()),
-                ("taken", self.taken.to_data()),
-                ("crawlers", self.crawlers.to_data()),
-                ("lives", self.lives.to_data()),
-                ("mode", self.mode.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::hop::world::View {
-            stage: AsData::from_data(d.field("stage")?)?,
-            ticks: AsData::from_data(d.field("ticks")?)?,
-            player: AsData::from_data(d.field("player")?)?,
-            taken: AsData::from_data(d.field("taken")?)?,
-            crawlers: AsData::from_data(d.field("crawlers")?)?,
-            lives: AsData::from_data(d.field("lives")?)?,
-            mode: AsData::from_data(d.field("mode")?)?,
-        })
     }
 }
 
@@ -637,7 +440,7 @@ fn data_world(d: &Data) -> Option<World> {
 }
 
 /// The app `apps.rust.SkyhopRust`: what its libraries' runtimes read.
-pub static APP: App = App {
+pub static APP: App<Machine> = App {
     name: "SkyhopRust",
     qualified: "apps.rust.SkyhopRust",
     module: "apps.rust",
@@ -934,7 +737,7 @@ pub static APP: App = App {
             result: &TY_UNIT,
             triggers: &[],
             uses: &[],
-            writes: false,
+            writes: true,
             call: call_lose_11,
         },
         Rule {
@@ -1264,19 +1067,26 @@ pub static APP: App = App {
     ],
     world_data,
     data_world,
-    lawful: rt::runner::lawful,
 };
 
-/// `hop.model.Rgb`.
+/// `Rgb`.
 pub static TY_RGB: Ty = Ty {
     name: "Rgb",
     shape: Shape::Record(
         &[("r", &TY_RANGE_0_255), ("g", &TY_RANGE_0_255), ("b", &TY_RANGE_0_255)],
     ),
     range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Rgb>(d, |_| true),
+};
+
+/// `0..=255`.
+pub static TY_RANGE_0_255: Ty = Ty {
+    name: "0..=255",
+    shape: Shape::Int,
+    range: Some((0, 255)),
     admits: |d| rt::data::admits::<
-        crate::hop::model::Rgb,
-    >(d, |v| crate::conform::rgb(v).unwrap_or(false)),
+        Int,
+    >(d, |v| crate::conform::range_0_255(v).unwrap_or(false)),
 };
 
 /// `()`.
@@ -1287,14 +1097,20 @@ pub static TY_UNIT: Ty = Ty {
     admits: |d| rt::data::admits::<()>(d, |_| true),
 };
 
-/// `hop.geom.Vec3`.
+/// `Vec3`.
 pub static TY_VEC3: Ty = Ty {
     name: "Vec3",
     shape: Shape::Record(&[("x", &TY_SUB), ("y", &TY_SUB), ("z", &TY_SUB)]),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::geom::Vec3,
-    >(d, |v| crate::conform::vec3(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<crate::hop::geom::Vec3>(d, |_| true),
+};
+
+/// `Sub`.
+pub static TY_SUB: Ty = Ty {
+    name: "Sub",
+    shape: Shape::Int,
+    range: Some((-1048576, 1048576)),
+    admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::sub(v).unwrap_or(false)),
 };
 
 /// `Int`.
@@ -1305,17 +1121,15 @@ pub static TY_INT: Ty = Ty {
     admits: |d| rt::data::admits::<Int>(d, |_| true),
 };
 
-/// `hop.geom.Box`.
+/// `Box`.
 pub static TY_BOX: Ty = Ty {
     name: "Box",
     shape: Shape::Record(&[("lo", &TY_VEC3), ("hi", &TY_VEC3)]),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::geom::Box,
-    >(d, |v| crate::conform::r#box(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<crate::hop::geom::Box_>(d, |_| true),
 };
 
-/// `hop.render.Asset`.
+/// `Asset`.
 pub static TY_ASSET: Ty = Ty {
     name: "Asset",
     shape: Shape::Sum(
@@ -1343,7 +1157,7 @@ pub static TY_TEXT: Ty = Ty {
     admits: |d| rt::data::admits::<String>(d, |_| true),
 };
 
-/// `hop.levels.LevelNo`.
+/// `LevelNo`.
 pub static TY_LEVEL_NO: Ty = Ty {
     name: "LevelNo",
     shape: Shape::Int,
@@ -1353,7 +1167,7 @@ pub static TY_LEVEL_NO: Ty = Ty {
     >(d, |v| crate::conform::level_no(v).unwrap_or(false)),
 };
 
-/// `hop.model.Pad`.
+/// `Pad`.
 pub static TY_PAD: Ty = Ty {
     name: "Pad",
     shape: Shape::Record(
@@ -1369,6 +1183,14 @@ pub static TY_PAD: Ty = Ty {
     admits: |d| rt::data::admits::<crate::hop::model::Pad>(d, |_| true),
 };
 
+/// `Bool`.
+pub static TY_BOOL: Ty = Ty {
+    name: "Bool",
+    shape: Shape::Bool,
+    range: None,
+    admits: |d| rt::data::admits::<bool>(d, |_| true),
+};
+
 /// `List[Text]`.
 pub static TY_LIST_TEXT: Ty = Ty {
     name: "List[Text]",
@@ -1377,7 +1199,7 @@ pub static TY_LIST_TEXT: Ty = Ty {
     admits: |d| rt::data::admits::<Vec<String>>(d, |_| true),
 };
 
-/// `hop.model.Level`.
+/// `Level`.
 pub static TY_LEVEL: Ty = Ty {
     name: "Level",
     shape: Shape::Record(
@@ -1392,12 +1214,121 @@ pub static TY_LEVEL: Ty = Ty {
         ],
     ),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::model::Level,
-    >(d, |v| crate::conform::level(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<crate::hop::model::Level>(d, |_| true),
 };
 
-/// `hop.model.Player`.
+/// `List[Solid]`.
+pub static TY_LIST_SOLID: Ty = Ty {
+    name: "List[Solid]",
+    shape: Shape::List(&TY_SOLID),
+    range: None,
+    admits: |d| rt::data::admits::<Vec<crate::hop::model::Solid>>(d, |_| true),
+};
+
+/// `Solid`.
+pub static TY_SOLID: Ty = Ty {
+    name: "Solid",
+    shape: Shape::Record(&[("box", &TY_BOX), ("color", &TY_RGB)]),
+    range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Solid>(d, |_| true),
+};
+
+/// `List[Mover]`.
+pub static TY_LIST_MOVER: Ty = Ty {
+    name: "List[Mover]",
+    shape: Shape::List(&TY_MOVER),
+    range: None,
+    admits: |d| rt::data::admits::<Vec<crate::hop::model::Mover>>(d, |_| true),
+};
+
+/// `Mover`.
+pub static TY_MOVER: Ty = Ty {
+    name: "Mover",
+    shape: Shape::Record(
+        &[
+            ("no", &TY_INT),
+            ("home", &TY_BOX),
+            ("step", &TY_VEC3),
+            ("span", &TY_RANGE_1_1024),
+            ("color", &TY_RGB),
+        ],
+    ),
+    range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Mover>(d, |_| true),
+};
+
+/// `1..=1024`.
+pub static TY_RANGE_1_1024: Ty = Ty {
+    name: "1..=1024",
+    shape: Shape::Int,
+    range: Some((1, 1024)),
+    admits: |d| rt::data::admits::<
+        Int,
+    >(d, |v| crate::conform::range_1_1024(v).unwrap_or(false)),
+};
+
+/// `List[Gem]`.
+pub static TY_LIST_GEM: Ty = Ty {
+    name: "List[Gem]",
+    shape: Shape::List(&TY_GEM),
+    range: None,
+    admits: |d| rt::data::admits::<Vec<crate::hop::model::Gem>>(d, |_| true),
+};
+
+/// `Gem`.
+pub static TY_GEM: Ty = Ty {
+    name: "Gem",
+    shape: Shape::Record(&[("no", &TY_INT), ("at", &TY_VEC3)]),
+    range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Gem>(d, |_| true),
+};
+
+/// `List[Crawler]`.
+pub static TY_LIST_CRAWLER: Ty = Ty {
+    name: "List[Crawler]",
+    shape: Shape::List(&TY_CRAWLER),
+    range: None,
+    admits: |d| rt::data::admits::<Vec<crate::hop::model::Crawler>>(d, |_| true),
+};
+
+/// `Crawler`.
+pub static TY_CRAWLER: Ty = Ty {
+    name: "Crawler",
+    shape: Shape::Record(
+        &[
+            ("no", &TY_INT),
+            ("at", &TY_VEC3),
+            ("lo", &TY_INT),
+            ("hi", &TY_INT),
+            ("dir", &TY_RANGE_MINUS1_1),
+            ("speed", &TY_RANGE_1_8),
+        ],
+    ),
+    range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Crawler>(d, |_| true),
+};
+
+/// `-1..=1`.
+pub static TY_RANGE_MINUS1_1: Ty = Ty {
+    name: "-1..=1",
+    shape: Shape::Int,
+    range: Some((-1, 1)),
+    admits: |d| rt::data::admits::<
+        Int,
+    >(d, |v| crate::conform::range_minus1_1(v).unwrap_or(false)),
+};
+
+/// `1..=8`.
+pub static TY_RANGE_1_8: Ty = Ty {
+    name: "1..=8",
+    shape: Shape::Int,
+    range: Some((1, 8)),
+    admits: |d| rt::data::admits::<
+        Int,
+    >(d, |v| crate::conform::range_1_8(v).unwrap_or(false)),
+};
+
+/// `Player`.
 pub static TY_PLAYER: Ty = Ty {
     name: "Player",
     shape: Shape::Record(
@@ -1412,111 +1343,7 @@ pub static TY_PLAYER: Ty = Ty {
         ],
     ),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::model::Player,
-    >(d, |v| crate::conform::player(v).unwrap_or(false)),
-};
-
-/// `Set[Int]`.
-pub static TY_SET_INT: Ty = Ty {
-    name: "Set[Int]",
-    shape: Shape::Set(&TY_INT),
-    range: None,
-    admits: |d| rt::data::admits::<BTreeSet<Int>>(d, |_| true),
-};
-
-/// `Map[Int, hop.model.Crawler]`.
-pub static TY_MAP_INT_CRAWLER: Ty = Ty {
-    name: "Map[Int, hop.model.Crawler]",
-    shape: Shape::Map(&TY_INT, &TY_CRAWLER),
-    range: None,
-    admits: |d| rt::data::admits::<
-        BTreeMap<Int, crate::hop::model::Crawler>,
-    >(d, |v| crate::conform::map_int_crawler(v).unwrap_or(false)),
-};
-
-/// `0..=3`.
-pub static TY_RANGE_0_3: Ty = Ty {
-    name: "0..=3",
-    shape: Shape::Int,
-    range: Some((0, 3)),
-    admits: |d| rt::data::admits::<
-        Int,
-    >(d, |v| crate::conform::range_0_3(v).unwrap_or(false)),
-};
-
-/// `hop.model.Mode`.
-pub static TY_MODE: Ty = Ty {
-    name: "Mode",
-    shape: Shape::Sum(&[("Playing", &[]), ("Won", &[]), ("Lost", &[])]),
-    range: None,
-    admits: |d| rt::data::admits::<crate::hop::model::Mode>(d, |_| true),
-};
-
-/// `0..=255`.
-pub static TY_RANGE_0_255: Ty = Ty {
-    name: "0..=255",
-    shape: Shape::Int,
-    range: Some((0, 255)),
-    admits: |d| rt::data::admits::<
-        Int,
-    >(d, |v| crate::conform::range_0_255(v).unwrap_or(false)),
-};
-
-/// `hop.geom.Sub`.
-pub static TY_SUB: Ty = Ty {
-    name: "Sub",
-    shape: Shape::Int,
-    range: Some((-1048576, 1048576)),
-    admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::sub(v).unwrap_or(false)),
-};
-
-/// `Bool`.
-pub static TY_BOOL: Ty = Ty {
-    name: "Bool",
-    shape: Shape::Bool,
-    range: None,
-    admits: |d| rt::data::admits::<bool>(d, |_| true),
-};
-
-/// `List[hop.model.Solid]`.
-pub static TY_LIST_SOLID: Ty = Ty {
-    name: "List[hop.model.Solid]",
-    shape: Shape::List(&TY_SOLID),
-    range: None,
-    admits: |d| rt::data::admits::<
-        Vec<crate::hop::model::Solid>,
-    >(d, |v| crate::conform::list_solid(v).unwrap_or(false)),
-};
-
-/// `List[hop.model.Mover]`.
-pub static TY_LIST_MOVER: Ty = Ty {
-    name: "List[hop.model.Mover]",
-    shape: Shape::List(&TY_MOVER),
-    range: None,
-    admits: |d| rt::data::admits::<
-        Vec<crate::hop::model::Mover>,
-    >(d, |v| crate::conform::list_mover(v).unwrap_or(false)),
-};
-
-/// `List[hop.model.Gem]`.
-pub static TY_LIST_GEM: Ty = Ty {
-    name: "List[hop.model.Gem]",
-    shape: Shape::List(&TY_GEM),
-    range: None,
-    admits: |d| rt::data::admits::<
-        Vec<crate::hop::model::Gem>,
-    >(d, |v| crate::conform::list_gem(v).unwrap_or(false)),
-};
-
-/// `List[hop.model.Crawler]`.
-pub static TY_LIST_CRAWLER: Ty = Ty {
-    name: "List[hop.model.Crawler]",
-    shape: Shape::List(&TY_CRAWLER),
-    range: None,
-    admits: |d| rt::data::admits::<
-        Vec<crate::hop::model::Crawler>,
-    >(d, |v| crate::conform::list_crawler(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<crate::hop::model::Player>(d, |_| true),
 };
 
 /// `0..=6`.
@@ -1537,89 +1364,38 @@ pub static TY_OPTION_INT: Ty = Ty {
     admits: |d| rt::data::admits::<Opt<Int>>(d, |_| true),
 };
 
-/// `hop.model.Crawler`.
-pub static TY_CRAWLER: Ty = Ty {
-    name: "Crawler",
-    shape: Shape::Record(
-        &[
-            ("no", &TY_INT),
-            ("at", &TY_VEC3),
-            ("lo", &TY_INT),
-            ("hi", &TY_INT),
-            ("dir", &TY_RANGE_M1_1),
-            ("speed", &TY_RANGE_1_8),
-        ],
-    ),
+/// `Set[Int]`.
+pub static TY_SET_INT: Ty = Ty {
+    name: "Set[Int]",
+    shape: Shape::Set(&TY_INT),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::model::Crawler,
-    >(d, |v| crate::conform::crawler(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<BTreeSet<Int>>(d, |_| true),
 };
 
-/// `hop.model.Solid`.
-pub static TY_SOLID: Ty = Ty {
-    name: "Solid",
-    shape: Shape::Record(&[("box", &TY_BOX), ("color", &TY_RGB)]),
+/// `Map[Int, Crawler]`.
+pub static TY_MAP_INT_CRAWLER: Ty = Ty {
+    name: "Map[Int, Crawler]",
+    shape: Shape::Map(&TY_INT, &TY_CRAWLER),
     range: None,
     admits: |d| rt::data::admits::<
-        crate::hop::model::Solid,
-    >(d, |v| crate::conform::solid(v).unwrap_or(false)),
+        BTreeMap<Int, crate::hop::model::Crawler>,
+    >(d, |_| true),
 };
 
-/// `hop.model.Mover`.
-pub static TY_MOVER: Ty = Ty {
-    name: "Mover",
-    shape: Shape::Record(
-        &[
-            ("no", &TY_INT),
-            ("home", &TY_BOX),
-            ("step", &TY_VEC3),
-            ("span", &TY_RANGE_1_1024),
-            ("color", &TY_RGB),
-        ],
-    ),
-    range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::model::Mover,
-    >(d, |v| crate::conform::mover(v).unwrap_or(false)),
-};
-
-/// `hop.model.Gem`.
-pub static TY_GEM: Ty = Ty {
-    name: "Gem",
-    shape: Shape::Record(&[("no", &TY_INT), ("at", &TY_VEC3)]),
-    range: None,
-    admits: |d| rt::data::admits::<
-        crate::hop::model::Gem,
-    >(d, |v| crate::conform::gem(v).unwrap_or(false)),
-};
-
-/// `-1..=1`.
-pub static TY_RANGE_M1_1: Ty = Ty {
-    name: "-1..=1",
+/// `0..=3`.
+pub static TY_RANGE_0_3: Ty = Ty {
+    name: "0..=3",
     shape: Shape::Int,
-    range: Some((-1, 1)),
+    range: Some((0, 3)),
     admits: |d| rt::data::admits::<
         Int,
-    >(d, |v| crate::conform::range_minus1_1(v).unwrap_or(false)),
+    >(d, |v| crate::conform::range_0_3(v).unwrap_or(false)),
 };
 
-/// `1..=8`.
-pub static TY_RANGE_1_8: Ty = Ty {
-    name: "1..=8",
-    shape: Shape::Int,
-    range: Some((1, 8)),
-    admits: |d| rt::data::admits::<
-        Int,
-    >(d, |v| crate::conform::range_1_8(v).unwrap_or(false)),
-};
-
-/// `1..=1024`.
-pub static TY_RANGE_1_1024: Ty = Ty {
-    name: "1..=1024",
-    shape: Shape::Int,
-    range: Some((1, 1024)),
-    admits: |d| rt::data::admits::<
-        Int,
-    >(d, |v| crate::conform::range_1_1024(v).unwrap_or(false)),
+/// `Mode`.
+pub static TY_MODE: Ty = Ty {
+    name: "Mode",
+    shape: Shape::Sum(&[("Playing", &[]), ("Won", &[]), ("Lost", &[])]),
+    range: None,
+    admits: |d| rt::data::admits::<crate::hop::model::Mode>(d, |_| true),
 };

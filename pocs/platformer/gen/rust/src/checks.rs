@@ -1,15 +1,15 @@
 //! Every check of the program, as `spec-lang test` names and runs it.
 
 use crate::rt::{self, Int, Opt, R};
+use crate::machine::Machine;
 use crate::rt::rng::Rng;
-use crate::rt::runner::{Body, Check, Given, LawBody, LawDecl, TestDecl, Trace, What};
-use crate::machine::{Machine, Pools};
+use crate::rt::program::{Body, Check, Given, LawBody, LawDecl, TestDecl, What};
+use crate::machine::{Pools, Trace};
 use std::collections::BTreeSet;
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.past_the_first_ledge`.
 fn given_25_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -25,7 +25,6 @@ fn given_25_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -33,7 +32,6 @@ fn given_25_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_step`.
 fn given_26_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -49,7 +47,6 @@ fn given_26_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -60,35 +57,34 @@ fn given_27_0(m: &mut Machine) -> R<()> {
         String::from("box"),
         crate::hop::geom::Vec3::new(0, 0, 0)?,
         vec![
-            crate::hop::model::Solid::new(
-                crate::hop::geom::Box::new(
-                    crate::hop::geom::Vec3::new(
+            crate::hop::model::Solid {
+                r#box: crate::hop::geom::Box_ {
+                    lo: crate::hop::geom::Vec3::new(
                         rt::int::neg(512)?,
                         rt::int::neg(256)?,
                         rt::int::neg(512)?,
                     )?,
-                    crate::hop::geom::Vec3::new(512, 0, 512)?,
-                )?,
-                crate::hop::model::Rgb::new(0, 0, 0)?,
-            )?,
-            crate::hop::model::Solid::new(
-                crate::hop::geom::Box::new(
-                    crate::hop::geom::Vec3::new(
+                    hi: crate::hop::geom::Vec3::new(512, 0, 512)?,
+                },
+                color: crate::hop::model::Rgb::new(0, 0, 0)?,
+            },
+            crate::hop::model::Solid {
+                r#box: crate::hop::geom::Box_ {
+                    lo: crate::hop::geom::Vec3::new(
                         rt::int::neg(512)?,
                         400,
                         rt::int::neg(512)?,
                     )?,
-                    crate::hop::geom::Vec3::new(512, 600, 512)?,
-                )?,
-                crate::hop::model::Rgb::new(0, 0, 0)?,
-            )?,
+                    hi: crate::hop::geom::Vec3::new(512, 600, 512)?,
+                },
+                color: crate::hop::model::Rgb::new(0, 0, 0)?,
+            },
         ],
         None,
         None,
         None,
         crate::hop::geom::Vec3::new(100000, 0, 0)?,
     )?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -104,7 +100,6 @@ fn given_27_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -112,7 +107,6 @@ fn given_27_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.riding_the_mover`.
 fn given_28_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -128,7 +122,6 @@ fn given_28_1(m: &mut Machine) -> R<()> {
         Some(Opt::Some(1)),
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -136,7 +129,6 @@ fn given_28_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.above_the_mover`.
 fn given_29_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -152,7 +144,6 @@ fn given_29_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -160,7 +151,6 @@ fn given_29_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.at_the_third_gem`.
 fn given_30_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -176,7 +166,6 @@ fn given_30_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -184,7 +173,6 @@ fn given_30_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_on_the_crawler`.
 fn given_31_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -206,10 +194,6 @@ fn given_31_1(m: &mut Machine) -> R<()> {
             ),
         ],
     );
-    rt::claim(
-        crate::conform::map_int_crawler(&v)?,
-        "the `@given` value of hop.world.crawlers",
-    )?;
     m.world.crawlers = v;
     Ok(())
 }
@@ -225,7 +209,6 @@ fn given_31_2(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -233,7 +216,6 @@ fn given_31_2(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_crawler`.
 fn given_32_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -255,10 +237,6 @@ fn given_32_1(m: &mut Machine) -> R<()> {
             ),
         ],
     );
-    rt::claim(
-        crate::conform::map_int_crawler(&v)?,
-        "the `@given` value of hop.world.crawlers",
-    )?;
     m.world.crawlers = v;
     Ok(())
 }
@@ -274,7 +252,6 @@ fn given_32_2(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -282,7 +259,6 @@ fn given_32_2(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out`.
 fn given_33_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -298,7 +274,6 @@ fn given_33_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -306,7 +281,6 @@ fn given_33_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
 fn given_34_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -330,7 +304,6 @@ fn given_34_2(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -338,7 +311,6 @@ fn given_34_2(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.beside_the_flag`.
 fn given_35_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -354,7 +326,6 @@ fn given_35_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -362,7 +333,6 @@ fn given_35_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
 fn given_36_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -385,7 +355,6 @@ fn given_36_2(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -393,7 +362,6 @@ fn given_36_2(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.rising_beside_the_crawler`.
 fn given_37_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -415,10 +383,6 @@ fn given_37_1(m: &mut Machine) -> R<()> {
             ),
         ],
     );
-    rt::claim(
-        crate::conform::map_int_crawler(&v)?,
-        "the `@given` value of hop.world.crawlers",
-    )?;
     m.world.crawlers = v;
     Ok(())
 }
@@ -434,7 +398,6 @@ fn given_37_2(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -442,7 +405,6 @@ fn given_37_2(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.under_the_mover`.
 fn given_38_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -458,7 +420,6 @@ fn given_38_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
@@ -466,7 +427,6 @@ fn given_38_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_fast_onto_the_floor`.
 fn given_39_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?;
-    rt::claim(crate::conform::level(&v)?, "the `@given` value of hop.world.stage")?;
     m.world.stage = v;
     Ok(())
 }
@@ -482,18 +442,12 @@ fn given_39_1(m: &mut Machine) -> R<()> {
         None,
         None,
     )?;
-    rt::claim(crate::conform::player(&v)?, "the `@given` value of hop.world.player")?;
     m.world.player = v;
     Ok(())
 }
 
-/// A test with parameters has no one end world.
-fn no_end(_: &mut Machine) -> R<()> {
-    Err(rt::stop("E-TYPE-MISMATCH", "a test with parameters has no one end world"))
-}
-
 /// The parameters of `hop.laws.never_inside_a_solid` besides its trace, drawn after it.
-fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::never_inside_a_solid(
             m,
@@ -503,7 +457,7 @@ fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.speed_is_bounded` besides its trace, drawn after it.
-fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::speed_is_bounded(
             m,
@@ -513,7 +467,7 @@ fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.taken_only_grows` besides its trace, drawn after it.
-fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_only_grows(
             m,
@@ -523,7 +477,7 @@ fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.lives_never_rise` besides its trace, drawn after it.
-fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lives_never_rise(
             m,
@@ -533,7 +487,7 @@ fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.lost_means_no_lives` besides its trace, drawn after it.
-fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lost_means_no_lives(
             m,
@@ -543,12 +497,12 @@ fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.over_is_final` besides its trace, drawn after it.
-fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::over_is_final(m, t)))
 }
 
 /// The parameters of `hop.laws.one_tick_per_step` besides its trace, drawn after it.
-fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::one_tick_per_step(
             m,
@@ -558,7 +512,7 @@ fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// The parameters of `hop.laws.taken_are_real_gems` besides its trace, drawn after it.
-fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
+fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_are_real_gems(
             m,
@@ -568,295 +522,322 @@ fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody> {
 }
 
 /// `hop.geom.plus case[0]`.
-fn case_0(_m: &mut Machine) -> R<bool> {
+fn case_0(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::plus(
             crate::hop::geom::Vec3::new(1, 2, 3)?,
             crate::hop::geom::Vec3::new(10, 20, 30)?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(11, 22, 33)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.around_feet case[0]`.
-fn case_1(_m: &mut Machine) -> R<bool> {
+fn case_1(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::around_feet(
             crate::hop::geom::Vec3::new(0, 0, 0)?,
             crate::hop::geom::Vec3::new(64, 192, 64)?,
         ),
     )?;
-    let want: crate::hop::geom::Box = crate::hop::geom::Box::new(
-        crate::hop::geom::Vec3::new(rt::int::neg(64)?, 0, rt::int::neg(64)?)?,
-        crate::hop::geom::Vec3::new(64, 192, 64)?,
-    )?;
-    Ok(got == Ok(want))
+    rt::digest::reply(&got);
+    let want: crate::hop::geom::Box_ = crate::hop::geom::Box_ {
+        lo: crate::hop::geom::Vec3::new(rt::int::neg(64)?, 0, rt::int::neg(64)?)?,
+        hi: crate::hop::geom::Vec3::new(64, 192, 64)?,
+    };
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.overlaps case[0]`.
-fn case_2(_m: &mut Machine) -> R<bool> {
+fn case_2(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::overlaps(
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(0, 0, 0)?,
-                crate::hop::geom::Vec3::new(2, 2, 2)?,
-            )?,
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(1, 1, 1)?,
-                crate::hop::geom::Vec3::new(3, 3, 3)?,
-            )?,
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
+            },
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(1, 1, 1)?,
+                hi: crate::hop::geom::Vec3::new(3, 3, 3)?,
+            },
         ),
     )?;
+    rt::digest::reply(&got);
     let want: bool = true;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.overlaps case[1]`.
-fn case_3(_m: &mut Machine) -> R<bool> {
+fn case_3(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::overlaps(
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(0, 0, 0)?,
-                crate::hop::geom::Vec3::new(2, 2, 2)?,
-            )?,
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(2, 0, 0)?,
-                crate::hop::geom::Vec3::new(4, 2, 2)?,
-            )?,
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
+            },
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(2, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
+            },
         ),
     )?;
+    rt::digest::reply(&got);
     let want: bool = false;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.touches case[0]`.
-fn case_4(_m: &mut Machine) -> R<bool> {
+fn case_4(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::touches(
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(0, 0, 0)?,
-                crate::hop::geom::Vec3::new(2, 2, 2)?,
-            )?,
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(2, 0, 0)?,
-                crate::hop::geom::Vec3::new(4, 2, 2)?,
-            )?,
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
+            },
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(2, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
+            },
         ),
     )?;
+    rt::digest::reply(&got);
     let want: bool = true;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.touches case[1]`.
-fn case_5(_m: &mut Machine) -> R<bool> {
+fn case_5(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::touches(
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(0, 0, 0)?,
-                crate::hop::geom::Vec3::new(2, 2, 2)?,
-            )?,
-            crate::hop::geom::Box::new(
-                crate::hop::geom::Vec3::new(3, 0, 0)?,
-                crate::hop::geom::Vec3::new(4, 2, 2)?,
-            )?,
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
+            },
+            crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(3, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
+            },
         ),
     )?;
+    rt::digest::reply(&got);
     let want: bool = false;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[0]`.
-fn case_6(_m: &mut Machine) -> R<bool> {
+fn case_6(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(0, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 0;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[1]`.
-fn case_7(_m: &mut Machine) -> R<bool> {
+fn case_7(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(3, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 3;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[2]`.
-fn case_8(_m: &mut Machine) -> R<bool> {
+fn case_8(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(4, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 4;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[3]`.
-fn case_9(_m: &mut Machine) -> R<bool> {
+fn case_9(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(5, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 3;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[4]`.
-fn case_10(_m: &mut Machine) -> R<bool> {
+fn case_10(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(8, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 0;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.triangle case[5]`.
-fn case_11(_m: &mut Machine) -> R<bool> {
+fn case_11(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::triangle(9, 4))?;
+    rt::digest::reply(&got);
     let want: Int = 1;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.approach case[0]`.
-fn case_12(_m: &mut Machine) -> R<bool> {
+fn case_12(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::approach(0, 3, 2))?;
+    rt::digest::reply(&got);
     let want: Int = 2;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.approach case[1]`.
-fn case_13(_m: &mut Machine) -> R<bool> {
+fn case_13(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::approach(5, 3, 2))?;
+    rt::digest::reply(&got);
     let want: Int = 3;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.approach case[2]`.
-fn case_14(_m: &mut Machine) -> R<bool> {
+fn case_14(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::approach(5, 0, 2))?;
+    rt::digest::reply(&got);
     let want: Int = 3;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.approach case[3]`.
-fn case_15(_m: &mut Machine) -> R<bool> {
+fn case_15(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::geom::approach(rt::int::neg(5)?, 0, 1))?;
+    rt::digest::reply(&got);
     let want: Int = rt::int::neg(4)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.geom.vec_text case[0]`.
-fn case_16(_m: &mut Machine) -> R<bool> {
+fn case_16(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::vec_text(crate::hop::geom::Vec3::new(1, rt::int::neg(2)?, 3)?),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("1,-2,3");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.levels.q case[0]`.
-fn case_25(_m: &mut Machine) -> R<bool> {
+fn case_25(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::levels::q(4))?;
+    rt::digest::reply(&got);
     let want: Int = 256;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.levels.q case[1]`.
-fn case_26(_m: &mut Machine) -> R<bool> {
+fn case_26(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::levels::q(rt::int::neg(2)?))?;
+    rt::digest::reply(&got);
     let want: Int = rt::int::neg(128)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[0]`.
-fn case_27(_m: &mut Machine) -> R<bool> {
+fn case_27(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(None, None, None, None, None)?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(0, 0, 0)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[1]`.
-fn case_28(_m: &mut Machine) -> R<bool> {
+fn case_28(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(16, 0, 0)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[2]`.
-fn case_29(_m: &mut Machine) -> R<bool> {
+fn case_29(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(Some(true), None, Some(true), None, None)?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(
         rt::int::neg(11)?,
         0,
         rt::int::neg(11)?,
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[3]`.
-fn case_30(_m: &mut Machine) -> R<bool> {
+fn case_30(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(Some(true), Some(true), None, None, None)?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(0, 0, 0)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.facing case[0]`.
-fn case_31(_m: &mut Machine) -> R<bool> {
+fn case_31(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, None, None, None, None)?,
             90,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: Int = 90;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.facing case[1]`.
-fn case_32(_m: &mut Machine) -> R<bool> {
+fn case_32(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
             90,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: Int = 0;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.facing case[2]`.
-fn case_33(_m: &mut Machine) -> R<bool> {
+fn case_33(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, None, Some(true), None, None)?,
             0,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: Int = 90;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.facing case[3]`.
-fn case_34(_m: &mut Machine) -> R<bool> {
+fn case_34(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(Some(true), None, None, Some(true), None)?,
             0,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: Int = 225;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.patrol case[0]`.
-fn case_35(_m: &mut Machine) -> R<bool> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
             crate::hop::model::Crawler::new(
@@ -869,6 +850,7 @@ fn case_35(_m: &mut Machine) -> R<bool> {
             )?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::model::Crawler = crate::hop::model::Crawler::new(
         1,
         crate::hop::geom::Vec3::new(4, 0, 0)?,
@@ -877,11 +859,11 @@ fn case_35(_m: &mut Machine) -> R<bool> {
         1,
         4,
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.physics.patrol case[1]`.
-fn case_36(_m: &mut Machine) -> R<bool> {
+fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
             crate::hop::model::Crawler::new(
@@ -894,6 +876,7 @@ fn case_36(_m: &mut Machine) -> R<bool> {
             )?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: crate::hop::model::Crawler = crate::hop::model::Crawler::new(
         1,
         crate::hop::geom::Vec3::new(10, 0, 0)?,
@@ -902,92 +885,99 @@ fn case_36(_m: &mut Machine) -> R<bool> {
         rt::int::neg(1)?,
         4,
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.asset_name case[0]`.
-fn case_37(_m: &mut Machine) -> R<bool> {
+fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::PipMesh),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("pip");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.asset_name case[1]`.
-fn case_38(_m: &mut Machine) -> R<bool> {
+fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::CrawlerMesh),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("crawler");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.asset_name case[2]`.
-fn case_39(_m: &mut Machine) -> R<bool> {
+fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::GemMesh),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("gem");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.asset_name case[3]`.
-fn case_40(_m: &mut Machine) -> R<bool> {
+fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::FlagMesh),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("flag");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.bob case[0]`.
-fn case_41(_m: &mut Machine) -> R<bool> {
+fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(0))?;
+    rt::digest::reply(&got);
     let want: Int = rt::int::neg(32)?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.bob case[1]`.
-fn case_42(_m: &mut Machine) -> R<bool> {
+fn case_42(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(16))?;
+    rt::digest::reply(&got);
     let want: Int = 0;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.bob case[2]`.
-fn case_43(_m: &mut Machine) -> R<bool> {
+fn case_43(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(32))?;
+    rt::digest::reply(&got);
     let want: Int = 32;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.bob case[3]`.
-fn case_44(_m: &mut Machine) -> R<bool> {
+fn case_44(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(48))?;
+    rt::digest::reply(&got);
     let want: Int = 0;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.draw_text case[0]`.
-fn case_45(_m: &mut Machine) -> R<bool> {
+fn case_45(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::draw_text(
-            crate::hop::render::Draw::new_cube(
-                crate::hop::geom::Box::new(
-                    crate::hop::geom::Vec3::new(0, 0, 0)?,
-                    crate::hop::geom::Vec3::new(64, 64, 64)?,
-                )?,
-                crate::hop::model::Rgb::new(1, 2, 3)?,
-            )?,
-        ),
+        crate::hop::render::draw_text(crate::hop::render::Draw::Cube {
+            r#box: crate::hop::geom::Box_ {
+                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                hi: crate::hop::geom::Vec3::new(64, 64, 64)?,
+            },
+            color: crate::hop::model::Rgb::new(1, 2, 3)?,
+        }),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("cube 0,0,0 64,64,64 1,2,3");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.render.draw_text case[1]`.
-fn case_46(_m: &mut Machine) -> R<bool> {
+fn case_46(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::draw_text(
             crate::hop::render::Draw::new_mesh(
@@ -997,12 +987,13 @@ fn case_46(_m: &mut Machine) -> R<bool> {
             )?,
         ),
     )?;
+    rt::digest::reply(&got);
     let want: String = String::from("mesh pip 1,2,3 90");
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// Arguments of `hop.tests.edge.touch_matches_raylib` drawn from its parameters' types.
-fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body> {
+fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
     let pools = Pools::default();
     let a0 = crate::draw::r#box(m, rng, &pools)?;
     let a1 = crate::draw::r#box(m, rng, &pools)?;
@@ -1016,8 +1007,9 @@ fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body> {
 }
 
 /// `hop.tests.runs.pad_of case[0]`.
-fn case_61(_m: &mut Machine) -> R<bool> {
+fn case_61(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("-")))?;
+    rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         None,
         None,
@@ -1025,12 +1017,13 @@ fn case_61(_m: &mut Machine) -> R<bool> {
         None,
         None,
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.tests.runs.pad_of case[1]`.
-fn case_62(_m: &mut Machine) -> R<bool> {
+fn case_62(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("RJ")))?;
+    rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         None,
         Some(true),
@@ -1038,12 +1031,13 @@ fn case_62(_m: &mut Machine) -> R<bool> {
         None,
         Some(true),
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// `hop.tests.runs.pad_of case[2]`.
-fn case_63(_m: &mut Machine) -> R<bool> {
+fn case_63(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("LFB")))?;
+    rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         Some(true),
         None,
@@ -1051,16 +1045,18 @@ fn case_63(_m: &mut Machine) -> R<bool> {
         Some(true),
         None,
     )?;
-    Ok(got == Ok(want))
+    rt::row_value(got, want)
 }
 
 /// Every test, by number.
-pub static TESTS: &[TestDecl] = &[
+pub static TESTS: &[TestDecl<Machine>] = &[
     TestDecl {
         name: "hop.tests.edge.touch_matches_raylib",
         has_params: true,
         given: &[],
-        run: no_end,
+        run: |_| Err(
+            rt::stop("E-TYPE-MISMATCH", "a test with parameters has no one end world"),
+        ),
     },
     TestDecl {
         name: "hop.tests.moves.standing_still_stays_put",
@@ -1319,7 +1315,7 @@ pub static TESTS: &[TestDecl] = &[
 ];
 
 /// Every law, by number.
-pub static LAWS: &[LawDecl] = &[
+pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.never_inside_a_solid",
         traced: &[10, 12],
@@ -1371,7 +1367,7 @@ pub static LAWS: &[LawDecl] = &[
 ];
 
 /// Every check, in the order `spec-lang test` runs them.
-pub static CHECKS: &[Check] = &[
+pub static CHECKS: &[Check<Machine>] = &[
     Check {
         name: "hop.geom.plus case[0]",
         what: What::Case(case_0),

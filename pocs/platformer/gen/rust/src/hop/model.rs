@@ -1,10 +1,10 @@
-//! Module `hop.model`, printed by spec-lang from `src/hop/model.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `hop.model`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, Opt, R, Show};
 
 /// one frame of controls, sampled once per tick
 ///
-/// Record `hop.model.Pad`, `src/hop/model.slg:6`.
+/// Record `hop.model.Pad`, `hop/model.slg:6`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Pad {
     pub left: bool,
@@ -53,7 +53,7 @@ impl Pad {
     }
 }
 
-/// Record `hop.model.Rgb`, `src/hop/model.slg:9`.
+/// Record `hop.model.Rgb`, `hop/model.slg:9`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb {
     pub r: Int,
@@ -80,10 +80,10 @@ impl Rgb {
     }
 }
 
-/// Record `hop.model.Solid`, `src/hop/model.slg:11`.
+/// Record `hop.model.Solid`, `hop/model.slg:11`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Solid {
-    pub r#box: crate::hop::geom::Box,
+    pub r#box: crate::hop::geom::Box_,
     pub color: Rgb,
 }
 
@@ -96,22 +96,13 @@ impl Show for Solid {
     }
 }
 
-impl Solid {
-    /// Builds one, checking every field in order; a field left out (`None`) takes its default.
-    pub fn new(r#box: crate::hop::geom::Box, color: Rgb) -> R<Self> {
-        rt::claim(crate::conform::r#box(&r#box)?, "field `box`")?;
-        rt::claim(crate::conform::rgb(&color)?, "field `color`")?;
-        Ok(Solid { r#box, color })
-    }
-}
-
 /// a one-way platform: it carries whoever lands on it from above and never blocks from the side or below
 ///
-/// Record `hop.model.Mover`, `src/hop/model.slg:13`.
+/// Record `hop.model.Mover`, `hop/model.slg:13`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Mover {
     pub no: Int,
-    pub home: crate::hop::geom::Box,
+    pub home: crate::hop::geom::Box_,
     pub step: crate::hop::geom::Vec3,
     pub span: Int,
     pub color: Rgb,
@@ -136,15 +127,12 @@ impl Mover {
     /// Builds one, checking every field in order; a field left out (`None`) takes its default.
     pub fn new(
         no: Int,
-        home: crate::hop::geom::Box,
+        home: crate::hop::geom::Box_,
         step: crate::hop::geom::Vec3,
         span: Int,
         color: Rgb,
     ) -> R<Self> {
-        rt::claim(crate::conform::r#box(&home)?, "field `home`")?;
-        rt::claim(crate::conform::vec3(&step)?, "field `step`")?;
         rt::claim(crate::conform::range_1_1024(&span)?, "field `span`")?;
-        rt::claim(crate::conform::rgb(&color)?, "field `color`")?;
         Ok(Mover {
             no,
             home,
@@ -155,7 +143,7 @@ impl Mover {
     }
 }
 
-/// Record `hop.model.Gem`, `src/hop/model.slg:16`.
+/// Record `hop.model.Gem`, `hop/model.slg:16`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Gem {
     pub no: Int,
@@ -168,17 +156,9 @@ impl Show for Gem {
     }
 }
 
-impl Gem {
-    /// Builds one, checking every field in order; a field left out (`None`) takes its default.
-    pub fn new(no: Int, at: crate::hop::geom::Vec3) -> R<Self> {
-        rt::claim(crate::conform::vec3(&at)?, "field `at`")?;
-        Ok(Gem { no, at })
-    }
-}
-
 /// a crawler patrols along x between lo and hi
 ///
-/// Record `hop.model.Crawler`, `src/hop/model.slg:18`.
+/// Record `hop.model.Crawler`, `hop/model.slg:18`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Crawler {
     pub no: Int,
@@ -215,7 +195,6 @@ impl Crawler {
         dir: Int,
         speed: Int,
     ) -> R<Self> {
-        rt::claim(crate::conform::vec3(&at)?, "field `at`")?;
         rt::claim(crate::conform::range_minus1_1(&dir)?, "field `dir`")?;
         rt::claim(crate::conform::range_1_8(&speed)?, "field `speed`")?;
         Ok(Crawler {
@@ -229,7 +208,7 @@ impl Crawler {
     }
 }
 
-/// Record `hop.model.Level`, `src/hop/model.slg:21`.
+/// Record `hop.model.Level`, `hop/model.slg:21`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Level {
     pub name: String,
@@ -269,15 +248,9 @@ impl Level {
         crawlers: Option<Vec<Crawler>>,
         goal: crate::hop::geom::Vec3,
     ) -> R<Self> {
-        rt::claim(crate::conform::vec3(&start)?, "field `start`")?;
-        rt::claim(crate::conform::list_solid(&solids)?, "field `solids`")?;
         let movers = movers.unwrap_or_default();
-        rt::claim(crate::conform::list_mover(&movers)?, "field `movers`")?;
         let gems = gems.unwrap_or_default();
-        rt::claim(crate::conform::list_gem(&gems)?, "field `gems`")?;
         let crawlers = crawlers.unwrap_or_default();
-        rt::claim(crate::conform::list_crawler(&crawlers)?, "field `crawlers`")?;
-        rt::claim(crate::conform::vec3(&goal)?, "field `goal`")?;
         Ok(Level {
             name,
             start,
@@ -290,7 +263,7 @@ impl Level {
     }
 }
 
-/// Sum `hop.model.Mode`, `src/hop/model.slg:31`.
+/// Sum `hop.model.Mode`, `hop/model.slg:31`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Playing,
@@ -310,7 +283,7 @@ impl Show for Mode {
 
 /// riding names the mover the feet are on, so the body moves with it
 ///
-/// Record `hop.model.Player`, `src/hop/model.slg:33`.
+/// Record `hop.model.Player`, `hop/model.slg:33`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Player {
     pub at: crate::hop::geom::Vec3,
@@ -350,12 +323,10 @@ impl Player {
         riding: Option<Opt<Int>>,
         yaw: Option<Int>,
     ) -> R<Self> {
-        rt::claim(crate::conform::vec3(&at)?, "field `at`")?;
         let vel = match vel {
             Some(v) => v,
             None => crate::hop::geom::Vec3::new(0, 0, 0)?,
         };
-        rt::claim(crate::conform::vec3(&vel)?, "field `vel`")?;
         let grounded = grounded.unwrap_or_default();
         let coyote = coyote.unwrap_or_default();
         rt::claim(crate::conform::range_0_6(&coyote)?, "field `coyote`")?;

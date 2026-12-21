@@ -1,21 +1,21 @@
-//! Module `todo.model`, printed by spec-lang from `src/todo/model.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `todo.model`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, R, Show};
 use std::collections::BTreeSet;
 
-/// Type `todo.model.Title`, `src/todo/model.slg:14`.
+/// Type `todo.model.Title`, `todo/model.slg:14`.
 /// Checked against `Text where is_title(self)` wherever a value of it is given.
 pub type Title = String;
 
-/// Type `todo.model.Tag`, `src/todo/model.slg:15`.
+/// Type `todo.model.Tag`, `todo/model.slg:15`.
 /// Checked against `Text where is_tag(self)` wherever a value of it is given.
 pub type Tag = String;
 
-/// Type `todo.model.TaskNo`, `src/todo/model.slg:16`.
+/// Type `todo.model.TaskNo`, `todo/model.slg:16`.
 /// Checked against `Int where self >= 1` wherever a value of it is given.
 pub type TaskNo = Int;
 
-/// Sum `todo.model.Status`, `src/todo/model.slg:18`.
+/// Sum `todo.model.Status`, `todo/model.slg:18`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
     Open,
@@ -31,7 +31,7 @@ impl Show for Status {
     }
 }
 
-/// Sum `todo.model.Priority`, `src/todo/model.slg:19`.
+/// Sum `todo.model.Priority`, `todo/model.slg:19`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
     Low,
@@ -49,7 +49,7 @@ impl Show for Priority {
     }
 }
 
-/// Record `todo.model.Task`, `src/todo/model.slg:21`.
+/// Record `todo.model.Task`, `todo/model.slg:21`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Task {
     pub no: Int,
@@ -122,7 +122,7 @@ pub fn task_no_holds(self_: Int) -> R<bool> {
 
 /// a title fits on one line of a terminal list
 ///
-/// Fn `todo.model.is_title`, `src/todo/model.slg:3`.
+/// Fn `todo.model.is_title`, `todo/model.slg:3`.
 pub fn is_title(t: String) -> R<bool> {
     Ok(
         (((((rt::text::size(&rt::text::trim(&t)) >= 1) && (rt::text::size(&t) <= 200))
@@ -137,7 +137,7 @@ pub fn is_title(t: String) -> R<bool> {
 
 /// a tag is typed in a shell without quotes, and never reads as a flag
 ///
-/// Fn `todo.model.is_tag`, `src/todo/model.slg:9`.
+/// Fn `todo.model.is_tag`, `todo/model.slg:9`.
 pub fn is_tag(t: String) -> R<bool> {
     let tmp1 = 1;
     Ok(

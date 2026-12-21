@@ -1,7 +1,7 @@
 //! Patterns: the LIR's steps become an `if let` chain over references into the scrutinee, then bindings.
 
 use crate::code::{Code, Fx};
-use crate::names::{ident, local};
+use crate::names::ident;
 use spec_lang_lir::node::{Arm, Expr, Pat, PatStep, PathStep};
 use spec_lang_lir::{LTy, TypeDef};
 use std::collections::BTreeMap;
@@ -157,10 +157,10 @@ impl Fx<'_, '_> {
                             };
                             let path = self.cx.type_path(*ty, self.module);
                             ch.links.push(Link::Let {
-                                pat: format!("{path}::{} {{ {fname}: {p}, .. }}", self.variant_name(*ty, *tag)),
+                                pat: format!("{path}::{} {{ {fname}: {p}, .. }}", self.cx.names.variant(*ty, *tag)),
                                 of: parent.refx.clone(),
                             });
-                            if self.cx.is_boxed(*ty, *tag, *index) {
+                            if self.cx.is_boxed(*ty, Some(*tag), *index) {
                                 Node { refx: format!("&**{p}"), base: p, ty: fty }
                             } else {
                                 Node { refx: p.clone(), base: p, ty: fty }
@@ -233,7 +233,7 @@ impl Fx<'_, '_> {
                             _ => false,
                         };
                         let path = self.cx.type_path(*ty, self.module);
-                        let v = self.variant_name(*ty, *tag);
+                        let v = self.cx.names.variant(*ty, *tag);
                         if has_fields { format!("{path}::{v} {{ .. }}") } else { format!("{path}::{v}") }
                     };
                     ch.links.push(Link::Let { pat, of: n.refx });
@@ -266,7 +266,7 @@ impl Fx<'_, '_> {
                     } else {
                         format!("({d}).clone()")
                     };
-                    ch.binds.push((local(name), format!("let {} = {owned};", local(name))));
+                    ch.binds.push((ident(name), format!("let {} = {owned};", ident(name))));
                 }
             }
         }

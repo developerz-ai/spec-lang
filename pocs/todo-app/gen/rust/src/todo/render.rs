@@ -1,9 +1,9 @@
-//! Module `todo.render`, printed by spec-lang from `src/todo/render.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `todo.render`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, R, Show};
 use std::collections::BTreeSet;
 
-/// Fn `todo.render.mark`, `src/todo/render.slg:8`.
+/// Fn `todo.render.mark`, `todo/render.slg:8`.
 pub fn mark(s: crate::todo::model::Status) -> R<String> {
     Ok(
         match &s {
@@ -13,7 +13,7 @@ pub fn mark(s: crate::todo::model::Status) -> R<String> {
     )
 }
 
-/// Fn `todo.render.badge`, `src/todo/render.slg:13`.
+/// Fn `todo.render.badge`, `todo/render.slg:13`.
 pub fn badge(p: crate::todo::model::Priority) -> R<String> {
     Ok(
         match &p {
@@ -24,7 +24,7 @@ pub fn badge(p: crate::todo::model::Priority) -> R<String> {
     )
 }
 
-/// Fn `todo.render.tag_text`, `src/todo/render.slg:19`.
+/// Fn `todo.render.tag_text`, `todo/render.slg:19`.
 pub fn tag_text(tags: BTreeSet<String>) -> R<String> {
     rt::claim(
         crate::conform::set_tag(&tags)?,
@@ -39,7 +39,7 @@ pub fn tag_text(tags: BTreeSet<String>) -> R<String> {
     )
 }
 
-/// Fn `todo.render.urgency`, `src/todo/render.slg:22`.
+/// Fn `todo.render.urgency`, `todo/render.slg:22`.
 pub fn urgency(p: crate::todo::model::Priority) -> R<Int> {
     Ok(
         match &p {
@@ -52,15 +52,13 @@ pub fn urgency(p: crate::todo::model::Priority) -> R<Int> {
 
 /// most urgent first, then oldest first
 ///
-/// Fn `todo.render.rank`, `src/todo/render.slg:28`.
+/// Fn `todo.render.rank`, `todo/render.slg:28`.
 pub fn rank(t: crate::todo::model::Task) -> R<(Int, Int)> {
-    rt::claim(crate::conform::task(&t)?, "argument `t` of todo.render.rank")?;
     Ok((urgency(t.priority.clone())?, t.no))
 }
 
-/// Fn `todo.render.line`, `src/todo/render.slg:31`.
+/// Fn `todo.render.line`, `todo/render.slg:31`.
 pub fn line(t: crate::todo::model::Task) -> R<String> {
-    rt::claim(crate::conform::task(&t)?, "argument `t` of todo.render.line")?;
     Ok(
         format!(
             "{} [{}] {}{}{}",

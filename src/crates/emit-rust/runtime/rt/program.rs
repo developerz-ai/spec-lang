@@ -1,0 +1,109 @@
+//! What the runtime asks of a printed program: its machine, its checks as data, and the draws that depend on its types.
+//! `crate::machine::Machine` implements it; the runner, the manifest and every library's runtime take any `P: Program`,
+//! so none of them names a program and each can be tested against a small one written by hand.
+
+use super::rng::Rng;
+use super::trace::Trace;
+use super::undo::Log;
+use super::{Failure, R, Show};
+use std::fmt::Debug;
+
+/// One run of a program: the world and the handlers' state, with what a refused step puts back.
+pub trait Program: Clone + Debug + 'static {
+    /// Every state's value at one moment.
+    type World: Clone + Debug + Ord + Show;
+    /// A call of a rule with its arguments, as a trace records it.
+    type Event: Clone + Debug + Ord + Show;
+    /// What a rule gives, one variant per result type.
+    type Out: Clone + Debug + Ord + Show;
+    /// Values already in a world, by declared type: what half the draws of such a type take.
+    type Pools: Default + Debug;
+    /// What puts one write back, one variant per way the program writes (`undo.rs`).
+    type Undo: Clone + Debug;
+
+    /// The machine at the initial world: every state's initial value, checked against its type.
+    fn start() -> R<Self>;
+    fn world(&self) -> &Self::World;
+    /// Replaces the world between two steps: a `@given` one, a drawn one, one read from a store.
+    fn set_world(&mut self, world: Self::World);
+    fn undo_log(&mut self) -> &mut Log<Self::Undo>;
+    /// Puts one write back. The writes after it are back already, so the place it was made in is there.
+    fn put_back(&mut self, undo: Self::Undo) -> R<()>;
+    /// The digest's lines of a world: each state by its qualified name (`digest.rs`).
+    fn digest_world(world: &Self::World);
+
+    /// Every test, by number.
+    fn tests() -> &'static [TestDecl<Self>];
+    /// Every law, by number.
+    fn laws() -> &'static [LawDecl<Self>];
+    /// Every check, in the order `spec-lang test` runs them.
+    fn checks() -> &'static [Check<Self>];
+
+    fn pools(worlds: &[Self::World]) -> Self::Pools;
+    /// A world drawn from the states' declared types, state by state.
+    fn random_world(&mut self, rng: &mut Rng) -> R<Self::World>;
+    /// A call of rule number `rule` with arguments drawn from its parameters' types.
+    fn random_event(&mut self, rng: &mut Rng, pools: &Self::Pools, rule: usize) -> R<Self::Event>;
+    /// The call as one step from outside: its value or its refusal.
+    fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
+}
+
+/// The trace of a program's rules.
+pub type TraceOf<P> = Trace<<P as Program>::Event, <P as Program>::Out, <P as Program>::World>;
+
+/// A test's steps with its arguments bound, run on its `@given` world.
+pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
+/// A law's body with its other parameters drawn: called with a trace, and with its start alone.
+pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>) -> R<bool>>;
+
+/// One `@given` item.
+#[derive(Debug)]
+pub enum Given<P> {
+    /// Sets a state: evaluates its value, checks it against the state's type, writes it.
+    State(fn(&mut P) -> R<()>),
+    /// The end world of another test, by its number.
+    Test(usize),
+}
+
+#[derive(Debug)]
+pub struct TestDecl<P: 'static> {
+    pub name: &'static str,
+    pub has_params: bool,
+    pub given: &'static [Given<P>],
+    /// The steps, for a test without parameters.
+    pub run: fn(&mut P) -> R<()>,
+}
+
+#[derive(Debug)]
+pub struct LawDecl<P: Program> {
+    pub name: &'static str,
+    /// The rules a trace calls and the rules that may build its start world, by [`Program::random_event`]'s numbers.
+    pub traced: &'static [usize],
+    pub start: &'static [usize],
+    /// Draws the parameters besides the trace.
+    pub draw: fn(&mut P, &mut Rng, &P::Pools) -> R<LawBody<P>>,
+}
+
+#[derive(Debug)]
+pub enum What<P: Program> {
+    /// A `@cases` row of a `fn`: a call, held against what the row expects.
+    Case(fn(&mut P) -> R<()>),
+    /// A `@cases` row of a test: its arguments, evaluated on the test's `@given` world, bound to the steps and to what
+    /// the row says they end in.
+    TestCase {
+        test: usize,
+        args: fn(&mut P) -> R<Body<P>>,
+    },
+    Test(usize),
+    Property {
+        test: usize,
+        draw: fn(&mut P, &mut Rng) -> R<Body<P>>,
+    },
+    Law(usize),
+}
+
+#[derive(Debug)]
+pub struct Check<P: Program> {
+    pub name: &'static str,
+    pub what: What<P>,
+}

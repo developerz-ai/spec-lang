@@ -5,6 +5,8 @@ use super::Int;
 
 /// Tries per value before a claim counts as unmet.
 pub const TRIES: u32 = 400;
+/// How many values of recursive types are drawn one inside the other; the next has none in it.
+pub const LEVELS: u32 = 5;
 
 #[derive(Clone, Debug)]
 pub struct Rng(u64);

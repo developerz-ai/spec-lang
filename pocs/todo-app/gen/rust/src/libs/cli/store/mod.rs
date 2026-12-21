@@ -5,9 +5,10 @@ pub mod atomic;
 pub mod json;
 pub mod lock;
 
-use crate::machine::World;
 use crate::rt::app::App;
 use crate::rt::data::Data;
+use crate::rt::law::lawful;
+use crate::rt::program::Program;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -63,7 +64,7 @@ impl Store {
 }
 
 /// A world from the store's bytes: exactly `version` (the integer 1) and every state, each of its type.
-pub fn load(app: &App, bytes: &[u8]) -> Result<World, StoreError> {
+pub fn load<P: Program>(app: &App<P>, bytes: &[u8]) -> Result<P::World, StoreError> {
     let doc = json::Document::parse(bytes).ok_or(StoreError::Unreadable)?;
     let mut keys = doc.keys();
     keys.sort_unstable();
@@ -81,7 +82,7 @@ pub fn load(app: &App, bytes: &[u8]) -> Result<World, StoreError> {
         states.push((s.name, d));
     }
     let world = (app.data_world)(&Data::Record(states)).ok_or(StoreError::Unreadable)?;
-    if !(app.lawful)(&world) {
+    if !lawful::<P>(&world) {
         return Err(StoreError::Unreadable);
     }
     Ok(world)
@@ -91,7 +92,7 @@ static VERSION: crate::rt::data::Ty =
     crate::rt::data::Ty { name: "version", shape: crate::rt::data::Shape::Int, range: None, admits: |_| true };
 
 /// The canonical bytes of a world: `version`, then the states by name; one line.
-pub fn dump(app: &App, world: &World) -> Result<Vec<u8>, StoreError> {
+pub fn dump<P: Program>(app: &App<P>, world: &P::World) -> Result<Vec<u8>, StoreError> {
     let data = (app.world_data)(world);
     let mut states: Vec<_> = app.states.iter().collect();
     states.sort_by_key(|s| s.name);

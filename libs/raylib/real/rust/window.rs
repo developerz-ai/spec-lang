@@ -3,6 +3,7 @@
 use super::assets::Assets;
 use super::ffi;
 use crate::rt::app::App;
+use crate::rt::program::Program;
 use std::cell::RefCell;
 use std::ffi::{CString, c_int};
 use std::path::{Path, PathBuf};
@@ -43,7 +44,7 @@ const CANNOT_OPEN: &str = "window: cannot open";
 #[derive(Debug)]
 pub struct Window(());
 
-pub fn open(app: &App, spec: &Spec<'_>) -> Result<Window, String> {
+pub fn open<P: Program>(app: &App<P>, spec: &Spec<'_>) -> Result<Window, String> {
     if !display_named() {
         return Err(CANNOT_OPEN.into());
     }

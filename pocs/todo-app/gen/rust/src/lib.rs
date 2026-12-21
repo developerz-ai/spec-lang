@@ -3,9 +3,9 @@
 pub mod checks;
 pub mod conform;
 pub mod draw;
-pub mod machine;
-pub mod rt;
 pub mod libs;
+pub mod machine;
 pub mod manifest;
 pub mod apps;
 pub mod todo;
+pub mod rt;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs every check of the program: one JSON line per check. Arguments: [--seed N] [--runs N] [--traces N] [--steps N]
+# Runs every check of the program: one JSON line per check. Arguments: [--shard I/N] [--seed N] [--runs N] [--traces N]
+# [--steps N] [--prefix N]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --release --quiet --bin checks >&2
+cargo build --release --quiet --target-dir target --bin checks >&2
 exec target/release/checks "$@"

@@ -98,7 +98,7 @@ impl AsData for Never {
     }
 }
 
-impl<A, B> AsData for Fun<A, B> {
+impl<P, A, B> AsData for Fun<P, A, B> {
     fn to_data(&self) -> Data {
         Data::Opaque
     }

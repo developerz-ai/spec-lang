@@ -5,6 +5,7 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
+use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer};
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,50 @@ fn programs() -> Vec<PathBuf> {
     out.sort();
     out.extend(["todo-app", "platformer"].map(|p| root().join("pocs").join(p).join("src")));
     out
+}
+
+/// The program of these `(module, file, text)`.
+fn sources(modules: Vec<(String, String, String)>, libs: &LibPath) -> Lir {
+    let prog = match spec_lang_ir::load_sources_with(modules, libs) {
+        Ok(prog) => prog,
+        Err(f) => panic!("{}", f.render()),
+    };
+    let errors = spec_lang_check::check(&prog);
+    assert!(errors.is_empty(), "{errors:?}");
+    match spec_lang_lir::lower(&prog) {
+        Ok(lir) => lir,
+        Err(ds) => panic!("{ds:?}"),
+    }
+}
+
+/// A program of one module.
+fn source(module: &str, text: &str) -> Lir {
+    sources(vec![(module.to_string(), format!("{module}.slg"), text.to_string())], &LibPath::from_env())
+}
+
+/// The todo app's Rust build with `bin` as its executable and one more module, `todo.more`.
+fn todo_with(bin: &str, more: &str) -> Lir {
+    let dir = root().join("pocs/todo-app/src");
+    let mut modules = vec![("todo.more".to_string(), "todo/more.slg".to_string(), more.to_string())];
+    for name in ["todo/model", "todo/board", "todo/render", "apps/rust"] {
+        let file = format!("{name}.slg");
+        let text = std::fs::read_to_string(dir.join(&file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        modules.push((name.replace('/', "."), file, text.replace("@bin(\"todo\")", &format!("@bin({bin:?})"))));
+    }
+    sources(modules, &LibPath::for_project(&dir))
+}
+
+/// `src/<file>.rs` of its checks project.
+fn module(lir: &Lir, file: &str) -> String {
+    let files = PRINTER.tests(lir).unwrap_or_else(|ds| panic!("{ds:?}"));
+    text(&files, &format!("src/{file}.rs")).unwrap_or_else(|| panic!("no src/{file}.rs")).to_string()
+}
+
+/// The printed function `name`, to its closing brace.
+fn function<'t>(text: &'t str, name: &str) -> &'t str {
+    let from = text.find(&format!("pub fn {name}(")).unwrap_or_else(|| panic!("no {name} in {text}"));
+    let to = text[from..].find("\n}\n").map_or(text.len(), |n| from + n);
+    &text[from..to]
 }
 
 fn text<'f>(files: &'f [OutFile], path: &str) -> Option<&'f str> {
@@ -69,6 +114,8 @@ fn an_app_is_its_program_its_manifest_and_its_libraries_runtimes() {
         assert!(text(&files, "Cargo.toml").is_some_and(|t| t.contains(&format!("name = \"{exe}\""))), "{poc}");
         assert!(text(&files, "src/manifest.rs").is_some(), "{poc}");
         assert!(text(&files, lib).is_some(), "{poc}: {lib}");
+        // Both write lines to `out`, a handler of `cli`, whatever library runs the app.
+        assert!(text(&files, "src/libs/mod.rs").is_some_and(|t| t.contains("pub mod cli;")), "{poc}");
     }
 }
 
@@ -120,5 +167,146 @@ fn a_library_without_a_rust_runtime_is_unsupported() {
     match printed {
         Ok(Err(ds)) => assert_eq!(codes(&ds), ["E-UNSUPPORTED"], "{ds:?}"),
         other => panic_at(&src, Some(format!("{other:?}"))),
+    }
+}
+
+#[test]
+fn every_line_of_a_why_is_a_comment() {
+    let lir = source("demo", "@why(\"first line\\nlet second = line;\\n\\nlast\")\npub fn one() -> Int = 1;\n");
+    let printed = module(&lir, "demo");
+    assert!(
+        printed.contains("/// first line\n/// let second = line;\n///\n/// last\n///\n/// Fn `demo.one`"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_name_the_printer_uses_is_no_longer_the_programs() {
+    let lir = source(
+        "rt",
+        "pub type Machine(m: Int, m_: Int);\n\
+         pub type Seats = Int where self > 0;\n\
+         pub fn seats_holds(n: Int) -> Int = n;\n\
+         pub const max_seats: Int = 3;\n\
+         pub const maxSeats: Int = 4;\n\
+         pub const top: Int = 9;\n\
+         pub fn TOP() -> Int = top;\n\
+         pub fn new(m: Int, m_: Int) -> Machine = Machine(m: m, m_: m_);\n\
+         pub fn full(n: Seats) -> Bool = n < max_seats + maxSeats;\n\
+         pub fn unused() -> Int = { let t = 1; let le = 2; return 5; }\n",
+    );
+    let printed = module(&lir, "rt_");
+    for held in [
+        "pub struct Machine_ {\n    pub m_: Int,\n    pub m__: Int,\n}",
+        "pub fn new(m_: Int, m__: Int) -> R<Machine_>",
+        "pub fn seats_holds(n: Int)",
+        "pub fn seats_holds_2(self_: Int)",
+        "pub const RT_MAX_SEATS: Int = 3;",
+        "pub const RT_MAX_SEATS_2: Int = 4;",
+        "pub const TOP_2: Int = 9;",
+        "pub fn TOP() -> R<Int>",
+        "let _t: Int = 1;",
+        "let _le: Int = 2;",
+    ] {
+        assert!(printed.contains(held), "no {held:?} in {printed}");
+    }
+}
+
+#[test]
+fn blocks_that_share_a_name_share_nothing_else() {
+    let body = "{ var t = 0; if up { let n = 1; t = t + n; } else { var n = 1; n = n + 1; t = t + n; } return t; }";
+    let lir = source("demo", &format!("pub fn blocks(up: Bool) -> Int = {body}\n"));
+    let printed = module(&lir, "demo");
+    assert_eq!((printed.matches("let n: Int").count(), printed.matches("let mut n: Int").count()), (1, 1), "{printed}");
+}
+
+#[test]
+fn nothing_follows_statements_that_always_return() {
+    let lir = source("demo", "pub fn sign(up: Bool) -> Int = { if up { return 1; } else { return 2; } }\n");
+    let printed = module(&lir, "demo");
+    assert!(!printed.contains("ended without a value"), "{printed}");
+}
+
+const STEPS: &str = "\
+state n: Int = 0;
+rule reads() -> Int = n;
+rule sets(k: Int) = { n = k; }
+rule refuses(k: Int) = { n = k; if k > 9 { fail Full; } }
+rule forever() = { while n < 9 { n = n; } }
+pub fn down(k: Int) -> Int = if k > 0 then down(k - 1) else 0;
+";
+
+#[test]
+fn a_step_costs_what_its_writes_can_need() {
+    let printed = module(&source("demo", STEPS), "demo");
+    // Only a refusal after a write has something to put back.
+    for (rule, undone) in [("reads", false), ("sets", false), ("refuses", true)] {
+        assert_eq!(function(&printed, rule).contains("rt::undo::atomic"), undone, "{rule}");
+    }
+    // What may not end is counted, and only that.
+    assert!(function(&printed, "forever").contains("rt::budget::turn()?"));
+    assert!(function(&printed, "down").contains("rt::budget::nested()?"));
+    assert_eq!(printed.matches("rt::budget::").count(), 2, "{printed}");
+}
+
+#[test]
+fn a_batch_shares_one_runtime_whatever_its_programs() {
+    let (a, b) = (source("demo", STEPS), source("demo", "pub fn one() -> Int = 1;\n"));
+    let shared = |programs: &[(&str, &Lir)]| {
+        let files = PRINTER.batch(programs).unwrap_or_else(|ds| panic!("{ds:?}"));
+        let own = |f: &OutFile| programs.iter().any(|(name, _)| f.path.starts_with(&format!("{name}/")));
+        let (own, shared): (Vec<_>, Vec<_>) = files.into_iter().partition(own);
+        assert!(own.iter().all(|f| !f.path.contains("/rt/")), "a runtime of its own");
+        shared
+    };
+    let both = shared(&[("a", &a), ("b", &b)]);
+    assert_eq!(both, shared(&[("b", &b)]));
+    assert_eq!(both.iter().filter(|f| f.path.ends_with("budget.rs")).count(), 1);
+    for taken in ["rt", "bin", "target", "../a", ""] {
+        assert!(PRINTER.batch(&[(taken, &b)]).is_err(), "{taken:?}");
+    }
+}
+
+#[test]
+fn an_app_checks_what_comes_from_outside_and_says_what_it_writes() {
+    let p = root().join("pocs/todo-app/src");
+    let Ok(lir) = lowered(&p) else { panic_at(&p, None) };
+    let Ok(files) = PRINTER.app(&lir, "TodoRust") else { panic_at(&p, None) };
+    let manifest = text(&files, "src/manifest.rs").unwrap_or_default();
+    // A record is checked field by field where it is read from data, and by nothing after that.
+    let title = manifest.find("title: AsData::from_data").map(|at| &manifest[at..at + 160]);
+    assert!(title.is_some_and(|t| t.contains("crate::conform::title(v)")), "{title:?}");
+    let writes = |rule: &str| {
+        let at = manifest.find(&format!("qualified: {rule:?}"))?;
+        manifest[at..].split("writes: ").nth(1)?.split(',').next()
+    };
+    assert_eq!((writes("todo.board.add"), writes("todo.board.list")), (Some("true"), Some("false")));
+    // Where a declaration is written does not say where the build ran.
+    let provenance = text(&files, "provenance.json").unwrap_or_default();
+    assert!(provenance.contains("\"origin\":\"todo/board.slg:"), "{}", &provenance[..300]);
+}
+
+#[test]
+fn an_executable_is_a_file_of_its_own() {
+    let refusal = |bin: &str| match PRINTER.app(&todo_with(bin, ""), "TodoRust") {
+        Ok(_) => panic!("{bin} is taken"),
+        Err(ds) => ds.iter().map(|d| d.message.clone()).collect::<String>(),
+    };
+    assert!(refusal("checks").contains("`checks`"), "{}", refusal("checks"));
+    // It names a file in the project's build directory, nothing outside it.
+    assert!(refusal("../todo").contains("../todo"), "{}", refusal("../todo"));
+}
+
+#[test]
+fn what_a_foreign_body_gives_is_checked() {
+    let more = "pub type Digit = Int where 0 <= self < 10;\n\
+                pub fn digit(n: Int) -> Digit = foreign rust \"cli#digit\";\n\
+                pub fn plain(n: Int) -> Int = foreign rust \"cli#plain\";\n";
+    let files = PRINTER.app(&todo_with("todo", more), "TodoRust").unwrap_or_else(|ds| panic!("{ds:?}"));
+    let printed = text(&files, "src/todo/more.rs").unwrap_or_default();
+    for (name, checked) in [("digit", true), ("plain", false)] {
+        let body = function(printed, name);
+        assert!(body.contains(&format!("crate::libs::cli::call({:?}", name)), "{body}");
+        assert_eq!(body.contains("crate::conform::"), checked, "{body}");
     }
 }

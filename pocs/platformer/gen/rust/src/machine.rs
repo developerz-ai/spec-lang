@@ -2,6 +2,7 @@
 
 use crate::rt::{self, Failure, Int, R, Show};
 use crate::rt::rng::Rng;
+use crate::rt::program::{Check, LawDecl, Program, TestDecl};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every state's value at one moment.
@@ -54,16 +55,98 @@ pub struct Handlers {
     pub out: PretendOut,
 }
 
-/// One run of the program: the world, the handlers' state.
+/// One run of the program: the world and the handlers' state, with what an open step puts back.
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub world: World,
     pub handlers: Handlers,
+    log: rt::undo::Log<Undo>,
+}
+
+/// What puts one write back: the keys that lead to its place, and what was there.
+#[derive(Clone, Debug)]
+pub enum Undo {
+    SetStage(crate::hop::model::Level),
+    SetTicks(Int),
+    SetPlayer(crate::hop::model::Player),
+    SetTaken(BTreeSet<Int>),
+    SetCrawlers(BTreeMap<Int, crate::hop::model::Crawler>),
+    SetCrawlersAt(Int, Option<crate::hop::model::Crawler>),
+    SetLives(Int),
+    SetMode(crate::hop::model::Mode),
+    InsertTaken(Int),
+    RemoveCrawlers((Int, crate::hop::model::Crawler)),
+    SetOutSent(Vec<String>),
 }
 
 impl Machine {
-    /// The initial world: every state's initial value, checked against its type.
-    pub fn new() -> R<Machine> {
+    /// `hop.world.stage = value`
+    pub fn set_stage(&mut self, value: crate::hop::model::Level) {
+        let old = std::mem::replace(&mut self.world.stage, value);
+        self.log.push(Undo::SetStage(old));
+    }
+    /// `hop.world.ticks = value`
+    pub fn set_ticks(&mut self, value: Int) {
+        let old = std::mem::replace(&mut self.world.ticks, value);
+        self.log.push(Undo::SetTicks(old));
+    }
+    /// `hop.world.player = value`
+    pub fn set_player(&mut self, value: crate::hop::model::Player) {
+        let old = std::mem::replace(&mut self.world.player, value);
+        self.log.push(Undo::SetPlayer(old));
+    }
+    /// `hop.world.taken = value`
+    pub fn set_taken(&mut self, value: BTreeSet<Int>) {
+        let old = std::mem::replace(&mut self.world.taken, value);
+        self.log.push(Undo::SetTaken(old));
+    }
+    /// `hop.world.crawlers = value`
+    pub fn set_crawlers(&mut self, value: BTreeMap<Int, crate::hop::model::Crawler>) {
+        let old = std::mem::replace(&mut self.world.crawlers, value);
+        self.log.push(Undo::SetCrawlers(old));
+    }
+    /// `hop.world.crawlers[..] = value`
+    pub fn set_crawlers_at(&mut self, k0: Int, value: crate::hop::model::Crawler) {
+        let old = self.world.crawlers.insert(k0, value);
+        self.log.push(Undo::SetCrawlersAt(k0, old));
+    }
+    /// `hop.world.lives = value`
+    pub fn set_lives(&mut self, value: Int) {
+        let old = std::mem::replace(&mut self.world.lives, value);
+        self.log.push(Undo::SetLives(old));
+    }
+    /// `hop.world.mode = value`
+    pub fn set_mode(&mut self, value: crate::hop::model::Mode) {
+        let old = std::mem::replace(&mut self.world.mode, value);
+        self.log.push(Undo::SetMode(old));
+    }
+    /// `hop.world.taken.insert(value)`
+    pub fn insert_taken(&mut self, value: Int) {
+        let old = value;
+        if !self.world.taken.insert(value) {
+            return;
+        }
+        self.log.push(Undo::InsertTaken(old));
+    }
+    /// `hop.world.crawlers.remove(value)`
+    pub fn remove_crawlers(&mut self, value: Int) {
+        let Some(old) = self.world.crawlers.remove_entry(&value) else { return };
+        self.log.push(Undo::RemoveCrawlers(old));
+    }
+    /// `out.sent = value`
+    pub fn set_out_sent(&mut self, value: Vec<String>) {
+        let old = std::mem::replace(&mut self.handlers.out.sent, value);
+        self.log.push(Undo::SetOutSent(old));
+    }
+}
+
+impl Program for Machine {
+    type World = World;
+    type Event = Event;
+    type Out = Out;
+    type Pools = Pools;
+    type Undo = Undo;
+    fn start() -> R<Machine> {
         let stage = crate::hop::levels::meadow()?;
         let ticks = 0;
         let player = crate::hop::model::Player::new(
@@ -79,18 +162,6 @@ impl Machine {
         let crawlers = BTreeMap::new();
         let lives = 3;
         let mode = crate::hop::model::Mode::Playing;
-        rt::claim(
-            crate::conform::level(&stage)?,
-            "the initial value of hop.world.stage",
-        )?;
-        rt::claim(
-            crate::conform::player(&player)?,
-            "the initial value of hop.world.player",
-        )?;
-        rt::claim(
-            crate::conform::map_int_crawler(&crawlers)?,
-            "the initial value of hop.world.crawlers",
-        )?;
         rt::claim(
             crate::conform::range_0_3(&lives)?,
             "the initial value of hop.world.lives",
@@ -110,16 +181,206 @@ impl Machine {
                     sent: Vec::<String>::new(),
                 },
             },
+            log: rt::undo::Log::default(),
         })
     }
-    /// One atomic step: on any halt, the world and the handlers' state go back to what they were.
-    pub fn atomic<T>(&mut self, step: impl FnOnce(&mut Machine) -> R<T>) -> R<T> {
-        let saved = (self.world.clone(), self.handlers.clone());
-        let result = step(self);
-        if result.is_err() {
-            (self.world, self.handlers) = saved;
+    fn world(&self) -> &World {
+        &self.world
+    }
+    fn set_world(&mut self, world: World) {
+        self.world = world;
+    }
+    fn undo_log(&mut self) -> &mut rt::undo::Log<Undo> {
+        &mut self.log
+    }
+    fn put_back(&mut self, undo: Undo) -> R<()> {
+        match undo {
+            Undo::SetStage(old) => {
+                self.world.stage = old;
+            }
+            Undo::SetTicks(old) => {
+                self.world.ticks = old;
+            }
+            Undo::SetPlayer(old) => {
+                self.world.player = old;
+            }
+            Undo::SetTaken(old) => {
+                self.world.taken = old;
+            }
+            Undo::SetCrawlers(old) => {
+                self.world.crawlers = old;
+            }
+            Undo::SetCrawlersAt(k0, old) => {
+                rt::undo::entry(&mut self.world.crawlers, k0, old);
+            }
+            Undo::SetLives(old) => {
+                self.world.lives = old;
+            }
+            Undo::SetMode(old) => {
+                self.world.mode = old;
+            }
+            Undo::InsertTaken(old) => {
+                self.world.taken.remove(&old);
+            }
+            Undo::RemoveCrawlers(old) => {
+                self.world.crawlers.insert(old.0, old.1);
+            }
+            Undo::SetOutSent(old) => {
+                self.handlers.out.sent = old;
+            }
         }
-        result
+        Ok(())
+    }
+    fn digest_world(world: &World) {
+        rt::digest::value("hop.world.stage", &world.stage);
+        rt::digest::value("hop.world.ticks", &world.ticks);
+        rt::digest::value("hop.world.player", &world.player);
+        rt::digest::value("hop.world.taken", &world.taken);
+        rt::digest::value("hop.world.crawlers", &world.crawlers);
+        rt::digest::value("hop.world.lives", &world.lives);
+        rt::digest::value("hop.world.mode", &world.mode);
+    }
+    fn tests() -> &'static [TestDecl<Machine>] {
+        crate::checks::TESTS
+    }
+    fn laws() -> &'static [LawDecl<Machine>] {
+        crate::checks::LAWS
+    }
+    fn checks() -> &'static [Check<Machine>] {
+        crate::checks::CHECKS
+    }
+    fn pools(worlds: &[World]) -> Pools {
+        let mut p0 = BTreeSet::new();
+        for world in worlds {
+            p0.extend(world.taken.iter().cloned());
+            p0.extend(world.crawlers.keys().cloned());
+        }
+        Pools {
+            p0: p0.into_iter().collect(),
+        }
+    }
+    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
+        let (m, pools) = (self, &Pools::default());
+        Ok(World {
+            stage: crate::draw::level(m, rng, pools)?,
+            ticks: crate::draw::int(m, rng, pools)?,
+            player: crate::draw::player(m, rng, pools)?,
+            taken: crate::draw::set_int(m, rng, pools)?,
+            crawlers: crate::draw::map_int_crawler(m, rng, pools)?,
+            lives: crate::draw::range_0_3(m, rng, pools)?,
+            mode: crate::draw::mode(m, rng, pools)?,
+        })
+    }
+    fn random_event(&mut self, rng: &mut Rng, pools: &Pools, rule: usize) -> R<Event> {
+        let m = self;
+        match rule {
+            10 => {
+                Ok(Event::Start {
+                    level: crate::draw::level_no(m, rng, pools)?,
+                })
+            }
+            11 => {
+                Ok(Event::Lose {
+                    why: crate::draw::text(m, rng, pools)?,
+                })
+            }
+            12 => {
+                Ok(Event::Step {
+                    pad: crate::draw::pad(m, rng, pools)?,
+                })
+            }
+            _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
+        }
+    }
+    fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
+        Ok(
+            match event {
+                Event::ClearBackground { color } => {
+                    rt::settle(
+                            crate::hop::screen::clear_background(self, color.clone()),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::BeginMode3d { eye, target } => {
+                    rt::settle(
+                            crate::hop::screen::begin_mode_3d(
+                                self,
+                                eye.clone(),
+                                target.clone(),
+                            ),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::EndMode3d {} => {
+                    rt::settle(crate::hop::screen::end_mode_3d(self))?.map(Out::Unit)
+                }
+                Event::BeginLit { time } => {
+                    rt::settle(crate::hop::screen::begin_lit(self, *time))?
+                        .map(Out::Unit)
+                }
+                Event::EndLit {} => {
+                    rt::settle(crate::hop::screen::end_lit(self))?.map(Out::Unit)
+                }
+                Event::DrawCube { r#box, color } => {
+                    rt::settle(
+                            crate::hop::screen::draw_cube(
+                                self,
+                                r#box.clone(),
+                                color.clone(),
+                            ),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::DrawCubeWires { r#box, color } => {
+                    rt::settle(
+                            crate::hop::screen::draw_cube_wires(
+                                self,
+                                r#box.clone(),
+                                color.clone(),
+                            ),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::DrawModel { asset, at, yaw } => {
+                    rt::settle(
+                            crate::hop::screen::draw_model(
+                                self,
+                                asset.clone(),
+                                at.clone(),
+                                *yaw,
+                            ),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::DrawText { text, x, y, size, color } => {
+                    rt::settle(
+                            crate::hop::screen::draw_text(
+                                self,
+                                text.clone(),
+                                *x,
+                                *y,
+                                *size,
+                                color.clone(),
+                            ),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::Present {} => {
+                    rt::settle(crate::hop::screen::present(self))?.map(Out::Unit)
+                }
+                Event::Start { level } => {
+                    rt::settle(crate::hop::world::start(self, *level))?.map(Out::Unit)
+                }
+                Event::Lose { why } => {
+                    rt::settle(crate::hop::world::lose(self, why.clone()))?
+                        .map(Out::Unit)
+                }
+                Event::Step { pad } => {
+                    rt::settle(crate::hop::world::step(self, pad.clone()))?
+                        .map(Out::Unit)
+                }
+            },
+        )
     }
 }
 
@@ -130,7 +391,7 @@ pub fn out_line(m: &mut Machine, text: String) -> R<()> {
         let tmp1 = text.clone();
         sent.push(tmp1);
     };
-    m.handlers.out.sent = sent;
+    m.set_out_sent(sent);
     Ok(reply)
 }
 
@@ -159,9 +420,9 @@ pub enum Event {
     /// `hop.screen.end_lit`
     EndLit {},
     /// `hop.screen.draw_cube`
-    DrawCube { r#box: crate::hop::geom::Box, color: crate::hop::model::Rgb },
+    DrawCube { r#box: crate::hop::geom::Box_, color: crate::hop::model::Rgb },
     /// `hop.screen.draw_cube_wires`
-    DrawCubeWires { r#box: crate::hop::geom::Box, color: crate::hop::model::Rgb },
+    DrawCubeWires { r#box: crate::hop::geom::Box_, color: crate::hop::model::Rgb },
     /// `hop.screen.draw_model`
     DrawModel { asset: crate::hop::render::Asset, at: crate::hop::geom::Vec3, yaw: Int },
     /// `hop.screen.draw_text`
@@ -254,150 +515,6 @@ impl Show for Event {
     }
 }
 
-impl Event {
-    /// A call of rule number `rule` with arguments drawn from its parameters' types.
-    pub fn random(
-        m: &mut Machine,
-        rng: &mut Rng,
-        pools: &Pools,
-        rule: usize,
-    ) -> R<Event> {
-        Ok(
-            match rule {
-                10 => {
-                    Event::Start {
-                        level: crate::draw::level_no(m, rng, pools)?,
-                    }
-                }
-                11 => {
-                    Event::Lose {
-                        why: crate::draw::text(m, rng, pools)?,
-                    }
-                }
-                12 => {
-                    Event::Step {
-                        pad: crate::draw::pad(m, rng, pools)?,
-                    }
-                }
-                _ => return Err(rt::stop("E-GEN", "no such rule")),
-            },
-        )
-    }
-    /// The call as one step from outside: its value or its refusal.
-    pub fn call(&self, m: &mut Machine) -> R<Reply> {
-        Ok(
-            match self {
-                Event::ClearBackground { color } => {
-                    match rt::settle(
-                        crate::hop::screen::clear_background(m, color.clone()),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::BeginMode3d { eye, target } => {
-                    match rt::settle(
-                        crate::hop::screen::begin_mode_3d(m, eye.clone(), target.clone()),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::EndMode3d {} => {
-                    match rt::settle(crate::hop::screen::end_mode_3d(m))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::BeginLit { time } => {
-                    match rt::settle(crate::hop::screen::begin_lit(m, *time))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::EndLit {} => {
-                    match rt::settle(crate::hop::screen::end_lit(m))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::DrawCube { r#box, color } => {
-                    match rt::settle(
-                        crate::hop::screen::draw_cube(m, r#box.clone(), color.clone()),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::DrawCubeWires { r#box, color } => {
-                    match rt::settle(
-                        crate::hop::screen::draw_cube_wires(
-                            m,
-                            r#box.clone(),
-                            color.clone(),
-                        ),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::DrawModel { asset, at, yaw } => {
-                    match rt::settle(
-                        crate::hop::screen::draw_model(
-                            m,
-                            asset.clone(),
-                            at.clone(),
-                            *yaw,
-                        ),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::DrawText { text, x, y, size, color } => {
-                    match rt::settle(
-                        crate::hop::screen::draw_text(
-                            m,
-                            text.clone(),
-                            *x,
-                            *y,
-                            *size,
-                            color.clone(),
-                        ),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Present {} => {
-                    match rt::settle(crate::hop::screen::present(m))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Start { level } => {
-                    match rt::settle(crate::hop::world::start(m, *level))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Lose { why } => {
-                    match rt::settle(crate::hop::world::lose(m, why.clone()))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Step { pad } => {
-                    match rt::settle(crate::hop::world::step(m, pad.clone()))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-            },
-        )
-    }
-}
-
 /// What a rule gives, one variant per result type.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Out {
@@ -413,50 +530,16 @@ impl Show for Out {
 }
 
 /// A step's reply: the rule's value or its refusal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reply {
-    Ok(Out),
-    Err(Failure),
-}
+pub type Reply = rt::trace::Reply<Out>;
 
-impl Show for Reply {
-    fn show(&self) -> String {
-        match self {
-            Reply::Ok(v) => format!("Ok({})", v.show()),
-            Reply::Err(f) => format!("Err({})", f.show()),
-        }
-    }
-}
+/// One step of a trace: the call, its reply, the world before and after.
+pub type Step = rt::trace::Step<Event, Out, World>;
+
+/// What a law reads.
+pub type Trace = rt::trace::Trace<Event, Out, World>;
 
 /// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements of each `Set[K]`.
 #[derive(Clone, Debug, Default)]
 pub struct Pools {
     pub p0: Vec<Int>,
-}
-
-impl Pools {
-    pub fn of(worlds: &[World]) -> Pools {
-        let mut p0 = BTreeSet::new();
-        for w in worlds {
-            p0.extend(w.taken.iter().cloned());
-            p0.extend(w.crawlers.keys().cloned());
-        }
-        Pools {
-            p0: p0.into_iter().collect(),
-        }
-    }
-}
-
-/// A world drawn from the states' declared types, state by state.
-pub fn random_world(m: &mut Machine, rng: &mut Rng) -> R<World> {
-    let pools = Pools::default();
-    Ok(World {
-        stage: crate::draw::level(m, rng, &pools)?,
-        ticks: crate::draw::int(m, rng, &pools)?,
-        player: crate::draw::player(m, rng, &pools)?,
-        taken: crate::draw::set_int(m, rng, &pools)?,
-        crawlers: crate::draw::map_int_crawler(m, rng, &pools)?,
-        lives: crate::draw::range_0_3(m, rng, &pools)?,
-        mode: crate::draw::mode(m, rng, &pools)?,
-    })
 }

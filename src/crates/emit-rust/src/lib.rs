@@ -8,6 +8,7 @@
 //! or a library.
 
 mod app;
+mod batch;
 mod checks;
 mod code;
 mod cx;
@@ -19,8 +20,8 @@ mod names;
 mod pat;
 mod prim;
 mod project;
-mod provenance;
 mod stmt;
+mod undo;
 
 use spec_lang_diag::Diag;
 use spec_lang_lir::{Lir, OutFile, Printer};
@@ -39,6 +40,10 @@ impl Printer for Rust {
 
     fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
         project::tests(lir)
+    }
+
+    fn batch(&self, programs: &[(&str, &Lir)]) -> Result<Vec<OutFile>, Vec<Diag>> {
+        batch::batch(programs)
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {

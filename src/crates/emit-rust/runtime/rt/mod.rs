@@ -1,17 +1,27 @@
 //! The runtime every program printed by spec-lang's Rust printer shares: exact `Int`, text by code point, the
-//! value order, `show`, failures and halts, the generator, and the check runner. Copied verbatim into each project;
-//! it names no program. Meaning, primitive by primitive: `src/crates/lir/README.md` of spec-lang.
+//! value order, `show`, failures and halts, the generator, and the check runner. It names no program: what it asks of
+//! one is `program::Program`. A project of one program has it as a module, a project of several as a crate.
+//! Meaning, primitive by primitive: `src/crates/lir/README.md` of spec-lang.
 
 pub mod app;
+pub mod budget;
 pub mod data;
+pub mod digest;
+mod expect;
 pub mod fun;
 pub mod int;
+pub mod law;
 pub mod list;
+pub mod program;
+pub mod report;
 pub mod rng;
 pub mod runner;
 pub mod show;
 pub mod text;
+pub mod trace;
+pub mod undo;
 
+pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
 pub use show::Show;
 
@@ -22,13 +32,17 @@ pub type Int = i128;
 /// A refusal: an error name and its data, each value as `show` prints it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Failure {
-    pub name: String,
+    pub name: &'static str,
     pub data: Vec<String>,
 }
 
-/// Why evaluation gave no value.
+/// Why evaluation gave no value. A pointer: every function of the program gives an `R`, and passes on far more values
+/// than halts.
 #[derive(Clone, Debug)]
-pub enum Halt {
+pub struct Halt(Box<Why>);
+
+#[derive(Clone, Debug)]
+pub enum Why {
     /// A language failure: `else` handles it, a rule reports it as its refusal.
     Fail(Failure),
     /// Evaluation stopped; never handled.
@@ -40,18 +54,27 @@ pub enum Halt {
 }
 
 impl Halt {
+    #[cold]
+    fn new(why: Why) -> Self {
+        Halt(Box::new(why))
+    }
+
+    pub fn why(&self) -> &Why {
+        &self.0
+    }
+
     /// The diagnostic code a check reports for this halt.
     pub fn code(&self) -> &'static str {
-        match self {
-            Halt::Fail(_) | Halt::Check(_) => "F-TEST",
-            Halt::Stop { code, .. } | Halt::Blocked { code, .. } => code,
+        match self.why() {
+            Why::Fail(_) | Why::Check(_) => "F-TEST",
+            Why::Stop { code, .. } | Why::Blocked { code, .. } => code,
         }
     }
 
     pub fn message(&self) -> String {
-        match self {
-            Halt::Fail(f) => format!("failed with {}", f.show()),
-            Halt::Check(m) | Halt::Stop { message: m, .. } | Halt::Blocked { message: m, .. } => m.clone(),
+        match self.why() {
+            Why::Fail(f) => format!("failed with {}", f.show()),
+            Why::Check(m) | Why::Stop { message: m, .. } | Why::Blocked { message: m, .. } => m.clone(),
         }
     }
 }
@@ -59,8 +82,8 @@ impl Halt {
 pub type R<T> = Result<T, Halt>;
 
 /// `fail Name(data)`.
-pub fn fail(name: &str, data: Vec<String>) -> Halt {
-    Halt::Fail(Failure { name: name.to_string(), data })
+pub fn fail(name: &'static str, data: Vec<String>) -> Halt {
+    Halt::new(Why::Fail(Failure { name, data }))
 }
 
 /// An absent key or index, an empty `first` or `min`.
@@ -69,7 +92,7 @@ pub fn missing() -> Halt {
 }
 
 pub fn stop(code: &'static str, message: impl Into<String>) -> Halt {
-    Halt::Stop { code, message: message.into() }
+    Halt::new(Why::Stop { code, message: message.into() })
 }
 
 /// A value outside the 128-bit range.
@@ -79,12 +102,13 @@ pub fn overflow() -> Halt {
 
 /// `?name`: the check is blocked.
 pub fn hole(name: &str) -> Halt {
-    Halt::Blocked { code: "F-BLOCKED", message: format!("reached ?{name}") }
+    Halt::new(Why::Blocked { code: "F-BLOCKED", message: format!("reached ?{name}") })
 }
 
 /// A `foreign` body: only a backend's app runs it; a check that reaches it is blocked.
 pub fn foreign(decl: &str, written: &str) -> Halt {
-    Halt::Blocked { code: "B-FOREIGN", message: format!("reached {decl}, which is {written}: only a backend runs it") }
+    let message = format!("reached {decl}, which is {written}: only a backend runs it");
+    Halt::new(Why::Blocked { code: "B-FOREIGN", message })
 }
 
 /// Runs `f`: a `try` block, so `?` inside stops at it.
@@ -94,62 +118,38 @@ pub fn catch<T>(f: impl FnOnce() -> R<T>) -> R<T> {
 
 /// `Some(v)` for a value, `None` for a language failure; any other halt goes on.
 pub fn handled<T>(r: R<T>) -> R<Option<T>> {
-    match r {
-        Ok(v) => Ok(Some(v)),
-        Err(Halt::Fail(_)) => Ok(None),
-        Err(h) => Err(h),
-    }
+    settle(r).map(Result::ok)
 }
 
 /// A value or a refusal; any other halt goes on.
 pub fn settle<T>(r: R<T>) -> R<Result<T, Failure>> {
     match r {
         Ok(v) => Ok(Ok(v)),
-        Err(Halt::Fail(f)) => Ok(Err(f)),
-        Err(h) => Err(h),
+        Err(h) => match *h.0 {
+            Why::Fail(f) => Ok(Err(f)),
+            why => Err(Halt::new(why)),
+        },
     }
 }
 
 /// A rule's guard: false, or a failure while evaluating it, refuses with `error`.
-pub fn guard(held: R<bool>, error: &str) -> R<()> {
-    match held {
-        Ok(true) => Ok(()),
-        Ok(false) | Err(Halt::Fail(_)) => Err(fail(error, Vec::new())),
-        Err(h) => Err(h),
-    }
+pub fn guard(held: R<bool>, error: &'static str) -> R<()> {
+    if holds(held)? { Ok(()) } else { Err(fail(error, Vec::new())) }
 }
 
 /// A value checked against its declared type (`conform`): false stops with `E-CLAIM`.
 pub fn claim(holds: bool, what: &str) -> R<()> {
-    if holds { Ok(()) } else { Err(stop("E-CLAIM", format!("{what} breaks its declared type"))) }
+    if holds { Ok(()) } else { Err(broken(what)) }
+}
+
+#[cold]
+fn broken(what: &str) -> Halt {
+    stop("E-CLAIM", format!("{what} breaks its declared type"))
 }
 
 /// A claim of a `where` type: true holds; false or a failure does not.
 pub fn holds(r: R<bool>) -> R<bool> {
     Ok(handled(r)?.unwrap_or(false))
-}
-
-/// `assert`.
-pub fn assert(held: bool) -> R<()> {
-    if held { Ok(()) } else { Err(Halt::Check("an assert is false".into())) }
-}
-
-/// A test step `subject -> value;`.
-pub fn expect_value<T: PartialEq + Show>(got: Result<T, Failure>, want: T) -> R<()> {
-    match got {
-        Ok(v) if v == want => Ok(()),
-        Ok(v) => Err(Halt::Check(format!("the step gave {}, expected {}", v.show(), want.show()))),
-        Err(f) => Err(Halt::Check(format!("the step gave {}, expected {}", f.show(), want.show()))),
-    }
-}
-
-/// A test step `subject -> fail Name(data);`: the name, and the data when some is given.
-pub fn expect_fail<T: Show>(got: Result<T, Failure>, name: &str, data: Vec<String>) -> R<()> {
-    match got {
-        Err(f) if f.name == name && (data.is_empty() || f.data == data) => Ok(()),
-        Err(f) => Err(Halt::Check(format!("the step gave {}, expected fail {name}", f.show()))),
-        Ok(v) => Err(Halt::Check(format!("the step gave {}, expected fail {name}", v.show()))),
-    }
 }
 
 /// `Option[T]`: `Some(value) | none`, in that declared order, so `Some(x) < none` in the value order.
