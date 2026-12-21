@@ -1,0 +1,54 @@
+// Names nothing reads, in every place that gives one: each is still evaluated, checked and drawn, and no target may
+// refuse the program for it.
+type Any = Int where 1 < 2;
+type Small = Int where self < 100;
+type Box(a: Any, b: Small = 3);
+type Boxed = Box where 2 > 1;
+type Tok = Num(n: Int, m: Any) | Word(t: Text) | End;
+type Many = List[Int where 1 < 2];
+type Failing = Int where head([1]) == 1;
+type Light = Red | Green;
+state n: Any = 1;
+
+fn head(xs: List[Int]) -> Int = xs[0];
+fn takes(b: Box, k: Any) -> Int = 1;
+fn many(xs: Many, f: Failing) -> Many = xs;
+fn fold(xs: List[Int]) -> Int = xs.fold(0, (acc, x) => 1);
+fn folded(xs: List[Int]) -> Int = xs.fold(0, (acc, x) => x);
+fn nested(xs: List[Int]) -> Int = xs.map(x => xs.map(y => xs.map(z => 1).sum()).sum()).sum();
+fn kept(k: Int) -> Int = { let f = x => 2; return [k].map(f).sum(); }
+fn vars(k: Int) -> Int = { var a = k; var b = 0; b = k; b = b + 1; var c = [k]; c.push(1); return k; }
+fn loops(xs: List[Int]) -> Int = { for i in 0..=3 { } for i in xs { for j in xs { let q = 1; } } return 1; }
+fn light(l: Light) -> Int = match l { Red => 1; _ => 2; }
+fn any_light(l: Light) -> Int = match l { _ => 2; }
+fn first(t: Tok) -> Int = match t { Num(_, m) => 1; Word(w) => 2; x => 3; }
+fn second(t: (Int, Text)) -> Int = match t { (a, _) => 1; }
+fn asks(t: Tok, o: Option[Int]) -> Bool = t.is(_) and o.is(Some(_)) and not o.is(none);
+fn called(t: Tok) -> Int = { match first(t) { _ => { } } match first(t) { q => { } } match head([]) { _ => { } } return 1; }
+fn handled(xs: List[Int]) -> Int = head(xs) else 3;
+
+@why("nothing of it is read")
+@uses(n.write)
+pub rule put(k: Int, b: Boxed) = { n = 1; }
+
+@why("a match on a rule that writes, and nobody reads what it gives")
+@uses(n.write)
+pub rule twice(k: Small) -> Int = { match again(k) { _ => { } } return match again(k) { _ => n; } }
+rule again(k: Any) -> Int = { n = n + 1; return n; }
+
+@cases(1 -> 1)
+test rows(k: Int) = { return 1; }
+@given(put_it)
+test all = {
+  let unread = takes(Box(1), k: 2);
+  assert fold([1]) == 1 and folded([1, 2]) == 2 and nested([1]) == 1 and kept(1) == 2 and vars(1) == 1 and loops([1]) == 1;
+  assert light(Red) == 1 and any_light(Green) == 2 and first(End) == 3 and second((1, "a")) == 1 and asks(End, o: Some(1));
+  assert handled([]) == 3 and many([1], f: 2) == [1];
+  twice(1) -> 5;
+}
+test put_it = { put(1, b: Box(1)); again(2) -> 2; again(2) -> 3; }
+test refused = { called(End) -> fail Missing; }
+test drawn(k: Any, b: Boxed, t: Tok) = { let z = 1; assert 1 < 2; }
+law nothing(t: Trace[put | twice], k: Small, w: Tok) = 1 < 2;
+law steps(t: Trace[put | twice]) = t.steps.all(s => { return match s.event { put(k, b) => true; twice(q) => true; } });
+law replies(t: Trace[twice]) = t.steps.all(s => { return match s.reply { Ok(v) => true; Err(e) => true; } });
