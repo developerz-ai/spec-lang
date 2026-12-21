@@ -52,7 +52,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 
 | Rule | Meaning |
 |---|---|
-| Order | left to right: a call's arguments, then the callee; a primitive's arguments in its signature's order; `Construct` evaluates the given arguments, then per field in order its default (evaluated in no scope) when absent, then `conform` |
+| Order | left to right: a call's arguments in the order its parameters are declared, then the callee; a primitive's arguments in its signature's order; `Construct` evaluates the given arguments, then per field in order its default (evaluated in no scope) when absent, then `conform` |
 | `conform(v, DTy)` | the base first, then the claim (`true` holds; `false`, a failure or a non-`Bool` does not); collections item by item (a map's keys, then its values); records and variants field by field; `Option`'s payload; `Result` and builtin sums are not looked into. Broken: stops `E-CLAIM` |
 | Where `conform` runs | every argument after defaults are filled (a `fn`'s and a rule's prologue), every result, every constructed field, every `.with` change, a typed `let`, every write ("Writes", below), every `@given` state value, every state's initial value, a handler operation's arguments. A `const` is not checked at run time (the check stage does) |
 | `fn` | prologue: absent arguments take their default with the earlier parameters in scope; then `conform` each; an `Extern` body blocks (`B-FOREIGN`); else the body; then `conform` the result |
@@ -164,7 +164,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 | `map.index` | `(Map[K, V], K) -> V` | `m[k]`: the value at k; absent fails Missing |
 | `map.has` | `(Map[K, V], K) -> Bool` | `k in m`: k is a key |
 | `map.remove` | `(Map[K, V], K) -> Map[K, V]` | the map without k; absent: unchanged |
-| `range.list` | `(Range) -> List[Int]` | the numbers lo..=hi (or lo..<hi) ascending; more than ten million stops E-RUNTIME |
+| `range.list` | `(Range) -> List[Int]` | the numbers lo..=hi (or lo..<hi) ascending; a last number more than ten million above the first stops E-RUNTIME |
 | `range.has` | `(Range, Int) -> Bool` | `x in lo..=hi` |
 | `trace.steps` | `(Trace[R]) -> List[Step[R]]` | the steps in order |
 | `trace.states` | `(Trace[R]) -> List[World]` | the start world, then the world after each step |

@@ -77,7 +77,7 @@ test text_refusal_first = { assert ("{head([])} {LIMIT + 1}".size else 1) == 1; 
 test unused_let = { let x = LIMIT + 1; assert true; }
 test unused_const = { let x = BEYOND; assert true; }
 test let_first = { assert (unused([]) else 1) == 1; }
-test unused_statement = { LIMIT + 1; }
+test unused_statement = { LIMIT + 1; assert true; }
 test compare_first = { assert (LIMIT + 1 < head([]) else true); }
 test link_first = { assert (1 < LIMIT + 1 < head([]) else true); }
 test in_first = { assert (LIMIT + 1 in [head([])] else true); }
@@ -100,3 +100,4 @@ test a_key_that_breaks_its_type = { put(10, xs: [1]) -> 1; }
 test a_value_before_its_key = { put_beyond([]) -> fail Missing; }
 test a_sum_into_a_field = { grow(LIMIT, xs: []) -> fail Missing; }
 test a_sum_into_a_field_then_a_refusal = { grow(1, xs: []) -> fail Missing; }
+test nothing_was_put = { assert m.size == 0; }
