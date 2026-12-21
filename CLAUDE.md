@@ -41,6 +41,7 @@ bin/check docs            # one area (docs, src, pocs) or leg; `--list` names th
 bin/test engine atomic    # one crate's tests, filtered
 bin/watch bin/test engine # any command again on every save
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
+bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command

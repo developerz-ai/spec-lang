@@ -1,6 +1,6 @@
 # Syntax
 
-> **Design.** Nothing here runs yet except the parser and the token counts below. Why the surface looks as it does, what was measured, and what would change it.
+> **Design.** What of it runs: [status](README.md#what-runs). The token counts below were measured. Why the surface looks as it does, what was measured, and what would change it.
 
 The [card](01-language-card.md) is the syntax. This file is the argument for it. Preference order: one way per thing, local edits, loud errors, then tokens.
 
@@ -69,7 +69,7 @@ Extra tokens for the symbol inside `x _ y`, or whole-expression counts where sho
 
 spec-lang is 32 to 41% below Ruby. Without tests and contracts the gap is 16 to 25%. Maths saves 5% of the characters and costs more tokens on seven of nine.
 
-**Caveats.** One program, chosen and written on both sides by the language's designer. A library could shorten Ruby's generators and trace loop. Ruby needs no card: ours is 4,884 o200k tokens on 2026-11-24, so at 369 saved per module of this size it takes fourteen modules to break even, before prompt caching and any repair. The [library reference](28-standard-library.md), if loaded whole, is another 5,000. [19](19-density-and-experiments.md) owns the real comparison.
+**Caveats.** One program, chosen and written on both sides by the language's designer. A library could shorten Ruby's generators and trace loop. Ruby needs no card: ours is 5,585 o200k tokens on 2026-12-21, so at 369 saved per module of this size it takes sixteen modules to break even, before prompt caching and any repair. The [library reference](28-standard-library.md), if loaded whole, is another 5,500. [19](19-density-and-experiments.md) owns the real comparison.
 
 ### Layout
 
@@ -136,6 +136,6 @@ Thresholds are proposals, to be fixed before each run.
 ## Limits
 
 - **Regular is not learnable.** Zero conflicts says the text is unambiguous. It says nothing about whether models write correct programs in a language with no training data.
-- **Uniformity moves errors.** One shape means an invented `@retry_count(3)` parses. The vocabulary checker, which does not exist, must catch it.
+- **Uniformity moves errors.** One shape means an invented `@retry_count(3)` parses. The checker refuses it (`E-NOTE-UNKNOWN`).
 - **Text is opaque.** A broken `{name}` inside a literal parses; the checker must look inside.
 - **Small samples everywhere.** Eight programs, one Ruby comparison, synthetic faults. Examples and card still change: counts are dated, not live.

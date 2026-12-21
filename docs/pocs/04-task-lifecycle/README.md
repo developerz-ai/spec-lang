@@ -1,6 +1,6 @@
 # 04 Task lifecycle
 
-> **Design.** Nothing here runs yet. Workers claim tasks, hold a box while they work, and may die.
+> **Design.** What of it runs: [the port](../../../src/corpus/p04-task-lifecycle/README.md). Workers claim tasks, hold a box while they work, and may die.
 
 **Why this one.** It is the kind of logic where bugs are found in production: a finished holder that still holds, a task nobody owns, work that never ends.
 

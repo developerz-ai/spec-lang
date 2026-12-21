@@ -1,6 +1,6 @@
 # First vocabularies
 
-> **Design.** Nothing here runs yet. The exact kinds and notes of the first five vocabularies, what each expands to, its default, what it derives and what it leaves outside.
+> **Design.** What of it runs: [status](README.md#what-runs). The exact kinds and notes of the first five vocabularies, what each expands to, its default, what it derives and what it leaves outside.
 
 Two smaller vocabularies exist as files and load today: [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs. They have notes, triggers, handlers and an app shape, and no kinds yet. The designs below are larger.
 
@@ -19,7 +19,7 @@ Two smaller vocabularies exist as files and load today: [`libs/cli`](../../libs/
 | `@index(fields)` on an entity | nothing: meaning is unchanged | derived from the filters and sorts of the module's queries | none; it is a cost pin, shown in `view --as policy` |
 | `query name(params) -> T = expr` in a module | a `fn` with `@uses(X.read)` over committed state | private; `pub` plus `@access` to expose | it never sees half a commit |
 | `@live` on a query | result type `Live[T]`; each commit that changes the answer is pushed | not live | once changes stop, the client's value equals the query; `@access` is re-evaluated per subscriber |
-| `@page(size, by: keyset)` on a query or rule returning a `List` | a cursor parameter and a page type | every exposed list is paged at 50 by keyset | concatenated pages equal the whole answer when it is stable |
+| `@page(size, by: keyset)` on a query or rule returning a `List` | a cursor parameter and a page type at every surface; a direct call, in a test or a rule, gives the plain list | every exposed list is paged at 50 by keyset | concatenated pages equal the whole answer when it is stable |
 | `page Name(params) = view` with `@at(path)` | a pure `fn` from its parameters to a view tree, plus a route. A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
 | `@reveals(field)` on a rule | lets one `@secret` field leave in that rule's reply | a `@secret` in a reply is a type error | the field appears in no other reply, log or task journal |
 | surfaces: `http:`, `tools:`, `pages:` lists on `app` | which exposed rules and queries each door offers | a `pub` rule listed nowhere is callable only from other modules | a rule behaves the same through every door |
@@ -111,19 +111,20 @@ test second_hold_explains_itself = {
 
 ## `jobs`
 
-Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)` and `@idempotent`. This adds schedules, retention, limits, and what a test needs to see.
+Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`, `@idempotent` and `tasks.drain()` ([28](28-standard-library.md)). This adds schedules, retention, limits, and what a test needs to see.
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
 | `daily(at: 9h, zone: z)`, `weekly(...)`, `cron("...")` inside `@on` | a trigger with a due time | `every(d)` counts from start-up | one run per due time, even after downtime: late, never doubled |
-| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try | `attempt` rises by one per `@retry` and is the same after a crash within an attempt |
+| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt |
 | `@retain(d, by: field)` on an entity or a `Map` state | a private `rule purge(n)` and an `@on(every(...)) task` that calls it until nothing is due | batches of 500; period `d / 10`, clamped to 1h..=1d | nothing younger than `d` is removed; everything older goes within one period |
 | `@queue(name)`, `@concurrency(n, per: key)`, `@rate(n, per: d)` on a task | the worker pool; a run over a limit waits | queue `default`, unlimited | never more than `n` at once per key; a waiting run is never dropped |
-| `tasks.drain()`, and the read `tasks.dead`, in a test | runs every started task and delivered event to rest, moving the clock across backoff waits. It does not fire schedules; `clock.advance` does | a test that ends with started tasks still pending fails | the order is start order, so a test replays |
+| the read `tasks.dead`, in a test | the runs that ended in failure, in the order they ended | a test that ends with started tasks still pending fails | a run is in it once, and never after a later success with its key |
 
 Derived: the queue rows, the step journal, the dead-letter list, operator commands to retry or cancel a run, and the crash test at every step boundary.
 
 ```slg
+use http;
 use jobs;
 
 type Line(id: Id[Line], text: Text, at: Time);
@@ -171,7 +172,7 @@ test old_lines_go = {
 | `component Name(fields)` in a module | a record `type` and `state Name: Map[Id[Entity], Name]` | saved, not replicated | save then load gives the same world |
 | `@replicated`, `@owner_only`, `@predicted` on a component or field | who is sent the value; whether the client may guess ahead | server only | a client never receives a field it may not see |
 | `system name(a: mut A, b: B, dt: Time)` in a module | a `rule` run once for every entity that has all listed components, in entity id order. `mut` marks the ones it writes | none: it needs `@on(tick(...))` | the result does not depend on storage order |
-| `tick(hz)` inside `@on` | a fixed step; `dt` is exactly `1 / hz`; `world.tick` counts | none | a slow frame runs more steps, never a longer one |
+| `tick(hz)` inside `@on`, which here wins over the core word | a fixed step, driven by the frame loop; `dt` is exactly `1 / hz`; `world.tick` counts | none | a slow frame runs more steps, never a longer one |
 | `@after(x)`, `@before(x)` on a system | an order between systems in one tick | a system that writes a component runs before those that read it; a tie is `E-OPEN` | the order is total and the same on every machine |
 | a `pub rule` in a `use game` module | a command: queued, then applied at the start of the next tick in (tick, player, sequence) order | the authority decides; `@access` is checked there | peers that apply the same commands reach the same state |
 | `world.get`, `world.set`, `world.spawn`, `world.each`; in a test `world.seed(n)`, `world.with(id, components)`, `world.run(ticks)`, `world.replay(start, commands)`, `world.hash` | reads and writes of component state; a seeded world, stepped, then one number for all of it | | same seed and commands give the same hash |

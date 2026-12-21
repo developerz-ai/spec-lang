@@ -1,6 +1,6 @@
 # Density and experiments
 
-> **Design.** Nothing here runs yet. No experiment below has been run. What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
+> **Design.** What of it runs: [status](README.md#what-runs). No experiment below has been run. What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
 
 **Rule.** The metric must be able to say that the language lost. Two halves, and neither may buy the other: fewer tokens per accepted change, and **zero undecided behaviours**.
 
@@ -12,7 +12,7 @@
 | behaviour per source token | "behaviour" has no unit; whoever counts it decides the winner |
 | pass rate on small functions | models are near the ceiling there in familiar languages ([18](18-prior-art.md)) |
 
-**Static size is a diagnostic only.** It is reported, never ranked, and never in a headline. One measurement shows why (`o200k_base`, a proxy; counts say nothing about accuracy): [`seats.slg`](24-examples.md#seats-pure-logic-scenarios-laws) is 578 tokens, and the [language card](01-language-card.md) is 4,884 (2026-11-24, still changing). The card is as long as about eight such modules, before the first one is written. One program cannot pay for a language; a year of changes might.
+**Static size is a diagnostic only.** It is reported, never ranked, and never in a headline. One measurement shows why (`o200k_base`, a proxy; counts say nothing about accuracy): [`seats.slg`](24-examples.md#seats-pure-logic-scenarios-laws) is 578 tokens, and the [language card](01-language-card.md) is 5,585 (2026-12-21, still changing). The card is as long as about ten such modules, before the first one is written. One program cannot pay for a language; a year of changes might.
 
 ## Half one: cost per accepted change
 

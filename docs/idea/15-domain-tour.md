@@ -1,10 +1,10 @@
 # Domain tour
 
-> **Design.** Nothing here runs yet. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. One short program per domain, to show what one declaration shape covers and where it stops.
 
 Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`, `@connect`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 
-Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend exists yet.
+Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend for the targets named here exists.
 
 Eight longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-pure-logic-scenarios-laws), [todo](24-examples.md#todo-a-web-feature), [movement](24-examples.md#game-movement), [k8s service](24-examples.md#kubernetes-service), [PID](24-examples.md#pid-controller), [page allocator](24-examples.md#kernel-page-allocator), [B-tree + WAL](24-examples.md#b-tree-page-and-wal), [webhooks](24-examples.md#webhooks-tasks-retries-signing). Games are covered in [13](13-games.md), kernels and databases in [14](14-systems.md).
 
@@ -12,6 +12,7 @@ Eight longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-
 
 ```slg
 use web;
+use http;
 use payments;
 
 type Status = Open | Paying | Paid | Refused | Unsettled;
@@ -64,7 +65,7 @@ task charge(order: Id[Order]) = {
 use mobile;
 use crdt;
 
-type Point(at: Instant, lat: Float, lon: Float);
+type Point(at: Instant, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
 
 @access(owner -> all)
 @sync(on: online, merge: merge)
@@ -99,7 +100,7 @@ state done: List[Edit] = [];
 fn apply(t: Text, e: Edit) -> Text = text.splice(t, at: e.at, cut: e.old.size, add: e.new);
 fn invert(e: Edit) -> Edit = Edit(e.at, old: e.new, new: e.old);
 
-@guard(text.slice(page, at: e.at, size: e.old.size) == e.old else Conflict)
+@guard(e.at <= page.size and text.slice(page, at: e.at, size: e.old.size) == e.old else Conflict)
 rule change(e: Edit) = { page = apply(page, e); done.push(e); }
 
 @on(key("ctrl+z"))
@@ -111,7 +112,7 @@ rule undo() = {
 }
 
 law undo_restores(t: Text, e: Edit) =
-  text.slice(t, at: e.at, size: e.old.size) == e.old implies apply(apply(t, e), invert(e)) == t;
+  e.at <= t.size and text.slice(t, at: e.at, size: e.old.size) == e.old implies apply(apply(t, e), invert(e)) == t;
 ```
 
 | | |
@@ -129,7 +130,7 @@ use infra;
 @encrypted
 @backup(every: 1h, keep: 30d)
 @connect(Api -> (read, write))
-database Orders(engine: Engine = postgres, disk: Bytes = 100GiB);
+database Orders(engine: Engine = postgres, disk: Int = 100GiB);
 
 @on(every(7d))
 @within(2h)
@@ -226,13 +227,13 @@ type Label = Good | Bad;
 dataset Reviews(user: Id[User], @pii text: Text, label: Label);
 
 @uses(gpu)
-task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py:fit";
+task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py#fit";
 
-state live: Model[Text, Label];
+state live: Option[Model[Text, Label]];
 
 @uses(live.write)
-@guard(accuracy(m, on: Reviews.test) >= accuracy(live, on: Reviews.test) + 1% else NotBetter)
-pub rule promote(m: Model[Text, Label]) = { live = m; }
+@guard(live.is(none) or accuracy(m, on: Reviews.test) >= accuracy(live else m, on: Reviews.test) + 1% else NotBetter)
+pub rule promote(m: Model[Text, Label]) = { live = Some(m); }
 
 law no_user_in_both =
   Reviews.train.all(a => Reviews.test.all(b => a.user != b.user));

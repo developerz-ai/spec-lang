@@ -1,6 +1,6 @@
 # Approval and anti-cheating
 
-> **Design.** Nothing here runs yet. How a person approves a change without reading source, and why an agent cannot go green by weakening the promise.
+> **Design.** What of it runs: [status](README.md#what-runs). How a person approves a change without reading source, and why an agent cannot go green by weakening the promise.
 
 **Rule.** People approve behaviour and guarantees, shown as things that can be run or counted. They are never asked to read source, and never shown prose a model wrote about its own change.
 
@@ -23,7 +23,7 @@ Author text (`@why`, names) is quoted, attributed and set apart. A risky predica
 
 ```json
 {"base":"g:aa","head":"g:bf","why":["a lost reply must never charge twice"],
- "stronger":[{"law":"paid_once","how":"new implies old","by":"solver"}],
+ "stronger":[{"law":"paid_once","how":"new implies old","by":"prover"}],
  "weaker":[{"rule":"refund","what":"guard","was":"age <= 90d","now":"age <= 30d",
    "witness":{"age":"31d","before":"ok","after":"fail Expired"}}],
  "unknown":[{"law":"fair_queue","shownAs":"weaker"}],
@@ -71,7 +71,7 @@ It is measured, not imagined. In [ImpossibleBench](https://arxiv.org/html/2510.2
 | delete or edit a law, test or case | classified by meaning at `land`, whatever the text diff looks like; needs the law's owner |
 | narrow the domain: a new `@guard`, a tighter type, a smaller range | appears under `weaker` with a witness |
 | make a law vacuous: a premise no allowed world satisfies, an empty type, laws that contradict each other | `E-VACUOUS`: every premise needs a witness, every type an inhabitant, every clause a mutant it rejects |
-| shrink where traces start: add a convenient state law, a flow edge removed, a tight `@given` on the law | a state law must hold of the initial world and be kept by **every** rule of the module, or it is refuted; it lands as a law, with an origin, and other laws list it under what they rest on |
+| shrink where traces start: add a convenient state law, a flow edge removed, a tight `@given` on the law | a state law must hold of the initial world and be kept by every rule its trace names, or it is refuted; no other law may rest on it unless **every** rule that writes those states keeps it; it lands as a law, with an origin, and other laws list it under what they rest on |
 | hide a reachable bad start as "none found" | that label is search, `bounded(k)`; the law stays red until the missing law holds |
 | special-case the example's literal | a branch on a constant that occurs only in a test is `E-SPECIAL`, shown with perturbed inputs; a signed exception clears it |
 | move logic to `foreign` or `machine` | the claims resting on it drop a level, listed |
@@ -111,16 +111,18 @@ It never turns red into green. It ends the agent's task with a replay, the contr
 
 ## Who may change what
 
-```json
-{"policy":"v3","roles":{
-  "builder":["body","test.add","law.add","law.strengthen","dispute"],
-  "law-owner":["law.relax","test.retire"],
-  "risk-owner":["assume.add","access.widen","effect.add","foreign.add"]},
- "rules":[{"op":"law.relax","not":"author of a body in the same change"},
-          {"op":"data.irreversible","needs":["risk-owner","person"]}]}
+```text
+roles
+  builder            body, test.add, law.add, law.strengthen, dispute
+  law-owner          law.relax, test.retire
+  risk-owner         assume.add, access.widen, effect.add, foreign.add
+
+rules
+  law.relax          not by an author of a body in the same change
+  data.irreversible  needs a risk-owner and a person
 ```
 
-Locally an agent may edit anything, with no prompts. The fence is at `land`, which runs in a protected verifier, with keys absent from the agent's environment, against the base commit's policy. Roles attach to the meaning of an operation, never to a path.
+These are two sections of `spec-lang.policy`, beside the evidence levels of [04](04-evidence.md). Locally an agent may edit anything, with no prompts. The fence is at `land`, which runs in a protected verifier, with keys absent from the agent's environment, against the base commit's policy. Roles attach to the meaning of an operation, never to a path.
 
 ## Is the approver any good?
 

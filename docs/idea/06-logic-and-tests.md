@@ -1,6 +1,6 @@
 # Logic and tests
 
-> **Design.** Nothing here runs yet. The inner loop: idea, logic, test, counterexample, fix, with no target chosen and no test glue.
+> **Design.** What of it runs: [status](README.md#what-runs). The inner loop: idea, logic, test, counterexample, fix, with no target chosen and no test glue.
 
 **Rule.** The shortest path from an idea to a verdict is the product. Everything else in this repository serves it.
 
@@ -36,7 +36,7 @@ law conserved(t: Trace[transfer]) =
 The edit that added `transfer` returns, in the same response:
 
 ```json
-{"code":"E-LAW","law":"conserved","decl":"transfer@b:41f0",
+{"code":"F-LAW","law":"conserved","decl":"transfer@b:41f0",
  "counterexample":{"replay":"c:7d","shrunk":[9,1],
   "start":{"world":{"accounts":{"#1":1}},"reached":["deposit(#1, amount: 1)"]},
   "trace":["transfer(#1, to: #1, amount: 1) -> ok"],"after":{"accounts":{"#1":2}}},
@@ -63,11 +63,11 @@ test no_self_transfer = {
 
 ## Where a trace starts
 
-From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking, and a law reads only its own module.
+From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others.
 
 | Law is about | At the start | Checked |
 |---|---|---|
-| single states (`t.states.all(...)`) | assumed, with the module's other state laws | the initial world satisfies it, and every step of every rule keeps it: induction |
+| single states (`t.states.all(...)`) | assumed, with the module's other state laws | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
 | steps (`t.steps.all(...)`) | nothing | every step from every allowed world |
 
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
@@ -90,14 +90,14 @@ law never_oversold(t: Trace[hold | buy]) = t.steps.all(it.after.sold <= 200);
 ```
 
 ```json
-{"code":"E-LAW","law":"never_oversold",
+{"code":"F-LAW","law":"never_oversold",
  "start":{"world":{"held":1,"sold":200},"reached":"none found, bounded(6)"},
  "trace":["buy() -> ok"],"after":{"held":0,"sold":201},
  "missingLaw":"law fits(t: Trace[hold | buy]) = t.states.all(s => s.held + s.sold <= 200);",
  "missingLawHolds":"initially, and kept by hold and buy: proven"}
 ```
 
-It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule, or it is refuted itself ([08](08-approval-and-anti-cheating.md)). "None found" is search, not proof.
+It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another proof may lean on it only when every rule that writes those states keeps it ([30](30-type-rules.md)). "None found" is search, not proof.
 
 ## Three things to test
 
@@ -125,7 +125,7 @@ A derived case shows **where** the line is, never that it is right, so `derivedO
 
 | Form | Asks | Written as |
 |---|---|---|
-| table | do these inputs give these values? | `@cases(...)` on a `fn` |
+| table | do these inputs give these values? | `@cases(...)` on a `fn`, or on a `test` with parameters: a row's value is what the body returns |
 | scenario | does this story go this way? | `@given(world)` then calls with `->` |
 | context | and from there? | `@given(other_test)` |
 | property | for all inputs of these types? | parameters on the test |
@@ -247,15 +247,17 @@ A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, ma
 | `@retry` after a failure | a new attempt **repeats every step** | same |
 | the trigger delivered twice | `@idempotent` replays a success; a failure runs again | same |
 
-So a step under `@retry` must be safe to repeat. `record` is (it stores one reply per order). Charging a card is not, unless someone else deduplicates; the compiler asks (`E-OPEN`) and the author admits it by name, with `@assume`.
+So a step under `@retry` must be safe to repeat. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
 
 ```slg
+use http;
+
 const provider: Url = url"https://pay.example.com";
 event ordered(order: Id[Order]);
-state receipts: Map[Id[Order], Receipt];
+state captured: Set[Id[Order]];
 state failed: Set[Id[Order]];
 
-rule record(order: Id[Order], r: Receipt) = { receipts[order] = r; }
+rule record(order: Id[Order]) = { captured.insert(order); }
 
 rule give_up(order: Id[Order]) = { failed.insert(order); }
 
@@ -263,21 +265,22 @@ rule give_up(order: Id[Order]) = { failed.insert(order); }
 @assume("the provider treats one key as one charge")
 @retry(5, backoff: 2s, on: Unreachable, exhausted: give_up)
 @idempotent(order)
-@uses(http.call, receipts.write)
+@uses(http.call, captured.write, failed.write)
 task capture(order: Id[Order]) = {
   let reply = http.call(provider, body: order) else fail Unreachable;
-  record(order, r: reply.body);
+  if reply.status != 200 { fail Unreachable; }
+  record(order);
 }
 
 law settles(t: Trace[capture | crash], o: Id[Order]) =
-  t.steps.any(it.event == capture(o)) implies t.eventually(o in it.receipts or o in it.failed);
+  t.steps.any(it.event == capture(o)) implies t.eventually(o in it.captured or o in it.failed);
 
 @given(http.reply(200), net.drop(1))
 test reply_lost_after_charging = {
   capture(Id(1)) -> fail Unreachable;  // a direct call is one attempt
   capture(Id(1));
   assert http.calls.size == 2 and http.calls[0].key == http.calls[1].key;
-  assert receipts.size == 1;
+  assert captured == Set(Id(1));
 }
 
 @given(http.reply(200))
@@ -296,7 +299,7 @@ test duplicate_trigger = {
 | crash between two rules | the state between them is visible to other rules | no law forbids that state |
 | `all` or `race` in a task | every completion order | no reply depends on which finished first |
 
-In a trace, `capture` is a whole run, retries included. Crash points are enumerated up to a small trace, so this is `bounded(k)`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither received nor failed.
+In a trace, `capture` is a whole run, retries included. Crash points are enumerated up to a small trace, so this is `bounded(k)`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither captured nor failed.
 
 ## Holes run
 
@@ -394,7 +397,7 @@ Agents need big machines today mostly for the tools around the logic: compilers,
 
 The exception is work that needs eyes or hardware: screens, games, devices. Then the one target being looked at is installed, or watched from a preview the build pool serves.
 
-So many agents can share one small machine, and the heavy tools are provisioned for landings and not for every agent. Solvers and deep searches are the exception: they use all the memory and cores they get, so they run in the pool, under a counted budget.
+So many agents can share one small machine, and the heavy tools are provisioned for landings and not for every agent. Proofs and deep searches are the exception: they use all the memory and cores they get, so they run in the pool, under a counted budget.
 
 ## Ask the logic
 
@@ -412,7 +415,7 @@ found   hold(ana, 1) at 0s;  clock.advance(10min);  buy(ana, 1)
 | Question | Answered by |
 |---|---|
 | how can this state be reached | search over traces |
-| which input makes this true | the solver, else generated cases |
+| which input makes this true | the prover, else generated cases |
 | which value at `?hole` passes these tests | the same, from the failing side |
 | who can call this, and why | `@access` as rules over facts, in the manner of Datalog: it always finishes |
 | what else fits the laws | two worlds the laws allow and the author may not have meant ([08](08-approval-and-anti-cheating.md)) |
@@ -443,17 +446,17 @@ In the [corpus](16-corpus.md), test code outweighed production code in every cas
 
 ## The same tests on every backend
 
-A test yields an observation: replies plus effects. It is lowered to each target and compared: `same`, `diverges` (a backend bug, by definition) or `not transferable` (the target cannot script a needed fault, so evidence there drops visibly). Detail in [11](11-backends-and-parity.md).
+A test yields an observation: replies plus effects. It is generated for each target and compared: `same`, `diverges` (a backend bug, by definition) or `not transferable` (the target cannot script a needed fault, so evidence there drops visibly). Detail in [11](11-backends-and-parity.md).
 
 ## Limits
 
-- **Small machines are a design argument.** No interpreter exists to weigh. Worlds with much data cost memory, and a model running locally would dwarf all of this.
+- **Small machines are a design argument.** The interpreter's memory has not been weighed. Worlds with much data cost memory, and a model running locally would dwarf all of this.
 - **Fast checks do not make the model faster.** Most of an agent's time is its own turns ([07](07-agent-loop.md)). Instant tests help by allowing more tries per turn and by never queueing agents behind one another; how much is unmeasured.
 - **What is simulated can be wrong.** A real database locks, a real disk lies, a real network stalls. Those bugs wait for the parity stage, which keeps its database, files and browser, and stays slow.
 - **Search grows faster than cores.** Interleavings multiply; twelve cores buy about one more step of depth, not a different class of answer.
 - **Same author, same blind spot.** Law, test and logic can share one missing idea. [08](08-approval-and-anti-cheating.md) raises ambiguity; nothing invents the requirement nobody asked for.
 - Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be.
-- Working backwards through a hole is a solver problem: expect `unknown` beyond small state.
+- Working backwards through a hole is a proof search: expect `unknown` beyond small state.
 - A simulated service can be wrong in the same way as the author's idea of it. Assumption coverage counts faults the handlers know; an unimagined fault is not uncovered, it is absent.
 - Handler controls beyond `clock.advance`, `net.drop` and `http.reply` are proposals.
 - Generators for tight claims can find no values; that is an error, not a skip.

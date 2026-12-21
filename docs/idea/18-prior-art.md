@@ -1,6 +1,6 @@
 # Prior art
 
-> **Design.** Nothing here runs yet. Who already built parts of this, what happened to them, and what the evidence says about models writing code.
+> **Design.** What of it runs: [status](README.md#what-runs). Who already built parts of this, what happened to them, and what the evidence says about models writing code.
 
 Checked 2026-11-24. Every linked source was opened, most through a summarising reader; papers are mostly preprints. "Vendor" means a project measured itself. What was not opened is not here.
 

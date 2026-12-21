@@ -1,6 +1,6 @@
 # 01 Program
 
-> **Design.** Nothing here runs yet. The whole module.
+> **Design.** What of it runs: [the port](../../../src/corpus/p01-seat-limits/README.md). The whole module.
 
 ```slg
 type Role = Owner | Member;

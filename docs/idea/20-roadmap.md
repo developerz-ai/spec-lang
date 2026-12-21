@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Design.** Nothing here runs yet. Order of work, with a gate that can stop each step.
+> **Design.** What of it runs: [status](README.md#what-runs). Order of work, with a gate that can stop each step.
 
 Cheapest disproof first. A milestone is a demo plus a fixture that must be green.
 
@@ -10,7 +10,7 @@ Cheapest disproof first. A milestone is a demo plus a fixture that must be green
 | **M1** | Logic loop, one Rust binary ([006](../decisions/006-interpreter-first-in-rust.md)) | parser, formatter, types, interpreter, holes, `view edit test`, hash-scoped tests, simulated clock, store and network | the webhooks, seats and ledger modules run; edits re-run only affected tests | models need more turns to green than in TypeScript after two card revisions |
 | **M2** | First vocabularies | `entity`, `query`, `flow`, effect policies, typed failures, retention and schedules | corpus cases 1, 4 and 6 re-expressed; their existing tests used as black-box oracles | under half of production tokens disappear with behaviour kept |
 | **M3** | Ultimate backend | generated files in a real app, parity harness, `build` | the same tests agree on interpreter and app; Ultimate's own gate is green | one hand-edited generated file is needed to ship |
-| **M4** | Trust | claims, evidence ledger, bounded checks, SMT, guarantee diff, `prove land` | seeded-bug suite: zero false "proven"; humans catch seeded weakenings from projections | reviewers do worse than with a normal PR diff |
+| **M4** | Trust | claims, evidence ledger, bounded checks, a prover inside the binary, guarantee diff, `prove land` | seeded-bug suite: zero false "proven"; humans catch seeded weakenings from projections | reviewers do worse than with a normal PR diff |
 | **M5** | Second target | one different backend (Rust service or native mobile), boundary types, fleet of agents on one checkout | one module, two targets, one test suite | second backend costs more than the first |
 | **M6** | Machine altitude | ownership, layout, interrupts, `foreign` | ring buffer and page allocator on hardware or an emulator | no safety gain over Rust on the same tasks |
 | **M7** | Games | anygame backend, if anygame's schema, ECS and headless runner exist by then | one deterministic system, state hash equal to the interpreter | anygame is not ready: target another engine or wait |
@@ -29,7 +29,7 @@ The engine grows with small programs, and each program is chosen to break someth
 | seat limits, ledger | parser, types, rules, tests | is it good to write; is feedback fast |
 | invites, webhooks | flows, events, tasks, simulated time | do lifecycles and retries hold up |
 | a task lifecycle, with its past bugs replayed | trace search, laws | would laws have caught real bugs |
-| webhooks inside an existing app | the first backend, parity | does the ratio hold; do the tests agree |
+| webhooks inside an existing app | the first framework, parity | does the ratio hold; do the tests agree |
 | a small headless simulation | determinism, fixed step | is it any use beyond the web |
 | one module on a second backend | boundary types, parity | is it platform independent |
 
@@ -47,4 +47,4 @@ A general UI language (presentation code was not shown to be mechanical), an edi
 
 ## Limits
 
-No dates: no part has been built, so none could be honest. Thresholds above are proposals until frozen before each sealed run ([19-density-and-experiments](19-density-and-experiments.md)).
+No dates: no milestone is met, so none could be honest. Thresholds above are proposals until frozen before each sealed run ([19-density-and-experiments](19-density-and-experiments.md)).

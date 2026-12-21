@@ -1,6 +1,6 @@
 # Evidence
 
-> **Design.** Nothing here runs yet. This doc defines how spec-lang records the way each claim is known, how that composes across calls, foreign code and backends, and what the compiler does when it cannot decide.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc defines how spec-lang records the way each claim is known, how that composes across calls, foreign code and backends, and what the compiler does when it cannot decide.
 
 **Rule: every claim reports how it is known, and the compiler never rounds up.** What a claim is: [03-types-and-claims](03-types-and-claims.md).
 
@@ -32,7 +32,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 | Level | Means | Produced by |
 |---|---|---|
-| `proven` | holds for all inputs; replayable certificate | structural checkers, solver |
+| `proven` | holds for all inputs; replayable certificate | structural checkers, prover |
 | `bounded(k)` | exhaustive up to a stated scope: trace depth, collection size, crash points | bounded search |
 | `sampled` | held on every case tried; records generator, count, seed | examples, properties, simulation, benchmarks |
 | `assumed` | admitted on purpose, with a reason; listed | the author |
@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `solver:smt@h`, `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@1` (the checker of certificates), `encode@1` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|
@@ -61,8 +61,8 @@ Each claim is assigned a tier from its syntax alone, before anything is solved, 
 | Tier | Mechanism | Covers | Verb |
 |---|---|---|---|
 | T0 | structural checkers; always terminate | types, units, labels, effect rows, ownership, layout, flow edges | every edit |
-| T1 | solver, decidable theories | linear arithmetic, equality, bit-vectors, finite collections, sums and records | `prove` |
-| T2 | solver, semi-decidable | unbounded quantifiers, nonlinear, text, heap shapes | `prove` |
+| T1 | prover, decidable theories | linear arithmetic, equality, bit-vectors, finite collections, sums and records | `prove` |
+| T2 | prover, semi-decidable | unbounded quantifiers, nonlinear, text, heap shapes | `prove` |
 | T3 | bounded search | trace laws, crash points, small scopes | `prove` |
 | T4 | generated tests and deterministic simulation in the interpreter | anything executable | `test` |
 | T5 | monitor in the generated software | executable claims, budgets | `build` |
@@ -72,9 +72,9 @@ Rules for the undecided case:
 
 1. **Refuted is always an error**, with the smallest counterexample found. Nothing overrides it.
 2. **Undecided descends in a fixed order**: T1, T2, T3, T4. The claim keeps the best level reached.
-3. **Solver budgets are step counts, not seconds**, with a pinned solver, so "undecided" is the same on every machine. Otherwise builds are not replayable.
+3. **Prover budgets are step counts, not seconds**, and the prover is part of the toolchain, never an external solver, so "undecided" is the same on every machine. Otherwise builds are not replayable.
 4. **Below policy is an error that names the fixes**: strengthen a `@pre`, add a `@guard`, supply a lemma as another `law`, lower the policy, or admit.
-5. **Every `@pre` needs a witness** (a test case or a solver model). A precondition nothing satisfies proves anything.
+5. **Every `@pre` needs a witness** (a test case or a model the prover found). A precondition nothing satisfies proves anything.
 
 ## One claim, no rewrite
 
@@ -120,13 +120,13 @@ test ack_survives_crash = {
 
 `crash` is an event supplied by the disk handler: it drops everything after the last `sync` and may tear the final write. The life of `durable`:
 
-| Moment | What ran | Ledger |
+| Moment | What ran | Evidence |
 |---|---|---|
 | `recover` is still a hole | T0 | `stated`; tests that reach the hole report `Blocked`, the rest run |
 | first `test` | the law is evaluated on every state of every test trace | `sampled(examples: 1)` |
 | same `test`, a moment later | traces generated from `Trace[put \| commit \| crash]`, shrunk on failure | `sampled(traces: n, seed)` |
 | `prove` | every interleaving with a crash at each effect boundary, up to `k` events | `bounded(k)` |
-| `prove`, if the law is inductive | solver | `proven` |
+| `prove`, if the law is inductive | prover | `proven` |
 | body rewritten as `machine { ... }` with real file descriptors | same law, same tests | back to `bounded(k)`: heap reasoning is T2 |
 | `build` for a target | parity tests on the backend | `...; trusts backend:c (transfer: sampled), hw:disk.fsync (assumed)` |
 
@@ -159,7 +159,7 @@ Ownership, timing and information-flow claims of unsandboxed foreign code stay `
 
 ## Policy, admission, ledger
 
-Policy is project configuration, not source. Admission is source: the card's `@assume("reason")` on the claim's declaration.
+Policy is project configuration, not source: the committed file `spec-lang.policy`, in sections of lines. Where two lines match a claim, the last one wins. Admission is source: the card's `@assume("reason")` on the claim's declaration. An admitted claim keeps the better evidence it has, and is listed as admitted.
 
 ```text
 policy release
@@ -170,10 +170,10 @@ policy release
   assumed            allowed only with @assume and a named approver
 ```
 
-The achieved evidence of every claim is written to a committed, content-hashed ledger. Three consequences:
+`prove` writes the achieved evidence of every claim to a committed, content-hashed ledger, `spec-lang.ledger`; `test` prints what it ran and writes no evidence. The lock file, `spec-lang.lock`, holds pins and no evidence of claims. Three consequences:
 
 - **A drop is a diff.** Evidence for an unchanged claim cannot fall without a visible ledger change, which is what a human approves ([08-approval-and-anti-cheating](08-approval-and-anti-cheating.md)).
-- **Invalidation is exact.** A new solver, backend, model or eval set invalidates the entries whose trust set names it, and no others.
+- **Invalidation is exact.** A new prover, backend, model or eval set invalidates the entries whose trust set names it, and no others.
 - **Policy reads the leaves.** The ledger stores the derivation's leaves, not only the summary triple.
 
 ## Evals are evidence for a different claim

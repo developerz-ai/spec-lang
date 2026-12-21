@@ -1,6 +1,6 @@
 # 03 Invites and webhooks
 
-> **Design.** Nothing here runs yet. A lifecycle with a deadline, and delivery to an unreliable outside.
+> **Design.** What of it runs: [the port](../../../src/corpus/p03-invites-and-webhooks/README.md). A lifecycle with a deadline, and delivery to an unreliable outside.
 
 **Why this one.** It covers what records do not: time, events, retries, calls that may or may not have happened.
 

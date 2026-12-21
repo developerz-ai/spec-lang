@@ -1,6 +1,6 @@
 # 05 Program
 
-> **Design.** Nothing here runs yet. The direction rule keeps going while there are calls ahead and turns otherwise.
+> **Design.** What of it runs: [the port](../../../src/corpus/p05-elevator/README.md). The direction rule keeps going while there are calls ahead and turns otherwise.
 
 ```slg
 type Floor = 1..=5;

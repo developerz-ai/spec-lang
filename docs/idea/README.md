@@ -2,7 +2,7 @@
 
 Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-card.md). Everything else expands one axiom.
 
-> **Design.** `As of 2026-11-24` only the grammar runs: every `slg` block here parses. There is no interpreter and no compiler.
+> **Design.** Every `slg` block here parses. What of it runs: [the status](#what-runs), form by form.
 
 | Doc | Hook |
 |---|---|
@@ -16,9 +16,9 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`07-agent-loop.md`](07-agent-loop.md) | Six verbs, diagnostics that carry the edit, token-budgeted slices, many agents on one checkout. |
 | [`08-approval-and-anti-cheating.md`](08-approval-and-anti-cheating.md) | What a human approves without reading source, and how an agent is kept from weakening a law to go green. |
 | [`09-vocabularies.md`](09-vocabularies.md) | What a domain module is: kinds, notes, laws, expansion. Terminating, hygienic, composable. |
-| [`10-compiler-and-ir.md`](10-compiler-and-ir.md) | Interpreter first, then three semantic layers down to target trees. Deterministic planner. |
+| [`10-compiler-and-ir.md`](10-compiler-and-ir.md) | Interpreter first, then one typed tree that every printer reads. No model and no guess in the build. |
 | [`11-backends-and-parity.md`](11-backends-and-parity.md) | A backend claims, proves parity by running the same tests, or refuses. |
-| [`12-frameworks.md`](12-frameworks.md) | Ultimate as the first backend, one feature measured, an ordinary Tuesday. |
+| [`12-frameworks.md`](12-frameworks.md) | Ultimate as the first framework, one feature measured, an ordinary Tuesday. |
 | [`13-games.md`](13-games.md) | Deterministic simulation logic over an in-house C++ sim today and anygame later. |
 | [`14-systems.md`](14-systems.md) | A kernel, a database, and the compiler in itself: what is gained, what stays by hand. |
 | [`15-domain-tour.md`](15-domain-tour.md) | One short program per domain, web to robotics. |
@@ -31,7 +31,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`22-lifecycle.md`](22-lifecycle.md) | Schema evolution, migration, production feedback, adopting it in an existing app. |
 | [`23-memory-concurrency-distribution.md`](23-memory-concurrency-distribution.md) | Immutable by default, compile time for free, no async colouring, parallel by purity, places and replicas in the types. |
 | [`24-examples.md`](24-examples.md) | Whole programs, all designer-written, all parsing. |
-| [`25-grammar.md`](25-grammar.md) | The grammar: the one part that has been run. |
+| [`25-grammar.md`](25-grammar.md) | The grammar, exactly as the parser and the reference checker read it. |
 | [`26-program-structure.md`](26-program-structure.md) | How to lay out a program, from one file to a fleet: modules, ownership, boundaries, apps. |
 | [`27-authorization.md`](27-authorization.md) | One model for who may do what, on every surface. |
 | [`28-standard-library.md`](28-standard-library.md) | Every core name with its signature. |
@@ -44,6 +44,90 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`35-packages.md`](35-packages.md) | Sharing ideas: source with laws, over git, and adding one runs none of its code. |
 | [`36-extending.md`](36-extending.md) | Words, policies, worlds and targets can be added; grammar cannot. What replaces macros and code generators. |
 | [`37-optimizer.md`](37-optimizer.md) | How generated code beats hand-written code: strategies borrowed from gcc, LLVM, the JVM, JITs and databases, each licensed by a fact the source states. |
+
+## What runs
+
+> `As of 2026-12-21`. The only dated status in the design docs. `bun scripts/docs/status.ts` fails on a row that names no evidence, and on a refused form without a row.
+
+A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed.
+
+| Form | Runs | Shown by |
+|---|---|---|
+| **Kinds** | | |
+| `type`: record, sum, alias, range with literal ends, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
+| `type` with a named range end, a size (`Text[1..=500]`), a union of types, a type parameter, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/type-generic, E-UNSUPPORTED/nested-declarations |
+| `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
+| `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
+| `app` | yes | pocs/todo-app, pocs/platformer |
+| `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
+| `event` | refused | E-UNSUPPORTED/kind-event |
+| `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
+| `note` `kind` `handler` declared by a program | refused | E-UNSUPPORTED/kind-note, E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/kind-handler |
+| a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
+| domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |
+| **Bodies** | | |
+| an expression or a block | yes | f18-lambdas, f19-loops-var-return |
+| `foreign`: a check that reaches one is blocked | yes | f31-foreign |
+| `?hole`: runs until reached | yes | F-BLOCKED/hole |
+| declared only, `machine` | refused | E-UNSUPPORTED/body-declared, E-UNSUPPORTED/body-machine |
+| **Notes** | | |
+| `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
+| `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
+| `@given` a state or a test | yes | f27-given-chains |
+| `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
+| `@on(every(..))`, `@on(tick(..))` without a library | refused | E-UNSUPPORTED/trigger-every, E-UNSUPPORTED/trigger-tick |
+| `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
+| `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
+| `@fails` | refused | E-UNSUPPORTED/note-fails |
+| `@within` `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
+| `@retry` `@idempotent` | refused | E-UNSUPPORTED/note-retry, E-UNSUPPORTED/note-idempotent |
+| `@access` | refused | E-UNSUPPORTED/note-access |
+| `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
+| `@assume` `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
+| **Data** | | |
+| `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
+| construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
+| structural `==`, one order of values | yes | f17-equality-order |
+| the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
+| `entries`, `a.div(b, floor)`, `round` | refused | E-TYPE-MISMATCH/core-entries, E-NAME-UNKNOWN/core-div, E-TYPE-MISMATCH/core-round |
+| `/` on `Int` | refused | E-OPEN/division |
+| `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
+| `Time`, `now()`, `clock` | refused | E-NAME-UNKNOWN/type-time, E-NAME-UNKNOWN/core-now, E-NAME-UNKNOWN/core-clock |
+| `random` | refused | E-NAME-UNKNOWN/core-random |
+| `Bytes` `Float` `Decimal` `Money` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-float, E-NAME-UNKNOWN/type-decimal, E-NAME-UNKNOWN/type-money, E-NAME-UNKNOWN/type-token |
+| `u8 ... i64`, `Replicated[T, how]`, function types | refused | E-NAME-UNKNOWN/type-sized-int, E-NAME-UNKNOWN/type-replicated, E-UNSUPPORTED/type-function |
+| **Expressions** | | |
+| `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
+| `let var for while return assert` | yes | f19-loops-var-return |
+| `return` in an arm of a statement `match` | refused | E-UNSUPPORTED/return-in-match |
+| `+ - * ^ mod`, `band bor bxor shl shr` | yes | f04-int-edges, f05-int-mod, f06-bits |
+| an error with data in a guard: `else Full(cap)` | refused | E-GUARD-FORM/error-with-data |
+| `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
+| `try_call` | refused | E-NAME-UNKNOWN/core-try-call |
+| lambdas: `it`, `x => ...`, a block | yes | f18-lambdas |
+| a pattern as a lambda's parameter | refused | E-UNSUPPORTED/lambda-pattern |
+| patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
+| patterns: range, record, a `.is(...)` that binds a name | refused | E-UNSUPPORTED/pattern-range, E-UNSUPPORTED/pattern-record, E-UNSUPPORTED/is-binds |
+| `"hi {name}"` | yes | f09-text-interpolation |
+| `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
+| decimals, units, money, `±` | refused | E-UNSUPPORTED/number-decimal, E-UNSUPPORTED/number-unit, E-UNSUPPORTED/number-compound-unit, E-UNSUPPORTED/number-money, E-UNSUPPORTED/number-tolerance |
+| `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
+| `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |
+| **Modules** | | |
+| path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
+| **Tests** | | |
+| table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
+| trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
+| a `law` over values, or over two traces | refused | E-TYPE-MISMATCH/law-without-trace, E-TYPE-MISMATCH/law-over-two-traces |
+| `at` of a step, `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/step-time, E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
+| `@given` one entry of a map, `@given` a handler | refused | E-UNSUPPORTED/given-entry, E-UNSUPPORTED/given-handler |
+| **Verbs** | | |
+| `test` | yes | spec-lang test |
+| `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
+| `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
+| `edit` `prove` `land` | refused | spec-lang edit, spec-lang prove, spec-lang land |
+
+A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is found when a check reaches it, not before. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

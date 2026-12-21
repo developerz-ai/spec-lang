@@ -1,6 +1,6 @@
 # 008 Libraries ship their spec
 
-**Status:** accepted, 2026-11-24. Nothing is built.
+**Status:** accepted, 2026-11-24. Built for the libraries of this repository: [`libs/`](../../libs/README.md) holds `contract.slg`, `pretend.slg`, `vocab.slg` and `real/<lang>/`, and the engine and printers read them. Not built: `@needs`, a library's own `tests/`, the run of one suite against `pretend` and `real`, libraries from another repository.
 
 **Decision.** A library or framework that wants spec-lang users publishes, in its own repository and with its own releases, a spec package beside its code:
 
@@ -9,7 +9,7 @@
 | `contract.slg` | the `pub` types, effects, errors and laws of the calls it offers; what is only `assumed` says so | nowhere: it is read and checked |
 | `pretend.slg` | a simulator `handler` that keeps the contract's laws, in memory | in the engine, in every user's tests |
 | `vocab.slg` (optional) | kinds and notes, when the library is a framework (`use ultimate;` gives `entity`, `page`) | nowhere: it expands |
-| `real.<lang>` and `@needs(...)` | one thin handler per language over the real library, and the version it needs | in the build pool and in production |
+| `real/<lang>/` and `@needs(...)` | one thin handler per language over the real library, and the version it needs | in the build pool and in production |
 | `tests/*.slg` | the contract's tests | in the engine against `pretend`, and in the library's CI against `real` |
 
 A user writes `use payments;`. The author's machine reads the contract (a few hundred tokens), tests against the simulator, and never installs the library. `build` emits code that depends on the real library through that language's package manager.

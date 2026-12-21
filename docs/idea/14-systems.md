@@ -1,6 +1,6 @@
 # Systems: a kernel, a database, a compiler
 
-> **Design.** Nothing here runs yet. Three range tests for "any software": what spec-lang would add over Rust, C++ or Zig, what stays hand-written at machine altitude, what would be foolish, and where the ceiling is.
+> **Design.** What of it runs: [status](README.md#what-runs). Three range tests for "any software": what spec-lang would add over Rust, C++ or Zig, what stays hand-written at machine altitude, what would be foolish, and where the ceiling is.
 
 **Rule: here the language buys checked laws, derived boundaries and simulation. It does not buy brevity.** Kernels, storage engines and compilers are one-off algorithms, not families of similar programs. Most of their code sits at define and machine altitude, and the token count is expected to be close to Rust's, more once laws are counted. That expectation is unmeasured.
 
@@ -24,8 +24,7 @@ layout Uart(@ro rbr: u8, @wo @at(0) thr: u8, @ro @at(5) lsr: u8) {
 @fails(WouldBlock)
 @uses(files.write, user.read)
 pub rule write(by: Pid, fd: Fd, buf: UserPtr[u8], len: u64) -> u64 = machine {
-  let src = user.borrow(buf, len);
-  return files[by][fd].write(src);
+  return files[by][fd].write(user.copy(buf, len));
 }
 
 @on(irq(10))
@@ -162,7 +161,7 @@ fn type_of(d: Decl) -> Type = check(d.body, against: d.result);
 | Incrementality | `type_of` is a pure `fn`, so its result is memoisable by content hash with no hand-built cache |
 | Diagnostics | error codes, causes and fix edits are typed values; the wording is hand-written |
 
-**Hand-written or foreign:** the SMT solver, any machine-code generator reused from elsewhere, performance work in unification and hashing, the text of diagnostics.
+**Hand-written or foreign:** any machine-code generator reused from elsewhere, the prover's search, performance work in unification and hashing, the text of diagnostics.
 
 **Impossible or foolish:**
 
@@ -170,7 +169,7 @@ fn type_of(d: Decl) -> Type = check(d.body, against: d.result);
 |---|---|
 | A verified compiler in the style of CompCert | pass laws here are `sampled`; a proof per pass per backend is out of reach |
 | Self-hosting early | the language must stop moving first; a moving bootstrap doubles every change |
-| Self-hosting the trusted base | core checker, interpreter, ledger and certificate checker stay small and stay in Rust ([10](10-compiler-and-ir.md)); a compiler that vouches for itself vouches for nothing |
+| Self-hosting the trusted base | core checker, interpreter, ledger and the checker of proof certificates stay small and stay in Rust ([10](10-compiler-and-ir.md)); a compiler that vouches for itself vouches for nothing |
 | Skipping the cross-check | a self-hosted stage must reproduce the Rust stage's output hash for hash on the whole suite before it replaces it |
 
 ## The real ceiling
@@ -199,11 +198,11 @@ Detail belongs to [20-roadmap](20-roadmap.md). The order that keeps each step us
 | Step | Build | It proves |
 |---|---|---|
 | 0 | core calculus, canonical format, hashing, interpreter, holes, simulated handlers, incremental tests | logic runs and is tested before any target exists |
-| 1 | vocabulary machinery, `data` running in the interpreter, projections | vocabularies are meaning first, code generation second |
-| 2 | first backend (Ultimate), planner, `spec-lang.lock`, provenance, parity harness | day-to-day use inside a real application |
+| 1 | vocabulary machinery, `web` running in the interpreter, projections | vocabularies are meaning first, code generation second |
+| 2 | first framework (Ultimate), planner, `spec-lang.lock`, provenance, parity harness | day-to-day use inside a real application |
 | 3 | prover, second backend for the same vocabulary, second vocabulary on one declaration | the backend contract and footprints are not shaped around one framework |
 | 4 | boundary types across two apps, record and replay | several targets, one type system |
-| 5 | SIR-M, ownership, layout, a Rust-source backend, `foreign` | machine altitude |
+| 5 | machine bodies in the LIR, ownership, layout, a Rust-source backend, `foreign` | machine altitude |
 | 6 | `lang` vocabulary: formatter and parser self-hosted, then expansions | the compiler range test |
 | 7 | key-value store with crash enumeration, then the emulator kernel | the other two range tests, and a measured ceiling to publish |
 

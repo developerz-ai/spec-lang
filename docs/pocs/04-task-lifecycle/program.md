@@ -1,6 +1,6 @@
 # 04 Program
 
-> **Design.** Nothing here runs yet. The whole module.
+> **Design.** What of it runs: [the port](../../../src/corpus/p04-task-lifecycle/README.md). The whole module.
 
 ```slg
 type Life = Queued | Running(box: Id[Box], until: Time) | Done | Failed;

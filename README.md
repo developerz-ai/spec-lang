@@ -65,7 +65,7 @@ end
 
 The left side is all anyone writes. `spec-lang test` checks it in memory, with no database, disk or network. The same source also builds to Rust, TypeScript and C++, and the command line, the JSON store, file locking and the tests around this rule are derived, not written. The Ruby is one method of its module, de-indented ([full file](pocs/todo-app/gen/ruby/lib/todo/board.rb)); the test is abridged from [scenarios.slg](pocs/todo-app/src/todo/tests/scenarios.slg).
 
-> **Status: early, `As of 2026-11-24`.** The present tense below describes the design. What runs: a first engine in [`src/`](src/README.md) parses every spec-lang block in these docs, and checks, lints and tests programs, and compiles them to Rust, TypeScript, Ruby and C++, judged on 41 programs including the [todo POC](pocs/todo-app/README.md) and the [platformer](pocs/platformer/README.md). The output is correct there and not optimised. Forms the engine does not run are refused. Everything else is design.
+> **Status: early, `As of 2026-12-21`.** The present tense below describes the design. What runs: the toolchain in [`src/`](src/README.md) parses every spec-lang block in these docs, checks, lints and tests programs, and compiles them to Rust, TypeScript, Ruby and C++. On [the judge's programs](src/corpus/README.md), the [todo POC](pocs/todo-app/README.md) and the [platformer](pocs/platformer/README.md) among them, the compiled code answers every check as the engine does; it is not optimised. Forms the engine does not run are refused: [the status, form by form](docs/idea/README.md#what-runs).
 
 > **If you are a coding agent**, read the [language card](docs/idea/01-language-card.md) first: the whole language on one page.
 
@@ -168,13 +168,13 @@ No package install, container, database, browser or compiler where the agent wor
 
 **The bet:** the bugs worth an agent's time are mostly in the logic: a missed edge, a wrong guard, two things racing, a rule nobody wrote down. If so, most are found before anything is built. Backend, hardware and look-and-feel bugs remain, and how the two divide is the first thing to measure ([19](docs/idea/19-density-and-experiments.md)).
 
-Fewer lines is the means. None of this has been timed: the design goal is feedback in milliseconds for a module, and a model's own thinking time will still be most of the wait. Real databases, devices and screens are tested after the logic is green, and stay as slow as they are ([06](docs/idea/06-logic-and-tests.md), [22](docs/idea/22-lifecycle.md)).
+Fewer lines is the means. None of this has been timed against today's cycle: the design goal is feedback in milliseconds for a module, and a model's own thinking time will still be most of the wait. Real databases, devices and screens are tested after the logic is green, and stay as slow as they are ([06](docs/idea/06-logic-and-tests.md), [22](docs/idea/22-lifecycle.md)).
 
 **The short analogy:** TypeScript is a front end whose back end is JavaScript. spec-lang is meant to be a front end with many back ends, frameworks included, and the logic and tests live in the front end. The difference that makes it harder: TypeScript's meaning is JavaScript's, while every spec-lang backend has to match spec-lang's meaning and is tested against it.
 
 ## Examples
 
-Everything below parses with the grammar. The outputs show what the interpreter is **designed** to print; it does not exist yet.
+Everything below parses. The outputs are **designed**, not recorded, and most of these programs use forms the engine [refuses](docs/idea/README.md#what-runs).
 
 ### Move money, and be unable to lose it
 
@@ -213,7 +213,7 @@ test sent_twice_moves_once = {
 Delete the `SameAccount` guard and nothing breaks here, because the two assignments still cancel out. Write them as `let x = accounts[from].balance` and `let y = accounts[to].balance` first, and the law catches it:
 
 ```text
-E-LAW  conserved
+F-LAW  conserved
   input     transfer(r1, from: a, to: a, amount: 1)   balance 1
   expected  total 1
   got       total 2
@@ -276,14 +276,14 @@ use game;
 @on(tick(60Hz))
 @within(0.5ms)
 @alloc(none)
-@post(pos.at.y >= 0m)
-system movement(pos: mut Pos, vel: mut Vel, g: Grounded, dt: Time) = {
-  if not g.on { vel.v = vel.v + GRAVITY * dt; }
-  pos.at = (pos.at + vel.v * dt).clamp_y(0m);
+@post(pos.height >= 0m)
+system fall(pos: mut Pos, vel: mut Vel, g: Grounded, dt: Time) = {
+  if not g.on { vel.up = vel.up - GRAVITY * dt; }
+  pos.height = (pos.height + vel.up * dt).max(0m);
 }
 ```
 
-`vel.v + dt` is a unit error. An allocation in the body is a type error. Replaying the same inputs gives the same state.
+`vel.up + dt` is a unit error. An allocation in the body is a type error. Replaying the same inputs gives the same state.
 
 ### A kernel page allocator
 
@@ -292,7 +292,7 @@ use kernel;
 
 @uses(used.write, irq.off)
 @fails(OutOfMemory)
-@post(not old(used).test(result / 4KiB))
+@post(not old(used).test(index_of(result)))
 pub rule alloc() -> own Frame = machine {
   let word = used.words.position(it != 0xFFFF_FFFF_FFFF_FFFF) else fail OutOfMemory;
   let bit = used.words[word].invert().trailing_zeros();
@@ -331,7 +331,7 @@ Independent meaning does not promise equal speed or equal reach: a backend that 
 
 ## The ideas
 
-Design goals. None has been demonstrated.
+Design goals. Which forms run is in [the status](docs/idea/README.md#what-runs); no goal has been measured against a control ([19](docs/idea/19-density-and-experiments.md)).
 
 1. **One core form.** State + event -> new state + effects + reply. A tap, a game tick, a syscall and a database write are all rules.
 2. **Tests beside the logic.** Examples, scenarios, properties and laws in one shape. Guard boundaries are derived. Unfinished programs run up to their holes.
@@ -344,14 +344,14 @@ Design goals. None has been demonstrated.
 
 ## Where it fits, and where it does not
 
-A prediction from the [corpus](docs/idea/16-corpus.md) and the trials; nothing has run.
+A prediction from the [corpus](docs/idea/16-corpus.md) and the trials, not a result.
 
 | Fit | Where | Why |
 |---|---|---|
 | **Best** | money, ledgers, orders, inventory | conservation, idempotency and races are the hard part |
 | **Best** | lifecycles: invites, approvals, subscriptions | one flow, with actors and deadlines |
 | **Best** | records with permissions across storage, API, UI and agents | the same rule is repeated in every layer today |
-| **Best** | webhooks, retries, jobs | webhooks, the one feature measured, took 2.7x fewer tokens |
+| **Best** | webhooks, retries, jobs | webhooks, the one feature measured, took 2.6x fewer tokens |
 | **Good** | many scheduled jobs | the wiring repeats; a single retention job is easier in SQL |
 | **Good** | game rules, simulations, protocols | not much shorter; logic runs without building the engine, with determinism and units checked |
 | **Good** | one domain, many targets | no hand-synced types; pays only with a second backend |
@@ -362,7 +362,7 @@ A prediction from the [corpus](docs/idea/16-corpus.md) and the trials; nothing h
 | **Not for** | SIMD kernels, boot code, lock-free internals | hand-written behind a contract |
 | **Not for** | a small app that already works | rewriting costs more than it saves |
 
-**Break-even.** The language card costs about 4,900 tokens to load; the measured feature saved about 4,200. One feature of that size does not pay for the card, so the gain must come from several features per session, caching, or fewer wrong attempts. The last is unmeasured.
+**Break-even.** The language card costs about 5,600 tokens to load ([19](docs/idea/19-density-and-experiments.md)); the measured feature saved about 4,200. One feature of that size does not pay for the card, so the gain must come from several features per session, caching, or fewer wrong attempts. The last is unmeasured.
 
 Rule of thumb: if the same rule would be written in three or more places, or getting it wrong costs money, data or safety, use it.
 
@@ -370,7 +370,7 @@ Rule of thumb: if the same rule would be written in three or more places, or get
 
 | Finding | Caveat |
 |---|---|
-| One real feature (webhooks in Ultimate's example app): 6,705 tokens of TypeScript, 2,509 of spec-lang, **2.7x** | one feature, no UI, parsed but never run ([12](docs/idea/12-frameworks.md)) |
+| One real feature (webhooks in Ultimate's example app): 6,705 tokens of TypeScript, 2,538 of spec-lang, **2.6x** | one feature, no UI, parsed but never run ([12](docs/idea/12-frameworks.md)) |
 | Two models given only the card wrote 20 modules: **16 parsed first try** | syntax only; the first author marked 183 lines as guesses. A small model's later 10 of 10 is not comparable: its card held near-answers ([02](docs/idea/02-syntax.md)) |
 | In a private corpus, one opinion per person per item took about 2k lines in about 50 files; 10 to 20% of the production code was judged essential | one reader's judgement, one organisation ([16](docs/idea/16-corpus.md)) |
 | Maths symbols often cost more tokens than words, and only `² ³ ± °C` cost fewer | tokens are not accuracy; no current Claude tokenizer was measured ([02](docs/idea/02-syntax.md)) |

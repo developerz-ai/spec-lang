@@ -1,6 +1,6 @@
 # Packages
 
-> **Design.** Nothing here runs yet. How ideas are shared: what a package is, where it lives, how it is trusted.
+> **Design.** What of it runs: [status](README.md#what-runs). How ideas are shared: what a package is, where it lives, how it is trusted.
 
 **A package is source with its tests and laws. Adding one runs its tests inside the engine, which can reach nothing, and runs nothing else**, so what usually makes a dependency dangerous at install time does not exist. What remains is whether its logic is right, and that is what the laws are for.
 
@@ -35,7 +35,7 @@ $ spec-lang edit --add github.com/example/ledger@v2
 |---|---|
 | git and tags | exists, mirrors, works offline, private repositories work the same way |
 | content hash decides | a moved tag or a changed host cannot change what is built |
-| no install scripts, no build hooks | nothing in a package executes until a rule you call is run, in the engine |
+| no install scripts, no build hooks | adding a package runs its tests, in the engine; after that, only what you call runs |
 | vendored copy allowed | a small idea can simply be copied in; the hash still says where it came from |
 | an index later | search is a web page over public tags; never the place code is fetched from |
 
@@ -81,17 +81,17 @@ pub task charge(key: Id[Request], amount: Money[USD], @secret card: Text) -> Cha
 handler PretendPay(fail_every: Int = 0) = { pay.charge -> Ok("test"); }
 
 @needs(npm: "some-payments-sdk@18.2.0")
-handler RealPayTs() = foreign ts "./pay.ts#handler";
+handler RealPayTs() = foreign ts "real/ts/pay.ts#handler";
 
 @needs(gem: "some_payments@12.1.0")
-handler RealPayRuby() = foreign ruby "./pay.rb#handler";
+handler RealPayRuby() = foreign ruby "real/ruby/pay.rb#handler";
 ```
 
 | Piece | Lives | Installed |
 |---|---|---|
 | contract: types, effect, what is assumed | the package | nothing |
 | simulator | the package | nothing: it runs in the engine |
-| real handler | a small file per backend language | in the build pool and in production only |
+| real handler | `real/<lang>/`, a small file per backend language | in the build pool and in production only |
 | library and version | `@needs`, then the lock file with its hash | by that language's own package manager |
 
 So the author's machine never installs the library. `app` picks the handler; the logic does not change with it.
@@ -129,7 +129,7 @@ One version of a module per program, because a module owns state and types must 
 
 ## For agents
 
-`view --find "seat limits"` searches what is already in the lock file, then indexes, and returns contracts, laws and size, not source. An agent reads a package's contract in a few hundred tokens and never loads its body. Publishing is a tag on a commit that passed `land`.
+`view where "seat limits"` searches what is already in the lock file, then indexes, and returns contracts, laws and size, not source. An agent reads a package's contract in a few hundred tokens and never loads its body. Publishing is a tag on a commit that passed `land`.
 
 The habit to keep: **reuse an idea when its laws say what you need; write it when they do not.** A short idea is cheaper to own than to depend on.
 

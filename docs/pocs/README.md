@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** Nothing here runs yet. Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 and 09 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -9,7 +9,7 @@
 | 03 | [invites and webhooks](03-invites-and-webhooks/README.md) | flows, deadlines, events, tasks, retries | no |
 | 04 | [task lifecycle](04-task-lifecycle/README.md) | leases, races, liveness, replaying old bugs | no |
 | 05 | [elevator](05-elevator/README.md) | fixed ticks, determinism, liveness | no |
-| 06 | [webhooks on Ultimate](06-webhooks-on-ultimate/README.md) | first backend, parity, the honest measurement | yes |
+| 06 | [webhooks on Ultimate](06-webhooks-on-ultimate/README.md) | first framework, parity, the honest measurement | yes |
 | 07 | [a second backend](07-second-backend/README.md) | platform independence | yes |
 | 08 | [todo app, four backends](../../pocs/todo-app/README.md) | one source to Rust, TypeScript, Ruby and C++, by hand and by `spec-lang build`, one parity suite | yes, four |
 | 09 | [platformer, four backends and a C library](../../pocs/platformer/README.md) | a fixed-tick 3D game: pure rules, laws over play, `foreign c` bindings to raylib in four languages by hand and by `spec-lang build`, pixel parity | yes, four |
@@ -38,8 +38,8 @@ No number without its method. A result against the language is as useful as one 
 
 ## Status of these programs
 
-They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. Nothing has been type-checked or run in spec-lang.
+They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, each of 01 to 05 uses a form [the status](../idea/README.md#what-runs) lists as refused. The part the engine runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
 
 ## Limits
 
-Seven small programs show what is possible in small programs. Size, teams and years are not tested here.
+Nine small programs show what is possible in small programs. Size, teams and years are not tested here.

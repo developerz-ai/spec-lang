@@ -1,42 +1,44 @@
 # Compiler and IR
 
-> **Design.** Nothing here runs yet. The pipeline from source to generated software: IR layers, the claim ledger, the planner, caching, provenance and projections.
+> **Design.** What of it runs: [status](README.md#what-runs). The pipeline from source to generated software: IR layers, the claim ledger, strategies, caching, provenance and projections.
 
-**Rule: meaning is kept as long as something can still use it.** A vocabulary kind is not rewritten away on entry. It stays one node, with its expansion beside it, until a backend takes it whole or the planner is forced to expand it.
+**Rule: meaning is kept as long as something can still use it.** The compiler expands a vocabulary kind into ordinary declarations, and the manifest still says which kind they came from, so a framework's runtime can take the kind whole.
 
 ## Pipeline
 
 ```text
 source .slg
   -> tree          lossless, one canonical format, one hash per declaration
-  -> SIR-D         declaration graph: kinds, notes, laws, tests, reasons
-  -> SIR-F         functional core: typed, effects explicit; rules as atomic transitions, tasks as keyed step sequences
-  -> SIR-M         machine core: layout fixed, ownership resolved, allocation explicit
-  -> target trees  TypeScript, Rust, C, SQL, WGSL, manifests: printed by a backend
+  -> IR            every declaration, resolved: notes, laws, tests, reasons; library kinds expanded, each with its origin
+  -> LIR           the core language only: typed, every call named; rules as atomic transitions, tasks as keyed
+                   step sequences, machine bodies with layout fixed
+  -> strategies    LIR to LIR, each licensed by a stated fact (37)
+  -> printer       one per language: LIR to source text
 
-  claim ledger     one row per claim, carried beside every layer
-  interpreter      runs SIR-F directly; needs no plan, backend or lock file
+  manifest         each app as data: its rules, triggers, notes, and the kinds it used
+  claim ledger     one row per claim
+  interpreter      runs the IR directly; needs no plan, backend or lock file
 ```
 
-| Layer | Still knows | Passes that live here |
+| Layer | Still knows | Works here |
 |---|---|---|
-| SIR-D | what must hold: `entity Note` with `@access` is one typed node | policy defaults, vocabulary rewrites, pagination and filter pushdown, derived tests |
-| SIR-F | algorithms as pure functions over effects; vocabulary kinds as opaque calls with laws; each rule's read set (point and predicate reads); each `task` cut into steps at its rule calls, outside calls and effect reads, keyed by position | fusion, unit erasure, effect commutation, guard ordering |
-| SIR-M | bytes, lifetimes, calling convention, interrupt context | layout, inlining, `@alloc` and `@within` checks |
-| target trees | one toolchain's idiom, plus provenance ids | printing only |
+| IR | what must hold, and which kind a declaration came from | the interpreter, checks, policy defaults, projections |
+| LIR | algorithms as pure functions over effects; each rule's read set (point and predicate reads); each `task` cut into steps at its rule calls, outside calls and effect reads, keyed by position; layout, borrows and orderings of `machine` bodies | the prover, strategies, `@alloc` and `@within` checks, its own evaluator |
+| manifest | the app and its kinds, as plain data | a library's runtime |
+| source text | one language's idiom | the target's own tools |
 
-A pass names the kinds it reads. The pass manager refuses to schedule it after the layer that erases them.
+The LIR knows no vocabulary, app shape or target ([009](../decisions/009-one-compiler-any-language.md)).
 
 ## Retained kinds
 
 Every vocabulary kind has an **expansion** (its meaning, [09](09-vocabularies.md)) and **laws**.
 
-1. The interpreter and the prover use the expansion.
-2. Lowering does not. For each node the planner asks whether a backend claims the kind.
-3. Claimed: the node passes intact. `entity` plus `@access` becomes one Ultimate entity and policy, not a hand-rolled table and checks.
-4. Not claimed: expand one level, ask again.
+1. The interpreter, the prover and every printer use the expansion.
+2. The manifest keeps each use of a kind: its library, name, notes, and the declarations it became.
+3. A framework is reached through a library's runtime, which reads the manifest and may claim a kind: `entity` plus `@access` becomes one Ultimate entity and policy, not a hand-rolled table and checks.
+4. A kind nobody claims is the ordinary code it expanded to.
 
-This is how domain meaning survives long enough to be optimised and how the output lands on the highest-level target available ([11](11-backends-and-parity.md)).
+This is how domain meaning reaches the highest-level target available ([11](11-backends-and-parity.md)) while the compiler has no list of kinds.
 
 ## Claim ledger
 
@@ -47,8 +49,8 @@ Every `@post`, `@guard`, `@within`, `@alloc`, `@access`, label and `law` becomes
  "from": "notes.slg:3",
  "static": "proven",
  "monitored": false,
- "trusts": ["solver:z3@9f1c", "vocab:data@77ab", "backend:ultimate@31e0"],
- "carried_by": "claim(ultimate, data.entity)"}
+ "trusts": ["kernel@1", "vocab:web@77ab", "backend:ultimate@31e0"],
+ "carried_by": "ultimate, web.entity"}
 ```
 
 | Rule | Mechanism |
@@ -63,16 +65,15 @@ The compiler reports "proven of the meaning, trusting `backend:ultimate@31e0`, w
 
 ## Planner
 
-A **plan** maps each SIR-D node to `claim(backend)` or `expand(strategy)`. The algorithm is bottom-up tree covering by dynamic programming over one declaration at a time; constraints across declarations are limited to placement and boundary types. Candidates are ordered by a fixed key:
+The planner is the part of the compiler that picks strategies: named, versioned rewrites of the LIR. It knows no kind, and the target is the author's `@target`. A **plan** maps each declaration to the strategies used on it. Candidates are ordered by a fixed key:
 
 | Order | Key | Meaning |
 |---|---|---|
-| 1 | feasible | every ledger row on the node is carried at or above policy |
-| 2 | altitude | fewer expansion steps wins: a native claim beats an expansion |
-| 3 | static cost | closed-form estimate over declared sizes; measured profiles count only when committed as inputs |
-| 4 | strategy name | lexical; there are never ties |
+| 1 | feasible | its precondition is a stated fact, and every ledger row on the declaration is carried at or above policy |
+| 2 | static cost | closed-form estimate over declared sizes; measured profiles count only when committed as inputs |
+| 3 | strategy name | lexical; there are never ties |
 
-**Strategy catalogue.** Declare-altitude bodies and policy notes resolve through named, versioned strategies with preconditions and a cost formula: `page.keyset` when the order is stable, `page.offset` otherwise; `index.btree`, `index.hash` when no range is asked. The compiler never invents code. If no strategy fits it stops:
+**Strategy catalogue.** Declare-altitude bodies, and the reads a kind expands to, resolve through named, versioned strategies with preconditions and a cost formula: `page.keyset` for a page of a `sort` whose key is unique, `page.offset` otherwise; `index.btree`, `index.hash` when no range is asked. The compiler never invents code. If no strategy fits it stops:
 
 ```json
 {"code": "E-NO-STRATEGY",
@@ -103,14 +104,14 @@ The compiler is one memoised query engine, kept warm as a server ([07-agent-loop
 |---|---|
 | Declaration | hash of its expanded, name-normalised form; reformatting and renaming a local invalidate nothing |
 | Test result | test hash, the hashes of declarations it actually evaluated last run, handler script, seed |
-| Proof result | claim hash, solver version, resource limit |
+| Proof result | claim hash, prover version, step budget |
 | Emitted file | declaration hashes, vocabulary hashes, backend hash, plan |
 
-A test re-runs only when something it evaluated changed, which is finer than the import graph. Prover timeouts are made deterministic two ways: a stored certificate is replayed where the solver emits one; otherwise "unknown within limit L" is the cached answer and the claim sits at its lower level, in the open. Caches are shareable between machines and agents because the build reads nothing but its declared inputs.
+A test re-runs only when something it evaluated changed, which is finer than the import graph. The prover is part of the toolchain, never an external solver, and counts steps, not seconds: a certificate it emits is stored and replayed; otherwise "unknown within limit L" is the cached answer and the claim sits at its lower level, in the open. Caches are shareable between machines and agents because the build reads nothing but its declared inputs.
 
 ## Provenance
 
-Every IR node carries `origin = (declaration, path inside it, strategy chain)`. Emission writes the target's native debug format (source maps, line directives, DWARF) pointing at `.slg` lines, and a `provenance.json` mapping each emitted span to declaration, strategy and ledger rows. Stack traces, logs, metrics and profiler frames are rewritten through it into declaration names. Nobody needs to read target code to debug ([11](11-backends-and-parity.md)).
+Every node carries `origin = (declaration, path inside it, strategy chain)`. A printer writes one format for every target, `provenance.json`, mapping each emitted span to declaration, strategy and ledger rows; there are no source maps and no line directives. `view --from`, stack traces, logs, metrics and profiler frames read it to name declarations. Nobody needs to read target code to debug ([11](11-backends-and-parity.md)).
 
 ## Projections
 
@@ -118,9 +119,9 @@ Humans read projections; only source is edited. A projection is a pure query ove
 
 | `spec-lang view --as` | Computed from |
 |---|---|
-| `expanded` | SIR-D after expansion |
+| `expanded` | the IR after expansion |
 | `guarantees`, and the guarantee diff between two commits | ledger rows |
-| `explain` | SIR-D node, its `@why`, the vocabulary's `@explain` text |
+| `explain` | the declaration, its `@why`, the vocabulary's `@explain` text |
 | `diagram --kind class` | types, records, sums, claims as constraints, `Map`/`Set` state as associations |
 | `diagram --kind state` | `flow` edges, and transitions read off rules that assign a sum-typed field, labelled with the rule and its guards |
 | `diagram --kind sequence` | a `test`, or a law's counterexample trace: caller, rules, state, effects, in order |
@@ -131,7 +132,7 @@ Humans read projections; only source is edited. A projection is a pure query ove
 | `site` | every view above as one static, linked page per project: click a declaration to see its source, diagrams, tests and emitted code |
 | `policy` | every default in force and where it came from |
 | `plan` | `spec-lang.lock` plus provenance: what was generated where and why |
-| `ts`, `rust`, `pseudo` | SIR-F through a backend's printer, without planning |
+| `ts`, `rust`, `pseudo` | the LIR through a printer, without strategies |
 
 Diagrams print as Mermaid, which renders where Markdown does, and as PlantUML. Like prose, they are assembled deterministically: same source, same bytes, so a diagram can be committed and checked for staleness. Prose is assembled from templates, so it is deterministic. With dense source, the guarantee diff is the main surface a human approves ([08](08-approval-and-anti-cheating.md)).
 
@@ -145,5 +146,5 @@ The first compiler is written in Rust: it is a long-lived deterministic server w
 - **Plan stability fights improvement.** Pins make upgrades a chore; without them output drifts. The cone rule also forbids some real whole-program optimisations.
 - **Capped saturation is not monotone.** A small edit can change which rewrites are found before the cap. Recording `capped` exposes this; it does not prevent it.
 - **Static cost models are crude.** Without committed profiles the planner will sometimes pick the slower strategy; the remedy is a pin, which is manual.
-- **Prover timeouts lower evidence.** Determinism is kept by accepting "unknown", so some true claims will report less than they deserve.
+- **The prover's step budget lowers evidence.** Determinism is kept by accepting "unknown", so some true claims will report less than they deserve.
 - **Performance of generated code is unmeasured.** Nothing here says how it compares with hand-written target code.

@@ -1,6 +1,6 @@
 # The agent loop
 
-> **Design.** Nothing here runs yet. How an agent reads, edits, asks and merges: six verbs, one response format, sufficient context slices.
+> **Design.** What of it runs: [status](README.md#what-runs). How an agent reads, edits, asks and merges: six verbs, one response format, sufficient context slices.
 
 **Rule.** Agent wall time is mostly model turns, so the unit to optimise is information per turn, not milliseconds per check.
 
@@ -15,7 +15,7 @@
 | `build` | generate the software and migrations |
 | `land` | guarantee diff, authority check, attestation ([08](08-approval-and-anti-cheating.md)) |
 
-The same six are the MCP tools; a vocabulary adds selectors, never a tool. Output is JSON; a large payload becomes a handle, never a truncation.
+The same six are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
 
 Editing files with ordinary tools stays legal; a daemon parses the change into the same operations.
 
@@ -33,12 +33,13 @@ Each alternative runs in an overlay. The reply gives every pass vector and **the
 
 | Field | Contract |
 |---|---|
-| `code` | stable; one table below |
+| `code` | stable, the fine code: `F-LAW` |
+| `family` | the row of the table below that holds it: `E-LAW` |
 | `counterexample` | a minimal replayable trace, not a formula; `start` says which calls reach its first world, or that none was found ([06](06-logic-and-tests.md)) |
 | `suspects` | a **set**: body, law, example, assumption. A contradiction does not say which side is wrong |
 | `fixes` | edits already type-checked and run; each labelled `strengthens`, `preserves`, `weakens` or `unknown` |
 | `evidence` | the level before and after, with its trust set ([04](04-evidence.md)) |
-| `cost` | solver steps, tests re-run, context tokens |
+| `cost` | prover steps, tests re-run, context tokens |
 | `lesson` | the card line and one minimal correct form |
 | `related` | collapsed consequences of the same root |
 
@@ -46,7 +47,7 @@ A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise
 
 ### Codes
 
-The one list. A vocabulary may add codes under its own name.
+The families, which is what a model learns. Each fine code belongs to one: `E-LAW` holds `F-LAW`, `E-CASE` holds `F-CASE` and `F-TEST` ([30](30-type-rules.md#12-error-codes)); [`codes.md`](../../src/crates/diag/codes.md) registers every fine code the toolchain raises. A code no row holds, such as `E-UNSUPPORTED` or `E-RUNTIME`, is its own family. A vocabulary may add codes under its own name.
 
 | Code | Raised when | The fix it carries |
 |---|---|---|
@@ -54,14 +55,15 @@ The one list. A vocabulary may add codes under its own name.
 | `E-NAME` | unknown name | nearest by spelling and meaning |
 | `E-TYPE` | claim, unit, label or effect does not fit | the edit at the narrower side |
 | `E-NOTE` | unknown, misplaced or contradictory note | the note that means it |
-| `E-NOTE-AMBIGUOUS` | two vocabularies define the note | qualified name |
+| `E-NOTE-AMBIG` | two vocabularies define the note | qualified name |
 | `E-ACCESS` | a caller can reach it and no `@access` says who | a list of subject `fn`s in scope; never a default |
 | `E-OWNER` | writes a `state` another module owns | the owner's `pub` rule, or the shape of one |
-| `E-CYCLE` | `use` forms a cycle | the edge an `event` could replace |
+| `E-CYCLE` | `use` forms a cycle, or a type or constant needs itself | the edge an `event` could replace |
 | `E-OPEN` | two behaviours remain | at most three, each with its consequence |
 | `E-CASE` | a case, scenario or property fails | input, expected, actual, edge |
 | `E-LAW` | a law is refuted | trace, start, edit or missing law |
 | `E-HOLE` | a hole blocks a build | type, needs, live values |
+| `B-FOREIGN` | a check reached a `foreign` body: blocked, not failed | the backend that would run it |
 | `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies |
 | `E-SPECIAL` | a branch matches only a test's literal | perturbed inputs |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |
@@ -96,7 +98,7 @@ rule withdraw(id: Id[Account], amount: Int) = { accounts[id] = accounts[id] - am
 ```
 
 ```text
-E-NOTE  line 1  `@require` is not a note.
+E-NOTE-UNKNOWN  line 1  `@require` is not a note.
 input    withdraw(#1, amount: 0)
 now      does not compile; without the note it succeeds and changes nothing
 fix A    @guard(amount > 0 else Empty)   callers get `fail Empty` at run time
@@ -118,14 +120,14 @@ rule accept(by: Id[User], t: Token) = {
 ```
 
 ```text
-E-CASE  closed_from_day_seven  accept(#1, t: t1)
+F-TEST  closed_from_day_seven  accept(#1, t: t1)
 input    invite t1 is Pending(until: 7d); now is 7d  (derived: the guard's edge; 8d to 30d pass)
 now      ok; invites[t1] is Accepted(#1)
 expected fail Gone
 edge     last accepted 7d, first refused 7d + 1ms.  The test wants first refused 7d
 fix      now() < until            on accept, guard 1      checked: types, 4 tests green
 not      `late: 7d..=30d` -> `late: 8d..=30d`: would weaken a test; needs its owner
-card     Guards run first, top to bottom. The first that fails gives the error
+card     Guards run before the body, top to bottom. The first that fails gives the error
 ```
 
 `not` is the tempting wrong edit, never listed under `fix`.
@@ -253,7 +255,7 @@ One context holding private data, untrusted text and an outward effect does not 
 
 | Layer | Size | Loaded |
 |---|---|---|
-| [language card](01-language-card.md) | 4,884 tokens on 2026-11-24 (`o200k_base`), still changing | always |
+| [language card](01-language-card.md) | 5,585 tokens on 2026-12-21 (`o200k_base`), still changing | always |
 | one vocabulary's card | goal 600 | on `use` |
 | slice | measured per call | per edit |
 | lessons | one form per error class | on error |

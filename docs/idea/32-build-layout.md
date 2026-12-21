@@ -1,6 +1,6 @@
 # Build layout
 
-> **Design.** Nothing here runs yet. Where generated software goes, and why it is not one output file beside each source file.
+> **Design.** What of it runs: [status](README.md#what-runs). Where generated software goes, and why it is not one output file beside each source file.
 
 TypeScript puts `a.js` beside `a.ts`, or mirrors the tree in an output folder. That works because one file becomes one file. Here one rule may become a table change, a route, a client, a job and a test, in three languages. So output follows **the target**, not the source tree.
 
@@ -39,8 +39,8 @@ Each project under `out/` opens in its own tools and builds with them. Nothing i
 | `a.ts` to `a.js` | a declaration to every place it lands, listed in `provenance.json` ([10](10-compiler-and-ir.md)) |
 | `.d.ts` | a generated typed client per consumer language |
 | `tsconfig.json` | the `app` declaration; no second config language |
-| `outDir` | `out/<app>/`, fixed |
-| source maps | the same, per target: JavaScript maps, `#line`, debug info |
+| `outDir` | `--out`, `out/<app>/` when absent |
+| source maps | `provenance.json`, one format for every target; no `#line`, no JavaScript map |
 | `tsc --watch` | the interpreter reruns tests on each edit; `build --watch` only when a target is open |
 | type-check, then emit | **test the logic, then emit** |
 | JavaScript files in the same project | `foreign` contracts ([31](31-dropping-down.md)) |
@@ -66,7 +66,7 @@ Most edits never reach the second row. That is the point: a wrong rule is found 
 
 ## Finding the way back
 
-`spec-lang view --from out/web/api/orders.ts:88` prints the declaration, the strategy and the claims behind that line. Stack traces and profiles are mapped before anyone reads them ([10](10-compiler-and-ir.md)).
+`spec-lang view --from out/web/api/orders.ts:88` reads `provenance.json` and prints the declaration, the strategy and the claims behind that line. Stack traces and profiles are mapped through it before anyone reads them ([10](10-compiler-and-ir.md)).
 
 ## Limits
 

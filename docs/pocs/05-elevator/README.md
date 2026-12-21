@@ -1,6 +1,6 @@
 # 05 Elevator
 
-> **Design.** Nothing here runs yet. One car, five floors, one tick per second.
+> **Design.** What of it runs: [the port](../../../src/corpus/p05-elevator/README.md). One car, five floors, one tick per second.
 
 **Why this one.** A simulation with no screen: fixed steps, determinism, and a promise about the future. A small model in an earlier trial wrote an elevator that could starve a floor, which is the bug to catch.
 

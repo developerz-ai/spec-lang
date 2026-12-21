@@ -1,6 +1,6 @@
 # Effects and trust
 
-> **Design.** Nothing here runs yet. This doc defines effects, capabilities, errors, budgets, information-flow labels, the trust boundary for outside data and model output, and determinism per backend.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc defines effects, capabilities, errors, budgets, information-flow labels, the trust boundary for outside data and model output, and determinism per backend.
 
 **Rule: a declaration can do only what its `@uses` says, see only what its labels allow, and believe only what a guard has checked.** Claims in general: [03-types-and-claims](03-types-and-claims.md). How each is known: [04-evidence](04-evidence.md).
 
@@ -14,9 +14,9 @@
 | failure | a typed refusal | `@guard(p else E)`, `@fails(E)`, `fail E` |
 | reply | what the outside answered | only in a `task`; always untrusted |
 
-1. **Effects are a row, checked structurally.** A `fn` has the empty row. A body that performs an effect missing from a `pub` declaration's `@uses` is an error, at once.
+1. **Effects are a row, checked structurally.** A `fn` may read state and nothing else; with the empty row it is pure. A body that performs an effect missing from a `pub` declaration's `@uses` is an error, at once.
 2. **An effect is the static shadow of a capability.** `@uses(Invoice.read)` is legal only where the authority to read invoices is in scope. Authority is minted in one place, the `app`, so the set an app mints **is** its permission manifest, its access policy and its network policy.
-3. **Capabilities narrow, never widen.** Inside a rule exposed with `by`, store access is already restricted to what `@access` and `@tenant` allow for that caller. Who may call is `@access` alone ([27-authorization](27-authorization.md)); where there is a caller and no `@access`, the call is denied.
+3. **Capabilities narrow, never widen.** Inside a rule exposed with `by`, store access is already restricted to what `@access` and `@tenant` allow for that caller. Who may call is `@access` alone ([27-authorization](27-authorization.md)); where there is a caller and no `@access`, the call is denied: the checker reports it and nothing is exposed.
 4. **Handlers make every program simulable.** Clock, network, disk, store and model are effects; a test swaps their handlers.
 5. **Errors are part of the interface.** No exceptions and no panics. A partial operation (`m[k]`, `a.div(b, floor)`) carries a claim; if it is not discharged the author picks `@pre`, `@guard` or `else`. The compiler never inserts a hidden check.
 6. **Absence is a fact.** `clock.read`, `random`, `alloc` and `float.native` are effects. A row without them is deterministic, allocation-free or bit-exact by a structural check.

@@ -1,6 +1,6 @@
 # Standard library
 
-> **Design.** Nothing here runs yet. Every name in the core library: its signature, how it fails, what it means, and the choices a backend may not make differently.
+> **Design.** What of it runs: [status](README.md#what-runs). Every name in the core library: its signature, how it fails, what it means, and the choices a backend may not make differently.
 
 A name neither here nor on the [card](01-language-card.md) comes from a vocabulary ([29](29-first-vocabularies.md)). **new**: not on the card yet.
 
@@ -8,7 +8,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 
 1. A cell `find(p: T -> Bool) -> Option[T]` is `pub fn find(...) -> Option[T];` inside its type. Call it on a value: `xs.find(it > 3)`.
 2. **No parentheses in the signature, none in the call**: `xs.size`, but `xs.reversed()`.
-3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`.
+3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`. A `use`d name wins over a core one.
 4. Everything is pure unless a row gives an effect. Pure names never change their receiver.
 5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
 6. **Fails** is the complete list. A dash means total.
@@ -20,7 +20,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | "give me the thing that should be there" | fails `Missing` | `m[k]` `xs[i]` `first` `last` `min()` `max()` |
 | "is there one?" | `none` | `get` `find` `position` |
 
-`x else v` handles both: where `x` can fail, it handles the failure; otherwise, where `x` is an `Option`, it unwraps. On `m: Map[K, Option[V]]`, `m[k] else v` therefore handles a missing key and leaves a stored `none` alone. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
+`x else v` handles both: where `x` can fail, it handles any failure, not only `Missing`; otherwise, where `x` is an `Option`, it unwraps. On `m: Map[K, Option[V]]`, `m[k] else v` therefore handles a missing key and leaves a stored `none` alone. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
 
 **In `@access`, `Missing` counts as denied.** `@access(Task[id].owner == by)` on an id that does not exist gives the denial error, `NotFound` by default, in a direct test call too; so a missing row and somebody else's row answer alike.
 
@@ -43,10 +43,11 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `Int` overflow | cannot happen; a backend proves a width from claims or uses a big integer | |
 | value outside a range type | an obligation, never a wrap or a clamp | `floor = floor + 1` must be shown to stay a `Floor` |
 | `u8 ... i64` overflow | wraps | layouts only |
-| division | `a.div(b, mode)`; `b == 0` fails `DivByZero`; `Int / Int` is `E-OPEN` | |
+| division | `a.div(b, mode)`; `b == 0` fails `DivByZero`; `Int / Int` is `E-OPEN`; `/` on `Decimal` and `Money` gives an unrounded `Decimal` | |
+| `==` between two types | an error, never `false`; literals take the other side's type | no implicit conversion |
 | number literals | take the type the context wants: `10` can be `Decimal`; a value never converts by itself | |
 | `+` **new** | `List + List` appends; `Set + Set`, `Set - Set` are union and difference; nothing on `Text` (write `"{a}{b}"`) or `Map` | |
-| `in` and `contains` | same meaning; the formatter prints `x in xs` | one spelling in storage |
+| `in` and `contains` | same meaning; a lint offers `x in xs`, since a formatter has no types | one spelling in storage |
 
 ## Bool, Option, Result
 
@@ -79,8 +80,13 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 |---|---|---|
 | `wrap(n: Int) -> Self` | - | **new**, on the type: `u8.wrap(300) == 44` |
 | `int: Int` | - | **new**; exact |
+| `invert() -> Self` | - | **new**; every bit flipped |
+| `trailing_zeros() -> Int` | - | **new**; `leading_zeros` likewise; of 0, the width |
+| `count_ones() -> Int` | - | **new** |
 
-`u8(n)` is an obligation that `n` fits. `+ - *` wrap; `div` and `mod` as for `Int`. `shl` and `shr` need a count below the width; `shr` keeps the sign of `i` types. Mixing widths is an error.
+`u8(n)` is an obligation that `n` fits. `+ - *` wrap; `div` and `mod` as for `Int`. `shl` and `shr` need a count below the width; `shr` keeps the sign of `i` types. Mixing widths is an error; an index and a shift count may be an `Int` or any width.
+
+Byte sizes `B KiB MiB GiB` scale a whole number by a power of two and carry no unit, as `%` does: `4KiB == 4096`.
 
 ## Decimal, Money
 
@@ -93,7 +99,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `abs() -> Self` | - | `min max clamp` as for `Int` |
 | `split(n: Int) -> List[Self]` | `DivByZero` | **new**; parts sum exactly, earlier parts take the spare units |
 
-`+ -` are exact. `*` by a `Decimal` or a percent is exact and **unrounded**: such a value can be compared or rounded, not stored or returned as `Money`. `/` is `E-OPEN`. `Money * Money` and two currencies do not type-check.
+`+ -` are exact. `*` by a `Decimal` or a percent, and `/`, give an **unrounded** `Decimal`: such a value can be compared or rounded, not stored or returned as `Money`. `b == 0` in `/` fails `DivByZero`. A rate converts: `Money[EUR] * Float[USD/EUR]` is an unrounded `Decimal` in USD, and fails `NotFinite` when the rate is not finite. `Money * Money`, `Money` times a `Float` without a unit, and two currencies do not type-check.
 
 ## Float
 
@@ -176,7 +182,7 @@ Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`.
 | `insert(x: T)` | - | on `Set`; already there: no change |
 | `remove(k: K)` | - | both; absent: no change |
 
-`Set` also has `filter map all any find sum min max` as `List`; `map` gives a `Set`. `m[k] = v` adds or replaces, so `Map` has no `insert`. `m[k].f = v` on a missing key fails `Missing`. `k in m` tests keys.
+`Set` also has `filter map all any find sum min max sort` as `List`; `map` gives a `Set`, `sort` a `List`. `Map` has `filter` and `sort` over its `values`, giving a `List`. `m[k] = v` adds or replaces, so `Map` has no `insert`. `m[k].f = v` on a missing key fails `Missing`. `k in m` tests keys.
 
 ## Ranges
 
@@ -221,24 +227,24 @@ The first matching arm wins. Arms must cover every value; an arm that can never 
 
 ## World handlers
 
-Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([06](06-logic-and-tests.md)).
+Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([06](06-logic-and-tests.md)). The `http` rows come with `use http;`, a library; `net` breaks the call of any library's handler, and the rest are core.
 
 | Signature | Effect | Means |
 |---|---|---|
 | `now() -> Time` | `clock.read` | since the world began; the same for a whole rule |
 | `clock.at(t: Time)` | test | sets the time; fires nothing |
-| `clock.advance(d: Time)` | test | fires all due timers and deadlines in time order, then source order |
+| `clock.advance(d: Time)` | test | fires all due timers and deadlines, those due at the end included, in time order, then source order; while one fires, `now()` is its due time |
 | `http.call(url: Url, body: Data) -> Reply` | `http.call` | task only; fails `Unreachable`; a 503 is a `Reply`. **new**: further named arguments (`topic:`, `attempt:`) travel with the request and read back as fields of the `Call` |
 | `http.reply(status: Int, body: Data = none)` | test | the answer from now on |
 | `http.calls: List[Call]` | test | `url body key at`, in order, whether or not the reply arrived |
 | `net.drop(n: Int, leg: Leg = reply)` | test | loses the next `n`; `request` **new** |
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |
-| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests |
+| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` prints as text; `Token("t1")` builds one in tests |
 | `random.seed(n: Int)` | test | **new** |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
-| `tasks.drain()` | test | **new**; runs started tasks until none is due |
+| `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |
 
 `@given(place -> value)` replaces that place. Handlers apply left to right.
 
@@ -249,11 +255,11 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `load(o: Ordering) -> T` | - | on `Atomic[T]`; `relaxed acquire release seq` ([23](23-memory-concurrency-distribution.md)) |
 | `store(x: T, o: Ordering)` | - | |
 | `replace_if(old: T, new: T, o: Ordering)` | `Changed` | **new**; one atomic step |
-| `read() -> T` | - | on an `@mmio` field; effect `field.read` |
-| `write(x: T)` | - | on an `@mmio` field; effect `field.write` |
+| `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
+| `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
 | `size: Int` | - | on `Array[T, n]`, known at build |
 
-`T` in `Atomic[T]` is a sized integer or `Bool`. Atomic read-modify-write is the one exception to the rule that a name never both changes and returns: the old value is the operation, so `fetch_add` returns it. Loop around `replace_if`; a backend may emit the single instruction. `Array(fill: 0)` takes `n` from the type; an index is an obligation, never a hidden check.
+`T` in `Atomic[T]` is a sized integer or `Bool`. Atomic read-modify-write is the one exception to the rule that a name never both changes and returns: the old value is the operation, so `fetch_add` returns it. Loop around `replace_if`; a backend may emit the single instruction. `Array(fill: 0)` takes `n` from the type; an index is an obligation, never a hidden check, so outside the array is a broken claim and not a `Missing` to handle.
 
 ## The trial's questions
 

@@ -1,6 +1,6 @@
 # Language card
 
-> **Design.** Nothing here runs yet except the parser check: every `slg` block in this repo parses with [the grammar](25-grammar.md). Types, names and meaning are unchecked.
+> **Design.** What of it runs: [status](README.md#what-runs). Every `slg` block in this repo parses with [the grammar](25-grammar.md); the programs in these docs are not run.
 
 The whole language on one page: what a model is given before it writes spec-lang. Everything else in `docs/idea/` explains why. Where another doc disagrees with this one, this one wins.
 
@@ -58,8 +58,8 @@ Callers never change when the body does.
 | `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post` |
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub` |
-| `@fails(Err, ...)` | errors the body can raise beyond its guards |
-| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, `http.post("/x")`, `irq(5)` |
+| `@fails(Err, ...)` | errors the body can raise beyond its guards and `Missing` |
+| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test; a test name starts from its end state |
@@ -100,7 +100,7 @@ rule pay(id: Id[Account], n: Cents) = {
 | Empty, literal | `1..=n` iterates; `[]`, `[1, 2]`, `Map()`, `Map(a -> 1)`, `Set(1, 2)` |
 | Equality | `==` is structural on every type |
 | `Time` or `Duration` | one type, `Time`; `now()` is time since the world began, `10min` is the same unit. Calendar dates are `Date`, instants `Instant`, both in vocabularies |
-| Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice |
+| Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice; `/` on `Money` and `Decimal` gives an unrounded `Decimal` |
 | Ids, random | `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests |
 | Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |
 | Integers | `Int` is exact and unbounded; `u8 ... u64`, `i8 ... i64` wrap and belong to layouts. `.round(half_even)` is how `Decimal` and `Money` come back to their scale |
@@ -111,12 +111,12 @@ rule pay(id: Id[Account], n: Cents) = {
 
 1. **A rule is atomic**: all its writes happen or none; a failure leaves the world unchanged. A store that cannot order it within its retry bound fails it with `Contended`. A rule called inside a rule joins it.
 2. Rules interleave; traces explore every order the triggers allow. A trace starts from `@given`, or from any world its types, flows and laws allow; a counterexample that starts where no rule can reach says so and offers the missing law.
-3. Guards run first, top to bottom. The first that fails gives the error; a failure while evaluating a guard's condition gives that guard's error. Names a guard pattern binds are in scope after it.
-   A failing call fails its caller and shows in `@fails`; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
+3. Guards run before the body, top to bottom. The first that fails gives the error; a failure while evaluating a guard's condition gives that guard's error. Names a guard pattern binds are in scope after it.
+   A failing call fails its caller and shows in `@fails`; `x else v` handles any failure of `x`, or the `none` of an `x` that cannot fail; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
 4. `by` is the caller; a test passes it as an ordinary argument. `@access` is required where someone can call in (http, client, agent tool), as `@access(true)` if there is no `by`. Timers, events, interrupts and the local user of a script have no caller. A direct call in a test checks it too.
 5. Replies may be omitted; `return;` leaves early.
-6. `@idempotent(key)`: same key and payload replays the first reply; same key, different payload is `fail KeyReused`.
-7. In a test, `clock.advance(d)` fires every `every`, `tick`, flow deadline and retry backoff that falls due. `@on` rules can also be called directly.
+6. `@idempotent(key)`: same key and payload replays the first reply; same key, different payload is `fail KeyReused`. Decided after `@access` and before the guards.
+7. In a test, `clock.advance(d)` fires every `every`, `tick`, flow deadline and retry backoff that falls due, in time order, each seeing its own due time. `@on` rules can also be called directly.
 8. In a `rule`, outside effects (mail, http) are sent after commit, at least once, and have no reply. A reply needs a `task`, started by `@on` or by `name.start(...)` after the caller commits.
    A run has one key. After a crash, finished steps of the attempt are not run again; `now()`, ids and random values are steps. How long that survives is the backend's claim. `@retry` starts a new attempt, which repeats every step with the same key, so a step that is not safe to repeat is `E-OPEN`. A direct call in a test is one attempt. `@idempotent` replays successes only, also across attempts. Exactly once across a third party is `assumed`.
    Events reach each listener after commit, at least once, in its own commit, in the order one rule emitted them.
@@ -124,12 +124,13 @@ rule pay(id: Id[Account], n: Cents) = {
 10. On an exposed rule, `Missing` and a denied `@access` give the same `NotFound`, so existence does not leak. A direct call in a test sees `Missing`.
 11. The local disk, clock and device registers are part of the world; another machine or person is outside.
 
-**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with several states write `it.before.accounts[k]`. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `t.states` gives whole states, each with `at`. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so.
+**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with one state in the module `it.before[k]` reads it, with several write `it.before.accounts[k]`. In a `law`, a failure on the left of `implies` makes that implication true. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `t.states` gives whole states, each with `at`. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so.
 
 ## Each remaining form, once
 
 ```slg
 use web;
+use http;
 
 @edge(Open -> Accepted, via: accept)
 @edge(Open -> Revoked, via: revoke, by: admin)
@@ -214,9 +215,9 @@ app Site(rules: [deliver, sweep]);
 | Units | `10ms 60Hz 4KiB 80°C 70% 19.99USD 5u64`; compound `9.81[m/s²]`; `5m ± 0.1m` |
 | Text | `"hi {name}"`, `date"2026-11-24"`, `re"^a+$"`, `url"..."`, `b"..."` |
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
-| Ownership (machine only) | `own`, `ref`, `mut` |
+| Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
 
-A block's value is its `return`; there is no tail expression. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
+A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
 
 **Maths symbols** `≤ ≥ ≠ ∈ ∧ ∨ ¬ ⇒ → × ÷ µs` are accepted; the formatter prints ASCII, which measured no worse. `² ³ ± °C` stay.
 
@@ -228,7 +229,7 @@ A block's value is its `return`; there is no tail expression. Statements end in 
 | Compile time | nothing: pure with constant inputs is computed in the build, within a counted step budget; host-dependent facts are excluded |
 | Cache | `@memo(size: 1000) fn` (pure only; an error with `@alloc(none)`) |
 | Hardware place | `@mmio(0x4000_0000) layout Uart(...)`: every access kept, in order |
-| Waiting | no async or await; only a `task` waits, and a rule cannot call one: `all(a(), b())`, `race(a(), timeout(5s))`. A losing branch is cancelled, not undone: rules it committed stay |
+| Waiting | no async or await; only a `task` waits, and a rule cannot call one: `all(a(), b())`, `race(a(), timeout(5s))`, which fails `Timeout` when the time ends first. A losing branch is cancelled, not undone: rules it committed stay |
 | Parallel | nothing: pure maps may run in any order, rules stay atomic, no locks. `Float` `sum` uses one fixed tree, `fold` runs left to right, the first failure in source order is the one reported |
 | Where it lives | `@place(client)`; a call across places can be `Unreachable`, and its reply needs a `task`. Atomic means within one place |
 | Copies | `state x: Replicated[T, causal]`; a stale read cannot feed a claim that needs a fresh one |
@@ -237,7 +238,7 @@ A block's value is its `return`; there is no tail expression. Statements end in 
 
 | Want | Write |
 |---|---|
-| table | `@cases(...)` |
+| table | `@cases(...)`; on a `test` a row's value is what the body returns |
 | property | parameters: values are generated from their types and shrunk |
 | scenario | `@given(world)` then steps: `call;` is *when*; `call -> value;` is *when + then*; `call -> fail Err;` is a refusal |
 | nested context | `@given(other_test)` |
@@ -318,4 +319,4 @@ handler PretendOut(sent: mut List[Text] = []) = {
 
 ## Names
 
-Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A module owns its `state`: only its rules write it. `use` has no cycles; an `event` breaks one. Only `app` names targets, places and handlers. Six verbs: `view edit test prove build land`.
+Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. Six verbs: `view edit test prove build land`.
