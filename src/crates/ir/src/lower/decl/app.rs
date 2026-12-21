@@ -1,71 +1,25 @@
-//! What a program takes from its libraries: an app's notes and shape,
-//! triggers in `@on(...)`, effect labels in `@uses(...)`; and `foreign` bodies.
+//! `app`: its rules, or the shape and notes one of its module's libraries declares.
 
-use super::Lowerer;
-use super::expr::{Body, Cx, R};
-use super::notes::note_args;
-use super::scope::Binding;
 use crate::error::IrError;
 use crate::ids::*;
-use crate::library::{AppField, NoteUse, Trigger};
+use crate::library::{AppField, NoteUse};
+use crate::lower::Lowerer;
+use crate::lower::cx::{Body, Cx, R};
+use crate::lower::scope::Binding;
 use crate::program::*;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
-    /// `@uses(...)` as written. A label of a library's handler (`screen.write`)
-    /// needs a `use` of a library that offers the handler.
-    pub(super) fn uses_of(&self, m: ModuleId, decl: &ast::Decl) -> R<Vec<String>> {
-        let mut uses = Vec::new();
-        for (_, args) in note_args(&decl.notes, "uses") {
-            for a in args {
-                let label = self.prog.snippet(a.value.span).to_string();
-                let owner = self.prog.handlers.iter().find(|h| h.labels.contains(&label));
-                if let Some(h) = owner
-                    && self.visible_handler(m, &h.name, a.span)?.is_none()
-                {
-                    return Err(IrError::error(
-                        "E-NAME-UNKNOWN",
-                        a.span,
-                        format!("`{label}` comes from the `{}` library: add `use {};`", h.library, h.library),
-                    ));
-                }
-                uses.push(label);
-            }
-        }
-        Ok(uses)
-    }
-
-    /// `foreign <lang> "<symbol>"`, kept as written for the backends.
-    pub(super) fn foreign(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Foreign> {
-        let span = lang.span.to(symbol.span);
-        if symbol.prefix.is_some() || symbol.raw.contains(['\\', '{']) {
-            return Err(IrError::unsupported(span, "a foreign symbol with a prefix, an escape or interpolation"));
-        }
-        Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
-    }
-
-    /// Every `@on(trigger)`: a trigger of one of the module's libraries.
-    pub(super) fn triggers_of(&self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
-        let mut out = Vec::new();
-        for (n, args) in note_args(&decl.notes, "on") {
-            let [a] = args else {
-                return Err(IrError::error("E-NOTE-ARG", n.span, "`@on` takes one trigger"));
-            };
-            let (name, targs): (&str, &[ast::Arg]) = match &a.value.kind {
-                AK::Call(c, targs) if c.as_name().is_some() => (c.as_name().unwrap_or_default(), targs),
-                AK::Name(x) => (x, &[]),
-                _ => ("", &[]),
-            };
-            let sig = self.library_note(m, name, a.span)?.filter(|s| s.allows.iter().any(|k| k == "on"));
-            let Some(sig) = sig else {
-                return Err(IrError::unsupported(
-                    a.span,
-                    format!("the trigger `{}`{}", self.prog.snippet(a.span), self.note_hint(name)),
-                ));
-            };
-            out.push(self.note_use(&sig, targs, a.span)?);
-        }
-        Ok(out)
+    pub(super) fn declare_app(&mut self, info: DeclInfo) -> DeclRef {
+        self.prog.apps.push(AppDecl {
+            info,
+            rules: Vec::new(),
+            target: None,
+            notes: Vec::new(),
+            shape: None,
+            fields: Vec::new(),
+        });
+        DeclRef::App(AppId(next_id(self.prog.apps.len() - 1)))
     }
 
     /// Pass 5 for an app: `rules: [...]`, or the parameters of the shape of
@@ -184,7 +138,7 @@ impl Lowerer {
     }
 
     /// Pass 7: a field whose shape parameter carries `@on(t)` names a rule with trigger `t`.
-    pub(super) fn check_app_triggers(&mut self) {
+    pub(crate) fn check_app_triggers(&mut self) {
         let mut errors = Vec::new();
         for app in &self.prog.apps {
             let Some(shape) = app.shape.as_deref().and_then(|l| self.prog.library(l)).and_then(|l| l.app.as_ref())

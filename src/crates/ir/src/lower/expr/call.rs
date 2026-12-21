@@ -1,0 +1,178 @@
+//! Calls: what is called, and its arguments in parameter order.
+
+use super::free::FREE_NAMES;
+use super::lambda::mentions_it;
+use crate::error::IrError;
+use crate::expr::*;
+use crate::ids::*;
+use crate::lower::Lowerer;
+use crate::lower::cx::{Body, Cx, R};
+use crate::lower::names::{Core, FN_TAKING, MUTATING, Named};
+use crate::lower::scope::Binding;
+use spec_lang_syntax::Span;
+use spec_lang_syntax::ast::{self, ExprKind as AK};
+
+impl Lowerer {
+    pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if let AK::Name(n) = &callee.kind {
+            match self.resolve(cx, n) {
+                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) => {
+                    return Err(IrError::error(
+                        "E-NAME-SHADOW",
+                        callee.span,
+                        format!("`{n}` is a local here, so this body cannot call the free `{n}`"),
+                    )
+                    .with_note("rename the local, or move the call out of this body"));
+                }
+                Ok(Named::Local) => {
+                    let f = Box::new(self.lower_expr(cx, callee)?);
+                    let args = self.lower_positional(cx, args)?;
+                    return Ok(Expr::new(ExprKind::CallValue { callee: f, args }, span));
+                }
+                Ok(Named::Core(Core::Set)) => {
+                    return Ok(Expr::new(ExprKind::SetOf(self.lower_positional(cx, args)?), span));
+                }
+                Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
+                Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
+                    return self.bound_call(cx, self.core_variant(k), args, span);
+                }
+                _ => {}
+            }
+        }
+        if let Some(b) = self.binding_of(cx, callee) {
+            let c = match b? {
+                Binding::Decl(DeclRef::Fn(f)) => Callee::Fn(f),
+                Binding::Decl(DeclRef::Rule(r)) => Callee::Rule(r),
+                Binding::Decl(DeclRef::Type(t)) if self.sigs.contains_key(&Callee::Record(t)) => Callee::Record(t),
+                Binding::Variant(t, tag) => Callee::Variant(t, tag),
+                _ => return Err(IrError::error("E-NAME-KIND", callee.span, "this cannot be called")),
+            };
+            return self.bound_call(cx, c, args, span);
+        }
+        if let AK::Name(n) = &callee.kind {
+            return Err(self.unknown_name(cx, n, callee.span));
+        }
+        let AK::Field(recv, name) = &callee.kind else {
+            return Err(IrError::unsupported(span, "calling the value of an expression"));
+        };
+        if let Some(effect) = self.effect_of(cx, recv, name, true, span)? {
+            return self.bound_call(cx, Callee::Effect(effect), args, span);
+        }
+        match name.name.as_str() {
+            "is" => self.lower_is(cx, recv, args, span),
+            "with" => {
+                let recv = Box::new(self.lower_expr(cx, recv)?);
+                let mut fields = Vec::new();
+                for a in args {
+                    let Some(n) = &a.name else {
+                        return Err(IrError::error(
+                            "E-TYPE-ARITY",
+                            a.span,
+                            "`.with` takes named fields: `x.with(f: v)`",
+                        ));
+                    };
+                    fields.push((n.name.clone(), self.lower_expr(cx, &a.value)?));
+                }
+                Ok(Expr::new(ExprKind::With { recv, fields }, span))
+            }
+            m if MUTATING.contains(&m) => Err(IrError::error(
+                "E-PLACE-ASSIGN",
+                span,
+                format!("`{m}` changes a place and returns nothing: use it as a statement"),
+            )),
+            m => {
+                let recv = Box::new(self.lower_expr(cx, recv)?);
+                let takes_fn = FN_TAKING.contains(&m);
+                let mut out = Vec::new();
+                for a in args {
+                    let value = if takes_fn && mentions_it(&a.value) {
+                        self.implicit_lambda(cx, &a.value)?
+                    } else {
+                        self.lower_expr(cx, &a.value)?
+                    };
+                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value });
+                }
+                Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
+            }
+        }
+    }
+
+    fn lower_map(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let mut out = Vec::new();
+        for a in args {
+            let AK::Arrow(k, v) = &a.value.kind else {
+                return Err(IrError::error("E-TYPE-MISMATCH", a.span, "`Map(...)` takes `key -> value` pairs")
+                    .with_expected("key -> value", self.prog.snippet(a.span).to_string()));
+            };
+            out.push((self.lower_expr(cx, k)?, self.lower_expr(cx, v)?));
+        }
+        Ok(Expr::new(ExprKind::MapOf(out), span))
+    }
+
+    pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if let Callee::Rule(_) = c
+            && !matches!(cx.body, Body::Rule | Body::Test)
+        {
+            return Err(IrError::error("E-EFFECT-KIND", span, "a rule is called only from a rule or a test"));
+        }
+        let args = self.bind_args(cx, c, args, span)?;
+        Ok(Expr::new(ExprKind::Call { callee: c, args }, span))
+    }
+
+    /// Arguments in parameter order: positional first, then by name; a
+    /// missing parameter takes its default or is an error.
+    pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Vec<Option<Expr>>> {
+        let sig = self.sigs.get(&c).cloned().unwrap_or_default();
+        self.bind_with(cx, &sig, args, span)
+    }
+
+    /// [`Self::bind_args`] against an explicit parameter list.
+    pub(crate) fn bind_with(
+        &mut self,
+        cx: &mut Cx,
+        sig: &[(String, bool)],
+        args: &[ast::Arg],
+        span: Span,
+    ) -> R<Vec<Option<Expr>>> {
+        let mut slots: Vec<Option<Expr>> = (0..sig.len()).map(|_| None).collect();
+        let mut pos = 0;
+        let mut named = false;
+        for a in args {
+            let idx = match &a.name {
+                None => {
+                    if named {
+                        return Err(IrError::error("E-TYPE-ARITY", a.span, "a positional argument after a named one"));
+                    }
+                    pos += 1;
+                    if pos > sig.len() {
+                        return Err(IrError::error(
+                            "E-TYPE-ARITY",
+                            a.span,
+                            format!("too many arguments: {} expected", sig.len()),
+                        )
+                        .with_expected(format!("{} arguments", sig.len()), format!("{}", args.len())));
+                    }
+                    pos - 1
+                }
+                Some(n) => {
+                    named = true;
+                    sig.iter().position(|(p, _)| *p == n.name).ok_or_else(|| {
+                        let names: Vec<_> = sig.iter().map(|(p, _)| p.as_str()).collect();
+                        IrError::error("E-TYPE-ARITY", n.span, format!("no parameter `{}`", n.name))
+                            .with_expected(format!("one of {}", names.join(", ")), n.name.clone())
+                    })?
+                }
+            };
+            if slots[idx].is_some() {
+                return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
+            }
+            slots[idx] = Some(self.lower_expr(cx, &a.value)?);
+        }
+        for (slot, (name, has_default)) in slots.iter().zip(sig) {
+            if slot.is_none() && !has_default {
+                return Err(IrError::error("E-TYPE-ARITY", span, format!("missing argument `{name}`")));
+            }
+        }
+        Ok(slots)
+    }
+}

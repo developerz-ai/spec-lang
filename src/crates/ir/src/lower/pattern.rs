@@ -1,7 +1,8 @@
 //! Lowering patterns. A name already in scope compares; a new one binds.
 
 use super::Lowerer;
-use super::expr::{Core, Cx, Named, R};
+use super::cx::{Cx, R};
+use super::names::{Core, Named};
 use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;

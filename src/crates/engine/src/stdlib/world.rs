@@ -1,0 +1,55 @@
+//! What a law and a test read of a run: worlds, events, steps, traces.
+
+use crate::error::Halted;
+use crate::eval::runtime;
+use crate::interp::Interp;
+use crate::value::{Event, Step, Trace, Value};
+use crate::world::World;
+use spec_lang_diag::Diag;
+use spec_lang_syntax::Span;
+
+impl Interp<'_> {
+    pub(super) fn world_prop(&self, w: &World, name: &str, span: Span) -> Halted<Option<Value>> {
+        let ids: Vec<usize> =
+            self.prog.states.iter().enumerate().filter(|(_, s)| s.info.name == name).map(|(i, _)| i).collect();
+        Ok(match ids.as_slice() {
+            [i] => w.states.get(*i).cloned(),
+            [] => None,
+            _ => return Err(runtime(span, format!("several modules have a state `{name}`"))),
+        })
+    }
+
+    pub(super) fn event_prop(&self, e: &Event, name: &str, span: Span) -> Halted<Option<Value>> {
+        let r = self.prog.rule(e.rule);
+        Ok(match r.params.iter().position(|p| p.name == name) {
+            Some(i) => e.args.get(i).cloned(),
+            None => {
+                return Err(Diag::error(
+                    "E-TYPE-MISMATCH",
+                    span,
+                    format!("the event {} has no argument `{name}`", crate::display::call(self.prog, e)),
+                )
+                .into());
+            }
+        })
+    }
+}
+
+pub(super) fn step_prop(s: &Step, name: &str, span: Span) -> Halted<Option<Value>> {
+    Ok(match name {
+        "event" => Some(s.event.clone()),
+        "reply" => Some(s.reply.clone()),
+        "before" => Some(s.before.clone()),
+        "after" => Some(s.after.clone()),
+        "at" => return Err(Diag::unsupported(span, "`at` of a step: the engine has no clock").into()),
+        _ => None,
+    })
+}
+
+pub(super) fn trace_prop(t: &Trace, name: &str) -> Option<Value> {
+    match name {
+        "steps" => Some(Value::list(t.steps.clone())),
+        "states" => Some(Value::list(t.states.clone())),
+        _ => None,
+    }
+}

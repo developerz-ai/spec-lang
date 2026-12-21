@@ -1,6 +1,6 @@
-//! List, Set and range methods over their elements in order.
+//! What List, Set and range share: methods over their elements in order.
 
-use super::{Args, Seq, wrong_args};
+use super::{Args, wrong_args};
 use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
@@ -9,6 +9,14 @@ use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+
+/// Which collection a sequence method was called on: `map` of a `Set` is a `Set`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Seq {
+    List,
+    Set,
+    Range,
+}
 
 impl Interp<'_> {
     fn rebuild(&self, kind: Seq, items: Vec<Value>) -> Value {
@@ -127,7 +135,7 @@ impl Interp<'_> {
                         Value::Int(n) => {
                             total = total
                                 .checked_add(n)
-                                .ok_or_else(|| super::super::eval::runtime(span, "an Int beyond 128 bits"))?
+                                .ok_or_else(|| crate::eval::runtime(span, "an Int beyond 128 bits"))?
                         }
                         other => {
                             return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds Int")
@@ -218,27 +226,8 @@ impl Interp<'_> {
                 }
                 Value::Map(Rc::new(groups.into_iter().map(|(k, v)| (k, Value::list(v))).collect()))
             }
-            "get" if kind == Seq::List => match positional.as_slice() {
-                [Value::Int(i)] => self.option(usize::try_from(*i).ok().and_then(|i| items.get(i)).cloned()),
-                _ => return Err(wrong_args(span, name, "one Int")),
-            },
-            "join" if kind == Seq::List => match positional.as_slice() {
-                [Value::Text(sep)] => {
-                    let mut parts = Vec::new();
-                    for x in items {
-                        match x {
-                            Value::Text(t) => parts.push(t.to_string()),
-                            other => {
-                                return Err(Diag::error("E-TYPE-MISMATCH", span, "`join` is on List[Text]")
-                                    .with_expected("Text", show(self.prog, &other))
-                                    .into());
-                            }
-                        }
-                    }
-                    Value::text(&parts.join(sep))
-                }
-                _ => return Err(wrong_args(span, name, "one Text")),
-            },
+            "get" if kind == Seq::List => self.list_get(&items, name, &positional, span)?,
+            "join" if kind == Seq::List => self.list_join(items, name, &positional, span)?,
             _ => return Ok(None),
         };
         Ok(Some(v))

@@ -6,8 +6,8 @@
 //! declaration can touch, not what one run does touch.
 
 use spec_lang_ir::{
-    Arm, Block, Callee, DeclInfo, DeclRef, Expect, Expr, ExprKind, Given, InterpPart, LambdaBody, PatArg, Pattern,
-    Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Ty, TypeDef, TypeId,
+    Arm, Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, InterpPart, LambdaBody, PatArg, Pattern, Place,
+    PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Ty, TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeSet, HashMap};
@@ -147,20 +147,6 @@ pub struct Facts<'p> {
     unique: Vec<bool>,
 }
 
-/// The common part of any declaration.
-pub fn info(p: &Program, r: DeclRef) -> &DeclInfo {
-    match r {
-        DeclRef::Type(id) => &p.ty(id).info,
-        DeclRef::Const(id) => &p.constant(id).info,
-        DeclRef::State(id) => &p.state(id).info,
-        DeclRef::Fn(id) => &p.func(id).info,
-        DeclRef::Rule(id) => &p.rule(id).info,
-        DeclRef::Test(id) => &p.test(id).info,
-        DeclRef::Law(id) => &p.law(id).info,
-        DeclRef::App(id) => &p.app(id).info,
-    }
-}
-
 fn kind_of(r: DeclRef) -> Kind {
     match r {
         DeclRef::Type(_) => Kind::Type,
@@ -182,7 +168,7 @@ impl<'p> Facts<'p> {
         let mut ids = text::Ids::new();
         for m in p.modules.iter().filter(|m| !m.path.is_empty()) {
             for &r in &m.decls {
-                let i = info(p, r);
+                let i = p.info(r);
                 let qname = format!("{}.{}", m.name, i.name);
                 index.insert(r, decls.len());
                 decls.push(Decl {
@@ -223,7 +209,7 @@ impl<'p> Facts<'p> {
     pub fn short_of(&self, r: DeclRef) -> String {
         match self.index_of(r) {
             Some(i) => self.short(i).to_string(),
-            None => info(self.p, r).name.clone(),
+            None => self.p.info(r).name.clone(),
         }
     }
 

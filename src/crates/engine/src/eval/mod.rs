@@ -1,8 +1,10 @@
 //! Expression evaluation.
 
 mod call;
+mod env;
 mod ops;
 mod pattern;
+mod place;
 mod stmt;
 
 use crate::display::{interpolate, show};
@@ -14,41 +16,8 @@ use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+pub use env::Env;
 pub use stmt::Flow;
-
-/// Locals: parameters, `let`, `var`, loop and pattern bindings.
-#[derive(Clone, Debug, Default)]
-pub struct Env {
-    vars: Vec<(Rc<str>, Value)>,
-}
-
-impl Env {
-    pub fn push(&mut self, name: &str, v: Value) {
-        self.vars.push((Rc::from(name), v));
-    }
-
-    pub fn get(&self, name: &str) -> Option<&Value> {
-        self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
-    }
-
-    pub(crate) fn set(&mut self, name: &str, v: Value) -> bool {
-        match self.vars.iter_mut().rev().find(|(n, _)| &**n == name) {
-            Some(slot) => {
-                slot.1 = v;
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub(crate) fn mark(&self) -> usize {
-        self.vars.len()
-    }
-
-    pub(crate) fn truncate(&mut self, mark: usize) {
-        self.vars.truncate(mark);
-    }
-}
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
     Diag::error("E-RUNTIME", span, msg).into()

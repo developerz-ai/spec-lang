@@ -1,0 +1,157 @@
+//! Declarations. Pass 2 gives each a table entry and a name, pass 5 its signature, pass 6 its notes and body.
+//! Here is which function does each step for which kind; the functions are in one file per kind.
+
+mod app;
+mod data;
+mod func;
+mod law;
+mod params;
+mod rule;
+mod test;
+mod type_;
+
+pub(crate) use type_::{add_core, flatten_bar};
+
+use super::Lowerer;
+use super::cx::R;
+use super::note::why_of;
+use super::scope::Binding;
+use crate::error::IrError;
+use crate::expr::{Expr, ExprKind};
+use crate::ids::*;
+use crate::program::*;
+use spec_lang_syntax::Span;
+use spec_lang_syntax::ast::{self, Tail};
+
+impl Lowerer {
+    fn placeholder(span: Span) -> Expr {
+        Expr::new(ExprKind::Unit, span)
+    }
+
+    /// Pass 2: a table entry per declaration and its name in the module scope.
+    pub(super) fn declare_module(&mut self, m: ModuleId, file: &ast::File) {
+        for decl in &file.decls {
+            if let Some(d) = self.declare(m, decl) {
+                let name = decl.name.name.clone();
+                if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
+                    self.err(IrError::error("E-NAME-AMBIG", decl.name.span, format!("{name} is declared twice")));
+                }
+                self.prog.modules[m.index()].decls.push(d);
+                self.pending.push((d, decl.clone()));
+            }
+        }
+    }
+
+    fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
+        let kind = decl.kind.dotted();
+        let why = why_of(decl).unwrap_or_else(|e| {
+            self.err(e);
+            None
+        });
+        let info = DeclInfo {
+            module: m,
+            name: decl.name.name.clone(),
+            span: decl.span,
+            name_span: decl.name.span,
+            is_pub: decl.is_pub,
+            why,
+        };
+        if let Tail::Children(_) = decl.tail {
+            self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
+            return None;
+        }
+        if decl.generics.is_some() {
+            self.err(IrError::unsupported(decl.span, "generic parameters"));
+            return None;
+        }
+        let sig: Vec<(String, bool)> =
+            decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
+        let r = match kind.as_str() {
+            "type" => self.declare_type(info),
+            "const" => self.declare_const(info),
+            "state" => self.declare_state(info),
+            "fn" => self.declare_fn(info),
+            "rule" => self.declare_rule(info),
+            "test" => self.declare_test(info),
+            "law" => self.declare_law(info),
+            "app" => self.declare_app(info),
+            "task" | "event" | "flow" | "note" | "kind" | "handler" => {
+                self.err(IrError::unsupported(decl.kind.span, format!("kind `{kind}`")));
+                return None;
+            }
+            _ => {
+                self.err(IrError::error(
+                    "E-KIND-UNKNOWN",
+                    decl.kind.span,
+                    format!("`{kind}` is neither a core kind nor a kind of a used library"),
+                ));
+                return None;
+            }
+        };
+        let callee = match r {
+            DeclRef::Fn(f) => Some(crate::expr::Callee::Fn(f)),
+            DeclRef::Rule(x) => Some(crate::expr::Callee::Rule(x)),
+            DeclRef::Type(t) if decl.params.is_some() => Some(crate::expr::Callee::Record(t)),
+            _ => None,
+        };
+        if let Some(c) = callee {
+            self.sigs.insert(c, sig);
+        }
+        Some(r)
+    }
+
+    pub(crate) fn decl_module(&self, d: DeclRef) -> ModuleId {
+        self.prog.info(d).module
+    }
+
+    fn qualified_name(&self, d: DeclRef) -> String {
+        self.prog.qualified(self.prog.info(d))
+    }
+
+    /// Pass 5: types of fields, parameters, states and results, and defaults.
+    pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let r = self.signature(d, decl);
+        if let Err(e) = r {
+            let name = self.qualified_name(d);
+            self.err(e.in_decl(&name));
+        }
+    }
+
+    fn signature(&mut self, d: DeclRef, decl: &ast::Decl) -> R<()> {
+        let m = self.decl_module(d);
+        match d {
+            DeclRef::Type(t) => self.type_signature(t, m, decl),
+            DeclRef::State(s) => self.state_signature(s, m, decl),
+            DeclRef::Const(c) => self.const_signature(c, m, decl),
+            DeclRef::Fn(f) => self.fn_signature(f, m, decl),
+            DeclRef::Rule(r) => self.rule_signature(r, m, decl),
+            DeclRef::Test(t) => self.test_signature(t, m, decl),
+            DeclRef::Law(l) => self.law_signature(l, m, decl),
+            DeclRef::App(a) => self.app_signature(a, m, decl),
+        }
+    }
+
+    /// Pass 6: notes and bodies.
+    pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let r = self.decl_body(d, decl);
+        if let Err(e) = r {
+            let name = self.qualified_name(d);
+            self.err(e.in_decl(&name));
+        }
+    }
+
+    fn decl_body(&mut self, d: DeclRef, decl: &ast::Decl) -> R<()> {
+        let m = self.decl_module(d);
+        self.check_notes(m, &decl.kind.dotted(), &decl.notes)?;
+        match d {
+            DeclRef::Type(_) => Ok(()),
+            DeclRef::State(s) => self.state_body(s, m, decl),
+            DeclRef::Const(c) => self.const_body(c, m, decl),
+            DeclRef::Fn(f) => self.fn_body(f, m, decl),
+            DeclRef::Rule(r) => self.rule_body(r, m, decl),
+            DeclRef::Test(t) => self.test_body(t, m, decl),
+            DeclRef::Law(l) => self.law_body(l, m, decl),
+            DeclRef::App(a) => self.app_notes(a, decl),
+        }
+    }
+}

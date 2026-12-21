@@ -1,8 +1,8 @@
 //! Lowering type expressions.
 
 use super::Lowerer;
-use super::declare::flatten_bar;
-use super::expr::{Body, Cx, R};
+use super::cx::{Body, Cx, R};
+use super::decl::flatten_bar;
 use super::pattern::no_item_names;
 use super::scope::Binding;
 use crate::error::IrError;

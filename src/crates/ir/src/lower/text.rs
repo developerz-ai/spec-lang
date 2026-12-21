@@ -1,7 +1,7 @@
 //! Text literals: escapes and `{expr}` interpolation.
 
 use super::Lowerer;
-use super::expr::{Cx, R};
+use super::cx::{Cx, R};
 use crate::error::IrError;
 use crate::expr::*;
 use spec_lang_syntax::ast::TextLit;

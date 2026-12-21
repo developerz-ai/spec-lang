@@ -191,7 +191,7 @@ impl Site<'_, '_> {
         }
         if let Some(m) = f.p.find_module(module)
             && let Some(first) = m.decls.first()
-            && let Some(file) = f.p.sources.get(crate::facts::info(f.p, *first).span.file)
+            && let Some(file) = f.p.sources.get(f.p.info(*first).span.file)
         {
             let _ = writeln!(body, "<h2>Source</h2>\n<pre>{}</pre>", h(&file.text));
         }

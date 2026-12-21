@@ -13,18 +13,19 @@
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
 
-mod apps;
+mod cx;
 mod cycle;
-mod declare;
-mod decls;
+mod decl;
 mod expr;
 mod library;
-mod notes;
+mod names;
+mod note;
 mod pattern;
 mod scope;
 mod stmt;
 pub(crate) mod text;
 mod ty;
+mod uses;
 
 use crate::error::IrError;
 use crate::ids::*;
@@ -94,7 +95,7 @@ impl Lowerer {
             libraries: Vec::new(),
             handlers: Vec::new(),
         };
-        declare::add_core(&mut prog);
+        decl::add_core(&mut prog);
         Lowerer {
             prog,
             scopes: Scopes::default(),

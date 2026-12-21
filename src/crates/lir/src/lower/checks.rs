@@ -5,7 +5,8 @@ use crate::node::Expected;
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
-use spec_lang_ir::{Callee, ExprKind, LawId, ModuleId, RuleId, TestId};
+use spec_lang_ir::visit::reaches_foreign;
+use spec_lang_ir::{LawId, ModuleId, RuleId, TestId};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
@@ -63,32 +64,6 @@ fn start_rules(prog: &ir::Program, traced: &[RuleId]) -> Vec<RuleId> {
         .map(|i| RuleId(id32(i)))
         .filter(|r| modules.contains(&prog.rule(*r).info.module) && !reaches_foreign(prog, *r))
         .collect()
-}
-
-/// Whether a call of `r` can reach a foreign `fn` or rule through its guards and body.
-pub(crate) fn reaches_foreign(prog: &ir::Program, r: RuleId) -> bool {
-    let mut seen = vec![Callee::Rule(r)];
-    let mut todo = vec![Callee::Rule(r)];
-    while let Some(c) = todo.pop() {
-        let exprs: Vec<&ir::Expr> = match c {
-            Callee::Fn(f) if prog.func(f).foreign.is_some() => return true,
-            Callee::Rule(x) if prog.rule(x).foreign.is_some() => return true,
-            Callee::Fn(f) => vec![&prog.func(f).body],
-            Callee::Rule(x) => prog.rule(x).guards.iter().map(|g| &g.cond).chain([&prog.rule(x).body]).collect(),
-            _ => continue,
-        };
-        for e in exprs {
-            ir::visit::walk_expr(prog, e, &mut |x| {
-                if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind
-                    && !seen.contains(c)
-                {
-                    seen.push(*c);
-                    todo.push(*c);
-                }
-            });
-        }
-    }
-    false
 }
 
 /// One `@cases` row of a target that gives a `result`.

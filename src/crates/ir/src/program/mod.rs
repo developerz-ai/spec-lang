@@ -1,9 +1,18 @@
 //! The declaration tables of a resolved program.
 
-use crate::expr::{Block, Expect, Expr, Lambda};
+mod app;
+mod check;
+mod code;
+mod data;
+
+pub use app::*;
+pub use check::*;
+pub use code::*;
+pub use data::*;
+
+use crate::expr::Lambda;
 use crate::ids::*;
-use crate::library::{AppField, Handler, HandlerOp, Library, NoteUse, Trigger};
-use crate::ty::Ty;
+use crate::library::{Handler, HandlerOp, Library};
 use spec_lang_syntax::{Location, SourceMap, Span};
 
 /// A whole resolved program. Every table is indexed by its id type; every
@@ -199,206 +208,4 @@ pub struct DeclInfo {
     pub is_pub: bool,
     /// `@why("...")`.
     pub why: Option<String>,
-}
-
-#[derive(Debug)]
-pub struct TypeDecl {
-    pub info: DeclInfo,
-    pub def: TypeDef,
-}
-
-#[derive(Debug)]
-pub enum TypeDef {
-    /// `type Title = Text where is_title(self);`, `type SeatNo = 1..=200;`.
-    Alias(Ty),
-    /// `type Task(no: TaskNo, status: Status = Open);`.
-    Record(Vec<Field>),
-    /// `type Status = Open | Done;`, `type Seat = Free | Held(by: Id[User])`.
-    Sum(Vec<Variant>),
-    /// `type Change = board.add | board.done;`: a set of rules, for `Trace[Change]`.
-    Rules(Vec<RuleId>),
-}
-
-#[derive(Debug)]
-pub struct Field {
-    pub name: String,
-    pub ty: Ty,
-    /// Evaluated in the type's module when the field is not given.
-    pub default: Option<Expr>,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct Variant {
-    pub name: String,
-    pub fields: Vec<Field>,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct ConstDecl {
-    pub info: DeclInfo,
-    pub ty: Option<Ty>,
-    pub value: Expr,
-}
-
-#[derive(Debug)]
-pub struct StateDecl {
-    pub info: DeclInfo,
-    pub ty: Ty,
-    /// `None`: starts empty (a `Map`, `Set`, `List` or `Option`).
-    pub init: Option<Expr>,
-}
-
-/// A parameter of a `fn`, `rule`, `test` or `law`.
-#[derive(Debug)]
-pub struct Param {
-    pub name: String,
-    pub ty: Ty,
-    /// Evaluated in the declaring module, with earlier parameters in scope.
-    pub default: Option<Expr>,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct FnDecl {
-    pub info: DeclInfo,
-    pub params: Vec<Param>,
-    pub result: Option<Ty>,
-    /// The hole `?foreign` when [`FnDecl::foreign`] is set.
-    pub body: Expr,
-    pub cases: Vec<Case>,
-    /// `@uses(...)` as written (`keys.read`).
-    pub uses: Vec<String>,
-    /// `= foreign c "raylib#IsKeyDown";`: the body lives outside spec-lang.
-    pub foreign: Option<Foreign>,
-}
-
-/// `foreign <lang> "<symbol>"`: a body only a backend can run (card,
-/// Functions: evidence starts at `assumed`). The interpreter blocks a check
-/// that reaches one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Foreign {
-    /// `c`, `rust`, `ts`, as written.
-    pub lang: String,
-    /// The text, as written: `raylib#IsKeyDown`.
-    pub symbol: String,
-    /// `foreign c "raylib#IsKeyDown"`.
-    pub span: Span,
-}
-
-impl std::fmt::Display for Foreign {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "foreign {} \"{}\"", self.lang, self.symbol)
-    }
-}
-
-/// One `@cases` row: arguments in parameter order (`None`: the default) and
-/// what the call must give.
-#[derive(Debug)]
-pub struct Case {
-    pub args: Vec<Option<Expr>>,
-    pub expect: Expect,
-    /// The whole `args -> value` text, for reports.
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct RuleDecl {
-    pub info: DeclInfo,
-    pub params: Vec<Param>,
-    pub result: Option<Ty>,
-    /// Every `@guard` clause, in written order: the first that does not hold
-    /// fails the call with its error, before the body runs.
-    pub guards: Vec<Guard>,
-    /// The hole `?foreign` when [`RuleDecl::foreign`] is set.
-    pub body: Expr,
-    /// `@uses(...)` as written (`tasks.write`); recorded, not checked.
-    pub uses: Vec<String>,
-    /// `@on(...)` with a library's trigger: `cli("add")`, `tick(60Hz)`.
-    pub triggers: Vec<Trigger>,
-    /// `= foreign c "raylib#DrawCube";`.
-    pub foreign: Option<Foreign>,
-}
-
-/// `@guard(cond else Error)`.
-#[derive(Debug)]
-pub struct Guard {
-    pub cond: Expr,
-    pub error: String,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct TestDecl {
-    pub info: DeclInfo,
-    /// Generated from their types when the test has no `@cases`: a property.
-    pub params: Vec<Param>,
-    /// The written type of what the body returns: what a `@cases` row compares.
-    pub result: Option<Ty>,
-    pub given: Vec<Given>,
-    pub cases: Vec<Case>,
-    pub body: Block,
-}
-
-/// One `@given` item, applied left to right.
-#[derive(Debug)]
-pub enum Given {
-    /// `state -> value`.
-    State { state: StateId, value: Expr, span: Span },
-    /// Another test's end world.
-    Test { test: TestId, span: Span },
-}
-
-#[derive(Debug)]
-pub struct LawDecl {
-    pub info: DeclInfo,
-    /// Every parameter; exactly one has type [`Ty::Trace`].
-    pub params: Vec<Param>,
-    pub body: Expr,
-}
-
-impl LawDecl {
-    /// The trace parameter's index and the rules it names.
-    pub fn trace(&self) -> Option<(usize, &[RuleId])> {
-        self.params.iter().enumerate().find_map(|(i, p)| match &p.ty {
-            Ty::Trace(rules) => Some((i, rules.as_slice())),
-            _ => None,
-        })
-    }
-}
-
-/// `app Name(rules: [...])`, or an app with a library's shape, with its notes.
-#[derive(Debug)]
-pub struct AppDecl {
-    pub info: DeclInfo,
-    /// The rules it exposes.
-    pub rules: Vec<RuleId>,
-    /// `@target(rust)`.
-    pub target: Option<String>,
-    /// Notes of its libraries, in written order: `@bin("todo")`, `@window(960, 540, "Skyhop")`.
-    pub notes: Vec<NoteUse>,
-    /// The library whose app shape it has (`game`), if any.
-    pub shape: Option<String>,
-    /// The shape's parameters, in the shape's order: `start: world.start`.
-    pub fields: Vec<AppField>,
-}
-
-impl AppDecl {
-    /// Every declaration the app names: its rules, and its fields.
-    pub fn named(&self) -> Vec<DeclRef> {
-        let mut out: Vec<DeclRef> = self.rules.iter().map(|r| DeclRef::Rule(*r)).collect();
-        out.extend(self.fields.iter().map(|f| f.decl));
-        out
-    }
-
-    /// The library note `name`, if written.
-    pub fn note(&self, name: &str) -> Option<&NoteUse> {
-        self.notes.iter().find(|n| n.name == name)
-    }
-
-    /// The declaration the shape parameter `name` names.
-    pub fn field(&self, name: &str) -> Option<DeclRef> {
-        self.fields.iter().find(|f| f.name == name).map(|f| f.decl)
-    }
 }

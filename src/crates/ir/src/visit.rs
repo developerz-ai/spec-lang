@@ -1,7 +1,7 @@
 //! Walking expressions, every sub-expression once, lambda bodies included; and what a declaration writes.
 
 use crate::expr::*;
-use crate::ids::DeclRef;
+use crate::ids::{DeclRef, RuleId};
 use crate::program::{Case, Given, Param, Program, TypeDef};
 use crate::ty::{Claim, Ty};
 
@@ -316,4 +316,31 @@ pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
         DeclRef::Law(l) => defaults(&p.law(l).params).chain([&p.law(l).body]).collect(),
         DeclRef::App(_) => Vec::new(),
     }
+}
+
+/// Whether a call of `r` can reach a `foreign` fn or rule through its guards
+/// and body.
+pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
+    let mut seen = vec![Callee::Rule(r)];
+    let mut todo = vec![Callee::Rule(r)];
+    while let Some(c) = todo.pop() {
+        let exprs: Vec<&Expr> = match c {
+            Callee::Fn(f) if prog.func(f).foreign.is_some() => return true,
+            Callee::Rule(x) if prog.rule(x).foreign.is_some() => return true,
+            Callee::Fn(f) => vec![&prog.func(f).body],
+            Callee::Rule(x) => prog.rule(x).guards.iter().map(|g| &g.cond).chain([&prog.rule(x).body]).collect(),
+            _ => continue,
+        };
+        for e in exprs {
+            walk_expr(prog, e, &mut |x| {
+                if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind
+                    && !seen.contains(c)
+                {
+                    seen.push(*c);
+                    todo.push(*c);
+                }
+            });
+        }
+    }
+    false
 }

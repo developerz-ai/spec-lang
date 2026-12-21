@@ -1,0 +1,79 @@
+//! The context of one body being lowered: whose it is, what it may do, and its locals.
+
+use super::Lowerer;
+use crate::error::IrError;
+use crate::expr::PlaceRoot;
+use crate::ids::ModuleId;
+use crate::ty::Ty;
+
+pub(crate) type R<T> = Result<T, IrError>;
+
+/// What kind of body is being lowered: decides what it may write and call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Body {
+    Fn,
+    Rule,
+    Test,
+    Law,
+    /// A `where` claim on `self`.
+    Claim,
+    /// A constant, default, state initial value, `@given` or `@cases` value.
+    Value,
+}
+
+#[derive(Debug)]
+pub(super) struct Local {
+    pub(super) name: String,
+    pub(super) mutable: bool,
+    /// The type written on it (`var x: T`).
+    pub(super) ty: Option<Ty>,
+}
+
+/// The lowering context of one body.
+#[derive(Debug)]
+pub(crate) struct Cx {
+    pub(crate) module: ModuleId,
+    pub(crate) body: Body,
+    pub(super) locals: Vec<Local>,
+}
+
+impl Cx {
+    pub(crate) fn new(module: ModuleId, body: Body) -> Self {
+        Cx { module, body, locals: Vec::new() }
+    }
+
+    pub(crate) fn mark(&self) -> usize {
+        self.locals.len()
+    }
+
+    pub(crate) fn pop_to(&mut self, mark: usize) {
+        self.locals.truncate(mark);
+    }
+
+    fn local(&self, name: &str) -> Option<&Local> {
+        self.locals.iter().rev().find(|l| l.name == name)
+    }
+
+    pub(crate) fn is_local(&self, name: &str) -> bool {
+        self.local(name).is_some()
+    }
+
+    /// Write a type on the innermost local.
+    pub(crate) fn type_last(&mut self, ty: &Ty) {
+        if let Some(l) = self.locals.last_mut() {
+            l.ty = Some(ty.clone());
+        }
+    }
+
+    /// The place a changeable local names; `None` for a `let`, a parameter or a loop variable.
+    pub(crate) fn place_root(&self, name: &str) -> Option<PlaceRoot> {
+        let l = self.local(name).filter(|l| l.mutable)?;
+        Some(PlaceRoot::Local { name: l.name.clone(), ty: l.ty.clone() })
+    }
+}
+
+impl Lowerer {
+    pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool) {
+        cx.locals.push(Local { name: name.to_string(), mutable, ty: None });
+    }
+}

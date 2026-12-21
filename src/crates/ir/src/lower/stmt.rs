@@ -1,7 +1,8 @@
 //! Lowering statements, blocks, values and places.
 
 use super::Lowerer;
-use super::expr::{Body, Cx, Named, R};
+use super::cx::{Body, Cx, R};
+use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;

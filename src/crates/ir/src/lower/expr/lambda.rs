@@ -1,0 +1,95 @@
+//! Lambdas, written (`x => ...`) and implicit (`it`).
+
+use crate::error::IrError;
+use crate::expr::*;
+use crate::ids::{LambdaId, next_id};
+use crate::lower::Lowerer;
+use crate::lower::cx::{Cx, R};
+use crate::lower::names::FN_TAKING;
+use spec_lang_syntax::Span;
+use spec_lang_syntax::ast::{self, ExprKind as AK};
+
+impl Lowerer {
+    pub(super) fn implicit_lambda(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        let mark = cx.mark();
+        if cx.is_local("it") {
+            return Err(IrError::error(
+                "E-NAME-SHADOW",
+                e.span,
+                "`it` inside an argument that already has `it`: name one with `x => ...`",
+            ));
+        }
+        self.push_local(cx, "it", false);
+        let body = self.lower_expr(cx, e);
+        cx.pop_to(mark);
+        let id = self.push_lambda(Lambda {
+            params: vec!["it".into()],
+            body: LambdaBody::Expr(body?),
+            module: cx.module,
+            span: e.span,
+        });
+        Ok(Expr::new(ExprKind::Lambda(id), e.span))
+    }
+
+    pub(super) fn lower_lambda(
+        &mut self,
+        cx: &mut Cx,
+        params: &ast::Expr,
+        body: &ast::LambdaBody,
+        span: Span,
+    ) -> R<LambdaId> {
+        let names: Vec<(String, Span)> = match &params.kind {
+            AK::Name(n) => vec![(n.clone(), params.span)],
+            AK::Group { args, .. } if args.iter().all(|a| a.name.is_none() && a.value.as_name().is_some()) => {
+                args.iter().map(|a| (a.value.as_name().unwrap_or_default().to_string(), a.span)).collect()
+            }
+            _ => return Err(IrError::unsupported(params.span, "lambda parameters other than names")),
+        };
+        let mark = cx.mark();
+        let lowered = (|| {
+            for (n, s) in &names {
+                self.bind_local(cx, n, false, *s)?;
+            }
+            match body {
+                ast::LambdaBody::Expr(e) => Ok(LambdaBody::Expr(self.lower_expr(cx, e)?)),
+                ast::LambdaBody::Block(b) => Ok(LambdaBody::Block(self.lower_block(cx, b)?)),
+            }
+        })();
+        cx.pop_to(mark);
+        Ok(self.push_lambda(Lambda {
+            params: names.into_iter().map(|(n, _)| n).collect(),
+            body: lowered?,
+            module: cx.module,
+            span,
+        }))
+    }
+
+    fn push_lambda(&mut self, l: Lambda) -> LambdaId {
+        self.prog.lambdas.push(l);
+        LambdaId(next_id(self.prog.lambdas.len() - 1))
+    }
+}
+
+/// Whether `it` occurs in `e` outside explicit lambdas and outside the
+/// arguments of nested function-taking calls (which own their own `it`).
+pub(super) fn mentions_it(e: &ast::Expr) -> bool {
+    match &e.kind {
+        AK::Name(n) => n == "it",
+        AK::Lambda(..) | AK::Num(_) | AK::Text(_) | AK::Hole(_) => false,
+        AK::Call(callee, args) => {
+            if let AK::Field(recv, m) = &callee.kind
+                && FN_TAKING.contains(&m.name.as_str())
+            {
+                return mentions_it(recv);
+            }
+            mentions_it(callee) || args.iter().any(|a| mentions_it(&a.value))
+        }
+        AK::Group { args, .. } | AK::List(args) => args.iter().any(|a| mentions_it(&a.value)),
+        AK::Field(r, _) => mentions_it(r),
+        AK::Index(r, args) => mentions_it(r) || args.iter().any(|a| mentions_it(&a.value)),
+        AK::Unary(_, x) | AK::Sup(x, _) | AK::Fail(x) => mentions_it(x),
+        AK::Binary(_, l, r) | AK::Arrow(l, r) | AK::Else(l, r) => mentions_it(l) || mentions_it(r),
+        AK::Compare(f, rest) => mentions_it(f) || rest.iter().any(|(_, x)| mentions_it(x)),
+        AK::Cond(a, b, c) => mentions_it(a) || mentions_it(b) || mentions_it(c),
+    }
+}

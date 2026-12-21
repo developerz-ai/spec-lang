@@ -1,0 +1,116 @@
+//! What declarations of several kinds share: fields, parameters, a result, a body.
+
+use crate::error::IrError;
+use crate::expr::*;
+use crate::ids::ModuleId;
+use crate::lower::Lowerer;
+use crate::lower::cx::{Body, Cx, R};
+use crate::program::*;
+use crate::ty::Ty;
+use spec_lang_syntax::ast::{self, Tail};
+
+impl Lowerer {
+    pub(super) fn lower_fields(&mut self, m: ModuleId, params: &[ast::Param]) -> R<Vec<Field>> {
+        let mut out = Vec::new();
+        for p in params {
+            let Some(ty) = &p.ty else {
+                return Err(IrError::error("E-TYPE-MISMATCH", p.span, format!("field `{}` needs a type", p.name.name)));
+            };
+            let ty = self.lower_ty(m, ty)?;
+            let default = match &p.default {
+                Some(d) => Some(self.lower_expr(&mut Cx::new(m, Body::Value), d)?),
+                None => None,
+            };
+            out.push(Field { name: new_field(&out, &p.name)?, ty, default, span: p.span });
+        }
+        Ok(out)
+    }
+
+    pub(super) fn lower_params(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Param>> {
+        let mut out = Vec::new();
+        let mut cx = Cx::new(m, Body::Value);
+        for p in decl.params.iter().flatten() {
+            if let Some(n) = p.notes.first() {
+                return Err(IrError::unsupported(n.span, "notes on parameters"));
+            }
+            let Some(ty) = &p.ty else {
+                return Err(IrError::error(
+                    "E-TYPE-MISMATCH",
+                    p.span,
+                    format!("parameter `{}` needs a type", p.name.name),
+                ));
+            };
+            let ty = self.lower_ty(m, ty)?;
+            let default = match &p.default {
+                Some(d) => Some(self.lower_expr(&mut cx, d)?),
+                None => None,
+            };
+            self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
+            out.push(Param { name: p.name.name.clone(), ty, default, span: p.span });
+        }
+        Ok(out)
+    }
+
+    pub(super) fn lower_result(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Ty>> {
+        match &decl.result {
+            None => Ok(None),
+            Some(r) if r.sep == ast::ResultSep::Arrow => Ok(Some(self.lower_ty(m, &r.ty)?)),
+            Some(r) => {
+                Err(IrError::error("E-TYPE-MISMATCH", r.ty.span, "a result is written `-> T`").with_expected("->", ":"))
+            }
+        }
+    }
+
+    pub(super) fn params_cx(&self, m: ModuleId, body: Body, params: &Option<Vec<ast::Param>>) -> Cx {
+        let mut cx = Cx::new(m, body);
+        for p in params.iter().flatten() {
+            self.push_local(&mut cx, &p.name.name, false);
+        }
+        cx
+    }
+
+    /// `foreign <lang> "<symbol>"`, kept as written for the backends.
+    pub(super) fn foreign(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Foreign> {
+        let span = lang.span.to(symbol.span);
+        if symbol.prefix.is_some() || symbol.raw.contains(['\\', '{']) {
+            return Err(IrError::unsupported(span, "a foreign symbol with a prefix, an escape or interpolation"));
+        }
+        Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
+    }
+}
+
+/// A foreign declaration's body: the hole `?foreign`, so a reader that does
+/// not know [`Foreign`] meets a hole, never a wrong value.
+pub(super) fn foreign_body(f: Foreign) -> (Expr, Option<Foreign>) {
+    (Expr::new(ExprKind::Hole("foreign".to_string()), f.span), Some(f))
+}
+
+/// The name of a field none of `fields` has.
+pub(super) fn new_field(fields: &[Field], name: &ast::Ident) -> R<String> {
+    if fields.iter().any(|f| f.name == name.name) {
+        return Err(IrError::error("E-NAME-AMBIG", name.span, format!("field `{}` is declared twice", name.name)));
+    }
+    Ok(name.name.clone())
+}
+
+pub(super) fn body_value(decl: &ast::Decl) -> Option<&ast::Value> {
+    match &decl.tail {
+        Tail::Body(ast::Body::Value(v)) => Some(v),
+        _ => None,
+    }
+}
+
+pub(super) fn body_expr(decl: &ast::Decl) -> Option<&ast::Expr> {
+    match body_value(decl) {
+        Some(ast::Value::Expr(e)) => Some(e),
+        _ => None,
+    }
+}
+
+pub(super) fn prefix_at(mut e: IrError, prefix: &str) -> IrError {
+    e.at = Some(match e.at.take() {
+        Some(a) => format!("{prefix}.{a}"),
+        None => prefix.to_string(),
+    });
+    e
+}

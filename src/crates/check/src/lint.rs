@@ -39,17 +39,13 @@ fn why(p: &Program, out: &mut Vec<Diag>) {
     }
 }
 
-fn decl_of(p: &Program, d: DeclRef) -> &DeclInfo {
-    p.info(d)
-}
-
 fn unused_uses(p: &Program, refs: &[BTreeSet<DeclRef>], out: &mut Vec<Diag>) {
     for m in p.modules.iter().skip(1) {
         let used = &refs[m.id.index()];
         for u in &m.uses {
             let (is_used, span, name) = match u {
                 UseItem::Module { module, span, alias } => {
-                    (used.iter().any(|d| decl_of(p, *d).module == *module), *span, alias.clone())
+                    (used.iter().any(|d| p.info(*d).module == *module), *span, alias.clone())
                 }
                 UseItem::Decl { decl, span, name } => (used.contains(decl), *span, name.clone()),
                 UseItem::Vocabulary { name, span } => (vocabulary_used(p, m.id, name), *span, name.clone()),
@@ -104,7 +100,7 @@ fn unused_decls(p: &Program, refs: &[BTreeSet<DeclRef>], out: &mut Vec<Diag>) {
             if !matches!(d, DeclRef::Fn(_) | DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_)) {
                 continue;
             }
-            let info = decl_of(p, *d);
+            let info = p.info(*d);
             if info.is_pub || all.contains(d) {
                 continue;
             }
