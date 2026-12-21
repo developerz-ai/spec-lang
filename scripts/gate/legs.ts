@@ -103,6 +103,23 @@ export const LEGS: Leg[] = [
     tools: ["rust", "ruby", "cpp"],
     run: ["cd src && cargo nextest run --workspace"],
   },
+  {
+    name: "parser-diff",
+    area: "src",
+    about: "the parser and the reference grammar reject the same 2,000 mutated programs",
+    // The binary is the whole toolchain; what it answers here comes from these crates alone.
+    inputs: [
+      "src/crates/{syntax,diag,cli}/src/**",
+      GRAMMAR,
+      "scripts/slg/**",
+      "src/bin/lark-diff",
+      "{docs,libs,src/corpus}/**/*.md",
+      "{libs,src/corpus,pocs/*/src}/**/*.slg",
+      "README.md",
+    ],
+    tools: ["compiler"],
+    run: ["src/bin/lark-diff"],
+  },
   corpus("rust", ["rust"]),
   corpus("ts", []),
   corpus("ruby", ["ruby"]),

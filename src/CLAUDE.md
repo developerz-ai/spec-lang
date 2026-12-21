@@ -42,4 +42,4 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | rule atomicity, claims | `crates/engine/src/interp.rs`, `conform.rs` |
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law.rs` |
 | a lint | `crates/check/src/lint.rs` |
-| a diagnostic code | `crates/diag/codes.md` |
+| a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
