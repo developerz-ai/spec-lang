@@ -56,7 +56,7 @@ pub(super) fn of<'a>(
     rows: &[&'a Shown],
     world: &dyn Fn(&'a Case) -> World<'a>,
 ) -> (Vec<String>, Vec<String>) {
-    let mut worlds: Vec<(World<'a>, Vec<String>)> = Vec::new();
+    let mut worlds: Vec<(World<'a>, Option<String>, Vec<String>)> = Vec::new();
     let mut out_of_reach = BTreeSet::new();
     for s in rows {
         let Some(row) = row(p, params, s) else { continue };
@@ -69,19 +69,21 @@ pub(super) fn of<'a>(
         }
         let same =
             |x: &World<'_>| x.iter().map(|(s, v)| (&s.info.name, v)).eq(w.iter().map(|(s, v)| (&s.info.name, v)));
-        let i = worlds.iter().position(|(x, _)| same(x)).unwrap_or(worlds.len());
+        let now = s.case.now.as_ref().filter(|now| **now != Value::Time(0));
+        let now = now.map(|now| format!("clock.at({})", show(p, now)));
+        let i = worlds.iter().position(|(x, at, _)| same(x) && *at == now).unwrap_or(worlds.len());
         if i == worlds.len() {
-            worlds.push((w, Vec::new()));
+            worlds.push((w, now, Vec::new()));
         }
-        if !worlds[i].1.contains(&row) {
-            worlds[i].1.push(row);
+        if !worlds[i].2.contains(&row) {
+            worlds[i].2.push(row);
         }
     }
     let name = &p.info(d).name;
     let note =
         |rows: &[String]| format!("@cases(\n{})\n", rows.iter().map(|r| format!("  {r},\n")).collect::<String>());
     let mut out = Vec::new();
-    for (i, (world, rows)) in worlds.iter().enumerate() {
+    for (i, (world, now, rows)) in worlds.iter().enumerate() {
         if let (DeclRef::Fn(f), true) = (d, world.is_empty()) {
             let is_there = |r: &&String| {
                 let plain = |text: &str| text.split_whitespace().collect::<String>();
@@ -93,7 +95,8 @@ pub(super) fn of<'a>(
             }
             continue;
         }
-        let given: Vec<String> = world.iter().map(|(s, v)| format!("{} -> {}", s.info.name, show(p, v))).collect();
+        let states = world.iter().map(|(s, v)| format!("{} -> {}", s.info.name, show(p, v)));
+        let given: Vec<String> = now.iter().cloned().chain(states).collect();
         let mut text = if given.is_empty() { String::new() } else { format!("@given({})\n", given.join(", ")) };
         let result = match d {
             DeclRef::Fn(f) => p.func(f).result.as_ref(),

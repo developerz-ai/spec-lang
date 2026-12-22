@@ -13,6 +13,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_testing::{Config, Sampler, examples};
 use spec_lang_types::Checked;
+use spec_lang_world::choice::length;
 use spec_lang_world::{Rng, seed_for};
 
 /// What one call may take, and all of them together.
@@ -60,6 +61,8 @@ pub(super) struct Look<'p> {
     types: Vec<&'p Ty>,
     at: Span,
     initial: World,
+    /// The lengths of time that the program names, where a rule reads the clock.
+    times: Option<Vec<i128>>,
 }
 
 /// The two calls beside an edge: the one for which the point holds first.
@@ -76,7 +79,9 @@ impl<'p> Look<'p> {
         sampler.study(&mentions(p, d));
         let initial = sampler.interp()?.world;
         let types = params.iter().map(|x| &x.ty).collect();
-        Ok(Look { sampler, p, d, types, at: p.info(d).name_span, initial })
+        let reads_clock = matches!(d, DeclRef::Rule(r) if p.reads_clock(r));
+        let times = reads_clock.then(|| p.lengths().into_iter().collect());
+        Ok(Look { sampler, p, d, types, at: p.info(d).name_span, initial, times })
     }
 
     /// The states that are not as they are at the beginning.
@@ -90,7 +95,7 @@ impl<'p> Look<'p> {
         let mut out = vec![Sides::default(); points.len()];
         let steps = Allowance { together: ENOUGH / 4, each: ENOUGH / 4 };
         let known = examples(program, cfg, steps, &[self.d].into(), |_| true);
-        let known = known.into_iter().map(|made| self.case(made.args, made.world)).collect::<Vec<_>>();
+        let known = known.into_iter().map(|made| self.case(made.args, made.world, made.now)).collect::<Vec<_>>();
         let mut rng = Rng::new(seed_for(cfg.seed, "edges", 0));
         let mut runs = 0;
         let drawn = (0..cfg.runs).map_while(|_| Some(self.drawn(&mut rng)));
@@ -144,8 +149,9 @@ impl<'p> Look<'p> {
         }
     }
 
-    fn case(&self, args: Vec<Value>, world: World) -> Case {
-        Case { args, world: Some(world).filter(|w| w.states != self.initial.states) }
+    fn case(&self, args: Vec<Value>, world: World, now: i128) -> Case {
+        let world = Some(world).filter(|w| w.states != self.initial.states);
+        Case { args, world, now: self.times.as_ref().map(|_| Value::Time(now)) }
     }
 
     /// A call with drawn arguments: every other one in a drawn world that no law rules out.
@@ -154,9 +160,13 @@ impl<'p> Look<'p> {
         if rng.chance(1, 2) {
             it.world = self.sampler.world(rng).ok()??;
         }
+        if let Some(times) = self.times.as_ref().filter(|_| rng.chance(1, 2)) {
+            it.world.now = length(rng, times);
+        }
         let world = it.world.clone();
         let args = self.sampler.values(&mut it, rng, self.at, &self.types).ok()?;
-        Some(self.case(args, world))
+        let now = world.now;
+        Some(self.case(args, world, now))
     }
 
     /// Make the call. `None`: nobody can make it, or in no world that the laws allow.
@@ -170,6 +180,10 @@ impl<'p> Look<'p> {
                 return None;
             }
             it.world = world.clone();
+        }
+        if let Some(now) = &case.now {
+            let Value::Time(now @ 0..) = *now else { return None };
+            it.world.now = now;
         }
         // What the laws and the types ran is none of it.
         self.sampler.came();
@@ -210,7 +224,7 @@ impl<'p> Look<'p> {
             let edges = leaves.into_iter().filter_map(|leaf| self.edge(point, case, leaf, far)).take(LEAVES);
             edges.map(|edge| self.smallest(point, edge)).collect::<Vec<_>>()
         };
-        let of_caller = |leaf: &Leaf| matches!(leaf.of, Of::Arg(_));
+        let of_caller = |leaf: &Leaf| matches!(leaf.of, Of::Arg(_) | Of::Now);
         let mut edges = near(case, case.leaves(), FAR);
         // What the caller says needs no second world: from a small case it may turn the point over too.
         let there = edges.iter().flat_map(|e| [(e.leaf, &e.holds.case), (e.leaf, &e.fails.case)]);
@@ -230,7 +244,8 @@ impl<'p> Look<'p> {
     /// no less to read than `false`, which says that a flag plays no part.
     fn size(&self, case: &Case) -> (usize, String) {
         let world = self.world(case).into_iter().map(|(_, v)| v);
-        let text: String = case.args.iter().chain(world).map(|v| show(self.p, v)).collect();
+        let now = case.now.iter().filter(|now| **now != Value::Time(0));
+        let text: String = case.args.iter().chain(now).chain(world).map(|v| show(self.p, v)).collect();
         let text = text.replace("true", "truth");
         (text.len(), text)
     }
@@ -282,9 +297,13 @@ impl<'p> Look<'p> {
                 for v in std::iter::once(at_first.clone()).chain(less(v)) {
                     let mut world = world.clone();
                     world.states[i] = v;
-                    with(self.case(case.args.clone(), world), Some(Of::State(i)));
+                    let less = self.case(case.args.clone(), world, 0);
+                    with(Case { now: case.now.clone(), ..less }, Some(Of::State(i)));
                 }
             }
+        }
+        for now in case.now.iter().flat_map(less) {
+            with(Case { now: Some(now), ..case.clone() }, Some(Of::Now));
         }
         for (i, v) in case.args.iter().enumerate() {
             for v in less(v) {
@@ -297,7 +316,7 @@ impl<'p> Look<'p> {
             for to in less(from) {
                 let all = |xs: &[Value]| xs.iter().map(|x| instead(x, from, &to)).collect::<Vec<_>>();
                 let world = case.world.as_ref().map(|w| World::new(all(&w.states)));
-                with(Case { args: all(&case.args), world }, None);
+                with(Case { args: all(&case.args), world, now: case.now.clone() }, None);
             }
         }
         out

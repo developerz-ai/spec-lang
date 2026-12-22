@@ -146,6 +146,24 @@ fn small(xs: List[Int]) -> Bool = xs.all(x => x < 5);
     assert_eq!(all("m.small").len(), 1);
 }
 
+/// The time is a number like the others.
+#[test]
+fn a_guard_on_the_time_has_its_edge() {
+    let text = "\
+state held: Map[Int, Time] = Map(1 -> 0s);
+@guard(no in held else Unknown)
+@guard(now() - held[no] < 30min else Late)
+rule keep(no: 1..=9) = { held.remove(no); }
+";
+    let e = found("time", text, "m.keep");
+    let late = &e.choices[1];
+    let (holds, fails) = (late.holds.as_ref().unwrap(), late.fails.as_ref().unwrap());
+    assert_eq!((&*holds.asks, &*holds.gives, holds.now.as_deref()), ("keep(1)", "ok", Some("1799999999999ns")));
+    assert_eq!((&*fails.asks, &*fails.gives, fails.now.as_deref()), ("keep(1)", "fail Late", Some("30min")));
+    let table = "@given(clock.at(30min))\n@cases(\n  1 -> fail Late,\n)\n";
+    assert!(late.is_edge && e.table.iter().any(|t| t.starts_with(table)), "{:#?}", e.table);
+}
+
 /// What the tables of one program came to: declarations looked at, their choices, those with an edge, tables.
 type Count = [usize; 4];
 

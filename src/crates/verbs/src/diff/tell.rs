@@ -22,12 +22,16 @@ impl Witness {
     /// Where it is asked and what else differs, a line each.
     pub fn details(&self) -> Vec<String> {
         let mut out = Vec::new();
+        if !self.given.is_empty() {
+            out.push(format!("given {}", self.given.join(", ")));
+        }
         if !self.after.is_empty() {
             out.push(format!("after {}", self.after.join("; ")));
         } else if self.drawn {
             let world: Vec<String> = self.world.iter().map(|(name, v)| format!("{name} = {v}")).collect();
             out.push(format!("where {}", world.join(", ")));
         }
+        out.extend(self.now.iter().map(|now| format!("when it is {now}")));
         if !self.trace.is_empty() {
             out.push(format!("on the trace {}", self.trace.join("; ")));
         }
@@ -46,7 +50,9 @@ impl Witness {
             .set_opt("was", self.was.as_ref())
             .set("old", &self.old)
             .set("new", &self.new)
+            .set_opt("given", some(&self.given))
             .set("start", Object::new().set("world", pairs(&self.world)).set("reached", reached))
+            .set_opt("now", self.now.as_ref())
             .set_opt("trace", some(&self.trace))
             .set("differs", self.differs.iter().map(differs).collect::<Json>())
     }

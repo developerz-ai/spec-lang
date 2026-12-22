@@ -116,7 +116,8 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
     Some(gave)
 }
 
-fn halted(it: &Interp<'_>, h: Halt) -> Gave {
+/// What a call gave that stopped.
+pub(crate) fn halted(it: &Interp<'_>, h: Halt) -> Gave {
     match h {
         _ if it.steps_left() == 0 => Gave::NoEnd,
         Halt::Fail(f) => Gave::Refused(f),

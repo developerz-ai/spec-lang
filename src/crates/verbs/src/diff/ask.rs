@@ -2,7 +2,7 @@
 
 use super::carry::{Lost, Shapes};
 use super::pair::{Pairs, Which, matched, params};
-use crate::gave::{EACH, Gave, Kind, made};
+use crate::gave::{EACH, Gave, Kind, halted, made};
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::show;
 use spec_lang_engine::watch::Allowance;
@@ -36,10 +36,14 @@ pub(super) struct Call {
 #[derive(Clone, Debug)]
 pub(super) struct Case {
     pub(super) side: Which,
+    /// The pretends that answer in place of those that do so unasked, each with what it is told.
+    pub(super) given: Vec<Call>,
     /// The world it starts in; `None`: the initial one of each program.
     pub(super) world: Option<World>,
     /// What both do first. The worlds must be alike after it.
     pub(super) before: Vec<Call>,
+    /// The time when a call is asked for, in nanoseconds since the world began; what is done before is done at its start.
+    pub(super) now: i128,
     pub(super) asks: Asks,
 }
 
@@ -84,10 +88,10 @@ pub(super) enum Asked {
     Nothing(String),
 }
 
-/// The state of a pretend that both programs have: handler and place in it, on each side.
+/// The state of a pretend that both programs have: the pretend and the place in it, on each side.
 struct Sent {
     name: String,
-    at: [(usize, usize); 2],
+    at: [(PretendId, usize); 2],
 }
 
 /// For each parameter there, the one here; `None` where it takes its default.
@@ -146,6 +150,11 @@ impl<'p> Duo<'p> {
 
     fn asked(&self, case: &Case) -> Result<Asked, Lost> {
         let mut its = [self.interp(Which::Old)?, self.interp(Which::New)?];
+        for call in &case.given {
+            for which in Which::BOTH {
+                self.install(&mut its[which.i()], which, case.side, call)?;
+            }
+        }
         if let Some(world) = &case.world {
             self.start(case, world, &mut its)?;
         }
@@ -160,6 +169,7 @@ impl<'p> Duo<'p> {
         if !case.before.is_empty() && !self.differs(&its)?.is_empty() {
             return Ok(Asked::Nothing("the worlds differ before it is asked".into()));
         }
+        its.iter_mut().for_each(|it| it.world.now = case.now);
         match &case.asks {
             Asks::Call(call) => self.called(&mut its, case.side, call),
             Asks::Law { law, calls, others } => self.law(case.side, *law, calls, others, &its),
@@ -177,6 +187,14 @@ impl<'p> Duo<'p> {
         let gave = [self.call(&mut its[0], Which::Old, side, call)?, self.call(&mut its[1], Which::New, side, call)?];
         let took = [full[0] - its[0].steps_left(), full[1] - its[1].steps_left()];
         self.compare(gave, took, its, world)
+    }
+
+    /// Let a pretend of `side` answer from here on.
+    pub(super) fn install(&self, it: &mut Interp<'p>, which: Which, side: Which, call: &Call) -> Result<(), Lost> {
+        let (DeclRef::Pretend(pretend), args) = self.args(which, side, call)? else {
+            return Err(Lost("nothing of it answers".into()));
+        };
+        it.install(pretend, args).map_err(|h| Lost(halted(it, h).text(self.pairs.program(which))))
     }
 
     /// The worlds of `case` as each side has it: of its types, and one that no law of the program rules out.
@@ -281,8 +299,10 @@ impl<'p> Duo<'p> {
         }
         for s in &self.sent {
             let at = |w: Which| {
-                let (handler, i) = s.at[w.i()];
-                its[w.i()].handlers.get(handler)?.get(i)
+                let ((pretend, i), it) = (s.at[w.i()], &its[w.i()]);
+                let handler = self.pairs.program(w).pretend(pretend).handler;
+                it.machine.installed.get(&handler).filter(|x| x.pretend == pretend)?;
+                it.handlers.get(handler.index())?.get(i)
             };
             look(&|| s.name.clone(), at(Which::Old), at(Which::New))?;
         }
@@ -409,6 +429,7 @@ pub(super) fn params_of(p: &Program, d: DeclRef) -> Option<&[Param]> {
     match d {
         DeclRef::Fn(f) => Some(&p.func(f).params),
         DeclRef::Rule(r) => Some(&p.rule(r).params),
+        DeclRef::Pretend(x) => Some(&p.pretend(x).config),
         _ => None,
     }
 }
@@ -431,19 +452,27 @@ fn places_of(there: &[&Param], same: &[(usize, usize)]) -> Result<Places, Lost> 
     there.iter().enumerate().map(one).collect()
 }
 
-/// What the pretends that run by themselves keep: the lines `out.line` sent.
+/// What the pretends keep: the lines `out.line` sent.
 fn sent(pairs: &Pairs<'_>) -> Vec<Sent> {
     let [p, q] = pairs.programs;
     let mut out = Vec::new();
     for [a, b] in pairs.all() {
         let (DeclRef::Handler(a), DeclRef::Handler(b)) = (a, b) else { continue };
-        let (Some(x), Some(y)) = (p.pretend_of(a), q.pretend_of(b)) else { continue };
-        for (i, s) in x.state.iter().enumerate() {
-            if let Some(j) = y.state.iter().position(|t| t.name == s.name) {
-                let name = format!("{}.{}", q.handler(b).info.name, s.name);
-                out.push(Sent { name, at: [(a.index(), i), (b.index(), j)] });
+        for (x, y) in pretends(p, a).flat_map(|x| pretends(q, b).map(move |y| (x, y))) {
+            let (of, there) = (p.pretend(x), q.pretend(y));
+            for (i, s) in of.state.iter().enumerate().filter(|_| of.info.name == there.info.name) {
+                if let Some(j) = there.state.iter().position(|t| t.name == s.name) {
+                    let name = format!("{}.{}", q.handler(b).info.name, s.name);
+                    out.push(Sent { name, at: [(x, i), (y, j)] });
+                }
             }
         }
     }
     out
+}
+
+/// Whoever may answer for a handler.
+pub(super) fn pretends(p: &Program, of: HandlerId) -> impl Iterator<Item = PretendId> + '_ {
+    let all = (0..p.pretends.len()).filter_map(|i| u32::try_from(i).ok()).map(PretendId);
+    all.filter(move |x| p.pretend(*x).handler == of)
 }

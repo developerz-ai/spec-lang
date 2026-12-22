@@ -86,8 +86,12 @@ pub struct Compared {
 /// Something both programs were asked, and answered differently.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Witness {
+    /// The pretends that answer in place of those that do so unasked: `bell.Broken(3)`.
+    pub given: Vec<String>,
     /// The calls that lead there from the initial world.
     pub after: Vec<String>,
+    /// The time when it is asked, where that is not the beginning: `31d`.
+    pub now: Option<String>,
     /// The states that are not as at the beginning, when it is asked.
     pub world: Vec<(String, String)>,
     /// The world was drawn: nobody looked for calls that lead there.
@@ -338,7 +342,9 @@ fn witness(duo: &Duo<'_>, f: &Found) -> Witness {
     let states =
         q.states.iter().zip(f.apart.world.states.iter().zip(&initial)).filter(|(_, (v, at_first))| v != at_first);
     Witness {
+        given: calls(&f.case.given),
         after: calls(&f.case.before),
+        now: (f.case.now != 0).then(|| show(q, &spec_lang_engine::Value::Time(f.case.now))),
         world: states.map(|(s, (v, _))| (s.info.name.clone(), show(q, v))).collect(),
         drawn: f.case.world.is_some(),
         trace: if let ask::Asks::Law { calls: all, .. } = &f.case.asks { calls(all) } else { Vec::new() },

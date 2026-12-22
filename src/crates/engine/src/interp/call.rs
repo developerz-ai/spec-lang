@@ -86,7 +86,7 @@ impl Interp<'_> {
     /// A call has its arguments, and nothing of it has run.
     pub(crate) fn made(&self, to: DeclRef, env: &Env) {
         if let Some(watch) = &self.watch {
-            watch.called(to, || env.values(), &self.world);
+            watch.called(to, || env.values(), &self.world, &self.machine.installed);
         }
     }
 

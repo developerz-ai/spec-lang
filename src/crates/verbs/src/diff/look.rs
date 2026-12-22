@@ -1,7 +1,7 @@
 //! Looking for questions on which two programs come apart: arguments and worlds are drawn on one side, now the old one,
 //! now the new, and what both can represent is put to both.
 
-use super::ask::{Apart, Asked, Asks, Call, Case, Duo, ENOUGH, drawn_of};
+use super::ask::{Apart, Asked, Asks, Call, Case, Duo, ENOUGH, drawn_of, pretends};
 use super::carry::Lost;
 use super::pair::Which;
 use super::smaller::smallest;
@@ -12,6 +12,7 @@ use spec_lang_ir::laws::called;
 use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::*;
 use spec_lang_testing::{Config, Made};
+use spec_lang_world::choice::length;
 use spec_lang_world::{Rng, seed_for};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -83,6 +84,10 @@ pub(super) fn callable(duo: &Duo<'_>, reads: Option<&BTreeSet<ModuleId>>) -> [Ve
 struct Ground {
     /// The rules that may be called first.
     callable: [Vec<RuleId>; 2],
+    /// The pretends that may answer for a handler it reaches, but for one that does so unasked and is told nothing.
+    pretends: [Vec<PretendId>; 2],
+    /// The lengths of time that either program names, where it reads the clock.
+    times: Option<Vec<i128>>,
     /// It reads or writes a state.
     has_world: bool,
     /// The calls of it that the examples of each program make.
@@ -98,10 +103,27 @@ impl Ground {
             let reached = index.reached(&[d[w.i()]]);
             reached.into_iter().filter_map(|e| of(e.r)).collect::<BTreeSet<ModuleId>>()
         });
+        let pretends = Which::BOTH.map(|w| {
+            let (p, it) = (duo.pairs.program(w), duo.interp(w).ok());
+            let unasked = |x: &PretendId| {
+                let answers = it.as_ref().is_some_and(|it| it.machine.installed.values().any(|i| i.pretend == *x));
+                answers && p.pretend(*x).config.is_empty()
+            };
+            let reached = duo.pairs.indexes[w.i()].reached(&[d[w.i()]]);
+            let handlers =
+                reached.into_iter().filter_map(|e| if let DeclRef::Handler(h) = e.r { Some(h) } else { None });
+            let all = handlers.collect::<BTreeSet<_>>().into_iter().flat_map(|h| pretends(p, h));
+            all.filter(|x| !unasked(x) && duo.pairs.there(w, DeclRef::Pretend(*x)).is_some()).collect::<Vec<_>>()
+        });
+        let reads_clock = |w: Which| matches!(d[w.i()], DeclRef::Rule(r) if duo.pairs.program(w).reads_clock(r));
+        let times = Which::BOTH.into_iter().any(reads_clock).then(|| {
+            let all = Which::BOTH.into_iter().flat_map(|w| duo.pairs.program(w).lengths());
+            all.collect::<BTreeSet<_>>().into_iter().collect()
+        });
         let [old, new] = &states;
         let callable = [callable(duo, Some(old))[0].clone(), callable(duo, Some(new))[1].clone()];
         let examples = Which::BOTH.map(|w| duo.examples(w, d[w.i()], cfg));
-        Ground { callable, has_world: !(old.is_empty() && new.is_empty()), examples }
+        Ground { callable, pretends, times, has_world: !(old.is_empty() && new.is_empty()), examples }
     }
 }
 
@@ -184,7 +206,22 @@ fn weight(apart: &Apart) -> u8 {
 fn example(duo: &Duo<'_>, side: Which, made: &Made, ground: &Ground) -> Case {
     let call = Call { to: made.to, args: known(duo, side, made.to, made.args.clone()) };
     let world = ground.has_world.then(|| made.world.clone());
-    Case { side, world, before: Vec::new(), asks: Asks::Call(call) }
+    let unasked = duo.interp(side).map(|it| it.machine.installed.clone()).unwrap_or_default();
+    let given = made.answers.iter().filter(|(h, x)| unasked.get(h) != Some(x)).map(|(_, x)| {
+        let to = DeclRef::Pretend(x.pretend);
+        Call { to, args: known(duo, side, to, x.config.clone()) }
+    });
+    Case { side, given: given.collect(), world, before: Vec::new(), now: made.now, asks: Asks::Call(call) }
+}
+
+/// One of `pretends`, told something drawn.
+fn answering(duo: &Duo<'_>, side: Which, pretends: &[PretendId], rng: &mut Rng) -> Result<Option<Call>, Lost> {
+    let Some(pretend) = rng.pick(pretends).copied() else { return Ok(None) };
+    let of = duo.pairs.program(side).pretend(pretend);
+    let types: Vec<&Ty> = of.config.iter().map(|x| &x.ty).collect();
+    let drawn = duo.samplers[side.i()].values(&mut duo.interp(side)?, rng, of.info.name_span, &types);
+    let to = DeclRef::Pretend(pretend);
+    Ok(Some(Call { to, args: known(duo, side, to, drawn.map_err(|d| Lost(d.message))?) }))
 }
 
 /// A question beside an example: another argument, or a state as another example has it, or a smaller one.
@@ -193,6 +230,9 @@ fn beside(duo: &Duo<'_>, side: Which, ground: &Ground, rng: &mut Rng) -> Result<
     let Some(made) = rng.pick(all) else { return Ok(None) };
     let mut made = made.clone();
     let params = drawn_of(duo.pairs.program(side), made.to).unwrap_or_default();
+    if let Some(times) = ground.times.as_ref().filter(|_| rng.chance(1, 2)) {
+        made.now = length(rng, times);
+    }
     for _ in 0..rng.between(1, 2) {
         let states = if ground.has_world { made.world.states.len() } else { 0 };
         let at = usize::try_from(rng.below((params.len() + states) as u64)).unwrap_or(0);
@@ -229,12 +269,18 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
     let p = duo.pairs.program(side);
     let sampler = &duo.samplers[side.i()];
     let mut it = duo.interp(side)?;
-    let (mut world, mut before) = (None, Vec::new());
+    let (mut world, mut before, mut given) = (None, Vec::new(), Vec::new());
     let way = (i / 2) % 3;
     if way == 2
         && let Some(case) = beside(duo, side, ground, rng)?
     {
         return Ok(case);
+    }
+    let pretends = &ground.pretends[side.i()];
+    // Of what a law says the answers are those that come unasked.
+    if !pretends.is_empty() && !matches!(d, DeclRef::Law(_)) && rng.chance(1, 2) {
+        given.extend(answering(duo, side, pretends, rng)?);
+        given.iter().try_for_each(|call| duo.install(&mut it, side, side, call))?;
     }
     if ground.has_world && way == 0 {
         for _ in 0..rng.below(u64::from(cfg.prefix) + 1) {
@@ -261,6 +307,11 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
         let all = sampler.values(&mut own, rng, at, &types).map_err(|d| Lost(d.message))?;
         Ok(known(duo, side, d, all))
     };
+    // Half of what reads the clock is asked at another time than the beginning.
+    if let Some(times) = ground.times.as_ref().filter(|_| rng.chance(1, 2)) {
+        it.world.now = length(rng, times);
+    }
+    let now = it.world.now;
     let asks = if let DeclRef::Law(law) = d {
         let traced = p.law(law).trace().map(|(_, set)| called(p, set)).unwrap_or_default();
         let both: Vec<RuleId> =
@@ -273,7 +324,7 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
     } else {
         Asks::Call(Call { to: d, args: values(&it, rng)? })
     };
-    Ok(Case { side, world, before, asks })
+    Ok(Case { side, given, world, before, now, asks })
 }
 
 /// The arguments of a call of `d`, but for a parameter that has a default and that the other program does not know:
@@ -324,7 +375,7 @@ pub(super) fn trace<'p>(duo: &Duo<'p>, callable: &[Vec<RuleId>; 2], i: u32, cfg:
             Asked::Nothing(_) => its = was,
             Asked::Apart(apart) => {
                 let rule = if side == Which::New { Some(call.to) } else { duo.pairs.there(side, call.to) };
-                let case = Case { side, world: None, before, asks: Asks::Call(call) };
+                let case = Case { side, given: Vec::new(), world: None, before, now: 0, asks: Asks::Call(call) };
                 return Some((rule?, Found { case, apart: *apart }));
             }
         }

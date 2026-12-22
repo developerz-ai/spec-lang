@@ -4,14 +4,16 @@ use crate::numbers::{of_steps, steps};
 use spec_lang_engine::{Value, World};
 use std::rc::Rc;
 
-/// One call: its arguments, and the world where it is not the initial one.
+/// One call: its arguments, the world where it is not the initial one, and the time when a rule that reads the clock is
+/// called.
 #[derive(Clone, Debug)]
 pub(super) struct Case {
     pub(super) args: Vec<Value>,
     pub(super) world: Option<World>,
+    pub(super) now: Option<Value>,
 }
 
-/// Where a number stands: in an argument or a state, and the how-many-eth of that value it is.
+/// Where a number stands: in an argument, the time or a state, and the how-many-eth of that value it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Leaf {
     pub(super) of: Of,
@@ -21,6 +23,7 @@ pub(super) struct Leaf {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Of {
     Arg(usize),
+    Now,
     State(usize),
 }
 
@@ -32,12 +35,14 @@ impl Case {
             each.flat_map(|(i, v)| (0..count(v)).map(move |nth| Leaf { of: of(i), nth })).collect::<Vec<_>>()
         };
         let world = self.world.as_ref().map(|w| all(Of::State, &w.states)).unwrap_or_default();
-        [all(Of::Arg, &self.args), world].concat()
+        let now = self.now.iter().map(|_| Leaf { of: Of::Now, nth: 0 }).collect();
+        [all(Of::Arg, &self.args), now, world].concat()
     }
 
     fn value(&self, of: Of) -> Option<&Value> {
         match of {
             Of::Arg(i) => self.args.get(i),
+            Of::Now => self.now.as_ref(),
             Of::State(i) => self.world.as_ref()?.states.get(i),
         }
     }
@@ -67,6 +72,7 @@ impl Case {
         });
         match (leaf.of, &mut out.world) {
             (Of::Arg(i), _) => out.args[i] = v,
+            (Of::Now, _) => out.now = Some(v),
             (Of::State(i), Some(world)) => world.states[i] = v,
             (Of::State(_), None) => {}
         }

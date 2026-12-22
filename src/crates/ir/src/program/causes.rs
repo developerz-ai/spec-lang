@@ -112,7 +112,7 @@ impl Program {
     }
 
     /// Whether `r`, or anything it reaches, reads the time.
-    fn reads_clock(&self, r: RuleId) -> bool {
+    pub fn reads_clock(&self, r: RuleId) -> bool {
         let (mut seen, mut todo) = (BTreeSet::from([DeclRef::Rule(r)]), vec![DeclRef::Rule(r)]);
         while let Some(d) = todo.pop() {
             let mut found = false;

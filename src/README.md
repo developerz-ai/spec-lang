@@ -161,7 +161,8 @@ whole programs: 200 traces of up to 40 calls on both, seed 0
 | Rule | Means |
 |---|---|
 | It never says that two do the same | `no difference found in 400 runs` is a sample. What could not be asked says why: a `foreign` body, a type parameter, a value nobody can draw |
-| A handler answers as it does unasked | what differs only while a test names another pretend, as `@given(bell.Broken(after: 3))`, is not found |
+| So is the time | a rule that reads the clock is asked at the beginning of the world or at a time near one that either program names, after calls that were made at the beginning: `when it is 31d`. In whole programs and between the calls of a trace no time passes |
+| Who answers is part of the question | the pretends that a test names, `@given(bell.Broken(after: 3))`, come with its calls; of what is drawn every other question names one of a handler it reaches, told something drawn. The witness says `given bell.Broken(3)`. A law, and whole programs, are asked with those that answer unasked |
 | Drawn on both sides | every other question comes from the old program, so an input that only the old one took is asked too; both lean on the numbers and texts that either is written with |
 | Two lists | `changed`: its own text is another. `the same, and what they lean on changed`: a `fn` or rule that answers differently for something it calls. One that leans on a change and shows nothing is counted |
 | A rename is no difference | a declaration keeps its identity through `spec-lang.lock`; one that somebody renamed by hand is recognised when it says the same and nothing else could be meant. A field, variant or parameter with another name at the same place and of the same type is taken to be renamed, and `shape` says so |
@@ -171,7 +172,7 @@ whole programs: 200 traces of up to 40 calls on both, seed 0
 
 A commit is read as `git` has it, the libraries as they are on disk now. The exit code is 0 whatever is found, and 1 when one of the programs has errors. `crates/verbs/src/diff/` is a function of two loaded programs, for whoever has them from elsewhere.
 
-`crates/verbs/tests/diff_mutants.rs` plants the mistakes of `--mutate` in the programs of the corpus and both POCs: each that a check notices must have a witness. A run takes about one in 97 of them, `DIFF_EVERY=1` all. All of them, on 2026-12-22 with 60 runs and 60 traces of 20 steps: 3,136 mistakes, 2,279 noticed by a check, one of those without a witness, in `src/corpus/world-given`, for a pretend that only a test names. The other 857 are refused by the type checker, noticed by no check, or took too many steps. Renamed and moved declarations must have none.
+`crates/verbs/tests/diff_mutants.rs` plants the mistakes of `--mutate` in the programs of the corpus and both POCs: each that a check notices must have a witness. A run takes about one in 97 of them, `DIFF_EVERY=1` all. All of them, on 2026-12-22 with 60 runs and 60 traces of 20 steps: 3,467 mistakes, 2,533 noticed by a check. Of 6 of those `diff` says that it does not compare the declaration, for its type parameters or a `foreign` body; all the others have a witness. The other 934 are refused by the type checker, noticed by no check, or took too many steps. Renamed and moved declarations must have none.
 
 ### A check in plain words
 
@@ -243,7 +244,7 @@ test refund_at_its_edges(no: 1..=9, today: 0..=2000) = {
 | The rows say what it does, not what it should | read each answer before pasting: a table of a wrong rule pins the mistake |
 | An edge is found, not computed | a call on one side, from an example or drawn, is moved by one of its numbers until the choice goes the other way, then halved to where the two are one step apart: one, a cent of an amount in dollars, the last digit of a decimal, a nanosecond of a time. So a guard that calls a `fn` has its edge too |
 | Without a number to move | so it is with a `Float`, and with a decimal nobody rounded: the two sides are `holds` and `does not`, one call each, made as small as it gets. `no call found` says that no question reached that side |
-| What is asked | the calls of the examples, then `--runs` drawn ones, half of them in a drawn world that no law rules out. The clock stands at the beginning, and a handler answers as it does unasked |
+| What is asked | the calls of the examples, then `--runs` drawn ones, half of them in a drawn world that no law rules out. A rule that reads the clock is called at the beginning or at a time near one that the program names; the time is moved like any other number, and its row stands under `@given(clock.at(20min))`. A handler answers as it does unasked |
 | `a and b`, `a or b`, `a < b < c` | each part is shown by itself, a call for which it holds and one for which it does not; one that no call asked says `no call found`. A comparison that no branch asks is shown too, unless it goes both ways in every call, as in a loop |
 | A `fn` gets rows for its own `@cases`, without those it has; a rule gets a test for each world | the world is as small as it gets, and one no law rules out. A `@given` sets the states of its own module only: a call that needs another's is shown and not in the table |
 

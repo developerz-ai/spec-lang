@@ -11,9 +11,10 @@
 //! | two `Int`s compared by `<` `<=` `>` `>=` | nearest on the side that holds | nearest on the side that does not |
 
 use crate::interp::DEFAULT_BUDGET;
+use crate::machine::Installed;
 use crate::value::Value;
 use crate::world::World;
-use spec_lang_ir::{CmpOp, DeclRef};
+use spec_lang_ir::{CmpOp, DeclRef, HandlerId};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,12 +40,16 @@ pub struct Watch {
     calls: Option<RefCell<Calls>>,
 }
 
-/// One call as it was made: its arguments, those it left to their defaults too, and the world it was made in.
+/// One call as it was made: its arguments, those it left to their defaults too, the world it was made in, the time it was
+/// there, and who answered for each handler.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Made {
     pub to: DeclRef,
     pub args: Vec<Value>,
     pub world: World,
+    /// Since the world began, in nanoseconds.
+    pub now: i128,
+    pub answers: BTreeMap<HandlerId, Installed>,
 }
 
 /// The calls of some declarations, each once, up to so many.
@@ -222,11 +227,18 @@ impl Watch {
         self.calls.as_ref().map(|calls| calls.borrow().made.iter().cloned().collect()).unwrap_or_default()
     }
 
-    pub(crate) fn called(&self, to: DeclRef, args: impl FnOnce() -> Vec<Value>, world: &World) {
+    pub(crate) fn called(
+        &self,
+        to: DeclRef,
+        args: impl FnOnce() -> Vec<Value>,
+        world: &World,
+        answers: &BTreeMap<HandlerId, Installed>,
+    ) {
         let Some(calls) = &self.calls else { return };
         let mut calls = calls.borrow_mut();
         if calls.of.contains(&to) && calls.made.len() < calls.most {
-            calls.made.insert(Made { to, args: args(), world: World::new(world.states.clone()) });
+            let (now, world) = (world.now, World::new(world.states.clone()));
+            calls.made.insert(Made { to, args: args(), world, now, answers: answers.clone() });
         }
     }
 

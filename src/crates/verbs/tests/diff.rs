@@ -86,6 +86,45 @@ fn a_rule_that_writes_more_than_its_entry_shows_with_two() {
     assert_eq!(w.differs, [("ts[1]".into(), "T(false)".into(), "T(true)".into())]);
 }
 
+/// What shows only while the other side fails: no example has to name the pretend that does.
+#[test]
+fn who_answers_is_part_of_the_question() {
+    let old = "\
+@uses(bank.write)
+handler bank { @uses(bank.write) rule charge(amount: Int); }
+handler Pays() = { bank.charge(amount) -> (); }
+handler Declines(over: Int) = { bank.charge(amount) -> limit(amount, over: over); }
+fn limit(amount: Int, over: Int) = { if amount > over { fail Declined; } }
+state paid: Int = 0;
+@uses(paid.write, bank.write)
+rule pay(amount: 1..=100) = { bank.charge(amount); paid = paid + amount; }
+";
+    let d = between("answers", old, &old.replace("bank.charge(amount); paid", "paid"));
+    let w = &of(&d, "m.pay").witnesses[0];
+    assert_eq!((w.line().as_str(), &w.given[..]), ("pay(1): fail Declined -> ok", &["m.Declines(0)".to_string()][..]));
+    assert!(w.details()[0].starts_with("given m.Declines(0)"), "{w:#?}");
+    // Asked with those that answer unasked, the two do the same.
+    let other = between("answers-same", old, &old.replace("paid + amount", "amount + paid"));
+    assert!(of(&other, "m.pay").witnesses.is_empty(), "{other:#?}");
+}
+
+/// A guard on the time shows by a call that comes later than what it leans on.
+#[test]
+fn the_time_is_part_of_the_question() {
+    let old = "\
+state held: Map[Int, Time];
+rule hold(no: 1..=9) = { held[no] = now(); }
+@guard(no in held else Unknown)
+@guard(now() - held[no] < 30min else Late)
+rule keep(no: 1..=9) = { held.remove(no); }
+";
+    let d = between("time", old, &old.replace("30min", "20min"));
+    let w = &of(&d, "m.keep").witnesses[0];
+    let shown = (w.line(), w.after.clone(), w.now.clone());
+    assert_eq!(shown, ("keep(1): ok -> fail Late".into(), vec!["m.hold(1)".into()], Some("20min".into())), "{w:#?}");
+    assert_eq!(w.details()[..2], ["after m.hold(1)", "when it is 20min"]);
+}
+
 /// The smallest value is one of its type, inside a record too.
 #[test]
 fn a_witness_is_a_value_that_can_be_there() {

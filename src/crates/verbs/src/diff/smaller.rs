@@ -41,6 +41,7 @@ pub(super) fn smallest(duo: &Duo<'_>, mut found: Found) -> Found {
 /// Every question one step smaller, the smallest first.
 fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
     let mut out = Vec::new();
+    out.extend(fewer(&case.given).into_iter().map(|given| Case { given, ..case.clone() }));
     out.extend(fewer(&case.before).into_iter().map(|before| Case { before, ..case.clone() }));
     if let Asks::Law { law, calls, others } = &case.asks {
         let asks = |calls| Asks::Law { law: *law, calls, others: others.clone() };
@@ -79,12 +80,16 @@ fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
             );
         }
     }
-    for (i, call) in case.before.iter().enumerate() {
-        out.extend(one_less(&call.args).into_iter().map(|args| {
-            let mut before = case.before.clone();
-            before[i].args = args;
-            Case { before, ..case.clone() }
-        }));
+    for now in less(&Value::Time(case.now)) {
+        if let Value::Time(now) = now {
+            out.push(Case { now, ..case.clone() });
+        }
+    }
+    for before in one_call_less(&case.before) {
+        out.push(Case { before, ..case.clone() });
+    }
+    for given in one_call_less(&case.given) {
+        out.push(Case { given, ..case.clone() });
     }
     out.extend(all_less(case));
     out
@@ -100,6 +105,19 @@ fn fewer<T: Clone>(all: &[T]) -> Vec<Vec<T>> {
         size /= 2;
     }
     out
+}
+
+/// The calls with one argument of one of them smaller.
+fn one_call_less(all: &[Call]) -> Vec<Vec<Call>> {
+    let at = |(i, call): (usize, &Call)| {
+        let less = one_less(&call.args).into_iter().map(move |args| {
+            let mut all = all.to_vec();
+            all[i].args = args;
+            all
+        });
+        less.collect::<Vec<_>>()
+    };
+    all.iter().enumerate().flat_map(at).collect()
 }
 
 /// The arguments with one of them smaller.
@@ -124,7 +142,7 @@ fn all_less(case: &Case) -> Vec<Case> {
         Asks::Call(call) => call.args.clone(),
         Asks::Law { calls, others, .. } => calls.iter().flat_map(|c| &c.args).chain(others).cloned().collect(),
     };
-    let args = case.before.iter().flat_map(|c| c.args.clone()).chain(of(&case.asks)).flatten();
+    let args = case.given.iter().chain(&case.before).flat_map(|c| c.args.clone()).chain(of(&case.asks)).flatten();
     let simple: BTreeSet<Value> = args.filter(is_simple).collect();
     let mut out = Vec::new();
     for from in simple {
@@ -140,7 +158,8 @@ fn all_less(case: &Case) -> Vec<Case> {
             };
             let world =
                 case.world.as_ref().map(|w| World::new(w.states.iter().map(|v| instead(v, &from, &to)).collect()));
-            out.push(Case { side: case.side, world, before: calls(&case.before), asks });
+            let (given, before) = (calls(&case.given), calls(&case.before));
+            out.push(Case { side: case.side, given, world, before, now: case.now, asks });
         }
     }
     out

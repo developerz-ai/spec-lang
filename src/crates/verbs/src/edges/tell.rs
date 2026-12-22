@@ -10,12 +10,17 @@ impl Call {
     fn text(&self) -> String {
         let world: Vec<String> = self.world.iter().map(|(name, v)| format!("{name} = {v}")).collect();
         let world = if world.is_empty() { String::new() } else { format!("  where {}", world.join(", ")) };
-        format!("{} -> {}{world}", self.asks, self.gives)
+        let now = self.now.as_ref().map(|now| format!("  at {now}")).unwrap_or_default();
+        format!("{} -> {}{now}{world}", self.asks, self.gives)
     }
 
     fn json(&self) -> Object {
         let world: Object = self.world.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        Object::new().set("asks", &self.asks).set("gives", &self.gives).set("world", world)
+        Object::new()
+            .set("asks", &self.asks)
+            .set("gives", &self.gives)
+            .set_opt("now", self.now.as_ref())
+            .set("world", world)
     }
 }
 

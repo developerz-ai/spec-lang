@@ -99,7 +99,7 @@ pub(crate) enum RefusedBy {
 }
 
 /// `@given(Pretend(config))`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Installed {
     pub pretend: PretendId,
     pub config: Vec<Value>,

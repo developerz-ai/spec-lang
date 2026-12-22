@@ -15,6 +15,7 @@ use crate::test::declarations;
 use look::{Look, Shown, Sides};
 pub use points::Kind;
 use points::{Point, points};
+use spec_lang_engine::Value;
 use spec_lang_engine::display::show;
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
@@ -54,6 +55,8 @@ pub struct Choice {
 pub struct Call {
     pub asks: String,
     pub gives: String,
+    /// The time when it is made, where that is not the beginning: `20min`.
+    pub now: Option<String>,
     /// The states that are not as they are at the beginning.
     pub world: Vec<(String, String)>,
 }
@@ -89,6 +92,7 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     let call = |s: &Shown| Call {
         asks: table::call(p, d, &s.case.args),
         gives: s.gave.text(p),
+        now: s.case.now.as_ref().filter(|now| **now != Value::Time(0)).map(|now| show(p, now)),
         world: look.world(&s.case).into_iter().map(|(s, v)| (table::state(p, d, s), show(p, v))).collect(),
     };
     let choice = |i: &usize| {
