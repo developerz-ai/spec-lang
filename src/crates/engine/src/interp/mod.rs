@@ -1,6 +1,7 @@
 //! The interpreter: one program, one world, and what evaluation may still spend.
 
 mod call;
+mod constants;
 mod effect;
 mod install;
 mod log;
@@ -13,6 +14,7 @@ use crate::machine::Machine;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
+use constants::Constants;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::Typed;
@@ -42,7 +44,7 @@ pub struct Interp<'p> {
     pub handlers: Vec<Vec<Value>>,
     /// Clock, queue, tasks and faults: the parts of a run that no world holds.
     pub machine: Machine,
-    consts: Vec<Option<Value>>,
+    constants: Constants,
     fuel: Fuel,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
@@ -62,7 +64,7 @@ impl<'p> Interp<'p> {
             world: self.world.clone(),
             handlers: self.handlers.clone(),
             machine: self.machine.fork(),
-            consts: self.consts.clone(),
+            constants: self.constants.clone(),
             fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
             record: None,
@@ -104,6 +106,7 @@ impl<'p> Interp<'p> {
             return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
         }
         self.depth_left -= 1;
+        self.constants.goes_to(self.depth_left);
         let r = f(self);
         self.depth_left += 1;
         r
@@ -112,15 +115,6 @@ impl<'p> Interp<'p> {
     pub(crate) fn state(&self, s: StateId, span: spec_lang_syntax::Span) -> Halted<Value> {
         let missing = || Diag::error("E-RUNTIME", span, "a state read before the world exists");
         Ok(self.world.states.get(s.index()).cloned().ok_or_else(missing)?)
-    }
-
-    pub(crate) fn constant(&mut self, c: ConstId) -> Halted<Value> {
-        if let Some(v) = &self.consts[c.index()] {
-            return Ok(v.clone());
-        }
-        let v = self.eval(&mut Env::default(), &self.prog.constant(c).value)?;
-        self.consts[c.index()] = Some(v.clone());
-        Ok(v)
     }
 
     /// Evaluate a closed expression (no locals): a `@given` value, a case input.

@@ -26,7 +26,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/emit/` | expressions, statements, patterns, `conform`, the 93 primitives; `Fx` is one body being printed |
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
-| `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core |
+| `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
 | `runtime/tests/rt` | the test runner, the digest, the numbers of a seed (`random`), and the engine's draws that need no type of the program (`draw`) |
 | `runtime/test` | the runtime's own test, printed nowhere |

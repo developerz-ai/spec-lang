@@ -41,5 +41,5 @@ pub use lower::lower;
 pub use manifest::{KindUse, Manifest};
 pub use prim::Prim;
 pub use program::*;
-pub use target::{EmitSpan, Grain, OutFile, Printer, TestsMode};
+pub use target::{EmitSpan, Grain, Keeps, OutFile, Printer, TestsMode};
 pub use ty::{ClaimId, DTy, LTy};

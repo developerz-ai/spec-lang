@@ -6,9 +6,10 @@
 use spec_lang_diag::Diag;
 use spec_lang_emit_cpp::PRINTER;
 use spec_lang_ir::LibPath;
-use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 fn repo() -> PathBuf {
@@ -88,6 +89,52 @@ fn what_a_project_carries_unchanged_has_its_format() {
     format.arg(format!("--style=file:{}", style.display())).args(["--dry-run", "--Werror"]).args(&carried);
     let out = format.output().expect("clang-format");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// What the formatter gave, and how often it was asked for something new.
+#[derive(Default)]
+struct Texts(Mutex<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    texts: BTreeMap<Vec<Vec<u8>>, String>,
+    new: usize,
+}
+
+impl Keeps for Texts {
+    fn known(&self, from: &[&[u8]]) -> Option<String> {
+        let from: Vec<Vec<u8>> = from.iter().map(|part| part.to_vec()).collect();
+        self.0.lock().expect("a lock").texts.get(&from).cloned()
+    }
+
+    fn keep(&self, from: &[&[u8]], text: &str) {
+        let mut kept = self.0.lock().expect("a lock");
+        kept.texts.insert(from.iter().map(|part| part.to_vec()).collect(), text.to_string());
+        kept.new += 1;
+    }
+}
+
+/// A program with one body another: only the units that say it go through the formatter again, and what is printed is
+/// what a printer without a memory prints.
+#[test]
+fn a_unit_that_is_as_it_was_is_not_formatted_again() {
+    let texts = Texts::default();
+    let kept = || texts.0.lock().expect("a lock").new;
+    let keeping = PRINTER.keeping(&texts).expect("a printer that asks another tool");
+    let print = |body: &str| {
+        let lir =
+            module(&format!("fn twice(n: Int) -> Int = {body};\n@cases(2 -> 4)\nfn all(n: Int) -> Int = twice(n);"));
+        let files = printed(keeping.tests(&lir, &TestsMode::default()));
+        assert_eq!(files, printed(PRINTER.tests(&lir, &TestsMode::default())), "{body}");
+    };
+    print("n * 2");
+    let all = kept();
+    assert!(all > 2, "{all} units");
+    print("n * 2");
+    assert_eq!(kept(), all);
+    print("n + n");
+    let new = kept() - all;
+    assert!((1..all).contains(&new), "{new} of {all} units are new");
 }
 
 #[test]

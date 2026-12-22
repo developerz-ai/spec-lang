@@ -169,6 +169,11 @@ impl Watch {
         self.came.take()
     }
 
+    /// How many choices were noted.
+    pub(crate) fn count(&self) -> u64 {
+        self.count.get()
+    }
+
     pub(crate) fn premise(&self, at: Span, met: bool) {
         self.choice(at, met);
     }

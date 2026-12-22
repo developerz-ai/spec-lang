@@ -39,13 +39,29 @@ impl Store {
 
     /// What `work` gives, which hangs on nothing but `from` and this toolchain: kept, and not worked out again.
     pub fn kept(&self, from: &[&[u8]], work: impl FnOnce() -> Json) -> Json {
-        let (Store::On(cache) | Store::Trials(cache)) = self else { return work() };
-        let Some(at) = cache.own(&Hash(sha256(from))) else { return work() };
-        cache.get(Shelf::Kept, &at).unwrap_or_else(|| {
+        self.known(from).unwrap_or_else(|| {
             let now = work();
-            cache.put(Shelf::Kept, &at, now.clone());
+            self.keep(from, now.clone());
             now
         })
+    }
+
+    /// What was worked out from `from` and kept.
+    pub fn known(&self, from: &[&[u8]]) -> Option<Json> {
+        let (cache, at) = self.place(from)?;
+        cache.get(Shelf::Kept, &at)
+    }
+
+    /// Keep what was worked out from `from` and this toolchain, and hangs on nothing else.
+    pub fn keep(&self, from: &[&[u8]], gives: impl Into<Json>) {
+        if let Some((cache, at)) = self.place(from) {
+            cache.put(Shelf::Kept, &at, gives);
+        }
+    }
+
+    fn place(&self, from: &[&[u8]]) -> Option<(&Cache, Hash)> {
+        let (Store::On(cache) | Store::Trials(cache)) = self else { return None };
+        Some((cache, cache.own(&Hash(sha256(from)))?))
     }
 
     fn state(&self) -> State {

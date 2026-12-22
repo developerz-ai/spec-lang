@@ -4,7 +4,7 @@
 use super::Suite;
 use crate::build::{self, Target};
 use crate::{Project, Reply};
-use spec_lang_cache::{Cache, Tested};
+use spec_lang_cache::{Cache, Store, Tested};
 use spec_lang_diag::Diag;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{CheckResult, Config, Status};
@@ -52,13 +52,14 @@ impl From<String> for NoParity {
 
 /// Compare a report that has digests with the same checks as `target`'s code.
 pub fn on(project: &Project, suite: &Suite, tested: &Tested, target: Target) -> Result<Parity, NoParity> {
-    let place = Cache::of_user()?.workshop(&project.place(), target.name);
+    let cache = Cache::of_user()?;
+    let place = cache.workshop(&project.place(), target.name);
     let at = |e: io::Error| format!("{}: {e}", place.display());
     fs::create_dir_all(&place).map_err(at)?;
     // One at a time builds here.
     let _held = held(&place.join(".lock")).map_err(at)?;
     let dir = place.join("tests");
-    let built = build::tests(&suite.loaded, target, &dir);
+    let built = build::tests(&suite.loaded, target, &dir, &Store::On(cache));
     if !built.errors.is_empty() {
         return Err(NoParity::Refused(built.errors));
     }

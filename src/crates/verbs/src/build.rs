@@ -5,12 +5,13 @@
 //!
 //! [`crate::batch`] prints the checks of many programs, for many languages.
 
-use crate::Loaded;
-use crate::files;
+use crate::batch::parallel;
 use crate::reply::{Diagnostics, Reply};
+use crate::{Loaded, files};
+use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{AppDecl, Program};
-use spec_lang_lir::{Lir, OutFile, Printer, TestsMode, lower, plan};
+use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,11 @@ impl Target {
         plan::refuse(asked, self.name, self.printer.takes())
     }
 
+    /// What the printer prints with these results of other tools at hand.
+    fn with<T>(self, keeps: &dyn Keeps, print: impl FnOnce(&dyn Printer) -> T) -> T {
+        print(self.printer.keeping(keeps).as_deref().unwrap_or(self.printer))
+    }
+
     /// Every name a target may be called by, for a message.
     fn names() -> String {
         PRINTERS.iter().flat_map(|p| p.targets()).copied().collect::<Vec<_>>().join(", ")
@@ -92,9 +98,22 @@ pub enum What {
     Tests(&'static str),
 }
 
+/// What the tools of a printer gave, among the results of the checks.
+struct Texts<'s>(&'s Store);
+
+impl Keeps for Texts<'_> {
+    fn known(&self, from: &[&[u8]]) -> Option<String> {
+        self.0.known(from)?.as_str().map(String::from)
+    }
+
+    fn keep(&self, from: &[&[u8]], text: &str) {
+        self.0.keep(from, text);
+    }
+}
+
 /// Print every app, each into a directory of its name under `out`; or the one app `wanted`, into `out` itself.
 /// The error is that there is no such app.
-pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Result<Built, String> {
+pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path, store: &Store) -> Result<Built, String> {
     let p = &loaded.program.prog;
     let is_wanted = |a: &&AppDecl| wanted.is_none_or(|n| n == a.info.name || n == p.qualified(&a.info));
     let apps: Vec<&AppDecl> = p.apps.iter().filter(is_wanted).collect();
@@ -105,11 +124,11 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Resul
         Ok(lir) => lir,
         Err(errors) => return Ok(Built { errors, ..Built::default() }),
     };
+    let printed = parallel(&apps, |app| print_app(&lir, app, p.qualified(&app.info), store));
     let mut built = Built::default();
-    for app in apps {
-        let name = p.qualified(&app.info);
+    for (app, files) in apps.iter().zip(printed) {
         let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&app.info.name) };
-        built.add(What::App(name.clone()), dir, print_app(&lir, app, name));
+        built.add(What::App(p.qualified(&app.info)), dir, files);
     }
     Ok(built)
 }
@@ -124,13 +143,13 @@ fn no_app(p: &Program, wanted: Option<&str>) -> String {
     }
 }
 
-fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec<Diag>> {
+fn print_app(lir: &Lir, app: &AppDecl, name: String, store: &Store) -> Result<Vec<OutFile>, Vec<Diag>> {
     let target = app.target.as_deref().unwrap_or("");
     match Target::named(target) {
         Ok(t) => {
             let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
             t.meets(&plan::needs(lir, manifest))?;
-            t.printer.app(lir, &app.info.name)
+            t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))
         }
         Err(names) => Err(vec![
             Diag::error("E-NOTE-ARG", app.info.name_span, format!("no printer for `@target({target})`: {names}"))
@@ -140,11 +159,11 @@ fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec
 }
 
 /// Print the program's checks for one language.
-pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path) -> Built {
+pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path, store: &Store) -> Built {
     let mut built = Built::default();
     let files = lower(&loaded.program).and_then(|lir| {
         target.meets(&plan::needs(&lir, None))?;
-        target.printer.tests(&lir, &TestsMode::default())
+        target.with(&Texts(store), |printer| printer.tests(&lir, &TestsMode::default()))
     });
     built.add(What::Tests(target.name), out.to_path_buf(), files);
     built

@@ -127,8 +127,8 @@ impl Tools {
                 Ok(loaded) => {
                     let out = self.dir.join(args.out()?);
                     let built = match args.text("checks") {
-                        Some(language) => Ok(build::tests(&loaded, Target::named(language)?, &out)),
-                        None => build::apps(&loaded, args.text("app"), &out),
+                        Some(language) => Ok(build::tests(&loaded, Target::named(language)?, &out, &self.store)),
+                        None => build::apps(&loaded, args.text("app"), &out, &self.store),
                     };
                     match built {
                         Ok(built) => built.reply(&loaded),

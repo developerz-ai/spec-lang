@@ -109,9 +109,9 @@ impl<'p> Ctx<'p> {
         let mut it = self.interp()?;
         it.watch = None;
         let mut consts = Vec::new();
-        for c in mentions.consts.iter().map(|c| self.prog.constant(*c)) {
+        for (id, c) in mentions.consts.iter().map(|c| (*c, self.prog.constant(*c))) {
             if let Some(ty) = &c.ty {
-                let v = it.eval_closed(&c.value).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
+                let v = it.constant(id).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
                 consts.push((ty.clone(), v));
             }
         }

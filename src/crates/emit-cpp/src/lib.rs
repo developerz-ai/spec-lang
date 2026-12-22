@@ -23,14 +23,22 @@ use project::file;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_lir::pending::refuse;
-use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
 
 /// The C++ printer.
-#[derive(Debug)]
-pub struct Cpp;
+pub struct Cpp<'k> {
+    /// What `clang-format` gave before.
+    keeps: Option<&'k dyn Keeps>,
+}
+
+impl std::fmt::Debug for Cpp<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cpp").finish_non_exhaustive()
+    }
+}
 
 /// The one instance `spec-lang build` lists.
-pub static PRINTER: Cpp = Cpp;
+pub static PRINTER: Cpp<'static> = Cpp { keeps: None };
 
 /// A project before `clang-format`: the C++ generated for the program, and the files that stay as they are.
 struct Printed {
@@ -69,16 +77,21 @@ fn refused(g: &Gen<'_>) -> Result<(), Vec<Diag>> {
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
-fn finish(g: &Gen<'_>, printed: Printed, rest: impl FnOnce(&mut Project)) -> Result<Vec<OutFile>, Vec<Diag>> {
+fn finish(
+    g: &Gen<'_>,
+    printed: Printed,
+    keeps: Option<&dyn Keeps>,
+    rest: impl FnOnce(&mut Project),
+) -> Result<Vec<OutFile>, Vec<Diag>> {
     refused(g)?;
     let mut project = Project::new();
-    project.extend(project::formatted(g, printed.units)?);
+    project.extend(project::formatted(g, printed.units, keeps)?);
     project.extend(printed.plain);
     rest(&mut project);
     project.finish()
 }
 
-impl Printer for Cpp {
+impl Printer for Cpp<'_> {
     fn targets(&self) -> &'static [&'static str] {
         &["cpp"]
     }
@@ -86,7 +99,7 @@ impl Printer for Cpp {
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
         let g = Gen::new(lir);
-        finish(&g, program(&g, false), |project| {
+        finish(&g, program(&g, false), self.keeps, |project| {
             project.add(project::cmake_checks(project));
             project.add(project::test_script());
         })
@@ -119,6 +132,10 @@ impl Printer for Cpp {
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
-        app::app(lir, app)
+        app::app(lir, app, self.keeps)
+    }
+
+    fn keeping<'k>(&self, keeps: &'k dyn Keeps) -> Option<Box<dyn Printer + 'k>> {
+        Some(Box::new(Cpp { keeps: Some(keeps) }))
     }
 }

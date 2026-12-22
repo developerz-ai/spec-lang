@@ -47,9 +47,13 @@ fn write_one(path: &Path, f: &OutFile) -> std::io::Result<bool> {
     Ok(!same)
 }
 
+/// One that is executable stays as it is: to set what is set would touch the file.
 #[cfg(unix)]
 fn make_executable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
+    if fs::metadata(path)?.permissions().mode() & 0o777 == 0o755 {
+        return Ok(());
+    }
     fs::set_permissions(path, fs::Permissions::from_mode(0o755))
 }
 

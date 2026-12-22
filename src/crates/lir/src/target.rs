@@ -50,6 +50,15 @@ pub struct TestsMode {
     pub link: bool,
 }
 
+/// What another tool made of a text for an earlier build: a formatter's work is the slowest part of some prints. Whoever
+/// runs the printer keeps it.
+pub trait Keeps: Sync {
+    /// What was kept under `from`, which is all that the result hangs on.
+    fn known(&self, from: &[&[u8]]) -> Option<String>;
+
+    fn keep(&self, from: &[&[u8]], text: &str);
+}
+
 /// A printer for one language. It knows its language and its runtime, never a program or a library by name:
 /// a library's runtime comes from `libs/<name>/real/<language>/`, found through the manifest.
 pub trait Printer: Sync {
@@ -100,6 +109,11 @@ pub trait Printer: Sync {
     /// One app (by its declared name) as a project that builds the app's executable, with the program's checks
     /// as its own tests. A library the app uses with no runtime for this language is `E-UNSUPPORTED`.
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>>;
+
+    /// This printer, with what other tools gave it before at hand. It prints the same. `None`: it asks no other tool.
+    fn keeping<'k>(&self, _keeps: &'k dyn Keeps) -> Option<Box<dyn Printer + 'k>> {
+        None
+    }
 }
 
 const BATCH_BUILD: &str = "#!/usr/bin/env bash

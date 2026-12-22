@@ -7,7 +7,7 @@ use crate::unicode;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_emit::provenance;
-use spec_lang_lir::OutFile;
+use spec_lang_lir::{Keeps, OutFile};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -116,11 +116,11 @@ fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
 const SHARE: usize = 64 * 1024;
 
 /// The paths in as many groups as the machine has use for, each with about the same amount of text.
-fn shares(units: &[Unit]) -> Vec<Vec<&str>> {
+fn shares<'u>(units: &[&'u Unit]) -> Vec<Vec<&'u str>> {
     let size: usize = units.iter().map(|u| u.text.len()).sum();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let mut shares = vec![(0, Vec::new()); size.div_ceil(SHARE).clamp(1, cores)];
-    let mut largest_first: Vec<&Unit> = units.iter().collect();
+    let mut largest_first: Vec<&Unit> = units.to_vec();
     largest_first.sort_by_key(|u| std::cmp::Reverse(u.text.len()));
     for u in largest_first {
         if let Some((size, paths)) = shares.iter_mut().min_by_key(|(size, _)| *size) {
@@ -131,36 +131,74 @@ fn shares(units: &[Unit]) -> Vec<Vec<&str>> {
     shares.into_iter().map(|(_, paths)| paths).collect()
 }
 
-/// Every unit through `clang-format`, and which lines of the results come from which declaration.
-pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let fail = |what: &str, why: String| {
-        vec![Diag::load(format!("{what}: {why} (the C++ printer formats what it prints with clang-format)"))]
-    };
-    let mut taken = Vec::new();
-    for u in &mut units {
-        let clean = g.unmarked(&u.text).map_err(|why| fail(&u.path, why))?;
-        u.text.clone_from(&clean.text);
-        taken.push(clean);
-    }
+/// Which `clang-format` a command by that name is: its place, its size and the time it was written. Asking it for its
+/// version would start it, which is what keeping its results is there to save.
+fn formatter() -> Option<Vec<u8>> {
+    let places = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&places).map(|dir| dir.join("clang-format")).find(|p| p.is_file())?;
+    let file = std::fs::canonicalize(found).ok()?;
+    let about = std::fs::metadata(&file).ok()?;
+    let written = about.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some([file.as_os_str().as_encoded_bytes(), &about.len().to_be_bytes(), &written.as_nanos().to_be_bytes()].concat())
+}
+
+/// The layout of these units, all of them given to `clang-format`.
+fn laid_out(units: &[&Unit]) -> Result<Vec<String>, Vec<Diag>> {
     let scratch = Scratch::new().map_err(|e| fail("a directory for clang-format", e.to_string()))?;
     let dir = &scratch.0;
-    for u in &units {
+    for u in units {
         let path = dir.join(&u.path);
         let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
         made.and_then(|()| std::fs::write(&path, &u.text)).map_err(|e| fail(&u.path, e.to_string()))?;
     }
     let results: Vec<Result<(), String>> = std::thread::scope(|s| {
         let running: Vec<_> =
-            shares(&units).into_iter().map(|paths| s.spawn(move || clang_format(dir, &paths))).collect();
+            shares(units).into_iter().map(|paths| s.spawn(move || clang_format(dir, &paths))).collect();
         running.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("a formatter thread stopped".into()))).collect()
     });
     for r in results {
         r.map_err(|why| fail("clang-format", why))?;
     }
+    let read = |u: &&Unit| std::fs::read_to_string(dir.join(&u.path)).map_err(|e| fail(&u.path, e.to_string()));
+    units.iter().map(read).collect()
+}
+
+fn fail(what: &str, why: String) -> Vec<Diag> {
+    vec![Diag::load(format!("{what}: {why} (the C++ printer formats what it prints with clang-format)"))]
+}
+
+/// Every unit through `clang-format`, but those whose layout is kept, and which lines of the results come from which
+/// declaration.
+pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFile>, Vec<Diag>> {
+    let mut taken = Vec::new();
+    for u in &mut units {
+        let clean = g.unmarked(&u.text).map_err(|why| fail(&u.path, why))?;
+        u.text.clone_from(&clean.text);
+        taken.push(clean);
+    }
+    let kept = keeps.zip(formatter());
+    // It tells the language by the ending of the name.
+    let from = |by: &Vec<u8>, u: &Unit| {
+        let ending = u.path.rsplit_once('.').map_or("", |(_, ending)| ending);
+        ["clang-format".as_bytes(), by, STYLE.as_bytes(), ending.as_bytes(), u.text.as_bytes()].map(<[u8]>::to_vec)
+    };
+    let mut texts: Vec<Option<String>> = units
+        .iter()
+        .map(|u| kept.as_ref().and_then(|(keeps, by)| keeps.known(&from(by, u).each_ref().map(Vec::as_slice))))
+        .collect();
+    let unknown: Vec<&Unit> = units.iter().zip(&texts).filter(|(_, text)| text.is_none()).map(|(u, _)| u).collect();
+    if !unknown.is_empty() {
+        let mut laid = laid_out(&unknown)?.into_iter();
+        for (u, text) in units.iter().zip(&mut texts).filter(|(_, text)| text.is_none()) {
+            *text = laid.next();
+            if let (Some((keeps, by)), Some(text)) = (&kept, text) {
+                keeps.keep(&from(by, u).each_ref().map(Vec::as_slice), text);
+            }
+        }
+    }
     let mut files = Vec::new();
     let mut lines = Vec::new();
-    for (u, taken) in units.iter().zip(&taken) {
-        let text = std::fs::read_to_string(dir.join(&u.path)).map_err(|e| fail(&u.path, e.to_string()))?;
+    for ((u, taken), text) in units.iter().zip(&taken).zip(texts.into_iter().flatten()) {
         lines.push((u.path.as_str(), taken.place(&text).map_err(|why| fail(&u.path, why))?));
         files.push(file(&u.path, &text));
     }

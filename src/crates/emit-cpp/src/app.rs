@@ -14,7 +14,7 @@ use spec_lang_ir::{StateId, TypeId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
-use spec_lang_lir::{DTy, LTy, Lir, Manifest, OutFile, TypeDef};
+use spec_lang_lir::{DTy, Keeps, LTy, Lir, Manifest, OutFile, TypeDef};
 use std::fmt::Write;
 
 /// `include/program/data.hpp` and its source: every record and sum as `rt::Data` and back.
@@ -440,7 +440,7 @@ fn comment_line(what: &str) -> String {
     banner(what).trim_start_matches("// ").trim_end().to_string()
 }
 
-pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let Some(app) = lir.apps.iter().find(|a| a.name == name) else {
         return Err(vec![Diag::load(format!("no app {name}"))]);
     };
@@ -460,7 +460,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     printed.units.extend(manifest(&g, &model, &what));
     printed.units.push(main(&g, &libs.runner, entry, module, &what));
     printed.plain.extend(project::runtime_files(project::APP_RUNTIME));
-    crate::finish(&g, printed, |project| {
+    crate::finish(&g, printed, keeps, |project| {
         let line = comment_line(&what);
         let cmake = cmake(&g, app, &libs, project, &what);
         project.add(file("CMakeLists.txt", &cmake));

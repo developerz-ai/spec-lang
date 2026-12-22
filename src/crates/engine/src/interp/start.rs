@@ -1,6 +1,7 @@
 //! The initial world.
 
 use super::Interp;
+use super::constants::Constants;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::Machine;
@@ -24,7 +25,7 @@ impl<'p> Interp<'p> {
             world: World::default(),
             handlers: Vec::new(),
             machine: Machine::default(),
-            consts: vec![None; prog.consts.len()],
+            constants: Constants::none_of(prog.consts.len()),
             fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
             record: None,

@@ -3,7 +3,7 @@
 use crate::note_args::check_note_args;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{show, show_ty};
-use spec_lang_engine::{Halt, Interp};
+use spec_lang_engine::{Halt, Halted, Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 
@@ -18,8 +18,8 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
         // No default can be evaluated either.
         Err(h) => return halt(h, MISFIT, None).into_iter().collect(),
     };
-    let mut one = |it: &mut Interp<'_>, decl: &DeclInfo, what: &str, e: &Expr, ty: &Ty| {
-        let d = match it.eval_closed(e) {
+    let mut one = |it: &mut Interp<'_>, decl: &DeclInfo, what: &str, e: &Expr, gives: Halted<Value>, ty: &Ty| {
+        let d = match gives {
             Ok(v) => match it.conform(&v, ty) {
                 Ok(None) => None,
                 Ok(Some(reason)) => Some(
@@ -40,7 +40,8 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
         if let TypeDef::Record(fields) = &t.def {
             for f in fields {
                 if let Some(d) = &f.default {
-                    one(&mut it, &t.info, &format!("the default of field `{}`", f.name), d, &f.ty);
+                    let gives = it.eval_closed(d);
+                    one(&mut it, &t.info, &format!("the default of field `{}`", f.name), d, gives, &f.ty);
                 }
             }
         }
@@ -56,13 +57,15 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
     for (info, ps) in params {
         for prm in ps.iter() {
             if let Some(d) = &prm.default {
-                one(&mut it, info, &format!("the default of `{}`", prm.name), d, &prm.ty);
+                let gives = it.eval_closed(d);
+                one(&mut it, info, &format!("the default of `{}`", prm.name), d, gives, &prm.ty);
             }
         }
     }
-    for c in &p.consts {
+    for (id, c) in (0..).map(ConstId).zip(&p.consts) {
         if let Some(ty) = &c.ty {
-            one(&mut it, &c.info, "the constant", &c.value, ty);
+            let gives = it.constant(id);
+            one(&mut it, &c.info, "the constant", &c.value, gives, ty);
         }
     }
     out.extend(check_note_args(program, &mut it));

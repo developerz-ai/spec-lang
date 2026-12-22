@@ -2,6 +2,7 @@
 
 use crate::args::Args;
 use crate::render::{self, emit};
+use spec_lang_cache::Store;
 use spec_lang_verbs::build::{Target, apps, tests};
 use spec_lang_verbs::{Overlay, Project, batch};
 use std::path::{Path, PathBuf};
@@ -43,8 +44,8 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         Err(stopped) => return Ok(render::stopped(&stopped, "build", json)),
     };
     let built = match target {
-        Some(target) => tests(&loaded, target, &out),
-        None => match apps(&loaded, app, &out) {
+        Some(target) => tests(&loaded, target, &out, &Store::of_user()),
+        None => match apps(&loaded, app, &out, &Store::of_user()) {
             Ok(built) => built,
             Err(why) => return Ok(render::unanswered(&why, &loaded, "build", json)),
         },
