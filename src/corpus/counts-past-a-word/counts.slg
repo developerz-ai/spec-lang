@@ -1,0 +1,81 @@
+// A count or an index is an Int, and may be wider than any machine's: there is no such item, and a count that large takes
+// all there is. Each number here stands on one side of a bound where a language's own sizes end: 2^31, 2^32, 2^53, 2^63,
+// 2^64, and the end of Int.
+
+type Count = Int where self >= 0;
+
+state kept: List[Int] = [7, 8, 9];
+
+@why("an item goes in where there is a place for it")
+@uses(kept.write)
+pub rule put_in(at: Int) = {
+  kept.insert(at, 1);
+}
+
+@why("an item that is there comes out")
+@uses(kept.write)
+pub rule take_out(at: Int) = {
+  kept.remove(at);
+}
+
+const LAST = 170141183460469231731687303715884105727;
+
+fn past_the_words() -> List[Int] = [
+  2147483647, 2147483648, 4294967295, 4294967296, 4294967297, 9007199254740992,
+  9223372036854775807, 9223372036854775808, 18446744073709551615, 18446744073709551616,
+  18446744073709551617, LAST,
+];
+
+test text_takes_and_drops = {
+  for n in past_the_words() {
+    assert "añ👍".take(n) == "añ👍" and "añ👍".drop(n) == "";
+    assert "añ👍".take(-n) == "" and "añ👍".drop(-n) == "añ👍";
+  }
+}
+
+test a_list_takes_and_drops = {
+  for n in past_the_words() { assert [7, 8, 9].take(n) == [7, 8, 9] and [7, 8, 9].drop(n) == []; }
+}
+
+test no_item_stands_there = {
+  for n in past_the_words() {
+    assert ([7, 8, 9][n] else 0) == 0 and ([7, 8, 9][-n] else 0) == 0;
+    assert [7, 8, 9].get(n) == none and [7, 8, 9].get(-n) == none;
+  }
+}
+
+test nothing_is_put_or_taken_there = {
+  for n in past_the_words() {
+    put_in(n) -> fail Missing;
+    take_out(n) -> fail Missing;
+    take_out(-n) -> fail Missing;
+    assert kept == [7, 8, 9];
+  }
+}
+
+test a_shift_leaves_nothing = {
+  for n in past_the_words() { assert LAST shr n == 0; }
+}
+
+test a_wide_number_is_only_a_key = {
+  let m = Map(18446744073709551616 -> "a", 0 -> "b");
+  assert m[18446744073709551616] == "a"
+    and m[0] == "b"
+    and (m[36893488147419103232] else "none") == "none";
+  assert 18446744073709551616 in Set(18446744073709551616) and not (0 in Set(18446744073709551616));
+}
+
+@why("what is taken and what is dropped is the whole, whatever the count")
+test the_two_parts_are_the_whole(t: Text, xs: List[Int], n: Count) = {
+  assert "{t.take(n)}{t.drop(n)}" == t;
+  assert xs.take(n) + xs.drop(n) == xs;
+  assert t.take(n).size == n.min(t.size);
+}
+
+test a_count_below_zero_stops = {
+  assert ([1].take(-1) else [1]) == [1];
+}
+
+test a_wide_count_below_zero_stops = {
+  assert ([1].drop(-18446744073709551616) else [1]) == [1];
+}

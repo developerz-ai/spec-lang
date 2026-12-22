@@ -72,11 +72,14 @@ A batch project holds each program under `<name>/`; every other file is shared a
 |---|---|
 | order | the longest run first, by the CPU seconds of the last run (`tmp/corpus/results/costs.json`), so that a long program runs beside short ones |
 | shards | a program whose last run was long is run as several `--shard`s at once |
-| limits | a build has 900 s, any other command 180 s; past it the command and all it started are killed, and the side's problem ends in `no answer in <n> s` |
+| limits | what ends a command, with all it started; the side's problem says which one it was |
+| … of the processor | 180 s for a run, 3,600 s for a build, all its processes added up: `no answer in <n> s of processor time`. A busy machine takes nothing from it |
+| … without the processor | 60 s by the clock, 300 s in a build, in which it used less than 0.1 s: it waits for what does not come |
+| … by the clock | 1,800 s, 7,200 s for a build, for a command that gets on but too slowly: `the machine was busy`. What it ended is `not judged`, as is every side of a program whose engine was: no disagreement, but the judge does not exit 0 either |
 | `--times` | CPU seconds per side for printing, building and running, and each side's longest runs. A result that was already known costs nothing and is not in it: add `--force` |
 
 ## Limits
 
 - Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
 - A digest says that two runs differ, not where; run the check on both sides to see.
-- CPU seconds count what a command waited for. A daemon that outlives it, such as a compiler cache, is not in them.
+- CPU seconds count the processes of a command's group. A daemon that outlives it, such as a compiler cache, is not in them, and they are read from `/proc`: on a system without it only the clock ends a command.

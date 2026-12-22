@@ -9,12 +9,12 @@ import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { keep } from "./files.ts";
-import { type Checks, codesOf, differences, engineChecks, lastLines, refusalProblems, sideChecks, unexpected } from "./judge.ts";
+import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected } from "./judge.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
 import { type Program, programs } from "./programs.ts";
 import { replyOf, stoppedBy } from "./reply.ts";
-import { judgeTarget, type Side, TARGETS, toolchainOf } from "./target.ts";
+import { against, type Engine, judgeTarget, type Side, TARGETS, toolchainOf, unjudged } from "./target.ts";
 import { Times } from "./times.ts";
 
 const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--table] [--times] [--force] [--jobs N]
@@ -36,8 +36,9 @@ const WORK = join(ROOT, "tmp/corpus");
 /** Beside the results, which CI keeps between runs: what the last run of each program cost, longest first next time. */
 const COSTS = join(WORK, "results/costs.json");
 
-type Verdict = { program: Program; engine: Checks; red: string[]; sides: Side[] };
+type Verdict = { program: Program; engine: Engine; red: string[]; sides: Side[] };
 type Costs = Record<string, Record<string, number>>;
+const BUSY = "not judged: the machine was busy";
 
 /** Run a command whose output depends only on `key`, or read what it printed last time. Only a usable output is kept. */
 async function remembered(
@@ -46,12 +47,12 @@ async function remembered(
   force: boolean,
   ask: () => Promise<Ran>,
   usable: (r: Ran) => boolean,
-): Promise<{ out: string; err: string; known: boolean }> {
+): Promise<{ out: string; err: string; known: boolean; busy: boolean }> {
   const kept = join(WORK, "results", side, `${key}.jsonl`);
-  if (!force && existsSync(kept)) return { out: readFileSync(kept, "utf8"), err: "", known: true };
+  if (!force && existsSync(kept)) return { out: readFileSync(kept, "utf8"), err: "", known: true, busy: false };
   const ran = await ask();
-  if (usable(ran)) keep(kept, ran.out);
-  return { out: ran.out, err: ran.err, known: false };
+  if (ran.ended === undefined && usable(ran)) keep(kept, ran.out);
+  return { out: ran.out, err: ran.err, known: false, busy: ran.ended === "clock" };
 }
 
 function count(engine: Checks): string {
@@ -60,14 +61,18 @@ function count(engine: Checks): string {
   return [`${n.pass} pass`, n.blocked ? `${n.blocked} blocked` : "", n.fail ? `${n.fail} fail` : ""].filter(Boolean).join(", ");
 }
 
-const verdictOf = (s: Side): string => (s.problems.length > 0 ? "DISAGREES" : s.outcome === "refused" ? "refuses" : "agrees");
+function verdictOf(s: Side): string {
+  if (s.outcome === "unjudged") return "not judged";
+  if (s.problems.length > 0) return "DISAGREES";
+  return s.outcome === "refused" ? "refuses" : "agrees";
+}
 
 function table(verdicts: Verdict[]): string {
   const width = Math.max(...verdicts.map((v) => v.program.name.length));
   const row = (v: Verdict) =>
     [
       v.program.name.padEnd(width),
-      (v.red.length > 0 ? "RED" : count(v.engine)).padEnd(20),
+      (v.engine === undefined ? "not judged" : v.red.length > 0 ? "RED" : count(v.engine)).padEnd(20),
       ...v.sides.map((s) => `${s.name} ${verdictOf(s)}`),
     ].join("  ");
   return verdicts.map(row).join("\n");
@@ -81,18 +86,25 @@ function report(verdicts: Verdict[], sides: string[]): string {
     return head.map((l) => `  ${l}`).join("\n");
   };
   const out = verdicts.flatMap((v) => [
-    ...(v.red.length > 0 ? [`\n${v.program.name}: the engine is not as the program says\n${shown(v.red)}`] : []),
+    ...(v.red.length > 0
+      ? [`\n${v.program.name}: the engine is ${v.engine === undefined ? "not judged" : "not as the program says"}\n${shown(v.red)}`]
+      : []),
     ...v.sides.filter((s) => s.problems.length > 0).map((s) => `\n${v.program.name}, ${s.name}:\n${shown(s.problems)}`),
   ]);
-  const checks = verdicts.reduce((n, v) => n + v.engine.size, 0);
-  const good = verdicts.filter((v) => v.red.length === 0).length;
-  out.push(`engine: as each program says on ${good} of ${verdicts.length} programs, ${checks} checks`);
+  const heard = verdicts.filter((v) => v.engine !== undefined);
+  const checks = heard.reduce((n, v) => n + (v.engine?.size ?? 0), 0);
+  const good = heard.filter((v) => v.red.length === 0).length;
+  const missed = verdicts.length - heard.length;
+  const note = missed > 0 ? ` (${missed} ${BUSY})` : "";
+  out.push(`engine: as each program says on ${good} of ${heard.length} programs, ${checks} checks${note}`);
   for (const name of sides) {
     const all = verdicts.flatMap((v) => v.sides.filter((s) => s.name === name));
-    const asked = all.filter((s) => s.outcome !== "refused");
+    const count = (outcome: Side["outcome"]) => all.filter((s) => s.outcome === outcome).length;
+    const asked = all.filter((s) => s.outcome !== "refused" && s.outcome !== "unjudged");
     const notes = [
-      all.length > asked.length ? `refuses ${all.length - asked.length}` : "",
-      asked.some((s) => s.outcome === "known") ? `${asked.filter((s) => s.outcome === "known").length} unchanged` : "",
+      count("refused") > 0 ? `refuses ${count("refused")}` : "",
+      count("unjudged") > 0 ? `${count("unjudged")} ${BUSY}` : "",
+      count("known") > 0 ? `${count("known")} unchanged` : "",
     ].filter(Boolean);
     const agrees = asked.filter((s) => s.problems.length === 0).length;
     out.push(`${name}: agrees on ${agrees} of ${asked.length}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`);
@@ -158,7 +170,8 @@ async function main(): Promise<number> {
         force,
         () => ask("engine", p, ["test", p.path, "--json", "--digests", ...p.flags]),
         (r) => (replyOf(r.out)?.result.checks?.length ?? 0) > 0,
-      ).then(({ out, err }) => {
+      ).then(({ out, err, busy }) => {
+        if (busy) return { checks: undefined, red: lastLines(err, 15) };
         const reply = replyOf(out);
         const checks: Checks = reply ? engineChecks(reply) : new Map();
         const stopped = reply ? stoppedBy(reply).map((d) => `${d.severity}[${d.code}] ${d.message}`) : [];
@@ -167,7 +180,7 @@ async function main(): Promise<number> {
       }),
     ]),
   );
-  const engineOf = async (p: Program) => (await engines.get(p.name))?.checks ?? new Map();
+  const engineOf = async (p: Program): Promise<Engine> => (await engines.get(p.name))?.checks;
 
   const lir = async (p: Program): Promise<[string, Side]> => {
     const command = ["lir", p.path, "--eval", "--json", "--digests"];
@@ -178,12 +191,13 @@ async function main(): Promise<number> {
       () => ask("lir", p, command),
       (r) => sideChecks(r.out).size > 0,
     );
+    if (answer.busy) return [p.name, unjudged("lir", lastLines(answer.err, 15))];
     const checks = sideChecks(answer.out);
     const code = p.refused.get("lir");
     const refusal = checks.size === 0 ? { codes: codesOf(answer.out), why: answer.err || answer.out } : undefined;
     if (code !== undefined) return [p.name, { name: "lir", problems: refusalProblems(code, refusal), outcome: "refused" }];
-    const problems = refusal ? ["does not lower", ...lastLines(refusal.why, 15)] : differences(await engineOf(p), checks, "lir");
-    return [p.name, { name: "lir", problems, outcome: answer.known ? "known" : "ran" }];
+    if (refusal) return [p.name, { name: "lir", problems: ["does not lower", ...lastLines(refusal.why, 15)], outcome: "ran" }];
+    return [p.name, against(await engineOf(p), checks, "lir", answer.known ? "known" : "ran")];
   };
 
   const run = { spec, work: WORK, force, pool, slots: jobs, times, lastTime, engine: engineOf };
@@ -193,7 +207,7 @@ async function main(): Promise<number> {
   ]);
   const verdicts: Verdict[] = [];
   for (const p of wanted) {
-    const { checks, red } = (await engines.get(p.name)) ?? { checks: new Map(), red: [] };
+    const { checks, red } = (await engines.get(p.name)) ?? { checks: undefined, red: [] };
     verdicts.push({ program: p, engine: checks, red, sides: sides.flatMap((s) => s.get(p.name) ?? []) });
   }
 

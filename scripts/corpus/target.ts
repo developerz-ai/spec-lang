@@ -9,7 +9,7 @@ import { filesHash, filesUnder, keep, sync } from "./files.ts";
 import { type Checks, differences, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
 import { lock } from "./lock.ts";
 import { type Pool, shards } from "./pool.ts";
-import { BUILD_LIMIT, capture, type Ran } from "./process.ts";
+import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
 import type { Program } from "./programs.ts";
 import type { Times } from "./times.ts";
 
@@ -34,8 +34,14 @@ const CXX_CACHE: Record<string, string> =
     ? {}
     : { CMAKE_CXX_COMPILER_LAUNCHER: "ccache", CCACHE_SLOPPINESS: "pch_defines,time_macros", CXXFLAGS: "-fpch-preprocess" };
 
-/** What one side says of one program: empty `problems` is agreement. */
-export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" };
+/** What one side says of one program: empty `problems` is agreement. `unjudged`: the machine was too busy to say. */
+export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" | "unjudged" };
+
+/** A side of which nothing is known, because the clock ended a command it stands on. */
+export const unjudged = (name: string, said: string[]): Side => ({ name, problems: ["not judged", ...said], outcome: "unjudged" });
+
+/** What the engine says of a program; undefined when the machine was too busy to hear it. */
+export type Engine = Checks | undefined;
 
 export type Run = {
   spec: string;
@@ -46,8 +52,14 @@ export type Run = {
   times: Times;
   /** CPU seconds a program's checks took on a side when they last ran. */
   lastTime: (side: string, program: string) => number | undefined;
-  engine: (p: Program) => Promise<Checks>;
+  engine: (p: Program) => Promise<Engine>;
 };
+
+/** A side that answered, put to the engine. */
+export const against = (engine: Engine, answered: Checks, name: string, outcome: "ran" | "known"): Side =>
+  engine === undefined
+    ? unjudged(name, ["the engine is not judged, and nothing else says what is right"])
+    : { name, problems: differences(engine, answered, name), outcome };
 
 /** A shard of a long program takes about this long (CPU seconds). */
 const SHARD_SECONDS = 3;
@@ -64,7 +76,7 @@ type Printed = { hash: Map<string, string>; refusals: Map<string, Refusal>; shar
 async function print(run: Run, target: string, programs: Program[], dir: string, versions: string): Promise<Printed> {
   rmSync(dir, { recursive: true, force: true });
   const named = programs.map((p) => `${p.name}=${p.path}`);
-  const ran = await capture([run.spec, "build", "--batch", ...named, "--target", target, "--out", dir], BUILD_LIMIT);
+  const ran = await capture([run.spec, "build", "--batch", ...named, "--target", target, "--out", dir], BUILD_LIMITS);
   run.times.add(target, "print", ran.cost);
   const answers = objects(ran.out);
   if (answers.length !== programs.length) throw new Error(`${target}: nothing printed\n${lastLines(ran.err, 15).join("\n")}`);
@@ -80,24 +92,27 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
   return { hash: new Map([...own].map(([name, files]) => [name, filesHash(project, files, common)])), refusals, shared, own };
 }
 
-/** Which of `names` did not build, and what the build said. One that fails says nothing of the others. */
-async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, string[]>> {
-  const failed = new Map<string, string[]>();
+/** What became of the names that did not build. One that fails says nothing of the others. */
+async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, Side>> {
+  const failed = new Map<string, Side>();
   const attempt = async (some: string[]): Promise<Ran> => {
-    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMIT, CXX_CACHE);
+    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMITS, CXX_CACHE);
     run.times.add(target, "build", ran.cost);
     return ran;
   };
   if ((await attempt(names)).code === 0) return failed;
   for (const name of names) {
     const ran = await attempt([name]);
-    if (ran.code !== 0) failed.set(name, ["does not build", ...lastLines(ran.err || ran.out, 25)]);
+    if (ran.code === 0) continue;
+    const said = lastLines(ran.err || ran.out, 25);
+    const side: Side = { name: target, problems: ["does not build", ...said], outcome: "ran" };
+    failed.set(name, ran.ended === "clock" ? unjudged(target, said) : side);
   }
   return failed;
 }
 
-/** Run one program's checks, a long one in shards; gives its output, or what went wrong. */
-async function check(run: Run, target: string, project: string, p: Program, checks: number): Promise<{ out: string; problems: string[] }> {
+/** Run one program's checks, a long one in shards; gives its output, or the side of one that did not answer. */
+async function check(run: Run, target: string, project: string, p: Program, checks: number): Promise<string | Side> {
   const last = run.lastTime(target, p.name);
   const n = shards(last, checks, run.slots, SHARD_SECONDS);
   // One that never ran may be the longest of all.
@@ -112,8 +127,12 @@ async function check(run: Run, target: string, project: string, p: Program, chec
     ),
   );
   const out = parts.map((r) => r.out).join("");
-  const silent = parts.find((r) => r.code === 124) ?? (sideChecks(out).size === 0 ? parts[0] : undefined);
-  return { out, problems: silent === undefined ? [] : ["does not run", ...lastLines(silent.err || silent.out, 25)] };
+  const stopped = parts.filter((r) => r.ended !== undefined);
+  // One that gives no answer says more than another that the busy machine stopped.
+  const silent = stopped.find((r) => r.ended !== "clock") ?? stopped[0] ?? (sideChecks(out).size === 0 ? parts[0] : undefined);
+  if (silent === undefined) return out;
+  const said = lastLines(silent.err || silent.out, 25);
+  return silent.ended === "clock" ? unjudged(target, said) : { name: target, problems: ["does not run", ...said], outcome: "ran" };
 }
 
 /** Judge every program on one target. */
@@ -135,8 +154,7 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
       else if (refusal !== undefined)
         sides.set(p.name, { name: target, problems: ["does not print", ...lastLines(refusal.why, 15)], outcome: "ran" });
       else if (!run.force && existsSync(kept(p))) {
-        const problems = differences(await run.engine(p), sideChecks(readFileSync(kept(p), "utf8")), target);
-        sides.set(p.name, { name: target, problems, outcome: "known" });
+        sides.set(p.name, against(await run.engine(p), sideChecks(readFileSync(kept(p), "utf8")), target, "known"));
       } else due.push(p);
     }
     if (due.length === 0) return sides;
@@ -150,16 +168,15 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     );
     await Promise.all(
       due.map(async (p) => {
-        const side = (problems: string[]) => sides.set(p.name, { name: target, problems, outcome: "ran" });
         const unbuilt = broken.get(p.name);
-        if (unbuilt !== undefined) return side(unbuilt);
+        if (unbuilt !== undefined) return sides.set(p.name, unbuilt);
         const engine = await run.engine(p);
-        const { out, problems } = await check(run, target, project, p, engine.size);
-        if (problems.length > 0) return side(problems);
+        const out = await check(run, target, project, p, engine?.size ?? 1);
+        if (typeof out !== "string") return sides.set(p.name, out);
         const answered = sideChecks(out);
-        // A runner that died half way has answered nothing worth remembering.
-        if ([...engine.keys()].every((name) => answered.has(name))) keep(kept(p), out);
-        return side(differences(engine, answered, target));
+        // A runner that died half way has answered nothing worth remembering, and only the engine knows how far it got.
+        if (engine !== undefined && [...engine.keys()].every((name) => answered.has(name))) keep(kept(p), out);
+        return sides.set(p.name, against(engine, answered, target, "ran"));
       }),
     );
     return sides;

@@ -1,3 +1,8 @@
 # A test that never ends fails by its name after five minutes, here and in CI, and does not hold up the rest.
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# It builds the toolchain twice.
+[[profile.default.overrides]]
+filter = 'package(spec-lang-cache) & binary(builds)'
+slow-timeout = { period = "60s", terminate-after = 20 }

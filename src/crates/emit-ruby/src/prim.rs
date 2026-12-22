@@ -141,8 +141,10 @@ impl Fx<'_> {
             (ListSort, [x, desc]) if desc.s == "false" => helper("Spec::Lists.sort", std::slice::from_ref(x)),
             (ListSort, [x, desc]) => Text::atom(format!("Spec::Lists.sort({}, desc: {})", x.s, desc.s)),
             (ListReversed, [x]) => method(x, "reverse"),
-            (ListTake, [x, n]) => send(x, "take", &[n]),
-            (ListDrop, [x, n]) => send(x, "drop", &[n]),
+            (ListTake, [x, n]) if small(n) => send(x, "take", &[n]),
+            (ListTake, _) => helper("Spec::Lists.take", &a),
+            (ListDrop, [x, n]) if small(n) => send(x, "drop", &[n]),
+            (ListDrop, _) => helper("Spec::Lists.drop", &a),
             (ListZip, _) => helper("Spec::Lists.zip", &a),
             (ListJoin, [x, sep]) if sep.s == "\"\"" => method(x, "join"),
             (ListJoin, [x, sep]) => send(x, "join", &[sep]),
@@ -182,6 +184,11 @@ fn int(result: &Text) -> Text {
 
 fn negative(x: &Text) -> Text {
     Text::new(format!("-{}", x.at(ATOM)), UNARY)
+}
+
+/// A literal that Ruby takes as a count.
+fn small(c: &Text) -> bool {
+    literal(c).is_some_and(|n| (0..=i128::from(i32::MAX)).contains(&n))
 }
 
 /// The number a literal is.

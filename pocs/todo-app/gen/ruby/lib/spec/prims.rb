@@ -114,9 +114,10 @@ module Spec
       text.gsub(old) { new }
     end
 
-    def take(text, count) = count.positive? ? text[0, count] : ""
+    # A count is an Int, which can be wider than String takes: past the end is the end, below 0 is 0.
+    def take(text, count) = text[0, count.clamp(0, text.size)]
 
-    def drop(text, count) = count.positive? ? (text[count..] || "") : text
+    def drop(text, count) = text[count.clamp(0, text.size)..]
   end
 
   # List is an Array, never changed in place.
@@ -131,6 +132,16 @@ module Spec
 
     # `xs[i]`.
     def at(list, index) = index >= 0 && index < list.size ? list[index] : Spec.missing!
+
+    def take(list, count) = list.take(within(list, count))
+
+    def drop(list, count) = list.drop(within(list, count))
+
+    # A count of items as Array takes it, which is no wider than a machine word.
+    def within(list, count)
+      Spec.stop!("E-TYPE-ARITY", "`take` and `drop` take one Int, at least 0") if count.negative?
+      [count, list.size].min
+    end
 
     def find(list)
       list.each { |item| return Some.new(item) if yield(item) }

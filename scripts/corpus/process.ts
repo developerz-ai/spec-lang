@@ -1,15 +1,32 @@
 // Running a command and knowing what it cost. A command that gives no answer is killed with everything it started.
 import { ROOT } from "../lib/files.ts";
+import { secondsByGroup } from "./usage.ts";
 
-/** Seconds: `cpu` adds up every process the command waited for, and hardly moves with what else the machine does. */
+/** Seconds: `cpu` adds up every process of the command, and hardly moves with what else the machine does. */
 export type Cost = { wall: number; cpu: number };
-export type Ran = { code: number; out: string; err: string; cost: Cost };
 
-/** A build may take this long, and any other command this long; past it the command has no answer (seconds). */
-export const BUILD_LIMIT = 900;
-export const RUN_LIMIT = 180;
+/**
+ * What ends a command, in seconds. `cpu`: of the processor, by the command and all it started, so a busy machine takes
+ * no answer away. `idle`: by the clock, in which it hardly used the processor: it waits for something that does not
+ * come. `clock`: by the clock in all, for a machine so busy that nobody waits any longer.
+ */
+export type Limits = { cpu: number; idle: number; clock: number };
+export type Ended = keyof Limits;
+/** `ended`: which limit ended it, when one did; its exit code is 124 then, and its last error line says so. */
+export type Ran = { code: number; out: string; err: string; cost: Cost; ended?: Ended };
 
-const running = new Set<number>();
+export const BUILD_LIMITS: Limits = { cpu: 3600, idle: 300, clock: 7200 };
+export const RUN_LIMITS: Limits = { cpu: 180, idle: 60, clock: 1800 };
+
+/** Less than this in `Limits.idle` seconds is a runtime that wakes up now and then, not one that gets on. */
+const IDLE_CPU = 0.1;
+const SAMPLE_MS = 500;
+
+type Watch = { limits: Limits; began: number; cpu: number; moved: { at: number; cpu: number }; ended?: Ended };
+const running = new Map<number, Watch>();
+let sampler: Timer | undefined;
+
+const now = (): number => performance.now() / 1000;
 const end = (pid: number): void => {
   try {
     process.kill(-pid, "SIGKILL");
@@ -19,12 +36,41 @@ const end = (pid: number): void => {
 };
 
 /** End every command that still runs: they are not in this process's group, so an interrupt does not reach them. */
-export const endAll = (): void => running.forEach(end);
+export const endAll = (): void => {
+  for (const pid of running.keys()) end(pid);
+};
 
-/** Run a command to its end, or for `limit` seconds: then its exit code is 124 and its last error line says so. */
-export async function capture(command: string[], limit = RUN_LIMIT, env: Record<string, string> = {}): Promise<Ran> {
-  const began = performance.now();
-  // Its own process group, so that the limit also ends the workers and the shells a runner starts.
+/** The limit that a command has reached. Where the system does not say what it used, only the clock counts. */
+function reached(w: Watch, at: number, cpu: number | undefined): Ended | undefined {
+  if (cpu !== undefined) {
+    w.cpu = Math.max(w.cpu, cpu);
+    if (w.cpu - w.moved.cpu >= IDLE_CPU) w.moved = { at, cpu: w.cpu };
+    if (w.cpu >= w.limits.cpu) return "cpu";
+    if (at - w.moved.at >= w.limits.idle) return "idle";
+  }
+  return at - w.began >= w.limits.clock ? "clock" : undefined;
+}
+
+/** One look at the system for all commands that run. */
+function sample(): void {
+  const used = secondsByGroup();
+  for (const [pid, w] of running) {
+    w.ended ??= reached(w, now(), used === undefined ? undefined : (used.get(pid) ?? 0));
+    if (w.ended !== undefined) end(pid);
+  }
+}
+
+function why(ended: Ended, w: Watch): string {
+  const { cpu, idle, clock } = w.limits;
+  if (ended === "cpu") return `no answer in ${cpu} s of processor time`;
+  if (ended === "idle") return `no answer, and ${idle} s without using the processor: it waits for what does not come`;
+  return `the machine was busy: ${w.cpu.toFixed(1)} s of processor time in ${clock} s by the clock, which ended it`;
+}
+
+/** Run a command to its end, or until it reaches a limit. */
+export async function capture(command: string[], limits: Limits = RUN_LIMITS, env: Record<string, string> = {}): Promise<Ran> {
+  const began = now();
+  // Its own process group, so that a limit counts and ends the workers and the shells a runner starts as well.
   const child = Bun.spawn(command, {
     cwd: ROOT,
     env: { ...process.env, ...env },
@@ -33,16 +79,19 @@ export async function capture(command: string[], limit = RUN_LIMIT, env: Record<
     stderr: "pipe",
     detached: true,
   });
-  running.add(child.pid);
-  let late = false;
-  const timer = setTimeout(() => {
-    late = true;
-    end(child.pid);
-  }, limit * 1000);
+  const watch: Watch = { limits, began, cpu: 0, moved: { at: began, cpu: 0 } };
+  running.set(child.pid, watch);
+  sampler ??= setInterval(sample, SAMPLE_MS);
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  clearTimeout(timer);
   running.delete(child.pid);
-  const cost = { wall: (performance.now() - began) / 1000, cpu: Number(child.resourceUsage()?.cpuTime.total ?? 0) / 1e6 };
-  if (late) return { code: 124, out, err: `${err}\nno answer in ${limit} s`.trimStart(), cost };
-  return { code, out, err, cost };
+  if (running.size === 0) {
+    clearInterval(sampler);
+    sampler = undefined;
+  }
+  // What a killed command's children used is in no account of the system's: the last look knows it.
+  const cpu = Math.max(Number(child.resourceUsage()?.cpuTime.total ?? 0) / 1e6, watch.cpu);
+  const cost = { wall: now() - began, cpu };
+  const { ended } = watch;
+  if (ended === undefined) return { code, out, err, cost };
+  return { code: 124, out, err: `${err}\n${why(ended, watch)}`.trimStart(), cost, ended };
 }
