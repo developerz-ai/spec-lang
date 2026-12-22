@@ -155,7 +155,8 @@ impl FromStr for Prefix {
         let parsed = || {
             let (letter, digits) = text.split_once(':')?;
             let (space, _) = LETTERS.iter().find(|(_, l)| letter.chars().eq([*l]))?;
-            (digits.bytes().all(is_digit) && (FEWEST..=64).contains(&digits.len())).then(|| Prefix { space: *space, digits: digits.to_string() })
+            (digits.bytes().all(is_digit) && (FEWEST..=64).contains(&digits.len()))
+                .then(|| Prefix { space: *space, digits: digits.to_string() })
         };
         parsed().ok_or_else(|| HandleError::Malformed(text.to_string()))
     }

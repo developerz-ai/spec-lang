@@ -167,7 +167,7 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
 }
 
 /// What a body does: a `foreign` one, and one the toolchain performs, what its `@uses` states.
-pub(crate) fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
+fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
     match body {
         Body::Foreign(_) | Body::Native(_) => stated(p, uses),
         Body::Define(e) | Body::Machine(e) => direct(p, &[e]),
@@ -176,29 +176,29 @@ pub(crate) fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
 }
 
 /// What a call evaluates beside its body.
-fn checked<'a>(guards: &'a [Guard], pre: &'a [Contract], post: &'a [Contract]) -> Vec<&'a Expr> {
+fn checked<'a>(params: &'a [Param], guards: &'a [Guard], pre: &'a [Contract], post: &'a [Contract]) -> Vec<&'a Expr> {
     let guards = guards.iter().flat_map(|g| std::iter::once(&g.cond).chain(g.error.args.iter().flatten()));
-    guards.chain(pre.iter().chain(post).map(|c| &c.cond)).collect()
+    let defaults = params.iter().filter_map(|x| x.default.as_ref());
+    defaults.chain(guards).chain(pre.iter().chain(post).map(|c| &c.cond)).collect()
+}
+
+/// What a call of `f` does by itself; what it calls is named, not looked into.
+pub(crate) fn of_fn(p: &Program, f: &FnDecl) -> Effects {
+    let mut e = body(p, &f.body, &f.uses);
+    e.join_calls(direct(p, &checked(&f.params, &f.access, &f.pre, &f.post)));
+    e
 }
 
 /// Effects of every fn and rule, closed over calls (a least fixed point).
 pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
-    let mut fns: Vec<Effects> = p
-        .fns
-        .iter()
-        .map(|f| {
-            let mut e = body(p, &f.body, &f.uses);
-            e.join_calls(direct(p, &checked(&f.access, &f.pre, &f.post)));
-            e
-        })
-        .collect();
+    let mut fns: Vec<Effects> = p.fns.iter().map(|f| of_fn(p, f)).collect();
     let mut rules: Vec<Effects> = p
         .rules
         .iter()
         .map(|r| {
             let mut e = body(p, &r.body, &r.uses);
-            e.join_calls(direct(p, &checked(&r.guards, &r.pre, &r.post)));
-            e.join_calls(direct(p, &checked(&r.access, &[], &[])));
+            e.join_calls(direct(p, &checked(&r.params, &r.guards, &r.pre, &r.post)));
+            e.join_calls(direct(p, &checked(&[], &r.access, &[], &[])));
             e.join_calls(direct(p, &r.idempotent.iter().collect::<Vec<_>>()));
             e
         })

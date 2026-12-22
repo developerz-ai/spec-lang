@@ -3,7 +3,7 @@
 //! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of a law: it would
 //! read the initial world, whatever its trace does.
 
-use crate::effects::{Effects, body, direct, does};
+use crate::effects::{Effects, direct, does, of_fn};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
@@ -115,8 +115,7 @@ impl Closed<'_> {
             if clean(f) {
                 continue;
             }
-            let decl = self.p.func(f);
-            let own = body(self.p, &decl.body, &decl.uses);
+            let own = of_fn(self.p, self.p.func(f));
             let mut path = vec![f];
             while let Some(Some(from)) = path.last().and_then(|f| came.get(f)) {
                 path.push(*from);

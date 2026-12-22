@@ -1,7 +1,9 @@
 state n: Int = 0;
 fn seen() -> Int = n;
+fn over(limit: Int, by: Int = n - limit) -> Bool = by > 0;
 rule up() = { n = n + 1; }
 
 law never_moves(t: Trace[up]) = n == 0; //~ E-EFFECT-KIND
 law nor_through_a_fn(t: Trace[up]) = t.states.all(it.n >= 0) and seen() == 0; //~ E-EFFECT-KIND
+law nor_through_a_default(t: Trace[up]) = t.states.all(it.n >= 0 and not over(3)); //~ E-EFFECT-KIND
 law through_its_trace(t: Trace[up]) = t.states.all(it.n >= 0);

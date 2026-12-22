@@ -274,7 +274,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
-- Three answers differ from the docs. A `var` captured by a lambda is copied, where [30](../docs/idea/30-type-rules.md) refuses it (`E-PLACE-CAPTURE`). `==` between two types is `false`, where 30 refuses it. A failure on the left of `implies` fails a law, where the card makes the implication true.
+- Three answers differ from the docs. A `var` captured by a lambda is copied, where [30](../docs/idea/30-type-rules.md) refuses it (`E-PLACE-CAPTURE`). `==`, `in`, `contains`, `get` and a pattern of another type than the value answer `false`, where 30 refuses them: a law whose premise is such a test holds for no reason. A failure on the left of `implies` fails a law, where the card makes the implication true.
 - `Text.bytes` is a `List[Int]`; [28](../docs/idea/28-standard-library.md) gives `Bytes`, a type the engine lacks.
 - An evaluation nests 30,000 deep at most; past that it is `E-RUNTIME`, so a deep recursion that ends can stop too.
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.
