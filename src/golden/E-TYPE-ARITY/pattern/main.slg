@@ -1,0 +1,13 @@
+type Seat = Free | Sold(to: 1..=3);
+state seat: Seat = Free;
+rule sell(to: 1..=3) = { seat = Sold(to); }
+
+fn unknown(s: Seat) -> Bool = s.is(Sold(buyer: _)); //~ E-TYPE-ARITY
+fn too_many(s: Seat) -> Bool = s.is(Sold(_, _)); //~ E-TYPE-ARITY
+fn twice(s: Seat) -> Bool = s.is(Sold(_, to: 1)); //~ E-TYPE-ARITY
+fn in_an_arm(s: Seat) -> Int = match s {
+  Free => 0;
+  Sold(who: n) => n; //~ E-TYPE-ARITY
+}
+law of_an_event(t: Trace[sell]) = t.steps.all(not it.event.is(sell(1, _))); //~ E-TYPE-ARITY
+fn some_field(s: Seat) -> Bool = s.is(Sold(to: 2)) or s.is(Sold());

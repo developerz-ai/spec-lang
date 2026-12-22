@@ -128,37 +128,7 @@ impl Lowerer {
     /// [`Self::bind_args`] against an explicit parameter list.
     pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
         let mut slots = Args::none(sig.len());
-        let mut pos = 0;
-        let mut named = false;
-        for a in args {
-            let idx = match &a.name {
-                None => {
-                    if named {
-                        return Err(IrError::error("E-TYPE-ARITY", a.span, "a positional argument after a named one"));
-                    }
-                    pos += 1;
-                    if pos > sig.len() {
-                        return Err(IrError::error(
-                            "E-TYPE-ARITY",
-                            a.span,
-                            format!("too many arguments: {} expected", sig.len()),
-                        )
-                        .with_expected(format!("{} arguments", sig.len()), format!("{}", args.len())));
-                    }
-                    pos - 1
-                }
-                Some(n) => {
-                    named = true;
-                    sig.iter().position(|(p, _)| *p == n.name).ok_or_else(|| {
-                        let names: Vec<_> = sig.iter().map(|(p, _)| p.as_str()).collect();
-                        IrError::error("E-TYPE-ARITY", n.span, format!("no parameter `{}`", n.name))
-                            .with_expected(format!("one of {}", names.join(", ")), n.name.clone())
-                    })?
-                }
-            };
-            if slots[idx].is_some() {
-                return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
-            }
+        for (a, idx) in args.iter().zip(slots_of(sig, args)?) {
             slots.give(idx, self.lower_expr(cx, &a.value)?);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
@@ -168,4 +138,36 @@ impl Lowerer {
         }
         Ok(slots)
     }
+}
+
+/// Which parameter of `sig` each argument is for: in order, then by name. A call and a pattern read them alike.
+pub(crate) fn slots_of(sig: &[(String, bool)], args: &[ast::Arg]) -> R<Vec<usize>> {
+    let mut out: Vec<usize> = Vec::new();
+    let mut named = false;
+    for a in args {
+        let idx = match &a.name {
+            None if named => {
+                return Err(IrError::error("E-TYPE-ARITY", a.span, "a positional argument after a named one"));
+            }
+            None if out.len() == sig.len() => {
+                let text = format!("too many arguments: {} expected", sig.len());
+                return Err(IrError::error("E-TYPE-ARITY", a.span, text)
+                    .with_expected(format!("{} arguments", sig.len()), format!("{}", args.len())));
+            }
+            None => out.len(),
+            Some(n) => {
+                named = true;
+                sig.iter().position(|(p, _)| *p == n.name).ok_or_else(|| {
+                    let names: Vec<_> = sig.iter().map(|(p, _)| p.as_str()).collect();
+                    IrError::error("E-TYPE-ARITY", n.span, format!("no parameter `{}`", n.name))
+                        .with_expected(format!("one of {}", names.join(", ")), n.name.clone())
+                })?
+            }
+        };
+        if out.contains(&idx) {
+            return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
+        }
+        out.push(idx);
+    }
+    Ok(out)
 }

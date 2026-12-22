@@ -1,6 +1,7 @@
 //! What is computed outside a world reads none: a constant, a state's initial value, a default that names no
 //! parameter, and a `where` claim, which holds of a value in every world. A state or a world effect there is
-//! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`.
+//! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of a law: it would
+//! read the initial world, whatever its trace does.
 
 use crate::effects::{Effects, body, direct, does};
 use spec_lang_diag::Diag;
@@ -48,7 +49,12 @@ impl Closed<'_> {
             DeclRef::Fn(f) => defaults(&p.func(f).params),
             DeclRef::Rule(r) => defaults(&p.rule(r).params),
             DeclRef::Test(t) => defaults(&p.test(t).params),
-            DeclRef::Law(l) => defaults(&p.law(l).params),
+            DeclRef::Law(l) => {
+                let mut out = defaults(&p.law(l).params);
+                let through = "a law sees the world through its trace: `t.states.all(it.x ...)`, or `before` and `after` of `t.steps`";
+                out.extend(self.reads("a law", &p.law(l).body).map(|d| d.with_note(through)));
+                out
+            }
             DeclRef::Event(e) => defaults(&p.event(e).params),
             DeclRef::Pretend(h) => {
                 defaults(&p.pretend(h).config).into_iter().chain(defaults(&p.pretend(h).state)).collect()

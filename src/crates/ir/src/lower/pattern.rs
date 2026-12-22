@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::cx::{Cx, R};
+use super::expr::call::slots_of;
 use super::names::{Core, Named};
 use super::scope::{Binding, LookupError};
 use crate::error::IrError;
@@ -58,11 +59,13 @@ impl Lowerer {
                     _ => self.binding_of(cx, callee),
                 };
                 match target {
-                    Some(Ok(Binding::Variant(ty, tag))) => {
-                        Ok(Pattern::Variant { ty, tag, args: self.pat_args(cx, args, binds)? })
-                    }
+                    Some(Ok(Binding::Variant(ty, tag))) => Ok(Pattern::Variant {
+                        ty,
+                        tag,
+                        args: self.pat_args(cx, Callee::Variant(ty, tag), args, binds)?,
+                    }),
                     Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => {
-                        Ok(Pattern::Call { rule, args: self.pat_args(cx, args, binds)? })
+                        Ok(Pattern::Call { rule, args: self.pat_args(cx, Callee::Rule(rule), args, binds)? })
                     }
                     Some(Err(d)) => Err(d),
                     _ => Err(IrError::unsupported(
@@ -78,7 +81,9 @@ impl Lowerer {
         }
     }
 
-    fn pat_args(&mut self, cx: &mut Cx, args: &[ast::Arg], binds: &mut Vec<String>) -> R<Vec<PatArg>> {
+    /// The arguments of a constructor's or a rule's pattern. It may leave fields out, but names none that is not there.
+    fn pat_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], binds: &mut Vec<String>) -> R<Vec<PatArg>> {
+        slots_of(self.sigs.get(&c).map(Vec::as_slice).unwrap_or_default(), args)?;
         let mut out = Vec::new();
         for a in args {
             out.push(PatArg {

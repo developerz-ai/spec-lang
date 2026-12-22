@@ -1,6 +1,6 @@
 //! Lowering expressions: which function lowers each form.
 
-mod call;
+pub(super) mod call;
 mod cond;
 mod free;
 mod lambda;

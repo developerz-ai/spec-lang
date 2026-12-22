@@ -165,7 +165,7 @@ P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
 P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
 ```
 
-Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
+Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
 
 ## 7. Places and `mut`
 
@@ -193,7 +193,8 @@ E-Sub     an expression's row is the union of its parts' rows
 E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the build means ε = ∅
           rule  wait ∉ ε ; an outside effect in a rule is a send after commit and has type Unit
           task  any ε
-          law:  ε ⊆ { s.read }.   @access, @guard, @pre, @post:  ε ⊆ { s.read, clock.read }   E-EFFECT-KIND
+          law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
+          @access, @guard, @pre, @post:  ε ⊆ { s.read, clock.read }                           E-EFFECT-KIND
           const values, initial state values, `where` claims and defaults that name no
           parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
