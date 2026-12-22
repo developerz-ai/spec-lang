@@ -51,6 +51,39 @@ void append(Text& out, char32_t c) {
 }
 
 // Unicode White_Space: exactly 25 code points. Not U+200B, U+FEFF, U+180E.
+bool is_well_formed(std::string_view bytes) {
+  const auto byte = [&](std::size_t i) {
+    return static_cast<unsigned char>(bytes[i]);
+  };
+  for (std::size_t i = 0; i < bytes.size();) {
+    const unsigned char lead = byte(i);
+    std::size_t more = 0;
+    char32_t c = 0;
+    char32_t least = 0;
+    if (lead < 0x80) {
+      ++i;
+      continue;
+    }
+    if (lead >= 0xC2 && lead < 0xE0) {
+      more = 1, c = lead & 0x1FU, least = 0x80;
+    } else if (lead >= 0xE0 && lead < 0xF0) {
+      more = 2, c = lead & 0x0FU, least = 0x800;
+    } else if (lead >= 0xF0 && lead < 0xF5) {
+      more = 3, c = lead & 0x07U, least = 0x10000;
+    } else {
+      return false;
+    }
+    if (bytes.size() - i <= more) return false;
+    for (std::size_t k = 1; k <= more; ++k) {
+      if ((byte(i + k) & 0xC0U) != 0x80) return false;
+      c = (c << 6U) | (byte(i + k) & 0x3FU);
+    }
+    if (c < least || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return false;
+    i += more + 1;
+  }
+  return true;
+}
+
 bool is_white_space(char32_t c) {
   return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680 ||
          (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;

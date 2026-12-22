@@ -20,6 +20,7 @@ namespace {
 
 using rt::from_data;
 using rt::to_data;
+using rt::meta::NoteValue;
 
 // The declared types the app's rules and states name.
 const rt::meta::Type& type_rgb();              // slg_program::hop::model::Rgb
@@ -447,7 +448,7 @@ const rt::meta::App& app() {
 .module = "apps.cpp",
 .target = "cpp",
 .shape = "game",
-.notes = {{"game", "bin", {{"name", {.kind = rt::meta::NoteValue::Kind::Text, .text = "skyhop"}}}}, {"game", "window", {{"width", {.kind = rt::meta::NoteValue::Kind::Int, .number = 960_i}}, {"height", {.kind = rt::meta::NoteValue::Kind::Int, .number = 540_i}}, {"title", {.kind = rt::meta::NoteValue::Kind::Text, .text = "Skyhop"}}}}},
+.notes = {{"game", "bin", {{"name", NoteValue::of_text("skyhop")}}}, {"game", "window", {{"width", NoteValue::of_int(960_i)}, {"height", NoteValue::of_int(540_i)}, {"title", NoteValue::of_text("Skyhop")}}}},
 .params = {{"start", {"hop.world.start"}}, {"tick", {"hop.world.step"}}, {"input", {"hop.screen.read_pad"}}, {"frame", {"hop.screen.present"}}, {"dump", {"hop.render.dump"}}, {"report", {"hop.world.summary"}}},
 .rules = {
 // rule hop.screen.clear_background (hop/screen.slg:13)
@@ -511,7 +512,7 @@ slg_program::hop::world::lose(ctx, rt::from<rt::Text>(args.at(0)));
 return rt::Data{rt::unit};
 }},
 // rule hop.world.step (hop/world.slg:56)
-{.qualified = "hop.world.step", .name = "step", .why = "one tick of play: carry, steer, jump, fall, then everything the hero touches", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"game", "tick", {{"rate", {.kind = rt::meta::NoteValue::Kind::Quantity, .number = 60_i, .text = "Hz"}}}}}, .params = {{"pad", &type_pad, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.world.step", .name = "step", .why = "one tick of play: carry, steer, jump, fall, then everything the hero touches", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"game", "tick", {{"rate", NoteValue::of_quantity(60_i, "Hz")}}}}, .params = {{"pad", &type_pad, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::hop::world::step(ctx, rt::from<slg_program::hop::model::Pad>(args.at(0)));
 return rt::Data{rt::unit};
 }},

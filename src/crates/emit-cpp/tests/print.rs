@@ -56,6 +56,40 @@ fn a_project_is_the_same_bytes_twice() {
     assert_eq!(printed(PRINTER.app(&lir, "TodoCpp")), printed(PRINTER.app(&lir, "TodoCpp")));
 }
 
+/// Every C++ file under a directory.
+fn cpp_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            cpp_files(&path, found);
+        } else if path.extension().is_some_and(|e| e == "cpp" || e == "hpp") {
+            found.push(path);
+        }
+    }
+}
+
+/// The runtime and the libraries go into a project as they are written, and the gate of a printed project asks
+/// `clang-format` about every file.
+#[test]
+fn what_a_project_carries_unchanged_has_its_format() {
+    let files = printed(PRINTER.tests(&module("rule a() = {}\n"), &TestsMode::default()));
+    let style = Path::new(env!("CARGO_TARGET_TMPDIR")).join("carried.clang-format");
+    std::fs::write(&style, text(&files, ".clang-format")).expect("write");
+    let mut carried = Vec::new();
+    cpp_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime"), &mut carried);
+    for library in std::fs::read_dir(repo().join("libs")).expect("the libraries") {
+        let real = library.expect("a directory entry").path().join("real/cpp");
+        if real.is_dir() {
+            cpp_files(&real, &mut carried);
+        }
+    }
+    assert!(!carried.is_empty());
+    let mut format = std::process::Command::new("clang-format");
+    format.arg(format!("--style=file:{}", style.display())).args(["--dry-run", "--Werror"]).args(&carried);
+    let out = format.output().expect("clang-format");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
 #[test]
 fn every_check_is_run_by_its_name() {
     let lir = project("pocs/todo-app/src");

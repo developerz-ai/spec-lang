@@ -51,21 +51,35 @@ struct Type {
   std::string shown() const;
 };
 
+struct NoteArg;
+
 // The value of a note's argument: `"todo"`, `60Hz`, `file(".todo.json")`.
 struct NoteValue {
   enum class Kind { Int, Text, Quantity, Variant } kind = Kind::Int;
   Int number = {};
   // The text, the unit, or the variant's name.
   std::string text = {};
-  std::vector<std::pair<std::string, NoteValue>> args = {};
+  // A list of what holds a NoteValue again: no default is written, since not every compiler makes one of an open type.
+  std::vector<NoteArg> args;
+
+  static NoteValue of_int(Int number);
+  static NoteValue of_text(std::string text);
+  static NoteValue of_quantity(Int number, std::string unit);
+  static NoteValue of_variant(std::string name, std::vector<NoteArg> args);
+
   const NoteValue* arg(std::string_view param) const;
+};
+
+struct NoteArg {
+  std::string param;
+  NoteValue value;
 };
 
 // A library's note or trigger with its arguments by parameter name: `bin("todo")`, `cli("add")`.
 struct Note {
   std::string library;
   std::string name;
-  std::vector<std::pair<std::string, NoteValue>> args = {};
+  std::vector<NoteArg> args = {};
   const NoteValue* arg(std::string_view param) const;
 };
 

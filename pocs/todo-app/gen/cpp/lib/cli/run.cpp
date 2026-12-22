@@ -15,6 +15,7 @@
 #include "lib/cli/main.hpp"
 #include "lib/cli/out.hpp"
 #include "program/machine.hpp"
+#include "rt/text.hpp"
 
 namespace lib::cli {
 
@@ -54,7 +55,7 @@ std::string bin_of(const rt::meta::App& app) {
 
 // The stored bytes into the machine's world. False: not a world of the program.
 bool load(const rt::meta::App& app, program::Machine& machine, const std::string& bytes) {
-  if (!is_utf8(bytes)) return false;
+  if (!rt::unicode::is_well_formed(bytes)) return false;
   const auto json = read_json(bytes);
   if (!json) return false;
   try {

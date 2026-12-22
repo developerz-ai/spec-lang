@@ -1,6 +1,8 @@
 // Data and the app manifest's lookups.
 #include "rt/data.hpp"
 
+#include <algorithm>
+
 #include "rt/meta.hpp"
 
 namespace rt {
@@ -81,12 +83,9 @@ void from_data(const Data& data, Text& value) {
 namespace meta {
 
 namespace {
-template <class Pairs>
-const NoteValue* arg_of(const Pairs& args, std::string_view param) {
-  for (const auto& [name, value] : args) {
-    if (name == param) return &value;
-  }
-  return nullptr;
+const NoteValue* arg_of(const std::vector<NoteArg>& args, std::string_view param) {
+  const auto found = std::ranges::find(args, param, &NoteArg::param);
+  return found == args.end() ? nullptr : &found->value;
 }
 }  // namespace
 
@@ -117,6 +116,32 @@ std::string Type::shown() const {
       return "sum";
   }
   return "value";
+}
+
+NoteValue NoteValue::of_int(Int number) {
+  NoteValue value;
+  value.number = number;
+  return value;
+}
+NoteValue NoteValue::of_text(std::string text) {
+  NoteValue value;
+  value.kind = Kind::Text;
+  value.text = std::move(text);
+  return value;
+}
+NoteValue NoteValue::of_quantity(Int number, std::string unit) {
+  NoteValue value;
+  value.kind = Kind::Quantity;
+  value.number = number;
+  value.text = std::move(unit);
+  return value;
+}
+NoteValue NoteValue::of_variant(std::string name, std::vector<NoteArg> args) {
+  NoteValue value;
+  value.kind = Kind::Variant;
+  value.text = std::move(name);
+  value.args = std::move(args);
+  return value;
 }
 
 const NoteValue* NoteValue::arg(std::string_view param) const {

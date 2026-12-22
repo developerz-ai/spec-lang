@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "lib/cli/args.hpp"
+#include "rt/text.hpp"
 
 namespace lib::game {
 
@@ -69,7 +70,7 @@ std::optional<std::uint32_t> read_ticks(std::string_view field) {
 
 // A hold, nothing for a line to skip, or why the line is bad.
 std::expected<std::optional<Hold>, std::string> read_line(const rt::meta::Type& controls, std::string_view line) {
-  if (!lib::cli::is_utf8(line)) return std::unexpected(unknown_key(kReplacement));
+  if (!rt::unicode::is_well_formed(line)) return std::unexpected(unknown_key(kReplacement));
   std::string_view text = line.substr(0, line.find('#'));
   const std::string_view ticks_field = take_field(text);
   if (ticks_field.empty()) return std::optional<Hold>{};

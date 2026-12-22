@@ -29,6 +29,8 @@ namespace unicode {
 // One code point decoded from well-formed UTF-8 at `at`, which moves past it.
 char32_t next(std::string_view text, std::size_t& at);
 void append(Text& out, char32_t code_point);
+// Whether the bytes are UTF-8 with nothing overlong, no surrogate and nothing past U+10FFFF.
+bool is_well_formed(std::string_view bytes);
 bool is_white_space(char32_t c);
 bool is_control(char32_t c);
 }  // namespace unicode

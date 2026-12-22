@@ -177,23 +177,13 @@ fn declared_name<'a>(lir: &'a Lir, d: &DTy) -> Option<&'a str> {
 
 fn note_value(v: &NoteValue) -> String {
     match v {
-        NoteValue::Int(n) => {
-            format!("{{.kind = rt::meta::NoteValue::Kind::Int, .number = {}}}", crate::emit::int_literal(*n).s)
+        NoteValue::Int(n) => format!("NoteValue::of_int({})", crate::emit::int_literal(*n).s),
+        NoteValue::Text(t) => format!("NoteValue::of_text({})", string_literal(t)),
+        NoteValue::Quantity { value, unit } => {
+            format!("NoteValue::of_quantity({}, {})", crate::emit::int_literal(*value).s, string_literal(unit))
         }
-        NoteValue::Text(t) => {
-            format!("{{.kind = rt::meta::NoteValue::Kind::Text, .text = {}}}", string_literal(t))
-        }
-        NoteValue::Quantity { value, unit } => format!(
-            "{{.kind = rt::meta::NoteValue::Kind::Quantity, .number = {}, .text = {}}}",
-            crate::emit::int_literal(*value).s,
-            string_literal(unit)
-        ),
         NoteValue::Variant { name, args } => {
-            format!(
-                "{{.kind = rt::meta::NoteValue::Kind::Variant, .text = {}, .args = {{{}}}}}",
-                string_literal(name),
-                note_args(args)
-            )
+            format!("NoteValue::of_variant({}, {{{}}})", string_literal(name), note_args(args))
         }
         NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     }
@@ -324,7 +314,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\n\n{}",
+        "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\nusing rt::meta::NoteValue;\n\n{}",
         types(g, model)
     );
     let _ = writeln!(
@@ -394,12 +384,14 @@ fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str,
 fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, what: &str) -> Unit {
     let library = &runner.library;
     let mut text = banner(what);
+    let deep = g.recurses();
     let _ = writeln!(
         text,
-        "// The `{library}` library runs the app: it reads the manifest and does the rest.\n#include \"lib/{library}/{entry}\"\n#include \"program/manifest.hpp\"\n\nint main(int argc, char** argv) {{"
+        "// The `{library}` library runs the app: it reads the manifest and does the rest.\n#include \"lib/{library}/{entry}\"\n#include \"program/manifest.hpp\"\n{}\nint main(int argc, char** argv) {{",
+        if deep { "#include \"rt/budget.hpp\"\n" } else { "" }
     );
     let run = format!("{module}::main(program::app(), argc, argv)");
-    if g.recurses() {
+    if deep {
         // Calls that nest as deep as a recursion may go need more than an ordinary stack.
         let _ = writeln!(text, "int code = 1;\nrt::budget::with_stack([&] {{ code = {run}; }});\nreturn code;\n}}");
     } else {

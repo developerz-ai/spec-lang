@@ -225,9 +225,9 @@ Data decode(const Type& type, const Json& json) {
         return Data::fields(at, {});
       }
       if (json.kind == Json::Kind::Object && json.entries.size() == 1) {
-        const std::size_t at = variant(json.entries.front().first);
+        const std::size_t at = variant(json.entries.front().key);
         if (type.variants[at].fields.empty()) throw Unfit{};
-        return Data::fields(at, decode_fields(type.variants[at].fields, json.entries.front().second));
+        return Data::fields(at, decode_fields(type.variants[at].fields, json.entries.front().value));
       }
       throw Unfit{};
     }

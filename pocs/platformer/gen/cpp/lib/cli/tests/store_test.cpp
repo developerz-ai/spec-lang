@@ -15,6 +15,7 @@
 #include "lib/cli/main.hpp"
 #include "program/machine.hpp"
 #include "program/manifest.hpp"
+#include "rt/text.hpp"
 
 namespace {
 
@@ -75,7 +76,8 @@ void the_reader_is_strict() {
   expect(fraction && !fraction->integer, "1.0 is not an integer");
   const auto pair = read_json("\"\\ud83d\\ude00\"");
   expect(pair && pair->string == "\xF0\x9F\x98\x80", "a surrogate pair is one code point");
-  expect(!lib::cli::is_utf8("\xC0\x80") && !lib::cli::is_utf8("\xED\xA0\x80") && lib::cli::is_utf8("\xE4\xB8\xAD"),
+  expect(!rt::unicode::is_well_formed("\xC0\x80") && !rt::unicode::is_well_formed("\xED\xA0\x80") &&
+             rt::unicode::is_well_formed("\xE4\xB8\xAD"),
          "UTF-8 is checked strictly");
 }
 
