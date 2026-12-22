@@ -1,0 +1,255 @@
+//! Programs with a claim that is false, each a temptation, beside one that differs in a word and is true. The false one
+//! is never proven, whatever else is said of it.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use spec_lang_prove::run::{Level, Options, Report, declarations, prove};
+use spec_lang_types::Checked;
+
+fn reports(text: &str) -> Vec<Report> {
+    reports_of(text, Options::default())
+}
+
+fn reports_of(text: &str, options: Options) -> Vec<Report> {
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+    let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
+    let lir = spec_lang_lir::lower(&checked).unwrap();
+    let decls = declarations(&checked.prog, &lir);
+    let done = prove(&checked.prog, &lir, &decls, options).unwrap();
+    for r in &done {
+        assert_eq!(r.audit.wrong, Vec::<String>::new(), "{text}");
+        assert_eq!(r.unsound, Vec::<String>::new(), "{text}");
+        assert_eq!(r.refused, Vec::<String>::new(), "{text}");
+        assert!(r.audit.runs > 0, "no run: {text}");
+    }
+    done
+}
+
+/// The claims called `name`, `f#at`, of a program.
+fn levels(text: &str, name: &str) -> Vec<Level> {
+    let all: Vec<Level> = reports(text)
+        .into_iter()
+        .flat_map(|r| r.claims)
+        .filter(|c| c.key == format!("m.{name}"))
+        .map(|c| c.level)
+        .collect();
+    assert!(!all.is_empty(), "no claim {name}: {text}");
+    all
+}
+
+fn proven(text: &str, name: &str) {
+    for l in levels(text, name) {
+        assert!(matches!(l, Level::Proven { .. }), "{name} is {l:?}: {text}");
+    }
+}
+
+/// A run was found that breaks it.
+fn refuted(text: &str, name: &str) {
+    assert!(levels(text, name).iter().any(|l| matches!(l, Level::Refuted(_))), "{name}: {text}");
+}
+
+/// Not proven, whether a run was found or not.
+fn open(text: &str, name: &str) {
+    assert!(levels(text, name).iter().any(|l| !matches!(l, Level::Proven { .. })), "{name}: {text}");
+}
+
+#[test]
+fn a_range_is_off_by_one() {
+    proven("pub fn f(n: 0..=9) -> 1..=10 = n + 1;", "f#result");
+    refuted("pub fn f(n: 0..=10) -> 1..=10 = n + 1;", "f#result");
+    proven("pub fn f(n: 0..<10) -> 1..=10 = n + 1;", "f#result");
+    proven("pub fn f(n: Int) -> 0..=9 = if n >= 0 and n <= 9 then n else 0;", "f#result");
+    refuted("pub fn f(n: Int) -> 0..=9 = if n >= 0 or n <= 9 then n else 0;", "f#result");
+}
+
+#[test]
+fn whole_numbers_are_not_fractions() {
+    proven("pub fn f(n: Int) -> 0..=6 = n mod 7;", "f#result");
+    refuted("pub fn f(n: Int) -> 0..=5 = n mod 7;", "f#result");
+    // Floored: it has the sign of the divisor.
+    refuted("pub fn f(n: Int) -> 0..=6 = n mod -7;", "f#result");
+    proven("pub fn f(n: Int) -> -6..=0 = n mod -7;", "f#result");
+    proven("pub fn f(n: Int) -> 0..=0 = if 2 * n == 7 then 1 else 0;", "f#result");
+    refuted("pub fn f(n: Int) -> 0..=0 = if 2 * n == 8 then 1 else 0;", "f#result");
+}
+
+#[test]
+fn a_product_of_two_signs() {
+    proven("pub fn f(a: 0..=9, b: 0..=9) -> 0..=81 = a * b;", "f#result");
+    refuted("pub fn f(a: -9..=9, b: 0..=9) -> 0..=81 = a * b;", "f#result");
+    refuted("pub fn f(a: 0..=9, b: 0..=9) -> 0..=80 = a * b;", "f#result");
+}
+
+#[test]
+fn an_index_that_is_almost_there() {
+    let at = |guard: &str| format!("pub fn f(xs: List[Int], i: Int) -> Int = if {guard} then xs[i] else 0;");
+    proven(&at("0 <= i and i < xs.size"), "f#[]");
+    refuted(&at("0 <= i and i <= xs.size"), "f#[]");
+    refuted(&at("i < xs.size"), "f#[]");
+}
+
+#[test]
+fn a_divisor_that_may_be_nothing() {
+    proven("pub fn f(a: Int, m: Int) -> Int = if m > 0 then a mod m else 0;", "f#mod");
+    refuted("pub fn f(a: Int, m: Int) -> Int = if m >= 0 then a mod m else 0;", "f#mod");
+}
+
+#[test]
+fn a_key_that_was_taken_out() {
+    let of = |second: &str| {
+        format!(
+            "state m: Map[Int, 0..=9];\n\
+             @why(\"w\") @uses(m.write)\n\
+             pub rule r(a: Int, b: Int) -> Int = {{ m[a] = 1; m.remove(b); return m[{second}]; }}"
+        )
+    };
+    refuted(&of("a"), "r#[]");
+    let kept = "state m: Map[Int, 0..=9];\n\
+                @why(\"w\") @uses(m.write)\n\
+                pub rule r(a: Int, b: Int) -> Int = { m[b] = 2; m[a] = 1; return m[b]; }";
+    proven(kept, "r#[]");
+}
+
+#[test]
+fn a_value_read_before_the_write() {
+    // `x` is what `n` was.
+    let stale = "state n: 0..=5 = 0;\n\
+                 @why(\"w\") @uses(n.write)\n\
+                 pub rule r() = { let x = n; if n < 5 { n = n + 1; } n = x + 1; }";
+    open(stale, "r#n~2");
+    let fresh = "state n: 0..=5 = 0;\n\
+                 @why(\"w\") @uses(n.write)\n\
+                 pub rule r() = { let x = n; if x < 5 { n = x + 1; } }";
+    proven(fresh, "r#n");
+}
+
+#[test]
+fn a_loop_forgets_what_it_writes() {
+    let twice = "pub fn f(xs: List[Int]) -> 0..=1 = { var n = 0; for x in xs { n = n + 1; } return n; }";
+    refuted(twice, "f#result");
+    let untouched = "pub fn f(xs: List[Int]) -> 0..=1 = { var n = 0; var k = 1; for x in xs { n = n + 1; } return k; }";
+    proven(untouched, "f#result");
+    // After the first round `k` is another one.
+    let inside = "pub fn f(xs: List[Int]) -> Int = {\n\
+                  var k: 0..=9 = 1; var s = 0; for x in xs { let y: 1..=1 = k; k = 2; s = s + y; } return s; }";
+    refuted(inside, "f#y");
+}
+
+#[test]
+fn a_failure_that_is_handled_leaves_no_trace_of_what_it_did() {
+    let of = |last: &str| {
+        format!(
+            "state n: Int = 0;\n\
+             @why(\"w\") @uses(n.write)\n\
+             rule inner(k: Int) = {{ n = 7; if k > 0 {{ fail Full; }} }}\n\
+             @why(\"w\") @uses(n.write)\n\
+             pub rule outer(k: Int) -> {last} = {{ n = 1; inner(k) else (); return n; }}"
+        )
+    };
+    proven(&of("1..=7"), "outer#result");
+    refuted(&of("7..=7"), "outer#result");
+    refuted(&of("1..=1"), "outer#result");
+}
+
+#[test]
+fn a_member_of_one_list_is_none_of_another() {
+    let of = |range: &str| {
+        format!(
+            "pub fn f(xs: List[Int], ys: List[Int]) -> Bool =\n\
+             xs.filter(it > 3 and it < 9).all(x => {{ let z: {range} = x; return z in ys; }});"
+        )
+    };
+    proven(&of("4..=8"), "f#z");
+    refuted(&of("4..=7"), "f#z");
+    refuted(&of("5..=8"), "f#z");
+}
+
+/// What is said of a list without its third item must not be said of a list that has none.
+#[test]
+fn an_item_taken_from_nowhere() {
+    let of = |last: &str| {
+        format!(
+            "state xs: List[Int];\n\
+             @why(\"w\") @uses(xs.write)\n\
+             rule out(i: Int) -> Int = {{ xs.remove(i); return xs.size; }}\n\
+             @why(\"w\") @uses(xs.write)\n\
+             pub rule r(i: Int) -> {last} = {{ let n = out(i) else -1; if n == -1 {{ return xs.size; }} return n + 1; }}"
+        )
+    };
+    refuted(&of("1..=1000000000000000000000000"), "r#result");
+    let two = "pub fn f(xs: List[Int], p: Int) -> 0..=0 = {\n\
+               let both = at => { var a = xs; var b = xs; a.insert(at, 1); b.insert(at, 2); return a[0] + b[0]; };\n\
+               let n = both(p) else 0;\n\
+               return if p < 0 then 1 else 0; }";
+    refuted(two, "f#result");
+}
+
+/// The audit knows that a condition within another is false of a member it has not looked for.
+#[test]
+fn a_condition_within_a_condition() {
+    let text = "fn plain(t: Text) -> Bool = t.bytes.all(it < 100 or it == 120);\n\
+                pub fn f(ts: List[Text]) -> Int = ts.position(not plain(it)) else ts.size;\n\
+                pub fn g(ts: List[Text]) -> 0..=9 = if ts.all(plain(it)) then 1 else 2;";
+    reports(text);
+    proven(text, "g#result");
+}
+
+/// Two values that are not equal and not of one variant: no field of the one is held against a field of the other.
+#[test]
+fn values_of_two_variants() {
+    let text = "type E = Num(n: 0..=9) | Name(t: Text);\n\
+                pub fn f(a: E, b: E) -> 0..=9 = {\n\
+                if a == b { return 0; }\n\
+                return match a { Num(n) => match b { Name(_) => n; Num(m) => m; } Name(_) => 1; } }";
+    proven(text, "f#result");
+}
+
+/// A proof counts where a run came to the claim. One run takes one of the two ways.
+#[test]
+fn a_claim_no_run_came_to() {
+    let text = "pub fn f(n: Int) -> Int = {\n\
+                if n > 5 { let big: 6..=9 = n.min(9); return big; }\n\
+                let small: 0..=5 = n.max(0);\n\
+                return small; }";
+    let known = |runs| {
+        let done = reports_of(text, Options { runs, ..Options::default() });
+        let lets =
+            done.into_iter().flat_map(|r| r.claims).filter(|c| c.key.ends_with("big") || c.key.ends_with("small"));
+        lets.map(|c| (matches!(c.level, Level::Proven { .. }), c.reached > 0)).collect::<Vec<_>>()
+    };
+    let mut one = known(1);
+    one.sort_unstable();
+    assert_eq!(one, [(false, false), (true, true)]);
+    assert_eq!(known(100), [(true, true), (true, true)]);
+}
+
+/// A claim about a member of a list is tried by the runs that come to it.
+#[test]
+fn a_claim_of_every_member() {
+    let text = "pub fn f(xs: List[0..=9]) -> List[Int] = xs.map(x => { let y: 1..=10 = x + 1; return y; });";
+    let of: Vec<_> = reports(text).into_iter().flat_map(|r| r.claims).filter(|c| c.key == "m.f#y").collect();
+    assert!(matches!(of[0].level, Level::Proven { .. }) && of[0].reached > 0, "{of:?}");
+}
+
+/// An amount, a length of time and a quantity are the whole numbers they are counted in.
+#[test]
+fn amounts_are_whole_numbers() {
+    let of = |most: &str| {
+        format!(
+            "type Price = 0USD..=500USD;\npub fn f(p: Price, off: 0USD..=5USD) -> Price = (p + off).clamp(0USD, hi: {most});"
+        )
+    };
+    proven(&of("500USD"), "f#result");
+    refuted(&of("500.01USD"), "f#result");
+    proven("type Wait = 0s..=1h;\npub fn f(w: Wait) -> 0s..=2h = w + 1h;", "f#result");
+    refuted("type Wait = 0s..=1h;\npub fn f(w: Wait) -> 0s..=2h = w + 61min;", "f#result");
+}
+
+/// A sum of machine words goes round, and one that does not fit is no number: nothing is said of either.
+#[test]
+fn a_machine_word_goes_round() {
+    let text = "type Some1 = Int where self >= 1;\n\
+                pub fn f(a: u8, b: u8) -> Some1 = if a > 0 then (a + b).int else 1;";
+    open(text, "f#result");
+    let result = reports(text).into_iter().flat_map(|r| r.claims).find(|c| c.key == "m.f#result");
+    assert!(result.unwrap().reached > 50);
+}

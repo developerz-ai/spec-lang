@@ -41,6 +41,8 @@ const TODO: &str = "pocs/todo-app/src";
 const PARSE: &str = "src/golden/E-PARSE/bare-range";
 const LOAD: &str = "src/golden/E-NAME-UNKNOWN/misspelt";
 const CHECK: &str = "src/golden/E-CLAIM/initial-value";
+/// A call no test makes breaks a claim.
+const PROVE: &str = "src/golden/E-CLAIM/prove-one-past-the-end";
 
 #[test]
 fn every_verb_answers_in_one_form() {
@@ -48,7 +50,7 @@ fn every_verb_answers_in_one_form() {
     let dir = dir.to_str().unwrap();
     /// Verb, project and arguments; whether all is well; the keys of the result.
     type Asked<'a> = (&'a str, &'a str, &'a [&'a str], bool, &'a [&'a str]);
-    let asked: [Asked<'_>; 17] = [
+    let asked: [Asked<'_>; 20] = [
         ("test", TODO, &["--runs", "1", "--traces", "1"], true, &["stage", "settings", "counts", "checks", "cost"]),
         ("test", "src/golden/F-CASE/refusal", &[], false, &["stage", "settings", "counts", "checks", "cost"]),
         ("test", PARSE, &[], false, &["stage"]),
@@ -74,6 +76,9 @@ fn every_verb_answers_in_one_form() {
         ),
         ("edit", TODO, &["--dry-run", "--remove", "board.tasks"], false, &["written", "stage", "changed", "removed"]),
         ("edit", TODO, &["--dry-run", "--remove", "board.none"], false, &["written"]),
+        ("prove", PROVE, &["next"], false, &["counts", "trusts", "declarations", "ledger"]),
+        ("prove", PROVE, &["nowhere"], false, &["why"]),
+        ("prove", CHECK, &[], false, &["stage"]),
         ("build", TODO, &["--app", "TodoRuby", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--target", "ruby", "--tests", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--app", "Nowhere", "--out", dir], false, &["why"]),

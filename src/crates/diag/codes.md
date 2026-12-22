@@ -74,7 +74,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `F-TEST` | a scenario step, `assert` or expectation did not hold; in a property, for a generated input (shrunk) | card, Tests: scenario, property |
 | `F-LAW` | a law was false on a generated trace or a prefix of one, the empty one included (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
 | `F-BLOCKED` | a test did not run: its `@given` parent failed, or it reached a `?hole`; unlike `B-FOREIGN`, it fails the run | `06-logic-and-tests.md` |
-| `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name | `30` section 5, O-Sub; section 8 |
+| `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name. `spec-lang prove` reports with it every promise that a run breaks | `30` section 5, O-Sub; section 8 |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
@@ -93,6 +93,16 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 |---|---|---|
 | `E-EDIT` | an edit that cannot be made: its target or place is not there, its text is of another kind, the new name is no name, two edits change one text | 07 The verbs |
 | `E-STALE` | a declaration changed since the author read it; the reply has it as it is | 07 The verbs |
+
+## Prove (`spec-lang prove`)
+
+| Code | Means | Enforces |
+|---|---|---|
+| `E-LEDGER` | under `--check`: the committed `spec-lang.ledger` cannot be read, or is not what the program earns | `04-evidence.md`, Policy, admission, ledger |
+| `E-PROVE-AUDIT` | a run of a declaration differs from the terms its claims are proved in: a defect of this toolchain; nothing of the declaration is proven | `docs/decisions/010-built-in-prover.md` |
+| `E-PROVE-UNSOUND` | a run breaks a claim that has a proof the kernel accepted: a defect of this toolchain; the claim is not proven | `docs/decisions/010-built-in-prover.md` |
+
+No program is known that gets one of the last two: it would show the defect, which is then mended.
 
 ## Reserved
 
@@ -126,7 +136,4 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-PKG-CONFLICT` | two versions of one package | vocab |
 | `E-PKG-FORM` | a package that is not one: no version, a symlink, a submodule | vocab |
 | `E-LOCK-HASH` | bytes that differ from the lock | vocab |
-| `E-LEDGER` | a ledger that cannot be read, or is stale under `--check` | prove |
-| `E-PROVE-AUDIT` | the encoding of a rule disagrees with a run of it | prove |
-| `E-PROVE-UNSOUND` | a proven claim that a run refutes: a defect of the toolchain | prove |
 | `E-WEAKER` | a guarantee that got weaker without an approval | verbs |

@@ -11,7 +11,7 @@ mod map;
 mod set;
 mod text;
 
-use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime};
+use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime, too_long};
 use super::value::Value;
 use crate::node::Expr;
 use crate::prim::Prim;
@@ -82,7 +82,8 @@ impl<'l> Machine<'l> {
         }
     }
 
-    pub(crate) fn apply_prim(&mut self, op: Prim, a: Vec<Value<'l>>, span: Span) -> Halted<'l, Value<'l>> {
+    /// What a primitive gives on these values.
+    pub fn apply_prim(&mut self, op: Prim, a: Vec<Value<'l>>, span: Span) -> Halted<'l, Value<'l>> {
         let a = if is_arithmetic(op) { a.iter().map(Value::bare).collect() } else { a };
         let a = a.as_slice();
         match op {
@@ -257,6 +258,9 @@ impl<'l> Machine<'l> {
                 let end = if of.inclusive { hi } else { hi.saturating_sub(1) };
                 if end.saturating_sub(lo) > 10_000_000 {
                     return Err(runtime(span, "a range of more than ten million numbers"));
+                }
+                if !self.has_room(end.saturating_sub(lo)) {
+                    return Err(too_long(span));
                 }
                 V::list((lo..=end).map(V::Int).collect())
             }

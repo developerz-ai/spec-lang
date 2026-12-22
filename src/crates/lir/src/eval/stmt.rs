@@ -34,7 +34,9 @@ impl<'l> Machine<'l> {
 
     pub fn exec(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
         self.tick(s.span)?;
-        self.nest(Some(s.span), |m| m.exec_kind(env, s))
+        let flow = self.nest(Some(s.span), |m| m.exec_kind(env, s))?;
+        self.got_past(s.span);
+        Ok(flow)
     }
 
     fn exec_kind(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {

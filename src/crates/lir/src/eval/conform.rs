@@ -152,7 +152,7 @@ impl<'l> Machine<'l> {
     }
 
     /// Whether a claim holds of a value: `Ok(None)` when it does.
-    pub(crate) fn claim(&mut self, v: &Value<'l>, claim: ClaimId) -> Halted<'l, Option<String>> {
+    pub fn claim(&mut self, v: &Value<'l>, claim: ClaimId) -> Halted<'l, Option<String>> {
         let lir = self.lir;
         let c = lir.claim(claim);
         let mut env = Env::default();

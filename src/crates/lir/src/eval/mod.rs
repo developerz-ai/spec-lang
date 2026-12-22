@@ -23,7 +23,9 @@ mod task;
 mod trace;
 pub mod value;
 
+pub use generate::{Draw, GenError, value as draw};
 pub use machine::{Env, Flow, Halt, Halted, Machine};
+pub use reach::Around;
 #[cfg(test)]
 pub(crate) use run::run_all_taking;
 pub use run::{CheckOutcome, Status, run_all};

@@ -131,6 +131,14 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// A rule by itself: what its call changes, and nothing of what the commit causes.
+    pub fn run_rule(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
+        let frame = std::mem::replace(&mut self.around.frame, Frame::Rule);
+        let given = self.joined(r, args);
+        self.around.frame = frame;
+        given
+    }
+
     /// A call from outside every rule: one commit, or nothing at all.
     pub(super) fn outside(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         self.around.bound = None;

@@ -40,7 +40,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for path in entries(dir)? {
         if path.is_dir() {
             walk(&path, out)?;
-        } else if path.extension().is_some_and(|x| x == "slg") || path.file_name().is_some_and(|n| n == "edit.json") {
+        } else if path.extension().is_some_and(|x| x == "slg")
+            || path.file_name().is_some_and(|n| ["edit.json", "prove", "spec-lang.ledger"].iter().any(|own| n == *own))
+        {
             out.push(path);
         }
     }

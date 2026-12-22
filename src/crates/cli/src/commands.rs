@@ -3,7 +3,7 @@
 use crate::args::{Args, SAMPLING};
 use crate::{
     build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd,
-    lsp_cmd, mcp_cmd, parse_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
+    lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -48,6 +48,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--json", "--stream", "--digests", "--no-cache", "--watch", "--mutate", "--coverage"],
                 options: &[&SAMPLING, &["--deny", "--since", "--seeds", "--on", "--find", "--in", "--replay"]],
                 run: test_cmd::run,
+            },
+            Command {
+                name: "prove",
+                help: include_str!("help/prove.txt"),
+                switches: &["--json", "--check", "--all"],
+                options: &[&["--budget", "--runs", "--seed", "--jobs"]],
+                run: prove_cmd::run,
             },
             Command {
                 name: "run",
@@ -198,8 +205,8 @@ const ALSO: &[(&str, &str)] = &[
     ("info", "doctor"),
 ];
 
-/// Verbs of the language that this toolchain does not have.
-const PLANNED: [&str; 2] = ["prove", "land"];
+/// The verb of the language that this toolchain does not have.
+const PLANNED: &str = "land";
 
 pub fn all() -> impl Iterator<Item = &'static Command> {
     GROUPS.iter().flat_map(|(_, commands)| *commands)
@@ -208,7 +215,7 @@ pub fn all() -> impl Iterator<Item = &'static Command> {
 pub fn named(name: &str) -> Result<&'static Command, String> {
     all().find(|c| c.name == name).ok_or_else(|| {
         let said = format!("there is no command `{name}`");
-        if PLANNED.contains(&name) {
+        if name == PLANNED {
             return format!("`{name}` is a verb of the language that this toolchain does not have yet");
         }
         let names: Vec<String> = all().map(|c| c.name.to_string()).collect();
@@ -292,7 +299,7 @@ mod tests {
             assert!(why(other).ends_with(&format!("did you mean `spec-lang {ours}`?")), "{}", why(other));
         }
         assert!(why("tset").ends_with("did you mean `spec-lang test`?"), "{}", why("tset"));
-        assert!(why("prove").contains("does not have yet"));
+        assert!(why("land").contains("does not have yet"));
         assert!(why("frobnicate").ends_with("`spec-lang --help` lists them"));
     }
 }

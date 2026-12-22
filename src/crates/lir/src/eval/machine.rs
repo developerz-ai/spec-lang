@@ -78,6 +78,11 @@ pub(crate) fn mismatch<'l>(span: Span, msg: impl Into<String>) -> Halt<'l> {
 #[cfg(test)]
 const TAKEN: &str = " taken";
 
+/// No step is left.
+pub(crate) fn too_long<'l>(span: Span) -> Halt<'l> {
+    runtime(span, "the evaluation budget ran out (a loop that does not end?)")
+}
+
 /// Locals, innermost last.
 #[derive(Clone, Debug, Default)]
 pub struct Env<'l> {
@@ -145,6 +150,8 @@ pub struct Machine<'l> {
     installed: Vec<Option<(&'l Pretend, Vec<Value<'l>>)>>,
     consts: Vec<Option<Value<'l>>>,
     steps_left: u64,
+    /// The numbers of a range made a list count as steps too.
+    counts_items: bool,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
@@ -154,6 +161,8 @@ pub struct Machine<'l> {
     pub(super) around: Around<'l>,
     /// Where its runs write down what a check waits for; its forks write there too.
     pub(crate) notes: Rc<Notes>,
+    /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
+    pub past: Option<BTreeSet<(u32, u32, u32)>>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
     pub(super) stopped: usize,
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
@@ -171,10 +180,12 @@ impl<'l> Machine<'l> {
             installed: vec![None; lir.handlers.len()],
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
+            counts_items: false,
             depth_left: stack::depth_limit(),
             record: None,
             around: Around::default(),
             notes: Rc::default(),
+            past: None,
             stopped: 0,
             #[cfg(test)]
             last: None,
@@ -221,14 +232,26 @@ impl<'l> Machine<'l> {
             installed: self.installed.clone(),
             consts: self.consts.clone(),
             steps_left: BUDGET,
+            counts_items: false,
             depth_left: stack::depth_limit(),
             record: None,
             around: Around::default(),
             notes: self.notes.clone(),
+            past: None,
             stopped: 0,
             #[cfg(test)]
             last: self.last.clone(),
         }
+    }
+
+    /// The same for one of many short runs: with so many steps, and no list longer than that made of a range.
+    pub fn fork_within(&self, steps: u64) -> Self {
+        Machine { steps_left: steps, counts_items: true, ..self.fork() }
+    }
+
+    /// Whether a range of so many numbers is too long for what is left of a short run.
+    pub(crate) fn has_room(&self, items: i128) -> bool {
+        !self.counts_items || items < i128::from(self.steps_left)
     }
 
     /// The value a state "starts empty" with.
@@ -257,9 +280,16 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// An expression has its value, a statement is done.
+    pub(super) fn got_past(&mut self, at: Span) {
+        if let Some(past) = &mut self.past {
+            past.insert((at.file.0, at.lo, at.hi));
+        }
+    }
+
     pub(crate) fn tick(&mut self, span: Span) -> Halted<'l, ()> {
         if self.steps_left == 0 {
-            return Err(runtime(span, "the evaluation budget ran out (a loop that does not end?)"));
+            return Err(too_long(span));
         }
         self.steps_left -= 1;
         Ok(())

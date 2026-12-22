@@ -28,6 +28,9 @@ struct Case {
     dir: PathBuf,
 }
 
+/// Defects of the toolchain: a program that shows one is no case but a reason to mend it.
+const NO_CASE: [&str; 2] = ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"];
+
 /// A line of a case: the file, from the case's directory, and the line's number.
 type Place = (String, u32);
 
@@ -157,15 +160,20 @@ impl Case {
         if self.dir.join("libs").is_dir() { self.dir.join("src") } else { self.dir.clone() }
     }
 
-    /// `spec-lang test` on the program, on one worker, or what `spec-lang edit` says to the case's `edit.json`. A
-    /// panic, a signal, a usage error and a hang are errors.
+    /// `spec-lang test` on the program, on one worker, or what `spec-lang edit` says to the case's `edit.json`, or
+    /// `spec-lang prove` with the flags in the case's `prove`. A panic, a signal, a usage error and a hang are errors.
     fn test(&self, flags: &[&str]) -> Result<Verdict, String> {
         let request = std::fs::File::open(self.dir.join("edit.json")).ok();
-        let verb: &[&str] = if request.is_some() { &["edit", "-", "--dry-run"] } else { &["test"] };
+        let prove = std::fs::read_to_string(self.dir.join("prove")).ok();
+        let verb: Vec<&str> = match &prove {
+            Some(flags) => ["prove"].into_iter().chain(flags.split_whitespace()).collect(),
+            None if request.is_some() => vec!["edit", "-", "--dry-run", "--no-cache"],
+            None => vec!["test", "--no-cache"],
+        };
         let mut child = Command::new(env!("CARGO_BIN_EXE_spec-lang"))
             .args(verb)
             .arg(self.program())
-            .args(["--no-cache", "--jobs", "1"])
+            .args(["--jobs", "1"])
             .args(flags)
             .env_remove("SPEC_LANG_LIBS")
             .stdin(request.map_or(Stdio::null(), Stdio::from))
@@ -240,7 +248,7 @@ fn every_registered_code_has_a_case_and_every_case_a_registered_code() {
     let (raised, reserved) =
         spec_lang_diag::CODES.split_once("\n## Reserved\n").expect("codes.md has a section Reserved");
     let (raised, reserved) = (codes(raised), codes(reserved));
-    let no_case: Vec<_> = raised.difference(&shown).collect();
+    let no_case: Vec<_> = raised.difference(&shown).filter(|c| !NO_CASE.contains(*c)).collect();
     let too_early: Vec<_> = shown.intersection(&reserved).collect();
     let no_code: Vec<_> = shown.iter().filter(|c| !raised.contains(*c) && !reserved.contains(*c)).collect();
     assert!(no_case.is_empty(), "codes of diag/codes.md without a case in src/golden/: {no_case:?}");

@@ -1,0 +1,165 @@
+//! `spec-lang.ledger`: how each claim of the program is known.
+
+use spec_lang_wire::{Json, Object};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+/// One JSON object a line, so that a claim that changes is a line that changes: what the evidence was taken with, then
+/// each claim, by its name. It holds no line number, no time and no hash of the whole program: an edit elsewhere leaves
+/// it as it is.
+///
+/// ```json
+/// {"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}
+/// {"claim":"m.go#claims","kind":"claims","static":"proven","count":3,"hash":"9f...","trusts":["encode@1:sampled","kernel@2:assumed"]}
+/// {"claim":"m.width#Ends.lo","kind":"type","static":"sampled","runs":100,"hash":"9f...","trusts":[]}
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ledger {
+    pub with: With,
+    /// By the claim's name.
+    pub rows: BTreeMap<String, Row>,
+}
+
+/// What the evidence was taken with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct With {
+    /// The versions of the checker of proofs and of the translation into what it checks.
+    pub kernel: u32,
+    pub encode: u32,
+    pub steps: u32,
+    pub runs: u32,
+    pub seed: u64,
+}
+
+/// How one claim is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// `type`, `need`, `arm`; `claims` for all of a declaration that are proven.
+    pub kind: String,
+    pub level: Level,
+    /// Of the declaration and everything it reaches.
+    pub hash: String,
+    /// What the level leans on, each with a level of its own: `kernel@2:assumed`.
+    pub trusts: BTreeSet<String>,
+}
+
+/// The first part of the evidence of a claim: `docs/idea/04-evidence.md`, The scale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    /// Of this many claims.
+    Proven {
+        count: u32,
+    },
+    /// It held on this many runs that came to it.
+    Sampled {
+        runs: u32,
+    },
+    Stated,
+}
+
+const FORMAT: i128 = 1;
+
+impl Level {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Level::Proven { .. } => "proven",
+            Level::Sampled { .. } => "sampled",
+            Level::Stated => "stated",
+        }
+    }
+}
+
+impl Ledger {
+    /// The file, in the directory that is the project.
+    pub const FILE: &str = "spec-lang.ledger";
+
+    /// Read the file's text. The error says what is wrong with it, and in which line.
+    pub fn read(text: &str) -> Result<Ledger, String> {
+        let mut lines = (1..).zip(text.lines());
+        let (_, first) = lines.next().ok_or("it is empty")?;
+        let with = With::read(first).map_err(|why| format!("line 1: {why}"))?;
+        let mut rows = BTreeMap::new();
+        for (n, line) in lines {
+            let (claim, row) = Row::read(line).map_err(|why| format!("line {n}: {why}"))?;
+            if rows.insert(claim.clone(), row).is_some() {
+                return Err(format!("line {n}: `{claim}` stands here twice"));
+            }
+        }
+        Ok(Ledger { with, rows })
+    }
+}
+
+fn object(line: &str) -> Result<Object, String> {
+    let json = Json::parse(line).map_err(|e| e.to_string())?;
+    json.as_obj().cloned().ok_or_else(|| "not an object".to_string())
+}
+
+fn text(of: &Object, key: &str) -> Result<String, String> {
+    of.get(key).and_then(Json::as_str).map(str::to_string).ok_or_else(|| format!("no `{key}`"))
+}
+
+fn number<N: TryFrom<i128>>(of: &Object, key: &str) -> Result<N, String> {
+    let n = of.get(key).and_then(Json::as_int).ok_or_else(|| format!("no number `{key}`"))?;
+    N::try_from(n).map_err(|_| format!("`{key}` is out of range"))
+}
+
+impl With {
+    fn read(line: &str) -> Result<With, String> {
+        let of = object(line)?;
+        match number::<i128>(&of, "ledger")? {
+            FORMAT => {}
+            other => return Err(format!("ledger {other}: this toolchain reads ledger {FORMAT}")),
+        }
+        Ok(With {
+            kernel: number(&of, "kernel")?,
+            encode: number(&of, "encode")?,
+            steps: number(&of, "steps")?,
+            runs: number(&of, "runs")?,
+            seed: number(&of, "seed")?,
+        })
+    }
+
+    fn json(&self) -> Object {
+        Object::new()
+            .set("ledger", FORMAT)
+            .set("kernel", self.kernel)
+            .set("encode", self.encode)
+            .set("steps", self.steps)
+            .set("runs", self.runs)
+            .set("seed", i128::from(self.seed))
+    }
+}
+
+impl Row {
+    fn read(line: &str) -> Result<(String, Row), String> {
+        let of = object(line)?;
+        let level = match text(&of, "static")?.as_str() {
+            "proven" => Level::Proven { count: number(&of, "count")? },
+            "sampled" => Level::Sampled { runs: number(&of, "runs")? },
+            "stated" => Level::Stated,
+            other => return Err(format!("`{other}` is no level")),
+        };
+        let trusts = of.get("trusts").and_then(Json::as_arr).ok_or("no list `trusts`")?;
+        let trusts = trusts.iter().map(|t| t.as_str().map(str::to_string)).collect::<Option<_>>();
+        let trusts = trusts.ok_or("`trusts` holds what is no text")?;
+        Ok((text(&of, "claim")?, Row { kind: text(&of, "kind")?, level, hash: text(&of, "hash")?, trusts }))
+    }
+
+    fn json(&self, claim: &str) -> Object {
+        let out = Object::new().set("claim", claim).set("kind", &self.kind).set("static", self.level.as_str());
+        let out = match self.level {
+            Level::Proven { count } => out.set("count", count),
+            Level::Sampled { runs } => out.set("runs", runs),
+            Level::Stated => out,
+        };
+        out.set("hash", &self.hash).set("trusts", self.trusts.iter().collect::<Json>())
+    }
+}
+
+/// The file's text.
+impl fmt::Display for Ledger {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "{}", self.with.json())?;
+        self.rows.iter().try_for_each(|(claim, row)| writeln!(f, "{}", row.json(claim)))
+    }
+}

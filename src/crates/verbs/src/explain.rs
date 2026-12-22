@@ -2,14 +2,18 @@
 //! of a wrong program is not written down here: the program of `src/golden/` is checked and tested on the spot.
 
 use crate::test::{self, Suite};
-use crate::{Overlay, Project};
+use crate::{Overlay, Project, prove};
 use spec_lang_cache::Store;
 use spec_lang_diag::{CODES, Diag, lesson, word, words};
 use spec_lang_ir::{LibPath, Texts, nearest};
+use spec_lang_ledger::Ledger;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::Config;
 use spec_lang_wire::{Json, Object};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The file of a case that `spec-lang prove` is run on, with its flags.
+const FLAGS: &str = "prove";
 
 /// A program of `src/golden/`, by its path from there: `E-OPEN/division`.
 struct Case {
@@ -211,9 +215,10 @@ fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
                 .ok_or_else(|| format!("no program of `{code}` is called `{name}`: one of {}", names.join(", ")))?,
         ),
     };
-    if let Some(case) = case {
-        page = page.shows("wrong", &case.source(), case.answer(code));
-    }
+    page = match case {
+        Some(case) => page.shows("wrong", &case.source(), case.answer(code)),
+        None => page.and("no program is known that gets it: it would show a defect of this toolchain"),
+    };
     if let Some(lesson) = lesson(code) {
         page = page.shows("right", lesson.form, None).and(format!("card: {}", unescaped(lesson.card)));
     }
@@ -260,20 +265,26 @@ fn code_of(text: &str) -> impl Iterator<Item = &str> {
 impl Case {
     /// Its files as somebody reads them: without the marks of the test, the request of an edit too.
     fn source(&self) -> String {
-        let one = |(path, text): &(&str, &str)| {
+        let files: Vec<_> = self.files.iter().filter(|(path, _)| *path != FLAGS).collect();
+        let one = |(path, text): &&(&str, &str)| {
             let text = unmarked(text);
-            if self.files.len() == 1 { text } else { format!("// {path}\n{text}") }
+            if files.len() == 1 { text } else { format!("// {path}\n{text}") }
         };
-        self.files.iter().map(one).collect::<Vec<_>>().join("\n")
+        files.iter().map(one).collect::<Vec<_>>().join("\n")
+    }
+
+    fn file(&self, name: &str) -> Option<&'static str> {
+        self.files.iter().find(|(path, _)| *path == name).map(|(_, text)| *text)
     }
 
     /// The first thing the toolchain says of it with this code.
     fn answer(&self, code: &str) -> Option<String> {
         // An edit answers a request, and no text of a program.
-        if self.files.iter().any(|(path, _)| *path == "edit.json") {
+        if self.file("edit.json").is_some() {
             return None;
         }
-        let (project, libs) = self.files.iter().partition::<Vec<_>, _>(|(path, _)| !path.starts_with("libs/"));
+        let texts = self.files.iter().filter(|(path, _)| path.ends_with(".slg"));
+        let (project, libs) = texts.partition::<Vec<_>, _>(|(path, _)| !path.starts_with("libs/"));
         let texts: Texts = project
             .iter()
             .map(|(path, text)| (PathBuf::from(path.strip_prefix("src/").unwrap_or(path)), unmarked(text)))
@@ -281,8 +292,22 @@ impl Case {
         let mut path = LibPath::bundled();
         path.dirs.extend((!libs.is_empty()).then(|| PathBuf::from("libs")));
         path.files = libs.iter().map(|(path, text)| (PathBuf::from(path), unmarked(text))).collect();
-        said(&Project::of_texts(texts, path), code)
+        let project = Project::of_texts(texts, path);
+        if self.file(FLAGS).is_some() {
+            said_of_proofs(&project, code, self.file(Ledger::FILE))
+        } else {
+            said(&project, code)
+        }
     }
+}
+
+/// What `prove` says of a program, and of the evidence `kept` beside it.
+fn said_of_proofs(project: &Project, code: &str, kept: Option<&str>) -> Option<String> {
+    let loaded = project.check(&Overlay::new()).ok()?;
+    let mut proved = prove::prove(&loaded, &[], prove::Options::default()).ok()?;
+    let why = proved.ledger.as_ref().zip(kept).and_then(|(ledger, kept)| prove::differs(kept, ledger));
+    proved.errors.extend(why.map(|why| prove::stale(Path::new(Ledger::FILE), why)));
+    Some(proved.errors.iter().find(|d| d.code == code)?.human(&loaded.program.prog.sources).trim_end().to_string())
 }
 
 fn said(project: &Project, code: &str) -> Option<String> {

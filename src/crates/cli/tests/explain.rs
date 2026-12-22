@@ -24,6 +24,10 @@ fn every_code_has_a_wrong_program_and_what_is_said_of_it() {
     assert!(codes.len() > 45, "{codes:?}");
     for code in codes {
         let page = explain(Some(code)).unwrap();
+        if ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"].contains(&code) {
+            assert!(page.programs.is_empty() && page.more[0].starts_with("no program is known"), "{code}: {page:?}");
+            continue;
+        }
         let wrong = &page.programs[0];
         assert_eq!(wrong.title, "wrong", "{code}");
         assert!(!wrong.source.contains("//~"), "{code}: {}", wrong.source);

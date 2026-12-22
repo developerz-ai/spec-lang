@@ -162,9 +162,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story` and `edges` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
-| `prove` `land` | refused | spec-lang prove, spec-lang land |
+| `prove`: the claims of types, operations and indexes in the bodies of functions and rules, each looked at alone; no law, no `@post` | yes | spec-lang prove |
+| `land` | refused | spec-lang land |
 
-A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
+A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

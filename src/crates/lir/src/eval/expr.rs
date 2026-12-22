@@ -37,7 +37,9 @@ impl<'l> Machine<'l> {
 
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
-        self.nest(Some(e.span), |m| m.eval_kind(env, e))
+        let v = self.nest(Some(e.span), |m| m.eval_kind(env, e))?;
+        self.got_past(e.span);
+        Ok(v)
     }
 
     pub(super) fn eval_kind(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {

@@ -1,6 +1,6 @@
 # spec-lang toolchain
 
-> **Status `As of 2026-12-21`.** What runs: the parser, name resolution into a typed IR, a check stage, a lint stage, an interpreter (`foreign` bodies included: a check that reaches one is blocked, not run), libraries loaded from `libs/<name>/` (`cli`, `game`, `raylib`; the toolchain knows none by name), a test engine for `@cases`, scenarios, properties and laws, and `spec-lang build`, which lowers a program to the LIR and hands it to the printer a target names (each printer's own `README.md` describes it). Which forms of the language that covers, one row each: [the status](../docs/idea/README.md#what-runs). There is no type checker for expressions, and no claim is reported `proven`.
+> **Status `As of 2026-12-21`.** What runs: the parser, name resolution into a typed IR, a check stage, a lint stage, an interpreter (`foreign` bodies included: a check that reaches one is blocked, not run), libraries loaded from `libs/<name>/` (`cli`, `game`, `raylib`; the toolchain knows none by name), a test engine for `@cases`, scenarios, properties and laws, and `spec-lang build`, which lowers a program to the LIR and hands it to the printer a target names (each printer's own `README.md` describes it). Which forms of the language that covers, one row each: [the status](../docs/idea/README.md#what-runs). There is no type checker for expressions. `spec-lang prove` reports claims of values as `proven`; no law is.
 
 The engine exists to **check, lint and test** a spec, never to run it as a program (`docs/decisions/006-interpreter-first-in-rust.md`).
 
@@ -362,7 +362,7 @@ A value of more than 200 characters is cut and says its size; of two that begin 
 
 ### The reply
 
-With `--json`, `test`, `view`, `edit`, `build`, `diff`, `story` and `edges` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story` and `edges` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -389,6 +389,7 @@ With `--json`, `test`, `view`, `edit`, `build`, `diff`, `story` and `edges` answ
 | `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `earlier` is `true` when it failed on a case an earlier run found; a law's `traces` counts the traces `judged`, their `steps` and those from a `lawful` drawn world, and names the laws that narrow where a trace starts (`restsOn`) and those that left no drawn world (`closedBy`); `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten`; `notRead`: directories of the project left out for their names (`out`, `target`, `node_modules`); `counts.notChosen` when names or `--since` left checks out; `on`, `mutants`, `uncovered` and `derivedOnly` when they were asked for |
 | `test --find` | `find`: the question; `found`; the `run`, in the form of a `counterexample`, or how many `traces` of how many `steps` were tried; `notCalled`: rules that only a backend runs |
 | `test --replay` | `replay`: the handle; `check`: the name of what it broke; `breaks`: whether it does still |
+| `prove` | `counts`: how many claims are `proven`, `refuted`, `unknown`; `trusts`; `declarations`, each with its `name`, how many `runs` it was held against, how many facts none of them tried (`untried`), the pieces it did not look into (`notSeen`), and its `claims`: the name (`claim`), `kind`, whether the program has `promised` it, where it is (`at`), `level`, how many runs `reached` it, the steps of its `certificate`, `neverReached` when no run comes there, `why` it is not known, and the `run` that breaks it: `call`, `world`, `says`; `ledger`: `written`, `unchanged`, or `null` |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
 | `view`, `view <module>` | `decls`, in the order written: `decl`, `kind`, `pub`, `form` (its text up to the body, at most 80 characters and then ` ..`), `why` |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
@@ -471,7 +472,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `types` | the type of every expression by its number, what a member names, what is left to show; `Checked`, a program that passed the check stage, which `engine`, `testing` and `lir` take. It types nothing yet: whoever asks keeps the answer it has without |
 | `check` | effects inferred against `@uses`; defaults; lint |
 | `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
-| `ledger` | `spec-lang.lock`: the first name of each declaration that has another today. `edit` writes it |
+| `ledger` | what a project commits beside its source: `spec-lang.lock`, the first name of each declaration that has another today, which `edit` writes, and `spec-lang.ledger`, how each claim is known, which `prove` writes |
 | `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the automaton of a `Regex`. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
@@ -481,8 +482,9 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `emit` | what is the same for every printer: printed text with its precedence, names that must differ, the locals of a body |
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
-| `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
-| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build`, `diff`, `story`, `edges` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `proof` | the proof kernel: replays a certificate and says whether it holds |
+| `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
@@ -543,7 +545,7 @@ Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED
 
 **What a draw leans on.** A program breaks near the values it is written with, near those its world holds, and where two values are equal. So a number is often one the check or anything it reaches mentions, one of the world, or one beside or a multiple of such a number; a text is one near a text; a record, a key or a text is often taken again from the world, the call before, the constants or the values drawn a moment ago, a record sometimes with one field changed; and collections go from none to 40 items. The exact draws are a contract every printed runner keeps: [`crates/lir/README.md`](crates/lir/README.md), Generation; `corpus/draws-of-a-seed` pins them with digests from a program that shares no code with any side.
 
-Nothing reports `proven`. Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). From a lawful world, no rule may reach the start, so the diagnostic offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces; the catalogue has one shape so far, "a map's records sit under their own key field" (`crates/testing/src/missing.rs`).
+No check reports `proven`: that is what `spec-lang prove` says of claims (below). Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). From a lawful world, no rule may reach the start, so the diagnostic offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces; the catalogue has one shape so far, "a map's records sit under their own key field" (`crates/testing/src/missing.rs`).
 
 **One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there. Checks themselves still run one after another.
 
@@ -555,6 +557,33 @@ Nothing reports `proven`. Seeds derive from `--seed` and the check's name (FNV-1
 | `--jobs` = 16 (default here) | 180.2 ms ± 15.8 ms | 1.835 s |
 
 The extra user time is the cost of a fresh interpreter per run and of threads; it was not profiled. A world is a vector of shared roots, so copying one per step costs a few pointer copies; that was left as is.
+
+## `spec-lang prove`
+
+```bash
+target/release/spec-lang prove <project> [<declaration>...] [--all] [--check] [--json]     # spec-lang help prove
+```
+
+Every function and rule of the program with a body is looked at alone: its arguments and the states have any value of their types. A **claim** is a place in it where something is asked for:
+
+| Kind | Asks | A run that breaks it |
+|---|---|---|
+| `type` | an argument, a result, a field, a write or a typed `let` is of the declared type: ranges, lengths, `where` | an error, `E-CLAIM` |
+| `need` | an operation gets what it needs: `lo <= hi` of `clamp`, an exponent from 0 up | an error, `E-CLAIM` |
+| `arm` | some arm of a `match` takes the value | an error, `E-CLAIM` |
+| `key` | `m[k]`, `xs[i]`, `xs.first` is there; not asked where an `else` handles it | told: a refusal is an answer |
+| `divisor` | a divisor is not 0; the same | told |
+| `fits` | a number stays within 2^120, inside the 128 bits of the interpreter and of every backend | told: an `Int` has no bound |
+
+**`proven` takes three things.** The kernel accepted a certificate (decision 010). The audit found no difference: drawn runs of the LIR evaluator, 100 a declaration, end as the terms say, with their value and their world. And at least one of those runs came to the claim, and none breaks it; where the proof is that no run can come there, every run is held against that. `refuted` is a run, made smaller, from the world the program starts from; of a private declaration, or from another world, it is shown and the claim is `unknown`: whether the program ever makes that call is not asked. Anything else is `unknown`, with what was missing.
+
+**What a body becomes.** Calls are unfolded, up to 400 for a declaration; one that recurses is a name for what the function gives. Of a loop one round is looked at, any one: what the loop writes has any value of its type before it and after it. So a claim that holds because of what the rounds have in common is `unknown`. A form with no terms (`Float`, bytes, a decimal nobody has rounded, arithmetic that gives a machine word, `fold`, tasks, events, `@pre`) leaves any value behind, and is listed as not looked into, because claims inside it are not.
+
+**The ledger.** Without an error and without a declaration named, the evidence of every promised claim goes into `spec-lang.ledger`: one line for what is proven of a declaration, one for each claim that is not, `sampled` with the runs that came to it, or `stated`. `--check` compares and writes nothing.
+
+`crates/prove/tests/corpus.tsv` has the counts of every program of the corpus that lowers, and of the todo app. Its test fails when a program listed there has others, and for every program on a difference between the terms and a run, on a proven claim that a run breaks, and on a certificate the kernel refuses. `tests/planted.rs` has false claims beside true ones that differ in a word; `tests/terms.rs` holds what the encoder works out by itself against the kernel's reference model.
+
+**Slow, and not in that table:** chess, consensus, platformer and sheet. The steps of a question are counted, but what one step costs grows with the declaration, so a program with large bodies takes minutes.
 
 ## Corpus
 

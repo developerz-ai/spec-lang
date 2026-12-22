@@ -22,6 +22,7 @@ mod lir_cmd;
 mod lsp_cmd;
 mod mcp_cmd;
 mod parse_cmd;
+mod prove_cmd;
 mod render;
 mod repl_cmd;
 mod run_cmd;

@@ -263,6 +263,19 @@ name = "spec-lang-proof"
 version = "0.1.0"
 
 [[package]]
+name = "spec-lang-prove"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-lir",
+ "spec-lang-proof",
+ "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-world",
+]
+
+[[package]]
 name = "spec-lang-syntax"
 version = "0.1.0"
 
@@ -305,6 +318,7 @@ dependencies = [
  "spec-lang-ledger",
  "spec-lang-lir",
  "spec-lang-mutate",
+ "spec-lang-prove",
  "spec-lang-syntax",
  "spec-lang-testing",
  "spec-lang-types",

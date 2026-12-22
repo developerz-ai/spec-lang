@@ -1,0 +1,325 @@
+//! Everything a program claims, one declaration after the other: worked out as terms, asked of the search, held against
+//! runs.
+//!
+//! **What "proven" takes**: the kernel accepted a certificate (`solve::solve`), no run of the audit differs from the
+//! terms, at least one came to the claim, and none broke it.
+
+use crate::audit::{Audit, Auditor, Broken, Seen};
+use crate::claim::{Claim, Kind};
+use crate::draw::{self, Decl};
+use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
+use crate::solve::{Asked, Found, Why, solve};
+use crate::term::Terms;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
+use spec_lang_ir::{FnId, RuleId, RuleKind};
+use spec_lang_lir::eval::{Halt, Machine};
+use spec_lang_lir::{Body, Info, Lir};
+use spec_lang_proof::{Fault, TermId};
+use spec_lang_syntax::Span;
+use spec_lang_world::outcome::Weight;
+use spec_lang_world::parallel::{RunResult, Tally, decide};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// Steps of the search, for each question and each round of it.
+    pub steps: u32,
+    /// Runs each declaration is held against.
+    pub runs: u32,
+    pub seed: u64,
+    /// Threads. No answer depends on it.
+    pub jobs: usize,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options { steps: 4_000, runs: 100, seed: 0, jobs: 1 }
+    }
+}
+
+/// What is known of a claim.
+#[derive(Clone, Debug)]
+pub enum Level {
+    /// The kernel accepted a certificate of `steps` steps. `never`: of this, that no run comes here.
+    Proven { steps: usize, never: bool },
+    /// A run breaks it.
+    Refuted(Counter),
+    /// Neither, and what was missing.
+    Unknown { why: String, counter: Option<Counter> },
+}
+
+impl Level {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Level::Proven { .. } => "proven",
+            Level::Refuted(_) => "refuted",
+            Level::Unknown { .. } => "unknown",
+        }
+    }
+}
+
+/// A run that breaks a claim, the smallest that was found.
+#[derive(Clone, Debug)]
+pub struct Counter {
+    pub call: String,
+    /// The states that are not as the program starts with them.
+    pub world: Vec<(String, String)>,
+    pub says: String,
+}
+
+/// One claim, and what was found out.
+#[derive(Clone, Debug)]
+pub struct Ruling {
+    pub key: String,
+    pub kind: Kind,
+    pub span: Span,
+    pub level: Level,
+    /// Runs of the audit that came to it.
+    pub reached: u32,
+}
+
+/// Everything of one declaration.
+#[derive(Clone, Debug)]
+pub struct Report {
+    pub decl: Decl,
+    pub name: String,
+    pub is_pub: bool,
+    pub span: Span,
+    pub claims: Vec<Ruling>,
+    /// Pieces nothing was said about; claims in them are not listed.
+    pub not_seen: Vec<NotSeen>,
+    pub audit: Audit,
+    /// Claims with a certificate that a run breaks all the same, by their keys. None of them is proven.
+    pub unsound: Vec<String>,
+    /// Claims whose certificate the kernel did not take, each with the reason.
+    pub refused: Vec<String>,
+    /// By the clock: for a person, never for a file.
+    pub took: Duration,
+}
+
+impl Report {
+    pub fn count(&self, level: &str) -> usize {
+        self.claims.iter().filter(|c| c.level.as_str() == level).count()
+    }
+
+    /// The defects of this toolchain that showed, and the promises a run breaks.
+    pub fn errors(&self) -> Vec<Diag> {
+        let mut out = Vec::new();
+        for w in &self.audit.wrong {
+            let says = format!("the terms of `{}` are not what it does, so nothing of it is proven: {w}", self.name);
+            out.push(Diag::error("E-PROVE-AUDIT", self.span, says).with_decl(self.name.clone()));
+        }
+        for key in &self.unsound {
+            let says = format!("`{key}` has a proof that the kernel accepted, and a run breaks it");
+            out.push(Diag::error("E-PROVE-UNSOUND", self.span, says).with_decl(self.name.clone()));
+        }
+        for c in &self.claims {
+            if let (Level::Refuted(counter), true) = (&c.level, c.kind.promised()) {
+                let mut d = Diag::error("E-CLAIM", c.span, counter.says.clone()).with_decl(self.name.clone());
+                d.input = Some(counter.call.clone());
+                for (state, value) in &counter.world {
+                    d = d.with_note(format!("with {state} = {value}"));
+                }
+                out.push(d);
+            }
+        }
+        out
+    }
+}
+
+#[derive(Default)]
+struct Reports(Vec<Report>);
+
+impl Tally for Reports {
+    fn add(&mut self, later: Reports) {
+        self.0.extend(later.0);
+    }
+}
+
+/// Every function and rule of the program with a body of its own, functions first, each in the order written. Not those
+/// of a library.
+pub fn declarations(prog: &Program, lir: &Lir) -> Vec<Decl> {
+    let own = |info: &Info| prog.module(info.module).library.is_none();
+    let has_body = |b: &Body| matches!(b, Body::Expr(_));
+    let fns = (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| own(&f.info) && has_body(&f.body));
+    let rules = (0..).map(RuleId).zip(&lir.rules);
+    let rules = rules.filter(|(_, r)| own(&r.info) && has_body(&r.body) && r.kind != RuleKind::Task);
+    fns.map(|(f, _)| Decl::Fn(f)).chain(rules.map(|(r, _)| Decl::Rule(r))).collect()
+}
+
+/// Rules on every claim of these declarations.
+pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Result<Vec<Report>, Diag> {
+    // What stops here stops every run of the program.
+    if let Err(halt) = Machine::new(lir) {
+        return Err(match halt {
+            Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => *d,
+            Halt::Fail(f) => Diag::load(format!("the program does not start: it fails with {}", f.name)),
+            Halt::Pass(_) => Diag::load("the program does not start"),
+        });
+    }
+    let mentioned: Vec<Mentions> = decls.iter().map(|d| mentioned(prog, *d)).collect();
+    let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
+    let one = |(): &mut (), i: u32| {
+        let i = i as usize;
+        let done = Reports(vec![report(lir, decls[i], &mentioned[i], options)]);
+        RunResult::<(), Reports> { tally: done, failure: None, record: None }
+    };
+    Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally.0)
+}
+
+fn mentioned(prog: &Program, d: Decl) -> Mentions {
+    let (d, there) = match d {
+        Decl::Fn(f) => (DeclRef::Fn(f), f.index() < prog.fns.len()),
+        Decl::Rule(r) => (DeclRef::Rule(r), r.index() < prog.rules.len()),
+    };
+    // An instance of a generic declaration stands behind those of the program.
+    if there { mentions(prog, d) } else { Mentions::default() }
+}
+
+fn report(lir: &Lir, decl: Decl, mentions: &Mentions, options: Options) -> Report {
+    let from = Instant::now();
+    let info = decl.info(lir);
+    let mut report = Report {
+        decl,
+        name: info.qualified.clone(),
+        is_pub: info.is_pub,
+        span: info.span,
+        claims: Vec::new(),
+        not_seen: Vec::new(),
+        audit: Audit::default(),
+        unsound: Vec::new(),
+        refused: Vec::new(),
+        took: Duration::ZERO,
+    };
+    let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, &info.qualified)) else {
+        report.not_seen.push(NotSeen { span: Some(info.span), what: "a program that does not start".into() });
+        return report;
+    };
+    let ended = match decl {
+        Decl::Fn(f) => enc.function(f),
+        Decl::Rule(r) => enc.rule(r),
+    };
+    let (inputs, outcome) = match ended {
+        Ok((inputs, outcome)) => (inputs, Some(outcome)),
+        Err(gone) => {
+            let (span, what) = match gone {
+                Gone::Lost { span, what } => (span.or(Some(info.span)), what),
+                Gone::Fault(f) => (Some(info.span), format!("a term that could not be made: {f:?}")),
+            };
+            enc.not_seen.push(NotSeen { span, what });
+            enc.hidden += 1;
+            (enc.inputs.clone(), None)
+        }
+    };
+    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref() };
+    let (audit, seen) = auditor.run(mentions, options.seed, options.runs);
+    let log = std::mem::take(&mut enc.log);
+    for (n, entry) in log.iter().enumerate() {
+        let Entry::Claim(c) = entry else { continue };
+        let found = asked(&mut enc, &log[..n], c, options.steps);
+        let seen = seen.get(&n).cloned().unwrap_or_default();
+        match (&found, &seen.broken) {
+            (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
+            (Ok(Found::Open(Why::Refused(f))), _) => report.refused.push(format!("{}: {f}", c.key)),
+            _ => {}
+        }
+        let level = level(&enc, &at, decl, &audit, c, found, &seen);
+        report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
+    }
+    contradicted(&mut report, &log, &audit.one_of);
+    (report.audit, report.not_seen) = (audit, enc.not_seen);
+    report.took = from.elapsed();
+    report
+}
+
+/// A run was stopped by one of these claims: if each has a proof, one of the proofs is wrong, and none counts.
+fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>>) {
+    for of in one_of {
+        let keys: Vec<&str> = of
+            .iter()
+            .filter_map(|&n| if let Entry::Claim(c) = &log[n] { Some(c.key.as_str()) } else { None })
+            .collect();
+        let mut rulings: Vec<&mut Ruling> =
+            report.claims.iter_mut().filter(|r| keys.contains(&r.key.as_str())).collect();
+        if rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
+            for r in &mut rulings {
+                r.level = Level::Unknown { why: "a run is stopped here or at a claim like it".into(), counter: None };
+                report.unsound.push(r.key.clone());
+            }
+        }
+    }
+}
+
+/// What the search, the audit and the runs say together.
+fn level<'l>(
+    enc: &Encoder<'l>,
+    at: &Machine<'l>,
+    decl: Decl,
+    audit: &Audit,
+    c: &Claim,
+    found: Result<Found, Fault>,
+    seen: &Seen<'l>,
+) -> Level {
+    let unknown = |why: &str, counter| Level::Unknown { why: why.to_string(), counter };
+    if let Some(broken) = &seen.broken {
+        let run = counter(at, decl, broken);
+        return if !broken.from_the_start {
+            unknown("a run breaks it from a world that no call may ever lead to", Some(run))
+        } else if !decl.info(at.lir).is_pub {
+            unknown("a call breaks it that the program may never make: it is private", Some(run))
+        } else {
+            Level::Refuted(run)
+        };
+    }
+    match found {
+        Ok(Found::Proved { .. }) if !audit.wrong.is_empty() => unknown("its terms are not what the program does", None),
+        // A run at the claim is what may break it, and shows that what is known there holds together. That none comes
+        // is held against every run.
+        Ok(Found::Proved { goal, .. }) if audit.runs == 0 || (goal && seen.reached == 0) => {
+            unknown("proved, but no drawn run came here to try it on", None)
+        }
+        Ok(Found::Proved { goal, steps, .. }) => Level::Proven { steps, never: !goal },
+        Ok(Found::Open(why)) => unknown(&missing(enc, c, why), None),
+        Err(f) => unknown(&format!("a term that could not be made: {f:?}"), None),
+    }
+}
+
+/// Asks whether a claim follows from what is known when a run comes to it.
+fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32) -> Result<Found, Fault> {
+    let mut known: Vec<TermId> = Vec::new();
+    for entry in before {
+        match entry {
+            Entry::Fact { term, since, .. } => {
+                if *since != Since::Machine || c.kind == Kind::Fits {
+                    known.push(*term);
+                }
+            }
+            // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
+            Entry::Claim(earlier) if earlier.kind != Kind::Fits => {
+                known.push(enc.terms.implies(earlier.path, earlier.goal)?);
+            }
+            Entry::Claim(_) => {}
+        }
+    }
+    known.retain(|&t| t != Terms::TRUE);
+    let goal = enc.terms.implies(c.path, c.goal)?;
+    Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps))
+}
+
+fn counter<'l>(at: &Machine<'l>, decl: Decl, b: &Broken<'l>) -> Counter {
+    Counter { call: draw::call(at.lir, decl, &b.start), world: draw::world(at, &b.start), says: b.says.clone() }
+}
+
+/// What a proof would have needed, as far as it shows.
+fn missing(enc: &Encoder<'_>, c: &Claim, why: Why) -> String {
+    let opaque = enc.opaque(&[c.path, c.goal]);
+    let of = if opaque.is_empty() { String::new() } else { format!(": nothing is known of {}", opaque.join(", ")) };
+    match why {
+        Why::Stuck => format!("it does not follow from what is known{of}"),
+        Why::Steps => format!("the search ended before an answer{of}"),
+        Why::Large => "the search found a proof larger than the kernel reads".into(),
+        Why::Refused(f) => format!("the search found a proof the kernel does not take: {f}"),
+    }
+}

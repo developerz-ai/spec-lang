@@ -60,14 +60,15 @@ impl<'a> Args<'a> {
     }
 
     /// How much a law or a property is tried. None at all would pass whatever it says.
-    fn tries(&self, flag: &str, default: u32) -> Result<u32, String> {
+    pub fn tries(&self, flag: &str, default: u32) -> Result<u32, String> {
         match self.number(flag, default)? {
             0 => Err(format!("{flag}: at least 1, or nothing is tried")),
             n => Ok(n),
         }
     }
 
-    fn number<N: TryFrom<u64>>(&self, flag: &str, default: N) -> Result<N, String> {
+    /// The number behind a flag.
+    pub fn number<N: TryFrom<u64>>(&self, flag: &str, default: N) -> Result<N, String> {
         let Some(text) = self.value(flag) else { return Ok(default) };
         let n: u64 = text.parse().map_err(|_| format!("{flag}: not a number: {text}"))?;
         N::try_from(n).map_err(|_| format!("{flag}: too large: {text}"))

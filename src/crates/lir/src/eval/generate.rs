@@ -48,6 +48,7 @@ impl GenError<'_> {
 const NESTED: u32 = 5;
 
 /// The draws of one call, one start world, one run or one set of a law's parameters: what they lean on.
+#[derive(Debug)]
 pub struct Draw<'a, 'l> {
     rng: &'a mut Rng,
     around: Around<'a, 'l>,

@@ -9,7 +9,7 @@ Rust workspace: parser, IR, check, lint, interpreter, test engine, CLI. Read `RE
 | Never a silent wrong answer | a form the engine does not implement is `E-UNSUPPORTED` at `file:line`; never skip, never guess |
 | Two behaviours is a question | when docs or the program allow two meanings, pick one, then list it in `README.md` "Open choices" with `file:line`; never edit `../docs` or `../pocs` from here |
 | Every diagnostic is a `Diag` | stable code registered in `crates/diag/codes.md`, span, declaration path, `at`, expected/found, edits; the registry test fails on an unregistered code |
-| Honest evidence | examples print `example`, sampling prints `sampled(n)`; nothing prints `proven` |
+| Honest evidence | examples print `example`, sampling prints `sampled(n)`; only `prove` prints `proven`, of a claim whose certificate the kernel accepted, that drawn runs came to and none broke |
 | Determinism | no hash order (BTreeMap/BTreeSet), no clock, own RNG; a seed reproduces a run; output never depends on `--jobs` (runs merge by number, `tests/jobs.rs`) |
 | One concern per module | small files; library code does not `unwrap`, `expect` or `panic` (workspace lints deny them) |
 | A failing program is a finding | if the todo POC fails a check, suspect the engine first; if the program is wrong, report it, do not edit it |

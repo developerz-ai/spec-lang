@@ -24,6 +24,8 @@ spec-lang-ledger = { path = "crates/ledger" }
 spec-lang-cache = { path = "crates/cache" }
 spec-lang-mutate = { path = "crates/mutate" }
 spec-lang-lir = { path = "crates/lir" }
+spec-lang-proof = { path = "crates/proof" }
+spec-lang-prove = { path = "crates/prove" }
 spec-lang-view = { path = "crates/view" }
 spec-lang-emit = { path = "crates/emit" }
 spec-lang-emit-rust = { path = "crates/emit-rust" }
@@ -78,4 +80,7 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.spec-lang-proof]
+opt-level = 2
+# The search and the audit. `prove` on the todo app: 1.2 s of processor time with this, 3.6 s without (three runs each).
+[profile.dev.package.spec-lang-prove]
 opt-level = 2

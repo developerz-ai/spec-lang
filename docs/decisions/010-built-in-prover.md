@@ -1,13 +1,13 @@
 # 010 A built-in prover, checked by a small kernel
 
-**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. Not built: the search that finds certificates, the translation of a program into the kernel's terms, and `spec-lang prove`. Nothing prints `proven`.
+**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. And `spec-lang prove`, `src/crates/prove`: the translation of a body into the kernel's terms and the search, for the claims of types, operations and indexes. Not built: loop invariants, laws, contracts and bounded search.
 
 **Decision.** `proven` means one thing: the kernel accepted a certificate. The work is split by who must be trusted:
 
 | Part | Is | Trusted |
 |---|---|---|
 | **kernel** | terms, a certificate format, and a checker that replays each step; Rust with the standard library only, no `unsafe`, no search | yes, assumed: small and reviewed |
-| **encoder** | the program's rules and laws as the kernel's terms | yes, to be sampled: compared with steps of the engine |
+| **encoder** | the program's rules and laws as the kernel's terms | yes, sampled: compared with runs of the LIR evaluator |
 | **search** | finds a certificate, or a counterexample, or gives up after a number of steps | no |
 
 A certificate is a list of steps: a fact added by one of 13 rules, a case split, or the reason a branch is contradictory. The rules cover equality, records and sums, linear integers with `mod` by a constant, maps, sets as maps to one value, membership in lists, sums and counts over all of them, and quantifiers one instance at a time. The checker recomputes every fact, so a wrong step is refused whoever wrote it. It has a version, part of a `proven` row as `kernel@n`, and a test that fails when the source changes and the version does not.
@@ -28,8 +28,8 @@ A certificate is read from disk, so a small one must not be able to take all the
 | a statement that is nearly a theorem, a simple search for its proof, and each proved one evaluated in up to 400 models | 33,962 statements, 12,734 proved | 0 |
 | random terms and steps as a certificate for `False` | 1,523,356 certificates | 0 |
 
-The review found that a certificate of some hundred kilobytes could take gigabytes of memory or run for minutes; the budget is the answer, and those certificates are tests. It did not cover the encoder and a parser of certificate files, which do not exist, nor proofs of several hundred steps: its search stops after 260. The longest certificate in the kernel's tests has 399.
+The review found that a certificate of some hundred kilobytes could take gigabytes of memory or run for minutes; the budget is the answer, and those certificates are tests. It did not cover the encoder, nor a parser of certificate files, which does not exist, nor proofs of several hundred steps: its search stops after 260. The longest certificate in the kernel's tests has 399.
 
 **Revisit when** laws people write often need a theory the kernel lacks. The first answer is then a rule, with its test in the model. Another solver may also be used to search, as long as its result is a certificate for this kernel; it is never asked to be believed.
 
-**Not claimed.** How many laws will be proven without help, or how long that takes: the search is not built. That the kernel is free of mistakes: its rules are tested over small domains and by random attempts, which is evidence and not a proof. That a law's hypotheses can hold: when a proof does not lean on the negated goal they contradict each other, but when it does, that shows nothing about them.
+**Not claimed.** How many laws will be proven without help, or how long that takes: no law is asked about yet. That the kernel is free of mistakes: its rules are tested over small domains and by random attempts, which is evidence and not a proof. That a law's hypotheses can hold: when a proof does not lean on the negated goal they contradict each other, but when it does, that shows nothing about them.

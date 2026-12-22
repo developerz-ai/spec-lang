@@ -253,7 +253,7 @@ export const LEGS: Leg[] = [
   tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
   tests("lir", ["lir"], PROGRAMS, [], 80),
-  { ...tests("proof", ["proof"], [], [], 25), landing: ["src/crates/{proof,wire}/**"] },
+  { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
   {
     ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 85),
     run: [`cd src && cargo nextest run --no-fail-fast ${packages(["emit", ...Object.values(PRINTERS)])} -E 'not binary(runtime)'`],
