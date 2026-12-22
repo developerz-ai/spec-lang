@@ -15,7 +15,7 @@ import { LEGS } from "./legs.ts";
 
 const KEPT = "src/target/sources.json";
 /** What cargo and the build scripts read of the repository. */
-const SOURCES = ["src/crates/**", "src/Cargo.{toml,lock}", "libs/**", "docs/idea/25-grammar.md", "rust-toolchain.toml"];
+const SOURCES = ["src/crates/**", "src/Cargo.{toml,lock}", "src/.cargo/**", "libs/**", "docs/idea/25-grammar.md", "rust-toolchain.toml"];
 
 /** By path, of a file and of a folder: what is in it, and since when (milliseconds). */
 type Sources = Record<string, { is: string; since: number }>;

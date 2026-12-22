@@ -2,12 +2,13 @@
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { ROOT } from "./lib/files.ts";
+import { takeFile } from "./lib/flock.ts";
 
 const HELP = `Usage: bin/tidy [--minutes N]
 
 Cargo keeps every unit it ever built: after a change of a profile or of Rust each stands there twice, and nothing reads the
 older one. This keeps the newest of each product of our own crates, and all that was written in the last N minutes
-(default 45), because a build may be running. What turns out to be missing is built again. It looks into src/target and
+(default 45). A folder where cargo builds is left as it is. What turns out to be missing is built again. It looks into src/target and
 into those of the queue and its copies (tmp/queue, tmp/copies), and says how much it freed.`;
 
 /** A folder that cargo made for one product with one set of flags. `of`: what names the product. */
@@ -43,20 +44,49 @@ const folders = (dir: string): string[] =>
         .map((e) => join(dir, e.name))
     : [];
 
-/** Takes what is superseded out of a target folder; how many bytes that were. */
-export function tidy(target: string, minutes = 45): number {
+/** Takes every lock that a cargo takes to build in the folder, so that none does and one that starts waits; or none of them. */
+function takeCargos(profile: string): (() => void) | undefined {
+  const taken: (() => void)[] = [];
+  const release = () => {
+    for (const r of taken) r();
+  };
+  for (const name of new Set([".cargo-lock", ...readdirSync(profile).filter((f) => /^\.cargo.*lock$/.test(f))])) {
+    const one = takeFile(join(profile, name));
+    if (!one) {
+      release();
+      return undefined;
+    }
+    taken.push(one);
+  }
+  return release;
+}
+
+/** What a target folder was freed of, in bytes, and the folders in it where a cargo builds: those stay as they are. */
+export type Tidied = { freed: number; busy: string[] };
+
+/** Takes what is superseded out of a target folder. */
+export function tidy(target: string, minutes = 45): Tidied {
   const since = Date.now() - minutes * 60_000;
-  let freed = 0;
-  for (const profile of folders(target)) {
-    const built = folders(join(profile, "build")).filter((crate) => basename(crate).startsWith("spec-lang"));
-    const units = built.flatMap(folders).map((path) => unit(path));
-    const incremental = folders(join(profile, "incremental")).map((path) => unit(path, path.slice(0, path.lastIndexOf("-"))));
-    for (const { path, bytes } of [...superseded(units, since), ...superseded(incremental, since)]) {
-      rmSync(path, { recursive: true, force: true });
-      freed += bytes;
+  const all: Tidied = { freed: 0, busy: [] };
+  for (const profile of folders(target).filter((dir) => existsSync(join(dir, "build")))) {
+    const release = takeCargos(profile);
+    if (!release) {
+      all.busy.push(profile);
+      continue;
+    }
+    try {
+      const built = folders(join(profile, "build")).filter((crate) => basename(crate).startsWith("spec-lang"));
+      const units = built.flatMap(folders).map((path) => unit(path));
+      const incremental = folders(join(profile, "incremental")).map((path) => unit(path, path.slice(0, path.lastIndexOf("-"))));
+      for (const { path, bytes } of [...superseded(units, since), ...superseded(incremental, since)]) {
+        rmSync(path, { recursive: true, force: true });
+        all.freed += bytes;
+      }
+    } finally {
+      release();
     }
   }
-  return freed;
+  return all;
 }
 
 if (import.meta.main) {
@@ -72,7 +102,8 @@ if (import.meta.main) {
   let all = 0;
   for (const root of [ROOT, join(ROOT, "tmp/queue/ground"), ...folders(join(ROOT, "tmp/copies"))]) {
     const target = join(root, "src/target");
-    const freed = tidy(target, flag ? Number(n) : undefined);
+    const { freed, busy } = tidy(target, flag ? Number(n) : undefined);
+    for (const dir of busy) console.log(`left as it is, cargo builds there: ${relative(ROOT, dir)}`);
     if (freed > 0) console.log(`${(freed / 1e9).toFixed(2)} GB  ${relative(ROOT, target)}`);
     all += freed;
   }

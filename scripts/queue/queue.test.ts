@@ -15,7 +15,7 @@ const CHECK = `#!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fix= quick= result=
-while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) cp "$2" ../changed; shift ;; esac; shift; done
+while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) cp "$2" ../changed; shift ;; --known) cp "$2" ../known; shift ;; esac; shift; done
 [ -z "$fix" ] || sed -i 's/  */ /g' *.txt
 word() { grep -l "$1" *.txt || true; }
 [ -z "$(word STOP)" ] || { echo "no space left"; exit 1; }
@@ -90,8 +90,7 @@ async function together(files: Record<string, Record<string, string>>) {
 beforeEach(async () => {
   home = join(all, String(n++));
   mkdirSync(join(home, "bin"), { recursive: true });
-  mkdirSync(join(home, "scripts/lib"), { recursive: true });
-  for (const file of ["bin/take", "bin/land", "scripts/queue", "scripts/tidy.ts", "scripts/lib/lock.ts", "scripts/lib/files.ts"])
+  for (const file of ["bin/take", "bin/land", "scripts/queue", "scripts/tidy.ts", "scripts/gate/again.ts", "scripts/lib"])
     cpSync(join(ROOT, file), join(home, file), { recursive: true });
   writeFileSync(join(home, "bin/check"), CHECK);
   chmodSync(join(home, "bin/check"), 0o755);
@@ -126,7 +125,7 @@ describe("a landing", () => {
     const { out } = await land("a");
     expect(read(join(home, "tmp/queue/changed")).split("\n")).toEqual(["a.txt", "base.txt"]);
     expect(git("log", "-1", "--format=%B", "queue")).toBe("from a\n\nChecked-by: the queue");
-    expect(out).toContain("red once and then green: x::y a_test");
+    expect(out).toContain("green only when repeated: x::y a_test");
   });
 
   it("finds no folder that one before it left behind with nothing but what was built there", async () => {
@@ -264,6 +263,7 @@ describe("one run", () => {
     const answers = await together({ a: { "a.txt": "a\n" }, guilty: { "guilty.txt": "BAD\n" }, c: { "c.txt": "c\n" } });
     expect([answers.a?.code, answers.guilty?.code, answers.c?.code]).toEqual([0, 1, 0]);
     expect(answers.guilty?.out).toContain("Without your copy these are green");
+    expect(answers.guilty?.out).toContain("wrong: bad guilty.txt"); // its own log, not that of the run after it
     expect(titles().sort()).toEqual(["from a", "from c", "start"]);
   });
 

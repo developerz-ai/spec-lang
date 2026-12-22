@@ -42,7 +42,7 @@ export function testInputs(names: string[]): string[] {
     ...others.flatMap((c) => [`src/crates/${c}/**`, `!src/crates/${c}/{tests/**/*.rs,README.md}`]),
     "src/crates/*/Cargo.toml", // cargo reads the whole workspace's
     "src/Cargo.{toml,lock}",
-    "src/.config/**",
+    "src/.{cargo,config}/**",
     "rust-toolchain.toml",
   ].sort();
 }

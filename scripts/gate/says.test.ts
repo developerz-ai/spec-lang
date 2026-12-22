@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { again } from "./again.ts";
+import { again, failures, secondTry } from "./again.ts";
+import { each } from "./each.ts";
 import { lastLine, Progress } from "./progress.ts";
 import { lastGreen, noteGreen, why } from "./verdicts.ts";
 
@@ -29,14 +30,61 @@ describe("the command that repeats a failure", () => {
     expect(again("rust-language", "x", "  SIGABRT [ 1.0s] (9/9) spec-lang-ir lower::tests::deep\n")).toBe("bin/test ir lower::tests::deep");
   });
 
+  it("is the test that stayed red, when nextest tried each a second time", () => {
+    const [first, last] = ["spec-lang-emit-cpp::values a_text", "spec-lang-ident::closure planted"];
+    const log = [
+      `  TRY 1 FAIL [  32.243s] (───────) ${first}`,
+      "    test a_text ... FAILED",
+      `  TRY 1 FAIL [   0.013s] (───────) ${last}`,
+      `  TRY 2 PASS [  64.398s] (163/168) ${first}`,
+      `  TRY 2 FAIL [   0.011s] (164/168) ${last}`,
+      "     Summary [ 250.806s] 168 tests run: 167 passed (6 slow, 1 flaky), 1 failed, 0 skipped",
+      `   FLAKY 2/2 [  64.398s] (163/168) ${first}`,
+      `  TRY 2 FAIL [   0.011s] (164/168) ${last}`,
+    ].join("\n");
+    expect(failures(log)).toEqual(["ident::closure planted"]);
+    expect(secondTry(log)).toEqual(["emit-cpp::values a_text"]);
+    expect(again("rust-ir", "x", log)).toBe("bin/test ident planted");
+  });
+
   it("is the program on its target, when the judge disagrees", () => {
     expect(again("corpus-cpp", "x", "\nf02-sums, cpp:\n  a.b: engine pass, cpp fail\n")).toBe("src/bin/corpus f02-sums --target cpp");
     expect(again("corpus-cpp", "x", "\nf02-sums, lir:\n  a.b\n")).toBe("src/bin/corpus f02-sums");
+    const log = "\nnum-time: the engine is not as the program says\n  warning[W-LINT-UNUSED-DECL]\n";
+    expect([again("corpus-ruby", "x", log), failures(log)]).toEqual(["src/bin/corpus num-time", ["num-time on the engine"]]);
   });
 
   it("else the command, or the leg when the command needs the gate's environment", () => {
     expect(again("todo-app-apps", "pocs/todo-app/bin/check apps", "oh no")).toBe("pocs/todo-app/bin/check apps");
     expect(again("slg-fmt", '"$(bin/toolchain)" fmt', "oh no")).toBe("bin/check slg-fmt");
+  });
+});
+
+describe("each", () => {
+  it("works through all, so many at once, in their order", async () => {
+    const [seen, most]: [number[], number[]] = [[], [0]];
+    let now = 0;
+    await each([1, 2, 3, 4, 5], 2, async (n) => {
+      seen.push(n);
+      most.push(++now);
+      await Bun.sleep(5);
+      now--;
+      return "go on";
+    });
+    expect([seen, Math.max(...most)]).toEqual([[1, 2, 3, 4, 5], 2]);
+  });
+
+  it("returns when one says that is enough, starts no other, and does not wait for what runs", async () => {
+    const seen: string[] = [];
+    const started = performance.now();
+    await each(["slow", "red", "never"], 2, async (name) => {
+      seen.push(name);
+      if (name === "red") return "enough";
+      await Bun.sleep(3000);
+      return "go on";
+    });
+    expect(seen).toEqual(["slow", "red"]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 

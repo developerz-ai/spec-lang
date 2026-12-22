@@ -32,10 +32,39 @@ describe("a build folder", () => {
       write("incremental/ir-abcdefghijklm", "s/x.o", 200),
       write("incremental/ir_tests-0123456789abc", "s/x.o", 300),
     ];
-    expect(tidy(target)).toBeGreaterThanOrEqual(10_000);
+    expect(tidy(target).freed).toBeGreaterThanOrEqual(10_000);
     expect(old.filter((p) => existsSync(p))).toEqual([]);
     expect(kept.filter((p) => !existsSync(p))).toEqual([]);
-    expect(tidy(target)).toBe(0);
-    expect(tidy(join(target, "none"))).toBe(0);
+    expect(tidy(target)).toEqual({ freed: 0, busy: [] });
+    expect(tidy(join(target, "none"))).toEqual({ freed: 0, busy: [] });
+  });
+
+  it("is left as it is while cargo builds there, and another beside it is not", async () => {
+    const [held, free] = ["held", "free"].map((profile) => {
+      const unit = join(target, "two", profile, "build/spec-lang-ir");
+      for (const [i, name] of ["old", "new"].entries()) {
+        mkdirSync(join(unit, name), { recursive: true });
+        const at = new Date(Date.now() - (400 - i * 100) * 60_000);
+        writeFileSync(join(unit, name, "lib.rlib"), "x".repeat(5000));
+        utimesSync(join(unit, name, "lib.rlib"), at, at);
+      }
+      return join(target, "two", profile);
+    }) as [string, string];
+    const there = (dir: string) => ["old", "new"].map((name) => existsSync(join(dir, "build/spec-lang-ir", name)));
+    // While cargo 1.100 builds, it has a share in the first and the others for itself: each alone is enough.
+    for (const [name, how] of [
+      [".cargo-lock", "--shared"],
+      [".cargo-build-lock", "--exclusive"],
+      [".cargo-artifact-lock", "--exclusive"],
+    ] as const) {
+      const lock = ["flock", how, "--no-fork", join(held, name), "sh", "-c", "echo building; exec sleep 60"];
+      const cargo = Bun.spawn(lock, { stdout: "pipe" });
+      await cargo.stdout.getReader().read();
+      expect([name, tidy(join(target, "two")).busy, there(held), there(free)]).toEqual([name, [held], [true, true], [false, true]]);
+      cargo.kill();
+      await cargo.exited;
+    }
+    expect(tidy(join(target, "two")).busy).toEqual([]);
+    expect(there(held)).toEqual([false, true]);
   });
 });

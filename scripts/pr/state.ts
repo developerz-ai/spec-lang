@@ -1,4 +1,5 @@
 // What a pull request still needs, from what GitHub says about it. Pure: gh.ts fetches, run.ts prints.
+import { tells } from "../gate/again.ts";
 
 export type Check = { name: string; state: "pass" | "fail" | "pending" | "skipped"; url: string };
 export type Thread = {
@@ -72,8 +73,6 @@ export function next(p: Pull): Next {
 }
 
 const LOG_TAIL = 80;
-/** What a build or a test run says while nothing is wrong. */
-const PROGRESS = /^\s*(PASS|SLOW|Compiling|Checking|Downloaded|Downloading|Finished|Fresh)\b/;
 
 /** What a failed job's log says of the failure: the output of the step that failed, without its passes and progress. */
 export function failure(log: string): string[] {
@@ -87,6 +86,6 @@ export function failure(log: string): string[] {
   const start = lines.slice(0, end).findLastIndex((l) => l.startsWith("##[endgroup]")) + 1;
   return lines
     .slice(start, end)
-    .filter((l) => !PROGRESS.test(l) && !l.startsWith("##["))
+    .filter((l) => tells(l) && !l.startsWith("##["))
     .slice(-LOG_TAIL);
 }

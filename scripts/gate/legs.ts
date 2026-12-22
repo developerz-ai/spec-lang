@@ -20,7 +20,7 @@ export type Tool = (typeof TOOLS)[number];
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "scripts" | "src" | "pocs" | "editors" | "play";
+  area: "docs" | "scripts" | "queue" | "src" | "pocs" | "editors" | "play";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -58,6 +58,7 @@ export const COMPILER_INPUTS = [
   "src/golden/**/*.slg",
   "src/golden/**/edit.json",
   "src/Cargo.toml",
+  "src/.cargo/**",
   "src/Cargo.lock",
   "rust-toolchain.toml",
 ];
@@ -157,6 +158,9 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
   ];
 }
 
+/** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
+const ON_TOYS = ["queue/", "try/"];
+
 export const LEGS: Leg[] = [
   {
     name: "docs",
@@ -174,6 +178,20 @@ export const LEGS: Leg[] = [
     seconds: 4,
   },
   {
+    name: "queue",
+    area: "queue",
+    about: "bin/take, bin/land and bin/try, each on a repository made for the test",
+    inputs: [
+      "scripts/{queue,try,pr,lib}/**",
+      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/again.ts}",
+      "bin/{take,land,try}",
+    ],
+    tools: [],
+    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 60000 ${ON_TOYS.join(" ")}`],
+    landing: true,
+    seconds: 15,
+  },
+  {
     name: "scripts",
     area: "scripts",
     about: "the scripts and commands: shell and TypeScript lint, types, tests",
@@ -181,12 +199,13 @@ export const LEGS: Leg[] = [
     inputs: ["**"],
     tools: [],
     run: [
-      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000",
+      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000 " +
+        ON_TOYS.map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
       "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/*",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
-    seconds: 25,
+    seconds: 12,
   },
   {
     name: "programs",
@@ -210,7 +229,7 @@ export const LEGS: Leg[] = [
     name: "rust-lint",
     area: "src",
     about: "rustfmt, clippy with warnings denied",
-    inputs: ["src/crates/**", "src/*.toml", "src/Cargo.lock", "rust-toolchain.toml"],
+    inputs: ["src/crates/**", "src/*.toml", "src/.cargo/**", "src/Cargo.lock", "rust-toolchain.toml"],
     tools: ["rust"],
     run: ["cd src && cargo fmt --all --check", "cd src && cargo clippy --workspace --all-targets -- -D warnings"],
     fix: ["cd src && cargo fmt --all"],

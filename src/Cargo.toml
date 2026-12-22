@@ -50,12 +50,10 @@ result_large_err = "allow"
 large_enum_variant = "allow"
 
 # Line tables are enough for a backtrace, and are most of what a debug build writes.
-# A panic names its file and line without debug info; for a backtrace that does, too, run once with
-# CARGO_PROFILE_DEV_DEBUG=line-tables-only. `lto` off: else a change of one function has every part of its crate optimised
-# again with what it takes from the others. In crate ir that is 10.5 CPU seconds instead of 32.3 after such a change; the
-# checks of a program then take 11 to 13 % longer to run (platformer and todo-app, `spec-lang test --no-cache`, 2026-12-22).
+# `lto` off: else a change of one function has every part of its crate optimised again with what it takes from the others.
+# In crate ir that is 10.5 CPU seconds instead of 32.3 after such a change; the checks of a program then take 11 to 13 %
+# longer to run (platformer and todo-app, `spec-lang test --no-cache`, 2026-12-22). Debug info: .cargo/config.toml.
 [profile.dev]
-debug = false
 lto = "off"
 
 # The tests run whole programs on the evaluators, thousands of traces each: unoptimised, running them costs more than

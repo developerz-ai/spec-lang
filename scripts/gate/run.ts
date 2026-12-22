@@ -4,7 +4,8 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
-import { again, failures, secondTry } from "./again.ts";
+import { again, failures, redIn, secondTry } from "./again.ts";
+import { each } from "./each.ts";
 import { reads, Tree } from "./inputs.ts";
 import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
@@ -13,7 +14,7 @@ import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
 const HELP = `Usage: bin/check [leg|area]... [--fix] [--list] [--force] [--jobs N] [--verbose]
 
-The gate. Runs every leg, or the legs and areas (docs, src, pocs, editors, play) named, and skips a leg whose inputs
+The gate. Runs every leg, or the legs and areas (docs, scripts, queue, src, pocs, editors, play) named, and skips a leg whose inputs
 have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
 the one command that repeats it. CI runs the same legs from the same table (scripts/gate/legs.ts).
 
@@ -26,6 +27,7 @@ the one command that repeats it. CI runs the same legs from the same table (scri
   --landing   the legs the queue asks before a landing (scripts/queue/), of those named
   --changed F the files the landing changes, a line each in F: legs that are asked for some files only
   --quick     those that take seconds and build nothing, of those named
+  --known F   stop at the first leg with something red that F, a list in JSON, does not name; the shortest legs first
   --result F  also write what is red to F, as JSON: {"red": [{"leg": .., "failed": [..], "log": ..}]}
 
 Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
@@ -112,6 +114,7 @@ async function main(): Promise<number> {
       front: { type: "boolean" },
       landing: { type: "boolean" },
       changed: { type: "string" },
+      known: { type: "string" },
       quick: { type: "boolean" },
       result: { type: "string" },
     },
@@ -141,8 +144,8 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const known = legs.filter((l) => !due.includes(l));
-  if (known.length > 0) console.log(`✔ unchanged since green: ${known.map((l) => l.name).join(", ")}`);
+  const unchanged = legs.filter((l) => !due.includes(l));
+  if (unchanged.length > 0) console.log(`✔ unchanged since green: ${unchanged.map((l) => l.name).join(", ")}`);
   const red: Red[] = [];
   const reds: Result[] = [];
   const flaky: string[] = [];
@@ -166,27 +169,28 @@ async function main(): Promise<number> {
   if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
 
   const progress = new Progress(due.length, values.verbose);
-  const queue = [...due];
-  const worker = async () => {
-    for (let leg = queue.shift(); leg !== undefined; leg = queue.shift()) {
-      progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
-      latest = leg.name;
-      const r = await runLeg(leg, env, values.verbose);
-      progress.end(leg.name, report(r, values.verbose));
-      flaky.push(...secondTry(plain(r.log)));
-      if (r.failed !== undefined) {
-        reds.push(r);
-        red.push({ leg: leg.name, failed: failures(plain(r.log)), log: r.log });
-        continue;
-      }
-      // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
-      if (new Tree().leg(leg) === hashOf(leg)) {
-        markGreen(leg.name, hashOf(leg));
-        noteGreen(leg.name, { files: tree.hashes(reads(leg)), ms: r.ms });
-      } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
+  const known = values.known === undefined ? undefined : new Set(JSON.parse(readFileSync(values.known, "utf8")) as string[]);
+  const expected = (l: Leg) => lastGreen(l.name)?.ms ?? l.seconds * 1000;
+  const order = known ? due.toSorted((a, b) => expected(a) - expected(b)) : due;
+  await each(order, values.verbose ? 1 : jobs, async (leg) => {
+    progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
+    latest = leg.name;
+    const r = await runLeg(leg, env, values.verbose);
+    progress.end(leg.name, report(r, values.verbose));
+    const log = plain(r.log);
+    flaky.push(...secondTry(log));
+    if (r.failed !== undefined) {
+      reds.push(r);
+      red.push({ leg: leg.name, failed: failures(log), log: r.log });
+      return known && red.flatMap(redIn).some((name) => !known.has(name)) ? "enough" : "go on";
     }
-  };
-  await Promise.all(Array.from({ length: values.verbose ? 1 : jobs }, worker));
+    // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
+    if (new Tree().leg(leg) === hashOf(leg)) {
+      markGreen(leg.name, hashOf(leg));
+      noteGreen(leg.name, { files: tree.hashes(reads(leg)), ms: r.ms });
+    } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
+    return "go on";
+  });
   progress.stop();
 
   return finish();

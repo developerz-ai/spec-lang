@@ -6,8 +6,9 @@
 //
 // Everything the queue knows is in files under the home repository's tmp/queue/, so any of those who wait can lead, and
 // one that is killed leaves nothing that would hold the others up.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { redIn, tells } from "../gate/again.ts";
 import { alive, nameOf, tryLock } from "../lib/lock.ts";
 import { tidy } from "../tidy.ts";
 import { type Git, withoutGit } from "./git.ts";
@@ -26,6 +27,7 @@ type Result = { red: Red[]; flaky?: string[] };
 const TOGETHER = 5;
 const RESULT = "tmp/queue-result.json";
 const CHANGED = "tmp/queue-changed";
+const KNOWN = "tmp/queue-known.json";
 /** Names that say nothing about whose file a failure speaks of. */
 const COMMON = /^(README\.md|(mod|lib|main|tests|index)\.\w+)$/;
 
@@ -38,8 +40,7 @@ function writeJson(path: string, value: unknown): void {
   renameSync(`${path}.new-${process.pid}`, path);
 }
 
-const names = (red: Red[]): string[] =>
-  red.flatMap(({ leg, failed }) => (failed.length > 0 ? failed.map((f) => `${leg}: ${f}`) : [leg])).sort();
+const names = (red: Red[]): string[] => red.flatMap(redIn).sort();
 
 export class Queue {
   /** Where the merged tree is checked. It stays from run to run, with all that was built in it. */
@@ -163,7 +164,8 @@ export class Queue {
     const of = members.map((m) => m.ticket.name);
     if (of.length > 1) this.say(`in one run: ${of.join(", ")}`);
 
-    const red = await this.check(members, head, ["--landing", "--fix"]);
+    // Of several one may have to go, and then all is asked again: the first thing that is red is enough to look for it.
+    const red = await this.check(members, head, ["--landing", "--fix", ...(members.length > 1 ? ["--known", KNOWN] : [])]);
     const added = this.newly(red);
     if (added.length > 0) {
       this.say(`red: ${added.join("; ")}`);
@@ -218,8 +220,13 @@ export class Queue {
     return members;
   }
 
+  /** What was red already when the branch last moved. */
+  private known(): string[] {
+    return readJson<string[]>(join(this.state, "red.json")) ?? [];
+  }
+
   private newly(red: Red[]): string[] {
-    const known = new Set(readJson<string[]>(join(this.state, "red.json")) ?? []);
+    const known = new Set(this.known());
     return names(red).filter((name) => !known.has(name));
   }
 
@@ -241,6 +248,7 @@ export class Queue {
     mkdirSync(dirname(result), { recursive: true });
     rmSync(result, { force: true });
     writeFileSync(join(this.ground, CHANGED), this.git.changed(head, top).join("\n"));
+    writeJson(join(this.ground, KNOWN), this.known());
     const log = join(this.state, "logs", `${of.join("+")}.log`);
     mkdirSync(dirname(log), { recursive: true });
     const { SPEC_LANG: _, CARGO_TARGET_DIR: __, ...env } = withoutGit();
@@ -254,10 +262,18 @@ export class Queue {
       stderr: Bun.file(log),
     });
     const code = await child.exited;
+    endLeftovers(this.state); // of the legs that a red one ended
     const said = readJson<Result>(result);
-    if (said) return said.red;
+    // The next run writes these logs anew, so what is red now is kept where whoever is told can read it.
+    if (said) return said.red.map((r) => ({ ...r, log: this.kept(r.log, `${of.join("+")}.${r.leg}.log`) }));
     if (code === 0) throw new Error("bin/check ended green and wrote no result");
     return [{ leg: STOPPED, failed: [], log }];
+  }
+
+  private kept(log: string, name: string): string {
+    if (!existsSync(log)) return log;
+    copyFileSync(log, join(this.state, "logs", name));
+    return join(this.state, "logs", name);
   }
 
   /**
@@ -309,7 +325,7 @@ export class Queue {
         `${new Date().toISOString().slice(0, 19)} ${ticket.name} ${commit.slice(0, 9)} ${title}\n`,
       );
       const together = of.length > 1 ? `, checked in one run with ${of.filter((n) => n !== ticket.name).join(", ")}` : "";
-      const twice = flaky.length > 0 ? `\nred once and then green: ${flaky.join(", ")}` : "";
+      const twice = flaky.length > 0 ? `\ngreen only when repeated: ${flaky.join(", ")}` : "";
       this.answer(ticket, { landed: true, says: `landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}${twice}` });
     }
     tidy(join(this.ground, "src/target"));
@@ -323,7 +339,7 @@ const TAIL = 40;
 function refusal(added: string[], red: Red[]): string {
   const logs = red
     .filter((r) => existsSync(r.log))
-    .map((r) => `--- ${r.log}\n${readFileSync(r.log, "utf8").trimEnd().split("\n").slice(-TAIL).join("\n")}`);
+    .map((r) => `--- ${r.log}\n${readFileSync(r.log, "utf8").trimEnd().split("\n").filter(tells).slice(-TAIL).join("\n")}`);
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
     : "NOT landed, red with your copy and green without it:";
