@@ -147,7 +147,7 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
   - a keyword used as a name where an operand starts (`x == match then 1`, `in (a)`) or as a kind (`let storage;`) keeps the colour of a keyword;
   - a keyword that touches the next word (`a elseb`, which the language reads as `a else b`) looks like a name;
   - a form broken between its words (a kind on one line and its name on the next, a `.` at the end of a line) loses the colour of its role;
-  - a parameter without a type looks like any other name.
+  - a parameter without a type looks like any other name after a note or at the start of a line.
 - **It knows no names.** `Int`, `List` and the other core types are a fixed list, so a type of your own with such a name looks like the core one. The brackets of `(0, 1)[m/s]` look like an index; those of `9.81[m/s²]` are a unit. A `{name}` in a `@why` is coloured, and the checker refuses it.
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.

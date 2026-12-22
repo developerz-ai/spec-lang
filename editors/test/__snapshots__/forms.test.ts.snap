@@ -1170,6 +1170,24 @@ handler out {
     ;  punctuation.terminator.statement.slg
 }
     }  punctuation.section.block.end.slg
+handler clock {
+    handler  storage.type.kind.slg
+    clock  entity.name.function.slg
+    {  punctuation.section.block.begin.slg
+  fn now -> Time = foreign engine "clock.now";
+    fn  storage.type.kind.slg
+    now  entity.name.function.slg
+    ->  keyword.operator.arrow.slg
+    Time  entity.name.type.slg support.type.core.slg
+    =  keyword.operator.assignment.slg
+    foreign  keyword.other.foreign.slg
+    engine  entity.name.namespace.slg
+    "  string.quoted.double.slg punctuation.definition.string.begin.slg
+    clock.now  string.quoted.double.slg
+    "  string.quoted.double.slg punctuation.definition.string.end.slg
+    ;  punctuation.terminator.statement.slg
+}
+    }  punctuation.section.block.end.slg
 handler PretendOut(sent: mut List[Text] = []) = {
     handler  storage.type.kind.slg
     PretendOut  entity.name.type.class.slg
@@ -1701,6 +1719,73 @@ web.route home(at: Url) = Home("hi");
     "  string.quoted.double.slg punctuation.definition.string.end.slg
     )  punctuation.section.parens.end.slg
     ;  punctuation.terminator.statement.slg
+
+// A parameter may lack its type, and a rule may be called what is a value elsewhere
+    //  comment.line.double-slash.slg punctuation.definition.comment.slg
+     A parameter may lack its type, and a rule may be called what is a value elsewhere  comment.line.double-slash.slg
+note paged(size, most = f(a, b), sizes: Map[a, b], wide) = page_policy;
+    note  storage.type.kind.slg
+    paged  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    size  variable.parameter.slg
+    ,  punctuation.separator.comma.slg
+    most  variable.parameter.slg
+    =  keyword.operator.assignment.slg
+    f  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    a  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    b  variable.other.readwrite.slg
+    )  punctuation.section.parens.end.slg
+    ,  punctuation.separator.comma.slg
+    sizes  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Map  entity.name.type.slg support.type.core.slg
+    [  punctuation.section.brackets.begin.slg
+    a  variable.other.readwrite.slg
+    ,  punctuation.separator.comma.slg
+    b  variable.other.readwrite.slg
+    ]  punctuation.section.brackets.end.slg
+    ,  punctuation.separator.comma.slg
+    wide  variable.parameter.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    page_policy  variable.other.readwrite.slg
+    ;  punctuation.terminator.statement.slg
+rule none(it: Int) = { if it == 0 { none(1); self(it); } else { last = none; } }
+    rule  storage.type.kind.slg
+    none  entity.name.function.slg
+    (  punctuation.section.parens.begin.slg
+    it  variable.parameter.slg
+    :  punctuation.separator.type.slg
+    Int  entity.name.type.slg support.type.core.slg
+    )  punctuation.section.parens.end.slg
+    =  keyword.operator.assignment.slg
+    {  punctuation.section.block.begin.slg
+    if  keyword.control.conditional.slg
+    it  variable.language.slg
+    ==  keyword.operator.comparison.slg
+    0  constant.numeric.decimal.slg
+    {  punctuation.section.block.begin.slg
+    none  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    1  constant.numeric.decimal.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    self  entity.name.function.call.slg
+    (  punctuation.section.parens.begin.slg
+    it  variable.language.slg
+    )  punctuation.section.parens.end.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+    else  keyword.control.conditional.slg
+    {  punctuation.section.block.begin.slg
+    last  variable.other.readwrite.slg
+    =  keyword.operator.assignment.slg
+    none  constant.language.none.slg
+    ;  punctuation.terminator.statement.slg
+    }  punctuation.section.block.end.slg
+    }  punctuation.section.block.end.slg
 "
 `;
 
@@ -2767,6 +2852,26 @@ handler out {
     ;  punctuation.delimiter
 }
     }  punctuation.bracket
+handler clock {
+    handler  keyword
+    handler  keyword
+    clock  function
+    {  punctuation.bracket
+  fn now -> Time = foreign engine "clock.now";
+    fn  keyword
+    fn  keyword
+    now  function
+    ->  operator
+    Time  type
+    =  operator
+    foreign  keyword
+    engine  module
+    "  string
+    clock.now  string
+    "  string
+    ;  punctuation.delimiter
+}
+    }  punctuation.bracket
 handler PretendOut(sent: mut List[Text] = []) = {
     handler  keyword
     PretendOut  type
@@ -3252,5 +3357,67 @@ web.route home(at: Url) = Home("hi");
     "  string
     )  punctuation.bracket
     ;  punctuation.delimiter
+
+// A parameter may lack its type, and a rule may be called what is a value elsewhere
+    // A parameter may lack its type, and a rule may be called what is a value elsewhere  comment
+note paged(size, most = f(a, b), sizes: Map[a, b], wide) = page_policy;
+    note  keyword
+    note  keyword
+    paged  function
+    (  punctuation.bracket
+    size  variable.parameter
+    ,  punctuation.delimiter
+    most  variable.parameter
+    =  operator
+    f  function
+    (  punctuation.bracket
+    ,  punctuation.delimiter
+    )  punctuation.bracket
+    ,  punctuation.delimiter
+    sizes  variable.parameter
+    :  punctuation.delimiter
+    Map  type
+    [  punctuation.bracket
+    ,  punctuation.delimiter
+    ]  punctuation.bracket
+    ,  punctuation.delimiter
+    wide  variable.parameter
+    )  punctuation.bracket
+    =  operator
+    ;  punctuation.delimiter
+rule none(it: Int) = { if it == 0 { none(1); self(it); } else { last = none; } }
+    rule  keyword
+    rule  keyword
+    none  function
+    (  punctuation.bracket
+    it  variable.parameter
+    :  punctuation.delimiter
+    Int  type
+    )  punctuation.bracket
+    =  operator
+    {  punctuation.bracket
+    if  keyword.conditional
+    it  variable.builtin
+    ==  operator
+    0  constant.numeric
+    {  punctuation.bracket
+    none  function
+    (  punctuation.bracket
+    1  constant.numeric
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    self  function
+    (  punctuation.bracket
+    it  variable.builtin
+    )  punctuation.bracket
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+    else  keyword.conditional
+    {  punctuation.bracket
+    =  operator
+    none  constant.builtin
+    ;  punctuation.delimiter
+    }  punctuation.bracket
+    }  punctuation.bracket
 "
 `;

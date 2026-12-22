@@ -10,6 +10,13 @@
 /** `[^\W\d²³](?:(?![²³])\w)*` where `\w` is Python's: letters, numbers and `_`. */
 const NAME = "[\\p{L}\\p{N}_&&[^\\p{Nd}²³]][\\p{L}\\p{N}_&&[^²³]]*";
 
+/**
+ * A word that declares, labels, selects or calls. Any other is an `identifier`: only there do `none`, `it` and `true`
+ * have a meaning of their own, and a rule may well be called `none`.
+ * @param {any} $
+ */
+const named = ($) => alias($.identifier, $.name);
+
 /** @param {RuleOrLiteral} rule */
 const list = (rule) => seq(rule, repeat(seq(",", rule)), optional(","));
 
@@ -47,7 +54,7 @@ export default grammar({
         repeat($.note),
         optional($.visibility),
         field("kind", $.path),
-        field("name", $.identifier),
+        field("name", named($)),
         optional($.generics),
         optional($.parameters),
         optional(field("result", $.result)),
@@ -65,7 +72,7 @@ export default grammar({
     parameter: ($) =>
       seq(
         repeat($.note),
-        field("name", $.identifier),
+        field("name", named($)),
         optional(seq(":", field("type", $._expr))),
         optional(seq("=", field("default", $._expr))),
       ),
@@ -80,7 +87,7 @@ export default grammar({
 
     machine_body: ($) => seq("machine", $.block),
 
-    foreign_body: ($) => seq("foreign", field("language", $.identifier), field("symbol", $.text), ";"),
+    foreign_body: ($) => seq("foreign", field("language", named($)), field("symbol", $.text), ";"),
 
     _value: ($) => choice(seq($._expr, ";"), $.block, $.match),
 
@@ -102,7 +109,7 @@ export default grammar({
       ),
 
     let_statement: ($) =>
-      seq(choice("let", "var"), field("name", $.identifier), optional(seq(":", field("type", $._wexpr))), "=", field("value", $._value)),
+      seq(choice("let", "var"), field("name", named($)), optional(seq(":", field("type", $._wexpr))), "=", field("value", $._value)),
 
     assignment: ($) => seq(field("place", $._expr), "=", field("value", $._value)),
 
@@ -112,7 +119,7 @@ export default grammar({
 
     assert_statement: ($) => seq("assert", $._expr, ";"),
 
-    for_statement: ($) => seq("for", field("name", $.identifier), $._in, field("over", $._expr), field("body", $.block)),
+    for_statement: ($) => seq("for", field("name", named($)), $._in, field("over", $._expr), field("body", $.block)),
 
     while_statement: ($) => seq("while", field("condition", $._expr), field("body", $.block)),
 
@@ -183,22 +190,22 @@ export default grammar({
     superscript: ($) => seq($._postfix, field("operator", choice("²", "³"))),
 
     _postfix: ($) => choice($._atom, $.member, $.method_call, $.call, $.index),
-    member: ($) => seq(field("of", $._postfix), ".", field("name", $.identifier)),
+    member: ($) => seq(field("of", $._postfix), ".", field("name", named($))),
     // The same words as a call of a member; told apart so a query needs no order among its patterns
-    method_call: ($) => prec(1, seq(field("of", $._postfix), ".", field("name", $.identifier), $.arguments)),
-    call: ($) => seq(field("function", $._postfix), $.arguments),
+    method_call: ($) => prec(1, seq(field("of", $._postfix), ".", field("name", named($)), $.arguments)),
+    call: ($) => choice(prec(1, seq(field("function", named($)), $.arguments)), seq(field("function", $._postfix), $.arguments)),
     index: ($) => seq(field("of", $._postfix), "[", list($._argument), "]"),
 
     arguments: ($) => seq("(", optional(list($._argument)), ")"),
     _argument: ($) => choice($._expr, $.named_argument),
-    named_argument: ($) => seq(field("name", $.identifier), ":", field("value", $._expr)),
+    named_argument: ($) => seq(field("name", named($)), ":", field("value", $._expr)),
 
     _atom: ($) => choice($.identifier, $.number, $.text, $.hole, $.group, $.list),
-    hole: ($) => seq("?", field("name", $.identifier)),
+    hole: ($) => seq("?", field("name", named($))),
     group: ($) => seq("(", optional(list($._argument)), ")"),
     list: ($) => seq("[", optional(list($._argument)), "]"),
 
-    path: ($) => seq($.identifier, repeat(seq(".", $.identifier))),
+    path: ($) => seq(named($), repeat(seq(".", named($)))),
 
     // Tokens
 

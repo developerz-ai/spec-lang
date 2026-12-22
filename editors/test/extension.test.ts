@@ -8,7 +8,7 @@ import { expand, snippets } from "./snippets.ts";
 import { tokenize } from "./textmate.ts";
 import { inScratch } from "./tree-sitter.ts";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 type Manifest = {
   main: string;

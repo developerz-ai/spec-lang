@@ -160,7 +160,7 @@
           "endCaptures": { "0": { "name": "punctuation.section.parens.end.slg" } },
           "patterns": [{ "include": "#promise" }]
         },
-        { "name": "variable.language.result.slg", "match": "\\bresult(?!(?![²³])\\w)(?!\\s*:)" },
+        { "name": "variable.language.result.slg", "match": "\\bresult(?!(?![²³])\\w)(?!\\s*[:(])" },
         { "name": "support.function.old.slg", "match": "\\bold\\b(?=\\s*\\()" },
         { "include": "#code" }
       ]
@@ -199,12 +199,58 @@
     },
     "declaration": {
       "comment": "Two names side by side are a kind and the name it declares: no expression puts them so. A name may be any word; one that could join two operands, as in `state in (a, b)`, counts as a name after `pub` or `fn`, or when what follows it opens a body or a result.",
-      "match": "\\b(?:(pub)\\s+([^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+[^\\W\\d²³](?:(?![²³])\\w)*)|(fn\\s+[^\\W\\d²³](?:(?![²³])\\w)*|(?!(?:let|var|return|assert|for|while|if|match|fail|not|own|ref|mut|else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr|use|pub)\\b)[^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+(?:(?!(?:else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr)\\b)[^\\W\\d²³](?:(?![²³])\\w)*|[^\\W\\d²³](?:(?![²³])\\w)*(?=\\s*(?:=(?![=>])|[:;{→]|->)))))",
-      "captures": {
+      "begin": "\\b(?:(pub)\\s+([^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+[^\\W\\d²³](?:(?![²³])\\w)*)|(fn\\s+[^\\W\\d²³](?:(?![²³])\\w)*|(?!(?:let|var|return|assert|for|while|if|match|fail|not|own|ref|mut|else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr|use|pub)\\b)[^\\W\\d²³](?:(?![²³])\\w)*(?:\\s*\\.\\s*[^\\W\\d²³](?:(?![²³])\\w)*)*\\s+(?:(?!(?:else|then|where|in|and|or|implies|mod|band|bor|bxor|shl|shr)\\b)[^\\W\\d²³](?:(?![²³])\\w)*|[^\\W\\d²³](?:(?![²³])\\w)*(?=\\s*(?:=(?![=>])|[:;{→]|->)))))",
+      "beginCaptures": {
         "1": { "name": "storage.modifier.visibility.slg" },
         "2": { "patterns": [{ "include": "#head" }] },
         "3": { "patterns": [{ "include": "#head" }] }
-      }
+      },
+      "end": "(?<=\\))|(?=[^\\s(\\[])",
+      "patterns": [{ "include": "#parameters" }, { "include": "#group" }]
+    },
+    "parameters": {
+      "comment": "What a declaration takes: `(size, most: Int)`. Here a name between commas is a parameter, also without a type",
+      "patterns": [
+        {
+          "begin": "(\\()(?:\\s*((?!\\p{Lu})[^\\W\\d²³](?:(?![²³])\\w)*)(?=\\s*(?:[,)]|=(?![=>]))))?",
+          "beginCaptures": {
+            "1": { "name": "punctuation.section.parens.begin.slg" },
+            "2": { "name": "variable.parameter.slg" }
+          },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.section.parens.end.slg" } },
+          "patterns": [
+            {
+              "match": "(,)\\s*((?!\\p{Lu})[^\\W\\d²³](?:(?![²³])\\w)*)(?=\\s*(?:[,)]|=(?![=>])))",
+              "captures": {
+                "1": { "name": "punctuation.separator.comma.slg" },
+                "2": { "name": "variable.parameter.slg" }
+              }
+            },
+            { "include": "#group" },
+            { "include": "#code" }
+          ]
+        }
+      ]
+    },
+    "group": {
+      "comment": "Brackets inside a parameter list: the names in them are no parameters",
+      "patterns": [
+        {
+          "begin": "\\(",
+          "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.slg" } },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.section.parens.end.slg" } },
+          "patterns": [{ "include": "#group" }, { "include": "#code" }]
+        },
+        {
+          "begin": "\\[",
+          "beginCaptures": { "0": { "name": "punctuation.section.brackets.begin.slg" } },
+          "end": "\\]",
+          "endCaptures": { "0": { "name": "punctuation.section.brackets.end.slg" } },
+          "patterns": [{ "include": "#group" }, { "include": "#code" }]
+        }
+      ]
     },
     "head": {
       "patterns": [
@@ -303,13 +349,13 @@
         { "name": "storage.modifier.ownership.slg", "match": "\\b(?:own|ref|mut)\\b" },
         { "name": "storage.modifier.visibility.slg", "match": "\\bpub\\b" },
         { "name": "storage.type.slg", "match": "\\b(?:let|var)\\b" },
-        { "name": "constant.language.boolean.slg", "match": "\\b(?:true|false)(?!(?![²³])\\w)" },
-        { "name": "constant.language.none.slg", "match": "\\bnone(?!(?![²³])\\w)" },
-        { "name": "variable.language.slg", "match": "\\b(?:it|self|_)(?!(?![²³])\\w)" },
+        { "name": "constant.language.boolean.slg", "match": "\\b(?:true|false)(?!(?![²³])\\w)(?!\\s*\\()" },
+        { "name": "constant.language.none.slg", "match": "\\bnone(?!(?![²³])\\w)(?!\\s*\\()" },
+        { "name": "variable.language.slg", "match": "\\b(?:it|self|_)(?!(?![²³])\\w)(?!\\s*\\()" },
         { "name": "support.function.core.slg", "match": "\\b(?:now|try_call|all|race|timeout)\\b(?=\\s*\\()" },
         {
           "name": "entity.name.type.slg support.type.core.slg",
-          "match": "\\b(?:Int|Decimal|Money|Float|Time|Text|Bytes|Bool|Option|Result|List|Set|Map|Id|Trace|Token|Atomic|Array|Replicated|[ui](?:8|16|32|64))\\b"
+          "match": "\\b(?:Int|Decimal|Money|Float|Time|Text|Bytes|Bool|Option|Result|List|Set|Map|Range|Id|Trace|Token|Atomic|Array|Replicated|[ui](?:8|16|32|64))\\b"
         },
         { "name": "variable.other.constant.slg constant.other.slg", "match": "\\b[A-Z][A-Z0-9_]+(?!(?![²³])\\w)" },
         { "name": "entity.name.type.class.slg", "match": "\\p{Lu}(?:(?![²³])\\w)*" },

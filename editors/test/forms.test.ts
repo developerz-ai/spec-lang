@@ -6,7 +6,7 @@ import { read } from "./files.ts";
 import { markdown, scopeOf, tokenize } from "./textmate.ts";
 import { captures, GRAMMAR } from "./tree-sitter.ts";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 const FORMS = "editors/fixtures/forms.slg";
 

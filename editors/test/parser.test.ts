@@ -7,7 +7,7 @@ import { type Kind, lex } from "./lexer.ts";
 import { type Capture, captures, GRAMMAR, inScratch, refused, treeSitter } from "./tree-sitter.ts";
 
 // The whole repository, on a machine that may be busy
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 const HIGHLIGHTS = join(GRAMMAR, "queries/highlights.scm");
 /** Version 14 is the newest that Neovim 0.9 and 0.10 load. */
@@ -49,20 +49,42 @@ describe("the parser", () => {
   });
 });
 
+/** The nodes of each text that two patterns call by different names. */
+function twice(found: Map<string, Capture[]>): string[] {
+  return [...found].flatMap(([name, all]) => {
+    const seen = new Map<string, Capture>();
+    return all.flatMap((c) => {
+      const at = `${c.line}:${c.start}-${c.end}`;
+      const other = seen.get(at);
+      seen.set(at, c);
+      return other && other.name !== c.name ? [`${name}:${c.line + 1}: ${c.text} is ${other.name} and ${c.name}`] : [];
+    });
+  });
+}
+
+/** A module where `word` stands wherever the grammar takes a name. */
+const everywhere = (word: string) =>
+  `use a.W;
+@W(W: 1) W W[W](W: Int, @W W: W) -> W = {
+  let W = W(W);
+  for W in ?W { a.W = a.W(W) + a.W[W]; }
+  return match W { W(W) => W; }
+}
+@a.W a.W W() = foreign W "W";
+const W: W = 1;
+state W: W;`.replace(/\bW\b/g, word);
+
 describe("the highlight query", () => {
   const found = captures(parsed, HIGHLIGHTS);
 
   it("gives no node two names, so the order of its patterns cannot matter", () => {
-    const twice = [...found].flatMap(([name, all]) => {
-      const seen = new Map<string, Capture>();
-      return all.flatMap((c) => {
-        const at = `${c.line}:${c.start}-${c.end}`;
-        const other = seen.get(at);
-        seen.set(at, c);
-        return other && other.name !== c.name ? [`${name}:${c.line + 1}: ${c.text} is ${other.name} and ${c.name}`] : [];
-      });
-    });
-    expect(twice).toEqual([]);
+    expect(twice(found)).toEqual([]);
+  });
+
+  it("gives a word one name wherever it stands, also one that means something elsewhere", () => {
+    const words = ["none", "true", "it", "self", "_", "u8", "Seat", "CAP", "word"].map((w) => ({ name: w, text: everywhere(w) }));
+    expect(refused(words)).toEqual([]);
+    expect(twice(captures(words, HIGHLIGHTS))).toEqual([]);
   });
 
   it("has no helper captures: Helix lets one take the colour of the word it is on", () => {

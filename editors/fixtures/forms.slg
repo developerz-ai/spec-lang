@@ -90,6 +90,9 @@ handler out {
   @uses(out.write) rule line(text: Text);
   test text -> Text;
 }
+handler clock {
+  fn now -> Time = foreign engine "clock.now";
+}
 handler PretendOut(sent: mut List[Text] = []) = {
   out.line(text) -> sent.push(text);
   out.text -> sent.map(line => "{line}\n").join("");
@@ -133,3 +136,7 @@ test own = { for match in lib.CAP { f(match); } }
 // A kind may be a path
 web.page Home(title: Text);
 web.route home(at: Url) = Home("hi");
+
+// A parameter may lack its type, and a rule may be called what is a value elsewhere
+note paged(size, most = f(a, b), sizes: Map[a, b], wide) = page_policy;
+rule none(it: Int) = { if it == 0 { none(1); self(it); } else { last = none; } }

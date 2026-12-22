@@ -13,20 +13,20 @@ rule pay(id: Id[Account], n: Cents) = {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier)))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     body: (block
       (let_statement
-        name: (identifier)
+        name: (name)
         value: (else_expression
           left: (index
             of: (identifier)
@@ -38,16 +38,16 @@ rule pay(id: Id[Account], n: Cents) = {
           of: (index
             of: (identifier)
             (identifier))
-          name: (identifier))
+          name: (name))
         value: (binary_expression
           left: (member
             of: (identifier)
-            name: (identifier))
+            name: (name))
           right: (identifier)))
       (expression_statement
         (method_call
           of: (identifier)
-          name: (identifier)
+          name: (name)
           (arguments
             (identifier)))))))
 
@@ -65,44 +65,44 @@ rule purge(n: Int) = {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     body: (block
       (for_statement
-        name: (identifier)
+        name: (name)
         over: (method_call
           of: (method_call
             of: (member
               of: (identifier)
-              name: (identifier))
-            name: (identifier)
+              name: (name))
+            name: (name)
             (arguments
               (comparison
                 (binary_expression
                   left: (member
                     of: (identifier)
-                    name: (identifier))
+                    name: (name))
                   right: (number
                     (unit)))
                 (call
-                  function: (identifier)
+                  function: (name)
                   (arguments)))))
-          name: (identifier)
+          name: (name)
           (arguments
             (identifier)))
         body: (block
           (expression_statement
             (method_call
               of: (identifier)
-              name: (identifier)
+              name: (name)
               (arguments
                 (member
                   of: (identifier)
-                  name: (identifier)))))))
+                  name: (name)))))))
       (while_statement
         condition: (comparison
           (identifier)
@@ -129,11 +129,11 @@ fn sign(n: Int) -> Int = {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
@@ -188,14 +188,14 @@ fn open(s: Seat, t: Time) -> Bool = match s {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
@@ -207,7 +207,7 @@ fn open(s: Seat, t: Time) -> Bool = match s {
           value: (identifier))
         (arm
           pattern: (call
-            function: (identifier)
+            function: (name)
             (arguments
               (identifier)
               (identifier)))
@@ -238,11 +238,11 @@ test ana_holds = {
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (method_call
           of: (identifier)
-          name: (identifier)
+          name: (name)
           (arguments
             (number
               (unit))))
@@ -252,13 +252,13 @@ test ana_holds = {
             (number))
           right: (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (block
       (expression_statement
         (arrow
           left: (call
-            function: (identifier)
+            function: (name)
             (arguments
               (identifier)
               (number)))
@@ -267,7 +267,7 @@ test ana_holds = {
       (expression_statement
         (arrow
           left: (call
-            function: (identifier)
+            function: (name)
             (arguments
               (identifier)
               (number)))
@@ -289,40 +289,40 @@ rule record(out: Outcome) -> Int = {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
     body: (block
       (let_statement
-        name: (identifier)
+        name: (name)
         value: (match
           value: (identifier)
           arms: (arms
             (arm
               pattern: (call
-                function: (identifier)
+                function: (name)
                 (arguments
                   (identifier)))
               value: (call
-                function: (identifier)
+                function: (name)
                 (arguments
                   (identifier))))
             (arm
               pattern: (call
-                function: (identifier)
+                function: (name)
                 (arguments
                   (identifier)))
               value: (identifier)))))
       (let_statement
-        name: (identifier)
+        name: (name)
         value: (if_expression
           condition: (call
-            function: (identifier)
+            function: (name)
             (arguments
               (identifier)))
           then: (number)
@@ -332,8 +332,8 @@ rule record(out: Outcome) -> Int = {
                 left: (member
                   of: (member
                     of: (identifier)
-                    name: (identifier))
-                  name: (identifier))
+                    name: (name))
+                  name: (name))
                 right: (number)))
             right: (number))))
       (return_statement

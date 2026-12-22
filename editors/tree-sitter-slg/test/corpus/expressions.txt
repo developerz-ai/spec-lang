@@ -9,8 +9,8 @@ law l = a <= b <= c and x in xs;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (binary_expression
       left: (comparison
         (identifier)
@@ -31,8 +31,8 @@ law l = not a and b or c implies d implies e;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (binary_expression
       left: (binary_expression
         left: (binary_expression
@@ -55,8 +55,8 @@ const a: Int = head + 1 band 63 == 0;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (comparison
@@ -79,15 +79,15 @@ type H = 0..<n;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (range
       left: (number)
       right: (number)))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (range
       left: (number)
       right: (identifier))))
@@ -103,8 +103,8 @@ const all: Ms = [10ms, 60Hz, 4KiB, 80°C, 70%, 19.99USD, 5u64, 9.81[m/s²], 5m �
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (list
@@ -147,11 +147,11 @@ law l(a: Bool) = ¬a ∧ 1 ∈ s ∨ 2 ≤ 3 ⇒ 4 ≥ 3 × x² ÷ y³;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     body: (binary_expression
       left: (binary_expression
@@ -185,21 +185,21 @@ const f: F = xs.map(x => x * 2).fold(0, (acc, x) => acc + x);
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (method_call
       of: (method_call
         of: (identifier)
-        name: (identifier)
+        name: (name)
         (arguments
           (lambda
             parameter: (identifier)
             body: (binary_expression
               left: (identifier)
               right: (number)))))
-      name: (identifier)
+      name: (name)
       (arguments
         (number)
         (lambda
@@ -221,13 +221,13 @@ const f: F = xs.map(x => { return x; });
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (method_call
       of: (identifier)
-      name: (identifier)
+      name: (name)
       (arguments
         (lambda
           parameter: (identifier)
@@ -246,22 +246,22 @@ rule r(ring: mut Ring, f: own Frame) = machine { g(ref ring); }
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (ownership
           operand: (identifier)))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (ownership
           operand: (identifier))))
     body: (machine_body
       (block
         (expression_statement
           (call
-            function: (identifier)
+            function: (name)
             (arguments
               (ownership
                 operand: (identifier)))))))))
@@ -277,8 +277,8 @@ const v: V = [(), (1, 2), (3,), [], [1, 2,], (a: 1)];
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (list
@@ -294,7 +294,7 @@ const v: V = [(), (1, 2), (3,), [], [1, 2,], (a: 1)];
         (number))
       (group
         (named_argument
-          name: (identifier)
+          name: (name)
           value: (number))))))
 
 ===================
@@ -308,8 +308,8 @@ const v: V = m[k] else xs.first else fail NoAccount;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (else_expression
@@ -319,7 +319,7 @@ const v: V = m[k] else xs.first else fail NoAccount;
           (identifier))
         right: (member
           of: (identifier)
-          name: (identifier)))
+          name: (name)))
       right: (fail_expression
         error: (identifier)))))
 
@@ -335,11 +335,11 @@ law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (union
@@ -348,37 +348,37 @@ law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
               right: (identifier))
             right: (identifier))))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     body: (method_call
       of: (member
         of: (identifier)
-        name: (identifier))
-      name: (identifier)
+        name: (name))
+      name: (name)
       (arguments
         (binary_expression
           left: (method_call
             of: (index
               of: (member
                 of: (identifier)
-                name: (identifier))
+                name: (name))
               (identifier))
-            name: (identifier)
+            name: (name)
             (arguments
               (call
-                function: (identifier)
+                function: (name)
                 (arguments
                   (identifier)))))
           right: (comparison
             (index
               of: (member
                 of: (identifier)
-                name: (identifier))
+                name: (name))
               (identifier))
             (index
               of: (member
                 of: (identifier)
-                name: (identifier))
+                name: (name))
               (identifier))))))))
 
 ==============================
@@ -393,11 +393,11 @@ law vip_never_pays_more(b: Money[USD] where self >= 0USD, e: Time) =
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (where_expression
           left: (index
             of: (identifier)
@@ -407,17 +407,17 @@ law vip_never_pays_more(b: Money[USD] where self >= 0USD, e: Time) =
             (number
               (unit)))))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     body: (comparison
       (call
-        function: (identifier)
+        function: (name)
         (arguments
           (identifier)
           (identifier)
           (identifier)))
       (call
-        function: (identifier)
+        function: (name)
         (arguments
           (identifier)
           (identifier)
@@ -434,8 +434,8 @@ const GRAVITY: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (index
         of: (identifier)

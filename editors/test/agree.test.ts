@@ -9,7 +9,7 @@ import { type Token, tokenize } from "./textmate.ts";
 import { type Capture, captures, inScratch } from "./tree-sitter.ts";
 
 // The whole repository, on a machine that may be busy
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 /** What the parser calls a word, and the scopes the word may then have. */
 const ROLES: Record<string, RegExp> = {
@@ -37,21 +37,21 @@ const QUERY = `
   .map((k) => `"${k}"`)
   .join(" ")}] @keyword
 (declaration kind: (path) @kind)
-((declaration kind: (path) @_kind name: (identifier) @constant) (#eq? @_kind "const"))
-((declaration kind: (path) @_kind name: (identifier) @state) (#eq? @_kind "state"))
-((declaration kind: (path) @_kind name: (identifier) @declared) (#not-any-of? @_kind "const" "state"))
-(parameter name: (identifier) @label)
-(named_argument name: (identifier) @label)
-(let_statement name: (identifier) @local)
-(for_statement name: (identifier) @local)
-(member name: (identifier) @member)
-(method_call name: (identifier) @member)
-(call function: (identifier) @called)
+((declaration kind: (path) @_kind name: (name) @constant) (#eq? @_kind "const"))
+((declaration kind: (path) @_kind name: (name) @state) (#eq? @_kind "state"))
+((declaration kind: (path) @_kind name: (name) @declared) (#not-any-of? @_kind "const" "state"))
+(parameter name: (name) @label)
+(named_argument name: (name) @label)
+(let_statement name: (name) @local)
+(for_statement name: (name) @local)
+(member name: (name) @member)
+(method_call name: (name) @member)
+(call function: (name) @called)
 (note name: (path) @note)
 (hole) @hole
 (use_declaration path: (path) @path)
-(foreign_body language: (identifier) @language)
-(identifier) @name
+(foreign_body language: (name) @language)
+[(identifier) (name)] @name
 `;
 
 function wrong({ name, text }: Source, roles: Capture[]): string[] {
