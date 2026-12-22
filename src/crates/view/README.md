@@ -63,7 +63,7 @@ Every JSON graph has `counts` (nodes and edges, in total and by kind), `nodes` a
 |---|---|
 | `src/lib.rs` | the API above |
 | `src/facts.rs` | what every view reads off the IR: declarations by qualified name, and for each what it calls, reads, writes, constructs and names, with the phase (signature, guard, body, cases), from `spec_lang_ir::refs` |
-| `src/graph.rs` `src/json.rs` `src/text.rs` | the node-and-edge model, its Mermaid and JSON printers, escaping for each format |
+| `src/graph.rs` `src/text.rs` | the node-and-edge model, its Mermaid and JSON printers, escaping for each format |
 | `src/class.rs` `src/state.rs` `src/sequence.rs` | the three UML models, each with Mermaid, PlantUML and JSON printers |
 | `src/modules.rs` `src/effects.rs` `src/calls.rs` `src/impact.rs` | the graph views |
 | `src/pseudo.rs` `src/pages.rs` `src/site.rs` `src/provenance.rs` | pseudocode, the Markdown pages, the explorer, the reader of `provenance.json` |

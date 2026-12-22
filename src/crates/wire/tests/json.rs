@@ -241,3 +241,21 @@ fn random_text(rng: &mut Rng) -> String {
         })
         .collect()
 }
+
+#[test]
+fn no_value_is_null_and_an_absent_member_is_left_out() {
+    let (some, none): (Option<&str>, Option<&str>) = (Some("x"), None);
+    let o = Object::new().set("a", some).set("b", none).set_opt("c", some).set_opt("d", none);
+    assert_eq!(o.to_string(), r#"{"a":"x","b":null,"c":"x"}"#);
+}
+
+#[test]
+fn members_and_items_are_collected_in_order() {
+    let o: Object = [("b", 1), ("a", 2), ("b", 3)].into_iter().collect();
+    assert_eq!(o.to_string(), r#"{"b":3,"a":2}"#);
+    let kept = vec!["x".to_string(), "y".to_string()];
+    assert_eq!(
+        Object::new().set("kept", &kept).set("n", vec![1, 2]).pretty(),
+        "{\n  \"kept\": [\"x\", \"y\"],\n  \"n\": [1, 2]\n}\n"
+    );
+}

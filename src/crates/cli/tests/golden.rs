@@ -7,12 +7,10 @@
 
 #[path = "support/files.rs"]
 mod files;
-#[path = "support/json.rs"]
-mod json;
 #[path = "support/pool.rs"]
 mod pool;
 
-use json::Json;
+use spec_lang_wire::Json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -206,14 +204,24 @@ fn diagnostics(report: &str) -> Result<Vec<Found>, String> {
     let mut out = Vec::new();
     for line in report.lines() {
         let object = Json::parse(line).map_err(|e| format!("not a JSON line: {e}: {line}"))?;
-        let d = if object.get("diagnostic") == &Json::Null { &object } else { object.get("diagnostic") };
-        let Some(code) = d.get("code").str() else { continue };
-        let text = |key: &str| d.get(key).str().unwrap_or_default().to_string();
-        let line = d.get("span").get("start").get("line").num().unwrap_or_default();
-        let place = d.get("span").get("file").str().map(|file| (file.to_string(), line as u32));
-        out.push(Found { code: code.to_string(), severity: text("severity"), message: text("message"), place });
+        let d = object.get("diagnostic").filter(|d| **d != Json::Null).unwrap_or(&object);
+        let text = |key: &str| d.get(key).and_then(Json::as_str).map(str::to_string);
+        let Some(code) = text("code") else { continue };
+        out.push(Found {
+            code,
+            severity: text("severity").unwrap_or_default(),
+            message: text("message").unwrap_or_default(),
+            place: place(d),
+        });
     }
     Ok(out)
+}
+
+/// The file and line a diagnostic starts at.
+fn place(d: &Json) -> Option<Place> {
+    let span = d.get("span")?;
+    let line = span.get("start")?.get("line")?.as_int()?;
+    Some((span.get("file")?.as_str()?.to_string(), u32::try_from(line).ok()?))
 }
 
 /// `"micros":123` as `"micros":0`, wherever it stands in a JSON line.

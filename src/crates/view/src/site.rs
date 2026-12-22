@@ -433,17 +433,13 @@ impl Site<'_, '_> {
                 for span in prov.of_decl(&d.qname) {
                     any = true;
                     let text = span.text();
-                    let role = if span.role.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" <span class=\"dim\">{}</span>", h(&span.role))
-                    };
+                    let kind = format!(" <span class=\"dim\">{}</span>", h(&span.kind));
                     if prov.href.is_empty() {
-                        let _ = writeln!(body, "<li>{}: <code>{}</code>{role}</li>", h(&prov.backend), h(&text));
+                        let _ = writeln!(body, "<li>{}: <code>{}</code>{kind}</li>", h(&prov.backend), h(&text));
                     } else {
                         let _ = writeln!(
                             body,
-                            "<li>{}: <a href=\"{up}{}{}\"><code>{}</code></a>{role}</li>",
+                            "<li>{}: <a href=\"{up}{}{}\"><code>{}</code></a>{kind}</li>",
                             h(&prov.backend),
                             h(&prov.href),
                             h(&span.file),

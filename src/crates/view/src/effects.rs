@@ -10,8 +10,8 @@
 
 use crate::facts::{Facts, Kind};
 use crate::graph::Graph;
-use crate::json::Json;
 use spec_lang_ir::DeclRef;
+use spec_lang_wire::{Json, Object};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectRow {
@@ -152,26 +152,23 @@ impl Effects {
         g
     }
 
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Object {
         let rows = self.rows.iter().map(|r| {
-            Json::obj([
-                ("rule", Json::str(&r.rule)),
-                ("uses", Json::strs(&r.declared)),
-                ("reads", Json::strs(&r.reads)),
-                ("writes", Json::strs(&r.writes)),
-                ("outside", Json::strs(&r.outside)),
-                ("undeclared", Json::strs(&r.undeclared)),
-                ("unused", Json::strs(&r.unused)),
-            ])
+            Object::new()
+                .set("rule", &r.rule)
+                .set("uses", &r.declared)
+                .set("reads", &r.reads)
+                .set("writes", &r.writes)
+                .set("outside", &r.outside)
+                .set("undeclared", &r.undeclared)
+                .set("unused", &r.unused)
         });
-        let conflicts = self
-            .conflicts
-            .iter()
-            .map(|c| Json::obj([("a", Json::str(&c.a)), ("b", Json::str(&c.b)), ("states", Json::strs(&c.states))]));
-        let Json::Obj(mut fields) = self.graph.to_json() else { return Json::Null };
-        fields.push(("rules".to_string(), Json::Arr(rows.collect())));
-        fields.push(("conflict_count".to_string(), Json::count(self.conflicts.len())));
-        fields.push(("conflicts".to_string(), Json::Arr(conflicts.collect())));
-        Json::Obj(fields)
+        let conflicts =
+            self.conflicts.iter().map(|c| Object::new().set("a", &c.a).set("b", &c.b).set("states", &c.states));
+        self.graph
+            .to_json()
+            .set("rules", rows.collect::<Json>())
+            .set("conflict_count", self.conflicts.len())
+            .set("conflicts", conflicts.collect::<Json>())
     }
 }

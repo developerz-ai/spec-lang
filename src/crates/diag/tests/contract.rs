@@ -3,8 +3,9 @@
 #![allow(clippy::unwrap_used)]
 
 use spec_lang_diag::contract::*;
-use spec_lang_diag::{Diag, Edit, JsonWriter, Severity};
+use spec_lang_diag::{Diag, Edit, Severity};
 use spec_lang_syntax::{SourceFile, SourceMap, Span};
+use spec_lang_wire::Json;
 
 const SOURCE: &str = "\
 law conserved(t: Trace[transfer]) = t.steps.all(same(it));
@@ -141,7 +142,7 @@ fn json_says_all_of_it() {
         r#""evidence":{"before":"sampled","after":"refuted","trusts":["engine"]},"#.to_string(),
         r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2},"#.to_string(),
         r#""owner":"the owner of conserved","hole":{"name":"rest","live":{"a":"1","b":"2"}},"#.to_string(),
-        format!(r#""lesson":{{"card":{},"form":{}}},"#, JsonWriter::str(lesson.card), JsonWriter::str(lesson.form)),
+        format!(r#""lesson":{{"card":{},"form":{}}},"#, Json::from(lesson.card), Json::from(lesson.form)),
         r#""related":["bank.keeps_all","bank.round_trip"],"notes":["seed 7"]}"#.to_string(),
     ];
     assert_eq!(d.json(&map).to_string(), want.concat());

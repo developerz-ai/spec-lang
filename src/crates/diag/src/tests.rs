@@ -68,12 +68,6 @@ fn a_snippet_stands_under_its_line() {
     assert_eq!(Diag::load("no file").human(&map), "error[E-LOAD]: no file\n  -->\n");
 }
 
-#[test]
-fn json_escapes_what_json_must() {
-    let text = JsonWriter::str("\"\\\n\r\t\u{1}é");
-    assert_eq!(text.to_string(), r#""\"\\\n\r\t\u0001é""#);
-}
-
 /// Every code used in the workspace sources has its row in `codes.md`, in the
 /// table of its stage and not in Reserved. The other direction, a registered
 /// code nothing reports, is `cli/tests/golden.rs`.

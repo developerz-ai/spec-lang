@@ -1,8 +1,8 @@
 //! The node-and-edge model behind the module, effect, call and impact views,
 //! with its Mermaid flowchart and JSON printers.
 
-use crate::json::Json;
 use crate::text;
+use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -51,14 +51,13 @@ pub struct Counts {
 }
 
 impl Counts {
-    pub fn to_json(&self) -> Json {
-        let by = |m: &BTreeMap<String, usize>| Json::Obj(m.iter().map(|(k, n)| (k.clone(), Json::count(*n))).collect());
-        Json::obj([
-            ("nodes", Json::count(self.nodes)),
-            ("edges", Json::count(self.edges)),
-            ("nodes_by_kind", by(&self.nodes_by_kind)),
-            ("edges_by_kind", by(&self.edges_by_kind)),
-        ])
+    pub fn to_json(&self) -> Object {
+        let by = |kinds: &BTreeMap<String, usize>| kinds.iter().map(|(kind, n)| (kind, *n)).collect::<Object>();
+        Object::new()
+            .set("nodes", self.nodes)
+            .set("edges", self.edges)
+            .set("nodes_by_kind", by(&self.nodes_by_kind))
+            .set("edges_by_kind", by(&self.edges_by_kind))
     }
 
     /// `12 nodes (8 rule, 2 state, ...), 20 edges (...)`.
@@ -124,34 +123,27 @@ impl Graph {
         Counts { nodes: self.nodes.len(), edges: self.edges.len(), nodes_by_kind, edges_by_kind }
     }
 
-    pub fn to_json(&self) -> Json {
+    /// An empty group, declaration or label is left out.
+    pub fn to_json(&self) -> Object {
+        let given = |text: &str| (!text.is_empty()).then(|| text.to_string());
         let nodes = self.nodes.iter().map(|n| {
-            let mut f = vec![("id", Json::str(&n.id)), ("kind", Json::str(&n.kind)), ("label", Json::str(&n.label))];
-            if !n.group.is_empty() {
-                f.push(("group", Json::str(&n.group)));
-            }
-            if !n.decl.is_empty() {
-                f.push(("decl", Json::str(&n.decl)));
-            }
-            if n.hot {
-                f.push(("hot", Json::Bool(true)));
-            }
-            Json::obj(f)
+            Object::new()
+                .set("id", &n.id)
+                .set("kind", &n.kind)
+                .set("label", &n.label)
+                .set_opt("group", given(&n.group))
+                .set_opt("decl", given(&n.decl))
+                .set_opt("hot", n.hot.then_some(true))
         });
         let edges = self.edges.iter().map(|e| {
-            let mut f = vec![("from", Json::str(&e.from)), ("to", Json::str(&e.to)), ("kind", Json::str(&e.kind))];
-            if !e.label.is_empty() {
-                f.push(("label", Json::str(&e.label)));
-            }
-            Json::obj(f)
+            Object::new().set("from", &e.from).set("to", &e.to).set("kind", &e.kind).set_opt("label", given(&e.label))
         });
-        Json::obj([
-            ("view", Json::str(&self.view)),
-            ("title", Json::str(&self.title)),
-            ("counts", self.counts().to_json()),
-            ("nodes", Json::Arr(nodes.collect())),
-            ("edges", Json::Arr(edges.collect())),
-        ])
+        Object::new()
+            .set("view", &self.view)
+            .set("title", &self.title)
+            .set("counts", self.counts().to_json())
+            .set("nodes", nodes.collect::<Json>())
+            .set("edges", edges.collect::<Json>())
     }
 
     /// A Mermaid flowchart: one box per group, a shape per node kind, an arrow per edge kind.

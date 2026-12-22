@@ -4,10 +4,11 @@
 use crate::libraries::embedded;
 use crate::replay;
 use crate::shape::{arr, diagnostic, place};
-use spec_lang_diag::{Diag, JsonWriter as Json};
+use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Program, load_sources_with};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Config, Judged, Runner, plan};
+use spec_lang_wire::{Json, Object};
 
 /// One file of a program: its path (`todo/board.slg`, which names the module) and its text.
 pub type Source = (String, String);
@@ -50,14 +51,13 @@ pub(crate) fn load(sources: &[Source]) -> Result<Program, (SourceMap, Vec<Diag>)
 }
 
 fn opened(stage: &str, map: &SourceMap, diags: &[Diag], units: Json) -> Json {
-    Json::obj()
-        .set("stage", Json::str(stage))
-        .set("diagnostics", arr(diags, |d| diagnostic(map, d)))
-        .set("units", units)
+    let json =
+        Object::new().set("stage", stage).set("diagnostics", arr(diags, |d| diagnostic(map, d))).set("units", units);
+    json.into()
 }
 
 /// A declaration that has checks: `{decl, name, kind, place, why?}`.
-fn unit(p: &Program, d: DeclRef) -> Json {
+fn unit(p: &Program, d: DeclRef) -> Object {
     let info = p.info(d);
     let kind = match d {
         DeclRef::Law(_) => "law",
@@ -65,12 +65,12 @@ fn unit(p: &Program, d: DeclRef) -> Json {
         DeclRef::Test(t) if p.test(t).cases.is_empty() => "property",
         _ => "case",
     };
-    Json::obj()
-        .set("decl", Json::str(p.qualified(info)))
-        .set("name", Json::str(&info.name))
-        .set("kind", Json::str(kind))
+    Object::new()
+        .set("decl", p.qualified(info))
+        .set("name", &info.name)
+        .set("kind", kind)
         .set("place", place(&p.sources, info.name_span))
-        .set_opt("why", info.why.as_ref().map(Json::str))
+        .set_opt("why", info.why.as_ref())
 }
 
 impl Session {
@@ -93,14 +93,14 @@ impl Session {
             .iter()
             .find(|j| j.check.diag.is_some())
             .and_then(|j| replay::of(&self.prog, &mut runner, decl, j.counterexample.as_ref()));
-        Json::obj().set("checks", arr(&judged, |j| check(&self.prog.sources, j))).set_opt("replay", replay)
+        Object::new().set("checks", arr(&judged, |j| check(&self.prog.sources, j))).set_opt("replay", replay).into()
     }
 
     /// Step through a test that takes no arguments, whether it holds or not.
     pub fn replay(&self, unit: usize) -> Json {
         let Some(&decl) = self.plan.get(unit) else { return Json::Null };
         let mut runner = Runner::new(&self.prog, config());
-        replay::of(&self.prog, &mut runner, decl, None).unwrap_or(Json::Null)
+        replay::of(&self.prog, &mut runner, decl, None).into()
     }
 }
 
@@ -109,13 +109,13 @@ fn config() -> Config {
     Config { jobs: 1, ..Config::default() }
 }
 
-fn check(map: &SourceMap, j: &Judged) -> Json {
+fn check(map: &SourceMap, j: &Judged) -> Object {
     let c = &j.check;
-    Json::obj()
-        .set("kind", Json::str(c.kind.as_str()))
-        .set("decl", Json::str(&c.decl))
-        .set("label", Json::str(&c.label))
-        .set("status", Json::str(c.status.as_str().to_lowercase()))
-        .set("evidence", Json::str(c.evidence.to_string()))
+    Object::new()
+        .set("kind", c.kind.as_str())
+        .set("decl", &c.decl)
+        .set("label", &c.label)
+        .set("status", c.status.as_str().to_lowercase())
+        .set("evidence", c.evidence.to_string())
         .set_opt("diagnostic", c.diag.as_ref().map(|d| diagnostic(map, d)))
 }

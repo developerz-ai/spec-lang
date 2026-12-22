@@ -4,17 +4,17 @@
 
 use crate::explain;
 use crate::shape::{arr, place, world};
-use spec_lang_diag::JsonWriter as Json;
 use spec_lang_engine::display::{call, show};
 use spec_lang_engine::{Env, Event, Flow, Halt, Halted, Interp, Step, Trace, Value};
 use spec_lang_ir::*;
 use spec_lang_testing::{BrokenTrace, Counterexample, Runner};
+use spec_lang_wire::{Json, Object};
 use std::rc::Rc;
 
 /// `{from, start, steps, with, why?}`: how `decl` runs, on the case that
 /// broke it when there is one. `None` when there is nothing to step through:
 /// a table row, a law that holds, a `@given` world that cannot be built.
-pub fn of(p: &Program, runner: &mut Runner<'_>, decl: DeclRef, broken: Option<&Counterexample>) -> Option<Json> {
+pub fn of(p: &Program, runner: &mut Runner<'_>, decl: DeclRef, broken: Option<&Counterexample>) -> Option<Object> {
     match (decl, broken) {
         (DeclRef::Law(l), Some(Counterexample::Trace(t))) => trace(p, p.law(l), t),
         (DeclRef::Test(t), Some(Counterexample::Args(args))) => test(runner.given(t)?, t, args),
@@ -39,18 +39,18 @@ impl Reply {
         }
     }
 
-    fn json(&self) -> Json {
-        Json::obj().set("ok", Json::Bool(self.ok)).set("text", Json::str(&self.text))
+    fn json(&self) -> Object {
+        Object::new().set("ok", self.ok).set("text", &self.text)
     }
 }
 
 /// `{call, place, reply?, inside, world, lead?, broke?}`: one step.
 struct Shown {
     call: String,
-    place: Json,
+    place: Option<Object>,
     reply: Option<Reply>,
     /// The statements of the rule it called, in the order they ran.
-    inside: Vec<Json>,
+    inside: Vec<Object>,
     world: Json,
     /// It only leads to the start of a trace.
     lead: bool,
@@ -59,21 +59,21 @@ struct Shown {
 }
 
 impl Shown {
-    fn json(self) -> Json {
-        Json::obj()
-            .set("call", Json::str(self.call))
+    fn json(self) -> Object {
+        Object::new()
+            .set("call", self.call)
             .set("place", self.place)
             .set_opt("reply", self.reply.map(|r| r.json()))
-            .set("inside", Json::Arr(self.inside))
+            .set("inside", self.inside)
             .set("world", self.world)
-            .set("lead", Json::Bool(self.lead))
-            .set("broke", Json::Bool(self.broke))
+            .set("lead", self.lead)
+            .set("broke", self.broke)
     }
 }
 
-fn replay(from: &str, start: Json, steps: Vec<Shown>, with: Json, why: Option<Json>) -> Json {
-    Json::obj()
-        .set("from", Json::str(from))
+fn replay(from: &str, start: Json, steps: Vec<Shown>, with: Json, why: Option<Object>) -> Object {
+    Object::new()
+        .set("from", from)
         .set("start", start)
         .set("steps", arr(steps, Shown::json))
         .set("with", with)
@@ -81,11 +81,11 @@ fn replay(from: &str, start: Json, steps: Vec<Shown>, with: Json, why: Option<Js
 }
 
 fn named(p: &Program, values: &[(String, Value)]) -> Json {
-    arr(values, |(name, v)| Json::obj().set("name", Json::str(name)).set("text", Json::str(show(p, v))))
+    arr(values, |(name, v)| Object::new().set("name", name).set("text", show(p, v)))
 }
 
 /// The counterexample of a law, from the world it starts in to the step that breaks it.
-fn trace(p: &Program, law: &LawDecl, t: &BrokenTrace) -> Option<Json> {
+fn trace(p: &Program, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
     let mut it = Interp::new(p).ok()?;
     if let Some(w) = &t.start {
         it.world = w.clone();
@@ -153,7 +153,7 @@ fn short(p: &Program, e: &Event) -> String {
 }
 
 /// A test from its `@given` world, statement by statement, up to the one that fails.
-fn test(mut it: Interp<'_>, t: TestId, args: &[Value]) -> Option<Json> {
+fn test(mut it: Interp<'_>, t: TestId, args: &[Value]) -> Option<Object> {
     let p = it.prog;
     let test = p.test(t);
     let start = world(&it);
@@ -182,7 +182,7 @@ fn test(mut it: Interp<'_>, t: TestId, args: &[Value]) -> Option<Json> {
 
 /// The reply of the rule a test statement calls, and what happened inside it:
 /// run beside the test, in a copy of its world.
-fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Json>) {
+fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Object>) {
     let (StmtKind::Expr(e) | StmtKind::Expect { subject: e, .. } | StmtKind::Let { value: e, .. }) = &s.kind else {
         return (None, Vec::new());
     };
@@ -197,7 +197,7 @@ fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Json>) {
 
 /// `{text, place, bound?, failed?, world}` for each statement of a rule's body,
 /// run in a copy of the world, up to one that fails. Empty when a guard refuses the call.
-fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Json> {
+fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Object> {
     let p = it.prog;
     let rule = p.rule(r);
     let ExprKind::Block(body) = &rule.body.kind else { return Vec::new() };
@@ -217,11 +217,11 @@ fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Json> {
             Err(Halt::Fail(f)) => Some(show(p, &Value::Failure(f.clone()))),
             _ => None,
         };
-        let line = Json::obj()
-            .set("text", Json::str(p.snippet(s.span)))
+        let line = Object::new()
+            .set("text", p.snippet(s.span))
             .set("place", place(&p.sources, s.span))
-            .set_opt("bound", bound.map(Json::str))
-            .set_opt("failed", failed.map(Json::str))
+            .set_opt("bound", bound)
+            .set_opt("failed", failed)
             .set("world", world(&copy));
         out.push(line);
         if !matches!(end, Ok(Flow::Normal)) {

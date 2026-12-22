@@ -16,7 +16,7 @@
 #![allow(unsafe_code)]
 
 use crate::session::{Session, Source, open};
-use spec_lang_diag::JsonWriter as Json;
+use spec_lang_wire::Json;
 use std::cell::RefCell;
 
 #[derive(Default)]

@@ -11,7 +11,6 @@
 //! Edges are labelled `rule [guard, ...] / effect`.
 
 use crate::facts::{Facts, Kind, Target, each_stmt, stmt_exprs};
-use crate::json::Json;
 use crate::text;
 use spec_lang_ir::refs::{Phase, RefKind};
 use spec_lang_ir::visit::walk_expr;
@@ -19,6 +18,7 @@ use spec_lang_ir::{
     Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, RuleDecl, StmtKind, Ty, TypeDef,
     TypeId,
 };
+use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 /// One `@edge(from -> to, via: rule, by: who, after: t)` of a `flow`.
@@ -454,28 +454,24 @@ impl Machine {
         out
     }
 
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Object {
         let edges = self.transitions.iter().map(|t| {
-            Json::obj([
-                ("from", Json::str(t.from.text())),
-                ("to", Json::str(t.to.text())),
-                ("kind", Json::str(&t.source)),
-                ("rule", Json::str(&t.rule)),
-                ("guards", Json::strs(&t.guards)),
-                ("effects", Json::strs(&t.effects)),
-                ("label", Json::str(t.label())),
-            ])
+            Object::new()
+                .set("from", t.from.text())
+                .set("to", t.to.text())
+                .set("kind", &t.source)
+                .set("rule", &t.rule)
+                .set("guards", &t.guards)
+                .set("effects", &t.effects)
+                .set("label", t.label())
         });
-        Json::obj([
-            ("machine", Json::str(&self.name)),
-            ("type", Json::str(&self.ty)),
-            (
-                "counts",
-                Json::obj([("nodes", Json::count(self.node_count())), ("edges", Json::count(self.transitions.len()))]),
-            ),
-            ("nodes", Json::strs(&self.states)),
-            ("edges", Json::Arr(edges.collect())),
-        ])
+        let counts = Object::new().set("nodes", self.node_count()).set("edges", self.transitions.len());
+        Object::new()
+            .set("machine", &self.name)
+            .set("type", &self.ty)
+            .set("counts", counts)
+            .set("nodes", &self.states)
+            .set("edges", edges.collect::<Json>())
     }
 }
 

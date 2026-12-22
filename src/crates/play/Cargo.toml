@@ -7,6 +7,7 @@ publish.workspace = true
 description = "The interpreter behind the playground: a program in, its checks and stepped counterexamples out, as JSON over a WebAssembly boundary."
 
 [dependencies]
+spec-lang-wire.workspace = true
 spec-lang-syntax.workspace = true
 spec-lang-world.workspace = true
 spec-lang-diag.workspace = true

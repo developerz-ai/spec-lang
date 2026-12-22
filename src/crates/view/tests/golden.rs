@@ -145,8 +145,8 @@ fn generated_projects_have_provenance_the_views_can_read() {
         let done = facts.find("todo.board.done").unwrap();
         let impact = spec_lang_view::impact::impact(&facts, done, std::slice::from_ref(&prov));
         assert!(
-            impact.files.iter().any(|f| f.decl == "todo.board.done"),
-            "{name}: no emitted span names todo.board.done"
+            impact.files.iter().any(|f| f.decl == "todo.board.done" && f.kind == "rule"),
+            "{name}: no emitted span is the rule todo.board.done"
         );
     }
 }

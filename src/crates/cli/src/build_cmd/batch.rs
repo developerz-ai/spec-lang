@@ -10,9 +10,10 @@
 
 use super::{PRINTERS, files, human, load, printer_for, target_names};
 use crate::output::emit;
-use spec_lang_diag::{Diag, JsonWriter};
+use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
 use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -132,14 +133,14 @@ fn merged(jobs: &[(&String, &Lowered)], printed: &[Result<Vec<OutFile>, Refused>
     Ok(all.into_values().cloned().collect())
 }
 
-fn line(target: &str, name: &str, result: &Result<Vec<OutFile>, Refused>) -> JsonWriter {
-    let head = JsonWriter::obj().set("target", JsonWriter::str(target)).set("program", JsonWriter::str(name));
+fn line(target: &str, name: &str, result: &Result<Vec<OutFile>, Refused>) -> Object {
+    let head = Object::new().set("target", target).set("program", name);
     match result {
-        Ok(files) => head.set("status", JsonWriter::str("printed")).set("files", JsonWriter::Int(files.len() as i128)),
-        Err(r) => head
-            .set("status", JsonWriter::str("refused"))
-            .set("codes", JsonWriter::Arr(r.codes.iter().map(|c| JsonWriter::str(*c)).collect()))
-            .set("why", JsonWriter::str(&r.why)),
+        Ok(files) => head.set("status", "printed").set("files", files.len()),
+        Err(r) => {
+            let codes: Json = r.codes.iter().copied().collect();
+            head.set("status", "refused").set("codes", codes).set("why", &r.why)
+        }
     }
 }
 

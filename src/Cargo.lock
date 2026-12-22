@@ -57,6 +57,7 @@ dependencies = [
  "spec-lang-syntax",
  "spec-lang-testing",
  "spec-lang-view",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
@@ -68,6 +69,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-wire",
 ]
 
 [[package]]
@@ -78,6 +80,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-wire",
 ]
 
 [[package]]
@@ -169,6 +172,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
@@ -182,6 +186,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
@@ -210,6 +215,7 @@ version = "0.1.0"
 dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-wire",
 ]
 
 [[package]]

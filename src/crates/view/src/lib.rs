@@ -21,7 +21,6 @@ pub mod effects;
 pub mod facts;
 pub mod graph;
 pub mod impact;
-pub mod json;
 pub mod modules;
 pub mod pages;
 pub mod provenance;
@@ -32,9 +31,9 @@ pub mod state;
 pub mod text;
 
 use facts::Facts;
-use json::Json;
 use provenance::Provenance;
 use spec_lang_ir::{DeclRef, Program};
+use spec_lang_wire::{Json, Object};
 use state::FlowEdge;
 use std::fmt;
 use std::path::Path;
@@ -310,43 +309,27 @@ pub fn diagram(
     })
 }
 
-fn states_json(machines: &[&state::Machine]) -> Json {
-    let nodes: usize = machines.iter().map(|m| m.node_count()).sum();
-    let edges: usize = machines.iter().map(|m| m.transitions.len()).sum();
-    Json::obj([
-        ("view", Json::str("state")),
-        (
-            "counts",
-            Json::obj([
-                ("machines", Json::count(machines.len())),
-                ("nodes", Json::count(nodes)),
-                ("edges", Json::count(edges)),
-            ]),
-        ),
-        ("machines", Json::Arr(machines.iter().map(|m| m.to_json()).collect())),
-    ])
+fn states_json(machines: &[&state::Machine]) -> Object {
+    let counts = Object::new()
+        .set("machines", machines.len())
+        .set("nodes", machines.iter().map(|m| m.node_count()).sum::<usize>())
+        .set("edges", machines.iter().map(|m| m.transitions.len()).sum::<usize>());
+    let machines: Json = machines.iter().map(|m| m.to_json()).collect();
+    Object::new().set("view", "state").set("counts", counts).set("machines", machines)
 }
 
-fn sequences_json(seqs: &[&sequence::Sequence]) -> Json {
-    let nodes: usize = seqs.iter().map(|s| s.participants.len()).sum();
-    let edges: usize = seqs.iter().map(|s| s.message_count()).sum();
-    Json::obj([
-        ("view", Json::str("sequence")),
-        (
-            "counts",
-            Json::obj([
-                ("sequences", Json::count(seqs.len())),
-                ("nodes", Json::count(nodes)),
-                ("edges", Json::count(edges)),
-            ]),
-        ),
-        ("sequences", Json::Arr(seqs.iter().map(|s| s.to_json()).collect())),
-    ])
+fn sequences_json(seqs: &[&sequence::Sequence]) -> Object {
+    let counts = Object::new()
+        .set("sequences", seqs.len())
+        .set("nodes", seqs.iter().map(|s| s.participants.len()).sum::<usize>())
+        .set("edges", seqs.iter().map(|s| s.message_count()).sum::<usize>());
+    let seqs: Json = seqs.iter().map(|s| s.to_json()).collect();
+    Object::new().set("view", "sequence").set("counts", counts).set("sequences", seqs)
 }
 
-fn impacts_json(f: &Facts<'_>, provenance: &[Provenance]) -> Json {
-    let all: Vec<Json> = (0..f.decls.len()).map(|i| impact::impact(f, i, provenance).to_json(false)).collect();
-    Json::obj([("view", Json::str("impact")), ("count", Json::count(all.len())), ("declarations", Json::Arr(all))])
+fn impacts_json(f: &Facts<'_>, provenance: &[Provenance]) -> Object {
+    let all: Json = (0..f.decls.len()).map(|i| impact::impact(f, i, provenance).to_json(false)).collect();
+    Object::new().set("view", "impact").set("count", f.decls.len()).set("declarations", all)
 }
 
 /// `view --as pseudo [<module>]`: one module, or every module that has a

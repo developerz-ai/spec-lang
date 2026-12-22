@@ -8,10 +8,10 @@
 //! ```
 
 use crate::output::emit;
-use spec_lang_diag::JsonWriter;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_testing::{Config, run_all};
+use spec_lang_wire::{Json, Object};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -129,33 +129,25 @@ fn card(prog: &Program, name: &str, json: bool) -> u8 {
         DeclRef::App(_) => "app",
     };
     if json {
-        let list = |xs: &[String]| JsonWriter::Arr(xs.iter().map(JsonWriter::str).collect());
-        let j = JsonWriter::obj()
-            .set("decl", JsonWriter::str(&qualified))
-            .set("kind", JsonWriter::str(kind))
-            .set("pub", JsonWriter::Bool(info.is_pub))
-            .set("at", JsonWriter::str(loc.to_string()))
-            .set("why", info.why.as_ref().map_or(JsonWriter::Null, JsonWriter::str))
-            .set("source", JsonWriter::str(prog.snippet(info.span)))
-            .set("foreign", foreign_of(prog, d).map_or(JsonWriter::Null, |f| JsonWriter::str(f.to_string())))
-            .set("names", list(&names))
-            .set("named_by", list(&callers))
-            .set(
-                "checks",
-                JsonWriter::Arr(
-                    checks
-                        .iter()
-                        .map(|c| {
-                            JsonWriter::obj()
-                                .set("kind", JsonWriter::str(c.kind.as_str()))
-                                .set("decl", JsonWriter::str(&c.decl))
-                                .set("label", JsonWriter::str(&c.label))
-                                .set("status", JsonWriter::str(c.status.as_str().to_lowercase()))
-                                .set("evidence", JsonWriter::str(c.evidence.to_string()))
-                        })
-                        .collect(),
-                ),
-            );
+        let check = |c: &&spec_lang_testing::CheckResult| {
+            Object::new()
+                .set("kind", c.kind.as_str())
+                .set("decl", &c.decl)
+                .set("label", &c.label)
+                .set("status", c.status.as_str().to_lowercase())
+                .set("evidence", c.evidence.to_string())
+        };
+        let j = Object::new()
+            .set("decl", &qualified)
+            .set("kind", kind)
+            .set("pub", info.is_pub)
+            .set("at", loc.to_string())
+            .set("why", info.why.as_ref())
+            .set("source", prog.snippet(info.span))
+            .set("foreign", foreign_of(prog, d).map(|f| f.to_string()))
+            .set("names", &names)
+            .set("named_by", &callers)
+            .set("checks", checks.iter().map(check).collect::<Json>());
         emit(&format!("{j}\n"));
     } else {
         let mut out = format!("{qualified}  {kind}{}  {loc}\n", if info.is_pub { ", pub" } else { "" });

@@ -11,10 +11,10 @@
 
 use crate::session::{Source, load};
 use crate::shape::{arr, place};
-use spec_lang_diag::JsonWriter as Json;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_wire::{Json, Object};
 
 /// One wrong edit: what it does, and the text it replaces.
 struct Break {
@@ -37,8 +37,8 @@ pub fn breaks(sources: &[Source]) -> Json {
         turns.extend(round);
     }
     arr(turns.into_iter().filter(|b| still_a_program(&p, sources, b)), |b| {
-        let edit = Json::obj().set("place", place(&p.sources, b.span)).set("text", Json::str(b.text));
-        Json::obj().set("decl", Json::str(b.decl)).set("does", Json::str(b.does)).set("edits", Json::Arr(vec![edit]))
+        let edit = Object::new().set("place", place(&p.sources, b.span)).set("text", b.text);
+        Object::new().set("decl", b.decl).set("does", b.does).set("edits", vec![edit])
     })
 }
 

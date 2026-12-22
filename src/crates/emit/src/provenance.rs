@@ -1,8 +1,8 @@
 //! `provenance.json`: for each printed file, which lines come from which declaration. The `view` crate reads it.
 
 use crate::marks::Lines;
-use spec_lang_diag::JsonWriter;
 use spec_lang_lir::OutFile;
+use spec_lang_wire::Object;
 
 /// The path of the file in a printed project.
 pub const PATH: &str = "provenance.json";
@@ -13,18 +13,17 @@ pub fn file<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Lines])>) -> OutF
         files.into_iter().flat_map(|(path, lines)| lines.iter().map(move |l| (path, l))).collect();
     // Stable: a declaration before the statements that start on its first line.
     spans.sort_by_key(|(path, l)| (*path, l.start, std::cmp::Reverse(l.end), l.mark.level));
-    let line = |n: usize| JsonWriter::Int(i128::try_from(n).unwrap_or(i128::MAX));
     let spans: Vec<String> = spans
         .into_iter()
         .map(|(path, l)| {
-            JsonWriter::obj()
-                .set("file", JsonWriter::str(path))
-                .set("start", line(l.start))
-                .set("end", line(l.end))
-                .set("level", JsonWriter::str(l.mark.level.as_str()))
-                .set("kind", JsonWriter::str(l.mark.kind))
-                .set("decl", JsonWriter::str(&l.mark.decl))
-                .set("origin", JsonWriter::str(&l.mark.origin))
+            Object::new()
+                .set("file", path)
+                .set("start", l.start)
+                .set("end", l.end)
+                .set("level", l.mark.level.as_str())
+                .set("kind", l.mark.kind)
+                .set("decl", &l.mark.decl)
+                .set("origin", &l.mark.origin)
                 .to_string()
         })
         .collect();

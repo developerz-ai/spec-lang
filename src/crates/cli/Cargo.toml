@@ -11,6 +11,7 @@ name = "spec-lang"
 path = "src/main.rs"
 
 [dependencies]
+spec-lang-wire.workspace = true
 spec-lang-syntax.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-engine.workspace = true

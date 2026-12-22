@@ -188,7 +188,7 @@ fn provenance_reaches_impact_and_the_site() {
     let p = program();
     let f = Facts::of(&p);
     let prov = spec_lang_view::provenance::Provenance::parse(
-        r#"{"target": "rust", "spans": [{"file": "src/go.rs", "start": 1, "end": 9, "decl": "street.go", "role": "rule body"}]}"#,
+        r#"{"spans":[{"file":"src/go.rs","start":1,"end":9,"level":"decl","kind":"rule","decl":"street.go","origin":"street.slg:1"}]}"#,
         "rust",
         "../../out/rust/",
     )
@@ -202,7 +202,7 @@ fn provenance_reaches_impact_and_the_site() {
     let pages = spec_lang_view::site::site(&f, &options);
     let go = pages.iter().find(|x| x.path == "decl/street_go.html").unwrap();
     assert!(go.contents.contains(
-        "<a href=\"../../../out/rust/src/go.rs\"><code>src/go.rs:1-9</code></a> <span class=\"dim\">rule body</span>"
+        "<a href=\"../../../out/rust/src/go.rs\"><code>src/go.rs:1-9</code></a> <span class=\"dim\">rule</span>"
     ));
     assert!(pages.iter().any(|x| x.path == "index.html"));
 }

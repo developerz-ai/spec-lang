@@ -1,8 +1,9 @@
 //! One writer for both renderings: text for people, JSON lines for agents.
 
-use spec_lang_diag::{Diag, JsonWriter};
+use spec_lang_diag::Diag;
 use spec_lang_syntax::SourceMap;
-use spec_lang_testing::Report;
+use spec_lang_testing::{CheckResult, Report, Status};
+use spec_lang_wire::Object;
 use std::io::Write;
 
 pub struct Out {
@@ -17,10 +18,7 @@ impl Out {
     /// A stage's verdict: `check   ok   ...`.
     pub fn stage(&mut self, stage: &str, status: &str, detail: &str) {
         if self.json {
-            let j = JsonWriter::obj()
-                .set("stage", JsonWriter::str(stage))
-                .set("status", JsonWriter::str(status))
-                .set("detail", JsonWriter::str(detail));
+            let j = Object::new().set("stage", stage).set("status", status).set("detail", detail);
             emit(&format!("{j}\n"));
         } else {
             emit(&format!("{stage:<7} {status:<8} {detail}\n"));
@@ -30,13 +28,8 @@ impl Out {
     pub fn diags(&mut self, stage: &str, diags: &[Diag], map: &SourceMap) {
         for d in diags {
             if self.json {
-                let j = match d.json(map) {
-                    JsonWriter::Obj(mut items) => {
-                        items.insert(0, ("stage".into(), JsonWriter::str(stage)));
-                        JsonWriter::Obj(items)
-                    }
-                    other => other,
-                };
+                let fields = d.json(map);
+                let j = fields.iter().fold(Object::new().set("stage", stage), |j, (key, v)| j.set(key, v.clone()));
                 emit(&format!("{j}\n"));
             } else {
                 emit(&indent(&d.human(map)));
@@ -46,22 +39,35 @@ impl Out {
 
     pub fn report(&mut self, r: &Report, map: &SourceMap) {
         if self.json {
-            for j in r.json_lines(map) {
-                emit(&format!("{j}\n"));
+            for c in &r.checks {
+                emit(&format!("{}\n", check(c, map)));
             }
-            let s = JsonWriter::obj()
-                .set("stage", JsonWriter::str("summary"))
-                .set("checks", JsonWriter::Int(r.checks.len() as i128))
-                .set("passed", JsonWriter::Int(r.count(spec_lang_testing::Status::Pass) as i128))
-                .set("failed", JsonWriter::Int(r.count(spec_lang_testing::Status::Fail) as i128))
-                .set("blocked", JsonWriter::Int(r.count(spec_lang_testing::Status::Blocked) as i128))
-                .set("micros", JsonWriter::Int(r.micros as i128));
+            let s = Object::new()
+                .set("stage", "summary")
+                .set("checks", r.checks.len())
+                .set("passed", r.count(Status::Pass))
+                .set("failed", r.count(Status::Fail))
+                .set("blocked", r.count(Status::Blocked))
+                .set("micros", r.micros as i128);
             emit(&format!("{s}\n"));
         } else {
             emit(&r.human(map));
             emit(&format!("{}\n", r.summary()));
         }
     }
+}
+
+fn check(c: &CheckResult, map: &SourceMap) -> Object {
+    Object::new()
+        .set("stage", "test")
+        .set("kind", c.kind.as_str())
+        .set("decl", &c.decl)
+        .set("label", &c.label)
+        .set("status", c.status.as_str().to_lowercase())
+        .set("evidence", c.evidence.to_string())
+        .set("micros", c.micros as i128)
+        .set("diagnostic", c.diag.as_ref().map(|d| d.json(map)))
+        .set_opt("digest", c.digest.map(|d| d.to_string()))
 }
 
 fn indent(s: &str) -> String {

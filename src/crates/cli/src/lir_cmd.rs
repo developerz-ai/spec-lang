@@ -3,8 +3,8 @@
 
 use crate::args::parse_test_args;
 use crate::output::Out;
-use spec_lang_diag::JsonWriter;
 use spec_lang_lir::eval::{Config, Status};
+use spec_lang_wire::Object;
 use std::path::Path;
 
 pub fn run(args: &[String]) -> u8 {
@@ -59,14 +59,11 @@ pub fn run(args: &[String]) -> u8 {
     for r in &results {
         green &= r.status == Status::Pass || r.blocked_by_foreign();
         if a.json {
-            let j = JsonWriter::obj()
-                .set("check", JsonWriter::str(&r.name))
-                .set("status", JsonWriter::str(r.status.as_str()))
-                .set("diagnostic", r.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(&prog.sources)));
-            let j = match r.digest {
-                Some(d) => j.set("digest", JsonWriter::str(d.to_string())),
-                None => j,
-            };
+            let j = Object::new()
+                .set("check", &r.name)
+                .set("status", r.status.as_str())
+                .set("diagnostic", r.diag.as_ref().map(|d| d.json(&prog.sources)))
+                .set_opt("digest", r.digest.map(|d| d.to_string()));
             println!("{j}");
         } else {
             println!("{:<8} {}", r.status.as_str(), r.name);

@@ -1,6 +1,6 @@
-//! Results, and their human and JSON renderings.
+//! Results, and how a person reads them.
 
-use spec_lang_diag::{Diag, JsonWriter};
+use spec_lang_diag::Diag;
 use spec_lang_syntax::SourceMap;
 use spec_lang_world::{Config, Digest};
 
@@ -158,27 +158,5 @@ impl Report {
             }
         }
         out
-    }
-
-    /// One JSON object per check.
-    pub fn json_lines(&self, map: &SourceMap) -> Vec<JsonWriter> {
-        self.checks
-            .iter()
-            .map(|c| {
-                let j = JsonWriter::obj()
-                    .set("stage", JsonWriter::str("test"))
-                    .set("kind", JsonWriter::str(c.kind.as_str()))
-                    .set("decl", JsonWriter::str(&c.decl))
-                    .set("label", JsonWriter::str(&c.label))
-                    .set("status", JsonWriter::str(c.status.as_str().to_lowercase()))
-                    .set("evidence", JsonWriter::str(c.evidence.to_string()))
-                    .set("micros", JsonWriter::Int(c.micros as i128))
-                    .set("diagnostic", c.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(map)));
-                match c.digest {
-                    Some(d) => j.set("digest", JsonWriter::str(d.to_string())),
-                    None => j,
-                }
-            })
-            .collect()
     }
 }

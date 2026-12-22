@@ -11,9 +11,9 @@
 //! | `state s: Map[K, V]`, `Set[V]`, `List[V]`, `Option[V]` | an aggregation from the module to `V`, labelled `s [K]` |
 
 use crate::facts::{Facts, Kind};
-use crate::json::Json;
 use crate::text;
 use spec_lang_ir::{DeclRef, Field, Param, Ty, TypeDef, TypeId};
+use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,35 +293,30 @@ impl ClassDiagram {
     }
 
     /// Nodes are classes, edges are relations.
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Object {
         let classes = self.classes.iter().map(|c| {
-            Json::obj([
-                ("id", Json::str(&c.id)),
-                ("kind", Json::str(&c.stereotype)),
-                ("label", Json::str(&c.name)),
-                ("decl", Json::str(&c.decl)),
-                ("attributes", Json::strs(&c.attributes)),
-                ("operations", Json::strs(&c.operations)),
-                ("constraints", Json::strs(&c.constraints)),
-            ])
+            Object::new()
+                .set("id", &c.id)
+                .set("kind", &c.stereotype)
+                .set("label", &c.name)
+                .set("decl", &c.decl)
+                .set("attributes", &c.attributes)
+                .set("operations", &c.operations)
+                .set("constraints", &c.constraints)
         });
         let relations = self.relations.iter().map(|r| {
-            Json::obj([
-                ("from", Json::str(&r.from)),
-                ("to", Json::str(&r.to)),
-                ("kind", Json::str(r.kind.as_str())),
-                ("label", Json::str(&r.label)),
-                ("multiplicity", Json::str(&r.mult)),
-            ])
+            Object::new()
+                .set("from", &r.from)
+                .set("to", &r.to)
+                .set("kind", r.kind.as_str())
+                .set("label", &r.label)
+                .set("multiplicity", &r.mult)
         });
-        Json::obj([
-            ("view", Json::str("class")),
-            (
-                "counts",
-                Json::obj([("nodes", Json::count(self.classes.len())), ("edges", Json::count(self.relations.len()))]),
-            ),
-            ("nodes", Json::Arr(classes.collect())),
-            ("edges", Json::Arr(relations.collect())),
-        ])
+        let counts = Object::new().set("nodes", self.classes.len()).set("edges", self.relations.len());
+        Object::new()
+            .set("view", "class")
+            .set("counts", counts)
+            .set("nodes", classes.collect::<Json>())
+            .set("edges", relations.collect::<Json>())
     }
 }

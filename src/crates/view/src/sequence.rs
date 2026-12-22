@@ -11,10 +11,10 @@
 //! counterexample): the engine passes the steps as data.
 
 use crate::facts::{Facts, stmt_exprs};
-use crate::json::Json;
 use crate::text;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, RuleId, StmtKind, TestId};
+use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -532,10 +532,10 @@ impl Sequence {
     }
 
     /// Nodes are participants, edges are messages in order; notes and frames are `steps`.
-    pub fn to_json(&self) -> Json {
-        let nodes = self.participants.iter().map(|p| {
-            Json::obj([("id", Json::str(&p.id)), ("kind", Json::str(p.role.as_str())), ("label", Json::str(&p.label))])
-        });
+    pub fn to_json(&self) -> Object {
+        let actors = self.participants.iter();
+        let nodes = actors.map(|p| Object::new().set("id", &p.id).set("kind", p.role.as_str()).set("label", &p.label));
+        let step = |what: &str| Object::new().set("step", what);
         let steps = self.items.iter().map(|i| match i {
             Item::Message { from, to, text, arrow } => {
                 let kind = match arrow {
@@ -543,40 +543,26 @@ impl Sequence {
                     Arrow::Reply => "reply",
                     Arrow::Refusal => "refusal",
                 };
-                Json::obj([
-                    ("step", Json::str("message")),
-                    ("from", Json::str(from)),
-                    ("to", Json::str(to)),
-                    ("kind", Json::str(kind)),
-                    ("text", Json::str(text)),
-                ])
+                step("message").set("from", from).set("to", to).set("kind", kind).set("text", text)
             }
-            Item::Note { over, text } => {
-                Json::obj([("step", Json::str("note")), ("over", Json::strs(over)), ("text", Json::str(text))])
-            }
+            Item::Note { over, text } => step("note").set("over", over).set("text", text),
             Item::Open { frame, label } => {
                 let kind = match frame {
                     Frame::Opt => "opt",
                     Frame::Alt => "alt",
                     Frame::Loop => "loop",
                 };
-                Json::obj([("step", Json::str("open")), ("kind", Json::str(kind)), ("text", Json::str(label))])
+                step("open").set("kind", kind).set("text", label)
             }
-            Item::Else => Json::obj([("step", Json::str("else"))]),
-            Item::Close => Json::obj([("step", Json::str("close"))]),
+            Item::Else => step("else"),
+            Item::Close => step("close"),
         });
-        Json::obj([
-            ("sequence", Json::str(&self.title)),
-            (
-                "counts",
-                Json::obj([
-                    ("nodes", Json::count(self.participants.len())),
-                    ("edges", Json::count(self.message_count())),
-                ]),
-            ),
-            ("nodes", Json::Arr(nodes.collect())),
-            ("steps", Json::Arr(steps.collect())),
-        ])
+        let counts = Object::new().set("nodes", self.participants.len()).set("edges", self.message_count());
+        Object::new()
+            .set("sequence", &self.title)
+            .set("counts", counts)
+            .set("nodes", nodes.collect::<Json>())
+            .set("steps", steps.collect::<Json>())
     }
 }
 

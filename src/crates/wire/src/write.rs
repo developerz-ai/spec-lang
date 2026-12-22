@@ -25,6 +25,13 @@ impl Json {
     }
 }
 
+impl Object {
+    /// As [`Json::pretty`].
+    pub fn pretty(&self) -> String {
+        format!("{self:#}\n")
+    }
+}
+
 fn compact(v: &Json, out: &mut impl Write) -> Result {
     match v {
         Json::Arr(items) => {
