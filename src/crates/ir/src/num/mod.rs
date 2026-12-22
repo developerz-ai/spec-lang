@@ -10,12 +10,14 @@
 //! | `rounding` | [`Rounding`], the six ways back to a whole number |
 //! | `float` | [`F64`], its order and its text |
 //! | `word` | [`Word`], `u8` to `i64` |
+//! | `date` | the calendar: a count of days as `2026-11-24` |
 //!
 //! An operation gives the exact answer, the correctly rounded one where its name says which rounding, or an
 //! [`ArithError`]. Nothing here panics, wraps (but [`Word::wrap`], which is asked to) or drops a digit silently.
 //! Where the answer fits in 128 bits it is found: steps in between are 256 bits wide.
 
 mod currencies;
+mod date;
 mod dim;
 mod float;
 mod literal;
@@ -28,6 +30,7 @@ mod wide;
 mod word;
 
 pub use currencies::Currency;
+pub use date::date_text;
 pub use dim::{Base, Dim, DimAtom};
 pub use float::F64;
 pub use literal::{Num, NumError, Suffix};

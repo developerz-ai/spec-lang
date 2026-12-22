@@ -198,6 +198,8 @@ pub enum DTy {
     Decimal {
         scale: u32,
     },
+    /// `Decimal` without a scale.
+    Exact,
     Word(Word),
     Id(Brand),
     Date,
@@ -271,6 +273,7 @@ impl DTy {
             | DTy::Text
             | DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date

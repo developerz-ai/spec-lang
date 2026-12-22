@@ -68,6 +68,7 @@ impl Out<'_, '_> {
             DTy::Int | DTy::Range { .. } | DTy::Time | DTy::Decimal { .. } | DTy::Word(_) | DTy::Id(_) | DTy::Date => {
                 "bigint".into()
             }
+            DTy::Exact => self.rt_type("Exact"),
             DTy::Text | DTy::Url | DTy::Token => "string".into(),
             DTy::Float => "number".into(),
             DTy::Bytes => "Uint8Array".into(),
@@ -173,6 +174,7 @@ impl Out<'_, '_> {
             DTy::Text => self.rt("text"),
             DTy::Time => self.rt("time"),
             DTy::Decimal { scale } => format!("{}({scale})", self.rt("decimal")),
+            DTy::Exact => self.rt("exact"),
             DTy::Word(w) => self.rt(w.name()),
             DTy::Id(brand) => self.id_value(brand),
             DTy::Date => self.rt("date"),

@@ -79,7 +79,7 @@ fn checks(params: &[Param]) -> Vec<&DTy> {
 fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<Rare>) {
     let one = match t {
         DTy::Time => Rare::Drawn { file: "draw-time.ts", name: "times" },
-        DTy::Decimal { .. } => Rare::Undrawn("Decimal"),
+        DTy::Decimal { .. } | DTy::Exact => Rare::Undrawn("Decimal"),
         DTy::Word(w) => Rare::Undrawn(w.name()),
         DTy::Id(_) => Rare::Undrawn("Id"),
         DTy::Date => Rare::Undrawn("Date"),

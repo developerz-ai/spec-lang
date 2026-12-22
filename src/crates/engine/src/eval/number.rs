@@ -67,15 +67,6 @@ pub(crate) fn fitting(w: Word, n: i128, span: Span) -> Halted<Value> {
 /// `a op b` of two words of one width, or of one and an exponent or a number of bits; `None` of anything else. What does
 /// not fit wraps.
 fn words(op: BinOp, a: &Value, b: &Value, span: Span) -> Halted<Option<Value>> {
-    // `1 shl n` of an Int, by a word.
-    if let (BinOp::Shl | BinOp::Shr, Value::Int(x), Value::Word(_, n)) = (op, a, b) {
-        let shifted = match op {
-            BinOp::Shl => u32::try_from(*n).ok().and_then(|n| x.checked_shl(n)).filter(|v| v >> n == *x),
-            _ => Some(u32::try_from(*n).ok().and_then(|n| x.checked_shr(n)).unwrap_or(0)),
-        };
-        let fits = shifted.filter(|_| *x >= 0 && *n >= 0);
-        return Ok(Some(Value::Int(fits.ok_or_else(|| runtime(span, "a number beyond the engine's 128 bits"))?)));
-    }
     let Value::Word(w, x) = a else { return Ok(None) };
     let wrapped = |n: i128| Ok(Some(Value::Word(*w, w.wrap(n))));
     match (op, b) {
@@ -153,6 +144,10 @@ impl Interp<'_> {
     /// `a op b`, where one of them at least is no plain `Int`.
     pub(super) fn measures(&mut self, op: BinOp, a: Value, b: Value, span: Span) -> Halted<Value> {
         use Value::{Float, Int, Time};
+        // `1 shl n` of an Int, by a word.
+        if let (BinOp::Shl | BinOp::Shr, Int(_), Value::Word(_, n)) = (op, &a, &b) {
+            return self.arith(op, a, Int(*n), span);
+        }
         if let Some(word) = words(op, &a, &b, span)? {
             return Ok(word);
         }
@@ -214,8 +209,12 @@ impl Interp<'_> {
         let whole = |v: &Value| matches!(v, Value::Int(_));
         let (value, scale, unit) = match op {
             BinOp::Add | BinOp::Sub if whole(x) == whole(y) && u == v => {
-                let sum = if op == BinOp::Add { p.add(q) } else { p.sub(q) };
-                (sum, s.zip(t).map(|(s, t)| s.max(t)), u.clone())
+                let scale = s.zip(t).map(|(s, t)| s.max(t));
+                // Both are brought to units of that digit before they are added.
+                for x in [p, q] {
+                    decimal(Ok(x), scale, span)?;
+                }
+                (if op == BinOp::Add { p.add(q) } else { p.sub(q) }, scale, u.clone())
             }
             BinOp::Mul if u.is_none() || v.is_none() => {
                 let scale = if whole(x) { t } else { s }.filter(|_| whole(x) || whole(y));
@@ -223,11 +222,8 @@ impl Interp<'_> {
             }
             BinOp::Div if !whole(x) && (v.is_none() || u == v) => (p.div(q), None, exact(u.div(v), span)?),
             BinOp::Pow if u.is_none() && whole(y) => {
-                let Ok(n) = u32::try_from(q.num()) else {
-                    return Err(match q.num() {
-                        ..0 => Diag::error("E-CLAIM", span, "a negative exponent").into(),
-                        _ => runtime(span, "a number beyond the engine's 128 bits"),
-                    });
+                let Ok(n) = u128::try_from(q.num()) else {
+                    return Err(Diag::error("E-CLAIM", span, "a negative exponent").into());
                 };
                 (p.pow(n), None, Dim::NONE)
             }

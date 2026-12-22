@@ -231,6 +231,7 @@ impl Facts {
             | DTy::Text
             | DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Id(_)
             | DTy::Date
             | DTy::Url

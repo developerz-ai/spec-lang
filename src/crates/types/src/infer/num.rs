@@ -33,16 +33,15 @@ impl<'p> Body<'_, 'p> {
             Suffix::Word(word) => Type::Word(*word),
             Suffix::Bytes(_) => return None,
         };
-        if let Ok(value) = n.ratio() {
-            self.it.written.push(Written { value, ty: t.clone(), span, decl: self.decl });
-        }
+        let float = n.float().is_ok();
+        self.it.written.push(Written { value: n.ratio().ok(), float, ty: t.clone(), span, decl: self.decl });
         Some(t)
     }
 
     /// `5`.
     pub(super) fn whole_literal(&mut self, n: i128, span: Span) -> Type {
         let t = self.it.solver.number(Literal::Whole);
-        self.it.written.push(Written { value: n.into(), ty: t.clone(), span, decl: self.decl });
+        self.it.written.push(Written { value: Some(n.into()), float: true, ty: t.clone(), span, decl: self.decl });
         t
     }
 
@@ -53,9 +52,8 @@ impl<'p> Body<'_, 'p> {
         // `-128i8`: the number is the one with its sign.
         if let (UnOp::Neg, ExprKind::Int(_) | ExprKind::Num(_)) = (op, &x.kind)
             && let Some(last) = self.it.written.last_mut()
-            && let Ok(negative) = Ratio::ZERO.sub(last.value)
         {
-            last.value = negative;
+            last.value = last.value.and_then(|x| Ratio::ZERO.sub(x).ok());
         }
         t
     }
@@ -391,7 +389,10 @@ impl<'p> Body<'_, 'p> {
 
 /// A number as written, and what its place made of it.
 pub(super) struct Written<'p> {
-    pub value: Ratio,
+    /// `None` past 128 bits.
+    pub value: Option<Ratio>,
+    /// Whether a `Float` reaches as far.
+    pub float: bool,
     pub ty: Type,
     pub span: Span,
     pub decl: &'p DeclInfo,
@@ -401,30 +402,32 @@ impl Written<'_> {
     /// What is wrong when a value of its type cannot be this number: no digit is dropped unasked.
     pub(super) fn mistake(&self, p: &spec_lang_ir::Program) -> Option<Diag> {
         let src = p.snippet(self.span);
+        let beyond = |what| Some(Diag::unsupported(self.span, format!("the number `{src}`: {what}")));
+        let value = match (&self.ty, self.value) {
+            (Type::Float(_), _) => return if self.float { None } else { beyond("past the greatest Float") },
+            (Type::Error, _) => return None,
+            (_, Some(value)) => value,
+            (_, None) => return beyond("more than 128 bits hold"),
+        };
         let (code, what) = match &self.ty {
             Type::Decimal(scale, unit) => {
                 let keeps = scale.digits(unit)?;
-                match self.value.exactly(keeps) {
+                match value.exactly(keeps) {
                     Ok(_) => return None,
                     Err(ArithError::Inexact) => (
                         "E-UNIT-ROUND",
                         format!("`{src}` is no {}: that has {keeps} digits after the point", self.ty.text(p)),
                     ),
-                    Err(_) => {
-                        return Some(Diag::unsupported(
-                            self.span,
-                            format!("the number `{src}`: more than 128 bits hold"),
-                        ));
-                    }
+                    Err(_) => return beyond("more than 128 bits hold"),
                 }
             }
             Type::Word(word) => {
                 let word = *word;
                 let (least, most) = (word.min(), word.max());
-                if (Ratio::from(least)..=Ratio::from(most)).contains(&self.value) {
+                if (Ratio::from(least)..=Ratio::from(most)).contains(&value) {
                     return None;
                 }
-                ("E-CLAIM", format!("{} is no {}: those go from {least} to {most}", self.value.text(None), word.name()))
+                ("E-CLAIM", format!("{} is no {}: those go from {least} to {most}", value.text(None), word.name()))
             }
             _ => return None,
         };

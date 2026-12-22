@@ -4,6 +4,11 @@
 use spec_lang_lir::pending::*;
 
 pub const PENDING: &[Form] = &[
+    unrounded,
+    shifts,
+    splits,
+    clamps,
+    rates,
     data,
     try_calls,
     projections,

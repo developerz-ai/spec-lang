@@ -59,6 +59,15 @@ for (a, x), (b, y) in product(floats, floats):
         row(f"{a} {op} {b}", str(z).lower())
     row(f"{a}.min({b})", text(min(x, y, key=rank)))
     row(f"{a}.max({b})", text(max(x, y, key=rank)))
+# Products one after another: each rounds, so squares would give another number.
+powers = [1.1, 0.7, -3.3, 1.0000001]
+for i, x in enumerate(powers):
+    print(f"const p{i}: Float = {x};")
+for (i, x), n in product(enumerate(powers), [5, 7, 13, 100, 1000]):
+    power = 1.0
+    for _ in range(n):
+        power *= x
+    row(f"p{i} ^ {n}", text(power))
 for a, x in floats:
     row(a, text(x))
     row(f"-{a}", text(-x))
@@ -119,7 +128,7 @@ rows += [
     ("f3 * 1s + f3", "", "E-UNIT-MISMATCH"),
     ("7.sqrt()", "", "E-TYPE-MISMATCH"),
     ("2.5e0", "Float", "2.5"),
-    ("1e400", "Float", "E-RUNTIME"),
+    ("1e400", "Float", "E-UNSUPPORTED"),
 ]
 for expression, place, wanted in rows:
     print(f"{expression}\t{place}\t{wanted}")

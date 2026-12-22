@@ -175,7 +175,7 @@ fn a_power_is_the_product_of_its_factors() {
         }
     }
     assert_eq!(Ratio::from(-2).pow(127), Ok(Ratio::from(MIN)));
-    assert_eq!(Ratio::from(-1).pow(u32::MAX), Ok(Ratio::from(-1)));
+    assert_eq!(Ratio::from(-1).pow(u128::MAX), Ok(Ratio::from(-1)));
 }
 
 #[test]

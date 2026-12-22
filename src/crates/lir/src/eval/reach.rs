@@ -1,6 +1,7 @@
 //! The values a draw may take again because they are there already: in the world, in the call that led to it, in the
 //! constants the check reaches.
 
+use super::numbers::{Number, is_number};
 use super::value::{Event, Value};
 use crate::program::{Lir, TypeDef};
 use crate::ty::DTy;
@@ -40,11 +41,11 @@ impl<'w, 'l> Around<'w, 'l> {
         out
     }
 
-    pub fn ints(&self, lir: &Lir) -> Vec<i128> {
+    pub fn numbers<N: Number>(&self, lir: &Lir) -> Vec<N> {
         let mut out = Vec::new();
         self.each(lir, &mut |t, v| {
-            if let (DTy::Int | DTy::Range { .. }, Value::Int(n)) = (t, v) {
-                out.push(*n);
+            if is_number(t) {
+                out.extend(N::of(v));
             }
         });
         out

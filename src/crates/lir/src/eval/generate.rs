@@ -2,12 +2,14 @@
 //! algorithm, step for step, so the same seed gives the same values.
 
 use super::machine::{Halt, Machine};
+use super::numbers::{Nanos, Number, Steps, Whole, is_number, of_units};
 use super::reach::{Around, each};
 use super::value::{Value, new_type};
 use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir::Mentions;
+use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, draw};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,49 +104,125 @@ impl<'a, 'l> Draw<'a, 'l> {
 
     /// A number the check mentions, one of the world, or one drawn a moment ago: the first of the three that has any,
     /// from the one that is drawn on.
-    fn known(&mut self, lir: &Lir) -> Option<i128> {
+    fn known<N: Number>(&mut self, lir: &Lir) -> Option<N> {
         let first = match self.rng.below(4) {
             0 | 1 => 0,
             n => n - 1,
         };
         (first..first + 3).find_map(|from| {
-            let ints = match from % 3 {
-                0 => self.mentions.ints.clone(),
-                1 => self.around.ints(lir),
-                _ => self.drawn.iter().filter_map(|(t, v)| whole(t, v)).collect(),
+            let numbers = match from % 3 {
+                0 => N::mentioned(self.mentions),
+                1 => self.around.numbers(lir),
+                _ => self.drawn.iter().filter(|(t, _)| is_number(t)).filter_map(|(_, v)| N::of(v)).collect(),
             };
-            self.rng.pick(&ints).copied()
+            self.rng.pick(&numbers).copied()
         })
     }
 
-    /// A known number, one beside it, a multiple of it, or how far it is from another.
-    fn near(&mut self, lir: &Lir) -> Option<i128> {
-        let n = self.known(lir)?;
+    /// A known number, one a `step` beside it, a multiple of it, or how far it is from another.
+    fn near<N: Steps>(&mut self, lir: &Lir, step: N) -> Option<N> {
+        let n: N = self.known(lir)?;
         match self.rng.below(8) {
-            0 => n.checked_sub(self.known(lir)?),
-            1 => n.checked_mul(self.rng.between(2, 50)),
+            0 => n.less(self.known(lir)?),
+            1 => n.times(self.rng.between(2, 50)),
             2..=4 => Some(n),
-            5 => n.checked_sub(1),
-            _ => n.checked_add(1),
+            5 => n.less(step),
+            _ => n.more(step),
         }
+    }
+
+    fn near_whole(&mut self, lir: &Lir) -> Option<i128> {
+        self.near(lir, Whole(1)).map(|Whole(n)| n)
+    }
+
+    fn near_time(&mut self, lir: &Lir) -> Option<i128> {
+        self.near(lir, Nanos(1)).map(|Nanos(n)| n)
+    }
+
+    /// Near a known amount, cut to `digits` after the point: in units of the last one.
+    fn near_units(&mut self, lir: &Lir, digits: u32) -> Option<i128> {
+        let step = of_units(1, digits)?;
+        self.near(lir, step)?.round(digits, Rounding::Floor).ok()
+    }
+
+    /// Near a known Float, where the step to either side is the next Float there is.
+    fn near_float(&mut self, lir: &Lir) -> Option<f64> {
+        let x = self.known::<F64>(lir)?.get();
+        Some(match self.rng.below(8) {
+            0 => x - self.known::<F64>(lir)?.get(),
+            1 => x * self.rng.between(2, 50) as f64,
+            2..=4 => x,
+            5 => x.next_down(),
+            6 => x.next_up(),
+            _ => x + 1.0,
+        })
     }
 
     fn int(&mut self, lir: &Lir) -> i128 {
         let drawn = match draw::int(self.rng) {
             draw::Drawn::Value(n) => Some(n),
-            draw::Drawn::Near => self.near(lir),
+            draw::Drawn::Near => self.near_whole(lir),
         };
         drawn.unwrap_or_else(|| draw::magnitude(self.rng))
     }
 
-    fn range(&mut self, lir: &Lir, lo: i128, hi: i128) -> i128 {
+    fn time(&mut self, lir: &Lir) -> i128 {
+        let drawn = match draw::time(self.rng) {
+            draw::Drawn::Value(n) => Some(n),
+            draw::Drawn::Near => self.near_time(lir),
+        };
+        drawn.unwrap_or_else(|| draw::few(self.rng))
+    }
+
+    /// A decimal of `digits` after the point, in units of the last one.
+    fn units(&mut self, lir: &Lir, digits: u32) -> i128 {
+        let drawn = match draw::units(self.rng, digits) {
+            draw::Drawn::Value(n) => Some(n),
+            draw::Drawn::Near => self.near_units(lir, digits),
+        };
+        drawn.unwrap_or_else(|| draw::few_units(self.rng, digits))
+    }
+
+    /// A decimal nobody has rounded.
+    fn fraction(&mut self, lir: &Lir) -> Option<Ratio> {
+        let (n, of) = match draw::fraction(self.rng) {
+            draw::Drawn::Value(x) => x,
+            draw::Drawn::Near => match self.near(lir, of_units(1, 2)?) {
+                Some(x) => return Some(x),
+                None => draw::few_parts(self.rng),
+            },
+        };
+        Ratio::new(n, of).ok()
+    }
+
+    fn float(&mut self, lir: &Lir) -> f64 {
+        let drawn = match draw::float(self.rng) {
+            draw::Drawn::Value(x) => Some(x),
+            draw::Drawn::Near => self.near_float(lir),
+        };
+        drawn.unwrap_or_else(|| draw::part(self.rng))
+    }
+
+    /// A number of `lo..=hi`; `near` draws one near what is known.
+    fn range(&mut self, lo: i128, hi: i128, near: impl FnOnce(&mut Self) -> Option<i128>) -> i128 {
         let drawn = match draw::range(self.rng, lo, hi) {
             draw::Drawn::Value(n) => Some(n),
-            draw::Drawn::Near => self.near(lir),
+            draw::Drawn::Near => near(self),
         };
         match drawn {
             Some(n) if lo <= n && n <= hi => n,
             _ => self.rng.between(lo, hi),
+        }
+    }
+
+    fn float_range(&mut self, lir: &Lir, lo: f64, hi: f64) -> f64 {
+        let drawn = match draw::float_range(self.rng, lo, hi) {
+            draw::Drawn::Value(x) => Some(x),
+            draw::Drawn::Near => self.near_float(lir),
+        };
+        match drawn {
+            Some(x) if lo <= x && x <= hi => x,
+            _ => draw::inside(self.rng, lo, hi),
         }
     }
 
@@ -163,13 +241,6 @@ impl<'a, 'l> Draw<'a, 'l> {
             Some(t) => draw::like(self.rng, t),
             None => draw::word(self.rng),
         }
-    }
-}
-
-fn whole(ty: &DTy, v: &Value<'_>) -> Option<i128> {
-    match (ty, v) {
-        (DTy::Int | DTy::Range { .. }, Value::Int(n)) => Some(*n),
-        _ => None,
     }
 }
 
@@ -205,7 +276,8 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
 /// without data every value comes soon anyway.
 fn repeats(lir: &Lir, ty: &DTy) -> bool {
     match ty {
-        DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Where(..) => true,
+        DTy::Text | DTy::Where(..) => true,
+        _ if is_number(ty) => true,
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(lir, of),
             TypeDef::Record { .. } => true,
@@ -258,7 +330,26 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         DTy::Bool => Value::Bool(draw.rng.chance(1, 2)),
         DTy::Int => Value::Int(draw.int(lir)),
         DTy::Text => Value::text(&draw.text(lir)),
-        DTy::Range { lo, hi, inclusive } => Value::Int(draw.range(lir, *lo, if *inclusive { *hi } else { hi - 1 })),
+        DTy::Range { lo, hi, inclusive } => {
+            Value::Int(draw.range(*lo, last(*hi, *inclusive), |draw| draw.near_whole(lir)))
+        }
+        DTy::Word(w) => {
+            let w = *w;
+            Value::Word(w, draw.range(w.min(), w.max(), |draw| draw.near_whole(lir)))
+        }
+        DTy::Time => Value::Time(draw.time(lir)),
+        DTy::Decimal { scale } => Value::Decimal(draw.units(lir, *scale), *scale),
+        DTy::Exact => Value::Exact(draw.fraction(lir).ok_or_else(|| new_type(ty))?),
+        DTy::Float => Value::Float(F64::new(draw.float(lir))),
+        DTy::Qty(of, unit) => Value::Qty(Rc::new(base(m, draw, of)?), Rc::new(unit.clone())),
+        DTy::Between { of, lo, hi, inclusive } => {
+            between(draw, lir, of, *lo, last(*hi, *inclusive)).ok_or_else(|| new_type(ty))?
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            let hi = if *inclusive { hi.get() } else { hi.get().next_down() };
+            let x = Value::Float(F64::new(draw.float_range(lir, lo.get(), hi)));
+            if let DTy::Qty(_, unit) = &**of { Value::Qty(Rc::new(x), Rc::new(unit.clone())) } else { x }
+        }
         DTy::Option(inner) => {
             if end || draw.rng.chance(1, 3) {
                 m.none()
@@ -297,24 +388,32 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
                 TypeDef::Template => return Err(GenError::Exhausted("a generic declaration".into())),
             }
         }
-        DTy::Time
-        | DTy::Decimal { .. }
-        | DTy::Word(_)
-        | DTy::Id(_)
+        DTy::Id(_)
         | DTy::Date
         | DTy::Url
         | DTy::Token
         | DTy::Regex
-        | DTy::Float
         | DTy::Bytes
         | DTy::Data
-        | DTy::Qty(..)
-        | DTy::Between { .. }
-        | DTy::FloatRange { .. }
         | DTy::Len { .. }
         | DTy::Func(..)
         | DTy::Unchecked(_) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
+    })
+}
+
+/// The last whole number of a range that ends at `hi`.
+fn last(hi: i128, inclusive: bool) -> i128 {
+    if inclusive { hi } else { hi - 1 }
+}
+
+/// A value of `of` from `lo` to `hi`, both as they are stored.
+fn between<'l>(draw: &mut Draw<'_, 'l>, lir: &Lir, of: &DTy, lo: i128, hi: i128) -> Option<Value<'l>> {
+    Some(match of {
+        DTy::Time => Value::Time(draw.range(lo, hi, |draw| draw.near_time(lir))),
+        DTy::Decimal { scale } => Value::Decimal(draw.range(lo, hi, |draw| draw.near_units(lir, *scale)), *scale),
+        DTy::Qty(of, unit) => Value::Qty(Rc::new(between(draw, lir, of, lo, hi)?), Rc::new(unit.clone())),
+        _ => return None,
     })
 }
 

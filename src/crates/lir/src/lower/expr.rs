@@ -2,11 +2,13 @@
 
 use super::cond::binds;
 use super::instance::is_claimed;
+use super::number::count;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
+use spec_lang_ir::num::Num;
 use spec_lang_ir::{BinOp, Callee, CmpOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
 use spec_lang_syntax::Span;
 use spec_lang_types::ElseKind;
@@ -40,7 +42,8 @@ impl<'p> Code<'_, 'p> {
         let kind = match &e.kind {
             K::Unit => ExprKind::Unit,
             K::Bool(b) => ExprKind::Bool(*b),
-            K::Int(n) => ExprKind::Int(*n),
+            K::Int(n) => self.literal(e, &Num::from(*n))?,
+            K::Num(n) => self.literal(e, n)?,
             K::Text(t) => ExprKind::Text(t.clone()),
             K::Interp(parts) => {
                 let mut out = Vec::new();
@@ -74,8 +77,12 @@ impl<'p> Code<'_, 'p> {
             K::Prop { recv, name } => return self.prop(e, recv, name),
             K::Index { recv, key } => {
                 let of = self.receiver(recv)?;
-                let op = if matches!(of.ty, LTy::List(_)) { Prim::ListIndex } else { Prim::MapIndex };
-                ExprKind::Prim { op, args: vec![of, self.expr(key)?], fits: false }
+                let key = self.expr(key)?;
+                let (op, key) = match of.ty {
+                    LTy::List(_) => (Prim::ListIndex, count(key)),
+                    _ => (Prim::MapIndex, key),
+                };
+                ExprKind::Prim { op, args: vec![of, key], fits: false }
             }
             K::With { recv, fields } => self.with(recv, fields, span)?,
             // Nothing reads its names, unless its own pattern does.
@@ -96,14 +103,23 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Is { value, pat }
             }
             K::Unary(UnOp::Not, x) => ExprKind::Prim { op: Prim::Not, args: vec![self.expr(x)?], fits: false },
-            K::Unary(UnOp::Neg, x) => ExprKind::Prim { op: Prim::IntNeg, args: vec![self.expr(x)?], fits: false },
+            K::Unary(UnOp::Neg, x) => {
+                let x = self.expr(x)?;
+                return Ok(self.negated(x, span));
+            }
             K::Unary(UnOp::Pos, x) => return self.expr(x),
             K::Unary(op, _) => return Err(self.unsupported(span, format!("`{op:?}` outside machine altitude"))),
-            K::Binary(op, l, r) => self.binary(*op, l, r, span)?,
+            K::Binary(op, l, r) => return self.binary(e, *op, l, r),
             K::Compare(first, rest) => self.compare(first, rest)?,
             K::Range { lo, hi, inclusive } => {
-                ExprKind::Range { lo: self.boxed(lo)?, hi: self.boxed(hi)?, inclusive: *inclusive }
+                let ends = vec![self.expr(lo)?, self.expr(hi)?];
+                let [lo, hi] = <[Expr; 2]>::try_from(self.comparable(ends)?)
+                    .map_err(|_| self.unsupported(span, "a range without its two ends"))?;
+                let ty = LTy::range(if lo.ty == LTy::Never { hi.ty.clone() } else { lo.ty.clone() });
+                let kind = ExprKind::Range { lo: Box::new(lo), hi: Box::new(hi), inclusive: *inclusive };
+                return Ok(Expr::new(kind, ty, span));
             }
+            K::Around { x, by } => return self.around(x, by, span),
             K::Tuple(xs) => ExprKind::Tuple(self.exprs(xs)?),
             K::List(xs) => ExprKind::List(self.exprs(xs)?),
             K::SetOf(xs) => ExprKind::SetOf(self.exprs(xs)?),
@@ -142,11 +158,9 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) }
             }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
-            K::Num(_)
-            | K::Quant(..)
+            K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
-            | K::Around { .. }
             | K::ArrayFill(_)
             | K::Old(_)
             | K::Emit { .. }
@@ -292,89 +306,54 @@ impl<'p> Code<'_, 'p> {
                 }
                 ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args: given }
             }
-            Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {
+            Callee::Word(w) => self.of_word(w, false, args, span)?,
+            Callee::OnType(w, ir::OnType::Wrap) => self.of_word(w, true, args, span)?,
+            Callee::Id | Callee::Token | Callee::OnType(..) => {
                 return Err(self.unsupported(span, callee.form()));
             }
         })
     }
 
-    fn binary(&mut self, op: BinOp, l: &'p ir::Expr, r: &'p ir::Expr, span: Span) -> R<ExprKind> {
+    fn binary(&mut self, e: &'p ir::Expr, op: BinOp, l: &'p ir::Expr, r: &'p ir::Expr) -> R<Expr> {
+        let ty = self.ty(e)?;
+        let (l, r) = (self.expr(l)?, self.expr(r)?);
         let logic = match op {
-            BinOp::And => Some(Logic::And),
-            BinOp::Or => Some(Logic::Or),
-            BinOp::Implies => Some(Logic::Implies),
-            _ => None,
+            BinOp::And => Logic::And,
+            BinOp::Or => Logic::Or,
+            BinOp::Implies => Logic::Implies,
+            _ => return self.arithmetic(op, l, r, ty, e.span),
         };
-        if let Some(op) = logic {
-            return Ok(ExprKind::Logic { op, left: self.boxed(l)?, right: self.boxed(r)? });
-        }
-        let ty = self.either_type(l, r)?;
-        let op = match (op, &ty) {
-            // An operand that never gives a value leaves nothing to compute.
-            (BinOp::Add, LTy::Int | LTy::Never) => Prim::IntAdd,
-            (BinOp::Sub, LTy::Int | LTy::Never) => Prim::IntSub,
-            (BinOp::Mul, LTy::Int | LTy::Never) => Prim::IntMul,
-            (BinOp::Mod, LTy::Int | LTy::Never) => Prim::IntMod,
-            (BinOp::Pow, LTy::Int | LTy::Never) => Prim::IntPow,
-            (BinOp::Band, LTy::Int | LTy::Never) => Prim::IntBand,
-            (BinOp::Bor, LTy::Int | LTy::Never) => Prim::IntBor,
-            (BinOp::Bxor, LTy::Int | LTy::Never) => Prim::IntBxor,
-            (BinOp::Shl, LTy::Int | LTy::Never) => Prim::IntShl,
-            (BinOp::Shr, LTy::Int | LTy::Never) => Prim::IntShr,
-            (BinOp::Add, LTy::List(_)) => Prim::ListConcat,
-            (BinOp::Add, LTy::Set(_)) => Prim::SetUnion,
-            (BinOp::Sub, LTy::Set(_)) => Prim::SetDifference,
-            (op, _) => return Err(self.unsupported(span, format!("`{op:?}` on these values"))),
-        };
-        Ok(ExprKind::Prim { op, args: vec![self.expr(l)?, self.expr(r)?], fits: false })
+        Ok(Expr::new(ExprKind::Logic { op: logic, left: Box::new(l), right: Box::new(r) }, ty, e.span))
     }
 
     fn compare(&mut self, first: &'p ir::Expr, rest: &'p [(CmpOp, ir::Expr)]) -> R<ExprKind> {
+        let mut operands = vec![self.expr(first)?];
+        for (_, x) in rest {
+            operands.push(self.expr(x)?);
+        }
+        let mut operands = self.comparable(operands)?.into_iter();
+        let head = operands.next().ok_or_else(|| self.unsupported(first.span, "a comparison of nothing"))?;
+        let mut left = head.ty.clone();
         let mut links = Vec::new();
-        let head = self.boxed(first)?;
-        let mut left = first;
-        for (op, right) in rest {
+        for ((op, _), right) in rest.iter().zip(operands) {
             let prim = match op {
                 CmpOp::Eq => Prim::Eq,
                 CmpOp::Ne => Prim::Ne,
-                CmpOp::In => match self.ty(right)? {
+                CmpOp::In => match &right.ty {
                     LTy::List(_) => Prim::ListContains,
                     LTy::Set(_) => Prim::SetContains,
                     LTy::Map(..) => Prim::MapHas,
-                    LTy::Range(_) => Prim::RangeHas,
+                    LTy::Range(of) if **of == LTy::Int => Prim::RangeHas,
+                    LTy::Range(_) => Prim::RangeHasOf,
                     LTy::Text => Prim::TextContains,
                     _ => return Err(self.unsupported(right.span, "`in` of this value")),
                 },
-                CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => {
-                    let text = match self.either_type(left, right)? {
-                        LTy::Int | LTy::Never => false,
-                        LTy::Text => true,
-                        _ => return Err(self.unsupported(right.span, "an order of these values")),
-                    };
-                    match (op, text) {
-                        (CmpOp::Lt, false) => Prim::IntLt,
-                        (CmpOp::Le, false) => Prim::IntLe,
-                        (CmpOp::Gt, false) => Prim::IntGt,
-                        (_, false) => Prim::IntGe,
-                        (CmpOp::Lt, true) => Prim::TextLt,
-                        (CmpOp::Le, true) => Prim::TextLe,
-                        (CmpOp::Gt, true) => Prim::TextGt,
-                        (_, true) => Prim::TextGe,
-                    }
-                }
+                CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => self.ordered(*op, &left, &right.ty, right.span)?,
             };
-            links.push((prim, self.expr(right)?));
-            left = right;
+            left = right.ty.clone();
+            links.push((prim, right));
         }
-        Ok(ExprKind::Compare { first: head, links })
-    }
-
-    /// The type two operands share: one of them may never give a value.
-    fn either_type(&mut self, l: &ir::Expr, r: &ir::Expr) -> R<LTy> {
-        match self.ty(l)? {
-            LTy::Never => self.ty(r),
-            t => Ok(t),
-        }
+        Ok(ExprKind::Compare { first: Box::new(head), links })
     }
 }
 
@@ -401,9 +380,9 @@ fn wrapped(option: ir::TypeId, e: Expr) -> Expr {
 
 /// Whether every value of its representation is one of `t`.
 fn plain(t: &ir::Ty) -> bool {
-    matches!(t, ir::Ty::Unit | ir::Ty::Bool | ir::Ty::Int | ir::Ty::Text)
-        || matches!(t, ir::Ty::Option(_) | ir::Ty::List(_) | ir::Ty::Set(_) | ir::Ty::Map(..) | ir::Ty::Tuple(_))
-            && t.inside().into_iter().all(plain)
+    use ir::Ty::*;
+    matches!(t, Unit | Bool | Int | Text | Time | Float | Word(_) | Decimal(_) | Qty(..))
+        || matches!(t, Option(_) | List(_) | Set(_) | Map(..) | Tuple(_)) && t.inside().into_iter().all(plain)
 }
 
 /// Whether `e`, the default of one of `params`, reads another: where it is left out, it means nothing by itself.

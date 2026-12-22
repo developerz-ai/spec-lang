@@ -74,6 +74,12 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Bool
         | Ty::Int
         | Ty::Text
+        | Ty::Time
+        | Ty::Float
+        | Ty::Word(_)
+        | Ty::Decimal(_)
+        | Ty::Qty(..)
+        | Ty::Range(_)
         | Ty::Option(_)
         | Ty::List(_)
         | Ty::Set(_)
@@ -83,19 +89,13 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Func(..)
         | Ty::Where(..)
         | Ty::Trace(_) => true,
-        Ty::Range(r) => r.base == Ty::Int && r.whole().is_ok(),
         Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
         Ty::Bytes
-        | Ty::Time
         | Ty::Regex
         | Ty::Url
         | Ty::Date
         | Ty::Token
         | Ty::Data
-        | Ty::Float
-        | Ty::Word(_)
-        | Ty::Decimal(_)
-        | Ty::Qty(..)
         | Ty::Id(_)
         | Ty::RangeOf(_)
         | Ty::Len(..)

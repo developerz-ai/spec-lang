@@ -103,10 +103,11 @@ impl F64 {
         let (size, exponent) = parts(self.0.abs());
         // An even significand has a factor too many below the line.
         let shift = if exponent < 0 { size.trailing_zeros().min(exponent.unsigned_abs()) } else { 0 };
-        let size = Ratio::from(i128::from(size >> shift));
-        let power = Ratio::from(2).pow(exponent.unsigned_abs() - shift)?;
-        let value = if exponent < 0 { size.div(power)? } else { size.mul(power)? };
-        if self.0 < 0.0 { Ratio::ZERO.sub(value) } else { Ok(value) }
+        // The sign goes first: `-2^127` fits, and its size does not.
+        let size = i128::from(size >> shift);
+        let size = Ratio::from(if self.0 < 0.0 { -size } else { size });
+        let power = Ratio::from(2).pow((exponent.unsigned_abs() - shift).into())?;
+        if exponent < 0 { size.div(power) } else { size.mul(power) }
     }
 
     /// The exact value, rounded to a whole number.

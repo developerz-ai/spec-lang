@@ -48,6 +48,7 @@ pub(super) fn is_trivial(types: &[bool], d: &DTy) -> bool {
         | DTy::Text
         | DTy::Time
         | DTy::Decimal { .. }
+        | DTy::Exact
         | DTy::Id(_)
         | DTy::Date
         | DTy::Url

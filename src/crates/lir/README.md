@@ -48,7 +48,7 @@ Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path
          path = [VariantField{ty, tag, index} | Field{ty, index} | TupleItem(i) | EventArg{rule, index} | ErrorData(i)] from the scrutinee
 ```
 
-Two kinds of type. `LTy` is every expression's: claims erased (an alias is its base, a range type `Int`), records and sums nominal, plus `Range`, `Func`, `Event[R]`, `Reply[R]`, `Failure`, `Step[R]`, `World`, `Trace[R]` for traces, and `Never` for `fail` and `?hole`. `DTy` is a declared type kept where a value is checked against it: ranges and `where` claims included.
+Two kinds of type. `LTy` is every expression's: claims erased (an alias is its base, a range type what it is a range of), records and sums nominal, plus `Range`, `Func`, `Event[R]`, `Reply[R]`, `Failure`, `Step[R]`, `World`, `Trace[R]` for traces, and `Never` for `fail` and `?hole`. `DTy` is a declared type kept where a value is checked against it: ranges and `where` claims included.
 
 ### Instances
 
@@ -58,12 +58,12 @@ An instance is one declaration for all claims its arguments could have, so `Tree
 
 ### In the tree, not made by the lowering
 
-The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator runs those of "The world", `Project`, and `Cast` between `Int`, `Time` and `Id`, and answers any other with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
+The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator runs those of "The world", `Project`, `Bytes` and the types but `Regex` and `Data`, and answers any other with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty`, `Range` of any ordered type; as declared, also `Between FloatRange Len`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
-| `ExprKind` | `Float Bytes Project Cast` · `Emit Start`, which `expand` takes away · of a task `Step Look All Race` · `Engine` (tests of the clock, faults, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `LTy`, `DTy` | `Id Date Url Token Regex Bytes Data`; as declared, also `Len`. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
+| `ExprKind` | `Bytes Project` · `Emit Start`, which `expand` takes away · of a task `Step Look All Race` · `Engine` (tests of the clock, faults, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
@@ -121,9 +121,9 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-93, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+140, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
-Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after `int.wrap`, `int.wrap_mul` and `int.wrap_pow` there is none.
+Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -221,8 +221,7 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `step.before` | `(Step[R]) -> World` | the world before the call |
 | `step.after` | `(Step[R]) -> World` | the world after the call |
 
-The next ones are for the numbers beyond `Int`, `Bytes`, patterns over text and arrays. The lowering makes none of them, the evaluator refuses
-each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every printer that does not have it.
+The next ones are for the numbers beyond `Int`.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -233,6 +232,9 @@ each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every
 | `int.trailing_zeros` | `(Int, bits: Int) -> Int` | zero bits below the lowest 1 of the low `bits` bits; of 0, `bits` |
 | `int.leading_zeros` | `(Int, bits: Int) -> Int` | zero bits above the highest 1 of the low `bits` bits; of 0, `bits` |
 | `int.count_ones` | `(Int, bits: Int) -> Int` | the 1s among the low `bits` bits |
+| `int.wrap_shl` | `(Int, Int, bits: Int, signed: Bool) -> Int` | `int.wrap` of a * 2^b, `a` being such a word; a `b` outside of 0..<bits stops E-CLAIM; `bits` and `signed` are literals |
+| `int.wrap_shr` | `(Int, Int, bits: Int) -> Int` | floor(a / 2^b), `a` being such a word; a `b` outside of 0..<bits stops E-CLAIM; `bits` is a literal |
+| `int.split` | `(Int, Int) -> List[Int]` | b numbers that sum to a: each is trunc(a / b), and the first ones, as many as are left over, are one further from 0; b = 0 fails DivByZero, a negative one stops E-CLAIM, one above ten million stops E-RUNTIME |
 | `exact.of` | `(Int, scale: Int) -> Exact` | n / 10^scale; `scale` is a literal |
 | `exact.add` | `(Exact, Exact) -> Exact` | exact and reduced; a part past 128 bits stops E-RUNTIME, here and below |
 | `exact.sub` | `(Exact, Exact) -> Exact` | exact difference |
@@ -248,6 +250,7 @@ each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every
 | `exact.gt` | `(Exact, Exact) -> Bool` | a > b |
 | `exact.ge` | `(Exact, Exact) -> Bool` | a >= b |
 | `exact.round` | `(Exact, scale: Int, Rounding) -> Int` | x * 10^scale, rounded: a decimal of that scale; `scale` is a literal |
+| `exact.clamp` | `(Exact, lo: Exact, hi: Exact) -> Exact` | the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH |
 | `exact.sum` | `(List[Exact]) -> Exact` | the sum, 0 when empty |
 | `float.ratio` | `(Int, Int) -> Float` | the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a |
 | `float.add` | `(Float, Float) -> Float` | binary64, nearest, ties to even; never fused, never reordered |
@@ -265,7 +268,15 @@ each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every
 | `float.gt` | `(Float, Float) -> Bool` | a > b |
 | `float.ge` | `(Float, Float) -> Bool` | a >= b |
 | `float.round` | `(Float, Rounding) -> Int` | exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME |
+| `float.clamp` | `(Float, lo: Float, hi: Float) -> Float` | the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-TYPE-MISMATCH |
+| `float.exact` | `(Float) -> Exact` | its exact value; NaN and the infinities fail NotFinite; a part past 128 bits stops E-RUNTIME |
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
+| `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
+
+The last ones are for `Bytes`, patterns over text, arrays, data and the time of a step. The lowering makes none of them; the evaluator runs `bytes.*` and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+
+| Primitive | Signature | Meaning |
+|---|---|---|
 | `text.matches` | `(Text, Regex) -> Bool` | the automaton accepts the whole text |
 | `bytes.size` | `(Bytes) -> Int` | number of bytes |
 | `bytes.index` | `(Bytes, Int) -> Int` | the byte at i from 0, 0..=255; outside fails Missing |
@@ -283,9 +294,23 @@ each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every
 | `bytes.ge` | `(Bytes, Bytes) -> Bool` | byte order |
 | `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
 | `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
-| `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
+
+### Numbers
+
+A primitive computes with the number that is stored, whatever the type of its argument says: `int.add` takes two `Time`s, and the type of the node says that it gives one. So the lowering has made every choice that the types ask for, and a printer makes none.
+
+| Written | Lowered |
+|---|---|
+| `Time` | `+ - * <` and `min max clamp abs` as an `Int`; `a / b` is `float.ratio`; beside a `Float` it is `float.ratio(t, 1000000000)`, its seconds |
+| `Decimal[s]`, `Money`: whole numbers of the last digit | as an `Int` where both have one scale, and times an `Int`. A sum of two scales first brings the one with fewer digits to the other by `int.mul` with a power of ten; a comparison of two scales, any other product, `/` and `^` take both as fractions by `exact.of` |
+| `Decimal`: a fraction | `exact.*`. `.round(mode)` is `exact.round` to the digits its place keeps; `a.div(b, mode)` is `int.div_round` of two amounts of one scale, else `exact.round` of the quotient to no digit; `split` is `int.split` |
+| `Money * Float`, a rate | `exact.mul` with `float.exact` |
+| `u8 .. i64` | `+ - -x` and `invert` are `int.wrap` of the exact answer, `* ^ shl shr` have a primitive of their own, `mod div abs` give an `Int` that has to fit. `band bor bxor` take the low bits of a word below 0, by `int.wrap` without a sign, and wrap the answer. `u8(n)` and `w.int` are a `Cast`, and so is a word used as an index or a count of bits |
+| `Float` | `float.*`. `^` multiplies one after another and `sum` adds in one fixed tree, for each rounding shows |
+| `x ± by` | the range from `x - by` to `x + by`, both computed once; a share is `by` times the size of `x` |
+| `xs.sum(f)` | whole numbers as `list.sum_by`; fractions and floats as `exact.sum` or `float.sum` of `list.map` |
 
 ## The world
 
@@ -733,7 +758,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 93 primitives above, each once.
+3. The 140 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.

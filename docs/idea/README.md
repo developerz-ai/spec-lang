@@ -98,17 +98,17 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
-| `a.div(b, floor)`, of whole numbers, lengths of time and money | yes | num-time, num-money |
+| `a.div(b, floor)` of whole numbers | yes | num-rounding |
 | `entries` | refused | E-UNSUPPORTED/map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
 | `now()`, `clock.at`, `clock.advance`; the engine runs them, the printers refuse them | yes | world-clock |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
-| `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
-| `Float`, `sqrt` | yes | num-float |
+| `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%`; the engine runs them, the printers refuse them | yes | num-money |
+| `Float`, `sqrt`; the engine runs them, the printers refuse them | yes | num-float |
 | `Bytes` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-token |
-| `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
+| `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps; the engine runs them, the printers refuse them | yes | num-words |
 | `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
@@ -128,8 +128,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
-| `Time`: `90s`, `1.5h`, `t in 9h..<17h` | yes | num-time |
-| `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
+| `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)`; the engine runs it, Rust and C++ refuse it | yes | num-time |
+| `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%`; the engine runs them, the printers refuse them | yes | num-units |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |

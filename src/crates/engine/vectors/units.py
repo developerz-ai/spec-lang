@@ -4,6 +4,7 @@ code with the engine. Run `python3 units.py > units.tsv`.
 
 The lines are as in `money.py`."""
 import math
+from decimal import Decimal
 from fractions import Fraction as F
 from itertools import product
 
@@ -157,6 +158,7 @@ for amount, rate in product(["100.00", "0.01", "-19.99"], ["1.08", "0.9259", "3.
     sign, amount = ("-", amount[1:]) if amount[0] == "-" else ("", amount)
     row(f"({sign}{amount}EUR * {rate}[USD/EUR]).round(half_even)", f"{'-' if value < 0 else ''}{abs(round(value * 100)) // 100}.{abs(round(value * 100)) % 100:02}USD", "Money[USD]")
 row("(1EUR * (1.0[USD/EUR] / (q5 - q5))).round(half_even)", "NotFinite", "Money[USD]")
+row("1EUR * 1.08[USD/EUR]", f"{Decimal(1.08)}USD")
 row("1EUR * 2[EUR/USD]", "E-TYPE-MISMATCH")
 
 # `±`: absolute, or a share where the right side is a percent and the left is none.

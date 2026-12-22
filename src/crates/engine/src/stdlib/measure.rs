@@ -74,10 +74,7 @@ impl Interp<'_> {
                 }
                 _ => None,
             },
-            "abs" if args.is_empty() => {
-                let size = t.checked_abs().ok_or_else(|| runtime(span, "a Time beyond 128 bits of nanoseconds"))?;
-                Some(Value::Time(size))
-            }
+            "abs" if args.is_empty() => t.checked_abs().map(Value::Time),
             _ => None,
         })
     }
@@ -98,8 +95,14 @@ impl Interp<'_> {
         let span = call.span;
         let made = |value, scale| Ok::<_, Halt>(with_unit(decimal(value, scale, span)?, unit));
         Ok(match (name, args.as_slice()) {
-            ("abs", []) if x.value >= Ratio::ZERO => Some(made(Ok(x.value), x.scale)?),
-            ("abs", []) => Some(made(Ratio::ZERO.sub(x.value), x.scale)?),
+            ("abs", []) => {
+                let size = if x.value < Ratio::ZERO { Ratio::ZERO.sub(x.value) } else { Ok(x.value) };
+                match x.scale {
+                    // The least number of units has none, as the least Int has none.
+                    Some(_) => made(size, x.scale).ok(),
+                    None => Some(made(size, None)?),
+                }
+            }
             ("round", [Some(mode)]) => match (self.rounding(mode), self.typed.ty(call)) {
                 (Some(mode), Some(Type::Decimal(scale, unit))) => match scale.digits(unit) {
                     Some(digits) => Some(made(x.value.rounded(digits, mode), Some(digits))?),

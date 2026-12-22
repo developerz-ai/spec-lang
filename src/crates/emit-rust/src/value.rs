@@ -504,6 +504,7 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         DTy::Text => LTy::Text,
         DTy::Time => LTy::Time,
         DTy::Decimal { scale } => LTy::Decimal { scale: *scale },
+        DTy::Exact => LTy::Exact,
         DTy::Word(w) => LTy::Word(*w),
         DTy::Id(brand) => LTy::Id(brand.clone()),
         DTy::Date => LTy::Date,

@@ -311,6 +311,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         }
         DTy::Time
         | DTy::Decimal { .. }
+        | DTy::Exact
         | DTy::Word(_)
         | DTy::Id(_)
         | DTy::Date

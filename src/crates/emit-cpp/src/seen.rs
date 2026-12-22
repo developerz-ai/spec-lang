@@ -130,6 +130,7 @@ impl<'g, 'a> Sees<'g, 'a> {
             },
             DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date

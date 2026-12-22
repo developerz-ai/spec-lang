@@ -169,6 +169,10 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::RangeHasOf
         | Prim::StepAt => {}
         Prim::IntWrapPow
+        | Prim::IntWrapShl
+        | Prim::IntWrapShr
+        | Prim::ExactClamp
+        | Prim::FloatClamp
         | Prim::ExactAdd
         | Prim::ExactSub
         | Prim::ExactMul
@@ -183,7 +187,11 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
             fx.fail("DivByZero");
             fx.stops = true;
         }
-        Prim::FloatRound => {
+        Prim::IntSplit => {
+            fx.fail("DivByZero");
+            (fx.stops, fx.allocates) = (true, true);
+        }
+        Prim::FloatRound | Prim::FloatExact => {
             fx.fail("NotFinite");
             fx.stops = true;
         }

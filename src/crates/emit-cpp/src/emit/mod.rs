@@ -366,6 +366,7 @@ impl<'a> Gen<'a> {
             DTy::Text => "rt::Text".into(),
             DTy::Time => self.ty(&LTy::Time),
             DTy::Decimal { scale } => self.ty(&LTy::Decimal { scale: *scale }),
+            DTy::Exact => self.ty(&LTy::Exact),
             DTy::Word(w) => value::word(*w).into(),
             DTy::Id(brand) => self.ty(&LTy::Id(brand.clone())),
             DTy::Date => self.ty(&LTy::Date),

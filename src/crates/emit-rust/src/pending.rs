@@ -7,6 +7,11 @@ use spec_lang_lir::{CheckWhat, DTy, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
 pub const PENDING: &[Form] = &[
+    unrounded,
+    shifts,
+    splits,
+    clamps,
+    rates,
     draws,
     data,
     casts,

@@ -151,6 +151,11 @@ pub fn ranged(lir: &Lir) -> Vec<Diag> {
     })
 }
 
+/// A place that keeps a `Decimal` with all its digits.
+pub fn unrounded(lir: &Lir) -> Vec<Diag> {
+    declared(lir, "a place for a `Decimal` that nobody rounds", |t| matches!(t, DTy::Exact))
+}
+
 /// `Text[1..=500]`, `Bytes[16]`, `Array[T, n]`.
 pub fn sized(lir: &Lir) -> Vec<Diag> {
     declared(lir, "a type with a size", |t| matches!(t, DTy::Len { .. }))
@@ -263,19 +268,39 @@ pub fn bit_prims(lir: &Lir) -> Vec<Diag> {
     })
 }
 
+/// `a shl n`, `a shr n` of a word.
+pub fn shifts(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::IntWrapShl | Prim::IntWrapShr))
+}
+
 /// `int.div_round`: a quotient and how to round it.
 pub fn rounding(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| matches!(p, Prim::IntDivRound))
 }
 
-/// `exact.*`.
-pub fn exact_prims(lir: &Lir) -> Vec<Diag> {
-    prims(lir, |p| p.name().starts_with("exact."))
+/// `int.split`: the parts of an amount.
+pub fn splits(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::IntSplit))
 }
 
-/// `float.*`.
+/// `exact.*`, but its clamp.
+pub fn exact_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("exact.") && p != Prim::ExactClamp)
+}
+
+/// `float.*`, but its clamp and its exact value.
 pub fn float_prims(lir: &Lir) -> Vec<Diag> {
-    prims(lir, |p| p.name().starts_with("float."))
+    prims(lir, |p| p.name().starts_with("float.") && !matches!(p, Prim::FloatClamp | Prim::FloatExact))
+}
+
+/// `exact.clamp`, `float.clamp`.
+pub fn clamps(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::ExactClamp | Prim::FloatClamp))
+}
+
+/// `float.exact`: money by a rate.
+pub fn rates(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::FloatExact))
 }
 
 /// `bytes.*`.

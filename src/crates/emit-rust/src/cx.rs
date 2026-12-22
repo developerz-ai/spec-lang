@@ -243,6 +243,7 @@ impl<'a> Cx<'a> {
             // The type says it: no other value of it can be made.
             DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date

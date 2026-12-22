@@ -8,7 +8,8 @@
 
 use super::value::Value;
 use crate::program::{Lir, TypeDef};
-use spec_lang_ir::num::time_text;
+use spec_lang_ir::dim_text;
+use spec_lang_ir::num::{Dim, date_text, time_text};
 
 pub fn show(lir: &Lir, v: &Value<'_>) -> String {
     let mut s = String::new();
@@ -19,7 +20,7 @@ pub fn show(lir: &Lir, v: &Value<'_>) -> String {
 /// As `"{x}"` prints it.
 pub fn interpolate(lir: &Lir, v: &Value<'_>) -> String {
     match v {
-        Value::Text(t) => t.to_string(),
+        Value::Text(t) | Value::Url(t) | Value::Token(t) => t.to_string(),
         _ => show(lir, v),
     }
 }
@@ -46,8 +47,24 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Int(n) => out.push_str(&n.to_string()),
         Value::Time(n) => out.push_str(&time_text(*n)),
+        Value::Decimal(n, scale) => out.push_str(&digits(*n, *scale)),
+        Value::Exact(x) => out.push_str(&x.text(None)),
+        Value::Float(x) => out.push_str(&x.to_string()),
+        Value::Word(w, n) => out.push_str(&format!("{n}{}", w.name())),
+        Value::Qty(x, unit) => out.push_str(&quantity(&show(lir, x), unit)),
         Value::Id(n) => out.push_str(&format!("Id({n})")),
+        Value::Date(days) => out.push_str(&format!("date\"{}\"", date_text(*days))),
         Value::Text(t) => quote(t, out),
+        Value::Url(t) => {
+            out.push_str("url");
+            quote(t, out);
+        }
+        Value::Token(t) => {
+            out.push_str("Token(");
+            quote(t, out);
+            out.push(')');
+        }
+        Value::Bytes(b) => out.push_str(&bytes(b)),
         Value::List(xs) => list(xs.iter().map(|x| show(lir, x)), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(|x| show(lir, x)), "Set(", ")", out),
         Value::Map(m) => list(m.iter().map(|(k, x)| format!("{} -> {}", show(lir, k), show(lir, x))), "Map(", ")", out),
@@ -76,7 +93,10 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
                 list(fields(lir, &names, xs).into_iter(), "(", ")", out);
             }
         }
-        Value::Range(lo, hi, incl) => out.push_str(&format!("{lo}{}{hi}", if *incl { "..=" } else { "..<" })),
+        Value::Range(of) => {
+            let to = if of.inclusive { "..=" } else { "..<" };
+            out.push_str(&format!("{}{to}{}", show(lir, &of.lo), show(lir, &of.hi)));
+        }
         Value::Func(_) => out.push_str("<function>"),
         Value::Failure(f) => {
             out.push_str("fail ");
@@ -106,6 +126,35 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         }
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(lir, &s.event), show(lir, &s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
+    }
+}
+
+/// `b"ab\x00"`: printable ASCII as it is.
+fn bytes(of: &[u8]) -> String {
+    let one = |b: &u8| match b {
+        b'"' => "\\\"".into(),
+        b'\\' => "\\\\".into(),
+        b'\n' => "\\n".into(),
+        b'\t' => "\\t".into(),
+        b' '..=b'~' => char::from(*b).to_string(),
+        _ => format!("\\x{b:02x}"),
+    };
+    format!("b\"{}\"", of.iter().map(one).collect::<String>())
+}
+
+/// `units` of the last of `scale` digits after the point: `-0.05`.
+pub fn digits(units: i128, scale: u32) -> String {
+    let scale = scale as usize;
+    let size = format!("{:0>1$}", units.unsigned_abs(), scale + 1);
+    let (whole, part) = size.split_at(size.len() - scale);
+    format!("{}{whole}{}{part}", if units < 0 { "-" } else { "" }, if scale == 0 { "" } else { "." })
+}
+
+/// `19.90USD`, `1/3[USD]`, `9.81[m/s^2]`: a third of a dollar is no `1/3USD`.
+fn quantity(number: &str, unit: &Dim) -> String {
+    match unit.currency().filter(|_| !number.contains('/')) {
+        Some(currency) => format!("{number}{}", currency.code()),
+        None => format!("{number}[{}]", dim_text(unit)),
     }
 }
 

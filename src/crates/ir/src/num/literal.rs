@@ -92,7 +92,7 @@ impl Num {
         let (factor, offset) = match &self.suffix {
             Suffix::None | Suffix::Money(_) | Suffix::Word(_) => (Ratio::ONE, None),
             Suffix::Percent => (Ratio::new(1, 100)?, None),
-            Suffix::Bytes(power) => (Ratio::from(2).pow(*power)?, None),
+            Suffix::Bytes(power) => (Ratio::from(2).pow((*power).into())?, None),
             Suffix::Time(nanos) => (Ratio::from(*nanos), None),
             Suffix::Unit(unit) => (unit.factor, unit.offset),
         };

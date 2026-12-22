@@ -2,7 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_lir::values;
+use spec_lang_lir::{DTy, eval, values};
 use spec_lang_syntax::{FileId, parse_file};
 use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
@@ -103,4 +103,33 @@ fn every_line_of_the_values_is_a_check_of_the_program_made_of_them() {
     for (lir, ends) in [values::named(), values::declared().unwrap(), values::arrays(), values::bodies()] {
         assert!(!ends.is_empty() && lir.checks.len() == ends.len());
     }
+}
+
+/// How the evaluator ends each check of `lir`: `None` for a pass, else the code of what stopped it.
+fn ends(lir: &spec_lang_lir::Lir) -> Vec<(String, Option<&'static str>)> {
+    let outcomes = eval::run_all(lir, eval::Config::default());
+    let code = |c: &eval::CheckOutcome| match c.status {
+        eval::Status::Pass => None,
+        _ => Some(c.diag.as_ref().map_or("no reason", |d| d.code)),
+    };
+    outcomes.iter().map(|c| (c.name.clone(), code(c))).collect()
+}
+
+#[test]
+fn the_evaluator_gives_what_every_line_of_the_values_says() {
+    let text = read("values.tsv");
+    let (mut lir, wanted) = values::program(&text).unwrap();
+    // The program has no declared type for a number that nobody rounds. What a declared type asks is not asked here.
+    for p in lir.fns.iter_mut().flat_map(|f| &mut f.params) {
+        p.check = DTy::Unchecked(Box::new(p.ty.clone()));
+    }
+    let ours = ends(&lir);
+    assert_eq!(ours.len(), wanted.len());
+    let wrong: Vec<String> = ours
+        .iter()
+        .zip(&wanted)
+        .filter(|((name, end), want)| *name != want.check || *end != want.stops)
+        .map(|((name, end), want)| format!("{name}: {end:?} on `{}`", want.line))
+        .collect();
+    assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), wanted.len(), wrong.join("\n"));
 }

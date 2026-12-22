@@ -59,14 +59,21 @@ impl Interp<'_> {
             }
             _ => Value::Int(0),
         };
+        let is_exact = matches!(self.typed.ty(call), Some(Type::Decimal(scale, unit)) if scale.digits(unit).is_none());
+        let mut fractions = Vec::new();
         for x in self.items(v.clone(), span)? {
             let x = match f {
                 Some(f) => self.apply(f, vec![x], span)?,
                 None => x,
             };
-            total = self.arith(BinOp::Add, total, x, span)?;
+            // Fractions are added when all of them are there, as floats are.
+            if is_exact {
+                fractions.push(x);
+            } else {
+                total = self.arith(BinOp::Add, total, x, span)?;
+            }
         }
-        Ok(total)
+        fractions.into_iter().try_fold(total, |total, x| self.arith(BinOp::Add, total, x, span))
     }
 
     /// Of floats the order of the additions shows: it is one fixed tree.

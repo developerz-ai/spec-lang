@@ -2,7 +2,7 @@
 
 use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
 use super::show::{interpolate, show};
-use super::value::{Closure, Failure, Value};
+use super::value::{Bounds, Closure, Failure, Value};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::program::TypeDef;
@@ -45,13 +45,10 @@ impl<'l> Machine<'l> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
-            ExprKind::Int(n) => Ok(match e.ty {
-                LTy::Time => Value::Time(*n),
-                LTy::Id(_) => Value::Id(*n),
-                _ => Value::Int(*n),
-            }),
-            ExprKind::Text(t) => Ok(Value::text(t)),
-            ExprKind::Float(_) | ExprKind::Bytes(_) => Err(unsupported(e)),
+            ExprKind::Int(n) => self.dressed(Value::Int(*n), &e.ty, span),
+            ExprKind::Float(x) => self.dressed(Value::Float(*x), &e.ty, span),
+            ExprKind::Text(t) => self.dressed(Value::text(t), &e.ty, span),
+            ExprKind::Bytes(b) => Ok(Value::Bytes(b.as_slice().into())),
             ExprKind::Interp(parts) => {
                 let mut s = String::new();
                 for p in parts {
@@ -120,7 +117,7 @@ impl<'l> Machine<'l> {
                 self.send(*handler, *op, name, vals, span)
             }
             ExprKind::EffectRead { handler, op, name } => self.send(*handler, *op, name, Vec::new(), span),
-            ExprKind::Prim { op, args, .. } => self.prim(env, *op, args, span),
+            ExprKind::Prim { op, args, .. } => self.prim(env, *op, args, &e.ty, span),
             ExprKind::Lambda(l) => {
                 let mut captured = Vec::with_capacity(l.captures.len());
                 for (n, _) in &l.captures {
@@ -243,10 +240,7 @@ impl<'l> Machine<'l> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;
                 let hi = self.eval(env, hi)?;
-                match (lo, hi) {
-                    (Value::Int(a), Value::Int(b)) => Ok(Value::Range(a, b, *inclusive)),
-                    _ => Err(runtime(span, "a range needs Int bounds")),
-                }
+                Ok(Value::Range(Rc::new(Bounds { lo, hi, inclusive: *inclusive })))
             }
             ExprKind::Emit { .. } | ExprKind::Start { .. } => Err(unsupported(e)),
             ExprKind::TryCall(call) => {
@@ -265,12 +259,10 @@ impl<'l> Machine<'l> {
                 let v = self.eval(env, value)?;
                 at(&v, path).ok_or_else(|| mismatch(span, "a part that this value does not have"))
             }
-            ExprKind::Cast(x) => match (self.eval(env, x)?, &e.ty) {
-                (Value::Int(n) | Value::Time(n) | Value::Id(n), LTy::Int) => Ok(Value::Int(n)),
-                (Value::Int(n), LTy::Time) => Ok(Value::Time(n)),
-                (Value::Int(n), LTy::Id(_)) => Ok(Value::Id(n)),
-                _ => Err(unsupported(e)),
-            },
+            ExprKind::Cast(x) => {
+                let x = self.eval(env, x)?;
+                self.dressed(x.bare(), &e.ty, span)
+            }
             ExprKind::ToData(_) | ExprKind::FromData { .. } | ExprKind::Iter { .. } => Err(unsupported(e)),
         }
     }
@@ -330,6 +322,11 @@ impl<'l> Machine<'l> {
             left = right;
         }
         Ok(true)
+    }
+
+    /// `x`, a number or a text, as a `ty`; one that its word does not hold breaks the claim that a width is.
+    pub(crate) fn dressed(&self, x: Value<'l>, ty: &LTy, span: Span) -> Halted<'l, Value<'l>> {
+        x.dressed(ty).ok_or_else(|| Diag::error("E-CLAIM", span, "the number does not fit its width").into())
     }
 
     pub(crate) fn check_field(&mut self, f: &crate::program::Field, v: &Value<'l>, span: Span) -> Halted<'l, ()> {

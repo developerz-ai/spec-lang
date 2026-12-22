@@ -30,10 +30,14 @@ impl<'p> Code<'_, 'p> {
                 return Ok(Expr::prim(Prim::ListSize, vec![items(*value)], ty, span));
             }
             _ => {
+                let value = match self.number_prop(*value, name, ty.clone(), span) {
+                    Ok(number) => return Ok(number),
+                    Err(value) => value,
+                };
                 let Some(op) = property(&value.ty, name) else {
                     return Err(self.unsupported(span, format!("`.{name}` of this value")));
                 };
-                return Ok(Expr::prim(op, vec![*value], ty, span));
+                return Ok(Expr::prim(op, vec![value], ty, span));
             }
         };
         Ok(Expr::new(kind, ty, span))
@@ -55,6 +59,13 @@ impl<'p> Code<'_, 'p> {
         let value = self.receiver(recv)?;
         let given = self.by_parameter(*head, name, args)?;
         let refuse = |code: &Self| code.unsupported(span, format!("`.{name}(..)` of this value"));
+        if matches!(head, CoreHead::Int | CoreHead::Word | CoreHead::Decimal | CoreHead::Float | CoreHead::Time) {
+            let args = given.into_iter().collect::<Option<Vec<Expr>>>().ok_or_else(|| refuse(self))?;
+            return self.number_method(value, name, args, ty, span);
+        }
+        if name == "sum" {
+            return Ok(self.sum(items(value), given.into_iter().next().flatten(), ty, span));
+        }
         if !matches!(head, CoreHead::List | CoreHead::Set | CoreHead::Range) {
             let op = scalar(*head, name).ok_or_else(|| refuse(self))?;
             let args = std::iter::once(value).chain(given.into_iter().flatten()).collect();
@@ -131,10 +142,6 @@ fn property(of: &LTy, name: &str) -> Option<Prim> {
 
 fn scalar(head: CoreHead, name: &str) -> Option<Prim> {
     Some(match (head, name) {
-        (CoreHead::Int, "abs") => Prim::IntAbs,
-        (CoreHead::Int, "min") => Prim::IntMin,
-        (CoreHead::Int, "max") => Prim::IntMax,
-        (CoreHead::Int, "clamp") => Prim::IntClamp,
         (CoreHead::Text, "trim") => Prim::TextTrim,
         (CoreHead::Text, "lower") => Prim::TextLower,
         (CoreHead::Text, "starts_with") => Prim::TextStartsWith,
@@ -159,8 +166,6 @@ fn sequence(name: &str, with_first: bool) -> Option<Prim> {
         ("any", _) => Prim::ListAny,
         ("find", _) => Prim::ListFind,
         ("position", _) => Prim::ListPosition,
-        ("sum", false) => Prim::ListSum,
-        ("sum", true) => Prim::ListSumBy,
         ("min", false) => Prim::ListMin,
         ("min", true) => Prim::ListMinBy,
         ("max", false) => Prim::ListMax,

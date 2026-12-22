@@ -80,7 +80,7 @@ impl<'l> Machine<'l> {
                         Some(f) => self.apply(f, vec![x.clone()], span)?,
                         None => x.clone(),
                     };
-                    let V::Int(n) = x else { return Err(mismatch(span, "`sum` adds Int")) };
+                    let V::Int(n) = x.bare() else { return Err(mismatch(span, "`sum` adds Int")) };
                     total = total.checked_add(n).ok_or_else(|| overflow(span))?;
                 }
                 V::Int(total)

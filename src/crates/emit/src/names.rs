@@ -142,6 +142,7 @@ pub fn type_word(lir: &Lir, d: &DTy) -> String {
         DTy::Text => "text".into(),
         DTy::Time => "time".into(),
         DTy::Decimal { scale } => format!("decimal_{scale}"),
+        DTy::Exact => "decimal".into(),
         DTy::Word(w) => w.name().into(),
         DTy::Id(of) => brand_word(lir, of),
         DTy::Date => "date".into(),

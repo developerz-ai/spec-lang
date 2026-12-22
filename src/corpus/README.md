@@ -80,6 +80,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-numbers` | 7 | what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and machine words; its digests are worked out by `amounts.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |
+| `num-rounding` | 177 | `a.div(b, mode)` of whole numbers: six roundings, every pair of signs, ties, zero, past 64 bits, beside `mod` |
 | `num-words` | 43 | machine words: what wraps and what does not, bits, shifts, an Int made of one and back, a word as an index, a key, a claim and state, a checksum |
 | `num-units` | 38 | quantities: literals in any unit, products, quotients and roots of units, a `Time` beside one, a rate between currencies, byte sizes, `±`, a quantity as a range, a field and state |
 | `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |

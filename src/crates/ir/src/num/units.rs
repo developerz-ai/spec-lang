@@ -38,7 +38,7 @@ impl UnitLit {
     }
 
     fn pow(&self, n: i32) -> Result<UnitLit, ArithError> {
-        let size = self.factor.pow(n.unsigned_abs())?;
+        let size = self.factor.pow(n.unsigned_abs().into())?;
         let factor = if n < 0 { Ratio::ONE.div(size)? } else { size };
         Ok(UnitLit { dim: self.dim.pow(n)?, factor, offset: None })
     }

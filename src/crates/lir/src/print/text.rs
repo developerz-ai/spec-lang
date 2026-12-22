@@ -95,6 +95,7 @@ impl Printer<'_> {
             DTy::Text => "Text".into(),
             DTy::Time => "Time".into(),
             DTy::Decimal { scale } => format!("Decimal[{scale}]"),
+            DTy::Exact => "Exact".into(),
             DTy::Word(w) => w.name().into(),
             DTy::Id(of) => brand(of, &|id| self.name(id)),
             DTy::Date => "Date".into(),

@@ -9,8 +9,15 @@ use spec_lang_testing::{Config, run_all};
 use spec_lang_types::Checked;
 
 const PROGRAM: &str = include_str!("../../testing/tests/digest.slg");
-const DRAWS: &str = include_str!("../../../corpus/draws-of-a-seed/draws.slg");
-const DIGESTS: &str = include_str!("../../../corpus/draws-of-a-seed/digests.tsv");
+/// The text of a program of `corpus/`, and its digests.
+macro_rules! drawn {
+    ($program:literal) => {
+        (
+            include_str!(concat!("../../../corpus/", $program, "/draws.slg")),
+            include_str!(concat!("../../../corpus/", $program, "/digests.tsv")),
+        )
+    };
+}
 
 #[test]
 fn both_evaluators_saw_the_same() {
@@ -25,14 +32,28 @@ fn both_evaluators_saw_the_same() {
     }
 }
 
-/// The digests of `corpus/draws-of-a-seed` come from a program that shares no code with either evaluator.
-#[test]
-fn a_seed_draws_what_another_program_says() {
-    let sources = vec![("draws".into(), "draws.slg".into(), DRAWS.into())];
+/// The digests of `corpus/draws-of-*` come from programs that share no code with either evaluator.
+fn agree((program, digests): (&str, &str)) {
+    let sources = vec![("draws".into(), "draws.slg".into(), program.into())];
     let program = Checked::typed(load_sources(sources).unwrap()).unwrap();
     let lir = spec_lang_lir::lower(&program).unwrap();
     let seen = eval::run_all(&lir, Config { digests: true, ..Config::default() });
     let lines = lir.checks.iter().zip(&seen);
     let lines = lines.map(|(c, r)| format!("{}\t{}\n", c.decl, r.digest.map_or("none".into(), |d| d.to_string())));
-    assert_eq!(lines.collect::<String>(), DIGESTS);
+    assert_eq!(lines.collect::<String>(), digests);
+}
+
+#[test]
+fn a_seed_draws_what_another_program_says() {
+    agree(drawn!("draws-of-a-seed"));
+}
+
+#[test]
+fn so_do_lengths_of_time() {
+    agree(drawn!("draws-of-time"));
+}
+
+#[test]
+fn so_does_every_other_number() {
+    agree(drawn!("draws-of-numbers"));
 }

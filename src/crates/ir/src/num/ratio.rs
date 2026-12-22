@@ -84,7 +84,7 @@ impl Ratio {
     }
 
     /// `self * self * ..`, `n` times; 1 when `n` is 0.
-    pub fn pow(self, n: u32) -> Result<Ratio, ArithError> {
+    pub fn pow(self, n: u128) -> Result<Ratio, ArithError> {
         let (mut left, mut square, mut power) = (n, self, Ratio::ONE);
         loop {
             if left % 2 == 1 {

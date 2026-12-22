@@ -11409,7 +11409,14 @@ i64_0 == 1u16		E-TYPE-MISMATCH
 [10, 20, 30][1u8]		20
 [10, 20, 30][3u8]		Missing
 1 shl 4u8		16
+1 shl 126u8		85070591730234615865843651857942052864
+1 shl 127u8		E-RUNTIME
+3 shl 126u8		E-RUNTIME
+1 shl 200u8		E-RUNTIME
+(-1) shl 1u8		E-TYPE-MISMATCH
+1 shl (-1i8)		E-TYPE-MISMATCH
 5 shr 1u8		2
+5 shr 200u8		0
 [3u8, 1, 2].sort()		[1u8, 2u8, 3u8]
 [1, 2]	List[u8]	[1u8, 2u8]
 Some(7)	Option[i64]	Some(7i64)

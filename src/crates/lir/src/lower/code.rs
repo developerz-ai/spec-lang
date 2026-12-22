@@ -1,6 +1,7 @@
 //! The code of one declaration: its locals, and the types the program gave its expressions.
 
 use super::Lowerer;
+use super::number::{decimal, with_unit};
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
@@ -128,7 +129,11 @@ impl Lowerer<'_> {
             Type::Set(t) => LTy::set(one(t)?),
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
-            Type::RangeOf(t) if one(t)? == LTy::Int => LTy::range(LTy::Int),
+            Type::Time => LTy::Time,
+            Type::Word(w) => LTy::Word(*w),
+            Type::Decimal(scale, unit) => with_unit(decimal(*scale, unit), unit),
+            Type::Float(unit) => with_unit(LTy::Float, unit),
+            Type::RangeOf(t) => LTy::range(one(t)?),
             Type::Func(params, result) => LTy::func(params.iter().map(&mut one).collect::<Option<_>>()?, one(result)?),
             Type::Result(t) => LTy::Outcome(Box::new(one(t)?)),
             Type::Failure => LTy::Failure,
@@ -139,17 +144,12 @@ impl Lowerer<'_> {
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
             Type::Int(_)
-            | Type::RangeOf(_)
             | Type::Bytes
-            | Type::Time
             | Type::Regex
             | Type::Url
             | Type::Date
             | Type::Token
             | Type::Data
-            | Type::Word(_)
-            | Type::Decimal(..)
-            | Type::Float(_)
             | Type::Id(_)
             | Type::Group(_)
             | Type::Atomic(_)

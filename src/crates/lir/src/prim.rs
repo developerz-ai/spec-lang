@@ -144,6 +144,9 @@ prims! {
     IntTrailingZeros = "int.trailing_zeros", "(Int, bits: Int) -> Int", "zero bits below the lowest 1 of the low `bits` bits; of 0, `bits`";
     IntLeadingZeros = "int.leading_zeros", "(Int, bits: Int) -> Int", "zero bits above the highest 1 of the low `bits` bits; of 0, `bits`";
     IntCountOnes = "int.count_ones", "(Int, bits: Int) -> Int", "the 1s among the low `bits` bits";
+    IntWrapShl = "int.wrap_shl", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of a * 2^b, `a` being such a word; a `b` outside of 0..<bits stops E-CLAIM; `bits` and `signed` are literals";
+    IntWrapShr = "int.wrap_shr", "(Int, Int, bits: Int) -> Int", "floor(a / 2^b), `a` being such a word; a `b` outside of 0..<bits stops E-CLAIM; `bits` is a literal";
+    IntSplit = "int.split", "(Int, Int) -> List[Int]", "b numbers that sum to a: each is trunc(a / b), and the first ones, as many as are left over, are one further from 0; b = 0 fails DivByZero, a negative one stops E-CLAIM, one above ten million stops E-RUNTIME";
 
     ExactOf = "exact.of", "(Int, scale: Int) -> Exact", "n / 10^scale; `scale` is a literal";
     ExactAdd = "exact.add", "(Exact, Exact) -> Exact", "exact and reduced; a part past 128 bits stops E-RUNTIME, here and below";
@@ -160,6 +163,7 @@ prims! {
     ExactGt = "exact.gt", "(Exact, Exact) -> Bool", "a > b";
     ExactGe = "exact.ge", "(Exact, Exact) -> Bool", "a >= b";
     ExactRound = "exact.round", "(Exact, scale: Int, Rounding) -> Int", "x * 10^scale, rounded: a decimal of that scale; `scale` is a literal";
+    ExactClamp = "exact.clamp", "(Exact, lo: Exact, hi: Exact) -> Exact", "the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH";
     ExactSum = "exact.sum", "(List[Exact]) -> Exact", "the sum, 0 when empty";
 
     FloatRatio = "float.ratio", "(Int, Int) -> Float", "the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a";
@@ -178,6 +182,8 @@ prims! {
     FloatGt = "float.gt", "(Float, Float) -> Bool", "a > b";
     FloatGe = "float.ge", "(Float, Float) -> Bool", "a >= b";
     FloatRound = "float.round", "(Float, Rounding) -> Int", "exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME";
+    FloatClamp = "float.clamp", "(Float, lo: Float, hi: Float) -> Float", "the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-TYPE-MISMATCH";
+    FloatExact = "float.exact", "(Float) -> Exact", "its exact value; NaN and the infinities fail NotFinite; a part past 128 bits stops E-RUNTIME";
     FloatSum = "float.sum", "(List[Float]) -> Float", "0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length";
 
     TextMatches = "text.matches", "(Text, Regex) -> Bool", "the automaton accepts the whole text";

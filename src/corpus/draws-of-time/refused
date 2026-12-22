@@ -1,6 +1,3 @@
-# Until each of them prints a `Time`.
-lir E-UNSUPPORTED
+# Until both of them print a `Time`.
 rust E-UNSUPPORTED
-ts E-UNSUPPORTED
-ruby E-UNSUPPORTED
 cpp E-UNSUPPORTED

@@ -27,6 +27,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             | DTy::Text
             | DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date

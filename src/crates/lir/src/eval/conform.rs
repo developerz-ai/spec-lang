@@ -7,6 +7,7 @@ use super::show::show;
 use super::value::{Value, new_type};
 use crate::program::TypeDef;
 use crate::ty::{ClaimId, DTy};
+use spec_lang_ir::dim_text;
 
 impl<'l> Machine<'l> {
     /// `Ok(None)`: it is; `Ok(Some(reason))`: it is not.
@@ -23,13 +24,46 @@ impl<'l> Machine<'l> {
             | (DTy::Int, Value::Int(_))
             | (DTy::Time, Value::Time(_))
             | (DTy::Id(_), Value::Id(_))
-            | (DTy::Text, Value::Text(_)) => Ok(None),
+            | (DTy::Text, Value::Text(_))
+            | (DTy::Float, Value::Float(_))
+            | (DTy::Date, Value::Date(_))
+            | (DTy::Url, Value::Url(_))
+            | (DTy::Token, Value::Token(_))
+            | (DTy::Bytes, Value::Bytes(_)) => Ok(None),
+            (DTy::Decimal { scale }, Value::Decimal(_, s)) if s == scale => Ok(None),
+            (DTy::Exact, Value::Exact(_)) => Ok(None),
+            (DTy::Word(w), Value::Word(v, _)) if v == w => Ok(None),
+            (DTy::Qty(of, unit), Value::Qty(x, other)) if **other == *unit => self.conform(x, of),
+            (DTy::Between { of, lo, hi, inclusive }, _) => {
+                if let Some(other) = self.conform(v, of)? {
+                    return Ok(Some(other));
+                }
+                let inside =
+                    matches!(v.bare(), Value::Int(n) if n >= *lo && if *inclusive { n <= *hi } else { n < *hi });
+                if inside { Ok(None) } else { no("in its range") }
+            }
+            (DTy::FloatRange { of, lo, hi, inclusive }, _) => {
+                if let Some(other) = self.conform(v, of)? {
+                    return Ok(Some(other));
+                }
+                let inside =
+                    matches!(v.bare(), Value::Float(x) if x >= *lo && if *inclusive { x <= *hi } else { x < *hi });
+                if inside { Ok(None) } else { no("in its range") }
+            }
             (DTy::Unit, _) => no("()"),
             (DTy::Bool, _) => no("a Bool"),
             (DTy::Int, _) => no("an Int"),
             (DTy::Time, _) => no("a Time"),
             (DTy::Id(_), _) => no("an Id"),
             (DTy::Text, _) => no("Text"),
+            (DTy::Float, _) => no("a Float"),
+            (DTy::Date, _) => no("a Date"),
+            (DTy::Url, _) => no("a Url"),
+            (DTy::Token, _) => no("a Token"),
+            (DTy::Bytes, _) => no("Bytes"),
+            (DTy::Decimal { .. } | DTy::Exact, _) => no("a Decimal of its digits"),
+            (DTy::Word(w), _) => no(&format!("a {}", w.name())),
+            (DTy::Qty(_, unit), _) => no(&format!("a number of {}", dim_text(unit))),
             (DTy::Range { lo, hi, inclusive }, Value::Int(n)) => {
                 let ok = *n >= *lo && if *inclusive { *n <= *hi } else { *n < *hi };
                 if ok { Ok(None) } else { no(&format!("in {lo}{}{hi}", if *inclusive { "..=" } else { "..<" })) }
@@ -110,22 +144,7 @@ impl<'l> Machine<'l> {
                     },
                 }
             }
-            (
-                DTy::Decimal { .. }
-                | DTy::Word(_)
-                | DTy::Date
-                | DTy::Url
-                | DTy::Token
-                | DTy::Regex
-                | DTy::Float
-                | DTy::Bytes
-                | DTy::Data
-                | DTy::Qty(..)
-                | DTy::Between { .. }
-                | DTy::FloatRange { .. }
-                | DTy::Len { .. },
-                _,
-            ) => Err(new_type(ty)),
+            (DTy::Regex | DTy::Data | DTy::Len { .. }, _) => Err(new_type(ty)),
             (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Func(..), _) => no("a function"),
             (DTy::Trace(_), _) => no("a Trace"),

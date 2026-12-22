@@ -58,7 +58,7 @@ impl<'l> Machine<'l> {
                 let keys = self.keys(env, place)?;
                 let cur = read(self.root(env, place, s.span)?, &keys, s.span)?;
                 vals.insert(0, cur);
-                let new = self.apply_prim(*op, vals, s.span)?;
+                let new = self.computed(*op, vals, &place.ty, s.span)?;
                 self.write(env, place, &keys, new, s.span)?;
             }
             StmtKind::Expr(e) => {

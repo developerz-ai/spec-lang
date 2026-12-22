@@ -22,6 +22,7 @@ impl Fx<'_> {
             | DTy::Text
             | DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Id(_)
             | DTy::Date
             | DTy::Url
@@ -62,6 +63,7 @@ impl Fx<'_> {
             DTy::Trace(_) => "Spec::Type::TRACE".into(),
             DTy::Time => "Spec::Type::TIME".into(),
             DTy::Decimal { scale } => format!("Spec::Type.decimal({scale})"),
+            DTy::Exact => "Spec::Type::EXACT".into(),
             DTy::Word(w) => format!("Spec::Type.word(\"{}\")", w.name()),
             DTy::Id(of) => self.id(of),
             DTy::Date => "Spec::Type::DATE".into(),

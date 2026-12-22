@@ -15,6 +15,7 @@ use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime};
 use super::value::Value;
 use crate::node::Expr;
 use crate::prim::Prim;
+use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
 
@@ -33,15 +34,45 @@ fn no_fit<'l>(op: Prim, span: Span) -> Halt<'l> {
     mismatch(span, format!("`{}` does not apply to these values", op.name()))
 }
 
+/// A claim that a number breaks.
+fn claim<'l>(span: Span, what: impl Into<String>) -> Halt<'l> {
+    Diag::error("E-CLAIM", span, what).into()
+}
+
+/// Whether `op` computes with numbers, whatever their type says of them.
+fn is_arithmetic(op: Prim) -> bool {
+    matches!(op, Prim::ListSum | Prim::ListSumBy)
+        || ["int.", "exact.", "float."].iter().any(|family| op.name().starts_with(family))
+}
+
 /// A primitive the evaluator does not have.
 fn unsupported<'l>(op: Prim, span: Span) -> Halt<'l> {
     Diag::unsupported(span, format!("the primitive `{}`", op.name())).into()
 }
 
 impl<'l> Machine<'l> {
-    pub(crate) fn prim(&mut self, env: &mut Env<'l>, op: Prim, args: &'l [Expr], span: Span) -> Halted<'l, Value<'l>> {
+    pub(crate) fn prim(
+        &mut self,
+        env: &mut Env<'l>,
+        op: Prim,
+        args: &'l [Expr],
+        ty: &LTy,
+        span: Span,
+    ) -> Halted<'l, Value<'l>> {
         let vals = self.eval_all(env, args)?;
-        self.apply_prim(op, vals, span)
+        self.computed(op, vals, ty, span)
+    }
+
+    /// What `op` gives, as a `ty`: arithmetic knows the number alone.
+    pub(crate) fn computed(&mut self, op: Prim, vals: Vec<Value<'l>>, ty: &LTy, span: Span) -> Halted<'l, Value<'l>> {
+        match (self.apply_prim(op, vals, span)?, ty) {
+            (Value::List(parts), LTy::List(item)) if op == Prim::IntSplit => {
+                let parts = parts.iter().map(|x| self.dressed(x.clone(), item, span));
+                Ok(Value::list(parts.collect::<Halted<_>>()?))
+            }
+            (x, _) if is_arithmetic(op) => self.dressed(x, ty, span),
+            (x, _) => Ok(x),
+        }
     }
 
     fn holds(&mut self, f: &Value<'l>, x: Value<'l>, span: Span) -> Halted<'l, bool> {
@@ -52,6 +83,7 @@ impl<'l> Machine<'l> {
     }
 
     pub(crate) fn apply_prim(&mut self, op: Prim, a: Vec<Value<'l>>, span: Span) -> Halted<'l, Value<'l>> {
+        let a = if is_arithmetic(op) { a.iter().map(Value::bare).collect() } else { a };
         let a = a.as_slice();
         match op {
             Prim::Eq
@@ -59,6 +91,7 @@ impl<'l> Machine<'l> {
             | Prim::Not
             | Prim::RangeList
             | Prim::RangeHas
+            | Prim::RangeHasOf
             | Prim::TraceSteps
             | Prim::TraceStates
             | Prim::StepEvent
@@ -153,8 +186,11 @@ impl<'l> Machine<'l> {
             | Prim::IntWrapPow
             | Prim::IntTrailingZeros
             | Prim::IntLeadingZeros
-            | Prim::IntCountOnes => bits::apply(op, a, span),
+            | Prim::IntCountOnes
+            | Prim::IntWrapShl
+            | Prim::IntWrapShr => bits::apply(op, a, span),
             Prim::IntDivRound
+            | Prim::IntSplit
             | Prim::ExactOf
             | Prim::ExactAdd
             | Prim::ExactSub
@@ -170,13 +206,14 @@ impl<'l> Machine<'l> {
             | Prim::ExactGt
             | Prim::ExactGe
             | Prim::ExactRound
+            | Prim::ExactClamp
             | Prim::ExactSum => exact::apply(op, a, span),
+            Prim::FloatPow => self.float_power(a, span),
             Prim::FloatRatio
             | Prim::FloatAdd
             | Prim::FloatSub
             | Prim::FloatMul
             | Prim::FloatDiv
-            | Prim::FloatPow
             | Prim::FloatNeg
             | Prim::FloatAbs
             | Prim::FloatSqrt
@@ -187,6 +224,8 @@ impl<'l> Machine<'l> {
             | Prim::FloatGt
             | Prim::FloatGe
             | Prim::FloatRound
+            | Prim::FloatClamp
+            | Prim::FloatExact
             | Prim::FloatSum => float::apply(op, a, span),
             Prim::BytesSize
             | Prim::BytesIndex
@@ -203,7 +242,7 @@ impl<'l> Machine<'l> {
             | Prim::BytesGt
             | Prim::BytesGe => bytes::apply(op, a, span),
             Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
-            Prim::TextMatches | Prim::RangeHasOf | Prim::DataField => Err(unsupported(op, span)),
+            Prim::TextMatches | Prim::DataField => Err(unsupported(op, span)),
         }
     }
 
@@ -214,16 +253,14 @@ impl<'l> Machine<'l> {
             (Prim::Eq, [x, y]) => V::Bool(x == y),
             (Prim::Ne, [x, y]) => V::Bool(x != y),
             (Prim::Not, [V::Bool(b)]) => V::Bool(!b),
-            (Prim::RangeList, [V::Range(lo, hi, incl)]) => {
-                let end = if *incl { *hi } else { hi.saturating_sub(1) };
-                if end.saturating_sub(*lo) > 10_000_000 {
+            (Prim::RangeList, [V::Range(of)]) if let Some((lo, hi)) = of.whole() => {
+                let end = if of.inclusive { hi } else { hi.saturating_sub(1) };
+                if end.saturating_sub(lo) > 10_000_000 {
                     return Err(runtime(span, "a range of more than ten million numbers"));
                 }
-                V::list((*lo..=end).map(V::Int).collect())
+                V::list((lo..=end).map(V::Int).collect())
             }
-            (Prim::RangeHas, [V::Range(lo, hi, incl), V::Int(n)]) => {
-                V::Bool(*n >= *lo && if *incl { *n <= *hi } else { *n < *hi })
-            }
+            (Prim::RangeHas | Prim::RangeHasOf, [V::Range(of), x]) => V::Bool(of.holds(x)),
             (Prim::TraceSteps, [V::Trace(t)]) => V::list(t.steps.clone()),
             (Prim::TraceStates, [V::Trace(t)]) => V::list(t.states.clone()),
             (Prim::StepEvent, [V::Step(s)]) => s.event.clone(),

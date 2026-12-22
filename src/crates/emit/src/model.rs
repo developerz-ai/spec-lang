@@ -388,6 +388,7 @@ impl Builder<'_> {
             // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
             DTy::Time
             | DTy::Decimal { .. }
+            | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date
@@ -430,6 +431,7 @@ fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
         // Not until a [`Shape`] says how a library sees one.
         DTy::Time
         | DTy::Decimal { .. }
+        | DTy::Exact
         | DTy::Word(_)
         | DTy::Id(_)
         | DTy::Date
@@ -474,6 +476,7 @@ fn declared(t: &LTy) -> Option<DTy> {
         LTy::Text => DTy::Text,
         LTy::Time => DTy::Time,
         LTy::Decimal { scale } => DTy::Decimal { scale: *scale },
+        LTy::Exact => DTy::Exact,
         LTy::Word(w) => DTy::Word(*w),
         LTy::Id(of) => DTy::Id(of.clone()),
         LTy::Date => DTy::Date,
@@ -490,9 +493,7 @@ fn declared(t: &LTy) -> Option<DTy> {
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
-        // Nobody can write the type of a decimal that is not rounded yet.
-        LTy::Exact
-        | LTy::Outcome(_)
+        LTy::Outcome(_)
         | LTy::Range(_)
         | LTy::Func(..)
         | LTy::Event(_)
@@ -515,6 +516,7 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         },
         DTy::Time
         | DTy::Decimal { .. }
+        | DTy::Exact
         | DTy::Word(_)
         | DTy::Id(_)
         | DTy::Date
@@ -553,6 +555,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Text => "Text".into(),
         DTy::Time => "Time".into(),
         DTy::Decimal { scale } => format!("Decimal[{scale}]"),
+        DTy::Exact => "Decimal".into(),
         DTy::Word(w) => w.name().into(),
         DTy::Id(Brand::Type(t)) => format!("Id[{}]", lir.ty(*t).info.name),
         DTy::Id(Brand::Name(name)) => format!("Id[{name}]"),

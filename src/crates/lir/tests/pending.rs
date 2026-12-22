@@ -37,6 +37,7 @@ const FORMS: &[(&str, Form)] = forms![
     units,
     ranges,
     ranged,
+    unrounded,
     sized,
     functions,
     try_calls,
@@ -53,9 +54,13 @@ const FORMS: &[(&str, Form)] = forms![
     error_patterns,
     range_patterns,
     bit_prims,
+    shifts,
     rounding,
+    splits,
     exact_prims,
     float_prims,
+    clamps,
+    rates,
     bytes_prims,
     array_prims,
     matches_prim,
@@ -213,7 +218,8 @@ fn a_node_is_named_by_its_form() {
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
     let has = |e: &Expr| {
-        matches!(e.kind, ExprKind::Cast(_) | ExprKind::Project { .. } | ExprKind::Look { .. } | ExprKind::TryCall(_))
+        use ExprKind::{Bytes, Cast, Float, Look, Project, TryCall};
+        matches!(e.kind, Bytes(_) | Cast(_) | Float(_) | Project { .. } | Look { .. } | TryCall(_))
     };
     for e in nodes().into_iter().filter(|e| !has(e)) {
         let what = pending::name(&e.kind);
@@ -255,12 +261,14 @@ fn a_type_is_named_by_its_form() {
         let f = func("f", vec![param("x", ty, check)], *one());
         assert_eq!(named(&lir(vec![f], Vec::new())), [form]);
     }
+    let keeps = func("f", vec![param("x", LTy::Exact, DTy::Exact)], *one());
+    assert_eq!(named(&lir(vec![keeps], Vec::new())), ["decimals", "unrounded"]);
     let range = |of: LTy| gives(node(ExprKind::Range { lo: one(), hi: one(), inclusive: true }, LTy::range(of)));
     assert_eq!(named(&range(LTy::Text)), ["ranges"]);
     assert!(named(&range(LTy::Int)).is_empty());
 }
 
-/// The lowering makes the primitives up to `step.after`; each after it has one form, so a printer that lacks it says so.
+/// Every printer has the primitives up to `step.after`; each after it has one form, so a printer that lacks it says so.
 #[test]
 fn a_primitive_is_named_by_one_form() {
     let made = Prim::ALL.iter().position(|p| *p == Prim::StepAfter).unwrap();

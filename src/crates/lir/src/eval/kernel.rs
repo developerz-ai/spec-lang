@@ -467,13 +467,13 @@ impl<'l> Machine<'l> {
                 let low = self.count(k, SEED, |s| s) & 0xFFFF_FFFF;
                 Value::Id((1 << 32) + (((n ^ low) * 0x9E37_79B1) & 0xFFFF_FFFF))
             }
-            (EngineOp::RandomInt, [Value::Range(lo, hi, inclusive)]) => {
-                let hi = if *inclusive { *hi } else { hi.wrapping_sub(1) };
-                if hi < *lo || !inclusive && hi == i128::MAX {
+            (EngineOp::RandomInt, [Value::Range(of)]) if let Some((lo, end)) = of.whole() => {
+                let hi = if of.inclusive { end } else { end.wrapping_sub(1) };
+                if hi < lo || !of.inclusive && hi == i128::MAX {
                     return Err(Diag::error("E-CLAIM", span, "a number of an empty range").into());
                 }
                 let r = self.two_words(k);
-                let r = hi.abs_diff(*lo).checked_add(1).map_or(r, |span| r % span);
+                let r = hi.abs_diff(lo).checked_add(1).map_or(r, |span| r % span);
                 Value::Int(lo.wrapping_add_unsigned(r))
             }
             (EngineOp::RandomToken, _) => Value::text(&format!("{:032x}", self.two_words(k))),

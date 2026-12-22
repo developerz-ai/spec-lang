@@ -91,6 +91,7 @@ pub fn dty(t: &DTy) -> Object {
         DTy::Text => k("Text"),
         DTy::Time => k("Time"),
         DTy::Decimal { scale } => k("Decimal").set("scale", *scale),
+        DTy::Exact => k("Exact"),
         DTy::Word(w) => k("Word").set("word", w.name()),
         DTy::Id(of) => brand(k("Id"), of),
         DTy::Date => k("Date"),

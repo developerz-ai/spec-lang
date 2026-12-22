@@ -2,6 +2,7 @@
 
 use super::cond::binds;
 use super::member::items;
+use super::number::count;
 use super::{Code, R, id32, instance};
 use crate::node::*;
 use crate::prim::Prim;
@@ -199,7 +200,7 @@ impl<'p> Code<'_, 'p> {
                         decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
                     LTy::List(v) => {
-                        path.push(PlaceStep::ListIndex(self.expr(k)?));
+                        path.push(PlaceStep::ListIndex(count(self.expr(k)?)));
                         ty = *v;
                         decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }

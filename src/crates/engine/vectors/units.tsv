@@ -420,6 +420,7 @@ q5.round(floor)		0
 (-19.99EUR * 0.9259[USD/EUR]).round(half_even)	Money[USD]	-18.51USD
 (-19.99EUR * 3.0[USD/EUR]).round(half_even)	Money[USD]	-59.97USD
 (1EUR * (1.0[USD/EUR] / (q5 - q5))).round(half_even)	Money[USD]	NotFinite
+1EUR * 1.08[USD/EUR]		1.0800000000000000710542735760100185871124267578125USD
 1EUR * 2[EUR/USD]		E-TYPE-MISMATCH
 5m ± 0.1m		4.9[m]..=5.1[m]
 5m ± 2%		4.9[m]..=5.1[m]

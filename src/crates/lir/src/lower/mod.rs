@@ -9,6 +9,7 @@ mod expr;
 mod handlers;
 mod instance;
 mod member;
+mod number;
 mod pattern;
 mod refuse;
 mod stmt;
@@ -18,7 +19,8 @@ use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, StateId, Ty, TyArg};
+use spec_lang_ir::num::F64;
+use spec_lang_ir::{ConstId, DeclRef, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
 use spec_lang_types::{Checked, TypeArg, Typed};
 use std::borrow::Cow;
 
@@ -241,6 +243,17 @@ impl<'p> Lowerer<'p> {
             Ty::Bool => DTy::Bool,
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
+            Ty::Time => DTy::Time,
+            Ty::Float => DTy::Float,
+            Ty::Word(w) => DTy::Word(*w),
+            Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
+            Ty::Qty(of, unit) => {
+                let of = match &**of {
+                    Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
+                    of => self.dty(of),
+                };
+                DTy::Qty(Box::new(of), unit.clone())
+            }
             Ty::Named(id, args) => {
                 let args = args.iter().map(|a| spec_lang_types::arg(self.prog, a, &self.targs)).collect();
                 DTy::Named(self.type_instance(*id, args))
@@ -257,10 +270,7 @@ impl<'p> Lowerer<'p> {
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
-            Ty::Range(r) => {
-                let (lo, hi) = r.whole().unwrap_or_default();
-                DTy::Range { lo, hi, inclusive: r.inclusive }
-            }
+            Ty::Range(r) => self.range(r),
             Ty::Where(b, c) => {
                 let base = self.dty(b);
                 DTy::Where(Box::new(base), self.claim(c))
@@ -268,22 +278,35 @@ impl<'p> Lowerer<'p> {
             Ty::Trace(set) => DTy::Trace(set.rules.clone()),
             // `refuse::types` lets none of these through.
             Ty::Bytes
-            | Ty::Time
             | Ty::Regex
             | Ty::Url
             | Ty::Date
             | Ty::Token
             | Ty::Data
-            | Ty::Float
-            | Ty::Word(_)
-            | Ty::Decimal(_)
-            | Ty::Qty(..)
             | Ty::Id(_)
             | Ty::RangeOf(_)
             | Ty::Len(..)
             | Ty::Replicated(..)
             | Ty::Atomic(_)
             | Ty::Array(..) => DTy::Unit,
+        }
+    }
+
+    /// `lo..=hi` as a type: its ends as values of it are stored. The front end takes no other end.
+    fn range(&mut self, r: &RangeTy) -> DTy {
+        let (ends, inclusive) = ([r.lo, r.hi], r.inclusive);
+        let digits = match &r.base {
+            Ty::Int | Ty::Time => Some(0),
+            base => number::digits(base),
+        };
+        let Some(digits) = digits else {
+            let [lo, hi] = ends.map(|end| F64::ratio(end.num(), end.den()));
+            return DTy::FloatRange { of: Box::new(self.dty(&r.base)), lo, hi, inclusive };
+        };
+        let [lo, hi] = ends.map(|end| end.exactly(digits).unwrap_or_default());
+        match &r.base {
+            Ty::Int => DTy::Range { lo, hi, inclusive },
+            base => DTy::Between { of: Box::new(self.dty(base)), lo, hi, inclusive },
         }
     }
 
