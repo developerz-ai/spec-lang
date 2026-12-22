@@ -23,7 +23,7 @@ lint    warning  3 warnings
      |                       ^^^
      = expected `y: ..`, found no name
      = edit: insert `y: ` at 22:23
-test    ok       seed 0
   main
     pass    test     asks                  example
+test    ok       seed 0
 1 check: 1 passed, 0 failed, 0 blocked

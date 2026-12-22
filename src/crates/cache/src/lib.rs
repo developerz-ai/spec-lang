@@ -25,7 +25,7 @@ mod store;
 
 pub use key::{Key, Keys};
 pub use replay::{Replayed, replay};
-pub use run::{Cost, Runs, State, Store, Tested, run, watched};
+pub use run::{Cost, Hears, Runs, State, Store, Tested, run, run_heard, watched};
 pub use store::{Cache, Shelf, Trouble};
 
 /// The hash of all that makes a verdict but the program: this toolchain's sources and the compiler that built it.

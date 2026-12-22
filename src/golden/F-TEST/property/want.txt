@@ -1,7 +1,6 @@
 parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
-test    failure  seed 0; 100 runs a property
   main
     FAIL    property sums_are_small (xs: List[0..=9])      sampled(100)
         failure[F-TEST]: assert xs.sum() < 10 is false
@@ -11,4 +10,5 @@ test    failure  seed 0; 100 runs a property
           |          ^^^^^^^^^^^^^
            = counterexample: sums_are_small(xs: [2, 2, 6])
            = run 2 of 100, seed 2677689531716697592 (base seed 0)
+test    failure  seed 0; 100 runs a property
 1 check: 0 passed, 1 failed, 0 blocked

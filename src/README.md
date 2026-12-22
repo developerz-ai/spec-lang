@@ -43,6 +43,7 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
+| `--stream` | with `--json`: before the reply one object for each check, `{check, kind, status, vacuous?, diagnostic?}`, as soon as it has ended. First come those a kept case broke, then those of which nothing is known, a row and a test before a property and a law, then the kept passes; a diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
 | `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
 
 Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.

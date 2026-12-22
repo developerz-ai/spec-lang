@@ -29,6 +29,7 @@ What else to ask
 
 For tools
   --json              one JSON object on one line (src/README.md, The reply)
+  --stream            with --json: before it one object for each check, as soon as it has ended
   --digests           with --json: each passing check has a hash of what it saw
 
 Examples

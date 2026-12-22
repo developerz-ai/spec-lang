@@ -283,34 +283,69 @@ impl Report {
         )
     }
 
-    /// One line per check, grouped by module; failures followed by their diagnostic, or by the check that has it when
-    /// the cause is the same.
+    /// The checks as a [`Listing`].
     pub fn human(&self, map: &SourceMap) -> String {
+        let mut list = Listing::wide(self.checks.iter().map(|c| c.label.chars().count() + c.decl.len()));
+        self.checks.iter().map(|c| list.line(c, map)).collect()
+    }
+}
+
+/// A line for each check, under the name of its module; a failure is followed by its diagnostic, or by the check that
+/// has it when the cause is the same.
+#[derive(Debug)]
+pub struct Listing {
+    width: usize,
+    module: String,
+    /// The checks that were not green, by name.
+    red: Vec<(String, Diag)>,
+}
+
+impl Listing {
+    /// For these checks.
+    pub fn of(prog: &Program, checks: &[Check]) -> Listing {
+        Listing::wide(checks.iter().map(|c| c.label(prog).chars().count() + prog.qualified(prog.info(c.decl())).len()))
+    }
+
+    /// As wide as the widest of them.
+    fn wide(widths: impl Iterator<Item = usize>) -> Listing {
+        Listing { width: widths.max().unwrap_or(0).clamp(20, 90), module: String::new(), red: Vec::new() }
+    }
+
+    /// The next check.
+    pub fn line(&mut self, c: &CheckResult, map: &SourceMap) -> String {
         let mut out = String::new();
-        let mut module = "";
-        let width = self.checks.iter().map(|c| c.label.chars().count() + c.decl.len()).max().unwrap_or(0).min(90);
-        for (i, c) in self.checks.iter().enumerate() {
-            if c.module != module {
-                module = &c.module;
-                out.push_str(&format!("  {module}\n"));
-            }
-            let what = format!("{} {}", c.decl.rsplit('.').next().unwrap_or(""), c.label);
-            out.push_str(&format!(
-                "    {:<7} {:<8} {:<w$}  {}\n",
-                c.verdict(),
-                c.kind.as_str(),
-                what.trim_end(),
-                c.evidence,
-                w = width.max(20)
-            ));
-            let Some(d) = &c.diag else { continue };
-            let same = |c: &&CheckResult| c.diag.as_ref().is_some_and(|first| d.has_the_cause_of(first));
-            if let Some(first) = self.checks[..i].iter().find(same) {
-                out.push_str(&format!("        {}: as {}\n", d.code, first.name));
-            } else {
-                for line in d.human(map).lines() {
-                    out.push_str(&format!("        {line}\n"));
-                }
+        if c.module != self.module {
+            self.module.clone_from(&c.module);
+            out.push_str(&format!("  {}\n", c.module));
+        }
+        let what = format!("{} {}", c.decl.rsplit('.').next().unwrap_or(""), c.label);
+        out.push_str(&format!(
+            "    {:<7} {:<8} {:<w$}  {}\n",
+            c.verdict(),
+            c.kind.as_str(),
+            what.trim_end(),
+            c.evidence,
+            w = self.width
+        ));
+        let Some(d) = &c.diag else { return out };
+        if let Some((first, _)) = self.red.iter().find(|(_, first)| d.has_the_cause_of(first)) {
+            out.push_str(&format!("        {}: as {first}\n", d.code));
+        } else {
+            out.extend(d.human(map).lines().map(|line| format!("        {line}\n")));
+        }
+        self.red.push((c.name.clone(), d.clone()));
+        out
+    }
+
+    /// What is known of the checks since their lines were written: of each that says more than it did, what that is.
+    pub fn since(&self, checks: &[CheckResult], map: &SourceMap) -> String {
+        let mut out = String::new();
+        for c in checks {
+            let said = self.red.iter().find(|(name, _)| *name == c.name);
+            let more = said.zip(c.diag.as_ref()).map(|((_, said), now)| now.human_since(said, map)).unwrap_or_default();
+            if !more.is_empty() {
+                out.push_str(&format!("  {}\n", c.name));
+                out.extend(more.lines().map(|line| format!("  {line}\n")));
             }
         }
         out

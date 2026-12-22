@@ -24,13 +24,18 @@ impl Diag {
         if let Some(s) = self.span {
             out.push_str(&snippet(map, s));
         }
-        for fact in self.facts(map) {
-            for (i, line) in fact.lines().enumerate() {
-                let lead = if i == 0 { "   = " } else { "     " };
-                out.push_str(&format!("{lead}{line}\n"));
-            }
+        out + &self.facts(map).iter().map(|fact| as_fact(fact)).collect::<String>()
+    }
+
+    /// Where it is and what it says that `before`, the same diagnostic when less was known, did not. Nothing when that
+    /// is nothing.
+    pub fn human_since(&self, before: &Diag, map: &SourceMap) -> String {
+        let said = before.facts(map);
+        let more: String = self.facts(map).iter().filter(|f| !said.contains(f)).map(|fact| as_fact(fact)).collect();
+        match self.span {
+            Some(s) if !more.is_empty() => format!("  --> {}\n{more}", where_text(map, s)),
+            _ => more,
         }
-        out
     }
 
     /// Everything after the source line, one text each.
@@ -69,6 +74,11 @@ impl Diag {
         out.extend(self.notes.iter().cloned());
         out
     }
+}
+
+fn as_fact(text: &str) -> String {
+    let lead = |i: usize| if i == 0 { "   = " } else { "     " };
+    text.lines().enumerate().map(|(i, line)| format!("{}{line}\n", lead(i))).collect()
 }
 
 fn where_text(map: &SourceMap, span: Span) -> String {

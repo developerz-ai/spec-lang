@@ -19,7 +19,7 @@ lint    warning  3 warnings
   3 | use sums.one; //~ W-LINT-UNUSED-USE
     | ^^^^^^^^^^^^^
      = edit: delete `use sums.one;`
-test    ok       seed 0
   main
     pass    test     sums_up               example
+test    ok       seed 0
 1 check: 1 passed, 0 failed, 0 blocked

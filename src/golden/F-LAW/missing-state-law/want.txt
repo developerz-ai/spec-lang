@@ -1,8 +1,8 @@
 parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
-test    failure  seed 0; 200 traces of up to 40 calls a law
   main
+    pass    test     adds                                    example
     FAIL    law      removed_is_gone (t: Trace[remove])      sampled(2 traces of up to 40 steps, 1 from lawful worlds)
         failure[F-LAW]: law removed_is_gone is false after 1 call(s) from a random lawful world
           --> <dir>/main.slg:11:3-11:92  in main.removed_is_gone
@@ -26,9 +26,12 @@ test    failure  seed 0; 200 traces of up to 40 calls a law
                law tasks_under_their_no(t: Trace[remove | add]) =
                  t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k));
            = option: a rule is wrong: change it so the law holds from this world too
-           = no small change mends it: 1 was tried
            = nobody searched for calls that reach the start world: a missing state law is as likely as a bug
            = missing law? `t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k))` is false on this start world and held on all 1640 worlds of 40 reached traces (sampled, not proven)
            = trace 1 of 200, seed 391624255481388103 (base seed 0)
-    pass    test     adds                                    example
+mends
+  main.removed_is_gone
+    --> <dir>/main.slg:11:3-11:92
+     = no small change mends it: 1 was tried
+test    failure  seed 0; 200 traces of up to 40 calls a law
 2 checks: 1 passed, 1 failed, 0 blocked

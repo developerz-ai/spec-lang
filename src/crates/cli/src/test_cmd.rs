@@ -4,12 +4,14 @@ use crate::args::Args;
 use crate::ask;
 use crate::render::{self, emit, tell};
 use spec_lang_cache::{Store, Tested};
-use spec_lang_testing::Config;
+use spec_lang_testing::{CheckResult, Config, Listing};
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::test::{self, NoParity, Parity, Suite};
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
+use spec_lang_wire::Json;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// How often `--watch` looks at the files.
@@ -52,6 +54,8 @@ struct Asked<'a> {
     deny_warnings: bool,
     store: Store,
     json: bool,
+    /// Say each check as soon as it has ended, before the reply. As text it is always so.
+    stream: bool,
 }
 
 impl<'a> Asked<'a> {
@@ -75,6 +79,7 @@ impl<'a> Asked<'a> {
             ("--replay", &["--mutate", "--coverage", "--since", "--seeds", "--on", "--no-cache"]),
             ("--mutate", &["--coverage", "--since", "--seeds", "--on"]),
             ("--coverage", &["--seeds"]),
+            ("--stream", &["--find", "--replay", "--coverage", "--seeds"]),
         ] {
             if let Some(other) = others.iter().find(|f| args.has(one) && args.has(f)) {
                 return Err(format!("{one} takes no {other}"));
@@ -82,6 +87,9 @@ impl<'a> Asked<'a> {
         }
         if args.has("--in") && !args.has("--find") {
             return Err("--in says where --find looks, so it takes one".into());
+        }
+        if args.has("--stream") && !args.has("--json") {
+            return Err("--stream goes with --json: as text a check is always said as soon as it has ended".into());
         }
         let (root, names) = args.project_and_names()?;
         if let (Some(asks), Some(name)) = (["--find", "--replay"].iter().find(|f| args.has(f)), names.first()) {
@@ -102,6 +110,7 @@ impl<'a> Asked<'a> {
             deny_warnings,
             store,
             json: args.has("--json"),
+            stream: args.has("--stream"),
         })
     }
 
@@ -137,14 +146,28 @@ impl<'a> Asked<'a> {
         if !self.json {
             tell(&stages_of(&suite));
         }
+        let list = Mutex::new(Listing::of(&suite.loaded.program.prog, &chosen));
+        let say = |c: &CheckResult| {
+            let sources = &suite.loaded.program.prog.sources;
+            if !self.json {
+                tell(&list.lock().unwrap_or_else(PoisonError::into_inner).line(c, sources));
+            } else if self.stream {
+                emit(&format!("{}\n", Json::from(test::ended(c, sources))));
+            }
+        };
         let (mut tested, coverage) = match &self.seeds {
             _ if self.coverage => {
                 let (tested, coverage) = suite.run_watched(&chosen, self.config);
                 (tested, Some(coverage))
             }
             Some(seeds) => (suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store), None),
-            None => (suite.run_some(&chosen, self.config, &self.store), None),
+            None => (suite.run_heard(&chosen, self.config, &self.store, &say), None),
         };
+        // Which seed or which run is the last is known at the end.
+        if self.coverage || self.seeds.is_some() {
+            tested.report.checks.iter().for_each(say);
+        }
+        let list = list.into_inner().unwrap_or_else(PoisonError::into_inner);
         let before = suite.warnings.len();
         suite.explain(&project, &mut tested, self.config, &self.store);
         let on = self.on.map(|target| (target, test::on(&project, &suite, &tested, target)));
@@ -165,7 +188,7 @@ impl<'a> Asked<'a> {
             }
             render::reply(reply);
         } else {
-            self.show(&suite, &tested);
+            self.show(&suite, &tested, &list);
             tell(&render::diags(&suite.warnings[before..], &suite.loaded.program.prog.sources));
             if let Some((target, on)) = &on {
                 tell(&parity(&suite, *target, on));
@@ -180,10 +203,15 @@ impl<'a> Asked<'a> {
         u8::from(!green)
     }
 
-    fn show(&self, suite: &Suite, tested: &Tested) {
+    /// How the checks ended, after their lines.
+    fn show(&self, suite: &Suite, tested: &Tested, list: &Listing) {
+        let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
+        if !mends.is_empty() {
+            tell(&format!("mends\n{mends}"));
+        }
         let status = if tested.report.green() { "ok" } else { "failure" };
         tell(&render::stage("test", status, &tested.report.settings()));
-        tell(&render::report(tested, &suite.loaded.program.prog.sources));
+        tell(&render::counts(tested));
         if let Some(seeds) = &self.seeds {
             let last = tested.report.config.seed;
             let how = if tested.report.green() { "green under each" } else { "red under the last" };

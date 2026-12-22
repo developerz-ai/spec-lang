@@ -4,7 +4,7 @@ use crate::open::Open;
 use crate::{Cache, Key, Keys, Shelf, Trouble, replay};
 use spec_lang_ident::{Hash, Index};
 use spec_lang_testing::{
-    Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Report, Runner, Seen, Status, covered,
+    Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Kind, Report, Runner, Seen, Status, covered,
 };
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
@@ -119,12 +119,43 @@ impl State {
     }
 }
 
+/// Who hears of each check when it ends.
+pub type Hears<'h> = &'h (dyn Fn(&CheckResult) + Sync);
+
 /// These checks of a program, each run or its kept pass. `index` is the program's.
 pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, store: &Store) -> Tested {
+    run_heard(program, index, checks, config, store, &|_| {})
+}
+
+/// [`run`], and `hears` is told of each check when it ends, in the order in which they are worth knowing: first those
+/// that a kept case broke, which may be mended or not, then those of which nothing is known, then the kept passes. What
+/// runs once comes before what is sampled, so a mistake is told in the time of one run where one is enough to see it.
+/// The report has them in the order they are given.
+pub fn run_heard(
+    program: &Checked,
+    index: &Index,
+    checks: &[Check],
+    config: Config,
+    store: &Store,
+    hears: Hears<'_>,
+) -> Tested {
     with_stack(|| {
         let clock = Stopwatch::start();
         let mut runs = Runs::new(program, index, config, store);
-        let checks = checks.iter().map(|c| runs.check(*c)).collect();
+        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|c| runs.known(*c)).collect();
+        let (kept, mut open): (Vec<usize>, Vec<usize>) = (0..checks.len()).partition(|i| results[*i].is_some());
+        open.sort_by_key(|i| {
+            let sampled = matches!(checks[*i].kind(), Kind::Property | Kind::Law);
+            (!runs.was_red(checks[*i]), sampled)
+        });
+        for i in open {
+            let result = runs.check(checks[i]);
+            hears(&result);
+            results[i] = Some(result);
+        }
+        runs.cost.cached += u32::try_from(kept.len()).unwrap_or(u32::MAX);
+        kept.iter().filter_map(|i| results[*i].as_ref()).for_each(hears);
+        let checks = results.into_iter().flatten().collect();
         let report = Report { config, checks, micros: clock.elapsed().as_micros() };
         Tested { report, cost: runs.cost, cache: store.state() }
     })
@@ -192,6 +223,11 @@ impl<'a> Runs<'a> {
         let (cache, key) = self.place(check)?;
         let passed = Passed::of(cache, &key)?;
         (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
+    }
+
+    /// Whether a kept case broke the check, of this program or of an earlier state of it.
+    fn was_red(&self, check: Check) -> bool {
+        self.cache.is_some_and(|cache| !self.open(cache, check).is_empty())
     }
 
     /// What is known of a check, or what it gives now, which is kept.

@@ -1,11 +1,11 @@
 parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
-test    ok       seed 0; 200 traces of up to 40 calls a law
   main
     pass    test     nobody_adds                        example
     vacuous law      adds_nothing (t: Trace[add])       sampled(200 traces of up to 40 steps, 100 from lawful worlds)
     pass    law      stays (t: Trace[add | reset])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
 3 checks: 3 passed, 0 failed, 0 blocked, 1 vacuous
 warning[E-VACUOUS]: no call of `add` was accepted: all 8000 were refused in sampled(200 traces of up to 40 steps, 100 from lawful worlds)
   --> <dir>/main.slg:21:18-21:31  in main.adds_nothing

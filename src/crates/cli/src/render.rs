@@ -82,9 +82,9 @@ pub fn indented(text: &str) -> String {
     text.lines().map(|l| format!("  {l}\n")).collect()
 }
 
-/// The checks, the counts, and what was not run or went wrong with the cache.
-pub fn report(t: &Tested, sources: &SourceMap) -> String {
-    let mut out = format!("{}{}\n", t.report.human(sources), t.report.summary());
+/// The counts of a run, and what was not run or went wrong with the cache.
+pub fn counts(t: &Tested) -> String {
+    let mut out = format!("{}\n", t.report.summary());
     if t.cost.cached > 0 {
         out += &format!("{} run; {} unchanged since passing\n", t.cost.ran, t.cost.cached);
     }

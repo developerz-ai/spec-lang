@@ -35,6 +35,10 @@ impl<'p> Open<'p> {
         Open { program, check, at: Hash([0; 32]), entries: Vec::new() }
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// Another one for other cases.
     pub(crate) fn stamp(&self) -> String {
         let each = self.entries.iter().filter_map(|e| Some(e.get("found")?.to_string()));

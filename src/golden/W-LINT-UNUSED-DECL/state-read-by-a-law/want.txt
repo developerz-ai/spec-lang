@@ -6,8 +6,8 @@ lint    warning  1 warning
     |
   3 | state lost: Int = 0; //~ W-LINT-UNUSED-DECL
     |       ^^^^
-test    ok       seed 0; 200 traces of up to 40 calls a law
   main
     pass    law      reads_the_world (t: Trace[up])         sampled(200 traces of up to 40 steps, 100 from lawful worlds)
     pass    law      hands_its_trace_on (t: Trace[up])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
 2 checks: 2 passed, 0 failed, 0 blocked
