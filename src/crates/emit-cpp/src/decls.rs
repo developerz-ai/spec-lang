@@ -1,6 +1,6 @@
 //! One header and one source per module: its types, constants, `fn`s and rules.
 
-use crate::emit::{Declared, Fx, Gen, Ret, file_of, machine_param};
+use crate::emit::{Declared, Fx, Gen, Ret, file_of, is_rounding, machine_param};
 use crate::names::{comment, path, string_literal};
 use crate::reach::Reach;
 use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
@@ -32,7 +32,10 @@ impl ModuleDecls {
         let lir = g.lir;
         ModuleDecls {
             types: (0..lir.types.len())
-                .filter(|i| lir.types[*i].info.module == m && !lir.types[*i].builtin)
+                .filter(|i| {
+                    let is_runtime = lir.types[*i].builtin || is_rounding(lir, TypeId(*i as u32));
+                    lir.types[*i].info.module == m && !is_runtime
+                })
                 .map(|i| TypeId(i as u32))
                 .collect(),
             consts: (0..lir.consts.len()).filter(|i| lir.consts[*i].info.module == m).collect(),
@@ -734,6 +737,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     let from = format!("module {} ({})", module.name, file_of(lir, m));
     let mut header = banner(&from);
     header.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
+    header.push_str(&g.family_includes(&head, None));
     for other in head.modules.iter().filter(|o| **o != m) {
         if !ModuleDecls::of(g, *other).is_empty() {
             let _ = writeln!(header, "#include \"{}.hpp\"", path(&lir.modules[other.index()].name));
@@ -751,6 +755,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     if uses_foreign {
         source.push_str("#include \"program/foreign.hpp\"\n");
     }
+    source.push_str(&g.family_includes(&all, Some(&head)));
     for other in all.modules.iter().filter(|o| **o != m && !head.modules.contains(o)) {
         if !ModuleDecls::of(g, *other).is_empty() {
             let _ = writeln!(source, "#include \"{}.hpp\"", path(&lir.modules[other.index()].name));

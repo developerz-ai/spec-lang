@@ -5,7 +5,7 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_emit_cpp::PRINTER;
-use spec_lang_ir::LibPath;
+use spec_lang_ir::{LibPath, Mentions};
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -323,4 +323,74 @@ fn what_is_nested_a_hundred_deep_prints_in_seconds() {
         let size = printed_in_time.recv_timeout(Duration::from_secs(30)).expect("printed within 30 s");
         assert!(size > 5_000, "{size} bytes");
     }
+}
+
+/// A project carries, includes and builds the parts of the runtime its values are made of, and no other.
+#[test]
+fn a_program_pays_for_the_values_it_uses() {
+    use spec_lang_lir::build::{self, func, int, local, param, prim};
+    use spec_lang_lir::{DTy, LTy, Prim};
+    let two = |name: &str, op: Prim, ty: LTy, check: DTy| {
+        let params = vec![param("a", ty.clone(), check.clone()), param("b", ty.clone(), check)];
+        func(name, params, prim(op, vec![local("a", ty.clone()), local("b", ty.clone())], ty))
+    };
+    let runtime = |files: &[OutFile]| {
+        let own = files.iter().filter_map(|f| f.path.strip_prefix("include/rt/")?.strip_suffix(".hpp"));
+        own.map(str::to_string).collect::<Vec<_>>()
+    };
+    let tests = |lir: &Lir| printed(PRINTER.tests(lir, &TestsMode::default()));
+
+    let mut later = two("later", Prim::IntAdd, LTy::Time, DTy::Time);
+    later.params[1].default = Some(int(90_000_000_000, LTy::Time));
+    let times = tests(&build::lir(vec![later], Vec::new()));
+    let header = text(&times, "include/m.hpp");
+    assert!(header.contains("#include \"rt/time.hpp\""), "{header}");
+    assert!(header.contains("rt::Time later(rt::Time a, rt::Time b = 90_s);"), "{header}");
+    assert!(body(text(&times, "src/m.cpp"), "fn m.later").contains("return a + b;"));
+    let plain = tests(&build::lir(vec![two("sum", Prim::IntAdd, LTy::Int, DTy::Int)], Vec::new()));
+    let more: Vec<String> = runtime(&times).into_iter().filter(|f| !runtime(&plain).contains(f)).collect();
+    assert_eq!(more, ["time"]);
+
+    // A product and a sum of a Float stay two operations on every machine.
+    let floats = tests(&build::lir(vec![two("sum", Prim::FloatAdd, LTy::Float, DTy::Float)], Vec::new()));
+    let more: Vec<String> = runtime(&floats).into_iter().filter(|f| !runtime(&plain).contains(f)).collect();
+    assert_eq!(more, ["float", "rounding", "wide"]);
+    assert!(text(&floats, "CMakeLists.txt").contains("-ffp-contract=off"));
+    assert!(!text(&plain, "CMakeLists.txt").contains("-ffp-contract"));
+}
+
+/// A type of values the runner has no draw for is refused at the declaration that asks for one, wherever it stands.
+#[test]
+fn a_check_that_draws_what_the_runner_cannot_is_refused_by_name() {
+    use spec_lang_lir::build::{self, info, param};
+    use spec_lang_lir::node::Block;
+    use spec_lang_lir::program::Test;
+    use spec_lang_lir::{Check, CheckKind, CheckWhat, DTy, LTy};
+    let property = |check: DTy| {
+        let mut lir = build::lir(Vec::new(), Vec::new());
+        let info = info("later");
+        let body = Block { stmts: Vec::new(), ty: LTy::Unit, span: info.span };
+        let params = vec![param("t", LTy::option(LTy::Time), check)];
+        let test = Test {
+            info,
+            params,
+            result: LTy::Unit,
+            result_check: None,
+            given: Vec::new(),
+            mentions: Mentions::default(),
+            body,
+        };
+        lir.tests.push(test);
+        let what = CheckWhat::Property(spec_lang_ir::TestId(0));
+        let name = "m.later".to_string();
+        lir.checks.push(Check { decl: name.clone(), name, module: "m".into(), kind: CheckKind::Property, what });
+        PRINTER.tests(&lir, &TestsMode::default())
+    };
+    let refused = property(DTy::Option(Box::new(DTy::Time))).expect_err("no draw for a Time");
+    let said: Vec<_> = refused.iter().map(|d| (d.code, d.message.as_str(), d.decl.as_deref())).collect();
+    assert_eq!(
+        said,
+        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Time", Some("m.later"))]
+    );
+    assert!(property(DTy::Option(Box::new(DTy::Int))).is_ok());
 }

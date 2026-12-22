@@ -407,7 +407,7 @@ fn cmake(g: &Gen<'_>, app: &Manifest, libs: &Runtimes, printed: &Project, what: 
         .filter(|l| !l.ends_with("src/main.cpp") && !l.contains("src/program/foreign_"))
         .map(|l| format!("{l}\n"))
         .collect();
-    let mut cmake = format!("# {line}\n{}", project::CMAKE_HEAD.replace("@NAME@", &snake(&app.name)));
+    let mut cmake = format!("# {line}\n{}", project::cmake_head(&snake(&app.name), project::has_floats(printed)));
     let _ = writeln!(
         cmake,
         "\n# The program: its modules, the machine, the manifest, the runtime prelude. No library, no I/O.\nadd_library(program STATIC\n{program})\ntarget_include_directories(program PUBLIC include ${{CMAKE_CURRENT_SOURCE_DIR}})\ntarget_precompile_headers(program PRIVATE include/rt/prelude.hpp)\n"

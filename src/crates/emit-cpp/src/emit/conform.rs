@@ -1,9 +1,8 @@
 //! `conform`: whether a value is of a declared type, claims included, as a
 //! C++ condition. A type with nothing to check gives no condition.
 
-use super::{Fx, closed};
-use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{ClaimId, DTy};
+use super::{Code, Fx, closed, int_literal, value};
+use spec_lang_lir::{ClaimId, DTy, LTy};
 
 impl<'g, 'a> Fx<'g, 'a> {
     /// The condition that `v` (a C++ expression safe to repeat) conforms to `d`, or `None` when it always does.
@@ -12,8 +11,11 @@ impl<'g, 'a> Fx<'g, 'a> {
             return None;
         }
         match d {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) | DTy::Unchecked(_) => None,
-            DTy::Time
+            DTy::Unit
+            | DTy::Bool
+            | DTy::Int
+            | DTy::Text
+            | DTy::Time
             | DTy::Decimal { .. }
             | DTy::Word(_)
             | DTy::Id(_)
@@ -24,16 +26,35 @@ impl<'g, 'a> Fx<'g, 'a> {
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
-            | DTy::Qty(..)
-            | DTy::Between { .. }
-            | DTy::FloatRange { .. }
-            | DTy::Len { .. }
-            | DTy::Func(..) => Some(UNPRINTED.into()),
+            | DTy::Func(..)
+            | DTy::Trace(_)
+            | DTy::Unchecked(_) => None,
+            DTy::Qty(of, _) => self.conform(of, &format!("{v}.number")),
             DTy::Named(t) => Some(format!("{}({v})", self.g.valid_name(*t))),
-            DTy::Range { lo, hi, inclusive } => {
-                let lo = super::expr::int_literal(*lo).at(10);
-                let hi = super::expr::int_literal(*hi).at(10);
-                Some(format!("({v} >= {lo} && {v} {} {hi})", if *inclusive { "<=" } else { "<" }))
+            DTy::Range { lo, hi, inclusive } => Some(between(v, &int_literal(*lo), &int_literal(*hi), *inclusive)),
+            DTy::Between { of, lo, hi, inclusive } => {
+                let ty = self.g.number_type(of);
+                self.and(of, v, between(v, &value::number(*lo, &ty), &value::number(*hi, &ty), *inclusive))
+            }
+            // NaN is above every number, so no range of numbers has it.
+            DTy::FloatRange { of, lo, hi, inclusive } => {
+                let bound = |x| match self.g.number_type(of) {
+                    LTy::Qty(_, dim) => value::quantity(&value::float(x), &dim),
+                    _ => value::float(x),
+                };
+                let (lo, hi) = (bound(*lo), bound(*hi));
+                self.and(of, v, between(v, &lo, &hi, *inclusive))
+            }
+            DTy::Len { of, lo, hi } => {
+                let size = format!("rt::size({v})");
+                let holds = if lo == hi {
+                    format!("{size} == {lo}_i")
+                } else if *lo == 0 {
+                    format!("{size} <= {hi}_i")
+                } else {
+                    format!("rt::Range{{{lo}_i, {hi}_i}}.has({size})")
+                };
+                self.and(of, v, holds)
             }
             DTy::Option(inner) => {
                 let c = self.conform(inner, &format!("(*{v})"))?;
@@ -64,11 +85,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                 Some(format!("({})", parts.join(" && ")))
             }
             DTy::Where(base, claim) => {
-                let mut parts: Vec<String> = self.conform(base, v).into_iter().collect();
-                parts.push(self.claim(*claim, v));
-                Some(if parts.len() == 1 { parts.remove(0) } else { format!("({})", parts.join(" && ")) })
+                // What the base asks is written first, and its temporaries are named first.
+                let of_base = self.conform(base, v);
+                let claim = self.claim(*claim, v);
+                Some(both(of_base, claim))
             }
         }
+    }
+
+    /// What `base` asks of `v`, then `holds`.
+    fn and(&mut self, base: &DTy, v: &str, holds: String) -> Option<String> {
+        Some(both(self.conform(base, v), holds))
     }
 
     /// The condition that a claim holds of `v`, a value of the type it is written on: true holds; false or a failure
@@ -87,6 +114,17 @@ impl<'g, 'a> Fx<'g, 'a> {
         // A claim need not look at its value; the parameter that carries it is still named.
         if closed(&c.body) { format!("(static_cast<void>({v}), {holds})") } else { holds }
     }
+}
+
+fn both(first: Option<String>, then: String) -> String {
+    match first {
+        Some(first) => format!("({first} && {then})"),
+        None => then,
+    }
+}
+
+fn between(v: &str, lo: &Code, hi: &Code, inclusive: bool) -> String {
+    format!("({v} >= {} && {v} {} {})", lo.at(10), if inclusive { "<=" } else { "<" }, hi.at(10))
 }
 
 /// Whether `holds` is true of every item `x` of `list`.

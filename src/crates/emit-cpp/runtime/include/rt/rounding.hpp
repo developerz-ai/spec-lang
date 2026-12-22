@@ -1,0 +1,29 @@
+// The six ways from an exact number to a whole one.
+#pragma once
+
+#include "rt/value.hpp"
+
+namespace rt {
+
+// To minus infinity, to plus infinity, to zero, from zero, to the nearest with a half to the even one, to the nearest
+// with a half from zero.
+enum class Rounding { floor, ceil, trunc, away, half_even, half_away };
+Text show(Rounding how);
+
+// The exact quotient, rounded. A zero divisor fails DivByZero.
+Int div(Int a, Int b, Rounding how);
+
+namespace detail {
+[[noreturn]] void too_large();
+// How far a number is from zero.
+constexpr uint128 size_of(Int n) {
+  const auto bits = static_cast<uint128>(n.value());
+  return n < Int{0} ? -bits : bits;
+}
+// The number of this sign and size.
+Int with_sign(bool negative, uint128 size);
+// The number of this sign and the size `whole + rest / of`, where rest < of.
+Int rounded(bool negative, uint128 whole, uint128 rest, uint128 of, Rounding how);
+}  // namespace detail
+
+}  // namespace rt

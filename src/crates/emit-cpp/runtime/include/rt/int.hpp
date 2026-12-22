@@ -3,6 +3,7 @@
 #pragma once
 
 #include <compare>
+#include <concepts>
 #include <string>
 
 #include "rt/halt.hpp"
@@ -15,7 +16,8 @@ __extension__ using uint128 = unsigned __int128;
 class Int {
  public:
   constexpr Int() = default;
-  constexpr Int(long long value) : value_(value) {}  // NOLINT: whole numbers are Ints
+  template <std::integral T>
+  constexpr Int(T value) : value_(value) {}  // NOLINT: whole numbers are Ints
   static constexpr Int wide(int128 value) {
     Int n;
     n.value_ = value;

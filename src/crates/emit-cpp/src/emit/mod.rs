@@ -7,8 +7,11 @@ mod expr;
 mod pattern;
 mod prims;
 mod stmt;
+mod value;
 
+use crate::family::Family;
 use crate::names::{Names, ident, namespace};
+use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Scopes;
 use spec_lang_emit::marks::{Level, Mark, Marks, Taken};
@@ -44,6 +47,8 @@ pub struct Gen<'a> {
     pub errors: RefCell<Vec<Diag>>,
     /// Which declaration each piece of printed text comes from.
     marks: RefCell<Marks>,
+    /// The parts of the runtime that some printed file includes.
+    families: RefCell<BTreeSet<Family>>,
     /// Per `fn`: its body needs the machine (a state, a rule, a handler).
     fn_ctx: Vec<bool>,
     /// Per constant: it can stand in a header as its value.
@@ -58,6 +63,7 @@ impl<'a> Gen<'a> {
             names: Names::of(lir),
             errors: RefCell::new(Vec::new()),
             marks: RefCell::new(Marks::new()),
+            families: RefCell::new(BTreeSet::new()),
             fn_ctx: vec![false; lir.fns.len()],
             plain_consts: Vec::new(),
         };
@@ -129,7 +135,39 @@ impl<'a> Gen<'a> {
 
     /// Whether `conform` to this type checks anything at run time.
     pub fn checks(&self, d: &DTy) -> bool {
-        !self.facts.check_is_trivial(d)
+        !self.facts.check_is_trivial(d) && self.has_claim(d, &mut BTreeSet::new())
+    }
+
+    /// Whether the type limits its values more than its C++ type does: a machine word has one that says all.
+    fn has_claim(&self, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+        match d {
+            DTy::Word(_) => false,
+            DTy::Range { .. } | DTy::Between { .. } | DTy::FloatRange { .. } | DTy::Len { .. } | DTy::Where(..) => true,
+            DTy::Named(id) => {
+                seen.insert(*id)
+                    && match &self.lir.ty(*id).def {
+                        TypeDef::Alias { of } => self.has_claim(of, seen),
+                        TypeDef::Record { fields } => fields.iter().any(|f| self.has_claim(&f.check, seen)),
+                        TypeDef::Sum { variants } => {
+                            variants.iter().flat_map(|v| &v.fields).any(|f| self.has_claim(&f.check, seen))
+                        }
+                        TypeDef::RuleSet { .. } | TypeDef::Template => false,
+                    }
+            }
+            _ => d.inside().into_iter().any(|t| self.has_claim(t, seen)),
+        }
+    }
+
+    /// The includes of the runtime's parts a file needs, but those of `had`.
+    pub fn family_includes(&self, needs: &Reach, had: Option<&Reach>) -> String {
+        let new = needs.families.iter().filter(|f| had.is_none_or(|h| !h.families.contains(f)));
+        self.families.borrow_mut().extend(&needs.families);
+        new.map(|f| format!("#include \"{}\"\n", f.header())).collect()
+    }
+
+    /// The parts of the runtime the printed files include.
+    pub fn families(&self) -> Vec<Family> {
+        crate::family::closed(self.families.borrow().iter().copied())
     }
 
     /// Where a declaration is written: `todo/board.slg:16`.
@@ -184,11 +222,17 @@ impl<'a> Gen<'a> {
     }
 
     pub fn type_name(&self, t: TypeId) -> String {
+        if is_rounding(self.lir, t) {
+            return "rt::Rounding".into();
+        }
         let d = self.lir.ty(t);
         format!("{}::{}", self.module_ns(d.info.module), self.names.types[t.index()])
     }
 
     pub fn variant_name(&self, t: TypeId, tag: u32) -> String {
+        if let (true, TypeDef::Sum { variants }) = (is_rounding(self.lir, t), &self.lir.ty(t).def) {
+            return format!("rt::Rounding::{}", variants[tag as usize].name);
+        }
         let name = self.names.variants[t.index()].get(tag as usize).map_or("", String::as_str);
         format!("{}::{name}", self.type_name(t))
     }
@@ -251,17 +295,19 @@ impl<'a> Gen<'a> {
             LTy::Bool => "bool".into(),
             LTy::Int => "rt::Int".into(),
             LTy::Text => "rt::Text".into(),
-            // Stored as an `rt::Int` or an `rt::Text`.
-            LTy::Time
-            | LTy::Decimal { .. }
-            | LTy::Word(_)
-            | LTy::Id(_)
-            | LTy::Date
-            | LTy::Regex
-            | LTy::Url
-            | LTy::Token
-            | LTy::Qty(..) => self.ty(t.bare()),
-            LTy::Exact | LTy::Float | LTy::Bytes | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
+            LTy::Time => "rt::Time".into(),
+            LTy::Decimal { scale } => format!("rt::Decimal<{scale}>"),
+            LTy::Exact => "rt::Exact".into(),
+            LTy::Word(w) => value::word(*w).into(),
+            LTy::Id(_) => "rt::Id".into(),
+            LTy::Date => "rt::Date".into(),
+            LTy::Url => "rt::Url".into(),
+            LTy::Token => "rt::Token".into(),
+            LTy::Float => "rt::Float".into(),
+            LTy::Bytes => "rt::Bytes".into(),
+            LTy::Qty(of, dim) => format!("rt::Quantity<{}, {}>", self.ty(of), value::unit(dim)),
+            LTy::Regex => "rt::Regex".into(),
+            LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
             LTy::Named(id) => self.type_name(*id),
             LTy::Option(t) => format!("rt::Option<{}>", self.ty(t)),
             LTy::List(t) => format!("rt::List<{}>", self.ty(t)),
@@ -269,7 +315,7 @@ impl<'a> Gen<'a> {
             LTy::Map(k, v) => format!("rt::Map<{}, {}>", self.ty(k), self.ty(v)),
             LTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.ty(t)).collect::<Vec<_>>().join(", ")),
             LTy::Range(of) if **of == LTy::Int => "rt::Range".into(),
-            LTy::Range(_) => UNPRINTED.into(),
+            LTy::Range(of) => format!("rt::Interval<{}>", self.ty(of)),
             LTy::Func(ps, r) => {
                 format!(
                     "std::function<{}({})>",
@@ -294,23 +340,19 @@ impl<'a> Gen<'a> {
             DTy::Bool => "bool".into(),
             DTy::Int | DTy::Range { .. } => "rt::Int".into(),
             DTy::Text => "rt::Text".into(),
-            DTy::Time
-            | DTy::Decimal { .. }
-            | DTy::Word(_)
-            | DTy::Id(_)
-            | DTy::Date
-            | DTy::Url
-            | DTy::Token
-            | DTy::Regex
-            | DTy::Float
-            | DTy::Bytes
-            | DTy::Data
-            | DTy::Qty(..)
-            | DTy::Between { .. }
-            | DTy::FloatRange { .. }
-            | DTy::Len { .. }
-            | DTy::Func(..)
-            | DTy::Unchecked(_) => UNPRINTED.into(),
+            DTy::Time => self.ty(&LTy::Time),
+            DTy::Decimal { scale } => self.ty(&LTy::Decimal { scale: *scale }),
+            DTy::Word(w) => value::word(*w).into(),
+            DTy::Id(brand) => self.ty(&LTy::Id(brand.clone())),
+            DTy::Date => self.ty(&LTy::Date),
+            DTy::Url => self.ty(&LTy::Url),
+            DTy::Token => self.ty(&LTy::Token),
+            DTy::Float => self.ty(&LTy::Float),
+            DTy::Bytes => self.ty(&LTy::Bytes),
+            DTy::Qty(of, dim) => format!("rt::Quantity<{}, {}>", self.dty(of), value::unit(dim)),
+            DTy::Func(ps, r) => self.ty(&LTy::Func(ps.clone(), r.clone())),
+            DTy::Regex => self.ty(&LTy::Regex),
+            DTy::Data => UNPRINTED.into(),
             DTy::Named(id) => match &self.lir.ty(*id).def {
                 TypeDef::RuleSet { .. } => "rt::Event".into(),
                 _ => self.type_name(*id),
@@ -320,15 +362,38 @@ impl<'a> Gen<'a> {
             DTy::Set(t) => format!("rt::Set<{}>", self.dty(t)),
             DTy::Map(k, v) => format!("rt::Map<{}, {}>", self.dty(k), self.dty(v)),
             DTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.dty(t)).collect::<Vec<_>>().join(", ")),
-            DTy::Where(b, _) => self.dty(b),
+            DTy::Where(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Len { of, .. } => {
+                self.dty(of)
+            }
             DTy::Trace(_) => "rt::Trace<program::World>".into(),
+            DTy::Unchecked(t) => self.ty(t),
+        }
+    }
+
+    /// The type of the numbers a range type is a range of.
+    pub fn number_type(&self, d: &DTy) -> LTy {
+        match d {
+            DTy::Time => LTy::Time,
+            DTy::Decimal { scale } => LTy::Decimal { scale: *scale },
+            DTy::Word(w) => LTy::Word(*w),
+            DTy::Id(brand) => LTy::Id(brand.clone()),
+            DTy::Date => LTy::Date,
+            DTy::Float => LTy::Float,
+            DTy::Qty(of, dim) => LTy::Qty(Box::new(self.number_type(of)), dim.clone()),
+            DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Where(of, _) => self.number_type(of),
+            DTy::Named(id) => match &self.lir.ty(*id).def {
+                TypeDef::Alias { of } => self.number_type(of),
+                _ => LTy::Int,
+            },
+            _ => LTy::Int,
         }
     }
 
     /// Small values travel by value, the rest by reference to const.
     pub fn by_value(&self, t: &LTy) -> bool {
         match t.bare() {
-            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range(_) => true,
+            LTy::Unit | LTy::Bool | LTy::Int | LTy::Float => true,
+            LTy::Range(of) => self.by_value(of),
             LTy::Named(id) => self.is_enum(*id),
             // A reference is right for any other type.
             _ => false,
@@ -341,11 +406,12 @@ impl<'a> Gen<'a> {
 
     /// A parameter's type as declared (`const Title&`), passed as its erased type asks.
     pub fn param_dty(&self, t: &LTy, d: &DTy) -> String {
-        let name = if matches!(t, LTy::Func(..) | LTy::Step(_) | LTy::Event(_) | LTy::Reply(_) | LTy::World) {
-            self.ty(t)
-        } else {
-            self.dty(d)
-        };
+        // No declaration says `Exact`, a decimal nobody has rounded.
+        fn has_exact(t: &LTy) -> bool {
+            *t == LTy::Exact || t.inside().into_iter().any(has_exact)
+        }
+        let unnamed = matches!(t, LTy::Func(..) | LTy::Step(_) | LTy::Event(_) | LTy::Reply(_) | LTy::World);
+        let name = if unnamed || has_exact(t) { self.ty(t) } else { self.dty(d) };
         if self.by_value(t) { name } else { format!("const {name}&") }
     }
 
@@ -499,6 +565,11 @@ impl<'g, 'a> Fx<'g, 'a> {
 /// own: `check` evaluates each one, so it gives a value, the same every time.
 pub fn closed(e: &Expr) -> bool {
     walk::locals(e).read.is_empty()
+}
+
+/// Core's `Rounding`, which is the runtime's own.
+pub fn is_rounding(lir: &Lir, t: TypeId) -> bool {
+    lir.ty(t).info.qualified == "core.Rounding"
 }
 
 /// `todo.board` is written in `todo/board.slg`.

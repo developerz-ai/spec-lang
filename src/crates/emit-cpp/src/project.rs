@@ -3,6 +3,7 @@
 
 use crate::decls::Unit;
 use crate::emit::Gen;
+use crate::family::Family;
 use crate::unicode;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
@@ -212,7 +213,7 @@ pub fn sources(project: &Project, under: &str) -> String {
     paths.map(|p| format!("  {p}\n")).collect()
 }
 
-pub const CMAKE_HEAD: &str = "cmake_minimum_required(VERSION 3.28)
+const CMAKE_HEAD: &str = "cmake_minimum_required(VERSION 3.28)
 project(@NAME@ LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -231,6 +232,21 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
   add_compile_options(-Wno-maybe-uninitialized)
 endif()
 ";
+
+const CMAKE_FLOAT: &str = "
+# A product and a sum are two operations, each rounded, also where the machine has one that does both.
+add_compile_options(-ffp-contract=off)
+";
+
+/// How the `CMakeLists.txt` of a project begins; `floats` when some file computes with a `Float`.
+pub fn cmake_head(name: &str, floats: bool) -> String {
+    CMAKE_HEAD.replace("@NAME@", name) + if floats { CMAKE_FLOAT } else { "" }
+}
+
+/// Whether the project carries the runtime of `Float`.
+pub fn has_floats(project: &Project) -> bool {
+    project.files().any(|f| f.path == "include/rt/float.hpp")
+}
 
 /// The runtime of a project that only runs checks: compiled once, its headers too.
 const CMAKE_RT: &str = "
@@ -277,7 +293,7 @@ pub fn cmake_checks(project: &Project) -> OutFile {
     let part = |rt: bool| all.lines().filter(|l| is_rt(l) == rt).map(|l| format!("{l}\n")).collect::<String>();
     let text = format!(
         "{CMAKE_BANNER}the program's checks as one executable.\n{}{}{}",
-        CMAKE_HEAD.replace("@NAME@", "checks"),
+        cmake_head("checks", has_floats(project)),
         CMAKE_RT.replace("@RT@", &part(true)),
         CMAKE_CHECKS.replace("@SOURCES@", &part(false)),
     );
@@ -331,10 +347,11 @@ checks=\"$(dirname \"$0\")/../build/bin/$program\"
 pub fn batch_shared() -> Project {
     let mut project = Project::new();
     project.extend(runtime_files(RUNTIME).chain(runtime_files(TEST_RUNTIME)));
+    project.extend(Family::ALL.into_iter().flat_map(|f| runtime_files(f.files())));
     project.add(lower_table());
     let cmake = format!(
         "{CMAKE_BANNER}several programs' checks, each an executable, over one runtime.\n{}{}{CMAKE_BATCH}",
-        CMAKE_HEAD.replace("@NAME@", "programs"),
+        cmake_head("programs", true),
         CMAKE_RT.replace("@RT@", &(sources(&project, "src/") + &sources(&project, "tests/"))),
     );
     project.add(file("CMakeLists.txt", &cmake));

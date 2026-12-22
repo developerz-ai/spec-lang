@@ -1,11 +1,19 @@
 // The runtime's own test, built with the address and undefined behaviour sanitizers (tests/runtime.rs):
-// `rt::Atomic` against a machine that copies its world, the budget, the digest's vectors, a recursive value.
+// `rt::Atomic` against a machine that copies its world, the budget, the digest's vectors, a recursive value, and how
+// values are written in a program. What they do is in `lir/vectors/values.tsv` (tests/values.rs).
 #include <iostream>
 #include <string>
 
+#include "rt/date.hpp"
+#include "rt/decimal.hpp"
+#include "rt/exact.hpp"
+#include "rt/float.hpp"
 #include "rt/prelude.hpp"
+#include "rt/quantity.hpp"
 #include "rt/random.hpp"
 #include "rt/suite.hpp"
+#include "rt/time.hpp"
+#include "rt/word.hpp"
 
 namespace {
 
@@ -209,6 +217,30 @@ void a_tuple_reads_back() {
   expect(rt::show(std::tuple<Int, bool>{Int{2}, true}) == "(2, true)", "two items");
 }
 
+// ---- values as a program writes them ----
+
+using namespace rt::literals;
+
+static_assert(19.90_dec == rt::Decimal<2>{1990} && 0.05_dec == rt::Decimal<2>{5} && 7_dec == rt::Decimal<0>{7});
+static_assert(2_d == 48_h && 1_h == 60_min && 1_min == 60_s && 1_s == 1000_ms && 1_ms == 1000_us && 1_us == 1000_ns);
+static_assert(rt::date(1970, 1, 1).n == Int{0} && rt::date(2024, 3, 1).n - rt::date(2024, 2, 28).n == Int{2});
+static_assert(rt::date(1, 1, 1).n == Int{-719'162} && rt::date(9999, 12, 31).n == Int{2'932'896});
+static_assert(rt::quantity<"USD">(1.50_dec) + rt::quantity<"USD">(0.75_dec) == rt::quantity<"USD">(2.25_dec));
+// A name costs nothing.
+static_assert(sizeof(rt::Quantity<rt::Decimal<2>, "USD">) == sizeof(Int) && sizeof(rt::Float) == sizeof(double));
+
+void a_decimal_shows_every_digit() {
+  expect(rt::show(0.50_dec) == "0.50" && rt::show(-0.50_dec) == "-0.50", "as many digits as its scale");
+}
+
+void words_add_up_to_an_int() {
+  const rt::List<std::uint8_t> bytes{200, 100, 255};
+  expect(rt::sum(bytes) == Int{555}, "a sum of words is no word");
+  expect(rt::sum_by(bytes, [](std::uint8_t b) { return b; }) == Int{555}, "nor is one of what a function gives");
+  expect(rt::sum(rt::List<rt::Time>{1_s, 500_ms}) == 1500_ms, "a sum of times is a time");
+  expect(Int{std::numeric_limits<std::uint64_t>::max()} == 18446744073709551615_i, "the greatest word is itself");
+}
+
 }  // namespace
 
 int main() {
@@ -216,5 +248,7 @@ int main() {
   a_program_without_end_stops();
   the_digest_is_the_toolchains();
   a_tuple_reads_back();
+  a_decimal_shows_every_digit();
+  words_add_up_to_an_int();
   return failures == 0 ? 0 : 1;
 }

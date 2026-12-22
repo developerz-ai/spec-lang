@@ -72,10 +72,29 @@ struct Answer {
   std::string wanted;
 };
 
-// `subject` evaluated, then `wanted`: the same value.
-template <class F, class G>
-Answer gives(F&& subject, G&& wanted) {
-  using T = std::decay_t<std::invoke_result_t<G>>;
+// What a check evaluates: a lambda of the caller's, known by what it gives. The code that takes one is compiled once for
+// a type, and not for each check again.
+template <class T>
+class Call {
+ public:
+  template <class F>
+    requires(!std::same_as<F, Call>)
+  Call(const F& of) : of_(&of), call_(call<F>) {}  // NOLINT: a lambda is its call
+  T operator()() const {
+    return call_(of_);
+  }
+
+ private:
+  template <class F>
+  static T call(const void* of) {
+    return (*static_cast<const F*>(of))();
+  }
+  const void* of_;
+  T (*call_)(const void*);
+};
+
+template <class T>
+Answer compared(const Call<T>& subject, const Call<T>& wanted) {
   std::optional<T> got;
   Answer answer;
   try {
@@ -90,23 +109,14 @@ Answer gives(F&& subject, G&& wanted) {
   return answer;
 }
 
-// `subject` evaluated, then `wanted`, a Failure: refused with its name and, where it has data, its data.
+// `subject` evaluated, then `wanted`: the same value.
 template <class F, class G>
-Answer refuses(F&& subject, G&& wanted) {
-  std::optional<Failure> got;
-  Answer answer;
-  try {
-    subject();
-    answer.reply = "a value";
-  } catch (const Failure& refusal) {
-    got = refusal;
-    answer.reply = str(refusal);
-  }
-  const Failure want = wanted();
-  answer.wanted = str(want);
-  answer.holds = got && got->name == want.name && (want.data.empty() || got->data == want.data);
-  return answer;
+Answer gives(const F& subject, const G& wanted) {
+  return compared<std::decay_t<std::invoke_result_t<const G&>>>(subject, wanted);
 }
+
+// `subject` evaluated, then `wanted`: refused with its name and, where it has data, its data.
+Answer refuses(const Call<void>& subject, const Call<Failure>& wanted);
 
 // A test's `->` step: what it replied is part of the run, and another reply than the expected one ends it.
 void step(const Answer& answer);
@@ -141,6 +151,7 @@ class Suite {
   // Builds the world a test starts from; empty for the initial one.
   using Given = std::function<void(Suite&, Machine&)>;
   using Steps = std::function<void(Machine&)>;
+  using Row = Answer (*)(Machine&);
 
   struct RuleDriver {
     std::function<Event(GenT)> draw;
@@ -226,7 +237,7 @@ class Suite {
   }
 
   // A `@cases` row on a fn.
-  void case_fn(const std::string& name, const std::function<Answer(Machine&)>& row) {
+  void case_fn(const char* name, Row row) {
     if (!mine()) return;
     budget::refill();
     try {
@@ -242,7 +253,7 @@ class Suite {
   }
 
   // A `@cases` row on a test: `row` runs the steps with the row's values and compares what the body gave.
-  void case_test(const std::string& name, const Given& given, const std::function<Answer(Machine&)>& row) {
+  void case_test(const char* name, const Given& given, Row row) {
     if (!mine()) return;
     std::string reply;
     RunT r = run(given, [&](Machine& machine) {

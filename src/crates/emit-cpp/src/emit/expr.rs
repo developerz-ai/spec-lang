@@ -2,7 +2,7 @@
 //! leaves the order of siblings open and it could show, they are bound to
 //! temporaries in order first.
 
-use super::{Code, Declared, Fx, Ret, prims};
+use super::{Code, Declared, Fx, Ret, prims, value};
 use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::facts::Effects;
@@ -18,8 +18,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         match &e.kind {
             ExprKind::Unit => Code::atom("rt::unit"),
             ExprKind::Bool(b) => Code::atom(if *b { "true" } else { "false" }),
-            ExprKind::Int(n) => int_literal(*n),
-            ExprKind::Text(t) => Code::atom(format!("{}s", string_literal(t))),
+            ExprKind::Int(n) => value::number(*n, &e.ty),
+            ExprKind::Float(x) => match &e.ty {
+                LTy::Qty(_, dim) => value::quantity(&value::float(*x), dim),
+                _ => value::float(*x),
+            },
+            ExprKind::Text(t) => value::named(Code::atom(format!("{}s", string_literal(t))), &e.ty),
+            ExprKind::Bytes(data) => value::bytes(data),
             ExprKind::Interp(parts) => self.interp(parts),
             ExprKind::Local(n) => Code::atom(self.local(n)),
             ExprKind::Const(c) => Code::atom(self.g.const_ref(*c)),
@@ -52,8 +57,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                 Code::atom(format!("{}.{}()", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
             }
             ExprKind::Prim { op, args, .. } => {
+                if let (Prim::IntWrap, Some((name, sides))) = (op, prims::wrapping(args, &e.ty)) {
+                    let call = |a: &[Code]| Code::atom(format!("rt::{name}({}, {})", a[0].at(2), a[1].at(2)));
+                    return self.ordered(&sides, &e.ty, call);
+                }
                 let refs: Vec<&Expr> = args.iter().collect();
-                self.ordered(&refs, &e.ty, |a| prims::apply(*op, a))
+                let g = self.g;
+                self.ordered(&refs, &e.ty, |a| prims::on(g, *op, &refs, a, &e.ty))
             }
             ExprKind::Lambda(l) => self.lambda(l, false),
             ExprKind::CallLambda { callee, args } => {
@@ -137,11 +147,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
             ExprKind::Range { lo, hi, inclusive } => {
-                Code::atom(format!("rt::Range{{{}, {}, {inclusive}}}", self.expr(lo).at(2), self.expr(hi).at(2)))
+                let (lo, hi) = (self.expr(lo).at(2), self.expr(hi).at(2));
+                Code::atom(format!("{}{{{lo}, {hi}, {inclusive}}}", self.g.ty(&e.ty)))
             }
-            ExprKind::Float(_)
-            | ExprKind::Bytes(_)
-            | ExprKind::TryCall(_)
+            ExprKind::TryCall(_)
             | ExprKind::Project { .. }
             | ExprKind::Cast(_)
             | ExprKind::Emit { .. }
@@ -222,13 +231,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         for p in parts {
             match p {
                 Part::Lit(l) => items.push(string_literal(l)),
-                Part::Show(x) if x.ty == LTy::Text => items.push(self.expr(x).at(2)),
+                Part::Show(x) if is_text(&x.ty) => items.push(value::inside(&self.expr(x), &x.ty).at(2)),
                 Part::Show(x) => items.push(format!("rt::str({})", self.expr(x).at(2))),
             }
         }
         match (parts, items.as_slice()) {
             ([], _) => Code::atom("rt::Text{}"),
-            ([Part::Show(x)], [one]) if x.ty == LTy::Text => Code::atom(one.clone()),
+            ([Part::Show(x)], [one]) if is_text(&x.ty) => Code::atom(one.clone()),
             // A braced list is evaluated in order.
             _ => Code::atom(format!("rt::concat({{{}}})", items.join(", "))),
         }
@@ -457,6 +466,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.pop_scope();
         Code::atom(format!("[&]() -> {} {{\n{out}\n}}()", self.g.ty(&e.ty)))
     }
+}
+
+/// What `"{x}"` prints without quotes.
+fn is_text(ty: &LTy) -> bool {
+    *ty.bare() == LTy::Text
 }
 
 fn same_literal(a: &Expr, b: &Expr) -> bool {

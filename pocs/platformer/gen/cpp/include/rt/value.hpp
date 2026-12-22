@@ -5,6 +5,7 @@
 #pragma once
 
 #include <compare>
+#include <concepts>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -119,8 +120,14 @@ struct Range {
   friend constexpr bool operator==(const Range&, const Range&) = default;
 };
 
+// The type of a machine word, which is C++'s own (rt/word.hpp).
+template <class T>
+concept Word = std::integral<T> && !std::same_as<T, bool>;
+
 // ---- show: a value as spec-lang source, which "{x}" prints for anything but Text ----
 
+template <Word W>
+Text show(W word);
 Text show(Unit);
 Text show(bool value);
 Text show(Int value);

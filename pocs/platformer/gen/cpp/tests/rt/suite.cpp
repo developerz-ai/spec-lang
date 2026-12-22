@@ -94,6 +94,22 @@ Diag current_diag() {
   }
 }
 
+Answer refuses(const Call<void>& subject, const Call<Failure>& wanted) {
+  std::optional<Failure> got;
+  Answer answer;
+  try {
+    subject();
+    answer.reply = "a value";
+  } catch (const Failure& refusal) {
+    got = refusal;
+    answer.reply = str(refusal);
+  }
+  const Failure want = wanted();
+  answer.wanted = str(want);
+  answer.holds = got && got->name == want.name && (want.data.empty() || got->data == want.data);
+  return answer;
+}
+
 void step(const Answer& answer) {
   record(answer.reply + "\n");
   if (!answer.holds) throw CheckFailed{"the step gave " + answer.reply + ", expected " + answer.wanted};

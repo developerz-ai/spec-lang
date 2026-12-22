@@ -1,0 +1,165 @@
+//! The parts of the runtime that only some programs need: one header for each kind of value, included where a file uses
+//! one and carried by the projects that do.
+
+use crate::emit::is_rounding;
+use spec_lang_lir::{DTy, LTy, Lir, Prim};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Family {
+    Array,
+    Bytes,
+    Date,
+    Decimal,
+    Exact,
+    Float,
+    Id,
+    Interval,
+    Pattern,
+    Quantity,
+    Rounding,
+    Time,
+    Token,
+    Url,
+    Wide,
+    Word,
+}
+
+impl Family {
+    pub const ALL: [Family; 16] = [
+        Family::Array,
+        Family::Bytes,
+        Family::Date,
+        Family::Decimal,
+        Family::Exact,
+        Family::Float,
+        Family::Id,
+        Family::Interval,
+        Family::Pattern,
+        Family::Quantity,
+        Family::Rounding,
+        Family::Time,
+        Family::Token,
+        Family::Url,
+        Family::Wide,
+        Family::Word,
+    ];
+
+    /// The family whose C++ type `t` itself is, what is inside it left out.
+    pub fn of_type(lir: &Lir, t: &LTy) -> Option<Family> {
+        Some(match t {
+            LTy::Time => Family::Time,
+            LTy::Decimal { .. } => Family::Decimal,
+            LTy::Exact => Family::Exact,
+            LTy::Word(_) => Family::Word,
+            LTy::Id(_) => Family::Id,
+            LTy::Date => Family::Date,
+            LTy::Url => Family::Url,
+            LTy::Token => Family::Token,
+            LTy::Float => Family::Float,
+            LTy::Bytes => Family::Bytes,
+            LTy::Regex => Family::Pattern,
+            LTy::Qty(..) => Family::Quantity,
+            LTy::Range(of) if **of != LTy::Int => Family::Interval,
+            LTy::Named(id) if is_rounding(lir, *id) => Family::Rounding,
+            _ => return None,
+        })
+    }
+
+    /// The same for a declared type.
+    pub fn of_declared(lir: &Lir, t: &DTy) -> Option<Family> {
+        Some(match t {
+            DTy::Time => Family::Time,
+            DTy::Decimal { .. } => Family::Decimal,
+            DTy::Word(_) => Family::Word,
+            DTy::Id(_) => Family::Id,
+            DTy::Date => Family::Date,
+            DTy::Url => Family::Url,
+            DTy::Token => Family::Token,
+            DTy::Float => Family::Float,
+            DTy::Bytes => Family::Bytes,
+            DTy::Regex => Family::Pattern,
+            DTy::Qty(..) => Family::Quantity,
+            DTy::Named(id) if is_rounding(lir, *id) => Family::Rounding,
+            _ => return None,
+        })
+    }
+
+    /// The family that has the primitive, where the types of its operands do not say so.
+    pub fn of_prim(op: Prim) -> Option<Family> {
+        Some(match op {
+            Prim::IntDivRound => Family::Rounding,
+            Prim::IntWrap
+            | Prim::IntWrapMul
+            | Prim::IntWrapPow
+            | Prim::IntTrailingZeros
+            | Prim::IntLeadingZeros
+            | Prim::IntCountOnes => Family::Word,
+            Prim::ArrayIndex => Family::Array,
+            _ => return None,
+        })
+    }
+
+    /// What its files include or call of other families.
+    fn needs(self) -> &'static [Family] {
+        match self {
+            Family::Exact | Family::Float => &[Family::Rounding, Family::Wide],
+            _ => &[],
+        }
+    }
+
+    /// What a file that uses it includes.
+    pub fn header(self) -> &'static str {
+        match self {
+            // The program's own, over the runtime's.
+            Family::Pattern => crate::patterns::HEADER,
+            _ => self.files()[0].0.trim_start_matches("include/"),
+        }
+    }
+
+    /// The header, and the source where there is one.
+    pub fn files(self) -> &'static [(&'static str, &'static str)] {
+        macro_rules! files {
+            ($name:literal) => {
+                &[(
+                    concat!("include/rt/", $name, ".hpp"),
+                    include_str!(concat!("../runtime/include/rt/", $name, ".hpp")),
+                )]
+            };
+            ($name:literal, source) => {
+                &[
+                    (
+                        concat!("include/rt/", $name, ".hpp"),
+                        include_str!(concat!("../runtime/include/rt/", $name, ".hpp")),
+                    ),
+                    (concat!("src/rt/", $name, ".cpp"), include_str!(concat!("../runtime/src/rt/", $name, ".cpp"))),
+                ]
+            };
+        }
+        match self {
+            Family::Array => files!("array"),
+            Family::Bytes => files!("bytes", source),
+            Family::Date => files!("date", source),
+            Family::Decimal => files!("decimal", source),
+            Family::Exact => files!("exact", source),
+            Family::Float => files!("float", source),
+            Family::Id => files!("id"),
+            Family::Interval => files!("interval"),
+            Family::Pattern => files!("pattern", source),
+            Family::Quantity => files!("quantity", source),
+            Family::Rounding => files!("rounding", source),
+            Family::Time => files!("time", source),
+            Family::Token => files!("token"),
+            Family::Url => files!("url"),
+            Family::Wide => files!("wide", source),
+            Family::Word => files!("word", source),
+        }
+    }
+}
+
+/// These and all they need, each once.
+pub fn closed(families: impl IntoIterator<Item = Family>) -> Vec<Family> {
+    let mut all: Vec<Family> = families.into_iter().flat_map(|f| f.needs().iter().copied().chain([f])).collect();
+    all.sort();
+    all.dedup();
+    all
+}

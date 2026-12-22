@@ -140,7 +140,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         }
     }
     let includes = |r: &Reach, skip: Option<&Reach>| {
-        let mut s = String::new();
+        let mut s = g.family_includes(r, skip);
         for m in &r.modules {
             if !ModuleDecls::of(g, *m).is_empty() && skip.is_none_or(|k| !k.modules.contains(m)) {
                 let _ = writeln!(s, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
@@ -298,6 +298,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     }
     let mut h = banner("the program's foreign declarations");
     h.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
+    h.push_str(&g.family_includes(&reach, None));
     for m in &reach.modules {
         if !ModuleDecls::of(g, *m).is_empty() {
             let _ = writeln!(h, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));

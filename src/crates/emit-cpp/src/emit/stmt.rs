@@ -5,7 +5,6 @@ use super::{Code, Declared, Fx, prims};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
-use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Param, Prim, walk};
 use std::fmt::Write;
 
@@ -258,7 +257,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         for step in steps {
             at = match step {
                 PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
-                PlaceStep::ArrayIndex(_) => UNPRINTED.to_string(),
+                PlaceStep::ArrayIndex(_) => format!("rt::item({at}, {})", keys.next().map_or("", String::as_str)),
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
                     format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
                 }
@@ -318,6 +317,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut fx = Effects::default();
         if matches!(p.root, PlaceRoot::Local(_)) && walk::keys(p).next().is_some() {
             fx.fails.insert("Missing".into());
+            fx.stops = p.path.iter().any(|step| matches!(step, PlaceStep::ArrayIndex(_)));
         }
         fx
     }

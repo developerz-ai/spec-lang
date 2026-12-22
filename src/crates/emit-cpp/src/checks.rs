@@ -4,6 +4,7 @@
 use crate::decls::{ModuleDecls, Unit, banner, body, origin, params, prologue, result};
 use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::names::{path, string_literal};
+use crate::reach;
 use crate::seen::{Sees, repeats, typed};
 use spec_lang_ir::{RuleId, StateId, TestId};
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -491,6 +492,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
 
     let mut text = banner("every check of the program");
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
+    text.push_str(&g.family_includes(&reach::of_program(lir), None));
     for m in &lir.modules {
         if !ModuleDecls::of(g, m.id).is_empty() {
             let _ = writeln!(text, "#include \"{}.hpp\"", path(&m.name));

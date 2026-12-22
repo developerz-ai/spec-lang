@@ -23,7 +23,9 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 
 | File | Does |
 |---|---|
-| `src/emit/` | expressions, statements, patterns, `conform`, the 93 primitives; `Fx` is one body being printed |
+| `src/emit/` | expressions, statements, patterns, `conform`, the primitives; `Fx` is one body being printed. `value.rs` has the numbers and texts under a name of their own |
+| `src/family.rs` | which parts of the runtime a file includes and a project carries |
+| `src/pending.rs`, `src/drawn.rs` | the forms, and the types a check draws, that are refused by name |
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
@@ -38,6 +40,11 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | Meaning | In C++ |
 |---|---|
 | `Int` | a checked 128-bit integer (`__int128`, `__builtin_*_overflow`): a result outside -2^127 .. 2^127 - 1 stops `E-RUNTIME`, as the engine's `i128` does |
+| `Time`, `Decimal[s]`, `Id`, `Date`, `Url`, `Token` | a struct around the `Int` or the `Text` it is stored as: `rt::Time`, `rt::Decimal<2>`. No larger, and no other type is taken for it |
+| a unit | a part of the type: `rt::Quantity<rt::Decimal<2>, "USD">` |
+| `u8` .. `i64` | `std::uint8_t` .. `std::int64_t`. `+` goes through `Int` and back through `rt::to_word`, which stops `E-CLAIM`; `+%`, `-%`, `*%`, and `&`, `\|`, `^` of unsigned words, stay on the machine's own |
+| `Float` | a `double` with one NaN and one zero, ordered by `std::strong_order`; its digits are `std::to_chars`'s. A project with one is compiled with `-ffp-contract=off`, so no product and sum are fused |
+| a decimal nobody has rounded | `rt::Exact`, a reduced fraction; what stands between two of them has 256 bits |
 | a language failure, a stop | the exceptions `rt::Failure` and `rt::Stop`; only the first is ever handled |
 | left to right | arguments that could be told apart by their order are named first, each on its own line |
 | a rule is atomic | `const auto rule = ctx.atomic();`, an RAII guard over an undo log: each write first keeps what puts the old value back, and a guard left by an exception runs those entries, newest first. Past 64 entries a rule keeps the states it still writes whole. A rule that cannot fail after a write has no guard |
@@ -54,7 +61,7 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/agree.rs` runs `tests/programs/` against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the cases of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
 
 ## Measured
 
