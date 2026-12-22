@@ -14,6 +14,7 @@ target/release/spec-lang fmt --check ../pocs/todo-app/src     # name the files n
 target/release/spec-lang explain 1                            # the language: ten lessons, each a program that runs
 target/release/spec-lang explain E-NAME-PRIVATE               # a code: a wrong program, what is said of it, a right one
 target/release/spec-lang test ../pocs/todo-app/src            # parse, check, lint, test
+target/release/spec-lang run ../pocs/todo-app/src TodoRust add milk  # what a call answers, changes and tells
 target/release/spec-lang test ../pocs/todo-app/src --json     # the same as one JSON object: The reply, below
 target/release/spec-lang view ../pocs/todo-app/src board.done # one declaration and every check that reaches it
 target/release/spec-lang build ../pocs/todo-app/src --out gen [--app TodoRust]  # check, then print each app
@@ -176,6 +177,14 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 | 2 | `whole`: the declaration with the first of the `fixes` made |
 | 3 | `steps`: the run that fails, line by line: each call with what it was given and gave, in it what each statement bound, wrote or decided, 200 lines at most. Without a fix, a note with the smallest expression for which a constant makes the check pass: there, or in what it is made of, is the wrong value |
 | 4 | a note to stop and ask whoever says what the check is to hold, with the handle of the run |
+## What a call does: `run` and `repl`
+
+`spec-lang run <name> [<argument>]...` calls a rule or a `fn`, or asks for a state or a constant, in the interpreter: nothing is built. An argument is written as a shell has it: a text without quotes, a variant in any case; anything else as in the source. `spec-lang run <app> <command> ...` goes by the commands of a `cli` app. A single word that is no name is statements of a test: `'buy(Ana); buy(Bob) -> 1; cards'`.
+
+Each statement is shown with its answer, the entries of the states it changed, and what the pretend of a handler was told (`out.sent: "Ana has 1"`). A refusal is an answer, and what stands behind it runs. It begins at the initial world, or `@given` of nothing, every time, and nothing is kept: a look at the program, no way to put it to work ([decision 006](../docs/decisions/006-interpreter-first-in-rust.md)).
+
+`spec-lang repl` takes the same line after line, each behind those before it, and reads the program anew for each. `:undo` takes the last back, `:test` prints the lines as a test, `:again` tries all once more. A line with a mistake is not kept.
+
 ## `explain` and the lessons
 
 `spec-lang explain` lists what there is: the ten lessons of [`docs/learn/`](../docs/learn/README.md), the words of the language and the codes.

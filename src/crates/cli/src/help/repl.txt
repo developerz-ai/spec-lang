@@ -1,0 +1,11 @@
+Try calls and questions, line after line, each behind those before it.
+
+usage: spec-lang repl [<project>] [--in <module>]
+
+A line is what `spec-lang run` takes. The program is read anew for each, so an edit in another window counts at once.
+`:undo` takes the last line back, `:test` prints the lines as a test to paste, `:help` has the rest.
+
+  --in <module>       the module whose names the lines use, when the first does not say it
+
+Examples
+  spec-lang repl

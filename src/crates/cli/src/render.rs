@@ -8,6 +8,7 @@ use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
 use spec_lang_verbs::explain::Page;
+use spec_lang_verbs::run::Did;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
@@ -184,6 +185,17 @@ pub fn card(c: &Card) -> String {
     for check in &c.checks {
         let line = format!("  {:<8} {}  {}", check.kind.as_str(), check.name, check.row.as_deref().unwrap_or(""));
         out += &format!("{}\n", line.trim_end());
+    }
+    out
+}
+
+/// What each statement of a `run` answered, and below it what it changed.
+pub fn did(all: &[Did]) -> String {
+    let mut out = String::new();
+    for d in all {
+        let answer = d.answer.as_ref().map(|a| format!(" -> {a}")).unwrap_or_default();
+        out += &format!("{}{answer}\n", d.text);
+        d.changed.iter().for_each(|entry| out += &format!("  {entry}\n"));
     }
     out
 }

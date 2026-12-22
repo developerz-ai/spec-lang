@@ -111,7 +111,7 @@ fn a_command_that_names_no_project_finds_it_by_its_lock_file() {
     assert_eq!(view("two"), (Some(0), "stock.two  fn  ./stock.slg:1:1".into()));
     assert_eq!(view("one"), (Some(1), String::new()), "the lock file says what the project is");
     std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1}").unwrap();
-    assert_eq!(view("two").1, format!("shop.stock.two  fn  {}:1:1", dir.join("shop/stock.slg").display()));
+    assert_eq!(view("two").1, "shop.stock.two  fn  ../shop/stock.slg:1:1");
     assert_eq!(view("one").0, Some(0));
     std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1, \"claims\": {}}").unwrap();
     assert_eq!(view("one").0, Some(1), "a lock file nobody can read stops every command");

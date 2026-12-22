@@ -22,6 +22,8 @@ mod lsp_cmd;
 mod mcp_cmd;
 mod parse_cmd;
 mod render;
+mod repl_cmd;
+mod run_cmd;
 mod sources;
 mod test_cmd;
 mod view_cmd;

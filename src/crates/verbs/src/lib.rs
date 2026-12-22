@@ -22,6 +22,7 @@ pub mod names;
 mod project;
 pub mod repair;
 mod reply;
+pub mod run;
 pub mod session;
 pub mod test;
 pub mod view;

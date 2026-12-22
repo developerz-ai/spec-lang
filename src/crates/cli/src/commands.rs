@@ -3,7 +3,7 @@
 use crate::args::{Args, SAMPLING};
 use crate::{
     build_cmd, completions_cmd, diff_cmd, doctor_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd,
-    mcp_cmd, parse_cmd, test_cmd, view_cmd,
+    mcp_cmd, parse_cmd, repl_cmd, run_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -48,6 +48,20 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--json", "--stream", "--digests", "--no-cache", "--watch", "--mutate", "--coverage"],
                 options: &[&SAMPLING, &["--deny", "--since", "--seeds", "--on", "--find", "--in", "--replay"]],
                 run: test_cmd::run,
+            },
+            Command {
+                name: "run",
+                help: include_str!("help/run.txt"),
+                switches: &["--json"],
+                options: &[&["--in"]],
+                run: run_cmd::run,
+            },
+            Command {
+                name: "repl",
+                help: include_str!("help/repl.txt"),
+                switches: &[],
+                options: &[&["--in"]],
+                run: repl_cmd::run,
             },
             Command {
                 name: "view",
@@ -141,7 +155,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
 ];
 
 /// What other tools call it, and what it is called here.
-const ALSO: [(&str, &str); 21] = [
+const ALSO: [(&str, &str); 25] = [
     ("new", "init"),
     ("create", "init"),
     ("check", "test"),
@@ -153,6 +167,10 @@ const ALSO: [(&str, &str); 21] = [
     ("ls", "view"),
     ("rename", "edit --rename"),
     ("compare", "diff"),
+    ("exec", "run"),
+    ("eval", "run"),
+    ("try", "run"),
+    ("shell", "repl"),
     ("format", "fmt"),
     ("compile", "build"),
     ("generate", "build"),

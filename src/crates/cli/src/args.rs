@@ -16,12 +16,13 @@ pub struct Args<'a> {
 
 impl<'a> Args<'a> {
     /// `switches` are the flags that stand alone, `options` those a value follows. Any other flag is an error. A `-`
-    /// alone is a word.
+    /// alone is a word, and a number below zero is.
     pub fn read(args: &'a [String], switches: &[&str], options: &[&str]) -> Result<Args<'a>, String> {
         let mut read = Args::default();
         let mut rest = args.iter().map(String::as_str);
         while let Some(arg) = rest.next() {
-            if arg == "-" || !arg.starts_with('-') {
+            let is_flag = arg.strip_prefix('-').is_some_and(|flag| flag.starts_with(|c: char| !c.is_ascii_digit()));
+            if !is_flag {
                 read.words.push(arg);
             } else if switches.contains(&arg) {
                 read.flags.push((arg, ""));
@@ -92,6 +93,13 @@ impl<'a> Args<'a> {
         })
     }
 
+    /// The project of a command that names none, as a path from here: [`Project::nearest`].
+    pub fn nearest(&self) -> Result<PathBuf, String> {
+        let here = std::env::current_dir().map_err(|e| format!("the current directory: {e}"))?;
+        let up = here.strip_prefix(Project::nearest(&here)).map_or(0, |below| below.components().count());
+        Ok(if up == 0 { PathBuf::from(".") } else { std::iter::repeat_n("..", up).collect() })
+    }
+
     /// The project, and the words after it, of a command that takes any number.
     pub fn project_and_names(&self) -> Result<(PathBuf, &[&'a str]), String> {
         self.project(usize::MAX)
@@ -104,19 +112,13 @@ impl<'a> Args<'a> {
         let is_project = |word: &str| word.contains('/') || word.ends_with(".slg") || Path::new(word).is_dir();
         let (project, rest) = match self.words.split_first() {
             Some((first, rest)) if self.words.len() > others || is_project(first) => (PathBuf::from(first), rest),
-            _ => (nearest()?, self.words.as_slice()),
+            _ => (self.nearest()?, self.words.as_slice()),
         };
         match rest.get(others) {
             Some(extra) => Err(format!("unexpected argument {extra:?}")),
             None => Ok((project, rest)),
         }
     }
-}
-
-fn nearest() -> Result<PathBuf, String> {
-    let here = std::env::current_dir().map_err(|e| format!("the current directory: {e}"))?;
-    let project = Project::nearest(&here);
-    Ok(if project == here { PathBuf::from(".") } else { project.to_path_buf() })
 }
 
 #[cfg(test)]

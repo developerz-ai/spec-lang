@@ -1,0 +1,15 @@
+Call a rule or a function and see what it answers and changes, without building anything.
+
+usage: spec-lang run [<project>] <name> [<argument>]... [--in <module>] [--json]
+       spec-lang run [<project>] <app> <command> [<argument>]...
+       spec-lang run [<project>] '<statements of a test>'
+
+It begins at the initial world, every time, and nothing is kept: it is a look, no way to put the program to work.
+
+  --in <module>       the module whose names these are, when the first does not say it
+  --json              one JSON object on one line
+
+Examples
+  spec-lang run buy ana                 a rule, its arguments as a shell has them
+  spec-lang run 'buy(Ana); buy(Bob); join(Ana, to: Bob); cards'
+                                        several, one behind the other, and a question
