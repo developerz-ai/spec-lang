@@ -46,7 +46,7 @@ src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
-bin/tidy                  # frees the disk of what cargo built and will not read again
+bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`

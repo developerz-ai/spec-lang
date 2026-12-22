@@ -6,16 +6,18 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { withoutGit } from "./git.ts";
 import { home as homeOf, isCopy } from "./home.ts";
+import { refusal } from "./queue.ts";
 
 const all = mkdtempSync(join(tmpdir(), "queue-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
 
-/** Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; SLOW takes for ever. */
+/** Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; SLOW takes for ever.
+ * Leg far is asked for changes of far.txt only, and when nobody says what changes. */
 const CHECK = `#!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-fix= quick= result=
-while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) cp "$2" ../changed; shift ;; --known) cp "$2" ../known; shift ;; esac; shift; done
+fix= quick= result= changed=
+while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) changed=$2; cp "$2" ../changed; shift ;; --known) cp "$2" ../known; shift ;; esac; shift; done
 [ -z "$fix" ] || sed -i 's/  */ /g' *.txt
 word() { grep -l "$1" *.txt || true; }
 [ -z "$(word STOP)" ] || { echo "no space left"; exit 1; }
@@ -29,10 +31,18 @@ if [ -z "$quick" ]; then
   [ -z "$(word SLOW)" ] || { sleep 300 & echo $! > ../slow; wait; }
 fi
 mkdir -p tmp
+asked='"toy"' far=
+if [ -z "$changed" ] || grep -qx far.txt "$changed"; then
+  asked='"toy", "far"'
+  ! grep -qs FAR far.txt || far=', {"leg": "far", "failed": [], "log": "'"$PWD/tmp/log"'"}'
+fi
 { [ \${#red[@]} -eq 0 ] || printf 'wrong: %s\\n' "\${red[@]}"; } | tee tmp/log
 failed=$( { [ \${#red[@]} -eq 0 ] || printf '"%s",' "\${red[@]}"; } | sed 's/,$//')
-[ -z "$failed" ] || { echo '{"red": [{"leg": "toy", "failed": ['"$failed"'], "log": "'"$PWD/tmp/log"'"}]}' > "$result"; exit 1; }
-echo '{"red": [], "flaky": ['"$([ -z "$(word FLAKY)" ] || echo '"x::y a_test"')"']}' > "$result"
+reds=
+[ -z "$failed" ] || reds=', {"leg": "toy", "failed": ['"$failed"'], "log": "'"$PWD/tmp/log"'"}'
+reds=$reds$far
+echo '{"asked": ['"$asked"'], "red": ['"\${reds#, }"'], "flaky": ['"$([ -z "$(word FLAKY)" ] || echo '"x::y a_test"')"']}' > "$result"
+[ -z "$reds" ]
 `;
 
 let home = "";
@@ -152,6 +162,52 @@ describe("a landing", () => {
     expect(read(join(copy("a"), "a.txt"))).toBe("BAD\n");
     writeFileSync(join(copy("a"), "a.txt"), "good now\n");
     expect((await land("a")).code).toBe(0);
+  });
+
+  it("is not blamed for what another hand left red on the branch, only for its own", async () => {
+    await take("a");
+    await take("b");
+    writeFileSync(join(home, "base.txt"), "1\nBAD UGLY\n3\n4\n5\n");
+    git("commit", "-qam", "red, past the queue");
+    git("update-ref", "refs/heads/queue", "HEAD");
+    writeFileSync(join(copy("a"), "a.txt"), "a\n");
+    const { code, out } = await land("a");
+    expect([code, titles()[0]]).toEqual([0, "from a"]);
+    expect(out).toContain("red already: toy: bad base.txt; toy: ugly base.txt");
+    // Known now: the next one is told of its own at once, and of nothing else.
+    writeFileSync(join(copy("b"), "b.txt"), "BAD\n");
+    const told = await land("b");
+    expect([told.code, told.out.includes("nobody has asked yet")]).toEqual([1, false]);
+    expect(told.out).toContain("green without it:\n  toy: bad b.txt\n---");
+  });
+
+  it("is not blamed for a leg that nobody has asked since the branch moved", async () => {
+    const far = async (name: string, text: string) => {
+      await take(name);
+      writeFileSync(join(copy(name), "far.txt"), text);
+      return land(name);
+    };
+    expect((await far("a", "FAR\n")).out).toContain("green without it:\n  far");
+    writeFileSync(join(home, "far.txt"), "FAR\n");
+    git("add", "far.txt");
+    git("commit", "-qm", "red, past the queue");
+    git("update-ref", "refs/heads/queue", "HEAD");
+    // This one is asked nothing about far, and so knows nothing of it.
+    await take("b");
+    writeFileSync(join(copy("b"), "b.txt"), "b\n");
+    expect((await land("b")).code).toBe(0);
+    const { code, out } = await far("c", "FAR\nmore\n");
+    expect([code, out.includes("red already: far")]).toEqual([0, true]);
+  });
+
+  it("is shown the logs of what is newly red, not of what was red before", () => {
+    const red = ["old", "new"].map((leg) => {
+      const log = join(home, `${leg}.log`);
+      writeFileSync(log, `why ${leg} is red\n`);
+      return { leg, failed: ["x"], log };
+    });
+    const says = refusal(["new: x"], red);
+    expect([says.includes("why new is red"), says.includes("why old is red")]).toEqual([true, false]);
   });
 
   it("whose gate stops without an answer is not called red", async () => {

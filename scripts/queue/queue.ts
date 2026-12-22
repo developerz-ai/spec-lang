@@ -22,7 +22,9 @@ export type Copy = { at: string; base: string; sent?: string };
 type Member = { ticket: Ticket; commit: string };
 /** As `bin/check --result` writes it. */
 type Red = { leg: string; failed: string[]; log: string };
-type Result = { red: Red[]; flaky?: string[] };
+type Result = { asked: string[]; red: Red[]; flaky?: string[] };
+/** What is red on the branch itself at the commit `on`, of these legs; without `legs` every one was asked there. */
+type Known = { on?: string; red: string[]; legs?: string[] };
 
 const TOGETHER = 5;
 const RESULT = "tmp/queue-result.json";
@@ -179,6 +181,7 @@ export class Queue {
     const added = this.newly(red);
     if (added.length > 0) {
       this.say(`red: ${added.join("; ")}`);
+      if (await this.learned(head, red)) return; // and once more, with what is known now
       const [only] = members;
       if (members.length === 1 && only) {
         this.answer(only.ticket, { landed: false, says: refusal(added, red) });
@@ -221,6 +224,7 @@ export class Queue {
         const red = await this.check([...members, member], head, ["--landing", "--quick", "--fix"]);
         const added = this.newly(red);
         if (added.length > 0) {
+          if (members.length === 0 && (await this.learned(head, red))) return [];
           if (members.length === 0) this.answer(ticket, { landed: false, says: refusal(added, red) });
           continue;
         }
@@ -230,14 +234,30 @@ export class Queue {
     return members;
   }
 
-  /** What was red already when the branch last moved. */
-  private known(): string[] {
-    return readJson<string[]>(join(this.state, "red.json")) ?? [];
+  private known(): Known {
+    return readJson<Known>(join(this.state, "red.json")) ?? { red: [] };
   }
 
   private newly(red: Red[]): string[] {
-    const known = new Set(this.known());
+    const known = new Set(this.known().red);
     return names(red).filter((name) => !known.has(name));
+  }
+
+  /**
+   * Whoever moves the branch without this queue may leave something red on it, and so may a landing in a leg it was not
+   * asked in: that is no fault of the copy that finds it. So before a copy is told, the branch is asked by itself, once
+   * for every commit; false when it was known whether these legs are red there.
+   */
+  private async learned(head: string, red: Red[]): Promise<boolean> {
+    const { on, legs } = this.known();
+    if (on === head && (legs === undefined || red.every((r) => legs.includes(r.leg)))) return false;
+    this.say(`nobody has asked yet what is red on ${this.branch} itself, at ${head.slice(0, 9)}: asked now`);
+    const itself = await this.check([], head, ["--landing"]);
+    const stopped = itself.find((r) => r.leg === STOPPED);
+    if (stopped) throw new Error(`bin/check stopped on ${this.branch} itself, before it could say what is red: ${stopped.log}`);
+    writeJson(join(this.state, "red.json"), { on: head, red: names(itself) } satisfies Known);
+    this.say(itself.length > 0 ? `red already: ${names(itself).join("; ")}` : "nothing is");
+    return true;
   }
 
   /** Puts the last member's tree into the ground and asks `bin/check` there what is red. */
@@ -252,17 +272,19 @@ export class Queue {
     for (const dir of this.git.leftOver(this.ground, index, "pocs")) rmSync(join(this.ground, dir), { recursive: true });
 
     const run = crypto.randomUUID();
-    const of = members.map((m) => m.ticket.name);
+    const of = members.length > 0 ? members.map((m) => m.ticket.name) : [this.branch.replaceAll("/", "-")];
     writeJson(join(this.state, "run.json"), { id: run, of, since: new Date().toTimeString().slice(0, 8) });
     const result = join(this.ground, RESULT);
     mkdirSync(dirname(result), { recursive: true });
     rmSync(result, { force: true });
     writeFileSync(join(this.ground, CHANGED), this.git.changed(head, top).join("\n"));
-    writeJson(join(this.ground, KNOWN), this.known());
+    writeJson(join(this.ground, KNOWN), this.known().red);
     const log = join(this.state, "logs", `${of.join("+")}.log`);
     mkdirSync(dirname(log), { recursive: true });
     const { SPEC_LANG: _, CARGO_TARGET_DIR: __, ...env } = withoutGit();
-    const child = Bun.spawn([join(this.ground, "bin/check"), ...args, "--front", "--result", RESULT, "--changed", CHANGED], {
+    // The branch by itself changes nothing, and every leg is asked of it.
+    const files = members.length > 0 ? ["--changed", CHANGED] : [];
+    const child = Bun.spawn([join(this.ground, "bin/check"), ...args, "--front", "--result", RESULT, ...files], {
       cwd: this.ground,
       // A test that is red once and then green is the doing of a machine with much else to do; the landing says which.
       // No server compiles for it: that would run outside the group in front.
@@ -314,7 +336,7 @@ export class Queue {
 
   /** The branch takes the members, a commit each; what the tools mended goes into the last one. */
   private move(head: string, members: Member[]): void {
-    const { red, flaky = [] } = readJson<Result>(join(this.ground, RESULT)) ?? { red: [] };
+    const { asked, red, flaky = [] } = readJson<Result>(join(this.ground, RESULT)) ?? { asked: [], red: [] };
     const last = members.at(-1) as Member;
     const tree = this.git.read(this.ground, this.path("index", "ground"));
     if (tree !== this.git.treeOf(last.commit)) last.commit = this.git.commit(tree, `${last.commit}^`, last.ticket.message);
@@ -323,7 +345,7 @@ export class Queue {
       this.say(`${this.branch} moved meanwhile: once more, on what it is now`);
       return;
     }
-    writeJson(join(this.state, "red.json"), names(red));
+    writeJson(join(this.state, "red.json"), { on: last.commit, red: names(red), legs: [...asked, STOPPED] } satisfies Known);
     const of = members.map((m) => m.ticket.name);
     for (const { ticket, commit } of members) {
       const copy = readJson<Copy>(this.path("copies", ticket.name));
@@ -338,7 +360,8 @@ export class Queue {
       const twice = flaky.length > 0 ? `\ngreen only when repeated: ${flaky.join(", ")}` : "";
       this.answer(ticket, { landed: true, says: `landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}${twice}` });
     }
-    tidy(join(this.ground, "src/target"));
+    // Nobody else builds there while this has the lock: what the next landing does not read can go at once.
+    tidy(join(this.ground, "src/target"), { minutes: 0 });
   }
 }
 
@@ -346,9 +369,10 @@ export class Queue {
 const STOPPED = "bin/check";
 const TAIL = 40;
 
-function refusal(added: string[], red: Red[]): string {
+/** What a copy is told: what is newly red, and the end of the logs that speak of it. */
+export function refusal(added: string[], red: Red[]): string {
   const logs = red
-    .filter((r) => existsSync(r.log))
+    .filter((r) => existsSync(r.log) && redIn(r).some((name) => added.includes(name)))
     .map((r) => `--- ${r.log}\n${readFileSync(r.log, "utf8").trimEnd().split("\n").filter(tells).slice(-TAIL).join("\n")}`);
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"

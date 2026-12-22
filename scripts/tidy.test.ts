@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ROOT } from "./lib/files.ts";
 import { tidy } from "./tidy.ts";
 
 const target = mkdtempSync(join(tmpdir(), "tidy-"));
@@ -39,6 +40,24 @@ describe("a build folder", () => {
     expect(tidy(join(target, "none"))).toEqual({ freed: 0, busy: [] });
   });
 
+  it("loses what tests left there and have not used since, and the old units of what they built themselves", () => {
+    const own = join(target, "three");
+    const write = (file: string, minutesAgo: number) => {
+      mkdirSync(join(own, "tmp", file, ".."), { recursive: true });
+      writeFileSync(join(own, "tmp", file), "x".repeat(5000));
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      utimesSync(join(own, "tmp", file), at, at);
+      return join(own, "tmp", file);
+    };
+    const unit = "builds/one/target/debug/build/spec-lang-ir";
+    const old = [write("edit-a/m.slg", 300), write(`${unit}/a/lib.rlib`, 300)];
+    const kept = [write("edit-b/m.slg", 5), write(`${unit}/b/lib.rlib`, 5)];
+    expect(tidy(own, { dryRun: true }).freed).toBeGreaterThanOrEqual(10_000);
+    expect([...old, ...kept].filter((p) => !existsSync(p))).toEqual([]);
+    tidy(own);
+    expect([old.filter((p) => existsSync(p)), kept.filter((p) => !existsSync(p))]).toEqual([[], []]);
+  });
+
   it("is left as it is while cargo builds there, and another beside it is not", async () => {
     const [held, free] = ["held", "free"].map((profile) => {
       const unit = join(target, "two", profile, "build/spec-lang-ir");
@@ -66,5 +85,53 @@ describe("a build folder", () => {
     }
     expect(tidy(join(target, "two")).busy).toEqual([]);
     expect(there(held)).toEqual([false, true]);
+  });
+});
+
+describe("bin/tidy", () => {
+  const home = join(target, "home");
+  const write = (file: string, text = "x".repeat(6e6)) => {
+    mkdirSync(join(home, file, ".."), { recursive: true });
+    writeFileSync(join(home, file), text);
+    return join(home, file);
+  };
+  const run = (...args: string[]) => {
+    const env = { ...process.env, SPEC_LANG_CACHE: join(home, "cache") };
+    const r = Bun.spawnSync(["bun", join(home, "scripts/tidy.ts"), ...args], { cwd: home, env });
+    return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  };
+
+  it("says what is held, and with --all frees what was built and nothing else", () => {
+    for (const file of ["scripts/tidy.ts", "scripts/lib"]) cpSync(join(ROOT, file), join(home, file), { recursive: true });
+    write(".gitignore", "tmp/\ntarget/\nnode_modules/\ndist/\n.env\ncache/\n");
+    Bun.spawnSync(["git", "init", "-q", home]);
+    const built = [
+      write("src/target/debug/build/syn/a/lib.rlib"),
+      write("editors/node_modules/x/index.js"),
+      write("pocs/a/gen/bun/dist/x"),
+      write("cache/v1/results/x"),
+    ];
+    // Named as something built, but git knows it; ignored, but nothing that a build made; and what else lies beside the results.
+    const own = [write("libs/build/x.slg"), write(".env"), write("tmp/notes.md"), write("tmp/node_modules/x"), write("cache/mine")];
+    expect(run("--all", "--minutes", "3").code).toBe(2);
+    const said = run("--all", "--dry-run").out;
+    for (const what of ["src/target", "**/node_modules", "pocs/*/{gen,out}, what the printed projects built", "results of tests"])
+      expect(said).toContain(`0.01 GB  ${what === "results of tests" ? join(home, "cache/v1") : what}`);
+    expect([said.includes("0.02 GB would be freed"), built.filter((p) => !existsSync(p))]).toEqual([true, []]);
+    expect(run("--all").out).toContain("0.02 GB freed");
+    expect([built.filter((p) => existsSync(p)), own.filter((p) => !existsSync(p))]).toEqual([[], []]);
+  });
+
+  it("leaves the folder where a landing is checked", async () => {
+    const lib = write("tmp/queue/ground/src/target/debug/build/syn/a/lib.rlib");
+    write("tmp/queue/ground/.gitignore", "target/\n");
+    Bun.spawnSync(["git", "init", "-q", join(home, "tmp/queue/ground")]);
+    const code = `await (await import(${JSON.stringify(join(ROOT, "scripts/lib/lock.ts"))})).tryLock(process.argv[1]); console.log("held"); await Bun.sleep(1e6)`;
+    const landing = Bun.spawn(["bun", "-e", code, join(home, "tmp/queue/lock")], { stdout: "pipe" });
+    await landing.stdout.getReader().read();
+    expect([run("--all").out.includes("a landing is checked in tmp/queue/ground"), existsSync(lib)]).toEqual([true, true]);
+    landing.kill();
+    await landing.exited;
+    expect([run("--all").out.includes("0.01 GB freed"), existsSync(lib)]).toEqual([true, false]);
   });
 });

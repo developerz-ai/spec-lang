@@ -20,7 +20,7 @@ impl Copy {
         let _ = fs::remove_dir_all(to.join("src"));
         copy(&repo.join("src/crates"), &to.join("src/crates"));
         copy(&repo.join("libs"), &to.join("libs"));
-        for file in ["src/Cargo.toml", "src/Cargo.lock"] {
+        for file in ["src/Cargo.toml", "src/Cargo.lock", "src/.cargo/config.toml"] {
             copy(&repo.join(file), &to.join(file));
         }
         // Three small checks need no optimised engine, which is nearly all the time that a build takes.
@@ -78,6 +78,7 @@ fn copy(from: &Path, to: &Path) {
             copy(&entry, &to.join(entry.file_name().unwrap()));
         }
     } else {
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
         fs::copy(from, to).unwrap();
         set_time(to, time(from));
     }

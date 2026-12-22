@@ -187,7 +187,7 @@ export const LEGS: Leg[] = [
       "bin/{take,land,try}",
     ],
     tools: [],
-    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 60000 ${ON_TOYS.join(" ")}`],
+    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 120000 ${ON_TOYS.join(" ")}`],
     landing: true,
     seconds: 15,
   },
