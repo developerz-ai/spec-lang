@@ -32,6 +32,9 @@ A command that names no project means the nearest directory upward that holds a 
 | `--seeds 0..=19` | the checks under one seed after another, up to the first that turns red; the report is that of the last seed |
 | `--on <target>` | then the same checks as that language's code: which are the `same`, which `diverge`, which are `not transferable` ([11](../docs/idea/11-backends-and-parity.md)). The target's toolchain builds in the cache directory |
 | `--mutate` | then the program with one thing changed, many times over, and what no check notices: [below](#what-no-check-notices). The names say what is changed |
+| `--coverage` | every check is run, and what of the program none of them came to is said: [below](#what-no-check-came-to) |
+| `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
+| `--replay c:<digits>` | no checks: the counterexample with that handle, on the program as it is. The exit code is 1 when it breaks its check still. A report gives the handle; the case is in the cache |
 | `--watch` | again at every change of the project's files, until it is stopped |
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
@@ -42,9 +45,9 @@ Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a
 
 ### What is not run again
 
-A check that passed is not run again until something it could read changes: a declaration it reaches through what is named, a rule, state or law that is drawn on without a name (a law reads every state, the rules beside those it traces, and the laws that say where its traces may start), a library, a setting its kind samples by, the toolchain. Layout, a comment, a `@why`, a local's name and another declaration's `@cases` are read by nobody. `test` ends with `2 run; 88 unchanged since they passed`, and a check that is not run again has the report a run would give.
+A check that passed is not run again until something it could read changes: a declaration it reaches through what is named, a rule, state or law that is drawn on without a name (a law reads every state, the rules beside those it traces, and the laws that say where its traces may start), a library, a setting its kind samples by, the toolchain. A pass is kept for the one binary that got it: another build, though of the same sources, runs every check. Layout, a comment, a `@why`, a local's name and another declaration's `@cases` are read by nobody. `test` ends with `2 run; 88 unchanged since they passed`, and a check that is not run again has the report a run would give.
 
-A check that failed runs every time. What broke it is tried first, shrunk again if the program has changed: when it breaks the check still, that is the report, and its last note says `kept from an earlier run`; when it does not, the check runs as if nothing were known.
+A check that failed runs every time. What broke it is tried first, whichever build or seed found it, and shrunk again if the program has changed: when it breaks the check still, that is the report; when it does not, the check runs as if nothing were known. A failure on a case that this run's own draws need not show has `earlier` in the reply, `kept from an earlier run` in its last note, and a line at the end. Whoever measures what sampling finds passes `--no-cache`.
 
 The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. What a target's toolchain built for `--on` is there too, one directory a project and target. Deleting all of it costs a run.
 
@@ -58,11 +61,41 @@ The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in 
 |---|---|
 | `noticed` | a check turned red; it is counted under that check |
 | `refused` | it is no program |
+| `undecided` | a run took 20 times the evaluation steps of the longest without a change, or all of them a hundred million: it may never end |
 | `unnoticed` | every check passes. `seenBy` names the checks that saw another reply, argument or world and said nothing: one more thing asked for there would notice it. Without any, no run came to a difference, or there is none |
 
 `denials` are tests, laws and claims that ask for the opposite. One that passes as well was never asked: its step is not reached, or its premise is not met by any draw.
 
 A mutant that no check notices is a question and not a failure: which of the two is meant? It does not change the exit code.
+
+An `implies` whose left side was true in none of a check's runs is said without being asked for, as the warning `E-VACUOUS`: the check holds whatever stands on the right. So is a branch on a value that only an example names, `E-SPECIAL`. Both are found by running, so both can be wrong: more runs may meet the premise, and the value may matter.
+
+### What no check came to
+
+`test --coverage` lists the ways through the program's own `fn`s and rules, and through the laws that were asked, that no run of any check went:
+
+| In `uncovered` | `what` | `missing` |
+|---|---|---|
+| `bodies` | `body` | `run`: nobody called it as far as its body. A hole in there is reported by no check |
+| `guards` | `guard` | `accepted` or `refused`: a clause that never let anybody pass, or everybody |
+| | `edge` | `last that holds`, `first that does not`: a comparison of two `Int`s in a clause was never asked on that side of where it turns; `nearest` says by how much |
+| `branches` | `if`, `while` | `true` or `false` |
+| | `arm` | `taken` |
+
+`derivedOnly` names the refusals that only drawn values came to: no example says that they are right. A choice nobody stood at is not listed when another that is listed kept them from it. That a way was gone says nothing of whether somebody looked: that is what `--mutate` asks.
+
+### What mends it
+
+For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules the check reaches, those it names itself first, and runs the check. An edit with which it passes is held against every check that could read it.
+
+| Field of the diagnostic | Holds |
+|---|---|
+| `fixes` | up to three edits with which this check passes and none fails that passed before, those first after which the most is green. `checked` counts what was run. `effect` is `unknown`: nobody asked what else the edit changes. Whether it is what was meant is for the author to say |
+| `refused` | the edit that asks for less: the example as the program gives it |
+| `related` | the other red checks the first fix mends |
+| `cost` | checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried` |
+
+A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends after 64 edits, or 6 that mend the check, or 20 million evaluation steps, and an edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` says how many edits were left.
 
 ## `spec-lang parse` and `spec-lang fmt`
 
@@ -114,7 +147,9 @@ One read of a diagnostic says where, what and what to do:
 | `edits` | span plus replacement text, when the fix is mechanical (a misspelt name, a missing `@why`) |
 | `alternatives` | each possible fix when two exist (`E-OPEN`: `/` on `Int` floors or truncates) |
 | `lesson` | the line of the card that applies and one minimal correct form; the first diagnostic of each code in a reply has it |
-| `notes` | for a law: the shrunk counterexample as a pasteable `test`, the step where it broke, the state entries that changed, the seed |
+| `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay` |
+| `fixes`, `refused`, `related`, `cost` | what was tried to mend it: [above](#what-mends-it) |
+| `notes` | the arguments that break a property, the run and its seed |
 
 Human output is rustc-style with the source line and carets. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
 
@@ -144,7 +179,9 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
 | Answer | `result` |
 |---|---|
 | any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
-| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten`; `notRead`: directories of the project left out for their names (`out`, `target`, `node_modules`); `counts.notChosen` when names or `--since` left checks out; `on` and `mutants` when they were asked for |
+| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `earlier` is `true` when it failed on a case an earlier run found; a law's `traces` counts the traces `judged`, their `steps` and those from a `lawful` drawn world, and names the laws that narrow where a trace starts (`restsOn`) and those that left no drawn world (`closedBy`); `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten`; `notRead`: directories of the project left out for their names (`out`, `target`, `node_modules`); `counts.notChosen` when names or `--since` left checks out; `on`, `mutants`, `uncovered` and `derivedOnly` when they were asked for |
+| `test --find` | `find`: the question; `found`; the `run`, in the form of a `counterexample`, or how many `traces` of how many `steps` were tried; `notCalled`: rules that only a backend runs |
+| `test --replay` | `replay`: the handle; `check`: the name of what it broke; `breaks`: whether it does still |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
@@ -364,6 +401,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 29. **What a kept counterexample may do.** Chosen: a check fails when a case of an earlier run still breaks it, though this seed would not draw that case. `--no-cache` asks what this seed draws.
 
 30. **What a name means to `test`** (`crates/verbs/src/test/choice.rs`): a module and all below it, before a declaration of that name; a declaration stands for the checks that name it, as in `view`, and not for the laws that would draw on it.
+31. **What nobody exercised.** Chosen: `bodies`, `guards` with their edges, and `branches`, of the program's own `fn`s and rules; the edges of flows, `assumptions` and `refusals` of [06](../docs/idea/06-logic-and-tests.md) are not listed. A way that a drawn value went counts as gone, and `derivedOnly` names the refusals no example came to.
+32. **Where `--find` starts.** Chosen: at worlds that calls have reached. A drawn world would answer "how can this come about" with itself.
+33. **When a mend is one.** Chosen: the check passes and nothing fails that passed before. An edit is never offered for what it says, only for what the checks say of it, and `effect` stays `unknown`.
 
 ## Limits
 
@@ -382,6 +422,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A `foreign` body is never run: what rests on it is `assumed` until a backend linked to the symbol runs it. The interpreter checks the arguments' types before it blocks, never the result.
 - `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing.
 - A pass is kept by what a check could read, not by what it did read: an edit of any state runs every law again, and an edit of a rule every law that traces a rule of its module.
-- A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words. A mutant that never ends costs its check the whole budget.
+- A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words.
+- `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
+- `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
+- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found.
 - `--watch` looks at the files of the project, not at those of its libraries.
 - Numbers about speed come from one machine and one program.

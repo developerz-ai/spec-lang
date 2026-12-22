@@ -11,7 +11,7 @@ use crate::report::{CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
 use crate::watched::Together;
 use spec_lang_engine::Interp;
-use spec_lang_engine::watch::Meter;
+use spec_lang_engine::watch::{Allowance, Meter};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
@@ -54,9 +54,9 @@ impl<'p> Runner<'p> {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::default())) }
     }
 
-    /// One whose checks may take so many evaluation steps together. The one that comes to the end of them stops with
-    /// `E-RUNTIME`: then [`Runner::steps_left`] is 0, and what it says holds of nothing.
-    pub fn allowed(program: &'p Checked, cfg: Config, steps: u64) -> Self {
+    /// One whose checks may take so many evaluation steps. A run that comes to the end of them stops with `E-RUNTIME`:
+    /// a check that passes had enough of them, one that does not may be right.
+    pub fn allowed(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps))) }
     }
 
@@ -66,8 +66,14 @@ impl<'p> Runner<'p> {
         self.ctx.watched.by.meter.spent()
     }
 
-    pub fn steps_left(&self) -> u64 {
-        self.ctx.watched.by.meter.left()
+    /// Those of the longest run.
+    pub fn longest(&self) -> u64 {
+        self.ctx.watched.by.meter.most()
+    }
+
+    /// Whether a run came to the end of its steps, or all of them together did.
+    pub fn ran_out(&self) -> bool {
+        self.ctx.watched.by.meter.ran_out()
     }
 
     /// Whether the program has an initial world. Without one no check passes, whatever it reads.
@@ -87,6 +93,8 @@ impl<'p> Runner<'p> {
 
     pub fn check(&mut self, check: Check) -> Judged {
         let start = Stopwatch::start();
+        // What a counterexample came to that broke nothing is not this check's.
+        self.ctx.watched.take();
         let mut traces = Traces::default();
         let ended = self.end(check, &mut traces);
         self.judged(check, ended, traces, &start)
@@ -96,6 +104,7 @@ impl<'p> Runner<'p> {
     /// shown as it is, or, where the program has changed since, made smaller again.
     pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
         let start = Stopwatch::start();
+        self.ctx.watched.take();
         let (ended, traces) = match check {
             Check::Property(t) => (property::again(&mut self.ctx, t, found, since)?, Traces::default()),
             Check::Law(l) => law::again(&self.ctx, l, found, since)?,

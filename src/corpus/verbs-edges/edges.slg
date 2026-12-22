@@ -1,0 +1,89 @@
+// Every way through a program is gone by an example, each side of every edge in a guard among them: `test --coverage`
+// finds nothing that no check came to. crates/cli/tests/asked.rs takes a test away and expects its name.
+
+const MOST: Int = 30;
+
+type Room = Free | Kept(days: 1..=9) | Closed;
+
+state level: Int = 0;
+state room: Room = Free;
+
+@guard(0 < by <= 20 else Amount, level + by <= MOST else Full)
+rule fill(by: Int) = {
+  level = level + by;
+}
+
+@guard(by <= level else Dry)
+rule draw(by: 1..=99) = {
+  level = level - by;
+}
+
+@guard(room.is(Free) else Taken)
+rule keep(days: 1..=9) = {
+  room = Kept(days);
+}
+
+@guard(not room.is(Free) else Nobody)
+rule pass() = {
+  room = tomorrow(room);
+}
+
+fn tomorrow(room_now: Room) -> Room = match room_now {
+  Kept(days) => if days > 1 then Kept(days - 1) else Free;
+  Closed => Closed;
+  Free => Free;
+}
+
+fn last_digit(n: Int) -> Int = {
+  var left = n;
+  while left > 9 { left = left - 10; }
+  return left;
+}
+
+test fill_to_the_last_drop = {
+  fill(20);
+  fill(10);
+  assert level == 30;
+}
+
+test one_drop_too_many = {
+  fill(20);
+  fill(11) -> fail Full;
+  assert level == 20;
+}
+
+test no_amount = {
+  fill(0) -> fail Amount;
+  fill(1);
+  fill(21) -> fail Amount;
+  assert level == 1;
+}
+
+test draw_the_last_drop = {
+  fill(5);
+  draw(6) -> fail Dry;
+  draw(5);
+  assert level == 0;
+}
+
+test a_room_for_two_days = {
+  pass() -> fail Nobody;
+  keep(2);
+  keep(1) -> fail Taken;
+  pass();
+  assert room == Kept(1);
+  pass();
+  assert room == Free;
+}
+
+@given(room -> Closed)
+test a_closed_room_stays_closed = {
+  pass();
+  assert room == Closed;
+}
+
+test digits = {
+  assert last_digit(9) == 9;
+  assert last_digit(10) == 0;
+  assert tomorrow(Free) == Free;
+}

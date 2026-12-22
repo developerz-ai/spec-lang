@@ -23,7 +23,17 @@ fn draws(jobs: usize) -> String {
     let p = program();
     let mut out = String::new();
     for seed in [0, 1, 7] {
-        let cfg = Config { seed, runs: 4, traces: 8, steps: 4, prefix: 4, reached_only: false, jobs, digests: false };
+        let cfg = Config {
+            seed,
+            runs: 4,
+            traces: 8,
+            steps: 4,
+            prefix: 4,
+            reached_only: false,
+            verdict_only: false,
+            jobs,
+            digests: false,
+        };
         for c in run_all(&p, cfg).checks {
             let d = c.diag.unwrap_or_else(|| panic!("{} drew nothing", c.decl));
             assert_eq!(d.code, "E-CLAIM", "{}: {d:?}", c.decl);

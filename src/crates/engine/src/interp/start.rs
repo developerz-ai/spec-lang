@@ -1,6 +1,6 @@
 //! The initial world.
 
-use super::{DEFAULT_BUDGET, Interp};
+use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::Machine;
@@ -25,7 +25,7 @@ impl<'p> Interp<'p> {
             handlers: Vec::new(),
             machine: Machine::default(),
             consts: vec![None; prog.consts.len()],
-            fuel: Fuel::of(DEFAULT_BUDGET, None),
+            fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
             record: None,
             watch: None,

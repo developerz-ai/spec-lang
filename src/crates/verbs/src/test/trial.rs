@@ -5,14 +5,20 @@ use crate::{Loaded, Overlay, Project};
 use spec_lang_cache::{Runs, Store};
 use spec_lang_ident::Hash;
 use spec_lang_mutate::Mutant;
-use spec_lang_testing::{Check, CheckResult, Config, Status};
+use spec_lang_testing::{Allowance, Check, CheckResult, Config, Status};
 use spec_lang_types::Checked;
 use spec_lang_world::Weight;
 use spec_lang_world::parallel::{RunResult, Tally, decide};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Evaluation steps that the checks of one changed program may take.
-pub(crate) const STEPS: u64 = 100_000_000;
+/// What the checks of one changed program may take. A change can make a loop that has no end.
+pub(crate) const ALLOWED: Allowance = Allowance { together: 100_000_000, each: 1_000_000 };
+
+/// `allowed`, and no run may take more than twenty times the steps of the longest there is without a change.
+pub(crate) fn like(unchanged: &Runs<'_>, allowed: Allowance) -> Allowance {
+    let each = unchanged.longest().saturating_mul(20).max(10_000);
+    Allowance { each: each.min(allowed.each), ..allowed }
+}
 
 /// The program without a change, and how changed ones are tried: on one thread each, their results kept apart.
 pub(crate) struct Trial<'a> {
@@ -25,7 +31,7 @@ pub(crate) struct Trial<'a> {
 
 impl<'a> Trial<'a> {
     pub(crate) fn of(project: &'a Project, base: &'a Loaded<Checked>, config: Config, store: &Store) -> Self {
-        let config = Config { jobs: 1, digests: false, ..config };
+        let config = Config { jobs: 1, digests: false, verdict_only: true, ..config };
         Trial { project, base, config, store: store.trials(), keys: keys(base, &config) }
     }
 
@@ -56,9 +62,7 @@ impl<'a> Trial<'a> {
         decide(count, jobs, |()| Weight::Failed, || (), one).tally.0
     }
 
-    /// The checks of a changed program, which may take so many evaluation steps together: a change can make a loop that
-    /// has no end.
-    pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, digests: bool, steps: u64) -> Runs<'p> {
+    pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, digests: bool, steps: Allowance) -> Runs<'p> {
         let config = Config { digests, ..self.config };
         Runs::allowed(&changed.program, changed.index(), config, &self.store, steps)
     }

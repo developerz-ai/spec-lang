@@ -41,8 +41,7 @@ export function calls(replay: Replay): number {
 
 /** What the interpreter says of its search: the trace that broke the law, and how long it was before it was shrunk. */
 export function search(diagnostic: Diagnostic): { trace: number; from: number } | null {
-  const notes = diagnostic.notes.join("\n");
-  const trace = notes.match(/^trace (\d+) of \d+/m)?.[1];
-  const from = notes.match(/^shrunk from (\d+) to \d+ call/m)?.[1];
-  return trace && from ? { trace: Number(trace) + 1, from: Number(from) } : null;
+  const trace = diagnostic.notes.join("\n").match(/^trace (\d+) of \d+/m)?.[1];
+  const from = diagnostic.counterexample?.shrunk[0];
+  return trace && from !== undefined ? { trace: Number(trace) + 1, from } : null;
 }

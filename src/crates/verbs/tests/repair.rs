@@ -12,8 +12,17 @@ use spec_lang_verbs::{Loaded, Overlay, Project};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CONFIG: Config =
-    Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, reached_only: false, jobs: 4, digests: false };
+const CONFIG: Config = Config {
+    seed: 0,
+    runs: 100,
+    traces: 200,
+    steps: 40,
+    prefix: 10,
+    reached_only: false,
+    verdict_only: false,
+    jobs: 4,
+    digests: false,
+};
 
 fn place(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("repair-{name}"));
@@ -28,7 +37,7 @@ fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
     let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
     let suite = Suite::of(loaded, false);
     let mut tested = suite.run(CONFIG, &Store::Off);
-    repair(&project, &suite.loaded, &mut tested, CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested.report.checks, CONFIG, &Store::Off);
     (suite.loaded, tested)
 }
 
@@ -95,4 +104,42 @@ law still(t: Trace[up]) = t.states.all(w => w.n == 0);
     );
     let d = tested.report.checks[0].diag.as_ref().unwrap();
     assert!(!does(&d.fixes).iter().any(|f| f.contains("not (")), "{:?}", does(&d.fixes));
+}
+
+/// Edits of a loop's counter make loops without an end. Each stops at the steps it may take.
+#[test]
+fn a_search_ends() {
+    let clock = std::time::Instant::now();
+    let (_, tested) = program(
+        "loop",
+        "fn merge(xs: List[Int], ys: List[Int]) -> List[Int] = {
+  var i = 0;
+  var j = 0;
+  var out: List[Int] = [];
+  while i < xs.size and j < ys.size {
+    if xs[i] < ys[j] { out.push(xs[i]); i = i + 1; }
+    else if xs[i] > ys[j] { out.push(ys[j]); j = j + 1; }
+    else { out.push(xs[i]); i = i + 1; j = j + 1; }
+  }
+  return out + xs.drop(i) + ys.drop(j);
+}
+test loses_nothing = { assert merge([1, 3], ys: [3, 4]).size == 4; }
+",
+    );
+    let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+    assert!(cost.dropped > 10 && cost.steps < 20_000_000, "{cost:?}");
+    eprintln!("{cost:?} in {:?}", clock.elapsed());
+}
+
+/// Whoever is not told that a search ended early takes "no fix" for "there is none".
+#[test]
+fn what_was_not_tried_is_counted() {
+    let many: String = (0..30).map(|i| format!("  if n == {i} {{ return {i} + 1; }}\n")).collect();
+    let (_, tested) = program(
+        "untried",
+        &format!("fn f(n: Int) -> Int = {{\n{many}  return n;\n}}\ntest last = {{ assert f(100) == 101; }}\n"),
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    let cost = d.cost.unwrap();
+    assert!(cost.dropped as usize + d.fixes.len() <= 64 && cost.untried > 20, "{cost:?}");
 }

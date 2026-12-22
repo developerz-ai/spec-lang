@@ -3,7 +3,9 @@
 use crate::open::Open;
 use crate::{Cache, Key, Shelf, Trouble, key, replay};
 use spec_lang_ident::{Hash, Index};
-use spec_lang_testing::{Check, CheckResult, Config, Coverage, Found, Report, Runner, Seen, Status, covered};
+use spec_lang_testing::{
+    Allowance, Check, CheckResult, Config, Coverage, Found, Report, Runner, Seen, Status, covered,
+};
 use spec_lang_types::Checked;
 use spec_lang_wire::Object;
 use spec_lang_world::Stopwatch;
@@ -126,8 +128,8 @@ impl<'a> Runs<'a> {
         Runs::on(program, index, config, store, Runner::new(program, config))
     }
 
-    /// Checks that may take so many evaluation steps together, and no result of one that had too few of them.
-    pub fn allowed(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, steps: u64) -> Self {
+    /// Checks that may take so many evaluation steps. One that is not green may have had too few of them.
+    pub fn allowed(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, steps: Allowance) -> Self {
         Runs::on(program, index, config, store, Runner::allowed(program, config, steps))
     }
 
@@ -146,9 +148,14 @@ impl<'a> Runs<'a> {
         self.runner.steps()
     }
 
-    /// Whether the steps came to their end, so that the last check says nothing.
+    /// Those of the longest run.
+    pub fn longest(&self) -> u64 {
+        self.runner.longest()
+    }
+
+    /// Whether a run came to the end of its steps, or all of them together did: then the last check says nothing.
     pub fn ran_out(&self) -> bool {
-        self.runner.steps_left() == 0
+        self.runner.ran_out()
     }
 
     /// The result of a check that passed when all it reads was as it is now, unless a case has been found since that it

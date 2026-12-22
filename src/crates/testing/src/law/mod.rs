@@ -13,7 +13,7 @@ use crate::scenario::Ctx;
 use crate::trace::{TraceRun, generate, prefix_rules};
 pub(crate) use again::again;
 use shrink::shrink;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Event, Value};
 use spec_lang_ir::laws::{narrowing, whole_decides};
@@ -91,6 +91,10 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
     match merged.first {
         None => Ended::pass(merged.digest),
         Some((_, Failure::Stopped(d))) => Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info))),
+        Some((i, Failure::Law(_))) if cfg.verdict_only => {
+            let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.decl.info.name));
+            Ended::stopped(d.with_span(law.decl.body.span).in_decl(&prog.qualified(&law.decl.info)))
+        }
         // Run that trace again here, where its values can live, and shrink it.
         Some((i, Failure::Law(_))) => match one_trace(ctx, &law, i) {
             Ok(t) => {

@@ -76,6 +76,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
+| `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
+| `verbs-premises` | 5 | premises of `implies` that are seldom true and are met, so `E-VACUOUS` is not said |
 | `rule-sets-anywhere` | 3 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
 

@@ -1,12 +1,12 @@
 //! What the checks notice: the program with one thing in it another, many times over, and whether something turns red.
 
 use super::choice::all;
-use super::trial::{STEPS, Trial, is_red};
+use super::trial::{ALLOWED, Trial, is_red, like};
 use crate::{Loaded, Project, Reply};
 use spec_lang_cache::Store;
 use spec_lang_ir::DeclRef;
 use spec_lang_mutate::{Mutant, changes, denials};
-use spec_lang_testing::{Check, Config, Status};
+use spec_lang_testing::{Allowance, Check, Config, Status};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::Digest;
@@ -71,15 +71,17 @@ pub fn mutants(
 ) -> Mutants {
     let p = &loaded.program.prog;
     let trial = Trial::of(project, loaded, config, store);
-    let mut runs = trial.runs(loaded, true, u64::MAX);
+    let mut runs = trial.runs(loaded, true, Allowance::default());
     let passed = all(loaded).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
-    let judge = Judge { saw: passed.map(|c| (c.name, c.digest)).collect(), trial: &trial };
+    let saw = passed.map(|c| (c.name, c.digest)).collect();
+    let judge = Judge { saw, allowed: like(&runs, ALLOWED), trial: &trial };
     let of = |make: fn(&_, _) -> Vec<Mutant>| decls.iter().flat_map(|d| make(p, *d)).collect::<Vec<Mutant>>();
     Mutants { changes: judge.fates(&of(changes), config.jobs), denials: judge.fates(&of(denials), config.jobs) }
 }
 
 struct Judge<'a> {
     trial: &'a Trial<'a>,
+    allowed: Allowance,
     /// What each check sees that passes without a change.
     saw: BTreeMap<String, Option<Digest>>,
 }
@@ -118,11 +120,11 @@ impl Judge<'_> {
         let itself = matches!(m.decl, DeclRef::Test(_) | DeclRef::Law(_)).then_some(m.decl);
         let is_asked = |c: &Check| itself.is_none_or(|d| c.decl() == d) && self.saw.contains_key(&c.name(p));
         let checks: Vec<Check> = self.trial.touched(&changed).into_iter().filter(is_asked).collect();
-        let mut runs = self.trial.runs(&changed, false, STEPS);
+        let mut runs = self.trial.runs(&changed, false, self.allowed);
         if let Some(red) = checks.iter().map(|c| runs.check(*c)).find(is_red) {
             return if runs.ran_out() { Fate::Undecided } else { Fate::Noticed(red.name) };
         }
-        let mut runs = self.trial.runs(&changed, true, u64::MAX);
+        let mut runs = self.trial.runs(&changed, true, Allowance::default());
         let other = |c: &Check| self.saw.get(&c.name(p)) != Some(&runs.check(*c).digest);
         Fate::Unnoticed { seen_by: checks.iter().copied().filter(other).map(|c| c.name(p)).collect() }
     }

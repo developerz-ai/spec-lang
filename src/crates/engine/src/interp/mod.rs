@@ -61,7 +61,7 @@ impl<'p> Interp<'p> {
             handlers: self.handlers.clone(),
             machine: self.machine.fork(),
             consts: self.consts.clone(),
-            fuel: Fuel::of(DEFAULT_BUDGET, self.watch.as_ref().map(|w| w.meter.clone())),
+            fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
             record: None,
             watch: self.watch.clone(),

@@ -158,8 +158,8 @@ describe("results", () => {
   });
 
   test("say how the search went", () => {
-    const notes = ["shrunk from 50 to 2 call(s):\ntest x = {}", "trace 0 of 200, seed 9 (base seed 0)"];
-    expect(search({ ...found, notes })).toEqual({ trace: 1, from: 50 });
+    const notes = ["trace 0 of 200, seed 9 (base seed 0)"];
+    expect(search({ ...found, counterexample: { shrunk: [50, 2] }, notes })).toEqual({ trace: 1, from: 50 });
     expect(search(found)).toBeNull();
   });
 });

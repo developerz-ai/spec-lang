@@ -151,7 +151,7 @@ impl<'a> Asked<'a> {
             Some(seeds) => (suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store), None),
             None => (suite.run_some(&chosen, self.config, &self.store), None),
         };
-        repair(&project, &suite.loaded, &mut tested, self.config, &self.store);
+        repair(&project, &suite.loaded, &mut tested.report.checks, self.config, &self.store);
         let special = test::special(&project, &suite.loaded, &tested, self.config, &self.store);
         let before = suite.warnings.len();
         suite.warnings.extend(special);

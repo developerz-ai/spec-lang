@@ -1,0 +1,35 @@
+// What stands left of an `implies` and is seldom true, and yet is met: no check here holds of nothing.
+
+state stock: Map[0..=5, 0..=9];
+state sold: Int = 0;
+
+rule put(no: 0..=5, n: 0..=9) = {
+  stock[no] = n;
+}
+
+@guard(no in stock else Unknown, n <= stock[no] else Short)
+rule sell(no: 0..=5, n: 1..=9) = {
+  stock[no] = stock[no] - n;
+  sold = sold + n;
+}
+
+law an_emptied_shelf_is_still_there(t: Trace[put | sell]) =
+  t.steps.all(s =>
+    s.event.is(sell(_, _)) and s.reply.is(Ok(_)) and s.after.stock[s.event.no] == 0 implies
+    s.event.n == s.before.stock[s.event.no]);
+
+law a_refusal_changes_nothing(t: Trace[put | sell]) =
+  t.steps.all(s => s.reply.is(Err(_)) implies s.after == s.before);
+
+law sold_counts_up(t: Trace[sell], least: 0..=3) =
+  t.states[0].sold >= least implies (t.steps.size > 0 implies t.states.all(w => w.sold >= least));
+
+test premises_inside_premises(a: 0..=9, b: 0..=9) = {
+  assert a < b implies (b == 9 implies a <= 8);
+  assert a == b implies a - b == 0;
+}
+
+test an_example_meets_its_own = {
+  put(1, n: 2);
+  assert stock.size == 1 implies stock[1] == 2;
+}

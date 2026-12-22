@@ -39,4 +39,5 @@ pub use reads::reads;
 pub use report::{CheckResult, Evidence, Kind, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use seen::Seen;
+pub use spec_lang_engine::watch::Allowance;
 pub use spec_lang_world::Config;

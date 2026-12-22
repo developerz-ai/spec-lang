@@ -19,8 +19,17 @@ use spec_lang_world::{Digest, Rng, seed_for};
 use std::path::{Path, PathBuf};
 
 /// Few runs of each check, and what they saw. That a check reads something shows in its first runs or never.
-const CONFIG: Config =
-    Config { seed: 0, runs: 6, traces: 4, steps: 6, prefix: 4, reached_only: false, jobs: 1, digests: true };
+const CONFIG: Config = Config {
+    seed: 0,
+    runs: 6,
+    traces: 4,
+    steps: 6,
+    prefix: 4,
+    reached_only: false,
+    verdict_only: false,
+    jobs: 1,
+    digests: true,
+};
 
 /// Edited programs per program that are compared: as many as `EDITS` says, or this many.
 const EDITS: usize = 60;
@@ -63,9 +72,10 @@ fn said(tested: &Tested, digests: bool) -> Vec<String> {
     checks.map(|c| format!("{} {} {:?} {} {}", c.name, c.label, c.status, seen(c), digest(c.digest))).collect()
 }
 
-/// How often a check that failed was run hangs on where its counterexample is from.
+/// What was tried, and the premises nobody met. How often a check that failed was run hangs on where its counterexample
+/// is from.
 fn seen(c: &CheckResult) -> String {
-    if c.status == Status::Fail { String::new() } else { c.evidence.to_string() }
+    if c.status == Status::Fail { String::new() } else { format!("{} {:?}", c.evidence, c.unmet) }
 }
 
 /// Whether a check is broken by a case of an earlier run, which a fresh one need not draw.

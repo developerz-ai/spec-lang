@@ -169,3 +169,101 @@ law grows(t: Trace[up]) = t.steps.all(s => s.event.by == 123456 implies s.after.
     ];
     assert_eq!(unnoticed("denials"), denials);
 }
+
+const TANK: &str = "state level: Int = 0;
+@guard(level + by <= 30 else Full)
+rule fill(by: 1..=9) = { level = level + by; }
+rule drain() = { level = 0; }
+test one = { fill(9); assert level == 9; }
+";
+
+#[test]
+fn a_question_about_traces() {
+    let place = Place::new("find", TANK);
+    let (code, reply) = place.reply(&["--find", "t.states.last.level == 30"]);
+    assert_eq!((code, at(&reply, "result.found")), (Some(0), &Json::Bool(true)));
+    let calls = at(&reply, "result.run.start.reached").as_arr().unwrap().len()
+        + at(&reply, "result.run.trace").as_arr().unwrap().len();
+    assert_eq!(calls, 4, "9 + 9 + 9 + 3: {reply}");
+    // The guard lets nobody there.
+    let (code, reply) = place.reply(&["--find", "t.states.any(w => w.level > 30)", "--traces", "20"]);
+    assert_eq!((code, at(&reply, "result.found")), (Some(1), &Json::Bool(false)));
+    assert_eq!(at(&reply, "result.traces").as_int(), Some(20));
+    let out = place.test(&["--find", "t.states.any(w => w.level > 30)"]).output().unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "none in 200 traces of up to 40 steps\n");
+    // What is no question about a trace says why.
+    let (code, reply) = place.reply(&["--find", "t.states.last.levle == 3"]);
+    assert_eq!(code, Some(1));
+    assert!(!at(&reply, "diagnostics").as_arr().unwrap().is_empty(), "{reply}");
+    let (_, reply) = place.reply(&["--find", "true", "--in", "tank"]);
+    assert_eq!(at(&reply, "result.why").as_str(), Some("no module \"tank\" with rules; there are: main"));
+}
+
+#[test]
+fn a_counterexample_by_its_handle() {
+    let wrong = format!("{TANK}law half(t: Trace[fill]) = t.states.all(w => w.level < 15);\n");
+    let place = Place::new("replay", &wrong);
+    let (_, reply) = place.reply(&["half"]);
+    let shown = &at(&reply, "diagnostics").as_arr().unwrap()[0];
+    let handle = at(shown, "counterexample.replay").as_str().unwrap().to_string();
+    let (code, again) = place.reply(&["--replay", &handle]);
+    assert_eq!((code, at(&again, "result.breaks")), (Some(1), &Json::Bool(true)));
+    let same = &at(&again, "diagnostics").as_arr().unwrap()[0];
+    assert_eq!(at(same, "counterexample.trace"), at(shown, "counterexample.trace"));
+    place.write(&wrong.replace("< 15", "< 40"));
+    let (code, mended) = place.reply(&["--replay", &handle]);
+    assert_eq!((code, at(&mended, "result.breaks")), (Some(0), &Json::Bool(false)));
+    // Another program has no such rule, and nothing has that handle.
+    place.write(&wrong.replace("fill", "pour"));
+    let (code, gone) = place.reply(&["--replay", &handle]);
+    assert_eq!(code, Some(1));
+    assert!(at(&gone, "result.why").as_str().unwrap().contains("does not have any more"), "{gone}");
+    let (_, unknown) = place.reply(&["--replay", "c:000000"]);
+    assert_eq!(at(&unknown, "result.why").as_str(), Some("nothing has the handle `c:000000`"));
+}
+
+#[test]
+fn what_no_check_came_to() {
+    let place = Place::new("coverage", TANK);
+    let (code, reply) = place.reply(&["--coverage"]);
+    assert_eq!(code, Some(0), "it is no failure");
+    let of = |part: &str| {
+        let all = at(&reply, &format!("result.uncovered.{part}")).as_arr().unwrap();
+        all.iter()
+            .map(|u| format!("{} {}", at(u, "decl").as_str().unwrap(), at(u, "missing").as_str().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of("bodies"), ["main.drain run"]);
+    assert_eq!(of("guards"), ["main.fill refused", "main.fill last that holds"]);
+    assert_eq!(of("branches"), Vec::<String>::new());
+    // It is what this run came to, so nothing is taken from another.
+    let (_, again) = place.reply(&["--coverage"]);
+    assert_eq!(at(&again, "result.cost.ran").as_int(), Some(1));
+}
+
+/// The corpus program goes every way. With one of its tests taken away, what only that test did is missing.
+#[test]
+fn what_one_test_alone_came_to() {
+    let whole = include_str!("../../../corpus/verbs-edges/edges.slg");
+    let place = Place::new("edges", whole);
+    let missing = || -> Vec<String> {
+        let (code, reply) = place.reply(&["--coverage"]);
+        assert_eq!(code, Some(0), "{reply}");
+        let parts = at(&reply, "result.uncovered").as_obj().unwrap();
+        let all = parts.iter().flat_map(|(_, part)| part.as_arr().unwrap());
+        let text = |u: &Json, key: &str| at(u, key).as_str().unwrap().to_string();
+        all.map(|u| format!("{} {}: {}", text(u, "what"), text(u, "text"), text(u, "missing"))).collect()
+    };
+    assert_eq!(missing(), Vec::<String>::new());
+    let without = |name: &str| {
+        let from = whole.find(&format!("test {name} ")).unwrap();
+        let to = from + whole[from..].find("\n}\n").unwrap() + 3;
+        format!("{}{}", &whole[..from], &whole[to..])
+    };
+    place.write(&without("one_drop_too_many"));
+    assert_eq!(missing(), ["guard level + by <= MOST: refused"]);
+    place.write(&without("fill_to_the_last_drop"));
+    assert_eq!(missing(), ["edge level + by <= MOST: last that holds"]);
+    place.write(&without("a_closed_room_stays_closed").replace("@given(room -> Closed)\n", ""));
+    assert_eq!(missing(), ["arm Closed => Closed;: taken"]);
+}

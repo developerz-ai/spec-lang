@@ -16,16 +16,19 @@ pub use find::{Answer, NoAnswer, Search, find};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
 pub use special::special;
-pub(crate) use trial::{Trial, is_red};
+pub(crate) use trial::{ALLOWED, Trial, is_red, like};
 pub use vacuous::vacuous;
 
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Stage};
 use spec_lang_cache::{Replayed, Store, Tested, run};
 use spec_lang_diag::Diag;
-use spec_lang_testing::{Check, Config, Status, checks};
+use spec_lang_ir::laws::narrowing;
+use spec_lang_ir::{DeclRef, LawId, Program};
+use spec_lang_testing::{Check, Config, Evidence, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 /// A program that is ready for its tests: it checks, and is linted.
@@ -90,7 +93,12 @@ impl Suite {
     /// The warnings come first in the diagnostics; every other one is what a check found, and the check says which.
     pub fn reply(&self, tested: &Tested) -> Reply {
         let report = &tested.report;
-        let sources = &self.loaded.program.prog.sources;
+        let p = &self.loaded.program.prog;
+        let sources = &p.sources;
+        let laws: BTreeMap<String, LawId> = p
+            .own()
+            .filter_map(|d| if let DeclRef::Law(l) = d { Some((p.qualified(p.info(d)), l)) } else { None })
+            .collect();
         let mut diagnostics = Diagnostics::of(&self.warnings, sources);
         let mut checks = Vec::new();
         for c in &report.checks {
@@ -102,6 +110,7 @@ impl Suite {
                 .set("label", &c.label)
                 .set("status", c.status.as_str().to_lowercase())
                 .set("evidence", c.evidence.to_string())
+                .set_opt("traces", laws.get(&c.name).and_then(|l| traces(p, *l, &c.evidence)))
                 .set_opt("diagnostic", found)
                 .set_opt("earlier", c.earlier.then_some(true))
                 .set_opt("digest", c.digest.map(|d| d.to_string()));
@@ -130,6 +139,17 @@ impl Suite {
             .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()));
         Reply::about(&self.loaded, "test", self.green(tested), result, diagnostics)
     }
+}
+
+/// What a law was judged on, and the other laws its start worlds rest on.
+fn traces(p: &Program, l: LawId, evidence: &Evidence) -> Option<Object> {
+    let Evidence::Traces(t) = evidence else { return None };
+    let rests_on: Vec<Json> =
+        narrowing(p, l).into_iter().filter(|k| *k != l).map(|k| p.qualified(&p.law(k).info).into()).collect();
+    let closed_by: Vec<Json> = t.closed_by().into_iter().map(Json::from).collect();
+    let counted = Object::new().set("judged", t.judged).set("steps", t.steps).set("lawful", t.lawful);
+    let counted = counted.set("restsOn", rests_on);
+    Some(counted.set_opt("closedBy", Some(closed_by).filter(|laws| !laws.is_empty())))
 }
 
 /// The answer to `--replay`: whether the case breaks its check still, and what the check says of it.

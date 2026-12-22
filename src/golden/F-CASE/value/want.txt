@@ -12,5 +12,5 @@ test    failure  seed 0; properties 100 runs; laws 200 traces of up to 40 steps 
           |        ^^^^^^^^^^^
            = expected 5, found 4
            = not: the example asks for `4`: replace <dir>/main.slg:2:18-2:19 with "4" (weakens; 1 checks green)
-           = cost: 2 checks run, 2 edits that mend nothing
+           = cost: 2 checks run, 12 steps, 2 edits that mend nothing
 2 checks: 1 passed, 1 failed, 0 blocked

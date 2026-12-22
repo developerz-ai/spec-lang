@@ -40,6 +40,7 @@ pub fn diagnostic(map: &SourceMap, d: &Diag) -> Object {
         .set_opt("at", d.at.as_ref())
         .set_opt("expected", d.expected.as_ref())
         .set_opt("found", d.found.as_ref())
+        .set_opt("counterexample", d.counterexample.as_ref().map(|c| c.json()))
         .set("fixes", fixes)
         .set("notes", &d.notes)
 }

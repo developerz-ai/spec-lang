@@ -8,8 +8,17 @@ use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Status, checks};
 use std::path::Path;
 
-const FEW: Config =
-    Config { seed: 0, runs: 20, traces: 20, steps: 10, prefix: 4, reached_only: false, jobs: 2, digests: false };
+const FEW: Config = Config {
+    seed: 0,
+    runs: 20,
+    traces: 20,
+    steps: 10,
+    prefix: 4,
+    reached_only: false,
+    verdict_only: false,
+    jobs: 2,
+    digests: false,
+};
 
 fn cache(name: &str) -> Store {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("again-{name}"));
@@ -57,10 +66,16 @@ fn the_same_failure_is_said_in_the_same_words() {
     ];
     for (i, text) in programs.iter().enumerate() {
         let store = cache(&format!("same-{i}"));
-        let fresh = said(&check(text, FEW, &Store::Off));
-        assert_eq!(said(&check(text, FEW, &store)), fresh);
-        assert_eq!(said(&check(text, FEW, &store)), fresh);
-        assert_eq!(said(&check(text, Config { jobs: 1, ..FEW }, &store)), fresh);
+        let first = check(text, FEW, &store);
+        assert_eq!(said(&check(text, FEW, &store)), said(&first));
+        assert_eq!(said(&check(text, Config { jobs: 1, ..FEW }, &store)), said(&first));
+        // Without a cache there is one thing less to say: the handle of the case.
+        let mut unnamed = first;
+        let d = unnamed.diag.as_mut().unwrap();
+        let handle = d.counterexample.as_mut().and_then(|c| c.replay.take());
+        let handle = handle.or_else(|| d.notes.pop()).unwrap();
+        assert!(handle.contains("c:"), "{handle}");
+        assert_eq!(said(&unnamed), said(&check(text, FEW, &Store::Off)));
     }
 }
 
@@ -165,4 +180,17 @@ fn a_case_of_other_types_is_not_tried() {
         let c = check(text, FEW, &store);
         assert_eq!(c.status, Status::Pass, "{text}: {:?}", c.diag);
     }
+}
+
+/// What an old case came to is not what the check came to: its draws met the premise, or nothing did.
+#[test]
+fn an_old_case_meets_no_premise() {
+    let rare = |then: &str| format!("test seldom(n: 0..=99999) = {{ assert 40000 < n < 40100 implies {then}; }}");
+    let store = cache("premise");
+    let many = Config { runs: 30_000, jobs: 4, ..FEW };
+    assert_eq!(check(&rare("n < 0"), many, &store).status, Status::Fail, "some draw meets it");
+    let few = Config { runs: 3, ..FEW };
+    let (kept, fresh) = (check(&rare("n > 0"), few, &store), check(&rare("n > 0"), few, &Store::Off));
+    assert_eq!((kept.status, &kept.unmet), (Status::Pass, &vec![0]));
+    assert_eq!(kept.unmet, fresh.unmet);
 }

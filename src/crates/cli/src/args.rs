@@ -75,6 +75,7 @@ impl<'a> Args<'a> {
             steps: self.number("--steps", d.steps)?,
             prefix: d.prefix,
             reached_only: d.reached_only,
+            verdict_only: d.verdict_only,
             jobs: self.number("--jobs", d.jobs)?.max(1),
             digests,
         })

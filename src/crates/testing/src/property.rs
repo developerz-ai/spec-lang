@@ -39,7 +39,7 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
         return Ended::pass(merged.digest);
     };
     // Without arguments that fail there is nothing to shrink.
-    if Status::of(&d) != Status::Fail || d.code == "E-GEN" {
+    if Status::of(&d) != Status::Fail || d.code == "E-GEN" || cfg.verdict_only {
         return Ended::stopped(d);
     }
     // Generate that run's arguments again here and shrink them.

@@ -56,7 +56,7 @@ impl What {
     }
 }
 
-/// Run `checks`, and say what of the program's own `fn`s and rules none of them came to.
+/// Run `checks`, and say what none of them came to of the program's own `fn`s and rules, and of the laws among them.
 pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, Coverage) {
     with_stack(|| {
         let clock = Stopwatch::start();
@@ -78,7 +78,9 @@ pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, 
             .map(|(r, g)| format!("{}.{}", p.qualified(&r.info), g.error.error.name))
             .collect();
         examples.add(drawn);
-        let uncovered = p.own().flat_map(|d| Look { p, came: &examples, decl: d, found: Vec::new() }.of()).collect();
+        let is_asked = |d: &DeclRef| !matches!(d, DeclRef::Law(l) if !checks.contains(&Check::Law(*l)));
+        let look = |d| Look { p, came: &examples, decl: d, found: Vec::new() }.of();
+        let uncovered = p.own().filter(is_asked).flat_map(look).collect();
         let report = Report { config, checks: results, micros: clock.elapsed().as_micros() };
         (report, Coverage { uncovered, derived_only })
     })
@@ -98,6 +100,10 @@ impl<'a> Look<'a> {
         let (body, guards) = match self.decl {
             DeclRef::Fn(f) => (&p.func(f).body, &[][..]),
             DeclRef::Rule(r) => (&p.rule(r).body, &p.rule(r).guards[..]),
+            DeclRef::Law(l) => {
+                self.body(&p.law(l).body);
+                return self.found;
+            }
             _ => return self.found,
         };
         let name = p.info(self.decl).name_span;
@@ -159,7 +165,10 @@ impl<'a> Look<'a> {
         let mut choices = Vec::new();
         walk_expr(self.p, body, &mut |e| match &e.kind {
             ExprKind::If { cond, .. } => choices.push((What::If, cond.span)),
-            ExprKind::Match { arms, .. } => choices.extend(arms.iter().map(|a| (What::Arm, a.span))),
+            // One without an arm that was taken is one nobody stood at.
+            ExprKind::Match { arms, .. } if arms.iter().any(|a| self.ways(a.span).yes) => {
+                choices.extend(arms.iter().map(|a| (What::Arm, a.span)));
+            }
             _ => {}
         });
         walk_stmts_in_expr(self.p, body, &mut |s| match &s.kind {

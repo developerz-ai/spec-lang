@@ -64,6 +64,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
+| `E-VACUOUS` | the left side of an `implies` in a test or law that was true in none of its runs; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
 
 ## Blocked (counted apart; not a failure)
 
@@ -121,7 +122,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-PKG-CONFLICT` | two versions of one package | vocab |
 | `E-PKG-FORM` | a package that is not one: no version, a symlink, a submodule | vocab |
 | `E-LOCK-HASH` | bytes that differ from the lock | vocab |
-| `E-VACUOUS` | a law or test whose premise never held | prove |
 | `E-LEDGER` | a ledger that cannot be read, or is stale under `--check` | prove |
 | `E-PROVE-AUDIT` | the encoding of a rule disagrees with a run of it | prove |
 | `E-PROVE-UNSOUND` | a proven claim that a run refutes: a defect of the toolchain | prove |

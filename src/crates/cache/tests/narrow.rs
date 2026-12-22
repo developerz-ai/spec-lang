@@ -9,8 +9,17 @@ use spec_lang_testing::{Check, Config, Status, checks};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-const FEW: Config =
-    Config { seed: 0, runs: 3, traces: 2, steps: 5, prefix: 2, reached_only: false, jobs: 1, digests: false };
+const FEW: Config = Config {
+    seed: 0,
+    runs: 3,
+    traces: 2,
+    steps: 5,
+    prefix: 2,
+    reached_only: false,
+    verdict_only: false,
+    jobs: 1,
+    digests: false,
+};
 
 /// A directory with nothing in it.
 fn fresh(name: &str) -> PathBuf {
