@@ -457,6 +457,17 @@ fn what_a_declaration_has_is_named_by_its_form() {
             let (config, state, arms) = (Vec::new(), Vec::new(), vec![None]);
             l.pretends.push(Pretend { name: "Off".into(), span: one().span, handler, config, state, arms });
             l.tests[0].given.push(Given::Install { pretend: PretendId(0), args: Vec::new() });
+            l.handlers[0].pretend = Some(PretendId(0));
+        }),
+        ("installs", |l| {
+            let config = vec![param("after", LTy::Int, DTy::Int)];
+            let (name, state, arms) = ("Off".into(), Vec::new(), vec![None]);
+            l.pretends.push(Pretend { name, span: one().span, handler: HandlerId(0), config, state, arms });
+            l.handlers[0].pretend = Some(PretendId(0));
+        }),
+        ("installs", |l| {
+            let (name, config, state, arms) = ("Off".into(), Vec::new(), Vec::new(), vec![None]);
+            l.pretends.push(Pretend { name, span: one().span, handler: HandlerId(0), config, state, arms });
         }),
         ("laws", |l| l.laws[0].trace = None),
         ("laws", |l| l.laws[0].crash = true),

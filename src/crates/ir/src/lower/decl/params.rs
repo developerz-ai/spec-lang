@@ -31,9 +31,7 @@ impl Lowerer {
         let mut out = Vec::new();
         let mut cx = Cx::new(m, BodyKind::Value);
         for p in decl.params.iter().flatten() {
-            if let Some(n) = p.notes.first() {
-                return Err(IrError::unsupported(n.span, "notes on parameters"));
-            }
+            without_notes(p)?;
             let Some(ty) = &p.ty else {
                 return Err(IrError::error(
                     "E-TYPE-MISMATCH",
@@ -99,6 +97,11 @@ impl Lowerer {
         let native = Native::find(&f.lang, &f.symbol);
         native.map(Body::Native).ok_or_else(|| form(f.span, format!("the toolchain knows no `{f}`")))
     }
+}
+
+/// A label on a parameter has no meaning yet.
+pub(super) fn without_notes(p: &ast::Param) -> R<()> {
+    p.notes.first().map_or(Ok(()), |n| Err(IrError::unsupported(n.span, "notes on parameters")))
 }
 
 /// The name of a field none of `fields` has.

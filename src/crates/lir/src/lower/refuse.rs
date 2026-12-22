@@ -21,28 +21,42 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::Rule(_)
             | ir::DeclRef::Test(_)
             | ir::DeclRef::Law(_)
-            | ir::DeclRef::App(_) => {}
-            ir::DeclRef::Event(_)
-            | ir::DeclRef::Flow(_)
+            | ir::DeclRef::App(_)
             | ir::DeclRef::Handler(_)
-            | ir::DeclRef::Pretend(_)
-            | ir::DeclRef::Note(_)
-            | ir::DeclRef::Kind(_)
-            | ir::DeclRef::Device(_) => {
+            | ir::DeclRef::Pretend(_) => {}
+            // It is data on the declarations that carry it.
+            ir::DeclRef::Note(_) => continue,
+            ir::DeclRef::Event(_) | ir::DeclRef::Flow(_) | ir::DeclRef::Kind(_) | ir::DeclRef::Device(_) => {
                 let form = format!("kind `{}`", prog.kind_of(d));
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }
         }
-        let refused = ir::visit::types_of(prog, d).into_iter().filter_map(ty).map(|t| (info.name_span, t));
-        out.extend(refused.map(|(at, t)| no_type(prog, at, t).with_decl(prog.qualified(info))));
+        // A program's own say nothing to a runtime; one of a library does, and no printer hands it on.
+        let told = info.words.iter().find(|w| prog.is_word(ir::DeclRef::Note(w.note)));
+        out.extend(told.map(|w| Diag::unsupported(w.span, "a note of a library").with_decl(prog.qualified(info))));
+        out.extend(names(prog, d));
     }
-    for h in prog.handlers.iter().filter(|h| !prog.is_core(&h.info)) {
-        let states = h.pretend.into_iter().flat_map(|p| &prog.pretend(p).state);
-        let params = h.ops.iter().flat_map(|o| o.params.iter().flatten()).chain(states).map(|p| (p.span, &p.ty));
-        let results = h.ops.iter().filter_map(|o| Some((o.span, o.result.as_ref()?)));
-        out.extend(params.chain(results).filter_map(|(at, t)| Some(no_type(prog, at, ty(t)?))));
+    let words = prog.modules.iter().skip(1).filter(|m| m.library.is_some()).map(|m| &m.words);
+    for w in words {
+        let handlers = w.handlers.iter().map(|h| ir::DeclRef::Handler(*h));
+        handlers.chain(w.pretends.iter().map(|h| ir::DeclRef::Pretend(*h))).for_each(|d| out.extend(names(prog, d)));
     }
     out
+}
+
+/// What `d` names that no table of the LIR has: a type without a form there, a type or a function that a library
+/// declares beside its words.
+fn names(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
+    let info = prog.info(d);
+    let types = ir::visit::types_of(prog, d).into_iter().filter_map(ty).map(|t| no_type(prog, info.name_span, t));
+    let beside = ir::refs::refs_of(prog, d).into_iter().filter_map(|r| match r.to {
+        ir::refs::Target::Decl(to @ (ir::DeclRef::Type(_) | ir::DeclRef::Fn(_))) if prog.is_word(to) => {
+            Some(prog.info(to))
+        }
+        _ => None,
+    });
+    let beside = beside.map(|to| Diag::unsupported(info.name_span, format!("`{}` of a vocabulary", to.name)));
+    types.chain(beside).map(|e| e.with_decl(prog.qualified(info))).collect()
 }
 
 fn no_type(prog: &ir::Program, at: Span, t: &ir::Ty) -> Diag {
@@ -168,8 +182,7 @@ pub(super) fn handler(h: &ir::Handler) -> R<()> {
 pub(super) fn pretend(p: &ir::Pretend) -> R<()> {
     let ir::Pretend { info, handler: _, config, state, arms: _ } = p;
     declaration(info, &[])?;
-    none(config.first().map(|c| c.span), "a parameter of a handler that is not `mut`")?;
-    none(state.iter().find(|s| !s.labels.is_empty()).map(|s| s.span), "a label")
+    none(config.iter().chain(state).find(|s| !s.labels.is_empty()).map(|s| s.span), "a label")
 }
 
 fn header(info: &ir::DeclInfo, generics: &[ir::Generic], params: &[ir::Param], result_own: bool) -> R<()> {
@@ -183,7 +196,6 @@ pub(super) fn declaration(info: &ir::DeclInfo, generics: &[ir::Generic]) -> R<()
     none(generics.first().map(|g| g.span), "generic parameters")?;
     none(info.assume.as_ref().map(|a| a.span), "`@assume`")?;
     none(info.place.as_ref().map(|p| p.span), "`@place`")?;
-    none(info.words.first().map(|w| w.span), "a note of a library")?;
     none((!info.labels.is_empty()).then_some(info.name_span), "a label")
 }
 

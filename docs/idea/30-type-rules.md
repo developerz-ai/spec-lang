@@ -38,6 +38,7 @@ lookup of a bare NAME, first hit wins:
 a NAME found at two of levels 1 to 4, or twice at one level       E-NAME-SHADOW / E-NAME-AMBIG
                       (levels 1 to 4 win over 5: a core name is not reserved)
 a declaration's kind is neither core nor imported                 E-KIND-UNKNOWN
+a declaration has a part its kind has no use for                  E-KIND-FORM
 the module graph of `use` has a cycle                             E-USE-CYCLE
 an alias, a rule set or a constant needs itself,
 or a type has no finite value
@@ -337,7 +338,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 
 | Family | Codes |
 |---|---|
-| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-STATE-FOREIGN` |
+| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-KIND-FORM` `E-STATE-FOREIGN` |
 | notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
 | types | `E-TYPE-MISMATCH` `E-TYPE-AMBIG` `E-TYPE-ARITY` `E-MATCH-MISSING` `E-MATCH-DEAD` |
 | units | `E-UNIT-MISMATCH` `E-UNIT-ROUND` |
@@ -347,7 +348,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | claims | `E-CLAIM` `E-CLAIM-PRE` `E-CLAIM-POST` `E-LAW` `E-BUDGET` (each: `refuted`, or `open` under `release`) |
 | holes, choices | `E-HOLE` `E-HOLE-TYPE` `E-OPEN` |
 
-These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
+These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families and `E-KIND-FORM` in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
 
 ## Limits
 

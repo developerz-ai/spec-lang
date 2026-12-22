@@ -64,6 +64,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
 | `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
+| a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
@@ -75,6 +76,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, or a test after a state; the engine runs it, the printers refuse it | yes | world-given |
+| `@given` a pretend, told how to behave; the engine runs it, the printers refuse it | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | refused | E-UNSUPPORTED/trigger-every, E-UNSUPPORTED/trigger-tick |

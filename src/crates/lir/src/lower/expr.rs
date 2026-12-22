@@ -259,10 +259,16 @@ impl<'p> Code<'_, 'p> {
             Callee::Variant(ty, tag) => ExprKind::Construct { ty, tag: Some(tag), args: self.args(args)? },
             Callee::Effect(x) => {
                 self.in_the_lir(x, span)?;
-                let Some(args) = self.args(args)?.into_iter().collect::<Option<Vec<Expr>>>() else {
-                    return Err(self.unsupported(span, "an effect that takes a default"));
-                };
-                ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args }
+                let ps = prog.effect_op(x).and_then(|o| o.params.as_deref()).unwrap_or(&[]);
+                let mut given = Vec::new();
+                for (a, p) in args.iter().zip(ps) {
+                    let Some(a) = a.as_ref().or(p.default.as_ref().filter(|d| !names_one_of(prog, d, ps))) else {
+                        let what = format!("a default of `{}` that needs another argument", p.name);
+                        return Err(self.unsupported(span, what));
+                    };
+                    given.push(self.expr(a)?);
+                }
+                ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args: given }
             }
             Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {
                 return Err(self.unsupported(span, callee.form()));
@@ -376,4 +382,13 @@ fn plain(t: &ir::Ty) -> bool {
     matches!(t, ir::Ty::Unit | ir::Ty::Bool | ir::Ty::Int | ir::Ty::Text)
         || matches!(t, ir::Ty::Option(_) | ir::Ty::List(_) | ir::Ty::Set(_) | ir::Ty::Map(..) | ir::Ty::Tuple(_))
             && t.inside().into_iter().all(plain)
+}
+
+/// Whether `e`, the default of one of `params`, reads another: where it is left out, it means nothing by itself.
+fn names_one_of(prog: &ir::Program, e: &ir::Expr, params: &[ir::Param]) -> bool {
+    let mut names = false;
+    ir::visit::walk_expr(prog, e, &mut |x| {
+        names |= matches!(&x.kind, K::Local(n) if params.iter().any(|p| p.name == *n));
+    });
+    names
 }

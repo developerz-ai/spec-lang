@@ -23,6 +23,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
 | `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
 | `E-KIND-UNKNOWN` | a declaration's kind is neither core nor from a used library | card, One declaration shape |
+| `E-KIND-FORM` | a declaration has a part its kind has no use for: a `const` with parameters, a `law` with a result, an `app` with a body or with a parameter given twice over (`rules: [a] = [b]`) | card, One declaration shape |
 | `E-LIB-FORM` | a word is declared in a form that says nothing (a note without `@allows`, an operation with a body, a pretend arm that is not `handler.op(params) -> reply;`), or stands in a file of a library that does not hold such: a `rule` in `vocab.slg` | card, One declaration shape: a word is declared with the one shape; `docs/idea/09-vocabularies.md` |
 | `E-NOTE-UNKNOWN` | a note that no core rule or used library defines | card, Core notes: an unknown note is an error |
 | `E-NOTE-AMBIG` | a note or trigger two libraries the module uses both declare | `docs/idea/09-vocabularies.md`, Notes are closed and typed: one meaning |
@@ -115,7 +116,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-BUDGET` | something that allocates under `@alloc(none)` | machine |
 | `W-LINT-WITHIN` | the limits of the callees add up to more than the caller's | machine |
 | `E-PLAN-REFUSED` | the target cannot keep a claim, a place or a budget; one per need | LIR |
-| `E-KIND-FORM` | a use that does not fit its kind | vocab |
 | `E-KIND-LOCAL` | a word used in the module that declares it | vocab |
 | `E-VOCAB-OVERLAP` | two libraries that give one declaration two meanings | vocab |
 | `E-PKG-MISSING` | a `use` of a package that is not in the lock or not in the store | vocab |

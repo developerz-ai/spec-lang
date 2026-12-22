@@ -9,6 +9,7 @@ mod handler;
 mod law;
 mod note;
 mod params;
+mod parts;
 mod rule;
 mod test;
 mod type_;
@@ -84,6 +85,7 @@ impl Lowerer {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;
         }
+        parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
         if decl.generics.is_some() && !self.core {
             self.err(IrError::unsupported(decl.span, "generic parameters"));
             return None;

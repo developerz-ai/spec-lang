@@ -1,1 +1,2 @@
 rule open(@secret token: Text) = { } //~ E-UNSUPPORTED
+app Door(@secret rules: [open]); //~ E-UNSUPPORTED

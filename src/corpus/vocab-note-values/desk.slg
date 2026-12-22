@@ -1,0 +1,70 @@
+// Every form of an argument: in order, by name, left out, one of a list. A note is data: what carries it runs as if it
+// did not.
+use marks;
+
+@shown
+state bells: Int = 0;
+
+@shown("cap", 1, false)
+const cap: Int = 3;
+
+@shown(open: false)
+type Bell(n: Int);
+
+@about("the only one")
+handler desk {
+  rule tell(text: Text);
+  test told -> List[Text];
+}
+
+handler Kept(all: mut List[Text] = []) = {
+  desk.tell(text) -> all.push(text);
+  desk.told -> all;
+}
+
+@shown(size: 2, as: "ring")
+@level
+@rated(5Hz)
+@boxed
+@keyed("{n}/{desk_name()}")
+@on(rang)
+@guard(bells + n <= cap else Full)
+rule ring(n: Int) = {
+  bells = bells + n;
+  desk.tell("rang {n}");
+}
+
+@level(low)
+@rated(50Hz, by: wall)
+@boxed(marks.Box(rows: 2, wide: true), 2, marks.most + 1, 4)
+@keyed(desk_name(), red, blue)
+@on(rang(times: 3))
+rule rest() = {
+  bells = 0;
+}
+
+@level(high(by: 1, why: "less"))
+@boxed(in: marks.Box(6))
+@keyed("one", red)
+rule quiet() = {
+  bells = bells - 1;
+}
+
+@shown
+fn desk_name() -> Text = "front";
+
+@shown
+test rings = {
+  ring(2);
+  ring(2) -> fail Full;
+  ring(1);
+  quiet();
+  assert bells == 2;
+  assert desk.told == ["rang 2", "rang 1"];
+  rest();
+  assert Bell(bells) == Bell(0);
+}
+
+@shown
+law within(t: Trace[ring | rest]) =
+  t.states.all(w => w.bells <= cap);

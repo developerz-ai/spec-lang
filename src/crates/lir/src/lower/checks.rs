@@ -42,7 +42,13 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { span, .. } => return Err(Diag::unsupported(*span, "a call in `@given`")),
-            ir::Given::Install { span, .. } => return Err(Diag::unsupported(*span, "a handler in `@given`")),
+            ir::Given::Install { pretend, args, .. } => {
+                let mut told = Vec::new();
+                for a in args.iter() {
+                    told.push(a.as_ref().map(|a| Code::new(low, info.qualified.clone()).expr(a)).transpose()?);
+                }
+                Given::Install { pretend: *pretend, args: told }
+            }
         });
     }
     let mut t = Code::new(low, info.qualified.clone());

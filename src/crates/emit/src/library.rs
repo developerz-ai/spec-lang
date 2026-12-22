@@ -23,7 +23,7 @@ use spec_lang_ir::LibFrom;
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::manifest::{Manifest, NoteValue};
 use spec_lang_lir::{Body, Info, Lir, OutFile};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const ONCE: &[&str] = &["entry", "module", "executable", "link", "build"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
@@ -134,6 +134,11 @@ impl Runtimes {
     }
 }
 
+/// Whether `name` is a module of the program, which may declare words as a library does.
+fn is_module(lir: &Lir, name: &str) -> bool {
+    lir.modules.iter().any(|m| m.name == name) && lir.libraries.iter().all(|l| l.name != name)
+}
+
 fn refuse(app: &Manifest, why: String) -> Diag {
     Diag::unsupported(app.span, format!("app {}: {why}", app.name)).with_decl(app.qualified.clone())
 }
@@ -152,10 +157,18 @@ fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> V
         }
     };
     app.shape.iter().for_each(|s| add(s));
-    app.notes.iter().for_each(|n| add(&n.library));
-    app.rules.iter().flat_map(|r| &lir.rule(*r).triggers).for_each(|t| add(&t.library));
-    let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops);
-    ops.for_each(|(h, _)| add(&lir.handler(*h).library));
+    // A note of the program's own is data.
+    app.notes.iter().filter(|n| !is_module(lir, &n.library)).for_each(|n| add(&n.library));
+    let triggers = app.rules.iter().flat_map(|r| &lir.rule(*r).triggers).map(|t| (&t.library, &t.name));
+    let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops).map(|(h, _)| lir.handler(*h));
+    let mut without = BTreeSet::new();
+    for (library, word) in triggers.chain(ops.map(|h| (&h.library, &h.name))) {
+        if !is_module(lir, library) {
+            add(library);
+        } else if without.insert((library, word)) {
+            errors.push(refuse(app, format!("`{word}` of module `{library}`: only a library brings a runtime")));
+        }
+    }
     let rules = lir.rules.iter().map(|r| (&r.info, &r.body));
     for (info, body) in rules.chain(lir.fns.iter().map(|f| (&f.info, &f.body))) {
         match body {

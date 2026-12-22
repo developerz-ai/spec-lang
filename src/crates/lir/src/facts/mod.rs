@@ -138,9 +138,9 @@ impl Facts {
                 // The library's own runtime may stop on what a pretend never meets: a closed pipe, a full disk.
                 let mut new = Effects { stops: true, ..Effects::default() };
                 op.params.iter().flatten().for_each(|p| new.add(&self.check(&p.check)));
-                if let Some(arm) = lir.pretend_of(handler).and_then(|p| p.arms.get(k)).and_then(Option::as_ref) {
-                    new.add(&self.effects(&arm.body));
-                }
+                let answers = lir.answers(HandlerId(id32(h)));
+                let arms = answers.iter().filter_map(|p| p.arms.get(k)).flatten();
+                arms.for_each(|arm| new.add(&self.effects(&arm.body)));
                 new.ops.insert((HandlerId(id32(h)), id32(k)));
                 set(&mut self.ops[h][k], new);
             }

@@ -125,6 +125,8 @@ pub struct Machine<'l> {
     pub world: Vec<Value<'l>>,
     /// Each handler's pretend state, by `HandlerId`.
     pub handlers: Vec<Vec<Value<'l>>>,
+    /// The pretend that answers for each handler, and what it was told.
+    installed: Vec<Option<(&'l Pretend, Vec<Value<'l>>)>>,
     consts: Vec<Option<Value<'l>>>,
     steps_left: u64,
     /// Evaluations that may still nest in this one, on this thread's stack.
@@ -142,7 +144,8 @@ impl<'l> Machine<'l> {
         let mut m = Machine {
             lir,
             world: Vec::new(),
-            handlers: Vec::new(),
+            handlers: vec![Vec::new(); lir.handlers.len()],
+            installed: vec![None; lir.handlers.len()],
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
@@ -176,16 +179,8 @@ impl<'l> Machine<'l> {
             }
         }
         m.world = states;
-        for h in &lir.handlers {
-            let mut state = Vec::new();
-            for p in lir.pretend_of(h).into_iter().flat_map(|p| &p.state) {
-                let v = match &p.default {
-                    Some(e) => m.eval(&mut Env::default(), e)?,
-                    None => m.empty_of(&p.ty).unwrap_or(Value::Unit),
-                };
-                state.push(v);
-            }
-            m.handlers.push(state);
+        for own in lir.handlers.iter().filter_map(|h| lir.pretend_of(h)) {
+            m.install(own, vec![None; own.config.len()])?;
         }
         Ok(m)
     }
@@ -196,6 +191,7 @@ impl<'l> Machine<'l> {
             lir: self.lir,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
+            installed: self.installed.clone(),
             consts: self.consts.clone(),
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
@@ -271,31 +267,50 @@ impl<'l> Machine<'l> {
         params: &'l [Param],
         args: Vec<Option<Value<'l>>>,
     ) -> Halted<'l, Env<'l>> {
-        let mut env = Env::default();
+        self.bind(Env::default(), decl.span, &decl.qualified, params, args)
+    }
+
+    /// [`Self::prologue`] behind what `env` holds.
+    fn bind(
+        &mut self,
+        mut env: Env<'l>,
+        span: Span,
+        decl: &str,
+        params: &'l [Param],
+        args: Vec<Option<Value<'l>>>,
+    ) -> Halted<'l, Env<'l>> {
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
-            let v = match a {
-                Some(v) => v,
-                None => match &p.default {
-                    Some(d) => self.eval(&mut env, d)?,
-                    None => {
-                        return Err(
-                            Diag::error("E-TYPE-ARITY", decl.span, format!("missing argument `{}`", p.name)).into()
-                        );
-                    }
-                },
+            let v = match (a, &p.default) {
+                (Some(v), _) => v,
+                (None, Some(d)) => self.eval(&mut env, d)?,
+                (None, None) => {
+                    return Err(Diag::error("E-TYPE-ARITY", span, format!("missing argument `{}`", p.name)).into());
+                }
             };
             env.push(&p.name, v.clone());
             vals.push(v);
         }
         for (p, v) in params.iter().zip(&vals) {
             if let Some(reason) = self.conform(v, &p.check)? {
-                return Err(Diag::error("E-CLAIM", decl.span, format!("argument `{}`: {reason}", p.name))
-                    .with_decl(decl.qualified.clone())
+                return Err(Diag::error("E-CLAIM", span, format!("argument `{}`: {reason}", p.name))
+                    .with_decl(decl)
                     .into());
             }
         }
         Ok(env)
+    }
+
+    /// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
+    pub(crate) fn install(&mut self, pretend: &'l Pretend, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
+        let Pretend { name, span, handler, config, state, arms: _ } = pretend;
+        let values = |env: &Env<'l>, of: &[Param]| of.iter().filter_map(|p| env.get(&p.name).cloned()).collect();
+        let env = self.bind(Env::default(), *span, name, config, args)?;
+        let told = values(&env, config);
+        let env = self.bind(env, *span, name, state, vec![None; state.len()])?;
+        self.handlers[handler.index()] = values(&env, state);
+        self.installed[handler.index()] = Some((pretend, told));
+        Ok(())
     }
 
     pub(crate) fn epilogue(&mut self, decl: &Info, check: &Option<crate::ty::DTy>, v: &Value<'l>) -> Halted<'l, ()> {
@@ -417,13 +432,9 @@ impl<'l> Machine<'l> {
         span: Span,
     ) -> Halted<'l, Value<'l>> {
         let handler = self.lir.handler(h);
-        let (Some(pretend), Some(o)) = (self.lir.pretend_of(handler), handler.ops.get(op as usize)) else {
-            return Err(Diag::error(
-                "E-UNSUPPORTED",
-                span,
-                format!("`{name}`: library `{}` has no pretend for handler `{}`", handler.library, handler.name),
-            )
-            .into());
+        let (Some((pretend, told)), Some(o)) = (self.installed[h.index()].clone(), handler.ops.get(op as usize)) else {
+            let what = format!("`{name}`: no pretend of handler `{}` answers", handler.name);
+            return Err(Diag::error(self.lir.unanswered(h), span, what).into());
         };
         let Some(Some(arm)) = pretend.arms.get(op as usize) else {
             return Err(Diag::error("E-UNSUPPORTED", span, format!("`{name}`: its pretend has no arm")).into());
@@ -434,6 +445,9 @@ impl<'l> Machine<'l> {
             }
         }
         let mut env = Env::default();
+        for (p, v) in pretend.config.iter().zip(told) {
+            env.push(&p.name, v);
+        }
         let state = self.handlers.get(h.index()).cloned().unwrap_or_default();
         for (p, v) in pretend.state.iter().zip(state) {
             env.push(&p.name, v);

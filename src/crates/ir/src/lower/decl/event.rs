@@ -7,7 +7,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::program::*;
 use spec_lang_syntax::Span;
-use spec_lang_syntax::ast::{self, Tail};
+use spec_lang_syntax::ast;
 
 impl Lowerer {
     pub(super) fn declare_event(&mut self, info: DeclInfo) -> DeclRef {
@@ -16,14 +16,6 @@ impl Lowerer {
     }
 
     pub(super) fn event_signature(&mut self, e: EventId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let more = decl.result.as_ref().map(|r| r.ty.span).or(match &decl.tail {
-            Tail::Semi => None,
-            Tail::Body(_) | Tail::Children(_) => Some(decl.span),
-        });
-        if let Some(span) = more {
-            return Err(IrError::error("E-TYPE-MISMATCH", span, "an event has a name and parameters, nothing else")
-                .with_note("what happens when it is emitted is in the rules and tasks with `@on(its name)`"));
-        }
         self.prog.events[e.index()].params = self.lower_params(m, decl)?;
         Ok(())
     }

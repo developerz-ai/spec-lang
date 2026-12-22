@@ -115,6 +115,28 @@ fn what_no_runtime_covers_is_refused() {
     assert!(refusal(of(&p)).contains("foreign symbol `Dot` in an app: name its library"));
 }
 
+/// Also where a library with a runtime is called like the module.
+#[test]
+fn a_word_of_the_programs_own_has_no_runtime() {
+    let libs = directory(
+        "own",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", "executable = bin.name"),
+            ("desk/real/lang/runtime.conf", ""),
+        ],
+    );
+    let desk =
+        "@allows(app)\nnote floor(n: Int);\n@uses(bell.write)\nhandler bell {\n  @uses(bell.write)\n  rule ring();\n}";
+    let app = |body: &str| {
+        let m = format!("use desk;\nrule go() = {{ {body} }}\n@floor(3)\n{APP}");
+        program(libs.clone(), &[("desk", desk), ("m", &m)])
+    };
+    assert_eq!(libraries(&of(&app("")).unwrap()), ["shell"], "a note is data");
+    let twice = refusal(of(&app("bell.ring(); bell.ring();")));
+    assert_eq!(twice, "unsupported: app Tally: `bell` of module `desk`: only a library brings a runtime");
+}
+
 #[test]
 fn an_executable_is_a_plain_file_name() {
     for (name, fine) in

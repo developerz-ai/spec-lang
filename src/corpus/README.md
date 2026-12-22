@@ -97,6 +97,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-idempotent` | 12 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body |
 | `world-random` | 13 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended` |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
+| `vocab-handler` | 7 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refusal inside a pretend |
+| `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

@@ -3,7 +3,7 @@
 //! property (generated arguments), a law (random traces, `law.rs`).
 
 use super::generate::{Draw, value};
-use super::machine::{Env, Flow, Halt, Machine};
+use super::machine::{Env, Flow, Halt, Halted, Machine};
 use super::reach::Around;
 use super::show::show;
 use super::value::{Failure, Value};
@@ -15,7 +15,7 @@ use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Record, Rng, Weight, seed_for};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,6 +182,7 @@ impl<'l> Ctx<'l> {
     fn given(&mut self, t: TestId) -> Result<Machine<'l>, Run<'l>> {
         let lir = self.lir;
         let mut m = self.machine().map_err(Run::Fail)?;
+        self.installs(&mut m, t, &mut BTreeSet::new()).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
         for g in &lir.test(t).given {
             match g {
                 Given::Place { place, value } => {
@@ -210,7 +211,8 @@ impl<'l> Ctx<'l> {
                     m.eval(&mut Env::default(), call).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
                 }
                 Given::Do(call) => return Err(refused(call.span, "a call in `@given`")),
-                Given::Install { .. } => return Err(refused(lir.test(t).info.span, "a handler in `@given`")),
+                // Before the rest.
+                Given::Install { .. } => {}
                 Given::Test(parent) => {
                     if self.running.contains(parent) || *parent == t {
                         return Err(Run::Fail(Diag::error(
@@ -257,6 +259,29 @@ impl<'l> Ctx<'l> {
             }
         }
         Ok(m)
+    }
+
+    /// The pretends of a test: those of the test it starts from, then its own in their place, each at its starting state.
+    fn installs(&self, m: &mut Machine<'l>, t: TestId, met: &mut BTreeSet<TestId>) -> Halted<'l, ()> {
+        met.insert(t);
+        let lir = self.lir;
+        for g in &lir.test(t).given {
+            if let Given::Test(parent) = g
+                && !met.contains(parent)
+            {
+                self.installs(m, *parent, met)?;
+            }
+        }
+        for g in &lir.test(t).given {
+            if let Given::Install { pretend, args } = g {
+                let mut told = Vec::new();
+                for a in args {
+                    told.push(a.as_ref().map(|e| m.eval(&mut Env::default(), e)).transpose()?);
+                }
+                m.install(&lir.pretends[pretend.index()], told)?;
+            }
+        }
+        Ok(())
     }
 
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.

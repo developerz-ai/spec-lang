@@ -25,9 +25,9 @@ Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where 
 State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none)
 Func     params (name, LTy, check DTy, default Expr?), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
 Rule     as Func, plus guards [(cond, Error)] in order, triggers (library notes as data), replay{key}, task{retry}
-Handler  a library's operations (out.line, out.text), and which of the pretends tests run for it
+Handler  the operations of a library or of a module (out.line, out.text), and the pretend that answers when a test names none
 Pretend  configuration, state, one arm per operation
-Test     params, result LTy + check, given [Place := Expr | end world of Test], body Block
+Test     params, result LTy + check, given [Place := Expr | end world of Test | Pretend(Expr?)], body Block
 Law      params, which is the trace, traced rules, what fires, start rules, body Expr
 Event    params, listeners · Flow: record, field, edges · Kernel: which state, fn and rule is what ("In the LIR")
 Check    name, kind (case | test | property | law), what: Case{target, args, expect} | Test | Property | Law
@@ -62,7 +62,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `args` of an instance, `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
 | `Lir` | `events`, `flows`, and `kernel`, which `expand` makes of them ("In the LIR") · `durations`, `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
-| `Test`, `Law` | `Given::{Place, Do, Install}`: a place inside a state, a call, another pretend · a law without a trace, with deadlines, a crash, `eventually` |
+| `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law without a trace, with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
 
@@ -77,7 +77,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 | Where `conform` runs | every argument after defaults are filled (a `fn`'s and a rule's prologue), every result, every constructed field, every `.with` change, a typed `let`, every write ("Writes", below), every `@given` state value, every state's initial value, a handler operation's arguments. A `const` is not checked at run time (the check stage does) |
 | `fn` | prologue: absent arguments take their default with the earlier parameters in scope; then `conform` each; an `Extern` body blocks (`B-FOREIGN`); else the body; then `conform` the result |
 | rule | prologue as `fn`; guards in order: `false`, or a failure while evaluating the condition, fails with that guard's error; then the body. **Atomic**: on any halt, the world and every handler's pretend state go back to what they were before the call, for a rule called inside a rule as well (its failure, when the caller handles it with `else`, undoes only its own writes); otherwise an inner rule joins the caller's step |
-| `Effect` | the handler's pretend arm runs: its state and the arguments are locals, the body runs, the state's locals as they end are the new state; the body's value is the reply. A runtime does the real thing (a line on standard output) |
+| `Effect` | the arm of the pretend that answers for the handler runs: what the pretend was told, its state and the arguments are locals, the body runs, the state's locals as they end are the new state; the body's value is the reply. A runtime does the real thing (a line on standard output) |
 | Failure | `fail E(data)`, `Missing` (absent key or index, empty `first`/`min`), `DivByZero`, `Uneven`: handled by `else`, a rule's refusal, a test's `-> fail E`. Anything else halts the check |
 | Writes | `Assign` and `Mutate` end alike, and in this order: `conform` the value to `Place.check`; when the path ends in a map key, `conform` that key to `Place.key`; put the value at the path (a missing key or index on the way fails Missing); then for each `(depth, claim)` of `Place.around`, in order, the claim holds of the root's new value after the first `depth` steps of the path (0: the root itself), as a `conform` to `T where claim` asks after its base. A broken one stops `E-CLAIM`; siblings are not looked at again. `None` and an empty list ask nothing: the types leave nothing to check. `Place.check` of a state is always there; of a local it is there when the `var`'s written type, or the declared type of the record field the path ends in, has a range or a claim. Nothing is stored after a stop. A printer may write in place and check `around` after: no program sees the difference, because `E-CLAIM` is never handled and the rule's world is restored |
 | `Else{unwrap}` | a failure of the value gives the fallback; with `unwrap`, `none` too, and `Some(v)` gives `v`. `unwrap` is false on `m[k] else v`, so a stored `none` stays |
@@ -304,7 +304,7 @@ What a program is beside its states: a clock, what waits, what falls due, runs o
 - All of it commits and rolls back with the states, for a call from outside and for a rule inside a rule alike. A call that is refused leaves **nothing**: no event, no start, no reply, no id drawn, no commit counted.
 - None of it is a part of the world that a program sees: not of `==`, `show`, the digest, `t.states`, nor of a drawn world.
 - **The world's seed** is `seed_for(seed, "<check>#world", i)`: for a test `<check>` is its name and its arguments, `m.pays(1, "a")`: each as `show` prints it, `_` for one that takes its default, and `m.pays()` without any; `i` is 0; for a law, its name and the number of the trace. A test that starts from another goes on with that one's.
-- What belongs to a test and not to its world: the pretends, their state, the faults it asked for. A test that starts from another begins without them.
+- What belongs to a test and not to its world: the state of the pretends, the faults it asked for. A test that starts from another begins without them: it has that one's pretends, each at its starting state.
 
 How these stand in a LIR, and what is left to a runtime: "In the LIR", below.
 
@@ -554,7 +554,7 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 | Check | LIR | Run as |
 |---|---|---|
 | `@cases` row | `Case{target: Fn | Test, args (None: default), expect}` | on a `fn`: a fresh machine, the row's arguments, left to right, in no scope, then one call. On a test: one run of it: its `@given` world, then the row's arguments, left to right, in no scope **and in that world**, bound as a call binds them (an absent one takes its default, the earlier parameters in scope; then `conform` each); its value is the body's `return`, `()` without one, after `conform` to `Test.result_check`; a refusal no `else` and no `->` step handled is the run's refusal, not a failed step. Then `expect`, evaluated in no scope on the machine the target ran on: `Value(v)` passes when the target gave a value equal to `v`; `Fail{name, args}` passes when it was refused with that name and, when `args` is not empty, with data equal to them, item by item. Anything else fails `F-CASE`; a step or an `assert` that does not hold fails the row as it fails the test |
-| test | `Test` id | `@given` items in order (a state set after `conform`; a parent test's end world, run once and remembered; a parent that failed or reached a hole blocks it `F-BLOCKED`, one that reached a foreign body blocks it `B-FOREIGN`); then the steps. Handler state starts fresh in every test |
+| test | `Test` id | `@given` items in order (a state set after `conform`; a parent test's end world, run once and remembered; a parent that failed or reached a hole blocks it `F-BLOCKED`, one that reached a foreign body blocks it `B-FOREIGN`); then the steps. Before any of them the pretends are installed: those of the parent tests, then its own in their place, each told its configuration (arguments, then defaults in order) and then at its starting state. A handler that no test names a pretend for has its own, the one that needs to be told nothing; with none, a call stops, `E-UNSUPPORTED` where no pretend exists and `E-NAME-AMBIG` where a test has to name one |
 | property | `Property` id; parameters carry their `DTy` | `runs` runs of the test; a refusal that ends the body fails the run, and what the body returns is not looked at but by `conform` to `Test.result_check`; run `i` draws every parameter from `seed_for(seed, "<test path>", i)`, on a fresh machine; the lowest-numbered run that does not pass decides |
 | law | `Law` id; traced rules, start rules, `whole_decides`, `starts_under` | [below](#a-law) |
 

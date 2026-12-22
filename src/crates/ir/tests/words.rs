@@ -35,7 +35,8 @@ type Even = Int where self mod 2 == 0;
 fn an_argument_goes_to_its_parameter_and_a_missing_one_takes_its_default() {
     let src = "@room(2) rule a() = { }\n@room(name: \"b\\n\", size: 3) rule b() = { }\n@room(4, open: false) rule c() = { }\n\
         @level rule d() = { }\n@level(low) state e: Int = 0;\n@level(is: high(by: 1)) rule f() = { }\n\
-        @listed(-1) rule g() = { }\n@listed(1, x, y) rule h() = { }\n@on(bell(3Hz)) rule i() = { }\n";
+        @listed(-1) rule g() = { }\n@listed(1, x, y) rule h() = { }\n@on(bell(3Hz)) rule i() = { }\n\
+        @listed(1, x) rule j() = { }\n";
     let p = load(&[("m", &format!("{NOTES}{src}"))]);
     assert_eq!(notes(&p, "a"), [r#"room(2, "a \"hall\"", true)"#]);
     assert_eq!(notes(&p, "b"), [r#"room(3, "b\n", true)"#]);
@@ -46,6 +47,9 @@ fn an_argument_goes_to_its_parameter_and_a_missing_one_takes_its_default() {
     assert_eq!(notes(&p, "g"), ["listed(-1, )"]);
     assert_eq!(notes(&p, "h"), ["listed(1, x, y)"]);
     assert_eq!(notes(&p, "i"), ["bell(3Hz)"]);
+    assert_eq!(notes(&p, "j"), ["listed(1, x)"]);
+    let written: Vec<bool> = p.note_uses(p.find_decl("c").unwrap())[0].args.iter().map(|a| a.given).collect();
+    assert_eq!(written, [true, false, true], "a default is not of the one who left it out");
     // A text is what it says, not what is written.
     assert_eq!(p.note_uses(p.find_decl("b").unwrap())[0].text("name"), Some("b\n"));
 }

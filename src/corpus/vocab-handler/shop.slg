@@ -1,0 +1,70 @@
+// Rules that act through the handler, and tests that say who answers.
+use post;
+
+state orders: List[Text] = [];
+
+@uses(orders.write, post.write)
+@guard(post.takes(1) else Full)
+rule order(who: Text) = {
+  orders.push(who);
+  post.send(who);
+}
+
+@uses(orders.write, post.write)
+rule order_twice(who: Text) = {
+  order(who);
+  post.send("{who} again", copies: 2);
+}
+
+@uses(post.write)
+rule remind(who: Text) = {
+  post.send(who, copies: 3);
+}
+
+@uses(post.read)
+fn room() -> Int = post.left;
+
+test the_one_that_needs_nothing = {
+  order("ana");
+  assert post.sent == ["ana x1"];
+  assert room() == 1;
+  order("bob");
+  order("cy") -> fail Full;
+  assert orders == ["ana", "bob"];
+}
+
+@given(Kept(room: 9))
+test told_its_room = {
+  order_twice("ana");
+  assert post.sent == ["ana x1", "ana again x2"];
+  assert room() == 7;
+}
+
+@given(Kept())
+test told_nothing = {
+  assert room() == 2;
+}
+
+@given(Slow("start"))
+test a_start_that_reads_what_it_is_told = {
+  remind("x");
+  assert post.sent == ["x x3", "start"];
+}
+
+@given(Down("strike"))
+test a_refusal_undoes_the_rule = {
+  remind("ana") -> fail Unreachable("strike", 6);
+  assert orders == [];
+}
+
+@given(told_its_room)
+test after_a_parent = {
+  assert orders == ["ana"];
+  assert post.sent == [];
+  assert room() == 9;
+}
+
+@given(Kept(room: 4), told_its_room)
+test its_own_in_place_of_the_parents = {
+  assert room() == 4;
+}

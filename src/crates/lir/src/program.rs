@@ -110,6 +110,20 @@ impl Lir {
         h.pretend.map(|p| &self.pretends[p.index()])
     }
 
+    /// The pretends that may answer for `h`: its own, and those a test names.
+    pub fn answers(&self, h: HandlerId) -> Vec<&Pretend> {
+        let named = |g: &Given| if let Given::Install { pretend, .. } = g { Some(*pretend) } else { None };
+        let named = self.tests.iter().flat_map(|t| &t.given).filter_map(named);
+        let all: BTreeSet<PretendId> = named.chain(self.handler(h).pretend).collect();
+        all.into_iter().map(|p| &self.pretends[p.index()]).filter(|p| p.handler == h).collect()
+    }
+
+    /// The code an operation of `h` stops with where no pretend answers: there is none (`E-UNSUPPORTED`), or a test
+    /// has to name one.
+    pub fn unanswered(&self, h: HandlerId) -> &'static str {
+        if self.pretends.iter().any(|p| p.handler == h) { "E-NAME-AMBIG" } else { "E-UNSUPPORTED" }
+    }
+
     /// Whether a value of `t` can hold one of a [`TypeDecl::recursive`] type.
     pub fn holds_recursive(&self, t: &DTy) -> bool {
         self.holds(t, &mut BTreeSet::new())
@@ -646,8 +660,8 @@ pub enum Given {
     Test(TestId),
     /// A call, and what it changes.
     Do(Expr),
-    /// Another pretend of a handler, with its configuration.
-    Install { pretend: PretendId, args: Vec<Expr> },
+    /// Another pretend of a handler, with its configuration: `None` for a parameter that takes its default.
+    Install { pretend: PretendId, args: Vec<Option<Expr>> },
 }
 
 #[derive(Debug)]
@@ -748,6 +762,7 @@ pub enum CaseTarget {
 #[derive(Debug)]
 pub struct Handler {
     pub name: String,
+    /// Who declares it: a library, or a module of the program by its whole name.
     pub library: String,
     /// The effect labels it adds (`out.write`).
     pub labels: Vec<String>,

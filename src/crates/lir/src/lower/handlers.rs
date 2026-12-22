@@ -1,4 +1,4 @@
-//! Library handlers and their pretends.
+//! Handlers and their pretends, those of a library and those a module declares.
 
 use super::{Code, Lowerer, R, decls, refuse};
 use crate::program::*;
@@ -51,6 +51,7 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
     let handler = &handlers[p.handler.index()];
     let decl = format!("handler {}.{}: pretend {}", handler.library, handler.name, p.info.name);
     let mut t = Code::new(low, decl);
+    let config = decls::params(&mut t, &p.config)?;
     let state = decls::params(&mut t, &p.state)?;
     let mut arms = Vec::new();
     for (arm, op) in p.arms.iter().zip(&handler.ops) {
@@ -68,6 +69,5 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
         t.reset(mark);
         arms.push(Some(PretendArm { params, body: body? }));
     }
-    // `refuse::pretend` lets through none that has a configuration.
-    Ok(Pretend { name: p.info.name.clone(), span: p.info.span, handler: p.handler, config: Vec::new(), state, arms })
+    Ok(Pretend { name: p.info.name.clone(), span: p.info.span, handler: p.handler, config, state, arms })
 }

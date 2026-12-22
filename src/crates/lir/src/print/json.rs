@@ -771,7 +771,7 @@ pub fn program(lir: &Lir) -> Object {
                             },
                             Given::Do(call) => node("do").set("call", expr(call)),
                             Given::Install { pretend, args } => {
-                                node("install").set("pretend", pretend.0).set("args", arr(args, expr))
+                                node("install").set("pretend", pretend.0).set("args", arr(args, opt))
                             }
                             Given::Test(id) => node("test").set("test", id.0),
                         }),

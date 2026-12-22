@@ -18,6 +18,10 @@ impl Lowerer {
 
     pub(super) fn const_signature(&mut self, c: ConstId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         if let Some(r) = &decl.result {
+            if r.sep == ast::ResultSep::Arrow {
+                return Err(IrError::error("E-TYPE-MISMATCH", r.ty.span, "the type of a const is written `: T`")
+                    .with_expected(":", "->"));
+            }
             self.prog.consts[c.index()].ty = Some(self.lower_ty(m, &r.ty)?);
         }
         Ok(())

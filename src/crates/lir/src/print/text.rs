@@ -239,7 +239,7 @@ impl Printer<'_> {
                     }
                     Given::Do(call) => format!("  given {}", self.expr(call, 2)),
                     Given::Install { pretend, args } => {
-                        format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.args(args, 2))
+                        format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.opt_args(args, 2))
                     }
                     Given::Test(id) => format!("  given test {}", lir.test(*id).info.qualified),
                 };

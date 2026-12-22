@@ -5,11 +5,12 @@ handler mail {
 
 handler post {
   rule send(to: Text);
+  test sent -> List[Text];
 }
 
 handler Mixed(all: mut List[Text] = []) = {
   mail.send(to) -> all.push(to);
-  post.send(to) -> all.push(to); //~ E-LIB-FORM
+  post.sent -> all; //~ E-LIB-FORM
 }
 
 handler Again(all: mut List[Text] = []) = {

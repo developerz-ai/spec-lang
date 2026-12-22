@@ -1,5 +1,6 @@
 //! `app`: its rules, or the shape and notes one of its module's libraries declares.
 
+use super::params::without_notes;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
@@ -50,6 +51,11 @@ impl Lowerer {
                 return Err(IrError::error("E-TYPE-ARITY", p.span, format!("`{name}` is given twice")));
             }
             seen.push(name);
+            without_notes(p)?;
+            if let Some(d) = &p.default {
+                let what = format!("`{name}` is given one value: `{name}: ..`");
+                return Err(IrError::error("E-KIND-FORM", d.span, what));
+            }
             let asked = shape.and_then(|s| s.params.iter().find(|x| x.name == name));
             match asked {
                 Some(asked) => fields.push(self.app_field(m, p, asked)?),

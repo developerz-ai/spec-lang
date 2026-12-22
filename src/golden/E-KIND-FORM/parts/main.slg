@@ -1,0 +1,11 @@
+// Every part of a declaration that its kind has no use for.
+const most(n: Int): Int = 3; //~ E-KIND-FORM
+state held(n: Int): Int = 0; //~ E-KIND-FORM
+state there: Int = foreign rust "a#b"; //~ E-KIND-FORM
+type Size -> Int = 0..=9; //~ E-KIND-FORM
+event heard(n: Int) -> Int; //~ E-KIND-FORM
+event told(n: Int) = n; //~ E-KIND-FORM
+rule sell() = { }
+law fine(t: Trace[sell]) -> Bool = true; //~ E-KIND-FORM
+app Shop(rules: [sell]) = 3; //~ E-KIND-FORM
+app Stall(rules: [sell]) -> Int; //~ E-KIND-FORM

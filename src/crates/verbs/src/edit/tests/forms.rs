@@ -56,12 +56,16 @@ law never_negative(t: Trace[stock.reserve], item: Int) =
 ";
 
 fn project(name: &str) -> Project {
+    project_of(name, &[("model", MODEL), ("stock", STOCK), ("laws", LAWS)])
+}
+
+fn project_of(name: &str, files: &[(&str, &str)]) -> Project {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
     let target = target.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
     let dir = target.join(format!("tmp/edit-form-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("shop")).unwrap();
-    for (file, text) in [("model", MODEL), ("stock", STOCK), ("laws", LAWS)] {
+    for (file, text) in files {
         std::fs::write(dir.join(format!("shop/{file}.slg")), text).unwrap();
     }
     Project::open(&dir).unwrap()
@@ -388,6 +392,39 @@ shop/math.slg
     // `Kind` came with the text that moved, which the replacement does without: a lint says so.
     assert!(got.starts_with(math), "{got}");
     assert!(got.contains("\n+use shop.math.size;\n"), "{got}");
+}
+
+/// Which pretend answers hangs on what stands beside its handler, so a move that would change it is none.
+#[test]
+fn a_handler_and_the_pretend_that_answers_for_it_go_together() {
+    let bell = "\
+@uses(bell.write)
+handler bell {
+  @uses(bell.write)
+  rule ring();
+}
+
+handler Quiet() = {
+  bell.ring() -> ();
+}
+
+handler Late(by: Int) = {
+  bell.ring() -> ();
+}
+";
+    let project = project_of("words", &[("bell", bell)]);
+    let went = |targets: &[&str]| {
+        let edits: Vec<String> =
+            targets.iter().map(|t| format!(r#"{{"op":"move","target":"{t}","to":"shop.far"}}"#)).collect();
+        change(&project, &format!(r#"{{"edits":[{}]}}"#, edits.join(",")))
+            .map_err(|e| e.errors.iter().map(|d| format!("{}: {}", d.code, d.message)).collect::<Vec<_>>())
+    };
+    let stays =
+        "E-EDIT: tests run `shop.bell.Quiet` for `shop.bell.bell` because it stands beside it: they go together";
+    assert_eq!(went(&["Quiet"]), Err(vec![stays.to_string()]));
+    assert_eq!(went(&["bell.bell"]), Err(vec![stays.to_string()]));
+    assert!(went(&["Late"]).is_ok_and(|text| text.contains("+handler Late(by: Int) = {")));
+    assert!(went(&["bell.bell", "Quiet"]).is_ok_and(|text| text.contains("+handler bell {")));
 }
 
 #[test]

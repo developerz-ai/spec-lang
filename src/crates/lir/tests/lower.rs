@@ -3,10 +3,12 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_ir::LibPath;
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
+use std::collections::BTreeMap;
 
 fn program(src: &str) -> Checked {
     let text = format!("use cli;\n{src}");
@@ -204,6 +206,42 @@ test none = { assert hole([]) == [] and refused([]) == [] and counted([]) == 0; 
 fn an_empty_literal_nothing_types_is_unit() {
     let (_, l) = lir("test t = { assert [] + [] == []; }");
     green(&l);
+}
+
+/// What the lowering says to `src`, which may use the library `made`.
+fn refusals(src: &str) -> Vec<(String, u32)> {
+    let made = "@allows(rule)\nnote slow(n: Int);\npub type Ink = dark | light;\npub fn ink() -> Ink = dark;";
+    let files = BTreeMap::from([("held/made/vocab.slg".into(), made.into())]);
+    let libs = LibPath { dirs: vec!["held".into()], files, bundled: false };
+    let sources = vec![("m".into(), "m.slg".into(), src.into())];
+    let p =
+        Checked::typed(spec_lang_ir::load_sources_with(sources, &libs).unwrap_or_else(|f| panic!("{}", f.render())));
+    let p = p.unwrap();
+    let ds = spec_lang_lir::lower(&p).unwrap_err();
+    assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{ds:?}");
+    ds.into_iter().map(|d| (d.message, p.prog.sources.location(d.span.unwrap()).line)).collect()
+}
+
+#[test]
+fn what_a_library_says_and_no_table_holds_is_refused() {
+    let one = |what: &str, line: u32| vec![(format!("unsupported: {what}"), line)];
+    assert_eq!(refusals("use made;\n@slow(3)\nrule go() = { }"), one("a note of a library", 2));
+    assert_eq!(refusals("use made;\nfn dry(i: Ink) -> Bool = true;"), one("`Ink` of a vocabulary", 2));
+}
+
+#[test]
+fn a_default_of_an_operation_stands_where_it_is_left_out() {
+    let bell = |default: &str| {
+        format!(
+            "@uses(bell.write, bell.read)\nhandler bell {{\n  @uses(bell.write)\n  rule ring(n: Int, loud: Int = {default});\n  \
+             @uses(bell.read)\n  test rung -> List[Int];\n}}\nhandler Quiet(sums: mut List[Int] = []) = {{\n  \
+             bell.ring(n, loud) -> sums.push(n * loud);\n  bell.rung -> sums;\n}}\n\
+             @uses(bell.write)\nrule go() = {{ bell.ring(3); bell.ring(1, loud: 5); }}\ntest rings = {{ go(); assert bell.rung == [6, 5]; }}"
+        )
+    };
+    green(&lir(&bell("2")).1);
+    let found = refusals(&bell("n"));
+    assert_eq!(found, [("unsupported: a default of `loud` that needs another argument".to_string(), 13)]);
 }
 
 #[test]
