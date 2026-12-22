@@ -53,6 +53,13 @@ module Spec
     end
   end
 
+  # Where the item belongs in an ascending list that does not have it. Most come last.
+  def self.place(items, item)
+    return items.size if items.empty? || compare(items.last, item).negative?
+
+    items.bsearch_index { |other| compare(item, other).negative? }
+  end
+
   # Ascending and stable: equal items keep their order.
   def self.sort(items) = sort_by(items) { |item| item }
 

@@ -104,6 +104,26 @@ fn an_app_gets_its_libraries_runtimes_and_an_executable() {
     assert!(gemfile.contains("gem \"ffi\", \"1.17.4\""), "{gemfile}");
 }
 
+/// The first state, a stored value and an argument are computed or asked where no rule runs yet.
+#[test]
+fn an_app_computes_before_it_has_a_world() {
+    if !ruby() {
+        return;
+    }
+    let dir = scratch("app");
+    write(&dir, &PRINTER.app(&lower(&programs().join("app")), "Up").expect("prints"));
+    let up = |by: &str| {
+        let mut run = Command::new(dir.join("exe/up"));
+        let ran = run.args(["up", by]).current_dir(&dir).output().expect("runs");
+        let said = [ran.stdout, ran.stderr].map(|b| String::from_utf8_lossy(&b).into_owned());
+        (said.concat(), ran.status.code())
+    };
+    assert_eq!(up("3"), ("8\n".into(), Some(0)));
+    assert_eq!(up("4"), ("12\n".into(), Some(0)));
+    assert_eq!(up("101"), ("error: <by>: not a Small\n".into(), Some(2)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn an_app_that_is_not_there_is_refused() {
     let lir = lower(&repo().join("pocs/todo-app/src"));
@@ -212,6 +232,39 @@ fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
 }
 
 /// The vectors of `scripts/corpus/README.md`.
+/// An item that comes between others is put there: the ones it does not pass are not looked at again.
+#[test]
+fn a_new_item_or_key_finds_its_place_in_a_few_looks() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("places", &repo().join("src/corpus/f24-rule-atomic"));
+    let script = r##"
+require "spec"
+Row = Data.define(:name, :number)
+looks = 0
+Spec.singleton_class.prepend(Module.new { define_method(:compare) { |a, b| looks += 1; super(a, b) } })
+items = (0...1000).map { |n| Row.new("r", n * 2) }
+set, map = Spec::Sets.of(items), Spec::Maps.of(items.map { |item| [item, 0] })
+most = [-1, 0, 1, 998, 999, 1997, 1998, 1999, 5000].flat_map do |number|
+  item = Row.new("r", number)
+  looks = 0
+  more = Spec::Sets.add(set, item)
+  of_set, looks = looks, 0
+  wider = Spec::Maps.put(map, item, 1)
+  numbers = [*(0...1000).map { |n| n * 2 }, number].uniq.sort
+  right = more.map(&:number) == numbers && wider.keys.map(&:number) == numbers && wider[item] == 1
+  abort "#{number} is not in its place" unless right && more.frozen? && wider.frozen?
+  [of_set, looks]
+end.max
+abort "the old ones changed" unless set.size == 1000 && map.size == 1000
+puts most <= 3 * 12 ? "few" : "#{most} looks"
+"##;
+    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_digest_is_fnv_1a_over_lines() {
     if !ruby() {

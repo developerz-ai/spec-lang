@@ -1,0 +1,57 @@
+// The first world is computed: an initial value, a constant and the claim of a type may loop or recurse. So they run where
+// no rule does and no test has begun, and a claim runs again at every write.
+
+fn root(n: Int) -> Int = {
+  var i = 0;
+  while i * i < n { i = i + 1; }
+  return i;
+}
+
+fn digits(n: Int, above: Int = 10) -> Int = if n < above then 1 else 1 + digits(n, above * 10);
+
+type Square = Int where 0 <= self <= 10000 and root(self) * root(self) == self;
+
+type Pin = Int where digits(self) <= 4;
+
+type Safe(pin: Pin, size: Square);
+
+const START: Int = root(17);
+
+state level: Int = START;
+
+state area: Square = root(500) * root(500);
+
+state safe: Safe = Safe(4711, 16);
+
+@why("a claim is asked again at every write")
+@uses(area.write)
+pub rule square(side: 0..=50) = {
+  area = side * side;
+}
+
+@why("an argument is asked before the body")
+@uses(safe.write)
+pub rule lock(pin: Pin) = {
+  safe.pin = pin;
+}
+
+test the_first_world_is_computed = {
+  assert level == 5;
+  assert area == 529;
+  assert safe == Safe(4711, 16);
+}
+
+test a_write_that_holds = {
+  square(12);
+  assert area == 144;
+  lock(1234);
+  assert safe.pin == 1234;
+}
+
+@given(area -> root(100) * root(100))
+test a_given_world_is_computed = {
+  assert area == 100;
+}
+
+law the_area_is_a_square(t: Trace[square]) =
+  t.states.all(w => root(w.area) * root(w.area) == w.area);

@@ -221,7 +221,13 @@ module Spec
       ::Set.new(Spec.sort(items.uniq)).freeze
     end
 
-    def add(set, item) = set.include?(item) ? set : of(set.to_a << item)
+    def add(set, item)
+      return set if set.include?(item)
+
+      items = set.to_a
+      at = Spec.place(items, item)
+      (at == items.size ? set | [item] : ::Set.new(items.insert(at, item))).freeze
+    end
 
     def union(left, right) = right.subset?(left) ? left : of(left.to_a + right.to_a)
   end
@@ -246,9 +252,12 @@ module Spec
 
     # `m[k] = v`: replaces in place of the old entry, or adds where the key belongs.
     def put(map, key, value)
-      return map.merge(key => value).freeze if map.key?(key) || map.empty? || Spec.compare(map.keys.last, key).negative?
+      return map.merge(key => value).freeze if map.key?(key)
 
-      of(map.to_a << [key, value])
+      at = Spec.place(map.keys, key)
+      return map.merge(key => value).freeze if at == map.size
+
+      map.to_a.insert(at, [key, value]).to_h.freeze
     end
   end
 

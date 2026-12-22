@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-22`.** The judge, `src/bin/corpus`, runs every program here, the suites in `libs/` and the two POCs: 69 programs, 1,563 checks. The LIR evaluator, Rust, TypeScript and C++ agree with the engine on every check, and on the values each passing check computes; Ruby on all but `a_slice_fits` of `libs-text`, where it cannot `take` more than 2^63 characters.
+> **Status `As of 2026-12-22`.** The judge, `src/bin/corpus`, runs every program here, the suites in `libs/` and the proofs of concept. What a target refuses with a code, the `refused` of the program names; every other check must end on the LIR evaluator, Rust, TypeScript, Ruby and C++ as it does in the engine, and a passing one must compute the same values.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
@@ -81,6 +81,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `order-of-ends` | 4 | which of two ends is reached, left to right: a refusal, an overflow, a recursion without end |
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |
+| `claims-that-loop` | 4 | an initial value, a constant and the claim of a type run a loop or a recursion: before any world is there, and again at every write |
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
