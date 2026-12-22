@@ -1,5 +1,6 @@
 # Docs
 
+- [Learn it](learn/README.md): ten small programs, from a function to a law that finds what nobody asked
 - [The idea](idea/README.md): the design, one topic per file
 - [Decisions](decisions/README.md): one-way doors and what was rejected
 - [Proofs of concept](pocs/README.md): small programs for whoever builds the engine

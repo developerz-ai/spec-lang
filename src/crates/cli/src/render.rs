@@ -7,6 +7,7 @@ use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
+use spec_lang_verbs::explain::Page;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
@@ -79,7 +80,7 @@ pub fn diags(diags: &[Diag], sources: &SourceMap) -> String {
 }
 
 pub fn indented(text: &str) -> String {
-    text.lines().map(|l| format!("  {l}\n")).collect()
+    text.lines().map(|l| if l.is_empty() { "\n".to_string() } else { format!("  {l}\n") }).collect()
 }
 
 /// The counts of a run, and what was not run or went wrong with the cache.
@@ -176,6 +177,22 @@ pub fn card(c: &Card) -> String {
     for check in &c.checks {
         let line = format!("  {:<8} {}  {}", check.kind.as_str(), check.name, check.row.as_deref().unwrap_or(""));
         out += &format!("{}\n", line.trim_end());
+    }
+    out
+}
+
+/// What `explain` says of one thing.
+pub fn page(p: &Page) -> String {
+    let between = if p.says.contains('\n') { "\n\n" } else { ": " };
+    let mut out = format!("{}{between}{}\n", p.topic, p.says.trim_end());
+    for shown in &p.programs {
+        out += &format!("\n{}:\n\n{}", shown.title, indented(&shown.source));
+        if let Some(answer) = &shown.answer {
+            out += &format!("\n{}", indented(answer));
+        }
+    }
+    if !p.more.is_empty() {
+        out += &format!("\n{}\n", p.more.join("\n"));
     }
     out
 }

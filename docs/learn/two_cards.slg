@@ -1,0 +1,35 @@
+// 9. What nobody asked
+//
+// Who has two cards may put them together. The rule reads well, and its test passes.
+//
+// The law says: whatever is done, no stamp is lost. `t.steps` are the calls of a sequence, each with
+// the world `before` and `after` it.
+//
+// This one is red, and nobody wrote the case that broke it. Read the counterexample in the report:
+// the world it starts in, the call, what changed. Then say in your own words what somebody at the
+// counter did.
+//
+// The report has it as a test to paste. Lesson 10 has the mend.
+
+type Person = Ana | Bob | Cleo;
+
+state cards: Map[Person, Int];
+
+rule buy(who: Person) = {
+  cards[who] = (cards[who] else 0) + 1;
+}
+
+@guard(from in cards and to in cards else NoCard)
+rule join(from: Person, to: Person) = {
+  cards[to] = cards[to] + cards[from];
+  cards.remove(from);
+}
+
+law no_stamp_is_lost(t: Trace[join]) =
+  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum()); //~ F-LAW
+
+@given(cards -> Map(Ana -> 4, Bob -> 7))
+test two_cards_become_one = {
+  join(Ana, to: Bob);
+  cards -> Map(Bob -> 11);
+}

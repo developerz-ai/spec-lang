@@ -1,0 +1,59 @@
+// 10. The software
+//
+// The mend is one guard: a card is not joined to itself. The law is green, and the test at the end keeps
+// the case.
+//
+// `use cli;` loads a library. It adds `@on(cli("buy"))`, which says that somebody types `buy`, and
+// `out.line(..)`, which prints. `pub` is what others may call, `@why` says why it is there, and `@uses`
+// what it does to the world.
+//
+// `app` says which rules make a program and in which language it is printed:
+//
+//   spec-lang build counter.slg --out coffee
+//   coffee/StampCard/bin/build
+//   coffee/StampCard/dist/stamps buy ana
+//
+// Try: write `ruby`, `rust` or `cpp` for `ts`. Nothing else changes.
+
+use cli;
+
+type Person = Ana | Bob | Cleo;
+
+state cards: Map[Person, Int];
+
+fn line(who: Person) -> Text = "{who} has {cards[who] else 0}";
+
+@why("every cup is a stamp")
+@on(cli("buy"))
+@uses(cards.write, out.write)
+pub rule buy(who: Person) = {
+  cards[who] = (cards[who] else 0) + 1;
+  out.line(line(who));
+}
+
+@why("who has two cards may put them together")
+@on(cli("join"))
+@uses(cards.write, out.write)
+@guard(from != to else SameCard)
+@guard(from in cards and to in cards else NoCard)
+pub rule join(from: Person, to: Person) = {
+  cards[to] = cards[to] + cards[from];
+  cards.remove(from);
+  out.line(line(to));
+}
+
+@why("a stamp is a promise")
+law no_stamp_is_lost(t: Trace[join]) =
+  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum());
+
+@given(cards -> Map(Ana -> 4, Bob -> 7))
+test two_cards_become_one = {
+  join(Ana, to: Bob);
+  assert out.text == "Bob has 11\n";
+  join(Bob, to: Bob) -> fail SameCard;
+}
+
+@target(ts)
+@bin("stamps")
+@store(file(".stamps.json"))
+app StampCard(rules: [buy, join]);

@@ -54,6 +54,9 @@ export const COMPILER_INPUTS = [
   "!src/crates/*/tests/**",
   "!src/crates/*/README.md",
   "libs/**",
+  "docs/learn/*.slg",
+  "src/golden/**/*.slg",
+  "src/golden/**/edit.json",
   "src/Cargo.toml",
   "src/Cargo.lock",
   "rust-toolchain.toml",
@@ -101,7 +104,7 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
 }
 
 /** The programs that the tests of the crates read. */
-const PROGRAMS = ["src/{corpus,golden}/**", "libs/**", "pocs/{todo-app,platformer}/src/**"];
+const PROGRAMS = ["src/{corpus,golden}/**", "docs/learn/*.slg", "libs/**", "pocs/{todo-app,platformer}/src/**"];
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
 const POC_TOOLS = TOOLS.filter((t) => t !== "compiler" && t !== "target");
@@ -222,11 +225,11 @@ export const LEGS: Leg[] = [
     name: "slg-fmt",
     area: "src",
     about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
-    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,src/corpus,play/examples,pocs/*/src}/**/*.{slg,md}"],
+    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,docs/learn,src/corpus,play/examples,pocs/*/src}/**/*.{slg,md}"],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
-    run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
-    fix: ['"$(bin/toolchain)" fmt libs pocs/*/src src/corpus play/examples'],
+    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/src src/corpus play/examples'],
+    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/src src/corpus play/examples'],
     landing: true,
     seconds: 1,
   },

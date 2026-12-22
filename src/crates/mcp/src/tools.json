@@ -2,7 +2,7 @@
   {
     "name": "view",
     "title": "Read the program",
-    "description": "Without arguments: every declaration, a line each. With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`.",
+    "description": "Without arguments: every declaration, a line each. With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`. With `explain`: what a word of the language or a code of a diagnostic means, shown by programs.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -13,6 +13,7 @@
         "kind": {"enum": ["class", "state", "sequence", "modules", "effects", "calls", "impact"], "description": "with `as: diagram`"},
         "format": {"enum": ["markdown", "mermaid", "plantuml", "json"], "description": "of the diagram; markdown when absent"},
         "subject": {"type": "string", "description": "what the diagram is of: a type, a rule, a scenario"},
+        "explain": {"type": "string", "description": "`language`: all of it in ten small programs; a word (`law`, `@guard`, `Map`); a code (`E-NAME-UNKNOWN`)"},
         "handle": {"type": "string", "description": "`o:..`: go on reading a text that was too long for a reply"},
         "from": {"type": "integer", "minimum": 0, "description": "with `handle`: the byte to go on at"},
         "session": {"type": "string", "description": "read what this session has, unwritten edits included"}

@@ -13,6 +13,7 @@ mod commands;
 mod completions_cmd;
 mod diff_cmd;
 mod edit_cmd;
+mod explain_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod lir_cmd;

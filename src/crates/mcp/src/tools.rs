@@ -7,10 +7,11 @@ use spec_lang_testing::Config;
 use spec_lang_verbs::build::{self, Target};
 use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edit::Request;
+use spec_lang_verbs::explain::explain;
 use spec_lang_verbs::session::{Asked, Session};
 use spec_lang_verbs::test::{Suite, declarations};
 use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
-use spec_lang_verbs::{Project, Reply};
+use spec_lang_verbs::{Diagnostics, Project, Reply};
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -62,6 +63,12 @@ impl Tools {
     fn run(&mut self, tool: &str, args: &Args<'_>) -> Result<(Json, bool), Wrong> {
         if let Some(handle) = args.text("handle") {
             return Ok((self.long.piece(handle, args.number("from").unwrap_or(0))?, false));
+        }
+        // The language is the same whatever the program is, also when it has errors.
+        if let Some(topic) = args.text("explain") {
+            let result = explain(Some(topic))?.json();
+            let reply = Reply { verb: "view", ok: true, program: None, result, diagnostics: Diagnostics::default() };
+            return Ok((brief(reply, false, &mut self.long), false));
         }
         let name = args.text("session").map(str::to_string);
         let known = name.as_ref().and_then(|name| self.sessions.remove(name));

@@ -11,6 +11,7 @@ mod called;
 pub mod checks;
 pub mod diff;
 pub mod edit;
+pub mod explain;
 mod files;
 mod git;
 pub mod init;
@@ -25,4 +26,4 @@ pub mod test;
 pub mod view;
 
 pub use project::{Loaded, Overlay, Project, Stage, Stopped};
-pub use reply::Reply;
+pub use reply::{Diagnostics, Reply};

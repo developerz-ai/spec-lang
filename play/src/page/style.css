@@ -201,22 +201,30 @@ main {
   grid-area: pick;
   padding: 0.75rem 1.25rem 0.6rem;
 }
-#examples {
+#examples,
+#lessons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.15rem 1.1rem;
 }
+#lessons {
+  align-items: baseline;
+  color: var(--soft);
+}
 #examples button,
+#lessons button,
 #files button {
   padding: 0.15rem 0;
   color: var(--soft);
   border-bottom: 2px solid transparent;
 }
 #examples button:hover,
+#lessons button:hover,
 #files button:hover {
   color: var(--ink);
 }
 #examples [aria-pressed="true"],
+#lessons [aria-pressed="true"],
 #files [aria-pressed="true"] {
   color: var(--ink);
   border-color: var(--ink);
@@ -746,6 +754,7 @@ main {
     font-size: 1.5rem;
   }
   #examples button,
+  #lessons button,
   #files button {
     padding: 0.4rem 0;
   }

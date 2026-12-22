@@ -1,0 +1,32 @@
+// 6. A rule that says no
+//
+// A card has room for ten stamps. A full card is a free cup, and is empty then.
+//
+// `@guard(condition else Name)` stands before a rule and is asked before it: where the condition is
+// false, the rule does not run, and fails with that name. In a test, `-> fail Name` asks for it.
+//
+// `@given(..)` is the world a test begins in, so that nobody has to buy ten cups first.
+//
+// Try: `spec-lang test --mutate` makes small mistakes in the rules, one by one. Which one does no
+// test notice?
+
+state stamps: 0..=10 = 0;
+
+@guard(stamps < 10 else CardFull)
+rule buy() = {
+  stamps = stamps + 1;
+}
+
+@guard(stamps == 10 else NotYet)
+rule free_cup() = {
+  stamps = 0;
+}
+
+@given(stamps -> 9)
+test the_tenth_stamp_fills_the_card = {
+  free_cup() -> fail NotYet;
+  buy();
+  buy() -> fail CardFull;
+  free_cup();
+  assert stamps == 0;
+}

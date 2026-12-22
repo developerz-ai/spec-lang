@@ -156,6 +156,11 @@ impl Project {
         Ok(Project { dir, file, not_read, libs: LibPath::for_project(root), texts, lock })
     }
 
+    /// A program that is on no disk.
+    pub(crate) fn of_texts(texts: Texts, libs: LibPath) -> Project {
+        Project { dir: PathBuf::new(), file: None, not_read: Vec::new(), libs, texts, lock: Lock::default() }
+    }
+
     /// All that was read, to compare with another reading.
     pub fn as_read(&self) -> (Texts, Lock) {
         (self.texts.clone(), self.lock.clone())

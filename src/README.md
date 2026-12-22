@@ -11,6 +11,8 @@ bin/check src                                    # the gate; CI runs the same le
 cd src && cargo build --release -p spec-lang-cli
 target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
 target/release/spec-lang fmt --check ../pocs/todo-app/src     # name the files not in the one layout; without --check, rewrite them
+target/release/spec-lang explain 1                            # the language: ten lessons, each a program that runs
+target/release/spec-lang explain E-NAME-PRIVATE               # a code: a wrong program, what is said of it, a right one
 target/release/spec-lang test ../pocs/todo-app/src            # parse, check, lint, test
 target/release/spec-lang test ../pocs/todo-app/src --json     # the same as one JSON object: The reply, below
 target/release/spec-lang view ../pocs/todo-app/src board.done # one declaration and every check that reaches it
@@ -174,6 +176,18 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 | 2 | `whole`: the declaration with the first of the `fixes` made |
 | 3 | `steps`: the run that fails, line by line: each call with what it was given and gave, in it what each statement bound, wrote or decided, 200 lines at most. Without a fix, a note with the smallest expression for which a constant makes the check pass: there, or in what it is made of, is the wrong value |
 | 4 | a note to stop and ask whoever says what the check is to hold, with the handle of the run |
+## `explain` and the lessons
+
+`spec-lang explain` lists what there is: the ten lessons of [`docs/learn/`](../docs/learn/README.md), the words of the language and the codes.
+
+| It is asked | It gives |
+|---|---|
+| `7`, `language` | a lesson, or all ten in one go, which is what a model reads first; `--write` puts the programs of a lesson into the current directory |
+| `E-NAME-PRIVATE`, `E-NAME-PRIVATE/<case>` | what the code means, a program of [`golden/`](golden/README.md) that gets it, what the toolchain says of that program now, and a right one from [`lessons.md`](crates/diag/lessons.md) |
+| `law`, `@guard`, `..=` | a program that uses the word, from [`words.md`](crates/diag/words.md), the lines of the card about it, and the lessons that have it. A form this toolchain refuses is said to be missing |
+
+The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code and each word, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
+
 
 ## `spec-lang parse` and `spec-lang fmt`
 

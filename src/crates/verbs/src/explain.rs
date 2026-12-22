@@ -1,0 +1,307 @@
+//! `explain`: a code, a word of the language or a lesson, each shown by programs the gate runs. What the toolchain says
+//! of a wrong program is not written down here: the program of `src/golden/` is checked and tested on the spot.
+
+use crate::test::{self, Suite};
+use crate::{Overlay, Project};
+use spec_lang_cache::Store;
+use spec_lang_diag::{CODES, Diag, lesson, word, words};
+use spec_lang_ir::{LibPath, Texts, nearest};
+use spec_lang_syntax::SourceMap;
+use spec_lang_testing::Config;
+use spec_lang_wire::{Json, Object};
+use std::path::PathBuf;
+
+/// A program of `src/golden/`, by its path from there: `E-OPEN/division`.
+struct Case {
+    name: &'static str,
+    /// Its files, by their paths below it.
+    files: &'static [(&'static str, &'static str)],
+}
+
+include!(concat!(env!("OUT_DIR"), "/golden.rs"));
+
+/// `docs/learn/`, in the order it is read.
+pub const LESSONS: [(&str, &str); 10] = [
+    ("cup_price.slg", include_str!("../../../../docs/learn/cup_price.slg")),
+    ("sleeve.slg", include_str!("../../../../docs/learn/sleeve.slg")),
+    ("sizes.slg", include_str!("../../../../docs/learn/sizes.slg")),
+    ("ten_cups.slg", include_str!("../../../../docs/learn/ten_cups.slg")),
+    ("stamps.slg", include_str!("../../../../docs/learn/stamps.slg")),
+    ("full_card.slg", include_str!("../../../../docs/learn/full_card.slg")),
+    ("cards.slg", include_str!("../../../../docs/learn/cards.slg")),
+    ("free_cup.slg", include_str!("../../../../docs/learn/free_cup.slg")),
+    ("two_cards.slg", include_str!("../../../../docs/learn/two_cards.slg")),
+    ("counter.slg", include_str!("../../../../docs/learn/counter.slg")),
+];
+
+/// All of the lessons at once, for a reader who wants the language and not the way to it.
+const LANGUAGE: &str = "language";
+/// The codes, a line each.
+const ALL_CODES: &str = "codes";
+
+/// What is said of one thing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub topic: String,
+    pub says: String,
+    pub programs: Vec<Shown>,
+    pub more: Vec<String>,
+}
+
+/// A program, and what the toolchain says of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub title: String,
+    pub source: String,
+    pub answer: Option<String>,
+}
+
+/// The page of `topic`, or of what there is to ask for.
+pub fn explain(topic: Option<&str>) -> Result<Page, String> {
+    let Some(topic) = topic else { return Ok(contents()) };
+    if topic == LANGUAGE {
+        return Ok(language());
+    }
+    if topic == ALL_CODES {
+        return Ok(codes());
+    }
+    if let Some(n) = topic.parse::<usize>().ok().filter(|n| (1..=LESSONS.len()).contains(n)) {
+        return Ok(lesson_page(n));
+    }
+    let code = topic.to_uppercase();
+    let (code, case) = code
+        .split_once('/')
+        .map_or((code.as_str(), None), |(code, _)| (code, topic.split_once('/').map(|(_, name)| name)));
+    if let Some(row) = rows().find(|r| r.code == code) {
+        return of_code(&row, case);
+    }
+    of_word(topic).ok_or_else(|| {
+        let known: Vec<String> = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).collect();
+        // Codes are written in capitals, words in small letters.
+        let near = nearest(topic, known.iter()).or_else(|| nearest(&topic.to_uppercase(), known.iter()));
+        match near {
+            Some(near) => format!("nothing is called `{topic}`: did you mean `{near}`?"),
+            None => format!("nothing is called `{topic}`: `explain` alone says what there is"),
+        }
+    })
+}
+
+impl Page {
+    fn new(topic: &str, says: impl Into<String>) -> Page {
+        Page { topic: topic.to_string(), says: says.into(), programs: Vec::new(), more: Vec::new() }
+    }
+
+    fn shows(mut self, title: impl Into<String>, source: &str, answer: Option<String>) -> Page {
+        self.programs.push(Shown { title: title.into(), source: source.trim_end().to_string(), answer });
+        self
+    }
+
+    fn and(mut self, more: impl Into<String>) -> Page {
+        self.more.push(more.into());
+        self
+    }
+
+    pub fn json(&self) -> Object {
+        let shown = |p: &Shown| {
+            Object::new().set("title", &p.title).set("source", &p.source).set_opt("answer", p.answer.as_ref())
+        };
+        Object::new()
+            .set("topic", &self.topic)
+            .set("says", &self.says)
+            .set("programs", self.programs.iter().map(shown).collect::<Json>())
+            .set("more", &self.more)
+    }
+}
+
+fn contents() -> Page {
+    let titles: String = (1..=LESSONS.len()).map(|n| format!("{n:>4}  {}\n", title(n))).collect();
+    let of: Vec<&str> = words().collect();
+    let says = format!(
+        "Ten lessons, each a small program that runs: `spec-lang explain 1`\n\n{titles}\nWords of the language: \
+         `spec-lang explain law`\n\n{}\n",
+        lines_of(&of)
+    );
+    Page::new("spec-lang", says)
+        .and("`explain E-NAME-UNKNOWN`: a code of a message; `explain codes` lists them")
+        .and("`explain language`: the ten lessons in one go")
+}
+
+/// Words side by side, as many in a line as fit.
+fn lines_of(words: &[&str]) -> String {
+    let mut lines = vec![String::from(" ")];
+    for word in words {
+        if lines.last().is_some_and(|l| l.len() + word.len() > 100) {
+            lines.push(String::from(" "));
+        }
+        if let Some(line) = lines.last_mut() {
+            line.push(' ');
+            line.push_str(word);
+        }
+    }
+    lines.join("\n")
+}
+
+fn language() -> Page {
+    let start = "The language in ten programs, each complete. A comment says what is new in it. Two of them are red on \
+                 purpose: a line that ends in `//~ CODE` gets that code.";
+    let page = (1..=LESSONS.len()).fold(Page::new(LANGUAGE, start), |page, n| {
+        let (file, text) = LESSONS[n - 1];
+        page.shows(file, text, None)
+    });
+    page.and("`explain Map`, `explain law`, `explain @guard`: one word, with a program")
+}
+
+/// The first line of a lesson says its number and what it is about.
+fn title(n: usize) -> &'static str {
+    let first = LESSONS[n - 1].1.lines().next().unwrap_or("");
+    first.split_once(". ").map_or(first, |(_, title)| title)
+}
+
+fn lesson_page(n: usize) -> Page {
+    let (file, text) = LESSONS[n - 1];
+    let page = Page::new(&n.to_string(), title(n)).shows(file, text, None);
+    let page = page.and(format!("to try it: `spec-lang explain {n} --write`, then `spec-lang test {file}`"));
+    if n < LESSONS.len() { page.and(format!("next: `spec-lang explain {}`, {}", n + 1, title(n + 1))) } else { page }
+}
+
+/// The file of a lesson and its text.
+pub fn lesson_file(topic: &str) -> Option<(&'static str, &'static str)> {
+    let n = topic.parse::<usize>().ok()?;
+    LESSONS.get(n.checked_sub(1)?).copied()
+}
+
+/// A row of the registry.
+struct Row {
+    code: &'static str,
+    means: &'static str,
+    /// Whether the toolchain has it, and no design alone.
+    raised: bool,
+}
+
+fn rows() -> impl Iterator<Item = Row> {
+    let mut raised = true;
+    CODES.lines().filter_map(move |line| {
+        raised &= line != "## Reserved";
+        let (code, rest) = line.strip_prefix("| `")?.split_once("` | ")?;
+        Some(Row { code, means: rest.split(" | ").next().unwrap_or(rest), raised })
+    })
+}
+
+fn codes() -> Page {
+    let all: String = rows().filter(|r| r.raised).map(|r| format!("  {:<21} {}\n", r.code, r.means)).collect();
+    Page::new(ALL_CODES, all)
+}
+
+fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
+    let code = row.code;
+    let mut page = Page::new(code, row.means);
+    if !row.raised {
+        return Ok(page.and("the design has this code; this toolchain reports it nowhere yet"));
+    }
+    let mut cases: Vec<&Case> = GOLDEN.iter().filter(|c| c.name.split('/').next() == Some(code)).collect();
+    cases.sort_by_key(|c| (c.files.len(), c.files.iter().map(|(_, text)| text.len()).sum::<usize>()));
+    let called = |c: &Case| c.name.split('/').nth(1).unwrap_or("");
+    let names: Vec<&str> = cases.iter().map(|c| called(c)).collect();
+    let case = match wanted {
+        None => cases.first(),
+        Some(name) => Some(
+            cases
+                .iter()
+                .find(|c| called(c) == name)
+                .ok_or_else(|| format!("no program of `{code}` is called `{name}`: one of {}", names.join(", ")))?,
+        ),
+    };
+    if let Some(case) = case {
+        page = page.shows("wrong", &case.source(), case.answer(code));
+    }
+    if let Some(lesson) = lesson(code) {
+        page = page.shows("right", lesson.form, None).and(format!("card: {}", unescaped(lesson.card)));
+    }
+    let others: Vec<&str> = names.into_iter().filter(|n| case.is_none_or(|c| called(c) != *n)).collect();
+    if let Some(first) = others.first() {
+        page =
+            page.and(format!("more programs that get it: {} (`spec-lang explain {code}/{first}`)", others.join(", ")));
+    }
+    Ok(page)
+}
+
+/// A line of a table of the card, without what keeps its bars from ending a cell.
+fn unescaped(card: &str) -> String {
+    card.replace("\\|", "|")
+}
+
+fn of_word(topic: &str) -> Option<Page> {
+    if let Some(lesson) = word(topic) {
+        let mut page = Page::new(topic, unescaped(lesson.card)).shows("for example", lesson.form, None);
+        let uses = |text: &str| code_of(text).any(|w| w == topic.trim_start_matches('@'));
+        let in_lessons: Vec<String> =
+            (1..).zip(&LESSONS).filter(|(_, (_, text))| uses(text)).map(|(n, _)| n.to_string()).collect();
+        if let Some(first) = in_lessons.first() {
+            page = page.and(format!("in the lessons {}: `spec-lang explain {first}`", in_lessons.join(", ")));
+        }
+        return Some(page);
+    }
+    // What the card has and the toolchain refuses has a program that shows so.
+    let bare = topic.trim_start_matches('@').trim_end_matches("()");
+    let refused =
+        ["kind", "note", "type", "core", "trigger", "body"].map(|form| format!("/{form}-{}", bare.to_lowercase()));
+    let case = GOLDEN.iter().find(|c| refused.iter().any(|end| c.name.ends_with(end.as_str())))?;
+    let code = case.name.split('/').next()?;
+    let says = format!("`{topic}` is of the language, and this toolchain does not have it yet");
+    Some(Page::new(topic, says).shows("refused", &case.source(), case.answer(code)))
+}
+
+/// The words of a program, its comments left out.
+fn code_of(text: &str) -> impl Iterator<Item = &str> {
+    let lines = text.lines().map(|l| l.split("//").next().unwrap_or(""));
+    lines.flat_map(|l| l.split(|c: char| !(c.is_alphanumeric() || c == '_')))
+}
+
+impl Case {
+    /// Its files as somebody reads them: without the marks of the test, the request of an edit too.
+    fn source(&self) -> String {
+        let one = |(path, text): &(&str, &str)| {
+            let text = unmarked(text);
+            if self.files.len() == 1 { text } else { format!("// {path}\n{text}") }
+        };
+        self.files.iter().map(one).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The first thing the toolchain says of it with this code.
+    fn answer(&self, code: &str) -> Option<String> {
+        // An edit answers a request, and no text of a program.
+        if self.files.iter().any(|(path, _)| *path == "edit.json") {
+            return None;
+        }
+        let (project, libs) = self.files.iter().partition::<Vec<_>, _>(|(path, _)| !path.starts_with("libs/"));
+        let texts: Texts = project
+            .iter()
+            .map(|(path, text)| (PathBuf::from(path.strip_prefix("src/").unwrap_or(path)), unmarked(text)))
+            .collect();
+        let mut path = LibPath::bundled();
+        path.dirs.extend((!libs.is_empty()).then(|| PathBuf::from("libs")));
+        path.files = libs.iter().map(|(path, text)| (PathBuf::from(path), unmarked(text))).collect();
+        said(&Project::of_texts(texts, path), code)
+    }
+}
+
+fn said(project: &Project, code: &str) -> Option<String> {
+    let first = |all: &[Diag], sources: &SourceMap| {
+        Some(all.iter().find(|d| d.code == code)?.human(sources).trim_end().to_string())
+    };
+    let loaded = match project.check(&Overlay::new()) {
+        Ok(loaded) => loaded,
+        Err(stopped) => return first(stopped.errors(), stopped.sources()),
+    };
+    let mut suite = Suite::of(loaded, false);
+    let config = Config::default();
+    let mut tested = suite.run_some(&test::all(&suite.loaded), config, &Store::Off);
+    suite.explain(project, &mut tested, config, &Store::Off);
+    let found: Vec<Diag> = tested.report.checks.into_iter().filter_map(|c| c.diag).chain(suite.warnings).collect();
+    first(&found, &suite.loaded.program.prog.sources)
+}
+
+/// A text without the marks `//~ CODE` that say where the test wants what.
+fn unmarked(text: &str) -> String {
+    text.lines().map(|l| format!("{}\n", l.split("//~").next().unwrap_or(l).trim_end())).collect()
+}

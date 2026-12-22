@@ -23,7 +23,7 @@ mod teach;
 use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
 pub use saw::{Saw, Seen, Was};
 use spec_lang_syntax::{Diagnostic, Span};
-pub use teach::{Lesson, family, lesson};
+pub use teach::{Lesson, family, lesson, word, words};
 
 /// Error, warning, a failed check, or a blocked one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

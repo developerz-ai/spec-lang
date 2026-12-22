@@ -1,0 +1,33 @@
+// 7. Many of them
+//
+// Everybody has a card of their own.
+//
+// `Map[Person, Int]` holds a number for each person who has one. `cards[who]` fails with `Missing`
+// for somebody who has none; `cards[who] else 0` says what to take then. `who in cards` asks.
+// Lists, maps and sets answer questions about all they hold: `.values`, `.sum()`, `.all(..)`,
+// `.filter(..)`, `.map(..)`, where `n => n > 0` is a small function without a name.
+//
+// `{ }` inside a text is a value.
+//
+// Try: `spec-lang explain Map`.
+
+type Person = Ana | Bob | Cleo;
+
+state cards: Map[Person, Int];
+
+rule buy(who: Person, cups: 1..=5) = {
+  cards[who] = (cards[who] else 0) + cups;
+}
+
+fn stamps() -> Int = cards.values.sum();
+fn line(who: Person) -> Text = "{who} has {cards[who] else 0}";
+
+test a_card_each = {
+  buy(Ana, cups: 2);
+  buy(Bob, cups: 1);
+  buy(Ana, cups: 3);
+  cards -> Map(Ana -> 5, Bob -> 1);
+  assert stamps() == 6 and not (Cleo in cards);
+  assert line(Ana) == "Ana has 5" and line(Cleo) == "Cleo has 0";
+  assert cards.values.filter(n => n > 1) == [5];
+}

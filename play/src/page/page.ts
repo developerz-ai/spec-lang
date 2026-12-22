@@ -6,6 +6,7 @@ import { annotate } from "./annotate.ts";
 import { find, h } from "./dom.ts";
 import { Editor } from "./editor.ts";
 import { EXAMPLES, type Example } from "./examples.ts";
+import { LESSONS } from "./lessons.ts";
 import { begin, broken, type Results, type Verdict } from "./results.ts";
 import { fromFragment, toFragment } from "./share.ts";
 import { type Actions, type Broke, drawStage, onStage, type View } from "./stage.ts";
@@ -41,9 +42,10 @@ export class Page {
 
   constructor() {
     find("#editor").replaceWith(this.#editor.element);
-    const choose = (e: Example, i: number) =>
-      h("button", { type: "button", "data-example": e.id, title: `Key ${i + 1}`, click: () => this.#show(e) }, e.name);
-    find("#examples").replaceChildren(...EXAMPLES.map(choose));
+    const choose = (e: Example, title: string) =>
+      h("button", { type: "button", "data-example": e.id, title, click: () => this.#show(e) }, e.name);
+    find("#examples").replaceChildren(...EXAMPLES.map((e, i) => choose(e, `Key ${i + 1}`)));
+    find("#lessons").append(...LESSONS.map((e) => choose(e, e.prompt)));
     find("#break").addEventListener("click", () => void this.#breakIt());
     find("#share").addEventListener("click", () => void this.#share());
     document.addEventListener("keydown", (event) => this.#key(event));
@@ -62,7 +64,7 @@ export class Page {
     } catch (error) {
       this.#say(`This link cannot be read: ${error instanceof Error ? error.message : error}.`);
     }
-    this.#show(EXAMPLES.find((e) => `#${e.id}` === location.hash) ?? EXAMPLES[0]);
+    this.#show([...EXAMPLES, ...LESSONS].find((e) => `#${e.id}` === location.hash) ?? EXAMPLES[0]);
   }
 
   /** The interpreter is ready: check what is open. */

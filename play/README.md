@@ -47,7 +47,7 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
 | [`../src/crates/play`](../src/crates/play/src/lib.rs) | open, run, replay, explain, break; answers in JSON; `boundary.rs` is all that WebAssembly exports |
 | `src/engine/` | the typed boundary (`protocol.ts`, `interpreter.ts`), the workers, the order of checks |
 | `src/page/` | editor, stage, style; plain TypeScript and CSS |
-| `examples/` | the programs, except todo |
+| `examples/` | the programs, except todo and the ten lessons of [`docs/learn`](../docs/learn/README.md) |
 | `fonts/` | [Recursive](https://github.com/arrowtype/recursive) cut to four faces and Latin text, under the [SIL Open Font License](fonts/OFL.txt) |
 | `test/` | unit tests, and every example in WebAssembly against `spec-lang test --json`, check by check |
 
