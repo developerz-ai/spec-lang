@@ -53,7 +53,7 @@ module Libs
         at = app.note("store")["at"]
         raise ArgumentError, "@store(#{at.name}(...)): this runtime keeps a store in a file" unless at.name == "file"
 
-        configured = env["#{app.note("bin")["name"].upcase}_STORE"]
+        configured = env["#{app.note("bin")["name"].upcase.tr("-", "_")}_STORE"]
         path = configured.nil? || configured.empty? ? at.args.fetch("path") : configured
         Store::FileStore.new(path, Store::Schema.new(program, app))
       end

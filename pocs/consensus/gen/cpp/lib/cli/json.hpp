@@ -36,5 +36,7 @@ struct JsonEntry {
 
 // The document, or nothing when the text is not one JSON value. The text must be valid UTF-8.
 std::optional<Json> read_json(std::string_view text);
+// Whether the reader comes to the end of a document: false when it is nested too deep.
+bool is_readable(std::string_view document);
 
 }  // namespace lib::cli

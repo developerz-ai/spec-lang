@@ -60,4 +60,8 @@ export const app: rt.App<World> = {
     togetherTerminalShowRule,
     togetherTerminalPlayRule,
   ],
+  stored: [
+    { state: "together.terminal.mine", key: "mine" },
+    { state: "together.terminal.log", key: "log" },
+  ],
 };

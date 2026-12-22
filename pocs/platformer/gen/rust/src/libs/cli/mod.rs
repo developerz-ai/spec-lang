@@ -67,12 +67,7 @@ pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
             emit(&mut stderr, "error: Contended\n");
             ExitCode::from(1)
         }
-        Err(Failure::Store(e)) => {
-            let why = match e {
-                store::StoreError::Unreadable => "unreadable",
-                store::StoreError::Full => "full",
-                _ => "unwritable",
-            };
+        Err(Failure::Store(why)) => {
             let path = store.as_ref().map_or(String::new(), |s| s.path().display().to_string());
             emit(&mut stderr, &format!("error: store {path}: {why}\n"));
             ExitCode::from(3)
@@ -105,7 +100,8 @@ fn run<P: Program>(
     let lock = store.map(|s| s.lock(rule.writes)).transpose().map_err(Failure::Store)?;
     let before = store.map(store::Store::bytes).transpose().map_err(Failure::Store)?.flatten();
     if let Some(bytes) = &before {
-        m.set_world(store::load(app, bytes).map_err(Failure::Store)?);
+        let world = store::load(app, m.world().clone(), bytes).map_err(Failure::Store)?;
+        m.set_world(world);
     }
     if let Err(refusal) = settle((rule.call)(&mut m, values)).map_err(stopped)? {
         return Err(Failure::Refused(refusal.name));

@@ -10,7 +10,7 @@ require_relative "schema"
 module Libs
   module Cli
     module Store
-      # Where every state of the app lives between runs: load before the rule, one lock around it, an atomic
+      # Where the states the app stores live between runs: load before the rule, one lock around it, an atomic
       # replace after it.
       class FileStore
         def initialize(path, schema, lock_timeout: Lock::TIMEOUT)
@@ -47,6 +47,8 @@ module Libs
         # A missing store is the initial world.
         def decode(bytes)
           bytes.nil? ? @schema.initial : @schema.decode(bytes)
+        rescue OtherStates => e
+          raise Unreadable.new(@path, e.message)
         rescue Malformed
           raise Unreadable, @path
         end
@@ -61,7 +63,7 @@ module Libs
           AtomicFile.replace(@path, bytes)
         rescue TooLarge
           raise Full, @path
-        rescue SystemCallError, IOError, Unkeepable
+        rescue SystemCallError, IOError
           raise Unwritable, @path
         end
       end

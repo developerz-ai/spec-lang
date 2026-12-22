@@ -83,8 +83,36 @@ fn two_states_of_one_name_are_told_apart() {
         ],
     );
     let m = model(&p);
-    assert_eq!(m.states.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["a.n", "only", "b.n"]);
+    assert_eq!(m.states.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["a.n", "only", "b.n"]);
     assert_eq!(rule(&m, "go").writes.len(), 2);
+}
+
+/// What another module keeps is not the app's to store, whatever its name and whether or not it is plain data.
+#[test]
+fn an_app_stores_the_states_of_the_modules_whose_rules_it_reaches() {
+    let p = over_shell(
+        "stored",
+        &[
+            ("a", "state n: Int = 0;\npub rule up() = { n = n + 1; }"),
+            ("b", "state version: Int = 0;\nstate first: Int = 0;\npub rule set() = { version = 1; first = 2; }"),
+            (
+                "c",
+                "use b;\nstate last: Int = 0;\npub rule go() = { last = n(); }\nfn n() -> Int = b.first;\napp A(rules: [go]);",
+            ),
+            ("d", "use a;\nuse b;\npub rule all() = { a.up(); b.set(); }\napp B(rules: [all]);"),
+        ],
+    );
+    let stored = |app: &str| {
+        let app = p.lir.apps.iter().find(|a| a.name == app).unwrap();
+        let states = AppModel::of(&p.lir, &p.facts, app).unwrap_or_else(|ds| panic!("{ds:?}")).states;
+        states.iter().map(|s| format!("{} as {}", p.lir.state(s.id).info.qualified, s.key)).collect::<Vec<_>>()
+    };
+    assert_eq!(stored("A"), ["c.last as last"], "a state that is only read keeps its initial value");
+    assert_eq!(
+        stored("B"),
+        ["a.n as n", "b.version as b.version", "b.first as first"],
+        "`version` is the store's own; `all` has no state in its module"
+    );
 }
 
 #[test]

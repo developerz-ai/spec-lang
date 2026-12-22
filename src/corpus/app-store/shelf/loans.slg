@@ -1,0 +1,43 @@
+// The second module of the app: a state with the name of one of shelf.books, and one with the name of the file's own key.
+
+use cli;
+use shelf.room;
+
+state count: Int = 0;
+state version: Int = 0;
+// `none`: nobody has a book. `Some(none)`: somebody without a name.
+state last: Option[Option[Text]] = none;
+state readers: Set[Text] = Set();
+
+@why("a book goes out, to somebody or to nobody in particular; how many readers there may be is no state of the app's")
+@on(cli("lend"))
+@uses(count.write, version.write, last.write, readers.write, room.limit.read, out.write)
+@guard(readers.size < room.limit else Full)
+pub rule lend(to: Option[Text] = none) = {
+  count = count + 1;
+  version = version + 1;
+  last = Some(to);
+  match to {
+    Some(name) => { readers.insert(name); }
+    none => {}
+  }
+  out.line("{count}");
+}
+
+@why("nobody has a book any more")
+@on(cli("clear"))
+@uses(last.write)
+pub rule clear() = {
+  last = none;
+}
+
+@why("who had the last one")
+@on(cli("last"))
+@uses(last.read, out.write)
+pub rule show() = {
+  out.line("{last}");
+}
+
+@why("binds a world read from the file, together with a state that is not in it")
+law readers_have_room(t: Trace[lend | room.widen]) =
+  t.states.all(w => w.readers.size <= w.limit);

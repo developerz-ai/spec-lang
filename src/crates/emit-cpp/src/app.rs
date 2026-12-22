@@ -10,7 +10,7 @@ use spec_lang_emit::library::{Runtime, Runtimes};
 use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, TypeIndex};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
-use spec_lang_ir::{StateId, TypeId};
+use spec_lang_ir::TypeId;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
@@ -280,13 +280,12 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     let mut states = Vec::new();
     let mut get = Vec::new();
     let mut set = String::new();
-    for (i, s) in (0..).zip(&model.states) {
-        let field = g.state_field(StateId(i));
-        let name = &lir.state(StateId(i)).info.name;
+    for (i, s) in model.states.iter().enumerate() {
+        let field = g.state_field(s.id);
         states.push(format!(
             "{{{}, {}, &{}}}",
             string_literal(&s.qualified),
-            string_literal(name),
+            string_literal(&s.key),
             type_ref(model, s.ty)
         ));
         get.push(format!("to_data(ctx.world.{field})"));

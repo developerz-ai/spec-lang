@@ -359,7 +359,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoCpp",
@@ -391,7 +392,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoRuby",
@@ -423,7 +425,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoRust",
@@ -455,6 +458,7 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
 end

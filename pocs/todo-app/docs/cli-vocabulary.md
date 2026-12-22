@@ -8,7 +8,7 @@
 |---|---|---|
 | trigger | `@on(cli("name"))` on a `rule` or `task` | the program's user runs `<bin> name ...`; parameters become arguments |
 | note | `@bin("todo")` on an `app` | the executable's name |
-| note | `@store(file(".todo.json"))` on an `app` | where every `state` of the app's modules lives between runs; relative to the working directory |
+| note | `@store(file(".todo.json"))` on an `app` | where every `state` of the modules whose rules the app can reach lives between runs; relative to the working directory |
 | effect | `out.line(text)` | one line on standard output, sent after commit |
 | handler | `out.text` in a test | everything `out.line` sent in this test, each line ending in `\n` |
 

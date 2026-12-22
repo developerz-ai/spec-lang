@@ -3,7 +3,8 @@
 use std::fmt;
 use std::io;
 
-/// Why the store's bytes are not a world. The user is told only "unreadable"; the reason is for tests and debugging.
+/// Why the store's bytes are not a world. The user is told which state only one of the store and the app has, else only
+/// "unreadable"; any other reason is for tests and debugging.
 #[derive(Debug)]
 pub enum Unreadable {
     /// The file exists and could not be read.
@@ -13,6 +14,8 @@ pub enum Unreadable {
     Syntax(usize),
     /// A string escape that names no character: a bad `\u`, a lone surrogate.
     Escape(usize),
+    /// The store of another app, or of another version of this one: which state only one of the two has.
+    States(String),
     UnknownKey,
     DuplicateKey,
     MissingKey,
@@ -37,6 +40,7 @@ impl fmt::Display for Unreadable {
             Self::NotUtf8 => f.write_str("not UTF-8"),
             Self::Syntax(at) => write!(f, "not the expected JSON at byte {at}"),
             Self::Escape(at) => write!(f, "bad string escape at byte {at}"),
+            Self::States(why) => f.write_str(why),
             Self::UnknownKey => f.write_str("a key the store does not have"),
             Self::DuplicateKey => f.write_str("a key twice in one object"),
             Self::MissingKey => f.write_str("a key is missing"),

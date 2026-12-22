@@ -64,7 +64,7 @@ module Libs
         Dir.mktmpdir do |dir|
           path = File.join(dir, "store.json")
           File.write(path, "not json\n")
-          key = "#{App::MANIFEST.note("bin")["name"].upcase}_STORE"
+          key = "#{App::MANIFEST.note("bin")["name"].upcase.tr("-", "_")}_STORE"
           code, out, err = run_app(command.name, env: { key => path })
           assert_equal [STORE, "", "error: store #{path}: unreadable\n"], [code, out, err]
           assert_equal "not json\n", File.read(path)

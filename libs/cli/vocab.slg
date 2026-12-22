@@ -9,7 +9,7 @@ note cli(command: Text);
 @allows(app)
 note bin(name: Text);
 
-@why("where every state of the app's modules lives between runs")
+@why("where every state of the modules whose rules the app can reach lives between runs")
 @allows(app)
 note store(at: Store);
 

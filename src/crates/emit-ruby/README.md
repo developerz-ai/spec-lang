@@ -78,7 +78,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 | Arguments | by position up to the first parameter with a default, by keyword from there |
 | Names Ruby cannot take | a trailing underscore (`end_`, `hash_`), and a number when the program declares that too (`hash__2`); `self` in a claim is `this`; a top-level module named like a Ruby or runtime constant gets one too |
 | A check a parameter already met | not repeated on a write of that parameter to a place of the same type; nor is what a removal leaves of a collection whose type has no claim of its own |
-| The store's shape (`libs/cli`) | from the states' types: scalars, then collections; a `Map` of records whose first field has the key's type is an array of the records |
+| The store's shape (`libs/cli`) | the [library's](../../../libs/cli/real/README.md#the-store), from the states' types and `stored` of the app |
 | The store's environment variable, raylib's and the assets' | `<BIN>_STORE`, `<BIN>_RAYLIB`, `<BIN>_ASSETS`, from `@bin` |
 
 ## Limits

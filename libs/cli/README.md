@@ -1,12 +1,12 @@
 # `cli`
 
-A program its user runs from a shell: one command per rule, its parameters the arguments, the world kept in a file between runs. The form is in [`vocab.slg`](vocab.slg); what each piece means, byte for byte, is the todo POC's [vocabulary card](../../pocs/todo-app/docs/cli-vocabulary.md) and [contract](../../pocs/todo-app/docs/contract.md), which a runtime in `real/` must follow.
+A program its user runs from a shell: one command per rule, its parameters the arguments, its states kept in a file between runs. The form is in [`vocab.slg`](vocab.slg); what each piece means, byte for byte, is the todo POC's [vocabulary card](../../pocs/todo-app/docs/cli-vocabulary.md) and [contract](../../pocs/todo-app/docs/contract.md), which a runtime in `real/` must follow.
 
 | Adds | Form | Checked here |
 |---|---|---|
 | trigger | `@on(cli("add"))` on a rule | one text argument |
 | app note | `@bin("todo")` | one text |
-| app note | `@store(file(".todo.json"))` | a `Store`, whose one variant is `file(path)` |
+| app note | `@store(file(".todo.json"))`: every state of the modules whose rules the app can reach ([the file](real/README.md#the-store)) | a `Store`, whose one variant is `file(path)` |
 | handler `out` | `out.line(text)` in a rule; effect `out.write` | a rule sends it, a `fn` cannot |
 | test handler | `out.text` in a test | read by tests only, in any module |
 

@@ -20,15 +20,35 @@ Two sides agree on a check when their statuses and their digests are equal; a pa
 
 ## What a program says about itself
 
-Three files beside its source, all optional, blank lines and `#` comments left out:
+Four files beside its source, all optional, blank lines and `#` comments left out:
 
 | File | A line | Says |
 |---|---|---|
 | `expected.tsv` | `<check>` TAB `fail` or `blocked` TAB `<code>` | the engine must end this check so, with this code. Every check it does not name must pass, or be blocked by `B-FOREIGN` |
 | `refused` | `<side> <code>` | this side (`lir` or a target) must refuse the program, with this one code; every other side must take it |
 | `warns` | `<code>` | the program carries this warning because of what it pins, as a value nobody reads where only its evaluation counts. Any other warning, and a line whose warning is gone, stops it |
+| `runs.txt` | below | what its app does at a shell, in every target that takes the program |
 
 A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors.
+
+## What an app does
+
+Checks never meet what a library's runtime does for an app: its arguments, its store, its exit code. `runs.txt` says it, and each target's app, printed and built by its own `bin/build`, must do it byte for byte. All of them against the same bytes, so what one stores every other reads.
+
+| Line | Means |
+|---|---|
+| `bin book-shelf` · `store .shelf.json` | at the top: the executable, and the file its store is |
+| `app rust ShelfRust` | at the top, for each target: the app that is printed for it |
+| `# case: <name>` | starts a case, in a new empty directory |
+| `$ ["add","x"]` | a call with these arguments, a JSON array |
+| `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
+| `? 3` | the call's exit code; 0 where the line is missing |
+| `& NAME=value` | sets a variable for every call after it in the case |
+| `< text` | writes the store: the text and a line feed |
+| `= text` · `= absent` | the store holds exactly the text and a line feed; there is no file |
+| `>j` `!j` `<j` `=j` | the same, with the text as a JSON string literal |
+
+These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) of the to-do app.
 
 ## The digest
 

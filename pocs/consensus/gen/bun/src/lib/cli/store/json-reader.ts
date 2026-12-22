@@ -15,8 +15,21 @@ export type Json =
 
 export type JsonResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly reason: string };
 
-/** Deeper than any store; it bounds recursion so hostile input cannot overflow the stack. */
+/** How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it. */
 const MAX_DEPTH = 64;
+const NESTING = /"(?:[^"\\]|\\.)*"|[[\]{}]/g;
+
+/** Whether the reader comes to the end of a document. */
+export function isReadable(document: string): boolean {
+  let depth = 0;
+  for (const [mark] of document.matchAll(NESTING)) {
+    if (mark === "[" || mark === "{") depth++;
+    if (mark === "]" || mark === "}") depth--;
+    if (depth > MAX_DEPTH) return false;
+  }
+  return true;
+}
+
 const NUMBER = /-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/y;
 const HEX4 = /^[0-9a-fA-F]{4}$/;
 const WHITE_SPACE = /[ \t\n\r]*/y;

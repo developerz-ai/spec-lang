@@ -112,8 +112,9 @@ module Spec
   Quantity = Data.define(:value, :unit)
   Choice = Data.define(:name, :args)
 
-  # One `app`: what a library's runtime reads.
-  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules) do
+  # One `app`: what a library's runtime reads. `stored` names the states it stores between its runs, each with its key
+  # in a store.
+  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored) do
     def note(name) = notes.find { |note| note.name == name }
   end
 

@@ -16,9 +16,13 @@ module Todo
     module Decoder
       class Malformed < StandardError; end
 
+      # The store of another app, or of another version of this one. The message names the state that only one of the
+      # two has.
+      class OtherStates < Malformed; end
+
       VERSION = 1
       MAX_NEXT_NO = 2**53
-      TOP_KEYS = %w[version next_no tasks].freeze
+      STATES = %w[next_no tasks].freeze
       TASK_KEYS = %w[no title status priority tags].freeze
       STATUSES = Model::Status::ALL.to_h { |variant| [variant.name, variant] }.freeze
       PRIORITIES = Model::Priority::ALL.to_h { |variant| [variant.name, variant] }.freeze
@@ -51,8 +55,7 @@ module Todo
 
       # Yields each task's fields, checked for everything but the claims on title and tags; returns next_no.
       def self.each_task(text)
-        top = record(JsonReader.parse(text), TOP_KEYS)
-        malformed("version") unless top["version"] == VERSION
+        top = states(JsonReader.parse(text))
         next_no = integer(top["next_no"], 1..MAX_NEXT_NO)
         seen = {}
         array(top["tasks"]).each do |json|
@@ -63,6 +66,23 @@ module Todo
         next_no
       rescue JsonReader::Invalid => e
         raise Malformed, e.message
+      end
+
+      def self.states(json)
+        malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
+        unknown = (json.keys - ["version", *STATES]).first
+        raise OtherStates, "unknown state #{quoted(unknown)}" if unknown
+
+        missing = (STATES - json.keys).first
+        raise OtherStates, "no state #{quoted(missing)}" if missing
+
+        json
+      end
+
+      # A name as the store writes a text.
+      def self.quoted(name)
+        escaped = name.gsub(/["\\\u0000-\u001F]/) { |c| c.ord < 0x20 ? format("\\u%04x", c.ord) : "\\#{c}" }
+        "\"#{escaped}\""
       end
 
       def self.task(json, next_no)
@@ -97,7 +117,7 @@ module Todo
 
       def self.malformed(what) = raise(Malformed, what)
 
-      private_class_method :each_task, :task, :record, :integer, :array, :variant, :tags, :malformed
+      private_class_method :each_task, :states, :quoted, :task, :record, :integer, :array, :variant, :tags, :malformed
     end
   end
 end

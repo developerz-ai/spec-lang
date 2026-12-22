@@ -24,13 +24,13 @@ pub struct App<P: Program> {
     pub fns: &'static [Func<P>],
     /// Every foreign declaration of the program.
     pub externs: &'static [Extern],
-    /// Every state, in world order.
+    /// The states it stores between its runs, in world order.
     pub states: &'static [State],
     /// Operations of handlers read as values (`out.text`).
     pub reads: &'static [Read<P>],
-    /// The world as data, and back; `None` when the data is not a world of these types.
+    /// Those states of a world as data; and a world with them from data, `None` when the data is not of their types.
     pub world_data: fn(&P::World) -> Data,
-    pub data_world: fn(&Data) -> Option<P::World>,
+    pub data_world: fn(P::World, &Data) -> Option<P::World>,
 }
 
 /// A note or trigger: `@bin("todo")`, `cli("add")`, `tick(60Hz)`.
@@ -124,7 +124,8 @@ pub struct Func<P> {
 
 #[derive(Debug)]
 pub struct State {
-    pub name: &'static str,
+    /// Its name in a store.
+    pub key: &'static str,
     pub qualified: &'static str,
     pub ty: &'static Ty,
 }

@@ -62,7 +62,7 @@ export function run<W extends rt.Machine, V>(
   const out = new Out();
   const w = program.world({ ...rt.realHandlers(program, libraries), out });
   const rule = parsed.command.rule;
-  const configured = env[`${bin.toUpperCase()}_STORE`];
+  const configured = env[`${bin.toUpperCase().replaceAll("-", "_")}_STORE`];
   const file = storeFile(app as rt.App<unknown>);
   const invoke = (): { readonly commit: boolean; readonly value: rt.Reply } => {
     const reply = rt.reply(rule, w, parsed.values);
@@ -73,7 +73,7 @@ export function run<W extends rt.Machine, V>(
     reply = invoke().value;
   } else {
     const path = configured === undefined || configured === "" ? file : configured;
-    const session = withStore(program, layout(program.states), w, path, rule.reads ? "shared" : "exclusive", invoke);
+    const session = withStore(program, layout(program, app), w, path, rule.reads ? "shared" : "exclusive", invoke);
     if (!session.ok) return storeFailure(session.error, path);
     reply = session.value;
   }

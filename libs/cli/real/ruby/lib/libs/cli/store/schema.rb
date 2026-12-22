@@ -9,8 +9,8 @@ require_relative "codec"
 module Libs
   module Cli
     module Store
-      # The whole store: one line of JSON, `{"version":1,...}`, then every state of the modules that hold the
-      # app's rules: those that are not collections first, then the collections, each in declared order.
+      # The whole store: one line of JSON, `{"version":1,...}`, then every state the app stores: those that are not
+      # collections first, then the collections, each in declared order.
       # A store is readable when it is that shape, every value is of its state's type, and every law of the
       # program that speaks of single states (`t.states.all(w => p)`) holds on it: a file the rules could not
       # have written is refused.
@@ -19,10 +19,9 @@ module Libs
 
         def initialize(program, app)
           @program = program
-          modules = app.rules.map { |name| name.rpartition(".").first }.uniq
-          states = program.states.select { |state| modules.include?(state.name.rpartition(".").first) }
-          scalars, collections = states.partition { |state| !%i[map set list].include?(Codec.base(state.type).kind) }
-          @fields = (scalars + collections).map { |state| [key(state, states), state] }
+          states = program.states.select { |state| app.stored.key?(state.name) }
+          collections, values = states.partition { |state| %i[map set list].include?(Codec.base(state.type).kind) }
+          @fields = (values + collections).to_h { |state| [app.stored.fetch(state.name), state] }
           @laws = program.laws.select(&:binds_stored)
         end
 
@@ -32,10 +31,8 @@ module Libs
         def decode(text)
           json = JsonReader.parse(text)
           Codec.malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
-          Codec.malformed("keys") unless json.size == @fields.size + 1
-          values = @fields.to_h do |key, state|
-            [state.member, Codec.decode(state.type, json.fetch(key) { Codec.malformed("no #{key}") })]
-          end
+          same_states(json.keys - ["version"])
+          values = @fields.to_h { |key, state| [state.member, Codec.decode(state.type, json.fetch(key))] }
           lawful(initial.with(**values))
         rescue JsonReader::Invalid, Spec::Stop, Spec::Failure => e
           raise Malformed, e.message
@@ -46,18 +43,26 @@ module Libs
           out = String.new(capacity: 256, encoding: Encoding::UTF_8)
           out << '{"version":' << VERSION.to_s
           @fields.each do |key, state|
-            out << ',"' << key << '":'
+            out << ","
+            Codec.quote(key, out)
+            out << ":"
             Codec.encode(state.type, world.public_send(state.member), out)
           end
           out << "}\n"
+          raise TooLarge unless JsonReader.readable?(out)
+
+          out
         end
 
         private
 
-        # A state's key is its name; two states of one name in different modules take their whole path.
-        def key(state, all)
-          short = state.name.rpartition(".").last
-          all.count { |other| other.name.rpartition(".").last == short } == 1 ? short : state.name
+        # Another app of the program wrote it, or another version of this one, if the keys are not the app's own.
+        def same_states(keys)
+          unknown = (keys - @fields.keys).first
+          raise OtherStates, "unknown state #{Codec.quote(unknown, +"")}" if unknown
+
+          missing = (@fields.keys - keys).first
+          raise OtherStates, "no state #{Codec.quote(missing, +"")}" if missing
         end
 
         def lawful(world)

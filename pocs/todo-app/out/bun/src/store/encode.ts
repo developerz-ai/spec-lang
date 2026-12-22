@@ -6,11 +6,12 @@ import { MAX_NEXT_NO } from "./limits.ts";
 
 export type Encoded = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly error: "full" };
 
-const ESCAPE = /["\\]/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: JSON requires these escaped.
+const ESCAPE = /["\\\x00-\x1f]/g;
 
-/** Only `"` and `\` are escaped; Title and Tag claims rule out every character JSON would also require escaping. */
-function quote(s: string): string {
-  return `"${s.replace(ESCAPE, (c) => `\\${c}`)}"`;
+/** Only `"`, `\` and what JSON cannot hold raw are escaped; Title and Tag claims rule the last out, a message does not. */
+export function quote(s: string): string {
+  return `"${s.replace(ESCAPE, (c) => (c < " " ? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}` : `\\${c}`))}"`;
 }
 
 function taskJson(t: Task): string {

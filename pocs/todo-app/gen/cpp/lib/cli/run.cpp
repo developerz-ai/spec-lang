@@ -53,19 +53,23 @@ std::string bin_of(const rt::meta::App& app) {
   return name == nullptr ? app.name : name->text;
 }
 
-// The stored bytes into the machine's world. False: not a world of the program.
-bool load(const rt::meta::App& app, program::Machine& machine, const std::string& bytes) {
-  if (!rt::unicode::is_well_formed(bytes)) return false;
+// The stored bytes into the machine's world: nothing when they are one of the program, else what to report.
+std::optional<Output> load(const rt::meta::App& app, program::Machine& machine, const std::string& bytes,
+                           const std::string& path) {
+  const Output unreadable = store_failure(StoreError::Unreadable, path);
+  if (!rt::unicode::is_well_formed(bytes)) return unreadable;
   const auto json = read_json(bytes);
-  if (!json) return false;
+  if (!json) return unreadable;
   try {
     app.set_world(machine, decode_world(app, *json));
-    return app.lawful(machine);
+    return app.lawful(machine) ? std::nullopt : std::optional{unreadable};
+  } catch (const OtherStates& other) {
+    return failure("store " + path + ": unreadable: " + other.why, kStore);
   } catch (const Unfit&) {
   } catch (const rt::Failure&) {
   } catch (const rt::Stop&) {
   }
-  return false;
+  return unreadable;
 }
 
 // The rule on the machine: nothing when it ran, else what to report.
@@ -87,7 +91,9 @@ Output with_store(const rt::meta::App& app, const Call& call, program::Machine& 
   const auto bytes = read_file(path);
   if (!bytes) return store_failure(bytes.error(), path);
   // A missing store is the initial world.
-  if (bytes->has_value() && !load(app, machine, **bytes)) return store_failure(StoreError::Unreadable, path);
+  if (bytes->has_value()) {
+    if (auto refused = load(app, machine, **bytes, path)) return *refused;
+  }
   if (auto refused = invoke(call, machine)) return *refused;
   // A rule that only reads holds the shared lock and never writes the store.
   if (writes) {
@@ -134,7 +140,7 @@ int main(const rt::meta::App& app, int argc, char** argv) {
   // `<BIN>_STORE` replaces the store's path; empty counts as unset.
   std::string variable = bin_of(app) + "_STORE";
   std::ranges::transform(variable, variable.begin(),
-                         [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+                         [](unsigned char c) { return c == '-' ? '_' : static_cast<char>(std::toupper(c)); });
   const char* configured = std::getenv(variable.c_str());
   const Output result = run(app, args, configured == nullptr ? std::string{} : std::string{configured});
   if (!write_all(STDERR_FILENO, result.err)) return result.code == 0 ? 1 : result.code;

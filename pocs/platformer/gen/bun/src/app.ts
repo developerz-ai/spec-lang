@@ -61,4 +61,13 @@ export const app: rt.App<World> = {
     hopWorldLoseRule,
     hopWorldStepRule,
   ],
+  stored: [
+    { state: "hop.world.stage", key: "stage" },
+    { state: "hop.world.ticks", key: "ticks" },
+    { state: "hop.world.player", key: "player" },
+    { state: "hop.world.taken", key: "taken" },
+    { state: "hop.world.crawlers", key: "crawlers" },
+    { state: "hop.world.lives", key: "lives" },
+    { state: "hop.world.mode", key: "mode" },
+  ],
 };

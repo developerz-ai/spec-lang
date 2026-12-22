@@ -52,11 +52,11 @@ fn run<P: Program>(
         Ok(Invocation::Help | Invocation::NoArguments) => return Err("a line is a command".into()),
         Err(usage) => return Err(usage.to_string()),
     };
-    let unkept = |e: StoreError| format!("store: {e:?}").to_lowercase();
+    let unkept = |e: StoreError| format!("store: {e}");
     let mut m = P::start().map_err(|h| h.message())?;
     let _lock = store.map(|s| s.lock(command.rule.writes)).transpose().map_err(unkept)?;
     if let Some(bytes) = store.map(Store::bytes).transpose().map_err(unkept)?.flatten() {
-        m.set_world(load(app, &bytes).map_err(unkept)?);
+        m.set_world(load(app, m.world().clone(), &bytes).map_err(unkept)?);
     }
     settle((command.rule.call)(&mut m, values)).map_err(|h| h.message())?.map_err(|refused| refused.name.to_string())?;
     if let (Some(s), true) = (store, command.rule.writes) {

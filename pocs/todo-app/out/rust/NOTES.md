@@ -22,7 +22,7 @@
 | `todo.render` | `src/render.rs` |
 | `todo.board` | `src/board/`: `world.rs` (state), one file per rule, `command.rs` (events and dispatch), `out.rs` (`out.line`), `refusal.rs` |
 | `cli` vocabulary | `src/cli/`: `params.rs` (table types), `commands.rs` (the table), `parse.rs`, `help.rs`, `usage.rs`, `exit.rs`, `run.rs` |
-| `@store` | `src/store/`: `codec/` (`cursor.rs` strict JSON, `decode.rs`, `encode.rs`, `unreadable.rs`), `lock.rs`, `atomic.rs`, `file.rs`, `path.rs`, `error.rs` |
+| `@store` | `src/store/`: `codec/` (`cursor.rs` strict JSON, `decode.rs`, `encode.rs`, `states.rs` which state only one of store and app has, `unreadable.rs`), `lock.rs`, `atomic.rs`, `file.rs`, `path.rs`, `error.rs` |
 | `app TodoRust` | `src/app.rs` (store + board), `src/main.rs` (process edge only) |
 | `todo.laws` | `tests/laws.rs` |
 | `todo.tests.scenarios` | `tests/scenarios.rs` |

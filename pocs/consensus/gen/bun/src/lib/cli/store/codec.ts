@@ -1,23 +1,18 @@
 // The `cli` library's runtime for TypeScript (libs/cli/real/ts): the store of an app's world between runs.
-// The file format, derived from the states' declared types alone:
-//   {"version":1, <each state that is not a collection>, <each collection>}, each group in declaration order,
-//   keyed by the state's name. One line of JSON and a newline, no other white space.
-//   Int: an integer within 2^53 (a larger one is `full` when written, `unreadable` when read).
-//   Text: a string; only `"` and `\` are escaped, and what JSON cannot hold raw.  Bool: true or false.
-//   A record: an object of its fields in declared order.  A sum without data: its variant's name.
-//   A sum with data: {"<variant>": {<fields>}}.  Option: null, or the value.  List, Set, tuple: an array.
-//   Map[K, R] whose record R starts with a field of type K holding each entry's key: the array of its records;
-//   any other Map: an array of [key, value] pairs.
-// A read accepts any valid JSON with exactly these keys, then checks every value against its declared type.
+// The file format, derived from the states' declared types alone. libs/cli/real/README.md says what each type is
+// written as, for every language.
 
 import * as rt from "../../../runtime/index.ts";
-import type { Json } from "./json-reader.ts";
+import { isReadable, type Json } from "./json-reader.ts";
 
-/** A value the store cannot hold: an Int past 2^53. */
+/** A value the store cannot hold: an Int past 2^53, or one nested too deep. */
 export class Full extends Error {}
 
 /** Valid JSON that is not a world of this program. */
 export class Unfit extends Error {}
+
+/** A state the app does not store, or none for one it does: another app wrote it, or another version of this one. */
+export class OtherStates extends Error {}
 
 function unfit(why: string): never {
   throw new Unfit(why);
@@ -31,6 +26,12 @@ function base(t: rt.Type): rt.Type {
   if (t instanceof rt.AliasType) return base(t.of);
   if (t instanceof rt.WhereType) return base(t.base);
   return t;
+}
+
+/** Whether a value of the type can be `null`, so that `Some` of it has to say that it is there. */
+function nullable(t: rt.Type): boolean {
+  const b = base(t);
+  return b instanceof rt.OptionType || b instanceof rt.UnitType;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: JSON requires these escaped.
@@ -60,7 +61,8 @@ export function encode(t: rt.Type, v: unknown): string {
   if (b instanceof rt.UnitType) return "null";
   if (b instanceof rt.OptionType) {
     const o = v as rt.Option<unknown>;
-    return o.kind === "Some" ? encode(b.of, o.value) : "null";
+    if (o.kind !== "Some") return "null";
+    return nullable(b.of) ? `{"some":${encode(b.of, o.value)}}` : encode(b.of, o.value);
   }
   if (b instanceof rt.ListType) return `[${(v as readonly unknown[]).map((x) => encode(b.of, x)).join(",")}]`;
   if (b instanceof rt.SetType)
@@ -109,7 +111,12 @@ export function decode(t: rt.Type, json: Json): unknown {
   if (b instanceof rt.TextType) return json.kind === "string" ? json.value : unfit("not a string");
   if (b instanceof rt.BoolType) return json.kind === "bool" ? json.value : unfit("not a boolean");
   if (b instanceof rt.UnitType) return json.kind === "null" ? null : unfit("not null");
-  if (b instanceof rt.OptionType) return json.kind === "null" ? rt.none : rt.some(decode(b.of, json));
+  if (b instanceof rt.OptionType) {
+    if (json.kind === "null") return rt.none;
+    if (!nullable(b.of)) return rt.some(decode(b.of, json));
+    const some = json.kind === "object" && json.entries.size === 1 ? json.entries.get("some") : undefined;
+    return some === undefined ? unfit("not an Option") : rt.some(decode(b.of, some));
+  }
   if (json.kind === "array" && b instanceof rt.ListType) return json.items.map((x) => decode(b.of, x));
   if (json.kind === "array" && b instanceof rt.SetType) {
     const items = json.items.map((x) => decode(b.of, x));
@@ -178,18 +185,16 @@ export interface Stored<W> {
   readonly state: rt.StateInfo<W>;
 }
 
-/** The states in file order: every one that is not a collection, then the collections. */
-export function layout<W>(states: readonly rt.StateInfo<W>[]): readonly Stored<W>[] {
-  const leaf = (s: rt.StateInfo<W>) => s.name.slice(s.name.lastIndexOf(".") + 1);
-  const key = (s: rt.StateInfo<W>) => (states.filter((o) => leaf(o) === leaf(s)).length > 1 ? s.name : leaf(s));
-  const collection = (s: rt.StateInfo<W>) => {
-    const b = base(s.type);
+/** What the app stores, in file order: every state that is not a collection, then the collections. */
+export function layout<W extends rt.Machine, V>(program: rt.Program<W, V>, app: rt.App<W>): readonly Stored<W>[] {
+  const all = app.stored.flatMap(({ state, key }) =>
+    program.states.filter((s) => s.name === state).map((s): Stored<W> => ({ key, state: s })),
+  );
+  const collection = ({ state }: Stored<W>) => {
+    const b = base(state.type);
     return b instanceof rt.ListType || b instanceof rt.SetType || b instanceof rt.MapType;
   };
-  return [...states.filter((s) => !collection(s)), ...states.filter(collection)].map((s) => ({
-    key: key(s),
-    state: s,
-  }));
+  return [...all.filter((s) => !collection(s)), ...all.filter(collection)];
 }
 
 /** The world's bytes. Throws `Full` when a value does not fit. */
@@ -197,18 +202,25 @@ export function encodeWorld<W, V>(layout: readonly Stored<W>[], world: V): strin
   const parts = layout.map(
     (s) => `${quote(s.key)}:${encode(s.state.type, (world as Record<string, unknown>)[s.state.prop])}`,
   );
-  return `{"version":1,${parts.join(",")}}\n`;
+  const text = `{${['"version":1', ...parts].join(",")}}\n`;
+  if (!isReadable(text)) throw new Full();
+  return text;
 }
 
-/** Sets every state of `w` from the stored JSON; each value is checked against its declared type. */
+/** Sets the stored states of `w` from the JSON; each value is checked against its declared type. */
 export function decodeWorld<W>(layout: readonly Stored<W>[], json: Json, w: W): void {
-  if (json.kind !== "object" || json.entries.size !== layout.length + 1) unfit("not the store's keys");
+  if (json.kind !== "object") unfit("not an object");
   const version = json.entries.get("version");
   if (version?.kind !== "number" || version.integer !== 1n) unfit("not version 1");
-  for (const s of layout) {
+  const unknown = [...json.entries.keys()].find((k) => k !== "version" && !layout.some((s) => s.key === k));
+  if (unknown !== undefined) throw new OtherStates(`unknown state ${quote(unknown)}`);
+  const read = layout.map((s) => {
     const j = json.entries.get(s.key);
-    if (j === undefined) unfit(`no ${s.key}`);
-    const v = decode(s.state.type, j);
+    if (j === undefined) throw new OtherStates(`no state ${quote(s.key)}`);
+    return { ...s, json: j };
+  });
+  for (const s of read) {
+    const v = decode(s.state.type, s.json);
     if (s.state.type.conform(v) !== undefined) unfit(`${s.key} outside its type`);
     s.state.set(w, v);
   }

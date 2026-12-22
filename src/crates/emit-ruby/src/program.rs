@@ -7,6 +7,7 @@ use crate::file::HEADER;
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
+use spec_lang_emit::model::stored;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
@@ -248,6 +249,10 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         .iter()
         .map(|p| format!("{} => {}", code::string(&p.name), code::words(&p.decls.iter().map(decl).collect::<Vec<_>>())))
         .collect();
+    let states: Vec<String> = stored(lir, a)
+        .iter()
+        .map(|(s, key)| format!("{} => {}", code::string(&lir.state(*s).info.qualified), code::string(key)))
+        .collect();
     let opt = |v: &Option<String>| v.as_ref().map_or("nil".to_string(), |s| code::string(s));
     let args = vec![
         code::string(&a.name),
@@ -260,6 +265,7 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
             "rules: {}",
             code::words(&a.rules.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect::<Vec<_>>())
         ),
+        format!("stored: {}", code::list("", "{", &states, "}")),
     ];
     code::call("p.app", &args).s
 }

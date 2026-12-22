@@ -10,7 +10,7 @@ namespace lib::cli {
 
 namespace {
 
-// Deeper than any store; it bounds recursion so hostile input cannot overflow the stack.
+// How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it.
 constexpr int kMaxDepth = 64;
 
 struct Malformed {};
@@ -264,6 +264,26 @@ Json Json::of(Kind kind) {
 const Json* Json::get(std::string_view key) const {
   const auto found = std::ranges::find(entries, key, &JsonEntry::key);
   return found == entries.end() ? nullptr : &found->value;
+}
+
+bool is_readable(std::string_view document) {
+  int depth = 0;
+  bool text = false;
+  bool escaped = false;
+  for (const char c : document) {
+    if (escaped) {
+      escaped = false;
+    } else if (c == '\\') {
+      escaped = true;
+    } else if (c == '"') {
+      text = !text;
+    } else if (!text && (c == '[' || c == '{')) {
+      if (++depth > kMaxDepth) return false;
+    } else if (!text && (c == ']' || c == '}')) {
+      --depth;
+    }
+  }
+  return true;
 }
 
 std::optional<Json> read_json(std::string_view text) {

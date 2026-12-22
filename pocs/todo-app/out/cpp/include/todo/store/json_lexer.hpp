@@ -28,8 +28,14 @@ class Lexer {
   // Any other number, or any other value, is nullopt. Never rounds.
   [[nodiscard]] std::optional<std::uint64_t> integer(std::uint64_t max) noexcept;
 
+  // Any JSON number, and `true`, `false` or `null`: read where no schema says what stands there.
+  [[nodiscard]] bool number() noexcept;
+  [[nodiscard]] bool word(std::string_view word) noexcept;
+
  private:
   [[nodiscard]] bool hex4(char32_t& out) noexcept;
+  // One digit or more.
+  [[nodiscard]] bool digits() noexcept;
   std::string_view text_;
   std::size_t at_ = 0;
 };

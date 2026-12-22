@@ -15,7 +15,7 @@ module Todo
       Real = Data.define(:literal)
 
       # The store nests four deep. The bound keeps hostile input from exhausting the stack.
-      MAX_DEPTH = 16
+      MAX_DEPTH = 64
       SPACE = /[ \t\n\r]*/
       NUMBER = /-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/
       PLAIN = /[^"\\\u0000-\u001F]+/

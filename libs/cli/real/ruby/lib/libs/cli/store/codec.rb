@@ -9,24 +9,15 @@ module Libs
       # The JSON is valid but is not a world of this program.
       class Malformed < StandardError; end
 
-      # The store does not hold this value: an Int past 2^53. Reported as `full`.
+      # It holds a state the app does not store, or none for one it does. The message is the user's.
+      class OtherStates < Malformed; end
+
+      # The store does not hold this value: an Int past 2^53, or one nested too deep. Reported as `full`.
       class TooLarge < StandardError; end
 
-      # The world has no form in the store: a Map kept by its values holds one under another key.
-      class Unkeepable < StandardError; end
-
       # A value of a declared type as JSON and back: a strict reader (`decode`, from the JSON tree) and the
-      # canonical writer (`encode`, appending to a buffer: no white space, a Set and a Map ascending).
-      #
-      # | Type | JSON |
-      # | Int, a range | a number with no fraction or exponent, within 2^53 |
-      # | Text, Bool, () | a string (only `"` and `\` escaped), true or false, null |
-      # | a sum | a variant without data is its name; one with data is `{"Name": {field: value}}` |
-      # | a record | an object with exactly its fields, in declared order |
-      # | Option | null, or the value (`{"some": value}` where the value could itself be null) |
-      # | List, Set, tuple | an array; a Set holds no value twice |
-      # | Map | an array of its values when they are records whose first field is of the key's type and holds |
-      # |     | the key; else an array of `[key, value]`; no key twice |
+      # canonical writer (`encode`, appending to a buffer). What each type is written as says
+      # libs/cli/real/README.md, for every language.
       module Codec
         # The largest magnitude of a stored Int: a constraint of the store carried as a refusal, not a language rule.
         MAX_INT = 2**53
@@ -172,34 +163,31 @@ module Libs
           Spec::Tuple.new(type.items.zip(json).map { |item, value| decode(item, value) })
         end
 
-        # A Map whose values hold their own key: records whose first field is declared with the key's type.
-        def keyed?(type)
+        # The field of a Map's record values that can hold their key: the first, when it is declared with the key's type.
+        def key_member(type)
           value = base(type.of)
-          value.kind == :record && !value.fields.empty? && value.fields.first[2].equal?(type.key)
+          _, member, declared = value.fields.first if value.kind == :record
+          member if declared.equal?(type.key)
         end
 
         def encode_map(type, value, out)
-          unless keyed?(type)
-            return sequence(value.to_a, out) do |key, item|
-              out << "["
-              encode(type.key, key, out)
-              out << ","
-              encode(type.of, item, out)
-              out << "]"
-            end
-          end
-          member = base(type.of).fields.first[1]
+          member = key_member(type)
+          keyed = member && value.to_a.all? { |key, item| item.public_send(member) == key }
           sequence(value.to_a, out) do |key, item|
-            raise Unkeepable, "a value is stored under another key" unless item.public_send(member) == key
+            next encode(type.of, item, out) if keyed
 
+            out << "["
+            encode(type.key, key, out)
+            out << ","
             encode(type.of, item, out)
+            out << "]"
           end
         end
 
         def decode_map(type, json)
-          member = keyed?(type) ? base(type.of).fields.first[1] : nil
+          member = key_member(type)
           pairs = array(json).map do |item|
-            next pair(type, item) unless member
+            next pair(type, item) unless member && item.is_a?(Hash)
 
             value = decode(type.of, item)
             [value.public_send(member), value]

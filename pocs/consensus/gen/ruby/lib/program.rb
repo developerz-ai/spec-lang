@@ -726,7 +726,8 @@ PROGRAM = Spec::Program.new do |p|
       raft.node.ask
       raft.node.change
       raft.node.show
-    ]
+    ],
+    stored: {"raft.node.me" => "me", "raft.node.here" => "here"}
   )
   p.app(
     "RaftCpp",
@@ -758,7 +759,8 @@ PROGRAM = Spec::Program.new do |p|
       raft.node.ask
       raft.node.change
       raft.node.show
-    ]
+    ],
+    stored: {"raft.node.me" => "me", "raft.node.here" => "here"}
   )
   p.app(
     "RaftRuby",
@@ -790,7 +792,8 @@ PROGRAM = Spec::Program.new do |p|
       raft.node.ask
       raft.node.change
       raft.node.show
-    ]
+    ],
+    stored: {"raft.node.me" => "me", "raft.node.here" => "here"}
   )
   p.app(
     "RaftRust",
@@ -822,6 +825,7 @@ PROGRAM = Spec::Program.new do |p|
       raft.node.ask
       raft.node.change
       raft.node.show
-    ]
+    ],
+    stored: {"raft.node.me" => "me", "raft.node.here" => "here"}
   )
 end

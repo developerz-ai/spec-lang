@@ -23,7 +23,7 @@ Hand projection of `src/todo/*.slg` + `src/apps/bun.slg` to a Bun CLI. It stands
 | `todo.laws` | `test/laws/` | fast-check, seed 20261124, 200 traces × 40 events, each law checked after every step |
 | store, cli | `test/store/`, `test/cli/` | codec, strict reader, canonical fast path, session in a temp dir, parser table, help bytes, end to end |
 
-Domain refusals are values: `Outcome<R> = {ok: true, world, lines, reply} | {ok: false, refusal: "NoTask" | "AlreadyDone" | "NotDone"}`. The store returns `{ok: false, error: "unreadable" | "unwritable" | "full" | "contended"}`. Nothing throws for a refusal. `throw` is kept for bugs: a write under a shared lock, or a non-OS error inside a `catch`.
+Domain refusals are values: `Outcome<R> = {ok: true, world, lines, reply} | {ok: false, refusal: "NoTask" | "AlreadyDone" | "NotDone"}`. The store returns `{ok: false, error: "unreadable" | "unwritable" | "full" | "contended"}`, and after `unreadable: ` which state only one of store and app has. Nothing throws for a refusal. `throw` is kept for bugs: a write under a shared lock, or a non-OS error inside a `catch`.
 
 ## Libraries
 

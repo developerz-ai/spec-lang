@@ -1361,7 +1361,8 @@ PROGRAM = Spec::Program.new do |p|
       together.terminal.say
       together.terminal.show
       together.terminal.play
-    ]
+    ],
+    stored: {"together.terminal.mine" => "mine", "together.terminal.log" => "log"}
   )
   p.app(
     "TogetherCpp",
@@ -1393,7 +1394,8 @@ PROGRAM = Spec::Program.new do |p|
       together.terminal.say
       together.terminal.show
       together.terminal.play
-    ]
+    ],
+    stored: {"together.terminal.mine" => "mine", "together.terminal.log" => "log"}
   )
   p.app(
     "TogetherRuby",
@@ -1425,7 +1427,8 @@ PROGRAM = Spec::Program.new do |p|
       together.terminal.say
       together.terminal.show
       together.terminal.play
-    ]
+    ],
+    stored: {"together.terminal.mine" => "mine", "together.terminal.log" => "log"}
   )
   p.app(
     "TogetherRust",
@@ -1457,6 +1460,7 @@ PROGRAM = Spec::Program.new do |p|
       together.terminal.say
       together.terminal.show
       together.terminal.play
-    ]
+    ],
+    stored: {"together.terminal.mine" => "mine", "together.terminal.log" => "log"}
   )
 end

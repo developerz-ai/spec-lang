@@ -39,6 +39,7 @@ add_library(todo_store STATIC
   src/store/json_lexer.cpp
   src/store/decode.cpp
   src/store/encode.cpp
+  src/store/states.cpp
   src/store/lock.cpp
   src/store/file.cpp
 )

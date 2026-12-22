@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use super::Unreadable;
 use super::cursor::Cursor;
+use super::states;
 use crate::board::{RestoreError, World};
 use crate::model::{Priority, Status, Tag, Task, TaskNo, Title, is_tag, is_title};
 
@@ -22,6 +23,13 @@ pub struct TaskView<'a> {
 /// in file order. Returns `next_no`. An error may come after some tasks were
 /// shown; the caller must then drop what it gathered.
 pub fn scan(
+    bytes: &[u8],
+    visit: impl FnMut(TaskView<'_>) -> Result<(), Unreadable>,
+) -> Result<TaskNo, Unreadable> {
+    read(bytes, visit).map_err(|why| states::other(bytes).map_or(why, Unreadable::States))
+}
+
+fn read(
     bytes: &[u8],
     mut visit: impl FnMut(TaskView<'_>) -> Result<(), Unreadable>,
 ) -> Result<TaskNo, Unreadable> {

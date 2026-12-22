@@ -113,7 +113,8 @@ struct Callable {
 
 struct State {
   std::string qualified;
-  std::string name;
+  // Its name in a store.
+  std::string key;
   TypeRef type;
 };
 
@@ -132,8 +133,9 @@ struct App {
   std::vector<Callable> rules;
   // Every public `fn` of plain data.
   std::vector<Callable> fns;
+  // The states it stores between its runs, in declared order.
   std::vector<State> states;
-  // The world as a record of the states, in their order, and back.
+  // Those states of the world as a record, in their order, and back.
   std::function<Data(const program::Machine&)> world;
   std::function<void(program::Machine&, const Data&)> set_world;
   // Whether the machine's world meets every law that binds a stored one.

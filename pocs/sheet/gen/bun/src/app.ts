@@ -32,4 +32,11 @@ export const app: rt.App<World> = {
     sheetBookRedoRule,
     sheetCommandRunRule,
   ],
+  stored: [
+    { state: "sheet.book.cells", key: "cells" },
+    { state: "sheet.book.values", key: "values" },
+    { state: "sheet.book.readers", key: "readers" },
+    { state: "sheet.book.past", key: "past" },
+    { state: "sheet.book.future", key: "future" },
+  ],
 };

@@ -22,6 +22,7 @@ Places where the source was wrong, silent, or weaker than its own `@why`. Each w
 | 8 | Rust | `full` acts like a refusal but exits 3 as a store error; `Contended` exits 1 as if a rule refused, though none ran | open: exit codes per error kind are a question for the `cli` vocabulary |
 | 10 | the engine (`spec-lang test`, traces from any lawful world) | `clear_keeps_every_open_task` was false: in a world where a task sits under another number (`47 -> Task(1, ...)`), `clear` removes by `t.no` and leaves the done task. No rule reaches that world, but nothing in the spec forbade it | fixed: law `stored_under_its_number`, which the counterexample proposed |
 | 11 | the engine (check, lint) | the program imported non-`pub` names across modules, set another module's state in `@given`, matched replies with `fail(_)`, lacked `@why` on five `pub` rules, and had a law that checked nothing for five of its six rules | fixed in the program; the card now says what a reply and an event are |
+| 12 | two programs of several modules, each built into more than one language | "every `state` of the app's modules" was read two ways: Ruby stored the modules whose rules the app reaches, the other three every module of the program, so none read the other's file. This POC has one module with states and could not show it | fixed: the first, decided once for every compiler; a state that only one of file and app has is named, and the file is not written over |
 | 9 | Ruby, Rust | the contract said both "replaces the store" and "may skip an identical write" | fixed in the contract wording |
 
 ## Known differences no case pins
@@ -33,7 +34,7 @@ The parity suite cannot send invalid UTF-8 or close standard output, so these di
 | title argument not valid UTF-8 | `error: argument <n>: not UTF-8` | untested | not a Title | `<title>: not a Title` |
 | stdout write fails after commit | dropped, exit 0 | not stated | `SIGPIPE` default; other errors unhandled | `SIGPIPE` default; other errors `error: stdout: unwritable`, exit 1 |
 | directory `fsync` after rename | no | no | no | yes |
-| JSON nesting when reading the store | schema-directed, never deeper than tags | over 64 unreadable | over 16 unreadable | none stated |
+| JSON nesting when reading the store: all refuse it, and past this depth none names an unknown state | 64 in that state | 64 in all | 64 in all | 64 in that state |
 
 Each row is one open choice that a real compiler would have to make once, in the vocabulary, and all backends would then inherit.
 

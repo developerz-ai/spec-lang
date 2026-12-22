@@ -419,7 +419,7 @@ impl AsData for crate::hop::render::Asset {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
     Data::Record(
         vec![
@@ -434,8 +434,8 @@ fn world_data(w: &World) -> Data {
     )
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(_w: World, d: &Data) -> Option<World> {
     Some(World {
         stage: AsData::from_data(d.field("stage")?)?,
         ticks: AsData::from_data(d.field("ticks")?)?,
@@ -1044,37 +1044,37 @@ pub static APP: App<Machine> = App {
     ],
     states: &[
         State {
-            name: "stage",
+            key: "stage",
             qualified: "hop.world.stage",
             ty: &TY_LEVEL,
         },
         State {
-            name: "ticks",
+            key: "ticks",
             qualified: "hop.world.ticks",
             ty: &TY_INT,
         },
         State {
-            name: "player",
+            key: "player",
             qualified: "hop.world.player",
             ty: &TY_PLAYER,
         },
         State {
-            name: "taken",
+            key: "taken",
             qualified: "hop.world.taken",
             ty: &TY_SET_INT,
         },
         State {
-            name: "crawlers",
+            key: "crawlers",
             qualified: "hop.world.crawlers",
             ty: &TY_MAP_INT_CRAWLER,
         },
         State {
-            name: "lives",
+            key: "lives",
             qualified: "hop.world.lives",
             ty: &TY_RANGE_0_3,
         },
         State {
-            name: "mode",
+            key: "mode",
             qualified: "hop.world.mode",
             ty: &TY_MODE,
         },

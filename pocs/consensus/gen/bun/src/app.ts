@@ -60,4 +60,8 @@ export const app: rt.App<World> = {
     raftNodeChangeRule,
     raftNodeShowRule,
   ],
+  stored: [
+    { state: "raft.node.me", key: "me" },
+    { state: "raft.node.here", key: "here" },
+  ],
 };

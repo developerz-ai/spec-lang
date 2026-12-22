@@ -127,13 +127,13 @@ impl AsData for crate::todo::model::Task {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
     Data::Record(vec![("tasks", w.tasks.to_data()), ("next_no", w.next_no.to_data())])
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(_w: World, d: &Data) -> Option<World> {
     Some(World {
         tasks: AsData::from_data(d.field("tasks")?)?,
         next_no: AsData::from_data(d.field("next_no")?)?,
@@ -422,12 +422,12 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[
         State {
-            name: "tasks",
+            key: "tasks",
             qualified: "todo.board.tasks",
             ty: &TY_MAP_TASK_NO_TASK,
         },
         State {
-            name: "next_no",
+            key: "next_no",
             qualified: "todo.board.next_no",
             ty: &TY_TASK_NO,
         },

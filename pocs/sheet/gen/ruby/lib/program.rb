@@ -1415,7 +1415,14 @@ PROGRAM = Spec::Program.new do |p|
       sheet.book.undo
       sheet.book.redo
       sheet.command.run
-    ]
+    ],
+    stored: {
+      "sheet.book.cells" => "cells",
+      "sheet.book.values" => "values",
+      "sheet.book.readers" => "readers",
+      "sheet.book.past" => "past",
+      "sheet.book.future" => "future"
+    }
   )
   p.app(
     "SheetCpp",
@@ -1434,7 +1441,14 @@ PROGRAM = Spec::Program.new do |p|
       sheet.book.undo
       sheet.book.redo
       sheet.command.run
-    ]
+    ],
+    stored: {
+      "sheet.book.cells" => "cells",
+      "sheet.book.values" => "values",
+      "sheet.book.readers" => "readers",
+      "sheet.book.past" => "past",
+      "sheet.book.future" => "future"
+    }
   )
   p.app(
     "SheetRuby",
@@ -1453,7 +1467,14 @@ PROGRAM = Spec::Program.new do |p|
       sheet.book.undo
       sheet.book.redo
       sheet.command.run
-    ]
+    ],
+    stored: {
+      "sheet.book.cells" => "cells",
+      "sheet.book.values" => "values",
+      "sheet.book.readers" => "readers",
+      "sheet.book.past" => "past",
+      "sheet.book.future" => "future"
+    }
   )
   p.app(
     "SheetRust",
@@ -1472,6 +1493,13 @@ PROGRAM = Spec::Program.new do |p|
       sheet.book.undo
       sheet.book.redo
       sheet.command.run
-    ]
+    ],
+    stored: {
+      "sheet.book.cells" => "cells",
+      "sheet.book.values" => "values",
+      "sheet.book.readers" => "readers",
+      "sheet.book.past" => "past",
+      "sheet.book.future" => "future"
+    }
   )
 end

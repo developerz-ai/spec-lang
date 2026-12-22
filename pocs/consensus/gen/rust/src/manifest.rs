@@ -52,60 +52,6 @@ fn call_show_7(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
     Ok(crate::raft::node::show(m)?.to_data())
 }
 
-impl AsData for crate::raft::cluster::Applied {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("index", self.index.to_data()),
-                ("entry", self.entry.to_data()),
-                ("in", self.r#in.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::raft::cluster::Applied {
-            index: AsData::from_data(d.field("index")?)
-                .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
-            entry: AsData::from_data(d.field("entry")?)?,
-            r#in: AsData::from_data(d.field("in")?)
-                .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-        })
-    }
-}
-
-impl AsData for crate::raft::cluster::World {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("servers", self.servers.to_data()),
-                ("net", self.net.to_data()),
-                ("elected", self.elected.to_data()),
-                ("applied", self.applied.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::raft::cluster::World {
-            servers: AsData::from_data(d.field("servers")?)
-                .filter(|v: &BTreeMap<Int, crate::raft::model::Server>| {
-                    crate::conform::map_server_no_server(v).unwrap_or(false)
-                })?,
-            net: AsData::from_data(d.field("net")?)?,
-            elected: AsData::from_data(d.field("elected")?)
-                .filter(|v: &BTreeMap<Int, BTreeSet<Int>>| {
-                    crate::conform::map_term_set_server_no(v).unwrap_or(false)
-                })?,
-            applied: AsData::from_data(d.field("applied")?)?,
-        })
-    }
-}
-
 impl AsData for crate::raft::model::What {
     fn to_data(&self) -> Data {
         match self {
@@ -367,25 +313,17 @@ impl AsData for crate::raft::server::Turn {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
-    Data::Record(
-        vec![
-            ("world", w.world.to_data()),
-            ("seen", w.seen.to_data()),
-            ("me", w.me.to_data()),
-            ("here", w.here.to_data()),
-        ],
-    )
+    Data::Record(vec![("me", w.me.to_data()), ("here", w.here.to_data())])
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(w: World, d: &Data) -> Option<World> {
     Some(World {
-        world: AsData::from_data(d.field("world")?)?,
-        seen: AsData::from_data(d.field("seen")?)?,
         me: AsData::from_data(d.field("me")?)?,
         here: AsData::from_data(d.field("here")?)?,
+        ..w
     })
 }
 
@@ -638,22 +576,12 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[
         State {
-            name: "world",
-            qualified: "raft.cluster.world",
-            ty: &TY_WORLD,
-        },
-        State {
-            name: "seen",
-            qualified: "raft.cluster.seen",
-            ty: &TY_TEXT,
-        },
-        State {
-            name: "me",
+            key: "me",
             qualified: "raft.node.me",
             ty: &TY_SERVER_NO,
         },
         State {
-            name: "here",
+            key: "here",
             qualified: "raft.node.here",
             ty: &TY_SERVER,
         },
@@ -900,57 +828,4 @@ pub static TY_TEXT: Ty = Ty {
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
-};
-
-/// `World`.
-pub static TY_WORLD: Ty = Ty {
-    name: "World",
-    shape: Shape::Record(
-        &[
-            ("servers", &TY_MAP_SERVER_NO_SERVER),
-            ("net", &TY_LIST_MESSAGE),
-            ("elected", &TY_MAP_TERM_SET_SERVER_NO),
-            ("applied", &TY_SET_APPLIED),
-        ],
-    ),
-    range: None,
-    admits: |d| rt::data::admits::<crate::raft::cluster::World>(d, |_| true),
-};
-
-/// `Map[ServerNo, Server]`.
-pub static TY_MAP_SERVER_NO_SERVER: Ty = Ty {
-    name: "Map[ServerNo, Server]",
-    shape: Shape::Map(&TY_SERVER_NO, &TY_SERVER),
-    range: None,
-    admits: |d| rt::data::admits::<
-        BTreeMap<Int, crate::raft::model::Server>,
-    >(d, |v| crate::conform::map_server_no_server(v).unwrap_or(false)),
-};
-
-/// `Map[Term, Set[ServerNo]]`.
-pub static TY_MAP_TERM_SET_SERVER_NO: Ty = Ty {
-    name: "Map[Term, Set[ServerNo]]",
-    shape: Shape::Map(&TY_TERM, &TY_SET_SERVER_NO),
-    range: None,
-    admits: |d| rt::data::admits::<
-        BTreeMap<Int, BTreeSet<Int>>,
-    >(d, |v| crate::conform::map_term_set_server_no(v).unwrap_or(false)),
-};
-
-/// `Set[Applied]`.
-pub static TY_SET_APPLIED: Ty = Ty {
-    name: "Set[Applied]",
-    shape: Shape::Set(&TY_APPLIED),
-    range: None,
-    admits: |d| rt::data::admits::<BTreeSet<crate::raft::cluster::Applied>>(d, |_| true),
-};
-
-/// `Applied`.
-pub static TY_APPLIED: Ty = Ty {
-    name: "Applied",
-    shape: Shape::Record(
-        &[("index", &TY_INDEX), ("entry", &TY_ENTRY), ("in", &TY_TERM)],
-    ),
-    range: None,
-    admits: |d| rt::data::admits::<crate::raft::cluster::Applied>(d, |_| true),
 };

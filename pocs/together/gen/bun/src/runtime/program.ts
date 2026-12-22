@@ -83,6 +83,8 @@ export interface App<W> {
   readonly params: readonly { readonly name: string; readonly decls: readonly Named<W>[] }[];
   /** Every rule the named declarations reach. */
   readonly rules: readonly RuleInfo<W>[];
+  /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
+  readonly stored: readonly { readonly state: string; readonly key: string }[];
 }
 
 /** Whether a stored world meets the laws that bind one, each on a trace of no steps. */

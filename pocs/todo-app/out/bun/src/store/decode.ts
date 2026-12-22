@@ -7,25 +7,31 @@ import { asTag, type Tag, tagSet } from "../model/tag.ts";
 import { makeTask, type Task } from "../model/task.ts";
 import { asTaskNo, type TaskNo } from "../model/task-no.ts";
 import { asTitle } from "../model/title.ts";
+import { quote } from "./encode.ts";
 import type { Json } from "./json-reader.ts";
 import { MAX_NEXT_NO } from "./limits.ts";
+import type { Unreadable } from "./store-error.ts";
 
-export type Decoded = { readonly ok: true; readonly world: World } | { readonly ok: false; readonly reason: string };
+export type Decoded =
+  | { readonly ok: true; readonly world: World }
+  | { readonly ok: false; readonly error: Unreadable; readonly reason: string };
 
 class Unfit extends Error {}
+
+/** The store of another app, or of another version of this one: which state only one of the two has. */
+class OtherStates extends Unfit {}
 
 function unfit(why: string): never {
   throw new Unfit(why);
 }
 
-const WORLD_KEYS = Object.freeze(["version", "next_no", "tasks"]);
+const STATES = Object.freeze(["next_no", "tasks"]);
 const TASK_KEYS = Object.freeze(["no", "title", "status", "priority", "tags"]);
 
 /** Contract section 3, "Accepted on read". Order of keys and of tasks is free; every field is checked. */
 export function decodeWorld(json: Json): Decoded {
   try {
-    const top = fields(json, WORLD_KEYS, "store");
-    if (integer(top.get("version"), "version") !== 1n) unfit("version is not 1");
+    const top = states(json);
     const nextNo = asTaskNo(integer(top.get("next_no"), "next_no"));
     if (nextNo === undefined || nextNo > MAX_NEXT_NO) unfit("next_no out of range");
     const tasks = new Map<TaskNo, Task>();
@@ -36,7 +42,8 @@ export function decodeWorld(json: Json): Decoded {
     }
     return { ok: true, world: { tasks, nextNo } };
   } catch (e) {
-    if (e instanceof Unfit) return { ok: false, reason: e.message };
+    if (e instanceof OtherStates) return { ok: false, error: `unreadable: ${e.message}`, reason: e.message };
+    if (e instanceof Unfit) return { ok: false, error: "unreadable", reason: e.message };
     throw e;
   }
 }
@@ -63,6 +70,16 @@ function task(json: Json, nextNo: TaskNo): Task {
     tags.push(tag);
   }
   return makeTask(no, title, { status, priority, tags: ascending ? Object.freeze(tags) : tagSet(tags) });
+}
+
+function states(json: Json): ReadonlyMap<string, Json> {
+  if (json.kind !== "object") unfit("store is not an object");
+  if (integer(json.entries.get("version"), "version") !== 1n) unfit("version is not 1");
+  const unknown = [...json.entries.keys()].find((k) => k !== "version" && !STATES.includes(k));
+  if (unknown !== undefined) throw new OtherStates(`unknown state ${quote(unknown)}`);
+  const missing = STATES.find((s) => !json.entries.has(s));
+  if (missing !== undefined) throw new OtherStates(`no state ${quote(missing)}`);
+  return json.entries;
 }
 
 function fields(json: Json, keys: readonly string[], what: string): ReadonlyMap<string, Json> {

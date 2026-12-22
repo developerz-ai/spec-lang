@@ -28,8 +28,7 @@ const rt::meta::Type& type_site();         // slg_program::together::model::Site
 const rt::meta::Type& type_unit();         // rt::Unit
 const rt::meta::Type& type_count();        // slg_program::together::shared::Count
 const rt::meta::Type& type_text();         // rt::Text
-const rt::meta::Type& type_table();        // slg_program::together::page::Table
-const rt::meta::Type& type_pane();         // slg_program::together::page::Pane
+const rt::meta::Type& type_option_desk();  // rt::Option<slg_program::together::desk::Desk>
 const rt::meta::Type& type_desk();         // slg_program::together::desk::Desk
 const rt::meta::Type& type_list_no();      // rt::List<slg_program::together::model::No>
 const rt::meta::Type& type_no();           // slg_program::together::model::No
@@ -49,11 +48,6 @@ const rt::meta::Type& type_change();       // slg_program::together::model::Chan
 const rt::meta::Type& type_act();          // slg_program::together::model::Act
 const rt::meta::Type& type_list_key();     // rt::List<slg_program::together::model::Key>
 const rt::meta::Type& type_list_change();  // rt::List<slg_program::together::model::Change>
-const rt::meta::Type& type_bool();         // bool
-const rt::meta::Type&
-type_map_seat_desk();               // rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>
-const rt::meta::Type& type_seat();  // slg_program::together::room::Seat
-const rt::meta::Type& type_option_desk();  // rt::Option<slg_program::together::desk::Desk>
 
 const rt::meta::Type& type_site() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Site", .conforms = [](const rt::Data& data) {
@@ -81,25 +75,11 @@ const rt::meta::Type& type_text() {
   return type;
 }
 
-const rt::meta::Type& type_table() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
-                                   .name = "Table",
-                                   .fields = {{"left", &type_pane}, {"right", &type_pane}, {"apart", &type_bool}},
-                                   .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<slg_program::together::page::Table>(data);
-    return valid(value);
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_pane() {
+const rt::meta::Type& type_option_desk() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Record,
-      .name = "Pane",
-      .fields = {{"desk", &type_desk}, {"caret", &type_option_key}, {"coming", &type_list_change}},
-      .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<slg_program::together::page::Pane>(data);
-    return valid(value);
+      .kind = rt::meta::Kind::Option, .args = {&type_desk}, .conforms = [](const rt::Data& data) {
+    const auto value = rt::from<rt::Option<slg_program::together::desk::Desk>>(data);
+    return (!value.has_value() || valid((*value)));
   }};
   return type;
 }
@@ -291,39 +271,6 @@ const rt::meta::Type& type_list_change() {
       .kind = rt::meta::Kind::List, .args = {&type_change}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::together::model::Change>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_bool() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool};
-  return type;
-}
-
-const rt::meta::Type& type_map_seat_desk() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_seat, &type_desk}, .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>>(data);
-    return (std::ranges::all_of(value, [](const auto& entry) {
-      return slg_program::together::room::valid_seat(entry.first);
-    }) && std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_seat() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Seat", .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<slg_program::together::room::Seat>(data);
-    return slg_program::together::room::valid_seat(value);
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_option_desk() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_desk}, .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<rt::Option<slg_program::together::desk::Desk>>(data);
-    return (!value.has_value() || valid((*value)));
   }};
   return type;
 }
@@ -538,14 +485,11 @@ return rt::Data{rt::unit};
 },
 .fns = {
 },
-.states = {{"together.page.table", "table", &type_table}, {"together.room.desks", "desks", &type_map_seat_desk}, {"together.room.sent", "sent", &type_list_change}, {"together.terminal.mine", "mine", &type_option_desk}, {"together.terminal.log", "log", &type_list_change}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.table), to_data(ctx.world.desks), to_data(ctx.world.sent), to_data(ctx.world.mine), to_data(ctx.world.log)}); },
+.states = {{"together.terminal.mine", "mine", &type_option_desk}, {"together.terminal.log", "log", &type_list_change}},
+.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.mine), to_data(ctx.world.log)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
-from_data(data.values().at(0), ctx.world.table);
-from_data(data.values().at(1), ctx.world.desks);
-from_data(data.values().at(2), ctx.world.sent);
-from_data(data.values().at(3), ctx.world.mine);
-from_data(data.values().at(4), ctx.world.log);
+from_data(data.values().at(0), ctx.world.mine);
+from_data(data.values().at(1), ctx.world.log);
 },
 .lawful = [](const Machine& ctx) {
 const rt::Trace<World> still{{}, {ctx.world}};

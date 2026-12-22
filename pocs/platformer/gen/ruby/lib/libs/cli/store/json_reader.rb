@@ -16,8 +16,10 @@ module Libs
         # A number that is not an integer literal, kept as written. `1.0` and `1e0` land here.
         Real = Data.define(:literal)
 
-        # The store nests four deep. The bound keeps hostile input from exhausting the stack.
-        MAX_DEPTH = 16
+        # How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps
+        # to it.
+        MAX_DEPTH = 64
+        NESTING = /"(?:[^"\\]|\\.)*"|[\[\]{}]/
         SPACE = /[ \t\n\r]*/
         NUMBER = /-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/
         PLAIN = /[^"\\\u0000-\u001F]+/
@@ -42,6 +44,17 @@ module Libs
         LOW_SURROGATES = (0xDC00..0xDFFF)
 
         def self.parse(text) = new(text).parse
+
+        # Whether the reader comes to the end of a document.
+        def self.readable?(document)
+          depth = 0
+          document.scan(NESTING) do |mark|
+            depth += 1 if ["[", "{"].include?(mark)
+            depth -= 1 if ["]", "}"].include?(mark)
+            return false if depth > MAX_DEPTH
+          end
+          true
+        end
 
         def initialize(text)
           raise Invalid, "not UTF-8" unless text.encoding == Encoding::UTF_8 && text.valid_encoding?

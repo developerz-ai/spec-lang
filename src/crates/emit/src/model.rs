@@ -2,9 +2,9 @@
 //! spells it; the runtimes of the app's libraries read the result.
 //!
 //! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `()`, collections, tuples, records and sums. A
-//! rule the app names or a trigger calls must take and give only that; so must every state, which a library may store.
+//! rule the app names or a trigger calls must take and give only that; so must every state the app stores.
 
-use crate::names::{Unique, state_names, type_word};
+use crate::names::{Unique, distinct, type_word};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Brand, FnId, RuleId, StateId, TypeId, dim_text};
 use spec_lang_lir::facts::{Callee, Effects, Facts};
@@ -35,7 +35,7 @@ pub struct AppModel {
     pub fns: Vec<Callable>,
     /// Every foreign declaration of the program.
     pub externs: Vec<Foreign>,
-    /// Every state of the program, by `StateId`.
+    /// The states the app stores between its runs, by id: [`stored`].
     pub states: Vec<StateShape>,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
@@ -122,11 +122,25 @@ pub struct Foreign {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StateShape {
-    /// Its name, or its qualified name where two modules have a state of one name: its key in a store.
-    pub name: String,
+    pub id: StateId,
+    pub key: String,
     pub qualified: String,
     pub ty: TypeIndex,
 }
+
+/// The states an app stores between its runs, by id, each with its key: those of the modules that hold a rule the app
+/// can reach. Only a rule of its own module writes a state, so in a run of the app every other keeps its initial value.
+/// A key is the state's name, or its whole path when that name is another stored state's or [`VERSION`].
+pub fn stored(lir: &Lir, app: &Manifest) -> Vec<(StateId, String)> {
+    let modules: BTreeSet<_> = app.rules.iter().map(|r| lir.rule(*r).info.module).collect();
+    let states: Vec<_> = (0..).zip(&lir.states).filter(|(_, s)| modules.contains(&s.info.module)).collect();
+    let keys = distinct(states.iter().map(|(_, s)| &s.info), "_", str::to_string);
+    let whole = |key: String, info: &Info| if key == VERSION { info.qualified.clone() } else { key };
+    states.iter().zip(keys).map(|((i, s), key)| (StateId(*i), whole(key, &s.info))).collect()
+}
+
+/// The key a store keeps for itself: the version of its form.
+const VERSION: &str = "version";
 
 /// A parameter of the app and the declarations it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,10 +186,11 @@ impl AppModel {
             }
         }
         let mut states = Vec::new();
-        for (s, name) in lir.states.iter().zip(state_names(lir, "_", str::to_string)) {
+        for (id, key) in stored(lir, app) {
+            let s = lir.state(id);
             match b.ty(&s.check) {
-                Some(ty) => states.push(StateShape { name, qualified: s.info.qualified.clone(), ty }),
-                None => errors.push(not_data(&s.info, "a state of an app")),
+                Some(ty) => states.push(StateShape { id, key, qualified: s.info.qualified.clone(), ty }),
+                None => errors.push(not_data(&s.info, "a state an app stores")),
             }
         }
         if !errors.is_empty() {

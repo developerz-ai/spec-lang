@@ -182,4 +182,32 @@ std::optional<std::uint64_t> Lexer::integer(std::uint64_t max) noexcept {
   return value;
 }
 
+bool Lexer::digits() noexcept {
+  const std::size_t start = at_;
+  while (at_ < text_.size() && is_digit(text_[at_])) {
+    ++at_;
+  }
+  return at_ > start;
+}
+
+bool Lexer::number() noexcept {
+  const auto take = [this](std::string_view any_of) {
+    const bool found = at_ < text_.size() && any_of.contains(text_[at_]);
+    at_ += found ? 1 : 0;
+    return found;
+  };
+  skip_space();
+  take("-");
+  return (take("0") || digits()) && (!take(".") || digits()) && (!take("eE") || (take("+-"), digits()));
+}
+
+bool Lexer::word(std::string_view word) noexcept {
+  skip_space();
+  if (!text_.substr(at_).starts_with(word)) {
+    return false;
+  }
+  at_ += word.size();
+  return true;
+}
+
 }  // namespace todo::store::json

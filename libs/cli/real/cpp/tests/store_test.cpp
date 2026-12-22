@@ -81,17 +81,28 @@ void the_reader_is_strict() {
          "UTF-8 is checked strictly");
 }
 
+// Why the app does not take the document: `unfit`, the reason it gives about a state, or nothing when it takes it.
+std::string refusal(const char* text) {
+  const auto json = lib::cli::read_json(text);
+  if (!json) return "not JSON";
+  try {
+    lib::cli::decode_world(program::app(), *json);
+  } catch (const lib::cli::Unfit&) {
+    return "unfit";
+  } catch (const lib::cli::OtherStates& other) {
+    return other.why;
+  }
+  return {};
+}
+
 void a_store_of_another_shape_is_unreadable() {
-  const auto& app = program::app();
-  for (const char* text : {"{}", "[]", "{\"version\":2}", "{\"version\":1,\"no such state\":0}"}) {
-    const auto json = lib::cli::read_json(text);
-    bool refused = false;
-    try {
-      if (json) lib::cli::decode_world(app, *json);
-    } catch (const lib::cli::Unfit&) {
-      refused = true;
-    }
-    expect(refused || app.states.empty(), "a document of another shape is not a world");
+  for (const char* text : {"{}", "[]", "{\"version\":2}", "{\"version\":2,\"no such state\":0}"}) {
+    expect(refusal(text) == "unfit", "a document of another shape is not a world");
+  }
+  expect(refusal("{\"version\":1,\"no such state\":0}") == "unknown state \"no such state\"",
+         "a state the app does not store is named");
+  if (!program::app().states.empty()) {
+    expect(refusal("{\"version\":1}").starts_with("no state \""), "a state the store lacks is named");
   }
 }
 

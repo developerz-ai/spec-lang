@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import type { Expected } from "./judge.ts";
 import type { Status } from "./reply.ts";
+import { parseRuns, type Runs } from "./runs.ts";
 
 export type Program = {
   name: string;
@@ -17,6 +18,8 @@ export type Program = {
   refused: Map<string, string>;
   /** Codes of the warnings it carries on purpose. */
   warns: Set<string>;
+  /** What its app does at a shell, when it says so. */
+  runs?: Runs;
 };
 
 /** The lines of a small table that say something: not blank, not a `#` comment. */
@@ -63,13 +66,18 @@ export function parseWarns(text: string): Set<string> {
 function read(name: string, path: string, flags: string[], sides: string[]): Program {
   const file = (f: string) => (existsSync(join(ROOT, path, f)) ? readFileSync(join(ROOT, path, f), "utf8") : "");
   try {
+    const refused = parseRefused(file("refused"), sides);
+    // The LIR evaluator prints no app, and neither does a target that refuses the program.
+    const targets = sides.filter((s) => s !== "lir" && !refused.has(s));
+    const runs = file("runs.txt");
     return {
       name,
       path,
       flags,
       expected: parseExpected(file("expected.tsv")),
-      refused: parseRefused(file("refused"), sides),
+      refused,
       warns: parseWarns(file("warns")),
+      ...(runs && { runs: parseRuns(runs, targets) }),
     };
   } catch (e) {
     throw new Error(`${path}/${(e as Error).message}`);

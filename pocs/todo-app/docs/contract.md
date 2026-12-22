@@ -61,10 +61,12 @@ Every usage error is one line on standard error, exit 2. `X` is printed as given
 | a guard or `fail` | `error: NoTask` (the name) | 1 |
 | the lock not had within 5 s | `error: Contended` | 1 |
 | the store cannot be read or does not meet section 3 | `error: store <path>: unreadable` | 3 |
+| … since it holds a state the app does not store, the first such | `error: store <path>: unreadable: unknown state "x"` | 3 |
+| … since it lacks a state the app stores, the first in the order of "Bytes written" | `error: store <path>: unreadable: no state "tasks"` | 3 |
 | the store or its lock cannot be created or written | `error: store <path>: unwritable` | 3 |
 | `add` when `next_no` is 2^53 | `error: store <path>: full` | 3 |
 
-`<path>` is the path as configured, not resolved. Standard output is empty on every error.
+`<path>` is the path as configured, not resolved. Standard output is empty on every error. A state is named only when the file is JSON, no key twice, and `version` is 1; before any value is looked at, and what is unknown before what is missing. Its name is written as the store writes a string.
 
 ## 3. Store
 
@@ -85,7 +87,7 @@ Strings escape only `"` and `\`; everything else, non-ASCII included, is raw UTF
 
 ### Accepted on read
 
-Any valid JSON (white space, key order, task order, `\u` escapes and surrogate pairs) that meets all of these; anything else is `unreadable`:
+Any valid JSON (white space, key order, task order, `\u` escapes and surrogate pairs) that meets all of these; anything else is `unreadable`, and no command writes over it:
 
 | Field | Must |
 |---|---|

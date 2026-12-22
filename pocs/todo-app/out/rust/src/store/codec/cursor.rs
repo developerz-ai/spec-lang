@@ -7,8 +7,8 @@ use crate::model::TaskNo;
 
 /// A strict JSON reader that is asked for what the schema expects next, so no
 /// tree of values is ever built and a string without escapes is a slice of
-/// the input. Anything the schema does not expect is an error where it stands,
-/// which is why there is no code here to skip a value.
+/// the input. Anything the schema does not expect is an error where it stands;
+/// `any` reads what no schema is known for, in a store that was refused.
 pub(super) struct Cursor<'a> {
     text: &'a str,
     at: usize,
@@ -93,6 +93,85 @@ impl<'a> Cursor<'a> {
             if !self.eat(b',') {
                 return self.expect(b']');
             }
+        }
+    }
+
+    /// Any object, each of its values read by `value`; gives its keys, none twice.
+    pub fn any_object(
+        &mut self,
+        mut value: impl FnMut(&mut Self, &str) -> Result<(), Unreadable>,
+    ) -> Result<Vec<String>, Unreadable> {
+        let mut keys: Vec<String> = Vec::new();
+        self.object(|cursor, key| {
+            if keys.iter().any(|seen| seen == key) {
+                return Err(Unreadable::DuplicateKey);
+            }
+            keys.push(key.to_string());
+            value(cursor, key)
+        })?;
+        Ok(keys)
+    }
+
+    /// Any value, with at most `depth` arrays and objects one in another: the bound keeps hostile input from exhausting
+    /// the stack.
+    pub fn any(&mut self, depth: usize) -> Result<(), Unreadable> {
+        self.skip_white_space();
+        let inner = depth.checked_sub(1).ok_or(Unreadable::Syntax(self.at));
+        match self.peek() {
+            Some(b'{') => {
+                let inner = inner?;
+                self.any_object(|cursor, _| cursor.any(inner)).map(|_| ())
+            }
+            Some(b'[') => {
+                let inner = inner?;
+                self.array(|cursor| cursor.any(inner))
+            }
+            Some(b'"') => self.string().map(|_| ()),
+            Some(b't') => self.word("true"),
+            Some(b'f') => self.word("false"),
+            Some(b'n') => self.word("null"),
+            _ => self.number(),
+        }
+    }
+
+    fn word(&mut self, word: &str) -> Result<(), Unreadable> {
+        if !self.text.as_bytes()[self.at..].starts_with(word.as_bytes()) {
+            return Err(Unreadable::Syntax(self.at));
+        }
+        self.at += word.len();
+        Ok(())
+    }
+
+    /// Any number.
+    fn number(&mut self) -> Result<(), Unreadable> {
+        self.at += usize::from(self.peek() == Some(b'-'));
+        if self.peek() == Some(b'0') {
+            self.at += 1;
+        } else {
+            self.digits()?;
+        }
+        if self.peek() == Some(b'.') {
+            self.at += 1;
+            self.digits()?;
+        }
+        if let Some(b'e' | b'E') = self.peek() {
+            self.at += 1;
+            self.at += usize::from(matches!(self.peek(), Some(b'+' | b'-')));
+            self.digits()?;
+        }
+        Ok(())
+    }
+
+    /// One digit or more.
+    fn digits(&mut self) -> Result<(), Unreadable> {
+        let start = self.at;
+        while let Some(b'0'..=b'9') = self.peek() {
+            self.at += 1;
+        }
+        if self.at > start {
+            Ok(())
+        } else {
+            Err(Unreadable::Syntax(start))
         }
     }
 

@@ -668,7 +668,7 @@ impl AsData for crate::sheet::value::Value {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
     Data::Record(
         vec![
@@ -681,8 +681,8 @@ fn world_data(w: &World) -> Data {
     )
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(_w: World, d: &Data) -> Option<World> {
     Some(World {
         cells: AsData::from_data(d.field("cells")?)?,
         values: AsData::from_data(d.field("values")?)?,
@@ -920,27 +920,27 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[
         State {
-            name: "cells",
+            key: "cells",
             qualified: "sheet.book.cells",
             ty: &TY_MAP_CELL_CONTENT,
         },
         State {
-            name: "values",
+            key: "values",
             qualified: "sheet.book.values",
             ty: &TY_MAP_CELL_VALUE,
         },
         State {
-            name: "readers",
+            key: "readers",
             qualified: "sheet.book.readers",
             ty: &TY_MAP_BLOCK_SET_CELL,
         },
         State {
-            name: "past",
+            key: "past",
             qualified: "sheet.book.past",
             ty: &TY_LIST_EDIT,
         },
         State {
-            name: "future",
+            key: "future",
             qualified: "sheet.book.future",
             ty: &TY_LIST_EDIT,
         },

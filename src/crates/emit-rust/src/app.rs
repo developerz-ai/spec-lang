@@ -10,7 +10,7 @@ use crate::names::{bare, ident};
 use spec_lang_emit::model::{AppModel, Callable, CallableIndex, FieldShape, ParamShape, Shape, TypeIndex};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
-use spec_lang_ir::{HandlerId, StateId, TypeId};
+use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Extern, LTy};
@@ -200,24 +200,26 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
     out
 }
 
-/// The world as data and back.
+/// What the app stores of a world as data, and a world with it back.
 fn world_items(cx: &Cx<'_>, app: &AppModel) -> [String; 2] {
-    let fields: Vec<(&str, &str)> =
-        (0..).zip(&app.states).map(|(i, s)| (cx.names.state(StateId(i)), s.name.as_str())).collect();
-    let to: Vec<String> = fields.iter().map(|(f, name)| format!("({name:?}, w.{f}.to_data())")).collect();
-    let from: Vec<String> =
-        fields.iter().map(|(f, name)| format!("{f}: AsData::from_data(d.field({name:?})?)?")).collect();
+    let fields: Vec<(&str, &str)> = app.states.iter().map(|s| (cx.names.state(s.id), s.key.as_str())).collect();
+    let to: Vec<String> = fields.iter().map(|(f, key)| format!("({key:?}, w.{f}.to_data())")).collect();
+    let mut from: Vec<String> =
+        fields.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
+    if fields.len() < cx.lir.states.len() {
+        from.push("..w".into());
+    }
     let to = format!("Data::Record(vec![{}])", to.join(", "));
     let from = format!("Some(World {{ {} }})", from.join(", "));
-    let given = |list: &str, body: &str| params(&[list.to_string()], body);
+    let given = |list: &[&str], body: &str| params(&list.iter().map(|p| p.to_string()).collect::<Vec<_>>(), body);
     [
         format!(
-            "/// The world as data: every state by name.\nfn world_data({}) -> Data {{ {to} }}",
-            given("w: &World", &to)
+            "/// What the app stores of a world: each state by its key.\nfn world_data({}) -> Data {{ {to} }}",
+            given(&["w: &World"], &to)
         ),
         format!(
-            "/// A world from data, when every state is of its Rust type (claims are checked apart).\nfn data_world({}) -> Option<World> {{ {from} }}",
-            given("d: &Data", &from)
+            "/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).\nfn data_world({}) -> Option<World> {{ {from} }}",
+            given(&["w: World", "d: &Data"], &from)
         ),
     ]
 }
@@ -352,7 +354,7 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let states = app
         .states
         .iter()
-        .map(|s| format!("State {{ name: {:?}, qualified: {:?}, ty: {} }}", s.name, s.qualified, ty_ref(app, s.ty)));
+        .map(|s| format!("State {{ key: {:?}, qualified: {:?}, ty: {} }}", s.key, s.qualified, ty_ref(app, s.ty)));
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(

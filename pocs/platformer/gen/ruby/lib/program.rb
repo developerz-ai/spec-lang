@@ -753,7 +753,16 @@ PROGRAM = Spec::Program.new do |p|
       hop.world.start
       hop.world.lose
       hop.world.step
-    ]
+    ],
+    stored: {
+      "hop.world.stage" => "stage",
+      "hop.world.ticks" => "ticks",
+      "hop.world.player" => "player",
+      "hop.world.taken" => "taken",
+      "hop.world.crawlers" => "crawlers",
+      "hop.world.lives" => "lives",
+      "hop.world.mode" => "mode"
+    }
   )
   p.app(
     "SkyhopCpp",
@@ -786,7 +795,16 @@ PROGRAM = Spec::Program.new do |p|
       hop.world.start
       hop.world.lose
       hop.world.step
-    ]
+    ],
+    stored: {
+      "hop.world.stage" => "stage",
+      "hop.world.ticks" => "ticks",
+      "hop.world.player" => "player",
+      "hop.world.taken" => "taken",
+      "hop.world.crawlers" => "crawlers",
+      "hop.world.lives" => "lives",
+      "hop.world.mode" => "mode"
+    }
   )
   p.app(
     "SkyhopRuby",
@@ -819,7 +837,16 @@ PROGRAM = Spec::Program.new do |p|
       hop.world.start
       hop.world.lose
       hop.world.step
-    ]
+    ],
+    stored: {
+      "hop.world.stage" => "stage",
+      "hop.world.ticks" => "ticks",
+      "hop.world.player" => "player",
+      "hop.world.taken" => "taken",
+      "hop.world.crawlers" => "crawlers",
+      "hop.world.lives" => "lives",
+      "hop.world.mode" => "mode"
+    }
   )
   p.app(
     "SkyhopRust",
@@ -852,6 +879,15 @@ PROGRAM = Spec::Program.new do |p|
       hop.world.start
       hop.world.lose
       hop.world.step
-    ]
+    ],
+    stored: {
+      "hop.world.stage" => "stage",
+      "hop.world.ticks" => "ticks",
+      "hop.world.player" => "player",
+      "hop.world.taken" => "taken",
+      "hop.world.crawlers" => "crawlers",
+      "hop.world.lives" => "lives",
+      "hop.world.mode" => "mode"
+    }
   )
 end

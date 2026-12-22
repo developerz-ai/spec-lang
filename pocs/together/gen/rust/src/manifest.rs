@@ -204,50 +204,6 @@ impl AsData for crate::together::model::Change {
     }
 }
 
-impl AsData for crate::together::page::Pane {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("desk", self.desk.to_data()),
-                ("caret", self.caret.to_data()),
-                ("coming", self.coming.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::together::page::Pane {
-            desk: AsData::from_data(d.field("desk")?)?,
-            caret: AsData::from_data(d.field("caret")?)?,
-            coming: AsData::from_data(d.field("coming")?)?,
-        })
-    }
-}
-
-impl AsData for crate::together::page::Table {
-    fn to_data(&self) -> Data {
-        Data::Record(
-            vec![
-                ("left", self.left.to_data()),
-                ("right", self.right.to_data()),
-                ("apart", self.apart.to_data()),
-            ],
-        )
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        if !matches!(d, Data::Record(_)) {
-            return None;
-        }
-        Some(crate::together::page::Table {
-            left: AsData::from_data(d.field("left")?)?,
-            right: AsData::from_data(d.field("right")?)?,
-            apart: AsData::from_data(d.field("apart")?)?,
-        })
-    }
-}
-
 impl AsData for crate::together::shared::Shared {
     fn to_data(&self) -> Data {
         Data::Record(
@@ -275,27 +231,17 @@ impl AsData for crate::together::shared::Shared {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
-    Data::Record(
-        vec![
-            ("table", w.table.to_data()),
-            ("desks", w.desks.to_data()),
-            ("sent", w.sent.to_data()),
-            ("mine", w.mine.to_data()),
-            ("log", w.log.to_data()),
-        ],
-    )
+    Data::Record(vec![("mine", w.mine.to_data()), ("log", w.log.to_data())])
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(w: World, d: &Data) -> Option<World> {
     Some(World {
-        table: AsData::from_data(d.field("table")?)?,
-        desks: AsData::from_data(d.field("desks")?)?,
-        sent: AsData::from_data(d.field("sent")?)?,
         mine: AsData::from_data(d.field("mine")?)?,
         log: AsData::from_data(d.field("log")?)?,
+        ..w
     })
 }
 
@@ -559,27 +505,12 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[
         State {
-            name: "table",
-            qualified: "together.page.table",
-            ty: &TY_TABLE,
-        },
-        State {
-            name: "desks",
-            qualified: "together.room.desks",
-            ty: &TY_MAP_SEAT_DESK,
-        },
-        State {
-            name: "sent",
-            qualified: "together.room.sent",
-            ty: &TY_LIST_CHANGE,
-        },
-        State {
-            name: "mine",
+            key: "mine",
             qualified: "together.terminal.mine",
             ty: &TY_OPTION_DESK,
         },
         State {
-            name: "log",
+            key: "log",
             qualified: "together.terminal.log",
             ty: &TY_LIST_CHANGE,
         },
@@ -628,24 +559,12 @@ pub static TY_TEXT: Ty = Ty {
     admits: |d| rt::data::admits::<String>(d, |_| true),
 };
 
-/// `Table`.
-pub static TY_TABLE: Ty = Ty {
-    name: "Table",
-    shape: Shape::Record(
-        &[("left", &TY_PANE), ("right", &TY_PANE), ("apart", &TY_BOOL)],
-    ),
+/// `Option[Desk]`.
+pub static TY_OPTION_DESK: Ty = Ty {
+    name: "Option[Desk]",
+    shape: Shape::Option(&TY_DESK),
     range: None,
-    admits: |d| rt::data::admits::<crate::together::page::Table>(d, |_| true),
-};
-
-/// `Pane`.
-pub static TY_PANE: Ty = Ty {
-    name: "Pane",
-    shape: Shape::Record(
-        &[("desk", &TY_DESK), ("caret", &TY_OPTION_KEY), ("coming", &TY_LIST_CHANGE)],
-    ),
-    range: None,
-    admits: |d| rt::data::admits::<crate::together::page::Pane>(d, |_| true),
+    admits: |d| rt::data::admits::<Opt<crate::together::desk::Desk>>(d, |_| true),
 };
 
 /// `Desk`.
@@ -834,38 +753,4 @@ pub static TY_LIST_CHANGE: Ty = Ty {
     shape: Shape::List(&TY_CHANGE),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::together::model::Change>>(d, |_| true),
-};
-
-/// `Bool`.
-pub static TY_BOOL: Ty = Ty {
-    name: "Bool",
-    shape: Shape::Bool,
-    range: None,
-    admits: |d| rt::data::admits::<bool>(d, |_| true),
-};
-
-/// `Map[Seat, Desk]`.
-pub static TY_MAP_SEAT_DESK: Ty = Ty {
-    name: "Map[Seat, Desk]",
-    shape: Shape::Map(&TY_SEAT, &TY_DESK),
-    range: None,
-    admits: |d| rt::data::admits::<
-        BTreeMap<Int, crate::together::desk::Desk>,
-    >(d, |v| crate::conform::map_seat_desk(v).unwrap_or(false)),
-};
-
-/// `Seat`.
-pub static TY_SEAT: Ty = Ty {
-    name: "Seat",
-    shape: Shape::Int,
-    range: Some((1, 3)),
-    admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::seat(v).unwrap_or(false)),
-};
-
-/// `Option[Desk]`.
-pub static TY_OPTION_DESK: Ty = Ty {
-    name: "Option[Desk]",
-    shape: Shape::Option(&TY_DESK),
-    range: None,
-    admits: |d| rt::data::admits::<Opt<crate::together::desk::Desk>>(d, |_| true),
 };

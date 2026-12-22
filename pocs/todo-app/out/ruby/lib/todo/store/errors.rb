@@ -8,9 +8,9 @@ module Todo
     class Failure < StandardError
       attr_reader :path
 
-      def initialize(path)
+      def initialize(path, why = nil)
         @path = path
-        super("store #{path}: #{self.class::REASON}")
+        super(["store #{path}", self.class::REASON, why].compact.join(": "))
       end
     end
 

@@ -46,13 +46,6 @@ const rt::meta::Type& type_bool();          // bool
 const rt::meta::Type& type_option_index();  // rt::Option<slg_program::raft::model::Index>
 const rt::meta::Type& type_unit();          // rt::Unit
 const rt::meta::Type& type_text();          // rt::Text
-const rt::meta::Type& type_world();         // slg_program::raft::cluster::World
-const rt::meta::Type&
-type_map_server_no_server();  // rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>
-const rt::meta::Type&
-type_map_term_set_server_no();  // rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>
-const rt::meta::Type& type_set_applied();  // rt::Set<slg_program::raft::cluster::Applied>
-const rt::meta::Type& type_applied();      // slg_program::raft::cluster::Applied
 
 const rt::meta::Type& type_turn() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
@@ -278,66 +271,6 @@ const rt::meta::Type& type_text() {
   return type;
 }
 
-const rt::meta::Type& type_world() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
-                                   .name = "World",
-                                   .fields = {{"servers", &type_map_server_no_server},
-                                              {"net", &type_list_message},
-                                              {"elected", &type_map_term_set_server_no},
-                                              {"applied", &type_set_applied}},
-                                   .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<slg_program::raft::cluster::World>(data);
-    return valid(value);
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_map_server_no_server() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_server_no, &type_server}, .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>>(data);
-    return (std::ranges::all_of(value, [](const auto& entry) {
-      return slg_program::raft::model::valid_server_no(entry.first);
-    }) && std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_map_term_set_server_no() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_term, &type_set_server_no}, .conforms = [](const rt::Data& data) {
-    const auto value =
-        rt::from<rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>>(data);
-    return (std::ranges::all_of(value, [](const auto& entry) {
-      return slg_program::raft::model::valid_term(entry.first);
-    }) && std::ranges::all_of(value, [](const auto& entry) {
-      return std::ranges::all_of(entry.second,
-                                 [](const auto& item) { return slg_program::raft::model::valid_server_no(item); });
-    }));
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_set_applied() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_applied}, .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<rt::Set<slg_program::raft::cluster::Applied>>(data);
-    return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
-  }};
-  return type;
-}
-
-const rt::meta::Type& type_applied() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
-                                   .name = "Applied",
-                                   .fields = {{"index", &type_index}, {"entry", &type_entry}, {"in", &type_term}},
-                                   .conforms = [](const rt::Data& data) {
-    const auto value = rt::from<slg_program::raft::cluster::Applied>(data);
-    return valid(value);
-  }};
-  return type;
-}
-
 // The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // the laws speak of worlds that a history leads to, so no trace starts in any other
@@ -427,13 +360,11 @@ return rt::Data{rt::unit};
 },
 .fns = {
 },
-.states = {{"raft.cluster.world", "world", &type_world}, {"raft.cluster.seen", "seen", &type_text}, {"raft.node.me", "me", &type_server_no}, {"raft.node.here", "here", &type_server}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.world), to_data(ctx.world.seen), to_data(ctx.world.me), to_data(ctx.world.here)}); },
+.states = {{"raft.node.me", "me", &type_server_no}, {"raft.node.here", "here", &type_server}},
+.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.me), to_data(ctx.world.here)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
-from_data(data.values().at(0), ctx.world.world);
-from_data(data.values().at(1), ctx.world.seen);
-from_data(data.values().at(2), ctx.world.me);
-from_data(data.values().at(3), ctx.world.here);
+from_data(data.values().at(0), ctx.world.me);
+from_data(data.values().at(1), ctx.world.here);
 },
 .lawful = [](const Machine& ctx) {
 const rt::Trace<World> still{{}, {ctx.world}};

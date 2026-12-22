@@ -10,7 +10,7 @@ use crate::plan::Plan;
 use crate::program::note;
 use crate::project;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_emit::model::{AppModel, CallableIndex};
+use spec_lang_emit::model::{AppModel, CallableIndex, StateShape};
 use spec_lang_emit::names::kebab;
 use spec_lang_emit::{Project, Runtimes};
 use spec_lang_lir::OutFile;
@@ -74,9 +74,14 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
         format!("notes: [{}]", app.notes.iter().map(note).collect::<Vec<_>>().join(", ")),
         format!("params: [{}]", params.join(", ")),
         format!("rules: [{}]", rules.join(", ")),
+        format!("stored: [{}]", app.states.iter().map(stored).collect::<Vec<_>>().join(", ")),
     ];
     out.file.line(format!("export const app: {class}<{world}> = {{ {} }};", properties.join(", ")));
     out.finish()
+}
+
+fn stored(s: &StateShape) -> String {
+    format!("{{ state: {}, key: {} }}", string_literal(&s.qualified), string_literal(&s.key))
 }
 
 /// `src/main.ts`: the app, the program and the libraries, handed to the first, which runs the app.
