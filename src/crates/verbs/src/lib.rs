@@ -1,9 +1,9 @@
 //! What `spec-lang` does, whoever asks.
 //!
 //! A [`Project`] is a program on disk. Loaded, it is what every verb works on:
-//! [`test`], [`view`], [`build`], [`diff`] with another program, [`story`] for whoever does not read code, and [`batch`]
-//! for many programs at once. A verb prints nothing and ends no process; its answer turns into a [`Reply`], which has one
-//! form whatever the verb.
+//! [`test`], [`view`], [`build`], [`diff`] with another program, [`story`] for whoever does not read code, the [`edges`]
+//! of a rule, and [`batch`] for many programs at once. A verb prints nothing and ends no process; its answer turns into a
+//! [`Reply`], which has one form whatever the verb.
 
 mod again;
 pub mod batch;
@@ -12,14 +12,18 @@ mod called;
 pub mod checks;
 pub mod diff;
 pub mod doctor;
+pub mod edges;
 pub mod edit;
 pub mod explain;
 mod files;
+mod gave;
 mod git;
 pub mod init;
+mod less;
 mod listing;
 mod members;
 pub mod names;
+mod numbers;
 mod project;
 pub mod repair;
 mod reply;

@@ -134,5 +134,22 @@
       }
     },
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "edges",
+    "title": "Find the edges of a rule",
+    "description": "Of each guard and branch of a fn or a rule, the last call for which it holds and the first for which it does not, found by running it; and `table`, the rows of a `@cases` table that pin them: paste it after reading whether each answer is the one that is meant. What it does now is not what it should do.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decl"],
+      "properties": {
+        "decl": {"type": "string", "description": "a fn or a rule by name"},
+        "session": {"type": "string", "description": "look at what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "the drawn calls to begin from, 100 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
   }
 ]

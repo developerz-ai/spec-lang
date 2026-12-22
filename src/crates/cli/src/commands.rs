@@ -2,8 +2,8 @@
 
 use crate::args::{Args, SAMPLING};
 use crate::{
-    build_cmd, completions_cmd, diff_cmd, doctor_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd,
-    mcp_cmd, parse_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
+    build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd,
+    lsp_cmd, mcp_cmd, parse_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -90,6 +90,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--json", "--markdown"],
                 options: &[&SAMPLING],
                 run: story_cmd::run,
+            },
+            Command {
+                name: "edges",
+                help: include_str!("help/edges.txt"),
+                switches: &["--json"],
+                options: &[&SAMPLING],
+                run: edges_cmd::run,
             },
             Command {
                 name: "fmt",

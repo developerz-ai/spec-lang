@@ -86,6 +86,18 @@ fn a_rule_that_writes_more_than_its_entry_shows_with_two() {
     assert_eq!(w.differs, [("ts[1]".into(), "T(false)".into(), "T(true)".into())]);
 }
 
+/// The smallest value is one of its type, inside a record too.
+#[test]
+fn a_witness_is_a_value_that_can_be_there() {
+    let old = "type Name = Text where 2 <= self.size <= 6;\ntype Word(text: Name, no: 3..=9);\n\
+               fn weight(w: Word) -> Int = w.no;\n";
+    let d = between("whole", old, &old.replace("= w.no", "= w.no + 1"));
+    let line = lines(of(&d, "m.weight")).pop().unwrap();
+    assert!(line.starts_with("weight(Word(\"") && line.ends_with("\", no: 3)): 3 -> 4"), "{line}");
+    let text = line.split('"').nth(1).unwrap();
+    assert_eq!(text.chars().count(), 2, "{line}");
+}
+
 #[test]
 fn a_write_that_is_not_there_shows_in_the_world() {
     let d = between("write", SHOP, &SHOP.replace("  refunded = refunded + 1;\n", ""));

@@ -9,7 +9,7 @@ use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
 use crate::watched::Together;
 use spec_lang_diag::Diag;
-use spec_lang_engine::watch::{Allowance, Made, Meter};
+use spec_lang_engine::watch::{Allowance, Came, Made, Meter};
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::of_every_world;
 use spec_lang_ir::*;
@@ -90,6 +90,17 @@ impl<'p> Sampler<'p> {
         let laws = checks(&program.prog).into_iter().filter_map(|c| if let Check::Law(l) = c { Some(l) } else { None });
         let laws = laws.filter_map(|l| Some((l, Law::new(&program.prog, l)?))).collect();
         Sampler { ctx, laws, of_worlds: of_every_world(&program.prog) }
+    }
+
+    /// One that also says which way each choice of a run went, by [`Self::came`].
+    pub fn watching(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
+        let ctx = Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps)));
+        Sampler { ctx, ..Sampler::new(program, cfg, steps) }
+    }
+
+    /// What its runs came to since somebody last asked.
+    pub fn came(&self) -> Came {
+        self.ctx.watched.by.take()
     }
 
     /// The evaluation steps of everything it ran and is done with.
@@ -175,6 +186,6 @@ impl<'p> Sampler<'p> {
 
     /// Whether `v` is of the type `ty`, claims included.
     pub fn conforms(&self, v: &Value, ty: &Ty) -> bool {
-        self.interp().is_ok_and(|mut it| matches!(it.conform(v, ty), Ok(None)))
+        self.interp().is_ok_and(|mut it| matches!(it.conform_whole(v, ty), Ok(None)))
     }
 }

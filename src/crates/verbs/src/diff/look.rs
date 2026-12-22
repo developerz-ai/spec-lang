@@ -1,10 +1,12 @@
 //! Looking for questions on which two programs come apart: arguments and worlds are drawn on one side, now the old one,
 //! now the new, and what both can represent is put to both.
 
-use super::ask::{Apart, Asked, Asks, Call, Case, Duo, ENOUGH, Gave, Kind, drawn_of};
+use super::ask::{Apart, Asked, Asks, Call, Case, Duo, ENOUGH, drawn_of};
 use super::carry::Lost;
 use super::pair::Which;
-use super::smaller::{less, smallest};
+use super::smaller::smallest;
+use crate::gave::{Gave, Kind};
+use crate::less::less;
 use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::laws::called;
 use spec_lang_ir::visit::reaches_foreign;

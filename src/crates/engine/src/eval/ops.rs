@@ -53,14 +53,19 @@ impl Interp<'_> {
         r: &Expr,
         mut of: impl FnMut(&mut Self, &mut Env, &Expr) -> Halted<bool>,
     ) -> Halted<bool> {
+        let mut part = |it: &mut Self, env: &mut Env, e: &Expr| -> Halted<bool> {
+            let holds = of(it, env, e)?;
+            it.watch.iter().for_each(|w| w.part(e.span, holds));
+            Ok(holds)
+        };
         match op {
-            BinOp::And => Ok(of(self, env, l)? && of(self, env, r)?),
-            BinOp::Or => Ok(of(self, env, l)? || of(self, env, r)?),
+            BinOp::And => Ok(part(self, env, l)? && part(self, env, r)?),
+            BinOp::Or => Ok(part(self, env, l)? || part(self, env, r)?),
             _ => {
                 let mark = env.mark();
-                let met = of(self, env, l)?;
+                let met = part(self, env, l)?;
                 self.premise(l.span, met);
-                let holds = !met || of(self, env, r)?;
+                let holds = !met || part(self, env, r)?;
                 env.truncate(mark);
                 Ok(holds)
             }
@@ -135,6 +140,7 @@ impl Interp<'_> {
         for (op, e) in rest {
             let right = self.eval(env, e)?;
             let holds = self.compare_one(*op, &left, &right, e.span)?;
+            self.watch.iter().for_each(|w| w.part(e.span, holds));
             see(*op, &left, &right, holds);
             if !holds {
                 return Ok(Value::Bool(false));

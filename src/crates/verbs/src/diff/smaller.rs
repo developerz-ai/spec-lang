@@ -2,10 +2,9 @@
 
 use super::ask::{Asked, Asks, Call, Case, Duo, ENOUGH};
 use super::look::Found;
+use crate::less::{instead, is_simple, less};
 use spec_lang_engine::{Value, World};
-use spec_lang_testing::smaller;
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 /// Questions asked while one is made smaller.
 const BUDGET: u32 = 2000;
@@ -126,7 +125,7 @@ fn all_less(case: &Case) -> Vec<Case> {
         Asks::Law { calls, others, .. } => calls.iter().flat_map(|c| &c.args).chain(others).cloned().collect(),
     };
     let args = case.before.iter().flat_map(|c| c.args.clone()).chain(of(&case.asks)).flatten();
-    let simple: BTreeSet<Value> = args.filter(|v| matches!(v, Value::Int(_) | Value::Text(_))).collect();
+    let simple: BTreeSet<Value> = args.filter(is_simple).collect();
     let mut out = Vec::new();
     for from in simple {
         for to in less(&from) {
@@ -145,34 +144,6 @@ fn all_less(case: &Case) -> Vec<Case> {
         }
     }
     out
-}
-
-/// `v` with `to` wherever it holds `from`.
-fn instead(v: &Value, from: &Value, to: &Value) -> Value {
-    let all = |xs: &[Value]| Rc::new(xs.iter().map(|x| instead(x, from, to)).collect::<Vec<_>>());
-    match v {
-        v if v == from => to.clone(),
-        Value::List(xs) => Value::List(all(xs)),
-        Value::Tuple(xs) => Value::Tuple(all(xs)),
-        Value::Record(t, xs) => Value::Record(*t, all(xs)),
-        Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs)),
-        Value::Set(xs) => Value::Set(Rc::new(xs.iter().map(|x| instead(x, from, to)).collect())),
-        Value::Map(m) => {
-            Value::Map(Rc::new(m.iter().map(|(k, x)| (instead(k, from, to), instead(x, from, to))).collect()))
-        }
-        v => v.clone(),
-    }
-}
-
-/// Smaller values, the smallest first. A number comes nearer to where the two stop differing by half of the way at a
-/// time, one step last, so the last of them is right beside it.
-pub(super) fn less(v: &Value) -> Vec<Value> {
-    let Value::Int(n) = v else { return smaller(v) };
-    let nearer = std::iter::successors(Some(n / 2), |far| Some(far / 2)).take_while(|far| *far != 0).map(|far| n - far);
-    let all = [0, 1, n.saturating_neg()].into_iter().chain(nearer);
-    all.filter(|x| x.unsigned_abs() < n.unsigned_abs() || (*n < 0 && *x == n.saturating_neg()))
-        .map(Value::Int)
-        .collect()
 }
 
 /// The smallest value that `tells` something, down from one that does.

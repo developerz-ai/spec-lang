@@ -205,6 +205,46 @@ Accepted once  (test invites.accepted_once)
 
 The exit code is 0 whether the check holds or not.
 
+### The edges of a rule
+
+Most mistakes are one off. `edges` finds, for each guard and branch of a `fn` or a rule, the last call for which it holds and the first for which it does not, and prints them as rows.
+
+```bash
+spec-lang edges shop.refund
+```
+
+```text
+shop.refund  rule  ./shop.slg:8:1
+  guard `no in orders`  ./shop.slg:6:8
+    last that holds      refund(1, today: 0) -> ok  where orders = Map(1 -> Order(0, paid: false))
+    first that does not  refund(2, today: 0) -> fail Unknown  where orders = Map(1 -> Order(0, paid: false))
+  guard `today - orders[no].day <= 30`  ./shop.slg:7:8
+    last that holds      refund(1, today: 30) -> ok  where orders = Map(1 -> Order(0, paid: false))
+    first that does not  refund(1, today: 31) -> fail Expired  where orders = Map(1 -> Order(0, paid: false))
+```
+
+```slg
+@given(orders -> Map(1 -> Order(0, paid: false)))
+@cases(
+  (1, today: 0) -> (),
+  (2, today: 0) -> fail Unknown,
+  (1, today: 30) -> (),
+  (1, today: 31) -> fail Expired,
+)
+test refund_at_its_edges(no: 1..=9, today: 0..=2000) = {
+  refund(no, today: today);
+}
+```
+
+| Rule | Means |
+|---|---|
+| The rows say what it does, not what it should | read each answer before pasting: a table of a wrong rule pins the mistake |
+| An edge is found, not computed | a call on one side, from an example or drawn, is moved by one of its numbers until the choice goes the other way, then halved to where the two are one step apart: one, a cent of an amount in dollars, the last digit of a decimal, a nanosecond of a time. So a guard that calls a `fn` has its edge too |
+| Without a number to move | so it is with a `Float`, and with a decimal nobody rounded: the two sides are `holds` and `does not`, one call each, made as small as it gets. `no call found` says that no question reached that side |
+| What is asked | the calls of the examples, then `--runs` drawn ones, half of them in a drawn world that no law rules out. The clock stands at the beginning, and a handler answers as it does unasked |
+| `a and b`, `a or b`, `a < b < c` | each part is shown by itself, a call for which it holds and one for which it does not; one that no call asked says `no call found`. A comparison that no branch asks is shown too, unless it goes both ways in every call, as in a loop |
+| A `fn` gets rows for its own `@cases`, without those it has; a rule gets a test for each world | the world is as small as it gets, and one no law rules out. A `@given` sets the states of its own module only: a call that needs another's is shown and not in the table |
+
 ### The same error again
 
 A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
@@ -319,7 +359,7 @@ A value of more than 200 characters is cut and says its size; of two that begin 
 
 ### The reply
 
-With `--json`, `test`, `view`, `edit`, `build`, `diff` and `story` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `view`, `edit`, `build`, `diff`, `story` and `edges` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -353,7 +393,8 @@ With `--json`, `test`, `view`, `edit`, `build`, `diff` and `story` answer with o
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, and what `differs` in the world after it. On a program with errors `side` says which |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
-| `view`, `build`, `diff`, `story`, asked for what the program does not have | `why` |
+| `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `outOfReach`, the states of other modules that some calls need; `runs`, `seed` |
+| `view`, `build`, `diff`, `story`, `edges`, asked for what the program does not have | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -390,7 +431,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff` and `story` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `story` and `edges` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
 
 | It | Does |
 |---|---|
@@ -438,7 +479,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
-| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build`, `diff`, `story` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build`, `diff`, `story`, `edges` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |

@@ -2,10 +2,11 @@
 
 use super::carry::{Lost, Shapes};
 use super::pair::{Pairs, Which, matched, params};
+use crate::gave::{EACH, Gave, Kind, made};
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::show;
 use spec_lang_engine::watch::Allowance;
-use spec_lang_engine::{Event, Failure, Halt, Interp, Outcome, Value, World};
+use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_testing::{Config, Made, Sampler, examples};
 use spec_lang_types::Checked;
@@ -13,14 +14,11 @@ use spec_lang_world::Rng;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// How much may follow one call before nobody waits for its end.
-const SETTLED: usize = 100;
-
 /// A side that has no end within its steps says something only when the other took less than one in so many of them.
 const LONGER: u64 = 20;
 
 /// The evaluation steps one side may take for one question.
-pub(super) const STEPS: Allowance = Allowance { together: u64::MAX, each: 200_000 };
+pub(super) const STEPS: Allowance = Allowance { together: u64::MAX, each: EACH };
 
 /// The evaluation steps after which no more is asked about one declaration, nor to make one witness smaller. Only a
 /// question that never ends comes near [`STEPS`], and a few dozen of those say it as well as four hundred.
@@ -54,50 +52,6 @@ pub(super) enum Asks {
         calls: Vec<Call>,
         others: Vec<Option<Value>>,
     },
-}
-
-/// How one side answered.
-#[derive(Clone, Debug)]
-pub(super) enum Gave {
-    Ok(Value),
-    Refused(Rc<Failure>),
-    /// It stopped with an error, at a hole or at a foreign body.
-    Stopped(Box<Diag>),
-    /// It took more than its steps.
-    NoEnd,
-    /// The arguments are not of its types.
-    NotTaken(Box<Diag>),
-    /// A law holds, or does not.
-    Says(bool),
-}
-
-/// [`Gave`] without its values: two witnesses that differ in it show different things.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Kind {
-    Ok,
-    Refused(String),
-    Says(bool),
-    NotTaken,
-    Stopped(&'static str),
-    NoEnd,
-}
-
-impl Gave {
-    pub(super) fn kind(&self) -> Kind {
-        match self {
-            Gave::Ok(_) => Kind::Ok,
-            Gave::Refused(f) => Kind::Refused(f.name.clone()),
-            Gave::Stopped(d) => Kind::Stopped(d.code),
-            Gave::NoEnd => Kind::NoEnd,
-            Gave::NotTaken(_) => Kind::NotTaken,
-            Gave::Says(holds) => Kind::Says(*holds),
-        }
-    }
-
-    /// Whether it says nothing of a program: only a backend runs it, or nobody has written it.
-    fn is_silent(&self) -> bool {
-        matches!(self, Gave::Stopped(_) | Gave::NoEnd | Gave::NotTaken(_))
-    }
 }
 
 /// Something of the two worlds after a call that is not alike.
@@ -234,7 +188,7 @@ impl<'p> Duo<'p> {
             let p = self.pairs.program(which);
             let it = &mut its[which.i()];
             for (s, v) in p.states.iter().zip(&world.states) {
-                if !matches!(it.conform(v, &s.ty), Ok(None)) {
+                if !matches!(it.conform_whole(v, &s.ty), Ok(None)) {
                     return Err(Lost(format!("a world that has no `{}` of its type", s.info.name)));
                 }
             }
@@ -277,47 +231,7 @@ impl<'p> Duo<'p> {
     /// Make the call, and let everything it causes happen: a test goes on only then.
     pub(super) fn call(&self, it: &mut Interp<'p>, which: Which, side: Which, call: &Call) -> Result<Gave, Lost> {
         let (to, args) = self.args(which, side, call)?;
-        let p = self.pairs.program(which);
-        let Some(params) = params_of(p, to) else { return Err(Lost("nobody can call it".into())) };
-        let bound = match it.bind(p.info(to), params, args) {
-            Ok(env) => params.iter().filter_map(|x| env.get(&x.name).cloned()).collect::<Vec<_>>(),
-            Err(Halt::Fatal(d)) if d.code == "E-CLAIM" => return Ok(Gave::NotTaken(d)),
-            Err(h) => return Ok(self.halted(it, which, h)),
-        };
-        let gave = match to {
-            DeclRef::Fn(f) => match it.call_fn(f, &[], bound.into_iter().map(Some).collect()) {
-                Ok(v) => Gave::Ok(v),
-                Err(h) => self.halted(it, which, h),
-            },
-            DeclRef::Rule(r) => match it.step(r, bound) {
-                Ok(Outcome::Ok(v)) => Gave::Ok(v),
-                Ok(Outcome::Refused(f)) => Gave::Refused(f),
-                Err(h) => self.halted(it, which, h),
-            },
-            _ => return Err(Lost("nobody can call it".into())),
-        };
-        for _ in 0..SETTLED {
-            if gave.is_silent() || it.waiting() == 0 {
-                break;
-            }
-            if let Err(h) = it.run_ready(0) {
-                return Ok(self.halted(it, which, h));
-            }
-        }
-        Ok(gave)
-    }
-
-    fn halted(&self, it: &Interp<'_>, which: Which, h: Halt) -> Gave {
-        let unplaced = |what: &str| Diag::new(spec_lang_diag::Severity::Error, "E-RUNTIME", what.to_string());
-        match h {
-            _ if it.steps_left() == 0 => Gave::NoEnd,
-            Halt::Fail(f) => Gave::Refused(f),
-            Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => Gave::Stopped(d),
-            Halt::Paused | Halt::Crashed | Halt::Unknown => {
-                let name = if which == Which::Old { "old" } else { "new" };
-                Gave::Stopped(Box::new(unplaced(&format!("the {name} program stopped where nothing goes on"))))
-            }
-        }
+        made(it, to, args).ok_or_else(|| Lost("nobody can call it".into()))
     }
 
     fn compare(&self, gave: [Gave; 2], took: [u64; 2], its: &[Interp<'p>; 2], world: World) -> Result<Asked, Lost> {
@@ -483,17 +397,7 @@ impl<'p> Duo<'p> {
 
     /// An answer in the words of the program that gave it.
     pub(super) fn text(&self, which: Which, gave: &Gave) -> String {
-        let p = self.pairs.program(which);
-        match gave {
-            Gave::Ok(Value::Unit) => "ok".into(),
-            Gave::Ok(v) => show(p, v),
-            Gave::Refused(f) => show(p, &Value::Failure(f.clone())),
-            Gave::Says(true) => "holds".into(),
-            Gave::Says(false) => "is false".into(),
-            Gave::NoEnd => format!("no end within {} steps", STEPS.each),
-            Gave::NotTaken(d) => format!("not allowed: {}", d.message),
-            Gave::Stopped(d) => format!("stops: {}", d.message),
-        }
+        gave.text(self.pairs.program(which))
     }
 }
 

@@ -179,6 +179,8 @@ impl Drop for Fuel {
 pub struct Came {
     pub choices: BTreeMap<Place, Ways>,
     pub edges: BTreeMap<Place, Edge>,
+    /// What choices are made of: each operand of an `and` or an `or`, and each link of a comparison, by its right side.
+    pub parts: BTreeMap<Place, Ways>,
 }
 
 /// Whether a choice went the one way, and the other.
@@ -282,6 +284,15 @@ impl Watch {
         }
     }
 
+    /// An operand or a comparison held, or did not.
+    pub(crate) fn part(&self, at: Span, yes: bool) {
+        if self.all {
+            let mut came = self.came.borrow_mut();
+            let ways = came.parts.entry(place(at)).or_default();
+            *(if yes { &mut ways.yes } else { &mut ways.no }) = true;
+        }
+    }
+
     fn choice(&self, at: Span, yes: bool) {
         self.count.set(self.count.get() + 1);
         let mut came = self.came.borrow_mut();
@@ -327,9 +338,11 @@ impl Came {
 
     /// This and what another run came to.
     pub fn add(&mut self, other: Came) {
-        for (at, ways) in other.choices {
-            let mine = self.choices.entry(at).or_default();
-            *mine = Ways { yes: mine.yes || ways.yes, no: mine.no || ways.no, last: mine.last.max(ways.last) };
+        for (mine, more) in [(&mut self.choices, other.choices), (&mut self.parts, other.parts)] {
+            for (at, ways) in more {
+                let mine = mine.entry(at).or_default();
+                *mine = Ways { yes: mine.yes || ways.yes, no: mine.no || ways.no, last: mine.last.max(ways.last) };
+            }
         }
         for (at, edge) in other.edges {
             let mine = self.edges.entry(at).or_default();

@@ -6,6 +6,7 @@ use spec_lang_cache::Store;
 use spec_lang_testing::Config;
 use spec_lang_verbs::build::{self, Target};
 use spec_lang_verbs::diff::{diff, sides};
+use spec_lang_verbs::edges;
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
 use spec_lang_verbs::session::{Asked, Session};
@@ -157,6 +158,13 @@ impl Tools {
                     },
                 },
             },
+            "edges" => match project.check(&unwritten) {
+                Err(stopped) => stopped.reply("edges"),
+                Ok(loaded) => match edges::of(&loaded, args.text("decl").unwrap_or_default(), args.config()) {
+                    Err(why) => Reply::unanswered(&loaded, "edges", &why),
+                    Ok(found) => found.reply(&loaded),
+                },
+            },
             _ => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("build"),
                 Ok(loaded) => {
@@ -177,7 +185,7 @@ impl Tools {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "story"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff", "story", "edges"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
 }
 
 /// Arguments of the right types.
