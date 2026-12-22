@@ -22,7 +22,7 @@ const hundred: Number = Number(100);
 @why("how many decimals a person is shown")
 const decimals_shown: Int = 10;
 
-@why("division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`")
+@why("division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`")
 @cases(
   (0, 7) -> 0,
   (6, 7) -> 0,

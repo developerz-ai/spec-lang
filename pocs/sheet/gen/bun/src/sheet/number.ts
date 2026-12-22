@@ -60,7 +60,7 @@ export const hundred = rt.lazy((): Number_ => Number_.make([100n]));
 /** const decimals_shown (sheet/number.slg:22): how many decimals a person is shown */
 export const decimalsShown: bigint = 10n;
 
-/** fn quotient (sheet/number.slg:25): division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1` */
+/** fn quotient (sheet/number.slg:25): division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1` */
 export function quotient(a: bigint, b: bigint): bigint {
   let part: bigint = b;
   let bit: bigint = 1n;

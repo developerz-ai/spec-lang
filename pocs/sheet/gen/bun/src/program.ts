@@ -1105,7 +1105,7 @@ export const sheetLawsWorthOnFn: rt.FnInfo<World> = {
 export const sheetNumberQuotientFn: rt.FnInfo<World> = {
   id: "sheet.number.quotient",
   name: "quotient",
-  why: "division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`",
+  why: "division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`",
   params: [
     { name: "a", type: rt.int, hasDefault: false },
     { name: "b", type: rt.int, hasDefault: false },

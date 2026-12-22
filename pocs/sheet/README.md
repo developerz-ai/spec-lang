@@ -1,6 +1,6 @@
-# sheet: a spreadsheet, one source in several languages
+# sheet: a spreadsheet, one source in four languages
 
-> **A small language, a graph worked out in the right order, and an editor's history.** spec-lang in [`src/`](src/) reads, writes and evaluates formulas, recalculates only what an edit changes, moves references when lines come and go, and undoes. `spec-lang build` prints it as TypeScript, Ruby and C++, and Rust comes next. The three give the same answers, and those are the answers of the well-known spreadsheets where these agree with each other.
+> **A small language, a graph worked out in the right order, and an editor's history.** spec-lang in [`src/`](src/) reads, writes and evaluates formulas, recalculates only what an edit changes, moves references when lines come and go, and undoes. `spec-lang build` prints it as Rust, TypeScript, Ruby and C++. The four give the same answers, and those are the answers of the well-known spreadsheets where these agree with each other.
 
 ![The page: a grid with a formula bar; the selected cell sums a column, which is framed, with an arrow from it to the cell](page.png)
 
@@ -8,7 +8,7 @@
 
 ```bash
 bin/regen                                  # print gen/ from src/; each gen/<lang>/bin/build builds one program
-bin/sheet cpp < in.csv                     # the values of a table
+bin/sheet rust < in.csv                    # the values of a table
 bin/sheet bun '=SUM(A1:A9)' < in.csv       # what a formula is worth in it
 bin/sheet ruby 'put A1 5' 'insert B' 'delete 3' undo redo typed < in.csv   # edits, then what is typed in each cell
 bin/page                                   # the page, on this machine
@@ -50,7 +50,7 @@ src/sheet/
 | `src/apps/` | one program per language: the same rule, `command.run`, behind a pipe |
 | [`libs/pipe`](libs/pipe/README.md) | a library of this project: the trigger for a program that stands in a pipe, with a runtime per language |
 | `mistakes/` | mistakes that others have made in such programs, for the laws to catch |
-| `vectors/` | known answers, asked of every printed program |
+| `vectors/` | known answers, asked of all four programs |
 | `page/` | `sheet.ts` calls the printed TypeScript, `main.ts` draws. Neither knows what a formula is |
 
 ## How a change is worked out

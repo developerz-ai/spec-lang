@@ -60,7 +60,7 @@ inline const slg_program::sheet::number::Number hundred = rt::checked(slg_progra
 // const sheet.number.decimals_shown (sheet/number.slg:22)
 inline const rt::Int decimals_shown = 10_i;
 
-// division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`
+// division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`
 // fn sheet.number.quotient (sheet/number.slg:25)
 rt::Int quotient(rt::Int a, rt::Int b);
 

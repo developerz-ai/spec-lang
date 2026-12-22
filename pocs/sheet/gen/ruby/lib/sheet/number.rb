@@ -72,7 +72,7 @@ module Sheet
     def self.decimals_shown = 10
 
     # fn quotient (sheet/number.slg:25)
-    # @why division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`
+    # @why division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`
     def self.quotient(a, b)
       part = b
       bit = 1

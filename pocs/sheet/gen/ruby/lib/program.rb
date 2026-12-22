@@ -785,7 +785,7 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("a", -> { Spec::Type::INT }), p.param("b", -> { Spec::Type::INT })],
     ->(a) { Sheet::Number.quotient(a[0], a[1]) },
     result: -> { Spec::Type::INT },
-    why: "division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`"
+    why: "division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`"
   )
   p.fn(
     "sheet.number.common",
@@ -1440,6 +1440,25 @@ PROGRAM = Spec::Program.new do |p|
     "SheetRuby",
     qualified: "apps.ruby.SheetRuby",
     target: "ruby",
+    shape: nil,
+    notes: [p.note("pipe", "bin", name: "sheet")],
+    params: {"rules" => %w[sheet.command.run]},
+    rules: %w[
+      sheet.book.settle
+      sheet.book.go
+      sheet.book.put
+      sheet.book.open
+      sheet.book.insert
+      sheet.book.delete
+      sheet.book.undo
+      sheet.book.redo
+      sheet.command.run
+    ]
+  )
+  p.app(
+    "SheetRust",
+    qualified: "apps.rust.SheetRust",
+    target: "rust",
     shape: nil,
     notes: [p.note("pipe", "bin", name: "sheet")],
     params: {"rules" => %w[sheet.command.run]},

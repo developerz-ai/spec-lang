@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs one backend's built program: bin/sheet cpp "=SUM(A1:A9)" < in.csv
+# Runs one backend's built program: bin/sheet rust "=SUM(A1:A9)" < in.csv
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/poc.sh

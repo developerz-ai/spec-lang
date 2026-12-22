@@ -34,7 +34,7 @@ bool valid_unsigned(const Unsigned& value) {
   return (valid(value) && value.digits >= 0_i);
 }
 
-// division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`
+// division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`
 // fn sheet.number.quotient (sheet/number.slg:25)
 rt::Int quotient(rt::Int a, rt::Int b) {
   rt::Int part = b;

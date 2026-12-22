@@ -2,7 +2,7 @@
 
 ## Result
 
-**Partly**, as of 2026-12-22. `spec-lang test src --deny warnings`: 241 checks pass. The printed TypeScript, Ruby and C++ give the 34 answers of `vectors/`, and so does the printed Rust, which is not in `gen/` yet: 33 places of it do not pass `clippy -D warnings`, and its printer is being mended.
+**Done**, as of 2026-12-22. `spec-lang test src --deny warnings`: 241 checks pass. The printed Rust, TypeScript, Ruby and C++ pass their own gates, those 241 checks among them, and each gives the 34 answers of `vectors/`. The page runs on the printed TypeScript.
 
 ## Spec errors
 
@@ -30,7 +30,7 @@ What the checks found in the first version of the source, before any backend exi
 
 | Wanted | Answer of the toolchain | Written instead |
 |---|---|---|
-| `a.div(b, floor)`, whole division | `E-NAME-UNKNOWN`; `/` on `Int` is `E-OPEN` | `number.quotient`, division bit by bit: 11% of a run in TypeScript |
+| `a.div(b, floor)`, whole division | the engine runs it; `spec-lang build` answers `E-UNSUPPORTED` | `number.quotient`, division bit by bit: 11% of a run in TypeScript |
 | `Num(_) \| Bad(_) => v` in a `match` | `E-UNSUPPORTED` | an arm for each, or `_`, which hides a variant added later |
 | `let (a, b) = pair;` | `E-PARSE` | two `let`s and `.0`, `.1` |
 | a lambda whose body is a `match` | `E-PARSE` | a block with `return match` |
@@ -41,21 +41,33 @@ What the checks found in the first version of the source, before any backend exi
 
 | Found | Where | Status |
 |---|---|---|
-| `src/main.cpp` used `rt::budget` without including it | C++ printer | reported; `libs/pipe/real/cpp/main.hpp` includes it |
-| `xs.fold(Set(), ..)` did not compile | C++ printer | reported; loops here |
-| `Some(f(x)) else none` did not pass `tsc` | TypeScript printer | reported; the reader fails instead |
-| adding to a set or a map sorted all of it again | Ruby runtime | reported and mended by its owner |
-| a list handed to a function was copied, at each level of the parser | Rust printer | reported, being mended |
-| each run looked for `E-SPECIAL` by reading the whole program again for each candidate, 3 to 4 seconds | `spec-lang test` | reported, being mended |
-| a rule of another module that writes only through traced rules makes a law's trace incomplete | drawn worlds | reported; the laws stand on top of all modules |
+| `src/main.cpp` used `rt::budget` without including it | C++ printer | mended |
+| `xs.fold(Set(), ..)` did not compile as C++ | lowering | mended |
+| `Some(f(x)) else none` did not pass `tsc` | TypeScript printer | mended |
+| 33 places did not pass `clippy -D warnings` | Rust printer | mended |
+| adding to a set or a map sorted all of it again: 500 formulas took 6.3 s, now 1.1 s | Ruby runtime | mended |
+| a list handed to a function was copied, at each level of the parser: 4,000 formulas took 0.34 s, now 0.19 s | Rust printer | mended |
+| each run looked for `E-SPECIAL` by reading the whole program again for each candidate, 3 to 4 seconds | `spec-lang test` | mended |
+| a law stops drawing its starts when a rule of another module writes through one it traces | drawn worlds | open; the laws stand on top of all modules and name them all |
 
 ## Numbers
 
 | What | How much | Method |
 |---|---|---|
-| source | 2,100 lines in `src/sheet/`, notes, examples and laws included; 130 more in `src/sheet/tests/` | `wc -l` |
+| source | 2,070 lines in `src/sheet/`, notes, examples and laws included; 200 more in `src/sheet/tests/` | `wc -l` |
 | checks | 241: 222 examples, 11 properties, 4 tests, 4 laws | `spec-lang test src` |
-| all checks on the engine, nothing kept from before | 49 s of processor time | one run of `spec-lang test src --deny warnings`, 8 cores that others were using, a debug build of the toolchain |
+| all checks on the engine, nothing kept from before | 49 s of processor time | one run of `spec-lang test src --deny warnings`, 8 cores that others were using, a debug build of the toolchain. A release build on GitHub's machines says 2.8 and 5.5 s |
+| the gate on GitHub's machines | `spec` 25 s; `apps` 67 s, of which C++ 43 s, Rust 26, TypeScript 14 and Ruby 12 side by side, then the vectors and the page | one run of the legs `sheet-spec` and `sheet-apps` |
+| changes that `--mutate` made and no check noticed | none of the 639 that came to an answer. 384 more ran past the time limit on a busy machine and say nothing; 13 were no program | `spec-lang test src <module> --mutate`, a run each for ten of the modules, `shift` not among them; `writer` again with the later compiler: 22 of 22 noticed |
+
+A table of 1,000 rows with 4,000 formulas: a product, a running total that makes a chain of 1,000 cells, a `ROUND` and an `IF` in each row. Seconds of processor time, the middle of three runs, 8 cores that others were using; the four answers are the same byte for byte.
+
+| Printed as | One cell | 1,000 rows: read, worked out, written | The same and 100 edits, each at the head of the chain | Memory at most |
+|---|---|---|---|---|
+| Rust | 0.00 | 0.19 | 0.90 | 45 MB |
+| C++ | 0.00 | 0.18 | 1.21 | 28 MB |
+| TypeScript | 0.00 | 3.03 | 12.41 | 132 MB |
+| Ruby | 0.09 | 24.00 | 25.25, with 10 edits | 125 MB |
 
 ## Verdict
 
