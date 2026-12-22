@@ -1,0 +1,45 @@
+// together.place: where in the line a character goes that was typed somewhere else, while others typed too.
+//
+// The line holds every character ever typed, erased ones too, so that what a change names is always there. The place
+// follows from the names a change carries and from nothing else: not from when it came, nor from who came first. It is
+// FugueMax's: Weidner and Kleppmann, "The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing",
+// arXiv:2305.00583; found by one walk over the line, as Gentle's YjsMod does (github.com/josephg/reference-crdts).
+
+use together.model.Cell;
+use together.model.Key;
+
+@why("a character that is not in the line has no place in it, and whoever asks has to wait for it")
+pub fn index(line: List[Cell], key: Key) -> Int = line.position(it.key == key) else fail NotThere;
+
+@why("what a character was typed after; the line begins one before its first character")
+fn left_of(line: List[Cell], c: Cell) -> Int = match c.after {
+  Some(key) => index(line, key: key);
+  none => -1;
+}
+
+@why("what a character was typed before; the line ends one behind its last character")
+fn right_of(line: List[Cell], c: Cell) -> Int = match c.before {
+  Some(key) => index(line, key: key);
+  none => line.size;
+}
+
+@why("the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it")
+pub fn place(line: List[Cell], c: Cell) -> Int = {
+  let left = left_of(line, c: c);
+  let right = right_of(line, c: c);
+  var at = left + 1;
+  // Behind the last character for certain, or only if a later one is in front of it too.
+  var certain = true;
+  for i in left + 1..<right {
+    let other = line[i];
+    let its_left = left_of(line, c: other);
+    let its_right = right_of(line, c: other);
+    if its_left < left { return at; }
+    if its_left == left {
+      if its_right == right and c.key.of.by < other.key.of.by { return at; }
+      certain = its_right >= right;
+    }
+    if certain { at = i + 1; }
+  }
+  return at;
+}

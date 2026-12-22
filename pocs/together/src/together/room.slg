@@ -1,0 +1,91 @@
+// together.room: a few people, one text, and a network between them that promises nothing. Every change that was ever
+// made is on its way to everybody for ever: it comes at any time, late, twice, and after one that was made later.
+// So every order of calls is one possible history, and a trace is one. Nobody uses this module but the laws; what a
+// person uses calls the same functions of together.desk.
+
+use together.desk;
+use together.desk.Desk;
+use together.model.Change;
+use together.shared;
+
+@why("three people have every history in which two write and one hears of it in another order")
+pub type Seat = 1..=3;
+
+@why("near enough to the start that people get into each other's way")
+pub type Place = 0..=9;
+
+@why("less is erased than typed, or there is nothing left to disagree about")
+pub type Cut = 0..=2;
+
+@why("a few letters at once: long texts take time and show nothing more")
+pub type Few = Text where self.size <= 2;
+
+state desks: Map[Seat, Desk];
+state sent: List[Change];
+
+@why("in seven changes people get into each other's way in every manner there is; what is left of a trace brings them round")
+const ENOUGH = 7;
+
+@why("somebody who has done nothing and heard nothing yet")
+pub fn desk_of(who: Seat) -> Desk = desks[who] else Desk(who);
+
+@why("on their way to somebody: made by others, and not there yet")
+pub fn coming(to: Seat) -> List[Change] = desk.lacks(desk_of(to), of: sent);
+
+@why("made by anybody, and there already")
+fn come(to: Seat) -> List[Change] = {
+  let left = coming(to);
+  return sent.filter(not (it in left));
+}
+
+@why("what a person does shows at once, and the others hear of it when the network likes; past the end of the text the places start again, so that every call is an edit")
+@uses(desks.write, sent.write)
+@guard(sent.size < ENOUGH else Enough)
+pub rule edit(who: Seat, at: Place, cut: Cut, add: Few) = {
+  let d = desk_of(who);
+  let size = shared.shown(d.text).size;
+  let from = at mod (size + 1);
+  let did = desk.edit(d, at: from, cut: cut.min(size - from), add: add);
+  desks[who] = did.desk;
+  sent.push(did.change);
+}
+
+@why("one's own last step back, and nobody else's")
+@uses(desks.write, sent.write)
+@guard(sent.size < ENOUGH else Enough)
+pub rule undo(who: Seat) = {
+  let did = desk.undo(desk_of(who));
+  desks[who] = did.desk;
+  sent.push(did.change);
+}
+
+@why("and forward again")
+@uses(desks.write, sent.write)
+@guard(sent.size < ENOUGH else Enough)
+pub rule redo(who: Seat) = {
+  let did = desk.redo(desk_of(who));
+  desks[who] = did.desk;
+  sent.push(did.change);
+}
+
+@why("one change comes, any of those on their way")
+@uses(desks.write, sent.read)
+@guard(coming(to).size > 0 else NothingComes)
+pub rule bring(to: Seat, nth: Place) = {
+  let some = coming(to);
+  desks[to] = desk.hear(desk_of(to), c: some[nth mod some.size]);
+}
+
+@why("a change comes once more, to somebody who has it")
+@uses(desks.write, sent.read)
+@guard(come(to).size > 0 else NothingCame)
+pub rule bring_again(to: Seat, nth: Place) = {
+  let some = come(to);
+  desks[to] = desk.hear(desk_of(to), c: some[nth mod some.size]);
+}
+
+@why("a line that was cut is there again: all that was held back comes, and the last of it first")
+@uses(desks.write, sent.read)
+pub rule bring_all(to: Seat) = {
+  desks[to] = coming(to).reversed().fold(desk_of(to), (d, c) => desk.hear(d, c: c));
+}

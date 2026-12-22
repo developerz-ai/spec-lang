@@ -1,0 +1,11 @@
+use cli;
+use together.terminal;
+
+@why("one person at the text, as a C++ program")
+@target(cpp)
+@bin("together")
+@store(file(".together.json"))
+app TogetherCpp(rules: [
+  terminal.open, terminal.edit, terminal.undo, terminal.redo, terminal.hear, terminal.say,
+  terminal.show, terminal.play,
+]);

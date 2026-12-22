@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Together: one text, two people, no server</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>One text, two people, no server</h1>
+      <p>
+        Type on both sides. Then cut the wire, type at the same place on both sides, and join it again. Nobody decides who
+        is right, and still both end with the same text.
+      </p>
+    </header>
+    <main>
+      <section class="desk" data-side="1">
+        <h2><i class="hand"></i>Ana</h2>
+        <textarea aria-label="Ana's text" spellcheck="false" autofocus></textarea>
+        <div class="tools">
+          <button type="button" data-do="undo">Undo</button>
+          <button type="button" data-do="redo">Redo</button>
+          <span role="status"></span>
+        </div>
+        <h3>Who typed it</h3>
+        <p class="pieces"></p>
+        <h3 class="waits">On its way to Ana</h3>
+        <ol class="held"></ol>
+      </section>
+      <div class="wire">
+        <svg viewBox="0 0 200 90" aria-hidden="true">
+          <path class="whole" d="M0 30 C 60 78, 140 78, 200 30" />
+          <path class="left" d="M0 30 C 24 60, 46 74, 74 76" />
+          <path class="right" d="M200 30 C 176 60, 154 74, 126 76" />
+          <rect class="left" x="72" y="70" width="14" height="12" rx="2" />
+          <rect class="right" x="114" y="70" width="14" height="12" rx="2" />
+        </svg>
+        <button type="button" role="switch" aria-checked="true" id="flip"></button>
+      </div>
+      <section class="desk" data-side="2">
+        <h2><i class="hand"></i>Ben</h2>
+        <textarea aria-label="Ben's text" spellcheck="false"></textarea>
+        <div class="tools">
+          <button type="button" data-do="undo">Undo</button>
+          <button type="button" data-do="redo">Redo</button>
+          <span role="status"></span>
+        </div>
+        <h3>Who typed it</h3>
+        <p class="pieces"></p>
+        <h3 class="waits">On its way to Ben</h3>
+        <ol class="held"></ol>
+      </section>
+    </main>
+    <footer>
+      This page draws. Everything it shows is worked out by a program of spec-lang, printed as TypeScript; the same program,
+      printed as Rust, Ruby and C++, gives the same bytes.
+    </footer>
+    <script type="module">
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>

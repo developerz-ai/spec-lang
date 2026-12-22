@@ -1,0 +1,237 @@
+// together.laws: what holds in every history: any edits, by anybody, heard in any order, late and twice.
+
+use together.desk;
+use together.desk.Desk;
+use together.model.Act;
+use together.model.Cell;
+use together.model.Change;
+use together.model.Key;
+use together.model.Name;
+use together.model.Site;
+use together.room;
+use together.shared;
+
+type Happens = room.edit | room.undo | room.redo | room.bring | room.bring_again | room.bring_all;
+type Said = room.edit | room.undo | room.redo;
+
+// What a world is, so that a trace may start in any that the rules can lead to.
+
+@why("a change has the next number of whoever made it, and speaks of what had been typed by then")
+law a_change_follows_what_it_speaks_of(t: Trace[Said]) =
+  t.states.all(w => (0..<w.sent.size).all(i => follows(w.sent.take(i), c: w.sent[i])));
+
+fn follows(log: List[Change], c: Change) -> Bool = {
+  let mine = log.filter(it.name.by == c.name.by);
+  return c.name.no == mine.size + 1 and match_act(log, mine: mine, a: c.act);
+}
+
+fn match_act(log: List[Change], mine: List[Change], a: Act) -> Bool = match a {
+  Edit(erased, _, after, before) =>
+    (erased + shared.listed(after) + shared.listed(before)).all(k => log.any(typed_it(it, key: k)));
+  Undo(no) => mine.any(it.name.no == no and it.act.is(Edit(_)));
+  Redo(no) => mine.any(it.name.no == no and it.act.is(Edit(_)));
+}
+
+fn typed_it(c: Change, key: Key) -> Bool = match c.act {
+  Edit(_, typed, _, _) => c.name == key.of and key.nth < typed.size;
+  Undo(_) => false;
+  Redo(_) => false;
+}
+
+@why("everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since")
+law a_desk_is_what_its_person_did(t: Trace[Happens]) =
+  t.states.all(w => w.desks.keys.all(k => {
+    let d = w.desks[k];
+    let mine = w.sent.filter(it.name.by == k and it.act.is(Edit(_)));
+    let gone = d.text.taken_back;
+    return d.site == k
+      and d.done == mine.filter(not (it.name in gone)).map(it.name.no)
+      and d.undone.all(no => Name(k, no: no) in gone and d.done.all(it < no))
+      and d.undone == d.undone.sort(no => -no);
+  }));
+
+@why("every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is")
+law a_text_holds_what_its_changes_say(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(d => {
+    let heard = d.text.heard;
+    let log = w.sent.filter(shared.has(heard, name: it.name));
+    let by = erasers(log);
+    return d.text.heard.values.sum() == log.size
+      and d.text.taken_back == undone(log)
+      and d.text.line.size == log.sum(typed_by(it).size)
+      and d.text.line.all(c => log.any(it.name == c.key.of and is_from(c, change: it))
+        and c.erased_by == (by[c.key] else Set()));
+  }));
+
+fn typed_by(c: Change) -> Text = match c.act {
+  Edit(_, typed, _, _) => typed;
+  Undo(_) => "";
+  Redo(_) => "";
+}
+
+fn is_from(c: Cell, change: Change) -> Bool = {
+  let nth = c.key.nth;
+  return match change.act {
+    Edit(_, typed, after, before) =>
+      c.char == typed.drop(nth).take(1)
+      and c.before == before
+      and c.after == (if nth == 0 then after else Some(Key(change.name, nth: nth - 1)));
+    Undo(_) => false;
+    Redo(_) => false;
+  }
+}
+
+fn erasers(log: List[Change]) -> Map[Key, Set[Name]] = {
+  var by: Map[Key, Set[Name]] = Map();
+  for c in log {
+    for key in erased_in(c) { by[key] = (by[key] else Set()) + Set(c.name); }
+  }
+  return by;
+}
+
+fn erased_in(c: Change) -> List[Key] = match c.act {
+  Edit(erased, _, _, _) => erased;
+  Undo(_) => [];
+  Redo(_) => [];
+}
+
+@why("the edits whose last word is that they are undone")
+fn undone(log: List[Change]) -> Set[Name] = {
+  var gone: Set[Name] = Set();
+  for c in log {
+    match c.act {
+      Edit(_, _, _, _) => {}
+      Undo(no) => { gone.insert(Name(c.name.by, no: no)); }
+      Redo(no) => { gone.remove(Name(c.name.by, no: no)); }
+    }
+  }
+  return gone;
+}
+
+// What everybody agrees on.
+
+@why("nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice")
+law same_changes_same_text(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(a => w.desks.values.all(b =>
+    a.site < b.site and a.text.heard == b.text.heard implies
+    shared.text(a.text) == shared.text(b.text))));
+
+@why("two characters stand in the same order for everybody who has both, whatever else they have")
+law one_order_for_all(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(a => w.desks.values.all(b => a.site < b.site implies
+    common(a.text.line, b: b.text.line) == common(b.text.line, b: a.text.line))));
+
+fn common(a: List[Cell], b: List[Cell]) -> List[Key] = {
+  let there = b.map(it.key);
+  return a.map(it.key).filter(it in there);
+}
+
+@why("a message that comes twice changes nothing")
+law twice_is_once(t: Trace[room.bring_again]) =
+  t.steps.all(s => s.after == s.before);
+
+@why("what the network brings is taken: none of it is refused, and none forgotten")
+law what_comes_is_kept(t: Trace[room.bring | room.bring_all]) =
+  t.steps.all(s => {
+    let to = s.event.to;
+    let left = still_coming(s.before.sent, desks: s.before.desks, to: to);
+    return still_coming(s.after.sent, desks: s.after.desks, to: to)
+      == (if s.event.is(room.bring_all(_)) then 0 else (left - 1).max(0));
+  });
+
+fn still_coming(sent: List[Change], desks: Map[room.Seat, Desk], to: room.Seat) -> Int =
+  if to in desks then desk.lacks(desks[to], of: sent).size else sent.size;
+
+@why("who has been told everything has it all in: nothing waits for what will never come")
+law nothing_waits_for_ever(t: Trace[Happens]) =
+  t.states.all(w =>
+    w.desks.values.all(d => desk.lacks(d, of: w.sent).size == 0 implies d.text.waiting.size == 0));
+
+// What a person can count on.
+
+fn read(desks: Map[room.Seat, Desk], who: room.Seat) -> Text =
+  if who in desks then shared.text(desks[who].text) else "";
+
+@why("what a person does, they see: so many characters go, those come in their place, and nothing else moves")
+law an_edit_does_what_it_says(t: Trace[room.edit]) =
+  t.steps.all(s => {
+    let seen = read(s.before.desks, who: s.event.who);
+    return s.reply.is(Err(_))
+      or read(s.after.desks, who: s.event.who)
+        == spliced(seen, at: s.event.at mod (seen.size + 1), cut: s.event.cut, add: s.event.add);
+  });
+
+fn spliced(t: Text, at: Int, cut: Int, add: Text) -> Text = "{t.take(at)}{add}{t.drop(at + cut)}";
+
+@why("nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased")
+law nothing_typed_is_lost(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(d => {
+    let heard = d.text.heard;
+    let log = w.sent.filter(shared.has(heard, name: it.name));
+    let gone = undone(log);
+    let hold = log.filter(not (it.name in gone));
+    let erased = hold.flat_map(erased_in(it));
+    let left = d.text.line.map(it.key).filter(k => not (k.of in gone) and not (k in erased));
+    return shared.shown(d.text).map(it.key) == left;
+  }));
+
+@why("undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too")
+law undo_leaves_the_others_alone(t: Trace[Happens]) =
+  t.steps.all(s => s.event.is(room.undo(_)) and s.reply.is(Ok(_)) implies
+    spared(s.before.desks[s.event.who], after: s.after.desks[s.event.who], who: s.event.who));
+
+fn spared(before: Desk, after: Desk, who: Site) -> Bool = {
+  let was = shared.shown(before.text).filter(it.key.of.by != who);
+  let now = shared.shown(after.text).filter(it.key.of.by != who);
+  return was.all(it in now)
+    and now.all(c => c in was or c.erased_by.all(it.by == who or it in after.text.taken_back));
+}
+
+// What was typed in one go. These three are Definition 4 of the paper that place.slg names, over the line; its Theorem 10
+// says that one order of a text meets them all.
+
+@why("typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between")
+law typed_onward_stays_together(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(d => onward(d.text.line)));
+
+fn onward(line: List[Cell]) -> Bool = (0..<line.size).all(i =>
+  line.any(it.after == Some(line[i].key)) implies
+  i + 1 < line.size and line[i + 1].after == Some(line[i].key));
+
+@why("typing backward, each piece in front of the last: the same, but where typing onward says otherwise")
+law typed_backward_stays_together(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(d => backward(d.text.line)));
+
+fn backward(line: List[Cell]) -> Bool = (0..<line.size).all(i => {
+  let b = line[i];
+  let fronts = (0..<line.size).filter(j => line[j].before == Some(b.key));
+  return fronts.size == 0 or fronts.last == i - 1 or excused(line, a: line[fronts.last], b: i);
+});
+
+@why("Lemma 5: a character that must stand between them, or typing onward would be torn")
+fn excused(line: List[Cell], a: Cell, b: Int) -> Bool = {
+  if a.after == line[b].after { return false; }
+  let from = start_of(line, key: a.after);
+  return (from + 1..<b).any(i => not stems(line, c: line[i], from: a.after));
+}
+
+fn start_of(line: List[Cell], key: Option[Key]) -> Int = match key {
+  Some(k) => line.position(it.key == k) else -1;
+  none => -1;
+}
+
+@why("typed behind `from`, or behind something that was, and so on")
+fn stems(line: List[Cell], c: Cell, from: Option[Key]) -> Bool = {
+  var at = c.after;
+  for _ in line {
+    if at == from { return true; }
+    at = if at == none then none else line[start_of(line, key: at)].after;
+  }
+  return at == from;
+}
+
+@why("two characters typed at the very same place: somebody has to be first, and it is the lower number")
+law a_tie_goes_to_the_lower_number(t: Trace[Happens]) =
+  t.states.all(w => w.desks.values.all(d => d.text.line.all(b => d.text.line
+    .take(start_of(d.text.line, key: Some(b.key)))
+    .all(a => a.after == b.after and a.before == b.before implies a.key.of.by < b.key.of.by))));

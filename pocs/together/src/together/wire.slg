@@ -1,0 +1,140 @@
+// together.wire: a change as one line of text. This is all that two programs in different languages have in common:
+// whoever writes these lines and reads them the same way can sit at the same text.
+//
+//   2.7 edit 1.3.0 1.4.2 1.3.1,1.3.2 the text, to the end of the line
+//   2.8 undo 7
+//
+// Who did it and the number of what they did; for an edit, what it was typed after, before what, what it erased, and
+// what was typed. A character is its change and its place in it. `-` is nothing.
+
+use together.model.Act;
+use together.model.Change;
+use together.model.Key;
+use together.model.Name;
+use together.shared.chars;
+
+const digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+@why("a line ends where the change ends, so what would end it early is written another way")
+@cases("a b" -> "a b", "a\nb" -> "a\\nb", "\\n" -> "\\\\n", "\u{D}" -> "\\r", "" -> "")
+pub fn on_one_line(t: Text) -> Text =
+  t.replace("\\", new: "\\\\").replace("\n", new: "\\n").replace("\u{D}", new: "\\r");
+
+@why("what `on_one_line` was given")
+@cases("a b" -> "a b", "a\\nb" -> "a\nb", "\\\\n" -> "\\n", "\\\\\\n" -> "\\\n", "\\r" -> "\u{D}")
+pub fn as_typed(t: Text) -> Text =
+  t.split("\\\\").map(it.replace("\\n", new: "\n").replace("\\r", new: "\u{D}")).join("\\");
+
+fn name_text(n: Name) -> Text = "{n.by}.{n.no}";
+
+fn key_text(k: Key) -> Text = "{name_text(k.of)}.{k.nth}";
+
+fn end_text(k: Option[Key]) -> Text = match k {
+  Some(key) => key_text(key);
+  none => "-";
+}
+
+fn keys_text(ks: List[Key]) -> Text = if ks.size == 0 then "-" else ks.map(key_text(it)).join(",");
+
+@why("the change as everybody writes it")
+@cases(
+  Change(Name(2, no: 8), act: Undo(7)) -> "2.8 undo 7",
+  Change(Name(2, no: 9), act: Redo(7)) -> "2.9 redo 7",
+  Change(Name(1, no: 1), act: Edit([], typed: "hi all", after: none, before: none))
+    -> "1.1 edit - - - hi all",
+  Change(
+    Name(2, no: 7),
+    act: Edit(
+      [Key(Name(1, no: 3), nth: 1), Key(Name(1, no: 3), nth: 2)],
+      typed: "",
+      after: Some(Key(Name(1, no: 3), nth: 0)),
+      before: Some(Key(Name(1, no: 4), nth: 2)),
+    ),
+  ) -> "2.7 edit 1.3.0 1.4.2 1.3.1,1.3.2 ",
+)
+pub fn say(c: Change) -> Text = match c.act {
+  Edit(erased, typed, after, before) =>
+    "{name_text(c.name)} edit {end_text(after)} {end_text(before)} {keys_text(erased)} {on_one_line(typed)}";
+  Undo(no) => "{name_text(c.name)} undo {no}";
+  Redo(no) => "{name_text(c.name)} redo {no}";
+}
+
+@cases(
+  "0" -> 0,
+  "12" -> 12,
+  "" -> fail NotAChange,
+  "1a" -> fail NotAChange,
+  "-1" -> fail NotAChange,
+)
+pub fn number(t: Text) -> Int = {
+  var n = 0;
+  if t == "" { fail NotAChange; }
+  for c in chars(t) {
+    let digit = digits.position(it == c) else fail NotAChange;
+    n = n * 10 + digit;
+  }
+  return n;
+}
+
+@why("sites and changes are counted from 1")
+@cases("1" -> 1, "0" -> fail NotAChange)
+pub fn counted(t: Text) -> Int = {
+  let n = number(t);
+  if n < 1 { fail NotAChange; }
+  return n;
+}
+
+fn name_of(parts: List[Text]) -> Name = Name(counted(parts[0]), no: counted(parts[1]));
+
+fn key_of(t: Text) -> Key = {
+  let parts = t.split(".");
+  return Key(name_of(parts), nth: number(parts[2]));
+}
+
+fn end_of(t: Text) -> Option[Key] = if t == "-" then none else Some(key_of(t));
+
+fn keys_of(t: Text) -> List[Key] = if t == "-" then [] else t.split(",").map(key_of(it));
+
+fn act_of(word: Text, rest: List[Text]) -> Act = {
+  if word == "undo" { return Undo(counted(rest[0])); }
+  if word == "redo" { return Redo(counted(rest[0])); }
+  if word != "edit" { fail NotAChange; }
+  return Edit(
+    keys_of(rest[2]),
+    typed: as_typed(rest.drop(3).join(" ")),
+    after: end_of(rest[0]),
+    before: end_of(rest[1]),
+  );
+}
+
+@why("a line that is no change, or one that `say` would have written differently, is refused whole")
+@cases(
+  "2.8 undo 7" -> Change(Name(2, no: 8), act: Undo(7)),
+  "1.1 edit - - - hi  all"
+    -> Change(Name(1, no: 1), act: Edit([], typed: "hi  all", after: none, before: none)),
+  "" -> fail NotAChange,
+  "hello" -> fail NotAChange,
+  "1.1 edit - -" -> fail NotAChange,
+  "1.1 edit - - -" -> fail NotAChange,
+  "01.1 undo 1" -> fail NotAChange,
+  "1.1 undo 1 " -> fail NotAChange,
+  "1.1 erase 1" -> fail NotAChange,
+  "1.1.4 undo 1" -> fail NotAChange,
+)
+pub fn heard(line: Text) -> Change = {
+  let words = line.split(" ");
+  let c = Change(name_of(words[0].split(".")), act: act_of(words[1], rest: words.drop(2)))
+    else fail NotAChange;
+  if say(c) != line { fail NotAChange; }
+  return c;
+}
+
+@why("what one program writes another reads, whatever was typed")
+test what_is_said_is_heard(c: Change) = {
+  assert heard(say(c)) == c;
+}
+
+@why("one change is one line")
+test a_change_is_one_line(c: Change) = {
+  assert not say(c).contains("\n") and not say(c).contains("\u{D}");
+}

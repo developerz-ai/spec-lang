@@ -1,0 +1,11 @@
+use cli;
+use together.terminal;
+
+@why("one person at the text, as a Ruby program")
+@target(ruby)
+@bin("together")
+@store(file(".together.json"))
+app TogetherRuby(rules: [
+  terminal.open, terminal.edit, terminal.undo, terminal.redo, terminal.hear, terminal.say,
+  terminal.show, terminal.play,
+]);

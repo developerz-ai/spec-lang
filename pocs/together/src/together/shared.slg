@@ -1,0 +1,110 @@
+// together.shared: the part of a text that is the same for everybody who has heard the same changes.
+
+use together.model.Act;
+use together.model.Cell;
+use together.model.Change;
+use together.model.Key;
+use together.model.Name;
+use together.model.No;
+use together.model.Site;
+use together.place.place;
+
+@why("a place in a text, or how much of it")
+pub type Count = Int where self >= 0;
+
+@why("every character ever typed, in the order of the text; which edits are taken back; how many changes of each site are in; and those that came too early")
+pub type Shared(
+  line: List[Cell] = [],
+  taken_back: Set[Name] = Set(),
+  heard: Map[Site, No] = Map(),
+  waiting: Set[Change] = Set(),
+);
+
+@why("the changes of a site are taken in one after the other, so their count says which are in")
+pub fn count(heard: Map[Site, No], by: Site) -> Int = match heard.get(by) {
+  Some(no) => no;
+  none => 0;
+}
+
+pub fn has(heard: Map[Site, No], name: Name) -> Bool = name.no <= count(heard, by: name.by);
+
+@why("none or one")
+pub fn listed(key: Option[Key]) -> List[Key] = match key {
+  Some(k) => [k];
+  none => [];
+}
+
+@why("the characters a change speaks of")
+fn names(a: Act) -> List[Key] = match a {
+  Edit(erased, _, after, before) => erased + listed(after) + listed(before);
+  Undo(_) => [];
+  Redo(_) => [];
+}
+
+@why("a change can be taken in when what it speaks of is there, and the change before it by the same hand")
+fn is_next(heard: Map[Site, No], c: Change) -> Bool =
+  c.name.no == count(heard, by: c.name.by) + 1 and names(c.act).all(has(heard, name: it.of));
+
+@why("in the text: typed by an edit that holds, and erased by none that does")
+pub fn is_shown(taken_back: Set[Name], c: Cell) -> Bool =
+  not (c.key.of in taken_back) and c.erased_by.all(it in taken_back);
+
+@why("what a person reads")
+pub fn shown(s: Shared) -> List[Cell] = {
+  let taken_back = s.taken_back;
+  return s.line.filter(is_shown(taken_back, c: it));
+}
+
+@why("what a person reads, as one text")
+pub fn text(s: Shared) -> Text = shown(s).map(it.char).join("");
+
+@why("the characters of a text, one by one")
+pub fn chars(t: Text) -> List[Text] = (0..<t.size).map(t.drop(it).take(1));
+
+@why("a run is typed in one go: each character after the one before it, and all of them before the same one")
+fn cells(name: Name, typed: Text, after: Option[Key], before: Option[Key]) -> List[Cell] = {
+  let letters = chars(typed);
+  return (0..<letters.size).map(i => Cell(
+    Key(name, nth: i),
+    char: letters[i],
+    after: if i == 0 then after else Some(Key(name, nth: i - 1)),
+    before: before,
+  ));
+}
+
+@why("nobody can have typed inside a run before it came, so it goes in as one piece")
+fn insert(line: List[Cell], run: List[Cell]) -> List[Cell] = {
+  if run.size == 0 { return line; }
+  let at = place(line, c: run.first);
+  return line.take(at) + run + line.drop(at);
+}
+
+fn erase(line: List[Cell], keys: List[Key], by: Name) -> List[Cell] =
+  if keys.size == 0 then line
+  else line.map(c => if c.key in keys then c.with(erased_by: c.erased_by + Set(by)) else c);
+
+fn take_in(s: Shared, c: Change) -> Shared = {
+  var heard = s.heard;
+  heard[c.name.by] = c.name.no;
+  let next = s.with(heard: heard);
+  return match c.act {
+    Edit(erased, typed, after, before) => next.with(line: insert(
+      erase(s.line, keys: erased, by: c.name),
+      run: cells(c.name, typed: typed, after: after, before: before),
+    ));
+    Undo(no) => next.with(taken_back: s.taken_back + Set(Name(c.name.by, no: no)));
+    Redo(no) => next.with(taken_back: s.taken_back - Set(Name(c.name.by, no: no)));
+  }
+}
+
+@why("a change may come twice, and before what it needs: then it waits, and every change that comes may let others in")
+pub fn hear(s: Shared, c: Change) -> Shared = {
+  if has(s.heard, name: c.name) { return s; }
+  var now = s.with(waiting: s.waiting + Set(c));
+  while now.waiting.any(is_next(now.heard, c: it)) {
+    for w in now.waiting.list {
+      if is_next(now.heard, c: w) { now = take_in(now, c: w).with(waiting: now.waiting - Set(w)); }
+    }
+  }
+  return now;
+}

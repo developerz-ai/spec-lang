@@ -1,0 +1,31 @@
+// together.model: what a shared text is made of. Nothing here decides anything.
+
+@why("a person at a keyboard: every one has a number of their own, and that is all they agree on beforehand")
+pub type Site = Int where self >= 1;
+
+@why("the changes of one site are counted from 1, without a gap")
+pub type No = Int where self >= 1;
+
+@why("which change: no two have the same name, though nobody hands the names out")
+pub type Name(by: Site, no: No);
+
+@why("one character for ever: the change that typed it, and its place among what that change typed")
+pub type Key(of: Name, nth: Int where self >= 0);
+
+@why("one character. Between which two it was typed is written down once and never changes; who erased it is only added to")
+pub type Cell(
+  key: Key,
+  char: Text where self.size == 1,
+  after: Option[Key],
+  before: Option[Key],
+  erased_by: Set[Name] = Set(),
+);
+
+@why("what one person did at once: some characters erased, and some typed in their place; or one of that taken back")
+pub type Act =
+  Edit(erased: List[Key], typed: Text, after: Option[Key], before: Option[Key])
+  | Undo(no: No)
+  | Redo(no: No);
+
+@why("what goes over the wire")
+pub type Change(name: Name, act: Act);

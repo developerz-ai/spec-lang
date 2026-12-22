@@ -1,0 +1,172 @@
+// together.page: two people at one text, for a page that shows both and a wire between them that can be cut. The page
+// draws what it is told and passes on what its boxes hold; what a keystroke meant, where a caret stands and what comes
+// over the wire is decided here.
+
+use together.desk;
+use together.desk.Desk;
+use together.desk.Did;
+use together.model.Change;
+use together.model.Key;
+use together.model.Site;
+use together.shared;
+use together.shared.Count;
+use together.wire;
+
+pub type Side = 1..=2;
+
+@why("a caret stands behind a character and not at a number, so it stays there while others type; and what is on its way waits here")
+type Pane(desk: Desk, caret: Option[Key] = none, coming: List[Change] = []);
+
+@why("two people, and whether the wire between them is cut")
+type Table(left: Pane = Pane(Desk(1)), right: Pane = Pane(Desk(2)), apart: Bool = false);
+
+state table: Table = Table();
+
+fn pane(side: Side) -> Pane = if side == 1 then table.left else table.right;
+
+@why("so many characters go at a place, and these come")
+pub type Splice(at: Count, cut: Count, add: Text);
+
+@why("how many characters two texts have alike from the front, `most` at the most: found by halving, since what is alike up to a place is alike before it")
+@cases(
+  ("milk", "mild", 4) -> 3,
+  ("a", "a", 1) -> 1,
+  ("a", "b", 1) -> 0,
+  ("ab", "ab", 1) -> 1,
+  ("", "", 0) -> 0,
+)
+fn alike(a: Text, b: Text, most: Int) -> Int = {
+  var sure = 0;
+  var over = most + 1;
+  while over - sure > 1 {
+    let half = (sure + over) shr 1;
+    if a.take(half) == b.take(half) { sure = half; } else { over = half; }
+  }
+  return sure;
+}
+
+@why("a box says only what it holds after a keystroke. The caret tells which of several alike was typed: what stands after it was there before")
+@cases(
+  ("milk", "milks", 5) -> Splice(4, cut: 0, add: "s"),
+  ("aa", "aaa", 1) -> Splice(0, cut: 0, add: "a"),
+  ("aa", "aaa", 2) -> Splice(1, cut: 0, add: "a"),
+  ("aaa", "aa", 1) -> Splice(1, cut: 1, add: ""),
+  ("two eggs", "ten eggs", 3) -> Splice(1, cut: 2, add: "en"),
+  ("same", "same", 2) -> Splice(2, cut: 0, add: ""),
+)
+fn splice(was: Text, now: Text, caret: Count) -> Splice = {
+  let same = (now.size - caret).max(0).min(was.size);
+  let behind = if was.drop(was.size - same) == now.drop(now.size - same) then same else 0;
+  let before = alike(was, b: now, most: (now.size - behind).min(was.size - behind));
+  return Splice(
+    before,
+    cut: was.size - behind - before,
+    add: now.drop(before).take(now.size - behind - before),
+  );
+}
+
+@why("wherever the caret is said to be, the text comes out as the box has it")
+test a_splice_gives_what_the_box_holds(was: Text, now: Text, caret: Count) = {
+  let s = splice(was, now: now, caret: caret);
+  assert "{was.take(s.at)}{s.add}{was.drop(s.at + s.cut)}" == now;
+}
+
+fn hears(p: Pane, cs: List[Change]) -> Pane =
+  p.with(desk: cs.fold(p.desk, (d, c) => desk.hear(d, c: c)), coming: []);
+
+@why("while the wire is whole, what is on its way is there at once")
+fn settled(t: Table) -> Table =
+  if t.apart then t
+  else t.with(left: hears(t.left, cs: t.left.coming), right: hears(t.right, cs: t.right.coming));
+
+fn sends(p: Pane, c: Change) -> Pane = p.with(coming: p.coming + [c]);
+
+@why("one person did something: it shows on their side, and is on its way to the other")
+fn told(side: Side, d: Did, stands: Option[Key]) -> Table = {
+  let here = pane(side).with(desk: d.desk, caret: stands);
+  return settled(
+    if side == 1 then table.with(left: here, right: sends(table.right, c: d.change))
+      else table.with(left: sends(table.left, c: d.change), right: here),
+  );
+}
+
+fn key_before(d: Desk, at: Count) -> Option[Key] =
+  if at == 0 then none else Some(shared.shown(d.text)[at - 1].key);
+
+@why("a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there")
+@uses(table.write)
+pub rule typed(side: Side, now: Text, caret: Count) = {
+  let was = pane(side).desk;
+  let s = splice(shared.text(was.text), now: now, caret: caret);
+  let d = desk.edit(was, at: s.at, cut: s.cut, add: s.add);
+  table = told(side, d: d, stands: key_before(d.desk, at: caret.min(now.size)));
+}
+
+@why("the caret went somewhere else, and nothing was typed")
+@uses(table.write)
+@guard(at <= shared.shown(pane(side).desk.text).size else PastTheEnd)
+pub rule pointed(side: Side, at: Count) = {
+  let here = pane(side).with(caret: key_before(pane(side).desk, at: at));
+  table = if side == 1 then table.with(left: here) else table.with(right: here);
+}
+
+@why("one's own last step back, whatever the other did since")
+@uses(table.write)
+pub rule undo(side: Side) = {
+  table = told(side, d: desk.undo(pane(side).desk), stands: pane(side).caret);
+}
+
+@why("and forward again")
+@uses(table.write)
+pub rule redo(side: Side) = {
+  table = told(side, d: desk.redo(pane(side).desk), stands: pane(side).caret);
+}
+
+@why("cut, or joined again: then all that was held back comes at once")
+@uses(table.write)
+pub rule flip() = {
+  table = settled(table.with(apart: not table.apart));
+}
+
+// What the page draws.
+
+@why("what the box of one side holds")
+pub fn text(side: Side) -> Text = shared.text(pane(side).desk.text);
+
+@why("where the caret of one side stands: behind its character, or where that was")
+pub fn caret_at(side: Side) -> Count = match pane(side).caret {
+  none => 0;
+  Some(k) => {
+    let line = pane(side).desk.text.line;
+    let upto = line.position(it.key == k) else fail NotThere;
+    let taken_back = pane(side).desk.text.taken_back;
+    return line.take(upto + 1).filter(shared.is_shown(taken_back, c: it)).size;
+  }
+}
+
+pub fn is_apart() -> Bool = table.apart;
+
+@why("what waits for the wire on its way to one side, as it will go over it")
+pub fn held_back(side: Side) -> List[Text] = pane(side).coming.map(wire.say(it));
+
+@why("neighbours of one hand, in the text or out of it")
+pub type Piece(text: Text, by: Site, gone: Bool);
+
+@why("who typed what, and what was erased and still marks its place")
+pub fn pieces(side: Side) -> List[Piece] = {
+  let all = pane(side).desk.text;
+  return all.line.fold(
+    [],
+    (done, c) => joined(
+      done,
+      p: Piece(c.char, by: c.key.of.by, gone: not shared.is_shown(all.taken_back, c: c)),
+    ),
+  );
+}
+
+fn joined(done: List[Piece], p: Piece) -> List[Piece] = {
+  if done.size == 0 { return [p]; }
+  let last = done.last;
+  if last.by != p.by or last.gone != p.gone { return done + [p]; }
+  return done.take(done.size - 1) + [last.with(text: "{last.text}{p.text}")];
+}

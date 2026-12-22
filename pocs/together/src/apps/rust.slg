@@ -1,0 +1,11 @@
+use cli;
+use together.terminal;
+
+@why("one person at the text, as a Rust program")
+@target(rust)
+@bin("together")
+@store(file(".together.json"))
+app TogetherRust(rules: [
+  terminal.open, terminal.edit, terminal.undo, terminal.redo, terminal.hear, terminal.say,
+  terminal.show, terminal.play,
+]);

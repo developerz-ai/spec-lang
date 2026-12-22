@@ -1,0 +1,279 @@
+// rivals: five published ways to order a text that many people write, side by side under the same hands. Every call does
+// one thing in five rooms, so what `spec-lang test rivals --find` answers for one can be asked of the others.
+//
+// The network is kinder than that of together.room: it brings a letter only after all that its author had seen, once,
+// because that is what the five papers ask of it. ../README.md says where each is published and what was found.
+
+type Site = 1..=3;
+type No = Int where self >= 1;
+type Key(by: Site, no: No);
+
+@why("one letter, with everything that any of the five wants to know of the moment it was typed")
+type Cell(
+  key: Key,
+  after: Option[Key],
+  before: Option[Key],
+  // Later than all its author had seen: the clock of RGA.
+  clock: Int,
+  // What had been typed after the same letter by then.
+  beside: Set[Key],
+  seen: Map[Site, No],
+);
+
+type How = Rga | Kleppmann2019 | Yjs | Fugue | FugueMax;
+
+type Room(desks: Map[Site, List[Cell]] = Map(), typed: List[Cell] = []);
+
+state rooms: Map[How, Room];
+
+fn room(how: How) -> Room = rooms[how] else Room();
+
+fn line_of(r: Room, who: Site) -> List[Cell] = r.desks[who] else [];
+
+fn index(line: List[Cell], key: Option[Key], none_is: Int) -> Int = match key {
+  Some(k) => line.position(it.key == k) else fail NotThere;
+  none => none_is;
+}
+
+// How each finds the place of a letter. All five walk over the letters typed after the same one.
+
+@why("later first: Roh, Jeon, Kim, Lee, Replicated abstract data types, JPDC 71(3), 2011")
+fn rga_before(c: Cell, other: Cell) -> Bool =
+  c.clock > other.clock or (c.clock == other.clock and c.key.by > other.key.by);
+
+fn stamp(line: List[Cell], c: Cell, key: Key) -> (Int, Int) = {
+  if key == c.key { return (c.clock, c.key.by); }
+  let i = line.position(it.key == key) else fail NotThere;
+  return (line[i].clock, key.by);
+}
+
+@why("what is new to the other comes to the same side: Kleppmann, Gomes, Mulligan, Beresford, Interleaving anomalies in collaborative text editors, PaPoC 2019, as told in appendix A.3 of the Fugue paper")
+fn kleppmann_before(line: List[Cell], c: Cell, other: Cell) -> Bool = {
+  if other.key in c.beside { return true; }
+  if c.key in other.beside { return false; }
+  let mine = (Set(c.key) + c.beside - other.beside).map(stamp(line, c: c, key: it));
+  let its = (Set(other.key) + other.beside - c.beside).map(stamp(line, c: c, key: it));
+  return is_less(its.min(), b: mine.min());
+}
+
+fn is_less(a: (Int, Int), b: (Int, Int)) -> Bool = a != b and [a, b].min() == a;
+
+@why("RGA and its descendant: past every letter after the same one that comes first, and all that was typed after that")
+fn by_time(how: How, line: List[Cell], c: Cell) -> Int = {
+  let left = index(line, key: c.after, none_is: -1);
+  var at = left + 1;
+  while at < line.size {
+    let other = line[at];
+    let its_left = index(line, key: other.after, none_is: -1);
+    if its_left < left { return at; }
+    if its_left == left {
+      let first =
+        if how == Rga then rga_before(c, other: other)
+        else kleppmann_before(line, c: c, other: other);
+      if first { return at; }
+    }
+    at = at + 1;
+  }
+  return at;
+}
+
+@why("where the right end of a letter is: its own right neighbour, but for Fugue only one that was typed after the same letter")
+fn right_end(how: How, line: List[Cell], c: Cell) -> Int = {
+  let right = index(line, key: c.before, none_is: line.size);
+  if how != Fugue or right == line.size { return right; }
+  return if line[right].after == c.after then right else line.size;
+}
+
+@why("Yjs: github.com/yjs/yjs; Fugue and FugueMax: Weidner, Kleppmann, The Art of the Fugue, arXiv:2305.00583; as one walk: github.com/josephg/reference-crdts")
+fn by_neighbours(how: How, line: List[Cell], c: Cell) -> Int = {
+  let left = index(line, key: c.after, none_is: -1);
+  let stop = index(line, key: c.before, none_is: line.size);
+  let right = right_end(how, line: line, c: c);
+  var at = left + 1;
+  var certain = true;
+  for i in left + 1..<stop {
+    let other = line[i];
+    let its_left = index(line, key: other.after, none_is: -1);
+    let its_right = right_end(how, line: line, c: other);
+    if its_left < left { return at; }
+    if its_left == left {
+      let first = c.key.by < other.key.by;
+      if first and its_right == right { return at; }
+      certain = if how == Yjs then not first else its_right >= right;
+    }
+    if certain { at = i + 1; }
+  }
+  return at;
+}
+
+fn place(how: How, line: List[Cell], c: Cell) -> Int =
+  if how in [Rga, Kleppmann2019] then by_time(how, line: line, c: c)
+  else by_neighbours(how, line: line, c: c);
+
+fn put(how: How, line: List[Cell], c: Cell) -> List[Cell] = {
+  let at = place(how, line: line, c: c);
+  return line.take(at) + [c] + line.drop(at);
+}
+
+// What people and the network do.
+
+const all_five = [Rga, Kleppmann2019, Yjs, Fugue, FugueMax];
+
+fn count(line: List[Cell], by: Site) -> Int = line.filter(it.key.by == by).size;
+
+fn typed_at(line: List[Cell], who: Site, at: Int) -> Cell = {
+  let after = if at == 0 then none else Some(line[at - 1].key);
+  var seen: Map[Site, No] = Map();
+  for s in 1..=3 {
+    if count(line, by: s) > 0 { seen[s] = count(line, by: s); }
+  }
+  let clock = line.fold(0, (m, c) => m.max(c.clock)) + 1;
+  let beside = line.filter(it.after == after).map(it.key).fold(Set(), (s, k) => s + Set(k));
+  return Cell(
+    Key(who, no: count(line, by: who) + 1),
+    after: after,
+    before: if at == line.size then none else Some(line[at].key),
+    clock: clock,
+    beside: beside,
+    seen: seen,
+  );
+}
+
+@why("somebody types a letter, in every room at the same place of what they see there")
+rule type_at(who: Site, at: 0..=5) = {
+  for how in all_five {
+    let r = room(how);
+    let line = line_of(r, who: who);
+    let c = typed_at(line, who: who, at: at mod (line.size + 1));
+    var desks = r.desks;
+    desks[who] = put(how, line: line, c: c);
+    rooms[how] = Room(desks, typed: r.typed + [c]);
+  }
+}
+
+fn may_come(line: List[Cell], c: Cell) -> Bool =
+  not line.any(it.key == c.key) and c.seen.keys.all(count(line, by: it) >= c.seen[it]);
+
+@why("the next letter of one person comes to another")
+@guard(to != from else FromHere)
+rule bring(to: Site, from: Site) = {
+  for how in all_five {
+    let r = room(how);
+    let line = line_of(r, who: to);
+    let c = r.typed.find(it.key.by == from and may_come(line, c: it)) else fail NothingComes;
+    var desks = r.desks;
+    desks[to] = put(how, line: line, c: c);
+    rooms[how] = r.with(desks: desks);
+  }
+}
+
+@why("all that was typed comes to somebody, as it was typed")
+rule bring_all(to: Site) = {
+  for how in all_five {
+    let r = room(how);
+    var line = line_of(r, who: to);
+    for c in r.typed {
+      if may_come(line, c: c) { line = put(how, line: line, c: c); }
+    }
+    var desks = r.desks;
+    desks[to] = line;
+    rooms[how] = r.with(desks: desks);
+  }
+}
+
+// What is asked.
+
+@why("two who have the same letters have them in the same order")
+fn agree(r: Room) -> Bool = r.desks.values.all(a => r.desks.values.all(b => {
+  let there = b.map(it.key);
+  let here = a.map(it.key);
+  return here.filter(it in there) == there.filter(it in here);
+}));
+
+@why("Definition 4 (1) of the Fugue paper")
+fn onward(r: Room) -> Bool = r.desks.values.all(line => (0..<line.size).all(i =>
+  line.any(it.after == Some(line[i].key)) implies
+  i + 1 < line.size and line[i + 1].after == Some(line[i].key)));
+
+@why("Definition 4 (2) of the Fugue paper, with the exception of Lemma 5")
+fn backward(r: Room) -> Bool = r.desks.values.all(line => (0..<line.size).all(i => {
+  let fronts = (0..<line.size).filter(j => line[j].before == Some(line[i].key));
+  return fronts.size == 0 or fronts.last == i - 1 or excused(line, a: line[fronts.last], b: i);
+}));
+
+fn excused(line: List[Cell], a: Cell, b: Int) -> Bool = {
+  let from = index(line, key: a.after, none_is: -1);
+  return a.after != line[b].after
+    and (from + 1..<b).any(i => not stems(line, c: line[i], from: a.after));
+}
+
+fn stems(line: List[Cell], c: Cell, from: Option[Key]) -> Bool = {
+  var at = c.after;
+  while at != from and at != none { at = line[index(line, key: at, none_is: 0)].after; }
+  return at == from;
+}
+
+// The histories that were published with a name on them. Each is a test here, so nobody has to believe a search.
+
+@why("appendix A.1.8 of the Fugue paper: one types b and then a in front of it, another types x; RGA makes axb of it")
+test rga_tears_what_was_typed_backward = {
+  type_at(1, at: 0);
+  type_at(1, at: 0);
+  type_at(2, at: 0);
+  bring_all(1);
+  assert not backward(room(Rga));
+  assert all_five.all(h => h == Rga or backward(room(h)));
+  assert all_five.all(h => onward(room(h)));
+}
+
+@why("appendix A.1.9: b by one, a in front of it by another, x by a third; Yjs 13.6.8 makes axb of it")
+test yjs_tears_what_two_typed_backward = {
+  type_at(3, at: 0);
+  bring_all(1);
+  type_at(1, at: 0);
+  type_at(2, at: 0);
+  bring_all(1);
+  assert not backward(room(Yjs));
+  assert backward(room(Fugue)) and backward(room(FugueMax));
+}
+
+@why("figure 7: A, B, C by three; X between A and C, Y between A and B. Fugue goes by the lower number, and Y is torn from B")
+test fugue_tears_once_where_fuguemax_does_not = {
+  type_at(1, at: 0);
+  type_at(2, at: 0);
+  type_at(3, at: 0);
+  bring(3, from: 1);
+  type_at(3, at: 1);
+  bring(2, from: 1);
+  type_at(2, at: 1);
+  bring_all(1);
+  assert not backward(room(Fugue));
+  assert backward(room(FugueMax));
+}
+
+@why("figure 10, found by Chandrassery: e and d by one, c and b by the other, all after a; each letter is smaller than another, round in a ring")
+test kleppmann2019_ends_in_two_texts = {
+  type_at(1, at: 0);
+  bring(2, from: 1);
+  type_at(1, at: 1);
+  type_at(2, at: 1);
+  bring(2, from: 1);
+  type_at(1, at: 1);
+  type_at(2, at: 1);
+  bring_all(1);
+  bring_all(2);
+  assert not agree(room(Kleppmann2019));
+  assert all_five.all(h => h == Kleppmann2019 or agree(room(h)));
+}
+
+@why("found by --find on this program: the same ring at the front of an empty text")
+test kleppmann2019_ends_in_two_texts_from_nothing = {
+  type_at(1, at: 0);
+  type_at(2, at: 0);
+  bring_all(2);
+  type_at(1, at: 0);
+  type_at(2, at: 0);
+  bring_all(1);
+  bring_all(2);
+  assert not agree(room(Kleppmann2019));
+}

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, scripts and page lint, rivals/ is as published
+#   apps   every backend passes its own gate, gives the known answers of vectors/, and all four edit one text
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
+
+parity() {
+  step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
+  step "mixed company: four languages at one text" bun scripts/company.ts
+}
+
+gate "$@"
