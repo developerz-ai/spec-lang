@@ -16,7 +16,7 @@ pub struct Config {
     pub prefix: u32,
     /// Every trace starts where calls have led, none from a drawn world.
     pub reached_only: bool,
-    /// Say whether a check is green and no more: what breaks it is not made smaller, nor kept.
+    /// Say whether a check is green and no more: what breaks it is as it was drawn, not made smaller for a reader.
     pub verdict_only: bool,
     /// Worker threads for the runs of one law or property. Results never
     /// depend on it: runs are merged by number, not by thread.

@@ -67,6 +67,27 @@ fn some_checks() {
     assert_eq!(at(&none, "result.why").as_str(), Some("`nope` names nothing in this program"));
 }
 
+/// Whether only an example needs a branch is known when every check that comes to it was asked.
+#[test]
+fn a_branch_for_an_example_among_some_checks() {
+    let double = "@cases(4 -> 8, 7 -> 15)\npub fn double(n: Int) -> Int = if n == 7 then 15 else n + n;\n";
+    let place = Place::new("special", &format!("{double}test one = {{ assert 1 == 1; }}\n"));
+    let codes = |reply: &Json| -> Vec<String> {
+        let found = reply.get("diagnostics").and_then(Json::as_arr).unwrap_or_default();
+        found.iter().map(|d| at(d, "code").as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(codes(&place.reply(&[]).1), ["E-SPECIAL"]);
+    assert_eq!(codes(&place.reply(&["double"]).1), ["E-SPECIAL"]);
+    assert_eq!(codes(&place.reply(&["double case[2]"]).1), [""; 0], "the other row was not asked");
+    assert_eq!(codes(&place.reply(&["one"]).1), [""; 0], "it does not come there");
+    // A rule beside the traced one leads to the worlds that a law starts from.
+    place.write(
+        "state k: Int = 0;\nrule up() = { k = k + 1; }\nrule put(n: 0..=9) = { k = if n == 7 then 0 else n; }\n\
+         test puts = { put(7); assert k == 0; }\nlaw small(t: Trace[up]) = t.steps.all(s => s.after.k > s.before.k);\n",
+    );
+    assert_eq!(codes(&place.reply(&["puts"]).1), [""; 0], "the law was not asked");
+}
+
 /// Seeds are tried in their order until one shows something, and what it shows is not lost to the next run.
 #[test]
 fn many_seeds() {
@@ -170,6 +191,17 @@ law grows(t: Trace[up]) = t.steps.all(s => (s.event.by mod 1000003) * (s.event.b
     assert_eq!(unnoticed("denials"), denials);
 }
 
+/// A mistake can make a loop without an end. Whether a check would notice it, nobody can wait to see.
+#[test]
+fn a_mutant_without_an_end() {
+    let program = "fn count(n: Int) -> Int = { var i = 0; while i < n { i = i + 1; } return i; }
+test five = { assert count(5) == 5; }
+";
+    let (_, reply) = Place::new("endless", program).reply(&["--mutate"]);
+    let changes = at(&reply, "result.mutants.changes");
+    assert_eq!(at(changes, "undecided").as_int(), Some(2), "`i - 1`, and no statement: {changes}");
+}
+
 const TANK: &str = "state level: Int = 0;
 @guard(level + by <= 30 else Full)
 rule fill(by: 1..=9) = { level = level + by; }
@@ -189,6 +221,10 @@ fn a_question_about_traces() {
         by.unwrap_or_else(|| panic!("{call}")).parse().unwrap()
     };
     assert_eq!(calls.into_iter().flatten().map(poured).sum::<i128>(), 30, "{reply}");
+    // A trace without a third call is not one of which this is true.
+    let (code, reply) = place.reply(&["--find", "t.steps[2].after.level == 3"]);
+    assert_eq!((code, at(&reply, "result.found")), (Some(0), &Json::Bool(true)));
+    assert_eq!(place.reply(&["--find", "t.states[99].level == 1"]).0, Some(1), "no trace is as long");
     // The guard lets nobody there.
     let (code, reply) = place.reply(&["--find", "t.states.any(w => w.level > 30)", "--traces", "20"]);
     assert_eq!((code, at(&reply, "result.found")), (Some(1), &Json::Bool(false)));
@@ -199,8 +235,23 @@ fn a_question_about_traces() {
     let (code, reply) = place.reply(&["--find", "t.states.last.levle == 3"]);
     assert_eq!(code, Some(1));
     assert!(!at(&reply, "diagnostics").as_arr().unwrap().is_empty(), "{reply}");
+    // One whose answer stops with an error has none, whatever the run was.
+    let (code, reply) = place.reply(&["--find", &format!("t.states.last.level * {} == 1", i128::MAX)]);
+    assert_eq!(
+        (code, at(&reply, "ok"), at(&reply, "result").get("found")),
+        (Some(1), &Json::Bool(false), None),
+        "{reply}"
+    );
     let (_, reply) = place.reply(&["--find", "true", "--in", "tank"]);
     assert_eq!(at(&reply, "result.why").as_str(), Some("no module \"tank\" with rules; there are: main"));
+}
+
+/// A rule with a body in C is not called, which the reply says: with it there could be such a run.
+#[test]
+fn a_question_that_leaves_a_rule_out() {
+    let place = Place::new("left-out", &format!("{TANK}rule flush() = foreign c \"tank#flush\";\n"));
+    let (_, reply) = place.reply(&["--find", "t.states.last.level > 30", "--traces", "5"]);
+    assert_eq!(at(&reply, "result.notCalled").to_string(), "[\"flush\"]");
 }
 
 #[test]

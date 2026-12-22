@@ -64,7 +64,8 @@ pub fn find(
     while text.contains(&law) || question.contains(&law) {
         law.push('_');
     }
-    let asked = format!("{text}\nlaw {law}(t: Trace[{traced}]) =\n  not (\n{question}\n  );\n");
+    // Of a trace that is too short for `t.states[9]` the question is not true.
+    let asked = format!("{text}\nlaw {law}(t: Trace[{traced}]) =\n  not ((\n{question}\n  ) else false);\n");
     let loaded = project.check(&Overlay::from([(path, Some(asked))])).map_err(|s| NoAnswer::Broken(Box::new(s)))?;
     let suite = Suite::of(loaded, false);
     let q = &suite.loaded.program.prog;

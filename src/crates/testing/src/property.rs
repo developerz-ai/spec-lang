@@ -42,7 +42,7 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
         return Ended::pass(merged.digest);
     };
     // Without arguments that fail there is nothing to shrink.
-    if Status::of(&d) != Status::Fail || d.code == "E-GEN" || cfg.verdict_only {
+    if Status::of(&d) != Status::Fail || d.code == "E-GEN" {
         return Ended::stopped(d);
     }
     // Generate that run's arguments again here and shrink them.
@@ -52,7 +52,7 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
     };
     let seed = seed_for(cfg.seed, &decl, u64::from(run));
     let how = format!("run {run} of {}, seed {seed} (base seed {})", cfg.runs, cfg.seed);
-    let (args, d) = shrink(ctx, t, args, d);
+    let (args, d) = if cfg.verdict_only { (args, d) } else { shrink(ctx, t, args, d) };
     broken(ctx, t, args, d, how)
 }
 

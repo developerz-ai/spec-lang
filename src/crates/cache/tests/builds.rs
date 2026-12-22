@@ -23,6 +23,12 @@ impl Copy {
         for file in ["src/Cargo.toml", "src/Cargo.lock"] {
             copy(&repo.join(file), &to.join(file));
         }
+        // Three small checks need no optimised engine, which is nearly all the time that a build takes.
+        let settings = to.join("src/Cargo.toml");
+        let (written, text) = (time(&settings), fs::read_to_string(&settings).unwrap());
+        let (kept, _) = text.split_once("[profile.dev.package").expect("the settings of packages come last");
+        fs::write(&settings, kept).unwrap();
+        set_time(&settings, written);
         let path = to.join("src/crates").join(file);
         let (written, text) = (time(&path), fs::read_to_string(&path).unwrap());
         let (first, rest) = text.split_once('\n').unwrap();

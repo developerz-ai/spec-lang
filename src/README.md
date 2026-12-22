@@ -37,7 +37,7 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--on <target>` | then the same checks as that language's code: which are the `same`, which `diverge`, which are `not transferable` ([11](../docs/idea/11-backends-and-parity.md)). The target's toolchain builds in the cache directory |
 | `--mutate` | then the program with one thing changed, many times over, and what no check notices: [below](#what-no-check-notices). The names say what is changed |
 | `--coverage` | every check is run, and what of the program none of them came to is said: [below](#what-no-check-came-to) |
-| `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
+| `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. Where the question has no value, as `t.states[9]` of a shorter trace, it is not true. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
 | `--replay c:<digits>` | no checks: the counterexample with that handle, on the program as it is. The exit code is 1 when it breaks its check still. A report gives the handle; the case is in the cache |
 | `--watch` | again at every change of the project's files, until it is stopped |
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
@@ -90,16 +90,23 @@ An `implies` whose left side was true in none of a check's runs is said without 
 
 ### What mends it
 
-For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules the check came to, the one it came to last first, and runs the check. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. An edit with which it passes is held against every check that could read it, those with a tenth of the samples: whoever makes the edit runs them all.
+For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules they came to, and runs them. First come the edits that could change all of them, and of these the ones in what the first check came to last. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. What costs less is asked first:
+
+1. An edit that could not change the run is left out: one in a branch or an arm that no run took, and `<=` for `<` where no two equal numbers were compared.
+2. When the check is a long one, the `@cases` rows and tests that pass and are short, those that come to the place of the edit: one that turns red ends it.
+3. The case that broke the check.
+4. All of the check.
+
+An edit with which it passes is held against every check that could read it, those with a tenth of the samples: whoever makes the edit runs them all.
 
 | Field of the diagnostic | Holds |
 |---|---|
 | `fixes` | up to three edits with which this check passes and none fails that passed before, those first after which the most is green. `checked` counts what was run. `effect` is `unknown`: nobody asked what else the edit changes. Whether it is what was meant is for the author to say |
 | `refused` | the edit that asks for less: the example as the program gives it |
 | `related` | the other red checks the first fix mends |
-| `cost` | checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried`: the edits left over, and those whose checks had too few steps to say |
+| `cost` | of the search, which is one for all three: checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried`: the edits left over, and those whose checks had too few steps to say |
 
-A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends after 64 edits, 6 that mend the check, 3 of those that hold, or 20 million evaluation steps, and an edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` counts what that left open.
+A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends when each check has 3 mends that hold, when each has one and as much again has been spent on others, or after 60 million evaluation steps for all checks of a `test` together, 20 million for those of an `edit`, where loading a program counts as 20,000 and 4 for each byte of it; holding what mends the check may take as much again. An edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` counts what that left open.
 
 An edit that a diagnostic offers for an error or a warning (`edits`, `alternatives`) is not run when it is offered: `crates/verbs/tests/offered.rs` tries each one that the programs of `golden/` get.
 

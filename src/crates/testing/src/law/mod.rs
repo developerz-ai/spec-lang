@@ -94,16 +94,13 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
     match merged.first {
         None => Ended::pass(merged.digest),
         Some((_, Failure::Stopped(d))) => Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info))),
-        Some((i, Failure::Law(..))) if cfg.verdict_only => {
-            let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.decl.info.name));
-            Ended::stopped(d.with_span(law.decl.body.span).in_decl(&prog.qualified(&law.decl.info)))
-        }
         // Run that trace again here, where its values can live, and shrink it.
         Some((i, Failure::Law(set, _))) => match one_trace(ctx, &law, i) {
             Ok(mut t) => {
                 let how = format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed);
                 let from = t.run.prefix.len() + t.run.steps.len();
-                broken(ctx, &law, t.run, t.sets.swap_remove(set), how, from)
+                let end = if cfg.verdict_only { as_drawn } else { broken };
+                end(ctx, &law, t.run, t.sets.swap_remove(set), how, from)
             }
             Err(d) => Ended::stopped(d),
         },
@@ -116,6 +113,15 @@ pub(crate) fn broken(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, others: Others
     let Some(first) = judge(ctx, law, &run.trace(), &others) else { return Ended::pass(None) };
     let (run, broke) = shrink(ctx, law, run, &others, first);
     shown(ctx, law, run, others, &broke, how, from)
+}
+
+/// How it ends on a run that nobody will read: in a few words, with the run as it was drawn.
+fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, others: Others, how: String, from: usize) -> Ended {
+    let Some(broke) = judge(ctx, law, &run.trace(), &others) else { return Ended::pass(None) };
+    let info = &law.decl.info;
+    let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on {how}", info.name));
+    let d = d.with_span(law.decl.body.span).in_decl(&ctx.prog.qualified(info));
+    Ended::broken_by(d, Found { case: Counterexample::Trace(BrokenTrace::of(run, others, broke.at)), how, from })
 }
 
 /// How it ends on a run that is as small as it gets, and that `broke` says breaks it.
@@ -133,15 +139,7 @@ fn shown(
         d = crate::missing::offer(ctx, law.id, w, d);
     }
     let d = d.in_decl(&ctx.prog.qualified(&law.decl.info)).with_note(how.clone());
-    let trace = BrokenTrace {
-        seed: run.seed,
-        start: run.start,
-        prefix: run.before.choices().to_vec(),
-        steps: run.after.choices().to_vec(),
-        others,
-        broke_at: broke.at,
-    };
-    Ended::broken_by(d, Found { case: Counterexample::Trace(trace), how, from })
+    Ended::broken_by(d, Found { case: Counterexample::Trace(BrokenTrace::of(run, others, broke.at)), how, from })
 }
 
 /// Whether what breaks the law is only that it does not hold of a drawn world, where it is assumed: no trace starts

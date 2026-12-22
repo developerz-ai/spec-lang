@@ -78,9 +78,8 @@ pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, 
             .map(|(r, g)| format!("{}.{}", p.qualified(&r.info), g.error.error.name))
             .collect();
         examples.add(drawn);
-        let is_asked = |d: &DeclRef| !matches!(d, DeclRef::Law(l) if !checks.contains(&Check::Law(*l)));
         let look = |d| Look { p, came: &examples, decl: d, found: Vec::new() }.of();
-        let uncovered = p.own().filter(is_asked).flat_map(look).collect();
+        let uncovered = p.own().flat_map(look).collect();
         let report = Report { config, checks: results, micros: clock.elapsed().as_micros() };
         (report, Coverage { uncovered, derived_only })
     })

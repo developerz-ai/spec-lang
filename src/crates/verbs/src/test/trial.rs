@@ -27,12 +27,18 @@ pub(crate) struct Trial<'a> {
     pub(crate) config: Config,
     pub(crate) store: Store,
     keys: BTreeMap<Check, Hash>,
+    /// The evaluation steps in whose time a program of this size is loaded, more or less: a budget that counts steps
+    /// alone would let a search of many short runs load programs for as long as it likes.
+    pub(crate) loading: u64,
 }
 
 impl<'a> Trial<'a> {
     pub(crate) fn of(project: &'a Project, base: &'a Loaded<Checked>, config: Config, store: &Store) -> Self {
         let config = Config { jobs: 1, digests: false, verdict_only: true, ..config };
-        Trial { project, base, config, store: store.trials(), keys: keys(base, &config) }
+        let p = &base.program.prog;
+        let text = |d| p.info(d).span;
+        let bytes: u64 = p.own().map(text).map(|at| u64::from(at.hi - at.lo)).sum();
+        Trial { project, base, config, store: store.trials(), keys: keys(base, &config), loading: 20_000 + 4 * bytes }
     }
 
     /// `None` when what comes out is no program.

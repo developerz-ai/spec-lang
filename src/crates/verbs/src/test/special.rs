@@ -1,5 +1,6 @@
 //! `E-SPECIAL`: a branch that nothing but an example needs.
 
+use super::choice::{all, reaching};
 use super::trial::{ALLOWED, Trial, is_red};
 use crate::{Loaded, Project};
 use spec_lang_cache::{Store, Tested};
@@ -9,10 +10,10 @@ use spec_lang_mutate::{Special, literals, specials};
 use spec_lang_testing::{Check, Config, Status};
 use spec_lang_types::Checked;
 use spec_lang_wire::Json;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
-/// The branches on one certain value without which only the checks that name the value turn red. They are looked for
-/// among the checks of `tested` that passed.
+/// The branches on one certain value without which only the checks that name the value turn red, among those that passed.
+/// Nothing is said of a branch that a check reaches which is not in `tested`: that one could be what needs it.
 pub fn special(
     project: &Project,
     loaded: &Loaded<Checked>,
@@ -21,35 +22,42 @@ pub fn special(
     store: &Store,
 ) -> Vec<Diag> {
     let p = &loaded.program.prog;
-    let found = specials(p);
+    let said: BTreeMap<&str, Status> = tested.report.checks.iter().map(|c| (c.name.as_str(), c.status)).collect();
+    let all = all(loaded);
+    // What the index knows already needs no program loaded; `judge` asks the rest.
+    let is_asked = |s: &Special| reaching(loaded, &all, s.without.decl).iter().all(|c| said.contains_key(&*c.name(p)));
+    let found: Vec<Special> = specials(p).into_iter().filter(is_asked).collect();
     if found.is_empty() {
         return Vec::new();
     }
-    let passed = tested.report.checks.iter().filter(|c| c.status == Status::Pass);
-    let passed: BTreeSet<&str> = passed.map(|c| c.name.as_str()).collect();
-    // What the trials say hangs on the program, its declarations in their order, and on the settings that sample.
+    // What the trials say hangs on the program, its declarations in their order, on the settings that sample, and on what
+    // the run said.
     let index = loaded.index();
     let written = index.program().hash;
     let settings = format!("{:?}", Config { jobs: 1, digests: false, ..config });
     let mut from = vec![b"special".as_slice(), settings.as_bytes(), &written.0];
     from.extend(index.decls.iter().map(|d| d.id.as_bytes()));
     from.push(b"");
-    from.extend(passed.iter().map(|name| name.as_bytes()));
+    from.extend(said.iter().flat_map(|(name, status)| [name.as_bytes(), status.as_str().as_bytes()]));
     let reds = store.kept(&from, || {
         let trial = Trial::of(project, loaded, config, store);
-        found.iter().map(|s| judge(&trial, s, &passed)).collect()
+        found.iter().map(|s| judge(&trial, s, &said)).collect()
     });
     let reds = reds.as_arr().unwrap_or_default().iter().map(|red| red.as_arr().unwrap_or_default());
     found.iter().zip(reds).filter_map(|(s, red)| warning(p, s, red)).collect()
 }
 
 /// The checks that turn red without the branch, when each of them names its literal.
-fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Vec<String>> {
+fn judge(trial: &Trial<'_>, s: &Special, said: &BTreeMap<&str, Status>) -> Option<Vec<String>> {
     let without = trial.load(&s.without)?;
     let q = &without.program.prog;
     let mut runs = trial.runs(&without, trial.config, ALLOWED);
     let mut red = Vec::new();
-    for check in trial.touched(&without).into_iter().filter(|c| passed.contains(c.name(q).as_str())) {
+    for check in trial.touched(&without) {
+        // `None`: a check that this run was not asked for.
+        if *said.get(&*check.name(q))? != Status::Pass {
+            continue;
+        }
         let red_without = is_red(&runs.check(check));
         if runs.ran_out() {
             return None;

@@ -179,17 +179,17 @@ fn caught_by(sources: Vec<Source>) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_mutant_is_caught_or_listed() {
+/// A half of them in a test each, so that two machines can share them.
+fn every_mutant_is_caught_or_listed(mutants: &[Mutant]) {
     let sources = todo();
     let programs: Vec<Vec<Source>> =
-        std::iter::once(sources.clone()).chain(MUTANTS.iter().map(|m| m.apply(&sources))).collect();
+        std::iter::once(sources.clone()).chain(mutants.iter().map(|m| m.apply(&sources))).collect();
     let mut caught = pool::map(&programs, |p| caught_by(p.clone())).into_iter();
     assert_eq!(caught.next(), Some(Vec::new()), "the unmutated program must be green");
 
     let mut wrong = Vec::new();
     eprintln!("\n| mutant | caught by |\n|---|---|");
-    for (m, by) in MUTANTS.iter().zip(caught) {
+    for (m, by) in mutants.iter().zip(caught) {
         let survived = by.is_empty();
         let fate = if survived { format!("SURVIVED: {}", m.survives.unwrap_or("unexplained")) } else { by.join(", ") };
         eprintln!("| {} | {fate} |", m.name);
@@ -198,4 +198,14 @@ fn every_mutant_is_caught_or_listed() {
         }
     }
     assert!(wrong.is_empty(), "mutants whose fate differs from the list: {wrong:?}");
+}
+
+#[test]
+fn every_mutant_is_caught_or_listed_1() {
+    every_mutant_is_caught_or_listed(&MUTANTS[..MUTANTS.len() / 2]);
+}
+
+#[test]
+fn every_mutant_is_caught_or_listed_2() {
+    every_mutant_is_caught_or_listed(&MUTANTS[MUTANTS.len() / 2..]);
 }

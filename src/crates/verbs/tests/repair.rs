@@ -109,7 +109,6 @@ law still(t: Trace[up]) = t.states.all(w => w.n == 0);
 /// Edits of a loop's counter make loops without an end. Each stops at the steps it may take.
 #[test]
 fn a_search_ends() {
-    let clock = std::time::Instant::now();
     let (_, tested) = program(
         "loop",
         "fn merge(xs: List[Int], ys: List[Int]) -> List[Int] = {
@@ -123,42 +122,11 @@ fn a_search_ends() {
   }
   return out + xs.drop(i) + ys.drop(j);
 }
-test loses_nothing = { assert merge([1, 3], ys: [3, 4]).size == 4; }
+test loses_nothing = { assert merge([1, 3], ys: [3, 4]).size == 40; }
 ",
     );
     let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
-    assert!(cost.dropped > 10 && cost.steps < 20_000_000, "{cost:?}");
-    eprintln!("{cost:?} in {:?}", clock.elapsed());
-}
-
-/// Whoever is not told that a search ended early takes "no fix" for "there is none".
-#[test]
-fn what_was_not_tried_is_counted() {
-    let many: String = (0..30).map(|i| format!("  if n == {i} {{ return {i} + 1; }}\n")).collect();
-    let (_, tested) = program(
-        "untried",
-        &format!("fn f(n: Int) -> Int = {{\n{many}  return n;\n}}\ntest last = {{ assert f(100) == 101; }}\n"),
-    );
-    let d = tested.report.checks[0].diag.as_ref().unwrap();
-    let cost = d.cost.unwrap();
-    assert!(cost.dropped as usize + d.fixes.len() <= 64 && cost.untried > 20, "{cost:?}");
-}
-
-/// The 64 edits that are tried are those of what ran last, where a wrong value is made as a rule.
-#[test]
-fn what_ran_last_is_tried_first() {
-    let many: String = (0..30).map(|i| format!("  if n == {i} {{ return {i} + 1; }}\n")).collect();
-    let (_, tested) = program(
-        "order",
-        &format!(
-            "fn before(n: Int) -> Int = {{\n{many}  return n;\n}}
-fn after(n: Int) -> Int = n - 1;
-test both = {{ let n = before(100); assert after(n) == 101; }}
-"
-        ),
-    );
-    let d = tested.report.checks[0].diag.as_ref().unwrap();
-    assert_eq!(does(&d.fixes), ["`+` for `-` in m.after"]);
+    assert!(cost.dropped > 10 && cost.untried == 0 && cost.steps < 200_000, "{cost:?}");
 }
 
 /// Checks that stop for the same reason get one search, so the next reason gets one too.
@@ -166,11 +134,11 @@ test both = {{ let n = before(100); assert after(n) == 101; }}
 fn one_cause_is_looked_at_once() {
     let (_, tested) = program(
         "cause",
-        "fn first(xs: List[Int]) -> Int = xs[1];
+        "fn first(n: Int) -> Int = { let most = 170141183460469231731687303715884105727; return most * 9; }
 fn price(n: Int) -> Int = n * 8;
-test a = { assert first([7]) == 7; }
-test b = { assert first([8]) == 8; }
-test c = { assert first([9]) == 9; }
+test a = { assert first(7) == 7; }
+test b = { assert first(8) == 8; }
+test c = { assert first(9) == 9; }
 test d = { assert price(10) == 90; }
 ",
     );
@@ -181,12 +149,65 @@ test d = { assert price(10) == 90; }
 /// An arm no run took has nothing to do with what is wrong.
 #[test]
 fn an_arm_nobody_took_is_left_alone() {
+    let value = "match n { 0 => 10 + 20; 1 => 30 + 40; _ => n - 5; }";
+    let returns = "{ match n { 0 => { return 10 + 20; } 1 => { return 30 + 40; } _ => { return n - 5; } } }";
+    for body in [value, returns] {
+        let (_, tested) =
+            program("arms", &format!("fn f(n: Int) -> Int = {body}\ntest other = {{ assert f(7) == 100; }}\n"));
+        let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+        let tried = "the two numbers that are asked for, `+` for `-`, `6` for `5`";
+        assert_eq!((cost.dropped, cost.untried), (4, 0), "{tried} in {body}");
+    }
+}
+
+/// A branch that was not taken, and `<=` where nothing was ever equal: no run is needed to know that they change nothing.
+#[test]
+fn what_could_not_change_the_run_is_not_run() {
     let (_, tested) = program(
-        "arms",
-        "fn f(n: Int) -> Int = match n { 0 => 10 + 20; 1 => 30 + 40; _ => n - 5; }
+        "idle",
+        "fn f(n: Int) -> Int = {
+  if n > 90 { return n * 2 + 3; }
+  while n < 0 { return n * 4; }
+  return if n < 50 then n - 5 else n * 6;
+}
 test other = { assert f(7) == 100; }
 ",
     );
     let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
-    assert_eq!((cost.dropped, cost.untried), (4, 0), "the two numbers that are asked for, `+` for `-`, `6` for `5`");
+    // Each comparison turned round, its number one up and one down; `n - 5` with another sign, twice, or number, twice.
+    assert_eq!((cost.dropped, cost.untried), (3 + 2 + 3 + 4, 0));
+}
+
+/// An edit that breaks a short example is not tried on the long run that is red.
+#[test]
+fn a_short_example_refutes_before_a_long_run() {
+    let long = "fn next(n: Int) -> Int = if n > 1000 then n - 1000 else n + 7;
+fn far(steps: Int) -> Int = { var n = 0; for i in 0..<steps { n = next(n); } return n; }
+test long = { assert far(3000) == -1; }
+";
+    let short = "@cases(1 -> 8, 1000 -> 1007, 1001 -> 1, 1002 -> 2)\nfn same(n: Int) -> Int = next(n);\n";
+    let steps = |name: &str, text: &str| {
+        let (_, tested) = program(name, text);
+        let red = tested.report.checks.iter().find(|c| c.name == "m.long").unwrap();
+        let cost = red.diag.as_ref().unwrap().cost.unwrap();
+        (cost.steps, cost.dropped)
+    };
+    let ((alone, dropped), (with, dropped_with)) = (steps("long", long), steps("short", &format!("{long}{short}")));
+    assert_eq!(dropped, dropped_with);
+    assert!(with * 2 < alone, "{with} of {alone}");
+}
+
+/// Checks that are red for reasons of their own are looked at together, and each gets its own fix.
+#[test]
+fn two_mistakes_have_a_fix_each() {
+    let (_, tested) = program(
+        "two",
+        "fn more(n: Int) -> Int = n - 1;
+fn double(n: Int) -> Int = n + 2;
+test a = { assert more(10) == 11; }
+test b = { assert double(10) == 20; }
+",
+    );
+    let fixes = |i: usize| does(&tested.report.checks[i].diag.as_ref().unwrap().fixes);
+    assert_eq!((fixes(0), fixes(1)), (vec!["`+` for `-` in m.more"], vec!["`*` for `+` in m.double"]));
 }

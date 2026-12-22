@@ -147,9 +147,9 @@ fn left_behind(name: &str, texts: &Texts) -> PathBuf {
     dir
 }
 
-/// The one mistake a cache must not make is a stale pass.
-#[test]
-fn a_kept_result_is_the_one_a_run_gives() {
+/// The one mistake a cache must not make is a stale pass. Every third program, from the `first` on: a test each, so that
+/// several machines can share them.
+fn a_kept_result_is_the_one_a_run_gives(first: usize) {
     let edits = given("EDITS").map_or(EDITS, |n| usize::try_from(n).unwrap());
     let seed = given("WALK").unwrap_or(WALK);
     let share = |p: &str| match p {
@@ -162,9 +162,26 @@ fn a_kept_result_is_the_one_a_run_gives() {
     let mut programs: Vec<_> = programs().into_iter().filter(|p| p.contains(&of)).map(|p| (share(&p), p)).collect();
     // The slow ones take longest, so they start first.
     programs.sort();
+    let programs: Vec<_> = programs.into_iter().skip(first).step_by(3).collect();
     let counts = pool::map(&programs, |(edits, program)| walk(program, *edits, seed));
     let [compared, cached, ran] = [0, 1, 2].map(|i| counts.iter().map(|c| c[i]).sum::<usize>());
     eprintln!("{compared} programs compared; {cached} results kept, {ran} checks run");
     // The test proves nothing where edits give no programs, or where nothing is ever kept.
-    assert!(compared > programs.len() * edits / 2 && cached > ran, "{compared} programs, {cached} of {ran}");
+    let asked = programs.iter().map(|(edits, _)| edits).sum::<usize>();
+    assert!(asked == 0 || compared > asked / 2 && cached > ran, "{compared} programs, {cached} of {ran}");
+}
+
+#[test]
+fn a_kept_result_is_the_one_a_run_gives_1() {
+    a_kept_result_is_the_one_a_run_gives(0);
+}
+
+#[test]
+fn a_kept_result_is_the_one_a_run_gives_2() {
+    a_kept_result_is_the_one_a_run_gives(1);
+}
+
+#[test]
+fn a_kept_result_is_the_one_a_run_gives_3() {
+    a_kept_result_is_the_one_a_run_gives(2);
 }

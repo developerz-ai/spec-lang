@@ -3,7 +3,7 @@
 
 use crate::found::Found;
 use crate::report::{CheckResult, Status};
-use crate::trace::Choice;
+use crate::trace::{Choice, TraceRun};
 use spec_lang_diag::Diag;
 use spec_lang_engine::watch::Came;
 use spec_lang_engine::{Value, World};
@@ -42,6 +42,13 @@ pub struct BrokenTrace {
     pub others: Vec<(String, Value)>,
     /// The fewest steps after which the law is false; 0: at the start.
     pub broke_at: usize,
+}
+
+impl BrokenTrace {
+    pub(crate) fn of(run: TraceRun, others: Vec<(String, Value)>, broke_at: usize) -> Self {
+        let (prefix, steps) = (run.before.choices().to_vec(), run.after.choices().to_vec());
+        BrokenTrace { seed: run.seed, start: run.start, prefix, steps, others, broke_at }
+    }
 }
 
 /// How a check ended, before it has its place in a report.

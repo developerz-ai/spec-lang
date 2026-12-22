@@ -113,3 +113,21 @@ test shut = { enter() -> fail Shut; }
 ";
     assert_eq!(missing(text, 1).0, ["guard open: accepted"]);
 }
+
+/// Of a law that is not asked nothing is missing, and one premise that nothing meets hides those behind it.
+#[test]
+fn laws_that_say_nothing() {
+    let laws =
+        "law replies(t: Trace[drain]) = t.steps.all(s => { return match s.reply { Ok(_) => true; Err(_) => false; } });
+law deep(t: Trace[drain]) = t.states.all(w => w.level > 30 implies (w.level > 31 implies w.level > 32));
+";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), format!("{TANK}{laws}"))]).unwrap();
+    let p = Checked::typed(p).unwrap();
+    let all = checks(&p.prog);
+    let (_, coverage) = covered(&p, &all[1..], Config { reached_only: true, ..Config::default() });
+    let of_a_law = |u: &spec_lang_testing::Uncovered| matches!(u.decl, spec_lang_ir::DeclRef::Law(_));
+    assert!(!coverage.uncovered.iter().any(of_a_law), "{:?}", coverage.uncovered);
+    let (report, coverage) = covered(&p, &all, Config { reached_only: true, ..Config::default() });
+    assert!(coverage.uncovered.iter().any(of_a_law), "{:?}", coverage.uncovered);
+    assert_eq!(report.checks[1].unmet, [0], "the second premise stands behind the first");
+}

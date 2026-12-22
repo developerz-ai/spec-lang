@@ -35,8 +35,13 @@ fn one(loaded: &Loaded<Checked>, all: &[Check], name: &str) -> Result<Vec<Check>
         return some(within, || format!("`{name}` has no check"));
     }
     let d = called::decl(p, name)?;
+    some(reaching(loaded, all, d), || format!("no check reaches `{name}`"))
+}
+
+/// The checks of `all` that reach a declaration through what is named.
+pub(super) fn reaching(loaded: &Loaded<Checked>, all: &[Check], d: DeclRef) -> Vec<Check> {
     let reaches = |c: &Check| loaded.index().reached(&[c.decl()]).iter().any(|e| e.r == d);
-    some(all.iter().copied().filter(reaches).collect(), || format!("no check reaches `{name}`"))
+    all.iter().copied().filter(reaches).collect()
 }
 
 /// Whoever names what no check is of is told so, not that all is well.
