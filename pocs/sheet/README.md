@@ -49,7 +49,7 @@ src/sheet/
 |---|---|
 | `src/apps/` | one program per language: the same rule, `command.run`, behind a pipe |
 | [`libs/pipe`](libs/pipe/README.md) | a library of this project: the trigger for a program that stands in a pipe, with a runtime per language |
-| `mistakes/` | mistakes that others have made in such programs, for the laws to catch |
+| `mistakes/` | the classic mistakes of such a program, for the laws to catch |
 | `vectors/` | known answers, asked of all four programs |
 | `page/` | `sheet.ts` calls the printed TypeScript, `main.ts` draws. Neither knows what a formula is |
 
@@ -57,7 +57,7 @@ src/sheet/
 
 `book.settle` takes the cells that changed. It gathers all that read them, however far, and counts for each how many of those it waits for. Then it works out whatever waits for nothing and tells its readers, until nothing is left or only cells that wait for each other. Of those, the ones that need themselves are in a circle; the rest only read one, and are worked out after it. A formula is found through the blocks it reads, empty cells included, so filling a cell inside a summed block finds the sum.
 
-`plain.slg` says the same with no care for time: it works out every cell again and again until nothing changes. It has no index, no order and no history to get wrong.
+`plain.slg` says the same with no care for time: it names the circles, and then, round after round, works out each cell of which everything it reads is known. It has no index, no order and no history to get wrong.
 
 ## Laws, and the mistakes they are there for
 
@@ -65,18 +65,18 @@ The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a chang
 
 | Mistake planted | Seen by | The shortest way to it, as `spec-lang test` printed it |
 |---|---|---|
-| only the cells that read the changed one are worked out again, not the ones that read those | `worth_what_it_should_be` | `corner.play(Spot(4, col: 3), what: Choice(Spot(3, col: 3), yes: Spot(4, col: 3), no: Spot(1, col: 1)));`<br>`corner.play(Spot(3, col: 3), what: One(Spot(1, col: 1)));` |
-| every cell that needs working out is worked out at once, whether or not what it reads is ready | `worth_what_it_should_be`, `filled_in_any_order` | `corner.play(Spot(1, col: 1), what: One(Spot(1, col: 1)));` |
-| a formula is found only by the cells of a block that were filled when it was typed | `worth_what_it_should_be`, `readers_and_history_fit_the_cells`, `filled_in_any_order` | `corner.play(Spot(2, col: 2), what: Choice(Spot(1, col: 1), yes: Spot(1, col: 1), no: Spot(2, col: 2)));` |
-| a formula that is typed over still counts as a reader of what it read | `worth_what_it_should_be`, `readers_and_history_fit_the_cells` | `corner.play(Spot(1, col: 1), what: Choice(Spot(1, col: 1), yes: Spot(1, col: 1), no: Spot(1, col: 1)));`<br>`book.insert(Row(1));` |
-| a cell that is emptied keeps its value | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "x");`<br>`book.open([]);` |
+| only the cells that read the changed one are worked out again, not the ones that read those | `worth_what_it_should_be` | `corner.play(corner.Spot(2, col: 1), what: corner.Fold(Max, from: corner.Spot(1, col: 1), to: corner.Spot(2, col: 1)));`<br>`corner.play(corner.Spot(1, col: 1), what: corner.Pair(Compare(Less), a: corner.Spot(1, col: 1), b: corner.Spot(1, col: 1)));` |
+| every cell that needs working out is worked out at once, whether or not what it reads is ready | `worth_what_it_should_be`, `filled_in_any_order` | `corner.play(corner.Spot(2, col: 2), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(2, col: 2)));` |
+| a formula is found only by the cells of a block that were filled when it was typed | `worth_what_it_should_be`, `readers_and_history_fit_the_cells`, `filled_in_any_order` | `filled_in_any_order(what: Map(Spot(3, col: 1) -> Fold(Average, from: Spot(1, col: 1), to: Spot(1, col: 1))))` |
+| a formula that is typed over still counts as a reader of what it read | `worth_what_it_should_be`, `readers_and_history_fit_the_cells` | `corner.play(corner.Spot(1, col: 1), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(1, col: 1)));`<br>`book.insert(Row(1));` |
+| a cell that is emptied keeps its value | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "l");`<br>`book.delete(Col(1));` |
 | a cell that only reads a circle, or stands between two, is said to be in one | `tests.circles.in_a_circle_when_it_needs_itself`, `worth_what_it_should_be` | `in_a_circle_when_it_needs_itself(typed: [Typing(Spot(4, col: 3), what: One(Spot(4, col: 2))), Typing(Spot(4, col: 2), what: Fold(Count, from: Spot(4, col: 1), to: Spot(2, col: 2)))])` |
 | the way round a circle is told backwards | `tests.circles.a_named_circle_is_one` | `a_named_circle_is_one(who: Map(Spot(3, col: 1) -> Set(Spot(4, col: 1)), Spot(4, col: 1) -> Set(Spot(3, col: 1))))` |
-| undo is an edit like any other, so undoing twice brings back what was undone | `the_history_is_what_was` | `corner.play(Spot(1, col: 1), what: One(Spot(1, col: 1)));`<br>`corner.insert(Down(1));`<br>`book.undo();`<br>`book.undo();` |
-| an edit after an undo keeps the steps that were taken back | `readers_and_history_fit_the_cells` | `book.put(Cell(1, col: 1), typed: "J");`<br>`corner.insert(Across(1));`<br>`book.undo();`<br>`corner.insert(Down(1));` |
-| undo brings the cells back and leaves the values | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "h");`<br>`book.go(Back);` |
-| a block whose last line goes keeps its size, and reads the line after it | `a_line_moves_what_is_there` | `corner.play(Spot(1, col: 3), what: Fold(Average, from: Spot(1, col: 2), to: Spot(1, col: 1)));`<br>`corner.delete(Across(2));` |
-| a line that comes in at a reference does not move it | `a_line_moves_what_is_there` | `corner.play(Spot(2, col: 1), what: Fold(Count, from: Spot(2, col: 1), to: Spot(2, col: 1)));`<br>`corner.insert(Down(1));`<br>`corner.insert(Down(3));` |
+| undo is an edit like any other, so undoing twice brings back what was undone | `the_history_is_what_was` | `corner.play(corner.Spot(1, col: 1), what: corner.Fold(Min, from: corner.Spot(1, col: 1), to: corner.Spot(1, col: 1)));`<br>`corner.play(corner.Spot(1, col: 1), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(1, col: 1)));`<br>`book.undo();`<br>`book.undo();` |
+| an edit after an undo keeps the steps that were taken back | `readers_and_history_fit_the_cells` | `book.put(Cell(1, col: 1), typed: "J");`<br>`corner.insert(corner.Across(1));`<br>`book.undo();`<br>`corner.insert(corner.Down(1));` |
+| undo brings the cells back and leaves the values | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "l");`<br>`book.go(book.Back);` |
+| a block whose last line goes keeps its size, and reads the line after it | `a_line_moves_what_is_there` | `corner.play(corner.Spot(1, col: 3), what: corner.Fold(Average, from: corner.Spot(1, col: 2), to: corner.Spot(1, col: 1)));`<br>`corner.delete(corner.Across(2));` |
+| a line that comes in at a reference does not move it | `a_line_moves_what_is_there` | `corner.play(corner.Spot(2, col: 1), what: corner.Fold(Count, from: corner.Spot(2, col: 1), to: corner.Spot(2, col: 1)));`<br>`corner.insert(corner.Down(1));`<br>`corner.insert(corner.Down(3));` |
 | the lines after one that goes keep their numbers | `tests.lines.a_line_in_and_out_changes_nothing` | `a_line_in_and_out_changes_nothing(what: Map(Spot(4, col: 2) -> One(Spot(1, col: 1))), near: Across(1))` |
 | no parentheses around the right side of an operator of the same strength: `1-(2-3)` is written `1-2-3` | `tests.formulas.written_and_read_again` | `written_and_read_again(e: Unknown("Z", args: [Two(Join, left: Amount(Literal(550302945922, places: 9)), right: Two(Join, left: Amount(Literal(362868845379094895, places: 1)), right: Fault(NoRef)))]))` |
 | a text that looks like a number or a formula is shown without its apostrophe | `tests.contents.a_formula_shown_and_typed_again`, `tests.contents.shown_and_typed_again`, `saved_and_opened_again` | `shown_and_typed_again(typed: "")` |
@@ -84,7 +84,7 @@ The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a chang
 
 ## Where spreadsheets differ
 
-The sources stand in [`vectors/formulas.txt`](vectors/formulas.txt), a line above each case. Where they disagree this sheet follows Excel, because most people's formulas were written for it.
+The sources stand in [`vectors/formulas.txt`](vectors/formulas.txt), a line above each case. Where they disagree this sheet follows Excel: one had to be chosen, and only one, so that the rules fit each other.
 
 | Question | Here | Elsewhere |
 |---|---|---|

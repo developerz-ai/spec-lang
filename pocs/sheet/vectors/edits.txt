@@ -42,6 +42,14 @@ $ ["delete 1", "typed"]
 >j "=#REF!+1\r"
 >j "=SUM(A1:A1)\r"
 
+# case: a block goes that a formula reads, all of it
+<j "1\n2\n=SUM(A1:A2)\n"
+$ ["delete 1", "delete 1", "typed"]
+>j "=SUM(#REF!)\r"
+<j "1\n2\n=SUM(A1:A2)\n"
+$ ["delete 1", "delete 1"]
+>j "#REF!\r"
+
 # case: undo and redo
 <j "1,=A1*2\n"
 $ ["put A1 5", "delete A", "undo", "undo", "redo"]

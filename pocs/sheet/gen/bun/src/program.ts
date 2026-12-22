@@ -1645,7 +1645,7 @@ export const sheetShiftWithColsFn: rt.FnInfo<World> = {
 export const sheetShiftAfterFn: rt.FnInfo<World> = {
   id: "sheet.shift.after",
   name: "after",
-  why: "a reference to a cell that is gone says `#REF!` from then on, `$` or not",
+  why: "a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left",
   params: [
     { name: "e", type: sheetFormula.Expr, hasDefault: false },
     { name: "how", type: shift.Shift, hasDefault: false },

@@ -3482,6 +3482,30 @@ void run(const rt::test::Config& config) {
     });
   });
   suite.case_fn("sheet.shift.after case[4]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Many{
+        .area = rt::checked(slg_program::sheet::formula::Corners{
+            .from = rt::checked(slg_program::sheet::formula::Ref{.row = 3_i, .col = 1_i}),
+            .to = rt::checked(slg_program::sheet::formula::Ref{.row = 3_i, .col = 2_i})})}});
+    const auto arg_1 = rt::checked(slg_program::sheet::shift::Shift{slg_program::sheet::shift::Shift::Close{
+        .line = rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = 3_i}})}});
+    return rt::test::gives([&] { return slg_program::sheet::shift::after(arg_0, arg_1); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{
+          slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
+    });
+  });
+  suite.case_fn("sheet.shift.after case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Many{
+        .area = rt::checked(slg_program::sheet::formula::Corners{
+            .from = rt::checked(slg_program::sheet::formula::Ref{.row = 1_i, .col = 2_i}),
+            .to = rt::checked(slg_program::sheet::formula::Ref{.row = 4_i, .col = 2_i})})}});
+    const auto arg_1 = rt::checked(slg_program::sheet::shift::Shift{slg_program::sheet::shift::Shift::Close{
+        .line = rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = 2_i}})}});
+    return rt::test::gives([&] { return slg_program::sheet::shift::after(arg_0, arg_1); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{
+          slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
+    });
+  });
+  suite.case_fn("sheet.shift.after case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{
         .of = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
             .is = rt::checked(slg_program::sheet::number::Literal{.digits = 1_i})}})}});

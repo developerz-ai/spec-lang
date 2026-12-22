@@ -2537,6 +2537,34 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       r.fnCase(
         sheetShiftAfterFn,
         () => [
+          sheetFormula.Expr.make("Many", [
+            sheetFormula.Corners.make([sheetFormula.Ref.make([3n, 1n]), sheetFormula.Ref.make([3n, 2n])]),
+          ]),
+          shift.Shift.make("Close", [cell.Line.make("Row", [3n])]),
+        ],
+        { gives: () => sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]) },
+      ),
+  },
+  {
+    name: "sheet.shift.after case[5]",
+    run: (r) =>
+      r.fnCase(
+        sheetShiftAfterFn,
+        () => [
+          sheetFormula.Expr.make("Many", [
+            sheetFormula.Corners.make([sheetFormula.Ref.make([1n, 2n]), sheetFormula.Ref.make([4n, 2n])]),
+          ]),
+          shift.Shift.make("Close", [cell.Line.make("Col", [2n])]),
+        ],
+        { gives: () => sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]) },
+      ),
+  },
+  {
+    name: "sheet.shift.after case[6]",
+    run: (r) =>
+      r.fnCase(
+        sheetShiftAfterFn,
+        () => [
           sheetFormula.Expr.make("Negated", [sheetFormula.Expr.make("Amount", [number_.Literal.make([1n])])]),
           shift.Shift.make("Close", [cell.Line.make("Row", [1n])]),
         ],

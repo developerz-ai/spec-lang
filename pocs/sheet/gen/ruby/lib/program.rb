@@ -1128,7 +1128,7 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("e", -> { Sheet::Formula::Expr }), p.param("how", -> { Sheet::Shift::Shift })],
     ->(a) { Sheet::Shift.after(a[0], a[1]) },
     result: -> { Sheet::Formula::Expr },
-    why: "a reference to a cell that is gone says `#REF!` from then on, `$` or not"
+    why: "a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left"
   )
   p.fn(
     "sheet.tests.circles.needs",

@@ -112,6 +112,36 @@ module Checks
       "sheet.shift.after case[4]",
       lambda do
         Sheet::Shift.after(
+          Sheet::Formula::Expr::Many.new(
+            area: Sheet::Formula::Corners.new(
+              from: Sheet::Formula::Ref.new(row: 3, col: 1),
+              to: Sheet::Formula::Ref.new(row: 3, col: 2)
+            )
+          ),
+          Sheet::Shift::Shift::Close.new(line: Sheet::Cell::Line::Row.new(row: 3))
+        )
+      end,
+      SUITE.gives { Sheet::Formula::Expr::Fault.new(code: Sheet::Formula::Code::NoRef) }
+    )
+    SUITE.case(
+      "sheet.shift.after case[5]",
+      lambda do
+        Sheet::Shift.after(
+          Sheet::Formula::Expr::Many.new(
+            area: Sheet::Formula::Corners.new(
+              from: Sheet::Formula::Ref.new(row: 1, col: 2),
+              to: Sheet::Formula::Ref.new(row: 4, col: 2)
+            )
+          ),
+          Sheet::Shift::Shift::Close.new(line: Sheet::Cell::Line::Col.new(col: 2))
+        )
+      end,
+      SUITE.gives { Sheet::Formula::Expr::Fault.new(code: Sheet::Formula::Code::NoRef) }
+    )
+    SUITE.case(
+      "sheet.shift.after case[6]",
+      lambda do
+        Sheet::Shift.after(
           Sheet::Formula::Expr::Negated.new(
             of: Sheet::Formula::Expr::Amount.new(is: Sheet::Number::Literal.new(digits: 1))
           ),

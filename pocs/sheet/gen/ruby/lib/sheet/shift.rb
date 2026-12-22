@@ -136,7 +136,7 @@ module Sheet
     end
 
     # fn after (sheet/shift.slg:84)
-    # @why a reference to a cell that is gone says `#REF!` from then on, `$` or not
+    # @why a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left
     def self.after(e, how)
       Spec.turn
       case e

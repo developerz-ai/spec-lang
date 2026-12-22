@@ -242,7 +242,7 @@ pub fn with_cols(
     )
 }
 
-/// a reference to a cell that is gone says `#REF!` from then on, `$` or not
+/// a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left
 ///
 /// Fn `sheet.shift.after`, `sheet/shift.slg:84`.
 pub fn after(

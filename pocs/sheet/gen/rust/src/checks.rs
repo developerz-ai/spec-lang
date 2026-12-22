@@ -2287,6 +2287,46 @@ fn case_219(_: &mut Machine) -> R<()> {
 fn case_220(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
+            &crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
+                from: crate::sheet::formula::Ref::new(3, 1, None, None)?,
+                to: crate::sheet::formula::Ref::new(3, 2, None, None)?,
+            })?,
+            &(crate::sheet::shift::Shift::Close {
+                line: crate::sheet::cell::Line::new_row(3)?,
+            }),
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Fault {
+        code: crate::sheet::formula::Code::NoRef,
+    };
+    rt::row_value(got, want)
+}
+
+/// `sheet.shift.after case[5]`.
+fn case_221(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::sheet::shift::after(
+            &crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
+                from: crate::sheet::formula::Ref::new(1, 2, None, None)?,
+                to: crate::sheet::formula::Ref::new(4, 2, None, None)?,
+            })?,
+            &(crate::sheet::shift::Shift::Close {
+                line: crate::sheet::cell::Line::new_col(2)?,
+            }),
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Fault {
+        code: crate::sheet::formula::Code::NoRef,
+    };
+    rt::row_value(got, want)
+}
+
+/// `sheet.shift.after case[6]`.
+fn case_222(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::Negated {
                 of: Box::new(
                     crate::sheet::formula::Expr::new_amount(
@@ -2311,7 +2351,7 @@ fn case_220(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `sheet.tests.circles.a_named_circle_is_one` drawn from its parameters' types.
-fn draw_221(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_223(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_set_spot(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::circles::a_named_circle_is_one(
@@ -2322,7 +2362,7 @@ fn draw_221(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.circles.in_a_circle_when_it_needs_itself` drawn from its parameters' types.
-fn draw_222(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_224(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_typing(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::circles::in_a_circle_when_it_needs_itself(
@@ -2333,7 +2373,7 @@ fn draw_222(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.shown_and_typed_again` drawn from its parameters' types.
-fn draw_223(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_225(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::text(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::shown_and_typed_again(
@@ -2344,7 +2384,7 @@ fn draw_223(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.shown_and_typed_again_in_pieces` drawn from its parameters' types.
-fn draw_224(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_226(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_range_0_24_open(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::shown_and_typed_again_in_pieces(
@@ -2355,7 +2395,7 @@ fn draw_224(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.a_formula_shown_and_typed_again` drawn from its parameters' types.
-fn draw_225(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_227(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::content(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::a_formula_shown_and_typed_again(
@@ -2366,7 +2406,7 @@ fn draw_225(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.corner.typed case[0]`.
-fn case_226(_: &mut Machine) -> R<()> {
+fn case_228(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &crate::sheet::tests::corner::Typed::new_said(2)?,
@@ -2378,7 +2418,7 @@ fn case_226(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.tests.corner.typed case[1]`.
-fn case_227(_: &mut Machine) -> R<()> {
+fn case_229(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &(crate::sheet::tests::corner::Typed::Pair {
@@ -2396,7 +2436,7 @@ fn case_227(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.tests.corner.typed case[2]`.
-fn case_228(_: &mut Machine) -> R<()> {
+fn case_230(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &(crate::sheet::tests::corner::Typed::Fold {
@@ -2412,7 +2452,7 @@ fn case_228(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `sheet.tests.formulas.written_and_read_again` drawn from its parameters' types.
-fn draw_229(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_231(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::expr(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::formulas::written_and_read_again(
@@ -2423,7 +2463,7 @@ fn draw_229(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.lines.a_line_in_and_out_changes_nothing` drawn from its parameters' types.
-fn draw_230(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_232(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_typed(m, draw)?;
     let a1 = crate::draw::near(m, draw)?;
     Ok(
@@ -2436,7 +2476,7 @@ fn draw_230(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.tables.written_and_read_again` drawn from its parameters' types.
-fn draw_231(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_233(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_row(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::tables::written_and_read_again(
@@ -2447,7 +2487,7 @@ fn draw_231(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `sheet.value.trouble_text case[0]`.
-fn case_232(_: &mut Machine) -> R<()> {
+fn case_234(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::value::trouble_text(
             &(crate::sheet::value::Trouble::Known {
@@ -2461,7 +2501,7 @@ fn case_232(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.value.trouble_text case[1]`.
-fn case_233(_: &mut Machine) -> R<()> {
+fn case_235(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::value::trouble_text(
             &(crate::sheet::value::Trouble::Circle {
@@ -2478,7 +2518,7 @@ fn case_233(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.ref_text case[0]`.
-fn case_234(_: &mut Machine) -> R<()> {
+fn case_236(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::ref_text(
             &crate::sheet::formula::Ref::new(1, 1, None, None)?,
@@ -2490,7 +2530,7 @@ fn case_234(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.ref_text case[1]`.
-fn case_235(_: &mut Machine) -> R<()> {
+fn case_237(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::ref_text(
             &crate::sheet::formula::Ref::new(12, 28, Some(true), Some(true))?,
@@ -2502,7 +2542,7 @@ fn case_235(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[0]`.
-fn case_236(_: &mut Machine) -> R<()> {
+fn case_238(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -2538,7 +2578,7 @@ fn case_236(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[1]`.
-fn case_237(_: &mut Machine) -> R<()> {
+fn case_239(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -2574,7 +2614,7 @@ fn case_237(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[2]`.
-fn case_238(_: &mut Machine) -> R<()> {
+fn case_240(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Negated {
@@ -2602,7 +2642,7 @@ fn case_238(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[3]`.
-fn case_239(_: &mut Machine) -> R<()> {
+fn case_241(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -2630,7 +2670,7 @@ fn case_239(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[4]`.
-fn case_240(_: &mut Machine) -> R<()> {
+fn case_242(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Quote {
@@ -4262,6 +4302,14 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Case(case_220),
     },
     Check {
+        name: "sheet.shift.after case[5]",
+        what: What::Case(case_221),
+    },
+    Check {
+        name: "sheet.shift.after case[6]",
+        what: What::Case(case_222),
+    },
+    Check {
         name: "sheet.tests.circles.a_named_circle_is_one",
         what: What::Property {
             test: 7,
@@ -4270,7 +4318,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 texts: &[],
                 consts: |_, _| Ok(()),
             },
-            draw: draw_221,
+            draw: draw_223,
         },
     },
     Check {
@@ -4366,7 +4414,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_8,
             },
-            draw: draw_222,
+            draw: draw_224,
         },
     },
     Check {
@@ -4454,7 +4502,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_9,
             },
-            draw: draw_223,
+            draw: draw_225,
         },
     },
     Check {
@@ -4550,7 +4598,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_10,
             },
-            draw: draw_224,
+            draw: draw_226,
         },
     },
     Check {
@@ -4638,20 +4686,20 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_11,
             },
-            draw: draw_225,
+            draw: draw_227,
         },
     },
     Check {
         name: "sheet.tests.corner.typed case[0]",
-        what: What::Case(case_226),
+        what: What::Case(case_228),
     },
     Check {
         name: "sheet.tests.corner.typed case[1]",
-        what: What::Case(case_227),
+        what: What::Case(case_229),
     },
     Check {
         name: "sheet.tests.corner.typed case[2]",
-        what: What::Case(case_228),
+        what: What::Case(case_230),
     },
     Check {
         name: "sheet.tests.formulas.written_and_read_again",
@@ -4736,7 +4784,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_12,
             },
-            draw: draw_229,
+            draw: draw_231,
         },
     },
     Check {
@@ -4832,7 +4880,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: crate::seen::test_13,
             },
-            draw: draw_230,
+            draw: draw_232,
         },
     },
     Check {
@@ -4844,43 +4892,43 @@ pub static CHECKS: &[Check<Machine>] = &[
                 texts: &["\n", "\r", "\r\n", "\"", "\"\"", ","],
                 consts: |_, _| Ok(()),
             },
-            draw: draw_231,
+            draw: draw_233,
         },
     },
     Check {
         name: "sheet.value.trouble_text case[0]",
-        what: What::Case(case_232),
-    },
-    Check {
-        name: "sheet.value.trouble_text case[1]",
-        what: What::Case(case_233),
-    },
-    Check {
-        name: "sheet.writer.ref_text case[0]",
         what: What::Case(case_234),
     },
     Check {
-        name: "sheet.writer.ref_text case[1]",
+        name: "sheet.value.trouble_text case[1]",
         what: What::Case(case_235),
     },
     Check {
-        name: "sheet.writer.text case[0]",
+        name: "sheet.writer.ref_text case[0]",
         what: What::Case(case_236),
     },
     Check {
-        name: "sheet.writer.text case[1]",
+        name: "sheet.writer.ref_text case[1]",
         what: What::Case(case_237),
     },
     Check {
-        name: "sheet.writer.text case[2]",
+        name: "sheet.writer.text case[0]",
         what: What::Case(case_238),
     },
     Check {
-        name: "sheet.writer.text case[3]",
+        name: "sheet.writer.text case[1]",
         what: What::Case(case_239),
     },
     Check {
-        name: "sheet.writer.text case[4]",
+        name: "sheet.writer.text case[2]",
         what: What::Case(case_240),
+    },
+    Check {
+        name: "sheet.writer.text case[3]",
+        what: What::Case(case_241),
+    },
+    Check {
+        name: "sheet.writer.text case[4]",
+        what: What::Case(case_242),
     },
 ];

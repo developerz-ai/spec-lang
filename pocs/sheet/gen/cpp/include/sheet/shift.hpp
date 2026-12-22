@@ -63,7 +63,7 @@ slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::A
 slg_program::sheet::formula::Expr with_cols(const slg_program::sheet::formula::Area& a,
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& cols);
 
-// a reference to a cell that is gone says `#REF!` from then on, `$` or not
+// a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left
 // fn sheet.shift.after (sheet/shift.slg:84)
 slg_program::sheet::formula::Expr after(const slg_program::sheet::formula::Expr& e,
                                         const slg_program::sheet::shift::Shift& how);
