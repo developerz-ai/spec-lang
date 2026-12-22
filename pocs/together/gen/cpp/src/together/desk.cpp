@@ -33,7 +33,6 @@ bool valid(const Did& value) {
 
 // fn together.desk.next_no (together/desk.slg:20)
 slg_program::together::model::No next_no(const slg_program::together::desk::Desk& d) {
-  rt::claim(valid(d), "argument `d`");
   const auto result = [&]() -> rt::Int {
     return slg_program::together::shared::count(d.text.heard, d.site) + 1_i;
   }();
@@ -45,8 +44,6 @@ slg_program::together::model::No next_no(const slg_program::together::desk::Desk
 // fn together.desk.act (together/desk.slg:22)
 slg_program::together::desk::Did act(const slg_program::together::desk::Desk& d,
                                      const slg_program::together::model::Act& a) {
-  rt::claim(valid(d), "argument `d`");
-  rt::claim(valid(a), "argument `a`");
   const auto result = [&]() -> slg_program::together::desk::Did {
     const auto change = rt::checked(
         slg_program::together::model::Change{.name = rt::checked(slg_program::together::model::Name{
@@ -66,7 +63,6 @@ slg_program::together::desk::Did act(const slg_program::together::desk::Desk& d,
 // the character a new one is typed after: the one a person sees there, not an erased one behind it
 // fn together.desk.seen_before (together/desk.slg:28)
 rt::Option<slg_program::together::model::Key> seen_before(const slg_program::together::desk::Desk& d, rt::Int at) {
-  rt::claim(valid(d), "argument `d`");
   const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
     return at == 0_i ? rt::Option<slg_program::together::model::Key>{}
                      : rt::some(rt::at(slg_program::together::shared::shown(d.text), at - 1_i).key);
@@ -79,7 +75,6 @@ rt::Option<slg_program::together::model::Key> seen_before(const slg_program::tog
 // fn together.desk.next_in_line (together/desk.slg:32)
 rt::Option<slg_program::together::model::Key> next_in_line(const slg_program::together::desk::Desk& d,
                                                            const rt::Option<slg_program::together::model::Key>& after) {
-  rt::claim(valid(d), "argument `d`");
   rt::claim((!after.has_value() || valid((*after))), "argument `after`");
   const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
     const auto at = [&]() -> rt::Int {
@@ -148,7 +143,6 @@ slg_program::together::desk::Did edit(const slg_program::together::desk::Desk& d
 // takes back the last thing this person did that still holds, whatever others did since
 // fn together.desk.undo (together/desk.slg:58)
 slg_program::together::desk::Did undo(const slg_program::together::desk::Desk& d) {
-  rt::claim(valid(d), "argument `d`");
   const auto result = [&]() -> slg_program::together::desk::Did {
     const auto no = rt::or_else([&] { return rt::last(d.done); }, [&] { return rt::fail("NothingToUndo"); });
     const auto did = slg_program::together::desk::act(
@@ -179,7 +173,6 @@ slg_program::together::desk::Did undo(const slg_program::together::desk::Desk& d
 // does again what was undone last, until something new is typed
 // fn together.desk.redo (together/desk.slg:65)
 slg_program::together::desk::Did redo(const slg_program::together::desk::Desk& d) {
-  rt::claim(valid(d), "argument `d`");
   const auto result = [&]() -> slg_program::together::desk::Did {
     const auto no = rt::or_else([&] { return rt::last(d.undone); }, [&] { return rt::fail("NothingToRedo"); });
     const auto did = slg_program::together::desk::act(

@@ -30,8 +30,6 @@ export const Shared: rt.RecordType<Shared> = rt.record<Shared>("together.shared.
 
 /** fn count (together/shared.slg:23): the changes of a site are taken in one after the other, so their count says which are in */
 export function count(heard: rt.OrdMap<bigint, bigint>, by: bigint): bigint {
-  rt.check(rt.map(model.Site, model.No), heard, "argument `heard`");
-  rt.check(model.Site, by, "argument `by`");
   const subject = heard.get(by);
   if (subject.kind === "Some") {
     const no = subject.value;
@@ -46,7 +44,6 @@ export function count(heard: rt.OrdMap<bigint, bigint>, by: bigint): bigint {
 /** fn has (together/shared.slg:29) */
 export function has(heard: rt.OrdMap<bigint, bigint>, name: model.Name): boolean {
   rt.check(rt.map(model.Site, model.No), heard, "argument `heard`");
-  rt.check(model.Name, name, "argument `name`");
   return name.no <= count(heard, name.by);
 }
 
@@ -65,7 +62,6 @@ export function listed(key: rt.Option<model.Key>): readonly model.Key[] {
 
 /** fn names (together/shared.slg:37): the characters a change speaks of */
 export function names(a: model.Act): readonly model.Key[] {
-  rt.check(model.Act, a, "argument `a`");
   if (a.kind === "Edit") {
     const erased = a.erased;
     const after = a.after;
@@ -83,7 +79,6 @@ export function names(a: model.Act): readonly model.Key[] {
 
 /** fn is_next (together/shared.slg:44): a change can be taken in when what it speaks of is there, and the change before it by the same hand */
 export function isNext(heard: rt.OrdMap<bigint, bigint>, c: model.Change): boolean {
-  rt.check(rt.map(model.Site, model.No), heard, "argument `heard`");
   rt.check(model.Change, c, "argument `c`");
   return c.name.no === rt.add(count(heard, c.name.by), 1n) && names(c.act).every((it: model.Key) => has(heard, it.of_));
 }
@@ -97,7 +92,6 @@ export function isShown(takenBack: rt.OrdSet<model.Name>, c: model.Cell): boolea
 
 /** fn shown (together/shared.slg:52): what a person reads */
 export function shown(s: Shared): readonly model.Cell[] {
-  rt.check(Shared, s, "argument `s`");
   const takenBack = s.takenBack;
   return rt.check(
     rt.list(model.Cell),
@@ -107,7 +101,6 @@ export function shown(s: Shared): readonly model.Cell[] {
 
 /** fn text (together/shared.slg:58): what a person reads, as one text */
 export function text(s: Shared): string {
-  rt.check(Shared, s, "argument `s`");
   return shown(s)
     .map((it: model.Cell) => it.char)
     .join("");
@@ -128,7 +121,6 @@ export function cells(
   after: rt.Option<model.Key>,
   before: rt.Option<model.Key>,
 ): readonly model.Cell[] {
-  rt.check(model.Name, name, "argument `name`");
   rt.check(rt.option(model.Key), after, "argument `after`");
   rt.check(rt.option(model.Key), before, "argument `before`");
   const letters = chars(typed);
@@ -150,8 +142,6 @@ export function cells(
 
 /** fn insert (together/shared.slg:75): nobody can have typed inside a run before it came, so it goes in as one piece */
 export function insert(line: readonly model.Cell[], run: readonly model.Cell[]): readonly model.Cell[] {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
-  rt.check(rt.list(model.Cell), run, "argument `run`");
   if (BigInt(run.length) === 0n) {
     return rt.check(rt.list(model.Cell), line);
   }
@@ -161,9 +151,7 @@ export function insert(line: readonly model.Cell[], run: readonly model.Cell[]):
 
 /** fn erase (together/shared.slg:82) */
 export function erase(line: readonly model.Cell[], keys: readonly model.Key[], by: model.Name): readonly model.Cell[] {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   rt.check(rt.list(model.Key), keys, "argument `keys`");
-  rt.check(model.Name, by, "argument `by`");
   return rt.check(
     rt.list(model.Cell),
     BigInt(keys.length) === 0n
@@ -215,7 +203,6 @@ export function takeIn(s: Shared, c: model.Change): Shared {
 
 /** fn hear (together/shared.slg:100): a change may come twice, and before what it needs: then it waits, and every change that comes may let others in */
 export function hear(s: Shared, c: model.Change): Shared {
-  rt.check(Shared, s, "argument `s`");
   rt.check(model.Change, c, "argument `c`");
   if (has(s.heard, c.name)) {
     return rt.check(Shared, s);

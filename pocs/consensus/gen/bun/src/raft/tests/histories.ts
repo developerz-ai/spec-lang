@@ -6,8 +6,6 @@ import * as model from "../model.ts";
 
 /** fn play (raft/tests/histories.slg:13) */
 export function play(w2: cluster.World2, moves: readonly cluster.Move[]): cluster.World2 {
-  rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(rt.list(cluster.Move), moves, "argument `moves`");
   return rt.check(
     cluster.World2,
     rt.fold(moves, w2, (now: cluster.World2, move: cluster.Move) => cluster.after(now, move)),
@@ -17,7 +15,6 @@ export function play(w2: cluster.World2, moves: readonly cluster.Move[]): cluste
 /** fn talk (raft/tests/histories.slg:16): all that is under way between two servers arrives, and all they answer to it */
 export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(model.ServerNo, a, "argument `a`");
   rt.check(model.ServerNo, b, "argument `b`");
   let now: cluster.World2 = w2;
   let next: readonly bigint[] = between(now, a, b);
@@ -32,8 +29,6 @@ export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
 /** fn between (raft/tests/histories.slg:27) */
 export function between(w2: cluster.World2, a: bigint, b: bigint): readonly bigint[] {
   rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(model.ServerNo, a, "argument `a`");
-  rt.check(model.ServerNo, b, "argument `b`");
   return rt
     .range(0n, BigInt(w2.net.length), false)
     .list()
@@ -47,9 +42,7 @@ export function between(w2: cluster.World2, a: bigint, b: bigint): readonly bigi
 /** fn led_by (raft/tests/histories.slg:30): the server stands for election until it does so in this term, and these vote; whoever led before is cut off */
 export function ledBy(w2: cluster.World2, no: bigint, term: bigint, votes: readonly bigint[]): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(model.ServerNo, no, "argument `no`");
   rt.check(model.Term, term, "argument `term`");
-  rt.check(rt.list(model.ServerNo), votes, "argument `votes`");
   let now: cluster.World2 = cluster.World2.with(w2, { net: [] });
   while (now.servers.at(no).kept.term < term) {
     rt.turn();

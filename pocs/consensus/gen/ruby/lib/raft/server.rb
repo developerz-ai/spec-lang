@@ -44,7 +44,6 @@ module Raft
     # fn time_out (raft/server.slg:35)
     # @why no word from a leader: a new term, a vote for myself, and the others are asked for theirs (§5.2); a server outside the cluster waits until it is let in
     def self.time_out(me, s)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       if !Raft::Model.members_(s.kept.log).include?(me)
         return Turn.new(now: s)
       end
@@ -57,7 +56,6 @@ module Raft
 
     # fn others (raft/server.slg:45)
     def self.others(me, kept)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       Spec::Type.list(Raft::Model::ServerNo).check(
         Raft::Model.members_(kept.log).to_a.select { |it| it != me },
         "the result"
@@ -67,7 +65,6 @@ module Raft
     # fn counted (raft/server.slg:47)
     # @why votes from a majority of the cluster make a leader, who says so at once (§5.2)
     def self.counted(me, s, votes)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       Spec::Type.set(Raft::Model::ServerNo).check(votes, "argument `votes`")
       if !Raft::Model.majority(Raft::Model.members_(s.kept.log), votes)
         return Turn.new(now: s.with(role: Raft::Model::Role::Candidate.new(votes:)))
@@ -92,14 +89,10 @@ module Raft
 
     # fn beat (raft/server.slg:61)
     # @why a leader keeps telling every other member what it lacks, or that it lacks nothing (§5.2, §5.3)
-    def self.beat(me, s)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      others(me, s.kept).flat_map { |n| shown(me, s, n) }
-    end
+    def self.beat(me, s) = others(me, s.kept).flat_map { |n| shown(me, s, n) }
 
     # fn shown (raft/server.slg:65)
     def self.shown(me, s, to)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       Raft::Model::ServerNo.check(to, "argument `to`")
       subject = s.role
       case subject
@@ -130,7 +123,6 @@ module Raft
     # fn append (raft/server.slg:81)
     # @why a leader appends to its own log and shows the others (§5.3)
     def self.append(me, s, what)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       if !leads(s)
         return Turn.new(now: s)
       end
@@ -142,7 +134,6 @@ module Raft
     # fn caught_up (raft/server.slg:89)
     # @why a message of a later term ends whatever this server was doing in its own (§5.1)
     def self.caught_up(s, term)
-      Raft::Model::Term.check(term, "argument `term`")
       if term > s.kept.term
         s.with(kept: s.kept.with(term:, vote: Spec::NONE), role: Raft::Model::Role::Follower)
       else
@@ -153,7 +144,6 @@ module Raft
     # fn hear (raft/server.slg:94)
     # @why a request of a past term is refused with the present one, an answer of a past term says nothing (§5.1)
     def self.hear(me, s, m)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       now = caught_up(s, m.term)
       timely = m.term == now.kept.term
       subject = m.says
@@ -181,16 +171,12 @@ module Raft
 
     # fn answer (raft/server.slg:109)
     def self.answer(me, s, to, says)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      Raft::Model::ServerNo.check(to, "argument `to`")
       Turn.new(now: s, says: [Raft::Model::Message.new(from: me, to:, term: s.kept.term, says:)])
     end
 
     # fn vote (raft/server.slg:112)
     # @why one vote in a term, first come, first served (§5.2), and only for a log at least as up to date as mine (§5.4.1)
     def self.vote(me, s, asks, last, timely)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      Raft::Model::ServerNo.check(asks, "argument `asks`")
       yes = timely &&
         (Spec.try { s.kept.vote }.or { asks }) == asks &&
         Raft::Model.up_to_date(last, Raft::Model.end_(s.kept.log))
@@ -200,8 +186,6 @@ module Raft
 
     # fn voted (raft/server.slg:119)
     def self.voted(me, s, by)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      Raft::Model::ServerNo.check(by, "argument `by`")
       subject = s.role
       case subject
       when Raft::Model::Role::Candidate
@@ -215,8 +199,6 @@ module Raft
     # fn follow (raft/server.slg:124)
     # @why a follower's log becomes the leader's as far as the leader has shown it (§5.3); a candidate has lost (§5.2)
     def self.follow(me, s, leader, after, entries, commit)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      Raft::Model::ServerNo.check(leader, "argument `leader`")
       Raft::Model::Index.check(commit, "argument `commit`")
       if !Raft::Model.agrees(s.kept.log, after)
         return (answer(
@@ -252,8 +234,6 @@ module Raft
     # fn told (raft/server.slg:149)
     # @why a follower's answer says how much of the leader's log it holds, or that it must be shown one entry more (§5.3)
     def self.told(me, s, by, upto)
-      Raft::Model::ServerNo.check(me, "argument `me`")
-      Raft::Model::ServerNo.check(by, "argument `by`")
       Spec::Type.option(Raft::Model::Index).check(upto, "argument `upto`")
       subject = s.role
       case subject
@@ -290,7 +270,6 @@ module Raft
     # fn settled (raft/server.slg:169)
     # @why an entry of the leader's own term that a majority holds is committed, and every entry before it (§5.3); one of an older term is not, however many hold it: a later leader may still replace it (§5.4.2, figure 8)
     def self.settled(me, s)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       subject = s.role
       case subject
       when Raft::Model::Role::Leader
@@ -328,7 +307,6 @@ module Raft
     # fn change (raft/server.slg:181)
     # @why one server joins, or leaves when it is a member (D§4.1)
     def self.change(me, s, who)
-      Raft::Model::ServerNo.check(me, "argument `me`")
       Raft::Model::ServerNo.check(who, "argument `who`")
       all = Raft::Model.members_(s.kept.log)
       next_ =

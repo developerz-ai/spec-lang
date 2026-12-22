@@ -64,7 +64,6 @@ export function reads(c: rt.Option<content.Content>): rt.OrdSet<cell.Block> {
 
 /** fn blocks (sheet/book.slg:39) */
 export function blocks(c: rt.Option<content.Content>): readonly cell.Block[] {
-  rt.check(rt.option(content.Content), c, "argument `c`");
   if (c.kind === "Some" && c.value.kind === "Formula") {
     const e = c.value.is;
     return rt.check(rt.list(cell.Block), sheetFormula.reads(e));
@@ -97,7 +96,6 @@ export function within(b: cell.Block, used: cell.Block): cell.Block {
 /** fn sight (sheet/book.slg:62): goes through the block or through what the sheet holds, whichever is shorter */
 export function sight(w: World, e: sheetFormula.Expr, used: cell.Block): rt.OrdMap<cell.Cell, value.Value> {
   rt.check(sheetFormula.Expr, e, "argument `e`");
-  rt.check(cell.Block, used, "argument `used`");
   let found: rt.OrdMap<cell.Cell, value.Value> = rt.check(
     calc.Sight,
     rt.OrdMap.empty<cell.Cell, value.Value>(cell.Cell),
@@ -152,7 +150,6 @@ export function circles(
   waiting: rt.OrdSet<cell.Cell>,
   feeds: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>>,
 ): rt.OrdMap<cell.Cell, readonly cell.Cell[]> {
-  rt.check(rt.set(cell.Cell), waiting, "argument `waiting`");
   rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), feeds, "argument `feeds`");
   let readsOf: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
     rt.map(cell.Cell, rt.set(cell.Cell)),
@@ -226,7 +223,6 @@ export function plan(w: World, changed: readonly cell.Cell[]): Plan {
 
 /** fn step_of (sheet/book.slg:172): what a move writes: the step it makes, the last one the other way round, or the last one taken back */
 export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
-  rt.check(Move, m, "argument `m`");
   if (m.kind === "Do") {
     const step = m.step;
     return rt.check(Edit, step);
@@ -242,7 +238,6 @@ export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
 
 /** fn turned (sheet/book.slg:180) */
 export function turned(step: rt.OrdMap<cell.Cell, Change>): rt.OrdMap<cell.Cell, Change> {
-  rt.check(Edit, step, "argument `step`");
   let found: rt.OrdMap<cell.Cell, Change> = rt.check(Edit, rt.OrdMap.empty<cell.Cell, Change>(cell.Cell));
   for (const at of step.keys()) {
     found = found.set(at, Change.make([step.at(at).now, step.at(at).was]));
@@ -252,13 +247,11 @@ export function turned(step: rt.OrdMap<cell.Cell, Change>): rt.OrdMap<cell.Cell,
 
 /** fn fits (sheet/book.slg:186) */
 export function fits(w: World, step: rt.OrdMap<cell.Cell, Change>): boolean {
-  rt.check(Edit, step, "argument `step`");
   return step.keys().every((it: cell.Cell) => rt.equal(w.cells.get(it), step.at(it).was));
 }
 
 /** fn change (sheet/book.slg:224): only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again */
 export function change(w: World, now: rt.OrdMap<cell.Cell, rt.Option<content.Content>>): rt.OrdMap<cell.Cell, Change> {
-  rt.check(rt.map(cell.Cell, rt.option(content.Content)), now, "argument `now`");
   let step: rt.OrdMap<cell.Cell, Change> = rt.check(Edit, rt.OrdMap.empty<cell.Cell, Change>(cell.Cell));
   for (const at of now.keys().filter((it: cell.Cell) => !rt.equal(now.at(it), w.cells.get(it)))) {
     step = step.set(at, Change.make([w.cells.get(at), now.at(at)]));
@@ -268,8 +261,6 @@ export function change(w: World, now: rt.OrdMap<cell.Cell, rt.Option<content.Con
 
 /** fn moved (sheet/book.slg:254): what is typed in a cell once its formula reads the lines where they are now */
 export function moved(c: content.Content, how: shift.Shift): content.Content {
-  rt.check(content.Content, c, "argument `c`");
-  rt.check(shift.Shift, how, "argument `how`");
   if (c.kind === "Formula") {
     const e = c.is;
     return content.Content.make("Formula", [shift.after(e, how)]);
@@ -279,7 +270,6 @@ export function moved(c: content.Content, how: shift.Shift): content.Content {
 
 /** fn shifted (sheet/book.slg:260) */
 export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Option<content.Content>> {
-  rt.check(shift.Shift, how, "argument `how`");
   let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.check(
     rt.map(cell.Cell, rt.option(content.Content)),
     rt.OrdMap.empty<cell.Cell, rt.Option<content.Content>>(cell.Cell),
@@ -302,7 +292,6 @@ export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Opt
 
 /** fn has_room (sheet/book.slg:273): nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back */
 export function hasRoom(w: World, line: cell.Line): boolean {
-  rt.check(cell.Line, line, "argument `line`");
   if (line.kind === "Row") {
     return (
       w.cells.keys().every((it: cell.Cell) => it.row < cell.lastRow) &&

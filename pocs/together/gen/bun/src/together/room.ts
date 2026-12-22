@@ -32,7 +32,6 @@ export const enough: bigint = 7n;
 
 /** fn desk_of (together/room.slg:29): somebody who has done nothing and heard nothing yet */
 export function deskOf(w: World, who: bigint): desk.Desk {
-  rt.check(Seat, who, "argument `who`");
   return rt.check(
     desk.Desk,
     rt.orElse(
@@ -44,13 +43,11 @@ export function deskOf(w: World, who: bigint): desk.Desk {
 
 /** fn coming (together/room.slg:32): on their way to somebody: made by others, and not there yet */
 export function coming(w: World, to: bigint): readonly model.Change[] {
-  rt.check(Seat, to, "argument `to`");
   return rt.check(rt.list(model.Change), desk.lacks(deskOf(w, to), w.sent));
 }
 
 /** fn come (together/room.slg:35): made by anybody, and there already */
 export function come(w: World, to: bigint): readonly model.Change[] {
-  rt.check(Seat, to, "argument `to`");
   const left = coming(w, to);
   return rt.check(
     rt.list(model.Change),

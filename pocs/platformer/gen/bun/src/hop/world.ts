@@ -30,19 +30,16 @@ export const View: rt.RecordType<View> = rt.record<View>("hop.world.View", () =>
 
 /** fn far (hop/world.slg:155) */
 export function far(at: geom.Vec3): bigint {
-  rt.check(geom.Vec3, at, "argument `at`");
   return rt.maxInt(rt.abs(at.x), rt.abs(at.z));
 }
 
 /** fn may_jump (hop/world.slg:162) */
 export function mayJump(p: model.Player): boolean {
-  rt.check(model.Player, p, "argument `p`");
   return p.grounded || p.coyote > 0n || p.riding.kind === "Some";
 }
 
 /** fn on_beat (hop/world.slg:170) */
 export function onBeat(c: model.Crawler, home: model.Crawler): boolean {
-  rt.check(model.Crawler, c, "argument `c`");
   rt.check(model.Crawler, home, "argument `home`");
   return (
     rt.equal(model.Crawler.with(c, { at: home.at, dir: home.dir }), home) &&

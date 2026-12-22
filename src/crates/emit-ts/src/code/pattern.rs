@@ -236,6 +236,11 @@ pub(super) fn blocks_read_subject(arms: &[StmtArm]) -> bool {
     arms.first().is_none_or(|arm| tests_or_binds(&arm.pat, Body::Block(&arm.body)))
 }
 
+/// Whether there is a value that is not of the pattern, as far as its steps say.
+pub(super) fn is_tested(pat: &Pat) -> bool {
+    pat.steps.iter().any(|s| !matches!(s, PatStep::Bind { .. }))
+}
+
 fn tests_or_binds(pat: &Pat, body: Body<'_>) -> bool {
     pat.steps.iter().any(|s| match s {
         PatStep::Bind { name, .. } => body.reads(name),

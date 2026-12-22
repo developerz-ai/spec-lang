@@ -5,6 +5,7 @@
 //!
 //! What is recorded may be more than TypeScript knows, never less: the price is a cast it did not need.
 
+use super::pattern::is_tested;
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
@@ -60,7 +61,7 @@ impl Code<'_, '_, '_> {
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(value) => {
+            ExprKind::Is { value, pat } if is_read(value) && is_tested(pat) => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }

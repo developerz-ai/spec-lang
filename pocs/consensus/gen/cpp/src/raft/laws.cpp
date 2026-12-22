@@ -8,7 +8,6 @@ namespace slg_program::raft::laws {
 
 // fn raft.laws.one_leader_a_term (raft/laws.slg:11)
 bool one_leader_a_term(const slg_program::raft::cluster::World& w) {
-  rt::claim(valid(w), "argument `w`");
   return rt::all(rt::values(w.elected), [&](const rt::Set<rt::Int>& it) { return rt::size(it) <= 1_i; });
 }
 
@@ -28,7 +27,6 @@ bool leaders_only_append(const slg_program::raft::cluster::World& was, const slg
 
 // fn raft.laws.logs_match (raft/laws.slg:30)
 bool logs_match(const slg_program::raft::cluster::World& w) {
-  rt::claim(valid(w), "argument `w`");
   const auto logs =
       rt::map(rt::values(w.servers), [&](const slg_program::raft::model::Server& s) { return s.kept.log; });
   return rt::all(logs, [&](const rt::List<slg_program::raft::model::Entry>& one) {
@@ -45,7 +43,6 @@ bool logs_match(const slg_program::raft::cluster::World& w) {
 
 // fn raft.laws.leaders_are_complete (raft/laws.slg:42)
 bool leaders_are_complete(const slg_program::raft::cluster::World& w) {
-  rt::claim(valid(w), "argument `w`");
   return rt::all(rt::filter(rt::values(w.servers),
                             [&](const slg_program::raft::model::Server& s) {
     return std::holds_alternative<slg_program::raft::model::Role::Leader>(s.role.alt);
@@ -59,7 +56,6 @@ bool leaders_are_complete(const slg_program::raft::cluster::World& w) {
 
 // fn raft.laws.machines_agree (raft/laws.slg:51)
 bool machines_agree(const slg_program::raft::cluster::World& w) {
-  rt::claim(valid(w), "argument `w`");
   return rt::all(rt::list(w.applied), [&](const slg_program::raft::cluster::Applied& a) {
     return rt::all(rt::list(w.applied), [&](const slg_program::raft::cluster::Applied& b) {
       return !(a.index == b.index) || a.entry == b.entry;

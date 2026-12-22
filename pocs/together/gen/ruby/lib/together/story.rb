@@ -31,7 +31,6 @@ module Together
 
     # fn step (together/story.slg:31)
     def self.step(p, verb, rest, people)
-      Spec::Type.map(Together::Model::Site, Person).check(people, "argument `people`")
       case verb
       when "edits"
         did(

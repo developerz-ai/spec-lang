@@ -221,10 +221,6 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
 slg_program::raft::model::ServerNo led(
     const rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>& servers,
     slg_program::raft::model::ServerNo near) {
-  rt::claim((std::ranges::all_of(
-                 servers, [](const auto& entry) { return slg_program::raft::model::valid_server_no(entry.first); }) &&
-             std::ranges::all_of(servers, [](const auto& entry) { return valid(entry.second); })),
-            "argument `servers`");
   rt::claim(slg_program::raft::model::valid_server_no(near), "argument `near`");
   const auto result = [&]() -> rt::Int {
     return rt::unwrap_or([&] {

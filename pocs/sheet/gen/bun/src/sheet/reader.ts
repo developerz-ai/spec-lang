@@ -148,13 +148,11 @@ export function words(typed: string): readonly Word[] {
 
 /** fn marked (sheet/reader.slg:92) */
 export function marked(ws: readonly Word[], at: bigint, mark: string): boolean {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   return rt.equal(rt.get(ws, at), rt.some(Word.make("Mark", [mark])));
 }
 
 /** fn operator (sheet/reader.slg:94) */
 export function operator(ws: readonly Word[], at: bigint): rt.Option<sheetFormula.Op> {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   const subject = rt.get(ws, at);
   if (subject.kind === "Some" && subject.value.kind === "Mark") {
     const mark = subject.value.is;
@@ -184,7 +182,6 @@ export function joined(ws: readonly Word[], at: bigint, least: bigint): Read {
 
 /** fn hundredths (sheet/reader.slg:114) */
 export function hundredths(ws: readonly Word[], at: bigint): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   let found: Read = signed(ws, at);
   while (marked(ws, found.next, "%")) {
     rt.turn();
@@ -195,7 +192,6 @@ export function hundredths(ws: readonly Word[], at: bigint): Read {
 
 /** fn signed (sheet/reader.slg:122): a minus belongs to what follows it before anything else does; a plus says nothing */
 export function signed(ws: readonly Word[], at: bigint): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   if (marked(ws, at, "+")) {
     return rt.check(Read, signed(ws, rt.add(at, 1n)));
   }
@@ -208,7 +204,6 @@ export function signed(ws: readonly Word[], at: bigint): Read {
 
 /** fn leaf (sheet/reader.slg:130) */
 export function leaf(ws: readonly Word[], at: bigint): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   const subject = rt.get(ws, at);
   if (subject.kind === "Some" && subject.value.kind === "Figure") {
     const n = subject.value.is;
@@ -245,7 +240,6 @@ export function leaf(ws: readonly Word[], at: bigint): Read {
 
 /** fn call (sheet/reader.slg:146) */
 export function call(ws: readonly Word[], at: bigint, word: string): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   const args = listed(ws, rt.add(at, 2n));
   const subject = sheetFormula.funcNamed(word);
   if (subject.kind === "Some") {
@@ -263,7 +257,6 @@ export function call(ws: readonly Word[], at: bigint, word: string): Read {
 
 /** fn listed (sheet/reader.slg:157): what stands between the parentheses of a call, up to and with the one that closes it */
 export function listed(ws: readonly Word[], at: bigint): ReadList {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   if (marked(ws, at, ")")) {
     return ReadList.make([[], rt.add(at, 1n)]);
   }
@@ -285,7 +278,6 @@ export function listed(ws: readonly Word[], at: bigint): ReadList {
 
 /** fn area (sheet/reader.slg:171) */
 export function area(ws: readonly Word[], at: bigint): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   const subject = [rt.get(ws, at), rt.get(ws, rt.add(at, 2n))] as const;
   if (
     subject[0].kind === "Some" &&

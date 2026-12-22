@@ -10,7 +10,6 @@ import * as value from "./value.ts";
 
 /** fn readers (sheet/plain.slg:15): for each block that is read, the cells that read it */
 export function readers(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Block, rt.OrdSet<cell.Cell>> {
-  rt.check(rt.map(cell.Cell, content.Content), cells, "argument `cells`");
   let found: rt.OrdMap<cell.Block, rt.OrdSet<cell.Cell>> = rt.check(
     rt.map(cell.Block, rt.set(cell.Cell)),
     rt.OrdMap.empty<cell.Block, rt.OrdSet<cell.Cell>>(cell.Block),
@@ -28,7 +27,6 @@ export function readers(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap
 
 /** fn reads (sheet/plain.slg:24): which cells each cell reads, of those that hold anything */
 export function reads(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> {
-  rt.check(rt.map(cell.Cell, content.Content), cells, "argument `cells`");
   let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
     rt.map(cell.Cell, rt.set(cell.Cell)),
     rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
@@ -49,7 +47,6 @@ export function reads(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<c
 
 /** fn blocks_of (sheet/plain.slg:37) */
 export function blocksOf(c: content.Content): readonly cell.Block[] {
-  rt.check(content.Content, c, "argument `c`");
   if (c.kind === "Formula") {
     const e = c.is;
     return rt.check(rt.list(cell.Block), sheetFormula.reads(e));
@@ -59,8 +56,6 @@ export function blocksOf(c: content.Content): readonly cell.Block[] {
 
 /** fn worth (sheet/plain.slg:42) */
 export function worth(c: content.Content, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
-  rt.check(content.Content, c, "argument `c`");
-  rt.check(calc.Sight, sight, "argument `sight`");
   if (c.kind === "Formula") {
     const e = c.is;
     return rt.check(value.Value, calc.worth(e, sight));
@@ -70,7 +65,6 @@ export function worth(c: content.Content, sight: rt.OrdMap<cell.Cell, value.Valu
 
 /** fn values (sheet/plain.slg:47): first what goes in a circle, then, time after time, whatever reads only cells that are known */
 export function values(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Cell, value.Value> {
-  rt.check(rt.map(cell.Cell, content.Content), cells, "argument `cells`");
   const known = reads(cells);
   let found: rt.OrdMap<cell.Cell, value.Value> = rt.check(
     rt.map(cell.Cell, value.Value),

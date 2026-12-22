@@ -7,7 +7,6 @@ import type * as model from "./model.ts";
 
 /** fn one_leader_a_term (raft/laws.slg:11) */
 export function oneLeaderATerm(w2: cluster.World2): boolean {
-  rt.check(cluster.World2, w2, "argument `w`");
   return w2.elected.values().every((it: rt.OrdSet<bigint>) => it.size <= 1n);
 }
 
@@ -27,7 +26,6 @@ export function leadersOnlyAppend(was: cluster.World2, now: cluster.World2): boo
 
 /** fn logs_match (raft/laws.slg:30) */
 export function logsMatch(w2: cluster.World2): boolean {
-  rt.check(cluster.World2, w2, "argument `w`");
   const logs = w2.servers.values().map((s: model.Server) => s.kept.log);
   return logs.every((one: readonly model.Entry[]) =>
     logs.every((two: readonly model.Entry[]) => {
@@ -42,7 +40,6 @@ export function logsMatch(w2: cluster.World2): boolean {
 
 /** fn leaders_are_complete (raft/laws.slg:42) */
 export function leadersAreComplete(w2: cluster.World2): boolean {
-  rt.check(cluster.World2, w2, "argument `w`");
   return w2.servers
     .values()
     .filter((s: model.Server) => s.role.kind === "Leader")
@@ -57,7 +54,6 @@ export function leadersAreComplete(w2: cluster.World2): boolean {
 
 /** fn machines_agree (raft/laws.slg:51) */
 export function machinesAgree(w2: cluster.World2): boolean {
-  rt.check(cluster.World2, w2, "argument `w`");
   return w2.applied
     .list()
     .every((a: cluster.Applied) =>

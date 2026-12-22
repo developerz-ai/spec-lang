@@ -516,10 +516,10 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     }
 }
 
-/// The start of a `fn` or rule body: every parameter conforms to its declared type.
+/// The start of a `fn` or rule body: every parameter that is not trusted conforms to its declared type.
 pub fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
     let g = fx.g;
-    for p in ps.iter().filter(|p| g.checks(&p.check)) {
+    for p in ps.iter().filter(|p| !p.trusted && g.checks(&p.check)) {
         let name = fx.local(&p.name);
         if let Some(c) = fx.conform(&p.check, &name) {
             let _ = writeln!(out, "rt::claim({c}, {});", string_literal(&format!("argument `{}`", p.name)));

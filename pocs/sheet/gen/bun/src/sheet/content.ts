@@ -90,7 +90,6 @@ export function text(c: Content): string {
 
 /** fn alone (sheet/content.slg:68): what a content that reads nothing is worth by itself */
 export function alone(c: Content): value.Value {
-  rt.check(Content, c, "argument `c`");
   if (c.kind === "Figure") {
     const n = c.is;
     return value.Value.make("Num", [number_.worth(n)]);

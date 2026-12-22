@@ -27,7 +27,6 @@ export function fresh(founders2: rt.OrdSet<bigint>): model.Server {
 
 /** fn restart (raft/server.slg:30): what was stored comes back, and nothing else (§5.5, figure 2) */
 export function restart(s: model.Server): model.Server {
-  rt.check(model.Server, s, "argument `s`");
   return model.Server.make([s.kept]);
 }
 
@@ -39,8 +38,6 @@ export function leads(s: model.Server): boolean {
 
 /** fn time_out (raft/server.slg:35): no word from a leader: a new term, a vote for myself, and the others are asked for theirs (§5.2); a server outside the cluster waits until it is let in */
 export function timeOut(me: bigint, s: model.Server): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
-  rt.check(model.Server, s, "argument `s`");
   if (!model.members(s.kept.log).has(me)) {
     return Turn.make([s]);
   }
@@ -53,7 +50,6 @@ export function timeOut(me: bigint, s: model.Server): Turn {
 
 /** fn others (raft/server.slg:45) */
 export function others(me: bigint, kept: model.Kept): readonly bigint[] {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Kept, kept, "argument `kept`");
   return rt.check(
     rt.list(model.ServerNo),
@@ -66,8 +62,6 @@ export function others(me: bigint, kept: model.Kept): readonly bigint[] {
 
 /** fn counted (raft/server.slg:47): votes from a majority of the cluster make a leader, who says so at once (§5.2) */
 export function counted(me: bigint, s: model.Server, votes: rt.OrdSet<bigint>): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
-  rt.check(model.Server, s, "argument `s`");
   rt.check(rt.set(model.ServerNo), votes, "argument `votes`");
   if (!model.majority(model.members(s.kept.log), votes)) {
     return Turn.make([model.Server.with(s, { role: model.Role.make("Candidate", [votes]) })]);
@@ -78,7 +72,6 @@ export function counted(me: bigint, s: model.Server, votes: rt.OrdSet<bigint>): 
 
 /** fn new_leader (raft/server.slg:54): a leader first believes every log to be as its own, and knows of none (§5.3) */
 export function newLeader(log: readonly model.Entry[]): model.Role {
-  rt.check(rt.list(model.Entry), log, "argument `log`");
   let next: rt.OrdMap<bigint, bigint> = rt.check(
     rt.map(model.ServerNo, model.Index),
     rt.OrdMap.empty<bigint, bigint>(rt.int),
@@ -91,7 +84,6 @@ export function newLeader(log: readonly model.Entry[]): model.Role {
 
 /** fn beat (raft/server.slg:61): a leader keeps telling every other member what it lacks, or that it lacks nothing (§5.2, §5.3) */
 export function beat(me: bigint, s: model.Server): readonly model.Message[] {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
   return rt.check(
     rt.list(model.Message),
@@ -101,7 +93,6 @@ export function beat(me: bigint, s: model.Server): readonly model.Message[] {
 
 /** fn shown (raft/server.slg:65) */
 export function shown(me: bigint, s: model.Server, to: bigint): readonly model.Message[] {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
   rt.check(model.ServerNo, to, "argument `to`");
   const subject = s.role;
@@ -123,9 +114,7 @@ export function shown(me: bigint, s: model.Server, to: bigint): readonly model.M
 
 /** fn append (raft/server.slg:81): a leader appends to its own log and shows the others (§5.3) */
 export function append(me: bigint, s: model.Server, what: model.What): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.What, what, "argument `what`");
   if (!leads(s)) {
     return Turn.make([s]);
   }
@@ -136,8 +125,6 @@ export function append(me: bigint, s: model.Server, what: model.What): Turn {
 
 /** fn caught_up (raft/server.slg:89): a message of a later term ends whatever this server was doing in its own (§5.1) */
 export function caughtUp(s: model.Server, term: bigint): model.Server {
-  rt.check(model.Server, s, "argument `s`");
-  rt.check(model.Term, term, "argument `term`");
   return rt.check(
     model.Server,
     term > s.kept.term
@@ -151,7 +138,6 @@ export function caughtUp(s: model.Server, term: bigint): model.Server {
 
 /** fn hear (raft/server.slg:94): a request of a past term is refused with the present one, an answer of a past term says nothing (§5.1) */
 export function hear(me: bigint, s: model.Server, m: model.Message): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
   rt.check(model.Message, m, "argument `m`");
   const now = caughtUp(s, m.term);
@@ -185,18 +171,13 @@ export function hear(me: bigint, s: model.Server, m: model.Message): Turn {
 
 /** fn answer (raft/server.slg:109) */
 export function answer(me: bigint, s: model.Server, to: bigint, says: model.Says): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, to, "argument `to`");
-  rt.check(model.Says, says, "argument `says`");
   return Turn.make([s, [model.Message.make([me, to, s.kept.term, says])]]);
 }
 
 /** fn vote (raft/server.slg:112): one vote in a term, first come, first served (§5.2), and only for a log at least as up to date as mine (§5.4.1) */
 export function vote(me: bigint, s: model.Server, asks: bigint, last: model.Place, timely: boolean): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, asks, "argument `asks`");
   rt.check(model.Place, last, "argument `last`");
   const yes = timely && rt.someOr(s.kept.vote, () => asks) === asks && model.upToDate(last, model.end(s.kept.log));
   const now = yes ? model.Server.with(s, { kept: model.Kept.with(s.kept, { vote: rt.some(asks) }) }) : s;
@@ -205,9 +186,7 @@ export function vote(me: bigint, s: model.Server, asks: bigint, last: model.Plac
 
 /** fn voted (raft/server.slg:119) */
 export function voted(me: bigint, s: model.Server, by: bigint): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, by, "argument `by`");
   const subject = s.role;
   if (subject.kind === "Candidate") {
     const votes = subject.votes;
@@ -225,9 +204,7 @@ export function follow(
   entries: readonly model.Entry[],
   commit: bigint,
 ): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, leader, "argument `leader`");
   rt.check(model.Place, after, "argument `after`");
   rt.check(rt.list(model.Entry), entries, "argument `entries`");
   rt.check(model.Index, commit, "argument `commit`");
@@ -258,9 +235,7 @@ export function merged(
   from: bigint,
   entries: readonly model.Entry[],
 ): readonly model.Entry[] {
-  rt.check(rt.list(model.Entry), log, "argument `log`");
   rt.check(model.Index, from, "argument `from`");
-  rt.check(rt.list(model.Entry), entries, "argument `entries`");
   const clash = rt
     .range(0n, BigInt(entries.length), false)
     .list()
@@ -275,9 +250,7 @@ export function merged(
 
 /** fn told (raft/server.slg:149): a follower's answer says how much of the leader's log it holds, or that it must be shown one entry more (§5.3) */
 export function told(me: bigint, s: model.Server, by: bigint, upto: rt.Option<bigint>): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, by, "argument `by`");
   rt.check(rt.option(model.Index), upto, "argument `upto`");
   const subject = s.role;
   if (subject.kind === "Leader") {
@@ -313,8 +286,6 @@ export function told(me: bigint, s: model.Server, by: bigint, upto: rt.Option<bi
 
 /** fn settled (raft/server.slg:169): an entry of the leader's own term that a majority holds is committed, and every entry before it (§5.3); one of an older term is not, however many hold it: a later leader may still replace it (§5.4.2, figure 8) */
 export function settled(me: bigint, s: model.Server): model.Server {
-  rt.check(model.ServerNo, me, "argument `me`");
-  rt.check(model.Server, s, "argument `s`");
   const subject = s.role;
   if (subject.kind === "Leader") {
     const held = subject.held;
@@ -356,7 +327,6 @@ export function settled(me: bigint, s: model.Server): model.Server {
 
 /** fn change (raft/server.slg:181): one server joins, or leaves when it is a member (D§4.1) */
 export function change(me: bigint, s: model.Server, who: bigint): Turn {
-  rt.check(model.ServerNo, me, "argument `me`");
   rt.check(model.Server, s, "argument `s`");
   rt.check(model.ServerNo, who, "argument `who`");
   const all = model.members(s.kept.log);
@@ -374,7 +344,6 @@ export function change(me: bigint, s: model.Server, who: bigint): Turn {
 
 /** fn may_change (raft/server.slg:188): one change at a time (D§4.1), and none before the leader has committed an entry of its own term, which is the correction that came after D§4.1 was printed: until then a change of an earlier leader may still be under way */
 export function mayChange(s: model.Server): boolean {
-  rt.check(model.Server, s, "argument `s`");
   return (
     rt.drop(s.kept.log, rt.add(s.commit, 1n)).every((e: model.Entry) => e.what.kind === "Put") &&
     rt.take(s.kept.log, rt.add(s.commit, 1n)).some((it: model.Entry) => it.term === s.kept.term)

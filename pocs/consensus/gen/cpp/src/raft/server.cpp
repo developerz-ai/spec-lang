@@ -32,7 +32,6 @@ slg_program::raft::model::Server fresh(const slg_program::raft::model::Members& 
 // what was stored comes back, and nothing else (§5.5, figure 2)
 // fn raft.server.restart (raft/server.slg:30)
 slg_program::raft::model::Server restart(const slg_program::raft::model::Server& s) {
-  rt::claim(valid(s), "argument `s`");
   const auto result = [&]() -> slg_program::raft::model::Server {
     return rt::checked(slg_program::raft::model::Server{.kept = s.kept});
   }();
@@ -50,8 +49,6 @@ bool leads(const slg_program::raft::model::Server& s) {
 // fn raft.server.time_out (raft/server.slg:35)
 slg_program::raft::server::Turn time_out(slg_program::raft::model::ServerNo me,
                                          const slg_program::raft::model::Server& s) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
-  rt::claim(valid(s), "argument `s`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     if (!rt::contains(slg_program::raft::model::members(s.kept.log), me)) {
       return rt::checked(slg_program::raft::server::Turn{.now = s});
@@ -90,7 +87,6 @@ slg_program::raft::server::Turn time_out(slg_program::raft::model::ServerNo me,
 // fn raft.server.others (raft/server.slg:45)
 rt::List<slg_program::raft::model::ServerNo> others(slg_program::raft::model::ServerNo me,
                                                     const slg_program::raft::model::Kept& kept) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(kept), "argument `kept`");
   const auto result = [&]() -> rt::List<rt::Int> {
     return rt::filter(rt::list(slg_program::raft::model::members(kept.log)), [&](rt::Int it) { return it != me; });
@@ -106,8 +102,6 @@ rt::List<slg_program::raft::model::ServerNo> others(slg_program::raft::model::Se
 slg_program::raft::server::Turn counted(slg_program::raft::model::ServerNo me,
                                         const slg_program::raft::model::Server& s,
                                         const rt::Set<slg_program::raft::model::ServerNo>& votes) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
-  rt::claim(valid(s), "argument `s`");
   rt::claim(
       std::ranges::all_of(votes, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); }),
       "argument `votes`");
@@ -136,7 +130,6 @@ slg_program::raft::server::Turn counted(slg_program::raft::model::ServerNo me,
 // a leader first believes every log to be as its own, and knows of none (§5.3)
 // fn raft.server.new_leader (raft/server.slg:54)
 slg_program::raft::model::Role new_leader(const rt::List<slg_program::raft::model::Entry>& log) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
   const auto result = [&]() -> slg_program::raft::model::Role {
     rt::Map<rt::Int, rt::Int> next = rt::Map<rt::Int, rt::Int>{};
     rt::claim((std::ranges::all_of(
@@ -161,7 +154,6 @@ slg_program::raft::model::Role new_leader(const rt::List<slg_program::raft::mode
 // fn raft.server.beat (raft/server.slg:61)
 rt::List<slg_program::raft::model::Message> beat(slg_program::raft::model::ServerNo me,
                                                  const slg_program::raft::model::Server& s) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
   const auto result = [&]() -> rt::List<slg_program::raft::model::Message> {
     return rt::flat_map(slg_program::raft::server::others(me, s.kept),
@@ -175,7 +167,6 @@ rt::List<slg_program::raft::model::Message> beat(slg_program::raft::model::Serve
 rt::List<slg_program::raft::model::Message> shown(slg_program::raft::model::ServerNo me,
                                                   const slg_program::raft::model::Server& s,
                                                   slg_program::raft::model::ServerNo to) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
   rt::claim(slg_program::raft::model::valid_server_no(to), "argument `to`");
   const auto result = [&]() -> rt::List<slg_program::raft::model::Message> {
@@ -201,9 +192,7 @@ rt::List<slg_program::raft::model::Message> shown(slg_program::raft::model::Serv
 // fn raft.server.append (raft/server.slg:81)
 slg_program::raft::server::Turn append(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                        const slg_program::raft::model::What& what) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(valid(what), "argument `what`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     if (!slg_program::raft::server::leads(s)) {
       return rt::checked(slg_program::raft::server::Turn{.now = s});
@@ -231,8 +220,6 @@ slg_program::raft::server::Turn append(slg_program::raft::model::ServerNo me, co
 // fn raft.server.caught_up (raft/server.slg:89)
 slg_program::raft::model::Server caught_up(const slg_program::raft::model::Server& s,
                                            slg_program::raft::model::Term term) {
-  rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_term(term), "argument `term`");
   const auto result = [&]() -> slg_program::raft::model::Server {
     return term > s.kept.term ? [&] {
       auto changed = s;
@@ -259,7 +246,6 @@ slg_program::raft::model::Server caught_up(const slg_program::raft::model::Serve
 // fn raft.server.hear (raft/server.slg:94)
 slg_program::raft::server::Turn hear(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                      const slg_program::raft::model::Message& m) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
   rt::claim(valid(m), "argument `m`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
@@ -300,10 +286,7 @@ slg_program::raft::server::Turn hear(slg_program::raft::model::ServerNo me, cons
 slg_program::raft::server::Turn answer(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                        slg_program::raft::model::ServerNo to,
                                        const slg_program::raft::model::Says& says) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_server_no(to), "argument `to`");
-  rt::claim(valid(says), "argument `says`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     return rt::checked(slg_program::raft::server::Turn{
         .now = s,
@@ -319,9 +302,7 @@ slg_program::raft::server::Turn answer(slg_program::raft::model::ServerNo me, co
 slg_program::raft::server::Turn vote(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                      slg_program::raft::model::ServerNo asks,
                                      const slg_program::raft::model::Place& last, bool timely) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_server_no(asks), "argument `asks`");
   rt::claim(valid(last), "argument `last`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     const auto yes = timely && s.kept.vote.value_or(asks) == asks &&
@@ -348,9 +329,7 @@ slg_program::raft::server::Turn vote(slg_program::raft::model::ServerNo me, cons
 // fn raft.server.voted (raft/server.slg:119)
 slg_program::raft::server::Turn voted(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                       slg_program::raft::model::ServerNo by) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_server_no(by), "argument `by`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     if (std::holds_alternative<slg_program::raft::model::Role::Candidate>(s.role.alt)) {
       const auto votes = std::get<slg_program::raft::model::Role::Candidate>(s.role.alt).votes;
@@ -369,9 +348,7 @@ slg_program::raft::server::Turn follow(slg_program::raft::model::ServerNo me, co
                                        const slg_program::raft::model::Place& after,
                                        const rt::List<slg_program::raft::model::Entry>& entries,
                                        slg_program::raft::model::Index commit) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_server_no(leader), "argument `leader`");
   rt::claim(valid(after), "argument `after`");
   rt::claim(std::ranges::all_of(entries, [](const auto& item) { return valid(item); }), "argument `entries`");
   rt::claim(slg_program::raft::model::valid_index(commit), "argument `commit`");
@@ -405,9 +382,7 @@ slg_program::raft::server::Turn follow(slg_program::raft::model::ServerNo me, co
 rt::List<slg_program::raft::model::Entry> merged(const rt::List<slg_program::raft::model::Entry>& log,
                                                  slg_program::raft::model::Index from,
                                                  const rt::List<slg_program::raft::model::Entry>& entries) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
   rt::claim(slg_program::raft::model::valid_index(from), "argument `from`");
-  rt::claim(std::ranges::all_of(entries, [](const auto& item_2) { return valid(item_2); }), "argument `entries`");
   const auto result = [&]() -> rt::List<slg_program::raft::model::Entry> {
     const auto clash = rt::filter(rt::list(rt::Range{0_i, rt::size(entries), false}), [&](rt::Int i) {
       return !slg_program::raft::model::agrees(
@@ -418,7 +393,7 @@ rt::List<slg_program::raft::model::Entry> merged(const rt::List<slg_program::raf
       return rt::concat(arg, rt::drop(entries, rt::at(clash, 0_i)));
     }();
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_3) { return valid(item_3); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
 }
 
@@ -427,9 +402,7 @@ rt::List<slg_program::raft::model::Entry> merged(const rt::List<slg_program::raf
 slg_program::raft::server::Turn told(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                      slg_program::raft::model::ServerNo by,
                                      const rt::Option<slg_program::raft::model::Index>& upto) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
-  rt::claim(slg_program::raft::model::valid_server_no(by), "argument `by`");
   rt::claim((!upto.has_value() || slg_program::raft::model::valid_index((*upto))), "argument `upto`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
     if (std::holds_alternative<slg_program::raft::model::Role::Leader>(s.role.alt)) {
@@ -476,8 +449,6 @@ slg_program::raft::server::Turn told(slg_program::raft::model::ServerNo me, cons
 // fn raft.server.settled (raft/server.slg:169)
 slg_program::raft::model::Server settled(slg_program::raft::model::ServerNo me,
                                          const slg_program::raft::model::Server& s) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
-  rt::claim(valid(s), "argument `s`");
   const auto result = [&]() -> slg_program::raft::model::Server {
     if (std::holds_alternative<slg_program::raft::model::Role::Leader>(s.role.alt)) {
       const auto held = std::get<slg_program::raft::model::Role::Leader>(s.role.alt).held;
@@ -506,7 +477,6 @@ slg_program::raft::model::Server settled(slg_program::raft::model::ServerNo me,
 // fn raft.server.change (raft/server.slg:181)
 slg_program::raft::server::Turn change(slg_program::raft::model::ServerNo me, const slg_program::raft::model::Server& s,
                                        slg_program::raft::model::ServerNo who) {
-  rt::claim(slg_program::raft::model::valid_server_no(me), "argument `me`");
   rt::claim(valid(s), "argument `s`");
   rt::claim(slg_program::raft::model::valid_server_no(who), "argument `who`");
   const auto result = [&]() -> slg_program::raft::server::Turn {
@@ -527,7 +497,6 @@ slg_program::raft::server::Turn change(slg_program::raft::model::ServerNo me, co
 // one change at a time (D§4.1), and none before the leader has committed an entry of its own term, which is the correction that came after D§4.1 was printed: until then a change of an earlier leader may still be under way
 // fn raft.server.may_change (raft/server.slg:188)
 bool may_change(const slg_program::raft::model::Server& s) {
-  rt::claim(valid(s), "argument `s`");
   return rt::all(rt::drop(s.kept.log, s.commit + 1_i), [&](const slg_program::raft::model::Entry& e) {
     return std::holds_alternative<slg_program::raft::model::What::Put>(e.what.alt);
   }) && rt::any(rt::take(s.kept.log, s.commit + 1_i), [&](const slg_program::raft::model::Entry& it) {

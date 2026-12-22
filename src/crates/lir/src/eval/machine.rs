@@ -324,7 +324,9 @@ impl<'l> Machine<'l> {
         }
         for (p, v) in params.iter().zip(&vals) {
             if let Some(reason) = self.conform(v, &p.check)? {
-                return Err(Diag::error("E-CLAIM", span, format!("argument `{}`: {reason}", p.name))
+                // A printed program has no check here: `tests/agree.rs` looks for these words.
+                let what = if p.trusted { "trusted argument" } else { "argument" };
+                return Err(Diag::error("E-CLAIM", span, format!("{what} `{}`: {reason}", p.name))
                     .with_decl(decl)
                     .into());
             }

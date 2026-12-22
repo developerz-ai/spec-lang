@@ -22,7 +22,6 @@ export function asTyped(t: string): string {
 
 /** fn name_text (together/wire.slg:28) */
 export function nameText(n: model.Name): string {
-  rt.check(model.Name, n, "argument `n`");
   return `${n.by}.${n.no}`;
 }
 

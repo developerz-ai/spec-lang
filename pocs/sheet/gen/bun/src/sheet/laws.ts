@@ -2,14 +2,14 @@
 
 import type { WorldValue } from "../machine.ts";
 import * as rt from "../runtime/index.ts";
-import * as book from "./book.ts";
+import type * as book from "./book.ts";
 import * as cell from "./cell.ts";
 import * as content from "./content.ts";
 import * as plain from "./plain.ts";
 import * as shift from "./shift.ts";
 import * as testsCircles from "./tests/circles.ts";
 import * as corner from "./tests/corner.ts";
-import * as value from "./value.ts";
+import type * as value from "./value.ts";
 
 /** type Sheet (sheet/laws.slg:17) */
 export type Sheet = rt.OrdMap<cell.Cell, content.Content>;
@@ -36,8 +36,6 @@ export function hangsTogether(
   steps: readonly rt.OrdMap<cell.Cell, book.Change>[],
   back: boolean,
 ): boolean {
-  rt.check(Sheet, cells, "argument `cells`");
-  rt.check(rt.list(book.Edit), steps, "argument `steps`");
   let now: rt.OrdMap<cell.Cell, content.Content> = cells;
   for (const step of steps.toReversed()) {
     for (const at of step.keys()) {
@@ -68,8 +66,6 @@ export function told(
   redone: boolean,
 ): Told {
   rt.check(Told, soFar, "argument `so_far`");
-  rt.check(Sheet, before, "argument `before`");
-  rt.check(Sheet, after, "argument `after`");
   if (undone) {
     return Told.make([
       rt.take(soFar.past, rt.maxInt(BigInt(soFar.past.length) - 1n, 0n)),
@@ -95,8 +91,6 @@ export function moved(
   reads: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>>,
   how: shift.Shift,
 ): rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> {
-  rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), reads, "argument `reads`");
-  rt.check(shift.Shift, how, "argument `how`");
   let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
     rt.map(cell.Cell, rt.set(cell.Cell)),
     rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
@@ -124,9 +118,6 @@ export function readOn(
   after: rt.OrdMap<cell.Cell, content.Content>,
   how: shift.Shift,
 ): boolean {
-  rt.check(Sheet, before, "argument `before`");
-  rt.check(Sheet, after, "argument `after`");
-  rt.check(shift.Shift, how, "argument `how`");
   return rt.equal(plain.reads(after), moved(plain.reads(before), how));
 }
 
@@ -136,9 +127,6 @@ export function worthOn(
   after: rt.OrdMap<cell.Cell, value.Value>,
   how: shift.Shift,
 ): boolean {
-  rt.check(rt.map(cell.Cell, value.Value), before, "argument `before`");
-  rt.check(rt.map(cell.Cell, value.Value), after, "argument `after`");
-  rt.check(shift.Shift, how, "argument `how`");
   return before.keys().every((c: cell.Cell) => {
     const to = rt.someOr(shift.cellAfter(c, how), () => c);
     return rt.equal(after.get(to), rt.some(before.at(c))) || !rt.equal(testsCircles.ring(before.at(c)), []);

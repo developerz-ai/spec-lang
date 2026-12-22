@@ -5,7 +5,6 @@ import * as model from "./model.ts";
 
 /** fn index (together/place.slg:11): a character that is not in the line has no place in it, and whoever asks has to wait for it */
 export function index(line: readonly model.Cell[], key: model.Key): bigint {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   rt.check(model.Key, key, "argument `key`");
   return rt.someOr(
     rt.position(line, (it: model.Cell) => rt.equal(it.key, key)),
@@ -15,7 +14,6 @@ export function index(line: readonly model.Cell[], key: model.Key): bigint {
 
 /** fn left_of (together/place.slg:14): what a character was typed after; the line begins one before its first character */
 export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   rt.check(model.Cell, c, "argument `c`");
   const subject = c.after;
   if (subject.kind === "Some") {
@@ -30,7 +28,6 @@ export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
 
 /** fn right_of (together/place.slg:20): what a character was typed before; the line ends one behind its last character */
 export function rightOf(line: readonly model.Cell[], c: model.Cell): bigint {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   rt.check(model.Cell, c, "argument `c`");
   const subject = c.before;
   if (subject.kind === "Some") {
@@ -45,8 +42,6 @@ export function rightOf(line: readonly model.Cell[], c: model.Cell): bigint {
 
 /** fn place (together/place.slg:26): the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it */
 export function place(line: readonly model.Cell[], c: model.Cell): bigint {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
-  rt.check(model.Cell, c, "argument `c`");
   const left = leftOf(line, c);
   const right = rightOf(line, c);
   let at: bigint = rt.add(left, 1n);

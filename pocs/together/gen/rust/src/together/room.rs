@@ -41,7 +41,6 @@ pub const ENOUGH: Int = 7;
 ///
 /// Fn `together.room.desk_of`, `together/room.slg:29`.
 pub fn desk_of(m: &mut Machine, who: Int) -> R<crate::together::desk::Desk> {
-    rt::claim(crate::conform::seat(&who)?, "argument `who` of together.room.desk_of")?;
     Ok(
         match m.world.desks.get(&who).cloned() {
             Some(x) => x,
@@ -54,7 +53,6 @@ pub fn desk_of(m: &mut Machine, who: Int) -> R<crate::together::desk::Desk> {
 ///
 /// Fn `together.room.coming`, `together/room.slg:32`.
 pub fn coming(m: &mut Machine, to: Int) -> R<Vec<crate::together::model::Change>> {
-    rt::claim(crate::conform::seat(&to)?, "argument `to` of together.room.coming")?;
     let tmp1 = desk_of(m, to)?;
     crate::together::desk::lacks(&tmp1, &m.world.sent)
 }
@@ -63,7 +61,6 @@ pub fn coming(m: &mut Machine, to: Int) -> R<Vec<crate::together::model::Change>
 ///
 /// Fn `together.room.come`, `together/room.slg:35`.
 pub fn come(m: &mut Machine, to: Int) -> R<Vec<crate::together::model::Change>> {
-    rt::claim(crate::conform::seat(&to)?, "argument `to` of together.room.come")?;
     let left: Vec<crate::together::model::Change> = coming(m, to)?;
     rt::list::filter(
         &m.world.sent,

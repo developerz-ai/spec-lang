@@ -39,8 +39,6 @@ slg_program::hop::geom::Vec3 plus(const slg_program::hop::geom::Vec3& a, const s
 
 // fn hop.geom.minus (hop/geom.slg:17)
 slg_program::hop::geom::Vec3 minus(const slg_program::hop::geom::Vec3& a, const slg_program::hop::geom::Vec3& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> slg_program::hop::geom::Vec3 {
     return rt::checked(slg_program::hop::geom::Vec3{.x = a.x - b.x, .y = a.y - b.y, .z = a.z - b.z});
   }();
@@ -50,7 +48,6 @@ slg_program::hop::geom::Vec3 minus(const slg_program::hop::geom::Vec3& a, const 
 
 // fn hop.geom.scaled (hop/geom.slg:19)
 slg_program::hop::geom::Vec3 scaled(const slg_program::hop::geom::Vec3& v, rt::Int k) {
-  rt::claim(valid(v), "argument `v`");
   const auto result = [&]() -> slg_program::hop::geom::Vec3 {
     return rt::checked(slg_program::hop::geom::Vec3{.x = v.x * k, .y = v.y * k, .z = v.z * k});
   }();
@@ -60,8 +57,6 @@ slg_program::hop::geom::Vec3 scaled(const slg_program::hop::geom::Vec3& v, rt::I
 
 // fn hop.geom.shifted (hop/geom.slg:21)
 slg_program::hop::geom::Box shifted(const slg_program::hop::geom::Box& b, const slg_program::hop::geom::Vec3& by) {
-  rt::claim(valid(b), "argument `b`");
-  rt::claim(valid(by), "argument `by`");
   const auto result = [&]() -> slg_program::hop::geom::Box {
     return rt::checked(slg_program::hop::geom::Box{.lo = slg_program::hop::geom::plus(b.lo, by),
                                                    .hi = slg_program::hop::geom::plus(b.hi, by)});
@@ -89,7 +84,6 @@ slg_program::hop::geom::Box around_feet(const slg_program::hop::geom::Vec3& feet
 // a gem is placed by its centre
 // fn hop.geom.around_centre (hop/geom.slg:30)
 slg_program::hop::geom::Box around_centre(const slg_program::hop::geom::Vec3& c, rt::Int half) {
-  rt::claim(valid(c), "argument `c`");
   const auto result = [&]() -> slg_program::hop::geom::Box {
     return rt::checked(slg_program::hop::geom::Box{
         .lo = rt::checked(slg_program::hop::geom::Vec3{.x = c.x - half, .y = c.y - half, .z = c.z - half}),
@@ -119,8 +113,6 @@ bool touches(const slg_program::hop::geom::Box& a, const slg_program::hop::geom:
 // the footprints meet strictly: standing needs some floor under the feet, not an edge
 // fn hop.geom.over (hop/geom.slg:62)
 bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z;
 }
 

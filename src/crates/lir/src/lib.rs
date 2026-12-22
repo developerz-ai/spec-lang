@@ -32,6 +32,7 @@ pub mod print;
 pub mod program;
 mod rewrite;
 pub mod target;
+mod trust;
 pub mod ty;
 pub mod values;
 pub mod vectors;

@@ -38,8 +38,6 @@ module Together
     # fn count (together/shared.slg:23)
     # @why the changes of a site are taken in one after the other, so their count says which are in
     def self.count(heard, by)
-      Spec::Type.map(Together::Model::Site, Together::Model::No).check(heard, "argument `heard`")
-      Together::Model::Site.check(by, "argument `by`")
       subject = Spec::Maps.get(heard, by)
       case subject
       when Spec::Some
@@ -87,7 +85,6 @@ module Together
     # fn is_next (together/shared.slg:44)
     # @why a change can be taken in when what it speaks of is there, and the change before it by the same hand
     def self.is_next(heard, c)
-      Spec::Type.map(Together::Model::Site, Together::Model::No).check(heard, "argument `heard`")
       c.name.no == Spec.int(count(heard, c.name.by) + 1) && names(c.act).all? { |it| has(heard, it.of) }
     end
 

@@ -28,9 +28,6 @@ bool valid(const Told& value) {
 // fn sheet.laws.hangs_together (sheet/laws.slg:19)
 bool hangs_together(const slg_program::sheet::laws::Sheet& cells, const rt::List<slg_program::sheet::book::Edit>& steps,
                     bool back) {
-  rt::claim(slg_program::sheet::laws::valid_sheet(cells), "argument `cells`");
-  rt::claim(std::ranges::all_of(steps, [](const auto& item) { return slg_program::sheet::book::valid_edit(item); }),
-            "argument `steps`");
   rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> now = cells;
   for (const auto& step : rt::reversed(steps)) {
     for (const auto& at : rt::keys(step)) {
@@ -58,8 +55,6 @@ slg_program::sheet::laws::Told told(const slg_program::sheet::laws::Told& so_far
                                     const slg_program::sheet::laws::Sheet& before,
                                     const slg_program::sheet::laws::Sheet& after, bool undone, bool redone) {
   rt::claim(valid(so_far), "argument `so_far`");
-  rt::claim(slg_program::sheet::laws::valid_sheet(before), "argument `before`");
-  rt::claim(slg_program::sheet::laws::valid_sheet(after), "argument `after`");
   const auto result = [&]() -> slg_program::sheet::laws::Told {
     if (undone) {
       return rt::checked(slg_program::sheet::laws::Told{
@@ -96,20 +91,13 @@ slg_program::sheet::laws::Told told(const slg_program::sheet::laws::Told& so_far
 rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> moved(
     const rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>& reads,
     const slg_program::sheet::shift::Shift& how) {
-  rt::claim((std::ranges::all_of(reads, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(reads,
-                                 [](const auto& entry) {
-    return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
-  })),
-            "argument `reads`");
-  rt::claim(valid(how), "argument `how`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> {
     rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> found =
         rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>{};
-    rt::claim((std::ranges::all_of(found, [](const auto& entry_2) { return valid(entry_2.first); }) &&
+    rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
                std::ranges::all_of(found,
-                                   [](const auto& entry_2) {
-      return std::ranges::all_of(entry_2.second, [](const auto& item_2) { return valid(item_2); });
+                                   [](const auto& entry) {
+      return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
     })),
               "`found`");
     for (const auto& at : rt::keys(reads)) {
@@ -135,10 +123,10 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>
     }
     return found;
   }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry_2) { return valid(entry_2.first); }) &&
+  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
              std::ranges::all_of(result,
-                                 [](const auto& entry_2) {
-    return std::ranges::all_of(entry_2.second, [](const auto& item_2) { return valid(item_2); });
+                                 [](const auto& entry) {
+    return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
             "the result");
   return result;
@@ -147,9 +135,6 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>
 // fn sheet.laws.read_on (sheet/laws.slg:112)
 bool read_on(const slg_program::sheet::laws::Sheet& before, const slg_program::sheet::laws::Sheet& after,
              const slg_program::sheet::shift::Shift& how) {
-  rt::claim(slg_program::sheet::laws::valid_sheet(before), "argument `before`");
-  rt::claim(slg_program::sheet::laws::valid_sheet(after), "argument `after`");
-  rt::claim(valid(how), "argument `how`");
   return [&]() -> bool {
     const auto arg = slg_program::sheet::plain::reads(after);
     return arg == slg_program::sheet::laws::moved(slg_program::sheet::plain::reads(before), how);
@@ -161,13 +146,6 @@ bool read_on(const slg_program::sheet::laws::Sheet& before, const slg_program::s
 bool worth_on(const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>& before,
               const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>& after,
               const slg_program::sheet::shift::Shift& how) {
-  rt::claim((std::ranges::all_of(before, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(before, [](const auto& entry) { return valid(entry.second); })),
-            "argument `before`");
-  rt::claim((std::ranges::all_of(after, [](const auto& entry_2) { return valid(entry_2.first); }) &&
-             std::ranges::all_of(after, [](const auto& entry_2) { return valid(entry_2.second); })),
-            "argument `after`");
-  rt::claim(valid(how), "argument `how`");
   return rt::all(rt::keys(before), [&](const slg_program::sheet::cell::Cell& c) -> bool {
     const auto to = slg_program::sheet::shift::cell_after(c, how).value_or(c);
     return rt::get(after, to) == rt::some(rt::at(before, c)) ||

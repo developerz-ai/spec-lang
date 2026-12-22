@@ -85,7 +85,6 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>
 // the way round that a value names
 // fn sheet.tests.circles.ring (sheet/tests/circles.slg:46)
 rt::List<slg_program::sheet::cell::Cell> ring(const slg_program::sheet::value_::Value& v) {
-  rt::claim(valid(v), "argument `v`");
   const auto result = [&]() -> rt::List<slg_program::sheet::cell::Cell> {
     if (std::holds_alternative<slg_program::sheet::value_::Value::Bad>(v.alt) &&
         std::holds_alternative<slg_program::sheet::value_::Trouble::Circle>(

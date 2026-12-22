@@ -10,7 +10,6 @@ export const leafStrength: bigint = 8n;
 
 /** fn strength (sheet/writer.slg:15) */
 export function strength(e: sheetFormula.Expr): bigint {
-  rt.check(sheetFormula.Expr, e, "argument `e`");
   if (e.kind === "Two") {
     const op = e.op;
     return sheetFormula.strength(op);

@@ -33,27 +33,22 @@ export const Did: rt.RecordType<Did> = rt.record<Did>("together.desk.Did", () =>
 
 /** fn next_no (together/desk.slg:20) */
 export function nextNo(d: Desk): bigint {
-  rt.check(Desk, d, "argument `d`");
   return rt.check(model.No, rt.add(shared.count(d.text.heard, d.site), 1n));
 }
 
 /** fn act (together/desk.slg:22): what a person does is one more change, taken in like anybody's */
 export function act(d: Desk, a: model.Act): Did {
-  rt.check(Desk, d, "argument `d`");
-  rt.check(model.Act, a, "argument `a`");
   const change = model.Change.make([model.Name.make([d.site, nextNo(d)]), a]);
   return Did.make([Desk.with(d, { text: shared.hear(d.text, change) }), change]);
 }
 
 /** fn seen_before (together/desk.slg:28): the character a new one is typed after: the one a person sees there, not an erased one behind it */
 export function seenBefore(d: Desk, at: bigint): rt.Option<model.Key> {
-  rt.check(Desk, d, "argument `d`");
   return rt.check(rt.option(model.Key), at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key));
 }
 
 /** fn next_in_line (together/desk.slg:32): the character a new one is typed before: the next in the line, erased or not */
 export function nextInLine(d: Desk, after: rt.Option<model.Key>): rt.Option<model.Key> {
-  rt.check(Desk, d, "argument `d`");
   rt.check(rt.option(model.Key), after, "argument `after`");
   const at =
     after.kind === "Some" ? togetherPlace.index(d.text.line, after.value) : after.kind === "none" ? -1n : rt.noMatch();
@@ -84,7 +79,6 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
 
 /** fn undo (together/desk.slg:58): takes back the last thing this person did that still holds, whatever others did since */
 export function undo(d: Desk): Did {
-  rt.check(Desk, d, "argument `d`");
   const no = rt.orElse(
     () => rt.last(d.done),
     () => rt.fail("NothingToUndo"),
@@ -100,7 +94,6 @@ export function undo(d: Desk): Did {
 
 /** fn redo (together/desk.slg:65): does again what was undone last, until something new is typed */
 export function redo(d: Desk): Did {
-  rt.check(Desk, d, "argument `d`");
   const no = rt.orElse(
     () => rt.last(d.undone),
     () => rt.fail("NothingToRedo"),

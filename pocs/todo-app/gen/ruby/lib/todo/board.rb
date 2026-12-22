@@ -20,7 +20,6 @@ module Todo
 
     # fn has_tag (todo/board.slg:16)
     def self.has_tag(t, tag)
-      Spec::Type.option(Todo::Model::Tag).check(tag, "argument `tag`")
       case tag
       when Spec::NONE
         true

@@ -62,10 +62,6 @@ pub fn step(
     rest: &[String],
     people: &BTreeMap<Int, Person>,
 ) -> R<Person> {
-    rt::claim(
-        crate::conform::map_site_person(people)?,
-        "argument `people` of together.story.step",
-    )?;
     Ok(
         if verb == "edits" {
             did(

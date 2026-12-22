@@ -23,16 +23,6 @@ pub fn no(v: &Int) -> R<bool> {
     int_where1(v)
 }
 
-/// Whether a value is of `Map[Seat, Desk]`.
-pub fn map_seat_desk(v: &BTreeMap<Int, crate::together::desk::Desk>) -> R<bool> {
-    for x in v.keys() {
-        if !seat(x)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 /// Whether a value is of `Seat`.
 pub fn seat(v: &Int) -> R<bool> {
     range_1_3(v)
@@ -106,6 +96,16 @@ pub fn side_2(v: &Int) -> R<bool> {
 /// Whether a value is of `0..=5`.
 pub fn range_0_5(v: &Int) -> R<bool> {
     Ok((0..=5).contains(v))
+}
+
+/// Whether a value is of `Map[Seat, Desk]`.
+pub fn map_seat_desk(v: &BTreeMap<Int, crate::together::desk::Desk>) -> R<bool> {
+    for x in v.keys() {
+        if !seat(x)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether a value is of `Int where self >= 0`.

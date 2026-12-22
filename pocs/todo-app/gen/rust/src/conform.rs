@@ -3,14 +3,6 @@
 use crate::rt::{self, Int, Opt, R};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Whether a value is of `Option[Tag]`.
-pub fn option_tag(v: &Opt<String>) -> R<bool> {
-    if let Opt::Some(x) = v && !tag(x)? {
-        return Ok(false);
-    }
-    Ok(true)
-}
-
 /// Whether a value is of `Title`.
 pub fn title(v: &str) -> R<bool> {
     text_where0(v)
@@ -29,6 +21,14 @@ pub fn set_tag(v: &BTreeSet<String>) -> R<bool> {
 /// Whether a value is of `TaskNo`.
 pub fn task_no(v: &Int) -> R<bool> {
     int_where2(v)
+}
+
+/// Whether a value is of `Option[Tag]`.
+pub fn option_tag(v: &Opt<String>) -> R<bool> {
+    if let Opt::Some(x) = v && !tag(x)? {
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 /// Whether a value is of `Map[TaskNo, Task]`.

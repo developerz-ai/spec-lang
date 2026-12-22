@@ -19,15 +19,12 @@ export const Person: rt.RecordType<Person> = rt.record<Person>("together.story.P
 
 /** fn did (together/story.slg:20) */
 export function did(p: Person, d: desk.Did): Person {
-  rt.check(Person, p, "argument `p`");
-  rt.check(desk.Did, d, "argument `d`");
   return Person.make([d.desk, [...p.log, ...[d.change]]]);
 }
 
 /** fn told (together/story.slg:22): told all that somebody else has heard, and that is new here */
 export function told(p: Person, news: readonly model.Change[]): Person {
   rt.check(Person, p, "argument `p`");
-  rt.check(rt.list(model.Change), news, "argument `news`");
   let now: Person = p;
   for (const c of desk.lacks(p.desk, news)) {
     now = Person.make([desk.hear(now.desk, c), [...now.log, ...[c]]]);
@@ -38,7 +35,6 @@ export function told(p: Person, news: readonly model.Change[]): Person {
 /** fn step (together/story.slg:31) */
 export function step(p: Person, verb: string, rest: readonly string[], people: rt.OrdMap<bigint, Person>): Person {
   rt.check(Person, p, "argument `p`");
-  rt.check(rt.map(model.Site, Person), people, "argument `people`");
   if (verb === "edits") {
     return rt.check(
       Person,

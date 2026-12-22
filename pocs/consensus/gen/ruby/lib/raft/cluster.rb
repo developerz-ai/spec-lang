@@ -150,7 +150,6 @@ module Raft
     # fn led (raft/cluster.slg:97)
     # @why whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
     def self.led(servers, near)
-      Spec::Type.map(Raft::Model::ServerNo, Raft::Model::Server).check(servers, "argument `servers`")
       Raft::Model::ServerNo.check(near, "argument `near`")
       Raft::Model::ServerNo.check(
         Spec.try do

@@ -139,7 +139,6 @@ rt::List<slg_program::sheet::reader::Word> words(const rt::Text& typed) {
 
 // fn sheet.reader.marked (sheet/reader.slg:92)
 bool marked(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at, const rt::Text& mark) {
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   return rt::get(ws, at) ==
          rt::some(rt::checked(slg_program::sheet::reader::Word{slg_program::sheet::reader::Word::Mark{.is = mark}}));
 }
@@ -147,7 +146,6 @@ bool marked(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at, co
 // fn sheet.reader.operator (sheet/reader.slg:94)
 rt::Option<slg_program::sheet::formula::Op> operator_(const rt::List<slg_program::sheet::reader::Word>& ws,
                                                       rt::Int at) {
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto subject = rt::get(ws, at);
   if (subject.has_value() && std::holds_alternative<slg_program::sheet::reader::Word::Mark>((*subject).alt)) {
     const auto mark = std::get<slg_program::sheet::reader::Word::Mark>((*subject).alt).is;
@@ -190,7 +188,6 @@ slg_program::sheet::reader::Read joined(const rt::List<slg_program::sheet::reade
 // fn sheet.reader.hundredths (sheet/reader.slg:114)
 slg_program::sheet::reader::Read hundredths(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::Read {
     slg_program::sheet::reader::Read found = slg_program::sheet::reader::signed_(ws, at);
     while (slg_program::sheet::reader::marked(ws, found.next, "%"s)) {
@@ -210,7 +207,6 @@ slg_program::sheet::reader::Read hundredths(const rt::List<slg_program::sheet::r
 // fn sheet.reader.signed (sheet/reader.slg:122)
 slg_program::sheet::reader::Read signed_(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::Read {
     if (slg_program::sheet::reader::marked(ws, at, "+"s)) {
       return slg_program::sheet::reader::signed_(ws, at + 1_i);
@@ -231,7 +227,6 @@ slg_program::sheet::reader::Read signed_(const rt::List<slg_program::sheet::read
 // fn sheet.reader.leaf (sheet/reader.slg:130)
 slg_program::sheet::reader::Read leaf(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::Read {
     const auto subject = rt::get(ws, at);
     if (subject.has_value() && std::holds_alternative<slg_program::sheet::reader::Word::Figure>((*subject).alt)) {
@@ -278,7 +273,6 @@ slg_program::sheet::reader::Read leaf(const rt::List<slg_program::sheet::reader:
 slg_program::sheet::reader::Read call(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at,
                                       const rt::Text& word) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::Read {
     const auto args = slg_program::sheet::reader::listed(ws, at + 2_i);
     return [&]() -> slg_program::sheet::reader::Read {
@@ -310,13 +304,12 @@ slg_program::sheet::reader::Read call(const rt::List<slg_program::sheet::reader:
 // fn sheet.reader.listed (sheet/reader.slg:157)
 slg_program::sheet::reader::ReadList listed(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::ReadList {
     if (slg_program::sheet::reader::marked(ws, at, ")"s)) {
       return rt::checked(slg_program::sheet::reader::ReadList{.exprs = {}, .next = at + 1_i});
     }
     rt::List<slg_program::sheet::formula::Expr> found = rt::List<slg_program::sheet::formula::Expr>{};
-    rt::claim(std::ranges::all_of(found, [](const auto& item_2) { return valid(item_2); }), "`found`");
+    rt::claim(std::ranges::all_of(found, [](const auto& item) { return valid(item); }), "`found`");
     rt::Int next = at;
     while (true) {
       rt::tick();
@@ -338,7 +331,6 @@ slg_program::sheet::reader::ReadList listed(const rt::List<slg_program::sheet::r
 
 // fn sheet.reader.area (sheet/reader.slg:171)
 slg_program::sheet::reader::Read area(const rt::List<slg_program::sheet::reader::Word>& ws, rt::Int at) {
-  rt::claim(std::ranges::all_of(ws, [](const auto& item) { return valid(item); }), "argument `ws`");
   const auto result = [&]() -> slg_program::sheet::reader::Read {
     const auto subject =
         std::tuple<rt::Option<slg_program::sheet::reader::Word>, rt::Option<slg_program::sheet::reader::Word>>{

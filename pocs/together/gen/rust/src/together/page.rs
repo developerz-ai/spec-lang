@@ -156,7 +156,6 @@ impl Piece {
 
 /// Fn `together.page.pane`, `together/page.slg:25`.
 pub fn pane(m: &mut Machine, side: Int) -> R<Pane> {
-    rt::claim(crate::conform::side(&side)?, "argument `side` of together.page.pane")?;
     Ok(if side == 1 { m.world.table.left.clone() } else { m.world.table.right.clone() })
 }
 
@@ -265,7 +264,6 @@ pub fn told(
     d: &crate::together::desk::Did,
     stands: &Opt<crate::together::model::Key>,
 ) -> R<Table> {
-    rt::claim(crate::conform::side(&side)?, "argument `side` of together.page.told")?;
     let mut tmp1 = pane(m, side)?;
     let tmp2 = d.desk.clone();
     tmp1.desk = tmp2;
@@ -324,7 +322,6 @@ pub fn key_before(
 ///
 /// Fn `together.page.text`, `together/page.slg:133`.
 pub fn text(m: &mut Machine, side: Int) -> R<String> {
-    rt::claim(crate::conform::side(&side)?, "argument `side` of together.page.text")?;
     crate::together::shared::text(&pane(m, side)?.desk.text)
 }
 
@@ -332,10 +329,6 @@ pub fn text(m: &mut Machine, side: Int) -> R<String> {
 ///
 /// Fn `together.page.caret_at`, `together/page.slg:136`.
 pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
-    rt::claim(
-        crate::conform::side(&side)?,
-        "argument `side` of together.page.caret_at",
-    )?;
     let tmp1 = pane(m, side)?.caret;
     let result: Int = match &tmp1 {
         Opt::None => 0,
@@ -378,10 +371,6 @@ pub fn is_apart(m: &mut Machine) -> R<bool> {
 ///
 /// Fn `together.page.held_back`, `together/page.slg:149`.
 pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
-    rt::claim(
-        crate::conform::side(&side)?,
-        "argument `side` of together.page.held_back",
-    )?;
     rt::list::map(
         &pane(m, side)?.coming,
         |it: &crate::together::model::Change| -> R<String> {
@@ -394,7 +383,6 @@ pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
 ///
 /// Fn `together.page.pieces`, `together/page.slg:155`.
 pub fn pieces(m: &mut Machine, side: Int) -> R<Vec<Piece>> {
-    rt::claim(crate::conform::side(&side)?, "argument `side` of together.page.pieces")?;
     let all: crate::together::shared::Shared = pane(m, side)?.desk.text;
     rt::list::fold(
         &all.line,

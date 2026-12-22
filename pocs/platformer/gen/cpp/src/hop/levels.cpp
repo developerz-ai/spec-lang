@@ -115,9 +115,6 @@ slg_program::hop::geom::Vec3 at(rt::Int x, rt::Int y, rt::Int z) {
 // fn hop.levels.slab (hop/levels.slg:24)
 slg_program::hop::model::Solid slab(const slg_program::hop::geom::Vec3& from, const slg_program::hop::geom::Vec3& to,
                                     const slg_program::hop::model::Rgb& color) {
-  rt::claim(valid(from), "argument `from`");
-  rt::claim(valid(to), "argument `to`");
-  rt::claim(valid(color), "argument `color`");
   const auto result = [&]() -> slg_program::hop::model::Solid {
     return rt::checked(slg_program::hop::model::Solid{
         .box = rt::checked(slg_program::hop::geom::Box{.lo = from, .hi = to}), .color = color});

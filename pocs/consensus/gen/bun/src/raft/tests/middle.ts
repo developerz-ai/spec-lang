@@ -17,7 +17,6 @@ export const Step: rt.RecordType<Step> = rt.record<Step>("raft.tests.middle.Step
 
 /** fn moves (raft/tests/middle.slg:13) */
 export function moves(steps: readonly (readonly Step[])[]): readonly cluster.Move[] {
-  rt.check(rt.list(rt.list(Step)), steps, "argument `steps`");
   return rt.check(
     rt.list(cluster.Move),
     steps.flatMap((some: readonly Step[]) =>

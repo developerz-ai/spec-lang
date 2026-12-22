@@ -9,7 +9,6 @@ namespace slg_program::todo::board {
 // fn todo.board.has_tag (todo/board.slg:16)
 bool has_tag(const slg_program::todo::model::Task& t, const rt::Option<slg_program::todo::model::Tag>& tag) {
   rt::claim(valid(t), "argument `t`");
-  rt::claim((!tag.has_value() || slg_program::todo::model::valid_tag((*tag))), "argument `tag`");
   if (!tag.has_value()) {
     return true;
   }

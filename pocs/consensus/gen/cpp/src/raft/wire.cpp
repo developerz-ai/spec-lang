@@ -14,7 +14,6 @@ rt::Text written(const slg_program::raft::model::Message& m) {
 
 // fn raft.wire.said (raft/wire.slg:32)
 rt::Text said(const slg_program::raft::model::Says& says) {
-  rt::claim(valid(says), "argument `says`");
   if (std::holds_alternative<slg_program::raft::model::Says::AskVote>(says.alt)) {
     const auto last = std::get<slg_program::raft::model::Says::AskVote>(says.alt).last;
     return rt::concat({"ask ", rt::str(last.term), " ", rt::str(last.index)});

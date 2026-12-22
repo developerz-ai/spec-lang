@@ -11,7 +11,6 @@ module Raft
       # fn talk (raft/tests/histories.slg:16)
       # @why all that is under way between two servers arrives, and all they answer to it
       def self.talk(w, a, b)
-        Raft::Model::ServerNo.check(a, "argument `a`")
         Raft::Model::ServerNo.check(b, "argument `b`")
         now = w
         next_ = between(now, a, b)
@@ -25,8 +24,6 @@ module Raft
 
       # fn between (raft/tests/histories.slg:27)
       def self.between(w, a, b)
-        Raft::Model::ServerNo.check(a, "argument `a`")
-        Raft::Model::ServerNo.check(b, "argument `b`")
         Spec::Ranges.list((0...w.net.size)).select do |i|
           Spec::Lists.at(w.net, i).from == a && Spec::Lists.at(w.net, i).to == b ||
             Spec::Lists.at(w.net, i).from == b && Spec::Lists.at(w.net, i).to == a
@@ -36,9 +33,7 @@ module Raft
       # fn led_by (raft/tests/histories.slg:30)
       # @why the server stands for election until it does so in this term, and these vote; whoever led before is cut off
       def self.led_by(w, no, term, votes)
-        Raft::Model::ServerNo.check(no, "argument `no`")
         Raft::Model::Term.check(term, "argument `term`")
-        Spec::Type.list(Raft::Model::ServerNo).check(votes, "argument `votes`")
         now = w.with(net: [])
         while Spec::Maps.at(now.servers, no).kept.term < term
           Spec.turn

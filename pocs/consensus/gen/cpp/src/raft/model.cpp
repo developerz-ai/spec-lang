@@ -159,7 +159,6 @@ bool valid(const Message& value) {
 
 // fn raft.model.end (raft/model.slg:43)
 slg_program::raft::model::Place end(const rt::List<slg_program::raft::model::Entry>& log) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
   const auto result = [&]() -> slg_program::raft::model::Place {
     return rt::checked(slg_program::raft::model::Place{.term = rt::last(log).term, .index = rt::size(log) - 1_i});
   }();
@@ -178,8 +177,6 @@ bool up_to_date(const slg_program::raft::model::Place& theirs, const slg_program
 // two logs that agree on one entry agree on all before it, so this is all a follower asks (§5.3)
 // fn raft.model.agrees (raft/model.slg:55)
 bool agrees(const rt::List<slg_program::raft::model::Entry>& log, const slg_program::raft::model::Place& at) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  rt::claim(valid(at), "argument `at`");
   const auto subject = rt::get(log, at.index);
   if (subject.has_value()) {
     const auto e = (*subject);

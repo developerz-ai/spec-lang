@@ -43,7 +43,6 @@ slg_program::sheet::value_::Value bad(slg_program::sheet::formula::Code c) {
 
 // fn sheet.calc.exact (sheet/calc.slg:24)
 slg_program::sheet::value_::Value exact(const rt::Option<slg_program::sheet::number::Number>& n) {
-  rt::claim((!n.has_value() || valid((*n))), "argument `n`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     if (n.has_value()) {
       const auto x = (*n);
@@ -170,8 +169,6 @@ slg_program::sheet::value_::Value arithmetic(slg_program::sheet::formula::Reckon
 // fn sheet.calc.power (sheet/calc.slg:74)
 slg_program::sheet::value_::Value power(const slg_program::sheet::number::Number& a,
                                         const slg_program::sheet::number::Number& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     if (b.under != 1_i) {
       return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
@@ -202,7 +199,6 @@ slg_program::sheet::value_::Value power(const slg_program::sheet::number::Number
 // numbers before texts before FALSE before TRUE
 // fn sheet.calc.place (sheet/calc.slg:85)
 rt::Int place(const slg_program::sheet::value_::Value& v) {
-  rt::claim(valid(v), "argument `v`");
   if (std::holds_alternative<slg_program::sheet::value_::Value::Empty>(v.alt)) {
     return 0_i;
   }
@@ -225,8 +221,6 @@ rt::Int place(const slg_program::sheet::value_::Value& v) {
 // fn sheet.calc.beside (sheet/calc.slg:94)
 slg_program::sheet::value_::Value beside(const slg_program::sheet::value_::Value& v,
                                          const slg_program::sheet::value_::Value& other) {
-  rt::claim(valid(v), "argument `v`");
-  rt::claim(valid(other), "argument `other`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{v, other};
     if (std::holds_alternative<slg_program::sheet::value_::Value::Empty>(std::get<0>(subject).alt) &&
@@ -286,8 +280,6 @@ rt::Int sides(bool less, bool same) {
 // fn sheet.calc.compared (sheet/calc.slg:124)
 bool compared(slg_program::sheet::formula::Comparing op, const slg_program::sheet::value_::Value& a,
               const slg_program::sheet::value_::Value& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   switch (op) {
     case slg_program::sheet::formula::Comparing::Same: {
       return slg_program::sheet::calc::order(a, b) == 0_i;
@@ -316,8 +308,6 @@ bool compared(slg_program::sheet::formula::Comparing op, const slg_program::shee
 slg_program::sheet::value_::Value reckoned(slg_program::sheet::formula::Reckoning op,
                                            const slg_program::sheet::value_::Value& a,
                                            const slg_program::sheet::value_::Value& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{
         slg_program::sheet::calc::as_number(a), slg_program::sheet::calc::as_number(b)};
@@ -346,8 +336,6 @@ slg_program::sheet::value_::Value reckoned(slg_program::sheet::formula::Reckonin
 slg_program::sheet::value_::Value combined(const slg_program::sheet::formula::Op& op,
                                            const slg_program::sheet::value_::Value& a,
                                            const slg_program::sheet::value_::Value& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value,
                                     slg_program::sheet::formula::Op>{a, b, op};
@@ -381,8 +369,6 @@ slg_program::sheet::value_::Value combined(const slg_program::sheet::formula::Op
 rt::List<slg_program::sheet::value_::Value> given(const rt::List<slg_program::sheet::formula::Expr>& args,
                                                   const slg_program::sheet::calc::Sight& sight) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(args, [](const auto& item) { return valid(item); }), "argument `args`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> rt::List<slg_program::sheet::value_::Value> {
     return rt::flat_map(
         args, [&](const slg_program::sheet::formula::Expr& arg) -> rt::List<slg_program::sheet::value_::Value> {
@@ -400,15 +386,13 @@ rt::List<slg_program::sheet::value_::Value> given(const rt::List<slg_program::sh
       }();
     });
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
 }
 
 // fn sheet.calc.seen (sheet/calc.slg:158)
 rt::List<slg_program::sheet::value_::Value> seen(const slg_program::sheet::cell::Block& b,
                                                  const slg_program::sheet::calc::Sight& sight) {
-  rt::claim(valid(b), "argument `b`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> rt::List<slg_program::sheet::value_::Value> {
     return rt::filter(rt::map(rt::filter(rt::keys(sight),
                                          [&](const slg_program::sheet::cell::Cell& it) {
@@ -443,8 +427,6 @@ rt::List<slg_program::sheet::number::Number> number_in(const slg_program::sheet:
 slg_program::sheet::calc::Given numbers(const rt::List<slg_program::sheet::formula::Expr>& args,
                                         const slg_program::sheet::calc::Sight& sight) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(args, [](const auto& item) { return valid(item); }), "argument `args`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> slg_program::sheet::calc::Given {
     const auto found = slg_program::sheet::calc::given(args, sight);
     return [&]() -> slg_program::sheet::calc::Given {
@@ -535,8 +517,6 @@ slg_program::sheet::number::Number most(const rt::List<slg_program::sheet::numbe
 // fn sheet.calc.rounded (sheet/calc.slg:198)
 slg_program::sheet::value_::Value rounded(const slg_program::sheet::value_::Value& a,
                                           const slg_program::sheet::value_::Value& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{
         slg_program::sheet::calc::as_number(a), slg_program::sheet::calc::as_number(b)};
@@ -569,8 +549,6 @@ slg_program::sheet::value_::Value rounded(const slg_program::sheet::value_::Valu
 slg_program::sheet::value_::Value chosen(const rt::List<slg_program::sheet::formula::Expr>& args,
                                          const slg_program::sheet::calc::Sight& sight) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(args, [](const auto& item) { return valid(item); }), "argument `args`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = slg_program::sheet::calc::as_flag(slg_program::sheet::calc::answer(rt::at(args, 0_i), sight));
     if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(subject.alt) &&
@@ -599,7 +577,6 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
                                          const slg_program::sheet::calc::Sight& sight) {
   const rt::Call call;
   rt::claim(std::ranges::all_of(args, [](const auto& item) { return valid(item); }), "argument `args`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     switch (f) {
       case slg_program::sheet::formula::Func::Sum: {
@@ -690,7 +667,6 @@ slg_program::sheet::value_::Value answer(const slg_program::sheet::formula::Expr
                                          const slg_program::sheet::calc::Sight& sight) {
   const rt::Call call;
   rt::claim(valid(e), "argument `e`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     if (std::holds_alternative<slg_program::sheet::formula::Expr::Amount>(e.alt)) {
       const auto n = std::get<slg_program::sheet::formula::Expr::Amount>(e.alt).is;
@@ -773,7 +749,6 @@ slg_program::sheet::value_::Value answer(const slg_program::sheet::formula::Expr
 slg_program::sheet::value_::Value worth(const slg_program::sheet::formula::Expr& e,
                                         const slg_program::sheet::calc::Sight& sight) {
   rt::claim(valid(e), "argument `e`");
-  rt::claim(slg_program::sheet::calc::valid_sight(sight), "argument `sight`");
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto found = slg_program::sheet::calc::answer(e, sight);
     return found == slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Empty{}}

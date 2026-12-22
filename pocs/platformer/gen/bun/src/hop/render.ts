@@ -110,8 +110,6 @@ export function bob(t: bigint): bigint {
 
 /** fn block (hop/render.slg:53) */
 export function block(box: geom.Box, color: model.Rgb): readonly Draw[] {
-  rt.check(geom.Box, box, "argument `box`");
-  rt.check(model.Rgb, color, "argument `color`");
   return rt.check(rt.list(Draw), [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])]);
 }
 
@@ -131,7 +129,6 @@ export function banner(m: model.Mode): readonly Label[] {
 
 /** fn scene (hop/render.slg:61): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
 export function scene(v: world.View): Frame {
-  rt.check(world.View, v, "argument `v`");
   const target = geom.plus(v.player.at, geom.Vec3.make([0n, lookHeight, 0n]));
   let draws: readonly Draw[] = rt.check(rt.list(Draw), []);
   for (const s of v.stage.solids) {
@@ -192,7 +189,6 @@ export function drawText(d: Draw): string {
 
 /** fn frame_lines (hop/render.slg:104): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
 export function frameLines(f: Frame): readonly string[] {
-  rt.check(Frame, f, "argument `f`");
   return [
     ...[
       ...[`sky ${rgbText(f.sky)}`, `camera ${geom.vecText(f.eye)} ${geom.vecText(f.target)}`, `time ${f.time}`],

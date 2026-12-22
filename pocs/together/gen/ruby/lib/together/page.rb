@@ -49,10 +49,7 @@ module Together
     end
 
     # fn pane (together/page.slg:25)
-    def self.pane(side)
-      Side.check(side, "argument `side`")
-      side == 1 ? table.left : table.right
-    end
+    def self.pane(side) = side == 1 ? table.left : table.right
 
     # type Splice (together/page.slg:27)
     # @why so many characters go at a place, and these come
@@ -120,7 +117,6 @@ module Together
     # fn told (together/page.slg:84)
     # @why one person did something: it shows on their side, and is on its way to the other
     def self.told(side, d, stands)
-      Side.check(side, "argument `side`")
       here = pane(side).with(desk: d.desk, caret: stands)
       settled(
         if side == 1
@@ -189,15 +185,11 @@ module Together
 
     # fn text (together/page.slg:133)
     # @why what the box of one side holds
-    def self.text(side)
-      Side.check(side, "argument `side`")
-      Together::Shared.text(pane(side).desk.text)
-    end
+    def self.text(side) = Together::Shared.text(pane(side).desk.text)
 
     # fn caret_at (together/page.slg:136)
     # @why where the caret of one side stands: behind its character, or where that was
     def self.caret_at(side)
-      Side.check(side, "argument `side`")
       Together::Shared::Count.check(
         begin
           subject = pane(side).caret
@@ -223,10 +215,7 @@ module Together
 
     # fn held_back (together/page.slg:149)
     # @why what waits for the wire on its way to one side, as it will go over it
-    def self.held_back(side)
-      Side.check(side, "argument `side`")
-      pane(side).coming.map { |it| Together::Wire.say(it) }
-    end
+    def self.held_back(side) = pane(side).coming.map { |it| Together::Wire.say(it) }
 
     # type Piece (together/page.slg:152)
     # @why neighbours of one hand, in the text or out of it
@@ -244,7 +233,6 @@ module Together
     # fn pieces (together/page.slg:155)
     # @why who typed what, and what was erased and still marks its place
     def self.pieces(side)
-      Side.check(side, "argument `side`")
       all = pane(side).desk.text
       all.line.reduce([]) do |done, c|
         joined(

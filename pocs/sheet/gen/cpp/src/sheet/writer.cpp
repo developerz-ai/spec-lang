@@ -9,7 +9,6 @@ namespace slg_program::sheet::writer {
 
 // fn sheet.writer.strength (sheet/writer.slg:15)
 rt::Int strength(const slg_program::sheet::formula::Expr& e) {
-  rt::claim(valid(e), "argument `e`");
   if (std::holds_alternative<slg_program::sheet::formula::Expr::Two>(e.alt)) {
     const auto op = std::get<slg_program::sheet::formula::Expr::Two>(e.alt).op;
     return slg_program::sheet::formula::strength(op);

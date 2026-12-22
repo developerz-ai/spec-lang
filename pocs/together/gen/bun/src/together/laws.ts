@@ -10,16 +10,13 @@ import * as shared from "./shared.ts";
 /** fn follows (together/laws.slg:23) */
 export function follows(log: readonly model.Change[], c: model.Change): boolean {
   rt.check(rt.list(model.Change), log, "argument `log`");
-  rt.check(model.Change, c, "argument `c`");
   const mine = log.filter((it: model.Change) => it.name.by === c.name.by);
   return c.name.no === BigInt(mine.length) + 1n && matchAct(log, mine, c.act);
 }
 
 /** fn match_act (together/laws.slg:28) */
 export function matchAct(log: readonly model.Change[], mine: readonly model.Change[], a: model.Act): boolean {
-  rt.check(rt.list(model.Change), log, "argument `log`");
   rt.check(rt.list(model.Change), mine, "argument `mine`");
-  rt.check(model.Act, a, "argument `a`");
   if (a.kind === "Edit") {
     const erased = a.erased;
     const after = a.after;
@@ -161,8 +158,6 @@ export function undone(log: readonly model.Change[]): rt.OrdSet<model.Name> {
 
 /** fn common (together/laws.slg:124) */
 export function common(a: readonly model.Cell[], b: readonly model.Cell[]): readonly model.Key[] {
-  rt.check(rt.list(model.Cell), a, "argument `a`");
-  rt.check(rt.list(model.Cell), b, "argument `b`");
   const there = b.map((it: model.Cell) => it.key);
   return rt.check(
     rt.list(model.Key),
@@ -172,15 +167,12 @@ export function common(a: readonly model.Cell[], b: readonly model.Cell[]): read
 
 /** fn still_coming (together/laws.slg:142) */
 export function stillComing(sent: readonly model.Change[], desks: rt.OrdMap<bigint, desk.Desk>, to: bigint): bigint {
-  rt.check(rt.list(model.Change), sent, "argument `sent`");
-  rt.check(rt.map(room.Seat, desk.Desk), desks, "argument `desks`");
   rt.check(room.Seat, to, "argument `to`");
   return desks.has(to) ? BigInt(desk.lacks(desks.at(to), sent).length) : BigInt(sent.length);
 }
 
 /** fn read (together/laws.slg:152) */
 export function read(desks: rt.OrdMap<bigint, desk.Desk>, who: bigint): string {
-  rt.check(rt.map(room.Seat, desk.Desk), desks, "argument `desks`");
   rt.check(room.Seat, who, "argument `who`");
   return desks.has(who) ? shared.text(desks.at(who).text) : "";
 }
@@ -192,8 +184,6 @@ export function spliced(t: string, at: bigint, cut: bigint, add: string): string
 
 /** fn spared (together/laws.slg:183) */
 export function spared(before: desk.Desk, after: desk.Desk, who: bigint): boolean {
-  rt.check(desk.Desk, before, "argument `before`");
-  rt.check(desk.Desk, after, "argument `after`");
   rt.check(model.Site, who, "argument `who`");
   const was = shared.shown(before.text).filter((it: model.Cell) => it.key.of_.by !== who);
   const now = shared.shown(after.text).filter((it: model.Cell) => it.key.of_.by !== who);
@@ -209,7 +199,6 @@ export function spared(before: desk.Desk, after: desk.Desk, who: bigint): boolea
 
 /** fn onward (together/laws.slg:197) */
 export function onward(line: readonly model.Cell[]): boolean {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   return rt
     .range(0n, BigInt(line.length), false)
     .list()
@@ -222,7 +211,6 @@ export function onward(line: readonly model.Cell[]): boolean {
 
 /** fn backward (together/laws.slg:205) */
 export function backward(line: readonly model.Cell[]): boolean {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   return rt
     .range(0n, BigInt(line.length), false)
     .list()
@@ -240,8 +228,6 @@ export function backward(line: readonly model.Cell[]): boolean {
 
 /** fn excused (together/laws.slg:211): Lemma 5: a character that must stand between them, or typing onward would be torn */
 export function excused(line: readonly model.Cell[], a: model.Cell, b: bigint): boolean {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
-  rt.check(model.Cell, a, "argument `a`");
   if (rt.equal(a.after, rt.at(line, b).after)) {
     return false;
   }
@@ -254,7 +240,6 @@ export function excused(line: readonly model.Cell[], a: model.Cell, b: bigint): 
 
 /** fn start_of (together/laws.slg:218) */
 export function startOf(line: readonly model.Cell[], key: rt.Option<model.Key>): bigint {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
   rt.check(rt.option(model.Key), key, "argument `key`");
   if (key.kind === "Some") {
     const k = key.value;
@@ -271,9 +256,6 @@ export function startOf(line: readonly model.Cell[], key: rt.Option<model.Key>):
 
 /** fn stems (together/laws.slg:223): typed behind `from`, or behind something that was, and so on */
 export function stems(line: readonly model.Cell[], c: model.Cell, from: rt.Option<model.Key>): boolean {
-  rt.check(rt.list(model.Cell), line, "argument `line`");
-  rt.check(model.Cell, c, "argument `c`");
-  rt.check(rt.option(model.Key), from, "argument `from`");
   let at: rt.Option<model.Key> = c.after;
   for (const _ of line) {
     if (rt.equal(at, from)) {

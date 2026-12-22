@@ -122,22 +122,18 @@ export function opposite(a: Number_): Number_ {
 
 /** fn subtract (sheet/number.slg:88) */
 export function subtract(a: Number_, b: Number_): rt.Option<Number_> {
-  rt.check(Number_, a, "argument `a`");
-  rt.check(Number_, b, "argument `b`");
   return rt.check(rt.option(Number_), add(a, opposite(b)));
 }
 
 /** fn multiply (sheet/number.slg:90) */
 export function multiply(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
-  rt.check(Number_, b, "argument `b`");
   return rt.check(rt.option(Number_), ratio(a.top * b.top, a.under * b.under));
 }
 
 /** fn divide (sheet/number.slg:93): `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that */
 export function divide(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
-  rt.check(Number_, b, "argument `b`");
   return rt.check(
     rt.option(Number_),
     b.top < 0n ? ratio(-a.top * b.under, a.under * -b.top) : ratio(a.top * b.under, a.under * b.top),

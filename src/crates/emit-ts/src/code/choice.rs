@@ -1,7 +1,7 @@
 //! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
 
 use super::expr::conditional;
-use super::pattern::reads_subject;
+use super::pattern::{is_tested, reads_subject};
 use super::{Code, Sink, all_of, prec};
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
@@ -37,6 +37,11 @@ impl Code<'_, '_, '_> {
     }
 
     pub(super) fn is(&mut self, value: &Expr, pat: &Pat) -> Text {
+        let tested = is_tested(pat);
+        // Every value is of the pattern: one that is there already is not even read.
+        if !tested && root_of(value).is_some() {
+            return all_of(Vec::new());
+        }
         // One test reads the value once, so it can stand where the test reads it.
         let once =
             matches!(pat.steps.as_slice(), [PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Equals { .. }]);
@@ -50,7 +55,6 @@ impl Code<'_, '_, '_> {
         let value_text = self.expr(value).s;
         let ty = self.out.type_text(&value.ty);
         self.locals.push();
-        let tested = pat.steps.iter().any(|s| !matches!(s, PatStep::Bind { .. }));
         let subject = self.locals.fresh(if tested { "subject" } else { "_subject" });
         let conds = self.pattern(&subject, pat).tests;
         self.locals.pop();

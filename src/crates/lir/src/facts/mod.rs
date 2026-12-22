@@ -172,7 +172,9 @@ impl Facts {
         let mut fx = Effects::default();
         for p in params {
             p.default.iter().for_each(|d| fx.add(&self.effects(d)));
-            fx.add(&self.check(&p.check));
+            if !p.trusted {
+                fx.add(&self.check(&p.check));
+            }
         }
         for g in guards {
             fx.add(&self.effects(&g.cond).handled());
@@ -259,6 +261,12 @@ impl Facts {
             DTy::Tuple(ts) => ts.iter().for_each(|t| fx.add(&self.check(t))),
         }
         fx
+    }
+
+    /// Whether a call looks at the argument of `p`: a value of its [`LTy`] can fail to conform, and the calls do not
+    /// show that none does.
+    pub fn asks(&self, p: &Param) -> bool {
+        !p.trusted && !self.check_is_trivial(&p.check)
     }
 
     /// Whether every value of the type's [`LTy`] conforms, so nothing needs printing: no range and no claim inside.

@@ -31,7 +31,6 @@ export function stretched(from: bigint, to: bigint, at: bigint, opens: boolean):
 /** fn cell_after (sheet/shift.slg:45) */
 export function cellAfter(at: cell.Cell, how: Shift): rt.Option<cell.Cell> {
   rt.check(cell.Cell, at, "argument `at`");
-  rt.check(Shift, how, "argument `how`");
   if (how.kind === "Open" && how.line.kind === "Row") {
     const n = how.line.row;
     return rt.check(rt.option(cell.Cell), withRow(at, moved(at.row, n, true)));
@@ -53,7 +52,6 @@ export function cellAfter(at: cell.Cell, how: Shift): rt.Option<cell.Cell> {
 
 /** fn with_row (sheet/shift.slg:52) */
 export function withRow(at: cell.Cell, row: rt.Option<bigint>): rt.Option<cell.Cell> {
-  rt.check(cell.Cell, at, "argument `at`");
   if (row.kind === "Some") {
     const n = row.value;
     return rt.check(rt.option(cell.Cell), rt.some(cell.Cell.with(at, { row: n })));
@@ -66,7 +64,6 @@ export function withRow(at: cell.Cell, row: rt.Option<bigint>): rt.Option<cell.C
 
 /** fn with_col (sheet/shift.slg:57) */
 export function withCol(at: cell.Cell, col: rt.Option<bigint>): rt.Option<cell.Cell> {
-  rt.check(cell.Cell, at, "argument `at`");
   if (col.kind === "Some") {
     const n = col.value;
     return rt.check(rt.option(cell.Cell), rt.some(cell.Cell.with(at, { col: n })));
@@ -80,7 +77,6 @@ export function withCol(at: cell.Cell, col: rt.Option<bigint>): rt.Option<cell.C
 /** fn ref_after (sheet/shift.slg:62) */
 export function refAfter(r: sheetFormula.Ref, how: Shift): sheetFormula.Expr {
   rt.check(sheetFormula.Ref, r, "argument `r`");
-  rt.check(Shift, how, "argument `how`");
   const subject = cellAfter(sheetFormula.cellOf(r), how);
   if (subject.kind === "Some") {
     const to = subject.value;
@@ -95,7 +91,6 @@ export function refAfter(r: sheetFormula.Ref, how: Shift): sheetFormula.Expr {
 /** fn area_after (sheet/shift.slg:67) */
 export function areaAfter(a: sheetFormula.Corners, how: Shift): sheetFormula.Expr {
   rt.check(sheetFormula.Area, a, "argument `a`");
-  rt.check(Shift, how, "argument `how`");
   if (how.kind === "Open" && how.line.kind === "Row") {
     const n = how.line.row;
     return rt.check(sheetFormula.Expr, withRows(a, stretched(a.from.row, a.to.row, n, true)));
@@ -117,7 +112,6 @@ export function areaAfter(a: sheetFormula.Corners, how: Shift): sheetFormula.Exp
 
 /** fn with_rows (sheet/shift.slg:74) */
 export function withRows(a: sheetFormula.Corners, rows: rt.Option<readonly [bigint, bigint]>): sheetFormula.Expr {
-  rt.check(sheetFormula.Area, a, "argument `a`");
   if (rows.kind === "Some") {
     const from = rows.value[0];
     const to = rows.value[1];
@@ -136,7 +130,6 @@ export function withRows(a: sheetFormula.Corners, rows: rt.Option<readonly [bigi
 
 /** fn with_cols (sheet/shift.slg:79) */
 export function withCols(a: sheetFormula.Corners, cols: rt.Option<readonly [bigint, bigint]>): sheetFormula.Expr {
-  rt.check(sheetFormula.Area, a, "argument `a`");
   if (cols.kind === "Some") {
     const from = cols.value[0];
     const to = cols.value[1];

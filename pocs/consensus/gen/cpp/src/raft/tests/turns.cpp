@@ -56,7 +56,6 @@ slg_program::raft::model::Server leader() {
 
 // fn raft.tests.turns.asks (raft/tests/turns.slg:26)
 slg_program::raft::model::Message asks(rt::Int from, rt::Int term, const slg_program::raft::model::Place& last) {
-  rt::claim(valid(last), "argument `last`");
   const auto result = [&]() -> slg_program::raft::model::Message {
     return rt::checked(slg_program::raft::model::Message{
         .from = from,
@@ -70,7 +69,6 @@ slg_program::raft::model::Message asks(rt::Int from, rt::Int term, const slg_pro
 
 // fn raft.tests.turns.answers (raft/tests/turns.slg:29)
 slg_program::raft::model::Message answers(rt::Int from, const slg_program::raft::model::Says& says) {
-  rt::claim(valid(says), "argument `says`");
   const auto result = [&]() -> slg_program::raft::model::Message {
     return rt::checked(slg_program::raft::model::Message{.from = from, .to = 1_i, .term = 3_i, .says = says});
   }();

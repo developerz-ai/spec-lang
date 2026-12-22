@@ -43,7 +43,6 @@ module Together
     # fn desk_of (together/room.slg:29)
     # @why somebody who has done nothing and heard nothing yet
     def self.desk_of(who)
-      Seat.check(who, "argument `who`")
       begin
         Spec::Maps.at(desks, who)
       rescue Spec::Failure
@@ -53,15 +52,11 @@ module Together
 
     # fn coming (together/room.slg:32)
     # @why on their way to somebody: made by others, and not there yet
-    def self.coming(to)
-      Seat.check(to, "argument `to`")
-      Together::Desk.lacks(desk_of(to), sent)
-    end
+    def self.coming(to) = Together::Desk.lacks(desk_of(to), sent)
 
     # fn come (together/room.slg:35)
     # @why made by anybody, and there already
     def self.come(to)
-      Seat.check(to, "argument `to`")
       left = coming(to)
       sent.select { |it| !left.include?(it) }
     end

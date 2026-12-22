@@ -234,10 +234,6 @@ pub fn still_coming(
     to: Int,
 ) -> R<Int> {
     rt::claim(
-        crate::conform::map_seat_desk(desks)?,
-        "argument `desks` of together.laws.still_coming",
-    )?;
-    rt::claim(
         crate::conform::seat(&to)?,
         "argument `to` of together.laws.still_coming",
     )?;
@@ -254,10 +250,6 @@ pub fn still_coming(
 
 /// Fn `together.laws.read`, `together/laws.slg:152`.
 pub fn read(desks: &BTreeMap<Int, crate::together::desk::Desk>, who: Int) -> R<String> {
-    rt::claim(
-        crate::conform::map_seat_desk(desks)?,
-        "argument `desks` of together.laws.read",
-    )?;
     rt::claim(crate::conform::seat(&who)?, "argument `who` of together.laws.read")?;
     Ok(
         if desks.contains_key(&who) {

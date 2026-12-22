@@ -244,7 +244,6 @@ module Together
 
     # fn still_coming (together/laws.slg:142)
     def self.still_coming(sent, desks, to)
-      Spec::Type.map(Together::Room::Seat, Together::Desk::Desk).check(desks, "argument `desks`")
       Together::Room::Seat.check(to, "argument `to`")
       desks.key?(to) ? Together::Desk.lacks(Spec::Maps.at(desks, to), sent).size : sent.size
     end
@@ -261,7 +260,6 @@ module Together
 
     # fn read (together/laws.slg:152)
     def self.read(desks, who)
-      Spec::Type.map(Together::Room::Seat, Together::Desk::Desk).check(desks, "argument `desks`")
       Together::Room::Seat.check(who, "argument `who`")
       desks.key?(who) ? Together::Shared.text(Spec::Maps.at(desks, who).text) : ""
     end

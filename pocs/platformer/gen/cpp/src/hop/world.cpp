@@ -25,19 +25,16 @@ bool valid(const View& value) {
 
 // fn hop.world.far (hop/world.slg:155)
 rt::Int far(const slg_program::hop::geom::Vec3& at) {
-  rt::claim(valid(at), "argument `at`");
   return rt::max(rt::abs(at.x), rt::abs(at.z));
 }
 
 // fn hop.world.may_jump (hop/world.slg:162)
 bool may_jump(const slg_program::hop::model::Player& p) {
-  rt::claim(valid(p), "argument `p`");
   return (p.grounded || p.coyote > 0_i) || p.riding.has_value();
 }
 
 // fn hop.world.on_beat (hop/world.slg:170)
 bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::model::Crawler& home) {
-  rt::claim(valid(c), "argument `c`");
   rt::claim(valid(home), "argument `home`");
   return [&] {
     auto changed = c;

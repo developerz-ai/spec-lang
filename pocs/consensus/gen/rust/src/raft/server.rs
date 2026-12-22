@@ -75,7 +75,6 @@ pub fn leads(s: &crate::raft::model::Server) -> R<bool> {
 ///
 /// Fn `raft.server.time_out`, `raft/server.slg:35`.
 pub fn time_out(me: Int, s: &crate::raft::model::Server) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.time_out")?;
     if !crate::raft::model::members(&s.kept.log)?.contains(&me) {
         return Turn::new(s.to_owned(), None);
     }
@@ -108,7 +107,6 @@ pub fn time_out(me: Int, s: &crate::raft::model::Server) -> R<Turn> {
 
 /// Fn `raft.server.others`, `raft/server.slg:45`.
 pub fn others(me: Int, kept: &crate::raft::model::Kept) -> R<Vec<Int>> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.others")?;
     let result: Vec<Int> = rt::list::filter(
         &crate::raft::model::members(&kept.log)?.iter().cloned().collect::<Vec<_>>(),
         |&it: &Int| -> R<bool> { Ok(it != me) },
@@ -128,7 +126,6 @@ pub fn counted(
     s: &crate::raft::model::Server,
     votes: &BTreeSet<Int>,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.counted")?;
     rt::claim(
         crate::conform::set_server_no(votes)?,
         "argument `votes` of raft.server.counted",
@@ -177,7 +174,6 @@ pub fn beat(
     me: Int,
     s: &crate::raft::model::Server,
 ) -> R<Vec<crate::raft::model::Message>> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.beat")?;
     rt::list::flat_map(
         &others(me, &s.kept)?,
         |&n: &Int| -> R<Vec<crate::raft::model::Message>> { shown(me, s, n) },
@@ -190,7 +186,6 @@ pub fn shown(
     s: &crate::raft::model::Server,
     to: Int,
 ) -> R<Vec<crate::raft::model::Message>> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.shown")?;
     rt::claim(crate::conform::server_no(&to)?, "argument `to` of raft.server.shown")?;
     Ok(
         match &s.role {
@@ -227,7 +222,6 @@ pub fn append(
     s: &crate::raft::model::Server,
     what: &crate::raft::model::What,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.append")?;
     if !leads(s)? {
         return Turn::new(s.to_owned(), None);
     }
@@ -253,7 +247,6 @@ pub fn caught_up(
     s: &crate::raft::model::Server,
     term: Int,
 ) -> R<crate::raft::model::Server> {
-    rt::claim(crate::conform::term(&term)?, "argument `term` of raft.server.caught_up")?;
     Ok(
         if term > s.kept.term {
             {
@@ -286,7 +279,6 @@ pub fn hear(
     s: &crate::raft::model::Server,
     m_: &crate::raft::model::Message,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.hear")?;
     let now: crate::raft::model::Server = caught_up(s, m_.term)?;
     let timely: bool = m_.term == now.kept.term;
     Ok(
@@ -331,8 +323,6 @@ pub fn answer(
     to: Int,
     says: &crate::raft::model::Says,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.answer")?;
-    rt::claim(crate::conform::server_no(&to)?, "argument `to` of raft.server.answer")?;
     Turn::new(
         s.to_owned(),
         Some(
@@ -351,8 +341,6 @@ pub fn vote(
     last: &crate::raft::model::Place,
     timely: bool,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.vote")?;
-    rt::claim(crate::conform::server_no(&asks)?, "argument `asks` of raft.server.vote")?;
     let yes: bool = (timely
         && (match s.kept.vote.clone() {
             Opt::Some(x) => x,
@@ -386,8 +374,6 @@ pub fn vote(
 
 /// Fn `raft.server.voted`, `raft/server.slg:119`.
 pub fn voted(me: Int, s: &crate::raft::model::Server, by: Int) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.voted")?;
-    rt::claim(crate::conform::server_no(&by)?, "argument `by` of raft.server.voted")?;
     Ok(
         match &s.role {
             crate::raft::model::Role::Candidate { votes, .. } => {
@@ -409,11 +395,6 @@ pub fn follow(
     entries: &[crate::raft::model::Entry],
     commit: Int,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.follow")?;
-    rt::claim(
-        crate::conform::server_no(&leader)?,
-        "argument `leader` of raft.server.follow",
-    )?;
     rt::claim(
         crate::conform::index(&commit)?,
         "argument `commit` of raft.server.follow",
@@ -495,8 +476,6 @@ pub fn told(
     by: Int,
     upto: &Opt<Int>,
 ) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.told")?;
-    rt::claim(crate::conform::server_no(&by)?, "argument `by` of raft.server.told")?;
     rt::claim(
         crate::conform::option_index(upto)?,
         "argument `upto` of raft.server.told",
@@ -548,7 +527,6 @@ pub fn settled(
     me: Int,
     s: &crate::raft::model::Server,
 ) -> R<crate::raft::model::Server> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.settled")?;
     Ok(
         match &s.role {
             crate::raft::model::Role::Leader { held, .. } => {
@@ -599,7 +577,6 @@ pub fn settled(
 ///
 /// Fn `raft.server.change`, `raft/server.slg:181`.
 pub fn change(me: Int, s: &crate::raft::model::Server, who: Int) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.change")?;
     rt::claim(crate::conform::server_no(&who)?, "argument `who` of raft.server.change")?;
     let all: BTreeSet<Int> = crate::raft::model::members(&s.kept.log)?;
     let next: BTreeSet<Int> = if all.contains(&who) {

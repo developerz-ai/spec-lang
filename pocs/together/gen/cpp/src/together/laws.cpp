@@ -9,7 +9,6 @@ namespace slg_program::together::laws {
 // fn together.laws.follows (together/laws.slg:23)
 bool follows(const rt::List<slg_program::together::model::Change>& log, const slg_program::together::model::Change& c) {
   rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  rt::claim(valid(c), "argument `c`");
   const auto mine =
       rt::filter(log, [&](const slg_program::together::model::Change& it) { return it.name.by == c.name.by; });
   return c.name.no == rt::size(mine) + 1_i && slg_program::together::laws::match_act(log, mine, c.act);
@@ -18,9 +17,7 @@ bool follows(const rt::List<slg_program::together::model::Change>& log, const sl
 // fn together.laws.match_act (together/laws.slg:28)
 bool match_act(const rt::List<slg_program::together::model::Change>& log,
                const rt::List<slg_program::together::model::Change>& mine, const slg_program::together::model::Act& a) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  rt::claim(std::ranges::all_of(mine, [](const auto& item_2) { return valid(item_2); }), "argument `mine`");
-  rt::claim(valid(a), "argument `a`");
+  rt::claim(std::ranges::all_of(mine, [](const auto& item) { return valid(item); }), "argument `mine`");
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
     const auto erased = std::get<slg_program::together::model::Act::Edit>(a.alt).erased;
     const auto after = std::get<slg_program::together::model::Act::Edit>(a.alt).after;
@@ -187,14 +184,12 @@ rt::Set<slg_program::together::model::Name> undone(const rt::List<slg_program::t
 // fn together.laws.common (together/laws.slg:124)
 rt::List<slg_program::together::model::Key> common(const rt::List<slg_program::together::model::Cell>& a,
                                                    const rt::List<slg_program::together::model::Cell>& b) {
-  rt::claim(std::ranges::all_of(a, [](const auto& item) { return valid(item); }), "argument `a`");
-  rt::claim(std::ranges::all_of(b, [](const auto& item_2) { return valid(item_2); }), "argument `b`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
     const auto there = rt::map(b, [&](const slg_program::together::model::Cell& it) { return it.key; });
     return rt::filter(rt::map(a, [&](const slg_program::together::model::Cell& it) { return it.key; }),
                       [&](const slg_program::together::model::Key& it) { return rt::contains(there, it); });
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_3) { return valid(item_3); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
 }
 
@@ -202,11 +197,6 @@ rt::List<slg_program::together::model::Key> common(const rt::List<slg_program::t
 rt::Int still_coming(const rt::List<slg_program::together::model::Change>& sent,
                      const rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>& desks,
                      slg_program::together::room::Seat to) {
-  rt::claim(std::ranges::all_of(sent, [](const auto& item) { return valid(item); }), "argument `sent`");
-  rt::claim((std::ranges::all_of(
-                 desks, [](const auto& entry) { return slg_program::together::room::valid_seat(entry.first); }) &&
-             std::ranges::all_of(desks, [](const auto& entry) { return valid(entry.second); })),
-            "argument `desks`");
   rt::claim(slg_program::together::room::valid_seat(to), "argument `to`");
   return rt::contains(desks, to) ? rt::size(slg_program::together::desk::lacks(rt::at(desks, to), sent))
                                  : rt::size(sent);
@@ -215,10 +205,6 @@ rt::Int still_coming(const rt::List<slg_program::together::model::Change>& sent,
 // fn together.laws.read (together/laws.slg:152)
 rt::Text read(const rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>& desks,
               slg_program::together::room::Seat who) {
-  rt::claim((std::ranges::all_of(
-                 desks, [](const auto& entry) { return slg_program::together::room::valid_seat(entry.first); }) &&
-             std::ranges::all_of(desks, [](const auto& entry) { return valid(entry.second); })),
-            "argument `desks`");
   rt::claim(slg_program::together::room::valid_seat(who), "argument `who`");
   return rt::contains(desks, who) ? slg_program::together::shared::text(rt::at(desks, who).text) : ""s;
 }
@@ -231,8 +217,6 @@ rt::Text spliced(const rt::Text& t, rt::Int at, rt::Int cut, const rt::Text& add
 // fn together.laws.spared (together/laws.slg:183)
 bool spared(const slg_program::together::desk::Desk& before, const slg_program::together::desk::Desk& after,
             slg_program::together::model::Site who) {
-  rt::claim(valid(before), "argument `before`");
-  rt::claim(valid(after), "argument `after`");
   rt::claim(slg_program::together::model::valid_site(who), "argument `who`");
   const auto was = rt::filter(slg_program::together::shared::shown(before.text),
                               [&](const slg_program::together::model::Cell& it) { return it.key.of.by != who; });
@@ -248,7 +232,6 @@ bool spared(const slg_program::together::desk::Desk& before, const slg_program::
 
 // fn together.laws.onward (together/laws.slg:197)
 bool onward(const rt::List<slg_program::together::model::Cell>& line) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   return rt::all(rt::list(rt::Range{0_i, rt::size(line), false}), [&](rt::Int i) {
     return !rt::any(line, [&](const slg_program::together::model::Cell& it) {
       return it.after == rt::some(rt::at(line, i).key);
@@ -261,7 +244,6 @@ bool onward(const rt::List<slg_program::together::model::Cell>& line) {
 
 // fn together.laws.backward (together/laws.slg:205)
 bool backward(const rt::List<slg_program::together::model::Cell>& line) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   return rt::all(rt::list(rt::Range{0_i, rt::size(line), false}), [&](rt::Int i) -> bool {
     const auto b = rt::at(line, i);
     const auto fronts = rt::filter(rt::list(rt::Range{0_i, rt::size(line), false}),
@@ -277,8 +259,6 @@ bool backward(const rt::List<slg_program::together::model::Cell>& line) {
 // fn together.laws.excused (together/laws.slg:211)
 bool excused(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& a,
              rt::Int b) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
-  rt::claim(valid(a), "argument `a`");
   if (a.after == rt::at(line, b).after) {
     return false;
   }
@@ -290,7 +270,6 @@ bool excused(const rt::List<slg_program::together::model::Cell>& line, const slg
 // fn together.laws.start_of (together/laws.slg:218)
 rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
                  const rt::Option<slg_program::together::model::Key>& key) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   rt::claim((!key.has_value() || valid((*key))), "argument `key`");
   if (key.has_value()) {
     const auto k = (*key);
@@ -308,9 +287,6 @@ rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
 // fn together.laws.stems (together/laws.slg:223)
 bool stems(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c,
            const rt::Option<slg_program::together::model::Key>& from) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
-  rt::claim(valid(c), "argument `c`");
-  rt::claim((!from.has_value() || valid((*from))), "argument `from`");
   rt::Option<slg_program::together::model::Key> at = c.after;
   for ([[maybe_unused]] const auto& _ : line) {
     if (at == from) {

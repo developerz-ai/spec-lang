@@ -25,7 +25,6 @@ bool valid_few(const Few& value) {
 // somebody who has done nothing and heard nothing yet
 // fn together.room.desk_of (together/room.slg:29)
 slg_program::together::desk::Desk desk_of(program::Machine& ctx, slg_program::together::room::Seat who) {
-  rt::claim(slg_program::together::room::valid_seat(who), "argument `who`");
   const auto result = [&]() -> slg_program::together::desk::Desk {
     return rt::or_else([&] { return rt::at(ctx.world.desks, who); },
                        [&] { return rt::checked(slg_program::together::desk::Desk{.site = who}); });
@@ -37,7 +36,6 @@ slg_program::together::desk::Desk desk_of(program::Machine& ctx, slg_program::to
 // on their way to somebody: made by others, and not there yet
 // fn together.room.coming (together/room.slg:32)
 rt::List<slg_program::together::model::Change> coming(program::Machine& ctx, slg_program::together::room::Seat to) {
-  rt::claim(slg_program::together::room::valid_seat(to), "argument `to`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Change> {
     return slg_program::together::desk::lacks(slg_program::together::room::desk_of(ctx, to), ctx.world.sent);
   }();
@@ -48,7 +46,6 @@ rt::List<slg_program::together::model::Change> coming(program::Machine& ctx, slg
 // made by anybody, and there already
 // fn together.room.come (together/room.slg:35)
 rt::List<slg_program::together::model::Change> come(program::Machine& ctx, slg_program::together::room::Seat to) {
-  rt::claim(slg_program::together::room::valid_seat(to), "argument `to`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Change> {
     const auto left = slg_program::together::room::coming(ctx, to);
     return rt::filter(ctx.world.sent,

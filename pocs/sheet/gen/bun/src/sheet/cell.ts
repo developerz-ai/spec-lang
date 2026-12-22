@@ -122,7 +122,6 @@ export function named(typed: string): rt.Option<Cell> {
 
 /** fn just (sheet/cell.slg:85) */
 export function just(at: Cell): Block {
-  rt.check(Cell, at, "argument `at`");
   return Block.make([at.row, at.col, at.row, at.col]);
 }
 

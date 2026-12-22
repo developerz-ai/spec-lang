@@ -104,6 +104,10 @@ fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, Str
         &spec_lang_lir::lower(program)?,
         eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
     );
+    for c in &checks {
+        let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted argument"));
+        assert!(wrong.is_none(), "{}: no printed program would see this: {wrong:?}", c.name);
+    }
     let said = checks.iter().filter_map(|c| Some((c.name.clone(), saw(c.diag.as_ref()?)?))).collect();
     let says = |c: &eval::CheckOutcome| if c.vacuous { "vacuous" } else { c.status.as_str() };
     Ok((checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect(), said))

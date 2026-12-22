@@ -18,8 +18,6 @@ bool valid(const Person& value) {
 // fn together.story.did (together/story.slg:20)
 slg_program::together::story::Person did(const slg_program::together::story::Person& p,
                                          const slg_program::together::desk::Did& d) {
-  rt::claim(valid(p), "argument `p`");
-  rt::claim(valid(d), "argument `d`");
   const auto result = [&]() -> slg_program::together::story::Person {
     return rt::checked(slg_program::together::story::Person{
         .desk = d.desk, .log = rt::concat(p.log, rt::List<slg_program::together::model::Change>{d.change})});
@@ -33,7 +31,6 @@ slg_program::together::story::Person did(const slg_program::together::story::Per
 slg_program::together::story::Person told(const slg_program::together::story::Person& p,
                                           const rt::List<slg_program::together::model::Change>& news) {
   rt::claim(valid(p), "argument `p`");
-  rt::claim(std::ranges::all_of(news, [](const auto& item) { return valid(item); }), "argument `news`");
   const auto result = [&]() -> slg_program::together::story::Person {
     slg_program::together::story::Person now = p;
     for (const auto& c : slg_program::together::desk::lacks(p.desk, news)) {
@@ -52,10 +49,6 @@ slg_program::together::story::Person step(
     const slg_program::together::story::Person& p, const rt::Text& verb, const rt::List<rt::Text>& rest,
     const rt::Map<slg_program::together::model::Site, slg_program::together::story::Person>& people) {
   rt::claim(valid(p), "argument `p`");
-  rt::claim((std::ranges::all_of(
-                 people, [](const auto& entry) { return slg_program::together::model::valid_site(entry.first); }) &&
-             std::ranges::all_of(people, [](const auto& entry) { return valid(entry.second); })),
-            "argument `people`");
   const auto result = [&]() -> slg_program::together::story::Person {
     if (verb == "edits"s) {
       return slg_program::together::story::did(p, [&]() -> slg_program::together::desk::Did {

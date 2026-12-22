@@ -33,12 +33,6 @@ bool valid(const Shared& value) {
 // fn together.shared.count (together/shared.slg:23)
 rt::Int count(const rt::Map<slg_program::together::model::Site, slg_program::together::model::No>& heard,
               slg_program::together::model::Site by) {
-  rt::claim((std::ranges::all_of(
-                 heard, [](const auto& entry) { return slg_program::together::model::valid_site(entry.first); }) &&
-             std::ranges::all_of(
-                 heard, [](const auto& entry) { return slg_program::together::model::valid_no(entry.second); })),
-            "argument `heard`");
-  rt::claim(slg_program::together::model::valid_site(by), "argument `by`");
   const auto subject = rt::get(heard, by);
   if (subject.has_value()) {
     const auto no = (*subject);
@@ -58,7 +52,6 @@ bool has(const rt::Map<slg_program::together::model::Site, slg_program::together
              std::ranges::all_of(
                  heard, [](const auto& entry) { return slg_program::together::model::valid_no(entry.second); })),
             "argument `heard`");
-  rt::claim(valid(name), "argument `name`");
   return name.no <= slg_program::together::shared::count(heard, name.by);
 }
 
@@ -83,7 +76,6 @@ rt::List<slg_program::together::model::Key> listed(const rt::Option<slg_program:
 // the characters a change speaks of
 // fn together.shared.names (together/shared.slg:37)
 rt::List<slg_program::together::model::Key> names(const slg_program::together::model::Act& a) {
-  rt::claim(valid(a), "argument `a`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
     if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
       const auto erased = std::get<slg_program::together::model::Act::Edit>(a.alt).erased;
@@ -108,11 +100,6 @@ rt::List<slg_program::together::model::Key> names(const slg_program::together::m
 // fn together.shared.is_next (together/shared.slg:44)
 bool is_next(const rt::Map<slg_program::together::model::Site, slg_program::together::model::No>& heard,
              const slg_program::together::model::Change& c) {
-  rt::claim((std::ranges::all_of(
-                 heard, [](const auto& entry) { return slg_program::together::model::valid_site(entry.first); }) &&
-             std::ranges::all_of(
-                 heard, [](const auto& entry) { return slg_program::together::model::valid_no(entry.second); })),
-            "argument `heard`");
   rt::claim(valid(c), "argument `c`");
   return c.name.no == slg_program::together::shared::count(heard, c.name.by) + 1_i &&
          rt::all(slg_program::together::shared::names(c.act), [&](const slg_program::together::model::Key& it) {
@@ -134,7 +121,6 @@ bool is_shown(const rt::Set<slg_program::together::model::Name>& taken_back,
 // what a person reads
 // fn together.shared.shown (together/shared.slg:52)
 rt::List<slg_program::together::model::Cell> shown(const slg_program::together::shared::Shared& s) {
-  rt::claim(valid(s), "argument `s`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
     const auto taken_back = s.taken_back;
     return rt::filter(s.line, [&](const slg_program::together::model::Cell& it) {
@@ -148,7 +134,6 @@ rt::List<slg_program::together::model::Cell> shown(const slg_program::together::
 // what a person reads, as one text
 // fn together.shared.text (together/shared.slg:58)
 rt::Text text(const slg_program::together::shared::Shared& s) {
-  rt::claim(valid(s), "argument `s`");
   return rt::join(rt::map(slg_program::together::shared::shown(s),
                           [&](const slg_program::together::model::Cell& it) { return it.char_; }),
                   ""s);
@@ -167,7 +152,6 @@ rt::List<slg_program::together::model::Cell> cells(const slg_program::together::
                                                    const rt::Text& typed,
                                                    const rt::Option<slg_program::together::model::Key>& after,
                                                    const rt::Option<slg_program::together::model::Key>& before) {
-  rt::claim(valid(name), "argument `name`");
   rt::claim((!after.has_value() || valid((*after))), "argument `after`");
   rt::claim((!before.has_value() || valid((*before))), "argument `before`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
@@ -189,8 +173,6 @@ rt::List<slg_program::together::model::Cell> cells(const slg_program::together::
 // fn together.shared.insert (together/shared.slg:75)
 rt::List<slg_program::together::model::Cell> insert(const rt::List<slg_program::together::model::Cell>& line,
                                                     const rt::List<slg_program::together::model::Cell>& run) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
-  rt::claim(std::ranges::all_of(run, [](const auto& item_2) { return valid(item_2); }), "argument `run`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
     if (rt::size(run) == 0_i) {
       return line;
@@ -198,7 +180,7 @@ rt::List<slg_program::together::model::Cell> insert(const rt::List<slg_program::
     const auto at = slg_program::together::place::place(line, rt::first(run));
     return rt::concat(rt::concat(rt::take(line, at), run), rt::drop(line, at));
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_3) { return valid(item_3); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
 }
 
@@ -206,21 +188,19 @@ rt::List<slg_program::together::model::Cell> insert(const rt::List<slg_program::
 rt::List<slg_program::together::model::Cell> erase(const rt::List<slg_program::together::model::Cell>& line,
                                                    const rt::List<slg_program::together::model::Key>& keys,
                                                    const slg_program::together::model::Name& by) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
-  rt::claim(std::ranges::all_of(keys, [](const auto& item_2) { return valid(item_2); }), "argument `keys`");
-  rt::claim(valid(by), "argument `by`");
+  rt::claim(std::ranges::all_of(keys, [](const auto& item) { return valid(item); }), "argument `keys`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
     return rt::size(keys) == 0_i ? line : rt::map(line, [&](const slg_program::together::model::Cell& c) {
       return rt::contains(keys, c.key) ? [&] {
         auto changed = c;
         changed.erased_by = rt::set_union(c.erased_by, rt::Set<slg_program::together::model::Name>{by});
-        rt::claim(std::ranges::all_of(changed.erased_by, [](const auto& item_3) { return valid(item_3); }),
+        rt::claim(std::ranges::all_of(changed.erased_by, [](const auto& item_2) { return valid(item_2); }),
                   "field `erased_by`");
         return changed;
       }() : c;
     });
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_3) { return valid(item_3); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
   return result;
 }
 
@@ -297,7 +277,6 @@ slg_program::together::shared::Shared take_in(const slg_program::together::share
 // fn together.shared.hear (together/shared.slg:100)
 slg_program::together::shared::Shared hear(const slg_program::together::shared::Shared& s,
                                            const slg_program::together::model::Change& c) {
-  rt::claim(valid(s), "argument `s`");
   rt::claim(valid(c), "argument `c`");
   const auto result = [&]() -> slg_program::together::shared::Shared {
     if (slg_program::together::shared::has(s.heard, c.name)) {

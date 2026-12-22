@@ -19,11 +19,6 @@ bool valid(const Step& value) {
 // fn raft.tests.middle.moves (raft/tests/middle.slg:13)
 rt::List<slg_program::raft::cluster::Move> moves(
     const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps) {
-  rt::claim(std::ranges::all_of(steps,
-                                [](const auto& item) {
-    return std::ranges::all_of(item, [](const auto& item_2) { return valid(item_2); });
-  }),
-            "argument `steps`");
   const auto result = [&]() -> rt::List<slg_program::raft::cluster::Move> {
     return rt::flat_map(steps, [&](const rt::List<slg_program::raft::tests::middle::Step>& some) {
       return rt::flat_map(some, [&](const slg_program::raft::tests::middle::Step& s) {
@@ -34,7 +29,7 @@ rt::List<slg_program::raft::cluster::Move> moves(
       });
     });
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_3) { return valid(item_3); }), "the result");
+  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
 }
 

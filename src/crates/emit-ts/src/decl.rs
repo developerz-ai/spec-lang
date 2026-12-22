@@ -133,7 +133,7 @@ impl<'l> Code<'_, '_, 'l> {
 
     fn check_params(&mut self, params: &[Param], names: &[String]) {
         for (p, name) in params.iter().zip(names) {
-            if !self.out.plan.facts.check_is_trivial(&p.check) {
+            if self.out.plan.facts.asks(p) {
                 let ty = self.out.declared_value(&p.check);
                 let what = template_part(&p.name);
                 let check = self.out.rt("check");

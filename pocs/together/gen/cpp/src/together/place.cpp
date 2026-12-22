@@ -8,7 +8,6 @@ namespace slg_program::together::place {
 // a character that is not in the line has no place in it, and whoever asks has to wait for it
 // fn together.place.index (together/place.slg:11)
 rt::Int index(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Key& key) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   rt::claim(valid(key), "argument `key`");
   return rt::unwrap_or([&] {
     return rt::position(line, [&](const slg_program::together::model::Cell& it) { return it.key == key; });
@@ -18,7 +17,6 @@ rt::Int index(const rt::List<slg_program::together::model::Cell>& line, const sl
 // what a character was typed after; the line begins one before its first character
 // fn together.place.left_of (together/place.slg:14)
 rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   rt::claim(valid(c), "argument `c`");
   if (c.after.has_value()) {
     const auto key = (*c.after);
@@ -34,7 +32,6 @@ rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const 
 // fn together.place.right_of (together/place.slg:20)
 rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
                  const slg_program::together::model::Cell& c) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   rt::claim(valid(c), "argument `c`");
   if (c.before.has_value()) {
     const auto key = (*c.before);
@@ -49,8 +46,6 @@ rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
 // the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it
 // fn together.place.place (together/place.slg:26)
 rt::Int place(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
-  rt::claim(valid(c), "argument `c`");
   const auto left = slg_program::together::place::left_of(line, c);
   const auto right = slg_program::together::place::right_of(line, c);
   rt::Int at = left + 1_i;

@@ -29,7 +29,6 @@ export function bad(c: sheetFormula.Code): value.Value {
 
 /** fn exact (sheet/calc.slg:24) */
 export function exact(n: rt.Option<number_.Number_>): value.Value {
-  rt.check(rt.option(number_.Number_), n, "argument `n`");
   if (n.kind === "Some") {
     const x = n.value;
     return value.Value.make("Num", [x]);
@@ -129,8 +128,6 @@ export function arithmetic(op: sheetFormula.Reckoning, a: number_.Number_, b: nu
 
 /** fn power (sheet/calc.slg:74): whole powers only: any other has no exact answer. `0^0` has none that all agree on, so it is an error */
 export function power(a: number_.Number_, b: number_.Number_): value.Value {
-  rt.check(number_.Number_, a, "argument `a`");
-  rt.check(number_.Number_, b, "argument `b`");
   if (b.under !== 1n) {
     return rt.check(value.Value, bad(sheetFormula.Code.make("NoNumber")));
   }
@@ -156,7 +153,6 @@ export function power(a: number_.Number_, b: number_.Number_): value.Value {
 
 /** fn place (sheet/calc.slg:85): numbers before texts before FALSE before TRUE */
 export function place(v: value.Value): bigint {
-  rt.check(value.Value, v, "argument `v`");
   if (v.kind === "Empty") {
     return 0n;
   }
@@ -177,8 +173,6 @@ export function place(v: value.Value): bigint {
 
 /** fn beside (sheet/calc.slg:94): an empty cell beside another value is the nothing of its kind */
 export function beside(v: value.Value, other: value.Value): value.Value {
-  rt.check(value.Value, v, "argument `v`");
-  rt.check(value.Value, other, "argument `other`");
   const subject = [v, other] as const;
   if (subject[0].kind === "Empty" && subject[1].kind === "Str") {
     return value.Value.make("Str", [""]);
@@ -222,8 +216,6 @@ export function sides(less: boolean, same: boolean): bigint {
 
 /** fn compared (sheet/calc.slg:124) */
 export function compared(op: sheetFormula.Comparing, a: value.Value, b: value.Value): boolean {
-  rt.check(value.Value, a, "argument `a`");
-  rt.check(value.Value, b, "argument `b`");
   if (op.kind === "Same") {
     return order(a, b) === 0n;
   }
@@ -247,8 +239,6 @@ export function compared(op: sheetFormula.Comparing, a: value.Value, b: value.Va
 
 /** fn reckoned (sheet/calc.slg:133): the left number is asked for first, so its error is the answer when both are wrong */
 export function reckoned(op: sheetFormula.Reckoning, a: value.Value, b: value.Value): value.Value {
-  rt.check(value.Value, a, "argument `a`");
-  rt.check(value.Value, b, "argument `b`");
   const subject = [asNumber(a), asNumber(b)] as const;
   if (subject[0].kind === "Num" && subject[1].kind === "Num") {
     const x = subject[0].is;
@@ -265,8 +255,6 @@ export function reckoned(op: sheetFormula.Reckoning, a: value.Value, b: value.Va
 
 /** fn combined (sheet/calc.slg:140): an error on either side is the answer, the left one first */
 export function combined(op: sheetFormula.Op, a: value.Value, b: value.Value): value.Value {
-  rt.check(value.Value, a, "argument `a`");
-  rt.check(value.Value, b, "argument `b`");
   const subject = [a, b, op] as const;
   if (subject[0].kind === "Bad") {
     return rt.check(value.Value, a);
@@ -293,8 +281,6 @@ export function given(
   args: readonly sheetFormula.Expr[],
   sight: rt.OrdMap<cell.Cell, value.Value>,
 ): readonly value.Value[] {
-  rt.check(rt.list(sheetFormula.Expr), args, "argument `args`");
-  rt.check(Sight, sight, "argument `sight`");
   return rt.check(
     rt.list(value.Value),
     args.flatMap((arg: sheetFormula.Expr) => {
@@ -313,8 +299,6 @@ export function given(
 
 /** fn seen (sheet/calc.slg:158) */
 export function seen(b: cell.Block, sight: rt.OrdMap<cell.Cell, value.Value>): readonly value.Value[] {
-  rt.check(cell.Block, b, "argument `b`");
-  rt.check(Sight, sight, "argument `sight`");
   return rt.check(
     rt.list(value.Value),
     sight
@@ -337,8 +321,6 @@ export function numberIn(v: value.Value): readonly number_.Number_[] {
 
 /** fn numbers (sheet/calc.slg:168): the first error of what is given is the answer */
 export function numbers(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cell.Cell, value.Value>): Given {
-  rt.check(rt.list(sheetFormula.Expr), args, "argument `args`");
-  rt.check(Sight, sight, "argument `sight`");
   const found = given(args, sight);
   const subject = rt.find(found, (it: value.Value) => it.kind === "Bad");
   if (subject.kind === "Some") {
@@ -413,8 +395,6 @@ export function most(ns: readonly number_.Number_[]): number_.Number_ {
 
 /** fn rounded (sheet/calc.slg:198): the whole part of the second number says to how many decimals; more than eighteen either way do not fit */
 export function rounded(a: value.Value, b: value.Value): value.Value {
-  rt.check(value.Value, a, "argument `a`");
-  rt.check(value.Value, b, "argument `b`");
   const subject = [asNumber(a), asNumber(b)] as const;
   if (subject[0].kind === "Num" && subject[1].kind === "Num") {
     const x = subject[0].is;
@@ -435,8 +415,6 @@ export function rounded(a: value.Value, b: value.Value): value.Value {
 
 /** fn chosen (sheet/calc.slg:209): only the branch taken is worked out, so `IF(B1=0,0,A1/B1)` never divides by zero */
 export function chosen(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
-  rt.check(rt.list(sheetFormula.Expr), args, "argument `args`");
-  rt.check(Sight, sight, "argument `sight`");
   const subject = asFlag(answer(rt.at(args, 0n), sight));
   if (subject.kind === "Flag" && subject.is === true) {
     return rt.check(value.Value, answer(rt.at(args, 1n), sight));
@@ -458,7 +436,6 @@ export function called(
   sight: rt.OrdMap<cell.Cell, value.Value>,
 ): value.Value {
   rt.check(rt.list(sheetFormula.Expr), args, "argument `args`");
-  rt.check(Sight, sight, "argument `sight`");
   if (f.kind === "Sum") {
     const subject = numbers(args, sight);
     if (subject.kind === "Numbers") {
@@ -534,7 +511,6 @@ export function called(
 /** fn answer (sheet/calc.slg:241): a block of cells where one value is wanted has no answer: which of them would it be? */
 export function answer(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
   rt.check(sheetFormula.Expr, e, "argument `e`");
-  rt.check(Sight, sight, "argument `sight`");
   if (e.kind === "Amount") {
     const n = e.is;
     return value.Value.make("Num", [number_.worth(n)]);
@@ -604,7 +580,6 @@ export function answer(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.V
 /** fn worth (sheet/calc.slg:263): a formula always shows something: of an empty cell, 0 */
 export function worth(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
   rt.check(sheetFormula.Expr, e, "argument `e`");
-  rt.check(Sight, sight, "argument `sight`");
   const found = answer(e, sight);
   return rt.check(value.Value, found.kind === "Empty" ? value.Value.make("Num", [number_.zero()]) : found);
 }

@@ -42,21 +42,16 @@ export function plus(a: Vec3, b: Vec3): Vec3 {
 
 /** fn minus (hop/geom.slg:17) */
 export function minus(a: Vec3, b: Vec3): Vec3 {
-  rt.check(Vec3, a, "argument `a`");
-  rt.check(Vec3, b, "argument `b`");
   return Vec3.make([a.x - b.x, a.y - b.y, a.z - b.z]);
 }
 
 /** fn scaled (hop/geom.slg:19) */
 export function scaled(v: Vec3, k: bigint): Vec3 {
-  rt.check(Vec3, v, "argument `v`");
   return Vec3.make([rt.mul(v.x, k), rt.mul(v.y, k), rt.mul(v.z, k)]);
 }
 
 /** fn shifted (hop/geom.slg:21) */
 export function shifted(b: Box, by: Vec3): Box {
-  rt.check(Box, b, "argument `b`");
-  rt.check(Vec3, by, "argument `by`");
   return Box.make([plus(b.lo, by), plus(b.hi, by)]);
 }
 
@@ -72,7 +67,6 @@ export function aroundFeet(feet: Vec3, half: Vec3): Box {
 
 /** fn around_centre (hop/geom.slg:30): a gem is placed by its centre */
 export function aroundCentre(c: Vec3, half: bigint): Box {
-  rt.check(Vec3, c, "argument `c`");
   return Box.make([
     Vec3.make([rt.sub(c.x, half), rt.sub(c.y, half), rt.sub(c.z, half)]),
     Vec3.make([rt.add(c.x, half), rt.add(c.y, half), rt.add(c.z, half)]),
@@ -97,8 +91,6 @@ export function touches(a: Box, b: Box): boolean {
 
 /** fn over (hop/geom.slg:62): the footprints meet strictly: standing needs some floor under the feet, not an edge */
 export function over(a: Box, b: Box): boolean {
-  rt.check(Box, a, "argument `a`");
-  rt.check(Box, b, "argument `b`");
   return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z;
 }
 

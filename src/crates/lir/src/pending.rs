@@ -509,11 +509,15 @@ fn of(info: &Info, what: &str) -> Diag {
 }
 
 fn declared_so(lir: &Lir, what: fn(&Info) -> Option<&'static str>) -> Vec<Diag> {
+    infos(lir).filter_map(|i| what(i).map(|w| of(i, w))).collect()
+}
+
+/// What every declaration says of itself.
+pub(crate) fn infos(lir: &Lir) -> impl Iterator<Item = &Info> {
     let infos = lir.types.iter().map(|t| &t.info).chain(lir.consts.iter().map(|c| &c.info));
     let infos = infos.chain(lir.states.iter().map(|s| &s.info)).chain(lir.fns.iter().map(|f| &f.info));
     let infos = infos.chain(lir.rules.iter().map(|r| &r.info)).chain(lir.events.iter().map(|e| &e.info));
-    let infos = infos.chain(lir.tests.iter().map(|t| &t.info)).chain(lir.laws.iter().map(|l| &l.info));
-    infos.filter_map(|i| what(i).map(|w| of(i, w))).collect()
+    infos.chain(lir.tests.iter().map(|t| &t.info)).chain(lir.laws.iter().map(|l| &l.info))
 }
 
 fn guards(lir: &Lir, what: &str, is: fn(&Guard) -> bool) -> Vec<Diag> {

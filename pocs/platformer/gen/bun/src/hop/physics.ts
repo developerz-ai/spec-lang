@@ -142,7 +142,6 @@ export function facing(pad: model.Pad, was: bigint): bigint {
 /** fn slide_x (hop/physics.slg:90): move on one axis, then stop flush against the first solid in the way */
 export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
-  rt.check(rt.list(model.Solid), solids, "argument `solids`");
   if (v === 0n) {
     return Axis.make([at.x, 0n]);
   }
@@ -173,7 +172,6 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
 /** fn slide_z (hop/physics.slg:99) */
 export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
-  rt.check(rt.list(model.Solid), solids, "argument `solids`");
   if (v === 0n) {
     return Axis.make([at.z, 0n]);
   }
@@ -204,7 +202,6 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
 /** fn fall (hop/physics.slg:107): solids stop the body both ways; a mover's top only catches feet that were above it */
 export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], tops: readonly Placed[]): Fall {
   rt.check(geom.Vec3, at, "argument `at`");
-  rt.check(rt.list(model.Solid), solids, "argument `solids`");
   rt.check(rt.list(Placed), tops, "argument `tops`");
   const hits = solids.filter((s: model.Solid) =>
     geom.overlaps(body(geom.Vec3.with(at, { y: rt.add(at.y, v) })), s.box),

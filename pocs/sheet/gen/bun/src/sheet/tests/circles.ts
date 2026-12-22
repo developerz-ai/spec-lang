@@ -2,7 +2,7 @@
 
 import * as rt from "../../runtime/index.ts";
 import * as cell from "../cell.ts";
-import * as value from "../value.ts";
+import type * as value from "../value.ts";
 import * as corner from "./corner.ts";
 
 /** type Typing (sheet/tests/circles.slg:52) */
@@ -56,7 +56,6 @@ export function asCells(
 
 /** fn ring (sheet/tests/circles.slg:46): the way round that a value names */
 export function ring(v: value.Value): readonly cell.Cell[] {
-  rt.check(value.Value, v, "argument `v`");
   if (v.kind === "Bad" && v.is.kind === "Circle") {
     const way = v.is.through;
     return rt.check(rt.list(cell.Cell), way);

@@ -45,7 +45,6 @@ bool valid(const Piece& value) {
 
 // fn together.page.pane (together/page.slg:25)
 slg_program::together::page::Pane pane(program::Machine& ctx, slg_program::together::page::Side side) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   const auto result = [&]() -> slg_program::together::page::Pane {
     return side == 1_i ? ctx.world.table.left : ctx.world.table.right;
   }();
@@ -92,8 +91,6 @@ slg_program::together::page::Splice splice(const rt::Text& was, const rt::Text& 
 // fn together.page.hears (together/page.slg:74)
 slg_program::together::page::Pane hears(const slg_program::together::page::Pane& p,
                                         const rt::List<slg_program::together::model::Change>& cs) {
-  rt::claim(valid(p), "argument `p`");
-  rt::claim(std::ranges::all_of(cs, [](const auto& item) { return valid(item); }), "argument `cs`");
   const auto result = [&]() -> slg_program::together::page::Pane {
     return [&] {
       auto changed = p;
@@ -103,8 +100,7 @@ slg_program::together::page::Pane hears(const slg_program::together::page::Pane&
       });
       changed.coming = {};
       rt::claim(valid(changed.desk), "field `desk`");
-      rt::claim(std::ranges::all_of(changed.coming, [](const auto& item_2) { return valid(item_2); }),
-                "field `coming`");
+      rt::claim(std::ranges::all_of(changed.coming, [](const auto& item) { return valid(item); }), "field `coming`");
       return changed;
     }();
   }();
@@ -115,7 +111,6 @@ slg_program::together::page::Pane hears(const slg_program::together::page::Pane&
 // while the wire is whole, what is on its way is there at once
 // fn together.page.settled (together/page.slg:77)
 slg_program::together::page::Table settled(const slg_program::together::page::Table& t) {
-  rt::claim(valid(t), "argument `t`");
   const auto result = [&]() -> slg_program::together::page::Table {
     return t.apart ? t : [&] {
       auto changed = t;
@@ -133,8 +128,6 @@ slg_program::together::page::Table settled(const slg_program::together::page::Ta
 // fn together.page.sends (together/page.slg:82)
 slg_program::together::page::Pane sends(const slg_program::together::page::Pane& p,
                                         const slg_program::together::model::Change& c) {
-  rt::claim(valid(p), "argument `p`");
-  rt::claim(valid(c), "argument `c`");
   const auto result = [&]() -> slg_program::together::page::Pane {
     return [&] {
       auto changed = p;
@@ -152,9 +145,7 @@ slg_program::together::page::Pane sends(const slg_program::together::page::Pane&
 slg_program::together::page::Table told(program::Machine& ctx, slg_program::together::page::Side side,
                                         const slg_program::together::desk::Did& d,
                                         const rt::Option<slg_program::together::model::Key>& stands) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   rt::claim(valid(d), "argument `d`");
-  rt::claim((!stands.has_value() || valid((*stands))), "argument `stands`");
   const auto result = [&]() -> slg_program::together::page::Table {
     const auto here = [&] {
       auto changed = slg_program::together::page::pane(ctx, side);
@@ -187,7 +178,6 @@ slg_program::together::page::Table told(program::Machine& ctx, slg_program::toge
 // fn together.page.key_before (together/page.slg:93)
 rt::Option<slg_program::together::model::Key> key_before(const slg_program::together::desk::Desk& d,
                                                          slg_program::together::shared::Count at) {
-  rt::claim(valid(d), "argument `d`");
   rt::claim(slg_program::together::shared::valid_count(at), "argument `at`");
   const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
     return at == 0_i ? rt::Option<slg_program::together::model::Key>{}
@@ -200,14 +190,12 @@ rt::Option<slg_program::together::model::Key> key_before(const slg_program::toge
 // what the box of one side holds
 // fn together.page.text (together/page.slg:133)
 rt::Text text(program::Machine& ctx, slg_program::together::page::Side side) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   return slg_program::together::shared::text(slg_program::together::page::pane(ctx, side).desk.text);
 }
 
 // where the caret of one side stands: behind its character, or where that was
 // fn together.page.caret_at (together/page.slg:136)
 slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program::together::page::Side side) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   const auto result = [&]() -> rt::Int {
     const auto subject = slg_program::together::page::pane(ctx, side).caret;
     if (!subject.has_value()) {
@@ -238,7 +226,6 @@ bool is_apart(program::Machine& ctx) {
 // what waits for the wire on its way to one side, as it will go over it
 // fn together.page.held_back (together/page.slg:149)
 rt::List<rt::Text> held_back(program::Machine& ctx, slg_program::together::page::Side side) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   return rt::map(slg_program::together::page::pane(ctx, side).coming,
                  [&](const slg_program::together::model::Change& it) { return slg_program::together::wire::say(it); });
 }
@@ -246,7 +233,6 @@ rt::List<rt::Text> held_back(program::Machine& ctx, slg_program::together::page:
 // who typed what, and what was erased and still marks its place
 // fn together.page.pieces (together/page.slg:155)
 rt::List<slg_program::together::page::Piece> pieces(program::Machine& ctx, slg_program::together::page::Side side) {
-  rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   const auto result = [&]() -> rt::List<slg_program::together::page::Piece> {
     const auto all = slg_program::together::page::pane(ctx, side).desk.text;
     return rt::fold(
@@ -267,7 +253,6 @@ rt::List<slg_program::together::page::Piece> pieces(program::Machine& ctx, slg_p
 rt::List<slg_program::together::page::Piece> joined(const rt::List<slg_program::together::page::Piece>& done,
                                                     const slg_program::together::page::Piece& p) {
   rt::claim(std::ranges::all_of(done, [](const auto& item) { return valid(item); }), "argument `done`");
-  rt::claim(valid(p), "argument `p`");
   const auto result = [&]() -> rt::List<slg_program::together::page::Piece> {
     if (rt::size(done) == 0_i) {
       return rt::List<slg_program::together::page::Piece>{p};

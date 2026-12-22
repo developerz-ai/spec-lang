@@ -105,8 +105,6 @@ rt::Int bob(rt::Int t) {
 // fn hop.render.block (hop/render.slg:53)
 rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box& box,
                                                const slg_program::hop::model::Rgb& color) {
-  rt::claim(valid(box), "argument `box`");
-  rt::claim(valid(color), "argument `color`");
   const auto result = [&]() -> rt::List<slg_program::hop::render::Draw> {
     return rt::List<slg_program::hop::render::Draw>{
         rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Cube{.box = box, .color = color}}),
@@ -142,7 +140,6 @@ rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
 // fn hop.render.scene (hop/render.slg:61)
 slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v) {
-  rt::claim(valid(v), "argument `v`");
   const auto result = [&]() -> slg_program::hop::render::Frame {
     const auto target = slg_program::hop::geom::plus(
         v.player.at,
@@ -234,7 +231,6 @@ rt::Text draw_text(const slg_program::hop::render::Draw& d) {
 // a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
 // fn hop.render.frame_lines (hop/render.slg:104)
 rt::List<rt::Text> frame_lines(const slg_program::hop::render::Frame& f) {
-  rt::claim(valid(f), "argument `f`");
   return rt::concat(rt::concat(rt::List<rt::Text>{rt::concat({"sky ", slg_program::hop::render::rgb_text(f.sky)}),
                                                   rt::concat({"camera ", slg_program::hop::geom::vec_text(f.eye), " ",
                                                               slg_program::hop::geom::vec_text(f.target)}),

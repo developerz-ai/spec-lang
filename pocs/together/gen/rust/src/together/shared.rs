@@ -65,11 +65,6 @@ pub fn count_holds(self_: Int) -> R<bool> {
 ///
 /// Fn `together.shared.count`, `together/shared.slg:23`.
 pub fn count(heard: &BTreeMap<Int, Int>, by: Int) -> R<Int> {
-    rt::claim(
-        crate::conform::map_site_no(heard)?,
-        "argument `heard` of together.shared.count",
-    )?;
-    rt::claim(crate::conform::site(&by)?, "argument `by` of together.shared.count")?;
     let tmp1 = rt::list::map_get(heard, &by);
     Ok(
         match &tmp1 {
@@ -131,10 +126,6 @@ pub fn is_next(
     heard: &BTreeMap<Int, Int>,
     c: &crate::together::model::Change,
 ) -> R<bool> {
-    rt::claim(
-        crate::conform::map_site_no(heard)?,
-        "argument `heard` of together.shared.is_next",
-    )?;
     Ok(
         c.name.no == rt::int::add(count(heard, c.name.by)?, 1)?
             && rt::list::all(

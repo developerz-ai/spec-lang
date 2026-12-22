@@ -68,7 +68,6 @@ rt::Set<slg_program::sheet::cell::Block> reads(const rt::Option<slg_program::she
 
 // fn sheet.book.blocks (sheet/book.slg:39)
 rt::List<slg_program::sheet::cell::Block> blocks(const rt::Option<slg_program::sheet::content::Content>& c) {
-  rt::claim((!c.has_value() || valid((*c))), "argument `c`");
   const auto result = [&]() -> rt::List<slg_program::sheet::cell::Block> {
     if (c.has_value() && std::holds_alternative<slg_program::sheet::content::Content::Formula>((*c).alt)) {
       const auto e = std::get<slg_program::sheet::content::Content::Formula>((*c).alt).is;
@@ -123,7 +122,6 @@ slg_program::sheet::cell::Block within(const slg_program::sheet::cell::Block& b,
 slg_program::sheet::calc::Sight sight(program::Machine& ctx, const slg_program::sheet::formula::Expr& e,
                                       const slg_program::sheet::cell::Block& used) {
   rt::claim(valid(e), "argument `e`");
-  rt::claim(valid(used), "argument `used`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> {
     rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> found =
         rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{};
@@ -204,11 +202,10 @@ rt::Set<slg_program::sheet::cell::Cell> set_of(const rt::List<slg_program::sheet
 rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>> circles(
     const rt::Set<slg_program::sheet::cell::Cell>& waiting,
     const rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>& feeds) {
-  rt::claim(std::ranges::all_of(waiting, [](const auto& item) { return valid(item); }), "argument `waiting`");
   rt::claim((std::ranges::all_of(feeds, [](const auto& entry) { return valid(entry.first); }) &&
              std::ranges::all_of(feeds,
                                  [](const auto& entry) {
-    return std::ranges::all_of(entry.second, [](const auto& item_2) { return valid(item_2); });
+    return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
             "argument `feeds`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>> {
@@ -217,7 +214,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>
     rt::claim((std::ranges::all_of(reads_of, [](const auto& entry_2) { return valid(entry_2.first); }) &&
                std::ranges::all_of(reads_of,
                                    [](const auto& entry_2) {
-      return std::ranges::all_of(entry_2.second, [](const auto& item_3) { return valid(item_3); });
+      return std::ranges::all_of(entry_2.second, [](const auto& item_2) { return valid(item_2); });
     })),
               "`reads_of`");
     for (const auto& from : rt::list(waiting)) {
@@ -235,7 +232,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>
     rt::claim((std::ranges::all_of(found, [](const auto& entry_3) { return valid(entry_3.first); }) &&
                std::ranges::all_of(found,
                                    [](const auto& entry_3) {
-      return std::ranges::all_of(entry_3.second, [](const auto& item_4) { return valid(item_4); });
+      return std::ranges::all_of(entry_3.second, [](const auto& item_3) { return valid(item_3); });
     })),
               "`found`");
     for (const auto& at : rt::list(waiting)) {
@@ -249,7 +246,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>
   rt::claim((std::ranges::all_of(result, [](const auto& entry_2) { return valid(entry_2.first); }) &&
              std::ranges::all_of(result,
                                  [](const auto& entry_2) {
-    return std::ranges::all_of(entry_2.second, [](const auto& item_3) { return valid(item_3); });
+    return std::ranges::all_of(entry_2.second, [](const auto& item_2) { return valid(item_2); });
   })),
             "the result");
   return result;
@@ -298,7 +295,6 @@ slg_program::sheet::book::Plan plan(program::Machine& ctx, const rt::List<slg_pr
 // what a move writes: the step it makes, the last one the other way round, or the last one taken back
 // fn sheet.book.step_of (sheet/book.slg:172)
 slg_program::sheet::book::Edit step_of(program::Machine& ctx, const slg_program::sheet::book::Move& m) {
-  rt::claim(valid(m), "argument `m`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> {
     if (std::holds_alternative<slg_program::sheet::book::Move::Do>(m.alt)) {
       const auto step = std::get<slg_program::sheet::book::Move::Do>(m.alt).step;
@@ -318,7 +314,6 @@ slg_program::sheet::book::Edit step_of(program::Machine& ctx, const slg_program:
 
 // fn sheet.book.turned (sheet/book.slg:180)
 slg_program::sheet::book::Edit turned(const slg_program::sheet::book::Edit& step) {
-  rt::claim(slg_program::sheet::book::valid_edit(step), "argument `step`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> {
     rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> found =
         rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>{};
@@ -336,7 +331,6 @@ slg_program::sheet::book::Edit turned(const slg_program::sheet::book::Edit& step
 
 // fn sheet.book.fits (sheet/book.slg:186)
 bool fits(program::Machine& ctx, const slg_program::sheet::book::Edit& step) {
-  rt::claim(slg_program::sheet::book::valid_edit(step), "argument `step`");
   return rt::all(rt::keys(step), [&](const slg_program::sheet::cell::Cell& it) {
     return rt::get(ctx.world.cells, it) == rt::at(step, it).was;
   });
@@ -347,10 +341,6 @@ bool fits(program::Machine& ctx, const slg_program::sheet::book::Edit& step) {
 slg_program::sheet::book::Edit change(
     program::Machine& ctx,
     const rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>>& now) {
-  rt::claim((std::ranges::all_of(now, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(
-                 now, [](const auto& entry) { return (!entry.second.has_value() || valid((*entry.second))); })),
-            "argument `now`");
   const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> {
     rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> step =
         rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>{};
@@ -372,8 +362,6 @@ slg_program::sheet::book::Edit change(
 // fn sheet.book.moved (sheet/book.slg:254)
 slg_program::sheet::content::Content moved(const slg_program::sheet::content::Content& c,
                                            const slg_program::sheet::shift::Shift& how) {
-  rt::claim(valid(c), "argument `c`");
-  rt::claim(valid(how), "argument `how`");
   const auto result = [&]() -> slg_program::sheet::content::Content {
     if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
       const auto e = std::get<slg_program::sheet::content::Content::Formula>(c.alt).is;
@@ -389,7 +377,6 @@ slg_program::sheet::content::Content moved(const slg_program::sheet::content::Co
 // fn sheet.book.shifted (sheet/book.slg:260)
 rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> shifted(
     program::Machine& ctx, const slg_program::sheet::shift::Shift& how) {
-  rt::claim(valid(how), "argument `how`");
   const auto result =
       [&]() -> rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> {
     rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> now =
@@ -424,7 +411,6 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::
 // nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
 // fn sheet.book.has_room (sheet/book.slg:273)
 bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line) {
-  rt::claim(valid(line), "argument `line`");
   if (std::holds_alternative<slg_program::sheet::cell::Line::Row>(line.alt)) {
     return rt::all(rt::keys(ctx.world.cells), [&](const slg_program::sheet::cell::Cell& it) {
       return it.row < slg_program::sheet::cell::last_row;

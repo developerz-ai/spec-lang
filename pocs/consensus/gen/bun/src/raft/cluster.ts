@@ -158,7 +158,6 @@ export function after(w2: World2, move: Move): World2 {
 
 /** fn led (raft/cluster.slg:97): whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds */
 export function led(servers: rt.OrdMap<bigint, model.Server>, near: bigint): bigint {
-  rt.check(rt.map(model.ServerNo, model.Server), servers, "argument `servers`");
   rt.check(model.ServerNo, near, "argument `near`");
   return rt.check(
     model.ServerNo,

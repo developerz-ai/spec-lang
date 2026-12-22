@@ -144,7 +144,6 @@ rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
 
 // fn sheet.cell.just (sheet/cell.slg:85)
 slg_program::sheet::cell::Block just(const slg_program::sheet::cell::Cell& at) {
-  rt::claim(valid(at), "argument `at`");
   const auto result = [&]() -> slg_program::sheet::cell::Block {
     return rt::checked(
         slg_program::sheet::cell::Block{.top = at.row, .left = at.col, .bottom = at.row, .right = at.col});

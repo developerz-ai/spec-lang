@@ -109,7 +109,6 @@ rt::Int facing(const slg_program::hop::model::Pad& pad, rt::Int was) {
 slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids) {
   rt::claim(valid(at), "argument `at`");
-  rt::claim(std::ranges::all_of(solids, [](const auto& item) { return valid(item); }), "argument `solids`");
   if (v == 0_i) {
     return slg_program::hop::physics::Axis{.pos = at.x, .vel = 0_i};
   }
@@ -141,7 +140,6 @@ slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, 
 slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids) {
   rt::claim(valid(at), "argument `at`");
-  rt::claim(std::ranges::all_of(solids, [](const auto& item) { return valid(item); }), "argument `solids`");
   if (v == 0_i) {
     return slg_program::hop::physics::Axis{.pos = at.z, .vel = 0_i};
   }
@@ -175,8 +173,7 @@ slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt:
                                      const rt::List<slg_program::hop::model::Solid>& solids,
                                      const rt::List<slg_program::hop::physics::Placed>& tops) {
   rt::claim(valid(at), "argument `at`");
-  rt::claim(std::ranges::all_of(solids, [](const auto& item) { return valid(item); }), "argument `solids`");
-  rt::claim(std::ranges::all_of(tops, [](const auto& item_2) { return valid(item_2); }), "argument `tops`");
+  rt::claim(std::ranges::all_of(tops, [](const auto& item) { return valid(item); }), "argument `tops`");
   const auto hits = rt::filter(solids, [&](const slg_program::hop::model::Solid& s) {
     return slg_program::hop::geom::overlaps(slg_program::hop::physics::body([&] {
       auto changed = at;

@@ -28,10 +28,6 @@ pub fn talk(
     b: Int,
 ) -> R<crate::raft::cluster::World> {
     rt::claim(
-        crate::conform::server_no(&a)?,
-        "argument `a` of raft.tests.histories.talk",
-    )?;
-    rt::claim(
         crate::conform::server_no(&b)?,
         "argument `b` of raft.tests.histories.talk",
     )?;
@@ -50,14 +46,6 @@ pub fn talk(
 
 /// Fn `raft.tests.histories.between`, `raft/tests/histories.slg:27`.
 pub fn between(w: &crate::raft::cluster::World, a: Int, b: Int) -> R<Vec<Int>> {
-    rt::claim(
-        crate::conform::server_no(&a)?,
-        "argument `a` of raft.tests.histories.between",
-    )?;
-    rt::claim(
-        crate::conform::server_no(&b)?,
-        "argument `b` of raft.tests.histories.between",
-    )?;
     rt::list::filter(
         &(Range {
             lo: 0,
@@ -85,16 +73,8 @@ pub fn led_by(
     votes: &[Int],
 ) -> R<crate::raft::cluster::World> {
     rt::claim(
-        crate::conform::server_no(&no)?,
-        "argument `no` of raft.tests.histories.led_by",
-    )?;
-    rt::claim(
         crate::conform::term(&term)?,
         "argument `term` of raft.tests.histories.led_by",
-    )?;
-    rt::claim(
-        crate::conform::list_server_no(votes)?,
-        "argument `votes` of raft.tests.histories.led_by",
     )?;
     let mut tmp1 = w.to_owned();
     let tmp2 = Vec::<crate::raft::model::Message>::new();

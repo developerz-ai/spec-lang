@@ -142,7 +142,6 @@ export const Message: rt.RecordType<Message> = rt.record<Message>("raft.model.Me
 
 /** fn end (raft/model.slg:43) */
 export function end(log: readonly Entry[]): Place {
-  rt.check(rt.list(Entry), log, "argument `log`");
   return Place.make([rt.last(log).term, BigInt(log.length) - 1n]);
 }
 
@@ -155,8 +154,6 @@ export function upToDate(theirs: Place, mine: Place): boolean {
 
 /** fn agrees (raft/model.slg:55): two logs that agree on one entry agree on all before it, so this is all a follower asks (§5.3) */
 export function agrees(log: readonly Entry[], at: Place): boolean {
-  rt.check(rt.list(Entry), log, "argument `log`");
-  rt.check(Place, at, "argument `at`");
   const subject = rt.get(log, at.index);
   if (subject.kind === "Some") {
     const e = subject.value;

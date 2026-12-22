@@ -65,7 +65,6 @@ export const Piece: rt.RecordType<Piece> = rt.record<Piece>("together.page.Piece
 
 /** fn pane (together/page.slg:25) */
 export function pane(w: World, side: bigint): Pane {
-  rt.check(Side, side, "argument `side`");
   return rt.check(Pane, side === 1n ? w.table.left : w.table.right);
 }
 
@@ -100,8 +99,6 @@ export function splice(was: string, now: string, caret: bigint): Splice {
 
 /** fn hears (together/page.slg:74) */
 export function hears(p: Pane, cs: readonly model.Change[]): Pane {
-  rt.check(Pane, p, "argument `p`");
-  rt.check(rt.list(model.Change), cs, "argument `cs`");
   return rt.check(
     Pane,
     Pane.with(p, { desk: rt.fold(cs, p.desk, (d: desk.Desk, c: model.Change) => desk.hear(d, c)), coming: [] }),
@@ -110,7 +107,6 @@ export function hears(p: Pane, cs: readonly model.Change[]): Pane {
 
 /** fn settled (together/page.slg:77): while the wire is whole, what is on its way is there at once */
 export function settled(t: Table): Table {
-  rt.check(Table, t, "argument `t`");
   return rt.check(
     Table,
     t.apart ? t : Table.with(t, { left: hears(t.left, t.left.coming), right: hears(t.right, t.right.coming) }),
@@ -119,16 +115,12 @@ export function settled(t: Table): Table {
 
 /** fn sends (together/page.slg:82) */
 export function sends(p: Pane, c: model.Change): Pane {
-  rt.check(Pane, p, "argument `p`");
-  rt.check(model.Change, c, "argument `c`");
   return rt.check(Pane, Pane.with(p, { coming: [...p.coming, ...[c]] }));
 }
 
 /** fn told (together/page.slg:84): one person did something: it shows on their side, and is on its way to the other */
 export function told(w: World, side: bigint, d: desk.Did, stands: rt.Option<model.Key>): Table {
-  rt.check(Side, side, "argument `side`");
   rt.check(desk.Did, d, "argument `d`");
-  rt.check(rt.option(model.Key), stands, "argument `stands`");
   const here = Pane.with(pane(w, side), { desk: d.desk, caret: stands });
   return rt.check(
     Table,
@@ -142,20 +134,17 @@ export function told(w: World, side: bigint, d: desk.Did, stands: rt.Option<mode
 
 /** fn key_before (together/page.slg:93) */
 export function keyBefore(d: desk.Desk, at: bigint): rt.Option<model.Key> {
-  rt.check(desk.Desk, d, "argument `d`");
   rt.check(shared.Count, at, "argument `at`");
   return rt.check(rt.option(model.Key), at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key));
 }
 
 /** fn text (together/page.slg:133): what the box of one side holds */
 export function text(w: World, side: bigint): string {
-  rt.check(Side, side, "argument `side`");
   return shared.text(pane(w, side).desk.text);
 }
 
 /** fn caret_at (together/page.slg:136): where the caret of one side stands: behind its character, or where that was */
 export function caretAt(w: World, side: bigint): bigint {
-  rt.check(Side, side, "argument `side`");
   const subject = pane(w, side).caret;
   if (subject.kind === "none") {
     return rt.check(shared.Count, 0n);
@@ -183,13 +172,11 @@ export function isApart(w: World): boolean {
 
 /** fn held_back (together/page.slg:149): what waits for the wire on its way to one side, as it will go over it */
 export function heldBack(w: World, side: bigint): readonly string[] {
-  rt.check(Side, side, "argument `side`");
   return pane(w, side).coming.map((it: model.Change) => wire.say(it));
 }
 
 /** fn pieces (together/page.slg:155): who typed what, and what was erased and still marks its place */
 export function pieces(w: World, side: bigint): readonly Piece[] {
-  rt.check(Side, side, "argument `side`");
   const all = pane(w, side).desk.text;
   return rt.check(
     rt.list(Piece),
@@ -202,7 +189,6 @@ export function pieces(w: World, side: bigint): readonly Piece[] {
 /** fn joined (together/page.slg:167) */
 export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
   rt.check(rt.list(Piece), done, "argument `done`");
-  rt.check(Piece, p, "argument `p`");
   if (BigInt(done.length) === 0n) {
     return rt.check(rt.list(Piece), [p]);
   }

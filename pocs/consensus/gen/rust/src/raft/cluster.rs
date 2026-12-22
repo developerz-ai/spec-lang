@@ -326,10 +326,6 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
 ///
 /// Fn `raft.cluster.led`, `raft/cluster.slg:97`.
 pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<Int> {
-    rt::claim(
-        crate::conform::map_server_no_server(servers)?,
-        "argument `servers` of raft.cluster.led",
-    )?;
     rt::claim(crate::conform::server_no(&near)?, "argument `near` of raft.cluster.led")?;
     let result: Int = match rt::handled(
         rt::catch(|| rt::list::find(

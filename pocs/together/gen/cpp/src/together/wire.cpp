@@ -23,7 +23,6 @@ rt::Text as_typed(const rt::Text& t) {
 
 // fn together.wire.name_text (together/wire.slg:28)
 rt::Text name_text(const slg_program::together::model::Name& n) {
-  rt::claim(valid(n), "argument `n`");
   return rt::concat({rt::str(n.by), ".", rt::str(n.no)});
 }
 

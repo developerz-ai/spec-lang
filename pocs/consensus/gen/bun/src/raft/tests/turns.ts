@@ -29,12 +29,10 @@ export function leader(): model.Server {
 
 /** fn asks (raft/tests/turns.slg:26) */
 export function asks(from: bigint, term: bigint, last: model.Place): model.Message {
-  rt.check(model.Place, last, "argument `last`");
   return model.Message.make([from, 2n, term, model.Says.make("AskVote", [last])]);
 }
 
 /** fn answers (raft/tests/turns.slg:29) */
 export function answers(from: bigint, says: model.Says): model.Message {
-  rt.check(model.Says, says, "argument `says`");
   return model.Message.make([from, 1n, 3n, says]);
 }

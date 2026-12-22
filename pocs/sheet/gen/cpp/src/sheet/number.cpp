@@ -117,8 +117,6 @@ slg_program::sheet::number::Number opposite(const slg_program::sheet::number::Nu
 // fn sheet.number.subtract (sheet/number.slg:88)
 rt::Option<slg_program::sheet::number::Number> subtract(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
-  rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
     return slg_program::sheet::number::add(a, slg_program::sheet::number::opposite(b));
   }();
@@ -130,7 +128,6 @@ rt::Option<slg_program::sheet::number::Number> subtract(const slg_program::sheet
 rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
     return slg_program::sheet::number::ratio(a.top * b.top, a.under * b.under);
   }();
@@ -143,7 +140,6 @@ rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet
 rt::Option<slg_program::sheet::number::Number> divide(const slg_program::sheet::number::Number& a,
                                                       const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
     return b.top < 0_i ? slg_program::sheet::number::ratio(-a.top * b.under, a.under * -b.top)
                        : slg_program::sheet::number::ratio(a.top * b.under, a.under * b.top);

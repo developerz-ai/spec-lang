@@ -11,7 +11,6 @@ export function written(m: model.Message): string {
 
 /** fn said (raft/wire.slg:32) */
 export function said(says: model.Says): string {
-  rt.check(model.Says, says, "argument `says`");
   if (says.kind === "AskVote") {
     const last = says.last;
     return `ask ${last.term} ${last.index}`;

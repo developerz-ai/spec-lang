@@ -47,7 +47,6 @@ rt::Option<std::tuple<rt::Int, rt::Int>> stretched(rt::Int from, rt::Int to, rt:
 rt::Option<slg_program::sheet::cell::Cell> cell_after(const slg_program::sheet::cell::Cell& at,
                                                       const slg_program::sheet::shift::Shift& how) {
   rt::claim(valid(at), "argument `at`");
-  rt::claim(valid(how), "argument `how`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
         std::holds_alternative<slg_program::sheet::cell::Line::Row>(
@@ -90,7 +89,6 @@ rt::Option<slg_program::sheet::cell::Cell> cell_after(const slg_program::sheet::
 // fn sheet.shift.with_row (sheet/shift.slg:52)
 rt::Option<slg_program::sheet::cell::Cell> with_row(const slg_program::sheet::cell::Cell& at,
                                                     const rt::Option<rt::Int>& row) {
-  rt::claim(valid(at), "argument `at`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     if (row.has_value()) {
       const auto n = (*row);
@@ -113,7 +111,6 @@ rt::Option<slg_program::sheet::cell::Cell> with_row(const slg_program::sheet::ce
 // fn sheet.shift.with_col (sheet/shift.slg:57)
 rt::Option<slg_program::sheet::cell::Cell> with_col(const slg_program::sheet::cell::Cell& at,
                                                     const rt::Option<rt::Int>& col) {
-  rt::claim(valid(at), "argument `at`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     if (col.has_value()) {
       const auto n = (*col);
@@ -137,7 +134,6 @@ rt::Option<slg_program::sheet::cell::Cell> with_col(const slg_program::sheet::ce
 slg_program::sheet::formula::Expr ref_after(const slg_program::sheet::formula::Ref& r,
                                             const slg_program::sheet::shift::Shift& how) {
   rt::claim(valid(r), "argument `r`");
-  rt::claim(valid(how), "argument `how`");
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     const auto subject = slg_program::sheet::shift::cell_after(slg_program::sheet::formula::cell_of(r), how);
     if (subject.has_value()) {
@@ -165,7 +161,6 @@ slg_program::sheet::formula::Expr ref_after(const slg_program::sheet::formula::R
 slg_program::sheet::formula::Expr area_after(const slg_program::sheet::formula::Area& a,
                                              const slg_program::sheet::shift::Shift& how) {
   rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
-  rt::claim(valid(how), "argument `how`");
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
         std::holds_alternative<slg_program::sheet::cell::Line::Row>(
@@ -212,7 +207,6 @@ slg_program::sheet::formula::Expr area_after(const slg_program::sheet::formula::
 // fn sheet.shift.with_rows (sheet/shift.slg:74)
 slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::Area& a,
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& rows) {
-  rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     if (rows.has_value()) {
       const auto from = std::get<0>((*rows));
@@ -243,7 +237,6 @@ slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::A
 // fn sheet.shift.with_cols (sheet/shift.slg:79)
 slg_program::sheet::formula::Expr with_cols(const slg_program::sheet::formula::Area& a,
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& cols) {
-  rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     if (cols.has_value()) {
       const auto from = std::get<0>((*cols));

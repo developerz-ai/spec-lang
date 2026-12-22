@@ -8,8 +8,6 @@ namespace slg_program::raft::tests::histories {
 // fn raft.tests.histories.play (raft/tests/histories.slg:13)
 slg_program::raft::cluster::World play(const slg_program::raft::cluster::World& w,
                                        const rt::List<slg_program::raft::cluster::Move>& moves) {
-  rt::claim(valid(w), "argument `w`");
-  rt::claim(std::ranges::all_of(moves, [](const auto& item) { return valid(item); }), "argument `moves`");
   const auto result = [&]() -> slg_program::raft::cluster::World {
     return rt::fold(moves, w,
                     [&](const slg_program::raft::cluster::World& now, const slg_program::raft::cluster::Move& move) {
@@ -25,7 +23,6 @@ slg_program::raft::cluster::World play(const slg_program::raft::cluster::World& 
 slg_program::raft::cluster::World talk(const slg_program::raft::cluster::World& w, slg_program::raft::model::ServerNo a,
                                        slg_program::raft::model::ServerNo b) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(slg_program::raft::model::valid_server_no(a), "argument `a`");
   rt::claim(slg_program::raft::model::valid_server_no(b), "argument `b`");
   const auto result = [&]() -> slg_program::raft::cluster::World {
     slg_program::raft::cluster::World now = w;
@@ -47,8 +44,6 @@ slg_program::raft::cluster::World talk(const slg_program::raft::cluster::World& 
 rt::List<rt::Int> between(const slg_program::raft::cluster::World& w, slg_program::raft::model::ServerNo a,
                           slg_program::raft::model::ServerNo b) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(slg_program::raft::model::valid_server_no(a), "argument `a`");
-  rt::claim(slg_program::raft::model::valid_server_no(b), "argument `b`");
   return rt::filter(rt::list(rt::Range{0_i, rt::size(w.net), false}), [&](rt::Int i) {
     return (rt::at(w.net, i).from == a && rt::at(w.net, i).to == b) ||
            (rt::at(w.net, i).from == b && rt::at(w.net, i).to == a);
@@ -61,16 +56,12 @@ slg_program::raft::cluster::World led_by(const slg_program::raft::cluster::World
                                          slg_program::raft::model::ServerNo no, slg_program::raft::model::Term term,
                                          const rt::List<slg_program::raft::model::ServerNo>& votes) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(slg_program::raft::model::valid_server_no(no), "argument `no`");
   rt::claim(slg_program::raft::model::valid_term(term), "argument `term`");
-  rt::claim(
-      std::ranges::all_of(votes, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); }),
-      "argument `votes`");
   const auto result = [&]() -> slg_program::raft::cluster::World {
     slg_program::raft::cluster::World now = [&] {
       auto changed = w;
       changed.net = {};
-      rt::claim(std::ranges::all_of(changed.net, [](const auto& item_2) { return valid(item_2); }), "field `net`");
+      rt::claim(std::ranges::all_of(changed.net, [](const auto& item) { return valid(item); }), "field `net`");
       return changed;
     }();
     while (rt::at(now.servers, no).kept.term < term) {
@@ -78,7 +69,7 @@ slg_program::raft::cluster::World led_by(const slg_program::raft::cluster::World
       now = slg_program::raft::cluster::after([&] {
         auto changed = now;
         changed.net = {};
-        rt::claim(std::ranges::all_of(changed.net, [](const auto& item_2) { return valid(item_2); }), "field `net`");
+        rt::claim(std::ranges::all_of(changed.net, [](const auto& item) { return valid(item); }), "field `net`");
         return changed;
       }(), rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = no}}));
     }

@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 
 /// Fn `todo.board.has_tag`, `todo/board.slg:16`.
 pub fn has_tag(t: &crate::todo::model::Task, tag: &Opt<String>) -> R<bool> {
-    rt::claim(crate::conform::option_tag(tag)?, "argument `tag` of todo.board.has_tag")?;
     Ok(
         match tag {
             Opt::None => true,

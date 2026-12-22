@@ -109,7 +109,6 @@ module Sheet
 
     # fn with_rows (sheet/shift.slg:74)
     def self.with_rows(a, rows)
-      Sheet::Formula::Area.check(a, "argument `a`")
       case rows
       when Spec::Some
         from = rows.value[0]
@@ -124,7 +123,6 @@ module Sheet
 
     # fn with_cols (sheet/shift.slg:79)
     def self.with_cols(a, cols)
-      Sheet::Formula::Area.check(a, "argument `a`")
       case cols
       when Spec::Some
         from = cols.value[0]

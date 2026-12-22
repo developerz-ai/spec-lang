@@ -125,13 +125,15 @@ struct Prologue<'a> {
     task: bool,
 }
 
-/// `check` of every argument that its declared type may refuse.
+/// `check` of every argument that its declared type may refuse, but of a trusted one.
 pub(crate) fn argument_checks(fx: &mut Fx<'_>, at: Span, params: &[Param]) -> R<Vec<String>> {
     let mut lines = Vec::new();
     for p in params {
         if fx.strict(&p.check) {
-            let local = fx.lookup(&p.name, at)?;
-            lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
+            if !p.trusted {
+                let local = fx.lookup(&p.name, at)?;
+                lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
+            }
             fx.proved.push((p.name.clone(), p.check.clone()));
         }
     }

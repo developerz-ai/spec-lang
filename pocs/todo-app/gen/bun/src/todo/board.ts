@@ -8,7 +8,6 @@ import * as render from "./render.ts";
 /** fn has_tag (todo/board.slg:16) */
 export function hasTag(t: model.Task, tag: rt.Option<string>): boolean {
   rt.check(model.Task, t, "argument `t`");
-  rt.check(rt.option(model.Tag), tag, "argument `tag`");
   if (tag.kind === "none") {
     return true;
   }
