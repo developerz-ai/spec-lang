@@ -17,11 +17,12 @@ pub fn program_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     let about = ": the program as data, what a library's runtime and the checks read.";
     let mut out = Out::new(plan, "src/program.ts", about, None);
     (0..).map(RuleId).zip(&lir.rules).for_each(|(id, r)| out.rule_info(id, r));
-    (0..).map(FnId).zip(&lir.fns).for_each(|(id, f)| out.fn_info(id, f));
+    let printed = || (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| !f.is_generic());
+    printed().for_each(|(id, f)| out.fn_info(id, f));
     (0..).map(LawId).zip(&lir.laws).for_each(|(id, l)| out.law_info(id, l));
 
     let rules = names((0..).map(RuleId).zip(&lir.rules).map(|(id, _)| plan.rule_info(id)));
-    let fns = names((0..).map(FnId).zip(&lir.fns).map(|(id, _)| plan.fn_info(id)));
+    let fns = names(printed().map(|(id, _)| plan.fn_info(id)));
     let laws = names((0..).map(LawId).zip(&lir.laws).map(|(id, _)| plan.law_info(id)));
     let handlers: Vec<String> =
         (0..).map(HandlerId).zip(&lir.handlers).map(|(id, _)| string_literal(plan.handler(id))).collect();

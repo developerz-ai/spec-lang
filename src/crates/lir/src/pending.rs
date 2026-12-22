@@ -335,16 +335,6 @@ pub fn step_time(lir: &Lir) -> Vec<Diag> {
 
 // ---- declarations ----
 
-/// A generic declaration and its instances.
-pub fn generics(lir: &Lir) -> Vec<Diag> {
-    let types = lir.types.iter().filter(|t| matches!(t.def, TypeDef::Template)).map(|t| &t.info);
-    let fns = lir.fns.iter().filter(|f| matches!(f.body, Body::Template)).map(|f| &f.info);
-    let rules = lir.rules.iter().filter(|r| matches!(r.body, Body::Template)).map(|r| &r.info);
-    let mut found: Vec<Diag> = types.chain(fns).chain(rules).map(|i| of(i, "a generic declaration")).collect();
-    found.extend(declared_so(lir, |i| (!i.args.is_empty()).then_some("an instance of a generic declaration")));
-    found
-}
-
 /// `@place(x)`.
 pub fn places(lir: &Lir) -> Vec<Diag> {
     declared_so(lir, |i| i.place.as_ref().map(|_| "`@place`"))

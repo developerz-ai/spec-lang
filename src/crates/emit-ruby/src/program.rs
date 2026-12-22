@@ -53,7 +53,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         args.extend(foreign(&r.body));
         entries.push(code::call("p.rule", &args).s);
     }
-    for f in &lir.fns {
+    for f in lir.fns.iter().filter(|f| !f.is_generic()) {
         let mut args = callable(&mut fx, &f.info, &f.params)?;
         if let Some(t) = &f.result_check {
             args.push(format!("result: {}", thunk(&fx.dty(t)?)));

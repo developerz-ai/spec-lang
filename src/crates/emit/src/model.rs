@@ -557,7 +557,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Decimal { scale } => format!("Decimal[{scale}]"),
         DTy::Exact => "Decimal".into(),
         DTy::Word(w) => w.name().into(),
-        DTy::Id(Brand::Type(t)) => format!("Id[{}]", lir.ty(*t).info.name),
+        DTy::Id(Brand::Type(t)) => format!("Id[{}]", lir.written(&lir.ty(*t).info)),
         DTy::Id(Brand::Name(name)) => format!("Id[{name}]"),
         DTy::Id(Brand::Param(i)) => format!("Id[_{i}]"),
         DTy::Date => "Date".into(),
@@ -568,7 +568,11 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Bytes => "Bytes".into(),
         DTy::Data => "Data".into(),
         DTy::Qty(x, unit) => format!("{}[{}]", one(x), dim_text(unit)),
-        DTy::Named(t) => lir.ty(*t).info.name.clone(),
+        DTy::Named(t) => {
+            let info = &lir.ty(*t).info;
+            let args = info.qualified.find('[').and_then(|at| info.qualified.get(at..)).unwrap_or("");
+            format!("{}{args}", lir.written(info))
+        }
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
         DTy::Set(x) => format!("Set[{}]", one(x)),

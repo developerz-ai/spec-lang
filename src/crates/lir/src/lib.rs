@@ -13,6 +13,7 @@
 //! * [`pending`] is what a printer may refuse, and [`plan`] what a target may.
 //! * [`build`] makes a LIR by hand, for a printer's own tests.
 //! * [`print`] renders the LIR as readable text or JSON.
+//! * [`names`] has cases, reserved words, names that must differ, and those of the instances.
 //! * [`Printer`] is what a language's printer implements; `spec-lang build` picks one by target.
 //!
 //! `README.md` is the contract a printer for a new language implements.
@@ -24,6 +25,7 @@ pub mod facts;
 mod lower;
 pub mod manifest;
 mod manifest_of;
+pub mod names;
 pub mod node;
 pub mod pending;
 pub mod plan;

@@ -78,7 +78,7 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
                 TypeDef::Record { fields } => fields.iter().map(|f| f.name.clone()).collect(),
                 _ => Vec::new(),
             };
-            list(fields(lir, &names, xs).into_iter(), &format!("{}(", d.info.name), ")", out);
+            list(fields(lir, &names, xs).into_iter(), &format!("{}(", lir.written(&d.info)), ")", out);
         }
         Value::Variant(t, tag, xs) => {
             let (name, names): (String, Vec<String>) = match &lir.ty(*t).def {

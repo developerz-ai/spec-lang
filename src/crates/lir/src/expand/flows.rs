@@ -11,7 +11,8 @@
 //! | `<flow>` | a deadline: the move that nobody calls |
 
 use super::kernel::Clock;
-use super::make::{At, Making, Named, Shape, all_of, id32, named, place, snake};
+use super::make::{At, Making, Named, Shape, all_of, id32, named, place};
+use crate::names::snake;
 use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{Rewrite, statements};

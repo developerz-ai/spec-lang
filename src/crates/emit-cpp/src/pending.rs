@@ -24,7 +24,6 @@ pub const PENDING: &[Form] = &[
     range_patterns,
     data_field,
     step_time,
-    generics,
     places,
     notes,
     labels,

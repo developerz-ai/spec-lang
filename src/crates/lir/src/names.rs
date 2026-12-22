@@ -1,15 +1,16 @@
-//! Names: spec-lang's to a language's case, words a language reserves, and names that must differ in one place.
-//! Which words are reserved is each printer's to know.
+//! Names: spec-lang's to a language's case, words a language reserves, names that must differ in one place, and those of
+//! the instances, which no source has. Which words are reserved is each printer's to know.
 
-use spec_lang_ir::Brand;
-use spec_lang_lir::{DTy, Info, LTy, Lir};
-use std::collections::BTreeSet;
+use crate::{DTy, Info, LTy, Lir};
+use spec_lang_ir::{Brand, ModuleId, TypeId};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The words of a name, in lower case: `next_no`, `nextNo`, `next-no` and `next.no` all give `next`, `no`;
-/// `HTTPServer2` gives `http`, `server2`.
+/// `HTTPServer2` gives `http`, `server2`. What is no letter and no digit ends a word: `shop.Pair[Int, Text]` gives
+/// `shop`, `pair`, `int`, `text`.
 pub fn words(name: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for part in name.split(['_', '-', '.']) {
+    for part in name.split(|c: char| !c.is_alphanumeric()) {
         let cs: Vec<char> = part.chars().collect();
         let mut word = String::new();
         for (i, c) in cs.iter().enumerate() {
@@ -41,7 +42,7 @@ pub fn camel(name: &str) -> String {
 
 /// `next_no` as `NextNo`. A single word that starts with a capital stays as it is: `HTTPServer`.
 pub fn pascal(name: &str) -> String {
-    if name.starts_with(char::is_uppercase) && !name.contains(['_', '-', '.']) {
+    if name.starts_with(char::is_uppercase) && name.chars().all(char::is_alphanumeric) {
         return name.to_string();
     }
     words(name).iter().map(|w| capital(w)).collect()
@@ -69,7 +70,7 @@ pub fn unreserved(name: String, reserved: &[&str]) -> String {
 }
 
 /// `wanted`, or `wanted`, `join` and the first number from 2 that `taken` leaves free.
-pub(crate) fn free(wanted: &str, join: &str, taken: impl Fn(&str) -> bool) -> String {
+pub fn free(wanted: &str, join: &str, taken: impl Fn(&str) -> bool) -> String {
     let mut name = wanted.to_string();
     let mut n = 2;
     while taken(&name) {
@@ -231,6 +232,63 @@ fn number(n: i128) -> String {
     if n < 0 { format!("minus{}", n.unsigned_abs()) } else { n.to_string() }
 }
 
+// ---- instances ----
+
+/// Gives each instance of a generic declaration a name of its own: `Pair[Int, Text]` is `PairIntText`, `swap[Int, Text]`
+/// is `swap_int_text`, with a number where the module has that name.
+pub(crate) fn instances(lir: &mut Lir) {
+    let mut types = Instances { taken: BTreeMap::new(), named: BTreeSet::new() };
+    for t in lir.types.iter().filter(|t| t.info.args.is_empty()) {
+        types.of(t.info.module, "").reserve(pascal(&t.info.name));
+    }
+    for t in 0..lir.types.len() {
+        types.name(lir, t);
+    }
+    let mut taken: BTreeMap<ModuleId, Unique> = BTreeMap::new();
+    let others = lir.rules.iter().map(|r| &r.info).chain(lir.consts.iter().map(|c| &c.info));
+    let others = others.chain(lir.states.iter().map(|s| &s.info)).chain(lir.tests.iter().map(|t| &t.info));
+    let own = lir.fns.iter().map(|f| &f.info).filter(|i| i.args.is_empty());
+    for i in own.chain(others).chain(lir.laws.iter().map(|l| &l.info)) {
+        taken.entry(i.module).or_insert_with(|| Unique::new("_")).reserve(snake(&i.name));
+    }
+    for f in 0..lir.fns.len() {
+        let info = &lir.fns[f].info;
+        if !info.args.is_empty() {
+            let name = joined(&snake(&info.name), info.args.iter().map(|a| value_word(lir, a)));
+            lir.fns[f].info.name = taken.entry(info.module).or_insert_with(|| Unique::new("_")).take(&name);
+        }
+    }
+}
+
+struct Instances {
+    taken: BTreeMap<ModuleId, Unique>,
+    named: BTreeSet<usize>,
+}
+
+impl Instances {
+    fn of(&mut self, module: ModuleId, join: &'static str) -> &mut Unique {
+        self.taken.entry(module).or_insert_with(|| Unique::new(join))
+    }
+
+    /// The name of an instance has those of its arguments in it, so they come first.
+    fn name(&mut self, lir: &mut Lir, t: usize) {
+        let args = lir.types[t].info.args.clone();
+        if args.is_empty() || !self.named.insert(t) {
+            return;
+        }
+        let mut inside: Vec<&LTy> = args.iter().collect();
+        while let Some(x) = inside.pop() {
+            if let LTy::Named(TypeId(i)) = x {
+                self.name(lir, *i as usize);
+            }
+            inside.extend(x.inside());
+        }
+        let info = &lir.types[t].info;
+        let name = pascal(&joined(&snake(&info.name), args.iter().map(|a| value_word(lir, a))));
+        lir.types[t].info.name = self.of(info.module, "").take(&name);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,7 +309,7 @@ mod tests {
     }
 
     fn info(qualified: &str) -> Info {
-        Info { qualified: qualified.into(), ..spec_lang_lir::build::info(qualified.rsplit('.').next().unwrap_or("")) }
+        Info { qualified: qualified.into(), ..crate::build::info(qualified.rsplit('.').next().unwrap_or("")) }
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
     for (i, t) in lir.types.iter().enumerate() {
-        if t.info.module == m && m != CORE {
+        if t.info.module == m && m != CORE && !t.is_generic() {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
         }
@@ -48,7 +48,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         );
         decls.push((s.info.span.lo, file.declared("state", &s.info, &body)));
     }
-    for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m) {
+    for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m && !f.is_generic()) {
         let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
         let does = Prologue { params: &f.params, guards: &f.guards, turn, atomic: false, task: false };
         let mut text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
@@ -221,7 +221,7 @@ fn extern_call(info: &Info, params: &[Param], x: &Extern) -> String {
 fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     let m = t.info.module;
     let name = g.names.type_const(id).to_string();
-    let spec_name = code::string(&t.info.name);
+    let spec_name = code::string(g.lir.written(&t.info));
     Ok(match &t.def {
         TypeDef::Template => String::new(),
         TypeDef::Alias { of } => {

@@ -97,7 +97,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
-| `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record; no printer has it yet |
+| `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
+| `types-generics-names` | 5 | what an instance is called meets a declared name (`Pair[Int, Text]` beside a `PairIntText`, `twice[Int]` beside a `twice_int`), arguments of every kind; `show` writes the name in the source |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
 | `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop |

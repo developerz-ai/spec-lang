@@ -2,7 +2,7 @@
 
 use crate::node::*;
 use crate::program::*;
-use crate::{DTy, LTy, Lir, Prim};
+use crate::{DTy, LTy, Lir, Prim, names};
 use spec_lang_ir::{FnId, ModuleId, NONE_TAG, RuleId, RuleKind, SOME_TAG, StateId, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -389,16 +389,5 @@ impl Making<'_> {
 
 /// `shop.orders.Life` as one name of the kernel's module, as a function or a state is written: `shop_orders_life`.
 pub(super) fn flat(info: &Info) -> String {
-    snake(&info.qualified)
-}
-
-pub(super) fn snake(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.replace('.', "_").chars() {
-        if c.is_uppercase() && !out.is_empty() && !out.ends_with('_') {
-            out.push('_');
-        }
-        out.extend(c.to_lowercase());
-    }
-    out
+    names::snake(&info.qualified)
 }

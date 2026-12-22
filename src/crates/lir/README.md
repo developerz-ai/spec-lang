@@ -52,7 +52,7 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 
 ### Instances
 
-A generic declaration is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of type arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is the name that `show` writes (`Pair(1, "a")`), `Info.qualified` is unique (`shop.Pair[Int, Text]`), `Info.args` are the arguments. The typer refuses the recursion that would need instances without end.
+A generic declaration is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of type arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
 An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
 

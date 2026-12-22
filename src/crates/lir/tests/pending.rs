@@ -67,7 +67,6 @@ const FORMS: &[(&str, Form)] = forms![
     range_has,
     data_field,
     step_time,
-    generics,
     places,
     notes,
     labels,
@@ -430,9 +429,6 @@ fn kernel() -> Kernel {
 fn what_a_declaration_has_is_named_by_its_form() {
     type Change = fn(&mut Lir);
     let changes: &[(&str, Change)] = &[
-        ("generics", |l| l.types[2].def = TypeDef::Template),
-        ("generics", |l| l.fns[0].body = Body::Template),
-        ("generics", |l| l.types[2].info.args = vec![LTy::Int]),
         ("places", |l| l.rules[0].info.place = Some("isr".into())),
         ("notes", |l| {
             l.fns[0].info.notes.push(Note { library: "lib".into(), name: "n".into(), args: Vec::new() });

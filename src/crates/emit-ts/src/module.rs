@@ -8,6 +8,7 @@ use crate::names::string_literal;
 use crate::out::Out;
 use crate::plan::{Plan, is_literal, of_runtime};
 use spec_lang_diag::Diag;
+use spec_lang_emit::Text;
 use spec_lang_ir::{ModuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDef, Variant};
@@ -28,7 +29,7 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     }
     (0..).map(ClaimId).zip(&lir.claims).filter(|(_, c)| c.module == m).for_each(|(id, _)| out.named_claim_decl(id));
     lir.consts.iter().filter(|c| here(&c.info)).for_each(|c| out.constant(c));
-    for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info)) {
+    for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info) && !f.is_generic()) {
         out.func(f, does.needs_machine());
     }
     for (r, id) in lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info)) {
@@ -46,7 +47,7 @@ impl<'l> Out<'_, 'l> {
         let text = self.declared_text(of);
         self.file.line(format!("export type {} = {text};", self.plan.name(info)));
         let value = self.declared_value(of);
-        self.type_const(info, "AliasType", "alias", &text, &value);
+        self.type_const(info, "AliasType", "alias", &text, value);
     }
 
     fn record(&mut self, id: TypeId, info: &Info, fields: &[Field]) {
@@ -55,7 +56,7 @@ impl<'l> Out<'_, 'l> {
         self.file.line(format!("export interface {name} {{ {properties} }}"));
         self.file.blank();
         let value = format!("[{}]", self.fields(id, 0, fields));
-        self.type_const(info, "RecordType", "record", name, &value);
+        self.type_const(info, "RecordType", "record", name, value);
     }
 
     fn sum(&mut self, id: TypeId, info: &Info, variants: &[Variant]) {
@@ -73,14 +74,19 @@ impl<'l> Out<'_, 'l> {
         }
         let members = if members.is_empty() { "never".to_string() } else { members.join(" | ") };
         self.file.line(format!("export type {name} = {members};"));
-        self.type_const(info, "SumType", "oneOf", name, &format!("[{}]", declared.join(", ")));
+        self.type_const(info, "SumType", "oneOf", name, format!("[{}]", declared.join(", ")));
     }
 
     /// `export const Task: rt.RecordType<Task> = rt.record<Task>("todo.board.Task", () => [...]);`.
-    fn type_const(&mut self, info: &Info, class: &str, make: &str, of: &str, value: &str) {
+    fn type_const(&mut self, info: &Info, class: &str, make: &str, of: &str, declared: String) {
         let (class, make) = (self.rt(class), self.rt(make));
         let (name, qualified) = (self.plan.name(info), string_literal(&info.qualified));
-        self.file.line(format!("export const {name}: {class}<{of}> = {make}<{of}>({qualified}, () => {value});"));
+        let declared = thunk(&Text::atom(declared));
+        // The runtime takes the name in the source from the qualified one, where it is the end of that.
+        let written = self.plan.lir.written(info);
+        let ends = info.qualified.rsplit('.').next() == Some(written);
+        let written = if ends { String::new() } else { format!(", {}", string_literal(written)) };
+        self.file.line(format!("export const {name}: {class}<{of}> = {make}<{of}>({qualified}, {declared}{written});"));
     }
 
     /// `readonly no: bigint; readonly title: string;`.

@@ -133,6 +133,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), from: l.from.clone() }).collect(),
         sources: copy_sources(&prog.sources),
     };
+    crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
     let mut errors = Vec::new();
     for a in &prog.apps {

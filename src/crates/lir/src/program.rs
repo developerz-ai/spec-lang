@@ -72,6 +72,13 @@ impl Lir {
         Via(u16::try_from(at).unwrap_or(u16::MAX))
     }
 
+    /// The name in the source, which `show` writes: `Pair`, also of the instance `PairIntText`.
+    pub fn written<'a>(&self, info: &'a Info) -> &'a str {
+        let module = self.modules.get(info.module.index()).map_or(0, |m| m.name.len() + 1);
+        let own = info.qualified.get(module..).unwrap_or(&info.name);
+        own.split_once('[').map_or(own, |(generic, _)| generic)
+    }
+
     pub fn ty(&self, id: TypeId) -> &TypeDecl {
         &self.types[id.index()]
     }
@@ -183,8 +190,9 @@ pub struct Module {
 #[derive(Clone, Debug)]
 pub struct Info {
     pub module: ModuleId,
+    /// What a printer calls it. An instance has one that no source has: `PairIntText`.
     pub name: String,
-    /// `module.name`.
+    /// `module.name`, of an instance `shop.Pair[Int, Text]`.
     pub qualified: String,
     pub is_pub: bool,
     pub why: Option<String>,
@@ -229,6 +237,20 @@ pub struct TypeDecl {
     /// counts how deep it is inside one (`README.md`, Generation).
     pub recursive: bool,
     pub def: TypeDef,
+}
+
+impl TypeDecl {
+    /// A generic declaration, which a printer passes over: its instances are declarations of their own.
+    pub fn is_generic(&self) -> bool {
+        matches!(self.def, TypeDef::Template)
+    }
+}
+
+impl Func {
+    /// As [`TypeDecl::is_generic`].
+    pub fn is_generic(&self) -> bool {
+        matches!(self.body, Body::Template)
+    }
 }
 
 #[derive(Debug)]

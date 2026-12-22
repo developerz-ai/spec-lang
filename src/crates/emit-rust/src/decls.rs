@@ -176,7 +176,7 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
     let lir = cx.lir;
     let mut out = Vec::new();
     for (i, decl) in lir.types.iter().enumerate() {
-        if decl.builtin || is_rounding(decl) || decl.info.module != module {
+        if decl.builtin || is_rounding(decl) || decl.info.module != module || decl.is_generic() {
             continue;
         }
         let id = TypeId(i as u32);
@@ -221,7 +221,7 @@ fn record(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, fields: &[Field]) -> Ve
         format!("{}{VALUE}\npub struct {name} {{ {} }}", heading(cx, info, "Record"), decls.join(" ")),
         format!(
             "impl Show for {name} {{ fn show(&self) -> String {{ rt::show::record({:?}, &[{}]) }} }}",
-            info.name,
+            cx.lir.written(info),
             shows.join(", ")
         ),
     ];
@@ -529,7 +529,7 @@ pub fn module_file(cx: &mut Cx<'_>, module: ModuleId) -> String {
         let item = const_item(cx, module, ConstId(i));
         out.push(cx.marked("const", &c.info, &item));
     }
-    for (i, f) in (0..).zip(&lir.fns).filter(|(_, f)| here(&f.info)) {
+    for (i, f) in (0..).zip(&lir.fns).filter(|(_, f)| here(&f.info) && !f.is_generic()) {
         let item = fn_item(cx, module, FnId(i));
         out.push(cx.marked("fn", &f.info, &item));
     }

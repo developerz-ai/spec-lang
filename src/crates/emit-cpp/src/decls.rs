@@ -34,12 +34,12 @@ impl ModuleDecls {
             types: (0..lir.types.len())
                 .filter(|i| {
                     let is_runtime = lir.types[*i].builtin || is_rounding(lir, TypeId(*i as u32));
-                    lir.types[*i].info.module == m && !is_runtime
+                    lir.types[*i].info.module == m && !is_runtime && !lir.types[*i].is_generic()
                 })
                 .map(|i| TypeId(i as u32))
                 .collect(),
             consts: (0..lir.consts.len()).filter(|i| lir.consts[*i].info.module == m).collect(),
-            fns: (0..lir.fns.len()).filter(|i| lir.fns[*i].info.module == m).collect(),
+            fns: (0..lir.fns.len()).filter(|i| lir.fns[*i].info.module == m && !lir.fns[*i].is_generic()).collect(),
             rules: (0..lir.rules.len()).filter(|i| lir.rules[*i].info.module == m).collect(),
         }
     }
@@ -452,7 +452,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             let _ = writeln!(
                 out,
                 "rt::Text show(const {name}& value) {{\nreturn {};\n}}\n",
-                shown(g, t, None, &d.info.name, "value.")
+                shown(g, t, None, g.lir.written(&d.info), "value.")
             );
             if checks {
                 let parts: Vec<String> = fields

@@ -12,7 +12,6 @@
 pub mod library;
 pub mod marks;
 pub mod model;
-pub mod names;
 pub mod project;
 pub mod provenance;
 mod real;
@@ -23,4 +22,5 @@ pub use library::{Runtime, Runtimes};
 pub use model::AppModel;
 pub use project::Project;
 pub use scope::Scopes;
+pub use spec_lang_lir::names;
 pub use text::Text;

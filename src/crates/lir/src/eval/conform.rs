@@ -119,7 +119,7 @@ impl<'l> Machine<'l> {
                             }
                             Ok(None)
                         }
-                        _ => no(&format!("a {}", decl.info.name)),
+                        _ => no(&format!("a {}", self.lir.written(&decl.info))),
                     },
                     TypeDef::Sum { variants } => match v {
                         Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
@@ -135,7 +135,7 @@ impl<'l> Machine<'l> {
                             }
                             None => no("a declared variant"),
                         },
-                        _ => no(&format!("a {}", decl.info.name)),
+                        _ => no(&format!("a {}", self.lir.written(&decl.info))),
                     },
                     TypeDef::Template => no("a type: it is a generic declaration"),
                     TypeDef::RuleSet { rules } => match v {

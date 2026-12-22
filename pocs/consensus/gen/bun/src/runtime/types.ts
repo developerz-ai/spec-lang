@@ -331,14 +331,13 @@ export class ClaimBroken extends Stop {
 abstract class Named<T> extends Type<T> {
   readonly key: string;
   constructor(
-    /** `module.Name`. */
+    /** `module.Name`, of an instance `module.Name[Int]`. */
     readonly qualified: string,
+    /** As the source has it, which `show` writes. */
+    readonly name: string = qualified.slice(qualified.lastIndexOf(".") + 1),
   ) {
     super();
     this.key = `Named(${qualified})`;
-  }
-  get name(): string {
-    return this.qualified.slice(this.qualified.lastIndexOf(".") + 1);
   }
 }
 
@@ -348,8 +347,9 @@ export class RecordType<T> extends Named<T> {
   constructor(
     qualified: string,
     private readonly declare: () => readonly Field[],
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get fields(): readonly Field[] {
     this.cached ??= this.declare();
@@ -403,8 +403,9 @@ export class SumType<T extends { readonly kind: string }> extends Named<T> {
     private readonly declare: () => readonly Variant[],
     /** `Option` and `Result`: declared by the language; their payload is checked where they are used. */
     readonly builtin = false,
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get variants(): readonly Variant[] {
     this.cached ??= this.declare();
@@ -450,8 +451,9 @@ export class AliasType<T> extends Named<T> {
   constructor(
     qualified: string,
     private readonly declare: () => Type<T>,
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get of(): Type<T> {
     this.cached ??= this.declare();
@@ -604,19 +606,20 @@ export function where<T>(base: Type<T>, claim: Claim<T>): WhereType<T> {
   return once(`Where(${base.key},${claim.id})`, () => new WhereType(base, claim));
 }
 
-export function record<T>(qualified: string, fields: () => readonly Field[]): RecordType<T> {
-  return new RecordType(qualified, fields);
+export function record<T>(qualified: string, fields: () => readonly Field[], name?: string): RecordType<T> {
+  return new RecordType(qualified, fields, name);
 }
 
 export function oneOf<T extends { readonly kind: string }>(
   qualified: string,
   variants: () => readonly Variant[],
+  name?: string,
 ): SumType<T> {
-  return new SumType(qualified, variants);
+  return new SumType(qualified, variants, false, name);
 }
 
-export function alias<T>(qualified: string, of: () => Type<T>): AliasType<T> {
-  return new AliasType(qualified, of);
+export function alias<T>(qualified: string, of: () => Type<T>, name?: string): AliasType<T> {
+  return new AliasType(qualified, of, name);
 }
 
 /** The value, when it conforms to `type`; else evaluation stops (`E-CLAIM`). */

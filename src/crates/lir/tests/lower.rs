@@ -171,8 +171,54 @@ test same = { assert there_and_back(3) == Pair(3, \"a\") and again(1, []).second
     let own = ["m.swap", "m.never_called", "m.there_and_back", "m.again"];
     assert_eq!(fns[..4], own);
     assert_eq!(fns[4..], ["m.swap[Text, Int]", "m.swap[Int, Text]", "m.swap[Int, List[Text]]"]);
-    assert!(l.types.iter().skip(4).all(|t| t.info.name == "Pair" && t.info.args.len() == 2));
+    assert!(l.types.iter().skip(4).all(|t| l.written(&t.info) == "Pair" && t.info.args.len() == 2));
     green(&l);
+}
+
+/// A printer writes `Info.name`: an identifier, one in its module, with the arguments in it. `show` writes what the source
+/// has.
+#[test]
+fn an_instance_has_a_name_for_a_printer_and_one_for_show() {
+    let (_, l) = lir("type Pair[A, B](first: A, second: B);
+type PairIntText(n: Int);
+type Row(status: Int);
+fn twice[T](x: T) -> Pair[T, T] = Pair(x, x);
+fn twice_int(x: Int) -> Int = x;
+const twice_text = 1;
+test named = {
+  assert twice(1).first == twice_int(1) and twice(\"a\").first.size == twice_text;
+  assert twice([Pair(1, \"a\")]).first[0].first == PairIntText(1).n and twice(Row(2)).first.status == 2;
+  assert twice((1, Map(true -> none))).first == (1, Map(true -> Some(3)));
+}");
+    let named = |i: &spec_lang_lir::Info| (i.name.clone(), i.qualified.clone(), l.written(i).to_string());
+    let instance = |i: &&spec_lang_lir::Info| !i.args.is_empty();
+    let types: Vec<_> = l.types.iter().map(|t| &t.info).filter(instance).map(named).collect();
+    let fns: Vec<_> = l.fns.iter().map(|f| &f.info).filter(instance).map(named).collect();
+    let row = |(name, qualified, shown): (&str, &str, &str)| (name.into(), qualified.into(), shown.into());
+    let mut types_wanted = vec![
+        row(("PairIntInt", "m.Pair[Int, Int]", "Pair")),
+        row(("PairIntText2", "m.Pair[Int, Text]", "Pair")),
+        row((
+            "PairListPairIntText2ListPairIntText2",
+            "m.Pair[List[m.Pair[Int, Text]], List[m.Pair[Int, Text]]]",
+            "Pair",
+        )),
+        row(("PairRowRow", "m.Pair[m.Row, m.Row]", "Pair")),
+        row(("PairTextText", "m.Pair[Text, Text]", "Pair")),
+    ];
+    types_wanted.push(row((
+        "PairTupleIntMapBoolOptionIntTupleIntMapBoolOptionInt",
+        "m.Pair[(Int, Map[Bool, Option[Int]]), (Int, Map[Bool, Option[Int]])]",
+        "Pair",
+    )));
+    let sorted = |mut all: Vec<(String, String, String)>| {
+        all.sort();
+        all
+    };
+    assert_eq!(sorted(types), sorted(types_wanted));
+    let names: Vec<String> = sorted(fns).into_iter().map(|(name, _, shown)| format!("{name} {shown}")).collect();
+    let wanted = ["int_2", "list_pair_int_text2", "row", "text_2", "tuple_int_map_bool_option_int"];
+    assert_eq!(names, wanted.map(|n| format!("twice_{n} twice")));
 }
 
 /// What reads, builds, copies, matches or writes a value names the instance it is of: nothing is of a generic type.
