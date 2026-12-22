@@ -87,7 +87,12 @@ impl Repo {
 
     fn git(&self, args: &[&str]) {
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-        let out = Command::new("git").arg("-C").arg(&self.0).args(who).args(args).output().unwrap();
+        let mut git = Command::new("git");
+        // Under a git hook these name the repository of the hook, and `commit` would write to that one.
+        for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
+            git.env_remove(of_a_hook);
+        }
+        let out = git.arg("-C").arg(&self.0).args(who).args(args).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 

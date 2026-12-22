@@ -2,7 +2,7 @@
 
 A programming language for AI authors. **The AI writes logic and tests, the interpreter runs them at once, the compiler generates the software.** Existing languages and frameworks are the compiler's intermediate representation.
 
-**Status `As of 2026-12-21`:** design, plus a first toolchain in `src/`: `spec-lang test` checks and tests a program; `spec-lang build` prints it as Rust, TypeScript, Ruby and C++, judged on the 41 programs of `src/bin/corpus` and both POCs, not optimised. Forms the engine does not run (`task`, `flow`, `event`, units, `@access`) are refused. Describe nothing beyond what `bin/check` shows running.
+**Status `As of 2026-12-22`:** design, plus a toolchain in `src/`. `spec-lang test` checks and tests a program; `edit` changes it by the names of its parts and answers with what that broke; `build` prints it as Rust, TypeScript, Ruby and C++, judged on every program of `src/corpus` and both POCs; `mcp` and `lsp` serve the same to a model and to an editor. Forms the engine does not run (`task`, `flow`, `event`, units, `@access`) are refused; [what runs](docs/idea/README.md#what-runs) lists every one. Describe nothing beyond what `bin/check` shows running.
 
 ## Response rules
 Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End summary: 2 sentences at most.

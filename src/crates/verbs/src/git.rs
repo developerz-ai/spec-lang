@@ -64,6 +64,10 @@ fn text(bytes: Vec<u8>) -> Result<String, String> {
 
 fn ask(dir: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>, input: &[u8]) -> Result<Vec<u8>, String> {
     let mut git = Command::new("git");
+    // A hook runs with these set for its own repository, `.git` from its own directory: the question is about `dir`.
+    for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
+        git.env_remove(of_a_hook);
+    }
     git.arg("-C").arg(dir).args(args).env("GIT_OPTIONAL_LOCKS", "0");
     git.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut git = git.spawn().map_err(|e| format!("git: {e}"))?;
