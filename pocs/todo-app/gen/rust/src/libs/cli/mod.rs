@@ -18,13 +18,14 @@ fn emit(stream: &mut dyn Write, text: &str) {
     let _ = stream.write_all(text.as_bytes()).and_then(|()| stream.flush());
 }
 
-/// `@store(file(path))`, replaced by `<BIN>_STORE` when that is set and not empty.
+/// `@store(file(path))`, replaced by `<BIN>_STORE` when that is set and not empty. Nothing is kept without `@store`.
 fn store_path<P: Program>(app: &App<P>, bin: &str) -> Option<PathBuf> {
+    let at = app.note("store")?.arg("at")?;
     let variable = format!("{}_STORE", bin.to_uppercase().replace('-', "_"));
     if let Some(v) = std::env::var_os(variable).filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
     }
-    match app.note("store")?.arg("at")? {
+    match at {
         NoteValue::Variant("file", args) => args.iter().find(|a| a.param == "path").and_then(|a| match a.value {
             NoteValue::Text(t) => Some(PathBuf::from(t)),
             _ => None,

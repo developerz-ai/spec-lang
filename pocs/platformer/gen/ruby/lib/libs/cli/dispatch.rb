@@ -25,6 +25,11 @@ module Libs
       def rewind(mark) = @lines.slice!(mark..)
     end
 
+    # An app without `@store`: each run begins at the first value of every state, and nothing is kept.
+    Unkept = Data.define(:program) do
+      def transact(_writes) = yield(program.initial_world)
+    end
+
     # Runs one parsed command: load every state, one lock around the rule, an atomic replace after it, and
     # only then its lines.
     module Dispatch
@@ -50,10 +55,11 @@ module Libs
       end
 
       def self.store(program, app, env)
-        at = app.note("store")["at"]
+        note = app.note("store") or return Unkept.new(program)
+        at = note["at"]
         raise ArgumentError, "@store(#{at.name}(...)): this runtime keeps a store in a file" unless at.name == "file"
 
-        configured = env["#{app.note("bin")["name"].upcase.tr("-", "_")}_STORE"]
+        configured = env[Cli.store_variable(app)]
         path = configured.nil? || configured.empty? ? at.args.fetch("path") : configured
         Store::FileStore.new(path, Store::Schema.new(program, app))
       end

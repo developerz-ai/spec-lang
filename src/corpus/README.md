@@ -72,6 +72,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-write-order` | 7 | a write takes its value, then its keys, when either changes state; a removal keeps the claims on what is left |
 | `app-store` | 5 | what an app stores: the states of the modules whose rules it reaches, their keys and order, what is escaped, wrapped or paired in the file, and what refuses a file without writing over it. `runs.txt` plays the app of every target against the same bytes |
 | `writes-name-entries` | 8 (4 fail) | `@uses(cells[no].write)`: which writes the text tells to be to the named entry, and which the run has to ask about, at the write, at a call, for an item of a set, after the state the key is read from has moved |
+| `app-without-store` | 1 | an app that names no `@store`: each run begins at the first value of every state, and `<BIN>_STORE` makes no store. `runs.txt` plays it in every target |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
 | `draws-of-a-seed` | 14 | what a seed draws, value by value: every way there is to draw one. `digests.tsv` and `lines.txt` are worked out by `vectors.py`, which shares no code with the engine, the evaluator or a printer, from the rules in [`crates/lir/README.md`](../crates/lir/README.md) |

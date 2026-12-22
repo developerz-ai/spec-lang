@@ -8,8 +8,8 @@ require_relative "cli/parser"
 
 module Libs
   # A program its user runs from a shell: one command per rule with `@on(cli("name"))`, its parameters the
-  # arguments, every state kept in the `@store` file between runs. Everything is read from the app's manifest
-  # (`PROGRAM.apps`) and the declared types of the rules' parameters and of the states.
+  # arguments, every state kept between runs in the file `@store` names, if the app has one. Everything is read
+  # from the app's manifest (`PROGRAM.apps`) and the declared types of the rules' parameters and of the states.
   module Cli
     OK = 0
     REFUSED = 1
@@ -30,6 +30,12 @@ module Libs
     rescue UsageError => e
       say(err, "error: #{e.message}\n", USAGE)
     end
+
+    # The executable's name: `@bin`, or the app's own.
+    def self.bin(app) = app.note("bin")&.[]("name") || app.name
+
+    # `BOOK_SHELF_STORE` for `@bin("book-shelf")`.
+    def self.store_variable(app) = "#{bin(app).upcase.tr("-", "_")}_STORE"
 
     def self.say(stream, text, code)
       stream.write(text)

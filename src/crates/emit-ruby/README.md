@@ -86,9 +86,9 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 
 ## Limits
 
-- No program reaches the values beyond `Int` and `Text` yet, for `spec-lang` lowers none: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
-- A `Time`, a decimal, a `Float` and a machine word are drawn, with a range or a unit too: judged by one digest of `src/corpus/draws-of-time` and by the first four runs in `src/corpus/draws-of-numbers`, for no program lowers to them yet. A property or a law that draws another of them is refused by name (`src/drawn.rs`).
-- An app that stores one of them, or takes one from the command line, is refused by name.
+- No program reaches `Bytes`, `Id`, `Date`, `Url`, `Token`, an array or a pattern over text yet, for no source lowers to them: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
+- A property or a law that draws one of those, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
+- An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. No program reaches this part yet, for no source lowers to it: `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md), and each check ends as the model of the vectors says, by its digest.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.

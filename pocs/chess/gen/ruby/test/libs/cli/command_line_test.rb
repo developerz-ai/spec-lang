@@ -60,12 +60,12 @@ module Libs
       end
 
       def test_a_store_that_is_not_json_is_unreadable_and_left_alone
+        skip "this app has no `@store`" unless App::MANIFEST.note("store")
         command = table.commands.find { |c| c.positionals.empty? } or skip("every command takes an argument")
         Dir.mktmpdir do |dir|
           path = File.join(dir, "store.json")
           File.write(path, "not json\n")
-          key = "#{App::MANIFEST.note("bin")["name"].upcase.tr("-", "_")}_STORE"
-          code, out, err = run_app(command.name, env: { key => path })
+          code, out, err = run_app(command.name, env: { Cli.store_variable(App::MANIFEST) => path })
           assert_equal [STORE, "", "error: store #{path}: unreadable\n"], [code, out, err]
           assert_equal "not json\n", File.read(path)
         end
