@@ -3,17 +3,18 @@
 use super::NoteSpec;
 use super::args::{NoteScope, Takes, clauses, dotted};
 use crate::error::IrError;
-use crate::expr::Expr;
-use crate::ids::{DeclRef, EventId, ModuleId, NoteId};
+use crate::expr::{Expr, ExprKind};
+use crate::ids::{DeclRef, EventId, FnId, ModuleId, NoteId};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
-use crate::program::{Meaning, Trigger};
+use crate::program::{Meaning, NoteUse, NoteValue, Timer, Trigger};
 use spec_lang_syntax::ast::{self, ExprKind as AK};
+use std::collections::BTreeSet;
 
 pub(super) const SPECS: &[NoteSpec] = &[
-    NoteSpec { name: "on", takes: Takes::one("a trigger"), on: &["rule", "task"], means_on: &["rule"], repeats: false },
+    NoteSpec { name: "on", takes: Takes::one("a trigger"), on: &["rule", "task"], means_on: &["rule"], repeats: true },
     NoteSpec {
         name: "retry",
         takes: Takes::Args { first: Some("how often"), named: &["backoff", "on", "exhausted"] },
@@ -47,7 +48,11 @@ impl Lowerer {
     /// Every `@on(trigger)` of `decl`: an event, or a trigger of the words its module may use.
     pub(crate) fn triggers_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
         let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
         for on in clauses(&decl.notes, "on") {
+            if !seen.insert(self.prog.snippet(on.span).to_string()) {
+                return Err(IrError::error("E-NOTE-DUP", on.span, "this trigger calls it already"));
+            }
             let (word, args): (&ast::Expr, &[ast::Arg]) = match &on.kind {
                 AK::Call(word, args) => (word, args),
                 _ => (on, &[]),
@@ -73,12 +78,20 @@ impl Lowerer {
                 let what = format!("the trigger `{}`{hint}", self.prog.snippet(on.span));
                 return Err(IrError::unsupported(on.span, what));
             };
-            if !matches!(self.prog.note(note).meaning, Meaning::Data) {
-                let what = format!("the trigger `{}`, which falls due by itself", self.prog.snippet(on.span));
-                return Err(IrError::unsupported(on.span, what));
-            }
+            let next = match self.prog.note(note).meaning {
+                Meaning::Data => None,
+                Meaning::Timer(next) => Some(next),
+                Meaning::Template | Meaning::Native(_) => {
+                    let what = format!("the trigger `{}`", self.prog.snippet(on.span));
+                    return Err(IrError::unsupported(on.span, what));
+                }
+            };
             let word = self.note_use(NoteScope { module: m, decl: Some(decl) }, note, args, on.span)?;
-            out.push(Trigger::Word { word, timer: None });
+            let timer = next.map(|next| timer_of(next, &word)).transpose()?;
+            if timer.is_some() {
+                nothing_to_give(decl, on)?;
+            }
+            out.push(Trigger::Word { word, timer });
         }
         Ok(out)
     }
@@ -110,4 +123,21 @@ impl Lowerer {
         };
         Ok(found.filter(|n| self.prog.note(*n).is_trigger()))
     }
+}
+
+/// `every(6h)`: its next time is `next(after, 6h)`.
+fn timer_of(next: FnId, word: &NoteUse) -> R<Timer> {
+    let arg = |v: &NoteValue| match v {
+        NoteValue::Value(e) => Ok(e.clone()),
+        NoteValue::Int(n) | NoteValue::Num { value: n, .. } => Ok(Expr::new(ExprKind::Int(*n), word.span)),
+        _ => Err(IrError::unsupported(word.span, "a timer whose argument is neither a time nor a number")),
+    };
+    Ok(Timer { next, args: word.args.iter().map(|a| arg(&a.value)).collect::<R<_>>()? })
+}
+
+/// A rule that the time calls is called without arguments.
+fn nothing_to_give(decl: &ast::Decl, on: &ast::Expr) -> R<()> {
+    let Some(p) = decl.params.iter().flatten().find(|p| p.default.is_none()) else { return Ok(()) };
+    let what = format!("the time gives nothing to `{}`: a parameter of what it calls needs a default", p.name.name);
+    Err(IrError::error("E-NOTE-ARG", on.span, what))
 }

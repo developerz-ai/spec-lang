@@ -6,9 +6,10 @@
 //! named changes the run when it is added, and nothing the check names shows it.
 
 use crate::plan::Check;
-use spec_lang_ir::laws::{Narrowing, beside};
+use spec_lang_ir::laws::{Narrowing, beside, start_rules};
 use spec_lang_ir::*;
 use spec_lang_world::Config;
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 /// Where the reading of the checks of one program starts.
@@ -18,12 +19,19 @@ pub struct Reads<'p> {
     /// What takes part in every run, and with digests every state: the digest of a run is of its whole end world.
     always: BTreeSet<DeclRef>,
     narrowing: Narrowing,
+    /// The lengths of time that the program names, once a check asks.
+    lengths: OnceCell<Vec<i128>>,
 }
 
 impl<'p> Reads<'p> {
     pub fn of(prog: &'p Program, config: &Config) -> Self {
         let is_seen = |d: &DeclRef| acts_unnamed(prog, *d) || config.digests && matches!(d, DeclRef::State(_));
-        Reads { prog, always: declared(prog).filter(is_seen).collect(), narrowing: Narrowing::of(prog) }
+        Reads {
+            prog,
+            always: declared(prog).filter(is_seen).collect(),
+            narrowing: Narrowing::of(prog),
+            lengths: OnceCell::new(),
+        }
     }
 
     /// Where that of `check` starts: itself, what it draws on without a name, and what takes part in every run.
@@ -38,8 +46,32 @@ impl<'p> Reads<'p> {
             roots.extend(self.narrowed_by(l).into_iter().map(DeclRef::Law));
             let traced = prog.law(l).trace().map(|(_, set)| prog.caused_by(set)).unwrap_or_default();
             roots.extend(beside(prog, &traced).map(DeclRef::Rule));
+            if self.is_timed(l) {
+                // Time passes by what they give, whoever reads them.
+                roots.extend(declared(prog).filter(|d| matches!(d, DeclRef::Const(_))));
+            }
         }
         roots
+    }
+
+    fn is_timed(&self, l: LawId) -> bool {
+        self.prog.law(l).trace().is_some_and(|(_, set)| self.prog.is_timed(set))
+    }
+
+    /// The lengths of time by which it passes in the traces of `l`: any declaration names one, also one that `l` never
+    /// comes to. Empty where no time passes.
+    pub fn lengths(&self, l: LawId) -> &[i128] {
+        if !self.is_timed(l) {
+            return &[];
+        }
+        self.lengths.get_or_init(|| self.prog.lengths().into_iter().collect())
+    }
+
+    /// The rules whose calls lead to a start of `l`, where that hangs on more than what `l` comes to: a rule that hears an
+    /// event leads nowhere once any rule of the program emits it.
+    pub fn starting(&self, l: LawId) -> Vec<RuleId> {
+        let set = self.prog.law(l).trace().filter(|_| !self.prog.events.is_empty());
+        set.map_or_else(Vec::new, |(_, set)| start_rules(self.prog, set))
     }
 
     /// The laws that say where the traces of `l` may start.

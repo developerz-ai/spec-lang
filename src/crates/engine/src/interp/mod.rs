@@ -78,6 +78,11 @@ impl<'p> Interp<'p> {
         }
     }
 
+    /// A fork for what is no part of a run: nobody hears of it, and its steps count for nobody.
+    pub fn aside(&self) -> Self {
+        Interp { watch: None, fuel: Fuel::of(None), ..self.fork() }
+    }
+
     /// A choice was `v`, when that is a Bool.
     pub(crate) fn went(&self, at: spec_lang_syntax::Span, v: &Value) {
         if let (Some(watch), Value::Bool(yes)) = (&self.watch, v) {

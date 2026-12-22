@@ -1,0 +1,169 @@
+// world-clock pins: the time of a world. It begins at 0s, is one value during a whole rule, and moves only when a test
+// says so. In a trace it moves too, also when nothing but a guard looks at it.
+
+type Visit(who: Text, at: Time);
+
+const closes = 17h;
+
+state visits: List[Visit];
+state seats: Map[Int, Text];
+state reads: List[Time];
+
+@why("the door is open until `closes`, and not at it")
+@uses(visits.write, clock.read)
+@guard(now() < closes else Shut)
+pub rule enter(who: Text) = {
+  visits.push(Visit(who, at: now()));
+}
+
+rule read() = {
+  reads.push(now());
+}
+
+@why("every read of one commit gives one time, also those of a rule it calls")
+rule read_three_times() = {
+  reads.push(now());
+  read();
+  reads.push(clock.now);
+}
+
+rule read_and_fail() = {
+  read();
+  fail Never;
+}
+
+@why("a fn takes the time as a parameter")
+fn since_opening(t: Time) -> Time = t - 9h;
+
+@why("a name of core loses to this one, but not where `div` asks how to round")
+state floor: Int = 2;
+
+fn hour_above(t: Time) -> Int = t.div(1h, floor) + floor;
+
+test a_world_begins_at_zero = {
+  read();
+  assert reads == [0s];
+}
+
+test at_sets_the_time = {
+  clock.at(16h);
+  enter("ana");
+  clock.at(17h);
+  enter("bob") -> fail Shut;
+  clock.at(17h - 1ns);
+  enter("cy");
+  assert visits == [Visit("ana", at: 16h), Visit("cy", at: 17h - 1ns)];
+}
+
+test advance_adds_to_it = {
+  clock.advance(90s);
+  clock.advance(0s);
+  read();
+  clock.advance(30s);
+  read();
+  assert reads == [90s, 2min];
+}
+
+test at_may_go_back = {
+  clock.at(2h);
+  clock.at(1h);
+  clock.advance(1min);
+  read();
+  assert reads == [61min];
+}
+
+test one_time_for_a_whole_rule = {
+  clock.at(5s);
+  read_three_times();
+  assert reads == [5s, 5s, 5s];
+}
+
+test a_failed_rule_turns_nothing_back = {
+  clock.advance(3s);
+  read_and_fail() -> fail Never;
+  read();
+  assert reads == [3s];
+}
+
+test a_time_may_be_less_than_nothing = {
+  clock.at(10h);
+  since_opening(now()) -> 1h;
+  clock.at(8h);
+  since_opening(now()) -> -1h;
+}
+
+test core_says_floor_and_so_does_the_program = {
+  hour_above(150min) -> 4;
+}
+
+test a_test_reads_it_itself = {
+  clock.advance(1d);
+  now() -> 24h;
+}
+
+@given(clock.at(9h), visits -> [Visit("dee", at: 8h)])
+test given_a_time = {
+  enter("eva");
+  assert visits.map(it.at) == [8h, 9h];
+}
+
+// From left to right: the clock goes on from where the call before it left it.
+@given(clock.at(9h), clock.advance(30min))
+test given_step_by_step = {
+  now() -> 570min;
+}
+
+test in_the_evening = {
+  clock.at(20h);
+}
+
+test somebody_sits = {
+  read();
+}
+
+@given(in_the_evening)
+test a_child_goes_on_in_time = {
+  enter("fay") -> fail Shut;
+  clock.advance(1h);
+  now() -> 21h;
+}
+
+// The clock comes from the parent that moved it, wherever that one stands.
+@given(in_the_evening, somebody_sits)
+test the_first_parents_clock = {
+  now() -> 20h;
+  assert reads == [0s];
+}
+
+@given(somebody_sits, in_the_evening)
+test the_second_parents_clock = {
+  now() -> 20h;
+  assert reads == [0s];
+}
+
+// A place inside a state: the rest of the state stays, and a later item may say more.
+@given(seats[1] -> "ana", seats[2] -> "bob")
+test given_two_seats = {
+  assert seats == Map(1 -> "ana", 2 -> "bob");
+}
+
+@given(seats -> Map(1 -> "ana"), seats[2] -> "bob")
+test given_a_state_and_a_seat = {
+  assert seats == Map(1 -> "ana", 2 -> "bob");
+}
+
+law nobody_after_closing(t: Trace[enter]) =
+  t.states.all(w => w.visits.all(it.at < closes));
+
+@why("a drawn world may hold any time, though none has passed in it")
+law time_never_goes_back(t: Trace[enter]) =
+  t.states.first.visits == [] implies
+  t.states.all(w => w.visits.size < 2 or w.visits[w.visits.size - 2].at <= w.visits.last.at);
+
+// False, and only because time passes in a trace: no timer does it here, a guard reads the clock.
+law nobody_after_noon(t: Trace[enter]) =
+  t.states.all(w => w.visits.all(it.at < 12h));
+
+// False for the same reason: there is a time after `closes`.
+law nobody_is_refused(t: Trace[enter]) =
+  t.steps.all(s => s.after.visits.size == s.before.visits.size + 1);

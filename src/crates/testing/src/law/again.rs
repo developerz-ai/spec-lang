@@ -20,7 +20,7 @@ pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Opti
     if !fits(ctx, &law, &t)? {
         return None;
     }
-    let run = replay(ctx, &t.start, t.seed, &t.prefix, &t.steps).ok()?;
+    let run = replay(ctx, &law.moves, &t.start, t.seed, &t.prefix, &t.steps).ok()?;
     let broke = judge(ctx, &law, &run.trace(), &t.others)?;
     if broke.how.weight() != Weight::Failed || never_allowed(&law, &run, &broke) {
         return None;
@@ -44,7 +44,7 @@ fn fits(ctx: &Ctx<'_>, law: &Law<'_>, t: &BrokenTrace) -> Option<bool> {
             conform(&e.args.iter().collect::<Vec<_>>(), &tys)
         })
     };
-    let called = calls(&t.prefix, &law.prefix) && calls(&t.steps, &law.calls);
+    let called = calls(&t.prefix, &law.moves.prefix) && calls(&t.steps, &law.moves.calls);
     let others: Vec<&Value> = t.others.iter().map(|(_, v)| v).collect();
     let asked: Vec<&Ty> = law.decl.params.iter().map(|q| &q.ty).filter(|ty| !matches!(ty, Ty::Trace(_))).collect();
     let starts = match &t.start {

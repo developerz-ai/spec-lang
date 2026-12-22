@@ -11,14 +11,14 @@ use crate::counterexample::{BrokenTrace, Counterexample, Ended};
 use crate::found::Found;
 use crate::report::{Calls, Traces};
 use crate::scenario::Ctx;
-use crate::trace::{TraceRun, generate};
+use crate::trace::{Moves, TraceRun, generate};
 pub(crate) use again::again;
 pub(crate) use says::says;
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::Value;
 use spec_lang_engine::display::show;
-use spec_lang_ir::laws::{called, narrowing, start_rules, whole_decides};
+use spec_lang_ir::laws::{narrowing, whole_decides};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
@@ -30,10 +30,8 @@ use verdict::{Break, How, judge};
 pub(crate) struct Law<'p> {
     pub(crate) id: LawId,
     pub(crate) decl: &'p LawDecl,
-    /// The rules a trace calls. What they cause runs too.
-    calls: Vec<RuleId>,
-    /// The rules whose calls may lead to a start world.
-    prefix: Vec<RuleId>,
+    /// What may happen in its traces.
+    moves: Moves,
     /// A trace on which it holds is one on every prefix of which it holds.
     whole_decides: bool,
     /// The laws whose `false` on a drawn world keeps a trace from starting there; itself among them when what it says
@@ -47,9 +45,9 @@ impl<'p> Law<'p> {
     pub(crate) fn new(prog: &'p Program, id: LawId) -> Option<Self> {
         let decl = prog.law(id);
         let (_, traced) = decl.trace()?;
-        let (calls, prefix) = (called(prog, traced), start_rules(prog, traced));
+        let moves = Moves::of(prog, traced);
         let (whole_decides, mentions) = (whole_decides(prog, id), mentions(prog, DeclRef::Law(id)));
-        Some(Law { id, decl, calls, prefix, whole_decides, starts_under: narrowing(prog, id), mentions })
+        Some(Law { id, decl, moves, whole_decides, starts_under: narrowing(prog, id), mentions })
     }
 
     /// Whether no trace starts where the law itself is false.
@@ -265,7 +263,7 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
         }
     }
     let world = seed_for(ctx.cfg.seed, &format!("{decl}#world"), u64::from(i));
-    let run = generate(ctx, &mut rng, &law.calls, &law.prefix, start, world)
+    let run = generate(ctx, &mut rng, &law.moves, start, world)
         .map_err(|d| d.in_decl(&decl).with_note(format!("trace {i}, seed {seed}")))?;
     let sets = match broke_with {
         Some(others) => vec![others],

@@ -61,6 +61,12 @@ impl<'a> Keys<'a> {
             // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
             self.reads.narrowed_by(l).iter().for_each(|k| h.part(p.qualified(&p.law(*k).info).as_bytes()));
             h.part(b"");
+            // So do which rules lead to one, and how far time goes at once.
+            let starting = self.reads.starting(l).into_iter().filter_map(|r| index.get(DeclRef::Rule(r)));
+            starting.for_each(|d| h.part(d.id.as_bytes()));
+            h.part(b"");
+            self.reads.lengths(l).iter().for_each(|d| h.part(&d.to_be_bytes()));
+            h.part(b"");
         }
         let roots: Vec<_> = self.reads.by(check).into_iter().collect();
         let reached = index.places(&roots);

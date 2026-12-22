@@ -73,7 +73,7 @@ impl Found {
                 let call = |j: &Json| {
                     let name = j.get("rule")?.as_str()?;
                     let rule = (0..).map(RuleId).zip(&p.rules).find(|(_, r)| p.qualified(&r.info) == name)?.0;
-                    Some(Choice::Call(Rc::new(Event::call(rule, all(j.get("args")?)?))))
+                    Some(Choice::calls(Rc::new(Event::call(rule, all(j.get("args")?)?))))
                 };
                 let calls = |j: &Json| j.as_arr()?.iter().map(call).collect::<Option<Vec<_>>>();
                 let start = match json.get("start") {

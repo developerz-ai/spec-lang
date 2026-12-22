@@ -50,6 +50,11 @@ impl Interp<'_> {
         self.ready().len()
     }
 
+    /// Every delivery that waits.
+    pub(super) fn under_way(&self) -> usize {
+        self.world.flight.queue.len()
+    }
+
     /// How many deliveries that were made may come once more.
     pub fn repeatable(&self) -> usize {
         self.world.flight.again.len()
@@ -82,8 +87,13 @@ impl Interp<'_> {
     /// The listener's own commit. When it refuses, the delivery was made all the same: only a task tries again.
     fn deliver(&mut self, item: &Item) -> Halted<()> {
         let args = self.args_of(item);
-        let event = Event::call(item.to, args.iter().map_while(Option::clone).collect());
-        match self.outcome_of(item.to, args) {
+        self.call_by_itself(item.to, args)
+    }
+
+    /// A call that nobody waits for: a refusal is remembered, for a test that fails to tell.
+    pub(super) fn call_by_itself(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<()> {
+        let event = Event::call(r, args.iter().map_while(Option::clone).collect());
+        match self.outcome_of(r, args) {
             Ok(Outcome::Ok(_)) => {}
             Ok(Outcome::Refused(f)) => self.machine.refused.push((event, f)),
             Err(h) => return Err(self.while_running(h, &event)),

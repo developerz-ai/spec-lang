@@ -3,9 +3,8 @@
 
 use crate::runner::Runner;
 use crate::scenario::Ctx;
-use crate::trace::generate;
+use crate::trace::{Moves, generate};
 use spec_lang_engine::Value;
-use spec_lang_ir::laws::{called, start_rules};
 use spec_lang_ir::{DeclRef, LawId, OK_TAG, RuleId, mentions};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
@@ -20,9 +19,9 @@ impl Runner<'_> {
         let ctx = Ctx::new(ctx.program, ctx.cfg).studied(&mentions(ctx.prog, DeclRef::Law(l)));
         let law = ctx.prog.law(l);
         let Some((_, traced)) = law.trace() else { return BTreeSet::new() };
-        let (calls, prefix) = (called(ctx.prog, traced), start_rules(ctx.prog, traced));
+        let moves = Moves::of(ctx.prog, traced);
         let name = ctx.prog.qualified(&law.info);
-        let run = |i| generate(&ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &calls, &prefix, None, i).ok();
+        let run = |i| generate(&ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &moves, None, i).ok();
         let steps = (0..TRACES).filter_map(run).flat_map(|t| t.steps);
         steps.filter(|(_, reply)| matches!(reply, Value::Variant(_, OK_TAG, _))).filter_map(|(e, _)| e.rule()).collect()
     }

@@ -2,7 +2,7 @@
 
 use super::params::prefix_at;
 use crate::error::IrError;
-use crate::expr::{Place, PlaceRoot};
+use crate::expr::{Callee, ExprKind, Place, PlaceRoot, PlaceStep};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
@@ -70,42 +70,71 @@ impl Lowerer {
             return self.lower_install(m, pretend, args, a.span, before);
         }
         match &a.kind {
-            AK::Arrow(place, value) => match self.binding_of(&cx, place) {
-                Some(Ok(Binding::Decl(DeclRef::State(state)))) => {
-                    let owner = self.prog.state(state).info.module;
-                    if owner != m {
-                        let owner = self.prog.module(owner).name.clone();
-                        return Err(IrError::error(
-                            "E-STATE-FOREIGN",
-                            place.span,
-                            format!("`@given` sets only its own module's state; this one belongs to {owner}"),
-                        )
-                        .with_note(format!(
-                            "name a test of {owner} that builds this world: `@given({}.<test>)`",
-                            owner.rsplit('.').next().unwrap_or("")
-                        )));
-                    }
-                    let same = |g: &Given| matches!(g, Given::Place { place, .. } if matches!(place.root, PlaceRoot::State(s) if s == state));
-                    if before.iter().any(same) {
-                        let what = format!("`{}` is given twice", self.prog.state(state).info.name);
-                        return Err(IrError::error("E-NOTE-ARG", place.span, what));
-                    }
-                    let value = self.lower_expr(&mut Cx::new(m, BodyKind::Value), value)?;
-                    let place = Place { root: PlaceRoot::State(state), path: Vec::new(), span: place.span };
-                    Ok(Given::Place { place, value, span: a.span })
+            AK::Arrow(place, value) => {
+                let Some(place) = self.given_place(&mut Cx::new(m, BodyKind::Value), place)? else {
+                    let what = format!("the `@given` item `{}`", self.prog.snippet(a.span));
+                    return Err(IrError::unsupported(a.span, what));
+                };
+                // A part of a state may refine what an item before it gave; the whole of it would undo that.
+                let state = place.state();
+                let same = |g: &Given| matches!(g, Given::Place { place: p, .. } if p.state() == state);
+                if place.path.is_empty() && before.iter().any(same) {
+                    let what = format!("`{}` is given twice", self.prog.snippet(place.span));
+                    return Err(IrError::error("E-NOTE-ARG", place.span, what));
                 }
-                Some(Err(d)) => Err(d),
-                _ => Err(IrError::unsupported(a.span, format!("the `@given` item `{}`", self.prog.snippet(a.span)))),
-            },
+                let value = self.lower_expr(&mut Cx::new(m, BodyKind::Value), value)?;
+                Ok(Given::Place { place, value, span: a.span })
+            }
             _ => match self.binding_of(&cx, a) {
                 Some(Ok(Binding::Decl(DeclRef::Test(test)))) => Ok(Given::Test { test, span: a.span }),
                 Some(Err(d)) => Err(d),
-                _ => Err(IrError::unsupported(
-                    a.span,
-                    format!("the `@given` item `{}` (handlers are not implemented)", self.prog.snippet(a.span)),
-                )),
+                _ => self.given_call(m, a),
             },
         }
+    }
+
+    /// `seats[1]`: a state of this module, and the way into it. `None`: it is no state.
+    fn given_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Option<Place>> {
+        if let Some(found) = self.binding_of(cx, e) {
+            let Binding::Decl(DeclRef::State(state)) = found? else { return Ok(None) };
+            let owner = self.prog.state(state).info.module;
+            if owner != cx.module {
+                let owner = self.prog.module(owner).name.clone();
+                let what = format!("`@given` sets only its own module's state; this one belongs to {owner}");
+                let last = owner.rsplit('.').next().unwrap_or("");
+                return Err(IrError::error("E-STATE-FOREIGN", e.span, what)
+                    .with_note(format!("name a test of {owner} that builds this world: `@given({last}.<test>)`")));
+            }
+            return Ok(Some(Place { root: PlaceRoot::State(state), path: Vec::new(), span: e.span }));
+        }
+        let (within, step) = match &e.kind {
+            AK::Field(within, name) => (within, PlaceStep::Field(name.name.clone())),
+            AK::Index(within, args) => match args.as_slice() {
+                [ast::Arg { name: None, value, .. }] => (within, PlaceStep::Index(self.lower_expr(cx, value)?)),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        let Some(mut place) = self.given_place(cx, within)? else { return Ok(None) };
+        place.path.push(step);
+        Ok(Some(Place { span: e.span, ..place }))
+    }
+
+    /// `clock.at(5s)`: a call that only tests make.
+    fn given_call(&mut self, m: ModuleId, a: &ast::Expr) -> R<Given> {
+        let call = self.lower_expr(&mut Cx::new(m, BodyKind::Test), a)?;
+        let op = match &call.kind {
+            ExprKind::Call { callee: Callee::Effect(x), .. } => self.prog.effect_op(*x).map(|o| o.kind),
+            _ => None,
+        };
+        if op == Some(OpKind::Test) {
+            return Ok(Given::Do { call, span: a.span });
+        }
+        let what = format!(
+            "`{}` gives no world: an item is `state -> value`, a test, a handler or a call like `clock.at(5s)`",
+            self.prog.snippet(a.span)
+        );
+        Err(IrError::error("E-NOTE-ARG", a.span, what))
     }
 
     /// `Slow(reply: 5s)`: a pretend, told its parameters without `mut`.

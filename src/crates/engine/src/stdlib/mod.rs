@@ -49,7 +49,7 @@ impl Interp<'_> {
             },
             Value::World(w) => self.world_prop(w, name, span)?,
             Value::Event(e) => self.event_prop(e, name, span)?,
-            Value::Step(s) => world::step_prop(s, name, span)?,
+            Value::Step(s) => world::step_prop(s, name),
             Value::Trace(t) => world::trace_prop(t, name),
             Value::Text(t) => text::text_prop(t, name),
             Value::List(xs) => list::list_prop(xs, name)?,

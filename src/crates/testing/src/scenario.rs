@@ -14,8 +14,33 @@ use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+
+/// The `Time` literals of the program and its constants that are a `Time`, each once, with 0. A constant that has no value
+/// fails where it is read.
+fn durations(base: &Interp<'_>) -> Vec<i128> {
+    let prog = base.prog;
+    let mut all = prog.lengths();
+    all.insert(0);
+    let mut it = base.aside();
+    for d in prog.own() {
+        if let DeclRef::Const(c) = d
+            && let Ok(Value::Time(t)) = it.eval_closed(&prog.constant(c).value)
+        {
+            all.insert(t);
+        }
+    }
+    all.into_iter().collect()
+}
+
+/// Whether it is `clock.at(t)` or `clock.advance(d)`.
+fn sets_the_clock(prog: &Program, call: &Expr) -> bool {
+    let ExprKind::Call { callee: Callee::Effect(e), .. } = &call.kind else { return false };
+    let op = prog.effect_op(*e).and_then(|o| o.native);
+    matches!(op, Some(EngineOp::ClockAt | EngineOp::ClockAdvance))
+}
 
 /// How one run of a test ended.
 #[derive(Clone, Debug)]
@@ -81,6 +106,8 @@ pub(crate) struct Ctx<'p> {
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
     pub(crate) draws: bool,
+    /// [`Self::durations`], once a trace has asked for them.
+    durations: OnceCell<Vec<i128>>,
 }
 
 impl<'p> Ctx<'p> {
@@ -95,8 +122,14 @@ impl<'p> Ctx<'p> {
         let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
         base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
-        let (known, draws, counted) = (Ok(Rc::default()), prog.draws(), BTreeSet::new());
-        Ctx { program, prog, cfg, base, shapes, known, end_worlds, counted, running, watched, draws }
+        let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
+        Ctx { program, prog, cfg, base, shapes, known, end_worlds, counted, running, watched, draws, durations }
+    }
+
+    /// The lengths of time that the program names, and 0, ascending, in nanoseconds: a trace lets time pass by those.
+    /// Evaluated for the draws alone, so the check has not come to them, and one without time does not ask.
+    pub(crate) fn durations(&self) -> &[i128] {
+        self.durations.get_or_init(|| self.base.as_ref().map_or_else(|_| Vec::new(), durations))
     }
 
     /// The same, its draws leaning on what a check mentions.
@@ -193,7 +226,12 @@ impl<'p> Ctx<'p> {
                         return Err(refused(place.span, "a place that is no state in `@given`"));
                     };
                     if !place.path.is_empty() {
-                        return Err(refused(place.span, "a place inside a state in `@given`"));
+                        let keys = it.give(place, value).map_err(|h| {
+                            Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
+                        })?;
+                        let clash = |d: Diag| Run::Fail(d.with_decl(decl.clone()).with_at(at.clone()));
+                        stated.part(self.prog, *state, keys, *span).map_err(clash)?;
+                        continue;
                     }
                     let v = it.eval_closed(value).map_err(|h| {
                         Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
@@ -268,7 +306,12 @@ impl<'p> Ctx<'p> {
                         }
                     }
                 }
-                Given::Do { span, .. } => return Err(refused(*span, "a call in `@given`")),
+                Given::Do { call, span } => {
+                    it.eval_closed(call).map_err(|h| {
+                        Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
+                    })?;
+                    stated.did(sets_the_clock(self.prog, call), *span);
+                }
                 // Before the rest: a parent's end is reached with the parent's own.
                 Given::Install { .. } => {}
             }

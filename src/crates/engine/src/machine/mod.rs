@@ -3,7 +3,7 @@
 //! | Module | Holds |
 //! |---|---|
 //! | `access` | `@access` |
-//! | `clock` | the time, and what falls due |
+//! | [`clock`] | the time, and what falls due |
 //! | `commit` | a rule that was called from outside |
 //! | [`faults`] | what a test makes go wrong |
 //! | `flow` | which moves a flow allows |
@@ -16,7 +16,7 @@
 //! | `task` | tasks |
 
 mod access;
-mod clock;
+pub mod clock;
 mod commit;
 pub mod faults;
 mod flow;
@@ -30,10 +30,11 @@ mod task;
 
 use crate::value::{Event, Failure, Value};
 use crate::world::{RunKey, StepPath, World};
+use clock::Tie;
 use faults::Faults;
 use policy::Policy;
 use preempt::Preempt;
-use spec_lang_ir::{FlowId, HandlerId, PretendId, RuleId};
+use spec_lang_ir::{FlowId, HandlerId, OK_TAG, PretendId, RuleId};
 use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -53,6 +54,8 @@ pub struct Machine {
     pub log: Option<Vec<StepRecord>>,
     /// The deliveries whose listener refused. Nobody waits for its reply, so a test that fails says so.
     pub refused: Vec<(Event, Rc<Failure>)>,
+    /// What was due together in a trace, for the text of a counterexample.
+    pub ties: Vec<Tie>,
     /// The arguments of the call under way, once its defaults are known.
     pub(crate) bound: Option<Vec<Value>>,
     /// The edges of flows that were taken, by their place in the flow.
@@ -102,4 +105,11 @@ pub struct StepRecord {
     pub at: i128,
     pub before: World,
     pub after: World,
+}
+
+impl StepRecord {
+    /// It was no refusal and changed no state.
+    fn is_nothing(&self) -> bool {
+        matches!(self.reply, Value::Variant(_, OK_TAG, _)) && self.before == self.after
+    }
 }

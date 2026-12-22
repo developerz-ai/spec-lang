@@ -7,10 +7,10 @@
 //! a sample of reached traces visited. Sampling, not proof: the offer says so.
 
 use crate::scenario::Ctx;
-use crate::trace::generate;
+use crate::trace::{Moves, generate};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::{Value, World};
-use spec_lang_ir::laws::{called, start_rules, writers};
+use spec_lang_ir::laws::writers;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
@@ -60,12 +60,12 @@ fn key_fields(prog: &Program) -> Vec<Candidate> {
 
 /// Worlds visited by reached traces of the same rules.
 fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &TraceSet) -> Vec<World> {
-    let (calls, prefix) = (called(ctx.prog, traced), start_rules(ctx.prog, traced));
+    let moves = Moves::of(ctx.prog, traced);
     let name = format!("{}#missing", ctx.prog.qualified(&law.info));
     let mut out = Vec::new();
     for i in 0..SAMPLE {
         let mut rng = Rng::new(seed_for(ctx.cfg.seed, &name, i));
-        if let Ok(run) = generate(ctx, &mut rng, &calls, &prefix, None, i) {
+        if let Ok(run) = generate(ctx, &mut rng, &moves, None, i) {
             out.extend(run.worlds);
         }
     }

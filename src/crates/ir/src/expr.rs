@@ -522,6 +522,13 @@ pub struct Place {
     pub span: Span,
 }
 
+impl Place {
+    /// The state it is, or is in.
+    pub fn state(&self) -> Option<StateId> {
+        if let PlaceRoot::State(s) = self.root { Some(s) } else { None }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum PlaceRoot {
     State(StateId),

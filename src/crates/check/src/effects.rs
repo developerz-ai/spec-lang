@@ -244,12 +244,13 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 /// `E-EFFECT-UNDECLARED` for everything whose body does more than its written
 /// `@uses` says, also when that lists nothing; for every `pub` rule without
 /// one, and every `pub fn` with a world effect and without one.
-/// `E-EFFECT-KIND` for a `fn` that writes, or says it does. `E-UNSUPPORTED` for a
+/// `E-EFFECT-KIND` for a `fn` that writes, or says it does, for one that reads the clock or draws, and for
+/// a guard or a key that does more than ask. `E-UNSUPPORTED` for a
 /// `foreign` declaration whose `@uses` names more than world effects, and for a form whose effects are not known.
-pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec<Diag> {
+pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
-    let fns = || p.fns.iter().zip(fns).filter(|(f, _)| !p.is_core(&f.info));
-    let rules = || p.rules.iter().zip(rules).filter(|(r, _)| !p.is_core(&r.info));
+    let fns = || p.fns.iter().zip(all_fns).filter(|(f, _)| !p.is_core(&f.info));
+    let rules = || p.rules.iter().zip(all_rules).filter(|(r, _)| !p.is_core(&r.info));
     let effects = fns().map(|(f, e)| (&f.info, e)).chain(rules().map(|(r, e)| (&r.info, e)));
     for (info, e) in effects {
         out.extend(e.unknown.iter().map(|(at, form)| Diag::unsupported(*at, form).with_decl(p.qualified(info))));
@@ -269,6 +270,16 @@ pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec
             );
             continue;
         }
+        // The same state and arguments give the same: the time and chance come in as arguments.
+        if let Some(w) = eff.world.iter().find(|w| of_core(p, w)) {
+            let what = format!("a fn cannot have the effect `{w}`: take the value as a parameter");
+            out.push(
+                Diag::error("E-EFFECT-KIND", f.info.name_span, what)
+                    .with_decl(p.qualified(&f.info))
+                    .with_expected("a fn: state and what a library's handler reads", w.clone()),
+            );
+            continue;
+        }
         let writes = f.uses.iter().find(|u| u.ends_with(".write")).filter(|_| f.body.foreign().is_none());
         if let (Some(at), Some(w)) = (f.info.uses_span, writes) {
             let what = format!("a fn writes nothing, so it cannot have the effect `{w}`");
@@ -285,12 +296,59 @@ pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec
         };
         out.extend(undeclared(p, &f.info, "fn", &f.uses, &required));
     }
+    let closed = |e: &Expr| {
+        let mut out = direct(p, &[e]);
+        for f in out.fns.clone() {
+            out.join(&all_fns[f.index()]);
+        }
+        for r in out.rules.clone() {
+            out.join(&all_rules[r.index()]);
+        }
+        out
+    };
     for (r, eff) in rules() {
+        out.extend(asked(p, r, &closed));
         if r.info.is_pub || r.info.uses_span.is_some() {
             out.extend(undeclared(p, &r.info, "rule", &r.uses, &eff.labels(p, r.info.module)));
         }
     }
     out
+}
+
+const KEY: &str = "the key of `@idempotent`";
+
+/// `E-EFFECT-KIND` for a question that does something. What a guard, `@access`, `@pre` or `@post` asks may read a state,
+/// the clock and what a handler answers; the key of `@idempotent` only a state, or no two calls would have the same one.
+fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Diag> {
+    let clauses = r.access.iter().chain(&r.guards).map(|g| ("a guard", &g.cond));
+    let contracts = r.pre.iter().chain(&r.post).map(|c| ("a contract", &c.cond));
+    let key = r.idempotent.iter().map(|key| (KEY, key));
+    let does = |(what, e): (&str, &Expr)| {
+        let mut starts = None;
+        walk_expr(p, e, &mut |x| {
+            if let ExprKind::Start { task, .. } = x.kind {
+                starts.get_or_insert(format!("{}.start", p.rule(task).info.name));
+            }
+        });
+        let labels = closed(e).labels(p, r.info.module);
+        let may = |l: &String| match what {
+            KEY => l.ends_with(".read") && !p.world_labels().contains(l) && !of_core(p, l),
+            // A draw takes a number away from what comes after it.
+            _ => l == "clock.read" || l.ends_with(".read") && !of_core(p, l),
+        };
+        let found = starts.or_else(|| labels.into_iter().find(|l| !may(l)))?;
+        Some(
+            Diag::error("E-EFFECT-KIND", e.span, format!("{what} only asks, so it cannot have the effect `{found}`"))
+                .with_decl(p.qualified(&r.info)),
+        )
+    };
+    clauses.chain(contracts).chain(key).filter_map(does).collect()
+}
+
+/// Whether `label` is an effect of core: `clock.read`, `random.read`.
+fn of_core(p: &Program, label: &str) -> bool {
+    let has = |h: &&Handler| h.labels.iter().any(|l| l == label);
+    p.handlers.iter().filter(|h| p.is_core(&h.info)).any(|h| has(&h)) && !p.world_labels().contains(label)
 }
 
 /// A `foreign` declaration states its effects; only world effects can be stated.

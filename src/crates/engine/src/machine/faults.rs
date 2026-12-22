@@ -27,10 +27,12 @@ impl Interp<'_> {
         let (EngineOp::StoreConflict, [Value::Int(n)]) = (op, args.as_slice()) else {
             return Err(Halt::unsupported(span, format!("`{}`", op.symbol())));
         };
-        self.machine.faults.conflict = u32::try_from(*n).map_err(|_| {
+        let more = u32::try_from(*n).map_err(|_| {
             let what = format!("`{}({n})`: a number of commits from 0 to {}", op.symbol(), u32::MAX);
             Diag::error("E-CLAIM", span, what)
         })?;
+        let conflict = &mut self.machine.faults.conflict;
+        *conflict = conflict.saturating_add(more);
         Ok(Value::Unit)
     }
 }

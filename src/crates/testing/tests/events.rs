@@ -3,7 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::load_sources;
-use spec_lang_testing::{BrokenTrace, Choice, Config, Counterexample, Judged, Runner, Status, run_all};
+use spec_lang_testing::{BrokenTrace, Choice, Config, Counterexample, Judged, Next, Runner, Status, run_all};
 use spec_lang_types::Checked;
 
 fn program(src: &str) -> Checked {
@@ -50,10 +50,11 @@ fn breaks(trace: &str, body: &str) -> (BrokenTrace, String) {
 
 /// `C` a call, `0` the first that waits, `again` the last once more.
 fn shape(t: &BrokenTrace) -> Vec<String> {
-    let one = |c: &Choice| match c {
-        Choice::Call(_) => "C".to_string(),
-        Choice::Ready(n) => n.to_string(),
-        Choice::Again(n) => format!("again {n}"),
+    let one = |c: &Choice| match c.next {
+        Next::Call(_) => "C".to_string(),
+        Next::Ready(n) => n.to_string(),
+        Next::Again(n) => format!("again {n}"),
+        Next::Due(_) | Next::Advance(_) => panic!("no time passes here"),
     };
     t.steps.iter().map(one).collect()
 }

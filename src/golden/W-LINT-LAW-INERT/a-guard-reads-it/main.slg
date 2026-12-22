@@ -1,0 +1,14 @@
+// `open_up` writes nothing the law reads, and decides whether anybody enters. `sweep` has no say in it.
+state is_open: Bool = false;
+state guests: Int = 0;
+state swept: Int = 0;
+rule open_up() = { is_open = true; }
+rule sweep() = { swept = swept + 1; }
+@guard(is_open else Shut)
+rule enter() = { guests = guests + 1; }
+
+law none_below(t: Trace[enter | open_up]) = t.states.all(it.guests >= 0 or t.states.first.guests < 0);
+law none_leaves(t: Trace[enter | open_up | sweep]) = t.steps.all(it.after.guests >= it.before.guests); //~ W-LINT-LAW-INERT
+law a_sweep_is_well(t: Trace[enter | sweep]) =
+  t.steps.all(s => s.event.is(sweep()) implies s.after.guests == s.before.guests);
+test it_counts = { open_up(); enter(); sweep(); assert guests == 1 and swept == 1; }

@@ -2,7 +2,7 @@
 //! without a word.
 
 use spec_lang_diag::Diag;
-use spec_lang_engine::World;
+use spec_lang_engine::{Key, World};
 use spec_lang_ir::{ModuleId, Program, StateId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
@@ -15,6 +15,10 @@ pub(crate) struct Stated {
     last: Option<Span>,
     /// Each module that one of them gave, with the last that did.
     modules: BTreeMap<ModuleId, Span>,
+    /// Each part of a state that one of them gave: `seats[1]`.
+    parts: Vec<(StateId, Vec<Key>, Span)>,
+    /// The last that set the clock.
+    clock: Option<Span>,
 }
 
 impl Stated {
@@ -24,8 +28,28 @@ impl Stated {
         self.modules.insert(prog.state(state).info.module, at);
     }
 
+    /// `state[key] -> value`: it may say more of what an item before it gave, and not say that anew.
+    pub(crate) fn part(&mut self, prog: &Program, state: StateId, keys: Vec<Key>, at: Span) -> Result<(), Diag> {
+        let undone = self.parts.iter().find(|(s, k, _)| *s == state && k.starts_with(&keys));
+        if let Some((.., first)) = undone {
+            return Err(twice(prog, "give one place", *first, at));
+        }
+        self.parts.push((state, keys, at));
+        self.place(prog, state, at);
+        Ok(())
+    }
+
+    /// A call of a test's operation: `clock.at(5s)`.
+    pub(crate) fn did(&mut self, sets_the_clock: bool, at: Span) {
+        self.last = Some(at);
+        if sets_the_clock {
+            self.clock = Some(at);
+        }
+    }
+
     /// Another test, which ended in `end`: it gives every module that it left other than it `began`, whatever happened
-    /// on the way. What an item before it gave stays, and where both gave one module they have to agree.
+    /// on the way, and the clock when it moved it. What an item before it gave stays, and where both gave one module, or
+    /// the clock, they have to agree.
     pub(crate) fn test(
         &mut self,
         prog: &Program,
@@ -38,6 +62,7 @@ impl Stated {
         for (i, s) in prog.states.iter().enumerate() {
             gives.entry(s.info.module).or_default().push(i);
         }
+        let moved = end.now != began.now;
         gives.retain(|_, states| states.iter().any(|i| end.states[*i] != began.states[*i]));
         if let Some(before) = self.last.replace(at) {
             for (m, states) in &gives {
@@ -53,8 +78,14 @@ impl Stated {
                 }
                 states.iter().for_each(|i| world.states[*i] = end.states[*i].clone());
             }
-            world.now = world.now.max(end.now);
             let flight = Rc::make_mut(&mut world.flight);
+            if moved && end.now != world.now {
+                if let Some(first) = self.clock {
+                    return Err(twice(prog, "leave the clock at different times", first, at));
+                }
+                world.now = end.now;
+                flight.timers.clone_from(&end.flight.timers);
+            }
             flight.commits = flight.commits.max(end.flight.commits);
             // The replies a rule has kept go with what its calls did.
             for (key, kept) in &end.flight.replies {
@@ -70,6 +101,9 @@ impl Stated {
             }
         } else {
             *world = end;
+        }
+        if moved {
+            self.clock = Some(at);
         }
         self.modules.extend(gives.into_keys().map(|m| (m, at)));
         Ok(())

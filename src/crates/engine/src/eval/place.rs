@@ -22,6 +22,15 @@ impl<'p> Interp<'p> {
         }
     }
 
+    /// `@given(seats[1] -> Free)`: the place holds `value` from here on. The keys that lead to it.
+    pub fn give(&mut self, p: &Place, value: &Expr) -> Halted<Vec<Key>> {
+        let mut env = Env::default();
+        let keys = self.keys(&mut env, p)?;
+        let v = self.eval(&mut env, value)?;
+        self.assign(&mut env, p, &keys, v)?;
+        Ok(keys)
+    }
+
     /// The keys of a place, evaluated left to right.
     pub(super) fn keys(&mut self, env: &mut Env, p: &Place) -> Halted<Vec<Key>> {
         p.path
@@ -255,7 +264,8 @@ fn mutated(prog: &Program, at: &mut Value, op: MutOp, args: Vec<Value>, span: sp
 }
 
 /// One step into a place.
-pub(super) enum Key {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
     Field(String),
     Index(Value),
 }

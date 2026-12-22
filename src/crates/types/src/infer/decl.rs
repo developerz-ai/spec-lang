@@ -7,7 +7,7 @@ use crate::ty::{Type, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
     Body as Code, Case, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, Given, Guard, HandlerId, LawId, NoteSig,
-    OpKind, Param, PretendId, Program, Ty, TypeDef, TypeId, TypedArg,
+    OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
 };
 use spec_lang_syntax::Span;
 
@@ -71,6 +71,12 @@ impl<'p> Infer<'p> {
                 let r = p.rule(r);
                 let mut b = self.body(&r.info);
                 b.params(&r.params);
+                for timer in r.triggers.iter().filter_map(Trigger::timer) {
+                    // The first is the time after which it is due.
+                    for (x, a) in p.func(timer.next).params.iter().skip(1).zip(&timer.args) {
+                        b.check(a, &erase(p, &x.ty, &[]), Why::Written);
+                    }
+                }
                 b.part(Part::Key, |b| {
                     r.idempotent.iter().for_each(|key| {
                         b.synth(key);
@@ -379,9 +385,7 @@ impl<'p> Body<'_, 'p> {
                 self.check(value, &t, Why::Place);
             }
             Given::Test { .. } => {}
-            Given::Do { span, .. } => {
-                self.unsupported(*span, "a call in `@given`");
-            }
+            Given::Do { call, .. } => drop(self.synth(call)),
             Given::Install { pretend, args, span } => self.install(self.p.pretend(*pretend), args, *span),
         }
     }

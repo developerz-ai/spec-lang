@@ -58,18 +58,24 @@ impl Narrowing {
 
 /// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
 /// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
-/// blocks), and one that an event of the program calls.
+/// blocks), and one that an event of the program or the time calls.
 pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
-    let heard = heard(p, &p.emitted());
-    beside(p, &p.caused_by(set)).filter(|r| !heard.contains(r) && !reaches_foreign(p, *r)).collect()
+    let (heard, timed) = (heard(p, &p.emitted()), by_time(p));
+    let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r);
+    beside(p, &p.caused_by(set)).filter(|r| called(r) && !reaches_foreign(p, *r)).collect()
 }
 
-/// The traced rules that a trace calls: not one that listens to an event which the trace emits. That one runs when the
-/// event does, with what it carries.
+/// The traced rules that a trace calls: not one that listens to an event which the trace emits, which runs when the
+/// event does, with what it carries; and not one that a timer calls.
 pub fn called(p: &Program, set: &TraceSet) -> Vec<RuleId> {
     let emitted = p.caused_by(set).into_iter().flat_map(|r| p.emitted_by(r)).collect();
-    let heard = heard(p, &emitted);
-    set.rules.iter().copied().filter(|r| !heard.contains(r)).collect()
+    let (heard, timed) = (heard(p, &emitted), by_time(p));
+    set.rules.iter().copied().filter(|r| !heard.contains(r) && !timed.contains(r)).collect()
+}
+
+/// The rules that a timer calls.
+fn by_time(p: &Program) -> BTreeSet<RuleId> {
+    p.timers().into_iter().map(|(r, ..)| r).collect()
 }
 
 /// Who listens to one of `events`.

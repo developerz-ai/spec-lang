@@ -6,28 +6,45 @@ use crate::generate::{Draw, value};
 use crate::reach::Around;
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_engine::machine::clock::Tie;
+use spec_lang_engine::machine::policy::{Policy, Timers};
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
+use spec_lang_ir::laws::{called, start_rules};
 use spec_lang_ir::*;
 use spec_lang_world::Rng;
-use spec_lang_world::choice::{self, Kind, View};
+use spec_lang_world::choice::{self, Kind, Picks, View};
 use std::rc::Rc;
 
-/// One thing that happens next.
+/// One thing that happens next, and the row of numbers that says which of several comes first while it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Choice {
+pub struct Choice {
+    pub next: Next,
+    pub order: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
     Call(Rc<Event>),
     /// The n-th thing that waits runs: a listener.
     Ready(u32),
     /// The n-th delivery that was made comes once more.
     Again(u32),
+    /// The n-th of the things that are due next happens, at its time, and nothing it causes.
+    Due(u32),
+    /// The clock moves by so many nanoseconds, and what falls due happens on the way with all it causes.
+    Advance(i128),
 }
 
 impl Choice {
+    pub fn calls(e: Rc<Event>) -> Self {
+        Choice { next: Next::Call(e), order: 0 }
+    }
+
     /// The call it is, if it is one.
     pub fn call(&self) -> Option<&Rc<Event>> {
-        match self {
-            Choice::Call(e) => Some(e),
-            Choice::Ready(_) | Choice::Again(_) => None,
+        match &self.next {
+            Next::Call(e) => Some(e),
+            Next::Ready(_) | Next::Again(_) | Next::Due(_) | Next::Advance(_) => None,
         }
     }
 }
@@ -35,18 +52,33 @@ impl Choice {
 /// How much may follow the calls that lead to a start.
 const SETTLED: u32 = 100;
 
+/// How much may fall due in one choice of a trace.
+const MOST_DUE: u32 = 100;
+
 /// Choices one after the other, each with the steps it made: a call makes one.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Part {
     choices: Vec<Choice>,
     /// How many steps there were when each choice was done.
     made: Vec<usize>,
+    /// What each choice did to the clock.
+    clocks: Vec<Clock>,
+}
+
+/// What a choice did to the clock.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Clock {
+    /// How far it moved.
+    pub(crate) by: i128,
+    /// Each time that several things fell due together.
+    pub(crate) ties: Vec<Tie>,
 }
 
 impl Part {
-    fn did(&mut self, choice: Choice, steps: usize) {
+    fn did(&mut self, choice: Choice, steps: usize, clock: Clock) {
         self.choices.push(choice);
         self.made.push(steps);
+        self.clocks.push(clock);
     }
 
     pub(crate) fn choices(&self) -> &[Choice] {
@@ -54,9 +86,10 @@ impl Part {
     }
 
     /// Each choice with the numbers of the steps it made.
-    pub(crate) fn turns(&self) -> impl Iterator<Item = (&Choice, std::ops::Range<usize>)> {
+    pub(crate) fn turns(&self) -> impl Iterator<Item = (&Choice, std::ops::Range<usize>, &Clock)> {
         let from = std::iter::once(0).chain(self.made.iter().copied());
-        self.choices.iter().zip(from.zip(self.made.iter().copied())).map(|(c, (from, to))| (c, from..to))
+        let steps = from.zip(&self.made).map(|(from, to)| from..*to);
+        self.choices.iter().zip(steps).zip(&self.clocks).map(|((choice, steps), clock)| (choice, steps, clock))
     }
 
     /// The choices that led to the first `n` steps.
@@ -65,6 +98,7 @@ impl Part {
         let last = if n == 0 { 0 } else { last };
         self.choices.truncate(last);
         self.made.truncate(last);
+        self.clocks.truncate(last);
         self.made.iter_mut().for_each(|made| *made = (*made).min(n));
     }
 }
@@ -129,6 +163,7 @@ impl TraceRun {
 
     /// Does what `choice` says in `it`, and keeps the steps it made. `false`: it is not possible there.
     fn step(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: Choice) -> Result<bool, Diag> {
+        let began = it.world.now;
         let done = perform(ctx, it, &choice);
         for r in it.machine.log.take().into_iter().flatten() {
             self.steps.push((Rc::new(r.event), r.reply));
@@ -137,18 +172,31 @@ impl TraceRun {
         it.machine.log = Some(Vec::new());
         let done = done?;
         if done {
-            self.after.did(choice, self.steps.len());
+            let clock = Clock { by: it.world.now - began, ties: std::mem::take(&mut it.machine.ties) };
+            self.after.did(choice, self.steps.len(), clock);
         }
         Ok(done)
     }
 
-    /// Runs what waits, `pick` saying which of several first: nothing is under way where a trace starts. Events that
+    /// [`Self::step`] with `next`. What it draws on its way comes from `rng`, which goes on after it.
+    fn draw(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, next: Next, rng: &mut Rng) -> Result<bool, Diag> {
+        let done = self.step(ctx, it, Choice { next, order: rng.state() })?;
+        if let Picks::Drawn(after) = std::mem::take(&mut it.machine.picks) {
+            *rng = after;
+        }
+        Ok(done)
+    }
+
+    /// Runs what waits, `rng` saying which of several first: nothing is under way where a trace starts. Events that
     /// cause each other for ever are, after [`SETTLED`] of them.
-    fn settle(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, mut pick: impl FnMut(u32) -> u32) -> Result<(), Diag> {
+    fn settle(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng) -> Result<(), Diag> {
         for _ in 0..SETTLED {
             match count(it.waiting()) {
                 0 => break,
-                n => self.step(ctx, it, Choice::Ready(pick(n)))?,
+                n => {
+                    let which = choice::one_of(rng, n);
+                    self.draw(ctx, it, Next::Ready(which), rng)?
+                }
             };
         }
         Ok(())
@@ -157,9 +205,9 @@ impl TraceRun {
     /// Take what happened so far as what led to the start, which is where `it` is. A delivery made before it does not
     /// come again after it: no step of the trace caused that one.
     fn starts(&mut self, it: &mut Interp<'_>) {
-        if !it.world.flight.again.is_empty() {
-            Rc::make_mut(&mut it.world.flight).again.clear();
-        }
+        let flight = Rc::make_mut(&mut it.world.flight);
+        flight.again.clear();
+        flight.queue.clear();
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];
@@ -168,8 +216,9 @@ impl TraceRun {
 
 fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, Diag> {
     let ran = |r: Halted<bool>| r.map_err(|h| halt_diag(ctx.prog, h, None));
-    match choice {
-        Choice::Call(e) => {
+    it.machine.picks = Picks::Drawn(Rng::new(choice.order));
+    match &choice.next {
+        Next::Call(e) => {
             let call = spec_lang_engine::display::call(ctx.prog, e);
             let Some(rule) = e.rule() else {
                 return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {call}")));
@@ -178,13 +227,37 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
             let done = it.step(rule, e.args.clone()).map(|_| true);
             done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
         }
-        Choice::Ready(n) => ran(it.run_ready(*n as usize)),
-        Choice::Again(n) => ran(it.run_again(*n as usize)),
+        Next::Ready(n) => ran(it.run_ready(*n as usize)),
+        Next::Again(n) => ran(it.run_again(*n as usize)),
+        Next::Due(n) => ran(it.run_due(*n as usize)),
+        Next::Advance(by) => ran(it.advance(*by).map(|()| true)),
     }
 }
 
-/// An interpreter that keeps what happens, step by step, and lets a delivery come twice.
-fn traced<'p>(ctx: &Ctx<'p>, start: &Option<World>, seed: u64) -> Result<Interp<'p>, Diag> {
+/// What may happen in the traces of a law.
+#[derive(Clone, Debug)]
+pub(crate) struct Moves {
+    /// The rules a trace calls. What they cause runs too.
+    pub(crate) calls: Vec<RuleId>,
+    /// The rules whose calls may lead to a start world.
+    pub(crate) prefix: Vec<RuleId>,
+    /// The rules that time calls.
+    timers: Vec<RuleId>,
+    /// Time passes.
+    timed: bool,
+}
+
+impl Moves {
+    pub(crate) fn of(prog: &Program, set: &TraceSet) -> Self {
+        let timers = prog.timers().into_iter().map(|(r, ..)| r).filter(|r| set.rules.contains(r)).collect();
+        let (calls, prefix) = (called(prog, set), start_rules(prog, set));
+        Moves { calls, prefix, timers, timed: prog.is_timed(set) }
+    }
+}
+
+/// An interpreter that keeps what happens, step by step, and lets a delivery come twice. Of the timers only those that
+/// the law traces fire.
+fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Option<World>, seed: u64) -> Result<Interp<'p>, Diag> {
     let mut it = ctx.interp()?;
     if let Some(w) = start {
         it.world = w.clone();
@@ -193,7 +266,8 @@ fn traced<'p>(ctx: &Ctx<'p>, start: &Option<World>, seed: u64) -> Result<Interp<
         it.seed(seed);
     }
     it.machine.log = Some(Vec::new());
-    it.machine.policy.again = true;
+    it.machine.policy =
+        Policy { timers: Timers::Only(moves.timers.clone()), again: true, ties: true, most_due: Some(MOST_DUE) };
     Ok(it)
 }
 
@@ -214,44 +288,59 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// What happens next in `it`, when `rules` may be called.
-fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[RuleId]) -> Result<Option<Choice>, Diag> {
-    let view =
-        View { calls: !rules.is_empty(), ready: count(it.waiting()), again: count(it.repeatable()), ..View::default() };
-    Ok(match choice::draw(rng, &view) {
-        None => None,
-        Some(Kind::Call) => Some(Choice::Call(random_event(ctx, it, rng, rules)?)),
-        Some(Kind::Ready(n)) => Some(Choice::Ready(n)),
-        Some(Kind::Again(n)) => Some(Choice::Again(n)),
-        // Of no view above: this engine has no clock and loses nothing.
-        Some(Kind::Advance | Kind::Crash) => None,
+/// What happens next in `it`.
+fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Result<Option<Next>, Diag> {
+    let view = View {
+        calls: !moves.calls.is_empty(),
+        ready: count(it.waiting()),
+        timed: moves.timed,
+        again: count(it.repeatable()),
+        ..View::default()
+    };
+    let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
+    Ok(match kind {
+        Kind::Call => Some(Next::Call(random_event(ctx, it, rng, &moves.calls)?)),
+        Kind::Ready(n) => Some(Next::Ready(n)),
+        Kind::Again(n) => Some(Next::Again(n)),
+        Kind::Advance => Some(passes(ctx, it, rng)?),
+        // No trace names `crash` yet, so `view` does not allow it.
+        Kind::Crash => None,
     })
 }
 
-/// Generate and run one trace of the rules `calls` and what they cause: from `start` if given, else from the initial
-/// world and up to `prefix` random calls. It is an error when it has no start.
+/// Time passes: exactly until something is due, which happens alone so that a call may come before the next, or for any
+/// length near one that the program names.
+fn passes(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng) -> Result<Next, Diag> {
+    let due = count(it.due().map_err(|h| halt_diag(ctx.prog, h, None))?.len());
+    if due > 0 && rng.below(2) == 0 {
+        return Ok(Next::Due(choice::one_of(rng, due)));
+    }
+    Ok(Next::Advance(choice::length(rng, ctx.durations()).max(1)))
+}
+
+/// Generate and run one trace of what `moves` allows: from `start` if given, else from the initial world and up to
+/// `prefix` random calls. It is an error when it has no start.
 pub(crate) fn generate(
     ctx: &Ctx<'_>,
     rng: &mut Rng,
-    calls: &[RuleId],
-    prefix: &[RuleId],
+    moves: &Moves,
     start: Option<World>,
     seed: u64,
 ) -> Result<TraceRun, Diag> {
-    let mut it = traced(ctx, &start, seed)?;
+    let mut it = traced(ctx, moves, &start, seed)?;
     let mut run = TraceRun { start, seed, ..TraceRun::default() };
     let n_prefix = if run.start.is_some() { 0 } else { rng.below(u64::from(ctx.cfg.prefix) + 1) };
     // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
-    let n_prefix = if prefix.is_empty() { 0 } else { n_prefix };
+    let n_prefix = if moves.prefix.is_empty() { 0 } else { n_prefix };
     for _ in 0..n_prefix {
-        let e = random_event(ctx, &mut it, rng, prefix)?;
-        run.step(ctx, &mut it, Choice::Call(e))?;
-        run.settle(ctx, &mut it, |n| choice::one_of(rng, n))?;
+        let e = random_event(ctx, &mut it, rng, &moves.prefix)?;
+        run.step(ctx, &mut it, Choice::calls(e))?;
+        run.settle(ctx, &mut it, rng)?;
     }
     run.starts(&mut it);
     for _ in 0..ctx.cfg.steps {
-        let Some(choice) = next(ctx, &mut it, rng, calls)? else { break };
-        if let Err(d) = run.step(ctx, &mut it, choice) {
+        let Some(next) = next(ctx, &mut it, rng, moves)? else { break };
+        if let Err(d) = run.draw(ctx, &mut it, next, rng) {
             run.stopped = Some(d);
             break;
         }
@@ -262,17 +351,18 @@ pub(crate) fn generate(
 /// Make fixed choices again from the same start: used while shrinking. One that is not possible any more is left out.
 pub(crate) fn replay(
     ctx: &Ctx<'_>,
+    moves: &Moves,
     start: &Option<World>,
     seed: u64,
     prefix: &[Choice],
     choices: &[Choice],
 ) -> Result<TraceRun, Diag> {
-    let mut it = traced(ctx, start, seed)?;
+    let mut it = traced(ctx, moves, start, seed)?;
     let mut run = TraceRun { start: start.clone(), seed, ..TraceRun::default() };
     for c in prefix {
         run.step(ctx, &mut it, c.clone())?;
     }
-    run.settle(ctx, &mut it, |_| 0)?;
+    run.settle(ctx, &mut it, &mut Rng::new(0))?;
     run.starts(&mut it);
     for c in choices {
         run.step(ctx, &mut it, c.clone())?;

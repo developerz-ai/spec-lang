@@ -60,7 +60,7 @@ impl<'p> Body<'_, 'p> {
                 "event" => Some((Member::Trace, Type::Event(rules.clone()))),
                 "reply" => Some((Member::Trace, Type::Reply(rules.clone()))),
                 "before" | "after" => Some((Member::Trace, Type::World(self.decl.module))),
-                "at" => return self.unsupported(e.span, "`at` of a step"),
+                "at" => Some((Member::Trace, Type::Time)),
                 _ => None,
             },
             Type::Trace(rules) => match name {

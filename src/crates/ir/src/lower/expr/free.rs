@@ -12,7 +12,7 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 /// The core free names (`docs/idea/28-standard-library.md`, How to read 3).
 /// Not reserved: a parameter may take one, and then its body cannot call
 /// the free one (card, Expressions).
-pub(crate) const FREE_NAMES: &[&str] = &["now", "try_call", "all", "race", "timeout", "old"];
+pub(crate) const FREE_NAMES: &[&str] = &["try_call", "all", "race", "timeout", "old"];
 
 impl Lowerer {
     /// `try_call(f(x))`: what the call gives, or its failure.

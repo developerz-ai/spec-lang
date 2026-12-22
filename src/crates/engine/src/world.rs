@@ -57,6 +57,9 @@ pub struct Flight {
     pub queue: Vec<Item>,
     /// The last delivery of each lane, while it may come once more ([`crate::machine::policy::Policy::again`]).
     pub again: Vec<Item>,
+    /// When each `@on(every(d))` is due next, by its rule and its place among the triggers of it. One that is missing:
+    /// at its first time after `now`.
+    pub timers: BTreeMap<(RuleId, u32), i128>,
     pub runs: BTreeMap<RunKey, Run>,
     /// First replies of `@idempotent` rules, by rule and key.
     pub replies: BTreeMap<(RuleId, Value), Stored>,

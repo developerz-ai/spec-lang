@@ -85,7 +85,9 @@ ops! {
 impl EngineOp {
     /// Whether the interpreter performs it. A program that names another is refused where it does.
     pub fn is_performed(self) -> bool {
-        matches!(self, EngineOp::RandomInt | EngineOp::RandomSeed | EngineOp::StoreConflict)
+        use EngineOp::*;
+        let clock = matches!(self, ClockNow | ClockAt | ClockAdvance);
+        clock || matches!(self, RandomInt | RandomSeed | StoreConflict)
     }
 }
 

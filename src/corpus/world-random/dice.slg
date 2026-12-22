@@ -23,9 +23,9 @@ pub rule throw_and_drop() = {
   fail Dropped;
 }
 
-@why("a `fn` may draw: it reads the world and changes nothing it could say")
+@why("draws and writes nothing: a rule all the same, for a `fn` gives the same each time")
 @uses(random.read)
-pub fn between(lo: Int, hi: Int) -> Int = random.int(lo..=hi);
+pub rule between(lo: Int, more: 0..=1000) -> Int = random.int(lo..=lo + more);
 
 @why("counts commits, not runs")
 @uses(count.write, thrown.write, random.read)
@@ -49,14 +49,14 @@ test a_seed_is_a_row = {
 
 test each_range_takes_its_turn = {
   random.seed(7);
-  between(1, hi: 6) -> 1;
+  between(1, more: 5) -> 1;
   random.int(0..<100) -> 39;
-  between(-5, hi: 5) -> 4;
+  between(-5, more: 10) -> 4;
 }
 
 test a_range_of_one_takes_its_turn_too = {
   random.seed(7);
-  between(9, hi: 9) -> 9;
+  between(9, more: 0) -> 9;
   throw() -> 4;
 }
 
@@ -90,7 +90,7 @@ test two_runs_are_not_one = {
 }
 
 test in_the_range(lo: -20..=20, more: 0..=20) = {
-  let n = between(lo, hi: lo + more);
+  let n = between(lo, more: more);
   assert lo <= n <= lo + more;
 }
 
@@ -108,6 +108,16 @@ test five_times_is_too_many = {
   store.conflict(5);
   count_and_throw() -> fail Contended;
   assert count == 0 and thrown == [];
+  count_and_throw();
+  assert count == 1;
+}
+
+test conflicts_add_up = {
+  store.conflict(3);
+  store.conflict(2);
+  count_and_throw() -> fail Contended;
+  store.conflict(3);
+  store.conflict(1);
   count_and_throw();
   assert count == 1;
 }

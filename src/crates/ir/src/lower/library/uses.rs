@@ -98,7 +98,7 @@ impl Lowerer {
             UseItem::Module { module, .. } => Some(*module),
             UseItem::Decl { .. } | UseItem::Vocabulary { .. } => None,
         });
-        // The words of core are open to no program yet.
+        // The words of core lose to these: see `core_handler` and `word_note`.
         used.chain(libraries).filter(|used| *used != CORE).chain([m]).collect()
     }
 
@@ -127,6 +127,9 @@ impl Lowerer {
         if found.is_empty() {
             let from = self.word_modules(m).into_iter();
             found = from.flat_map(|m| self.prog.module(m).words.notes.iter().copied()).filter(called).collect();
+        }
+        if found.is_empty() {
+            found = self.prog.module(CORE).words.notes.iter().copied().filter(called).collect();
         }
         match found.as_slice() {
             [] => Ok(None),

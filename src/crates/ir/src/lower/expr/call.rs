@@ -10,7 +10,7 @@ use crate::lower::names::{Core, Named};
 use crate::lower::pattern::no_item_names;
 use crate::lower::scope::Binding;
 use crate::num::Word;
-use crate::ty::TyArg;
+use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -18,7 +18,7 @@ impl Lowerer {
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
         if let AK::Name(n) = &callee.kind {
             match self.resolve(cx, n, callee.span) {
-                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) => {
+                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) || self.core_decl(n).is_some() => {
                     return Err(IrError::error(
                         "E-NAME-SHADOW",
                         callee.span,
@@ -197,15 +197,35 @@ impl Lowerer {
     /// missing parameter takes its default or is an error.
     pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Args> {
         let sig = self.sigs.get(&c).cloned().unwrap_or_default();
-        self.bind_with(cx, &sig, args, span)
+        // `net.drop(1, leg: request)`: a word that core gives a meaning there.
+        let asked: Vec<Ty> = match c {
+            Callee::Effect(e) => {
+                let params = self.prog.effect_op(e).and_then(|op| op.params.as_ref());
+                params.into_iter().flatten().map(|p| p.ty.clone()).collect()
+            }
+            _ => Vec::new(),
+        };
+        self.bind_asked(cx, &sig, &asked, args, span)
     }
 
     /// [`Self::bind_args`] against an explicit parameter list.
     pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
+        self.bind_asked(cx, sig, &[], args, span)
+    }
+
+    fn bind_asked(
+        &mut self,
+        cx: &mut Cx,
+        sig: &[(String, bool)],
+        asked: &[Ty],
+        args: &[ast::Arg],
+        span: Span,
+    ) -> R<Args> {
         let mut slots = Args::none(sig.len());
         let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
         for (a, idx) in args.iter().zip(slots_of(&names, written(args))?) {
-            slots.give(idx, self.lower_expr(cx, &a.value)?);
+            let choice = asked.get(idx).and_then(|ty| self.core_choice(ty, &a.value));
+            slots.give(idx, choice.map_or_else(|| self.lower_expr(cx, &a.value), Ok)?);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
             if slot.is_none() && !has_default {

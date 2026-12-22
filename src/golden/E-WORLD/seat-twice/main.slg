@@ -1,0 +1,5 @@
+state seats: Map[Int, Int];
+@given(seats[1] -> 7, seats[2] -> 7, seats[3 - 2] -> 8) //~ E-WORLD
+test one_seat_twice = { assert seats[1] == 8; }
+@given(seats[1] -> 7, seats[2] -> 8)
+test two_seats = { assert seats.size == 2; }

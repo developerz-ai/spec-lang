@@ -3,7 +3,7 @@
 use crate::counterexample::Counterexample;
 use crate::plan::{Check, at_row};
 use crate::scenario::{Ctx, run_case};
-use crate::trace::replay;
+use crate::trace::{Moves, replay};
 use crate::watched::Together;
 use spec_lang_types::Checked;
 use spec_lang_world::Config;
@@ -26,7 +26,10 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
         (Check::Property(t), Some(Counterexample::Args(args))) => {
             ctx.run_test(t, args.iter().cloned().map(Some).collect());
         }
-        (Check::Law(_), Some(Counterexample::Trace(t))) => drop(replay(&ctx, &t.start, t.seed, &t.prefix, &t.steps)),
+        (Check::Law(l), Some(Counterexample::Trace(t))) => {
+            let moves = Moves::of(ctx.prog, ctx.prog.law(l).trace()?.1);
+            drop(replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.steps));
+        }
         _ => return None,
     }
     let (mut lines, more) = ctx.watched.by.lines();

@@ -235,7 +235,7 @@ impl<'p> Code<'_, 'p> {
         args.iter().map(|a| a.as_ref().map(|x| self.expr(x)).transpose()).collect()
     }
 
-    /// The handlers of core are not in the LIR.
+    /// What core declares is not in the LIR.
     fn in_the_lir(&self, x: ir::Effect, span: Span) -> R<()> {
         let prog = self.low.prog;
         if prog.is_core(&prog.handler(x.handler).info) {
@@ -254,6 +254,14 @@ impl<'p> Code<'_, 'p> {
 
     fn call(&mut self, e: &'p ir::Expr, callee: Callee, args: &'p [Option<ir::Expr>]) -> R<ExprKind> {
         let (prog, span) = (self.low.prog, e.span);
+        let info = match callee {
+            Callee::Fn(f) => Some(&prog.func(f).info),
+            Callee::Rule(r) => Some(&prog.rule(r).info),
+            _ => None,
+        };
+        if let Some(info) = info.filter(|info| prog.is_core(info)) {
+            return Err(self.unsupported(span, format!("`{}`", info.name)));
+        }
         Ok(match callee {
             Callee::Fn(f) => {
                 let of = self.low.closed(self.low.typed.inst(e));

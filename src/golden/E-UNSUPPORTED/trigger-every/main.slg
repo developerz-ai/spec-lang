@@ -1,2 +1,0 @@
-@on(every(6h)) //~ E-UNSUPPORTED
-rule sweep() = { }

@@ -2,6 +2,7 @@
 //! A way to resolve a word that does not end in [`Lowerer::record`] is one a rename does not reach.
 
 use super::Lowerer;
+use super::core::CORE;
 use super::cx::{Cx, Local, R};
 use super::scope::{Binding, LookupError};
 use crate::error::IrError;
@@ -67,9 +68,20 @@ impl Lowerer {
                 self.record(span, b.into());
                 Ok(Named::Bind(b))
             }
-            Err(LookupError::Unknown) => core(name).map(Named::Core).ok_or(LookupError::Unknown),
+            Err(LookupError::Unknown) => {
+                let declared = || self.core_decl(name).inspect(|d| self.record(span, NameTarget::Decl(*d)));
+                let bind = || declared().map(|d| Named::Bind(Binding::Decl(d)));
+                core(name).map(Named::Core).or_else(bind).ok_or(LookupError::Unknown)
+            }
             Err(e) => Err(e),
         }
+    }
+
+    /// `now`: a function or a constant that core offers. It loses to every other name.
+    pub(crate) fn core_decl(&self, name: &str) -> Option<DeclRef> {
+        let Some(Binding::Decl(d)) = self.scopes.member(CORE, name) else { return None };
+        let offered = matches!(d, DeclRef::Fn(_) | DeclRef::Const(_));
+        (offered && self.prog.info(d).is_pub).then_some(d)
     }
 
     /// `floor` in `a.div(b, floor)`: a variant of a sum of core, where the parameter `ty` has that sum. There it comes

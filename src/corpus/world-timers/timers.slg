@@ -1,0 +1,190 @@
+// world-timers pins: what calls a rule at a time. `every(d)` fires at the multiples of `d` since the world began, `tick(r)`
+// at a fixed rate that never drifts. A rule fired sees its own time, and what it causes has happened before the next one.
+
+event rang(at: Time);
+
+state beats: List[Time];
+state twice: List[Time];
+state thirds: List[Time];
+state frames: Int = 0;
+state heard: List[Text];
+state tries: List[Time];
+state is_open: Bool = false;
+state guests: Int = 0;
+state last: Text = "";
+
+@why("keeps the last twenty: a trace of a timer has some thousand steps")
+@on(every(10s))
+rule beat() = {
+  beats.push(now());
+  if beats.size > 20 { beats = beats.drop(1); }
+}
+
+@why("rings at each full minute, and the listener hears it at that minute")
+@on(every(1min))
+rule ring() = {
+  rang.emit(now());
+}
+
+@on(rang)
+rule hear(at: Time) = {
+  heard.push("rang {at}, heard {now()}, after {beats.size} beats");
+}
+
+@on(every(4s))
+@on(every(6s))
+rule two_timers(by: Int = 1) = {
+  if by == 1 { twice.push(now()); }
+}
+
+@on(tick(3Hz))
+rule third() = {
+  thirds.push(now());
+}
+
+@on(tick(60Hz))
+rule frame() = {
+  frames = frames + 1;
+}
+
+@why("refuses once: it is not tried again before its next time")
+@on(every(20s))
+@guard(now() != 40s else Busy)
+rule picky() = {
+  tries.push(now());
+}
+
+@why("both fall due at each full day")
+@on(every(1d))
+rule open_up() = {
+  is_open = true;
+  last = "open";
+}
+
+@on(every(1d))
+rule shut() = {
+  is_open = false;
+  last = "shut";
+}
+
+@guard(is_open else Shut)
+rule enter() = {
+  guests = guests + 1;
+}
+
+test the_end_is_included = {
+  clock.advance(10s - 1ns);
+  assert beats == [];
+  clock.advance(1ns);
+  assert beats == [10s];
+  clock.advance(0s);
+  assert beats == [10s];
+}
+
+test each_sees_its_own_time = {
+  clock.advance(35s);
+  assert beats == [10s, 20s, 30s];
+  now() -> 35s;
+}
+
+test at_fires_nothing = {
+  clock.at(25s);
+  assert beats == [];
+  // 10s and 20s were jumped over and are gone.
+  clock.advance(5s);
+  assert beats == [30s];
+}
+
+test at_goes_back = {
+  clock.advance(20s);
+  clock.at(5s);
+  clock.advance(5s);
+  assert beats == [10s, 20s, 10s];
+}
+
+// Multiples since the world began, not since somebody looked.
+test from_the_middle = {
+  clock.at(3s);
+  clock.advance(7s);
+  assert beats == [10s];
+}
+
+test what_it_causes_comes_first = {
+  clock.advance(2min + 1s);
+  assert heard.size == 2;
+  assert heard.all(it.contains("rang 1min, heard 1min") or it.contains("rang 2min, heard 2min"));
+}
+
+test two_timers_on_one_rule = {
+  clock.advance(12s);
+  // 12s is a multiple of both, so it is called twice then.
+  assert twice == [4s, 6s, 8s, 12s, 12s];
+}
+
+test a_rule_with_a_timer_is_called_by_hand_too = {
+  clock.at(1s);
+  beat();
+  clock.advance(9s);
+  assert beats == [1s, 10s];
+}
+
+test a_tick_never_drifts = {
+  clock.advance(2s);
+  assert thirds == [333333333ns, 666666666ns, 1s, 1333333333ns, 1666666666ns, 2s];
+}
+
+test sixty_in_a_second = {
+  clock.advance(1s);
+  assert frames == 60;
+  clock.advance(1min);
+  assert frames == 3660;
+}
+
+test a_refused_timer_goes_on = {
+  clock.advance(1min);
+  assert tries == [20s, 1min];
+}
+
+test one_beat = {
+  clock.advance(14s);
+}
+
+@given(one_beat)
+test a_child_goes_on = {
+  clock.advance(6s);
+  assert beats == [10s, 20s];
+}
+
+@given(clock.at(1h))
+test given_a_later_time = {
+  clock.advance(10s);
+  assert beats == [1h + 10s];
+}
+
+law a_step_has_its_time(t: Trace[beat | ring]) =
+  t.steps.all(s => s.event.is(beat()) implies
+    s.at == s.after.beats.last and s.at.div(10s, floor) * 10s == s.at)
+  and t.steps.all(s => s.event.is(ring()) implies s.at.div(1min, floor) * 1min == s.at);
+
+// False: there is a second one, and its time is another.
+law a_beat_is_the_first(t: Trace[beat]) =
+  t.steps.all(it.at <= 10s);
+
+// False: time passes by itself in a trace of a timer, and nobody calls the rule.
+law it_beats_once(t: Trace[beat]) =
+  t.states.all(w => w.beats.size <= 1);
+
+// False: a rule that changes nothing itself, and makes another one run, is a step.
+law nobody_rings(t: Trace[ring]) =
+  t.steps.all(s => not s.event.is(ring()));
+
+// False: in a trace a guest comes between two things that fall due together.
+law nobody_enters(t: Trace[enter | open_up | shut]) =
+  t.states.all(w => w.guests == 0);
+
+// False both: which of the two comes last is not decided by where they stand.
+law it_ends_shut(t: Trace[open_up | shut]) =
+  t.steps.size mod 2 == 1 or t.states.last.last != "open";
+
+law it_ends_open(t: Trace[open_up | shut]) =
+  t.steps.size mod 2 == 1 or t.states.last.last != "shut";

@@ -81,8 +81,9 @@ fn a_rate_is_a_whole_number_of_hz() {
     assert_eq!(first_code(&rule("tick(60)")), "E-NOTE-ARG");
     assert_eq!(first_code(&rule("tick(0Hz)")), "E-NOTE-ARG");
     assert_eq!(first_code(&rule("tick(\"x\")")), "E-NOTE-ARG");
-    // Without `use game;`, `tick` is no trigger.
-    assert_eq!(first_code(&rule("tick(60Hz)").replace("use game;\n", "")), "E-UNSUPPORTED");
+    // Without `use game;` it is the timer of core.
+    let p = program(&rule("tick(60Hz)").replace("use game;\n", ""));
+    assert_eq!((p.timers().len(), p.rules[0].triggers[0].word().unwrap().library.as_str()), (1, "core"));
 }
 
 #[test]

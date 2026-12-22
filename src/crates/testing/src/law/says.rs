@@ -18,8 +18,8 @@ pub(crate) fn says(
     calls: &[Rc<Event>],
     others: &[Value],
 ) -> Result<Said, Diag> {
-    let choices: Vec<Choice> = calls.iter().cloned().map(Choice::Call).collect();
-    let run = replay(ctx, &Some(start.clone()), ctx.cfg.seed, &[], &choices)?;
+    let choices: Vec<Choice> = calls.iter().cloned().map(Choice::calls).collect();
+    let run = replay(ctx, &law.moves, &Some(start.clone()), ctx.cfg.seed, &[], &choices)?;
     let named = law.decl.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_)));
     let others = named.zip(others).map(|(p, v)| (p.name.clone(), v.clone())).collect();
     let broke = judge(ctx, law, &run.trace(), &others).map(|b| match b.how {

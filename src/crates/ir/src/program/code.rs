@@ -224,6 +224,14 @@ impl Trigger {
         word.into_iter().flat_map(NoteUse::exprs).chain(timer.into_iter().flat_map(|t| &t.args))
     }
 
+    /// When it falls due by itself.
+    pub fn timer(&self) -> Option<&Timer> {
+        match self {
+            Trigger::Word { timer, .. } => timer.as_ref(),
+            Trigger::Event { .. } => None,
+        }
+    }
+
     /// The word of a library, unless it is an event.
     pub fn word(&self) -> Option<&NoteUse> {
         match self {

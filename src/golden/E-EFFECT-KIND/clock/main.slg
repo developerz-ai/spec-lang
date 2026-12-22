@@ -1,0 +1,7 @@
+state n: Int = 0;
+rule waits() = { if now() > 1h { n = n + 1; } }
+const start = now(); //~ E-EFFECT-KIND
+fn late() -> Bool = now() > 17h; //~ E-EFFECT-KIND
+fn dice() -> Int = random.int(1..=6); //~ E-EFFECT-KIND
+fn late_at(t: Time) -> Bool = t > 17h;
+law early(t: Trace[waits]) = t.states.all(w => now() < 1h); //~ E-EFFECT-KIND

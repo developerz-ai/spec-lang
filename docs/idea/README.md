@@ -78,11 +78,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
-| `@given` several tests, or a test after a state; the engine runs it, the printers refuse it | yes | world-given |
+| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; the engine runs them, the printers refuse them | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave; the engine runs it, the printers refuse it | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
-| `@on(every(..))`, `@on(tick(..))` without a library | refused | E-UNSUPPORTED/trigger-every, E-UNSUPPORTED/trigger-tick |
+| `@on(every(..))`, `@on(tick(..))` without a library; the engine runs them, the printers refuse them | yes | world-timers |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@fails` | refused | E-UNSUPPORTED/note-fails |
@@ -101,7 +101,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `entries` | refused | E-UNSUPPORTED/map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
-| `now()`, `clock` | refused | E-NAME-UNKNOWN/core-now, E-UNSUPPORTED/core-clock |
+| `now()`, `clock.at`, `clock.advance`; the engine runs them, the printers refuse them | yes | world-clock |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
@@ -138,8 +138,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over values, or over two traces | refused | E-TYPE-MISMATCH/law-without-trace, E-TYPE-MISMATCH/law-over-two-traces |
-| `at` of a step, `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/step-time, E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
-| `@given` one entry of a map, a call of a handler | refused | E-UNSUPPORTED/given-entry, E-UNSUPPORTED/given-handler |
+| time that passes in a trace, `at` of a step; the engine runs it, the printers refuse it | yes | world-clock, world-timers |
+| `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |

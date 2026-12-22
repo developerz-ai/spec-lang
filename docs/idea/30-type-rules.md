@@ -204,7 +204,7 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           rule  wait ∉ ε ; an outside effect in a rule is a send after commit and has type Unit
           task  any ε
           law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
-          @access, @guard, @pre, @post:  ε ⊆ { s.read, clock.read }                           E-EFFECT-KIND
+          @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
           const values, initial state values, `where` claims and defaults that name no
           parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
@@ -280,7 +280,35 @@ Ev-Order     items of one commit reach one listener in emission order; nothing e
 Tm-Advance   clock.advance(d): target = now + d. While an `every`, `tick`, flow deadline or retry
              backoff is due at or before target: the earliest, then source order; now = its due
              time; it runs, and Q to quiescence. Then now = target
+Tm-At        clock.at(t): now = t, back too. What was due in between does not happen; each timer is
+             due next at its first time after t
+Tm-Trace     in a trace, of all that is due at the least time any one comes first, and a call may come
+             between two of them: source order is a promise of a test only
+Tm-Step      in a trace the call of a timer's rule is a step when it changed a state, was refused, or made a
+             delivery or a run. One that did nothing is none: five minutes of `every(1s)` are not 300 steps
 ```
+
+The second half of `Tm-Step` matters. `ring` changes nothing itself, and `never_rings` is false:
+
+```slg
+event rang(at: Time);
+state heard: Int = 0;
+
+@on(every(1min))
+rule ring() = {
+  rang.emit(now());
+}
+
+@on(rang)
+rule hear() = {
+  heard = heard + 1;
+}
+
+law never_rings(t: Trace[ring]) = t.steps.all(s => not s.event.is(ring()));
+law on_the_minute(t: Trace[ring]) = t.steps.all(s => s.event.is(ring()) implies s.at.div(1min, floor) * 1min == s.at);
+```
+
+Were `ring` no step, both laws would hold, and two implementations of that rule would agree on it. What shows it is `E-VACUOUS` on `on_the_minute`: its premise is met by no step of any trace.
 
 **Tasks.** A run is `(key, task, args, attempt, journal)`. A *step* is a rule call, an outside call, a clock or random read, or an `all`/`race` block; each has index `i` in program order.
 
@@ -323,7 +351,7 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
 
 ## 11. What is decidable
 

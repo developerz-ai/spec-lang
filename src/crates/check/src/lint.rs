@@ -200,8 +200,9 @@ fn effects_unused<'p>(
     }
 }
 
-/// A law that reads states by name, over a rule that writes none of them and
-/// causes nobody to, checks nothing about that rule.
+/// A law that reads states by name checks nothing about a rule that has no say in them: it writes none, causes nobody
+/// to and writes nothing that a rule which does reads, as a guard may. A law that asks for the steps of a rule by name
+/// is about that rule too.
 fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Diag>) {
     for d in p.own() {
         let DeclRef::Law(l) = d else { continue };
@@ -211,12 +212,28 @@ fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Di
         if reads.is_empty() {
             continue;
         }
+        let mut matter = reads.clone();
+        let steps = p.caused_by(set);
+        loop {
+            let known = matter.len();
+            for e in steps.iter().map(|r| &effects[r.index()]) {
+                if !e.writes.is_disjoint(&matter) {
+                    matter.extend(&e.reads);
+                }
+            }
+            if matter.len() == known {
+                break;
+            }
+        }
+        let named = |r: RuleId| {
+            refs_of(p, d).iter().any(|x| x.kind == RefKind::Matches && x.to == Target::Decl(DeclRef::Rule(r)))
+        };
         let inert: Vec<&str> = set
             .rules
             .iter()
             .filter(|r| {
                 let caused = p.caused_by(&TraceSet { rules: vec![**r], writers: Vec::new() });
-                caused.iter().all(|c| effects[c.index()].writes.is_disjoint(&reads))
+                caused.iter().all(|c| effects[c.index()].writes.is_disjoint(&matter)) && !named(**r)
             })
             .map(|r| p.rule(*r).info.name.as_str())
             .collect();

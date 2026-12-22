@@ -31,8 +31,16 @@ pub fn members_of(p: &Program, t: &Type) -> Vec<Offer> {
             p.states.iter().enumerate().map(state).chain(only.into_iter().flatten()).collect()
         }
         Type::Event(rules) => arguments_of(p, rules),
-        Type::Step(_) => ["event", "reply", "before", "after"].map(|n| offer(n, String::new(), Member::Trace)).into(),
+        Type::Step(_) => {
+            ["event", "reply", "at", "before", "after"].map(|n| offer(n, String::new(), Member::Trace)).into()
+        }
         Type::Trace(_) => ["steps", "states"].map(|n| offer(n, String::new(), Member::Trace)).into(),
+        Type::Group(parts) => {
+            let part = |(i, (name, t)): (usize, &(String, Type))| {
+                offer(name, format!(": {}", t.text(p)), Member::GroupItem(u32::try_from(i).unwrap_or(u32::MAX)))
+            };
+            parts.iter().enumerate().map(part).collect()
+        }
         t => match head(t) {
             Some(head) => core(p, t, head),
             None => Vec::new(),

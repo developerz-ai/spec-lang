@@ -50,15 +50,15 @@ impl Interp<'_> {
     }
 }
 
-pub(super) fn step_prop(s: &Step, name: &str, span: Span) -> Halted<Option<Value>> {
-    Ok(match name {
+pub(super) fn step_prop(s: &Step, name: &str) -> Option<Value> {
+    match name {
         "event" => Some(s.event.clone()),
         "reply" => Some(s.reply.clone()),
         "before" => Some(s.before.clone()),
         "after" => Some(s.after.clone()),
-        "at" => return Err(Diag::unsupported(span, "`at` of a step: the engine has no clock").into()),
+        "at" => Some(Value::Time(s.at)),
         _ => None,
-    })
+    }
 }
 
 pub(super) fn trace_prop(t: &Trace, name: &str) -> Option<Value> {

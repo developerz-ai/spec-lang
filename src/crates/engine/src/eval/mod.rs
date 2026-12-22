@@ -24,6 +24,7 @@ use std::rc::Rc;
 
 pub use env::Env;
 pub(crate) use number::{decimal, exact, fitting, with_unit};
+pub use place::Key;
 pub use stmt::Flow;
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {

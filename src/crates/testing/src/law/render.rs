@@ -3,10 +3,11 @@
 use super::verdict::{Break, How};
 use super::{Law, Others};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Part, TraceRun};
+use crate::trace::{Next, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, show};
+use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
 use std::rc::Rc;
@@ -24,18 +25,35 @@ fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
     }
 }
 
-/// A line for each step: a call as a test makes it, and in a comment what a test does not decide.
-fn lines(ctx: &Ctx<'_>, part: &Part, steps: &[(Rc<Event>, Value)]) -> Vec<String> {
-    let line = |(choice, made): (&Choice, _)| {
-        let what = match choice {
-            Choice::Call(_) => "",
-            Choice::Ready(_) => "// then runs ",
-            Choice::Again(_) => "// once more runs ",
+/// The lines of a part, and at which of them each of its steps stands: a call as a test makes it, and in a comment what
+/// a test does not decide.
+fn lines(ctx: &Ctx<'_>, part: &Part, steps: &[(Rc<Event>, Value)]) -> (Vec<String>, Vec<usize>) {
+    let (mut lines, mut at) = (Vec::new(), Vec::new());
+    for (choice, made, clock) in part.turns() {
+        let what = match &choice.next {
+            Next::Call(_) => "",
+            Next::Ready(_) | Next::Advance(_) => "// then runs ",
+            Next::Again(_) => "// once more runs ",
+            Next::Due(_) => "// falls due ",
         };
-        let made: &[(Rc<Event>, Value)] = steps.get(made).unwrap_or_default();
-        made.iter().map(|(e, r)| format!("{what}{}", step_line(ctx, e, r))).collect::<Vec<_>>()
-    };
-    part.turns().flat_map(line).collect()
+        if clock.by != 0 {
+            lines.push(format!("clock.advance({});", show(ctx.prog, &Value::Time(clock.by))));
+        }
+        lines.extend(clock.ties.iter().map(|tie| together(ctx.prog, tie)));
+        for (e, r) in steps.get(made).unwrap_or_default() {
+            at.push(lines.len());
+            lines.push(format!("{what}{}", step_line(ctx, e, r)));
+        }
+    }
+    (lines, at)
+}
+
+/// A test runs what falls due together as it stands in the source; the trace had another order, or a call in between.
+fn together(prog: &Program, tie: &Tie) -> String {
+    let name = |r: &RuleId| format!("`{}`", prog.rule(*r).info.name);
+    let others: Vec<String> = tie.others.iter().map(name).collect();
+    let at = show(prog, &Value::Time(tie.at));
+    format!("// due together at {at}: {} first, then {}", name(&tie.first), others.join(" and "))
 }
 
 /// What breaks the law, with the run that shows it. The run ends where the law breaks; it had `from` calls when it was
@@ -52,7 +70,8 @@ pub(super) fn counterexample(
     let states = |w: &World| -> Vec<(String, String)> {
         prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
     };
-    let (prefix, trace) = (lines(ctx, &run.before, &run.prefix), lines(ctx, &run.after, &run.steps));
+    let (prefix, _) = lines(ctx, &run.before, &run.prefix);
+    let (trace, stands) = lines(ctx, &run.after, &run.steps);
     let mut test = String::new();
     if let Some(w) = &run.start {
         let given: Vec<String> = states(w).iter().map(|(state, v)| format!("  {state} -> {v},")).collect();
@@ -72,7 +91,7 @@ pub(super) fn counterexample(
         test.push_str(&format!("  // here {waits} more wait to run; a test runs them before its next step\n"));
     }
     test.push('}');
-    let size = prefix.len() + trace.len();
+    let size = run.prefix.len() + run.steps.len();
     let from_where = if run.start.is_some() { "from a random lawful world" } else { "from a reached world" };
     let mut d = match &broke.how {
         How::False => {
@@ -86,7 +105,7 @@ pub(super) fn counterexample(
             "nobody searched for calls that reach the start world: a missing state law is as likely as a bug",
         );
     }
-    let changed = match (trace.last(), &run.worlds[..]) {
+    let changed = match (run.steps.last(), &run.worlds[..]) {
         (Some(_), [.., before, after]) => diff(prog, before, after),
         _ => Vec::new(),
     };
@@ -97,7 +116,8 @@ pub(super) fn counterexample(
             reached: if run.start.is_some() { Reached::NotSearched } else { Reached::By(prefix) },
         },
         trace,
-        broke_at: broke.at,
+        // The line of the step it broke at, counted from 1; 0 is the start.
+        broke_at: broke.at.checked_sub(1).and_then(|i| stands.get(i)).map_or(0, |line| line + 1),
         changed,
         with: others.iter().map(|(k, v)| (k.clone(), show(prog, v))).collect(),
         shrunk: (from, size),
