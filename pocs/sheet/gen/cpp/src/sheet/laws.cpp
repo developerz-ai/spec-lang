@@ -35,7 +35,7 @@ bool hangs_together(const slg_program::sheet::laws::Sheet& cells, const rt::List
       }
       const auto subject = back ? change.was : change.now;
       if (subject.has_value()) {
-        const auto c = (*subject);
+        const auto c = *subject;
         now.insert_or_assign(at, c);
       } else if (!subject.has_value()) {
         now.erase(at);
@@ -100,23 +100,18 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>
               "`found`");
     for (const auto& at : rt::keys(reads)) {
       for (const auto& read : rt::list(rt::at(reads, at))) {
-        [&] {
-          const auto subject =
-              std::tuple<rt::Option<slg_program::sheet::cell::Cell>, rt::Option<slg_program::sheet::cell::Cell>>{
-                  slg_program::sheet::shift::cell_after(at, how), slg_program::sheet::shift::cell_after(read, how)};
-          if (std::get<0>(subject).has_value()) {
-            const auto from = (*std::get<0>(subject));
-            if (std::get<1>(subject).has_value()) {
-              const auto to = (*std::get<1>(subject));
-              found.insert_or_assign(
-                  from, rt::set_union(rt::unwrap_or([&] { return rt::get(found, from); },
-                                                    [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
-                                      rt::Set<slg_program::sheet::cell::Cell>{to}));
-              return;
-            }
-          }
-          return;
-        }();
+        const auto subject =
+            std::tuple<rt::Option<slg_program::sheet::cell::Cell>, rt::Option<slg_program::sheet::cell::Cell>>{
+                slg_program::sheet::shift::cell_after(at, how), slg_program::sheet::shift::cell_after(read, how)};
+        if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
+          const auto from = *std::get<0>(subject);
+          const auto to = *std::get<1>(subject);
+          found.insert_or_assign(from,
+                                 rt::set_union(rt::unwrap_or([&] { return rt::get(found, from); },
+                                                             [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
+                                               rt::Set<slg_program::sheet::cell::Cell>{to}));
+        } else {
+        }
       }
     }
     return found;

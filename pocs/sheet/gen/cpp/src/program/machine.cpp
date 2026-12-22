@@ -14,11 +14,11 @@ rt::Text show(const World& value) {
 }
 
 void Out::write(const rt::Text&) {
-  rt::stop("E-UNSUPPORTED", "`out.write`: no runtime of library `pipe` is installed");
+  rt::stop("E-NAME-AMBIG", "`out.write`: nothing answers for `pipe`");
 }
 
 rt::Text Out::text() {
-  rt::stop("E-UNSUPPORTED", "`out.text`: no runtime of library `pipe` is installed");
+  rt::stop("E-NAME-AMBIG", "`out.text`: nothing answers for `pipe`");
 }
 
 std::unique_ptr<Out> Out::clone() const {

@@ -2,7 +2,7 @@
 // Runs every check of a program as `spec-lang test` does and prints one JSON line per check:
 // {"check": "<name>", "status": "pass" | "fail" | "blocked"}, and what a passing one saw as "digest".
 // A `@cases` row, a test (its `@given` world, then its steps), a property (generated arguments), a law
-// (random traces).
+// (random traces, or generated arguments where it is over values).
 #pragma once
 
 #include <algorithm>
@@ -294,6 +294,30 @@ class Suite {
     if (!mine()) return;
     Digest seen;
     settle(laws[index].name, heaviest(config_.traces, [&](std::uint64_t i) { return trace(index, i, seen); }), seen);
+  }
+
+  // A law over values: a property that is one claim. Without a parameter there is one way to ask.
+  void value_law(std::size_t index) {
+    if (!mine()) return;
+    const LawDef& def = laws[index];
+    Digest seen;
+    const auto run = [&](std::uint64_t i) -> std::optional<Diag> {
+      Rng rng{seed_for(config_.seed, def.name, i)};
+      const SeenT nothing;
+      SeenT drawn;
+      try {
+        budget::refill();
+        const Bound bound = def.bind(GenT{rng, def.mentions, nothing, drawn});
+        if (bound.drawn) seen.add(bound.drawn());
+        const std::optional<How> how = ask(def, bound, {});
+        if (!how) return std::nullopt;
+        if (how->stopped) return how->stopped;
+        return Diag{"F-LAW", "law " + def.name + " is false (run " + std::to_string(i) + ")"};
+      } catch (...) {
+        return current_diag();
+      }
+    };
+    settle(def.name, heaviest(def.has_params ? config_.runs : 1, run), seen);
   }
 
  private:

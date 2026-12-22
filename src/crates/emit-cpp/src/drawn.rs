@@ -27,7 +27,8 @@ pub fn refused(lir: &Lir) -> Vec<Diag> {
             CheckWhat::Law(l) => {
                 let law = lir.law(l);
                 drawn(&law.info, checks(&law.params));
-                lir.states.iter().for_each(|s| drawn(&s.info, vec![&s.check]));
+                let worlds = lir.states.iter().filter(|_| law.trace.is_some());
+                worlds.for_each(|s| drawn(&s.info, vec![&s.check]));
                 let called = law.traced.iter().chain(&law.start_rules).map(|r| lir.rule(*r));
                 called.for_each(|r| drawn(&r.info, checks(&r.params)));
             }

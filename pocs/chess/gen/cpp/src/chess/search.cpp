@@ -95,7 +95,7 @@ rt::Int gain(const slg_program::chess::position::Position& p, const slg_program:
       return 0_i;
     }
     if (subject.has_value()) {
-      const auto piece = (*subject);
+      const auto piece = *subject;
       return [&]() -> rt::Int {
         const auto arg = 10_i * slg_program::chess::search::price(piece.kind);
         return arg - slg_program::chess::search::price(rt::at(p.board, m.from).kind);
@@ -108,7 +108,7 @@ rt::Int gain(const slg_program::chess::position::Position& p, const slg_program:
       return taken;
     }
     if (m.promotion.has_value()) {
-      const auto kind = (*m.promotion);
+      const auto kind = *m.promotion;
       return taken + slg_program::chess::search::price(kind);
     }
     rt::no_arm(rt::str(m.promotion));

@@ -128,12 +128,10 @@ rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
       const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
           slg_program::sheet::cell::row_named(rt::drop(typed, split)),
           slg_program::sheet::cell::col_named(rt::take(typed, split))};
-      if (std::get<0>(subject).has_value()) {
-        const auto row = (*std::get<0>(subject));
-        if (std::get<1>(subject).has_value()) {
-          const auto col = (*std::get<1>(subject));
-          return rt::some(rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}));
-        }
+      if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
+        const auto row = *std::get<0>(subject);
+        const auto col = *std::get<1>(subject);
+        return rt::some(rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}));
       }
       return rt::Option<slg_program::sheet::cell::Cell>{};
     }();

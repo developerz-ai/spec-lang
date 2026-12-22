@@ -19,7 +19,7 @@ rt::Int index(const rt::List<slg_program::together::model::Cell>& line, const sl
 rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
   rt::claim(valid(c), "argument `c`");
   if (c.after.has_value()) {
-    const auto key = (*c.after);
+    const auto key = *c.after;
     return slg_program::together::place::index(line, key);
   }
   if (!c.after.has_value()) {
@@ -34,7 +34,7 @@ rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
                  const slg_program::together::model::Cell& c) {
   rt::claim(valid(c), "argument `c`");
   if (c.before.has_value()) {
-    const auto key = (*c.before);
+    const auto key = *c.before;
     return slg_program::together::place::index(line, key);
   }
   if (!c.before.has_value()) {

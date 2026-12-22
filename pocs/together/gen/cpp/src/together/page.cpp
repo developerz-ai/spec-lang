@@ -202,7 +202,7 @@ slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program
       return 0_i;
     }
     if (subject.has_value()) {
-      const auto k = (*subject);
+      const auto k = *subject;
       const auto line = slg_program::together::page::pane(ctx, side).desk.text.line;
       const auto upto = rt::unwrap_or([&] {
         return rt::position(line, [&](const slg_program::together::model::Cell& it) { return it.key == k; });

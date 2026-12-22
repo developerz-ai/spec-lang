@@ -409,7 +409,7 @@ slg_program::raft::server::Turn told(slg_program::raft::model::ServerNo me, cons
       const auto next = std::get<slg_program::raft::model::Role::Leader>(s.role.alt).next;
       const auto held = std::get<slg_program::raft::model::Role::Leader>(s.role.alt).held;
       if (upto.has_value()) {
-        const auto i = (*upto);
+        const auto i = *upto;
         rt::Map<rt::Int, rt::Int> known = held;
         known.insert_or_assign(by, rt::max(i, rt::or_else([&] { return rt::at(held, by); }, [&] { return 0_i; })));
         rt::Map<rt::Int, rt::Int> after = next;

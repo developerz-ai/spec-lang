@@ -3,7 +3,8 @@
 
 use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
-use spec_lang_lir::{Body, Field, Info, Lir, TypeDef};
+use spec_lang_ir::HandlerId;
+use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDef};
 use std::collections::BTreeMap;
 
 /// Words a generated identifier may not be: C++ keywords, macros of the C
@@ -183,11 +184,18 @@ pub struct Names {
 #[derive(Debug)]
 pub struct HandlerNames {
     pub class: String,
-    pub pretend: String,
     /// In `program::Machine`.
     pub field: String,
     pub ops: Vec<String>,
-    /// The pretend's state.
+    /// Those that may answer for it, as [`Lir::answers`] gives them.
+    pub pretends: Vec<PretendNames>,
+}
+
+/// A pretend: its class, and the members with what it was told and with its state.
+#[derive(Debug)]
+pub struct PretendNames {
+    pub class: String,
+    pub told: Vec<String>,
     pub state: Vec<String>,
 }
 
@@ -289,17 +297,25 @@ fn handlers(lir: &Lir) -> Vec<HandlerNames> {
     MACHINE.iter().for_each(|n| fields.reserve(*n));
     lir.handlers
         .iter()
-        .map(|h| {
+        .enumerate()
+        .map(|(i, h)| {
             let mut letters = h.name.chars();
             let class: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
             let class = classes.take(&ident(&class));
-            let pretend = lir.pretend_of(h).map_or_else(String::new, |p| classes.take(&ident(&p.name)));
+            let answers = lir.answers(HandlerId(i as u32));
+            let theirs: Vec<String> = answers.iter().map(|p| classes.take(&ident(&p.name))).collect();
             let mut members = Unique::new("");
-            [class.as_str(), pretend.as_str(), "clone"].iter().for_each(|n| members.reserve(*n));
+            theirs.iter().map(String::as_str).chain([class.as_str(), "clone"]).for_each(|n| members.reserve(n));
             let ops = h.ops.iter().map(|o| members.take(&ident(&o.name))).collect();
-            let state =
-                lir.pretend_of(h).into_iter().flat_map(|p| &p.state).map(|s| members.take(&ident(&s.name))).collect();
-            HandlerNames { class, pretend, field: fields.take(&ident(&h.name)), ops, state }
+            let of = |(p, class): (&&Pretend, String)| {
+                let mut members = members.clone();
+                let state = p.state.iter().map(|s| members.take(&ident(&s.name))).collect();
+                // A parameter of the constructor has the name itself.
+                let told = p.config.iter().map(|c| members.take(&format!("{}_", ident(&c.name)))).collect();
+                PretendNames { class, told, state }
+            };
+            let pretends = answers.iter().zip(theirs).map(of).collect();
+            HandlerNames { class, field: fields.take(&ident(&h.name)), ops, pretends }
         })
         .collect()
 }

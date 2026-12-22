@@ -100,7 +100,8 @@ impl<'a> Gen<'a> {
     fn find_fn_ctx(&mut self) -> bool {
         let mut found = false;
         for (i, d) in self.lir.fns.iter().enumerate() {
-            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(d.body.expr());
+            let asked = crate::decls::asked(&d.guards);
+            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(d.body.expr()).chain(asked);
             if !self.fn_ctx[i] && parts.any(|e| self.needs_ctx(e)) {
                 self.fn_ctx[i] = true;
                 found = true;
@@ -331,7 +332,8 @@ impl<'a> Gen<'a> {
             LTy::Bytes => "rt::Bytes".into(),
             LTy::Qty(of, dim) => format!("rt::Quantity<{}, {}>", self.ty(of), value::unit(dim)),
             LTy::Regex => "rt::Regex".into(),
-            LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
+            LTy::Outcome(t) => format!("rt::Outcome<{}>", self.ty(t)),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.type_name(*id),
             LTy::Option(t) => format!("rt::Option<{}>", self.ty(t)),
             LTy::List(t) => format!("rt::List<{}>", self.ty(t)),

@@ -228,7 +228,7 @@ rt::List<slg_program::chess::board::Square> seen(const slg_program::chess::board
       return way;
     }
     if (subject.has_value()) {
-      const auto i = (*subject);
+      const auto i = *subject;
       return rt::take(way, i + 1_i);
     }
     rt::no_arm(rt::str(subject));
@@ -249,7 +249,7 @@ bool meets(const slg_program::chess::board::Board& b, const rt::List<slg_program
     return false;
   }
   if (subject.has_value()) {
-    const auto s = (*subject);
+    const auto s = *subject;
     return rt::at(b, s) == slg_program::chess::board::Piece{.side = side, .kind = kind} ||
            rt::at(b, s) ==
                slg_program::chess::board::Piece{.side = side, .kind = slg_program::chess::board::Kind::Queen};

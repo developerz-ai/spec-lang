@@ -53,11 +53,11 @@ rt::Option<slg_program::sheet::cell::Line> line_named(const rt::Text& word) {
     const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
         slg_program::sheet::cell::row_named(word), slg_program::sheet::cell::col_named(word)};
     if (std::get<0>(subject).has_value()) {
-      const auto n = (*std::get<0>(subject));
+      const auto n = *std::get<0>(subject);
       return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = n}}));
     }
     if (std::get<1>(subject).has_value()) {
-      const auto n = (*std::get<1>(subject));
+      const auto n = *std::get<1>(subject);
       return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = n}}));
     }
     return rt::Option<slg_program::sheet::cell::Line>{};

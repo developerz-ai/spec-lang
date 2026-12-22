@@ -14,6 +14,8 @@ pub enum Family {
     Float,
     Id,
     Interval,
+    Memo,
+    Outcome,
     Pattern,
     Quantity,
     Rounding,
@@ -25,7 +27,7 @@ pub enum Family {
 }
 
 impl Family {
-    pub const ALL: [Family; 16] = [
+    pub const ALL: [Family; 18] = [
         Family::Array,
         Family::Bytes,
         Family::Date,
@@ -34,6 +36,8 @@ impl Family {
         Family::Float,
         Family::Id,
         Family::Interval,
+        Family::Memo,
+        Family::Outcome,
         Family::Pattern,
         Family::Quantity,
         Family::Rounding,
@@ -59,6 +63,7 @@ impl Family {
             LTy::Bytes => Family::Bytes,
             LTy::Regex => Family::Pattern,
             LTy::Qty(..) => Family::Quantity,
+            LTy::Outcome(_) => Family::Outcome,
             LTy::Range(of) if **of != LTy::Int => Family::Interval,
             LTy::Named(id) if is_rounding(lir, *id) => Family::Rounding,
             _ => return None,
@@ -144,6 +149,8 @@ impl Family {
             Family::Float => files!("float", source),
             Family::Id => files!("id"),
             Family::Interval => files!("interval"),
+            Family::Memo => files!("memo"),
+            Family::Outcome => files!("outcome"),
             Family::Pattern => files!("pattern", source),
             Family::Quantity => files!("quantity", source),
             Family::Rounding => files!("rounding", source),

@@ -91,7 +91,7 @@ rt::Option<slg_program::sheet::cell::Cell> with_row(const slg_program::sheet::ce
                                                     const rt::Option<rt::Int>& row) {
   const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     if (row.has_value()) {
-      const auto n = (*row);
+      const auto n = *row;
       return rt::some([&] {
         auto changed = at;
         changed.row = n;
@@ -113,7 +113,7 @@ rt::Option<slg_program::sheet::cell::Cell> with_col(const slg_program::sheet::ce
                                                     const rt::Option<rt::Int>& col) {
   const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     if (col.has_value()) {
-      const auto n = (*col);
+      const auto n = *col;
       return rt::some([&] {
         auto changed = at;
         changed.col = n;
@@ -137,7 +137,7 @@ slg_program::sheet::formula::Expr ref_after(const slg_program::sheet::formula::R
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     const auto subject = slg_program::sheet::shift::cell_after(slg_program::sheet::formula::cell_of(r), how);
     if (subject.has_value()) {
-      const auto to = (*subject);
+      const auto to = *subject;
       return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{.cell = [&] {
         auto changed = r;
         changed.row = to.row;
@@ -209,8 +209,8 @@ slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::A
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& rows) {
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     if (rows.has_value()) {
-      const auto from = std::get<0>((*rows));
-      const auto to = std::get<1>((*rows));
+      const auto from = std::get<0>(*rows);
+      const auto to = std::get<1>(*rows);
       return rt::checked(slg_program::sheet::formula::Expr{
           slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
         auto changed = a.from;
@@ -239,8 +239,8 @@ slg_program::sheet::formula::Expr with_cols(const slg_program::sheet::formula::A
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& cols) {
   const auto result = [&]() -> slg_program::sheet::formula::Expr {
     if (cols.has_value()) {
-      const auto from = std::get<0>((*cols));
-      const auto to = std::get<1>((*cols));
+      const auto from = std::get<0>(*cols);
+      const auto to = std::get<1>(*cols);
       return rt::checked(slg_program::sheet::formula::Expr{
           slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
         auto changed = a.from;

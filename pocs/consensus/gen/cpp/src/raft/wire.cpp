@@ -36,7 +36,7 @@ rt::Text said(const slg_program::raft::model::Says& says) {
   if (std::holds_alternative<slg_program::raft::model::Says::Appended>(says.alt)) {
     const auto upto = std::get<slg_program::raft::model::Says::Appended>(says.alt).upto;
     if (upto.has_value()) {
-      const auto i = (*upto);
+      const auto i = *upto;
       return rt::concat({"upto ", rt::str(i)});
     }
     if (!upto.has_value()) {

@@ -11,7 +11,7 @@ namespace slg_program::together::terminal {
 slg_program::together::desk::Desk here(program::Machine& ctx) {
   const auto result = [&]() -> slg_program::together::desk::Desk {
     if (ctx.world.mine.has_value()) {
-      const auto d = (*ctx.world.mine);
+      const auto d = *ctx.world.mine;
       return d;
     }
     if (!ctx.world.mine.has_value()) {

@@ -116,7 +116,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 13 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body |
-| `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row; Rust, TypeScript and Ruby print it |
+| `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row |
 | `access-flow-edges` | 12 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards, or at the write where only the run knows the place; the rule that writes is the one that moves |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
@@ -129,6 +129,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-crash` | 17 (4 fail) | a call to the outside that is lost on its way there or back, or made twice; a run that goes on after a crash and does no finished step again; `@within` |
 | `vocab-handler` | 7 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refusal inside a pretend |
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
+| `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 
@@ -152,7 +153,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 |---|---|---|
 | `Id[Org]` | `E-UNSUPPORTED` unsupported: the type `Id[Org]` | p01 to p04 |
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
-| `@access(..)` on a rule | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | p01, p03 |
+| `@access(..)` on a rule | runs | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
 | `flow` with `@edge` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
 | `after: 7d` on an `@edge` | `E-UNSUPPORTED` unsupported: `after`, a move that falls due by itself | p03 |

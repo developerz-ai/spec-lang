@@ -81,7 +81,7 @@ rt::Text row_text(const slg_program::chess::board::Board& b, rt::Int rank) {
         return "1"s;
       }
       if (subject.has_value()) {
-        const auto piece = (*subject);
+        const auto piece = *subject;
         return slg_program::chess::fen::piece_letter(piece);
       }
       rt::no_arm(rt::str(subject));
@@ -114,7 +114,7 @@ rt::Text write(const slg_program::chess::position::Position& p) {
       return "-"s;
     }
     if (p.passed.has_value()) {
-      const auto s = (*p.passed);
+      const auto s = *p.passed;
       return slg_program::chess::fen::square_name(s);
     }
     rt::no_arm(rt::str(p.passed));
@@ -181,7 +181,7 @@ slg_program::chess::position::Position read(const rt::Text& t) {
       const auto subject = rt::at(squares, s);
       if (!subject.has_value()) {
       } else if (subject.has_value()) {
-        const auto piece = (*subject);
+        const auto piece = *subject;
         slg_program::chess::board::Piece value = piece;
         rt::claim(slg_program::chess::board::valid_square(s), "a write to b");
         b.insert_or_assign(s, std::move(value));

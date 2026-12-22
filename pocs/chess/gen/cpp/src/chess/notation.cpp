@@ -16,7 +16,7 @@ rt::Text by_squares(const slg_program::chess::moves::Move& m) {
       return ""s;
     }
     if (m.promotion.has_value()) {
-      const auto kind = (*m.promotion);
+      const auto kind = *m.promotion;
       return rt::lower(slg_program::chess::fen::kind_letter(kind));
     }
     rt::no_arm(rt::str(m.promotion));
@@ -76,7 +76,7 @@ rt::Text said(const slg_program::chess::position::Position& p, const rt::List<sl
       return ""s;
     }
     if (m.promotion.has_value()) {
-      const auto officer = (*m.promotion);
+      const auto officer = *m.promotion;
       return rt::concat({"=", slg_program::chess::fen::kind_letter(officer)});
     }
     rt::no_arm(rt::str(m.promotion));

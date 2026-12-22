@@ -1,0 +1,72 @@
+// What a pretend is told is held to its claims, and what a refused rule changed in it goes back.
+
+type Room = 1..=9;
+
+@uses(bin.write, bin.read)
+handler bin {
+  @uses(bin.write)
+  rule put(n: Room);
+
+  @uses(bin.read)
+  fn full -> Bool;
+
+  test kept -> List[Int];
+}
+
+handler Small(most: Room, extra: Int = most * 2, kept: mut List[Int] = []) = {
+  bin.put(n) -> kept.push(n + extra);
+  bin.full -> kept.size >= most;
+  bin.kept -> kept;
+}
+
+handler Endless(kept: mut List[Int] = [7]) = {
+  bin.put(n) -> kept.push(n);
+  bin.full -> false;
+  bin.kept -> kept;
+}
+
+@uses(bin.write, bin.read)
+rule twice(n: Room) = {
+  bin.put(n);
+  bin.put(n);
+  if bin.full { fail Full; }
+}
+
+test the_one_that_answers = {
+  twice(1);
+  assert bin.kept == [7, 1, 1];
+}
+
+@given(Small(2))
+test a_refused_rule_put_nothing = {
+  twice(1) -> fail Full;
+  assert bin.kept == [];
+}
+
+@given(Small(extra: 1, most: 3))
+test named_arguments = {
+  twice(1);
+  assert bin.kept == [2, 2];
+  twice(4) -> fail Full;
+  assert bin.kept == [2, 2];
+}
+
+@given(named_arguments, Endless())
+test another_than_the_parents = {
+  assert bin.kept == [7];
+}
+
+@given(named_arguments)
+test the_parents_begins_again = {
+  assert bin.kept == [];
+  twice(2);
+  assert bin.kept == [3, 3];
+}
+
+fn too_many() -> Int = 11;
+
+// It never begins: a room has 9 at most.
+@given(Small(too_many()))
+test told_too_much = {
+  assert bin.kept == [];
+}

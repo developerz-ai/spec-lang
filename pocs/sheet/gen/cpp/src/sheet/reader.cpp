@@ -278,7 +278,7 @@ slg_program::sheet::reader::Read call(const rt::List<slg_program::sheet::reader:
     return [&]() -> slg_program::sheet::reader::Read {
       const auto subject = slg_program::sheet::formula::func_named(word);
       if (subject.has_value()) {
-        const auto f = (*subject);
+        const auto f = *subject;
         return rt::checked(slg_program::sheet::reader::Read{
             .expr = rt::checked(slg_program::sheet::formula::Expr{
                 slg_program::sheet::formula::Expr::Call{.func = f, .args = args.exprs}}),
@@ -336,20 +336,19 @@ slg_program::sheet::reader::Read area(const rt::List<slg_program::sheet::reader:
         std::tuple<rt::Option<slg_program::sheet::reader::Word>, rt::Option<slg_program::sheet::reader::Word>>{
             rt::get(ws, at), rt::get(ws, at + 2_i)};
     if (std::get<0>(subject).has_value() &&
-        std::holds_alternative<slg_program::sheet::reader::Word::Letters>((*std::get<0>(subject)).alt)) {
+        std::holds_alternative<slg_program::sheet::reader::Word::Letters>((*std::get<0>(subject)).alt) &&
+        std::get<1>(subject).has_value() &&
+        std::holds_alternative<slg_program::sheet::reader::Word::Letters>((*std::get<1>(subject)).alt)) {
       const auto a = std::get<slg_program::sheet::reader::Word::Letters>((*std::get<0>(subject)).alt).is;
-      if (std::get<1>(subject).has_value() &&
-          std::holds_alternative<slg_program::sheet::reader::Word::Letters>((*std::get<1>(subject)).alt)) {
-        const auto b = std::get<slg_program::sheet::reader::Word::Letters>((*std::get<1>(subject)).alt).is;
-        const auto from = rt::unwrap_or([&] { return slg_program::sheet::reader::reference(a); },
-                                        [&] { return rt::fail("Unreadable"); });
-        const auto to = rt::unwrap_or([&] { return slg_program::sheet::reader::reference(b); },
+      const auto b = std::get<slg_program::sheet::reader::Word::Letters>((*std::get<1>(subject)).alt).is;
+      const auto from = rt::unwrap_or([&] { return slg_program::sheet::reader::reference(a); },
                                       [&] { return rt::fail("Unreadable"); });
-        return rt::checked(slg_program::sheet::reader::Read{
-            .expr = rt::checked(slg_program::sheet::formula::Expr{
-                slg_program::sheet::formula::Expr::Many{.area = slg_program::sheet::formula::between(from, to)}}),
-            .next = at + 3_i});
-      }
+      const auto to = rt::unwrap_or([&] { return slg_program::sheet::reader::reference(b); },
+                                    [&] { return rt::fail("Unreadable"); });
+      return rt::checked(slg_program::sheet::reader::Read{
+          .expr = rt::checked(slg_program::sheet::formula::Expr{
+              slg_program::sheet::formula::Expr::Many{.area = slg_program::sheet::formula::between(from, to)}}),
+          .next = at + 3_i});
     }
     return rt::fail("Unreadable");
   }();
@@ -363,11 +362,11 @@ slg_program::sheet::formula::Expr lone(const rt::Text& word) {
     const auto subject = std::tuple<rt::Option<slg_program::sheet::formula::Ref>, rt::Option<bool>>{
         slg_program::sheet::reader::reference(word), slg_program::sheet::formula::truth_named(word)};
     if (std::get<0>(subject).has_value()) {
-      const auto r = (*std::get<0>(subject));
+      const auto r = *std::get<0>(subject);
       return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{.cell = r}});
     }
     if (std::get<1>(subject).has_value()) {
-      const auto on = (*std::get<1>(subject));
+      const auto on = *std::get<1>(subject);
       return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Truth{.on = on}});
     }
     return slg_program::sheet::formula::is_name(word)
@@ -393,13 +392,11 @@ rt::Option<slg_program::sheet::formula::Ref> reference(const rt::Text& word) {
       const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
           slg_program::sheet::cell::row_named(row_fixed ? rt::drop(digits, 1_i) : digits),
           slg_program::sheet::cell::col_named(rt::take(bare, split))};
-      if (std::get<0>(subject).has_value()) {
-        const auto row = (*std::get<0>(subject));
-        if (std::get<1>(subject).has_value()) {
-          const auto col = (*std::get<1>(subject));
-          return rt::some(rt::checked(slg_program::sheet::formula::Ref{
-              .row = row, .col = col, .row_fixed = row_fixed, .col_fixed = col_fixed}));
-        }
+      if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
+        const auto row = *std::get<0>(subject);
+        const auto col = *std::get<1>(subject);
+        return rt::some(rt::checked(
+            slg_program::sheet::formula::Ref{.row = row, .col = col, .row_fixed = row_fixed, .col_fixed = col_fixed}));
       }
       return rt::Option<slg_program::sheet::formula::Ref>{};
     }();

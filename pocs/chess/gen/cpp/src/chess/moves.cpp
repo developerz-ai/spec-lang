@@ -26,7 +26,7 @@ bool free_or_taken(const slg_program::chess::position::Position& p, slg_program:
     return true;
   }
   if (subject.has_value()) {
-    const auto piece = (*subject);
+    const auto piece = *subject;
     return piece.side != p.turn;
   }
   rt::no_arm(rt::str(subject));
@@ -185,7 +185,7 @@ slg_program::chess::board::Board moved(const slg_program::chess::position::Posit
         return piece;
       }
       if (m.promotion.has_value()) {
-        const auto kind = (*m.promotion);
+        const auto kind = *m.promotion;
         return slg_program::chess::board::Piece{.side = p.turn, .kind = kind};
       }
       rt::no_arm(rt::str(m.promotion));
@@ -264,7 +264,7 @@ rt::List<slg_program::chess::moves::Move> legal(const slg_program::chess::positi
       return slg_program::chess::moves::tries(p);
     }
     if (subject.has_value()) {
-      const auto king = (*subject);
+      const auto king = *subject;
       const auto checked = slg_program::chess::board::attacked(p.board, king, slg_program::chess::board::other(p.turn));
       const auto shields = rt::map([&]() -> rt::List<rt::List<rt::Int>> {
         const auto arg = rt::at(slg_program::chess::board::straights(), king);

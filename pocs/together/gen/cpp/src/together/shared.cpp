@@ -35,7 +35,7 @@ rt::Int count(const rt::Map<slg_program::together::model::Site, slg_program::tog
               slg_program::together::model::Site by) {
   const auto subject = rt::get(heard, by);
   if (subject.has_value()) {
-    const auto no = (*subject);
+    const auto no = *subject;
     return no;
   }
   if (!subject.has_value()) {
@@ -61,7 +61,7 @@ rt::List<slg_program::together::model::Key> listed(const rt::Option<slg_program:
   rt::claim((!key.has_value() || valid((*key))), "argument `key`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
     if (key.has_value()) {
-      const auto k = (*key);
+      const auto k = *key;
       return rt::List<slg_program::together::model::Key>{k};
     }
     if (!key.has_value()) {

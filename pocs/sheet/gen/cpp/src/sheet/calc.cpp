@@ -45,7 +45,7 @@ slg_program::sheet::value_::Value bad(slg_program::sheet::formula::Code c) {
 slg_program::sheet::value_::Value exact(const rt::Option<slg_program::sheet::number::Number>& n) {
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     if (n.has_value()) {
-      const auto x = (*n);
+      const auto x = *n;
       return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Num{.is = x}});
     }
     if (!n.has_value()) {
@@ -73,7 +73,7 @@ slg_program::sheet::value_::Value as_number(const slg_program::sheet::value_::Va
       const auto typed = std::get<slg_program::sheet::value_::Value::Str>(v.alt).is;
       const auto subject = slg_program::sheet::number::read(typed);
       if (subject.has_value()) {
-        const auto n = (*subject);
+        const auto n = *subject;
         return rt::checked(slg_program::sheet::value_::Value{
             slg_program::sheet::value_::Value::Num{.is = slg_program::sheet::number::worth(n)}});
       }
@@ -113,7 +113,7 @@ slg_program::sheet::value_::Value as_flag(const slg_program::sheet::value_::Valu
       const auto typed = std::get<slg_program::sheet::value_::Value::Str>(v.alt).is;
       const auto subject = slg_program::sheet::formula::truth_named(typed);
       if (subject.has_value()) {
-        const auto on = (*subject);
+        const auto on = *subject;
         return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Flag{.is = on}});
       }
       if (!subject.has_value()) {
@@ -183,7 +183,7 @@ slg_program::sheet::value_::Value power(const slg_program::sheet::number::Number
     return [&]() -> slg_program::sheet::value_::Value {
       const auto subject = slg_program::sheet::number::divide(slg_program::sheet::number::one, a);
       if (subject.has_value()) {
-        const auto turned = (*subject);
+        const auto turned = *subject;
         return slg_program::sheet::calc::exact(slg_program::sheet::number::raise(turned, -b.top));
       }
       if (!subject.has_value()) {
@@ -248,26 +248,23 @@ rt::Int order(const slg_program::sheet::value_::Value& a, const slg_program::she
   rt::claim(valid(b), "argument `b`");
   const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{
       slg_program::sheet::calc::beside(a, b), slg_program::sheet::calc::beside(b, a)};
-  if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt)) {
+  if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt) &&
+      std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
     const auto x = std::get<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt).is;
-    if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
-      const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
-      return slg_program::sheet::calc::sides(slg_program::sheet::number::less(x, y), x == y);
-    }
+    const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
+    return slg_program::sheet::calc::sides(slg_program::sheet::number::less(x, y), x == y);
   }
-  if (std::holds_alternative<slg_program::sheet::value_::Value::Str>(std::get<0>(subject).alt)) {
+  if (std::holds_alternative<slg_program::sheet::value_::Value::Str>(std::get<0>(subject).alt) &&
+      std::holds_alternative<slg_program::sheet::value_::Value::Str>(std::get<1>(subject).alt)) {
     const auto x = std::get<slg_program::sheet::value_::Value::Str>(std::get<0>(subject).alt).is;
-    if (std::holds_alternative<slg_program::sheet::value_::Value::Str>(std::get<1>(subject).alt)) {
-      const auto y = std::get<slg_program::sheet::value_::Value::Str>(std::get<1>(subject).alt).is;
-      return slg_program::sheet::calc::sides(rt::lower(x) < rt::lower(y), rt::lower(x) == rt::lower(y));
-    }
+    const auto y = std::get<slg_program::sheet::value_::Value::Str>(std::get<1>(subject).alt).is;
+    return slg_program::sheet::calc::sides(rt::lower(x) < rt::lower(y), rt::lower(x) == rt::lower(y));
   }
-  if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(std::get<0>(subject).alt)) {
+  if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(std::get<0>(subject).alt) &&
+      std::holds_alternative<slg_program::sheet::value_::Value::Flag>(std::get<1>(subject).alt)) {
     const auto x = std::get<slg_program::sheet::value_::Value::Flag>(std::get<0>(subject).alt).is;
-    if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(std::get<1>(subject).alt)) {
-      const auto y = std::get<slg_program::sheet::value_::Value::Flag>(std::get<1>(subject).alt).is;
-      return slg_program::sheet::calc::sides(y && !x, x == y);
-    }
+    const auto y = std::get<slg_program::sheet::value_::Value::Flag>(std::get<1>(subject).alt).is;
+    return slg_program::sheet::calc::sides(y && !x, x == y);
   }
   return slg_program::sheet::calc::place(a) < slg_program::sheet::calc::place(b) ? -1_i : 1_i;
 }
@@ -311,12 +308,11 @@ slg_program::sheet::value_::Value reckoned(slg_program::sheet::formula::Reckonin
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{
         slg_program::sheet::calc::as_number(a), slg_program::sheet::calc::as_number(b)};
-    if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt)) {
+    if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt) &&
+        std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
       const auto x = std::get<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt).is;
-      if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
-        const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
-        return slg_program::sheet::calc::arithmetic(op, x, y);
-      }
+      const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
+      return slg_program::sheet::calc::arithmetic(op, x, y);
     }
     if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt)) {
       const auto wrong = std::get<1>(subject);
@@ -434,7 +430,7 @@ slg_program::sheet::calc::Given numbers(const rt::List<slg_program::sheet::formu
         return std::holds_alternative<slg_program::sheet::value_::Value::Bad>(it.alt);
       });
       if (subject.has_value()) {
-        const auto error = (*subject);
+        const auto error = *subject;
         return rt::checked(slg_program::sheet::calc::Given{slg_program::sheet::calc::Given::Wrong{.is = error}});
       }
       if (!subject.has_value()) {
@@ -474,7 +470,7 @@ slg_program::sheet::value_::Value mean(const rt::List<slg_program::sheet::number
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = slg_program::sheet::calc::total(ns);
     if (subject.has_value()) {
-      const auto sum = (*subject);
+      const auto sum = *subject;
       return slg_program::sheet::calc::exact(slg_program::sheet::number::divide(
           sum, rt::checked(slg_program::sheet::number::Number{.top = rt::size(ns)})));
     }
@@ -520,16 +516,15 @@ slg_program::sheet::value_::Value rounded(const slg_program::sheet::value_::Valu
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     const auto subject = std::tuple<slg_program::sheet::value_::Value, slg_program::sheet::value_::Value>{
         slg_program::sheet::calc::as_number(a), slg_program::sheet::calc::as_number(b)};
-    if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt)) {
+    if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt) &&
+        std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
       const auto x = std::get<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt).is;
-      if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt)) {
-        const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
-        const auto size = slg_program::sheet::number::quotient(rt::abs(y.top), y.under);
-        if (size > 18_i) {
-          return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
-        }
-        return slg_program::sheet::calc::exact(slg_program::sheet::number::round(x, y.top < 0_i ? -size : size));
+      const auto y = std::get<slg_program::sheet::value_::Value::Num>(std::get<1>(subject).alt).is;
+      const auto size = slg_program::sheet::number::quotient(rt::abs(y.top), y.under);
+      if (size > 18_i) {
+        return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
       }
+      return slg_program::sheet::calc::exact(slg_program::sheet::number::round(x, y.top < 0_i ? -size : size));
     }
     if (std::holds_alternative<slg_program::sheet::value_::Value::Num>(std::get<0>(subject).alt)) {
       const auto wrong = std::get<1>(subject);

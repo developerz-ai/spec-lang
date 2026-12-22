@@ -162,7 +162,7 @@ void best(program::Machine& ctx, slg_program::chess::search::Depth depth, const 
   if (!subject.has_value()) {
     ctx.use(ctx.out).line("no move"s);
   } else if (subject.has_value()) {
-    const auto m = (*subject);
+    const auto m = *subject;
     ctx.use(ctx.out).line(rt::concat(
         {slg_program::chess::notation::by_squares(m), " ", rt::str(slg_program::chess::search::worth(p, depth))}));
   } else {

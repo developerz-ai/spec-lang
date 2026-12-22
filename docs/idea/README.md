@@ -95,7 +95,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@retry` on a `task`; the engine runs it, the printers refuse it | yes | world-retry |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
-| `@access` on a `rule`, over `by`, the parameters, states and `fn`s; Rust, TypeScript and Ruby print it, C++ refuses it | yes | access-rules |
+| `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
 | `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | **Data** | | |

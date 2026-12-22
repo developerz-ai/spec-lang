@@ -34,7 +34,7 @@ rt::List<slg_program::chess::position::Position> line(program::Machine& ctx) {
 // fn chess.game.verdict (chess/game.slg:24)
 slg_program::chess::ending::Verdict verdict(program::Machine& ctx) {
   if (ctx.world.claimed.has_value()) {
-    const auto claim = (*ctx.world.claimed);
+    const auto claim = *ctx.world.claimed;
     return slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Draw{.by = claim}};
   }
   if (!ctx.world.claimed.has_value()) {

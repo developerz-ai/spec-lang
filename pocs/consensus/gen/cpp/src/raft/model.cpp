@@ -179,7 +179,7 @@ bool up_to_date(const slg_program::raft::model::Place& theirs, const slg_program
 bool agrees(const rt::List<slg_program::raft::model::Entry>& log, const slg_program::raft::model::Place& at) {
   const auto subject = rt::get(log, at.index);
   if (subject.has_value()) {
-    const auto e = (*subject);
+    const auto e = *subject;
     return e.term == at.term;
   }
   if (!subject.has_value()) {

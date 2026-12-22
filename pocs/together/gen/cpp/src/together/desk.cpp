@@ -79,7 +79,7 @@ rt::Option<slg_program::together::model::Key> next_in_line(const slg_program::to
   const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
     const auto at = [&]() -> rt::Int {
       if (after.has_value()) {
-        const auto k = (*after);
+        const auto k = *after;
         return slg_program::together::place::index(d.text.line, k);
       }
       if (!after.has_value()) {

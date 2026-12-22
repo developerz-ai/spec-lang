@@ -49,8 +49,8 @@ struct World {
   friend rt::Text show(const World& value);
 };
 
-// handler cli.out: what a rule may ask of the world outside. A library's runtime performs it in an app;
-// in tests its pretend does. Until one is installed every operation stops E-UNSUPPORTED.
+// handler cli.out: what a rule may ask of the world outside. A runtime performs it in an app, in tests a
+// pretend does. Until one is installed every operation stops E-NAME-AMBIG.
 class Out {
  public:
   virtual ~Out() = default;

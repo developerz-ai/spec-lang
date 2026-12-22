@@ -84,7 +84,7 @@ bool in_check(const slg_program::chess::board::Board& b, slg_program::chess::boa
     return false;
   }
   if (subject.has_value()) {
-    const auto s = (*subject);
+    const auto s = *subject;
     return slg_program::chess::board::attacked(b, s, slg_program::chess::board::other(side));
   }
   rt::no_arm(rt::str(subject));

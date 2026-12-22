@@ -1,12 +1,14 @@
 //! One header and one source per module: its types, constants, `fn`s and rules.
 
-use crate::emit::{Declared, Fx, Gen, Ret, file_of, is_rounding, machine_param};
+use crate::emit::{Code, Declared, Fx, Gen, Ret, file_of, is_rounding, machine_param};
+use crate::family::Family;
 use crate::names::{comment, path, string_literal};
 use crate::reach::Reach;
 use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::print::text::note;
+use spec_lang_lir::program::{Func, Guard, GuardKind, Refusal};
 use spec_lang_lir::{Body, DTy, Info, LTy, Param, TypeDef};
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -527,6 +529,32 @@ pub fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
     }
 }
 
+/// The conditions of a kind, in order: the first that says no refuses the call with its error.
+fn guards(fx: &mut Fx<'_, '_>, all: &[Guard], kind: GuardKind, out: &mut String) {
+    for guard in all.iter().filter(|x| x.kind == kind) {
+        let can_fail = fx.g.facts.expr(&guard.cond).can_fail();
+        let cond = fx.expr(&guard.cond);
+        let error = string_literal(&guard.error.name);
+        if !guard.error.args.is_empty() {
+            // What the error carries is computed for a no alone.
+            let Refusal { name, ty, args } = &guard.error;
+            let refusal = ExprKind::Fail { name: name.clone(), ty: *ty, args: args.clone() };
+            let refusal = fx.expr(&Expr::new(refusal, LTy::Never, guard.span));
+            let holds = if can_fail { held(&cond) } else { cond };
+            let _ = writeln!(out, "if (!{}) {{\n{};\n}}", holds.at(15), refusal.s);
+        } else if can_fail {
+            let _ = writeln!(out, "rt::guard([&] {{ return {}; }}, {error});", cond.s);
+        } else {
+            let _ = writeln!(out, "rt::guard({}, {error});", cond.s);
+        }
+    }
+}
+
+/// A condition that a failure while it is evaluated makes false.
+fn held(cond: &Code) -> Code {
+    Code::atom(format!("rt::holds([&] {{ return {}; }})", cond.s))
+}
+
 /// The body after the prologue: its value, checked against the declared result when that has claims.
 pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Option<DTy>, out: &mut String) {
     let g = fx.g;
@@ -575,12 +603,35 @@ fn print_fn(g: &Gen<'_>, i: usize) -> Printed {
     let (plain, defaulted) = params(g, &mut fx, &d.params, lead.as_deref());
     let mut out = String::from(call_guard(g, Callee::Fn(id)));
     prologue(&mut fx, &d.params, &mut out);
+    guards(&mut fx, &d.guards, GuardKind::Access, &mut out);
+    let memo = d.memo.map(|size| memo(&mut fx, d, size, &mut out));
     body(&mut fx, &d.body, &d.params, &d.result, &d.result_check, &mut out);
+    out.push_str(memo.unwrap_or(""));
     let head = origin(g, "fn", &d.info);
     Printed {
         decl: fx.resolve(&format!("{head}{res} {name}({defaulted});\n")).replace("[[maybe_unused]] ", ""),
         def: fx.resolve(&format!("{head}{res} {name}({plain}) {{\n{out}}}\n\n")),
     }
+}
+
+/// `@memo(size: n)`: opens what computes a result that is not kept, and gives what closes it.
+fn memo(fx: &mut Fx<'_, '_>, d: &Func, size: u64, out: &mut String) -> &'static str {
+    let g = fx.g;
+    if d.params.iter().any(|p| !p.ty.comparable()) {
+        g.unsupported(d.info.span, "`@memo` on a `fn` that takes a function");
+    }
+    let types: Vec<String> =
+        std::iter::once(&d.result).chain(d.params.iter().map(|p| &p.ty)).map(|t| g.ty(t)).collect();
+    let args: String = d.params.iter().map(|p| format!("{}, ", fx.local(&p.name))).collect();
+    let name = fx.fresh("memo");
+    let _ = writeln!(out, "static thread_local rt::Memo<{}> {name}{{{size}}};", types.join(", "));
+    let _ = writeln!(out, "return {name}.of({args}[&]() -> {} {{", types[0]);
+    "});\n"
+}
+
+/// What a call asks before its body: each condition, with what its error carries.
+pub fn asked(guards: &[Guard]) -> impl Iterator<Item = &Expr> {
+    guards.iter().flat_map(|x| std::iter::once(&x.cond).chain(&x.error.args))
 }
 
 fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
@@ -599,7 +650,7 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
         let fx = g.facts.expr(e);
         !fx.writes.is_empty() || !fx.ops.is_empty()
     };
-    let early = d.guards.iter().any(|x| writes(&x.cond));
+    let early = asked(&d.guards).any(writes);
     let atomic = |fx: &mut Fx<'_, '_>, out: &mut String| {
         let _ = writeln!(out, "const auto rule = {}.atomic();", fx.ctx(d.info.span));
     };
@@ -607,15 +658,9 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
         atomic(&mut fx, &mut out);
     }
     prologue(&mut fx, &d.params, &mut out);
-    for guard in &d.guards {
-        let cond = fx.expr(&guard.cond);
-        let error = string_literal(&guard.error.name);
-        if g.facts.expr(&guard.cond).can_fail() {
-            let _ = writeln!(out, "rt::guard([&] {{ return {}; }}, {error});", cond.s);
-        } else {
-            let _ = writeln!(out, "rt::guard({}, {error});", cond.s);
-        }
-    }
+    guards(&mut fx, &d.guards, GuardKind::Access, &mut out);
+    guards(&mut fx, &d.guards, GuardKind::Edge, &mut out);
+    guards(&mut fx, &d.guards, GuardKind::Guard, &mut out);
     if undo && !early {
         atomic(&mut fx, &mut out);
     }
@@ -705,9 +750,8 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
                 head.machine |= g.fn_ctx(FnId(i as u32));
                 defaults(g, &d.params, &mut head);
                 d.params.iter().for_each(|p| claim_reach(g, &p.check, &mut all));
-                if let Body::Expr(e) = &d.body {
-                    all.expr(lir, e);
-                }
+                asked(&d.guards).chain(d.body.expr()).for_each(|e| all.expr(lir, e));
+                all.families.extend(d.memo.map(|_| Family::Memo));
                 let p = print_fn(g, i);
                 h.push_str(&g.marked("fn", &d.info, &p.decl));
                 h.push('\n');
@@ -721,10 +765,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
                 head.machine = true;
                 defaults(g, &d.params, &mut head);
                 d.params.iter().for_each(|p| claim_reach(g, &p.check, &mut all));
-                d.guards.iter().for_each(|x| all.expr(lir, &x.cond));
-                if let Body::Expr(e) = &d.body {
-                    all.expr(lir, e);
-                }
+                asked(&d.guards).chain(d.body.expr()).for_each(|e| all.expr(lir, e));
                 let p = print_rule(g, i);
                 h.push_str(&g.marked("rule", &d.info, &p.decl));
                 h.push('\n');

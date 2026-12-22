@@ -5,13 +5,13 @@
 
 mod support;
 
-use spec_lang_ir::FnId;
 use spec_lang_ir::num::Word;
-use spec_lang_lir::build::{func, int, lir, node, prim, text};
-use spec_lang_lir::node::{Expected, Expr, ExprKind, Part};
-use spec_lang_lir::program::Pattern;
+use spec_lang_ir::{FnId, Mentions, RuleId, TestId};
+use spec_lang_lir::build::{block, func, info, int, lir, local, node, param, prim, rule, stmt, text};
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Part, Pat, PatStep, StmtArm, StmtKind};
+use spec_lang_lir::program::{Guard, GuardKind, Pattern, Refusal, Test};
 use spec_lang_lir::values::{self, End};
-use spec_lang_lir::{CaseTarget, Check, CheckKind, CheckWhat, LTy, Lir, Prim};
+use spec_lang_lir::{CaseTarget, Check, CheckKind, CheckWhat, DTy, LTy, Lir, Prim};
 use spec_lang_world::Automaton;
 use support::{Batch, field};
 
@@ -28,14 +28,15 @@ fn every_line_of_the_vectors_holds_of_what_is_printed() {
     hold("values", programs.enumerate().map(|(i, (lir, ends))| (format!("part{i}"), lir, ends)).collect());
 }
 
-/// Arithmetic on numbers under a name, what a declared type lets through, and arrays.
+/// Arithmetic on numbers under a name, what a declared type lets through, arrays; and what bodies and their conditions do.
 #[test]
-fn a_value_keeps_its_name_and_its_claims() {
+fn a_program_ends_as_it_was_worked_out_by_hand() {
     let named = |name: &str, (lir, ends)| (name.to_string(), lir, ends);
     let programs = [
         named("named", values::named()),
         named("declared", values::declared().expect("its unit")),
         named("arrays", values::arrays()),
+        named("bodies", values::bodies()),
     ];
     hold("by_hand", programs.into());
 }
@@ -61,6 +62,64 @@ fn an_operation_goes_by_the_types_of_its_operands() {
     ];
     let (lir, ends) = program(cases);
     hold("operands", vec![("operands".into(), lir, ends)]);
+}
+
+/// `match 3 { 0 => { return 10; } _ => { return 20; } }`: the arm that takes what no other took runs.
+#[test]
+fn a_match_of_statements_ends_in_its_last_arm() {
+    let n = |n| int(n, LTy::Int);
+    let arm = |steps, gives| {
+        let give = stmt(StmtKind::Return(Some(gives)));
+        StmtArm { pat: Pat { steps }, body: Block { span: give.span, stmts: vec![give], ty: LTy::Int } }
+    };
+    let arms = vec![arm(vec![PatStep::Equals { path: Vec::new(), value: n(0) }], n(10)), arm(Vec::new(), n(20))];
+    let body = block(vec![stmt(StmtKind::Match { scrutinee: n(3), arms })], LTy::Int);
+    let (lir, ends) = program(vec![(body, n(20))]);
+    hold("arms", vec![("arms".into(), lir, ends)]);
+}
+
+/// The first condition that says no ends the call: access, the edge of a flow, the guards of the program.
+#[test]
+fn a_call_is_asked_in_one_order() {
+    let is = |name: &str| local(name, LTy::Bool);
+    let guard = |name: &str, kind: GuardKind| {
+        let error = Refusal { name: format!("No{name}"), ty: None, args: Vec::new() };
+        Guard { cond: is(name), error, kind, span: is(name).span, via: Default::default() }
+    };
+    let names = ["access", "edge", "guard"];
+    let params = names.map(|n| param(n, LTy::Bool, DTy::Bool)).into();
+    let mut asked = rule("asked", params, node(ExprKind::Bool(true), LTy::Bool));
+    // Written in another order than they are asked in.
+    asked.guards =
+        vec![guard("guard", GuardKind::Guard), guard("edge", GuardKind::Edge), guard("access", GuardKind::Access)];
+    let mut lir = lir(Vec::new(), vec![asked]);
+    let mut ends = Vec::new();
+    // Each row says no from one condition on.
+    for (row, first) in (0..=names.len()).enumerate() {
+        let args = (0..names.len()).map(|i| Some(node(ExprKind::Bool(i < first), LTy::Bool))).collect();
+        let expect = match names.get(first) {
+            Some(name) => Expected::Fail { name: format!("No{name}"), args: Vec::new() },
+            None => Expected::Value(node(ExprKind::Bool(true), LTy::Bool)),
+        };
+        let subject = node(ExprKind::CallRule { rule: RuleId(0), args }, LTy::Bool);
+        let step = stmt(StmtKind::Expect { subject, expect });
+        let body = Block { span: step.span, stmts: vec![step], ty: LTy::Unit };
+        let own = format!("no_{row}");
+        let test = Test {
+            info: info(&own),
+            params: Vec::new(),
+            result: LTy::Unit,
+            result_check: None,
+            given: Vec::new(),
+            mentions: Mentions::default(),
+            body,
+        };
+        lir.tests.push(test);
+        let (name, what) = (format!("m.{own}"), CheckWhat::Test(TestId(row as u32)));
+        ends.push(End { check: name.clone(), stops: None, line: "" });
+        lir.checks.push(Check { decl: name.clone(), name, module: "m".into(), kind: CheckKind::Test, what });
+    }
+    hold("asked", vec![("asked".into(), lir, ends)]);
 }
 
 /// Each text against each pattern: the printed tables say what the automaton they are printed from says.

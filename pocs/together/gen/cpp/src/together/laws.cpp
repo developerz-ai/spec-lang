@@ -272,7 +272,7 @@ rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
                  const rt::Option<slg_program::together::model::Key>& key) {
   rt::claim((!key.has_value() || valid((*key))), "argument `key`");
   if (key.has_value()) {
-    const auto k = (*key);
+    const auto k = *key;
     return rt::unwrap_or([&] {
       return rt::position(line, [&](const slg_program::together::model::Cell& it) { return it.key == k; });
     }, [&] { return -1_i; });

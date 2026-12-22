@@ -11,13 +11,14 @@ use std::path::Path;
 use support::{Batch, field};
 
 /// Of `src/corpus/`: defaults, names, order of ends, undone writes, recursive types, and what nothing reads.
-const PROGRAMS: [&str; 7] = [
+const PROGRAMS: [&str; 8] = [
     "defaults-that-end",
     "evaluation-order",
     "names-of-a-runtime",
     "order-of-ends",
     "state-undeclared-writes",
     "types-in-circles",
+    "types-try-call",
     "unused-values",
 ];
 

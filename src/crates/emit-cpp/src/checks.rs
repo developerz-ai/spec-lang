@@ -6,10 +6,12 @@ use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::names::{path, string_literal};
 use crate::reach;
 use crate::seen::{Sees, repeats, typed};
-use spec_lang_ir::{RuleId, StateId, TestId};
+use spec_lang_ir::{PretendId, RuleId, StateId, TestId};
+use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, LTy, TypeDef};
+use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, LTy, Lir, TypeDef};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 /// The generators of every declared type some check draws, numbered as they are first asked for.
@@ -251,7 +253,39 @@ fn given_fn(g: &Gen<'_>, t: TestId) -> String {
     if g.lir.test(t).given.is_empty() { "{}".into() } else { format!("given_{}", test_fn(g, t)) }
 }
 
-/// What a test does first: each `@given` item, in order.
+/// The pretends of a test in the order they are installed: those of the tests it starts from, then its own.
+fn installs<'l>(lir: &'l Lir, t: TestId, met: &mut BTreeSet<TestId>, out: &mut Vec<(PretendId, &'l [Option<Expr>])>) {
+    met.insert(t);
+    for item in &lir.test(t).given {
+        if let Given::Test(parent) = item
+            && !met.contains(parent)
+        {
+            installs(lir, *parent, met, out);
+        }
+    }
+    out.extend(lir.test(t).given.iter().filter_map(|item| match item {
+        Given::Install { pretend, args } => Some((*pretend, args.as_slice())),
+        _ => None,
+    }));
+}
+
+/// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
+fn install(g: &Gen<'_>, fx: &mut Fx<'_, '_>, pretend: PretendId, args: &[Option<Expr>], out: &mut String) {
+    let p = &g.lir.pretends[pretend.index()];
+    let names = &g.names.handlers[p.handler.index()];
+    let Some(at) = g.lir.answers(p.handler).iter().position(|x| std::ptr::eq(*x, p)) else { return };
+    let new = format!("ctx.{} = std::make_unique<program::{}>", names.field, names.pretends[at].class);
+    if let Some(exprs) = fx.handed_over(&p.config, args) {
+        let args = fx.siblings(&exprs, "told", &Effects::default(), &Effects::default(), out);
+        let _ = writeln!(out, "{new}({});", args.iter().map(|a| a.at(2)).collect::<Vec<_>>().join(", "));
+    } else {
+        let mut steps = String::new();
+        let names = fx.in_steps(&p.config, args, &mut steps);
+        let _ = writeln!(out, "{{\n{steps}{new}({});\n}}", names.join(", "));
+    }
+}
+
+/// What a test does first: the pretends that answer in it, then every other `@given` item in order.
 fn given(g: &Gen<'_>, t: TestId) -> String {
     let lir = g.lir;
     let test = lir.test(t);
@@ -262,6 +296,9 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
     if cycle {
         out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` tests form a cycle\");\n");
     }
+    let mut named = Vec::new();
+    installs(lir, t, &mut BTreeSet::new(), &mut named);
+    named.into_iter().for_each(|(pretend, args)| install(g, &mut fx, pretend, args, &mut out));
     for item in &test.given {
         match item {
             Given::Place { place, value } => {
@@ -278,7 +315,9 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
                 }
                 let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
             }
-            Given::Do(_) | Given::Install { .. } => out.push_str(UNPRINTED),
+            Given::Do(_) => out.push_str(UNPRINTED),
+            // Before the rest.
+            Given::Install { .. } => {}
             Given::Test(parent) if !lir.test(*parent).params.is_empty() => {
                 out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` names a test with parameters; it has no one end world\");\n");
             }
@@ -361,7 +400,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             ids(&l.start_rules),
             l.whole_decides,
             under.join(", "),
-            l.params.len() > 1,
+            l.params.len() > usize::from(l.trace.is_some()),
             sees.mentions(&l.mentions)
         );
         // A parameter is read by its line too.
@@ -399,7 +438,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let _ = writeln!(world, "lines += rt::test::line({name}, world.{});", g.state_field(StateId(i as u32)));
     }
     world.push_str("return lines;\n};\n");
-    if !lir.laws.is_empty() {
+    if lir.has_traces() {
         world.push_str("suite.draw_world = []([[maybe_unused]] Gen g, [[maybe_unused]] bool whole) {\n");
         world.push_str("World world = Machine{}.world;\n");
         for (i, st) in lir.states.iter().enumerate() {
@@ -454,8 +493,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                     args.join(", ")
                 );
             }
-            CheckWhat::Law(_) => {
-                let _ = writeln!(main, "suite.law({law_index});");
+            CheckWhat::Law(l) => {
+                let over = if lir.law(*l).trace.is_some() { "law" } else { "value_law" };
+                let _ = writeln!(main, "suite.{over}({law_index});");
                 law_index += 1;
             }
             CheckWhat::Case { target, args, expect } => {

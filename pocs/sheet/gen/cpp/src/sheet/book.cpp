@@ -391,7 +391,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::
     for (const auto& from : rt::keys(ctx.world.cells)) {
       const auto subject = slg_program::sheet::shift::cell_after(from, how);
       if (subject.has_value()) {
-        const auto to = (*subject);
+        const auto to = *subject;
         const auto value = rt::some(slg_program::sheet::book::moved(rt::at(ctx.world.cells, from), how));
         now.insert_or_assign(to, value);
       } else if (!subject.has_value()) {
@@ -443,7 +443,7 @@ rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) 
   rt::claim(valid(at), "argument `at`");
   const auto subject = rt::get(ctx.world.cells, at);
   if (subject.has_value()) {
-    const auto c = (*subject);
+    const auto c = *subject;
     return slg_program::sheet::content::text(c);
   }
   if (!subject.has_value()) {
@@ -457,7 +457,7 @@ rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) 
 rt::Text asked(program::Machine& ctx, const rt::Text& typed) {
   const auto subject = slg_program::sheet::content::read(typed);
   if (subject.has_value()) {
-    const auto c = (*subject);
+    const auto c = *subject;
     return slg_program::sheet::value_::text(
         slg_program::sheet::book::worth(ctx, c, slg_program::sheet::book::extent(ctx)));
   }
@@ -531,7 +531,7 @@ void settle(program::Machine& ctx, const rt::Set<slg_program::sheet::cell::Cell>
                    std::ranges::all_of(ctx.world.values, [](const auto& entry_2) { return valid(entry_2.second); })),
                   "a write to sheet.book.values");
       } else if (subject.has_value()) {
-        const auto c = (*subject);
+        const auto c = *subject;
         slg_program::sheet::value_::Value value =
             rt::contains(rings, at)
                 ? rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
@@ -627,7 +627,7 @@ void go(program::Machine& ctx, const slg_program::sheet::book::Move& move) {
     }
     const auto subject = rt::at(step, at).now;
     if (subject.has_value()) {
-      const auto c = (*subject);
+      const auto c = *subject;
       slg_program::sheet::content::Content value = c;
       rt::claim(valid(value), "a write to sheet.book.cells");
       ctx.put(ctx.world.cells, at, std::move(value));

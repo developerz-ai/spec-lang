@@ -9,7 +9,7 @@ use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
 use spec_lang_lir::pending::{self, UNPRINTED};
-use spec_lang_lir::{DTy, LTy, Prim, walk};
+use spec_lang_lir::{DTy, LTy, Param, Prim, walk};
 use spec_lang_syntax::Span;
 use std::fmt::Write;
 
@@ -154,9 +154,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let (lo, hi) = (self.expr(lo).at(2), self.expr(hi).at(2));
                 Code::atom(format!("{}{{{lo}, {hi}, {inclusive}}}", self.g.ty(&e.ty)))
             }
-            ExprKind::TryCall(_)
-            | ExprKind::Project { .. }
-            | ExprKind::Cast(_)
+            ExprKind::TryCall(call) => Code::atom(format!("rt::try_call({})", self.thunk(call))),
+            ExprKind::Project { value, path } => self.project(value, path),
+            ExprKind::Cast(_)
             | ExprKind::Emit { .. }
             | ExprKind::Start { .. }
             | ExprKind::Step { .. }
@@ -309,12 +309,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         &mut self,
         name: &str,
         lead: Option<String>,
-        params: &[spec_lang_lir::Param],
+        params: &[Param],
         args: &[Option<Expr>],
         ty: &LTy,
         fx: &Effects,
     ) -> Code {
-        let given = args.iter().rposition(Option::is_some).map_or(0, |i| i + 1).max(self.g.first_cpp_default(params));
         let finish = |mut all: Vec<String>| {
             if let Some(l) = &lead {
                 all.insert(0, l.clone());
@@ -322,14 +321,30 @@ impl<'g, 'a> Fx<'g, 'a> {
             let call = format!("{name}({})", all.join(", "));
             if *ty == LTy::Unit { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
         };
-        let in_steps = |d: &Expr| !super::closed(d);
-        if !(0..given).any(|i| args[i].is_none() && params[i].default.as_ref().is_some_and(in_steps)) {
-            let exprs: Vec<&Expr> =
-                (0..given).filter_map(|i| args[i].as_ref().or(params[i].default.as_ref())).collect();
+        if let Some(exprs) = self.handed_over(params, args) {
             return self.ordered(&exprs, ty, fx, |a| finish(a.iter().map(|x| x.at(2)).collect()));
         }
-        self.push_scope();
         let mut body = String::new();
+        let names = self.in_steps(params, args, &mut body);
+        Code::atom(format!("[&]() -> {} {{\n{body}return {};\n}}()", self.g.ty(ty), finish(names).at(2)))
+    }
+
+    /// How many arguments a call writes: the last are left to the defaults of the C++ function.
+    fn written(&self, params: &[Param], args: &[Option<Expr>]) -> usize {
+        args.iter().rposition(Option::is_some).map_or(0, |i| i + 1).max(self.g.first_cpp_default(params))
+    }
+
+    /// The arguments a call writes, unless a default that stands for one reads the parameters before it.
+    pub fn handed_over<'e>(&self, params: &'e [Param], args: &'e [Option<Expr>]) -> Option<Vec<&'e Expr>> {
+        let of = |i: usize| args[i].as_ref().or_else(|| params[i].default.as_ref().filter(|d| super::closed(d)));
+        let given = self.written(params, args);
+        (0..given).map(of).collect()
+    }
+
+    /// The arguments of a call as locals: those that are given, then the defaults, which read them.
+    pub fn in_steps(&mut self, params: &[Param], args: &[Option<Expr>], body: &mut String) -> Vec<String> {
+        let given = self.written(params, args);
+        self.push_scope();
         let mut names = vec![String::new(); given];
         for i in 0..given {
             if let Some(a) = &args[i] {
@@ -345,7 +360,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             self.bind(&params[i].name, &names[i].clone());
         }
         self.pop_scope();
-        Code::atom(format!("[&]() -> {} {{\n{body}return {};\n}}()", self.g.ty(ty), finish(names).at(2)))
+        names
     }
 
     /// A lambda. Captured locals are copied when it is made; one handed straight to a call may refer to them.

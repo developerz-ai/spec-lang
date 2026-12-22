@@ -50,6 +50,10 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | a rule is atomic | `const auto rule = ctx.atomic();`, an RAII guard over an undo log: each write first keeps what puts the old value back, and a guard left by an exception runs those entries, newest first. Past 64 entries a rule keeps the states it still writes whole. A rule that cannot fail after a write has no guard |
 | a program that does not end | a `while` turn and a call of a function that can reach itself count: 20,000,000 of them in one check, or 30,000 such calls nested, stop `E-RUNTIME`. Checks, and an app when its program recurses, run on a thread with a 512 MB stack |
 | a claim | `valid(value)` beside its type; a record or sum is checked where it is made, an argument, a result and a write where the LIR says |
+| a condition of a call | access, the edge of a flow, the guards, in this order, each on its own line before the body; one that fails while it is evaluated says no; what an error carries is computed for a no alone |
+| `try_call(x)` | `rt::Outcome<T>`, a value or a failure; a stop goes on up |
+| `@memo(size: n)` | `static thread_local rt::Memo<Result, Args...>`: the last n results computed, by their arguments; a failure is not kept |
+| a pattern | what it asks, joined by `&&`, then the names it binds: a name written twice compares the two parts. An error is asked by its name, and its data is read at the types of the record of that name. A `match` on an `enum class` is a `switch` |
 | a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given |
 
 ## Run it
@@ -61,7 +65,7 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the cases of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
 
 ## Measured
 
@@ -106,7 +110,7 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - A claim is checked again wherever the LIR says so, also where a value has just been checked: nothing is proved and dropped.
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
-- A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one.
+- A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one. So is a variant inside the data of an error whose name two records have with different fields.
 - The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program and both POCs' apps without a warning (`-fsyntax-only`: nothing it built was run); `tests/compilers.rs` keeps the to-do app so, where there is a `clang++`. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.
 - The raylib runtime links raylib 5.5 from `RAYLIB_ROOT` (default `../../vendor/raylib` from the project); the shader's file names and the asset folder layout are the platformer's, written into the runtime because the card has no form for a resource.

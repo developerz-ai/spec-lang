@@ -296,7 +296,7 @@ rt::Option<slg_program::sheet::number::Literal> read(const rt::Text& typed) {
         return rt::Option<slg_program::sheet::number::Literal>{};
       }
       if (subject.has_value()) {
-        const auto it_is = (*subject);
+        const auto it_is = *subject;
         const auto digits = rt::starts_with(bare, "-"s) ? -it_is.digits : it_is.digits;
         const auto places = hundredths ? it_is.places + 2_i : it_is.places;
         return places > 18_i

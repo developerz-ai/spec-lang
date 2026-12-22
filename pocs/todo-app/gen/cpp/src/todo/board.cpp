@@ -13,7 +13,7 @@ bool has_tag(const slg_program::todo::model::Task& t, const rt::Option<slg_progr
     return true;
   }
   if (tag.has_value()) {
-    const auto x = (*tag);
+    const auto x = *tag;
     return rt::contains(t.tags, x);
   }
   rt::no_arm(rt::str(tag));

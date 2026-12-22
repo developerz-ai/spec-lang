@@ -72,12 +72,12 @@ rt::Option<slg_program::sheet::content::Content> read(const rt::Text& typed) {
       const auto subject = std::tuple<rt::Option<slg_program::sheet::number::Literal>, rt::Option<bool>>{
           slg_program::sheet::number::read(typed), slg_program::sheet::formula::truth_named(typed)};
       if (std::get<0>(subject).has_value()) {
-        const auto n = (*std::get<0>(subject));
+        const auto n = *std::get<0>(subject);
         return rt::some(
             rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Figure{.is = n}}));
       }
       if (std::get<1>(subject).has_value()) {
-        const auto on = (*std::get<1>(subject));
+        const auto on = *std::get<1>(subject);
         return rt::some(
             rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Answer{.is = on}}));
       }

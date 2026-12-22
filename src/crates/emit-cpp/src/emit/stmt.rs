@@ -83,7 +83,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    fn nested(&mut self, b: &Block, out: &mut String, ret: Ret) {
+    pub(super) fn nested(&mut self, b: &Block, out: &mut String, ret: Ret) {
         self.push_scope();
         for s in &b.stmts {
             self.stmt(s, out, ret);
@@ -177,7 +177,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 out.push_str("}\n");
             }
-            StmtKind::Match { .. } => self.g.unsupported(s.span, "a `match` whose arms are statements"),
+            StmtKind::Match { scrutinee, arms } => self.match_statements(scrutinee, arms, out, ret),
             StmtKind::Expect { subject, expect } => self.expect(subject, expect, out),
         }
     }

@@ -9,6 +9,7 @@
 #include "rt/decimal.hpp"
 #include "rt/exact.hpp"
 #include "rt/float.hpp"
+#include "rt/memo.hpp"
 #include "rt/prelude.hpp"
 #include "rt/quantity.hpp"
 #include "rt/random.hpp"
@@ -250,6 +251,27 @@ void words_add_up_to_an_int() {
   expect(Int{std::numeric_limits<std::uint64_t>::max()} == 18446744073709551615_i, "the greatest word is itself");
 }
 
+// ---- @memo ----
+
+void a_memo_keeps_the_results_computed_last() {
+  rt::Memo<Int, Int> memo{2};
+  int computed = 0;
+  const auto square = [&](Int n) {
+    return memo.of(n, [&] {
+      ++computed;
+      return n * n;
+    });
+  };
+  expect(square(1) == Int{1} && square(2) == Int{4} && square(1) == Int{1} && computed == 2, "a kept result is found");
+  expect(square(3) == Int{9} && square(2) == Int{4} && computed == 3, "the one computed before the last is kept");
+  expect(square(1) == Int{1} && computed == 4, "the oldest is gone");
+  try {
+    memo.of(5, []() -> Int { return rt::fail("No"); });
+  } catch (const rt::Failure&) {
+  }
+  expect(square(5) == Int{25}, "a failure is computed again");
+}
+
 }  // namespace
 
 int main() {
@@ -260,5 +282,6 @@ int main() {
   a_decimal_shows_every_digit();
   bytes_are_in_order();
   words_add_up_to_an_int();
+  a_memo_keeps_the_results_computed_last();
   return failures == 0 ? 0 : 1;
 }

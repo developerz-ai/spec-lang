@@ -36,7 +36,7 @@ rt::Text key_text(const slg_program::together::model::Key& k) {
 rt::Text end_text(const rt::Option<slg_program::together::model::Key>& k) {
   rt::claim((!k.has_value() || valid((*k))), "argument `k`");
   if (k.has_value()) {
-    const auto key = (*k);
+    const auto key = *k;
     return slg_program::together::wire::key_text(key);
   }
   if (!k.has_value()) {

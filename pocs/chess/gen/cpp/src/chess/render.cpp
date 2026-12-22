@@ -67,7 +67,7 @@ rt::Text row(const slg_program::chess::position::Position& p, rt::Int rank) {
         return " ."s;
       }
       if (subject.has_value()) {
-        const auto piece = (*subject);
+        const auto piece = *subject;
         return rt::concat({" ", slg_program::chess::fen::piece_letter(piece)});
       }
       rt::no_arm(rt::str(subject));

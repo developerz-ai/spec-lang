@@ -42,10 +42,12 @@ impl<'g, 'a> Fx<'g, 'a> {
             | DTy::Unchecked(_) => None,
             DTy::Qty(of, _) => self.conform(of, &format!("{v}.number")),
             DTy::Named(t) => Some(format!("{}({v})", self.g.valid_name(*t))),
-            DTy::Range { lo, hi, inclusive } => Some(between(v, &int_literal(*lo), &int_literal(*hi), *inclusive)),
+            DTy::Range { lo, hi, inclusive } => {
+                Some(between(v, &int_literal(*lo), &int_literal(*hi), *inclusive).at(5))
+            }
             DTy::Between { of, lo, hi, inclusive } => {
                 let ty = self.g.number_type(of);
-                self.and(of, v, between(v, &value::number(*lo, &ty), &value::number(*hi, &ty), *inclusive))
+                self.and(of, v, between(v, &value::number(*lo, &ty), &value::number(*hi, &ty), *inclusive).at(5))
             }
             // NaN is above every number, so no range of numbers has it.
             DTy::FloatRange { of, lo, hi, inclusive } => {
@@ -54,7 +56,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     _ => value::float(x),
                 };
                 let (lo, hi) = (bound(*lo), bound(*hi));
-                self.and(of, v, between(v, &lo, &hi, *inclusive))
+                self.and(of, v, between(v, &lo, &hi, *inclusive).at(5))
             }
             DTy::Len { of, lo, hi } => {
                 let size = format!("rt::size({v})");
@@ -134,8 +136,9 @@ fn both(first: Option<String>, then: String) -> String {
     }
 }
 
-fn between(v: &str, lo: &Code, hi: &Code, inclusive: bool) -> String {
-    format!("({v} >= {} && {v} {} {})", lo.at(10), if inclusive { "<=" } else { "<" }, hi.at(10))
+/// The condition that `v` is from `lo` to `hi`.
+pub(super) fn between(v: &str, lo: &Code, hi: &Code, inclusive: bool) -> Code {
+    Code::new(format!("{v} >= {} && {v} {} {}", lo.at(10), if inclusive { "<=" } else { "<" }, hi.at(10)), 4)
 }
 
 /// Whether `holds` is true of every item `x` of `list`.
