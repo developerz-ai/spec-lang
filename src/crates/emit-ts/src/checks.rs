@@ -3,6 +3,7 @@
 
 use crate::code::{Code, Sink, prec};
 use crate::decl::{Body, Function};
+use crate::drawn;
 use crate::file::Printed;
 use crate::names::string_literal;
 use crate::out::Out;
@@ -77,7 +78,14 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     out.file.line(format!("export const suite: check.Program<{world}, {value}> = {{"));
     out.file.line("fresh: () => program.world(pretend()),");
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
-    out.file.line(format!("recursive: {{ {} }},\nmentions,\n}};", recursive(plan).join(", ")));
+    out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
+    let drawings = drawn::drawings(plan);
+    if !drawings.is_empty() {
+        drawings.iter().for_each(|(file, name)| out.file.value(&format!("test/support/{file}"), name));
+        let names: Vec<&str> = drawings.iter().map(|(_, name)| *name).collect();
+        out.file.line(format!("drawings: [{}],", names.join(", ")));
+    }
+    out.file.line("};");
 
     out.file.blank();
     out.file.line(format!("export const checks: readonly check.Check<{world}, {value}>[] = ["));
@@ -144,8 +152,11 @@ impl Out<'_, '_> {
             let places = consts.iter().map(|(ty, value)| format!("[{ty}, {}]", code.expr(value).at(prec::ARROW)));
             format!("[{}]", places.collect::<Vec<_>>().join(", "))
         });
+        // Few programs mention a length of time.
+        let times: Vec<String> = m.times.iter().map(|n| format!("{n}n")).collect();
+        let times = if times.is_empty() { String::new() } else { format!(" times: [{}],", times.join(", ")) };
         self.file.line(format!(
-            "{}: {{ ints: [{}], texts: [{}], consts: {consts} }},",
+            "{}: {{ ints: [{}],{times} texts: [{}], consts: {consts} }},",
             string_literal(id),
             ints.join(", "),
             texts.join(", ")

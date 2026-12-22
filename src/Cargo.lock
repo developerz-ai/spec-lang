@@ -147,6 +147,7 @@ dependencies = [
  "spec-lang-lir",
  "spec-lang-syntax",
  "spec-lang-types",
+ "spec-lang-wire",
  "spec-lang-world",
  "unicode-width",
 ]

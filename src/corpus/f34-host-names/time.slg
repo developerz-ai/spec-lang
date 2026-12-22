@@ -6,3 +6,7 @@
 pub fn read(write: Int) -> Int = write + write;
 
 pub fn send(string: Text) -> Text = "{string}!";
+
+@why("every object of JavaScript has a method and a property of these names")
+@cases(2 -> 6)
+pub fn value_of(constructor: Int) -> Int = constructor * 3;

@@ -7,7 +7,7 @@ import { CheckFailed, heaviest } from "./ends.ts";
 import { Draw, Recursion } from "./generate.ts";
 import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
-import type { Mentions, Place } from "./seen.ts";
+import { type Drawing, type Mentions, type Place, Seen } from "./seen.ts";
 
 export type { Mentions } from "./seen.ts";
 
@@ -67,6 +67,8 @@ export interface Program<W extends rt.Machine, V> {
   readonly recursive: Readonly<Record<string, readonly string[]>>;
   /** What the draws of each property and of each law lean on, by the check's name. */
   readonly mentions: Readonly<Record<string, Mentions<W>>>;
+  /** How the checks draw what they need of the types that few programs have. */
+  readonly drawings?: readonly Drawing[];
 }
 
 /** A state set to a value, by its qualified name; the end world of another test; or a change of the world so far. */
@@ -152,6 +154,7 @@ class ParentFailed extends rt.Blocked {
 
 export class Runner<W extends rt.Machine, V> {
   readonly recursion: Recursion;
+  readonly drawings: readonly Drawing[];
   /** Of the tests a `@given` names: every state's value, never the handlers'. */
   private readonly ends = new Map<string, End<V>>();
   private readonly running: string[] = [];
@@ -161,6 +164,7 @@ export class Runner<W extends rt.Machine, V> {
     readonly config: Config = DEFAULTS,
   ) {
     this.recursion = new Recursion(program.recursive);
+    this.drawings = program.drawings ?? [];
   }
 
   /** One check's verdict: a stop nothing else caught is a verdict too, never the end of the run. */
@@ -188,11 +192,17 @@ export class Runner<W extends rt.Machine, V> {
     return this.program.states.map((s) => [s.type, (world as Record<string, unknown>)[s.prop]]);
   }
 
-  /** What the draws of the property or the law `id` lean on. */
-  mentions(id: string): Mentions<W> {
+  /** Draws for the property or the law `id`, with the values `there` in reach. */
+  draw(rng: Rng, id: string, there?: Seen): Draw<W> {
     const mentions = this.program.mentions[id];
     if (mentions === undefined) throw new Error(`no mentions of ${id}`);
-    return mentions;
+    const { recursion, drawings } = this;
+    return new Draw(rng, { recursion, mentions, drawings, fresh: () => this.fresh() }, there);
+  }
+
+  /** The values at these places and in them. */
+  seen(places: Iterable<Place>): Seen {
+    return Seen.all(this.drawings, places);
   }
 
   /** The lines that say a world. */
@@ -253,7 +263,7 @@ export class Runner<W extends rt.Machine, V> {
     return decide(this.config.runs, (run) => {
       this.fresh();
       const rng = new Rng(seedFor(this.config.seed, id, run));
-      const draw = new Draw(rng, this.recursion, this.mentions(id), () => this.fresh());
+      const draw = this.draw(rng, id);
       const args = test.params.map((p) => draw.value(p.type));
       this.runIn(this.given(test), test, args);
     });

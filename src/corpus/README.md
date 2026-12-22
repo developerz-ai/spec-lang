@@ -40,7 +40,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f13-list-order` | 34 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
 | `f14-set` | 29 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
 | `f15-map` | 26 | ascending keys, `Missing` and `else`, `m[k] = v`, `m[k].f = v`, record and tuple keys, maps in maps |
-| `f16-option-else` | 30 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
+| `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
 | `f17-equality-order` | 16 | structural `==`; the one order of Bool, Int, Text, records, sums, lists, tuples, options, sets |
 | `f18-lambdas` | 22 | `it`, named and two-argument lambdas, block bodies, captured locals, parameters and state, nesting |
 | `f19-loops-var-return` | 51 | `let var for while`, the looped collection read once, `return` from nested loops, `return;` in a rule, recursion |
@@ -62,7 +62,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f31-foreign` | 20 (8 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
 | `f32-effects-out` | 7 | `out.line`: one `\n` per call, call order, raw text, nothing from a refused call |
 | `f33-modules-consts` | 23 | path is the module, `use` of a module and of a declaration, a sum's variants, constants of every shape |
-| `f34-host-names` | 4 | modules, functions, types, fields, variants, states and a rule named like host-language and C-library names |
+| `f34-host-names` | 5 | modules, functions, types, fields, variants, states and a rule named like host-language and C-library names |
 | `f35-recursive-types` | 27 | types that hold themselves in a field, a list, an Option, a map or through one another: folded, compared, sorted, printed, drawn |
 | `f36-test-rows` | 45 | a `@cases` row on a test is one run: its world, its arguments, its steps, then the value the body returns or the refusal that ended it |
 | `f37-place-claims` | 27 | a write to a part keeps the claims of every type around it; a `var` with a written type keeps it at every write |

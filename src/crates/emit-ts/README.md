@@ -33,7 +33,8 @@ src/bin/corpus --target ts                                  # what the printed c
 | `file.rs` `out.rs` | one file being printed: its imports, its lines, where they come from |
 | `runtime.rs` | which files of the runtime a project gets: the ones that declare a name another file reads as `rt.name` |
 | `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place`, one concern each; `known`, what TypeScript has narrowed |
-| `pending.rs` `drawn.rs` | the forms of the LIR this printer refuses by name; the types its checks' runner cannot draw a value of |
+| `pending.rs` `drawn.rs` | the forms of the LIR this printer refuses by name; how the checks' runner draws a type that few programs have, or that it cannot |
+| `support.rs` | the files of `test/support/` that the printed checks import, and no other |
 | `decl.rs` `module.rs` `machine.rs` `program.rs` `pretend.rs` `checks.rs` `app.rs` `project.rs` | a function; one kind of file each |
 | `layout/` | the text read back and laid out as `biome format` does |
 
@@ -115,7 +116,7 @@ The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 an
 - Biome 2.3.8 says of a few `number` literals, `5.684341886080802e-14` among them, that they lose precision. They read back exactly.
 - A recursion that does not end stops at JavaScript's own stack, not at the engine's depth.
 - Every `+`, `-` and `*` on `Int` is a call that checks its result, unless the optimiser says that it fits (`Prim.fits`) or both sides are words.
-- The forms of `src/pending.rs` are refused by name. A check that would have to draw a `Time`, a `Float` or another type of `src/drawn.rs` is refused at the declaration it would draw for.
+- The forms of `src/pending.rs` are refused by name. A check that would have to draw a `Float`, a `Decimal` or another undrawn type of `src/drawn.rs` is refused at the declaration it would draw for.
 - JavaScript has a zero with a sign. No operation of the language shows it, and none is taken off a value that leaves the program for a library's runtime.
 - A parameter default that writes a state or sends an effect, and a constant or a claim that reads the world, are `E-UNSUPPORTED`.
 - The world is in memory and rules are synchronous; foreign bindings are one process-wide table.

@@ -3,7 +3,7 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
-import { type Mentions, repeats, Seen } from "./seen.ts";
+import { type Digits, type Drawing, type Mentions, type Numbers, repeats, Seen } from "./seen.ts";
 
 /** Tries per value before a claim counts as unmet. */
 const TRIES = 400;
@@ -64,22 +64,30 @@ const DEEP = 2;
 /** The most characters of a text drawn for its length. */
 const LONGEST = 1000;
 
-/** The draws of one call, one start world, one run or one set of a law's parameters: what they lean on. */
-export class Draw<W> {
+/** What every draw of a check leans on. */
+export interface Source<W> {
+  readonly recursion: Recursion;
+  readonly mentions: Mentions<W>;
+  readonly drawings: readonly Drawing[];
+  readonly fresh: () => W;
+}
+
+/** The draws of one call, one start world, one run or one set of a law's parameters. */
+export class Draw<W> implements Digits {
   /** What was drawn so far. */
-  private readonly drawn = new Seen();
+  private readonly drawn: Seen;
   private left = NESTED;
   /** How many collections this is in. */
   private inside = 0;
 
   constructor(
-    private readonly rng: Rng,
-    private readonly recursion: Recursion,
-    private readonly mentions: Mentions<W>,
-    private readonly fresh: () => W,
+    readonly rng: Rng,
+    private readonly source: Source<W>,
     /** The values in reach. */
-    private readonly there: Seen = new Seen(),
-  ) {}
+    private readonly there: Seen = new Seen(source.drawings),
+  ) {
+    this.drawn = new Seen(source.drawings);
+  }
 
   /** Whether a state of a start world stays as it is in the initial one. */
   keeps(): boolean {
@@ -88,11 +96,12 @@ export class Draw<W> {
 
   /** A value of `type`: one that is there already or a fresh one, kept when it conforms. */
   value(type: rt.Type): unknown {
-    const again = repeats(type);
+    const again = repeats(type, this.source.drawings);
     for (let i = 0; i < TRIES; i++) {
       // Inside a value of a recursive type one that can hold another is always fresh: each would nest what the last one
       // nests, and no count would end it.
-      const taken = again && (this.left === NESTED || !this.recursion.holds(type)) ? this.again(type) : undefined;
+      const taken =
+        again && (this.left === NESTED || !this.source.recursion.holds(type)) ? this.again(type) : undefined;
       const v = taken === undefined ? this.base(type) : this.otherField(type, taken.value);
       if (type.conform(v) === undefined) {
         if (again) this.drawn.add(type, v);
@@ -108,7 +117,10 @@ export class Draw<W> {
     const one = (values: readonly unknown[]) => (values.length === 0 ? undefined : { value: rng.pick(values) });
     const way = rng.below(8);
     if (way > 4) return undefined;
-    if (way === 4) return one(Seen.all(this.mentions.consts(this.fresh())).of(type));
+    if (way === 4) {
+      const { mentions, drawings, fresh } = this.source;
+      return one(Seen.all(drawings, mentions.consts(fresh())).of(type));
+    }
     const there = this.there.of(type);
     if (way < 3 && there.length > 0) return one(there);
     const drawn = this.drawn.of(type);
@@ -120,16 +132,16 @@ export class Draw<W> {
   private otherField(type: rt.Type, v: unknown): unknown {
     if (!(type instanceof rt.RecordType) || type.fields.length === 0 || this.rng.chance(1, 2)) return v;
     const field = this.rng.pick(type.fields);
-    return this.fields({ ...(v as object) }, field ? [field] : [], this.recursion.least(type) !== undefined);
+    return this.fields({ ...(v as object) }, field ? [field] : [], this.source.recursion.least(type) !== undefined);
   }
 
   private base(type: rt.Type): unknown {
     const rng = this.rng;
     // Where no recursive type may nest any more, what could hold one stays empty.
-    const end = this.left === 0 && this.recursion.holds(type);
+    const end = this.left === 0 && this.source.recursion.holds(type);
     if (type instanceof rt.UnitType) return null;
     if (type instanceof rt.BoolType) return rng.chance(1, 2);
-    if (type instanceof rt.RangeType) return this.range(type.lo, type.inclusive ? type.hi : type.hi - 1n);
+    if (type instanceof rt.RangeType) return this.range(type.lo, type.inclusive ? type.hi : type.hi - 1n, "ints");
     if (type instanceof rt.IntType) return this.int();
     if (type instanceof rt.TextType) return this.text();
     if (type instanceof rt.OptionType) return end || rng.chance(1, 3) ? rt.none : rt.some(this.value(type.of));
@@ -149,13 +161,16 @@ export class Draw<W> {
     if (type instanceof rt.TupleType) return type.items.map((t) => this.value(t));
     if (type instanceof rt.WhereType) return this.value(type.base);
     if (type instanceof rt.AliasType) return this.value(type.of);
-    if (type instanceof rt.RecordType) return this.fields({}, type.fields, this.recursion.least(type) !== undefined);
+    if (type instanceof rt.RecordType)
+      return this.fields({}, type.fields, this.source.recursion.least(type) !== undefined);
     if (type instanceof rt.SumType && !type.builtin) {
-      const least = this.recursion.least(type);
+      const least = this.source.recursion.least(type);
       const open = end && least !== undefined ? type.variants.filter((v) => least.includes(v.name)) : type.variants;
       const v = rng.pick(open);
       return this.fields({ kind: v?.name ?? "" }, v?.fields ?? [], least !== undefined);
     }
+    const drawing = this.source.drawings.find((d) => d.numbers(type) !== undefined);
+    if (drawing !== undefined) return drawing.fresh(type, this);
     throw new Exhausted(`no generator for \`${type.key}\``);
   }
 
@@ -188,25 +203,25 @@ export class Draw<W> {
     if (way < 10) return Math.min(3, most);
     if (way < 13) return Math.min(4 + rng.below(5), most);
     if (way === 13) return Math.min(9 + rng.below(32), most);
-    const near = rng.pick(this.mentions.ints.filter((n) => 2n <= n && n <= BigInt(most)));
+    const near = rng.pick(this.source.mentions.ints.filter((n) => 2n <= n && n <= BigInt(most)));
     return Math.min(near === undefined ? 4 + rng.below(5) : Number(near) + rng.below(3) - 1, most);
   }
 
   /** A number the program mentions, one of the world, or one drawn a moment ago. */
-  private known(): bigint | undefined {
-    const from = [this.mentions.ints, this.there.ints, this.drawn.ints];
+  private known(of: Numbers): bigint | undefined {
+    const from = [this.source.mentions[of] ?? [], this.there.numbersOf(of), this.drawn.numbersOf(of)];
     const first = [0, 0, 1, 2][this.rng.below(4)] ?? 0;
-    const ints = [...from.slice(first), ...from.slice(0, first)].find((xs) => xs.length > 0);
-    return ints && this.rng.pick(ints);
+    const numbers = [...from.slice(first), ...from.slice(0, first)].find((xs) => xs.length > 0);
+    return numbers && this.rng.pick(numbers);
   }
 
   /** A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance. */
-  private near(): bigint | undefined {
-    const n = this.known();
+  near(of: Numbers): bigint | undefined {
+    const n = this.known(of);
     if (n === undefined) return undefined;
     const way = this.rng.below(8);
     const near =
-      way === 0 ? n - (this.known() ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
+      way === 0 ? n - (this.known(of) ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
     return BigInt.asIntN(128, near) === near ? near : undefined;
   }
 
@@ -222,11 +237,11 @@ export class Draw<W> {
       const edge = (rng.pick(EDGES) ?? 0n) + rng.between(-1n, 1n);
       return rng.chance(1, 3) ? -edge : edge;
     }
-    return this.near() ?? this.magnitude();
+    return this.near("ints") ?? this.magnitude();
   }
 
   /** Of a length in bits drawn first; one in four is negative. */
-  private magnitude(): bigint {
+  magnitude(): bigint {
     const n = this.ofBits(63);
     return this.rng.chance(1, 4) ? -n : n;
   }
@@ -238,11 +253,11 @@ export class Draw<W> {
   }
 
   /** A number of `lo..=hi`: an end, one beside an end, one near a known one, one of any distance from the end closest to zero, or any. */
-  private range(lo: bigint, hi: bigint): bigint {
+  range(lo: bigint, hi: bigint, of: Numbers): bigint {
     const way = this.rng.below(16);
     let n: bigint | undefined;
     if (way < 3) n = this.rng.pick([lo, hi, lo + 1n, hi - 1n]);
-    else if (way < 7) n = this.near();
+    else if (way < 7) n = this.near(of);
     else if (way < 10) {
       const away = this.ofBits(Math.min((hi - lo).toString(2).length, 126));
       n = hi <= 0n ? hi - away : (lo > 0n ? lo : 0n) + away;
@@ -263,7 +278,7 @@ export class Draw<W> {
       return this.word().repeat(n).slice(0, n);
     }
     if (way < 14) {
-      const mentioned = rng.chance(1, 4) ? undefined : rng.pick(this.mentions.texts);
+      const mentioned = rng.chance(1, 4) ? undefined : rng.pick(this.source.mentions.texts);
       const between = mentioned ?? rng.pick(SEPARATORS) ?? " ";
       const words = Array.from({ length: 1 + rng.below(4) }, () => (rng.chance(1, 3) ? "" : this.word()));
       return words.length === 1 ? between : words.join(between);

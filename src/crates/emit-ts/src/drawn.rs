@@ -1,5 +1,6 @@
 //! What the checks draw: a property's arguments; for a law, its start world and the arguments of what it calls. A type
-//! the runner has no draw for is refused where it is drawn, never drawn in a way of the printer's own.
+//! that few programs have is drawn by a file of its own, printed only where a check draws one; a type the runner has no
+//! draw for is refused where it is drawn, never drawn in a way of the printer's own.
 
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
@@ -8,17 +9,49 @@ use spec_lang_lir::program::{CheckWhat, TypeDef};
 use spec_lang_lir::{DTy, Info, Param};
 use std::collections::BTreeSet;
 
-/// One refusal for each declaration a check draws a value of such a type for.
+/// How the runner draws a type that few programs have.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rare {
+    /// By this value of this file.
+    Drawn { file: &'static str, name: &'static str },
+    /// Not at all: what it is, for the refusal.
+    Undrawn(&'static str),
+}
+
+/// The files that draw what the checks draw of such types, and the value each is used by.
+pub fn drawings(plan: &Plan<'_>) -> BTreeSet<(&'static str, &'static str)> {
+    let mut found = BTreeSet::new();
+    each(plan, |_, types| {
+        found.extend(types.iter().filter_map(|r| match r {
+            Rare::Drawn { file, name } => Some((*file, *name)),
+            Rare::Undrawn(_) => None,
+        }));
+    });
+    found
+}
+
+/// One refusal for each declaration a check draws a value of an undrawn type for.
 pub fn refused(plan: &Plan<'_>) -> Vec<Diag> {
-    let lir = plan.lir;
     let mut found = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut drawn = |info: &Info, types: Vec<&DTy>| {
-        let what = types.into_iter().find_map(|t| undrawn(plan, t, &mut BTreeSet::new()));
+    each(plan, |info, types| {
+        let what = types.iter().find_map(|r| if let Rare::Undrawn(what) = r { Some(*what) } else { None });
         if let Some(what) = what.filter(|_| seen.insert(info.qualified.clone())) {
             let refusal = format!("TypeScript: a generated {what}");
             found.push(Diag::unsupported(info.span, refusal).with_decl(info.qualified.clone()));
         }
+    });
+    found
+}
+
+/// Every declaration that a check draws values for, with what is rare in their types, in order.
+fn each(plan: &Plan<'_>, mut f: impl FnMut(&Info, &[Rare])) {
+    let lir = plan.lir;
+    let mut drawn = |info: &Info, types: Vec<&DTy>| {
+        let mut found = Vec::new();
+        let mut seen = BTreeSet::new();
+        types.into_iter().for_each(|t| rare(plan, t, &mut seen, &mut found));
+        f(info, &found);
     };
     for check in &lir.checks {
         match check.what {
@@ -33,37 +66,38 @@ pub fn refused(plan: &Plan<'_>) -> Vec<Diag> {
             CheckWhat::Case { .. } | CheckWhat::Test(_) => {}
         }
     }
-    found
 }
 
 fn checks(params: &[Param]) -> Vec<&DTy> {
     params.iter().map(|p| &p.check).collect()
 }
 
-/// What in the type the runner cannot draw.
-fn undrawn(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
-    match t {
-        DTy::Time => Some("Time"),
-        DTy::Decimal { .. } => Some("Decimal"),
-        DTy::Word(w) => Some(w.name()),
-        DTy::Id(_) => Some("Id"),
-        DTy::Date => Some("Date"),
-        DTy::Url => Some("Url"),
-        DTy::Token => Some("Token"),
-        DTy::Regex => Some("Regex"),
-        DTy::Float => Some("Float"),
-        DTy::Bytes => Some("Bytes"),
-        DTy::Data => Some("Data"),
-        DTy::Len { .. } => Some("value of a given size"),
-        DTy::Func(..) => Some("function"),
-        DTy::Named(id) if seen.insert(*id) => match &plan.lir.ty(*id).def {
-            TypeDef::Alias { of } => undrawn(plan, of, seen),
-            TypeDef::Record { fields } => fields.iter().find_map(|f| undrawn(plan, &f.check, seen)),
-            TypeDef::Sum { variants } => {
-                variants.iter().flat_map(|v| &v.fields).find_map(|f| undrawn(plan, &f.check, seen))
-            }
-            TypeDef::RuleSet { .. } | TypeDef::Template => None,
-        },
-        _ => t.inside().into_iter().find_map(|t| undrawn(plan, t, seen)),
-    }
+/// What is rare in the type.
+fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<Rare>) {
+    let one = match t {
+        DTy::Time => Rare::Drawn { file: "draw-time.ts", name: "times" },
+        DTy::Decimal { .. } => Rare::Undrawn("Decimal"),
+        DTy::Word(w) => Rare::Undrawn(w.name()),
+        DTy::Id(_) => Rare::Undrawn("Id"),
+        DTy::Date => Rare::Undrawn("Date"),
+        DTy::Url => Rare::Undrawn("Url"),
+        DTy::Token => Rare::Undrawn("Token"),
+        DTy::Regex => Rare::Undrawn("Regex"),
+        DTy::Float => Rare::Undrawn("Float"),
+        DTy::Bytes => Rare::Undrawn("Bytes"),
+        DTy::Data => Rare::Undrawn("Data"),
+        DTy::Len { .. } => Rare::Undrawn("value of a given size"),
+        DTy::Func(..) => Rare::Undrawn("function"),
+        DTy::Named(id) if seen.insert(*id) => {
+            let fields: Vec<&DTy> = match &plan.lir.ty(*id).def {
+                TypeDef::Alias { of } => vec![of],
+                TypeDef::Record { fields } => fields.iter().map(|f| &f.check).collect(),
+                TypeDef::Sum { variants } => variants.iter().flat_map(|v| &v.fields).map(|f| &f.check).collect(),
+                TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
+            };
+            return fields.into_iter().for_each(|t| rare(plan, t, seen, found));
+        }
+        _ => return t.inside().into_iter().for_each(|t| rare(plan, t, seen, found)),
+    };
+    found.push(one);
 }

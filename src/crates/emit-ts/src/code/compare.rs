@@ -69,7 +69,7 @@ impl Code<'_, '_, '_> {
 
     /// Each side held in a local, each right one evaluated only while the chain holds.
     fn compare_held(&mut self, first: &Expr, links: &[(Prim, Expr)]) -> Text {
-        self.called(|c| {
+        self.called(&LTy::Bool, |c| {
             let value = c.expr(first).s;
             let mut left = (c.hold("left", &value, Some(&first.ty)), first);
             for (op, right) in links {

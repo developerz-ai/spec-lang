@@ -87,7 +87,7 @@ impl Code<'_, '_, '_> {
     /// `() => value`, or a function with the statements that make it.
     pub(super) fn thunk(&mut self, e: &Expr) -> String {
         if self.needs_statements(e) {
-            return format!("() => {{\n{}\n}}", self.inside(|c| c.tail(e, Sink::Return)));
+            return self.function_of(&e.ty, |c| c.tail(e, Sink::Return));
         }
         super::thunk(&self.expr(e))
     }

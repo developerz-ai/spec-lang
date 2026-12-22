@@ -20,7 +20,7 @@ fn started(name: String) -> String {
     if name.starts_with(char::is_alphabetic) { name } else { format!("x{name}") }
 }
 
-/// Words TypeScript reserves, and the global names the printed code reads.
+/// Words TypeScript reserves, and the global names: code that shadows one reads as if it used the global.
 const RESERVED: &[&str] = &[
     "arguments",
     "await",
@@ -83,21 +83,71 @@ const RESERVED: &[&str] = &[
     "bigint",
     "type",
     "of",
-    "Object",
+    "AggregateError",
     "Array",
-    "Map",
-    "Set",
-    "String",
-    "Number",
+    "ArrayBuffer",
+    "Atomics",
     "BigInt",
+    "BigInt64Array",
+    "BigUint64Array",
     "Boolean",
-    "Symbol",
-    "Error",
-    "Math",
-    "JSON",
-    "Promise",
+    "DataView",
     "Date",
+    "Error",
+    "EvalError",
+    "FinalizationRegistry",
+    "Float32Array",
+    "Float64Array",
+    "Function",
+    "Infinity",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Intl",
+    "JSON",
+    "Map",
+    "Math",
+    "NaN",
+    "Number",
+    "Object",
+    "Promise",
+    "Proxy",
+    "RangeError",
+    "ReferenceError",
+    "Reflect",
+    "RegExp",
+    "Set",
+    "SharedArrayBuffer",
+    "String",
+    "Symbol",
+    "SyntaxError",
+    "TypeError",
+    "URIError",
+    "Uint16Array",
+    "Uint32Array",
     "Uint8Array",
+    "Uint8ClampedArray",
+    "WeakMap",
+    "WeakRef",
+    "WeakSet",
+    "constructor",
+    "decodeURI",
+    "decodeURIComponent",
+    "encodeURI",
+    "encodeURIComponent",
+    "escape",
+    "globalThis",
+    "hasOwnProperty",
+    "isFinite",
+    "isNaN",
+    "isPrototypeOf",
+    "parseFloat",
+    "parseInt",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "unescape",
+    "valueOf",
 ];
 
 /// A string literal, in the quotes the project's formatter gives it: double, unless the text holds more double quotes
@@ -185,6 +235,7 @@ mod tests {
         assert_eq!(["next_no", "new", "class", "bigint"].map(camel), ["nextNo", "new_", "class_", "bigint_"]);
         assert_eq!(["task_no", "map", "World"].map(pascal), ["TaskNo", "Map_", "World"]);
         assert_eq!(["_1", "__", "_a"].map(camel), ["x1", "x", "a"]);
+        assert_eq!(["value_of", "to_string", "is_nan"].map(camel), ["valueOf_", "toString_", "isNan"]);
     }
 
     #[test]

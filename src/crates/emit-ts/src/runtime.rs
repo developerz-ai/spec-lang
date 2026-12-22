@@ -43,7 +43,7 @@ pub fn add(project: &mut Project) {
     }
     let mut needed = BTreeSet::new();
     let declaring = FILES.iter().filter(|(_, text)| exports(text).any(|n| named.contains(n)));
-    declaring.for_each(|(file, _)| need(file, &mut needed));
+    declaring.for_each(|(file, _)| need(FILES, file, &mut needed));
 
     for (file, text) in FILES.iter().filter(|(file, _)| needed.contains(file)) {
         project.text(format!("{DIR}/{file}"), *text);
@@ -53,15 +53,15 @@ pub fn add(project: &mut Project) {
     project.text(format!("{DIR}/index.ts"), index);
 }
 
-/// The file and what it imports.
-fn need<'f>(file: &'f str, needed: &mut BTreeSet<&'f str>) {
+/// The file of `files` and what it imports.
+pub(crate) fn need(files: &'static [(&str, &str)], file: &'static str, needed: &mut BTreeSet<&'static str>) {
     if needed.insert(file) {
-        let text = FILES.iter().find(|(name, _)| *name == file).map_or("", |(_, text)| text);
-        text.lines().filter_map(imported).for_each(|file| need(file, needed));
+        let text = files.iter().find(|(name, _)| *name == file).map_or("", |(_, text)| text);
+        text.lines().filter_map(imported).for_each(|file| need(files, file, needed));
     }
 }
 
-/// The runtime's file a line imports from or exports: `... from "./int.ts";`.
+/// The file beside it that a line imports from or exports: `... from "./int.ts";`.
 fn imported(line: &'static str) -> Option<&'static str> {
     line.split_once(" from \"./")?.1.strip_suffix("\";")
 }

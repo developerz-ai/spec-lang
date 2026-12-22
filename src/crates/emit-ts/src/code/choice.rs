@@ -67,15 +67,15 @@ impl Code<'_, '_, '_> {
         match b.stmts.as_slice() {
             [] => Text::atom("null"),
             [Stmt { kind: StmtKind::Return(Some(x)), .. }] => self.expr(x),
-            _ => self.called(|c| c.tail_block(b)),
+            _ => self.called(&b.ty, |c| c.tail_block(b)),
         }
     }
 
     /// A chain of conditionals, when the arms read the subject from its path; else statements in a function.
-    pub(super) fn match_expr(&mut self, scrutinee: &Expr, arms: &[Arm]) -> Text {
+    pub(super) fn match_expr(&mut self, scrutinee: &Expr, arms: &[Arm], ty: &LTy) -> Text {
         let subject = if self.stays(scrutinee, arms) { self.settled(scrutinee) } else { None };
         let Some(subject) = subject else {
-            return self.called(|c| {
+            return self.called(ty, |c| {
                 if !reads_subject(arms) {
                     c.tail(scrutinee, Sink::Discard);
                     return c.match_arms("", arms, Sink::Return);

@@ -2,23 +2,11 @@
 //! scripts; the printed files, laid out, with where their lines come from; and, once all is there, the runtime.
 
 use crate::file::Printed;
-use crate::runtime;
+use crate::{runtime, support};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::marks::Lines;
 use spec_lang_emit::{Project, provenance};
 use spec_lang_lir::OutFile;
-
-/// The checks' runner: `(project path, text)`.
-const RUNNER: &[(&str, &str)] = &[
-    ("test/support/checks.ts", include_str!("../runtime/test/support/checks.ts")),
-    ("test/support/digest.ts", include_str!("../runtime/test/support/digest.ts")),
-    ("test/support/ends.ts", include_str!("../runtime/test/support/ends.ts")),
-    ("test/support/generate.ts", include_str!("../runtime/test/support/generate.ts")),
-    ("test/support/laws.ts", include_str!("../runtime/test/support/laws.ts")),
-    ("test/support/rng.ts", include_str!("../runtime/test/support/rng.ts")),
-    ("test/support/run.ts", include_str!("../runtime/test/support/run.ts")),
-    ("test/support/seen.ts", include_str!("../runtime/test/support/seen.ts")),
-];
 
 const BIOME: &str = include_str!("../runtime/biome.json");
 const TSCONFIG: &str = include_str!("../runtime/tsconfig.json");
@@ -55,17 +43,15 @@ fn laid_out(file: &Printed) -> Result<(String, Vec<Lines>), String> {
     Ok((text, lines))
 }
 
-/// Every file, the runtime's last: it is what the others need of it.
+/// Every file. The runner's are what the checks need of them, and the runtime's what all the others do.
 pub fn finish(mut files: Project) -> Result<Vec<OutFile>, Vec<Diag>> {
+    support::add(&mut files);
     runtime::add(&mut files);
     files.finish()
 }
 
-/// Adds what every project has: runner, configuration, `bin/test`.
+/// Adds what every project has: configuration, `bin/test` and what it runs.
 pub fn common(files: &mut Project, package: &str, generated_from: &str) {
-    for (path, text) in RUNNER {
-        files.text(*path, *text);
-    }
     files.text("biome.json", BIOME);
     files.text("tsconfig.json", TSCONFIG);
     files.text(".gitignore", GITIGNORE);

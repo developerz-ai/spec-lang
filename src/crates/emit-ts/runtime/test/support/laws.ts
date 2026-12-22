@@ -6,9 +6,9 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Runner } from "./checks.ts";
 import { record } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
-import { Draw, Exhausted } from "./generate.ts";
+import { Exhausted } from "./generate.ts";
 import { Rng, seedFor } from "./rng.ts";
-import { type Mentions, type Place, Seen } from "./seen.ts";
+import type { Place } from "./seen.ts";
 
 /** Tries to draw one world the laws allow. */
 const WORLDS = 200;
@@ -24,10 +24,9 @@ export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.Law
   const rng = new Rng(seedFor(r.config.seed, law.id, index));
   const start = index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined;
   const { trace, stopped } = traceFrom(r, rng, law, start?.world);
-  const mentions = r.mentions(law.id);
   const sets = start?.brokeWith
     ? [start.brokeWith]
-    : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, mentions, trace));
+    : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, trace));
 
   for (const s of trace.steps) record(() => stepType.show(s));
   r.recordWorld(trace.states.at(-1) as V);
@@ -55,22 +54,21 @@ function setsOf<W extends rt.Machine>(law: rt.LawInfo<W>): number {
 }
 
 /**
- * One set, drawn with one world of the trace in reach and the call that led there. `mentions` are those of the law that
- * is checked, also where `law` only narrows its starts.
+ * One set, drawn with one world of the trace in reach and the call that led there, for the law `id` that is checked: also
+ * where `law` only narrows its starts.
  */
 function drawOthers<W extends rt.Machine, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
-  mentions: Mentions<W>,
+  id: string,
   trace: rt.Trace<V>,
 ): Others {
   if (law.params.length === 1) return [];
   const at = rng.below(trace.states.length);
   const call = trace.steps[at - 1]?.event;
   const places = call ? call.rule.params.map((p, i): Place => [p.type, call.args[i]]) : [];
-  const there = Seen.all([...places, ...r.places(trace.states[at] as V)]);
-  const draw = new Draw(rng, r.recursion, mentions, () => r.fresh(), there);
+  const draw = r.draw(rng, id, r.seen([...places, ...r.places(trace.states[at] as V)]));
   return law.params.filter((_, i) => i !== law.trace).map((p) => [p, draw.value(p.type)] as const);
 }
 
@@ -119,12 +117,11 @@ function lawfulWorld<W extends rt.Machine, V>(
   rng: Rng,
   law: rt.LawInfo<W>,
 ): { readonly world: V; readonly brokeWith: Others | undefined } | undefined {
-  const mentions = r.mentions(law.id);
-  const initial = Seen.all(r.places(r.program.value(r.fresh())));
+  const initial = r.seen(r.places(r.program.value(r.fresh())));
   worlds: for (let i = 0; i < WORLDS; i++) {
     const own = new Rng(rng.next());
     const w = r.fresh();
-    const draw = new Draw(own, r.recursion, mentions, () => r.fresh(), initial);
+    const draw = r.draw(own, law.id, initial);
     // `w` is the initial world: from the second attempt on some states stay as they are there.
     for (const s of r.program.states) if (i === 0 || !draw.keeps()) s.set(w, draw.value(s.type));
     const world = r.program.value(w);
@@ -133,7 +130,7 @@ function lawfulWorld<W extends rt.Machine, V>(
       const under = r.lawNamed(id);
       const alone = rt.still(world);
       for (let set = 0; set < setsOf(under); set++) {
-        const others = drawOthers(r, own, under, mentions, alone);
+        const others = drawOthers(r, own, under, law.id, alone);
         const broke = ask(r, under, alone, others);
         if (broke?.end instanceof LawFalse) continue worlds;
         if (broke !== undefined && under === law) brokeWith ??= others;
@@ -186,8 +183,7 @@ function randomEvent<W extends rt.Machine, V>(
 ): rt.Event {
   const rule = rng.pick(rules);
   if (rule === undefined) throw new Exhausted("a trace with no rules");
-  const there = Seen.all(r.places(r.program.value(w)));
-  const draw = new Draw(rng, r.recursion, r.mentions(law.id), () => r.fresh(), there);
+  const draw = r.draw(rng, law.id, r.seen(r.places(r.program.value(w))));
   return { rule: rule as rt.RuleInfo<never>, args: rule.params.map((p) => draw.value(p.type)) };
 }
 

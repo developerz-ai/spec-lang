@@ -17,6 +17,7 @@ unicode-width = "0.2"
 
 [dev-dependencies]
 spec-lang-types.workspace = true
+spec-lang-wire.workspace = true
 spec-lang-world.workspace = true
 
 [lints]

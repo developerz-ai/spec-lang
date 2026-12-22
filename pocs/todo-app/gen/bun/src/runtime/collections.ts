@@ -58,12 +58,11 @@ class Items<T> {
   /** Where the item is for which `order` gives 0; it is negative for the items before it. */
   find(order: (item: T) => number): Place {
     const last = (i: number): T => (this.runs[i] as readonly T[]).at(-1) as T;
-    const run = lowest(this.runs.length, (i) => order(last(i)));
-    const items = this.runs[run];
-    // Past every item: at the end of the last run.
-    if (items === undefined) return { run: Math.max(run - 1, 0), at: this.runs[run - 1]?.length ?? 0, found: false };
+    // In the last run, unless one before it ends at the item or after it.
+    const run = lowest(this.runs.length - 1, (i) => order(last(i)));
+    const items = this.runs[run] ?? [];
     const at = lowest(items.length, (i) => order(items[i] as T));
-    return { run, at, found: order(items[at] as T) === 0 };
+    return { run, at, found: at < items.length && order(items[at] as T) === 0 };
   }
 
   at(p: Place): T {

@@ -199,6 +199,7 @@ export class ListType<T> extends Type<readonly T[]> {
 
 export class SetType<T> extends Type<OrdSet<T>> {
   readonly key: string;
+  private readonly known = new Known();
   constructor(readonly of: Type<T>) {
     super();
     this.key = `Set[${of.key}]`;
@@ -213,12 +214,13 @@ export class SetType<T> extends Type<OrdSet<T>> {
       .join(", ")})`;
   }
   override conform(v: OrdSet<T>): string | undefined {
-    return conformItems(() => this.of, v);
+    return this.known.conform(v, () => conformItems(() => this.of, v));
   }
 }
 
 export class MapType<K, V> extends Type<OrdMap<K, V>> {
   readonly key: string;
+  private readonly known = new Known();
   constructor(
     readonly keys: Type<K>,
     readonly values: Type<V>,
@@ -240,7 +242,10 @@ export class MapType<K, V> extends Type<OrdMap<K, V>> {
     return `Map(${[...v].map(([k, x]) => `${this.keys.show(k)} -> ${this.values.show(x)}`).join(", ")})`;
   }
   override conform(v: OrdMap<K, V>): string | undefined {
-    return conformItems(() => this.keys, v.keys()) ?? conformItems(() => this.values, v.values());
+    return this.known.conform(
+      v,
+      () => conformItems(() => this.keys, v.keys()) ?? conformItems(() => this.values, v.values()),
+    );
   }
 }
 
@@ -391,6 +396,8 @@ export function variant(name: string, fields: readonly Field[] = []): Variant {
 export class SumType<T extends { readonly kind: string }> extends Named<T> {
   private cached: readonly Variant[] | undefined;
   private index: ReadonlyMap<string, number> | undefined;
+  /** The one value of each variant without fields. */
+  private readonly plain = new Map<string, T>();
   constructor(
     qualified: string,
     private readonly declare: () => readonly Variant[],
@@ -412,8 +419,12 @@ export class SumType<T extends { readonly kind: string }> extends Named<T> {
     return this.variants[this.rank(v.kind)];
   }
   make(kind: string, args: readonly unknown[] = []): T {
+    const plain = this.plain.get(kind);
+    if (plain !== undefined) return plain;
+    const fields = this.variants[this.rank(kind)]?.fields ?? [];
     const out: Record<string, unknown> = { kind };
-    build(this.variants[this.rank(kind)]?.fields ?? [], args, out);
+    build(fields, args, out);
+    if (fields.length === 0) this.plain.set(kind, out as T);
     return out as T;
   }
   compare(a: T, b: T): number {

@@ -20,6 +20,7 @@ pub rule import(new: Int) -> Int = {
 test module_and_function_names = {
   assert time.read(3) == 6;
   assert time.send("hi") == "hi!";
+  assert time.value_of(3) == 9;
 }
 
 test type_field_and_variant_names = {

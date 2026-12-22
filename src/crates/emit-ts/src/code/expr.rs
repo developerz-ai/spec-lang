@@ -89,7 +89,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.otherwise(value, fallback, *unwrap),
             ExprKind::Fail { name, args, .. } => self.fail(name, args),
-            ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms),
+            ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms, &e.ty),
             ExprKind::Block(b) => self.block_expr(b),
             ExprKind::Hole(h) => self.runtime("hole", &[string_literal(h)]),
             ExprKind::Tuple(xs) => Text::new(format!("[{}] as const", self.list(xs)), prec::AS),

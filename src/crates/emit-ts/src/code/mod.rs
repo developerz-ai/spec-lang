@@ -110,10 +110,16 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         std::mem::replace(&mut self.lines, lines).join("\n")
     }
 
+    /// Those statements as a function that gives a `ty`. Its type is written: TypeScript would take that of the first
+    /// `return`, and `rt.none` is no `Some`.
+    fn function_of(&mut self, ty: &LTy, f: impl FnOnce(&mut Self)) -> String {
+        let ty = self.out.type_text(ty);
+        format!("(): {ty} => {{\n{}\n}}", self.inside(f))
+    }
+
     /// Those statements as a value: a function called where it stands.
-    fn called(&mut self, f: impl FnOnce(&mut Self)) -> Text {
-        let body = self.inside(f);
-        Text::new(format!("(() => {{\n{body}\n}})()"), prec::CALL)
+    fn called(&mut self, ty: &LTy, f: impl FnOnce(&mut Self)) -> Text {
+        Text::new(format!("({})()", self.function_of(ty, f)), prec::CALL)
     }
 
     // ---- locals ----
