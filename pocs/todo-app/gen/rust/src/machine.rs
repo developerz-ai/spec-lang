@@ -247,7 +247,7 @@ impl Program for Machine {
                     rt::settle(
                             crate::todo::board::add(
                                 self,
-                                title.clone(),
+                                title,
                                 Some(priority.clone()),
                                 Some(tags.clone()),
                             ),
@@ -267,7 +267,7 @@ impl Program for Machine {
                     rt::settle(crate::todo::board::reopen(self, *no))?.map(Out::Unit)
                 }
                 Event::Rename { no, title } => {
-                    rt::settle(crate::todo::board::rename(self, *no, title.clone()))?
+                    rt::settle(crate::todo::board::rename(self, *no, title))?
                         .map(Out::Unit)
                 }
                 Event::Remove { no } => {
@@ -300,9 +300,9 @@ pub fn out_text(m: &mut Machine) -> R<String> {
     let sent = m.handlers.out.sent.clone();
     let reply: String = rt::list::map(
             &sent,
-            |line: String| -> R<String> { Ok(format!("{}\n", line)) },
+            |line: &String| -> R<String> { Ok(format!("{}\n", line)) },
         )?
-        .join(String::from("").as_str());
+        .join("");
     Ok(reply)
 }
 

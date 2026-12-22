@@ -67,12 +67,12 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    SetStage(crate::hop::model::Level),
+    SetStage(Box<crate::hop::model::Level>),
     SetTicks(Int),
-    SetPlayer(crate::hop::model::Player),
+    SetPlayer(Box<crate::hop::model::Player>),
     SetTaken(BTreeSet<Int>),
     SetCrawlers(BTreeMap<Int, crate::hop::model::Crawler>),
-    SetCrawlersAt(Int, Option<crate::hop::model::Crawler>),
+    SetCrawlersAt(Int, Box<Option<crate::hop::model::Crawler>>),
     SetLives(Int),
     SetMode(crate::hop::model::Mode),
     InsertTaken(Int),
@@ -84,7 +84,7 @@ impl Machine {
     /// `hop.world.stage = value`
     pub fn set_stage(&mut self, value: crate::hop::model::Level) {
         let old = std::mem::replace(&mut self.world.stage, value);
-        self.log.push(Undo::SetStage(old));
+        self.log.push(Undo::SetStage(Box::new(old)));
     }
     /// `hop.world.ticks = value`
     pub fn set_ticks(&mut self, value: Int) {
@@ -94,7 +94,7 @@ impl Machine {
     /// `hop.world.player = value`
     pub fn set_player(&mut self, value: crate::hop::model::Player) {
         let old = std::mem::replace(&mut self.world.player, value);
-        self.log.push(Undo::SetPlayer(old));
+        self.log.push(Undo::SetPlayer(Box::new(old)));
     }
     /// `hop.world.taken = value`
     pub fn set_taken(&mut self, value: BTreeSet<Int>) {
@@ -109,7 +109,7 @@ impl Machine {
     /// `hop.world.crawlers[..] = value`
     pub fn set_crawlers_at(&mut self, k0: Int, value: crate::hop::model::Crawler) {
         let old = self.world.crawlers.insert(k0, value);
-        self.log.push(Undo::SetCrawlersAt(k0, old));
+        self.log.push(Undo::SetCrawlersAt(k0, Box::new(old)));
     }
     /// `hop.world.lives = value`
     pub fn set_lives(&mut self, value: Int) {
@@ -148,10 +148,10 @@ impl Program for Machine {
     type Typed = Typed;
     type Undo = Undo;
     fn start() -> R<Machine> {
-        let stage = crate::hop::levels::meadow()?;
+        let stage = crate::hop::levels::meadow()?.to_owned();
         let ticks = 0;
         let player = crate::hop::model::Player::new(
-            crate::hop::levels::meadow()?.start,
+            crate::hop::levels::meadow()?.start.clone(),
             None,
             None,
             None,
@@ -197,12 +197,14 @@ impl Program for Machine {
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
             Undo::SetStage(old) => {
+                let old = *old;
                 self.world.stage = old;
             }
             Undo::SetTicks(old) => {
                 self.world.ticks = old;
             }
             Undo::SetPlayer(old) => {
+                let old = *old;
                 self.world.player = old;
             }
             Undo::SetTaken(old) => {
@@ -212,6 +214,7 @@ impl Program for Machine {
                 self.world.crawlers = old;
             }
             Undo::SetCrawlersAt(k0, old) => {
+                let old = *old;
                 rt::undo::entry(&mut self.world.crawlers, k0, old);
             }
             Undo::SetLives(old) => {
@@ -397,12 +400,10 @@ impl Program for Machine {
                     rt::settle(crate::hop::world::start(self, *level))?.map(Out::Unit)
                 }
                 Event::Lose { why } => {
-                    rt::settle(crate::hop::world::lose(self, why.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::hop::world::lose(self, why))?.map(Out::Unit)
                 }
                 Event::Step { pad } => {
-                    rt::settle(crate::hop::world::step(self, pad.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::hop::world::step(self, pad))?.map(Out::Unit)
                 }
             },
         )
@@ -425,9 +426,9 @@ pub fn out_text(m: &mut Machine) -> R<String> {
     let sent = m.handlers.out.sent.clone();
     let reply: String = rt::list::map(
             &sent,
-            |line: String| -> R<String> { Ok(format!("{}\n", line)) },
+            |line: &String| -> R<String> { Ok(format!("{}\n", line)) },
         )?
-        .join(String::from("").as_str());
+        .join("");
     Ok(reply)
 }
 

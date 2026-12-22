@@ -1,17 +1,19 @@
 //! Statements, blocks, places. A `return` leaves the innermost block expression: the Rust function or closure
 //! when that block is its body (`return Ok(v)`), else a labelled block (`break 'b v`).
 
-use crate::code::{Code, Fx, Target, declared, uses};
+use crate::code::{As, Code, Fx, Target, declared, uses};
+use crate::cx::given_anew;
 use crate::names::{bare, ident};
+use crate::pat::Does;
 use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
-use spec_lang_lir::node::{Block, Expected, Expr, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
-use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
     /// A block expression's value.
     pub fn block_value(&mut self, b: &Block) -> Code {
         let mut out = Vec::new();
+        let gives_stored = std::mem::take(&mut self.gives_stored);
         let text = if nested_return(&b.stmts) {
             let l = self.label();
             self.targets.push(Target::Label(l.clone()));
@@ -24,6 +26,7 @@ impl Fx<'_, '_> {
             let tail = self.tail(tail, &b.stmts, &b.ty);
             format!("{{ {} {tail} }}", out.join(" "))
         };
+        self.gives_stored = gives_stored;
         guess(text, self.has_m)
     }
 
@@ -69,7 +72,7 @@ impl Fx<'_, '_> {
             }
             if let StmtKind::Return(v) = &s.kind {
                 let c = match v {
-                    Some(e) => self.value(e),
+                    Some(e) => self.given_back(e),
                     None => Code::lit("()"),
                 };
                 out.extend(c.pre.iter().cloned());
@@ -88,7 +91,14 @@ impl Fx<'_, '_> {
         tail
     }
 
-    fn nested(&mut self, b: &Block) -> String {
+    /// The value of a `return`, as the function gives it.
+    pub fn given_back(&mut self, e: &Expr) -> Code {
+        let c = self.value(e);
+        if self.gives_stored { self.stored(c, &e.ty) } else { c }
+    }
+
+    /// Statements inside others: a `return` among them leaves what they stand in.
+    pub fn nested(&mut self, b: &Block) -> String {
         let mut out = Vec::new();
         if let Some(c) = self.stmts(&b.stmts, &mut out) {
             out.push(self.ret(&c.text));
@@ -99,7 +109,7 @@ impl Fx<'_, '_> {
     fn ret(&self, v: &str) -> String {
         match self.targets.last() {
             Some(Target::Label(l)) => format!("break {l} {v};"),
-            _ => format!("return Ok({v});"),
+            _ => format!("return {};", crate::code::ok(v)),
         }
     }
 
@@ -148,10 +158,36 @@ impl Fx<'_, '_> {
                 out.push(format!("rt::assert({})?;", c.text));
             }
             StmtKind::For { var, iter, body, .. } => {
-                let c = self.value(iter);
+                let c = self.expr(iter);
                 out.extend(c.pre.iter().cloned());
+                let n = ident(var);
+                // The items of what stays as it is while the loop runs are lent, each to its turn.
+                if let LTy::List(item) | LTy::Set(item) = &iter.ty
+                    && c.place
+                    && !c.m
+                    && stays(iter, body)
+                {
+                    let is_lent = !self.cx.copy(item) && !given_anew(body).contains(var);
+                    let around = self.lent.clone();
+                    if is_lent {
+                        self.lent.insert(n.clone(), As::Whole)
+                    } else {
+                        self.lent.remove(&n)
+                    };
+                    let body = self.nested(body);
+                    self.lent = around;
+                    let one = declared(&n, &body);
+                    let (one, own) = match (is_lent || one.starts_with('_'), self.cx.copy(item)) {
+                        (true, _) => (one, String::new()),
+                        (_, true) => (format!("&{one}"), String::new()),
+                        _ => (one, format!("let {n} = {n}.to_owned();")),
+                    };
+                    out.push(format!("for {one} in {} {{ {own} {body} }}", c.reference()));
+                    return;
+                }
                 let body = self.nested(body);
-                out.push(format!("for {} in {} {{ {body} }}", declared(&ident(var), &body), c.text));
+                let items = crate::prim::array(&c.text).unwrap_or_else(|| c.taken());
+                out.push(format!("for {} in {items} {{ {body} }}", declared(&n, &body)));
             }
             StmtKind::While { cond, body } => {
                 let c = self.value(cond);
@@ -170,7 +206,12 @@ impl Fx<'_, '_> {
                     None => out.push(format!("if {} {{ {t} }}", c.text)),
                 }
             }
-            StmtKind::Match { .. } => self.cx.unsupported(s.span, "a `match` whose arms are statements"),
+            StmtKind::Match { scrutinee, arms } => {
+                let arms: Vec<_> = arms.iter().map(|a| (&a.pat, Does::Run(&a.body))).collect();
+                let c = self.arms(scrutinee, &arms);
+                out.extend(c.pre);
+                out.push(c.text);
+            }
             StmtKind::Expect { subject, expect } => {
                 let sub = self.shown_value(subject);
                 let got = self.tmp();
@@ -185,7 +226,7 @@ impl Fx<'_, '_> {
                         let items = args.iter().map(|a| self.shown_value(a)).collect();
                         let (pre, items) = self.args(items, false);
                         out.extend(pre);
-                        let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
+                        let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
                         out.push(format!("rt::expect_fail({got}, {name:?}, vec![{}])?;", data.join(", ")));
                     }
                 }
@@ -250,7 +291,7 @@ impl Fx<'_, '_> {
             return;
         }
         let cur = self.tmp();
-        out.push(format!("let {cur} = {};", self.read(place, &keys, self.cx.copy(&place.ty))));
+        out.push(format!("let {cur} = {};", self.owned(self.read(place, &keys), &place.ty).text));
         let mut items = vec![(Code { place: true, copy: self.cx.copy(&place.ty), ..Code::lit(cur) }, place.ty.clone())];
         items.extend(
             vals.into_iter().map(|(t, ty)| (Code { place: true, copy: self.cx.copy(&ty), ..Code::lit(t) }, ty)),
@@ -327,12 +368,13 @@ impl Fx<'_, '_> {
         let whole = Place { path: to_part.to_vec(), ..place.clone() };
         let (part_keys, inner_keys) = keys.split_at(walk::keys(&whole).count());
         let part = self.tmp();
-        out.push(format!("let mut {part} = {};", self.read(&whole, part_keys, false)));
+        out.push(format!("let mut {part} = {};", self.read(&whole, part_keys).taken()));
         let steps: Vec<Step> = inside.iter().map(Step::of).collect();
         out.push(self.write_local(&part, &steps, inner_keys, Change::Set, value));
         for (depth, claim) in &place.around {
             let to_claimed = Place { path: inside[..*depth as usize - outermost].to_vec(), ..place.clone() };
-            let claimed = self.read_from(&part, &to_claimed, inner_keys, false);
+            let claimed = self.read_from(&part, &to_claimed, inner_keys);
+            let claimed = if self.cx.is_claim_lent(*claim) { claimed.reference() } else { claimed.taken() };
             let (module, name) = (self.cx.lir.claim(*claim).module, self.cx.names.claim(*claim));
             let path = self.cx.names.path(self.module, module, name);
             let m = if self.cx.claim_m(*claim) { "m, " } else { "" };
@@ -373,41 +415,48 @@ impl Fx<'_, '_> {
         }
     }
 
-    /// The place's current value, keys already evaluated: a missing key or index fails `Missing`.
-    fn read(&self, place: &Place, keys: &[String], copy: bool) -> String {
+    /// The place as an expression, keys already evaluated: a missing key or index fails `Missing`.
+    fn read(&self, place: &Place, keys: &[String]) -> Code {
         let root = match &place.root {
             PlaceRoot::State(s) => format!("m.world.{}", self.cx.names.state(*s)),
             PlaceRoot::Local(n) => ident(n),
         };
-        self.read_from(&root, place, keys, copy)
+        self.read_from(&root, place, keys)
     }
 
-    /// The value the place's path leads to from `root`, owned; `copy` when its type is `Copy`.
-    fn read_from(&self, root: &str, place: &Place, keys: &[String], copy: bool) -> String {
-        let mut cur = root.to_string();
-        let mut is_place = true;
-        let mut k = keys.iter();
+    /// The place that its path leads to from `root`.
+    fn read_from(&self, root: &str, place: &Place, keys: &[String]) -> Code {
+        let mut cur = Code { place: true, ..Code::lit(root) };
+        let mut keys = keys.iter();
         for step in &place.path {
-            match step {
+            let (atomic, text) = match step {
                 PlaceStep::Field { ty, index } => {
-                    cur = format!("{cur}.{}", field_name(self.cx, *ty, *index));
-                    if self.cx.is_boxed(*ty, None, *index) {
-                        cur = format!("(*{cur})");
-                    }
-                    is_place = true;
+                    let field = format!("{}.{}", cur.receiver(), field_name(self.cx, *ty, *index));
+                    (true, if self.cx.is_boxed(*ty, None, *index) { format!("(*{field})") } else { field })
                 }
-                PlaceStep::ArrayIndex(_) => cur = UNPRINTED.into(),
                 PlaceStep::MapKey(_) => {
-                    cur = format!("rt::list::map_at(&{cur}, &{})?", k.next().cloned().unwrap_or_default());
-                    is_place = false;
+                    let key = keys.next().map_or("", String::as_str);
+                    (false, format!("*rt::list::map_at({}, &{key})?", cur.reference()))
                 }
-                PlaceStep::ListIndex(_) => {
-                    cur = format!("rt::list::at(&{cur}, {})?", k.next().cloned().unwrap_or_default());
-                    is_place = false;
+                PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => {
+                    let family = if matches!(step, PlaceStep::ArrayIndex(_)) { "array" } else { "list" };
+                    let index = keys.next().map_or("", String::as_str);
+                    (false, format!("*rt::{family}::at({}, {index})?", cur.reference()))
                 }
-            }
+            };
+            cur = Code { text, atomic, ..cur };
         }
-        if is_place && !copy { format!("{cur}.clone()") } else { cur }
+        cur
+    }
+}
+
+/// Whether nothing in the loop's body changes what it goes over: a local's part, or a constant's.
+fn stays(iter: &Expr, body: &Block) -> bool {
+    match &iter.kind {
+        ExprKind::Field { recv, .. } => stays(recv, body),
+        ExprKind::Local(n) => !walk::assigned(body).contains(n),
+        ExprKind::Const(_) => true,
+        _ => false,
     }
 }
 

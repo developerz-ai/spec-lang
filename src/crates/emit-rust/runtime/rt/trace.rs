@@ -3,29 +3,7 @@
 use super::{Failure, Show};
 
 /// A step's reply: the rule's value or its refusal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reply<O> {
-    Ok(O),
-    Err(Failure),
-}
-
-impl<O> From<Result<O, Failure>> for Reply<O> {
-    fn from(r: Result<O, Failure>) -> Self {
-        match r {
-            Ok(v) => Reply::Ok(v),
-            Err(f) => Reply::Err(f),
-        }
-    }
-}
-
-impl<O: Show> Show for Reply<O> {
-    fn show(&self) -> String {
-        match self {
-            Reply::Ok(v) => format!("Ok({})", v.show()),
-            Reply::Err(f) => format!("Err({})", f.show()),
-        }
-    }
-}
+pub type Reply<O> = Result<O, Failure>;
 
 /// One step of a trace. A refused step has `before == after`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

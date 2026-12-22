@@ -4,8 +4,8 @@
 
 use spec_lang_emit::names::{Unique, distinct, pascal, screaming, snake, state_names, value_word};
 use spec_lang_ir::{ConstId, HandlerId, ModuleId, RuleId, StateId, TypeId};
-use spec_lang_lir::node::ExprKind;
-use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
+use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Prim, TypeDecl, TypeDef};
 use std::collections::BTreeMap;
 
 const KEYWORDS: &[&str] = &[
@@ -18,18 +18,19 @@ const KEYWORDS: &[&str] = &[
 /// Names the printer uses in every body (the machine, the runtime), what a printed file imports, and what cannot be a
 /// raw identifier.
 const RESERVED: &[&str] = &[
-    "m", "rt", "rng", "pools", "result", "crate", "self", "super", "Self", "core", "std", "BTreeMap", "BTreeSet",
-    "Failure", "Fun", "Int", "Machine", "Never", "Opt", "R", "Range", "Show",
+    "m", "rt", "rng", "pools", "crate", "self", "super", "Self", "core", "std", "BTreeMap", "BTreeSet", "Failure",
+    "Fun", "Int", "Machine", "Never", "Opt", "R", "Range", "Show",
 ];
 
 /// Files at the root of a printed project: a module of the program has another name. (`rt` is reserved everywhere.)
-const ROOT: &[&str] = &["bin", "checks", "conform", "draw", "lib", "libs", "machine", "main", "manifest"];
+const ROOT: &[&str] =
+    &["bin", "checks", "conform", "draw", "lib", "libs", "machine", "main", "manifest", "patterns", "units"];
 
 /// Values of Rust's own that every body names.
 const VALUES: &[&str] = &["Err", "None", "Ok", "Some"];
 
 /// Rust's own types that a printed module names: a type of the program has another name, a variant may share it.
-const TYPES: &[&str] = &["Box", "Option", "String", "Vec"];
+const TYPES: &[&str] = &["Box", "Option", "Result", "String", "Vec"];
 
 /// The name with one `_` more when it is one of `ours`, whatever `_` it already ends with: `m` is `m_`, `m_` is `m__`.
 /// So no name of the program is one of `ours`, and no two become one.
@@ -49,6 +50,11 @@ pub fn ident(name: &str) -> String {
         return format!("tmp_{temporary}");
     }
     raw(apart(name, |n| RESERVED.contains(&n) || VALUES.contains(&n) || is_temporary(n)))
+}
+
+/// Whether it is the language's six ways to round, which the runtime has.
+pub fn is_rounding(t: &TypeDecl) -> bool {
+    t.info.qualified == "core.Rounding"
 }
 
 /// A variant's identifier: it stands only behind its enum's name.
@@ -86,11 +92,27 @@ pub struct Names {
 
 /// Whether a constant is a literal, printed as a Rust `const`.
 pub fn is_literal(lir: &Lir, c: ConstId) -> bool {
-    matches!(lir.constant(c).value.kind, ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Text(_))
+    let c = lir.constant(c);
+    match &c.value.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) => c.ty != LTy::Regex,
+        ExprKind::Bool(_) => true,
+        ExprKind::Text(_) => c.ty == LTy::Text,
+        ExprKind::Prim { op, args, .. } => negative(*op, args, &c.ty).is_some(),
+        _ => false,
+    }
 }
 
-/// The names in one module of what the printer gives a name of its own: literal constants (`MAX_SEATS`) and claims
-/// (`board_name_holds`), apart from each other and from every declaration there.
+/// The number that a `-` before a literal makes.
+pub fn negative(op: Prim, args: &[Expr], ty: &LTy) -> Option<i128> {
+    match (op, args) {
+        (Prim::IntNeg, [Expr { kind: ExprKind::Int(n), ty: LTy::Int, .. }]) if *ty == LTy::Int => n.checked_neg(),
+        _ => None,
+    }
+}
+
+/// The names in one module of what the printer gives a name of its own: constants, a literal's `MAX_SEATS` and the
+/// function `move_table` of any other, and claims (`board_name_holds`), apart from each other and from every declaration
+/// there.
 fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [String]) {
     let here = |i: &&Info| i.module == module;
     let mut taken = Unique::new("_");
@@ -100,9 +122,9 @@ fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [Str
 
     let own: Vec<(usize, &Info)> = lir.consts.iter().map(|c| &c.info).enumerate().filter(|(_, i)| here(i)).collect();
     let (literal, computed): (Vec<_>, Vec<_>) = own.into_iter().partition(|(i, _)| is_literal(lir, ConstId(*i as u32)));
-    for (i, info) in computed {
-        consts[i] = ident(&info.name);
-        taken.reserve(consts[i].clone());
+    let functions = distinct(computed.iter().map(|(_, info)| *info), "_", |n| ident(&snake(n)));
+    for ((i, _), name) in computed.iter().zip(functions) {
+        consts[*i] = taken.take(&name);
     }
     let spelled = distinct(literal.iter().map(|(_, info)| *info), "_", |n| ident(&screaming(n)));
     for ((i, _), name) in literal.iter().zip(spelled) {
@@ -123,6 +145,10 @@ impl Names {
         let module = |name: &str| name.split('.').map(|s| apart(&ident(s), |n| ROOT.contains(&n))).collect();
         let types = lir.types.iter().map(|t| ident(&apart(&t.info.name, |n| TYPES.contains(&n)))).collect();
         let variants = lir.types.iter().map(|t| match &t.def {
+            // The runtime's own (`Cx::rounding`).
+            TypeDef::Sum { variants } if is_rounding(t) => {
+                variants.iter().map(|v| spec_lang_emit::names::pascal(&v.name)).collect()
+            }
             TypeDef::Sum { variants } => {
                 let mut taken = Unique::new("_");
                 variants.iter().map(|v| taken.take(&variant(&v.name))).collect()

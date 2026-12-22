@@ -26,6 +26,8 @@ pub enum Step {
     Field(TypeId, u32),
     Key,
     Index,
+    /// Into a list of a length its type says.
+    ArrayIndex,
 }
 
 impl Step {
@@ -33,7 +35,8 @@ impl Step {
         match step {
             PlaceStep::Field { ty, index } => Step::Field(*ty, *index),
             PlaceStep::MapKey(_) => Step::Key,
-            PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => Step::Index,
+            PlaceStep::ListIndex(_) => Step::Index,
+            PlaceStep::ArrayIndex(_) => Step::ArrayIndex,
         }
     }
 }
@@ -101,7 +104,7 @@ pub fn field_name(cx: &Cx<'_>, ty: TypeId, index: u32) -> String {
 }
 
 /// The value a path leads to, as Rust: a place, or a `&mut` to one (`true`). A key or an index that is not there
-/// fails `Missing` on the way.
+/// fails `Missing` on the way, one outside an array stops `E-CLAIM`.
 pub fn walk_into(cx: &Cx<'_>, root: &str, path: &[Step], keys: &[String]) -> (String, bool) {
     let mut keys = keys.iter();
     let mut key = || keys.next().cloned().unwrap_or_default();
@@ -112,6 +115,7 @@ pub fn walk_into(cx: &Cx<'_>, root: &str, path: &[Step], keys: &[String]) -> (St
             Step::Field(ty, i) => (format!("{}.{}", at.0, field_name(cx, *ty, *i)), false),
             Step::Key => (format!("rt::slot({amp}{}, &{})?", at.0, key()), true),
             Step::Index => (format!("rt::item({amp}{}, {})?", at.0, key()), true),
+            Step::ArrayIndex => (format!("rt::array::item({amp}{}, {})?", at.0, key()), true),
         };
     }
     at
@@ -142,7 +146,7 @@ impl Writes {
         });
         words.extend(write.path.iter().map(|s| match s {
             Step::Field(ty, i) => bare(&field_name(cx, *ty, *i)).to_string(),
-            Step::Key | Step::Index => "at".into(),
+            Step::Key | Step::Index | Step::ArrayIndex => "at".into(),
         }));
         let base = words.join("_");
         let taken = |n: &String| cx.writes.items.iter().any(|(_, x)| pascal(x) == pascal(n));
@@ -177,7 +181,7 @@ fn types(cx: &Cx<'_>, w: &Write) -> (LTy, Vec<LTy>) {
                 keys.push(*k);
                 *v
             }
-            (Step::Index, LTy::List(x)) => {
+            (Step::Index | Step::ArrayIndex, LTy::List(x)) => {
                 keys.push(LTy::Int);
                 *x
             }
@@ -186,6 +190,9 @@ fn types(cx: &Cx<'_>, w: &Write) -> (LTy, Vec<LTy>) {
     }
     (at, keys)
 }
+
+/// From this size, in bytes, an old value is not kept in the entry itself.
+const LARGE: usize = 128;
 
 /// The `Undo` enum, and the machine's methods that log and take back: `(enum, methods, arms of put_back)`.
 pub fn items(cx: &Cx<'_>) -> (String, String, String) {
@@ -255,15 +262,17 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
         let mut params: Vec<String> =
             keys.iter().zip(&key_tys).map(|(k, t)| format!("{k}: {}", cx.ty(t, None))).collect();
         params.extend(value_ty.map(|t| format!("value: {t}")));
+        // An entry is as large as the largest of them: a large value is behind a pointer.
+        let is_large = matches!(w.change, Change::Set | Change::Remove) && cx.size(&at) >= LARGE;
         let mut held: Vec<String> = key_tys.iter().map(|t| cx.ty(t, None)).collect();
-        held.extend(old_ty.clone());
-        let mut names = keys.clone();
-        names.extend(old_ty.map(|_| "old".to_string()));
-        let (decl, value) = if held.is_empty() {
-            (variant.clone(), format!("Undo::{variant}"))
-        } else {
-            (format!("{variant}({})", held.join(", ")), format!("Undo::{variant}({})", names.join(", ")))
+        held.extend(old_ty.iter().map(|t| if is_large { format!("Box<{t}>") } else { t.clone() }));
+        let entry = |old: &str| {
+            let names: Vec<&str> = keys.iter().map(String::as_str).chain(old_ty.iter().map(|_| old)).collect();
+            if names.is_empty() { format!("Undo::{variant}") } else { format!("Undo::{variant}({})", names.join(", ")) }
         };
+        let decl = if held.is_empty() { variant.clone() } else { format!("{variant}({})", held.join(", ")) };
+        let value = entry(if is_large { "Box::new(old)" } else { "old" });
+        let back = if is_large { format!("let old = *old; {back}") } else { back };
         let fails = looked_up(w) > 0;
         let (ret, end) = if fails { (" -> R<()>", " Ok(())") } else { ("", "") };
         variants.push(format!("{decl},"));
@@ -272,7 +281,7 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
             describe(cx, w),
             params.join(", ")
         ));
-        arms.push(format!("{value} => {{ {back} }}"));
+        arms.push(format!("{} => {{ {back} }}", entry("old")));
     }
     let undo = format!(
         "/// What puts one write back: the keys that lead to its place, and what was there.\n#[derive(Clone, Debug)]\npub enum Undo {{ {} }}",
@@ -300,7 +309,7 @@ fn describe(cx: &Cx<'_>, w: &Write) -> String {
                 at.push('.');
                 at.push_str(bare(&field_name(cx, *ty, *i)));
             }
-            Step::Key | Step::Index => at.push_str("[..]"),
+            Step::Key | Step::Index | Step::ArrayIndex => at.push_str("[..]"),
         }
     }
     match w.change {

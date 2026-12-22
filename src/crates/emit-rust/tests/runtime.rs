@@ -66,10 +66,12 @@ mod libs {
 }
 
 use rt::draw::{Draw, Mentions, Seen};
+use rt::memo::Memo;
 use rt::program::{Body, Check, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
 use rt::runner::{Config, Shard, Verdict, run};
 use rt::undo::{Log, atomic};
 use rt::{Failure, Int, R, Show, budget, digest, fail, int, settle};
+use std::cell::{Cell, RefCell};
 
 /// One state, `n`; one rule, `add(k)`, which writes before it refuses to pass 10.
 #[derive(Clone, Debug)]
@@ -388,4 +390,31 @@ fn a_row_says_what_the_test_gives() {
 fn a_tuple_of_one_is_not_its_item() {
     let two: Int = 2;
     assert_eq!(((two,).show(), (two, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
+}
+
+#[test]
+fn a_memo_computes_again_only_what_it_does_not_hold() {
+    thread_local! {
+        static KEPT: RefCell<Memo<(Int,), Int>> = const { RefCell::new(Memo::new(2)) };
+    }
+    let calls = Cell::new(0);
+    let square = |n: Int| {
+        rt::memo::kept(&KEPT, (n,), || {
+            calls.set(calls.get() + 1);
+            if n > 9 { Err(rt::fail("Big", vec![n.show()])) } else { Ok(n * n) }
+        })
+    };
+    let computed = |n: Int| {
+        let before = calls.get();
+        let value = square(n).ok();
+        (value, calls.get() - before)
+    };
+    assert_eq!(computed(3), (Some(9), 1));
+    assert_eq!(computed(3), (Some(9), 0));
+    assert_eq!(computed(4), (Some(16), 1));
+    // The third one takes the place of the oldest.
+    assert_eq!(computed(5), (Some(25), 1));
+    assert_eq!((computed(4), computed(3)), ((Some(16), 0), (Some(9), 1)));
+    // A failure is not kept.
+    assert_eq!((computed(10), computed(10)), ((None, 1), (None, 1)));
 }

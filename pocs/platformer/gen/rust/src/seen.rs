@@ -70,14 +70,14 @@ pub fn world(world: &World, seen: &mut Seen<Typed>) {
 /// Every value the arguments of a call hold.
 pub fn event(event: &Event, seen: &mut Seen<Typed>) {
     match event {
-        Event::Start { level } => {
-            see_level_no(level, seen);
+        Event::Start { level: x0 } => {
+            see_level_no(x0, seen);
         }
-        Event::Lose { why } => {
-            see_text(why, seen);
+        Event::Lose { why: x0 } => {
+            see_text(x0, seen);
         }
-        Event::Step { pad } => {
-            see_pad(pad, seen);
+        Event::Step { pad: x0 } => {
+            see_pad(x0, seen);
         }
         _ => {}
     }
@@ -85,23 +85,23 @@ pub fn event(event: &Event, seen: &mut Seen<Typed>) {
 
 /// Every value the constants of `hop.laws.the_stage_is_a_level` hold.
 pub fn law_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -125,30 +125,30 @@ pub fn law_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.laws.taken_only_grows` hold.
 pub fn law_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -172,30 +172,30 @@ pub fn law_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.laws.lives_never_rise` hold.
 pub fn law_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -219,30 +219,30 @@ pub fn law_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.laws.over_is_final` hold.
 pub fn law_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -266,30 +266,30 @@ pub fn law_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.laws.one_tick_per_step` hold.
 pub fn law_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -313,30 +313,30 @@ pub fn law_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.a_fall_ends_near` hold.
 pub fn law_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -360,30 +360,30 @@ pub fn law_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.a_jump_starts_near` hold.
 pub fn law_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -407,30 +407,30 @@ pub fn law_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.crawlers_keep_their_beat` hold.
 pub fn law_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -454,30 +454,30 @@ pub fn law_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.never_inside_a_solid` hold.
 pub fn law_8(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -501,30 +501,30 @@ pub fn law_8(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.speed_is_bounded` hold.
 pub fn law_9(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -548,30 +548,30 @@ pub fn law_9(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.lost_means_no_lives` hold.
 pub fn law_10(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -595,30 +595,30 @@ pub fn law_10(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }
 
 /// Every value the constants of `hop.world.taken_are_real_gems` hold.
 pub fn law_11(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::hop::levels::grass()?;
+    let c0 = crate::hop::levels::grass()?.to_owned();
     see_rgb(&c0, seen);
-    let c1 = crate::hop::levels::stone()?;
+    let c1 = crate::hop::levels::stone()?.to_owned();
     see_rgb(&c1, seen);
-    let c2 = crate::hop::levels::wood()?;
+    let c2 = crate::hop::levels::wood()?.to_owned();
     see_rgb(&c2, seen);
-    let c3 = crate::hop::levels::meadow()?;
+    let c3 = crate::hop::levels::meadow()?.to_owned();
     see_level(&c3, seen);
-    let c4 = crate::hop::levels::ridge()?;
+    let c4 = crate::hop::levels::ridge()?.to_owned();
     see_level(&c4, seen);
-    let c5 = crate::hop::physics::body_half()?;
+    let c5 = crate::hop::physics::body_half()?.to_owned();
     see_vec3(&c5, seen);
-    let c6 = crate::hop::physics::crawler_half()?;
+    let c6 = crate::hop::physics::crawler_half()?.to_owned();
     see_vec3(&c6, seen);
     let c7 = crate::hop::physics::GEM_HALF;
     see_int(&c7, seen);
-    let c8 = crate::hop::physics::goal_half()?;
+    let c8 = crate::hop::physics::goal_half()?.to_owned();
     see_vec3(&c8, seen);
     let c9 = crate::hop::physics::RUN_SPEED;
     see_int(&c9, seen);
@@ -642,7 +642,7 @@ pub fn law_11(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_int(&c18, seen);
     let c19 = crate::hop::physics::STOMP_LINE;
     see_int(&c19, seen);
-    let c20 = crate::hop::physics::kill_y()?;
+    let c20 = crate::hop::physics::KILL_Y;
     see_int(&c20, seen);
     Ok(())
 }

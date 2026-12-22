@@ -1,6 +1,6 @@
 //! Expressions: every `ExprKind` as Rust, in the evaluation order `src/crates/lir/README.md` gives.
 
-use crate::code::{Code, Fx, Target};
+use crate::code::{As, Code, Fx, Target};
 use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Logic, Part};
 use spec_lang_lir::pending::{self, UNPRINTED};
@@ -13,16 +13,19 @@ impl Fx<'_, '_> {
         self.owned(c, &e.ty)
     }
 
-    /// Owned values of arguments, each `Some(x)`/`None` where the parameter has a default.
+    /// Owned values of arguments, each `Some(x)`/`None` where the parameter has a default; one that is only `lent` may be
+    /// a place.
     fn call_args(
         &mut self,
         params: &[(bool, String)],
         args: &[Option<Expr>],
+        lent: &[bool],
         span: spec_lang_syntax::Span,
     ) -> Vec<Code> {
         let mut out = Vec::new();
-        for ((has_default, name), a) in params.iter().zip(args) {
+        for (i, ((has_default, name), a)) in params.iter().zip(args).enumerate() {
             out.push(match (a, has_default) {
+                (Some(e), false) if lent.get(i).is_some_and(|l| *l) => self.expr(e),
                 (Some(e), false) => self.value(e),
                 (Some(e), true) => {
                     let c = self.value(e);
@@ -69,10 +72,19 @@ impl Fx<'_, '_> {
             ExprKind::Unit => Code::lit("()"),
             ExprKind::Bool(b) => Code::lit(b.to_string()),
             ExprKind::Int(n) if self.spells_ints && e.ty == LTy::Int => spelled_int(*n),
-            ExprKind::Int(n) => int_lit(*n),
-            ExprKind::Text(t) => Code::lit(format!("String::from({t:?})")),
+            ExprKind::Int(n) => self.int(*n, &e.ty),
+            ExprKind::Float(x) => self.named(Code::lit(self.cx.float(x.get())), &e.ty),
+            ExprKind::Text(t) => self.named(Code::lit(format!("String::from({t:?})")), &e.ty),
+            ExprKind::Bytes(b) => {
+                let text = format!("{}(b\"{}\".to_vec())", self.cx.runtime_type("Bytes"), b.escape_ascii());
+                Code { simple: b.is_empty(), ..Code::val(text) }
+            }
             ExprKind::Interp(parts) => self.interp(parts),
-            ExprKind::Local(n) => Code { place: true, copy: self.cx.copy(&e.ty), ..Code::lit(ident(n)) },
+            ExprKind::Local(n) => {
+                let n = ident(n);
+                let (atomic, text) = if self.lent.contains_key(&n) { (false, format!("*{n}")) } else { (true, n) };
+                Code { place: true, copy: self.cx.copy(&e.ty), atomic, ..Code::lit(text) }
+            }
             ExprKind::Const(c) => {
                 let d = lir.constant(*c);
                 let p = self.item(d.info.module, self.cx.names.constant(*c));
@@ -84,7 +96,11 @@ impl Fx<'_, '_> {
                     };
                 }
                 let m = self.cx.const_m(*c);
-                self.call(p, m, Vec::new())
+                let made = self.call(p, m, Vec::new());
+                if !crate::decls::is_kept(self.cx, *c) {
+                    return made;
+                }
+                Code { text: format!("*{}", made.text), place: true, atomic: false, copy: self.cx.copy(&e.ty), ..made }
             }
             ExprKind::State(s) => Code {
                 text: format!("m.world.{}", self.cx.names.state(*s)),
@@ -110,18 +126,20 @@ impl Fx<'_, '_> {
                 let f = lir.func(*func);
                 let params: Vec<(bool, String)> =
                     f.params.iter().map(|p| (p.default.is_some(), p.name.clone())).collect();
-                let args = self.call_args(&params, args, e.span);
+                let lent = self.cx.lent_by(&f.params, &f.body);
+                let args = self.call_args(&params, args, &lent, e.span);
                 let p = self.item(f.info.module, &ident(&f.info.name));
                 let m = self.cx.fn_m(*func);
-                self.call(p, m, args)
+                self.call_lending(p, m, args, &lent)
             }
             ExprKind::CallRule { rule, args } => {
                 let r = lir.rule(*rule);
                 let params: Vec<(bool, String)> =
                     r.params.iter().map(|p| (p.default.is_some(), p.name.clone())).collect();
-                let args = self.call_args(&params, args, e.span);
+                let lent = self.cx.lent_by(&r.params, &r.body);
+                let args = self.call_args(&params, args, &lent, e.span);
                 let p = self.item(r.info.module, &ident(&r.info.name));
-                self.call(p, true, args)
+                self.call_lending(p, true, args, &lent)
             }
             ExprKind::Effect { handler, op, args, .. } => {
                 let args = args.iter().map(|a| self.value(a)).collect();
@@ -132,7 +150,7 @@ impl Fx<'_, '_> {
                 let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, Vec::new())
             }
-            ExprKind::Prim { op, args, .. } => self.prim(*op, args, &e.ty),
+            ExprKind::Prim { op, args, fits } => self.prim(*op, args, *fits, &e.ty),
             ExprKind::Lambda(l) => self.lambda_value(l),
             ExprKind::CallLambda { callee, args } => {
                 let mut items = vec![self.expr(callee)];
@@ -141,7 +159,7 @@ impl Fx<'_, '_> {
                 let tuple = tuple_text(items[1..].iter().map(|c| c.text.clone()).collect());
                 Code {
                     pre,
-                    text: format!("{}.call(m, {tuple})?", items[0].operand()),
+                    text: format!("{}.call(m, {tuple})?", items[0].receiver()),
                     atomic: true,
                     m: true,
                     fail: true,
@@ -152,7 +170,7 @@ impl Fx<'_, '_> {
                 let r = self.expr(recv);
                 let boxed = self.cx.is_boxed(*ty, None, *index);
                 let f = ident(name);
-                let text = if boxed { format!("(*{}.{f})", r.operand()) } else { format!("{}.{f}", r.operand()) };
+                let text = if boxed { format!("(*{}.{f})", r.receiver()) } else { format!("{}.{f}", r.receiver()) };
                 Code { text, atomic: true, simple: r.simple && r.place, copy: self.cx.copy(&e.ty), ..r }
             }
             ExprKind::VariantField { recv, ty, name, by_tag } => {
@@ -193,7 +211,7 @@ impl Fx<'_, '_> {
             }
             ExprKind::WorldState { recv, state } => {
                 let r = self.expr(recv);
-                let text = format!("{}.{}", r.operand(), self.cx.names.state(*state));
+                let text = format!("{}.{}", r.receiver(), self.cx.names.state(*state));
                 Code { text, atomic: true, copy: self.cx.copy(&e.ty), ..r }
             }
             ExprKind::EventArg { recv, name, by_rule } => {
@@ -248,7 +266,7 @@ impl Fx<'_, '_> {
             ExprKind::Fail { name, args, .. } => {
                 let items = args.iter().map(|a| self.shown_value(a)).collect();
                 let (pre, items) = self.args(items, false);
-                let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
+                let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
                 let m = items.iter().any(|c| c.m);
                 Code {
                     pre,
@@ -297,19 +315,23 @@ impl Fx<'_, '_> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let items = vec![self.value(lo), self.value(hi)];
                 let (pre, items) = self.args(items, false);
+                let range = if lo.ty == LTy::Int { "Range".into() } else { self.cx.runtime_type("Interval") };
                 Code {
                     pre,
-                    text: format!("Range {{ lo: {}, hi: {}, inclusive: {inclusive} }}", items[0].text, items[1].text),
+                    text: format!("{range} {{ lo: {}, hi: {}, inclusive: {inclusive} }}", items[0].text, items[1].text),
                     atomic: false,
                     ..Code::default()
                 }
                 .with(&items.iter().collect::<Vec<_>>())
             }
-            ExprKind::Float(_)
-            | ExprKind::Bytes(_)
-            | ExprKind::TryCall(_)
-            | ExprKind::Project { .. }
-            | ExprKind::Cast(_)
+            // A rule that fails has undone its writes.
+            ExprKind::TryCall(x) => {
+                let c = self.value(x);
+                let text = format!("rt::settle({})?", crate::code::caught(&c));
+                Code { text, atomic: true, m: c.m, fail: true, ..Code::default() }
+            }
+            ExprKind::Project { value, path } => self.project(value, path, &e.ty),
+            ExprKind::Cast(_)
             | ExprKind::Emit { .. }
             | ExprKind::Start { .. }
             | ExprKind::Step { .. }
@@ -348,18 +370,18 @@ impl Fx<'_, '_> {
         for p in parts {
             match p {
                 Part::Lit(l) => fmt.push_str(&l.replace('{', "{{").replace('}', "}}")),
-                Part::Show(x) => match &x.kind {
-                    ExprKind::Int(n) => fmt.push_str(&n.to_string()),
+                Part::Show(x) => match (&x.kind, &x.ty) {
+                    (ExprKind::Int(n), LTy::Int) => fmt.push_str(&n.to_string()),
                     _ => {
                         fmt.push_str("{}");
                         let around = std::mem::replace(&mut self.spells_ints, true);
                         let c = self.expr(x);
                         self.spells_ints = around;
-                        let c = if x.ty == LTy::Text {
-                            c
+                        let c = if matches!(x.ty, LTy::Text | LTy::Url | LTy::Token) {
+                            self.stored(c, &x.ty)
                         } else {
                             Code {
-                                text: format!("{}.show()", c.operand()),
+                                text: format!("{}.show()", c.receiver()),
                                 atomic: true,
                                 place: false,
                                 simple: false,
@@ -376,10 +398,9 @@ impl Fx<'_, '_> {
         }
         let (pre, items) = self.args(items, false);
         if let ("{}", [one]) = (fmt.as_str(), items.as_slice()) {
-            let text = if one.place { format!("{}.clone()", one.operand()) } else { one.text.clone() };
-            return Code { pre, text, atomic: true, ..Code::default() }.with(&[one]);
+            return Code { pre, text: one.taken(), atomic: true, ..Code::default() }.with(&[one]);
         }
-        let args: Vec<String> = items.iter().map(|c| c.text.clone()).collect();
+        let args: Vec<String> = items.iter().map(Code::receiver).collect();
         Code { pre, text: format!("format!({fmt:?}, {})", args.join(", ")), atomic: true, ..Code::default() }
             .with(&items.iter().collect::<Vec<_>>())
     }
@@ -410,7 +431,7 @@ impl Fx<'_, '_> {
         let variant = tag.map(|t| self.cx.names.variant(ty, t).to_string());
         if crate::decls::needs_new(self.cx, fields) {
             let params: Vec<(bool, String)> = fields.iter().map(|f| (f.default.is_some(), f.name.clone())).collect();
-            let args = self.call_args(&params, args, span);
+            let args = self.call_args(&params, args, &[], span);
             let m = crate::decls::new_m(self.cx, fields);
             let ctor = match &variant {
                 Some(v) => format!("{path}::{}", crate::decls::ctor_name(v)),
@@ -491,19 +512,20 @@ impl Fx<'_, '_> {
         }
         let f = crate::dty::conform_fn(self.cx, d);
         let m = if self.cx.dty_m(d) { "m, " } else { "" };
-        Some(format!("rt::claim(crate::conform::{f}({m}&{v})?, {what:?})?;"))
+        let lent = if self.lent.contains_key(v) { "" } else { "&" };
+        Some(format!("rt::claim(crate::conform::{f}({m}{lent}{v})?, {what:?})?;"))
     }
 
     fn compare(&mut self, first: &Expr, links: &[(spec_lang_lir::Prim, Expr)]) -> Code {
         // One link: the primitive itself. More: each right side runs only while the earlier links held.
         if let [(op, right)] = links {
             if !op.is_containment() {
-                return self.prim(*op, &[first.clone(), right.clone()], &LTy::Bool);
+                return self.prim(*op, &[first.clone(), right.clone()], false, &LTy::Bool);
             }
             // `x in xs` prints as `xs.contains(x)`, yet `x` runs first. Where that shows, both are bound in order below.
             let shows = |c: Code| c.fail || c.m;
             if !(shows(self.value(first)) && shows(self.value(right))) {
-                return self.prim(*op, &[right.clone(), first.clone()], &LTy::Bool);
+                return self.prim(*op, &[right.clone(), first.clone()], false, &LTy::Bool);
             }
         }
         let l = self.value(first);
@@ -564,7 +586,7 @@ impl Fx<'_, '_> {
     fn lambda_value(&mut self, l: &Lambda) -> Code {
         let tys: Vec<LTy> = l.params.iter().map(|(_, t)| t.clone()).collect();
         let pty = self.cx.tuple_ty(&tys, self.module);
-        let body = self.lambda_body(l, true);
+        let body = self.apart(&l.captures, |fx| fx.lambda_body(l, true, false));
         let pat = tuple_text(l.params.iter().map(|(n, _)| crate::code::declared(&ident(n), &body)).collect());
         let m = crate::code::declared("m", &body);
         let head = format!(
@@ -574,12 +596,8 @@ impl Fx<'_, '_> {
         if l.captures.is_empty() {
             return Code::val(head);
         }
-        let copies: Vec<String> = l
-            .captures
-            .iter()
-            .filter(|(_, t)| !self.cx.copy(t))
-            .map(|(n, _)| format!("let {0} = {0}.clone();", ident(n)))
-            .collect();
+        let copies: Vec<String> =
+            l.captures.iter().filter(|(_, t)| !self.cx.copy(t)).map(|(n, _)| self.own_copy("let", &ident(n))).collect();
         if copies.is_empty() {
             return Code::val(head);
         }
@@ -587,16 +605,42 @@ impl Fx<'_, '_> {
     }
 
     /// A lambda written where a primitive calls it: a closure over the body's locals, `m` included.
-    pub fn lambda_inline(&mut self, l: &Lambda) -> Code {
+    /// One that `gives_stored` gives what its value holds.
+    pub fn lambda_inline(&mut self, l: &Lambda, gives_stored: bool) -> Code {
         let m = self.cx.lambda_m(l);
-        let body = self.lambda_body(l, false);
-        let params: Vec<String> = l
-            .params
-            .iter()
-            .map(|(n, t)| format!("{}: {}", crate::code::declared(&ident(n), &body), self.ty(t)))
-            .collect();
+        let result = if gives_stored { l.result.bare() } else { &l.result };
+        let own = crate::cx::given_anew(&l.body);
+        // An item is lent; what goes from one call to the next, a fold's first, is not.
+        let is_lent = |i: usize| i + 1 == l.params.len();
+        let by_ref = |i: usize, (n, t): &(String, LTy)| is_lent(i) && !self.cx.copy(t) && !own.contains(n);
+        let refs: Vec<bool> = l.params.iter().enumerate().map(|(i, p)| by_ref(i, p)).collect();
+        let around = self.lent.clone();
+        for ((n, _), by_ref) in l.params.iter().zip(&refs) {
+            if *by_ref {
+                self.lent.insert(ident(n), As::Whole)
+            } else {
+                self.lent.remove(&ident(n))
+            };
+        }
+        let mut body = self.lambda_body(l, false, gives_stored);
+        self.lent = around;
+        let mut params = Vec::new();
+        for (i, (n, t)) in l.params.iter().enumerate() {
+            let name = crate::code::declared(&ident(n), &body);
+            params.push(match (refs[i], is_lent(i)) {
+                (true, _) => format!("{name}: &{}", self.ty(t)),
+                (_, false) => format!("{name}: {}", self.ty(t)),
+                _ if self.cx.copy(t) && !name.starts_with('_') => format!("&{name}: &{}", self.ty(t)),
+                _ => {
+                    if !name.starts_with('_') {
+                        body = format!("let {name} = {name}.to_owned(); {body}");
+                    }
+                    format!("{name}: &{}", self.ty(t))
+                }
+            });
+        }
         Code {
-            text: format!("|{}| -> R<{}> {{ {body} }}", params.join(", "), self.ty(&l.result)),
+            text: format!("|{}| -> R<{}> {{ {body} }}", params.join(", "), self.ty(result)),
             atomic: false,
             m,
             simple: true,
@@ -604,29 +648,48 @@ impl Fx<'_, '_> {
         }
     }
 
-    fn lambda_body(&mut self, l: &Lambda, own_m: bool) -> String {
-        let saved = (std::mem::replace(&mut self.targets, vec![Target::Fn]), self.has_m);
+    fn lambda_body(&mut self, l: &Lambda, own_m: bool, gives_stored: bool) -> String {
+        let targets = std::mem::replace(&mut self.targets, vec![Target::Fn]);
+        let saved = (targets, self.has_m, std::mem::replace(&mut self.gives_stored, gives_stored));
         if own_m {
             self.has_m = true;
         }
         // A capture the body assigns is the body's own copy.
         let assigned = spec_lang_lir::walk::locals(&l.body).written;
-        let mut out: Vec<String> = l
-            .captures
-            .iter()
-            .filter(|(n, _)| assigned.contains(n))
-            .map(|(n, _)| format!("let mut {0} = {0}.clone();", ident(n)))
-            .collect();
+        let own: Vec<_> = l.captures.iter().filter(|(n, _)| assigned.contains(n)).cloned().collect();
+        let mut out: Vec<String> = own.iter().map(|(n, _)| self.own_copy("let mut", &ident(n))).collect();
+        let lent = self.lent.clone();
+        own.iter().for_each(|(n, _)| {
+            self.lent.remove(&ident(n));
+        });
         match &l.body {
             LambdaBody::Expr(x) => {
-                let c = self.value(x);
+                let c = self.given_back(x);
                 out.extend(c.pre.iter().cloned());
                 out.push(crate::code::ok(&c.text));
             }
             LambdaBody::Block(b) => out.extend(self.fn_body(b, &l.result)),
         }
-        (self.targets, self.has_m) = saved;
+        (self.targets, self.has_m, self.gives_stored) = saved;
+        self.lent = lent;
         out.join(" ")
+    }
+
+    /// `let n = n.clone();`: a copy that takes the local's name.
+    fn own_copy(&self, words: &str, n: &str) -> String {
+        let copy = if self.lent.contains_key(n) { "to_owned" } else { "clone" };
+        format!("{words} {n} = {n}.{copy}();")
+    }
+
+    /// What `print` gives where these locals are copies, lent by nobody.
+    fn apart(&mut self, copies: &[(String, LTy)], print: impl FnOnce(&mut Self) -> String) -> String {
+        let lent = self.lent.clone();
+        for (n, _) in copies {
+            self.lent.remove(&ident(n));
+        }
+        let text = print(self);
+        self.lent = lent;
+        text
     }
 }
 
@@ -642,7 +705,7 @@ pub fn tuple_text(items: Vec<String>) -> String {
 /// Whether the type of its value is that of its parts, and no declaration's.
 fn is_made_of_parts(kind: &ExprKind) -> bool {
     match kind {
-        ExprKind::Prim { op, .. } => !op.name().starts_with("int."),
+        ExprKind::Prim { op, .. } => !crate::value::on_stored(*op),
         ExprKind::Int(_)
         | ExprKind::Some(_)
         | ExprKind::Tuple(_)
@@ -660,10 +723,14 @@ fn is_made_of_parts(kind: &ExprKind) -> bool {
 /// `n` with its type.
 fn spelled_int(n: i128) -> Code {
     let c = int_lit(n);
-    if c.text.ends_with(|d: char| d.is_ascii_digit()) && !c.text.contains('_') {
-        return Code { text: format!("{}_i128", c.text), ..c };
-    }
-    c
+    Code { text: spelled(&c.text), ..c }
+}
+
+/// `2_i128` for the literal `2`: what a method is called on has a type.
+pub fn spelled(text: &str) -> String {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let bare = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit());
+    if bare { format!("{text}_i128") } else { text.to_string() }
 }
 
 pub fn int_lit(n: i128) -> Code {

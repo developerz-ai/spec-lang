@@ -2,6 +2,7 @@
 //! property, a law or a trace draws from (`draw.rs`), the engine's algorithm draw for draw. What a world holds of these
 //! types is `seen.rs`.
 
+use crate::code::{Code, Fx, match_stmt};
 use crate::cx::Cx;
 use crate::expr::int_lit;
 use crate::names::ident;
@@ -42,6 +43,34 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
             out.push(format!("Ok(({}{op}{}).contains(v))", int_lit(*lo).text, int_lit(*hi).text));
             return out;
         }
+        DTy::Between { of, lo, hi, inclusive } => {
+            out.extend(sub_check(cx, of, "v"));
+            let t = cx.lty(of);
+            let fx = Fx::new(cx, None, false);
+            let (lo, hi) = (fx.int(*lo, &t).operand(), fx.int(*hi, &t).operand());
+            out.push(format!("Ok(({lo}{}{hi}).contains(v))", if *inclusive { "..=" } else { ".." }));
+            return out;
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            out.extend(sub_check(cx, of, "v"));
+            let t = cx.lty(of);
+            let (lo, hi) = (Code::lit(cx.float(lo.get())), Code::lit(cx.float(hi.get())));
+            let fx = Fx::new(cx, None, false);
+            let (lo, hi) = (fx.named(lo, &t).text, fx.named(hi, &t).text);
+            out.push(format!("Ok(({lo}{}{hi}).contains(v))", if *inclusive { "..=" } else { ".." }));
+            return out;
+        }
+        DTy::Len { of, lo, hi } => {
+            out.extend(sub_check(cx, of, "v"));
+            let size = match cx.lty(of) {
+                LTy::Text => "v.chars().count()",
+                LTy::Bytes => "v.0.len()",
+                _ => "v.len()",
+            };
+            let fits = if lo == hi { format!("{size} == {lo}") } else { format!("({lo}..={hi}).contains(&{size})") };
+            out.push(format!("Ok({fits})"));
+            return out;
+        }
         DTy::Option(x) => {
             if let Some(c) = sub_check(cx, x, "x") {
                 let c = c.trim_start_matches("if ");
@@ -74,8 +103,12 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
             }
             let m = if cx.claim_m(*c) { "m, " } else { "" };
             let path = cx.names.path(None, lir.claim(*c).module, cx.names.claim(*c));
-            let owned = if cx.copy(&cx.lty(d)) { "*v" } else { "v.to_owned()" };
-            out.push(format!("rt::holds({path}({m}{owned}))"));
+            let given = match (cx.is_claim_lent(*c), cx.copy(&cx.lty(d))) {
+                (true, _) => "v",
+                (_, true) => "*v",
+                _ => "v.to_owned()",
+            };
+            out.push(format!("rt::holds({path}({m}{given}))"));
             return out;
         }
         DTy::Named(t) => match &lir.ty(*t).def {
@@ -105,18 +138,13 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
                         }
                     }
                     if !checks.is_empty() {
-                        arms.push(format!(
-                            "{path}::{} {{ {}, .. }} => {{ {} }}",
-                            cx.names.variant(*t, tag),
-                            names.join(", "),
-                            checks.join(" ")
-                        ));
+                        let pat = format!("{path}::{} {{ {}, .. }}", cx.names.variant(*t, tag), names.join(", "));
+                        arms.push((pat, checks.join(" ")));
                     }
                 }
-                if arms.len() < variants.len() {
-                    arms.push("_ => {}".into());
+                if !arms.is_empty() {
+                    out.push(match_stmt("v", &arms, arms.len() < variants.len()));
                 }
-                out.push(format!("match v {{ {} }}", arms.join(" ")));
             }
             // An event is made only by a call of one of the rules: `Cx::trivial`.
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
@@ -312,11 +340,10 @@ fn again(cx: &mut Cx<'_>, d: &DTy, name: &str, fresh: &str) -> String {
         let one = |(i, f): (u32, &Field)| {
             let v = draw(cx, &f.check);
             let v = if cx.is_boxed(*t, None, i) { format!("Box::new({v})") } else { v };
-            format!("Some({i}) => v.{} = {v},", ident(&f.name))
+            (format!("Some({i})"), format!("v.{} = {v}", ident(&f.name)))
         };
-        let arms: Vec<String> = (0..).zip(fields).map(one).collect();
-        let n = fields.len();
-        let anew = format!("match draw.other_field({n}) {{ {} _ => {{}} }}", arms.join(" "));
+        let arms: Vec<(String, String)> = (0..).zip(fields).map(one).collect();
+        let anew = match_stmt(&format!("draw.other_field({})", fields.len()), &arms, true);
         let anew =
             if is_recursive(cx, d) { format!("let around = draw.enter(); {anew} draw.leave(around);") } else { anew };
         taken = format!("Some(mut v) => {{ {anew} v }}");

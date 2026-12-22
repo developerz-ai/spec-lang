@@ -390,14 +390,15 @@ fn array<T>(
     Ok(())
 }
 
-/// A string: only `"` and `\` escaped, everything else raw UTF-8.
+/// A string: `"`, `\` and control characters escaped, `\u000a`, everything else raw UTF-8.
 pub fn text(out: &mut String, t: &str) {
     out.push('"');
     for c in t.chars() {
-        if c == '"' || c == '\\' {
-            out.push('\\');
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            _ => out.push(c),
         }
-        out.push(c);
     }
     out.push('"');
 }

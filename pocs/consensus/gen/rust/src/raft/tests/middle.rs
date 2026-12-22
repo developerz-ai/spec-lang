@@ -28,19 +28,19 @@ impl Step {
 }
 
 /// Fn `raft.tests.middle.moves`, `raft/tests/middle.slg:13`.
-pub fn moves(steps: Vec<Vec<Step>>) -> R<Vec<crate::raft::cluster::Move>> {
+pub fn moves(steps: &[Vec<Step>]) -> R<Vec<crate::raft::cluster::Move>> {
     rt::list::flat_map(
-        &steps,
-        |some: Vec<Step>| -> R<Vec<crate::raft::cluster::Move>> {
+        steps,
+        |some: &Vec<Step>| -> R<Vec<crate::raft::cluster::Move>> {
             rt::list::flat_map(
-                &some,
-                |s: Step| -> R<Vec<crate::raft::cluster::Move>> {
+                some,
+                |s: &Step| -> R<Vec<crate::raft::cluster::Move>> {
                     Ok(
                         rt::list::concat(
-                            &[s.what.clone()],
+                            std::slice::from_ref(&s.what),
                             &rt::list::map(
                                 &s.arrivals,
-                                |n: Int| -> R<crate::raft::cluster::Move> {
+                                |&n: &Int| -> R<crate::raft::cluster::Move> {
                                     crate::raft::cluster::Move::new_deliver(n, false)
                                 },
                             )?,
@@ -55,15 +55,15 @@ pub fn moves(steps: Vec<Vec<Step>>) -> R<Vec<crate::raft::cluster::Move>> {
 /// figure 3, asked after every move
 ///
 /// Fn `raft.tests.middle.holds`, `raft/tests/middle.slg:16`.
-pub fn holds(from: crate::raft::cluster::World, steps: Vec<Vec<Step>>) -> R<bool> {
-    let mut now: crate::raft::cluster::World = from.clone();
-    for r#move in moves(steps.clone())? {
+pub fn holds(from: &crate::raft::cluster::World, steps: &[Vec<Step>]) -> R<bool> {
+    let mut now: crate::raft::cluster::World = from.to_owned();
+    for r#move in moves(steps)? {
         let next: crate::raft::cluster::World = crate::raft::cluster::after(
-            now.clone(),
-            r#move.clone(),
+            &now,
+            &r#move,
         )?;
-        if !(crate::raft::laws::leaders_only_append(now.clone(), next.clone())?
-            && crate::raft::laws::agreed(next.clone())?)
+        if !(crate::raft::laws::leaders_only_append(&now, &next)?
+            && crate::raft::laws::agreed(&next)?)
         {
             return Ok(false);
         }
@@ -78,7 +78,7 @@ pub fn figure_3_from_the_middle_of_figure_8(
     steps: Vec<Vec<Step>>,
 ) -> R<()> {
     rt::digest::value("steps", &steps);
-    rt::assert(holds(crate::raft::tests::histories::figure_8_c()?, steps.clone())?)?;
+    rt::assert(holds(&crate::raft::tests::histories::figure_8_c()?, &steps)?)?;
     Ok(())
 }
 
@@ -91,13 +91,13 @@ pub fn figure_3_from_two_leaders_apart(
 ) -> R<()> {
     rt::digest::value("steps", &steps);
     let tried: crate::raft::cluster::World = crate::raft::cluster::after(
-        crate::raft::tests::histories::two_leaders_apart()?,
-        crate::raft::cluster::Move::new_change(2, 1)?,
+        &crate::raft::tests::histories::two_leaders_apart()?,
+        &crate::raft::cluster::Move::new_change(2, 1)?,
     )?;
     let back: crate::raft::cluster::World = crate::raft::cluster::after(
-        crate::raft::tests::histories::talk(tried.clone(), 2, 3)?,
-        crate::raft::cluster::Move::new_time_out(1)?,
+        &crate::raft::tests::histories::talk(&tried, 2, 3)?,
+        &crate::raft::cluster::Move::new_time_out(1)?,
     )?;
-    rt::assert(holds(back.clone(), steps.clone())?)?;
+    rt::assert(holds(&back, &steps)?)?;
     Ok(())
 }

@@ -170,18 +170,19 @@ impl World {
 pub type Arrivals = Vec<Int>;
 
 /// The claim `self.size <= 3`.
-pub fn arrivals_holds(self_: Vec<Int>) -> R<bool> {
+pub fn arrivals_holds(self_: &[Int]) -> R<bool> {
     Ok(rt::int::count(self_.len()) <= 3)
 }
 
 /// Constant `raft.cluster.START`, `raft/cluster.slg:101`.
-pub fn START() -> R<World> {
-    founded(crate::raft::server::FOUNDERS()?)
+pub fn start() -> R<&'static World> {
+    static KEPT: std::sync::OnceLock<World> = std::sync::OnceLock::new();
+    rt::memo::once(&KEPT, || { founded(crate::raft::server::founders()?) })
 }
 
 /// Fn `raft.cluster.founded`, `raft/cluster.slg:40`.
-pub fn founded(by: BTreeSet<Int>) -> R<World> {
-    rt::claim(crate::conform::members(&by)?, "argument `by` of raft.cluster.founded")?;
+pub fn founded(by: &BTreeSet<Int>) -> R<World> {
+    rt::claim(crate::conform::members(by)?, "argument `by` of raft.cluster.founded")?;
     let mut servers: BTreeMap<Int, crate::raft::model::Server> = BTreeMap::<
         Int,
         crate::raft::model::Server,
@@ -194,7 +195,7 @@ pub fn founded(by: BTreeSet<Int>) -> R<World> {
     })
         .list()?
     {
-        let tmp1 = crate::raft::server::fresh(by.clone())?;
+        let tmp1 = crate::raft::server::fresh(by)?;
         rt::claim(crate::conform::server_no(&n)?, "a write to servers")?;
         servers.insert(n, tmp1);
     }
@@ -204,15 +205,15 @@ pub fn founded(by: BTreeSet<Int>) -> R<World> {
 /// a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied
 ///
 /// Fn `raft.cluster.after`, `raft/cluster.slg:46`.
-pub fn after(w: World, r#move: Move) -> R<World> {
+pub fn after(w: &World, r#move: &Move) -> R<World> {
     let mut net: Vec<crate::raft::model::Message> = w.net.clone();
     let mut no: Int = 1;
     rt::claim(crate::conform::server_no(&no)?, "`no`")?;
     let mut turn: crate::raft::server::Turn = crate::raft::server::Turn::new(
-        rt::list::map_at(&w.servers, &no)?,
+        rt::list::map_at(&w.servers, &no)?.to_owned(),
         None,
     )?;
-    match &r#move {
+    match r#move {
         Move::TimeOut { no: tmp1, .. } => {
             let n = *tmp1;
             {
@@ -228,13 +229,13 @@ pub fn after(w: World, r#move: Move) -> R<World> {
             let at = *tmp2;
             let value = *tmp3;
             {
-                let tmp4 = led(w.servers.clone(), at)?;
+                let tmp4 = led(&w.servers, at)?;
                 rt::claim(crate::conform::server_no(&tmp4)?, "a write to no")?;
                 no = tmp4;
                 turn = crate::raft::server::append(
                     no,
                     rt::list::map_at(&w.servers, &no)?,
-                    crate::raft::model::What::new_put(value)?,
+                    &crate::raft::model::What::new_put(value)?,
                 )?;
             }
         }
@@ -242,7 +243,7 @@ pub fn after(w: World, r#move: Move) -> R<World> {
             let at = *tmp5;
             let who = *tmp6;
             {
-                let tmp7 = led(w.servers.clone(), at)?;
+                let tmp7 = led(&w.servers, at)?;
                 rt::claim(crate::conform::server_no(&tmp7)?, "a write to no")?;
                 no = tmp7;
                 turn = crate::raft::server::change(
@@ -255,11 +256,11 @@ pub fn after(w: World, r#move: Move) -> R<World> {
         Move::Beat { at: tmp8, .. } => {
             let at = *tmp8;
             {
-                let tmp9 = led(w.servers.clone(), at)?;
+                let tmp9 = led(&w.servers, at)?;
                 rt::claim(crate::conform::server_no(&tmp9)?, "a write to no")?;
                 no = tmp9;
                 turn = crate::raft::server::Turn::new(
-                    rt::list::map_at(&w.servers, &no)?,
+                    rt::list::map_at(&w.servers, &no)?.to_owned(),
                     Some(
                         crate::raft::server::beat(
                             no,
@@ -275,9 +276,10 @@ pub fn after(w: World, r#move: Move) -> R<World> {
             {
                 if rt::int::count(net.len()) > 0 {
                     let m_: crate::raft::model::Message = rt::list::at(
-                        &net,
-                        rt::int::modulo(n, rt::int::count(net.len()))?,
-                    )?;
+                            &net,
+                            rt::int::modulo(n, rt::int::count(net.len()))?,
+                        )?
+                        .to_owned();
                     if !keep {
                         let tmp12 = rt::int::modulo(n, rt::int::count(net.len()))?;
                         let tmp13 = net.clone();
@@ -289,7 +291,7 @@ pub fn after(w: World, r#move: Move) -> R<World> {
                     turn = crate::raft::server::hear(
                         no,
                         rt::list::map_at(&w.servers, &no)?,
-                        m_.clone(),
+                        &m_,
                     )?;
                 }
             }
@@ -323,9 +325,11 @@ pub fn after(w: World, r#move: Move) -> R<World> {
     let tmp20 = now.clone();
     servers.insert(no, tmp20);
     let mut elected: BTreeMap<Int, BTreeSet<Int>> = w.elected.clone();
-    if crate::raft::server::leads(now.clone())? {
+    if crate::raft::server::leads(&now)? {
         let tmp21 = rt::list::union(
-            &match rt::handled(rt::list::map_at(&elected, &term))? {
+            &match rt::handled(
+                rt::catch(|| Ok(rt::list::map_at(&elected, &term)?.to_owned())),
+            )? {
                 Some(x) => x,
                 None => BTreeSet::<Int>::new(),
             },
@@ -341,7 +345,7 @@ pub fn after(w: World, r#move: Move) -> R<World> {
     })
         .list()?
     {
-        let tmp22 = Applied::new(i, rt::list::at(&now.kept.log, i)?, term)?;
+        let tmp22 = Applied::new(i, rt::list::at(&now.kept.log, i)?.to_owned(), term)?;
         applied.insert(tmp22);
     }
     World::new(
@@ -355,9 +359,9 @@ pub fn after(w: World, r#move: Move) -> R<World> {
 /// whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
 ///
 /// Fn `raft.cluster.led`, `raft/cluster.slg:97`.
-pub fn led(servers: BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<Int> {
+pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<Int> {
     rt::claim(
-        crate::conform::map_server_no_server(&servers)?,
+        crate::conform::map_server_no_server(servers)?,
         "argument `servers` of raft.cluster.led",
     )?;
     rt::claim(crate::conform::server_no(&near)?, "argument `near` of raft.cluster.led")?;
@@ -370,15 +374,15 @@ pub fn led(servers: BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<I
                     inclusive: true,
                 })
                     .list()?,
-                |i: Int| -> R<Int> {
+                |&i: &Int| -> R<Int> {
                     rt::int::add(
                         rt::int::modulo(rt::int::add(rt::int::sub(near, 1)?, i)?, 5)?,
                         1,
                     )
                 },
             )?,
-            |no: Int| -> R<bool> {
-                crate::raft::server::leads(rt::list::map_at(&servers, &no)?)
+            |&no: &Int| -> R<bool> {
+                crate::raft::server::leads(rt::list::map_at(servers, &no)?)
             },
         )),
     )? {
@@ -396,28 +400,29 @@ pub fn led(servers: BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<I
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn happens(
     m: &mut Machine,
-    what: Move,
-    arrivals: Vec<Int>,
+    what: &Move,
+    arrivals: &[Int],
 ) -> R<Vec<crate::raft::model::Message>> {
     rt::undo::atomic(
         m,
         |m| {
             rt::claim(
-                crate::conform::arrivals(&arrivals)?,
+                crate::conform::arrivals(arrivals)?,
                 "argument `arrivals` of raft.cluster.happens",
             )?;
             let mut heard: Vec<crate::raft::model::Message> = Vec::<
                 crate::raft::model::Message,
             >::new();
-            let mut now: World = after(m.world.world.clone(), what.clone())?;
-            for n in arrivals.clone() {
+            let mut now: World = after(&m.world.world, what)?;
+            for &n in arrivals {
                 if rt::int::count(now.net.len()) > 0 {
                     let tmp1 = rt::list::at(
-                        &now.net,
-                        rt::int::modulo(n, rt::int::count(now.net.len()))?,
-                    )?;
+                            &now.net,
+                            rt::int::modulo(n, rt::int::count(now.net.len()))?,
+                        )?
+                        .to_owned();
                     heard.push(tmp1);
-                    now = after(now.clone(), Move::new_deliver(n, false)?)?;
+                    now = after(&now, &Move::new_deliver(n, false)?)?;
                 }
             }
             m.set_world(now.clone());
@@ -433,6 +438,6 @@ pub fn happens(
 pub fn every_world_was_come_to(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> { Ok(w.seen == w.world.show()) },
+        |w: &crate::machine::World| -> R<bool> { Ok(w.seen == w.world.show()) },
     )
 }

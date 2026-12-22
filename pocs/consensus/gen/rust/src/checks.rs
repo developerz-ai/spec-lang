@@ -66,8 +66,8 @@ fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 fn case_6(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::up_to_date(
-            crate::raft::model::Place::new(2, 1)?,
-            crate::raft::model::Place::new(1, 5)?,
+            &crate::raft::model::Place::new(2, 1)?,
+            &crate::raft::model::Place::new(1, 5)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -79,8 +79,8 @@ fn case_6(_: &mut Machine) -> R<()> {
 fn case_7(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::up_to_date(
-            crate::raft::model::Place::new(1, 5)?,
-            crate::raft::model::Place::new(2, 1)?,
+            &crate::raft::model::Place::new(1, 5)?,
+            &crate::raft::model::Place::new(2, 1)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -92,8 +92,8 @@ fn case_7(_: &mut Machine) -> R<()> {
 fn case_8(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::up_to_date(
-            crate::raft::model::Place::new(2, 3)?,
-            crate::raft::model::Place::new(2, 3)?,
+            &crate::raft::model::Place::new(2, 3)?,
+            &crate::raft::model::Place::new(2, 3)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -105,8 +105,8 @@ fn case_8(_: &mut Machine) -> R<()> {
 fn case_9(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::up_to_date(
-            crate::raft::model::Place::new(2, 2)?,
-            crate::raft::model::Place::new(2, 3)?,
+            &crate::raft::model::Place::new(2, 2)?,
+            &crate::raft::model::Place::new(2, 3)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -117,7 +117,7 @@ fn case_9(_: &mut Machine) -> R<()> {
 /// `raft.model.majority case[0]`.
 fn case_10(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::raft::model::majority(BTreeSet::from([1, 2, 3]), BTreeSet::from([1, 2])),
+        crate::raft::model::majority(&BTreeSet::from([1, 2, 3]), &BTreeSet::from([1, 2])),
     )?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -128,8 +128,8 @@ fn case_10(_: &mut Machine) -> R<()> {
 fn case_11(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::majority(
-            BTreeSet::from([1, 2, 3]),
-            BTreeSet::from([1, 4, 5]),
+            &BTreeSet::from([1, 2, 3]),
+            &BTreeSet::from([1, 4, 5]),
         ),
     )?;
     rt::digest::reply(&got);
@@ -141,8 +141,8 @@ fn case_11(_: &mut Machine) -> R<()> {
 fn case_12(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::model::majority(
-            BTreeSet::from([1, 2, 3, 4]),
-            BTreeSet::from([1, 2]),
+            &BTreeSet::from([1, 2, 3, 4]),
+            &BTreeSet::from([1, 2]),
         ),
     )?;
     rt::digest::reply(&got);
@@ -153,7 +153,7 @@ fn case_12(_: &mut Machine) -> R<()> {
 /// `raft.model.majority case[3]`.
 fn case_13(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::raft::model::majority(BTreeSet::<Int>::new(), BTreeSet::from([1])),
+        crate::raft::model::majority(&BTreeSet::<Int>::new(), &BTreeSet::from([1])),
     )?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -186,7 +186,7 @@ fn draw_23(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 1,
                 2,
                 3,
@@ -205,7 +205,7 @@ fn case_35(_: &mut Machine) -> R<()> {
 fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 2,
                 1,
                 3,
@@ -224,7 +224,7 @@ fn case_36(_: &mut Machine) -> R<()> {
 fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 2,
                 1,
                 3,
@@ -243,7 +243,7 @@ fn case_37(_: &mut Machine) -> R<()> {
 fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 1,
                 3,
                 3,
@@ -264,7 +264,7 @@ fn case_38(_: &mut Machine) -> R<()> {
 fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 1,
                 3,
                 3,
@@ -296,7 +296,7 @@ fn case_39(_: &mut Machine) -> R<()> {
 fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 3,
                 1,
                 3,
@@ -313,7 +313,7 @@ fn case_40(_: &mut Machine) -> R<()> {
 fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
-            crate::raft::model::Message::new(
+            &crate::raft::model::Message::new(
                 3,
                 1,
                 3,
@@ -328,7 +328,7 @@ fn case_41(_: &mut Machine) -> R<()> {
 
 /// `raft.wire.read case[0]`.
 fn case_42(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 ask 2 7")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3 ask 2 7"))?;
     rt::digest::reply(&got);
     let want: crate::raft::model::Message = crate::raft::model::Message::new(
         1,
@@ -343,67 +343,63 @@ fn case_42(_: &mut Machine) -> R<()> {
 
 /// `raft.wire.read case[1]`.
 fn case_43(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("")))?;
+    let got = rt::settle(crate::raft::wire::read(""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[2]`.
 fn case_44(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 3")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[3]`.
 fn case_45(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 yes please")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3 yes please"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[4]`.
 fn case_46(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 03 yes")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 03 yes"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[5]`.
 fn case_47(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 6 3 yes")))?;
+    let got = rt::settle(crate::raft::wire::read("1 6 3 yes"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[6]`.
 fn case_48(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 x yes")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 x yes"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[7]`.
 fn case_49(_: &mut Machine) -> R<()> {
-    let got = rt::settle(
-        crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1:10")),
-    )?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3 append 0 0 0 1:10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[8]`.
 fn case_50(_: &mut Machine) -> R<()> {
-    let got = rt::settle(
-        crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1=2,2")),
-    )?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3 append 0 0 0 1=2,2"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[9]`.
 fn case_51(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1")))?;
+    let got = rt::settle(crate::raft::wire::read("1 2 3 append 0 0 0 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
@@ -411,9 +407,7 @@ fn case_51(_: &mut Machine) -> R<()> {
 /// `raft.wire.read case[10]`.
 fn case_52(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::raft::wire::read(
-            String::from("1 2 99999999999999999999999999999999999999999 yes"),
-        ),
+        crate::raft::wire::read("1 2 99999999999999999999999999999999999999999 yes"),
     )?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])

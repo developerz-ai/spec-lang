@@ -17,7 +17,7 @@ fn call_add_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
         crate::todo::model::Priority,
     >(&mut args, "priority")?;
     let a2 = rt::app::arg_or_default::<BTreeSet<String>>(&mut args, "tags")?;
-    Ok(crate::todo::board::add(m, a0, a1, a2)?.to_data())
+    Ok(crate::todo::board::add(m, &a0, a1, a2)?.to_data())
 }
 
 fn call_list_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
@@ -43,7 +43,7 @@ fn call_rename_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<Int>(&mut args, "no")?;
     let a1 = rt::app::arg::<String>(&mut args, "title")?;
-    Ok(crate::todo::board::rename(m, a0, a1)?.to_data())
+    Ok(crate::todo::board::rename(m, a0, &a1)?.to_data())
 }
 
 fn call_remove_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {

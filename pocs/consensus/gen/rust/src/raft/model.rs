@@ -312,19 +312,19 @@ pub fn index_holds(self_: Int) -> R<bool> {
 }
 
 /// The claim `self.size > 0`.
-pub fn members_holds(self_: BTreeSet<Int>) -> R<bool> {
+pub fn members_holds(self_: &BTreeSet<Int>) -> R<bool> {
     Ok(rt::int::count(self_.len()) > 0)
 }
 
 /// Fn `raft.model.end`, `raft/model.slg:43`.
-pub fn end(log: Vec<Entry>) -> R<Place> {
-    Place::new(rt::list::last(&log)?.term, rt::int::sub(rt::int::count(log.len()), 1)?)
+pub fn end(log: &[Entry]) -> R<Place> {
+    Place::new(rt::list::last(log)?.term, rt::int::sub(rt::int::count(log.len()), 1)?)
 }
 
 /// of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1)
 ///
 /// Fn `raft.model.up_to_date`, `raft/model.slg:45`.
-pub fn up_to_date(theirs: Place, mine: Place) -> R<bool> {
+pub fn up_to_date(theirs: &Place, mine: &Place) -> R<bool> {
     Ok(
         (theirs.term > mine.term)
             || ((theirs.term == mine.term) && (theirs.index >= mine.index)),
@@ -334,8 +334,8 @@ pub fn up_to_date(theirs: Place, mine: Place) -> R<bool> {
 /// two logs that agree on one entry agree on all before it, so this is all a follower asks (§5.3)
 ///
 /// Fn `raft.model.agrees`, `raft/model.slg:55`.
-pub fn agrees(log: Vec<Entry>, at: Place) -> R<bool> {
-    let tmp1 = rt::list::get(&log, at.index);
+pub fn agrees(log: &[Entry], at: &Place) -> R<bool> {
+    let tmp1 = rt::list::get(log, at.index);
     Ok(
         match &tmp1 {
             Opt::Some(tmp2) => {
@@ -350,11 +350,11 @@ pub fn agrees(log: Vec<Entry>, at: Place) -> R<bool> {
 /// the latest configuration in the log counts, committed or not (D§4.1)
 ///
 /// Fn `raft.model.members`, `raft/model.slg:61`.
-pub fn members(log: Vec<Entry>) -> R<BTreeSet<Int>> {
+pub fn members(log: &[Entry]) -> R<BTreeSet<Int>> {
     let result: BTreeSet<Int> = {
         let mut latest: BTreeSet<Int> = BTreeSet::<Int>::new();
         rt::claim(crate::conform::set_server_no(&latest)?, "`latest`")?;
-        for e in log.clone() {
+        for e in log {
             match &e.what {
                 What::Cluster { of: tmp1, .. } => {
                     let of = (*tmp1).clone();
@@ -382,13 +382,13 @@ pub fn members(log: Vec<Entry>) -> R<BTreeSet<Int>> {
 /// any two majorities of one configuration share a server
 ///
 /// Fn `raft.model.majority`, `raft/model.slg:73`.
-pub fn majority(of: BTreeSet<Int>, yes: BTreeSet<Int>) -> R<bool> {
+pub fn majority(of: &BTreeSet<Int>, yes: &BTreeSet<Int>) -> R<bool> {
     rt::claim(
-        crate::conform::set_server_no(&of)?,
+        crate::conform::set_server_no(of)?,
         "argument `of` of raft.model.majority",
     )?;
     rt::claim(
-        crate::conform::set_server_no(&yes)?,
+        crate::conform::set_server_no(yes)?,
         "argument `yes` of raft.model.majority",
     )?;
     Ok(
@@ -396,7 +396,7 @@ pub fn majority(of: BTreeSet<Int>, yes: BTreeSet<Int>) -> R<bool> {
             rt::int::count(
                 rt::list::filter(
                         &of.iter().cloned().collect::<Vec<_>>(),
-                        |it: Int| -> R<bool> { Ok(yes.contains(&it)) },
+                        |&it: &Int| -> R<bool> { Ok(yes.contains(&it)) },
                     )?
                     .iter()
                     .cloned()

@@ -144,7 +144,7 @@ fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 
 /// `todo.model.is_title case[0]`.
 fn case_8(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("milk")))?;
+    let got = rt::settle(crate::todo::model::is_title("milk"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -152,7 +152,7 @@ fn case_8(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[1]`.
 fn case_9(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("")))?;
+    let got = rt::settle(crate::todo::model::is_title(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -160,7 +160,7 @@ fn case_9(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[2]`.
 fn case_10(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("   ")))?;
+    let got = rt::settle(crate::todo::model::is_title("   "))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -168,7 +168,7 @@ fn case_10(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[3]`.
 fn case_11(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\tb")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\tb"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -176,7 +176,7 @@ fn case_11(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[4]`.
 fn case_12(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("\u{3000}")))?;
+    let got = rt::settle(crate::todo::model::is_title("\u{3000}"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -184,7 +184,7 @@ fn case_12(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[5]`.
 fn case_13(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\u{2028}b")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\u{2028}b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -192,7 +192,7 @@ fn case_13(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[6]`.
 fn case_14(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\u{85}b")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\u{85}b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -200,7 +200,7 @@ fn case_14(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[0]`.
 fn case_15(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("home")))?;
+    let got = rt::settle(crate::todo::model::is_tag("home"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -208,7 +208,7 @@ fn case_15(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[1]`.
 fn case_16(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("deep-work")))?;
+    let got = rt::settle(crate::todo::model::is_tag("deep-work"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -216,7 +216,7 @@ fn case_16(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[2]`.
 fn case_17(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("Home")))?;
+    let got = rt::settle(crate::todo::model::is_tag("Home"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -224,7 +224,7 @@ fn case_17(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[3]`.
 fn case_18(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("")))?;
+    let got = rt::settle(crate::todo::model::is_tag(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -232,7 +232,7 @@ fn case_18(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[4]`.
 fn case_19(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("a b")))?;
+    let got = rt::settle(crate::todo::model::is_tag("a b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -240,7 +240,7 @@ fn case_19(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[5]`.
 fn case_20(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("-x")))?;
+    let got = rt::settle(crate::todo::model::is_tag("-x"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -248,7 +248,7 @@ fn case_20(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[6]`.
 fn case_21(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("--all")))?;
+    let got = rt::settle(crate::todo::model::is_tag("--all"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -256,7 +256,7 @@ fn case_21(_: &mut Machine) -> R<()> {
 
 /// `todo.render.tag_text case[0]`.
 fn case_22(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::render::tag_text(BTreeSet::<String>::new()))?;
+    let got = rt::settle(crate::todo::render::tag_text(&BTreeSet::<String>::new()))?;
     rt::digest::reply(&got);
     let want: String = String::from("");
     rt::row_value(got, want)
@@ -266,7 +266,7 @@ fn case_22(_: &mut Machine) -> R<()> {
 fn case_23(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::tag_text(
-            BTreeSet::from([String::from("work"), String::from("home")]),
+            &BTreeSet::from([String::from("work"), String::from("home")]),
         ),
     )?;
     rt::digest::reply(&got);
@@ -278,7 +278,7 @@ fn case_23(_: &mut Machine) -> R<()> {
 fn case_24(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
-            crate::todo::model::Task::new(1, String::from("milk"), None, None, None)?,
+            &crate::todo::model::Task::new(1, String::from("milk"), None, None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -290,7 +290,7 @@ fn case_24(_: &mut Machine) -> R<()> {
 fn case_25(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
-            crate::todo::model::Task::new(
+            &crate::todo::model::Task::new(
                 2,
                 String::from("ship"),
                 Some(crate::todo::model::Status::Done),

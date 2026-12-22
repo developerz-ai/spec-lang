@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 
 /// Test `todo.tests.scenarios.numbers_start_at_one`, `todo/tests/scenarios.slg:8`.
 pub fn numbers_start_at_one(m: &mut Machine) -> R<()> {
-    let tmp1 = rt::settle(crate::todo::board::add(m, String::from("milk"), None, None))?;
+    let tmp1 = rt::settle(crate::todo::board::add(m, "milk", None, None))?;
     rt::expect_value(tmp1, 1)?;
     let tmp2 = rt::settle(
         crate::todo::board::add(
             m,
-            String::from("bread"),
+            "bread",
             None,
             Some(BTreeSet::from([String::from("shop"), String::from("home")])),
         ),
@@ -23,13 +23,13 @@ pub fn numbers_start_at_one(m: &mut Machine) -> R<()> {
 
 /// Test `todo.tests.scenarios.numbers_are_never_reused`, `todo/tests/scenarios.slg:14`.
 pub fn numbers_are_never_reused(m: &mut Machine) -> R<()> {
-    let tmp1 = rt::settle(crate::todo::board::add(m, String::from("a"), None, None))?;
+    let tmp1 = rt::settle(crate::todo::board::add(m, "a", None, None))?;
     rt::expect_value(tmp1, 1)?;
-    let tmp2 = rt::settle(crate::todo::board::add(m, String::from("b"), None, None))?;
+    let tmp2 = rt::settle(crate::todo::board::add(m, "b", None, None))?;
     rt::expect_value(tmp2, 2)?;
     crate::todo::board::remove(m, 2)?;
     rt::assert(!m.world.tasks.contains_key(&2))?;
-    let tmp3 = rt::settle(crate::todo::board::add(m, String::from("c"), None, None))?;
+    let tmp3 = rt::settle(crate::todo::board::add(m, "c", None, None))?;
     rt::expect_value(tmp3, 3)?;
     Ok(())
 }
@@ -76,9 +76,9 @@ pub fn done_and_reopen_move_once(m: &mut Machine) -> R<()> {
 
 /// Test `todo.tests.scenarios.rename_keeps_the_rest`, `todo/tests/scenarios.slg:49`.
 pub fn rename_keeps_the_rest(m: &mut Machine) -> R<()> {
-    crate::todo::board::rename(m, 3, String::from("urgent, really"))?;
+    crate::todo::board::rename(m, 3, "urgent, really")?;
     rt::assert(
-        rt::list::map_at(&m.world.tasks, &3)?
+        *rt::list::map_at(&m.world.tasks, &3)?
             == crate::todo::model::Task::new(
                 3,
                 String::from("urgent, really"),
@@ -114,7 +114,7 @@ pub fn unknown_numbers_are_refused(m: &mut Machine, no: Int) -> R<()> {
     rt::expect_fail(tmp1, "NoTask", vec![])?;
     let tmp2 = rt::settle(crate::todo::board::reopen(m, no))?;
     rt::expect_fail(tmp2, "NoTask", vec![])?;
-    let tmp3 = rt::settle(crate::todo::board::rename(m, no, String::from("x")))?;
+    let tmp3 = rt::settle(crate::todo::board::rename(m, no, "x"))?;
     rt::expect_fail(tmp3, "NoTask", vec![])?;
     let tmp4 = rt::settle(crate::todo::board::remove(m, no))?;
     rt::expect_fail(tmp4, "NoTask", vec![])?;

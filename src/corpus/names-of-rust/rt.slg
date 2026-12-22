@@ -1,5 +1,5 @@
-// Names that Rust, its prelude or a printed runtime owns, for types, variants, constants and functions; two constants and a
-// function that would have one name in capitals or beside a claim.
+// Names that Rust, its prelude or a printed runtime owns, for types, variants, constants, functions and what a traced rule
+// takes; two constants and a function that would have one name in capitals or beside a claim.
 
 pub type Machine(m: Int, m_: Int, type: Int, tmp1: Int);
 pub type Range = String | Vec(x: Int) | Opt;
@@ -69,3 +69,14 @@ test host_names() = {
   Never(some: 3) -> Never(some: 3);
   BTreeMap(4).size -> 1;
 }
+
+state last: Int = 0;
+
+@why("its parameters are called what the printed checks call their own")
+@uses(last.write)
+pub rule widen(seen: 0..=9, event: Int, m: Text, draw: List[Int], whole: Bool) = {
+  if whole and m.size + draw.size > event { last = seen; }
+}
+
+law last_is_small(t: Trace[widen]) =
+  t.states.all(w => w.last < 10);

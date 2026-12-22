@@ -1,11 +1,11 @@
 //! Patterns: the LIR's steps become an `if let` chain over references into the scrutinee, then bindings.
 
-use crate::code::{Code, Fx};
+use crate::code::{Code, Fx, uses};
 use crate::names::ident;
-use spec_lang_lir::node::{Arm, Expr, Pat, PatStep, PathStep};
+use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Pat, PatStep, PathStep};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{LTy, TypeDef};
-use std::collections::BTreeMap;
+use spec_lang_lir::{LTy, TypeDef, walk};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A value inside the scrutinee: an expression of type `&T`, and one on which `.field` works.
 #[derive(Clone, Debug)]
@@ -80,19 +80,30 @@ enum Link {
 
 struct Chain {
     links: Vec<Link>,
-    /// A bound local and the line binding it.
+    /// A bound local and its value.
     binds: Vec<(String, String)>,
     nodes: BTreeMap<String, Node>,
     m: bool,
     fail: bool,
 }
 
+/// A question of a `Result` alone, `Ok(_)`, as Rust asks it.
+fn asked(link: &Link) -> Link {
+    let method = match link {
+        Link::Let { pat, .. } if pat == "Ok(_)" => "is_ok",
+        Link::Let { pat, .. } if pat == "Err(_)" => "is_err",
+        _ => return link.clone(),
+    };
+    let Link::Let { of, .. } = link else { return link.clone() };
+    Link::Cond(format!("{}.{method}()", of.trim_start_matches('&')))
+}
+
 fn chain_text(links: &[Link]) -> String {
     let parts: Vec<String> = links
         .iter()
-        .map(|l| match l {
+        .map(|l| match asked(l) {
             Link::Let { pat, of } => format!("let {pat} = {of}"),
-            Link::Cond(c) => c.clone(),
+            Link::Cond(c) => c,
         })
         .collect();
     if parts.is_empty() { "true".into() } else { parts.join(" && ") }
@@ -113,8 +124,16 @@ impl Fx<'_, '_> {
                 let parent = self.node(ch, root, prefix, wanted.as_ref());
                 let p = self.tmp();
                 match step {
-                    PathStep::Field { .. } | PathStep::ErrorData(_) => {
-                        Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None }
+                    PathStep::ErrorData(_) => Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None },
+                    PathStep::Field { ty, index } => {
+                        let field = match &lir.ty(*ty).def {
+                            TypeDef::Record { fields } => fields.get(*index as usize),
+                            _ => None,
+                        };
+                        let (name, ty_of) = field.map_or(("x".into(), None), |f| (ident(&f.name), Some(f.ty.clone())));
+                        let base = format!("{}.{name}", parent.base);
+                        let held = if self.cx.is_boxed(*ty, None, *index) { "*" } else { "" };
+                        Node { refx: format!("&{held}{base}"), base, ty: ty_of }
                     }
                     PathStep::TupleItem(i) => {
                         let ty = match &parent.ty {
@@ -145,11 +164,10 @@ impl Fx<'_, '_> {
                             };
                             Node { refx: p.clone(), base: p, ty: inner }
                         } else if *ty == lir.result_type {
-                            let (v, ty) = if *tag == 0 { ("Ok", None) } else { ("Err", Some(LTy::Failure)) };
-                            ch.links.push(Link::Let {
-                                pat: format!("crate::machine::Reply::{v}({p})"),
-                                of: parent.refx.clone(),
-                            });
+                            // A reply of a trace is any rule's; what `try_call` gives is of one type.
+                            let value = if let Some(LTy::Outcome(x)) = &parent.ty { Some((**x).clone()) } else { None };
+                            let (v, ty) = if *tag == 0 { ("Ok", value) } else { ("Err", Some(LTy::Failure)) };
+                            ch.links.push(Link::Let { pat: format!("{v}({p})"), of: parent.refx.clone() });
                             Node { refx: p.clone(), base: p, ty }
                         } else {
                             let (fname, fty) = match &lir.ty(*ty).def {
@@ -208,10 +226,13 @@ impl Fx<'_, '_> {
         }
     }
 
-    fn chain(&mut self, root: &Node, pat: &Pat, bind: bool) -> Chain {
+    /// `reads` are the names that what follows the pattern asks for: a part that nobody reads is not bound.
+    fn chain(&mut self, root: &Node, pat: &Pat, reads: &BTreeSet<String>) -> Chain {
         let mut ch = Chain { links: Vec::new(), binds: Vec::new(), nodes: BTreeMap::new(), m: false, fail: false };
         let lir = self.cx.lir;
-        for step in &pat.steps {
+        // The parts whose names a later test of the pattern reads: `(n, n)`.
+        let mut named: BTreeMap<&str, String> = BTreeMap::new();
+        for (i, step) in pat.steps.iter().enumerate() {
             match step {
                 PatStep::Tag { path, ty, tag } => {
                     let want =
@@ -224,11 +245,7 @@ impl Fx<'_, '_> {
                             "Opt::None".to_string()
                         }
                     } else if *ty == lir.result_type {
-                        if *tag == spec_lang_ir::OK_TAG {
-                            "crate::machine::Reply::Ok(_)".into()
-                        } else {
-                            "crate::machine::Reply::Err(_)".into()
-                        }
+                        format!("{}(_)", if *tag == spec_lang_ir::OK_TAG { "Ok" } else { "Err" })
                     } else {
                         let has_fields = match &lir.ty(*ty).def {
                             TypeDef::Sum { variants } => {
@@ -251,18 +268,41 @@ impl Fx<'_, '_> {
                 }
                 PatStep::Equals { path, value } => {
                     let n = self.node(&mut ch, root, path, Some(&value.ty));
+                    if let ExprKind::Local(name) = &value.kind
+                        && let Some(part) = named.get(name.as_str())
+                    {
+                        ch.links.push(Link::Cond(format!("{} == {part}", n.deref())));
+                        continue;
+                    }
                     let v = self.value(value);
                     ch.m |= v.m;
                     ch.fail |= v.fail;
-                    ch.links.push(Link::Cond(format!("{} == {}", n.deref(), v.sealed().operand())));
+                    ch.links.push(Link::Cond(match crate::prim::str_literal(&v.text) {
+                        Some(text) => format!("{} == {text}", n.base),
+                        None => format!("{} == {}", n.deref(), v.sealed().operand()),
+                    }));
                 }
-                PatStep::Error { .. } | PatStep::Within { .. } => ch.links.push(Link::Cond(UNPRINTED.into())),
+                PatStep::Within { path, lo, hi, inclusive, .. } => {
+                    let n = self.node(&mut ch, root, path, Some(&lo.ty));
+                    let (lo, hi) = (self.value(lo).sealed(), self.value(hi).sealed());
+                    ch.m |= lo.m || hi.m;
+                    ch.fail |= lo.fail || hi.fail;
+                    let dots = if *inclusive { "..=" } else { ".." };
+                    let range = format!("({}{dots}{})", lo.operand(), hi.operand());
+                    ch.links.push(Link::Cond(format!("{range}.contains({})", n.refx)));
+                }
+                PatStep::Error { .. } => ch.links.push(Link::Cond(UNPRINTED.into())),
                 PatStep::Never => ch.links.push(Link::Cond("false".into())),
                 PatStep::Bind { name, path, ty } => {
-                    if !bind {
+                    let tests_it = |s: &PatStep| matches!(s, PatStep::Equals { value: Expr { kind: ExprKind::Local(n), .. }, .. } if n == name);
+                    let read_later = pat.steps[i + 1..].iter().any(tests_it);
+                    if !reads.contains(name) && !read_later {
                         continue;
                     }
                     let n = self.node(&mut ch, root, path, Some(ty));
+                    if read_later {
+                        named.insert(name, n.deref());
+                    }
                     let d = n.deref();
                     let owned = if self.cx.copy(ty) {
                         d
@@ -271,7 +311,7 @@ impl Fx<'_, '_> {
                     } else {
                         format!("({d}).clone()")
                     };
-                    ch.binds.push((ident(name), format!("let {} = {owned};", ident(name))));
+                    ch.binds.push((ident(name), owned));
                 }
             }
         }
@@ -283,23 +323,24 @@ impl Fx<'_, '_> {
     fn root(&mut self, value: &Expr, pre: &mut Vec<String>) -> (Node, bool, bool) {
         let c = self.expr(value);
         pre.extend(c.pre.iter().cloned());
-        if c.place && !c.m {
-            return (
-                Node { refx: format!("&{}", c.text), base: c.text.clone(), ty: Some(value.ty.clone()) },
-                false,
-                c.fail,
-            );
+        let ty = Some(value.ty.clone());
+        if c.place && c.simple && !c.m {
+            return (Node { refx: c.reference(), base: c.receiver(), ty }, false, c.fail);
         }
         let t = self.tmp();
-        let owned = if c.place && !c.copy { format!("{}.clone()", c.operand()) } else { c.text.clone() };
-        pre.push(format!("let {t} = {owned};"));
+        if c.place && !c.copy && !c.m {
+            pre.push(format!("let {t} = {};", c.reference()));
+            return (Node { refx: t.clone(), base: t, ty }, false, c.fail);
+        }
+        pre.push(format!("let {t} = {};", c.taken()));
         (Node { refx: format!("&{t}"), base: t, ty: Some(value.ty.clone()) }, c.m, c.fail)
     }
 
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {
         let mut pre = Vec::new();
         let (root, m, fail) = self.root(value, &mut pre);
-        let ch = self.chain(&root, pat, false);
+        let mut ch = self.chain(&root, pat, &BTreeSet::new());
+        ch.links = ch.links.iter().map(asked).collect();
         let text = match ch.links.as_slice() {
             [] => "true".to_string(),
             [Link::Let { pat, of }, rest @ ..] if rest.iter().all(|l| matches!(l, Link::Cond(_))) => {
@@ -318,20 +359,47 @@ impl Fx<'_, '_> {
     }
 
     pub fn match_(&mut self, scrutinee: &Expr, arms: &[Arm]) -> Code {
+        let arms: Vec<(&Pat, Does<'_>)> = arms.iter().map(|a| (&a.pat, Does::Give(&a.value))).collect();
+        self.arms(scrutinee, &arms)
+    }
+
+    /// The part of `value` at `path`, where a pattern has held.
+    pub fn project(&mut self, value: &Expr, path: &[PathStep], ty: &LTy) -> Code {
+        let part = Expr { kind: ExprKind::Local("part".into()), ty: ty.clone(), ..value.clone() };
+        let bind = PatStep::Bind { name: "part".into(), path: path.to_vec(), ty: ty.clone() };
+        self.arms(value, &[(&Pat { steps: vec![bind] }, Does::Give(&part))])
+    }
+
+    /// The first arm whose pattern holds.
+    pub fn arms(&mut self, scrutinee: &Expr, arms: &[(&Pat, Does<'_>)]) -> Code {
+        let runs = arms.iter().any(|(_, does)| matches!(does, Does::Run(_)));
         let mut pre = Vec::new();
         let (root, mut m, mut fail) = self.root(scrutinee, &mut pre);
         // Each arm: its chain, then its bindings and value.
         let mut printed = Vec::new();
-        for arm in arms {
-            let ch = self.chain(&root, &arm.pat, true);
-            let v = self.value(&arm.value);
+        for (pat, does) in arms {
+            let ch = self.chain(&root, pat, &does.reads());
+            let v = match does {
+                Does::Give(value) => self.value(value),
+                Does::Run(block) => {
+                    let text = self.nested(block);
+                    Code { m: self.has_m && uses(&text, "m"), fail: true, ..Code::val(text) }
+                }
+            };
             m |= ch.m || v.m;
             fail |= ch.fail || v.fail;
             let read = format!("{} {}", v.pre.join(" "), v.text);
-            let mut body: Vec<String> =
-                ch.binds.iter().filter(|(n, _)| crate::code::uses(&read, n)).map(|(_, line)| line.clone()).collect();
-            body.extend(v.pre.iter().cloned());
-            body.push(v.text.clone());
+            let bound: Vec<&(String, String)> = ch.binds.iter().filter(|(n, _)| uses(&read, n)).collect();
+            let body = match bound.as_slice() {
+                // All it gives is what it bound.
+                [(n, part)] if v.pre.is_empty() && (v.text == *n || v.text == format!("{n}.clone()")) => {
+                    vec![part.clone()]
+                }
+                _ => {
+                    let lets = bound.iter().map(|(n, part)| format!("let {n} = {part};"));
+                    lets.chain(v.pre.iter().cloned()).chain([v.text.clone()]).collect()
+                }
+            };
             let last = ch.links.is_empty();
             printed.push((ch.links, body));
             if last {
@@ -339,14 +407,14 @@ impl Fx<'_, '_> {
             }
         }
         let variants = match &scrutinee.ty {
-            LTy::Option(_) => Some(2),
+            LTy::Option(_) | LTy::Outcome(_) => Some(2),
             LTy::Named(t) => match &self.cx.lir.ty(*t).def {
                 TypeDef::Sum { variants } => Some(variants.len()),
                 _ => None,
             },
             _ => None,
         };
-        let (text, total) = as_match(&root, &printed, variants).unwrap_or_else(|| as_chain(&printed));
+        let (text, total) = as_match(&root, &printed, variants, runs).unwrap_or_else(|| as_chain(&printed));
         Code { pre, text, atomic: true, m, fail: fail || !total, ..Code::default() }
     }
 }
@@ -355,15 +423,30 @@ const NO_ARM: &str = "return Err(rt::stop(\"E-RUNTIME\", \"no arm matches\"))";
 
 type Printed = (Vec<Link>, Vec<String>);
 
-fn arm_body(body: &[String]) -> String {
+/// What an arm does: gives a value, or runs statements.
+pub enum Does<'a> {
+    Give(&'a Expr),
+    Run(&'a Block),
+}
+
+impl Does<'_> {
+    fn reads(&self) -> BTreeSet<String> {
+        match self {
+            Does::Give(value) => walk::locals(*value).read,
+            Does::Run(block) => walk::locals(block.stmts.as_slice()).read,
+        }
+    }
+}
+
+fn arm_body(body: &[String], runs: bool) -> String {
     match body {
-        [one] => one.clone(),
+        [one] if !runs => one.clone(),
         many => format!("{{ {} }}", many.join(" ")),
     }
 }
 
 /// A Rust `match` on the scrutinee, when every arm tests its variant first and only then compares; and whether it is total.
-fn as_match(root: &Node, arms: &[Printed], variants: Option<usize>) -> Option<(String, bool)> {
+fn as_match(root: &Node, arms: &[Printed], variants: Option<usize>, runs: bool) -> Option<(String, bool)> {
     let variants = variants?;
     let mut covered: Vec<String> = Vec::new();
     let mut out = Vec::new();
@@ -373,7 +456,7 @@ fn as_match(root: &Node, arms: &[Printed], variants: Option<usize>) -> Option<(S
             [] => {
                 // Every variant is taken: the arm is never reached, and Rust says so.
                 if covered.len() < variants {
-                    out.push(format!("_ => {},", arm_body(body)));
+                    out.push(format!("_ => {},", arm_body(body, runs)));
                 }
                 total = true;
             }
@@ -392,9 +475,9 @@ fn as_match(root: &Node, arms: &[Printed], variants: Option<usize>) -> Option<(S
                 }
                 if conds.is_empty() {
                     covered.push(head);
-                    out.push(format!("{pat} => {},", arm_body(body)));
+                    out.push(format!("{pat} => {},", arm_body(body, runs)));
                 } else {
-                    out.push(format!("{pat} if {} => {},", conds.join(" && "), arm_body(body)));
+                    out.push(format!("{pat} if {} => {},", conds.join(" && "), arm_body(body, runs)));
                 }
             }
             _ => return None,

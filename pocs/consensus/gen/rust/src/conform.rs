@@ -154,7 +154,7 @@ pub fn list_pick_where0(v: &[Int]) -> R<bool> {
     if !list_pick(v)? {
         return Ok(false);
     }
-    rt::holds(crate::raft::cluster::arrivals_holds(v.to_owned()))
+    rt::holds(crate::raft::cluster::arrivals_holds(v))
 }
 
 /// Whether a value is of `Int where self >= 0`.
@@ -182,5 +182,5 @@ pub fn set_server_no_where3(v: &BTreeSet<Int>) -> R<bool> {
     if !set_server_no(v)? {
         return Ok(false);
     }
-    rt::holds(crate::raft::model::members_holds(v.to_owned()))
+    rt::holds(crate::raft::model::members_holds(v))
 }

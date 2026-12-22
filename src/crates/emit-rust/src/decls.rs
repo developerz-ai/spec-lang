@@ -1,15 +1,17 @@
 //! One module's file: its types, claims, constants, fns, rules, tests and laws, each with its origin.
 
-use crate::code::Fx;
+use crate::code::{As, Fx};
 use crate::cx::{Cx, Mode, doc};
-use crate::names::{bare, ident, is_literal};
+use crate::names::{bare, ident, is_literal, is_rounding};
 use spec_lang_emit::model::shown;
 use spec_lang_emit::names::snake;
 use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Law, Param, Test, TypeDef, Variant, walk};
-use std::collections::BTreeSet;
+use spec_lang_lir::{
+    Body, ClaimId, DTy, Field, Guard, GuardKind, Info, LTy, Law, Lir, Param, Test, TypeDef, Variant, walk,
+};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether constructing needs a checked constructor: a field with a default or a check that can fail.
 pub fn needs_new(cx: &Cx<'_>, fields: &[Field]) -> bool {
@@ -46,25 +48,30 @@ fn locals(params: &[Param], exprs: &[&Expr]) -> BTreeSet<String> {
     out
 }
 
-fn sig(cx: &Cx<'_>, params: &[Param], module: Option<ModuleId>) -> Vec<String> {
-    params
-        .iter()
-        .map(|p| {
-            let t = cx.ty(&p.ty, module);
-            if p.default.is_some() {
-                format!("{}: Option<{t}>", ident(&p.name))
-            } else {
-                format!("{}: {t}", ident(&p.name))
-            }
-        })
-        .collect()
+fn sig(cx: &Cx<'_>, params: &[Param], lent: &[bool], module: Option<ModuleId>) -> Vec<String> {
+    let one = |(i, p): (usize, &Param)| {
+        let t = match (p.default.is_some(), lent.get(i)) {
+            (true, _) => format!("Option<{}>", cx.ty(&p.ty, module)),
+            (_, Some(true)) => cx.lent_ty(&p.ty, module),
+            _ => cx.ty(&p.ty, module),
+        };
+        format!("{}: {t}", ident(&p.name))
+    };
+    params.iter().enumerate().map(one).collect()
+}
+
+/// The parameters that are lent, for the printer of the body.
+fn lent_names(params: &[Param], lent: &[bool]) -> BTreeMap<String, As> {
+    params.iter().zip(lent).filter(|(_, lent)| **lent).map(|(p, _)| (ident(&p.name), As::of(&p.ty))).collect()
 }
 
 /// `let n = n.unwrap_or_default();` for a default that is the type's zero, else the default evaluated when absent.
 fn default_line(fx: &mut Fx<'_, '_>, n: &str, d: &Expr) -> String {
     let zero = match &d.kind {
-        ExprKind::Bool(false) | ExprKind::Int(0) | ExprKind::None => true,
-        ExprKind::Text(t) => t.is_empty(),
+        ExprKind::Bool(false) | ExprKind::None => true,
+        // What a name stands around is not said by a default.
+        ExprKind::Int(0) => d.ty == LTy::Int,
+        ExprKind::Text(t) => t.is_empty() && d.ty == LTy::Text,
         ExprKind::List(xs) | ExprKind::SetOf(xs) => xs.is_empty(),
         ExprKind::MapOf(xs) => xs.is_empty(),
         _ => false,
@@ -95,7 +102,8 @@ fn prologue(fx: &mut Fx<'_, '_>, params: &[Param], body: &Body, decl: &str) -> V
             out.push(format!("let mut {n} = {n};"));
         }
     }
-    for p in params {
+    // Whoever calls has made sure of a trusted one.
+    for p in params.iter().filter(|p| !p.trusted) {
         if let Some(line) = fx.check(&p.check, &ident(&p.name), &format!("argument `{}` of {decl}", p.name)) {
             out.push(line);
         }
@@ -134,22 +142,19 @@ fn body(
         Body::Template => return out,
         Body::Expr(e) | Body::Machine(e) => e,
     };
-    let checked = check.filter(|d| !fx.cx.trivial(d));
-    match (checked, &e.kind) {
-        (Some(d), _) => {
+    match (&e.kind, check.filter(|d| !fx.cx.trivial(d))) {
+        (_, Some(check)) => {
             let v = match &e.kind {
                 ExprKind::Block(b) => fx.block_value(b),
                 _ => fx.value(e),
             };
             out.extend(v.pre.iter().cloned());
             out.push(format!("let result: {} = {};", fx.ty(result), v.text));
-            if let Some(line) = fx.check(d, "result", &format!("the result of {}", info.qualified)) {
-                out.push(line);
-            }
+            out.extend(fx.check(check, "result", &format!("the result of {}", info.qualified)));
             out.push("Ok(result)".into());
         }
-        (None, ExprKind::Block(b)) => out.extend(fx.fn_body(b, result)),
-        (None, _) => {
+        (ExprKind::Block(b), None) => out.extend(fx.fn_body(b, result)),
+        _ => {
             let v = fx.value(e);
             out.extend(v.pre.iter().cloned());
             out.push(crate::code::ok(&v.text));
@@ -171,7 +176,7 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
     let lir = cx.lir;
     let mut out = Vec::new();
     for (i, decl) in lir.types.iter().enumerate() {
-        if decl.builtin || decl.info.module != module {
+        if decl.builtin || is_rounding(decl) || decl.info.module != module {
             continue;
         }
         let id = TypeId(i as u32);
@@ -343,8 +348,12 @@ fn function(head: &str, name: &str, params: &[String], ret: &str, body: &str) ->
 fn claim_item(cx: &mut Cx<'_>, module: ModuleId, id: ClaimId) -> String {
     let c = cx.lir.claim(id);
     let m = cx.claim_m(id);
-    let params = with_machine(m, vec![format!("self_: {}", cx.ty(&c.self_ty, Some(module)))]);
-    let v = fx_for(cx, module, m, &[], &[&c.body]).value(&c.body);
+    let lent = cx.is_claim_lent(id);
+    let ty = if lent { cx.lent_ty(&c.self_ty, Some(module)) } else { cx.ty(&c.self_ty, Some(module)) };
+    let params = with_machine(m, vec![format!("self_: {ty}")]);
+    let mut fx = fx_for(cx, module, m, &[], &[&c.body]);
+    fx.lent.extend(lent.then(|| ("self_".to_string(), As::of(&c.self_ty))));
+    let v = fx.value(&c.body);
     let body = format!("{} {}", v.pre.join(" "), crate::code::ok(&v.text));
     function(&doc(&format!("The claim `{}`.", c.text)), cx.names.claim(id), &params, "bool", &body)
 }
@@ -354,10 +363,8 @@ fn const_item(cx: &mut Cx<'_>, module: ModuleId, id: ConstId) -> String {
     let (head, name) = (heading(cx, &c.info, "Constant"), cx.names.constant(id).to_string());
     if is_literal(cx.lir, id) {
         let (t, v) = match &c.value.kind {
-            ExprKind::Text(s) => ("&str", format!("{s:?}")),
-            ExprKind::Int(n) => ("Int", crate::expr::int_lit(*n).text),
-            ExprKind::Bool(b) => ("bool", b.to_string()),
-            _ => ("bool", "false".into()),
+            ExprKind::Text(s) => ("&str".to_string(), format!("{s:?}")),
+            _ => (cx.ty(&c.ty, Some(module)), Fx::new(cx, Some(module), false).expr(&c.value).text),
         };
         return format!("{head}pub const {name}: {t} = {v};");
     }
@@ -365,7 +372,35 @@ fn const_item(cx: &mut Cx<'_>, module: ModuleId, id: ConstId) -> String {
     let ret = cx.ty(&c.ty, Some(module));
     let v = fx_for(cx, module, m, &[], &[&c.value]).value(&c.value);
     let body = format!("{} {}", v.pre.join(" "), crate::code::ok(&v.text));
+    if is_kept(cx, id) {
+        let cell = format!("static KEPT: std::sync::OnceLock<{ret}> = std::sync::OnceLock::new();");
+        let once = format!("{cell} rt::memo::once(&KEPT, || {{ {body} }})");
+        return function(&head, &name, &[], &format!("&'static {ret}"), &once);
+    }
     function(&head, &name, &with_machine(m, Vec::new()), &ret, &body)
+}
+
+/// Whether a constant's value is kept once it is worked out: one that is copied for a use, or that calls anything. A
+/// function value belongs to one thread.
+pub fn is_kept(cx: &Cx<'_>, id: ConstId) -> bool {
+    let c = cx.lir.constant(id);
+    let calls = cx.facts.consts[id.index()].calls.iter().any(|c| !matches!(c, Callee::Const(_)));
+    let has_code = holds_code(cx.lir, &c.ty, &mut BTreeSet::new());
+    !is_literal(cx.lir, id) && !cx.const_m(id) && !has_code && (calls || !cx.copy(&c.ty))
+}
+
+/// Whether a value of the type may hold a function value.
+fn holds_code(lir: &Lir, t: &LTy, seen: &mut BTreeSet<TypeId>) -> bool {
+    let of_fields = |fields: &[Field], seen: &mut BTreeSet<TypeId>| fields.iter().any(|f| holds_code(lir, &f.ty, seen));
+    match t {
+        LTy::Func(..) => true,
+        LTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
+            TypeDef::Record { fields } => of_fields(fields, seen),
+            TypeDef::Sum { variants } => variants.iter().any(|v| of_fields(&v.fields, seen)),
+            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
+        },
+        _ => t.inside().into_iter().any(|x| holds_code(lir, x, seen)),
+    }
 }
 
 /// The expressions of a declaration: its parameters' defaults, `more`, its body.
@@ -373,39 +408,88 @@ fn expressions<'e>(params: &'e [Param], more: impl Iterator<Item = &'e Expr>, bo
     params.iter().filter_map(|p| p.default.as_ref()).chain(more).chain(body.expr()).collect()
 }
 
+/// The expressions of the guards.
+fn asked(guards: &[Guard]) -> impl Iterator<Item = &Expr> {
+    guards.iter().flat_map(|g| std::iter::once(&g.cond).chain(&g.error.args))
+}
+
+/// A guard: false, or a failure while it is asked, refuses with its error, whose data is computed only then.
+fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
+    let c = fx.value(&g.cond);
+    let plain = !c.fail && c.pre.is_empty();
+    let name = &g.error.name;
+    if g.error.args.is_empty() && !plain {
+        return format!("rt::guard({}, {name:?})?;", crate::code::caught(&c));
+    }
+    let held = if plain { c.operand() } else { format!("rt::holds({})?", crate::code::caught(&c)) };
+    let items = g.error.args.iter().map(|a| fx.shown_value(a)).collect();
+    let (pre, items) = fx.args(items, false);
+    let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
+    let data = if data.is_empty() { "Vec::new()".to_string() } else { format!("vec![{}]", data.join(", ")) };
+    format!("if !{held} {{ {} return Err(rt::fail({name:?}, {data})); }}", pre.join(" "))
+}
+
+/// `@memo(size: n)`: the body runs for arguments whose result is not kept.
+fn memo(fx: &mut Fx<'_, '_>, info: &Info, params: &[Param], result: &LTy, size: u64, body: &str) -> Vec<String> {
+    let by_value = |p: &Param| !matches!(p.check, DTy::Func(..));
+    if fx.has_m || !params.iter().all(by_value) {
+        fx.cx.unsupported(info.span, "`@memo` on a function that reads the world or takes a function");
+    }
+    let tys: Vec<LTy> = params.iter().map(|p| p.ty.clone()).collect();
+    let args = params.iter().map(|p| {
+        let n = ident(&p.name);
+        match (fx.cx.copy(&p.ty), fx.lent.contains_key(&n)) {
+            (true, _) => n,
+            (_, true) => format!("{n}.to_owned()"),
+            _ => format!("{n}.clone()"),
+        }
+    });
+    let args = crate::expr::tuple_text(args.collect());
+    let kept = format!("std::cell::RefCell<rt::memo::Memo<{}, {}>>", fx.cx.tuple_ty(&tys, fx.module), fx.ty(result));
+    let new = format!("const {{ std::cell::RefCell::new(rt::memo::Memo::new({size})) }}");
+    vec![
+        format!("thread_local! {{ static KEPT: {kept} = {new}; }}"),
+        format!("rt::memo::kept(&KEPT, {args}, || {{ {body} }})"),
+    ]
+}
+
 fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
     let f = cx.lir.func(id);
     let m = cx.fn_m(id);
-    let exprs = expressions(&f.params, std::iter::empty(), &f.body);
+    let exprs = expressions(&f.params, asked(&f.guards), &f.body);
     let head = heading(cx, &f.info, "Fn");
-    let params = with_machine(m, sig(cx, &f.params, Some(module)));
+    let lent = cx.lent_by(&f.params, &f.body);
+    let params = with_machine(m, sig(cx, &f.params, &lent, Some(module)));
     let ret = cx.ty(&f.result, Some(module));
     let nested = cx.facts.is_recursive(Callee::Fn(id)).then(|| NESTED.to_string());
     let mut fx = fx_for(cx, module, m, &f.params, &exprs);
+    fx.lent = lent_names(&f.params, &lent);
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &f.params, &f.body, &f.info.qualified));
-    lines.extend(body(&mut fx, &f.info, &f.params, &f.body, &f.result, f.result_check.as_ref()));
+    lines.extend(f.guards.iter().map(|g| guard(&mut fx, g)));
+    let steps = body(&mut fx, &f.info, &f.params, &f.body, &f.result, f.result_check.as_ref());
+    lines.extend(match f.memo {
+        Some(size) => memo(&mut fx, &f.info, &f.params, &f.result, size, &steps.join(" ")),
+        None => steps,
+    });
     function(&head, &ident(&f.info.name), &params, &ret, &lines.join(" "))
 }
 
 fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     let r = cx.lir.rule(id);
-    let exprs = expressions(&r.params, r.guards.iter().map(|g| &g.cond), &r.body);
+    let exprs = expressions(&r.params, asked(&r.guards), &r.body);
     let head = heading(cx, &r.info, "Rule");
     let commit = cx.facts.commit(id);
-    let params = with_machine(true, sig(cx, &r.params, Some(module)));
+    let lent = cx.lent_by(&r.params, &r.body);
+    let params = with_machine(true, sig(cx, &r.params, &lent, Some(module)));
     let ret = cx.ty(&r.result, Some(module));
     let nested = cx.facts.is_recursive(Callee::Rule(id)).then(|| NESTED.to_string());
     let mut fx = fx_for(cx, module, true, &r.params, &exprs);
+    fx.lent = lent_names(&r.params, &lent);
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &r.params, &r.body, &r.info.qualified));
-    for g in &r.guards {
-        let c = fx.value(&g.cond);
-        if !c.fail && c.pre.is_empty() {
-            lines.push(format!("if !{} {{ return Err(rt::fail({:?}, Vec::new())); }}", c.operand(), g.error.name));
-        } else {
-            lines.push(format!("rt::guard({}, {:?})?;", crate::code::caught(&c), g.error.name));
-        }
+    for kind in [GuardKind::Access, GuardKind::Edge, GuardKind::Guard] {
+        lines.extend(r.guards.iter().filter(|g| g.kind == kind).map(|g| guard(&mut fx, g)));
     }
     lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.result_check.as_ref()));
     let (says, text) = step(commit, &lines.join(" "));
@@ -416,7 +500,7 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     let steps = Body::Expr(Expr::new(ExprKind::Block(t.body.clone()), t.result.clone(), t.body.span));
     let exprs = expressions(&t.params, std::iter::empty(), &steps);
     let head = heading(cx, &t.info, "Test");
-    let params = with_machine(true, sig(cx, &t.params, Some(module)));
+    let params = with_machine(true, sig(cx, &t.params, &[], Some(module)));
     let ret = cx.ty(&t.result, Some(module));
     let mut fx = fx_for(cx, module, true, &t.params, &exprs);
     let mut lines = prologue(&mut fx, &t.params, &steps, &t.info.qualified);
@@ -427,7 +511,7 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
 
 fn law_item(cx: &mut Cx<'_>, module: ModuleId, l: &Law) -> String {
     let head = heading(cx, &l.info, "Law");
-    let params = with_machine(true, sig(cx, &l.params, Some(module)));
+    let params = with_machine(true, sig(cx, &l.params, &[], Some(module)));
     let v = fx_for(cx, module, true, &l.params, &[&l.body]).value(&l.body);
     let body = format!("{} {}", v.pre.join(" "), crate::code::ok(&v.text));
     function(&head, &ident(&l.info.name), &params, "bool", &body)

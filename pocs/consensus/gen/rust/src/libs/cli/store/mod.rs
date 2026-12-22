@@ -146,6 +146,15 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_read_back_whatever_is_in_it() {
+        let all: String = (0..0x80_u8).map(char::from).chain(['\u{85}', 'é', '\u{2028}', '🦀']).collect();
+        let mut written = String::new();
+        super::json::text(&mut written, &all);
+        assert!(written.contains("\\u000a") && !written.contains('\n'), "{written}");
+        assert_eq!(read(&written, &TEXT), Some(Data::Text(all)));
+    }
+
+    #[test]
     fn a_failed_replace_keeps_the_old_bytes_and_no_temporary() {
         let dir = Dir::new("replace");
         // A directory in the store's place: the rename over it fails.

@@ -36,28 +36,28 @@ impl Show for View {
 }
 
 /// Fn `hop.world.far`, `hop/world.slg:155`.
-pub fn far(at: crate::hop::geom::Vec3) -> R<Int> {
+pub fn far(at: &crate::hop::geom::Vec3) -> R<Int> {
     Ok(rt::int::abs(at.x)?.max(rt::int::abs(at.z)?))
 }
 
 /// Fn `hop.world.may_jump`, `hop/world.slg:162`.
-pub fn may_jump(p: crate::hop::model::Player) -> R<bool> {
+pub fn may_jump(p: &crate::hop::model::Player) -> R<bool> {
     Ok((p.grounded || (p.coyote > 0)) || (matches!(&p.riding, Opt::Some(_))))
 }
 
 /// Fn `hop.world.on_beat`, `hop/world.slg:170`.
 pub fn on_beat(
-    c: crate::hop::model::Crawler,
-    home: crate::hop::model::Crawler,
+    c: &crate::hop::model::Crawler,
+    home: &crate::hop::model::Crawler,
 ) -> R<bool> {
-    let mut tmp1 = c.clone();
+    let mut tmp1 = c.to_owned();
     let tmp2 = home.at.clone();
     tmp1.at = tmp2;
     let tmp3 = home.dir;
     rt::claim(crate::conform::range_minus1_1(&tmp3)?, "field `dir`")?;
     tmp1.dir = tmp3;
     Ok(
-        ((tmp1 == home)
+        ((tmp1 == *home)
             && {
                 let mut tmp4 = c.at.clone();
                 let tmp5 = home.at.x;
@@ -80,9 +80,9 @@ pub fn on_beat(
 }
 
 /// Fn `hop.world.mode_text`, `hop/world.slg:199`.
-pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
+pub fn mode_text(m_: &crate::hop::model::Mode) -> R<String> {
     Ok(
-        match &m_ {
+        match m_ {
             crate::hop::model::Mode::Playing => String::from("playing"),
             crate::hop::model::Mode::Won => String::from("won"),
             crate::hop::model::Mode::Lost => String::from("lost"),
@@ -95,7 +95,7 @@ pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
 /// Fn `hop.world.summary`, `hop/world.slg:205`.
 pub fn summary(m: &mut Machine) -> R<String> {
     let tmp1 = m.world.ticks.show();
-    let tmp2 = mode_text(m.world.mode.clone())?;
+    let tmp2 = mode_text(&m.world.mode)?;
     let tmp3 = rt::int::count(m.world.taken.len()).show();
     let tmp4 = rt::int::count(m.world.stage.gems.len()).show();
     let tmp5 = m.world.lives.show();
@@ -107,7 +107,7 @@ pub fn summary(m: &mut Machine) -> R<String> {
             tmp3,
             tmp4,
             tmp5,
-            crate::hop::geom::vec_text(m.world.player.at.clone())?,
+            crate::hop::geom::vec_text(&m.world.player.at)?,
         ),
     )
 }
@@ -160,8 +160,8 @@ pub fn start(m: &mut Machine, level: Int) -> R<()> {
             );
             m.set_taken(BTreeSet::<Int>::new());
             m.set_crawlers(BTreeMap::<Int, crate::hop::model::Crawler>::new());
-            for c in l.crawlers.clone() {
-                let tmp1 = c.clone();
+            for c in &l.crawlers {
+                let tmp1 = c.to_owned();
                 m.set_crawlers_at(c.no, tmp1);
             }
             rt::claim(crate::conform::range_0_3(&3)?, "a write to hop.world.lives")?;
@@ -178,7 +178,7 @@ pub fn start(m: &mut Machine, level: Int) -> R<()> {
 /// Rule `hop.world.lose`, `hop/world.slg:44`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
-pub fn lose(m: &mut Machine, why: String) -> R<()> {
+pub fn lose(m: &mut Machine, why: &str) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
@@ -216,7 +216,7 @@ pub fn lose(m: &mut Machine, why: String) -> R<()> {
 /// Rule `hop.world.step`, `hop/world.slg:56`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
-pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
+pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
@@ -228,10 +228,10 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
             let was: crate::hop::model::Player = m.world.player.clone();
             let tops: Vec<crate::hop::physics::Placed> = rt::list::map(
                 &m.world.stage.movers,
-                |m_: crate::hop::model::Mover| -> R<crate::hop::physics::Placed> {
+                |m_: &crate::hop::model::Mover| -> R<crate::hop::physics::Placed> {
                     Ok(crate::hop::physics::Placed {
                         no: m_.no,
-                        r#box: crate::hop::physics::mover_box(m_.clone(), t)?,
+                        r#box: crate::hop::physics::mover_box(m_, t)?,
                     })
                 },
             )?;
@@ -239,20 +239,18 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
             if matches!(&was.riding, Opt::Some(_)) {
                 let ridden: Vec<crate::hop::model::Mover> = rt::list::filter(
                     &m.world.stage.movers,
-                    |m_: crate::hop::model::Mover| -> R<bool> {
+                    |m_: &crate::hop::model::Mover| -> R<bool> {
                         Ok(was.riding == Opt::Some(m_.no))
                     },
                 )?;
-                for m_ in ridden.clone() {
+                for m_ in &ridden {
                     at = crate::hop::geom::plus(
-                        at.clone(),
-                        crate::hop::physics::mover_shift(m_.clone(), t)?,
+                        &at,
+                        &crate::hop::physics::mover_shift(m_, t)?,
                     )?;
                 }
             }
-            let target: crate::hop::geom::Vec3 = crate::hop::physics::walk_target(
-                pad.clone(),
-            )?;
+            let target: crate::hop::geom::Vec3 = crate::hop::physics::walk_target(pad)?;
             let accel: Int = if was.grounded {
                 crate::hop::physics::GROUND_ACCEL
             } else {
@@ -271,42 +269,39 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
             }
             vy = rt::int::sub(vy, crate::hop::physics::GRAVITY)?
                 .max(rt::int::sub(0, crate::hop::physics::MAX_FALL)?);
-            let tmp1 = at.clone();
-            let tmp2 = crate::hop::geom::approach(was.vel.x, target.x, accel)?;
+            let tmp1 = crate::hop::geom::approach(was.vel.x, target.x, accel)?;
             let sx: crate::hop::physics::Axis = crate::hop::physics::slide_x(
+                &at,
                 tmp1,
-                tmp2,
-                m.world.stage.solids.clone(),
+                &m.world.stage.solids,
             )?;
-            let mut tmp3 = at.clone();
-            let tmp4 = sx.pos;
-            rt::claim(crate::conform::sub(&tmp4)?, "field `x`")?;
-            tmp3.x = tmp4;
-            at = tmp3;
-            let tmp5 = at.clone();
-            let tmp6 = crate::hop::geom::approach(was.vel.z, target.z, accel)?;
+            let mut tmp2 = at.clone();
+            let tmp3 = sx.pos;
+            rt::claim(crate::conform::sub(&tmp3)?, "field `x`")?;
+            tmp2.x = tmp3;
+            at = tmp2;
+            let tmp4 = crate::hop::geom::approach(was.vel.z, target.z, accel)?;
             let sz: crate::hop::physics::Axis = crate::hop::physics::slide_z(
-                tmp5,
-                tmp6,
-                m.world.stage.solids.clone(),
+                &at,
+                tmp4,
+                &m.world.stage.solids,
+            )?;
+            let mut tmp5 = at.clone();
+            let tmp6 = sz.pos;
+            rt::claim(crate::conform::sub(&tmp6)?, "field `z`")?;
+            tmp5.z = tmp6;
+            at = tmp5;
+            let f: crate::hop::physics::Fall = crate::hop::physics::fall(
+                &at,
+                vy,
+                &m.world.stage.solids,
+                &tops,
             )?;
             let mut tmp7 = at.clone();
-            let tmp8 = sz.pos;
-            rt::claim(crate::conform::sub(&tmp8)?, "field `z`")?;
-            tmp7.z = tmp8;
+            let tmp8 = f.y;
+            rt::claim(crate::conform::sub(&tmp8)?, "field `y`")?;
+            tmp7.y = tmp8;
             at = tmp7;
-            let tmp9 = at.clone();
-            let f: crate::hop::physics::Fall = crate::hop::physics::fall(
-                tmp9,
-                vy,
-                m.world.stage.solids.clone(),
-                tops.clone(),
-            )?;
-            let mut tmp10 = at.clone();
-            let tmp11 = f.y;
-            rt::claim(crate::conform::sub(&tmp11)?, "field `y`")?;
-            tmp10.y = tmp11;
-            at = tmp10;
             if f.grounded && (!was.grounded) {
                 crate::machine::out_line(m, format!("{} land", t.show()))?;
             }
@@ -324,19 +319,19 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
                     ),
                     Some(pad.jump),
                     Some(f.riding.clone()),
-                    Some(crate::hop::physics::facing(pad.clone(), was.yaw)?),
+                    Some(crate::hop::physics::facing(pad, was.yaw)?),
                 )?,
             );
             for c in m.world.crawlers.values().cloned().collect::<Vec<_>>() {
-                let tmp12 = crate::hop::physics::patrol(c.clone())?;
-                m.set_crawlers_at(c.no, tmp12);
+                let tmp9 = crate::hop::physics::patrol(&c)?;
+                m.set_crawlers_at(c.no, tmp9);
             }
             for g in m.world.stage.gems.clone() {
                 if (!m.world.taken.contains(&g.no))
                     && crate::hop::geom::touches(
-                        crate::hop::physics::body(at.clone())?,
-                        crate::hop::geom::around_centre(
-                            g.at.clone(),
+                        &crate::hop::physics::body(&at)?,
+                        &crate::hop::geom::around_centre(
+                            &g.at,
                             crate::hop::physics::GEM_HALF,
                         )?,
                     )?
@@ -352,48 +347,45 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
             for c in m.world.crawlers.values().cloned().collect::<Vec<_>>() {
                 if alive
                     && crate::hop::geom::touches(
-                        crate::hop::physics::body(at.clone())?,
-                        crate::hop::physics::crawler_box(c.clone())?,
+                        &crate::hop::physics::body(&at)?,
+                        &crate::hop::physics::crawler_box(&c)?,
                     )?
                 {
-                    if crate::hop::physics::stomps(at.y, vy, c.clone())? {
+                    if crate::hop::physics::stomps(at.y, vy, &c)? {
                         m.remove_crawlers(c.no);
-                        let tmp15 = m.world.player.clone();
-                        let mut tmp13 = m.world.player.vel.clone();
-                        let tmp14 = crate::hop::physics::STOMP_BOUNCE;
-                        rt::claim(crate::conform::sub(&tmp14)?, "field `y`")?;
-                        tmp13.y = tmp14;
-                        let mut tmp16 = tmp15;
-                        let tmp17 = tmp13;
-                        tmp16.vel = tmp17;
-                        let tmp18 = false;
-                        tmp16.grounded = tmp18;
-                        let tmp19 = Opt::None;
-                        tmp16.riding = tmp19;
-                        m.set_player(tmp16);
+                        let tmp12 = m.world.player.clone();
+                        let mut tmp10 = m.world.player.vel.clone();
+                        let tmp11 = crate::hop::physics::STOMP_BOUNCE;
+                        rt::claim(crate::conform::sub(&tmp11)?, "field `y`")?;
+                        tmp10.y = tmp11;
+                        let mut tmp13 = tmp12;
+                        let tmp14 = tmp10;
+                        tmp13.vel = tmp14;
+                        let tmp15 = false;
+                        tmp13.grounded = tmp15;
+                        let tmp16 = Opt::None;
+                        tmp13.riding = tmp16;
+                        m.set_player(tmp13);
                         crate::machine::out_line(
                             m,
                             format!("{} stomp {}", t.show(), c.no.show()),
                         )?;
                     } else {
-                        lose(m, String::from("hit"))?;
+                        lose(m, "hit")?;
                         alive = false;
                     }
                 }
             }
-            if alive && (at.y < crate::hop::physics::kill_y()?) {
-                lose(m, String::from("fall"))?;
+            if alive && (at.y < crate::hop::physics::KILL_Y) {
+                lose(m, "fall")?;
                 alive = false;
             }
             let goal: crate::hop::geom::Box_ = crate::hop::geom::around_feet(
-                m.world.stage.goal.clone(),
+                &m.world.stage.goal,
                 crate::hop::physics::goal_half()?,
             )?;
             if alive
-                && crate::hop::geom::touches(
-                    crate::hop::physics::body(at.clone())?,
-                    goal.clone(),
-                )?
+                && crate::hop::geom::touches(&crate::hop::physics::body(&at)?, &goal)?
             {
                 m.set_mode(crate::hop::model::Mode::Won);
                 crate::machine::out_line(m, format!("{} won", t.show()))?;
@@ -498,12 +490,12 @@ pub fn falling_fast_onto_the_floor(_m: &mut Machine) -> R<()> {
 pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             Ok(
-                (w.player.at.y >= crate::hop::physics::kill_y()?)
+                (w.player.at.y >= crate::hop::physics::KILL_Y)
                     && (rt::int::add(
                         rt::int::add(
-                            rt::int::mul(3, far(w.player.at.clone())?)?,
+                            rt::int::mul(3, far(&w.player.at)?)?,
                             w.player.at.y,
                         )?,
                         rt::int::mul(45, w.player.vel.y)?,
@@ -519,10 +511,10 @@ pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             Ok(
-                !may_jump(w.player.clone())?
-                    || ((far(w.player.at.clone())?
+                !may_jump(&w.player)?
+                    || ((far(&w.player.at)?
                         <= rt::int::add(
                             6464,
                             rt::int::mul(
@@ -555,19 +547,16 @@ pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
 pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::all(
                 &w.crawlers.keys().cloned().collect::<Vec<_>>(),
-                |n: Int| -> R<bool> {
+                |&n: &Int| -> R<bool> {
                     rt::list::any(
                         &w.stage.crawlers,
-                        |home: crate::hop::model::Crawler| -> R<bool> {
+                        |home: &crate::hop::model::Crawler| -> R<bool> {
                             Ok(
                                 (home.no == n)
-                                    && on_beat(
-                                        rt::list::map_at(&w.crawlers, &n)?,
-                                        home.clone(),
-                                    )?,
+                                    && on_beat(rt::list::map_at(&w.crawlers, &n)?, home)?,
                             )
                         },
                     )
@@ -583,14 +572,14 @@ pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R
 pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::all(
                 &w.stage.solids,
-                |s: crate::hop::model::Solid| -> R<bool> {
+                |s: &crate::hop::model::Solid| -> R<bool> {
                     Ok(
                         !crate::hop::geom::overlaps(
-                            crate::hop::physics::body(w.player.at.clone())?,
-                            s.r#box.clone(),
+                            &crate::hop::physics::body(&w.player.at)?,
+                            &s.r#box,
                         )?,
                     )
                 },
@@ -605,7 +594,7 @@ pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             Ok(
                 ((rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED)
                     && (rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED))
@@ -631,7 +620,7 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             Ok((w.lives == 0) == (w.mode == crate::hop::model::Mode::Lost))
         },
     )
@@ -643,13 +632,13 @@ pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool
 pub fn taken_are_real_gems(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::all(
                 &w.taken.iter().cloned().collect::<Vec<_>>(),
-                |n: Int| -> R<bool> {
+                |&n: &Int| -> R<bool> {
                     rt::list::any(
                         &w.stage.gems,
-                        |it: crate::hop::model::Gem| -> R<bool> { Ok(it.no == n) },
+                        |it: &crate::hop::model::Gem| -> R<bool> { Ok(it.no == n) },
                     )
                 },
             )

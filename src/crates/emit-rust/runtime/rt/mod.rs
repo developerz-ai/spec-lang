@@ -23,6 +23,7 @@ pub mod trace;
 pub mod undo;
 
 // A program has those of these that it uses.
+pub mod array;
 pub mod bytes;
 pub mod date;
 pub mod decimal;
@@ -30,6 +31,7 @@ pub mod exact;
 pub mod float;
 pub mod id;
 pub mod interval;
+pub mod memo;
 pub mod pattern;
 pub mod rounding;
 pub mod time;

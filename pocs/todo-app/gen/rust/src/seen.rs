@@ -37,25 +37,25 @@ pub fn world(world: &World, seen: &mut Seen<Typed>) {
 /// Every value the arguments of a call hold.
 pub fn event(event: &Event, seen: &mut Seen<Typed>) {
     match event {
-        Event::Add { title, tags, .. } => {
-            see_title(title, seen);
-            see_set_tag(tags, seen);
+        Event::Add { title: x0, tags: x2, .. } => {
+            see_title(x0, seen);
+            see_set_tag(x2, seen);
         }
-        Event::List { tag, .. } => {
-            see_option_tag(tag, seen);
+        Event::List { tag: x1, .. } => {
+            see_option_tag(x1, seen);
         }
-        Event::Done { no } => {
-            see_task_no(no, seen);
+        Event::Done { no: x0 } => {
+            see_task_no(x0, seen);
         }
-        Event::Reopen { no } => {
-            see_task_no(no, seen);
+        Event::Reopen { no: x0 } => {
+            see_task_no(x0, seen);
         }
-        Event::Rename { no, title } => {
-            see_task_no(no, seen);
-            see_title(title, seen);
+        Event::Rename { no: x0, title: x1 } => {
+            see_task_no(x0, seen);
+            see_title(x1, seen);
         }
-        Event::Remove { no } => {
-            see_task_no(no, seen);
+        Event::Remove { no: x0 } => {
+            see_task_no(x0, seen);
         }
         _ => {}
     }

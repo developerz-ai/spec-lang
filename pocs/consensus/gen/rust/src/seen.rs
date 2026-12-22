@@ -82,65 +82,62 @@ pub fn world(world: &World, seen: &mut Seen<Typed>) {
 
 /// Every value the arguments of a call hold.
 pub fn event(event: &Event, seen: &mut Seen<Typed>) {
-    match event {
-        Event::Happens { what, arrivals } => {
-            see_move(what, seen);
-            see_arrivals(arrivals, seen);
-        }
-        _ => {}
+    if let Event::Happens { what: x0, arrivals: x1 } = event {
+        see_move(x0, seen);
+        see_arrivals(x1, seen);
     }
 }
 
 /// Every value the constants of `raft.cluster.every_world_was_come_to` hold.
 pub fn law_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }
 
 /// Every value the constants of `raft.laws.election_safety` hold.
 pub fn law_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }
 
 /// Every value the constants of `raft.laws.leader_append_only` hold.
 pub fn law_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }
 
 /// Every value the constants of `raft.laws.log_matching` hold.
 pub fn law_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }
 
 /// Every value the constants of `raft.laws.leader_completeness` hold.
 pub fn law_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }
 
 /// Every value the constants of `raft.laws.state_machine_safety` hold.
 pub fn law_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::raft::cluster::START()?;
+    let c0 = crate::raft::cluster::start()?.to_owned();
     see_world(&c0, seen);
-    let c1 = crate::raft::server::FOUNDERS()?;
+    let c1 = crate::raft::server::founders()?.to_owned();
     see_members(&c1, seen);
     Ok(())
 }

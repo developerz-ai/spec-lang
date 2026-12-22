@@ -82,13 +82,13 @@ fn call_start_10(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
 fn call_lose_11(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<String>(&mut args, "why")?;
-    Ok(crate::hop::world::lose(m, a0)?.to_data())
+    Ok(crate::hop::world::lose(m, &a0)?.to_data())
 }
 
 fn call_step_12(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::model::Pad>(&mut args, "pad")?;
-    Ok(crate::hop::world::step(m, a0)?.to_data())
+    Ok(crate::hop::world::step(m, &a0)?.to_data())
 }
 
 fn fn_read_pad_0(_m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
@@ -106,31 +106,31 @@ fn fn_summary_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
 fn fn_vec_text_3(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "v")?;
-    Ok(crate::hop::geom::vec_text(a0)?.to_data())
+    Ok(crate::hop::geom::vec_text(&a0)?.to_data())
 }
 
 fn fn_body_4(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
-    Ok(crate::hop::physics::body(a0)?.to_data())
+    Ok(crate::hop::physics::body(&a0)?.to_data())
 }
 
 fn fn_asset_name_5(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::render::Asset>(&mut args, "a")?;
-    Ok(crate::hop::render::asset_name(a0)?.to_data())
+    Ok(crate::hop::render::asset_name(&a0)?.to_data())
 }
 
 fn fn_rgb_text_6(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "c")?;
-    Ok(crate::hop::render::rgb_text(a0)?.to_data())
+    Ok(crate::hop::render::rgb_text(&a0)?.to_data())
 }
 
 fn fn_far_7(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
-    Ok(crate::hop::world::far(a0)?.to_data())
+    Ok(crate::hop::world::far(&a0)?.to_data())
 }
 
 impl AsData for crate::hop::geom::Vec3 {

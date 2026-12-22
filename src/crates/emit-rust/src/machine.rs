@@ -195,8 +195,13 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
             r.info.name,
             shown.join(", ")
         ));
-        let given = names.iter().zip(&r.params).map(|(n, p)| {
-            let a = if cx.copy(&p.ty) { format!("*{n}") } else { format!("{n}.clone()") };
+        let lent = cx.lent_by(&r.params, &r.body);
+        let given = names.iter().zip(&r.params).zip(lent).map(|((n, p), lent)| {
+            let a = match (lent, cx.copy(&p.ty)) {
+                (true, _) => n.clone(),
+                (_, true) => format!("*{n}"),
+                _ => format!("{n}.clone()"),
+            };
             if p.default.is_some() { format!("Some({a})") } else { a }
         });
         let args: Vec<String> = std::iter::once("self".to_string()).chain(given).collect();

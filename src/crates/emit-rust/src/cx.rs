@@ -1,17 +1,20 @@
 //! What every part of the printer reads: the LIR and its facts, names, Rust types, and what printing one file asks of
 //! another (checks of declared types, generators, writes to undo).
 
-use crate::names::Names;
+use crate::names::{Names, is_rounding};
 use crate::undo::Writes;
+use crate::value::Units;
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::{Level, Mark, Marks, is_mark};
 use spec_lang_emit::names::{Unique, type_word};
 use spec_lang_emit::project::location;
 use spec_lang_ir::{ConstId, FnId, ModuleId, TypeId};
 use spec_lang_lir::facts::{Effects, Facts};
-use spec_lang_lir::node::{Expr, Lambda};
+use spec_lang_lir::node::{Expr, ExprKind, Lambda, Pat, PatStep, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
+use spec_lang_lir::walk::Piece;
+use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Lir, Param, TypeDef, walk};
+use std::collections::BTreeSet;
 
 /// The declared types a file has a function for, each with the function's name.
 #[derive(Debug)]
@@ -52,6 +55,9 @@ pub struct Cx<'a> {
     pub lir: &'a Lir,
     pub facts: Facts,
     pub names: Names,
+    /// The names the program gives, and the units it counts in.
+    pub spoken: BTreeSet<String>,
+    pub units: Units,
     pub mode: Mode,
     pub conforms: Registry,
     pub gens: Registry,
@@ -74,6 +80,8 @@ impl<'a> Cx<'a> {
             lir,
             facts: Facts::of(lir),
             names: Names::new(lir),
+            spoken: crate::value::spoken(lir),
+            units: Units::of(lir),
             mode,
             conforms: Registry::new(""),
             gens: Registry::new(""),
@@ -108,17 +116,20 @@ impl<'a> Cx<'a> {
             LTy::Bool => "bool".into(),
             LTy::Int => "Int".into(),
             LTy::Text => "String".into(),
-            // Stored as an `Int` or a `String`.
-            LTy::Time
-            | LTy::Decimal { .. }
-            | LTy::Word(_)
-            | LTy::Id(_)
-            | LTy::Date
-            | LTy::Regex
-            | LTy::Url
-            | LTy::Token
-            | LTy::Qty(..) => self.ty(t.bare(), from),
-            LTy::Exact | LTy::Float | LTy::Bytes | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
+            LTy::Time => self.runtime_type("Time"),
+            LTy::Decimal { scale } => format!("{}<{scale}>", self.runtime_type("Decimal")),
+            LTy::Exact => self.runtime_type("Exact"),
+            LTy::Word(w) => w.name().into(),
+            LTy::Id(_) => self.runtime_type("Id"),
+            LTy::Date => self.runtime_type("Date"),
+            LTy::Url => self.runtime_type("Url"),
+            LTy::Token => self.runtime_type("Token"),
+            LTy::Float => self.runtime_type("Float"),
+            LTy::Bytes => self.runtime_type("Bytes"),
+            LTy::Qty(..) => format!("crate::units::{}", self.units.name(t)),
+            LTy::Regex => self.runtime_type("Regex"),
+            LTy::Outcome(x) => format!("Result<{}, Failure>", self.ty(x, from)),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) if *id == self.lir.option_type => "Opt<()>".into(),
             LTy::Named(id) if *id == self.lir.result_type => "crate::machine::Reply".into(),
             LTy::Named(id) => self.type_path(*id, from),
@@ -128,7 +139,7 @@ impl<'a> Cx<'a> {
             LTy::Map(k, v) => format!("BTreeMap<{}, {}>", self.ty(k, from), self.ty(v, from)),
             LTy::Tuple(xs) => self.tuple_ty(xs, from),
             LTy::Range(of) if **of == LTy::Int => "Range".into(),
-            LTy::Range(_) => UNPRINTED.into(),
+            LTy::Range(of) => format!("{}<{}>", self.runtime_type("Interval"), self.ty(of, from)),
             LTy::Func(ps, r) => format!("Fun<Machine, {}, {}>", self.tuple_ty(ps, from), self.ty(r, from)),
             LTy::Event(_) => "crate::machine::Event".into(),
             LTy::Reply(_) => "crate::machine::Reply".into(),
@@ -148,7 +159,18 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// A type of the runtime's (`value::TYPES`): by its name alone, unless the program gives that name to something.
+    pub fn runtime_type(&self, name: &str) -> String {
+        match crate::value::TYPES.iter().find(|(n, _)| *n == name) {
+            Some((_, file)) if self.spoken.contains(name) => format!("rt::{file}::{name}"),
+            _ => name.into(),
+        }
+    }
+
     pub fn type_path(&self, id: TypeId, from: Option<ModuleId>) -> String {
+        if is_rounding(self.lir.ty(id)) {
+            return self.runtime_type("Rounding");
+        }
         let d = self.lir.ty(id);
         self.names.path(from, d.info.module, self.names.ty(id))
     }
@@ -156,48 +178,46 @@ impl<'a> Cx<'a> {
     /// Whether a value of the type is `Copy` in Rust (read without `.clone()`).
     pub fn copy(&self, t: &LTy) -> bool {
         match t.bare() {
-            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range(_) | LTy::Never => true,
+            LTy::Unit | LTy::Bool | LTy::Int | LTy::Exact | LTy::Float | LTy::Never => true,
+            LTy::Range(of) => self.copy(of),
             LTy::Tuple(xs) => xs.iter().all(|x| self.copy(x)),
+            LTy::Named(t) => is_rounding(self.lir.ty(*t)),
             // A clone too many is right for any other type.
             _ => false,
         }
     }
 
+    /// How many bytes a value of the type takes in place, at most.
+    pub fn size(&self, t: &LTy) -> usize {
+        let whole = |n: usize| n.next_multiple_of(16);
+        let fields = |fields: &[Field], ty: TypeId, tag: Option<u32>| {
+            let one = |(i, f): (u32, &Field)| if self.is_boxed(ty, tag, i) { 16 } else { whole(self.size(&f.ty)) };
+            (0..).zip(fields).map(one).sum::<usize>()
+        };
+        match t.bare() {
+            LTy::Unit | LTy::Never => 0,
+            LTy::Bool | LTy::Word(_) | LTy::Float | LTy::Func(..) | LTy::Regex => 8,
+            LTy::Int => 16,
+            LTy::Exact | LTy::Text | LTy::Bytes | LTy::List(_) | LTy::Set(_) | LTy::Map(..) => 32,
+            LTy::Option(x) | LTy::Outcome(x) => 32.max(whole(self.size(x)) + 16),
+            LTy::Range(x) => 2 * whole(self.size(x)) + 16,
+            LTy::Tuple(xs) => xs.iter().map(|x| whole(self.size(x))).sum(),
+            LTy::Named(id) => match &self.lir.ty(*id).def {
+                TypeDef::Record { fields: list } => fields(list, *id, None),
+                TypeDef::Sum { variants } => {
+                    let sizes = (0..).zip(variants).map(|(tag, v)| fields(&v.fields, *id, Some(tag)));
+                    16 + sizes.max().unwrap_or(0)
+                }
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => 32,
+            },
+            // A trace and what is in it: more than any limit there is on a size.
+            _ => 1024,
+        }
+    }
+
     /// The `LTy` a value of a declared type has.
     pub fn lty(&self, d: &DTy) -> LTy {
-        match d {
-            DTy::Unit => LTy::Unit,
-            DTy::Bool => LTy::Bool,
-            DTy::Int | DTy::Range { .. } => LTy::Int,
-            DTy::Text => LTy::Text,
-            DTy::Time => LTy::Time,
-            DTy::Decimal { scale } => LTy::Decimal { scale: *scale },
-            DTy::Word(w) => LTy::Word(*w),
-            DTy::Id(of) => LTy::Id(of.clone()),
-            DTy::Date => LTy::Date,
-            DTy::Url => LTy::Url,
-            DTy::Token => LTy::Token,
-            DTy::Regex => LTy::Regex,
-            DTy::Float => LTy::Float,
-            DTy::Bytes => LTy::Bytes,
-            DTy::Data => LTy::Data,
-            DTy::Qty(x, unit) => LTy::Qty(Box::new(self.lty(x)), unit.clone()),
-            DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Len { of, .. } => self.lty(of),
-            DTy::Func(ps, r) => LTy::Func(ps.clone(), r.clone()),
-            DTy::Named(t) => match &self.lir.ty(*t).def {
-                TypeDef::Alias { of } => self.lty(of),
-                TypeDef::RuleSet { rules } => LTy::Event(rules.clone()),
-                _ => LTy::Named(*t),
-            },
-            DTy::Option(x) => LTy::option(self.lty(x)),
-            DTy::List(x) => LTy::list(self.lty(x)),
-            DTy::Set(x) => LTy::set(self.lty(x)),
-            DTy::Map(k, v) => LTy::map(self.lty(k), self.lty(v)),
-            DTy::Tuple(xs) => LTy::Tuple(xs.iter().map(|x| self.lty(x)).collect()),
-            DTy::Where(b, _) => self.lty(b),
-            DTy::Trace(rs) => LTy::Trace(rs.clone()),
-            DTy::Unchecked(t) => (**t).clone(),
-        }
+        crate::value::lty(self.lir, d)
     }
 
     // ---- facts ----
@@ -220,14 +240,8 @@ impl<'a> Cx<'a> {
             DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.trivial(x),
             DTy::Map(k, v) => self.trivial(k) && self.trivial(v),
             DTy::Tuple(xs) => xs.iter().all(|x| self.trivial(x)),
-            DTy::Unit
-            | DTy::Bool
-            | DTy::Int
-            | DTy::Text
-            | DTy::Range { .. }
-            | DTy::Where(..)
-            | DTy::Trace(_)
-            | DTy::Time
+            // The type says it: no other value of it can be made.
+            DTy::Time
             | DTy::Decimal { .. }
             | DTy::Word(_)
             | DTy::Id(_)
@@ -237,12 +251,19 @@ impl<'a> Cx<'a> {
             | DTy::Regex
             | DTy::Float
             | DTy::Bytes
+            | DTy::Func(..) => true,
+            DTy::Qty(x, _) => self.trivial(x),
+            DTy::Unit
+            | DTy::Bool
+            | DTy::Int
+            | DTy::Text
+            | DTy::Range { .. }
+            | DTy::Where(..)
+            | DTy::Trace(_)
             | DTy::Data
-            | DTy::Qty(..)
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
-            | DTy::Func(..)
             | DTy::Unchecked(_) => self.facts.check_is_trivial(d),
         }
     }
@@ -250,6 +271,29 @@ impl<'a> Cx<'a> {
     /// Whether checking a value against `d` runs a claim that needs the machine.
     pub fn dty_m(&self, d: &DTy) -> bool {
         needs_m(&self.facts.check(d))
+    }
+
+    /// Which parameters of a `fn` or a rule are lent: those that are no `Copy`, unless there is a default to stand for one
+    /// or the body gives the name another value or another meaning.
+    pub fn lent_by(&self, params: &[Param], body: &Body) -> Vec<bool> {
+        let (Body::Expr(e) | Body::Machine(e)) = body else { return vec![false; params.len()] };
+        let own = given_anew(e);
+        params.iter().map(|p| p.default.is_none() && !self.copy(&p.ty) && !own.contains(&p.name)).collect()
+    }
+
+    /// Whether a claim is lent the value it is about.
+    pub fn is_claim_lent(&self, c: ClaimId) -> bool {
+        let c = self.lir.claim(c);
+        !self.copy(&c.self_ty) && !given_anew(&c.body).contains("self")
+    }
+
+    /// A parameter's type when it is lent: a slice where Rust borrows one.
+    pub fn lent_ty(&self, t: &LTy, from: Option<ModuleId>) -> String {
+        match t {
+            LTy::Text => "&str".into(),
+            LTy::List(x) => format!("&[{}]", self.ty(x, from)),
+            _ => format!("&{}", self.ty(t, from)),
+        }
     }
 
     pub fn fn_m(&self, f: FnId) -> bool {
@@ -273,6 +317,35 @@ impl<'a> Cx<'a> {
     pub fn lambda_m(&self, l: &Lambda) -> bool {
         needs_m(&self.facts.lambda(l))
     }
+}
+
+/// The locals that the piece assigns, or declares under a name that may be there already.
+pub fn given_anew<'e>(piece: impl Into<Piece<'e>>) -> BTreeSet<String> {
+    let piece = piece.into();
+    let mut out = walk::assigned(piece);
+    let mut found: Vec<&'e str> = Vec::new();
+    let bound = |p: &'e Pat, found: &mut Vec<&'e str>| {
+        found.extend(
+            p.steps.iter().filter_map(|s| if let PatStep::Bind { name, .. } = s { Some(&**name) } else { None }),
+        );
+    };
+    let mut in_expr = |x: &'e Expr| match &x.kind {
+        ExprKind::Lambda(l) => found.extend(l.params.iter().map(|(n, _)| &**n)),
+        ExprKind::Match { arms, .. } => arms.iter().for_each(|a| bound(&a.pat, &mut found)),
+        ExprKind::Is { pat, .. } => bound(pat, &mut found),
+        _ => {}
+    };
+    match piece {
+        Piece::Expr(e) => walk::exprs(e, &mut in_expr),
+        Piece::Stmts(list) => list.iter().for_each(|s| walk::stmt_exprs(s, &mut in_expr)),
+    }
+    walk::stmts(piece, &mut |s| match &s.kind {
+        StmtKind::Let { name, .. } | StmtKind::For { var: name, .. } => found.push(name),
+        StmtKind::Match { arms, .. } => arms.iter().for_each(|a| bound(&a.pat, &mut found)),
+        _ => {}
+    });
+    out.extend(found.into_iter().map(str::to_string));
+    out
 }
 
 /// A doc comment: `///` before each line. What Rust takes in no comment (a lone `\r`, a change of the text's direction)

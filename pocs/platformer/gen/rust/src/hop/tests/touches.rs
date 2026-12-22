@@ -5,8 +5,12 @@ use crate::machine::Machine;
 use std::collections::BTreeSet;
 
 /// Constant `hop.tests.touches.rest`, `hop/tests/touches.slg:8`.
-pub fn rest() -> R<crate::hop::model::Pad> {
-    crate::hop::model::Pad::new(None, None, None, None, None)
+pub fn rest() -> R<&'static crate::hop::model::Pad> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Pad> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || { crate::hop::model::Pad::new(None, None, None, None, None) },
+    )
 }
 
 /// Test `hop.tests.touches.a_gem_is_taken_once`, `hop/tests/touches.slg:10`.
@@ -56,7 +60,7 @@ pub fn a_stomp_removes_the_crawler(m: &mut Machine) -> R<()> {
 pub fn a_crawler_hurts_from_the_side(m: &mut Machine) -> R<()> {
     crate::hop::world::step(
         m,
-        crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
+        &crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
     )?;
     rt::assert(m.world.lives == 2)?;
     rt::assert(m.world.player.at == crate::hop::levels::meadow()?.start)?;
@@ -103,7 +107,7 @@ pub fn starting_again_resets_everything(m: &mut Machine) -> R<()> {
     {
         crate::hop::world::step(
             m,
-            crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
+            &crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
         )?;
     }
     crate::hop::world::start(m, 2)?;

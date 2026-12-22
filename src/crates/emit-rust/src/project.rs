@@ -4,13 +4,14 @@
 
 use crate::code::uses;
 use crate::cx::{Cx, Mode};
+use crate::decls::{needs_new, new_m};
 use crate::names::{bare, ident};
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::Lines;
 use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
-use spec_lang_ir::{FnId, ModuleId, RuleId};
+use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::Callee;
-use spec_lang_lir::{Lir, OutFile};
+use spec_lang_lir::{Field, LTy, Lir, OutFile, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The runtime that every program needs: a module of one program's, a crate of a batch's.
@@ -36,8 +37,9 @@ const RUNTIME: &[(&str, &str)] = &[
     ("undo.rs", include_str!("../runtime/rt/undo.rs")),
 ];
 
-/// What only some programs use: a type of values each, and what their arithmetic leans on. `mod.rs` names every one.
+/// What only some programs use: a type of values each, what their arithmetic leans on, a mark. `mod.rs` names every one.
 const FAMILIES: &[(&str, &str)] = &[
+    ("array", include_str!("../runtime/rt/array.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
@@ -45,6 +47,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("float", include_str!("../runtime/rt/float.rs")),
     ("id", include_str!("../runtime/rt/id.rs")),
     ("interval", include_str!("../runtime/rt/interval.rs")),
+    ("memo", include_str!("../runtime/rt/memo.rs")),
     ("pattern", include_str!("../runtime/rt/pattern.rs")),
     ("rounding", include_str!("../runtime/rt/rounding.rs")),
     ("time", include_str!("../runtime/rt/time.rs")),
@@ -54,13 +57,13 @@ const FAMILIES: &[(&str, &str)] = &[
     ("word", include_str!("../runtime/rt/word.rs")),
 ];
 
-/// The families that files naming `rt::<family>::` need, those the families themselves lean on among them.
-fn families<'t>(files: impl Iterator<Item = &'t str>) -> BTreeSet<&'static str> {
+/// These families and those that files naming `rt::<family>::` need, with what the families themselves lean on.
+fn families<'t>(needed: &[&'static str], files: impl Iterator<Item = &'t str>) -> BTreeSet<&'static str> {
     let named = |text: &str, path: &str| {
         let of = |(name, _): &&(&'static str, &str)| text.contains(&format!("{path}::{name}::"));
         FAMILIES.iter().filter(of).map(|(name, _)| *name).collect::<Vec<_>>()
     };
-    let mut open: Vec<&'static str> = files.flat_map(|text| named(text, "rt")).collect();
+    let mut open: Vec<&'static str> = files.flat_map(|text| named(text, "rt")).chain(needed.iter().copied()).collect();
     let mut out = BTreeSet::new();
     while let Some(name) = open.pop() {
         if out.insert(name) {
@@ -135,8 +138,8 @@ fn imported(path: &str, names: &[&str], own: &str) -> bool {
     }
 }
 
-/// `use` lines for the names a file's body uses.
-fn imports(body: &str, own: &str) -> String {
+/// `use` lines for the names a file's body uses; `spoken` are the program's own.
+fn imports(body: &str, own: &str, spoken: &BTreeSet<String>) -> String {
     let code: String = body.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
     let mut out = Vec::new();
     for (path, names) in IMPORTS.iter().filter(|(path, names)| imported(path, names, own)) {
@@ -150,6 +153,8 @@ fn imports(body: &str, own: &str) -> String {
             many => out.push(format!("use {path}::{{{}}};", many.join(", "))),
         }
     }
+    let values = crate::value::TYPES.iter().filter(|(name, _)| !spoken.contains(*name) && uses(&code, name));
+    out.extend(values.map(|(name, file)| format!("use crate::rt::{file}::{name};")));
     out.join("\n")
 }
 
@@ -188,14 +193,14 @@ fn broken(path: &str, why: impl std::fmt::Display) -> Diag {
 pub struct Printed {
     pub project: Project,
     lines: Vec<(String, Vec<Lines>)>,
-    /// Whether the runtime is among them: `src/rt/`, with the families that some file names.
-    own_runtime: bool,
+    /// When the runtime is among them, `src/rt/`: the families it has though no file may name them.
+    own_runtime: Option<&'static [&'static str]>,
 }
 
 impl Printed {
     /// A Rust file, parsed and printed; `body` holds the marks `cx` has given since the last one.
     fn rust(&mut self, cx: &mut Cx<'_>, path: &str, header: &str, own: &str, body: &str) -> Result<(), Diag> {
-        let raw = format!("{header}\n{}\n\n{body}\n", imports(body, own));
+        let raw = format!("{header}\n{}\n\n{body}\n", imports(body, own, &cx.spoken));
         let taken = std::mem::take(&mut cx.marks).take(&raw).map_err(|why| broken(path, why))?;
         let file = syn::parse_file(&taken.text).map_err(|e| {
             let at = e.span().start();
@@ -212,8 +217,8 @@ impl Printed {
 
     /// Every file, `provenance.json` among them.
     pub fn finish(mut self) -> Result<Vec<OutFile>, Vec<Diag>> {
-        if self.own_runtime {
-            let named = families(self.project.files().filter_map(|f| std::str::from_utf8(&f.bytes).ok()));
+        if let Some(needed) = self.own_runtime {
+            let named = families(needed, self.project.files().filter_map(|f| std::str::from_utf8(&f.bytes).ok()));
             runtime(&named).into_iter().for_each(|(path, text)| self.project.text(format!("src/rt/{path}"), text));
         }
         self.project.add(provenance::file(self.lines.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
@@ -305,6 +310,14 @@ pub fn program(
             body: Some(seen),
         },
     ];
+    if !cx.units.is_empty() {
+        let says = "The units the program counts in: a number with one is of a type of its own.";
+        roots.push(Root { name: "units", says, body: Some(crate::value::units_file(cx)) });
+    }
+    if !cx.lir.patterns.is_empty() {
+        let says = "The patterns the program matches texts with.";
+        roots.push(Root { name: "patterns", says, body: Some(crate::value::patterns_file(cx.lir)) });
+    }
     roots.extend(more(cx));
     // Every file before it asks for checks of declared types.
     roots.push(Root {
@@ -332,7 +345,9 @@ pub fn program(
     if !errors.is_empty() {
         return Err(errors);
     }
-    out.own_runtime = runtime == Runtime::Module;
+    // Rust's own `u8` is shown by a file that a program need not name.
+    let words: &[&str] = if crate::value::has_words(cx.lir) { &["word"] } else { &[] };
+    out.own_runtime = (runtime == Runtime::Module).then_some(words);
     Ok(out)
 }
 
@@ -380,12 +395,43 @@ fn recurses(cx: &Cx<'_>) -> bool {
     fns.chain(rules).any(|c| cx.facts.is_recursive(c))
 }
 
+/// `clippy.toml`, for a program with a function wider, or a sum or a call larger, than clippy lets pass: its author
+/// chose so.
+fn limits(cx: &Cx<'_>) -> Option<String> {
+    let made = |fields: &[Field]| {
+        if needs_new(cx, fields) { fields.len() + usize::from(new_m(cx, fields)) } else { 0 }
+    };
+    let types = cx.lir.types.iter().map(|t| match &t.def {
+        TypeDef::Record { fields } => made(fields),
+        TypeDef::Sum { variants } => variants.iter().map(|v| made(&v.fields)).max().unwrap_or(0),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => 0,
+    });
+    let fns = (0..).zip(&cx.lir.fns).map(|(i, f)| f.params.len() + usize::from(cx.fn_m(FnId(i))));
+    let widest = types.chain(fns).chain(cx.lir.rules.iter().map(|r| r.params.len() + 1)).max().unwrap_or(0);
+    let sums = (0..).zip(&cx.lir.types).filter(|(_, t)| matches!(t.def, TypeDef::Sum { .. }));
+    let sums = sums.map(|(i, _)| cx.size(&LTy::Named(TypeId(i))));
+    let calls = cx.lir.rules.iter().map(|r| r.params.iter().map(|p| cx.size(&p.ty)).sum());
+    let largest = sums.chain(calls).chain(cx.lir.rules.iter().map(|r| cx.size(&r.result))).max().unwrap_or(0);
+    let mut out = String::new();
+    if widest > 7 {
+        out.push_str("# The widest function of the program, the machine it may be given among its parameters.\n");
+        out.push_str(&format!("too-many-arguments-threshold = {widest}\n"));
+    }
+    if largest > 200 {
+        out.push_str("# No variant of the program's types, its calls and its results takes more bytes.\n");
+        out.push_str(&format!("enum-variant-size-threshold = {largest}\n"));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// The whole program's checks as a project: `bin/test`.
 pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let mut out = program(&mut Cx::new(lir, Mode::Tests), Runtime::Module, |_| Vec::new())?;
+    let mut cx = Cx::new(lir, Mode::Tests);
+    let mut out = program(&mut cx, Runtime::Module, |_| Vec::new())?;
     out.project.text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false));
     out.project.text("src/bin/checks.rs", checks_main("program"));
     out.project.script("bin/test", TEST_SCRIPT);
+    limits(&cx).into_iter().for_each(|text| out.project.text("clippy.toml", text));
     out.finish()
 }
 
@@ -478,6 +524,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     project.text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty()));
     project.script("bin/test", TEST_SCRIPT);
     project.script("bin/check", CHECK_SCRIPT);
+    limits(&cx).into_iter().for_each(|text| project.text("clippy.toml", text));
     project.script("bin/build", BUILD_SCRIPT);
     out.finish()
 }

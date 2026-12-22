@@ -82,7 +82,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
-| `names-of-rust` | 2 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants and functions |
+| `names-of-rust` | 3 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants, functions and what a traced rule takes |
+| `holes-in-lambdas` | 3 | a lambda whose whole body is a hole or a failure: it has no type of its own to give. `holes.reaches` is `F-BLOCKED` |
+| `patterns-name-twice` | 3 | a name twice in one pattern, of a tuple, of a variant and across both: the second place must hold what the first does |
 | `order-of-ends` | 4 | which of two ends is reached, left to right: a refusal, an overflow, a recursion without end |
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |
@@ -95,6 +97,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; TypeScript prints it, the other printers refuse it |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
+| `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 9 | what a check waits for and seldom gets, but does get, so `E-VACUOUS` is not said: the left of an `implies`, an `assert` behind an `if`, a test that was run for its child |
 | `rule-sets-anywhere` | 3 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |

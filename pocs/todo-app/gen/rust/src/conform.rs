@@ -48,7 +48,7 @@ pub fn int_where2(v: &Int) -> R<bool> {
 
 /// Whether a value is of `Text where is_title(self)`.
 pub fn text_where0(v: &str) -> R<bool> {
-    rt::holds(crate::todo::model::title_holds(v.to_owned()))
+    rt::holds(crate::todo::model::title_holds(v))
 }
 
 /// Whether a value is of `Tag`.
@@ -58,5 +58,5 @@ pub fn tag(v: &str) -> R<bool> {
 
 /// Whether a value is of `Text where is_tag(self)`.
 pub fn text_where1(v: &str) -> R<bool> {
-    rt::holds(crate::todo::model::tag_holds(v.to_owned()))
+    rt::holds(crate::todo::model::tag_holds(v))
 }

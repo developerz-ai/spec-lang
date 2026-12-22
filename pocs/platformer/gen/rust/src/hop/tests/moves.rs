@@ -4,18 +4,30 @@ use crate::rt::{self, Int, Opt, R, Range};
 use crate::machine::Machine;
 
 /// Constant `hop.tests.moves.right`, `hop/tests/moves.slg:7`.
-pub fn right() -> R<crate::hop::model::Pad> {
-    crate::hop::model::Pad::new(None, Some(true), None, None, None)
+pub fn right() -> R<&'static crate::hop::model::Pad> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Pad> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || { crate::hop::model::Pad::new(None, Some(true), None, None, None) },
+    )
 }
 
 /// Constant `hop.tests.moves.jump`, `hop/tests/moves.slg:8`.
-pub fn jump() -> R<crate::hop::model::Pad> {
-    crate::hop::model::Pad::new(None, None, None, None, Some(true))
+pub fn jump() -> R<&'static crate::hop::model::Pad> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Pad> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || { crate::hop::model::Pad::new(None, None, None, None, Some(true)) },
+    )
 }
 
 /// Constant `hop.tests.moves.rest`, `hop/tests/moves.slg:9`.
-pub fn rest() -> R<crate::hop::model::Pad> {
-    crate::hop::model::Pad::new(None, None, None, None, None)
+pub fn rest() -> R<&'static crate::hop::model::Pad> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Pad> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || { crate::hop::model::Pad::new(None, None, None, None, None) },
+    )
 }
 
 /// Test `hop.tests.moves.standing_still_stays_put`, `hop/tests/moves.slg:11`.
@@ -215,7 +227,7 @@ pub fn a_mover_catches_a_falling_body(m: &mut Machine) -> R<()> {
 /// Test `hop.tests.moves.a_mover_never_catches_from_below`, `hop/tests/moves.slg:109`.
 pub fn a_mover_never_catches_from_below(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
-    rt::assert(m.world.player.at.y < rt::int::neg(200)?)?;
+    rt::assert(m.world.player.at.y < (-200))?;
     rt::assert(m.world.player.riding == Opt::None)?;
     Ok(())
 }

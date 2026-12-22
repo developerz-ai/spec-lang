@@ -57,9 +57,9 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    SetWorld(crate::raft::cluster::World),
+    SetWorld(Box<crate::raft::cluster::World>),
     SetSeen(String),
-    SetHere(crate::raft::model::Server),
+    SetHere(Box<crate::raft::model::Server>),
     SetMe(Int),
     SetOutSent(Vec<String>),
 }
@@ -68,7 +68,7 @@ impl Machine {
     /// `raft.cluster.world = value`
     pub fn set_world(&mut self, value: crate::raft::cluster::World) {
         let old = std::mem::replace(&mut self.world.world, value);
-        self.log.push(Undo::SetWorld(old));
+        self.log.push(Undo::SetWorld(Box::new(old)));
     }
     /// `raft.cluster.seen = value`
     pub fn set_seen(&mut self, value: String) {
@@ -78,7 +78,7 @@ impl Machine {
     /// `raft.node.here = value`
     pub fn set_here(&mut self, value: crate::raft::model::Server) {
         let old = std::mem::replace(&mut self.world.here, value);
-        self.log.push(Undo::SetHere(old));
+        self.log.push(Undo::SetHere(Box::new(old)));
     }
     /// `raft.node.me = value`
     pub fn set_me(&mut self, value: Int) {
@@ -99,10 +99,10 @@ impl Program for Machine {
     type Typed = Typed;
     type Undo = Undo;
     fn start() -> R<Machine> {
-        let world = crate::raft::cluster::START()?;
-        let seen = crate::raft::cluster::START()?.show();
+        let world = crate::raft::cluster::start()?.to_owned();
+        let seen = crate::raft::cluster::start()?.show();
         let me = 1;
-        let here = crate::raft::server::fresh(crate::raft::server::FOUNDERS()?)?;
+        let here = crate::raft::server::fresh(crate::raft::server::founders()?)?;
         rt::claim(crate::conform::server_no(&me)?, "the initial value of raft.node.me")?;
         Ok(Machine {
             world: World { world, seen, me, here },
@@ -126,12 +126,14 @@ impl Program for Machine {
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
             Undo::SetWorld(old) => {
+                let old = *old;
                 self.world.world = old;
             }
             Undo::SetSeen(old) => {
                 self.world.seen = old;
             }
             Undo::SetHere(old) => {
+                let old = *old;
                 self.world.here = old;
             }
             Undo::SetMe(old) => {
@@ -205,18 +207,11 @@ impl Program for Machine {
         Ok(
             match event {
                 Event::Happens { what, arrivals } => {
-                    rt::settle(
-                            crate::raft::cluster::happens(
-                                self,
-                                what.clone(),
-                                arrivals.clone(),
-                            ),
-                        )?
+                    rt::settle(crate::raft::cluster::happens(self, what, arrivals))?
                         .map(Out::ListMessage)
                 }
                 Event::Done { turn } => {
-                    rt::settle(crate::raft::node::done(self, turn.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::raft::node::done(self, turn))?.map(Out::Unit)
                 }
                 Event::Start { no } => {
                     rt::settle(crate::raft::node::start(self, *no))?.map(Out::Unit)
@@ -228,8 +223,7 @@ impl Program for Machine {
                     rt::settle(crate::raft::node::beat(self))?.map(Out::Unit)
                 }
                 Event::Hear { line } => {
-                    rt::settle(crate::raft::node::hear(self, line.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::raft::node::hear(self, line))?.map(Out::Unit)
                 }
                 Event::Ask { value } => {
                     rt::settle(crate::raft::node::ask(self, *value))?.map(Out::Unit)
@@ -261,9 +255,9 @@ pub fn out_text(m: &mut Machine) -> R<String> {
     let sent = m.handlers.out.sent.clone();
     let reply: String = rt::list::map(
             &sent,
-            |line: String| -> R<String> { Ok(format!("{}\n", line)) },
+            |line: &String| -> R<String> { Ok(format!("{}\n", line)) },
         )?
-        .join(String::from("").as_str());
+        .join("");
     Ok(reply)
 }
 

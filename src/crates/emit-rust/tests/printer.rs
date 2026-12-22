@@ -8,6 +8,7 @@ use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -280,6 +281,143 @@ fn a_program_has_no_file_for_values_it_does_not_use() {
         assert!(!modules.contains(&format!("pub mod {file};")), "{modules}");
     }
     assert!(!modules.contains("that it uses") && !modules.contains("\n\n\n"), "{modules}");
+}
+
+/// Where Rust has a shorter word than `match`: a rule with arguments beside one without, a variant that holds something
+/// beside one that does not, a record of one field.
+const ONE_OF_TWO: &str = "type Size = 0..=9;
+type Asked = Nothing | One(size: Size);
+type Crate(size: Size);
+
+state last: Asked = Nothing;
+state crates: Map[Size, Crate];
+
+@why(\"a crate stands where it is asked for\")
+@uses(last.write, crates.write)
+pub rule ask(at: Size, crate_: Crate) = {
+  last = One(at);
+  crates[at] = crate_;
+}
+
+@why(\"nothing was asked\")
+@uses(last.write)
+pub rule tell() = {
+  last = Nothing;
+}
+
+law at_most_ten(t: Trace[ask | tell]) = t.states.all(w => w.crates.size <= 10);
+";
+
+/// Every call has the one form there is.
+const ONE_ALONE: &str = "state total: Int = 0;
+
+@why(\"it adds up\")
+@uses(total.write)
+pub rule add(n: 0..=9) = {
+  total = total + n;
+}
+
+law never_less(t: Trace[add]) = t.states.all(w => w.total >= 0);
+";
+
+/// A constant in capitals that is worked out, lists and texts that are only looked at, a `return` of a call.
+const LOOKED_AT: &str = "const DIGITS = [\"0\", \"1\"];
+fn first(of: List[Text]) -> Text = of[0];
+fn is_first(t: Text) -> Bool = DIGITS.sort()[0] == t;
+fn joined(t: Text, by: Text) -> Text = [t, first(DIGITS)].join(by);
+fn has(n: Int) -> Bool = [1, 2].contains(n);
+
+fn named(t: Text) -> Int = match t {
+  \"one\" => 1;
+  _ => 0;
+}
+
+fn sum(n: Int) -> Int = {
+  var total = 0;
+  for i in [1, 2] { total = total + i; }
+  if n > total { return named(first([\"one\"])); }
+  return total;
+}
+";
+
+/// A state much larger than the other, one item given as a list, an arm that gives what it bound, a claim on the only
+/// field of what a function gives.
+const LARGE_AND_SMALL: &str = "type No = Int where self >= 1;
+type Act = Undo(no: No) | Redo(no: No);
+type Pane(name: Text = \"a\", more: Text = \"b\", rest: List[Text] = [], last: Text = \"d\");
+type Table(left: Pane = Pane(), right: Pane = Pane(), third: Pane = Pane(), fourth: Pane = Pane());
+
+state table: Table = Table();
+state count: Int = 0;
+
+rule move(n: Int) = {
+  table = table.with(left: Pane(last: \"{n}\"));
+  count = count + n;
+  if count > 100 { fail TooMany; }
+}
+
+fn grown(done: List[Pane], p: Pane) -> List[Pane] = done + [p];
+
+fn found(m: Map[Int, Int], by: Int) -> Int = match m.get(by) {
+  Some(no) => no;
+  none => 0;
+}
+
+fn counted(t: Text) -> Int = {
+  if t.size < 1 { fail Nothing; }
+  return t.size;
+}
+
+fn act(word: Text, rest: Text) -> Act = {
+  if word == \"undo\" { return Undo(counted(rest)); }
+  return Redo(counted(rest));
+}
+";
+
+#[test]
+fn what_is_printed_passes_the_linter() {
+    let programs = [("two", ONE_OF_TWO), ("alone", ONE_ALONE), ("looked", LOOKED_AT), ("large", LARGE_AND_SMALL)];
+    let programs = programs.map(|(name, text)| (name, source("demo", text)));
+    let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
+    let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("linted");
+    for f in files {
+        let path = dir.join(&f.path);
+        let made = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
+        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
+    let mut run = Command::new(env!("CARGO"));
+    run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
+    let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
+    let out = out.unwrap_or_else(|e| panic!("{e}"));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn a_function_as_wide_as_its_author_made_it_is_no_mistake() {
+    let of = |n: usize| {
+        let params: Vec<String> = (0..n).map(|i| format!("a{i}: Int")).collect();
+        let lir = source("demo", &format!("fn wide({}) -> Int = a0;\n", params.join(", ")));
+        let files = PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+        text(&files, "clippy.toml").map(str::to_string)
+    };
+    assert_eq!(of(7), None);
+    assert!(of(8).is_some_and(|t| t.ends_with("\ntoo-many-arguments-threshold = 8\n")));
+}
+
+#[test]
+fn what_is_lent_is_not_copied() {
+    let text = "type Row(name: Text, cells: List[Int]);
+const rows: List[Row] = [Row(\"a\", [1])];
+fn cell(row: Row, i: Int) -> Int = row.cells[i];
+fn first(all: List[Row]) -> Int = cell(all[0], 0) + cell(rows[0], 0);
+fn wide(all: List[Row]) -> Int = all.filter(it.cells.size > 1).size;
+";
+    let printed = module(&source("demo", text), "demo");
+    for (name, called) in [("cell", "at(&row.cells, i)"), ("first", "at(rows()?, 0)"), ("wide", "|it: &Row|")] {
+        let body = function(&printed, name);
+        assert!(body.contains(called) && !body.contains("clone") && !body.contains("to_owned"), "{body}");
+    }
 }
 
 #[test]

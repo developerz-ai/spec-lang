@@ -1,7 +1,7 @@
 //! `seen.rs`: every value a world, a call or a constant holds, by the type it stands at. A draw takes one of them again,
 //! or a number or a text near one (`rt::draw`).
 
-use crate::code::{Fx, params};
+use crate::code::{Fx, match_stmt, params};
 use crate::cx::Cx;
 use crate::dty::repeats;
 use crate::expr::int_lit;
@@ -110,17 +110,10 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
                     if !sees.is_empty() {
                         let rest = if names.len() < var.fields.len() { ", .." } else { "" };
                         let name = cx.names.variant(*t, tag);
-                        arms.push(format!(
-                            "{path}::{name} {{ {}{rest} }} => {{ {} }}",
-                            names.join(", "),
-                            sees.join(" ")
-                        ));
+                        arms.push((format!("{path}::{name} {{ {}{rest} }}", names.join(", ")), sees.join(" ")));
                     }
                 }
-                if arms.len() < variants.len() {
-                    arms.push("_ => {}".into());
-                }
-                out.push(format!("match v {{ {} }}", arms.join(" ")));
+                out.push(match_stmt("v", &arms, arms.len() < variants.len()));
             }
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
         },
@@ -159,27 +152,19 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
     for id in traced {
         let (mut names, mut sees) = (Vec::new(), Vec::new());
         let params = &lir.rule(id).params;
-        for p in params {
-            let name = ident(&p.name);
-            if let Some(s) = see(cx, &p.check, &name) {
-                names.push(name);
+        for (i, p) in params.iter().enumerate() {
+            if let Some(s) = see(cx, &p.check, &format!("x{i}")) {
+                names.push(format!("{}: x{i}", ident(&p.name)));
                 sees.push(s);
             }
         }
         if !sees.is_empty() {
             let rest = if names.len() < params.len() { ", .." } else { "" };
             let event = cx.names.event(id);
-            arms.push(format!("Event::{event} {{ {}{rest} }} => {{ {} }}", names.join(", "), sees.join(" ")));
+            arms.push((format!("Event::{event} {{ {}{rest} }}", names.join(", ")), sees.join(" ")));
         }
     }
-    let event = if arms.is_empty() {
-        String::new()
-    } else {
-        if arms.len() < lir.rules.len() {
-            arms.push("_ => {}".into());
-        }
-        format!("match event {{ {} }}", arms.join(" "))
-    };
+    let event = match_stmt("event", &arms, arms.len() < lir.rules.len());
     [("world", "World", "a world", world.join(" ")), ("event", "Event", "the arguments of a call", event)].map(
         |(name, ty, says, body)| {
             let list = [format!("{name}: &{ty}"), "seen: &mut Seen<Typed>".into()];

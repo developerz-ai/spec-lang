@@ -6,13 +6,13 @@ use crate::machine::Machine;
 /// Rule `raft.node.done`, `raft/node.slg:18`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
-pub fn done(m: &mut Machine, turn: crate::raft::server::Turn) -> R<()> {
+pub fn done(m: &mut Machine, turn: &crate::raft::server::Turn) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
             m.set_here(turn.now.clone());
-            for m_ in turn.says.clone() {
-                crate::machine::out_line(m, crate::raft::wire::written(m_.clone())?)?;
+            for m_ in &turn.says {
+                crate::machine::out_line(m, crate::raft::wire::written(m_)?)?;
             }
             Ok(())
         },
@@ -34,7 +34,7 @@ pub fn start(m: &mut Machine, no: Int) -> R<()> {
             )?;
             rt::claim(crate::conform::server_no(&no)?, "a write to raft.node.me")?;
             m.set_me(no);
-            m.set_here(crate::raft::server::restart(m.world.here.clone())?);
+            m.set_here(crate::raft::server::restart(&m.world.here)?);
             Ok(())
         },
     )
@@ -47,8 +47,8 @@ pub fn start(m: &mut Machine, no: Int) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn time_out(m: &mut Machine) -> R<()> {
     let tmp1 = m.world.me;
-    let tmp2 = crate::raft::server::time_out(tmp1, m.world.here.clone())?;
-    done(m, tmp2)?;
+    let tmp2 = crate::raft::server::time_out(tmp1, &m.world.here)?;
+    done(m, &tmp2)?;
     Ok(())
 }
 
@@ -62,9 +62,9 @@ pub fn beat(m: &mut Machine) -> R<()> {
     let tmp1 = m.world.me;
     let tmp3 = crate::raft::server::Turn::new(
         tmp2,
-        Some(crate::raft::server::beat(tmp1, m.world.here.clone())?),
+        Some(crate::raft::server::beat(tmp1, &m.world.here)?),
     )?;
-    done(m, tmp3)?;
+    done(m, &tmp3)?;
     Ok(())
 }
 
@@ -73,10 +73,10 @@ pub fn beat(m: &mut Machine) -> R<()> {
 /// Rule `raft.node.hear`, `raft/node.slg:45`.
 ///
 /// One atomic step: nothing can end it after its first write.
-pub fn hear(m: &mut Machine, line: String) -> R<()> {
+pub fn hear(m: &mut Machine, line: &str) -> R<()> {
     rt::guard(
         rt::catch(|| Ok({
-            let tmp1 = crate::raft::wire::read(line.clone())?.to;
+            let tmp1 = crate::raft::wire::read(line)?.to;
             tmp1 == m.world.me
         })),
         "NotForMe",
@@ -84,10 +84,10 @@ pub fn hear(m: &mut Machine, line: String) -> R<()> {
     let tmp2 = m.world.me;
     let tmp3 = crate::raft::server::hear(
         tmp2,
-        m.world.here.clone(),
-        crate::raft::wire::read(line.clone())?,
+        &m.world.here,
+        &crate::raft::wire::read(line)?,
     )?;
-    done(m, tmp3)?;
+    done(m, &tmp3)?;
     Ok(())
 }
 
@@ -98,14 +98,14 @@ pub fn hear(m: &mut Machine, line: String) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn ask(m: &mut Machine, value: Int) -> R<()> {
     rt::claim(crate::conform::value(&value)?, "argument `value` of raft.node.ask")?;
-    rt::guard(crate::raft::server::leads(m.world.here.clone()), "NotLeader")?;
+    rt::guard(crate::raft::server::leads(&m.world.here), "NotLeader")?;
     let tmp1 = m.world.me;
     let tmp2 = crate::raft::server::append(
         tmp1,
-        m.world.here.clone(),
-        crate::raft::model::What::new_put(value)?,
+        &m.world.here,
+        &crate::raft::model::What::new_put(value)?,
     )?;
-    done(m, tmp2)?;
+    done(m, &tmp2)?;
     Ok(())
 }
 
@@ -116,17 +116,17 @@ pub fn ask(m: &mut Machine, value: Int) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn change(m: &mut Machine, who: Int) -> R<()> {
     rt::claim(crate::conform::server_no(&who)?, "argument `who` of raft.node.change")?;
-    rt::guard(crate::raft::server::leads(m.world.here.clone()), "NotLeader")?;
+    rt::guard(crate::raft::server::leads(&m.world.here), "NotLeader")?;
     let tmp1 = m.world.me;
     let turn: crate::raft::server::Turn = crate::raft::server::change(
         tmp1,
-        m.world.here.clone(),
+        &m.world.here,
         who,
     )?;
     if turn.now == m.world.here {
         return Err(rt::fail("TooSoon", vec![]));
     }
-    done(m, turn.clone())?;
+    done(m, &turn)?;
     Ok(())
 }
 
@@ -144,11 +144,11 @@ pub fn show(m: &mut Machine) -> R<()> {
     };
     let log: String = rt::list::map(
             &m.world.here.kept.log,
-            |e: crate::raft::model::Entry| -> R<String> {
-                Ok(format!(" {}", crate::raft::wire::entry(e.clone())?))
+            |e: &crate::raft::model::Entry| -> R<String> {
+                Ok(format!(" {}", crate::raft::wire::entry(e)?))
             },
         )?
-        .join(String::from("").as_str());
+        .join("");
     let tmp2 = m.world.here.kept.term.show();
     let tmp3 = format!("{} {} {}{}", role, tmp2, m.world.here.commit.show(), log);
     crate::machine::out_line(m, tmp3)?;

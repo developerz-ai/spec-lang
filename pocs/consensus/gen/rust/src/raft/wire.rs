@@ -5,22 +5,22 @@ use crate::machine::Machine;
 use std::collections::BTreeSet;
 
 /// Fn `raft.wire.written`, `raft/wire.slg:11`.
-pub fn written(m_: crate::raft::model::Message) -> R<String> {
+pub fn written(m_: &crate::raft::model::Message) -> R<String> {
     Ok(
         format!(
             "{} {} {} {}",
             m_.from.show(),
             m_.to.show(),
             m_.term.show(),
-            said(m_.says.clone())?,
+            said(&m_.says)?,
         ),
     )
 }
 
 /// Fn `raft.wire.said`, `raft/wire.slg:32`.
-pub fn said(says: crate::raft::model::Says) -> R<String> {
+pub fn said(says: &crate::raft::model::Says) -> R<String> {
     Ok(
-        match &says {
+        match says {
             crate::raft::model::Says::AskVote { last: tmp1, .. } => {
                 let last = (*tmp1).clone();
                 format!("ask {} {}", last.term.show(), last.index.show())
@@ -41,11 +41,11 @@ pub fn said(says: crate::raft::model::Says) -> R<String> {
                 {
                     let shown: String = rt::list::map(
                             &entries,
-                            |e: crate::raft::model::Entry| -> R<String> {
-                                Ok(format!(" {}", entry(e.clone())?))
+                            |e: &crate::raft::model::Entry| -> R<String> {
+                                Ok(format!(" {}", entry(e)?))
                             },
                         )?
-                        .join(String::from("").as_str());
+                        .join("");
                     format!(
                         "append {} {} {}{}",
                         after.term.show(),
@@ -70,7 +70,7 @@ pub fn said(says: crate::raft::model::Says) -> R<String> {
 }
 
 /// Fn `raft.wire.entry`, `raft/wire.slg:45`.
-pub fn entry(e: crate::raft::model::Entry) -> R<String> {
+pub fn entry(e: &crate::raft::model::Entry) -> R<String> {
     Ok(
         match &e.what {
             crate::raft::model::What::Put { value: tmp1, .. } => {
@@ -82,9 +82,9 @@ pub fn entry(e: crate::raft::model::Entry) -> R<String> {
                 {
                     let all: String = rt::list::map(
                             &of.iter().cloned().collect::<Vec<_>>(),
-                            |n: Int| -> R<String> { Ok(n.show()) },
+                            |&n: &Int| -> R<String> { Ok(n.show()) },
                         )?
-                        .join(String::from(",").as_str());
+                        .join(",");
                     format!("{}={}", e.term.show(), all)
                 }
             }
@@ -95,58 +95,58 @@ pub fn entry(e: crate::raft::model::Entry) -> R<String> {
 /// only a line that `written` makes is a message: whatever else is read here would be written another way
 ///
 /// Fn `raft.wire.read`, `raft/wire.slg:53`.
-pub fn read(line: String) -> R<crate::raft::model::Message> {
+pub fn read(line: &str) -> R<crate::raft::model::Message> {
     let m_: crate::raft::model::Message = match rt::handled(
-        rt::catch(|| parsed(rt::text::split(&line, &String::from(" "))?)),
+        rt::catch(|| parsed(&rt::text::split(line, " ")?)),
     )? {
         Some(x) => x,
         None => return Err(rt::fail("NotAMessage", vec![])),
     };
-    if written(m_.clone())? != line {
+    if written(&m_)? != *line {
         return Err(rt::fail("NotAMessage", vec![]));
     }
     Ok(m_.clone())
 }
 
 /// Fn `raft.wire.parsed`, `raft/wire.slg:73`.
-pub fn parsed(words: Vec<String>) -> R<crate::raft::model::Message> {
+pub fn parsed(words: &[String]) -> R<crate::raft::model::Message> {
     crate::raft::model::Message::new(
-        server_of(rt::list::at(&words, 0)?)?,
-        server_of(rt::list::at(&words, 1)?)?,
-        number_of(rt::list::at(&words, 2)?)?,
-        heard(rt::list::at(&words, 3)?, rt::list::drop(&words, 4)?)?,
+        server_of(rt::list::at(words, 0)?)?,
+        server_of(rt::list::at(words, 1)?)?,
+        number_of(rt::list::at(words, 2)?)?,
+        heard(rt::list::at(words, 3)?, &rt::list::drop(words, 4)?)?,
     )
 }
 
 /// Fn `raft.wire.heard`, `raft/wire.slg:80`.
-pub fn heard(verb: String, rest: Vec<String>) -> R<crate::raft::model::Says> {
+pub fn heard(verb: &str, rest: &[String]) -> R<crate::raft::model::Says> {
     Ok(
-        if verb == String::from("ask") {
+        if verb == "ask" {
             crate::raft::model::Says::AskVote {
-                last: place_of(rest.clone())?,
+                last: place_of(rest)?,
             }
-        } else if verb == String::from("yes") {
+        } else if verb == "yes" {
             crate::raft::model::Says::Vote {
                 yes: true,
             }
-        } else if verb == String::from("no") {
+        } else if verb == "no" {
             crate::raft::model::Says::Vote {
                 yes: false,
             }
-        } else if verb == String::from("append") {
+        } else if verb == "append" {
             crate::raft::model::Says::new_append(
-                place_of(rest.clone())?,
+                place_of(rest)?,
                 rt::list::map(
-                    &rt::list::drop(&rest, 3)?,
-                    |it: String| -> R<crate::raft::model::Entry> { entry_of(it.clone()) },
+                    &rt::list::drop(rest, 3)?,
+                    |it: &String| -> R<crate::raft::model::Entry> { entry_of(it) },
                 )?,
-                number_of(rt::list::at(&rest, 2)?)?,
+                number_of(rt::list::at(rest, 2)?)?,
             )?
-        } else if verb == String::from("upto") {
+        } else if verb == "upto" {
             crate::raft::model::Says::new_appended(
-                Opt::Some(number_of(rt::list::at(&rest, 0)?)?),
+                Opt::Some(number_of(rt::list::at(rest, 0)?)?),
             )?
-        } else if verb == String::from("lacks") {
+        } else if verb == "lacks" {
             crate::raft::model::Says::new_appended(Opt::None)?
         } else {
             return Err(rt::fail("NotAMessage", vec![]))
@@ -155,29 +155,27 @@ pub fn heard(verb: String, rest: Vec<String>) -> R<crate::raft::model::Says> {
 }
 
 /// Fn `raft.wire.place_of`, `raft/wire.slg:91`.
-pub fn place_of(words: Vec<String>) -> R<crate::raft::model::Place> {
+pub fn place_of(words: &[String]) -> R<crate::raft::model::Place> {
     crate::raft::model::Place::new(
-        number_of(rt::list::at(&words, 0)?)?,
-        number_of(rt::list::at(&words, 1)?)?,
+        number_of(rt::list::at(words, 0)?)?,
+        number_of(rt::list::at(words, 1)?)?,
     )
 }
 
 /// Fn `raft.wire.entry_of`, `raft/wire.slg:93`.
-pub fn entry_of(word: String) -> R<crate::raft::model::Entry> {
-    let put: Vec<String> = rt::text::split(&word, &String::from(":"))?;
+pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
+    let put: Vec<String> = rt::text::split(word, ":")?;
     if rt::int::count(put.len()) == 2 {
-        return Ok(
-            crate::raft::model::Entry::new(
-                number_of(rt::list::at(&put, 0)?)?,
-                crate::raft::model::What::new_put(value_in(rt::list::at(&put, 1)?)?)?,
-            )?,
+        return crate::raft::model::Entry::new(
+            number_of(rt::list::at(&put, 0)?)?,
+            crate::raft::model::What::new_put(value_in(rt::list::at(&put, 1)?)?)?,
         );
     }
-    let parts: Vec<String> = rt::text::split(&word, &String::from("="))?;
+    let parts: Vec<String> = rt::text::split(word, "=")?;
     let mut of: BTreeSet<Int> = BTreeSet::<Int>::new();
     rt::claim(crate::conform::set_server_no(&of)?, "`of`")?;
-    for one in rt::text::split(&rt::list::at(&parts, 1)?, &String::from(","))? {
-        let tmp1 = server_of(one.clone())?;
+    for one in rt::text::split(rt::list::at(&parts, 1)?, ",")? {
+        let tmp1 = server_of(&one)?;
         rt::claim(crate::conform::server_no(&tmp1)?, "a write to of")?;
         of.insert(tmp1);
     }
@@ -190,11 +188,11 @@ pub fn entry_of(word: String) -> R<crate::raft::model::Entry> {
 /// every target counts exactly this far, and no cluster lives to see a term of more digits
 ///
 /// Fn `raft.wire.number_of`, `raft/wire.slg:102`.
-pub fn number_of(t: String) -> R<Int> {
-    if (rt::text::size(&t) > 30)
+pub fn number_of(t: &str) -> R<Int> {
+    if (rt::text::size(t) > 30)
         || (!rt::list::all(
-            &rt::text::bytes(&t),
-            |it: Int| -> R<bool> {
+            &rt::text::bytes(t),
+            |&it: &Int| -> R<bool> {
                 let tmp1 = 48;
                 Ok({
                     let tmp2 = it;
@@ -210,18 +208,18 @@ pub fn number_of(t: String) -> R<Int> {
         return Err(rt::fail("NotAMessage", vec![]));
     }
     rt::list::fold(
-        &rt::text::bytes(&t),
+        &rt::text::bytes(t),
         0,
-        |n: Int, digit: Int| -> R<Int> {
+        |n: Int, &digit: &Int| -> R<Int> {
             rt::int::sub(rt::int::add(rt::int::mul(n, 10)?, digit)?, 48)
         },
     )
 }
 
 /// Fn `raft.wire.server_of`, `raft/wire.slg:108`.
-pub fn server_of(t: String) -> R<Int> {
+pub fn server_of(t: &str) -> R<Int> {
     let result: Int = {
-        let n: Int = number_of(t.clone())?;
+        let n: Int = number_of(t)?;
         if (n < 1) || (n > 5) {
             return Err(rt::fail("NotAMessage", vec![]));
         }
@@ -232,9 +230,9 @@ pub fn server_of(t: String) -> R<Int> {
 }
 
 /// Fn `raft.wire.value_in`, `raft/wire.slg:114`.
-pub fn value_in(t: String) -> R<Int> {
+pub fn value_in(t: &str) -> R<Int> {
     let result: Int = {
-        let n: Int = number_of(t.clone())?;
+        let n: Int = number_of(t)?;
         if n > 9 {
             return Err(rt::fail("NotAMessage", vec![]));
         }
@@ -252,7 +250,7 @@ pub fn every_message_comes_back(
     m_: crate::raft::model::Message,
 ) -> R<()> {
     rt::digest::value("m", &m_);
-    let tmp1 = rt::settle(rt::catch(|| read(written(m_.clone())?)))?;
+    let tmp1 = rt::settle(rt::catch(|| read(&written(&m_)?)))?;
     rt::expect_value(tmp1, m_.clone())?;
     Ok(())
 }
@@ -279,16 +277,14 @@ pub fn any_line_is_answered(
     rt::digest::value("at", &at);
     rt::digest::value("cut", &cut);
     rt::digest::value("add", &add);
-    let line: String = written(m_.clone())?;
+    let line: String = written(&m_)?;
     let changed: String = format!(
         "{}{}{}",
         rt::text::take(&line, at),
         add,
         rt::text::drop(&line, rt::int::add(at, cut)?),
     );
-    let back: String = match rt::handled(
-        rt::catch(|| written(read(changed.clone())?)),
-    )? {
+    let back: String = match rt::handled(rt::catch(|| written(&read(&changed)?)))? {
         Some(x) => x,
         None => changed.clone(),
     };

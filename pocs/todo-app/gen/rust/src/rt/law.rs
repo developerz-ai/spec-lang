@@ -222,7 +222,7 @@ impl<P: Program> Laws<'_, P> {
         for _ in 0..self.cfg.steps {
             let e = random_event(&mut m, rng, &law.mentions, law.traced)?;
             match m.call(&e) {
-                Ok(reply) => run.steps.push((e, reply.into())),
+                Ok(reply) => run.steps.push((e, reply)),
                 Err(h) => {
                     run.stopped = Some(Note::of(&h));
                     break;

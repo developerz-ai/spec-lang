@@ -9,7 +9,7 @@ use crate::machine::Machine;
 pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::any(
                 &(Range {
                     lo: 1,
@@ -17,7 +17,7 @@ pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
                     inclusive: true,
                 })
                     .list()?,
-                |n: Int| -> R<bool> { Ok(w.stage == crate::hop::levels::level(n)?) },
+                |&n: &Int| -> R<bool> { Ok(w.stage == crate::hop::levels::level(n)?) },
             )
         },
     )
@@ -29,10 +29,10 @@ pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
+        |s: &crate::machine::Step| -> R<bool> {
             rt::list::all(
                 &s.before.taken.iter().cloned().collect::<Vec<_>>(),
-                |g: Int| -> R<bool> { Ok(s.after.taken.contains(&g)) },
+                |&g: &Int| -> R<bool> { Ok(s.after.taken.contains(&g)) },
             )
         },
     )
@@ -44,7 +44,7 @@ pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |it: crate::machine::Step| -> R<bool> { Ok(it.after.lives <= it.before.lives) },
+        |it: &crate::machine::Step| -> R<bool> { Ok(it.after.lives <= it.before.lives) },
     )
 }
 
@@ -54,11 +54,10 @@ pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
+        |s: &crate::machine::Step| -> R<bool> {
             Ok(
                 !(s.before.mode != crate::hop::model::Mode::Playing)
-                    || ((matches!(&s.reply, crate::machine::Reply::Err(_)))
-                        && (s.after == s.before)),
+                    || ((s.reply.is_err()) && (s.after == s.before)),
             )
         },
     )
@@ -70,11 +69,8 @@ pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
-            Ok(
-                !(matches!(&s.reply, crate::machine::Reply::Ok(_)))
-                    || (s.after.ticks == rt::int::add(s.before.ticks, 1)?),
-            )
+        |s: &crate::machine::Step| -> R<bool> {
+            Ok(!(s.reply.is_ok()) || (s.after.ticks == rt::int::add(s.before.ticks, 1)?))
         },
     )
 }

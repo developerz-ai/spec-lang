@@ -258,11 +258,16 @@ fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
         Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => false,
     };
     let mut call = Vec::from_iter(machine.then(|| "m".to_string()));
+    let lent = match c.decl {
+        Named::Rule(r) => cx.lent_by(&cx.lir.rule(r).params, &cx.lir.rule(r).body),
+        Named::Fn(f) => cx.lent_by(&cx.lir.func(f).params, &cx.lir.func(f).body),
+        _ => Vec::new(),
+    };
     for (i, p) in c.params.iter().enumerate() {
         let t = cx.ty(&cx.lty(&app.types[p.ty].declared), None);
         let getter = if p.has_default { "arg_or_default" } else { "arg" };
         lines.push(format!("let a{i} = rt::app::{getter}::<{t}>(&mut args, {:?})?;", p.name));
-        call.push(format!("a{i}"));
+        call.push(if lent.get(i) == Some(&true) { format!("&a{i}") } else { format!("a{i}") });
     }
     let path = cx.names.path(None, c.info.module, &ident(&c.info.name));
     lines.push(format!("Ok({path}({})?.to_data())", call.join(", ")));

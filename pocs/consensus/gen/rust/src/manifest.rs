@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 fn call_done_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<crate::raft::server::Turn>(&mut args, "turn")?;
-    Ok(crate::raft::node::done(m, a0)?.to_data())
+    Ok(crate::raft::node::done(m, &a0)?.to_data())
 }
 
 fn call_start_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
@@ -33,7 +33,7 @@ fn call_beat_3(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
 fn call_hear_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     let mut args = args.into_iter();
     let a0 = rt::app::arg::<String>(&mut args, "line")?;
-    Ok(crate::raft::node::hear(m, a0)?.to_data())
+    Ok(crate::raft::node::hear(m, &a0)?.to_data())
 }
 
 fn call_ask_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {

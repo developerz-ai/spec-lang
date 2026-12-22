@@ -252,13 +252,13 @@ pub fn draw_text(
 /// It writes nothing.
 pub fn present(m: &mut Machine) -> R<()> {
     let f: crate::hop::render::Frame = crate::hop::render::scene(
-        crate::hop::world::view(m)?,
+        &crate::hop::world::view(m)?,
     )?;
     clear_background(m, f.sky.clone())?;
     begin_mode_3d(m, f.eye.clone(), f.target.clone())?;
     begin_lit(m, f.time)?;
-    for d in f.world.clone() {
-        match &d {
+    for d in &f.world {
+        match d {
             crate::hop::render::Draw::Cube { r#box: tmp1, color: tmp2, .. } => {
                 let b = (*tmp1).clone();
                 let color = (*tmp2).clone();
@@ -279,7 +279,7 @@ pub fn present(m: &mut Machine) -> R<()> {
     }
     end_lit(m)?;
     end_mode_3d(m)?;
-    for l in f.labels.clone() {
+    for l in &f.labels {
         draw_text(m, l.text.clone(), l.x, l.y, l.size, l.color.clone())?;
     }
     Ok(())

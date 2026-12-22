@@ -24,6 +24,7 @@ mod project;
 mod seen;
 mod stmt;
 mod undo;
+mod value;
 
 use pending::PENDING;
 use spec_lang_diag::Diag;

@@ -22,6 +22,9 @@ pub mod text;
 pub mod trace;
 pub mod undo;
 
+// A program has those of these that it uses.
+pub mod memo;
+
 pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
 pub use show::Show;

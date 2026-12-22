@@ -14,7 +14,7 @@ pub fn touch_matches_raylib(
     rt::digest::value("a", &a);
     rt::digest::value("b", &b);
     rt::assert(
-        crate::hop::geom::touches(a.clone(), b.clone())?
+        crate::hop::geom::touches(&a, &b)?
             == crate::hop::screen::check_collision_boxes(a.clone(), b.clone())?,
     )?;
     Ok(())
