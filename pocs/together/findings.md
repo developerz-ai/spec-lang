@@ -13,7 +13,7 @@ What the docs or the toolchain got wrong, found by this program. Each was sent t
 | # | Where | What | Status |
 |---|---|---|---|
 | 1 | printed Rust, `cli` store | a `Text` with a line break is written raw into the JSON store, and the program can never read that store again | fixed |
-| 2 | `cli` store | Ruby keeps the states of the modules whose rules the app reaches, the other three those of the whole program: neither reads the other's file | decided for Ruby's reading, not landed |
+| 2 | `cli` store | Ruby kept the states of the modules whose rules the app reaches, the other three those of the whole program: neither read the other's file | fixed, as Ruby had it: each of the four reads what any of them wrote, and all write the same bytes |
 | 3 | printed C++ | `xs.fold(Set(), (s, x) => s + Set(x))` did not compile | fixed |
 | 4 | printed Rust | five clippy lints that `-D warnings` turns into errors, and a list constant in capitals prints as a function in capitals | fixed; the constant is still lower case here |
 | 5 | printed TypeScript, runtime of the tests | `test/support/seen.ts` and `generate.ts` failed the linter of every printed project | fixed |
@@ -24,7 +24,7 @@ What the docs or the toolchain got wrong, found by this program. Each was sent t
 ## Surprises
 
 - **Laws passed because nothing happened.** The first laws were green on a program that threw away every change that came too early. A text that never got a change agrees with everybody. A law about agreement needs one beside it that says something arrives.
-- **A private rule is a door.** The first model had a private rule `keep(who, did)` that stored what it was given. A trace may start from any calls of the module's rules, private ones too, so the laws were asked of worlds in which somebody had stored nonsense. That is right, and it is the reason the page and the room hold no rule that takes ready-made data.
+- **A private rule is a door.** The first model had a private rule `keep(who, did)` that stored what it was given. A trace may start from any calls of the module's rules, private ones too, so the laws were asked of worlds in which somebody had stored nonsense. So the page and the room hold no rule that takes ready-made data. Since then a start is no longer built of a private rule that only other rules call.
 - **What a world is had to be said.** Half of the traces start from a drawn world. Three laws exist to say which worlds are histories at all. They were written because the toolchain showed a world that is none, and each has caught a planted mistake since.
 - **A model needs its own measure.** With texts of any length and no end to the edits, one run took minutes, and most calls were refused for a place past the end. Seven changes, places that wrap round and a rule that brings all that is missing changed that: four planted mistakes that 200 traces had passed over are found by 200 traces now.
 - **"0 that no check notices" was no answer.** `--mutate` on the walk, the shared text and the desk said that of 124 changes, and that 51 were stopped undecided. The cause was the toolchain's own bound on a run, finding 7. With the bound lifted there were some that nobody noticed, and rightly: no check ever cut more than there is, so the guard that refuses it could go. It has its cases now. Of 126 changes 112 are noticed, 7 are no program and 5 take too many steps. Two are noticed by nobody and change nothing: the first character of the walk sets `certain` or ends it, so what `certain` starts with is never read; and nobody types two pieces between the same two characters, for the first is in their own line when they type the second.
@@ -42,9 +42,7 @@ Method: 8 cores, shared with many other builds, so processor seconds and not wal
 | the same checks as printed TypeScript | `gen/bun/bin/test` | 38 s |
 | the history that splits the algorithm of 2019 | `spec-lang test rivals --find ..`, 1,000 traces of 25 steps | 0.5 s |
 | 1,000 published histories as printed C++ | one process each, `together play` | 51 s |
-| one published history as printed Ruby, without its JIT (*) | the same, 16 runs | 2.7 to 4.1 s |
-
-(*) Taken before the last change of `shared.slg`, which made its functions take less.
+| one published history as printed Ruby, without its JIT | the same, 6 runs | 3.9 to 4.6 s |
 
 The gate on a hosted machine of GitHub, by the clock, one run: `spec` 10 s, `apps` 70 s, of which C++ 36, Rust 27, TypeScript 19 and Ruby 17, side by side, then the vectors 12 s. It was meant to stay under a minute and does not there.
 

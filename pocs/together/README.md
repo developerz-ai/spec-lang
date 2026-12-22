@@ -119,7 +119,6 @@ The histories that were printed (appendices A.1.8 and A.1.9, figures 7 and 10) a
 
 ## Limits
 
-- A person keeps to one program: the file in which Ruby keeps a desk is not read by the other three, nor theirs by Ruby ([finding 2](findings.md#spec-errors)).
 - Sampling, not proof: 200 histories of up to seven changes by three people. What needs more people or a longer way round can be missed, and one known mistake is.
 - The text never forgets. Erased characters stay for ever, and nobody notices when everybody has heard of them. The paper has the same limit and names ways round it.
 - Undo takes back one edit, and in the page every key is one. A person expects a word.
