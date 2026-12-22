@@ -159,7 +159,7 @@ fn a_test_says_what_it_leaves_waiting_unless_it_asks() {
 fn a_property_says_what_its_first_run_left() {
     let program = "state n: Int = 0; rule no(k: Int) = { if k > 5 { fail Busy; } }
         @retry(3, backoff: 5s) task work(k: Int) = { no(k); }
-        test some(k: 0..=9, wait: 0..=4) = { clock.advance(wait * 1s); work.start(k); assert n == 0; }";
+        test some(k: 0..=9, wait: 0..=9999) = { clock.advance(wait * 1s); work.start(k); assert n == 0; }";
     let after = |runs| left(program, Config { runs, jobs: 1, ..Config::default() });
     let one = (1..).map(after).find(|all| !all[0].1.is_empty()).unwrap();
     assert_eq!((one[0].1.len(), one[0].1[0].step, one[0].1[0].due - one[0].1[0].end), (1, 1, 5_000_000_000));

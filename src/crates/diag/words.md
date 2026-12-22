@@ -165,7 +165,7 @@ test is_one_of_them(a: Int, b: Int) = {
 
 ## `@given`
 
-> starting world of a test; a test name starts from its end state
+> starting world of a test or a law; a test name starts from its end state
 
 ```slg
 state stamps: 0..=10 = 0;

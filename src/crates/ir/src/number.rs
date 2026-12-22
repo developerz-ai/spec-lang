@@ -50,23 +50,14 @@ pub(crate) fn number(p: &mut Program) {
     for t in &mut p.tests {
         n.info(&mut t.info);
         n.params(&mut t.params);
-        for g in &mut t.given {
-            match g {
-                Given::Place { place, value, .. } => {
-                    n.place(place);
-                    n.expr(value);
-                }
-                Given::Test { .. } => {}
-                Given::Do { call, .. } => n.expr(call),
-                Given::Install { args, .. } => n.exprs(args.iter_mut()),
-            }
-        }
+        n.givens(&mut t.given);
         n.cases(&mut t.cases);
         n.block(&mut t.body);
     }
     for l in &mut p.laws {
         n.info(&mut l.info);
         n.params(&mut l.params);
+        n.givens(&mut l.given);
         n.expr(&mut l.body);
     }
     for a in &mut p.apps {
@@ -284,6 +275,20 @@ impl Numbers {
         match e {
             Expect::Value(v) => self.expr(v),
             Expect::Fail(f) => self.exprs(f.args.iter_mut()),
+        }
+    }
+
+    fn givens(&mut self, given: &mut [Given]) {
+        for g in given {
+            match g {
+                Given::Place { place, value, .. } => {
+                    self.place(place);
+                    self.expr(value);
+                }
+                Given::Test { .. } => {}
+                Given::Do { call, .. } => self.expr(call),
+                Given::Install { args, .. } => self.exprs(args.iter_mut()),
+            }
         }
     }
 

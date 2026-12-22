@@ -112,7 +112,7 @@ pub(crate) struct Ctx<'p> {
     end_worlds: HashMap<TestId, (Ran, Came)>,
     /// The tests whose runs the check of now has been counted for.
     counted: BTreeSet<TestId>,
-    running: Vec<TestId>,
+    running: Vec<DeclRef>,
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
     pub(crate) draws: bool,
@@ -227,14 +227,32 @@ impl<'p> Ctx<'p> {
 
     /// A fresh interpreter at a test's `@given` world.
     pub(crate) fn given(&mut self, t: TestId) -> Result<Interp<'p>, Run> {
-        let decl = self.prog.qualified(&self.prog.test(t).info);
+        self.start_of(DeclRef::Test(t), self.draws.then(|| self.world_seed(t, &[])))
+    }
+
+    /// A fresh interpreter at the `@given` world of a law, where each of its traces begins with a seed of its own.
+    pub(crate) fn given_of_law(&mut self, l: LawId) -> Result<Interp<'p>, Run> {
+        self.start_of(DeclRef::Law(l), None)
+    }
+
+    /// What `@given` says of a test or a law, item by item, and nothing of any other declaration.
+    fn givens(&self, d: DeclRef) -> &'p [Given] {
+        match d {
+            DeclRef::Test(t) => &self.prog.test(t).given,
+            DeclRef::Law(l) => &self.prog.law(l).given,
+            _ => &[],
+        }
+    }
+
+    fn start_of(&mut self, of: DeclRef, seed: Option<u64>) -> Result<Interp<'p>, Run> {
+        let decl = self.prog.qualified(self.prog.info(of));
         let mut it = self.interp().map_err(Run::Fail)?;
-        self.installs(&mut it, t, &mut Vec::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
-        if self.draws {
-            it.seed(self.world_seed(t, &[]));
+        self.installs(&mut it, of, &mut Vec::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
+        if let Some(seed) = seed {
+            it.seed(seed);
         }
         let mut stated = Stated::default();
-        for (i, g) in self.prog.test(t).given.iter().enumerate() {
+        for (i, g) in self.givens(of).iter().enumerate() {
             let at = format!("given[{i}]");
             let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
             match g {
@@ -274,7 +292,7 @@ impl<'p> Ctx<'p> {
                     }
                 }
                 Given::Test { test, span } => {
-                    if self.running.contains(test) || *test == t {
+                    if self.running.contains(&DeclRef::Test(*test)) || DeclRef::Test(*test) == of {
                         return Err(Run::Fail(
                             Diag::error("E-TYPE-MISMATCH", *span, "`@given` tests form a cycle").with_decl(decl),
                         ));
@@ -289,7 +307,7 @@ impl<'p> Ctx<'p> {
                             .with_decl(decl),
                         ));
                     }
-                    self.running.push(t);
+                    self.running.push(of);
                     let parent = self.end_of(*test).run;
                     self.running.pop();
                     let name = self.prog.qualified(&self.prog.test(*test).info);
@@ -336,30 +354,31 @@ impl<'p> Ctx<'p> {
         Ok(it)
     }
 
-    /// The pretends of a test: those of the tests it starts from, then its own in their place, each at its starting state.
-    /// Two of those tests that ran one handler differently leave the choice to the test. An error comes with its place
-    /// in the `@given` of `t`; `path` leads from the test that runs to `t`.
-    fn installs(&self, it: &mut Interp<'p>, t: TestId, path: &mut Vec<TestId>) -> Result<(), (Diag, String)> {
-        let given = || self.prog.test(t).given.iter().enumerate().map(|(i, g)| (format!("given[{i}]"), g));
+    /// The pretends of a test or a law: those of the tests it starts from, then its own in their place, each at its
+    /// starting state. Two of those tests that ran one handler differently leave the choice to it. An error comes with
+    /// its place in the `@given` of `of`; `path` leads from what runs to `of`.
+    fn installs(&self, it: &mut Interp<'p>, of: DeclRef, path: &mut Vec<DeclRef>) -> Result<(), (Diag, String)> {
+        let given = || self.givens(of).iter().enumerate().map(|(i, g)| (format!("given[{i}]"), g));
         let its_own = |h: HandlerId| {
             given()
                 .any(|(_, g)| matches!(g, Given::Install { pretend, .. } if self.prog.pretend(*pretend).handler == h))
         };
         let by_default = it.machine.installed.clone();
         let mut inherited: BTreeMap<HandlerId, (Installed, Span, String)> = BTreeMap::new();
-        path.push(t);
+        path.push(of);
         for (at, g) in given() {
             let Given::Test { test, span } = g else { continue };
-            if path.contains(test) {
+            let parent = DeclRef::Test(*test);
+            if path.contains(&parent) {
                 continue;
             }
             it.machine.installed.clone_from(&by_default);
-            self.installs(it, *test, path).map_err(|(d, _)| (d, at.clone()))?;
+            self.installs(it, parent, path).map_err(|(d, _)| (d, at.clone()))?;
             for (h, x) in it.machine.installed.iter().filter(|(h, x)| by_default.get(h) != Some(x)) {
                 if let Some((_, first, _)) = inherited.get(h).filter(|(first, ..)| first != x && !its_own(*h)) {
                     let what = format!("run another pretend for `{}`", self.prog.handler(*h).info.name);
                     let d = twice(self.prog, &what, *first, *span);
-                    return Err((d.with_note("name the one this test runs in its own `@given`"), at));
+                    return Err((d.with_note("name the one that runs here in this `@given`"), at));
                 }
                 inherited.insert(*h, (x.clone(), *span, at.clone()));
             }

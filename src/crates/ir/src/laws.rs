@@ -23,7 +23,7 @@ pub fn whole_decides(p: &Program, l: LawId) -> bool {
 /// step, so `l` rests on itself: with the initial world and every step of its rules checked, that is induction. It says
 /// it of the traces of another law only when every rule that writes what it reads is one it traces, else a rule it
 /// never looked at may lead to the world it rules out; and only when both trace a rule of one module, wherever the laws
-/// themselves are written.
+/// themselves are written. A law with a `@given` speaks of what one world leads to, and says it of no start.
 pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
     Narrowing::of(p).by(l)
 }
@@ -39,7 +39,8 @@ impl Narrowing {
     pub fn of(p: &Program) -> Self {
         let mut written = None;
         let laws = laws(p).map(|l| {
-            let alone = speaks_of_states(p, l);
+            // What holds of all that one world leads to says nothing of a world somewhere else.
+            let alone = p.law(l).given.is_empty() && speaks_of_states(p, l);
             let inductive = alone && keeps(p, l, written.get_or_insert_with(|| all_writes(p)));
             (traced_modules(p, l), alone, inductive)
         });
@@ -136,7 +137,7 @@ pub fn of_every_world(p: &Program) -> Vec<LawId> {
 /// Whether a world that was stored must meet the law: it says what every world the program reaches is, and says it
 /// without another parameter.
 pub fn binds_stored(p: &Program, l: LawId) -> bool {
-    p.law(l).params.len() == 1 && keeps(p, l, &all_writes(p))
+    p.law(l).params.len() == 1 && p.law(l).given.is_empty() && keeps(p, l, &all_writes(p))
 }
 
 fn laws(p: &Program) -> impl Iterator<Item = LawId> {

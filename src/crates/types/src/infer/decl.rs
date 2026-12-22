@@ -179,6 +179,7 @@ impl<'p> Infer<'p> {
     fn law(&mut self, l: LawId) {
         let l = self.p.law(l);
         let mut b = self.body(&l.info);
+        l.given.iter().enumerate().for_each(|(i, g)| b.part(Part::Given(i), |b| b.given(g)));
         b.params(&l.params);
         b.part(Part::Body, |b| b.check(&l.body, &Type::Bool, Why::Truth("a law")));
     }

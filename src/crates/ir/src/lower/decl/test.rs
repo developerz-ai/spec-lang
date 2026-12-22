@@ -36,10 +36,7 @@ impl Lowerer {
     }
 
     pub(super) fn test_body(&mut self, t: TestId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let mut given = Vec::new();
-        for (i, e) in clauses(&decl.notes, "given").enumerate() {
-            given.push(self.lower_given(m, e, &given).map_err(|e| e.with_at(format!("given[{i}]")))?);
-        }
+        let given = self.lower_givens(m, decl)?;
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let cases = self.lower_cases(m, &sig, decl)?;
@@ -57,6 +54,15 @@ impl Lowerer {
         x.cases = cases;
         x.body = body;
         Ok(())
+    }
+
+    /// The items of the `@given` of a test or a law.
+    pub(super) fn lower_givens(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Given>> {
+        let mut given = Vec::new();
+        for (i, e) in clauses(&decl.notes, "given").enumerate() {
+            given.push(self.lower_given(m, e, &given).map_err(|e| e.with_at(format!("given[{i}]")))?);
+        }
+        Ok(given)
     }
 
     /// One item of a `@given`, behind those `before` it.

@@ -41,12 +41,25 @@ pub enum Given {
     Install { pretend: PretendId, args: Args, span: Span },
 }
 
+impl Given {
+    pub fn span(&self) -> Span {
+        match self {
+            Given::Place { span, .. }
+            | Given::Test { span, .. }
+            | Given::Do { span, .. }
+            | Given::Install { span, .. } => *span,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct LawDecl {
     pub info: DeclInfo,
     /// Every parameter; at most one has type [`Ty::Trace`]. Without one the law is checked on drawn values and one
     /// world.
     pub params: Vec<Param>,
+    /// The world every trace starts from. Empty: any that the types, the flows and the laws allow.
+    pub given: Vec<Given>,
     pub body: Expr,
 }
 

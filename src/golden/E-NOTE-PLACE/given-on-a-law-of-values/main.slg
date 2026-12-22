@@ -1,0 +1,12 @@
+// A law without a trace speaks of values, and none of them is in a world.
+state level: Int = 0;
+
+fn up(n: Int) -> Int = n + 1;
+
+test at_nothing = {
+  assert up(level) == 1;
+}
+
+@given(at_nothing) //~ E-NOTE-PLACE
+law more(n: Int) =
+  up(n) > n;

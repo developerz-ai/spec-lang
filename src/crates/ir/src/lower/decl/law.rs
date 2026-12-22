@@ -12,7 +12,7 @@ use spec_lang_syntax::ast;
 impl Lowerer {
     pub(super) fn declare_law(&mut self, info: DeclInfo) -> DeclRef {
         let p = Self::placeholder(info.span);
-        self.prog.laws.push(LawDecl { info, params: Vec::new(), body: p });
+        self.prog.laws.push(LawDecl { info, params: Vec::new(), given: Vec::new(), body: p });
         DeclRef::Law(LawId(next_id(self.prog.laws.len() - 1)))
     }
 
@@ -32,6 +32,15 @@ impl Lowerer {
     }
 
     pub(super) fn law_body(&mut self, l: LawId, m: ModuleId, decl: &ast::Decl) -> R<()> {
+        let given = self.lower_givens(m, decl)?;
+        if let Some(g) = given.first()
+            && self.prog.laws[l.index()].trace().is_none()
+        {
+            let what = "a law without a trace reads no state, so it starts from no world";
+            return Err(IrError::error("E-NOTE-PLACE", g.span(), what)
+                .with_note("one that speaks of what happens takes a trace: `t: Trace[..]`"));
+        }
+        self.prog.laws[l.index()].given = given;
         let mut cx = self.params_cx(m, BodyKind::Law, &decl.params);
         let v = body_value(decl).ok_or_else(|| IrError::error("E-TYPE-MISMATCH", decl.span, "a law needs a body"))?;
         self.prog.laws[l.index()].body = self.lower_value(&mut cx, v)?;

@@ -363,21 +363,12 @@ pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
         DeclRef::Test(t) => {
             let t = p.test(t);
             params(&t.params, &mut out);
-            for g in &t.given {
-                match g {
-                    Given::Place { place, value, .. } => {
-                        out.extend(keys(place));
-                        out.push(value);
-                    }
-                    Given::Test { .. } => {}
-                    Given::Do { call, .. } => out.push(call),
-                    Given::Install { args, .. } => out.extend(args.iter().flatten()),
-                }
-            }
+            givens(&t.given, &mut out);
             cases(&t.cases, &mut out);
         }
         DeclRef::Law(l) => {
             params(&p.law(l).params, &mut out);
+            givens(&p.law(l).given, &mut out);
             out.push(&p.law(l).body);
         }
         DeclRef::App(a) => out.extend(p.app(a).notes.iter().flat_map(NoteUse::exprs)),
@@ -431,6 +422,20 @@ fn params<'a>(params: &'a [Param], out: &mut Vec<&'a Expr>) {
     for x in params {
         out.extend(&x.default);
         out.extend(x.labels.iter().filter_map(label));
+    }
+}
+
+fn givens<'a>(given: &'a [Given], out: &mut Vec<&'a Expr>) {
+    for g in given {
+        match g {
+            Given::Place { place, value, .. } => {
+                out.extend(keys(place));
+                out.push(value);
+            }
+            Given::Test { .. } => {}
+            Given::Do { call, .. } => out.push(call),
+            Given::Install { args, .. } => out.extend(args.iter().flatten()),
+        }
     }
 }
 

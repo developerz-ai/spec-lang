@@ -64,6 +64,9 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
     refuse::declaration(&d.info)?;
+    if let Some(g) = d.given.first() {
+        return Err(Diag::unsupported(g.span(), "a `@given` on a law"));
+    }
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let traced = d.trace();

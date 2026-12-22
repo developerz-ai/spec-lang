@@ -155,7 +155,8 @@ fn tests_without_expectations(p: &Program, out: &mut Vec<Diag>) {
     let parents: BTreeSet<TestId> = p
         .tests
         .iter()
-        .flat_map(|t| t.given.iter())
+        .flat_map(|t| &t.given)
+        .chain(p.laws.iter().flat_map(|l| &l.given))
         .filter_map(|g| if let Given::Test { test, .. } = g { Some(*test) } else { None })
         .collect();
     for (i, t) in p.tests.iter().enumerate() {

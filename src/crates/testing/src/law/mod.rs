@@ -13,20 +13,21 @@ mod verdict;
 use crate::counterexample::{BrokenTrace, Counterexample, Ended};
 use crate::found::Found;
 use crate::report::{Calls, Traces};
-use crate::scenario::Ctx;
+use crate::scenario::{Ctx, Run};
 use crate::trace::{Moves, TraceRun, generate};
 pub(crate) use again::again;
 pub use retold::{Retold, RetoldStep, retold};
 pub(crate) use says::{says, says_of_values};
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::Value;
 use spec_lang_engine::display::show;
+use spec_lang_engine::world::RunState;
+use spec_lang_engine::{Value, World};
 use spec_lang_ir::laws::{narrowing, whole_decides};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
-use start::{lawful_world, other_params, sets};
+use start::{Admitted, admits, lawful_world, other_params, sets};
 use std::collections::BTreeSet;
 pub(crate) use verdict::claim;
 use verdict::{Break, How, judge};
@@ -64,6 +65,42 @@ impl<'p> Law<'p> {
 /// The law's other parameters, by name.
 type Others = Vec<(String, Value)>;
 
+/// The world of a law's `@given`, once for the check: it can be built, and no law that speaks of it is false of it.
+fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Ended> {
+    let Some(item) = law.decl.given.first() else { return Ok(()) };
+    let decl = ctx.prog.qualified(&law.decl.info);
+    let it = ctx.given_of_law(law.id).map_err(|run| match run {
+        Run::Fail(d) | Run::Blocked(d) => Ended::stopped(d),
+        Run::Pass { .. } | Run::Refused(..) => Ended::stopped(Diag::unsupported(item.span(), "this `@given`")),
+    })?;
+    if let Admitted::No(by) = admits(ctx, law, &it.world, &mut Rng::new(0)).map_err(Ended::stopped)? {
+        let what = format!("law `{}` is false of the world this `@given` makes", ctx.prog.law(by).info.name);
+        let at = ctx.prog.location(ctx.prog.law(by).info.name_span);
+        let d = Diag::error("E-WORLD", item.span(), what).with_decl(decl).with_note(format!("the law stands at {at}"));
+        return Err(Ended::stopped(d));
+    }
+    if let Some(task) = waits_unseen(ctx.prog, law, &it.world) {
+        let (task, name) = (&ctx.prog.rule(task).info.name, &law.decl.info.name);
+        let d =
+            Diag::error("E-OPEN", item.span(), format!("`{task}` waits in this world, and `{name}` does not trace it"));
+        let d = d.with_alternative("it goes on in the traces", Vec::new()).with_alternative("it is over", Vec::new());
+        return Err(Ended::stopped(d.with_decl(decl).with_note(format!(
+            "it goes on: `{task}` in the `Trace[..]` of the law; it is over: `tasks.drain();` in the test that starts it"
+        ))));
+    }
+    // The draws of a trace from such a world are not built.
+    Err(Ended::stopped(Diag::unsupported(item.span(), "a trace from the `@given` of a law").with_decl(decl)))
+}
+
+/// A task with a run under way in `world` whose steps no trace of the law can have: neither the law nor what it traces
+/// names it.
+fn waits_unseen(p: &Program, law: &Law<'_>, world: &World) -> Option<RuleId> {
+    let (_, traced) = law.decl.trace()?;
+    let seen = p.caused_by(traced);
+    let live = world.flight.runs.iter().filter(|(_, run)| matches!(run.state, RunState::Live));
+    live.map(|(key, _)| key.task).find(|task| !seen.contains(task))
+}
+
 /// Check a law over traces; `counted` says what was judged.
 pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ended {
     let (program, prog, cfg) = (ctx.program, ctx.prog, ctx.cfg);
@@ -72,6 +109,9 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         let d = Diag::error("E-TYPE-MISMATCH", info.span, "a law needs a Trace parameter");
         return Ended::stopped(d.with_decl(prog.qualified(info)));
     };
+    if let Err(ended) = given(ctx, &law) {
+        return ended;
+    }
     ctx.study(&law.mentions);
     let one = |ctx: &mut Ctx<'_>, i| {
         let watch = ctx.watched.by.clone();

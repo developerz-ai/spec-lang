@@ -201,20 +201,7 @@ impl Collector<'_> {
             DeclRef::Test(id) => {
                 let t = p.test(id);
                 self.params(&t.params);
-                for g in &t.given {
-                    match g {
-                        Given::Place { place, value, .. } => {
-                            self.place(place, RefKind::Sets);
-                            self.expr(value);
-                        }
-                        Given::Test { test, .. } => self.to(RefKind::Given, DeclRef::Test(*test)),
-                        Given::Do { call, .. } => self.expr(call),
-                        Given::Install { pretend, args, .. } => {
-                            self.to(RefKind::Given, DeclRef::Pretend(*pretend));
-                            args.iter().flatten().for_each(|a| self.expr(a));
-                        }
-                    }
-                }
+                self.givens(&t.given);
                 self.phase = Phase::Body;
                 self.block(&t.body);
                 self.cases(&t.cases);
@@ -222,6 +209,7 @@ impl Collector<'_> {
             DeclRef::Law(id) => {
                 let l = p.law(id);
                 self.params(&l.params);
+                self.givens(&l.given);
                 self.phase = Phase::Body;
                 self.expr(&l.body);
             }
@@ -329,6 +317,23 @@ impl Collector<'_> {
                 if let Some(t) = timer {
                     self.to(RefKind::Calls, DeclRef::Fn(t.next));
                     t.args.iter().for_each(|e| self.expr(e));
+                }
+            }
+        }
+    }
+
+    fn givens(&mut self, given: &[Given]) {
+        for g in given {
+            match g {
+                Given::Place { place, value, .. } => {
+                    self.place(place, RefKind::Sets);
+                    self.expr(value);
+                }
+                Given::Test { test, .. } => self.to(RefKind::Given, DeclRef::Test(*test)),
+                Given::Do { call, .. } => self.expr(call),
+                Given::Install { pretend, args, .. } => {
+                    self.to(RefKind::Given, DeclRef::Pretend(*pretend));
+                    args.iter().flatten().for_each(|a| self.expr(a));
                 }
             }
         }

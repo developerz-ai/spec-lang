@@ -146,6 +146,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
 | time that passes in a trace, `at` of a step; the engine runs it, the printers refuse it | yes | world-clock, world-timers |
 | `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
+| `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
 | `t.eventually`, `t.within` | refused | E-UNSUPPORTED/liveness |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |

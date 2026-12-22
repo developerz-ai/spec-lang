@@ -1,0 +1,19 @@
+// The world of a law's `@given` is a claim of its author: one that another law rules out is no start.
+state level: Int = 0;
+
+rule up() = {
+  if level < 9 { level = level + 1; }
+}
+
+law never_above_nine(t: Trace[up]) = t.states.all(w => w.level <= 9);
+
+@given(level -> 12) //~ E-WORLD
+law only_up(t: Trace[up]) = t.steps.all(s => s.after.level >= s.before.level);
+
+@given(at_nothing) //~ F-BLOCKED
+law from_a_red_test(t: Trace[up]) = t.steps.all(s => s.after.level >= s.before.level);
+
+test at_nothing = {
+  up();
+  assert level == 0; //~ F-TEST
+}

@@ -62,7 +62,7 @@ Callers never change when the body does.
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
-| `@given(state -> value, handler, other_test)` | starting world of a test; a test name starts from its end state |
+| `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |
 | `@pii` `@secret` `@tenant(x)` | information-flow labels, also on parameters |
 | `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On an entity: `@access(owner -> all, admin -> read)`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |

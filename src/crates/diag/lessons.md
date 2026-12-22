@@ -345,7 +345,7 @@ test takes_until_empty = {
 
 ## `F-BLOCKED`
 
-> starting world of a test; a test name starts from its end state
+> starting world of a test or a law; a test name starts from its end state
 
 ```slg
 state n: Int = 0;

@@ -14,8 +14,8 @@ pub(super) const SPECS: &[NoteSpec] = &[
     NoteSpec {
         name: "given",
         takes: Takes::Clauses("place -> value"),
-        on: &["test"],
-        means_on: &["test"],
+        on: &["test", "law"],
+        means_on: &["test", "law"],
         repeats: false,
     },
 ];

@@ -63,7 +63,9 @@ test no_self_transfer = {
 
 ## Where a trace starts
 
-From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others. A law is one of a module when its `Trace` names a rule of it, whatever file the law is written in.
+From the law's `@given`: then every trace starts in that world, none is drawn, and the evidence names it, ``200 traces of up to 40 steps from three_servers``, because the law says nothing of any other start. So it narrows no other law, and binds no stored world. Several items mean what they mean on a test. A world on which another state law is false is `E-WORLD`.
+
+Without one, from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others. A law is one of a module when its `Trace` names a rule of it, whatever file the law is written in.
 
 A world that calls lead to is reached the way a caller of the program reaches it. A private rule without a trigger that other rules call is called with what they give it, so it leads to no start of its own, unless the law's `Trace` names it.
 
