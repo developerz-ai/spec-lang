@@ -59,6 +59,7 @@ struct Place {
     after_dot: bool,
     before_dot: bool,
     before_colon: bool,
+    in_hole: bool,
     in_head: bool,
 }
 
@@ -93,6 +94,8 @@ impl<'l, 'p> Reader<'l, 'p> {
                 after_dot: is(at.checked_sub(1), Punct::Dot),
                 before_dot: is(Some(at + 1), Punct::Dot),
                 before_colon: is(Some(at + 1), Punct::Colon),
+                in_hole: matches!(&toks[..at], [before @ .., mark]
+                    if mark.kind == TokenKind::Punct(Punct::Question) && !self.is_whole(before)),
                 in_head,
             };
             match t.kind {
@@ -117,9 +120,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 }
                 TokenKind::Punct(p) => {
                     match p {
-                        Punct::LParen => {
-                            open.push(Group { arguments: self.takes_arguments(&toks[..at]), comma: false })
-                        }
+                        Punct::LParen => open.push(Group { arguments: self.is_whole(&toks[..at]), comma: false }),
                         Punct::LBracket | Punct::LBrace => open.push(Group::default()),
                         Punct::RParen | Punct::RBracket | Punct::RBrace => {
                             open.pop();
@@ -134,13 +135,14 @@ impl<'l, 'p> Reader<'l, 'p> {
         }
     }
 
-    /// Whether a `(` behind these lexemes opens arguments or parameters, and not a value of its own. In doubt it
-    /// is a value, of which the hash says more.
-    fn takes_arguments(&self, before: &[Token]) -> bool {
+    /// Whether these lexemes end in a name, a value or a type. Behind one, `(` opens arguments or parameters and `?`
+    /// makes a type optional; anywhere else, `(` opens a value and `?` a hole.
+    fn is_whole(&self, before: &[Token]) -> bool {
         match before {
             [.., dot, name] if dot.kind == TokenKind::Punct(Punct::Dot) => name.kind == TokenKind::Word,
             [.., t] => match t.kind {
                 TokenKind::Word => !KEYWORDS.contains(&self.lexed.text(t.span)),
+                TokenKind::Num => true,
                 TokenKind::Punct(p) => matches!(p, Punct::RParen | Punct::RBracket),
                 _ => false,
             },
@@ -178,8 +180,8 @@ impl<'l, 'p> Reader<'l, 'p> {
             Some(NameTarget::Op(_)) => self.push(text.to_string()),
             None => {
                 self.push(text.to_string());
-                // `x.name` and `name:` never name what a module declares.
-                if !place.after_dot && !place.before_colon {
+                // `x.name`, `name:` and `?name` never name what a module declares.
+                if !place.after_dot && !place.before_colon && !place.in_hole {
                     self.meanings(text);
                 }
             }

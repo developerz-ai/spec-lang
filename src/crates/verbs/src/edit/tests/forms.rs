@@ -342,6 +342,12 @@ fn another_name_reaches_every_word_that_means_it() {
     );
     let got = change(&project, r#"{"edits":[{"op":"rename","target":"reserve","at":"item","to":"no"}]}"#).unwrap();
     assert!(got.contains("t.steps.all(s => s.event.no > 0);"), "{got}");
+    // A hole's name is a label of its own.
+    let got = change(
+        &project,
+        r#"{"edits":[{"op":"replace","target":"twice","at":"n * 2","with":"?twice"},{"op":"rename","target":"twice","to":"double"}]}"#,
+    );
+    assert!(got.unwrap().contains("+fn double(n: Int) -> Int = ?twice;"));
 }
 
 /// What a declaration was first called goes with it; one that is gone leaves its name to another.

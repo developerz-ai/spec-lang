@@ -98,6 +98,9 @@ fn a_word_that_means_another_declaration_counts() {
     // Not every word is a name: a field, a label and a text are only themselves.
     let labels = "type P(x: Int);\nfn takes(p: P) -> Text = if p.with(x: 1).x > 0 then \"x\" else \"\\{x} x\";";
     same(labels, &format!("{labels}\nconst x: Int = 7;"), true);
+    let hole = "fn takes(k: Int) -> Int = if k > 0 then ?twin else(?twin);";
+    same(hole, &format!("{hole}\nfn twin() -> Int = 1;"), true);
+    different(hole, &hole.replace("?twin", "?other"));
 }
 
 #[test]
