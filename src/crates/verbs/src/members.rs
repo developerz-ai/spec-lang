@@ -32,7 +32,7 @@ pub(crate) fn name_states(p: &mut Program) -> bool {
 }
 
 /// Every expression of the program's own declarations, those of their claims included.
-fn expressions(p: &Program) -> Vec<&Expr> {
+pub(crate) fn expressions(p: &Program) -> Vec<&Expr> {
     let mut out = Vec::new();
     for d in p.own() {
         let mut claims = Vec::new();

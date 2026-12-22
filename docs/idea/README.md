@@ -152,7 +152,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `explain`: ten lessons, each word with a program, each code with a wrong one and a right one; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
 | `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
 | `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff` and `story` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
-| `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
+| `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 
 A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).

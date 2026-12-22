@@ -5,7 +5,7 @@ use crate::workspace::{Here, Workspace};
 use spec_lang_ir::{DeclRef, NameTarget, Program};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::Span;
-use spec_lang_verbs::names::{Named, at, declared, rename, uses};
+use spec_lang_verbs::names::{Named, at, declared, rename, type_at, type_of_local, uses};
 use spec_lang_verbs::view::card;
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
@@ -25,6 +25,17 @@ pub(crate) fn word<'w>(w: &'w Workspace, uri: &str, offset: u32) -> Option<Word<
     let here = w.here(uri, offset)?;
     let (what, span) = at(here.p, here.file, here.offset)?;
     Some(Word { here, what, span })
+}
+
+/// What is said of a word that no declaration of the program gives: the member of a value, `size` in `tasks.size`.
+pub(crate) fn hover_type(w: &Workspace, uri: &str, offset: u32) -> Option<Json> {
+    let here = w.here(uri, offset)?;
+    let (ty, span) = type_at(here.p, here.file, here.offset)?;
+    let now = w.now(here.p, span)?;
+    let text = here.p.snippet(span);
+    let shown = if text.contains('\n') { ty } else { format!("{text}: {ty}") };
+    let contents = Object::new().set("kind", "markdown").set("value", format!("```slg\n{shown}\n```"));
+    Some(Object::new().set("contents", contents).set("range", place::range(&now.text, now.lo, now.hi)).into())
 }
 
 fn location(w: &Workspace, p: &Program, span: Span) -> Option<Object> {
@@ -70,7 +81,10 @@ impl Word<'_> {
                 let of = p.qualified(p.info(DeclRef::Type(t)));
                 format!("{}\n\nA variant of `{of}`.", fenced(p.snippet(self.span)))
             }
-            Named::Name(NameTarget::Local(bound)) => fenced(line(p, bound)),
+            Named::Name(NameTarget::Local(bound)) => match type_of_local(p, bound) {
+                Some(ty) => format!("{}\n\n{}", fenced(&format!("{}: {ty}", p.snippet(bound))), fenced(line(p, bound))),
+                None => fenced(line(p, bound)),
+            },
             Named::Param(_, bound) | Named::Field(_, bound) => {
                 let holder = p.own().find(|d| holds(p.info(*d).span, bound)).map(|d| p.qualified(p.info(d)));
                 format!("{}\n\nOf `{}`.", fenced(line(p, bound)), holder.unwrap_or_default())

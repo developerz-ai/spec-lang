@@ -188,7 +188,9 @@ fn a_hover_shows_a_declaration_and_what_leans_on_it() {
     let rule = hover("pub rule a|dd");
     assert!(rule.starts_with("```slg\n@why(\"a number is given once\")\n@uses(tasks.write)\n"), "{rule}");
     assert!(rule.ends_with("`todo.board.add`: 2 checks reach it, 2 declarations name it."), "{rule}");
-    assert_eq!(hover("= tas|k;"), "```slg\nlet task = Task(no, title: title);\n```");
+    let local = "```slg\ntask: Task\n```\n\n```slg\nlet task = Task(no, title: title);\n```";
+    assert_eq!((hover("= tas|k;").as_str(), hover("let ta|sk =").as_str()), (local, local));
+    assert_eq!(hover("= all.si|ze;"), "```slg\nall.size: Int\n```");
     let field = hover("tasks[1].tit|le");
     assert!(field.contains("pub type Task(") && field.ends_with("Of `todo.model.Task`."), "{field}");
 }
@@ -270,7 +272,17 @@ fn a_name_is_offered_where_it_means_something() {
         &["tasks", "task", "no", "title", "add", "Task", "let"],
         &["n", "all"],
     );
-    has(&offered(BOARD_AT, &typing("task."), "  task.|\n"), &["title", "status", "by", "size"], &["tasks", "let"]);
+    // Behind a dot the members of the type, whatever the line still lacks.
+    assert_eq!(offered(BOARD_AT, &typing("task."), "  task.|\n"), ["no", "status", "title"]);
+    has(&offered(BOARD_AT, &typing("let n = tasks."), "tasks.|\n"), &["keys", "size"], &["title", "trim", "let"]);
+    has(&offered(BOARD_AT, &typing("count(task.ti"), "task.ti|\n"), &["title"], &["size", "keys"]);
+    has(&offered(BOARD_AT, &typing("task.title."), "title.|\n"), &["trim", "size"], &["title", "keys"]);
+    // Without a mistake in the other file.
+    offered(BOARD_AT, BOARD, "state |tasks");
+    assert_eq!(
+        offered(LAWS_AT, &LAWS.replace("w.tasks.keys.all(n => w.tasks[n].no == n)", "w."), "w => w.|"),
+        ["tasks"]
+    );
     has(&offered(BOARD_AT, &BOARD.replace("@uses(", "@u("), "@u|("), &["why", "uses", "guard"], &["tasks"]);
     has(
         &offered(BOARD_AT, &BOARD.replace("model.Title;", "model.T"), "model.T|\n"),

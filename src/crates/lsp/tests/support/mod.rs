@@ -1,4 +1,5 @@
 //! An editor that talks to the server: it sends what an editor sends, and keeps what it is told.
+#![allow(dead_code, reason = "each test file uses some of it")]
 
 use spec_lang_cache::Store;
 use spec_lang_wire::{Json, Object};

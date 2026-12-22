@@ -3,10 +3,11 @@
 
 use crate::edit::rename::{slots, words};
 use crate::edit::{Refused, give};
-use crate::members::Slot;
+use crate::members::{Slot, expressions};
 use crate::{Loaded, Overlay, Project};
-use spec_lang_ir::{DeclRef, NameTarget, Program};
+use spec_lang_ir::{DeclRef, ExprKind, NameTarget, Program};
 use spec_lang_syntax::{FileId, Span};
+use spec_lang_types::{Offer, infer, members_of};
 use std::borrow::Borrow;
 
 pub use crate::edit::rename::Named;
@@ -54,6 +55,37 @@ fn word_at(p: &Program, file: FileId, offset: u32) -> Option<Span> {
     let tail: usize = after.chars().take_while(|c| is_word(*c)).map(char::len_utf8).sum();
     let span = |lo: usize, hi: usize| Some(Span::new(file, u32::try_from(lo).ok()?, u32::try_from(hi).ok()?));
     if head + tail == 0 { None } else { span(before.len() - head, before.len() + tail) }
+}
+
+/// The type of what stands at byte `offset`, as source writes it, and that expression: the smallest one that ends with
+/// the word there. A program with mistakes has the types of the rest.
+pub fn type_at(p: &Program, file: FileId, offset: u32) -> Option<(String, Span)> {
+    let word = word_at(p, file, offset)?;
+    type_of(p, |e| e.file == file && e.lo <= word.lo && word.hi <= e.hi)
+}
+
+/// The type of the local or parameter that `bound` declares: that of a word which reads it.
+pub fn type_of_local(p: &Program, bound: Span) -> Option<String> {
+    let reads = p.names.iter().filter(|n| n.to == NameTarget::Local(bound) && n.span != bound);
+    let reads: Vec<Span> = reads.map(|n| n.span).collect();
+    type_of(p, |e| reads.contains(&e)).map(|(ty, _)| ty)
+}
+
+fn type_of(p: &Program, is_meant: impl Fn(Span) -> bool) -> Option<(String, Span)> {
+    let (typed, _) = infer(p);
+    let around = expressions(p).into_iter().filter(|e| is_meant(e.span));
+    let known = around.filter_map(|e| Some((typed.ty(e)?.text(p), e.span)));
+    known.min_by_key(|(_, span)| span.hi - span.lo)
+}
+
+/// What can stand in the place of the member `word`, which the type before its dot need not have.
+pub fn members_in_place_of(p: &Program, word: &str) -> Vec<Offer> {
+    let (typed, _) = infer(p);
+    let before = expressions(p).into_iter().find_map(|e| match &e.kind {
+        ExprKind::Prop { recv, name } | ExprKind::Method { recv, name, .. } if name == word => typed.ty(recv),
+        _ => None,
+    });
+    before.map(|t| members_of(p, t)).unwrap_or_default()
 }
 
 /// The word that declares it; a module has the start of its file. `None` for what no text of the program declares.

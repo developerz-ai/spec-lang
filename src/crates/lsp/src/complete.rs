@@ -1,10 +1,12 @@
 //! What could be written at a place: names that mean something there, by the text up to it.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Doc, Workspace};
 use spec_lang_ir::{DeclRef, Module, Program, TypeDef, UseItem, core_notes};
-use spec_lang_syntax::FileId;
 use spec_lang_syntax::lexer::lex;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
+use spec_lang_syntax::{FileId, parse_all};
+use spec_lang_types::Member;
+use spec_lang_verbs::names::members_in_place_of;
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -63,7 +65,12 @@ pub(crate) fn offers(w: &Workspace, uri: &str, offset: u32) -> Json {
         }
     } else if let Some(receiver) = head.strip_suffix('.') {
         if let Some((p, m)) = module {
-            members(p, m, last_word(receiver), &mut out);
+            let name = last_word(receiver);
+            // The program may call something else by the name of a handler, `tasks`, so that comes later.
+            let _ = of_module(p, m, name, &mut out)
+                || typed_members(w, doc, head, offset, &mut out)
+                || of_handler(p, name, &mut out)
+                || any_member(p, &mut out);
         }
     } else {
         locals(before, &mut out);
@@ -164,19 +171,54 @@ fn names(p: &Program, m: &Module, out: &mut Offers) {
     }
 }
 
-/// Behind `receiver.`: what a module declares, what a handler does, else every member that some value has.
-fn members(p: &Program, m: &Module, receiver: &str, out: &mut Offers) {
+/// Behind `receiver.` where that is a module, what it declares. False for anything else.
+fn of_module(p: &Program, m: &Module, receiver: &str, out: &mut Offers) -> bool {
     let of = m.uses.iter().find_map(|u| match u {
         UseItem::Module { alias, module, .. } if alias == receiver => Some(*module),
         _ => None,
     });
     if let Some(of) = of {
         let is_seen = |d: &&DeclRef| p.info(**d).is_pub || matches!(d, DeclRef::State(_));
-        return p.module(of).decls.iter().filter(is_seen).for_each(|d| decl(p, *d, out));
+        p.module(of).decls.iter().filter(is_seen).for_each(|d| decl(p, *d, out));
+        return true;
     }
-    if let Some(handler) = p.handlers.iter().find(|h| h.info.name == receiver) {
-        return handler.ops.iter().for_each(|op| out.add(&op.name, METHOD, format!("of {receiver}")));
+    false
+}
+
+/// Behind the name of a handler, what it does.
+fn of_handler(p: &Program, receiver: &str, out: &mut Offers) -> bool {
+    let Some(handler) = p.handlers.iter().find(|h| h.info.name == receiver) else { return false };
+    handler.ops.iter().for_each(|op| out.add(&op.name, METHOD, format!("of {receiver}")));
+    true
+}
+
+/// Behind a value: the members of its type. The text is read as if a word stood there, with what a statement that is
+/// being written lacks at its end. False when it is no program even so.
+fn typed_members(w: &Workspace, doc: &Doc, head: &str, offset: u32, out: &mut Offers) -> bool {
+    const WORD: &str = "member_that_is_meant";
+    let after = doc.text.get(offset as usize..).unwrap_or("");
+    let after = after.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let Some(path) = crate::uri::path(&doc.uri) else { return false };
+    let Some((project, unwritten)) = w.state(doc).and_then(|s| s.read.as_ref()) else { return false };
+    let Some(path) = project.path_of(&path.to_string_lossy()) else { return false };
+    let as_if = ["", ";", ")", ");", "));"].map(|end| format!("{head}{WORD}{end}{after}"));
+    let Some(text) = as_if.into_iter().find(|text| parse_all(FileId(0), text).1.is_empty()) else { return false };
+    let mut texts = unwritten.clone();
+    texts.insert(path, Some(text));
+    let Ok(loaded) = project.load(&texts) else { return false };
+    let offers = members_in_place_of(&loaded.program, WORD);
+    for o in &offers {
+        let kind = match o.member {
+            Member::Core(_) | Member::Decl(_) => METHOD,
+            _ => FIELD,
+        };
+        out.add(&o.name, kind, format!("{}{}", o.name, o.form));
     }
+    !offers.is_empty()
+}
+
+/// Every member that some value has: the least that can be said.
+fn any_member(p: &Program, out: &mut Offers) -> bool {
     for t in p.own().filter_map(|d| if let DeclRef::Type(t) = d { Some(t) } else { None }) {
         let ty = p.ty(t);
         let fields = match &ty.def {
@@ -188,6 +230,7 @@ fn members(p: &Program, m: &Module, receiver: &str, out: &mut Offers) {
     }
     let on_a_value = p.core.members.sigs.iter().filter(|(_, sig)| !sig.on_type);
     on_a_value.for_each(|((head, name), _)| out.add(name, METHOD, format!("of {head:?}")));
+    true
 }
 
 /// The names bound before a place in the declaration it is in, told by the words around them: the text may not parse.

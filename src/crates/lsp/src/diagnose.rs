@@ -1,8 +1,10 @@
 //! What is wrong, as an editor shows it, and the edits that would mend it.
 
+use crate::checks::Ended;
 use crate::place;
 use crate::workspace::{Doc, Workspace};
 use spec_lang_diag::{Diag, Edit, Saw, Severity};
+use spec_lang_ir::Program;
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_verbs::Project;
 use spec_lang_wire::{Json, Object};
@@ -17,6 +19,8 @@ pub(crate) struct Found {
     /// What would mend it, each with what it does.
     pub(crate) fixes: Vec<Fix>,
     pub(crate) span: Option<Span>,
+    /// The declaration whose check found it.
+    pub(crate) check_of: Option<String>,
 }
 
 pub(crate) struct Fix {
@@ -30,7 +34,7 @@ pub(crate) struct Fix {
 impl Found {
     pub(crate) fn nowhere(d: Diag) -> Found {
         let range = place::range("", 0, 0);
-        Found { path: None, diagnostic: shown(&d, range), fixes: Vec::new(), span: None }
+        Found { path: None, diagnostic: shown(&d, range), fixes: Vec::new(), span: None, check_of: None }
     }
 }
 
@@ -56,7 +60,26 @@ pub(crate) fn found(project: &Project, sources: &SourceMap, d: &Diag) -> Option<
     let offered = offered.map(|a| Some(Fix { title: a.does.clone(), sure: false, edits: edits(&a.edits)? }));
     let fixes = sure.into_iter().chain(ran).chain(offered).flatten().collect();
     let diagnostic = shown(d, place::range(&file.text, span.lo, span.hi));
-    Some(Found { path: Some(PathBuf::from(&file.path)), diagnostic, fixes, span: Some(span) })
+    Some(Found { path: Some(PathBuf::from(&file.path)), diagnostic, fixes, span: Some(span), check_of: None })
+}
+
+/// What a check found. The test that shows a broken law can be put below it.
+pub(crate) fn found_by(project: &Project, p: &Program, ended: &Ended) -> Option<Found> {
+    let d = ended.diag.as_ref()?;
+    let mut found = found(project, &p.sources, d)?;
+    found.check_of = Some(ended.decl.clone());
+    let law = p.find_decl(&ended.decl).ok().map(|law| p.info(law).span);
+    if let (Some(c), Some(at)) = (&d.counterexample, law)
+        && let Some(file) = p.sources.get(at.file)
+    {
+        let below = place::edit(&file.text, at.hi, at.hi, &format!("\n\n{}", c.test));
+        found.fixes.push(Fix {
+            title: "Keep this run as a test".into(),
+            sure: false,
+            edits: BTreeMap::from([(PathBuf::from(&file.path), vec![below])]),
+        });
+    }
+    Some(found)
 }
 
 fn title(edits: &[Edit], sources: &SourceMap) -> String {
@@ -99,6 +122,13 @@ fn message(d: &Diag) -> String {
     lines.extend(values.iter().filter_map(|(name, v)| Some(format!("{name}: {}", v.as_ref()?))));
     lines.extend(d.saw.iter().map(Saw::line));
     if let Some(c) = &d.counterexample {
+        let start = c.start.world.iter().map(|(state, v)| format!("{state} = {v}")).collect::<Vec<_>>().join(", ");
+        lines.push(format!("start: {start}"));
+        for (i, call) in c.trace.iter().enumerate() {
+            let broke = if i + 1 == c.broke_at { "   <- broke here" } else { "" };
+            lines.push(format!("call {}: {call}{broke}", i + 1));
+        }
+        lines.extend(c.changed.iter().map(|entry| format!("changed: {entry}")));
         lines.push(format!("as a test:\n{}", c.test));
     }
     lines.extend(d.notes.iter().cloned());

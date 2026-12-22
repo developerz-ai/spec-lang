@@ -14,6 +14,7 @@ mod checks;
 mod complete;
 mod diagnose;
 mod frame;
+mod lens;
 mod navigate;
 mod outline;
 mod place;

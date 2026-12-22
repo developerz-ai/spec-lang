@@ -1,13 +1,14 @@
 //! The open documents and the projects they belong to.
 
-use crate::checks::Run;
-use crate::diagnose::{Found, found};
+use crate::checks::{Ended, Run};
+use crate::diagnose::{Found, found, found_by};
 use crate::place::Same;
 use crate::uri;
 use spec_lang_cache::Store;
 use spec_lang_ir::Program;
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::{FileId, Span};
+use spec_lang_testing::{Check, checks, checks_of};
 use spec_lang_types::Checked;
 use spec_lang_verbs::{Loaded, Overlay, Project, Stopped};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,10 +44,14 @@ pub(crate) struct State {
     pub(crate) read: Option<(Project, Overlay)>,
     /// The program when it last loaded.
     pub(crate) program: Option<Known>,
+    /// That is the program of these texts, and it checks.
+    sound: bool,
     /// What is wrong now, by the path of the file it is in.
     pub(crate) found: Vec<Found>,
     /// The checks of the program that are being run.
-    run: Option<Run>,
+    pub(crate) run: Option<Run>,
+    /// How the checks ended that were run on these texts, by the whole name of their declaration.
+    pub(crate) ended: BTreeMap<String, Vec<Ended>>,
     /// The texts have changed since all of this was found.
     stale: bool,
     /// Run the checks once the program is known.
@@ -176,6 +181,27 @@ impl Workspace {
         best.map_or(own, |(_, dir)| dir).to_path_buf()
     }
 
+    /// Run the checks that stand on a declaration, on the texts the editor has. While all are being run nothing is
+    /// begun: the answer is on its way.
+    pub(crate) fn run_checks(&mut self, uri: &str, decl: &str) -> Result<(), String> {
+        let dir = self.doc(uri).map(|doc| doc.dir.clone()).ok_or("this file is not open")?;
+        let state = self.projects.get_mut(&dir).ok_or("this file is in no project")?;
+        let (Some(Known::Checked(loaded)), true) = (&state.program, state.sound) else {
+            return Err("the program has errors, and no check runs before they are mended".into());
+        };
+        let p = &loaded.program.prog;
+        let chosen: Vec<Check> =
+            p.find_decl(decl).map(|d| checks_of(p, d)).map_err(|_| format!("nothing is called {decl}"))?;
+        if state.run.is_some() {
+            return Ok(());
+        }
+        state.ended.remove(decl);
+        state.found.retain(|f| f.check_of.as_deref() != Some(decl));
+        state.run = Some(Run::start(Arc::clone(loaded), chosen, Arc::clone(&self.store), self.tell.clone()));
+        state.say = Say::WhenDone;
+        Ok(())
+    }
+
     /// Look again at a project that has changed; false when none has.
     pub(crate) fn work(&mut self) -> bool {
         let stale = self.projects.iter().find(|(_, s)| s.stale).map(|(dir, _)| dir.clone());
@@ -190,8 +216,10 @@ impl Workspace {
                 state.say = Say::Now;
             }
             if let (Some(Known::Checked(loaded)), Some((project, _))) = (&state.program, &state.read) {
-                let sources = &loaded.program.prog.sources;
-                state.found.extend(news.iter().filter_map(|d| found(project, sources, d)));
+                state.found.extend(news.iter().filter_map(|ended| found_by(project, &loaded.program.prog, ended)));
+            }
+            for ended in news {
+                state.ended.entry(ended.decl.clone()).or_default().push(ended);
             }
             if done {
                 state.run = None;
@@ -209,6 +237,8 @@ impl Workspace {
         let Some(state) = self.projects.get_mut(dir) else { return };
         (state.stale, state.say) = (false, Say::WhenDone);
         state.found.clear();
+        state.ended.clear();
+        state.sound = false;
         let project = match Project::open(dir) {
             Ok(project) => project,
             Err(stopped) => {
@@ -228,9 +258,11 @@ impl Workspace {
                 state.found = see(&spec_lang_check::lint(p), &p.sources);
                 let loaded = Arc::new(loaded);
                 if std::mem::take(&mut state.test) {
-                    state.run = Some(Run::start(Arc::clone(&loaded), Arc::clone(&self.store), self.tell.clone()));
+                    let all = checks(&loaded.program.prog);
+                    state.run = Some(Run::start(Arc::clone(&loaded), all, Arc::clone(&self.store), self.tell.clone()));
                 }
                 state.program = Some(Known::Checked(loaded));
+                state.sound = true;
             }
             Err(Stopped::Checking { loaded, errors }) => {
                 state.found = see(&errors, &loaded.program.sources);

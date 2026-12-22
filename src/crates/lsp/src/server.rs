@@ -1,9 +1,9 @@
 //! The methods of the protocol.
 
 use crate::checks::NEWS;
-use crate::navigate::{Word, word};
+use crate::navigate::{Word, hover_type, word};
 use crate::workspace::{Doc, Workspace};
-use crate::{complete, diagnose, outline, place, uri};
+use crate::{complete, diagnose, lens, outline, place, uri};
 use spec_lang_cache::Store;
 use spec_lang_wire::rpc::{Fault, Service, notification};
 use spec_lang_wire::{Json, Object};
@@ -119,6 +119,8 @@ fn capabilities() -> Object {
         .set("documentSymbolProvider", true)
         .set("documentFormattingProvider", true)
         .set("renameProvider", Object::new().set("prepareProvider", true))
+        .set("codeLensProvider", Object::new())
+        .set("executeCommandProvider", Object::new().set("commands", Json::from_iter([lens::RUN])))
         .set("codeActionProvider", Object::new().set("codeActionKinds", Json::from_iter(["quickfix"])))
         .set("completionProvider", Object::new().set("triggerCharacters", Json::from_iter([".", "@"])))
 }
@@ -153,7 +155,15 @@ impl Service for Server {
         self.workspace.catch_up();
         let doc = document(params).and_then(|uri| self.workspace.doc(uri));
         let answer = match method {
-            "textDocument/hover" => self.word(params).and_then(|word| word.hover(&self.workspace)),
+            "textDocument/hover" => self.word(params).and_then(|word| word.hover(&self.workspace)).or_else(|| {
+                let (uri, offset) = self.at(params)?;
+                hover_type(&self.workspace, uri, offset)
+            }),
+            "textDocument/codeLens" => doc.map(|doc| lens::lenses(&self.workspace, doc)),
+            "workspace/executeCommand" => {
+                self.run_checks(params).map_err(|why| Fault::new(FAILED, why))?;
+                None
+            }
             "textDocument/definition" => self.word(params).and_then(|word| word.definition(&self.workspace)),
             "textDocument/references" => {
                 let context = params.get("context").and_then(|c| c.get("includeDeclaration"));
@@ -210,7 +220,15 @@ impl Service for Server {
     fn work(&mut self) -> Option<Vec<Json>> {
         let worked = self.workspace.work();
         let dirs = self.workspace.to_say();
-        (worked || !dirs.is_empty()).then(|| dirs.iter().flat_map(|dir| self.publish(dir)).collect())
+        if !worked && dirs.is_empty() {
+            return None;
+        }
+        let mut told: Vec<Json> = dirs.iter().flat_map(|dir| self.publish(dir)).collect();
+        let refresh = self.can(&["workspace", "codeLens", "refreshSupport"]);
+        if !dirs.is_empty() && refresh.and_then(Json::as_bool) == Some(true) {
+            told.push(request("lenses", "workspace/codeLens/refresh", None));
+        }
+        Some(told)
     }
 
     fn is_over(&self) -> bool {
@@ -231,13 +249,23 @@ impl Server {
             .set("method", "workspace/didChangeWatchedFiles")
             .set("registerOptions", Object::new().set("watchers", Json::from_iter(watchers)));
         let params = Object::new().set("registrations", Json::from_iter([registration]));
-        vec![
-            Object::new()
-                .set("jsonrpc", "2.0")
-                .set("id", "watch")
-                .set("method", "client/registerCapability")
-                .set("params", params)
-                .into(),
-        ]
+        vec![request("watch", "client/registerCapability", Some(params))]
     }
+
+    /// The command of a lens: run the checks of one declaration.
+    fn run_checks(&mut self, params: &Object) -> Result<(), String> {
+        let command = params.get("command").and_then(Json::as_str).unwrap_or_default();
+        let given = params.get("arguments").and_then(Json::as_arr).unwrap_or_default();
+        match (command, given) {
+            (lens::RUN, [uri, decl]) => {
+                self.workspace.run_checks(uri.as_str().unwrap_or_default(), decl.as_str().unwrap_or_default())
+            }
+            _ => Err(format!("this server has the command {} with a document and a declaration", lens::RUN)),
+        }
+    }
+}
+
+/// A request of the server. Nothing is made of the answer.
+fn request(id: &str, method: &str, params: Option<Object>) -> Json {
+    Object::new().set("jsonrpc", "2.0").set("id", id).set("method", method).set_opt("params", params).into()
 }

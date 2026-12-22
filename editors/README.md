@@ -14,17 +14,20 @@ Colours, folding and snippets for `.slg` files and for `slg` fences in Markdown,
 
 ```bash
 cargo install --locked --path src/crates/cli
+spec-lang doctor   # it is there, and so are the compilers a build needs
 ```
 
 | It gives | What |
 |---|---|
-| Diagnostics | errors and lints at each change, for the text the editor has. When a file is opened or saved every check is run too, and a red one shows where it failed, with its counterexample; a check whose inputs are as they were comes from the cache |
-| Code actions | the edits a diagnostic brings |
-| Hover | a declaration, its `@why`, how many checks reach it and how many declarations name it; for a field, a parameter or a local the line that declares it |
+| Diagnostics | errors and lints at each change, for the text the editor has. When a file is opened or saved every check is run too, and a red one shows where it failed; a check whose inputs are as they were comes from the cache. A broken law shows the world it starts in, the calls, the one that broke it and what that changed |
+| A line above each check | how the `@cases`, the test or the law below it do: `passes, sampled(200 ..)`, `1 of 3 checks fails`. Choosing it runs them now, on the text as it stands, saved or not |
+| Code actions | the edits a diagnostic brings; for a broken law also `Keep this run as a test`, which puts the counterexample below the law as a test that is red until the law holds of it |
+| Hover | a declaration, its `@why`, how many checks reach it and how many declarations name it; for a local its type and the line that declares it, for a field or a parameter that line; for a member, `tasks.size`, its type |
 | Definition, references | declarations, modules, variants, fields, parameters, locals; also the state in `w.tasks` of a trace and the argument in `s.event.no` |
 | Rename | the one of [`spec-lang edit`](../src/README.md#editing): every file, and refused where a word would then mean something else. The lock file of a project that has one is changed with it: save it too |
 | Formatting | the one layout, as `spec-lang fmt` |
-| Outline, completion | what a text declares; the names that mean something at a place, the notes after `@`, members after a dot, modules in a `use` |
+| Outline | what a text declares |
+| Completion | the names that mean something at a place, the notes after `@`, modules in a `use`; after a dot the members of the type that stands before it, with their form, also while the line lacks its end |
 
 The project of a file is the nearest directory upward with a `spec-lang.lock`, which `spec-lang init` makes. Without one it is the directory, no higher than the folder that is open, in which the modules are that the files beside it `use`.
 
@@ -85,7 +88,7 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-`vim.lsp.buf.hover()`, `.definition()`, `.references()`, `.rename()`, `.code_action()` and `.format()` ask it; `:help lsp` has their keys.
+`vim.lsp.buf.hover()`, `.definition()`, `.references()`, `.rename()`, `.code_action()` and `.format()` ask it, `vim.lsp.codelens.refresh()` and `.run()` the lines above the checks; `:help lsp` has their keys.
 
 ## Helix
 
@@ -140,7 +143,8 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 
 ## Limits
 
-- **The server knows no types.** Hover does not say the type of a local, and after a dot it offers every field of the program and every member of the built-in types, whatever stands before the dot.
+- **After a dot it can know too little.** Where the program does not load even with the line completed, because of a mistake in another place, it offers every field of the program and every member of the built-in types.
+- **A line above a check speaks of the checks that stand on the declaration below it**, not of all that reach it: hover counts those.
 - **One error in a project stops what needs the whole of it.** While a text does not load, hover, definition and references answer for the parts that are as they were when it last did, and rename waits.
 - **Files only.** A document that was never saved and a fence in Markdown have no server.
 - **The TextMate grammar reads one line and guesses from the neighbours of a word.** It is wrong where only a parser can tell:
@@ -152,5 +156,5 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.
 - **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, and some words that touch. `bin/slg-check` is the judge of form.
-- **Tried by hand, not by the gate**: the colours in VS Code 1.151, Neovim 0.9.5 and Helix 25.07, the server in VS Code 1.151 and 1.91 and in Neovim 0.9.5, on Linux. The server's lines for Helix were not tried. Zed needs an extension of its own; there is none here.
+- **Tried by hand, not by the gate**: the colours in VS Code 1.151, Neovim 0.9.5 and Helix 25.07, the server in VS Code 1.151 and 1.91 and in Neovim 0.9.5, on Linux. The lines above the checks were tried in Neovim 0.9.5 alone. The server's lines for Helix were not tried. Zed needs an extension of its own; there is none here.
 - The npm package `tree-sitter-cli` downloads its program from GitHub when it is installed: the version is pinned, the file's hash is not.
