@@ -250,8 +250,8 @@ for width, signed in WORDS:
     for a, n in [(0, 0), (3, 5), (high, 2), (3, 1000), (high, 2**64 + 1), (2, width), (2, -1), (low, 3), (5, MOST)]:
         line("int.wrap_pow", a, n, width, signed, gives=lambda: wrap_pow(a, n, width, signed))
     if not signed:
-        for n in [0, 1, 2, 12, half, full - 1, full - 2, random.randrange(full)]:
-            pattern = format(n, f"0{width}b")
+        for n in [0, 1, 2, 12, half, full - 1, full - 2, random.randrange(full), -1, -half, full + 1]:
+            pattern = format(n % full, f"0{width}b")
             line("int.trailing_zeros", n, width, gives=lambda: width - len(pattern.rstrip("0")) if n else width)
             line("int.leading_zeros", n, width, gives=lambda: width - len(pattern.lstrip("0")))
             line("int.count_ones", n, width, gives=lambda: pattern.count("1"))
@@ -306,7 +306,7 @@ def power(x, n):
 
 for x, n in [(F(2, 3), 0), (F(0), 0), (F(2, 3), 1), (F(-2, 3), 3), (F(3, 2), 80), (F(3, 2), 81), (F(-2), 127),
              (F(2), 127), (F(1, 2), 126), (F(1, 2), 127), (F(1), MOST), (F(-1), MOST), (F(0), MOST), (F(2), MOST),
-             (F(2, 3), -1)]:
+             (F(2, 3), -1), (F(-1), MOST - 1), (F(-1), 2)]:
     line("exact.pow", x, n, gives=lambda: power(x, n))
 for x, scale in [(F(1, 2), 0), (F(-1, 2), 0), (F(3, 2), 0), (F(5, 2), 0), (F(1, 3), 2), (F(-1, 3), 2), (F(2, 3), 4),
                  (F(1005, 1000), 2), (F(-1015, 1000), 2), (F(MOST), 0), (F(MOST), 1), (F(LEAST, 3), 0),
@@ -518,7 +518,8 @@ def shown(ty, stored, text):
 for n in [0, 1, -1, 999, 1000, -1500, 10**6, 10**9, 90 * 10**9, -90 * 10**9, 600 * 10**9, 3600 * 10**9, 86400 * 10**9,
           25 * 3600 * 10**9, 61 * 10**9 + 1, MOST, LEAST]:
     shown("Time", n, time_text(n))
-for n, scale in [(1990, 2), (-5, 2), (0, 2), (19, 0), (-19, 0), (7, 3), (MOST, 2), (LEAST, 38)]:
+for n, scale in [(1990, 2), (-5, 2), (0, 2), (19, 0), (-19, 0), (7, 3), (MOST, 2), (LEAST, 38), (50, 2), (-50, 2),
+                 (999, 3)]:
     shown(f"Decimal[{scale}]", n, decimal_text(n, scale))
 for n, code, scale in [(1990, "USD", 2), (-5, "EUR", 2), (500, "JPY", 0), (1234, "KWD", 3)]:
     shown(f"Money[{code}]", n, decimal_text(n, scale) + code)

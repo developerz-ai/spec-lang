@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_lir::values;
 use spec_lang_syntax::{FileId, parse_file};
 use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
@@ -89,4 +90,17 @@ fn every_check_has_its_digest() {
     checks.sort_unstable();
     named.sort_unstable();
     assert_eq!(checks, named);
+}
+
+#[test]
+fn every_line_of_the_values_is_a_check_of_the_program_made_of_them() {
+    let text = read("values.tsv");
+    let (lir, ends) = values::program(&text).unwrap();
+    let asked: BTreeSet<&str> = ends.iter().map(|e| e.line).collect();
+    let missed: Vec<&str> = text.lines().filter(|l| !asked.contains(l)).collect();
+    assert!(missed.is_empty(), "{missed:?}");
+    assert_eq!(lir.checks.len(), ends.len());
+    for (lir, ends) in [values::named(), values::declared().unwrap(), values::arrays(), values::bodies()] {
+        assert!(!ends.is_empty() && lir.checks.len() == ends.len());
+    }
 }

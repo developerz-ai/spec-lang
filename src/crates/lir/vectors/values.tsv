@@ -283,6 +283,15 @@ int.count_ones	254	8	7
 int.trailing_zeros	230	8	1
 int.leading_zeros	230	8	0
 int.count_ones	230	8	5
+int.trailing_zeros	-1	8	0
+int.leading_zeros	-1	8	0
+int.count_ones	-1	8	8
+int.trailing_zeros	-128	8	7
+int.leading_zeros	-128	8	0
+int.count_ones	-128	8	1
+int.trailing_zeros	257	8	0
+int.leading_zeros	257	8	7
+int.count_ones	257	8	1
 int.wrap	0	8	true	0
 int.wrap	-1	8	true	-1
 int.wrap	127	8	true	127
@@ -362,6 +371,15 @@ int.count_ones	65534	16	15
 int.trailing_zeros	49582	16	1
 int.leading_zeros	49582	16	0
 int.count_ones	49582	16	8
+int.trailing_zeros	-1	16	0
+int.leading_zeros	-1	16	0
+int.count_ones	-1	16	16
+int.trailing_zeros	-32768	16	15
+int.leading_zeros	-32768	16	0
+int.count_ones	-32768	16	1
+int.trailing_zeros	65537	16	0
+int.leading_zeros	65537	16	15
+int.count_ones	65537	16	1
 int.wrap	0	16	true	0
 int.wrap	-1	16	true	-1
 int.wrap	32767	16	true	32767
@@ -442,6 +460,15 @@ int.count_ones	4294967294	32	31
 int.trailing_zeros	3355597310	32	1
 int.leading_zeros	3355597310	32	0
 int.count_ones	3355597310	32	15
+int.trailing_zeros	-1	32	0
+int.leading_zeros	-1	32	0
+int.count_ones	-1	32	32
+int.trailing_zeros	-2147483648	32	31
+int.leading_zeros	-2147483648	32	0
+int.count_ones	-2147483648	32	1
+int.trailing_zeros	4294967297	32	0
+int.leading_zeros	4294967297	32	31
+int.count_ones	4294967297	32	1
 int.wrap	0	32	true	0
 int.wrap	-1	32	true	-1
 int.wrap	2147483647	32	true	2147483647
@@ -522,6 +549,15 @@ int.count_ones	18446744073709551614	64	63
 int.trailing_zeros	2332648528688611042	64	1
 int.leading_zeros	2332648528688611042	64	2
 int.count_ones	2332648528688611042	64	34
+int.trailing_zeros	-1	64	0
+int.leading_zeros	-1	64	0
+int.count_ones	-1	64	64
+int.trailing_zeros	-9223372036854775808	64	63
+int.leading_zeros	-9223372036854775808	64	0
+int.count_ones	-9223372036854775808	64	1
+int.trailing_zeros	18446744073709551617	64	0
+int.leading_zeros	18446744073709551617	64	63
+int.count_ones	18446744073709551617	64	1
 int.wrap	0	64	true	0
 int.wrap	-1	64	true	-1
 int.wrap	9223372036854775807	64	true	9223372036854775807
@@ -935,6 +971,8 @@ exact.pow	-1/1	170141183460469231731687303715884105727	-1/1
 exact.pow	0/1	170141183460469231731687303715884105727	0/1
 exact.pow	2/1	170141183460469231731687303715884105727	stop E-RUNTIME
 exact.pow	2/3	-1	stop E-CLAIM
+exact.pow	-1/1	170141183460469231731687303715884105726	1/1
+exact.pow	-1/1	2	1/1
 exact.round	1/2	0	floor	0
 exact.round	1/2	0	ceil	1
 exact.round	1/2	0	trunc	0
@@ -2088,6 +2126,9 @@ show	Decimal[0]	-19	"-19"
 show	Decimal[3]	7	"0.007"
 show	Decimal[2]	170141183460469231731687303715884105727	"1701411834604692317316873037158841057.27"
 show	Decimal[38]	-170141183460469231731687303715884105728	"-1.70141183460469231731687303715884105728"
+show	Decimal[2]	50	"0.50"
+show	Decimal[2]	-50	"-0.50"
+show	Decimal[3]	999	"0.999"
 show	Money[USD]	1990	"19.90USD"
 show	Money[EUR]	-5	"-0.05EUR"
 show	Money[JPY]	500	"500JPY"

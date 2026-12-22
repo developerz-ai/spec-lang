@@ -33,6 +33,7 @@ pub mod program;
 mod rewrite;
 pub mod target;
 pub mod ty;
+pub mod values;
 pub mod vectors;
 pub mod walk;
 
