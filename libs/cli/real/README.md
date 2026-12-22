@@ -25,6 +25,8 @@ One format, so that the app of one language reads what another wrote. `src/corpu
 
 **Where.** At the path of `@store`, from the working directory, or where the variable `<BIN>_STORE` says when it is set and not empty: `BOOK_SHELF_STORE` for `@bin("book-shelf")`. A message names the path as it was given.
 
+**The lock.** `flock(2)` on `<path>.lock`, which is created when missing and never deleted: shared for a rule that only reads, exclusive for one that writes, held from before the read until after the write. A command tries without blocking for up to 30 s and then ends with `error: Contended` and exit code 1, having changed nothing. The pause between two tries is 1 ms at first and twice as long each time, up to 50 ms; of each a random part is slept, from half to all, so that those who wait do not all try at once. The same rule in every language, since programs of all of them wait for one lock.
+
 **The document.** `{"version":1,<states>}` and a line feed: first the states that are not a `List`, a `Set` or a `Map`, then those that are, each group in declared order. No other white space.
 
 | Type | JSON |

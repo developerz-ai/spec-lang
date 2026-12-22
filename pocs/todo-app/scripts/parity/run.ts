@@ -93,7 +93,10 @@ async function race(list: Backend[], n: number): Promise<string | null> {
       }),
     );
     const failed = results.filter((r) => r.code !== 0);
-    if (failed.length) return `race: ${failed.length} of ${n} failed, first: ${JSON.stringify(failed[0])}`;
+    if (failed.length) {
+      const by = list.map((b) => `${b.name} ${failed.filter((r) => r.backend === b.name).length}`).join(", ");
+      return `race: ${failed.length} of ${n} failed (${by}), first: ${JSON.stringify(failed[0])}`;
+    }
     const nos = results.map((r) => Number(r.out.trim().replace("added ", ""))).sort((a, b) => a - b);
     if (nos.some((no, i) => no !== i + 1)) return `race: numbers ${JSON.stringify(nos)}`;
     const stats = invoke(list[0] as Backend, ["stats"], dir, baseEnv());

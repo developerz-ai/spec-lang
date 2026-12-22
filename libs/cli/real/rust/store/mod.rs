@@ -67,7 +67,7 @@ impl Store {
     /// The lock beside the store, created if missing and never deleted.
     pub fn lock(&self, exclusive: bool) -> Result<lock::Lock, StoreError> {
         let mode = if exclusive { lock::Mode::Exclusive } else { lock::Mode::Shared };
-        lock::acquire(&atomic::sibling(&self.path, ".lock"), mode, lock::Patience::CONTRACT).map_err(|e| match e {
+        lock::acquire(&atomic::sibling(&self.path, ".lock"), mode, lock::PATIENCE).map_err(|e| match e {
             lock::LockError::Contended => StoreError::Contended,
             lock::LockError::Unavailable(_) => StoreError::Unwritable,
         })
@@ -209,7 +209,7 @@ mod tests {
     fn a_held_lock_is_contended_until_it_is_let_go() {
         let dir = Dir::new("lock");
         let path = dir.0.join("lock");
-        let brief = lock::Patience { every: Duration::from_millis(1), up_to: Duration::from_millis(20) };
+        let brief = Duration::from_millis(20);
         let held = lock::acquire(&path, lock::Mode::Exclusive, brief);
         assert!(held.is_ok());
         assert!(matches!(lock::acquire(&path, lock::Mode::Shared, brief), Err(lock::LockError::Contended)));

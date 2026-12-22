@@ -59,7 +59,7 @@ Every usage error is one line on standard error, exit 2. `X` is printed as given
 | When | Standard error | Exit |
 |---|---|---|
 | a guard or `fail` | `error: NoTask` (the name) | 1 |
-| the lock not had within 5 s | `error: Contended` | 1 |
+| the lock not had within 30 s | `error: Contended` | 1 |
 | the store cannot be read or does not meet section 3 | `error: store <path>: unreadable` | 3 |
 | … since it holds a state the app does not store, the first such | `error: store <path>: unreadable: unknown state "x"` | 3 |
 | … since it lacks a state the app stores, the first in the order of "Bytes written" | `error: store <path>: unreadable: no state "tasks"` | 3 |
@@ -71,7 +71,7 @@ Every usage error is one line on standard error, exit 2. `X` is printed as given
 ## 3. Store
 
 - Path: `.todo.json` in the working directory; the environment variable `TODO_STORE` replaces it. An empty `TODO_STORE` counts as unset.
-- Lock: `flock(2)` on `<path>.lock`, created if missing and never deleted. Exclusive for `add done reopen rename remove clear`, shared for `list stats`. Try without blocking every 10 ms for up to 5 s, then `Contended`. The lock is held from before the read until after the write.
+- Lock: `flock(2)` on `<path>.lock`, created if missing and never deleted. Exclusive for `add done reopen rename remove clear`, shared for `list stats`. Try without blocking for up to 30 s, then `Contended`; the pause between two tries is 1 ms at first and twice as long each time, up to 50 ms, and of each a random part is slept, from half to all. The lock is held from before the read until after the write.
 - A missing store is the initial world. `list` and `stats` never create or rewrite the store (they do create the lock file).
 - A rule that writes and succeeds replaces the store atomically, unless the bytes are unchanged (below): write `<path>.<pid>.tmp` in the same directory, `fsync`, `rename` over `<path>`. If the new bytes equal the bytes read, the write may be skipped ([32](../../../docs/idea/32-build-layout.md): a byte-identical file is not rewritten).
 

@@ -1,5 +1,5 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store's file. Reading it, replacing it
-// atomically, and the lock held around one rule: flock(2) on `<path>.lock`, tried every 10 ms for 5 s.
+// atomically, and the lock held around one rule: flock(2) on `<path>.lock`, tried for up to 30 s with pauses that grow.
 #pragma once
 
 #include <chrono>
@@ -47,10 +47,8 @@ class UniqueFd {
 // Shared for a rule that only reads; exclusive for one that writes.
 enum class LockMode { Shared, Exclusive };
 
-struct LockTiming {
-  std::chrono::milliseconds timeout{5000};
-  std::chrono::milliseconds interval{10};
-};
+// How long a command waits for the others that use the store.
+constexpr std::chrono::milliseconds kPatience{30'000};
 
 // flock(2) on a lock file, held until destroyed. The file is created if missing, never deleted.
 class Lock {
@@ -61,9 +59,9 @@ class Lock {
   UniqueFd fd_;  // closing the descriptor releases the lock
 };
 
-// Tries without blocking every interval until timeout: Contended. Cannot open: Unwritable.
+// Tries without blocking, with pauses that grow, until the patience is over: Contended. Cannot open: Unwritable.
 [[nodiscard]] std::expected<Lock, StoreError> acquire(const std::string& lock_path, LockMode mode,
-                                                      LockTiming timing = {});
+                                                      std::chrono::milliseconds patience = kPatience);
 
 // Every byte to a descriptor; false when the descriptor refuses.
 bool write_all(int fd, std::string_view bytes);

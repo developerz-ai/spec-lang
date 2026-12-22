@@ -129,7 +129,7 @@ void the_file_is_replaced_whole() {
 void a_held_lock_is_contended() {
   const TempDir dir;
   const std::string path = dir.file("store.json.lock");
-  const lib::cli::LockTiming brief{std::chrono::milliseconds{30}, std::chrono::milliseconds{5}};
+  constexpr std::chrono::milliseconds brief{30};
   {
     const auto held = lib::cli::acquire(path, lib::cli::LockMode::Exclusive, brief);
     expect(held.has_value(), "a free lock is had");

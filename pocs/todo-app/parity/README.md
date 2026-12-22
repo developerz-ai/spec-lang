@@ -28,4 +28,4 @@ bun scripts/parity/run.ts --race 40       # 40 concurrent adds spread over every
 ## Limits
 
 - Transcripts check what a user sees and what lands on disk. Inside a backend, the laws and spec tests are checked by its own suite, which this runner does not read.
-- The race check shows that numbers stay unique under 40 concurrent processes on one machine. It does not prove the lock correct.
+- The race check shows that numbers stay unique under 80 concurrent processes on one machine. It does not prove the lock correct.

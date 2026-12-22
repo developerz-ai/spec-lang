@@ -10,12 +10,9 @@ use std::time::Duration;
 use support::TempDir;
 use todo::cli::{Exit, HELP, run};
 use todo::store::Store;
-use todo::store::lock::{self, Mode, Patience};
+use todo::store::lock::{self, Mode};
 
-const SHORT: Patience = Patience {
-    every: Duration::from_millis(5),
-    up_to: Duration::from_millis(40),
-};
+const SHORT: Duration = Duration::from_millis(40);
 
 /// What one run printed and how it ended.
 #[derive(Debug, PartialEq, Eq)]

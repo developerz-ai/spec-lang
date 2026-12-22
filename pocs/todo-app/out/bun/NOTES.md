@@ -57,7 +57,7 @@ Each row had more than one reasonable behaviour.
 | 15 | Store path is a directory, or reading fails with an error other than ENOENT | `unreadable` | "cannot be read" |
 | 16 | Lock file cannot be opened | `unwritable`, for `list` and `stats` too | Matches the `TODO_STORE=lists/home.json` parity case |
 | 17 | `flock` fails with an error other than EWOULDBLOCK or EINTR | `unwritable`. EINTR is retried at once | Not specified |
-| 18 | Waiting for the lock | `performance.now()` deadline of 5 s, `Bun.sleepSync(10)` between tries | Synchronous, since a rule never waits on the outside world |
+| 18 | Waiting for the lock | `performance.now()` deadline of 30 s, `Bun.sleepSync` between tries | Synchronous, since a rule never waits on the outside world |
 | 19 | Help text | Derived from the command table (`p.usage` per parameter), and a test pins it to the contract bytes | So the vocabulary's "every cli rule gives a line of --help" is real |
 | 20 | Platform | Linux glibc only: `dlopen("libc.so.6")`, Linux `EWOULDBLOCK = 11` | macOS and musl would need another library name and errno values |
 | 21 | File modes | Lock and tmp opened `0o666`, reduced by the umask | Not specified |

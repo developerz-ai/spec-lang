@@ -22,6 +22,8 @@ The file of `@store` holds the states of the modules that have a rule the app ca
 - **Too much for it.** An `Int` beyond 2^53, or more than 64 arrays and objects one in another with the file itself as the first, is refused with `full`, and nothing is written.
 - **Another place.** The variable `<BIN>_STORE` says where the file is, with `_` for each `-` of the name: `BOOK_SHELF_STORE` for `@bin("book-shelf")`.
 
+- **Several at once.** Commands on one store wait for each other, 30 s at most; then one ends with `Contended`, exit code 1, and has changed nothing. What a command has answered is in the file.
+
 The whole format is in [`real/README.md`](real/README.md#the-store).
 
 ## Limits

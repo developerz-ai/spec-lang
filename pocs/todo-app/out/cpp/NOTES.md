@@ -81,7 +81,7 @@ Every number above is one run of hyperfine on one machine (x86-64, ext4); none i
 - **Exact `Int` for task numbers on the command line.** Kept for every observable, not for the value (see open choices).
 - **"On an error the world is unchanged" if the directory `fsync` fails.** The `rename` has already happened, so the new store is visible while the run reports `unwritable`, exit 3. Linux reports this only on an I/O error.
 - **Atomicity against a crash between `rename` and the directory `fsync`.** The store is then the old or the new one, never a mix; which one survives is up to the file system.
-- **`Contended` timing.** 5 s is measured on the monotonic clock from the first try; the last try can land up to one interval (10 ms) later.
+- **`Contended` timing.** 30 s are measured on the monotonic clock from the first try; the last try is made when they are over.
 
 ## Disagreements
 

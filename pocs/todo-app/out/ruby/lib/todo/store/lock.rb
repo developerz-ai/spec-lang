@@ -12,14 +12,17 @@ module Todo
       # Still held by another process when the time was up.
       class Busy < StandardError; end
 
-      TIMEOUT = 5.0
-      INTERVAL = 0.01
+      # How many seconds a command waits for the others that use the store.
+      TIMEOUT = 30.0
+      # The pause before the second try. Each after it is twice as long, up to LONGEST.
+      FIRST = 0.001
+      LONGEST = 0.05
 
       # Holds the lock while the block runs. The file is created if missing and never deleted.
-      def self.hold(path, exclusive:, timeout: TIMEOUT, interval: INTERVAL)
+      def self.hold(path, exclusive:, timeout: TIMEOUT)
         file = open_file(path)
         begin
-          acquire(file, exclusive ? File::LOCK_EX : File::LOCK_SH, timeout, interval)
+          acquire(file, exclusive ? File::LOCK_EX : File::LOCK_SH, timeout)
           yield
         ensure
           file.close
@@ -32,12 +35,16 @@ module Todo
         raise Unavailable, e.message
       end
 
-      def self.acquire(file, mode, timeout, interval)
+      # Of each pause a random part is slept, from half to all, so that those who wait do not all try at once.
+      def self.acquire(file, mode, timeout)
         deadline = now + timeout
+        pause = FIRST
         until file.flock(mode | File::LOCK_NB)
-          raise Busy if now >= deadline
+          left = deadline - now
+          raise Busy if left <= 0
 
-          sleep(interval)
+          sleep([pause * rand(0.5..1.0), left].min)
+          pause = [2 * pause, LONGEST].min
         end
       rescue SystemCallError => e
         raise Unavailable, e.message
