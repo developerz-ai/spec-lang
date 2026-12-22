@@ -143,7 +143,7 @@ slg_program::raft::model::Entry entry_of(const rt::Text& word) {
       return rt::checked(slg_program::raft::model::Entry{
           .term = slg_program::raft::wire::number_of(rt::at(put, 0_i)),
           .what = rt::checked(slg_program::raft::model::What{
-              slg_program::raft::model::What::Put{.value_ = slg_program::raft::wire::value_of(rt::at(put, 1_i))}})});
+              slg_program::raft::model::What::Put{.value_ = slg_program::raft::wire::value_in(rt::at(put, 1_i))}})});
     }
     const auto parts = rt::split(word, "="s);
     rt::Set<rt::Int> of = rt::Set<rt::Int>{};
@@ -185,8 +185,8 @@ slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
   return result;
 }
 
-// fn raft.wire.value_of (raft/wire.slg:114)
-slg_program::raft::model::Value value_of(const rt::Text& t) {
+// fn raft.wire.value_in (raft/wire.slg:114)
+slg_program::raft::model::Value value_in(const rt::Text& t) {
   const auto result = [&]() -> rt::Int {
     const auto n = slg_program::raft::wire::number_of(t);
     if (n > 9_i) {

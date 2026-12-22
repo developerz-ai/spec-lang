@@ -38,7 +38,7 @@ rt::Int number_of(const rt::Text& t);
 // fn raft.wire.server_of (raft/wire.slg:108)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t);
 
-// fn raft.wire.value_of (raft/wire.slg:114)
-slg_program::raft::model::Value value_of(const rt::Text& t);
+// fn raft.wire.value_in (raft/wire.slg:114)
+slg_program::raft::model::Value value_in(const rt::Text& t);
 
 }  // namespace slg_program::raft::wire

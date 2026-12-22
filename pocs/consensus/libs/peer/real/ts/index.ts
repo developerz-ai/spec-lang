@@ -4,9 +4,9 @@
 
 import { createInterface } from "node:readline";
 import type * as rt from "../../runtime/index.ts";
-import { type Output, run } from "../cli/main.ts";
+import { run } from "../cli/main.ts";
 
-function answer(ran: Output): string {
+function answer(ran: ReturnType<typeof run>): string {
   if (ran.code !== 0) return `no ${(ran.stderr.split("\n")[0] ?? "").replace(/^error: /, "")}\n`;
   const said = ran.stdout.split("\n").slice(0, -1);
   return `${said.map((line) => `> ${line}\n`).join("")}ok\n`;

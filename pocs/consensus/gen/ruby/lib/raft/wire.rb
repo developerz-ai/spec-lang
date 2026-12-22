@@ -111,7 +111,7 @@ module Raft
       if put.size == 2
         return (Raft::Model::Entry.new(
           term: number_of(Spec::Lists.at(put, 0)),
-          what: Raft::Model::What::Put.new(value: value_of(Spec::Lists.at(put, 1)))
+          what: Raft::Model::What::Put.new(value: value_in(Spec::Lists.at(put, 1)))
         ))
       end
       parts = Spec::Texts.split(word, "=")
@@ -143,8 +143,8 @@ module Raft
       Raft::Model::ServerNo.check(n, "the result")
     end
 
-    # fn value_of (raft/wire.slg:114)
-    def self.value_of(t)
+    # fn value_in (raft/wire.slg:114)
+    def self.value_in(t)
       n = number_of(t)
       if n > 9
         Spec.fail!("NotAMessage")

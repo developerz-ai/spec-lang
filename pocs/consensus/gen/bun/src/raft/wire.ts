@@ -118,7 +118,7 @@ export function placeOf(words: readonly string[]): model.Place {
 export function entryOf(word: string): model.Entry {
   const put = rt.split(word, ":");
   if (BigInt(put.length) === 2n) {
-    return model.Entry.make([numberOf(rt.at(put, 0n)), model.What.make("Put", [valueOf(rt.at(put, 1n))])]);
+    return model.Entry.make([numberOf(rt.at(put, 0n)), model.What.make("Put", [valueIn(rt.at(put, 1n))])]);
   }
   const parts = rt.split(word, "=");
   let of_: rt.OrdSet<bigint> = rt.check(rt.set(model.ServerNo), rt.OrdSet.empty(rt.int));
@@ -145,8 +145,8 @@ export function serverOf(t: string): bigint {
   return rt.check(model.ServerNo, n);
 }
 
-/** fn value_of (raft/wire.slg:114) */
-export function valueOf(t: string): bigint {
+/** fn value_in (raft/wire.slg:114) */
+export function valueIn(t: string): bigint {
   const n = numberOf(t);
   if (n > 9n) {
     rt.fail("NotAMessage");

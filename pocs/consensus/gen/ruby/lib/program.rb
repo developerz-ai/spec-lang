@@ -540,9 +540,9 @@ PROGRAM = Spec::Program.new do |p|
     result: -> { Raft::Model::ServerNo }
   )
   p.fn(
-    "raft.wire.value_of",
+    "raft.wire.value_in",
     [p.param("t", -> { Spec::Type::TEXT })],
-    ->(a) { Raft::Wire.value_of(a[0]) },
+    ->(a) { Raft::Wire.value_in(a[0]) },
     result: -> { Raft::Model::Value }
   )
   p.law(

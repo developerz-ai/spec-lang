@@ -14,7 +14,7 @@
 | 08 | [todo app, four backends](../../pocs/todo-app/README.md) | one source to Rust, TypeScript, Ruby and C++, by hand and by `spec-lang build`, one parity suite | yes, four |
 | 09 | [platformer, four backends and a C library](../../pocs/platformer/README.md) | a fixed-tick 3D game: pure rules, laws over play, `foreign c` bindings to raylib in four languages by hand and by `spec-lang build`, pixel parity | yes, four |
 | 10 | [chess](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged by numbers known outside: the ways there are to make n moves | not yet |
-| 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | no |
+| 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
 
 Do them in order. Stop after any of them if its stop rule is met.
 

@@ -739,13 +739,13 @@ export const raftWireServerOfFn: rt.FnInfo<World> = {
   call: (_w, a) => wire.serverOf(a[0] as string),
 };
 
-export const raftWireValueOfFn: rt.FnInfo<World> = {
-  id: "raft.wire.value_of",
-  name: "value_of",
+export const raftWireValueInFn: rt.FnInfo<World> = {
+  id: "raft.wire.value_in",
+  name: "value_in",
   why: undefined,
   params: [{ name: "t", type: rt.text, hasDefault: false }],
   result: rt.int,
-  call: (_w, a) => wire.valueOf(a[0] as string),
+  call: (_w, a) => wire.valueIn(a[0] as string),
 };
 
 export const raftClusterEveryWorldWasComeToLaw: rt.LawInfo<World> = {
@@ -928,7 +928,7 @@ export const program: rt.Program<World, WorldValue> = {
     raftWireEntryOfFn,
     raftWireNumberOfFn,
     raftWireServerOfFn,
-    raftWireValueOfFn,
+    raftWireValueInFn,
   ],
   laws: [
     raftClusterEveryWorldWasComeToLaw,

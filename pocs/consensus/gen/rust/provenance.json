@@ -107,7 +107,7 @@
 {"file":"src/raft/wire.rs","start":165,"end":188,"level":"decl","kind":"fn","decl":"raft.wire.entry_of","origin":"raft/wire.slg:93"},
 {"file":"src/raft/wire.rs","start":190,"end":219,"level":"decl","kind":"fn","decl":"raft.wire.number_of","origin":"raft/wire.slg:102"},
 {"file":"src/raft/wire.rs","start":221,"end":232,"level":"decl","kind":"fn","decl":"raft.wire.server_of","origin":"raft/wire.slg:108"},
-{"file":"src/raft/wire.rs","start":234,"end":245,"level":"decl","kind":"fn","decl":"raft.wire.value_of","origin":"raft/wire.slg:114"},
+{"file":"src/raft/wire.rs","start":234,"end":245,"level":"decl","kind":"fn","decl":"raft.wire.value_in","origin":"raft/wire.slg:114"},
 {"file":"src/raft/wire.rs","start":247,"end":258,"level":"decl","kind":"test","decl":"raft.wire.every_message_comes_back","origin":"raft/wire.slg:120"},
 {"file":"src/raft/wire.rs","start":260,"end":297,"level":"decl","kind":"test","decl":"raft.wire.any_line_is_answered","origin":"raft/wire.slg:125"}
 ]}

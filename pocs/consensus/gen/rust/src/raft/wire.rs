@@ -169,7 +169,7 @@ pub fn entry_of(word: String) -> R<crate::raft::model::Entry> {
         return Ok(
             crate::raft::model::Entry::new(
                 number_of(rt::list::at(&put, 0)?)?,
-                crate::raft::model::What::new_put(value_of(rt::list::at(&put, 1)?)?)?,
+                crate::raft::model::What::new_put(value_in(rt::list::at(&put, 1)?)?)?,
             )?,
         );
     }
@@ -231,8 +231,8 @@ pub fn server_of(t: String) -> R<Int> {
     Ok(result)
 }
 
-/// Fn `raft.wire.value_of`, `raft/wire.slg:114`.
-pub fn value_of(t: String) -> R<Int> {
+/// Fn `raft.wire.value_in`, `raft/wire.slg:114`.
+pub fn value_in(t: String) -> R<Int> {
     let result: Int = {
         let n: Int = number_of(t.clone())?;
         if n > 9 {
@@ -240,7 +240,7 @@ pub fn value_of(t: String) -> R<Int> {
         }
         n
     };
-    rt::claim(crate::conform::value(&result)?, "the result of raft.wire.value_of")?;
+    rt::claim(crate::conform::value(&result)?, "the result of raft.wire.value_in")?;
     Ok(result)
 }
 

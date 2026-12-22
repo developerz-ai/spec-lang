@@ -92,7 +92,7 @@ fn place_of(words: List[Text]) -> Place = Place(number_of(words[0]), index: numb
 
 fn entry_of(word: Text) -> Entry = {
   let put = word.split(":");
-  if put.size == 2 { return Entry(number_of(put[0]), what: Put(value_of(put[1]))); }
+  if put.size == 2 { return Entry(number_of(put[0]), what: Put(value_in(put[1]))); }
   let parts = word.split("=");
   var of: Set[ServerNo] = Set();
   for one in parts[1].split(",") { of.insert(server_of(one)); }
@@ -111,7 +111,7 @@ fn server_of(t: Text) -> ServerNo = {
   return n;
 }
 
-fn value_of(t: Text) -> Value = {
+fn value_in(t: Text) -> Value = {
   let n = number_of(t);
   if n > 9 { fail NotAMessage; }
   return n;

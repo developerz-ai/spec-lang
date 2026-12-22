@@ -94,7 +94,7 @@
 {"file":"lib/raft/wire.rb","start":108,"end":126,"level":"decl","kind":"fn","decl":"raft.wire.entry_of","origin":"raft/wire.slg:93"},
 {"file":"lib/raft/wire.rb","start":128,"end":135,"level":"decl","kind":"fn","decl":"raft.wire.number_of","origin":"raft/wire.slg:102"},
 {"file":"lib/raft/wire.rb","start":137,"end":144,"level":"decl","kind":"fn","decl":"raft.wire.server_of","origin":"raft/wire.slg:108"},
-{"file":"lib/raft/wire.rb","start":146,"end":153,"level":"decl","kind":"fn","decl":"raft.wire.value_of","origin":"raft/wire.slg:114"},
+{"file":"lib/raft/wire.rb","start":146,"end":153,"level":"decl","kind":"fn","decl":"raft.wire.value_in","origin":"raft/wire.slg:114"},
 {"file":"test/checks/raft/tests/histories.rb","start":9,"end":34,"level":"decl","kind":"test","decl":"raft.tests.histories.a_majority_makes_a_leader","origin":"raft/tests/histories.slg:39"},
 {"file":"test/checks/raft/tests/histories.rb","start":36,"end":60,"level":"decl","kind":"test","decl":"raft.tests.histories.an_older_entry_on_a_majority_is_not_committed","origin":"raft/tests/histories.slg:66"},
 {"file":"test/checks/raft/tests/histories.rb","start":63,"end":80,"level":"decl","kind":"test","decl":"raft.tests.histories.an_entry_of_its_own_term_commits_the_older_one","origin":"raft/tests/histories.slg:78"},

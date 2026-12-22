@@ -1,0 +1,217 @@
+# Figure 8 of the paper with three servers in place of five: an entry of an older term on a majority is not committed.
+# Every run is a process of its own, so a server that comes again has what it stored and nothing else.
+# from: Ongaro and Ousterhout, In Search of an Understandable Consensus Algorithm (extended version), figure 8 and §5.4.2
+
+# case: (a) to (d): S1 leads, S3 leads, S1 leads again and shows S2 its old entry, S3 leads again and takes it away
+< start	1
+< time_out
+< hear	2 1 1 yes
+< ask	2
+$ ["s1.json"]
+> ok
+> > 1 2 1 ask 0 0
+> > 1 3 1 ask 0 0
+> ok
+> > 1 2 1 append 0 0 0
+> > 1 3 1 append 0 0 0
+> ok
+> > 1 2 1 append 0 0 0 1:2
+> > 1 3 1 append 0 0 0 1:2
+> ok
+< start	2
+< hear	1 2 1 ask 0 0
+$ ["s2.json"]
+> ok
+> > 2 1 1 yes
+> ok
+< start	3
+< time_out
+< time_out
+< hear	2 3 2 yes
+< ask	3
+$ ["s3.json"]
+> ok
+> > 3 1 1 ask 0 0
+> > 3 2 1 ask 0 0
+> ok
+> > 3 1 2 ask 0 0
+> > 3 2 2 ask 0 0
+> ok
+> > 3 1 2 append 0 0 0
+> > 3 2 2 append 0 0 0
+> ok
+> > 3 1 2 append 0 0 0 2:3
+> > 3 2 2 append 0 0 0 2:3
+> ok
+< start	2
+< hear	3 2 2 ask 0 0
+$ ["s2.json"]
+> ok
+> > 2 3 2 yes
+> ok
+< start	1
+< time_out
+< time_out
+< hear	2 1 3 yes
+< hear	2 1 3 lacks
+< hear	2 1 3 upto 1
+< show
+$ ["s1.json"]
+> ok
+> > 1 2 2 ask 1 1
+> > 1 3 2 ask 1 1
+> ok
+> > 1 2 3 ask 1 1
+> > 1 3 3 ask 1 1
+> ok
+> > 1 2 3 append 1 1 0
+> > 1 3 3 append 1 1 0
+> ok
+> > 1 2 3 append 0 0 0 1:2
+> ok
+> ok
+> > leader 3 0 0=1,2,3 1:2
+> ok
+< start	2
+< hear	1 2 3 ask 1 1
+< hear	1 2 3 append 1 1 0
+< hear	1 2 3 append 0 0 0 1:2
+$ ["s2.json"]
+> ok
+> > 2 1 3 yes
+> ok
+> > 2 1 3 lacks
+> ok
+> > 2 1 3 upto 1
+> ok
+< start	3
+< time_out
+< time_out
+< hear	2 3 4 yes
+$ ["s3.json"]
+> ok
+> > 3 1 3 ask 2 1
+> > 3 2 3 ask 2 1
+> ok
+> > 3 1 4 ask 2 1
+> > 3 2 4 ask 2 1
+> ok
+> > 3 1 4 append 2 1 0
+> > 3 2 4 append 2 1 0
+> ok
+< start	2
+< hear	3 2 4 ask 2 1
+< hear	3 2 4 append 2 1 0
+< hear	3 2 4 append 0 0 0 2:3
+< show
+$ ["s2.json"]
+> ok
+> > 2 3 4 yes
+> ok
+> > 2 3 4 lacks
+> ok
+> > 2 3 4 upto 1
+> ok
+> > follower 4 0 0=1,2,3 2:3
+> ok
+
+# case: (e): S1 shows S2 an entry of its own term too, and both are committed: S3 gets no vote any more
+< start	1
+< time_out
+< hear	2 1 1 yes
+< ask	2
+$ ["s1.json"]
+> ok
+> > 1 2 1 ask 0 0
+> > 1 3 1 ask 0 0
+> ok
+> > 1 2 1 append 0 0 0
+> > 1 3 1 append 0 0 0
+> ok
+> > 1 2 1 append 0 0 0 1:2
+> > 1 3 1 append 0 0 0 1:2
+> ok
+< start	2
+< hear	1 2 1 ask 0 0
+$ ["s2.json"]
+> ok
+> > 2 1 1 yes
+> ok
+< start	3
+< time_out
+< time_out
+< hear	2 3 2 yes
+< ask	3
+$ ["s3.json"]
+> ok
+> > 3 1 1 ask 0 0
+> > 3 2 1 ask 0 0
+> ok
+> > 3 1 2 ask 0 0
+> > 3 2 2 ask 0 0
+> ok
+> > 3 1 2 append 0 0 0
+> > 3 2 2 append 0 0 0
+> ok
+> > 3 1 2 append 0 0 0 2:3
+> > 3 2 2 append 0 0 0 2:3
+> ok
+< start	2
+< hear	3 2 2 ask 0 0
+$ ["s2.json"]
+> ok
+> > 2 3 2 yes
+> ok
+< start	1
+< time_out
+< time_out
+< hear	2 1 3 yes
+< hear	2 1 3 lacks
+< hear	2 1 3 upto 1
+< ask	4
+< hear	2 1 3 upto 2
+< show
+$ ["s1.json"]
+> ok
+> > 1 2 2 ask 1 1
+> > 1 3 2 ask 1 1
+> ok
+> > 1 2 3 ask 1 1
+> > 1 3 3 ask 1 1
+> ok
+> > 1 2 3 append 1 1 0
+> > 1 3 3 append 1 1 0
+> ok
+> > 1 2 3 append 0 0 0 1:2
+> ok
+> ok
+> > 1 2 3 append 1 1 0 3:4
+> > 1 3 3 append 1 1 0 3:4
+> ok
+> ok
+> > leader 3 2 0=1,2,3 1:2 3:4
+> ok
+< start	2
+< hear	1 2 3 ask 1 1
+< hear	1 2 3 append 1 1 0
+< hear	1 2 3 append 0 0 0 1:2
+$ ["s2.json"]
+> ok
+> > 2 1 3 yes
+> ok
+> > 2 1 3 lacks
+> ok
+> > 2 1 3 upto 1
+> ok
+< start	2
+< hear	1 2 3 append 1 1 0 3:4
+$ ["s2.json"]
+> ok
+> > 2 1 3 upto 2
+> ok
+< start	2
+< hear	3 2 4 ask 2 1
+$ ["s2.json"]
+> ok
+> > 2 3 4 no
+> ok
