@@ -4,16 +4,26 @@ use crate::error::IrError;
 use crate::expr::ExprKind;
 use crate::lower::Lowerer;
 use crate::lower::cx::R;
-use crate::num::Num;
+use crate::num::{ArithError, Num, Suffix};
 use spec_lang_syntax::Span;
 
 impl Lowerer {
     pub(super) fn lower_number(&self, s: &str, span: Span) -> R<ExprKind> {
         match (parse_int(s), Num::parse(s)) {
             (Some(n), _) => Ok(ExprKind::Int(n)),
+            (None, Ok(n)) if matches!(n.suffix, Suffix::Time(_)) => match n.whole() {
+                Ok(_) => Ok(ExprKind::Num(n)),
+                Err(ArithError::Inexact) => {
+                    let why = format!("`{s}` is no whole number of nanoseconds, the smallest part of a Time");
+                    Err(IrError::error("E-UNIT-ROUND", span, why))
+                }
+                Err(_) => {
+                    Err(IrError::unsupported(span, format!("the time `{s}`: more nanoseconds than 128 bits hold")))
+                }
+            },
             (None, Ok(n)) if self.core => Ok(ExprKind::Num(n)),
             (None, _) => {
-                Err(IrError::unsupported(span, format!("the number `{s}`: only whole numbers without a unit")))
+                Err(IrError::unsupported(span, format!("the number `{s}`: only whole numbers and lengths of time")))
             }
         }
     }

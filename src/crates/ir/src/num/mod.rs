@@ -33,7 +33,7 @@ pub use float::F64;
 pub use literal::{Num, NumError, Suffix};
 pub use ratio::Ratio;
 pub use rounding::Rounding;
-pub use units::{UnitLit, unit_expr};
+pub use units::{UnitLit, time_text, unit_expr};
 pub use word::Word;
 
 /// Why an operation has no answer. The first two are failures a program may handle, the others are not.

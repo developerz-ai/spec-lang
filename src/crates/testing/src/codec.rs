@@ -13,6 +13,7 @@ use std::rc::Rc;
 /// | Value | JSON |
 /// |---|---|
 /// | `()` `true` `7` `"a"` | `null` `true` `7` `"a"` |
+/// | `90s` | `{"time": 90000000000}`, nanoseconds |
 /// | list, tuple, set, range | `{"list": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
 /// | map | `{"map": [[key, value], ..]}` |
 /// | record | `{"type": "todo.model.Task", "fields": {"no": 1}}` |
@@ -29,6 +30,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Bool(b) => Some((*b).into()),
         Value::Int(n) => Some((*n).into()),
         Value::Text(t) => Some((&**t).into()),
+        Value::Time(n) => one("time", (*n).into()),
         Value::List(xs) => one("list", all(&mut xs.iter())?.into()),
         Value::Tuple(xs) => one("tuple", all(&mut xs.iter())?.into()),
         Value::Set(xs) => one("set", all(&mut xs.iter())?.into()),
@@ -58,7 +60,6 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Word(..)
         | Value::Float(_)
         | Value::Dec(_)
-        | Value::Time(_)
         | Value::Qty(..)
         | Value::Id(_)
         | Value::Date(_)
@@ -84,6 +85,9 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         Json::Int(n) => return Some(Value::Int(*n)),
         Json::Str(t) => return Some(Value::text(t)),
         Json::Num(_) | Json::Arr(_) | Json::Obj(_) => {}
+    }
+    if let Some(n) = j.get("time") {
+        return n.as_int().map(Value::Time);
     }
     if let Some(xs) = j.get("list") {
         return Some(Value::list(all(xs)?));

@@ -7,7 +7,7 @@ use spec_lang_ir::{Mentions, load_sources, mentions};
 /// The numbers, the texts and the names of the constants that the declaration `m.<name>` of `src` mentions.
 fn of(src: &str, name: &str) -> (Vec<i128>, Vec<String>, Vec<String>) {
     let p = load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
-    let Mentions { ints, texts, consts } = mentions(&p, p.find_decl(&format!("m.{name}")).unwrap());
+    let Mentions { ints, texts, consts, .. } = mentions(&p, p.find_decl(&format!("m.{name}")).unwrap());
     (ints, texts, consts.iter().map(|c| p.constant(*c).info.name.clone()).collect())
 }
 
@@ -29,6 +29,19 @@ fn a_number_counts_wherever_it_is_written() {
     let inside =
         "test t(n: Int) = { assert [1].all(x => { match n { 80 => { assert x == 1; } _ => { } } return true; }); }";
     assert_eq!(ints(inside), [1, 80]);
+}
+
+/// In nanoseconds, and apart from the whole numbers.
+#[test]
+fn a_length_of_time_counts_as_one() {
+    const SRC: &str = "
+        type Wait = 5ms..=1h;
+        test t(w: Wait) = { assert w != 90s and -2us < w and 7 * 1ns < w; }
+    ";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), SRC.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    let found = mentions(&p, p.find_decl("m.t").unwrap());
+    assert_eq!(found.times, [-2_000, 1, 2_000, 5_000_000, 90_000_000_000, 3_600_000_000_000]);
+    assert_eq!(found.ints, [7]);
 }
 
 #[test]

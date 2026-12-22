@@ -59,6 +59,19 @@ fn each_is_said_at_the_smallest_place_that_is_wrong() {
         ("@guard(n else Bad) rule r(n: Int) = { note(n); }", "n", "Bool", "Int"),
         ("type Odd = Int where self mod 2;", "self mod 2", "Bool", "Int"),
         ("type Page(size: Int = \"a\");", "\"a\"", "Int", "Text"),
+        ("fn f(t: Time) -> Time = t + 5;", "5", "Time", "Int"),
+        ("fn f(n: Int) -> Int = n - 5ms;", "5ms", "Int", "Time"),
+        ("fn f(t: Time) -> Time = t * 1s;", "1s", "Int", "Time"),
+        ("fn f(t: Time) -> Time = t * \"2\";", "\"2\"", "Int", "Text"),
+        ("fn f(t: Time) -> Int = 2 * t;", "2 * t", "Int", "Time"),
+        ("fn f(t: Time) -> Bool = t < 5;", "5", "Time", "Int"),
+        ("fn f(t: Time) -> Time = t mod 2s;", "t", "an Int", "Time"),
+        ("fn f(t: Time) -> Bool = t in 1s..=5;", "5", "Time", "Int"),
+        ("fn f(t: Time) -> Int = match t { 1 => 1; _ => 0; }", "1", "Time", "Int"),
+        ("fn f(n: Int) -> Int = match n { 1s => 1; _ => 0; }", "1s", "Int", "Time"),
+        ("fn f(t: Time) -> Int = t.div(3, floor);", "3", "Time", "Int"),
+        ("fn f(n: Int) -> Int = n.div(3ms, floor);", "3ms", "Int", "Time"),
+        ("fn f(ts: List[Time]) -> Int = ts.sum();", "ts.sum()", "Int", "Time"),
     ];
     for (line, at, expected, found) in cases {
         let (p, d) = mistake(line);
@@ -103,6 +116,21 @@ fn an_edit_repairs_what_it_is_about() {
 fn a_quotient_of_ints_is_a_question_with_its_answers() {
     let (p, d) = mistake("fn half(n: Int) -> Int = n / 2;");
     assert_eq!((d.code, p.snippet(d.span.unwrap()), d.alternatives.len()), ("E-OPEN", "n / 2", 2));
+}
+
+#[test]
+fn a_time_by_an_int_is_a_question_and_by_a_time_none() {
+    let (p, d) = mistake("fn half(t: Time) -> Time = t / 2;");
+    assert_eq!((d.code, p.snippet(d.span.unwrap()), d.alternatives.len()), ("E-OPEN", "t / 2", 2));
+    let accepted = "
+fn rate(a: Time, b: Time) -> Bool = a / b < 1s / 2s;
+fn all(t: Time, n: Int) -> Time = -t + n * t - t * n + 2 * -1ms;
+fn whole(ts: Set[Time]) -> Time = ts.sum() + ts.list.sum(t => t.abs()) + [1, 2].sum(n => n * 1s);
+fn work(t: Time) -> Bool = t in 9h..<17h and t.div(1min, mode: floor) == 3 and t.clamp(0s, hi: 1h) < 1d;
+fn name(t: Time) = match t { 0s => \"none\"; _ => \"{t}\"; }
+";
+    let p = program(accepted);
+    assert!(infer(&p).1.is_empty(), "{:#?}", infer(&p).1);
 }
 
 #[test]

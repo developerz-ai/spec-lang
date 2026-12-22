@@ -92,10 +92,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
-| `entries`, `a.div(b, floor)`, `round` | refused | E-UNSUPPORTED/map-entries, E-NAME-UNKNOWN/core-div, E-TYPE-MISMATCH/core-round |
+| `a.div(b, floor)`, of whole numbers and of lengths of time | yes | num-time |
+| `entries`, `round` | refused | E-UNSUPPORTED/map-entries, E-TYPE-MISMATCH/core-round |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
-| `Time`, `now()`, `clock` | refused | E-NAME-UNKNOWN/type-time, E-NAME-UNKNOWN/core-now, E-UNSUPPORTED/core-clock |
+| `now()`, `clock` | refused | E-NAME-UNKNOWN/core-now, E-UNSUPPORTED/core-clock |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Bytes` `Float` `Decimal` `Money` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-float, E-NAME-UNKNOWN/type-decimal, E-NAME-UNKNOWN/type-money, E-NAME-UNKNOWN/type-token |
@@ -117,6 +118,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | patterns: range, record | refused | E-UNSUPPORTED/pattern-range, E-UNSUPPORTED/pattern-record |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
+| `Time`: `90s`, `1.5h`, `t in 9h..<17h` | yes | num-time |
 | decimals, units, money, `±` | refused | E-UNSUPPORTED/number-decimal, E-UNSUPPORTED/number-unit, E-UNSUPPORTED/number-compound-unit, E-UNSUPPORTED/number-money, E-UNSUPPORTED/number-tolerance |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |

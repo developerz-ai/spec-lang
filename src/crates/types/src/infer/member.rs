@@ -15,7 +15,6 @@ use spec_lang_syntax::Span;
 
 /// Rows that nothing computes yet: a call of one is refused, not run into.
 pub(crate) const NOT_BUILT: &[(CoreHead, &str)] = &[
-    (CoreHead::Int, "div"),
     (CoreHead::Int, "decimal"),
     (CoreHead::Int, "float"),
     (CoreHead::Text, "matches"),
@@ -198,9 +197,11 @@ impl<'p> Body<'_, 'p> {
                 return self.not_for(recv, name, args, &only, &t);
             }
         }
-        // What the place wants says what a function given here has to give, before that function is read.
+        // What the place wants says what a function given here has to give, before that function is read. Without one the
+        // items say it.
         if let Some((want, _)) = goal
             && !sig.generics.is_empty()
+            && !args.is_empty()
         {
             let result = erase(self.p, &sig.result, &types);
             self.unify(&result, want);
@@ -317,12 +318,12 @@ impl<'p> Body<'_, 'p> {
                 (Bound::Number, Type::Var(_)) => {
                     self.unify(t, &Type::int());
                 }
-                (Bound::Number, Type::Int(_) | Type::Error) => {}
+                (Bound::Number, Type::Int(_) | Type::Time | Type::Error) => {}
                 (Bound::Number, other) => {
                     let text = self.text(&other);
                     self.blame(recv);
                     let d = Diag::error("E-TYPE-MISMATCH", from, format!("`{name}` adds numbers"));
-                    self.wrong(d.with_expected("Int", text));
+                    self.wrong(d.with_expected("Int or Time", text));
                 }
                 (Bound::Key, _) => self.ordered(t, from, &format!("what `{name}` puts in order")),
                 (Bound::Type | Bound::Dim | Bound::Currency | Bound::Int, _) => {}

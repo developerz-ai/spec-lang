@@ -72,6 +72,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
 | `draws-of-a-seed` | 14 | what a seed draws, value by value: every way there is to draw one. `digests.tsv` and `lines.txt` are worked out by `vectors.py`, which shares no code with the engine, the evaluator or a printer, from the rules in [`crates/lir/README.md`](../crates/lir/README.md) |
+| `draws-of-time` | 4 | what a seed draws of a `Time` and of ranges of one; its digests are worked out by `times.py` beside it |
+| `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |

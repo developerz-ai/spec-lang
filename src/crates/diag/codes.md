@@ -19,6 +19,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NAME-SHADOW` | a local reuses a name already in scope, or a body calls a core free name its local has taken | card, Expressions: no shadowing; core free names |
 | `E-NAME-PRIVATE` | a name of another module that is not `pub` (tests and states excepted) | `30` section 2 |
 | `E-NAME-KIND` | a name is used as something it is not (a type as a value, a rule as a type, `fail(...)` as a pattern) | `30` section 2 |
+| `E-UNIT-ROUND` | a literal that is not a whole number of its type's smallest unit: `0.5ns` | `30` section 5, units; `28`, Time |
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
 | `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
 | `E-KIND-UNKNOWN` | a declaration's kind is neither core nor from a used library | card, One declaration shape |
@@ -98,7 +99,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `W-LINT-FAIL-UNUSED` | `@fails` names an error the body cannot give | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
 | `E-UNIT-MISMATCH` | two units, currencies or widths that do not agree | numbers |
-| `E-UNIT-ROUND` | a literal that is not a whole number of its type's smallest unit | numbers |
 | `E-FLOW-EDGE` | an `@edge` that names no variant, no rule that writes the place, or a bad subject | access |
 | `E-FLOW-MOVE` | a rule writes a move no edge allows it | access |
 | `E-ACCESS-MISSING` | a rule or query reachable from outside that says nothing about its caller | access |

@@ -54,7 +54,7 @@ impl Interp<'_> {
         self.arith(op, a, b, span)
     }
 
-    fn arith(&mut self, op: BinOp, a: Value, b: Value, span: Span) -> Halted<Value> {
+    pub(crate) fn arith(&mut self, op: BinOp, a: Value, b: Value, span: Span) -> Halted<Value> {
         use Value::Int;
         let int = |r: Option<i128>| r.map(Int).ok_or_else(|| overflow(span));
         match (op, &a, &b) {
@@ -95,13 +95,18 @@ impl Interp<'_> {
                 Err(Diag::error("E-TYPE-MISMATCH", span, "`+` does not join Text").with_note("write \"{a}{b}\"").into())
             }
             _ if a.is_measure() || b.is_measure() => self.measures(op, a, b, span),
-            _ => Err(Diag::error(
-                "E-TYPE-MISMATCH",
-                span,
-                format!("`{op:?}` does not apply to {} and {}", show(self.prog, &a), show(self.prog, &b)),
-            )
-            .into()),
+            _ => Err(self.does_not_apply(op, &a, &b, span)),
         }
+    }
+
+    pub(super) fn does_not_apply(&self, op: BinOp, a: &Value, b: &Value, span: Span) -> Halt {
+        let what = format!("`{op:?}` does not apply to {} and {}", show(self.prog, a), show(self.prog, b));
+        Diag::error("E-TYPE-MISMATCH", span, what).into()
+    }
+
+    pub(super) fn not_one_kind(&self, a: &Value, b: &Value, span: Span) -> Halt {
+        let what = format!("`<` compares numbers or Text, not {} and {}", show(self.prog, a), show(self.prog, b));
+        Diag::error("E-TYPE-MISMATCH", span, what).into()
     }
 
     /// `a op b op c`: every link must hold; stops at the first that does not.
@@ -133,18 +138,7 @@ impl Interp<'_> {
                     }
                     (Value::Text(x), Value::Text(y)) => x.cmp(y),
                     _ if a.is_measure() || b.is_measure() => self.order(a, b, span)?,
-                    _ => {
-                        return Err(Diag::error(
-                            "E-TYPE-MISMATCH",
-                            span,
-                            format!(
-                                "`<` compares numbers or Text, not {} and {}",
-                                show(self.prog, a),
-                                show(self.prog, b)
-                            ),
-                        )
-                        .into());
-                    }
+                    _ => return Err(self.not_one_kind(a, b, span)),
                 };
                 Ok(match op {
                     CmpOp::Lt => ord.is_lt(),

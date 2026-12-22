@@ -1,9 +1,10 @@
-//! What a declaration mentions: the constants it reaches, the whole numbers and the texts written in it and in
-//! everything it reaches. A program breaks near the values it is written with, so a check draws near them.
+//! What a declaration mentions: the constants it reaches, the whole numbers, the lengths of time and the texts written in
+//! it and in everything it reaches. A program breaks near the values it is written with, so a check draws near them.
 
 use crate::expr::*;
 use crate::ids::{ConstId, DeclRef, ExprId};
 use crate::laws::start_rules;
+use crate::num::{Num, Suffix};
 use crate::program::*;
 use crate::refs::{Phase, Target, refs_of, world_reads};
 use crate::ty::Ty;
@@ -16,6 +17,8 @@ pub struct Mentions {
     /// The constants with a written type.
     pub consts: Vec<ConstId>,
     pub ints: Vec<i128>,
+    /// Lengths of time, in nanoseconds.
+    pub times: Vec<i128>,
     /// By code point; the empty text is not one, and none is longer than [`LONGEST`].
     pub texts: Vec<String>,
 }
@@ -23,12 +26,11 @@ pub struct Mentions {
 /// The code points of the longest text that counts: a sentence for a person is not a value.
 const LONGEST: usize = 24;
 
-/// What `d` and every declaration it reaches mention; a law reaches the rules that may build its start worlds too, and those its
-/// trace causes. The
-/// rows of a `@cases` are examples of a declaration, not part of it: they do not count, and neither does what only they
-/// reach.
+/// What `d` and every declaration it reaches mention; a law reaches the rules that may build its start worlds too, and
+/// those its trace causes. The rows of a `@cases` are examples of a declaration, not part of it: they do not count, and
+/// neither does what only they reach.
 pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
-    let mut found = Found { p, ints: BTreeSet::new(), texts: BTreeSet::new() };
+    let mut found = Found { p, ints: BTreeSet::new(), times: BTreeSet::new(), texts: BTreeSet::new() };
     let mut todo = vec![d];
     if let DeclRef::Law(l) = d
         && let Some((_, set)) = p.law(l).trace()
@@ -55,6 +57,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
     Mentions {
         consts: consts.collect(),
         ints: found.ints.into_iter().collect(),
+        times: found.times.into_iter().collect(),
         texts: found.texts.into_iter().collect(),
     }
 }
@@ -62,6 +65,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
 struct Found<'p> {
     p: &'p Program,
     ints: BTreeSet<i128>,
+    times: BTreeSet<i128>,
     texts: BTreeSet<String>,
 }
 
@@ -85,10 +89,13 @@ impl Found<'_> {
 
     fn ty(&mut self, t: &Ty) {
         if let Ty::Range(r) = t
-            && r.base == Ty::Int
             && let Ok((lo, hi)) = r.whole()
         {
-            self.ints.extend([lo, hi]);
+            match r.base {
+                Ty::Int => self.ints.extend([lo, hi]),
+                Ty::Time => self.times.extend([lo, hi]),
+                _ => {}
+            }
         }
         t.inside().into_iter().for_each(|t| self.ty(t));
         let mut claims = Vec::new();
@@ -113,11 +120,12 @@ impl Found<'_> {
     fn one(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Int(n) => _ = self.ints.insert(*n),
-            ExprKind::Unary(UnOp::Neg, x) => {
-                if let ExprKind::Int(n) = &x.kind {
-                    self.ints.insert(-n);
-                }
-            }
+            ExprKind::Num(n) => self.times.extend(nanos(n)),
+            ExprKind::Unary(UnOp::Neg, x) => match &x.kind {
+                ExprKind::Int(n) => _ = self.ints.insert(-n),
+                ExprKind::Num(n) => self.times.extend(nanos(n).map(|n| -n)),
+                _ => {}
+            },
             ExprKind::Text(t) => self.text(t),
             ExprKind::Interp(parts) => parts.iter().for_each(|part| {
                 if let InterpPart::Lit(t) = part {
@@ -132,7 +140,14 @@ impl Found<'_> {
 
     fn pattern(&mut self, p: &Pattern) {
         match p {
-            Pattern::Range { lo, hi, .. } => self.ints.extend([lo, hi].into_iter().filter_map(|n| n.whole().ok())),
+            Pattern::Range { lo, hi, .. } => {
+                for end in [lo, hi] {
+                    match nanos(end) {
+                        Some(n) => _ = self.times.insert(n),
+                        None => self.ints.extend(end.whole()),
+                    }
+                }
+            }
             Pattern::Variant { args, .. }
             | Pattern::Record { args, .. }
             | Pattern::Failure { args, .. }
@@ -150,6 +165,11 @@ impl Found<'_> {
             self.texts.insert(t.to_string());
         }
     }
+}
+
+/// The nanoseconds of a length of time.
+fn nanos(n: &Num) -> Option<i128> {
+    n.whole().ok().filter(|_| matches!(n.suffix, Suffix::Time(_)))
 }
 
 fn row(c: &Case) -> impl Iterator<Item = &Expr> {

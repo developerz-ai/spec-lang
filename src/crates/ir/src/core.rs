@@ -133,6 +133,18 @@ impl CoreTable {
         self.named(name).any(|(_, sig)| sig.params.iter().flatten().any(func))
     }
 
+    /// The types that a member `name` may ask for as its argument `at`, or as the one `named` so.
+    pub fn asked<'a>(&'a self, name: &'a str, at: usize, named: Option<&'a str>) -> impl Iterator<Item = &'a Ty> {
+        self.named(name).filter_map(move |(_, sig)| {
+            let params = sig.params.as_ref()?;
+            let param = match named {
+                Some(n) => params.iter().find(|p| p.name == n),
+                None => params.get(at),
+            };
+            param.map(|p| &p.ty)
+        })
+    }
+
     /// Whether `x.name(..)` changes the place `x`, so it is a statement. What changes an `Atomic` is a form of a
     /// `machine` body, not a member.
     pub fn changes_place(&self, name: &str) -> bool {

@@ -6,6 +6,7 @@ use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
+use spec_lang_ir::num::time_text;
 use spec_lang_ir::{Backoff, Brand, Mentions, RuleId, StateId, TypeId, dim_text};
 
 fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
@@ -131,9 +132,11 @@ impl Printer<'_> {
 
     /// What the draws of a check lean on.
     fn mentions(&mut self, m: &Mentions) {
-        let mut said: Vec<String> = m.ints.iter().map(i128::to_string).collect();
-        said.extend(m.texts.iter().map(|t| format!("{t:?}")));
-        said.extend(m.consts.iter().map(|c| self.lir.constant(*c).info.qualified.clone()));
+        let Mentions { ints, times, texts, consts } = m;
+        let mut said: Vec<String> = ints.iter().map(i128::to_string).collect();
+        said.extend(times.iter().map(|t| time_text(*t)));
+        said.extend(texts.iter().map(|t| format!("{t:?}")));
+        said.extend(consts.iter().map(|c| self.lir.constant(*c).info.qualified.clone()));
         self.line(&format!("  mentions {}", if said.is_empty() { "nothing".into() } else { said.join(", ") }));
     }
 

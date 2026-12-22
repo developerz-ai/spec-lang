@@ -15,10 +15,12 @@ fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
 }
 
 fn mentions(m: &Mentions) -> Object {
+    let Mentions { ints, times, texts, consts } = m;
     Object::new()
-        .set("ints", arr(&m.ints, |n| *n))
-        .set("texts", arr(&m.texts, |t| t.clone()))
-        .set("consts", arr(&m.consts, |c| c.0))
+        .set("ints", arr(ints, |n| *n))
+        .set("times", arr(times, |n| *n))
+        .set("texts", arr(texts, |t| t.clone()))
+        .set("consts", arr(consts, |c| c.0))
 }
 
 fn node(kind: &str) -> Object {

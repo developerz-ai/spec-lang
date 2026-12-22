@@ -1,0 +1,7 @@
+// A `Time` counts nanoseconds, so half of one is none.
+const wait = 0.5ns; //~ E-UNIT-ROUND
+const pause = 1.5us;
+
+test pauses = {
+  assert pause == 1500ns;
+}

@@ -67,7 +67,15 @@ pub(crate) struct Draw<'a> {
 struct Drawn {
     values: BTreeMap<Ty, Vec<Value>>,
     ints: Vec<i128>,
+    times: Vec<i128>,
     texts: Vec<Rc<str>>,
+}
+
+/// Numbers that are never mixed: a whole number says nothing of how long something takes.
+#[derive(Clone, Copy)]
+enum Count {
+    Int,
+    Time,
 }
 
 impl<'a> Draw<'a> {
@@ -105,6 +113,7 @@ impl<'a> Draw<'a> {
     fn keep(&mut self, ty: &Ty, v: &Value) {
         match (ty, v) {
             (Ty::Int | Ty::Range(_), Value::Int(n)) => self.drawn.ints.push(*n),
+            (Ty::Time | Ty::Range(_), Value::Time(n)) => self.drawn.times.push(*n),
             (Ty::Text, Value::Text(t)) => self.drawn.texts.push(t.clone()),
             _ => {}
         }
@@ -115,26 +124,29 @@ impl<'a> Draw<'a> {
     }
 
     /// A number the program mentions, one of the world, or one drawn a moment ago.
-    fn known(&mut self, p: &Program) -> Option<i128> {
+    fn known(&mut self, p: &Program, of: Count) -> Option<i128> {
         let first = [0, 0, 1, 2][usize::try_from(self.rng.below(4)).unwrap_or(0)];
         for from in (first..3).chain(0..first) {
-            let ints = match from {
-                0 => &self.known.mentions.ints,
-                1 => self.there.ints(p),
-                _ => &self.drawn.ints,
+            let numbers = match (from, of) {
+                (0, Count::Int) => &self.known.mentions.ints,
+                (0, Count::Time) => &self.known.mentions.times,
+                (1, Count::Int) => self.there.ints(p),
+                (1, Count::Time) => self.there.times(p),
+                (_, Count::Int) => &self.drawn.ints,
+                (_, Count::Time) => &self.drawn.times,
             };
-            if !ints.is_empty() {
-                return self.rng.pick(ints).copied();
+            if !numbers.is_empty() {
+                return self.rng.pick(numbers).copied();
             }
         }
         None
     }
 
     /// A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-    fn near(&mut self, p: &Program) -> Option<i128> {
-        let n = self.known(p)?;
+    fn near(&mut self, p: &Program, of: Count) -> Option<i128> {
+        let n = self.known(p, of)?;
         match self.rng.below(8) {
-            0 => n.checked_sub(self.known(p)?),
+            0 => n.checked_sub(self.known(p, of)?),
             1 => n.checked_mul(self.rng.between(2, 50)),
             2..5 => Some(n),
             5 => n.checked_sub(1),
@@ -145,17 +157,27 @@ impl<'a> Draw<'a> {
     fn int(&mut self, p: &Program) -> i128 {
         match draw::int(self.rng) {
             draw::Drawn::Value(n) => n,
-            draw::Drawn::Near => match self.near(p) {
+            draw::Drawn::Near => match self.near(p, Count::Int) {
                 Some(n) => n,
                 None => draw::magnitude(self.rng),
             },
         }
     }
 
-    fn range(&mut self, p: &Program, lo: i128, hi: i128) -> i128 {
+    fn time(&mut self, p: &Program) -> i128 {
+        match draw::time(self.rng) {
+            draw::Drawn::Value(n) => n,
+            draw::Drawn::Near => match self.near(p, Count::Time) {
+                Some(n) => n,
+                None => draw::few(self.rng),
+            },
+        }
+    }
+
+    fn range(&mut self, p: &Program, of: Count, lo: i128, hi: i128) -> i128 {
         let n = match draw::range(self.rng, lo, hi) {
             draw::Drawn::Value(n) => Some(n),
-            draw::Drawn::Near => self.near(p),
+            draw::Drawn::Near => self.near(p, of),
         };
         n.filter(|n| (lo..=hi).contains(n)).unwrap_or_else(|| self.rng.between(lo, hi))
     }
@@ -246,7 +268,7 @@ fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
 /// Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Int | Ty::Text | Ty::Range(_) | Ty::Where(..) => true,
+        Ty::Int | Ty::Time | Ty::Text | Ty::Range(_) | Ty::Where(..) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),
             TypeDef::Record(_) => true,
@@ -278,9 +300,11 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
         Ty::Int => Value::Int(draw.int(prog)),
         Ty::Text => Value::text(&draw.text(prog)),
-        Ty::Range(r) if r.base == Ty::Int => match r.whole() {
-            Ok((lo, hi)) => Value::Int(draw.range(prog, lo, if r.inclusive { hi } else { hi - 1 })),
-            Err(_) => return Err(GenError::Undrawn(show_ty(prog, ty))),
+        Ty::Time => Value::Time(draw.time(prog)),
+        Ty::Range(r) => match (&r.base, r.whole().map(|(lo, hi)| (lo, if r.inclusive { hi } else { hi - 1 }))) {
+            (Ty::Int, Ok((lo, hi))) => Value::Int(draw.range(prog, Count::Int, lo, hi)),
+            (Ty::Time, Ok((lo, hi))) => Value::Time(draw.range(prog, Count::Time, lo, hi)),
+            _ => return Err(GenError::Undrawn(show_ty(prog, ty))),
         },
         Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) if draw.at_the_end(ty) => empty(it),
         Ty::Option(inner) => {
@@ -312,7 +336,6 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
         Ty::Bytes
-        | Ty::Time
         | Ty::Regex
         | Ty::Url
         | Ty::Date
@@ -324,7 +347,6 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         | Ty::Qty(..)
         | Ty::Param(_)
         | Ty::Id(_)
-        | Ty::Range(_)
         | Ty::Len(..)
         | Ty::Array(..) => return Err(GenError::Undrawn(show_ty(prog, ty))),
     })

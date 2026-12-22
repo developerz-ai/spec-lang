@@ -60,6 +60,13 @@ const TIMES: [(&str, i128); 7] = [
     ("d", 86_400 * SECOND),
 ];
 
+/// `90s`, `10min`, `0s`: a number of the largest unit of which it is a whole one.
+pub fn time_text(nanos: i128) -> String {
+    let unit = TIMES.iter().rev().find(|(_, unit)| nanos != 0 && nanos % unit == 0);
+    let (symbol, unit) = unit.unwrap_or(&("s", SECOND));
+    format!("{}{symbol}", nanos / unit)
+}
+
 struct Unit {
     symbol: &'static str,
     /// One of it is 10 to this power base units.

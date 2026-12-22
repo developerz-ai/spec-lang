@@ -110,8 +110,11 @@ impl<'p> Body<'_, 'p> {
             }
             K::Match { scrutinee, arms } => self.matched(scrutinee, arms, goal),
             K::Block(b) => self.value_block(b, goal),
-            K::Num(_)
-            | K::Quant(..)
+            K::Num(n) => match super::num::literal(&n.suffix) {
+                Some(t) => t,
+                None => self.unsupported(e.span, e.kind.form()),
+            },
+            K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
             | K::Around { .. }
@@ -196,9 +199,9 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn range(&mut self, lo: &'p Expr, hi: &'p Expr) -> Type {
-        self.check(lo, &Type::int(), Why::Bound);
-        self.check(hi, &Type::int(), Why::Bound);
-        Type::RangeOf(Box::new(Type::int()))
+        let t = self.number(lo, Why::Bound);
+        self.check(hi, &t, Why::Bound);
+        Type::RangeOf(Box::new(t))
     }
 
     #[inline(never)]

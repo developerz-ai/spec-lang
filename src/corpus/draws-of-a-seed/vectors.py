@@ -85,6 +85,7 @@ class Bool(Type):
 
 class Int(Type):
     repeats = True
+    count = "int"
 
     def fresh(self, d):
         return d.int()
@@ -95,18 +96,40 @@ class Int(Type):
 
 class Range(Type):
     repeats = True
+    count = "int"
 
     def __init__(self, lo, hi):
         self.lo, self.hi = lo, hi
 
     def fresh(self, d):
-        return d.range(self.lo, self.hi)
+        return d.range(self.count, self.lo, self.hi)
 
     def conforms(self, v):
         return self.lo <= v <= self.hi
 
     def show(self, v):
         return str(v)
+
+
+class Time(Type):
+    """In nanoseconds."""
+
+    repeats = True
+    count = "time"
+
+    def fresh(self, d):
+        return d.time()
+
+    def show(self, v):
+        size, symbol = (10**9, "s") if v == 0 else next(u for u in reversed(UNITS) if v % u[0] == 0)
+        return f"{v // size}{symbol}"
+
+
+class Span(Range):
+    """`lo..=hi` between two lengths of time."""
+
+    count = "time"
+    show = Time.show
 
 
 class Text(Type):
@@ -310,12 +333,17 @@ MIX = [
     *["\u2028", "\ufeff", "\x7f", "\x01", '"', "'", "\\", "{", "}", "#", "-", "/", "%", "٣"],
 ]
 SEPARATORS = [" ", ",", "\n", "-", ".", "/", ":", ", "]
+UNITS = [
+    *[(1, "ns"), (10**3, "us"), (10**6, "ms"), (10**9, "s"), (60 * 10**9, "min")],
+    *[(3600 * 10**9, "h"), (86400 * 10**9, "d")],
+]
 EDGES = [1 << 7, 1 << 8, 1 << 15, 1 << 16, 1 << 31, 1 << 32, 1 << 53, 1 << 63, 1 << 64]
 
 
 class Mentions:
-    def __init__(self, ints, texts=(), consts=()):
+    def __init__(self, ints, texts=(), consts=(), times=()):
         self.ints, self.texts, self.consts = sorted(set(ints)), sorted(set(texts)), consts
+        self.counts = {"int": self.ints, "time": sorted(set(times))}
 
 
 def each(places):
@@ -397,25 +425,25 @@ class Draw:
             n = 4 + self.rng.below(5) if near is None else near + self.rng.below(3) - 1
         return min(n, most)
 
-    def known(self):
+    def known(self, count):
         first = [0, 0, 1, 2][self.rng.below(4)]
         for source in [first, (first + 1) % 3, (first + 2) % 3]:
             if source == 0:
-                ints = self.mentions.ints
+                numbers = self.mentions.counts[count]
             else:
                 values = each(self.places) if source == 1 else self.drawn
-                ints = [v for t, v in values if isinstance(t, (Int, Range))]
-            if ints:
-                return self.rng.pick(ints)
+                numbers = [v for t, v in values if getattr(t, "count", None) == count]
+            if numbers:
+                return self.rng.pick(numbers)
         return None
 
-    def near(self):
-        n = self.known()
+    def near(self, count):
+        n = self.known(count)
         if n is None:
             return None
         way = self.rng.below(8)
         if way == 0:
-            other = self.known()
+            other = self.known(count)
             n = n - other
         elif way == 1:
             n = n * self.rng.between(2, 50)
@@ -446,15 +474,30 @@ class Draw:
         if way == 10:
             edge = self.rng.pick(EDGES) + self.rng.between(-1, 1)
             return -edge if self.rng.chance(1, 3) else edge
-        n = self.near()
+        n = self.near("int")
         return self.magnitude() if n is None else n
 
-    def range(self, lo, hi):
+    def few(self):
+        size, _ = self.rng.pick(UNITS)
+        return size * self.rng.between(1, 60)
+
+    def time(self):
+        way = self.rng.below(16)
+        if way < 2:
+            return 0
+        if way < 9:
+            n = self.near("time")
+            return self.few() if n is None else n
+        if way < 14:
+            return self.few()
+        return -self.few() if way == 14 else self.magnitude()
+
+    def range(self, count, lo, hi):
         way = self.rng.below(16)
         if way < 3:
             n = self.rng.pick([lo, hi, lo + 1, hi - 1])
         elif way < 7:
-            n = self.near()
+            n = self.near(count)
         elif way < 10:
             away = self.of_bits(max(1, min(126, (hi - lo).bit_length())))
             n = hi - away if hi <= 0 else max(lo, 0) + away
@@ -689,4 +732,5 @@ def main():
         sys.exit(__doc__)
 
 
-main()
+if __name__ == "__main__":
+    main()

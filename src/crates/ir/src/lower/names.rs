@@ -8,7 +8,8 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::names::{NameTarget, NameUse};
-use crate::program::{ERR_TAG, OK_TAG, SOME_TAG};
+use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -69,6 +70,17 @@ impl Lowerer {
             Err(LookupError::Unknown) => core(name).map(Named::Core).ok_or(LookupError::Unknown),
             Err(e) => Err(e),
         }
+    }
+
+    /// `floor` in `a.div(b, floor)`: a variant of a sum of core, where the parameter `ty` has that sum. There it comes
+    /// before any other name; a program's own `state floor` is read everywhere else.
+    pub(crate) fn core_choice(&self, ty: &Ty, word: &ast::Expr) -> Option<Expr> {
+        let (Ty::Named(t, _), AK::Name(name)) = (ty, &word.kind) else { return None };
+        let decl = self.prog.types.get(t.index()).filter(|d| self.prog.is_core(&d.info))?;
+        let TypeDef::Sum(variants) = &decl.def else { return None };
+        let tag = next_id(variants.iter().position(|v| v.name == *name && v.fields.is_empty())?);
+        self.record(word.span, NameTarget::Variant(*t, tag));
+        Some(Expr::new(ExprKind::Variant { ty: *t, tag }, word.span))
     }
 
     /// The constructor a core variant name stands for.

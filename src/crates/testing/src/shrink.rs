@@ -2,6 +2,7 @@
 //! and shrinking repeats from it.
 
 use spec_lang_engine::Value;
+use spec_lang_world::draw::UNITS;
 use std::rc::Rc;
 
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
@@ -15,6 +16,7 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
             }
             c.into_iter().filter(|x| x.abs() < n.abs() || (x.abs() == n.abs() && *x > *n)).map(Value::Int).collect()
         }
+        Value::Time(n) => times(*n).into_iter().map(Value::Time).collect(),
         Value::Text(t) => {
             let chars: Vec<char> = t.chars().collect();
             let mut c = Vec::new();
@@ -87,7 +89,6 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
         | Value::Word(..)
         | Value::Float(_)
         | Value::Dec(_)
-        | Value::Time(_)
         | Value::Qty(..)
         | Value::Id(_)
         | Value::Date(_)
@@ -106,4 +107,19 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
         | Value::Step(_)
         | Value::Trace(_) => Vec::new(),
     }
+}
+
+/// Shorter lengths of time than `n` nanoseconds that read better: none, `n` cut to a whole number of each unit, half of
+/// it and one unit less.
+fn times(n: i128) -> Vec<i128> {
+    let whole = UNITS.iter().rev().map(|unit| n - n % unit);
+    let unit = UNITS.iter().rev().find(|unit| n % **unit == 0).copied().unwrap_or(1);
+    let fewer = [n / unit / 2 * unit, n - n.signum() * unit];
+    let mut out: Vec<i128> = Vec::new();
+    for x in [0].into_iter().chain(whole).chain(fewer) {
+        if x.unsigned_abs() < n.unsigned_abs() && !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
 }

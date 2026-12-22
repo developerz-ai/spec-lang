@@ -14,7 +14,7 @@ fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
     let decls = within.filter_map(|n| match n.to {
         NameTarget::Decl(to) => (!p.is_word(to)).then_some(to),
-        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)).filter(|t| !p.is_word(*t)),
+        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)).filter(|t| !p.is_word(*t) && !p.is_core(p.info(*t))),
         _ => None,
     });
     decls.collect()

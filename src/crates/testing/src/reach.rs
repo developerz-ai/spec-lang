@@ -84,6 +84,17 @@ impl<'w> Around<'w> {
         out
     }
 
+    /// The lengths of time, in nanoseconds.
+    fn times(&self, p: &Program) -> Vec<i128> {
+        let mut out = Vec::new();
+        self.each(p, &mut |t, v| {
+            if let (Ty::Time | Ty::Range(_), Value::Time(n)) = (t, v) {
+                out.push(*n);
+            }
+        });
+        out
+    }
+
     fn texts(&self, p: &Program) -> Vec<&'w str> {
         let mut out = Vec::new();
         self.each(p, &mut |t, v| {
@@ -101,12 +112,13 @@ pub(crate) struct There<'w> {
     around: Around<'w>,
     values: Vec<(Ty, Vec<&'w Value>)>,
     ints: Option<Vec<i128>>,
+    times: Option<Vec<i128>>,
     texts: Option<Vec<&'w str>>,
 }
 
 impl<'w> There<'w> {
     pub(crate) fn new(around: Around<'w>) -> Self {
-        There { around, values: Vec::new(), ints: None, texts: None }
+        There { around, values: Vec::new(), ints: None, times: None, texts: None }
     }
 
     /// [`Around::of`].
@@ -121,6 +133,11 @@ impl<'w> There<'w> {
     /// [`Around::ints`].
     pub(crate) fn ints(&mut self, p: &Program) -> &[i128] {
         self.ints.get_or_insert_with(|| self.around.ints(p))
+    }
+
+    /// [`Around::times`].
+    pub(crate) fn times(&mut self, p: &Program) -> &[i128] {
+        self.times.get_or_insert_with(|| self.around.times(p))
     }
 
     /// [`Around::texts`].

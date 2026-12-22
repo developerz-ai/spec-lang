@@ -73,16 +73,18 @@ impl Interp<'_> {
         d.into()
     }
 
-    /// `args`: as written, each with its name.
+    /// `call`, evaluated as far as `v` and `args`, which are as written, each with its name.
     pub(crate) fn method(
         &mut self,
         v: Value,
         name: &str,
         args: Vec<(Option<&str>, Value)>,
-        span: Span,
+        call: &Expr,
     ) -> Halted<Value> {
+        let span = call.span;
         let args = self.by_parameter(&v, name, args, span)?;
         let r = match &v {
+            Value::List(_) | Value::Set(_) | Value::Range(_) if name == "sum" => Some(self.sum(&v, &args, call)?),
             Value::Text(t) => self.text_method(t.clone(), name, &args, span)?,
             Value::List(xs) => self.seq_method(Seq::List, (**xs).clone(), name, args, span)?,
             Value::Set(xs) => self.seq_method(Seq::Set, xs.iter().cloned().collect(), name, args, span)?,
@@ -91,6 +93,7 @@ impl Interp<'_> {
                 self.seq_method(Seq::Range, items, name, args, span)?
             }
             Value::Map(m) => self.map_method(m, name, &args),
+            Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,
             Value::Int(n) => int::int_method(*n, name, &args),
             Value::Trace(_) if matches!(name, "eventually" | "within") => {
                 return Err(Diag::unsupported(span, format!("`t.{name}`: liveness over traces")).into());
@@ -113,6 +116,7 @@ impl Interp<'_> {
             Value::Map(_) => CoreHead::Map,
             Value::Range(_) => CoreHead::Range,
             Value::Int(_) => CoreHead::Int,
+            Value::Time(_) => CoreHead::Time,
             _ => return Err(Halt::unsupported(span, format!("an argument by its name to `{name}`"))),
         };
         let params = self.prog.core.members.get(head, name).and_then(|sig| sig.params.as_deref()).unwrap_or_default();

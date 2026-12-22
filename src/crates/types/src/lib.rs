@@ -4,7 +4,7 @@
 //! the tests and the LIR take. An expression is known by its number ([`spec_lang_ir::ExprId`]), so what is learned of it
 //! is in tables here and never in the IR.
 //!
-//! **Limits.** Of the numbers only `Int` is typed. Core's own bodies are not: the toolchain performs most of them, and
+//! **Limits.** Of the numbers only `Int` and `Time` are typed. Core's own bodies are not: the toolchain performs most of them, and
 //! the others are of numbers with units.
 
 mod infer;

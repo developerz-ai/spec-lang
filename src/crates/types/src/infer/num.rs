@@ -1,11 +1,12 @@
 //! Numbers: what a literal is, and what the operators give.
 //!
-//! **Limits.** `Int` is the only number a program can write so far; every other one is refused before it gets here.
+//! **Limits.** `Int` and `Time` are the numbers a program can write; every other one is refused before it gets here.
 
 use super::Body;
 use super::say::{Why, in_text, symbol};
 use crate::ty::Type;
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::{Dim, Suffix};
 use spec_lang_ir::{BinOp, Expr, ExprKind};
 use spec_lang_syntax::Span;
 
@@ -13,8 +14,22 @@ impl<'p> Body<'_, 'p> {
     /// `-x`, `+x`.
     #[inline(never)]
     pub(super) fn signed(&mut self, x: &'p Expr) -> Type {
-        self.check(x, &Type::int(), Why::Operand(BinOp::Sub));
-        Type::int()
+        self.number(x, Why::Operand(BinOp::Sub))
+    }
+
+    /// `x` where a number belongs: an `Int` or a `Time`, whichever it is.
+    #[inline(never)]
+    pub(super) fn number(&mut self, x: &'p Expr, why: Why<'p>) -> Type {
+        let t = self.synth(x);
+        let t = self.held(t);
+        match self.known(&t) {
+            Type::Var(_) => {
+                self.unify(&t, &Type::int());
+                Type::int()
+            }
+            t @ (Type::Int(_) | Type::Time | Type::Error) => t,
+            other => self.mismatch(x, &Type::int(), &other, why),
+        }
     }
 
     #[inline(never)]
@@ -62,6 +77,15 @@ impl<'p> Body<'_, 'p> {
                 self.blame(l);
                 return self.joined(l, r, span);
             }
+            Type::Int(_) if op == BinOp::Mul => return self.scaled(l, r),
+            Type::Time if op == BinOp::Mul => {
+                if self.check(r, &Type::int(), Why::Operand(op)) == Type::Error {
+                    self.blame(l);
+                    return Type::Error;
+                }
+                return Type::Time;
+            }
+            Type::Time if op == BinOp::Div => return self.time_by(l, r, span),
             known if !applies(op, &known) => {
                 self.synth(r);
                 return self.no_operator(op, l, &known);
@@ -83,14 +107,46 @@ impl<'p> Body<'_, 'p> {
         t
     }
 
+    /// `n * x`: what an `Int` times a number is.
+    #[inline(never)]
+    fn scaled(&mut self, l: &'p Expr, r: &'p Expr) -> Type {
+        let t = self.number(r, Why::Operand(BinOp::Mul));
+        if t == Type::Error {
+            self.blame(l);
+        }
+        t
+    }
+
+    /// `t / u`: how many times one `Time` goes into another. By an `Int` it has a rest.
+    #[inline(never)]
+    fn time_by(&mut self, l: &'p Expr, r: &'p Expr, span: Span) -> Type {
+        match self.number(r, Why::Operand(BinOp::Div)) {
+            Type::Time => Type::Float(Dim::NONE),
+            Type::Error => {
+                self.blame(l);
+                Type::Error
+            }
+            _ => {
+                self.wrong(
+                    Diag::error("E-OPEN", span, "a Time by an Int is an open choice: say how to round")
+                        .with_alternative("rounds down", Vec::new())
+                        .with_alternative("truncates toward zero", Vec::new())
+                        .with_note("write `t.div(n * 1ns, floor) * 1ns`, or another rounding"),
+                );
+                Type::Time
+            }
+        }
+    }
+
     #[inline(never)]
     fn no_operator(&mut self, op: BinOp, l: &'p Expr, t: &Type) -> Type {
         self.blame(l);
         let text = self.text(t);
         let numbers = Diag::error("E-TYPE-MISMATCH", l.span, format!("`{}` does not apply to {text}", symbol(op)));
         let takes = match op {
-            BinOp::Add => "an Int, a List or a Set",
-            BinOp::Sub => "an Int or a Set",
+            BinOp::Add => "an Int, a Time, a List or a Set",
+            BinOp::Sub => "an Int, a Time or a Set",
+            BinOp::Mul | BinOp::Div => "an Int or a Time",
             _ => "an Int",
         };
         self.wrong(numbers.with_expected(takes, text))
@@ -129,10 +185,16 @@ impl<'p> Body<'_, 'p> {
     }
 }
 
+/// What a literal with a suffix is; `None` of one that no program writes yet.
+pub(super) fn literal(suffix: &Suffix) -> Option<Type> {
+    matches!(suffix, Suffix::Time(_)).then_some(Type::Time)
+}
+
 /// Whether `op` takes two values of `t`.
 fn applies(op: BinOp, t: &Type) -> bool {
     match t {
         Type::Int(_) | Type::Error => true,
+        Type::Time => matches!(op, BinOp::Add | BinOp::Sub),
         Type::List(_) => op == BinOp::Add,
         Type::Set(_) => matches!(op, BinOp::Add | BinOp::Sub),
         _ => false,

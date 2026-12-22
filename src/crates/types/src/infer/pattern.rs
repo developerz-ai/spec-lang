@@ -35,6 +35,7 @@ impl<'p> Body<'_, 'p> {
             Pattern::Tuple(items, _) => Type::Tuple(items.iter().map(|_| self.fresh()).collect()),
             Pattern::Value(x) => match &x.kind {
                 ExprKind::Int(_) => Type::int(),
+                ExprKind::Num(n) => return super::num::literal(&n.suffix),
                 ExprKind::Text(_) => Type::Text,
                 ExprKind::Bool(_) => Type::Bool,
                 _ => return None,

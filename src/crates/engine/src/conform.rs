@@ -10,6 +10,11 @@ use crate::value::Value;
 use spec_lang_ir::num::Ratio;
 use spec_lang_ir::*;
 
+/// The type a range has when `v`, an `Int` or a `Time`, may be in it.
+fn base_of(v: &Value) -> Ty {
+    if let Value::Time(_) = v { Ty::Time } else { Ty::Int }
+}
+
 impl Interp<'_> {
     /// `Ok(None)` when `v` is a `ty`; `Ok(Some(reason))` when it is not.
     pub fn conform(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
@@ -35,12 +40,14 @@ impl Interp<'_> {
             (Ty::Bool, _) => no("a Bool"),
             (Ty::Int, _) => no("an Int"),
             (Ty::Text, _) => no("Text"),
-            (Ty::Range(r), Value::Int(n)) if r.base == Ty::Int => {
+            (Ty::Time, _) => no("a Time"),
+            (Ty::Range(r), Value::Int(n) | Value::Time(n)) if r.base == base_of(v) => {
                 let n = Ratio::from(*n);
                 let ok = n >= r.lo && if r.inclusive { n <= r.hi } else { n < r.hi };
                 if ok { Ok(None) } else { no(&format!("in {}", show_ty(self.prog, ty))) }
             }
             (Ty::Range(r), _) if r.base == Ty::Int => no("an Int"),
+            (Ty::Range(r), _) if r.base == Ty::Time => no("a Time"),
             (Ty::Option(inner), Value::Variant(t, tag, fields)) if *t == self.prog.option_type => {
                 if *tag == SOME_TAG {
                     match fields.first() {
@@ -108,7 +115,6 @@ impl Interp<'_> {
             (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.conform(v, inner),
             (
                 Ty::Bytes
-                | Ty::Time
                 | Ty::Regex
                 | Ty::Url
                 | Ty::Date

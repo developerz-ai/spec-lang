@@ -1,0 +1,93 @@
+// num-time pins: `Time`. Literals in every unit and in parts of one, its text in the largest unit that divides it, sums,
+// multiples, differences below zero, order, the members, a range as a type and as a value, a length of time as a pattern,
+// as a key, as state and in a law.
+
+type Wait = 0s..=1h;
+
+const DAY: Time = 1d;
+
+@cases(
+  (0d) -> "0s",
+  (1ns) -> "1ns",
+  (1000ns) -> "1us",
+  (1_500ms) -> "1500ms",
+  (0.001s) -> "1ms",
+  (60s) -> "1min",
+  (90s) -> "90s",
+  (1.5h) -> "90min",
+  (24h) -> "1d",
+  (25h) -> "25h",
+  (-120s) -> "-2min",
+)
+fn text(t: Time) -> Text = "{t}";
+
+@cases((90s, 30s) -> 2min, (1ns, -1ns) -> 0s, (1d, 1ns) -> 86_400_000_000_001ns)
+fn sum(a: Time, b: Time) -> Time = a + b;
+
+@cases((1min, 90s) -> 30s, (90s, 1min) -> 30s, (-1s, 1s) -> 2s, (7ns, 7ns) -> 0s)
+fn apart(a: Time, b: Time) -> Time = (a - b).abs();
+
+@cases((250ms, 4) -> 1s, (1h, -2) -> -2h, (7d, 0) -> 0s)
+fn often(t: Time, n: Int) -> Time = n * t;
+
+@cases((-1s) -> 0s, (59min) -> 59min, (2h) -> 1h)
+fn wait(t: Time) -> Wait = t.clamp(0s, hi: 1h);
+
+@cases((1s, 999ms) -> 999ms, (-1s, 0s) -> -1s)
+fn sooner(a: Time, b: Time) -> Time = a.min(b);
+
+// `floor` is a word of core in the call, and this state everywhere else.
+state floor: Int = 100;
+
+@cases((125s, 1min) -> 2, (-1s, 1min) -> -1, (1h, 1ms) -> 3_600_000)
+fn times(t: Time, unit: Time) -> Int = t.div(unit, floor);
+
+@cases((7, 2) -> (3, 4, 4, 3), (-7, 2) -> (-4, -3, -4, -3), (5, 2) -> (2, 3, 2, 2))
+fn quotients(a: Int, b: Int) -> (Int, Int, Int, Int) =
+  (a.div(b, floor), a.div(b, ceil), a.div(b, half_even), a.div(b, trunc));
+
+test a_word_of_core_and_a_state = {
+  assert 90s.div(1min, floor) + floor == 101;
+}
+
+@cases((0s) -> "now", (1min) -> "soon", (60s) -> "soon", (61s) -> "later", (-1ns) -> "past")
+fn when(t: Time) -> Text = match t {
+  0s => "now";
+  1min => "soon";
+  _ => if t < 0s then "past" else "later";
+}
+
+@cases((9h) -> true, (17h) -> false, (16.999h) -> true, (8h) -> false)
+fn open(t: Time) -> Bool = t in 9h..<17h;
+
+state due: Time = 0s;
+state seen: Map[Time, Int];
+
+rule later(by: Wait) = {
+  due = due + by;
+  seen[due] = (seen.get(due) else 0) + 1;
+}
+
+test in_order = {
+  assert [2min, 1s, -1h, 90s].sort() == [-1h, 1s, 90s, 2min];
+  assert [2min, 1s, 90s].max() == 2min;
+  assert 1s != 1ms and 1000ms == 1s;
+  assert DAY > 23.9h;
+}
+
+test time_adds_up = {
+  later(90s);
+  later(0s);
+  later(30s);
+  assert due == 2min;
+  assert seen == Map(90s -> 2, 2min -> 1);
+}
+
+test sums_do_not_care_for_order(a: Time, b: Wait) = {
+  assert a + b == b + a;
+  assert a + b >= a;
+  assert a - a == 0s;
+}
+
+law due_only_grows(t: Trace[later]) =
+  t.steps.all(s => s.after.due >= s.before.due);

@@ -7,7 +7,8 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::UnOp;
 use crate::ids::*;
-use crate::ty::{Claim, ClaimUse, TraceSet, Ty};
+use crate::num::{Num, Ratio, Suffix};
+use crate::ty::{Claim, ClaimUse, RangeTy, TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
 impl Lowerer {
@@ -88,10 +89,16 @@ impl Lowerer {
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
                 let bound = |x: &ast::Expr| {
-                    const_int(x)
-                        .ok_or_else(|| IrError::unsupported(x.span, "a range type bound that is not a whole number"))
+                    let what = "a range type bound that is not a whole number or a length of time";
+                    bound(x).ok_or_else(|| IrError::unsupported(x.span, what))
                 };
-                Ok(Ty::int_range(bound(lo)?, bound(hi)?, *op == AB::RangeIncl))
+                let ((base, lo), (other, hi)) = (bound(lo)?, bound(hi)?);
+                if base != other {
+                    let what = "one bound of this range is a length of time, the other a number";
+                    return Err(IrError::error("E-TYPE-MISMATCH", e.span, what));
+                }
+                let (lo, hi) = (Ratio::from(lo), Ratio::from(hi));
+                Ok(Ty::Range(Box::new(RangeTy { base, lo, hi, inclusive: *op == AB::RangeIncl })))
             }
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
@@ -106,6 +113,7 @@ impl Lowerer {
             }
             Some(Err(d)) => Err(d),
             None => match e.as_name() {
+                Some("Time") => Ok(Ty::Time),
                 Some(n) => Err(self.unknown_name(&cx, n, e.span)),
                 None => Err(IrError::unsupported(e.span, "this type")),
             },
@@ -113,11 +121,17 @@ impl Lowerer {
     }
 }
 
-/// A whole-number literal, possibly negated.
-fn const_int(e: &ast::Expr) -> Option<i128> {
+/// A literal, possibly negated: a whole number, or a length of time in nanoseconds.
+fn bound(e: &ast::Expr) -> Option<(Ty, i128)> {
     match &e.kind {
-        AK::Num(s) => super::expr::parse_int(s),
-        AK::Unary(UnOp::Neg, x) => const_int(x).map(|n| -n),
+        AK::Num(s) => match super::expr::parse_int(s) {
+            Some(n) => Some((Ty::Int, n)),
+            None => {
+                let n = Num::parse(s).ok().filter(|n| matches!(n.suffix, Suffix::Time(_)))?;
+                Some((Ty::Time, n.whole().ok()?))
+            }
+        },
+        AK::Unary(UnOp::Neg, x) => bound(x).map(|(base, n)| (base, -n)),
         _ => None,
     }
 }

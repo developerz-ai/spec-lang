@@ -41,6 +41,27 @@ pub fn int(rng: &mut Rng) -> Drawn<i128> {
     })
 }
 
+/// Nanoseconds in the units a length of time is written with, ascending.
+pub const UNITS: [i128; 7] =
+    [1, 1_000, 1_000_000, 1_000_000_000, 60_000_000_000, 3_600_000_000_000, 86_400_000_000_000];
+
+/// A length of time in nanoseconds: none, a few of one of the units, before the beginning, or of any magnitude.
+pub fn time(rng: &mut Rng) -> Drawn<i128> {
+    Drawn::Value(match rng.below(16) {
+        0..2 => 0,
+        2..9 => return Drawn::Near,
+        9..14 => few(rng),
+        14 => -few(rng),
+        _ => magnitude(rng),
+    })
+}
+
+/// One to sixty of one unit of time.
+pub fn few(rng: &mut Rng) -> i128 {
+    let unit = rng.pick(&UNITS).copied().unwrap_or(1);
+    unit * rng.between(1, 60)
+}
+
 /// Of a length in bits drawn first: as likely between 256 and 511 as between 2^40 and 2^41 - 1. One in four is
 /// negative.
 pub fn magnitude(rng: &mut Rng) -> i128 {

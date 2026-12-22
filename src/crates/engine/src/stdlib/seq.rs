@@ -6,7 +6,9 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
+use spec_lang_ir::{BinOp, Expr};
 use spec_lang_syntax::Span;
+use spec_lang_types::Type;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -37,6 +39,38 @@ impl Interp<'_> {
             Value::Bool(b) => Ok(b),
             other => Err(self.not_bool(&other, span)),
         }
+    }
+
+    /// `call`: a `sum` of what `v` holds. That of no items is zero, of the type the call has.
+    pub(crate) fn sum(&mut self, v: &Value, args: &Args, call: &Expr) -> Halted<Value> {
+        let span = call.span;
+        let f = match args.as_slice() {
+            [] | [None] => None,
+            [Some(f @ Value::Func(_))] => Some(f),
+            _ => return Err(wrong_args(span, "sum", "at most one function")),
+        };
+        let mut total = match self.typed.ty(call) {
+            Some(Type::Time) => Value::Time(0),
+            _ => Value::Int(0),
+        };
+        for x in self.items(v.clone(), span)? {
+            let x = match f {
+                Some(f) => self.apply(f, vec![x], span)?,
+                None => x,
+            };
+            total = match (&total, &x) {
+                (Value::Int(_), Value::Int(_)) | (Value::Time(_), Value::Time(_)) => {
+                    self.arith(BinOp::Add, total, x, span)?
+                }
+                _ => {
+                    let found = show(self.prog, &x);
+                    return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds numbers of one type")
+                        .with_expected(show(self.prog, &total), found)
+                        .into());
+                }
+            };
+        }
+        Ok(total)
     }
 
     pub(crate) fn seq_method(
@@ -119,28 +153,6 @@ impl Interp<'_> {
                     }
                 }
                 self.option(None)
-            }
-            "sum" => {
-                let mut total: i128 = 0;
-                for x in items {
-                    let x = match &f {
-                        Some(f) => self.apply(f, vec![x], span)?,
-                        None => x,
-                    };
-                    match x {
-                        Value::Int(n) => {
-                            total = total
-                                .checked_add(n)
-                                .ok_or_else(|| crate::eval::runtime(span, "an Int beyond 128 bits"))?
-                        }
-                        other => {
-                            return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds Int")
-                                .with_expected("Int", show(self.prog, &other))
-                                .into());
-                        }
-                    }
-                }
-                Value::Int(total)
             }
             "min" | "max" => {
                 let mut best: Option<(Value, Value)> = None;

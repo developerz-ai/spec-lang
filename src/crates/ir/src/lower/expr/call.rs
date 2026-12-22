@@ -91,8 +91,10 @@ impl Lowerer {
                 let recv = Box::new(self.lower_expr(cx, recv)?);
                 let takes_fn = self.prog.core.members.takes_fn(m);
                 let mut out = Vec::new();
-                for a in args {
-                    let value = if takes_fn && self.mentions_it(&a.value) {
+                for (i, a) in args.iter().enumerate() {
+                    let value = if let Some(choice) = self.member_choice(m, i, a) {
+                        choice
+                    } else if takes_fn && self.mentions_it(&a.value) {
                         self.implicit_lambda(cx, &a.value)?
                     } else {
                         self.lower_expr(cx, &a.value)?
@@ -102,6 +104,12 @@ impl Lowerer {
                 Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
             }
         }
+    }
+
+    /// The argument `at` of a member `name`, when it is a word that core gives a meaning there: `floor`.
+    fn member_choice(&self, name: &str, at: usize, a: &ast::Arg) -> Option<Expr> {
+        let named = a.name.as_ref().map(|n| n.name.as_str());
+        self.prog.core.members.asked(name, at, named).find_map(|ty| self.core_choice(ty, &a.value))
     }
 
     fn lower_map(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {

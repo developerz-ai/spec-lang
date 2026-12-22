@@ -574,7 +574,7 @@ A trace that started from a drawn world, of a law that is itself in `starts_unde
 
 `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
-**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py` is written from this section alone and gives the digests every side has to reach.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, and `draws-of-time/times.py` with it, are written from this section alone and give the digests every side has to reach.
 
 The numbers of a seed are SplitMix64. `seed_for` is FNV-1a of the check's path, xor the base seed rotated left by 17, xor the run number times `0x9E3779B97F4A7C15`, then one step. `below(n)` is the next number modulo `n`, and draws nothing for 0; `between(lo, hi)` takes two numbers, the high half first, modulo the count, and draws nothing when `hi <= lo`; `chance(a, b)` is `below(b) < a`; `pick` is the item at `below(length)`, and nothing, drawing nothing, of an empty list.
 
@@ -582,7 +582,7 @@ What a draw knows:
 
 | | Holds |
 |---|---|
-| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it and in all it reaches, for a law its start rules and what its trace causes too, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers (the ends of ranges as they are written, one after `-` with its sign and without) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
+| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it and in all it reaches, for a law its start rules and what its trace causes too, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers and the lengths of time in nanoseconds (the ends of ranges as they are written, one after `-` with its sign and without) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
 | the values in reach | those of the world the draw is for, a state after the other in the order of the program, each value before what it holds, an entry's key before its value; where a call led to that world, its arguments before them; a deadline and a crash add none |
 | the values drawn | since the arguments of this call, this start world, this run or this set of parameters began: of a type that repeats, those that met it, in the order they were done |
 
@@ -593,7 +593,7 @@ What a draw knows:
 | the states of a start world | the initial world |
 | one set of a law's other parameters | one world of the trace, by `below` their number, and the call that led there |
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. `Int`, `Text`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. `Int`, `Time`, `Text`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
@@ -623,7 +623,15 @@ A size above the most is the most.
 | 10 | one of 2^7, 2^8, 2^15, 2^16, 2^31, 2^32, 2^53, 2^63, 2^64 by `pick`, plus `between(-1, 1)`, negative by `chance(1, 3)` |
 | 11 to 15 | near a known number; without one a magnitude |
 
-| `below(16)` | A range from `lo` to its last number `hi` |
+| `below(16)` | A `Time`, in nanoseconds |
+|---|---|
+| 0, 1 | 0 |
+| 2 to 8 | near a known length of time; without one a few |
+| 9 to 13 | a few: one of the units `ns us ms s min h d` by `pick`, times `between(1, 60)` |
+| 14 | a few, negative |
+| 15 | a magnitude, as of an `Int` |
+
+| `below(16)` | A range from `lo` to its last number `hi`, of a `Time` in nanoseconds |
 |---|---|
 | 0 to 2 | `pick` of `lo`, `hi`, `lo + 1`, `hi - 1` |
 | 3 to 6 | near a known number |
@@ -632,7 +640,7 @@ A size above the most is the most.
 
 What falls outside the range, or is no number, is `between(lo, hi)` instead.
 
-**Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int` and range. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
+**Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int` and range. For a `Time` and a range of them the lengths of time are known instead, in nanoseconds: the two never lean on each other. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
 
 | `below(16)` | A `Text` |
 |---|---|

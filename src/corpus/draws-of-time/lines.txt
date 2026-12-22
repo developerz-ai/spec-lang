@@ -1,0 +1,184 @@
+# draws.lengths, run 0
+a = 2885076661ns
+b = -54us
+c = 0s
+d = -247674052505ns
+e = 10323207ns
+# draws.lengths, run 1
+a = 709831420ns
+b = 0s
+c = 3599999999999ns
+d = 0s
+e = 10433366ns
+# draws.lengths, run 2
+a = 30min
+b = 58ms
+c = 946796551689ns
+d = -299999999999ns
+e = 10000153ns
+# draws.lengths, run 3
+a = 14h
+b = 11ms
+c = 10000001ns
+d = 299999999999ns
+e = 10979634ns
+# draws.jobs, run 0
+a = Job(0s, wait: 2369812241889ns, tries: 14683)
+b = Job(3d, wait: 495941538040ns, tries: 14683)
+xs = [Job(3d, wait: 495941538040ns, tries: 14683), Job(3d, wait: 495941538040ns, tries: 14683), Job(32ns, wait: 495941538040ns, tries: 14683)]
+# draws.jobs, run 1
+a = Job(0s, wait: 143635513890ns, tries: 8)
+b = Job(4037ns, wait: 840461497842ns, tries: 4)
+xs = [Job(-1ns, wait: 840461497842ns, tries: 2), Job(3599999999999ns, wait: 279687447ns, tries: 5), Job(25ns, wait: 3019462109738ns, tries: 8), Job(25ns, wait: 3019462109738ns, tries: 8), Job(-1ns, wait: 3019462109738ns, tries: 8), Job(0s, wait: 840461497842ns, tries: 2), Job(0s, wait: 840461497842ns, tries: 2), Job(0s, wait: 3019462109738ns, tries: 8)]
+# draws.jobs, run 2
+a = Job(-5min, wait: 19053ns, tries: -8)
+b = Job(7us, wait: 2158504023156ns, tries: 17)
+xs = [Job(3h, wait: 2158504023156ns, tries: -8), Job(-1h, wait: 19053ns, tries: -8), Job(7us, wait: 2719534445357ns, tries: -7), Job(7us, wait: 0s, tries: -1), Job(3599999999999ns, wait: 0s, tries: -272)]
+# draws.jobs, run 3
+a = Job(3600000000001ns, wait: 131252941292ns, tries: 8)
+b = Job(54ms, wait: 131252941292ns, tries: 9)
+xs = [Job(54ms, wait: 131252941292ns, tries: 9), Job(59s, wait: 131252941292ns, tries: 66), Job(90390957665ns, wait: 131252941292ns, tries: 8), Job(35ns, wait: 1398977574886ns, tries: -10), Job(54ms, wait: 1398977574886ns, tries: 1), Job(90390957665ns, wait: 131252941292ns, tries: 67), Job(1ns, wait: 586ns, tries: 9007199254740993), Job(54ms, wait: 131252941292ns, tries: 3), Job(1min, wait: 586ns, tries: 3), Job(54h, wait: 586ns, tries: 3), Job(1ns, wait: 586ns, tries: -9)]
+# draws.near_a_deadline, run 0
+t = 90s
+n = 155517213
+w = 1h
+# draws.near_a_deadline, run 1
+t = 690s
+n = 4711
+w = 0s
+# draws.near_a_deadline, run 2
+t = 1d
+n = 85
+w = 867101818ns
+# draws.near_a_deadline, run 3
+t = -1430min
+n = -4
+w = 290102914077ns
+# draws.of_what_is_planned, trace 0
+draws.plan(21810834459970ns, wait: 2890779322007ns, n: 0) -> Ok(())
+draws.plan(0s, wait: 2001215507362ns, n: 2) -> Ok(())
+draws.plan(0s, wait: 2001215507362ns, n: 1) -> Ok(())
+draws.plan(8500ms, wait: 2001215507362ns, n: 1) -> Ok(())
+draws.next = 8500ms
+draws.waits = [2890779322007ns, 2001215507362ns, 2001215507362ns, 2001215507362ns]
+draws.tries = 1
+other = 21810834459970ns
+wait = 2890779322007ns
+n = 0
+other = -1ns
+wait = 2001215507362ns
+n = 0
+other = 17d
+wait = 2712411917801ns
+n = 0
+other = 250ms
+wait = 2890779322007ns
+n = -1
+other = 1us
+wait = 1620386905528ns
+n = -2
+other = 0s
+wait = 2890779322007ns
+n = 129
+other = 2001215507362ns
+wait = 2ns
+n = 2
+other = -4243241839911ns
+wait = 1837462520896ns
+n = 0
+# draws.of_what_is_planned, trace 1
+draws.plan(3250ms, wait: 1213327692840ns, n: 0) -> Ok(())
+draws.plan(0s, wait: 1213327692840ns, n: 0) -> Ok(())
+draws.plan(0s, wait: 1213327692840ns, n: 127) -> Ok(())
+draws.plan(250000001ns, wait: 1213327692840ns, n: 1) -> Ok(())
+draws.next = 250000001ns
+draws.waits = [2189810382218ns, 2189810382219ns, 1213327692840ns, 1213327692840ns, 1213327692840ns, 1053209109912ns, 996058ns, 1213327692840ns, 1213327692840ns, 1213327692840ns, 1213327692840ns]
+draws.tries = 1
+other = 0s
+wait = 1053209109912ns
+n = 3
+other = -1ns
+wait = 1052931555ns
+n = -2
+other = 3600000000001ns
+wait = 2704113671761ns
+n = 0
+other = 1h
+wait = 996058ns
+n = 5
+other = 3250ms
+wait = 183863121123ns
+n = 0
+other = 47ns
+wait = 1053209109912ns
+n = 5
+other = 1h
+wait = 2189810382219ns
+n = 10
+other = 250ms
+wait = 1213327692840ns
+n = 1037795119571
+# draws.of_what_is_planned, trace 2
+draws.plan(1h, wait: 507ns, n: -6) -> Ok(())
+draws.plan(57ns, wait: 0s, n: 0) -> Ok(())
+draws.plan(1h, wait: 507ns, n: 0) -> Ok(())
+draws.plan(1h, wait: 507ns, n: 488) -> Ok(())
+draws.next = 1h
+draws.waits = [0s, 1h, 507ns, 507ns, 0s, 507ns, 507ns]
+draws.tries = 488
+other = 250ms
+wait = 0s
+n = 488
+other = 3600000000001ns
+wait = 507ns
+n = -6
+other = 8s
+wait = 1ns
+n = -192
+other = 12us
+wait = 0s
+n = 92
+other = 0s
+wait = 507ns
+n = 0
+other = 1h
+wait = 3599999999999ns
+n = 488
+other = 3599999999999ns
+wait = 0s
+n = -10
+other = 0s
+wait = 507ns
+n = 0
+# draws.of_what_is_planned, trace 3
+draws.plan(0s, wait: 2205990398843ns, n: 1) -> Ok(())
+draws.plan(14d, wait: 1ns, n: 1) -> Ok(())
+draws.plan(3600000000001ns, wait: 2205990398843ns, n: 1) -> Ok(())
+draws.plan(0s, wait: 7065894ns, n: -2) -> Ok(())
+draws.next = 0s
+draws.waits = [7065894ns, 2205990398843ns, 1ns, 2205990398843ns, 7065894ns]
+draws.tries = -2
+other = 2us
+wait = 832718290951ns
+n = -10
+other = 14d
+wait = 0s
+n = 1
+other = 3600000000001ns
+wait = 3599999999999ns
+n = 0
+other = 250000001ns
+wait = 7065894ns
+n = 1
+other = 3600000000001ns
+wait = 0s
+n = 10
+other = 0s
+wait = 7065894ns
+n = 0
+other = -42h
+wait = 1h
+n = 1
+other = 3600000000001ns
+wait = 1ns
+n = 1

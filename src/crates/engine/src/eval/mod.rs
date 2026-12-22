@@ -81,7 +81,7 @@ impl Interp<'_> {
                 for a in args {
                     vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
                 }
-                self.method(r, name, vals, e.span)
+                self.method(r, name, vals, e)
             }
             ExprKind::Prop { recv, name } => {
                 let r = self.eval(env, recv)?;

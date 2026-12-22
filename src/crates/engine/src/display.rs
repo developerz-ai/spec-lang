@@ -2,6 +2,7 @@
 //! pasted back into a test.
 
 use crate::value::{Source, Value};
+use spec_lang_ir::num::time_text;
 use spec_lang_ir::{Program, Ty, TyText, TypeDef};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
@@ -32,12 +33,12 @@ fn write(p: &Program, v: &Value, out: &mut String) {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Int(n) => out.push_str(&n.to_string()),
         Value::Text(t) => quote(t, out),
+        Value::Time(nanos) => out.push_str(&time_text(*nanos)),
+        Value::Float(x) => out.push_str(&x.to_string()),
+        Value::Id(n) => out.push_str(&format!("Id({n})")),
         Value::Word(..)
-        | Value::Float(_)
         | Value::Dec(_)
-        | Value::Time(_)
         | Value::Qty(..)
-        | Value::Id(_)
         | Value::Date(_)
         | Value::Url(_)
         | Value::Token(_)
@@ -108,10 +109,7 @@ fn write(p: &Program, v: &Value, out: &mut String) {
 fn literal(v: &Value) -> &'static str {
     match v {
         Value::Word(w, _) => w.name(),
-        Value::Float(_) => "Float",
         Value::Dec(_) => "Decimal",
-        Value::Time(_) => "Time",
-        Value::Id(_) => "Id",
         Value::Date(_) => "Date",
         Value::Url(_) => "Url",
         Value::Token(_) => "Token",
