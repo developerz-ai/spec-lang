@@ -3,8 +3,8 @@
 ## Result
 
 - **Green:** `bin/check spec`: 82 checks, 14 of them laws over a network that delays, repeats and reorders; `gen/` is what the source prints; the scripts and the five rivals.
-- **Red:** `bin/check apps`, for findings 1 and 4, both in printed Rust. Printed Ruby and C++ pass their whole gates. Printed TypeScript passes every check of its own, one law only when run alone: on a busy machine it met the limit of 60 seconds. All four give the known answers of 16 histories.
-- **Mixed company** reads the same in all four seatings when the line breaks of the story are replaced, and stops at the first line break when they are not: finding 1.
+- **Red:** `bin/check apps`, for what is left of finding 4 in printed Rust. Printed TypeScript, Ruby and C++ pass their whole gates. All four give the known answers of 16 histories.
+- **Mixed company:** in all four seatings everybody reads what each program reads when it plays the story alone.
 
 ## Spec errors
 
@@ -12,7 +12,7 @@ What the docs or the toolchain got wrong, found by this program. Each was sent t
 
 | # | Where | What | Status |
 |---|---|---|---|
-| 1 | printed Rust, `cli` store | a `Text` with a line break is written raw into the JSON store, and the program can never read that store again | fix written, not landed |
+| 1 | printed Rust, `cli` store | a `Text` with a line break is written raw into the JSON store, and the program can never read that store again | fixed |
 | 2 | `cli` store | Ruby keeps the states of the modules whose rules the app reaches, the other three those of the whole program: neither reads the other's file | decided for Ruby's reading, not landed |
 | 3 | printed C++ | `xs.fold(Set(), (s, x) => s + Set(x))` does not compile | reported; the laws use a loop |
 | 4 | printed Rust | five clippy lints that `-D warnings` turns into errors, and a list constant in capitals prints as a function in capitals | four lints and the constant fixed; `x else []` still prints a `match` that clippy refuses |
@@ -27,7 +27,7 @@ What the docs or the toolchain got wrong, found by this program. Each was sent t
 - **A private rule is a door.** The first model had a private rule `keep(who, did)` that stored what it was given. A trace may start from any calls of the module's rules, private ones too, so the laws were asked of worlds in which somebody had stored nonsense. That is right, and it is the reason the page and the room hold no rule that takes ready-made data.
 - **What a world is had to be said.** Half of the traces start from a drawn world. Three laws exist to say which worlds are histories at all. They were written because the toolchain showed a world that is none, and each has caught a planted mistake since.
 - **A model needs its own measure.** With texts of any length and no end to the edits, one run took minutes, and most calls were refused for a place past the end. Seven changes, places that wrap round and a rule that brings all that is missing changed that: four planted mistakes that 200 traces had passed over are found by 200 traces now.
-- **"0 that no check notices" was no answer.** `--mutate` on the walk, the shared text and the desk said that of 124 mistakes, and that 51 were stopped without an answer. The cause was the toolchain's own bound on a run, finding 7. With the bound lifted, its owner got 9 that nobody notices, and three of them were right: no check ever cut more than there is, so the guard that refuses it could go. It has its cases now. The other six are not answered yet.
+- **"0 that no check notices" was no answer.** `--mutate` on the walk, the shared text and the desk said that of 124 changes, and that 51 were stopped undecided. The cause was the toolchain's own bound on a run, finding 7. With the bound lifted there were some that nobody noticed, and rightly: no check ever cut more than there is, so the guard that refuses it could go. It has its cases now. Of 126 changes 112 are noticed, 7 are no program and 5 take too many steps. Two are noticed by nobody and change nothing: the first character of the walk sets `certain` or ends it, so what `certain` starts with is never read; and nobody types two pieces between the same two characters, for the first is in their own line when they type the second.
 - **A small question with a big argument is dear.** `has(text, name)` took the whole text to read one number of it, and was asked for each change of each step. Every call checks the claims of what it is given, all the way down. Given only that number's map, and with the erasers of a text gathered once and not once per character, the dearest law fell from 11.9 to 5.8 processor seconds with the same toolchain and the same traces. Printed Ruby and TypeScript gained nothing by it.
 - **What I would have written.** `for c in text` or `text.chars` instead of a `map` over `drop(i).take(1)`; `Text` to `Int` instead of a digit table; `event` for the network, which the engine runs and a build refuses, so the network is a list and three rules.
 
@@ -41,12 +41,14 @@ Method: 8 cores, shared with many other builds, so processor seconds and not wal
 | the same checks as printed Ruby | `gen/ruby/bin/test` | 70 s |
 | the same checks as printed TypeScript | `gen/bun/bin/test` | 38 s |
 | the history that splits the algorithm of 2019 | `spec-lang test rivals --find ..`, 1,000 traces of 25 steps | 0.5 s |
-| 1,000 published histories as printed C++ (*) | one process each, `together play` | 58 s |
+| 1,000 published histories as printed C++ | one process each, `together play` | 51 s |
 | one published history as printed Ruby, without its JIT (*) | the same, 16 runs | 2.7 to 4.1 s |
 
-(*) Taken before the last change of `shared.slg`, which made its functions take less; not yet taken again.
+(*) Taken before the last change of `shared.slg`, which made its functions take less.
 
 The gate was meant to stay under a minute on an idle machine. Whether it does is not measured, for the machine was never idle; the checks alone take 21 to 70 processor seconds on each side in the table.
+
+The apps' gates on a hosted machine of GitHub: TypeScript 28 s, C++ 37 s, by the clock.
 
 ## Verdict
 

@@ -1,8 +1,8 @@
 # together: one text, many people, no server
 
-> **What it proves.** The mistakes of such a text show only in an order of messages that no one thought of. Here every order is one trace, and the laws are asked of all that are drawn. One program in [`src/`](src/) becomes Rust, TypeScript, Ruby and C++, which are to edit one text through nothing but lines of text. The same questions, asked of five published algorithms, find a history that breaks four of them.
+> **What it proves.** The mistakes of such a text show only in an order of messages that no one thought of. Here every order is one trace, and the laws are asked of all that are drawn. One program in [`src/`](src/) becomes Rust, TypeScript, Ruby and C++; a program of each edits the same text through nothing but lines of text, and all end with the same bytes. The same questions, asked of five published algorithms, find a history that breaks four of them.
 >
-> **Not yet green:** `bin/check apps`. The printed Rust cannot read back a store that holds a line break, and it fails clippy; [`findings.md`](findings.md) says where each stands. `bin/check spec` is green.
+> **Not yet green:** `bin/check apps`, for one clippy lint in printed Rust, finding 4 of [`findings.md`](findings.md). `bin/check spec` is green.
 
 ![Two editors with the wire between them cut: each side shows its own text, who typed what, and the changes that wait](web/page.png)
 
@@ -115,15 +115,14 @@ The histories that were printed (appendices A.1.8 and A.1.9, figures 7 and 10) a
 
 [`scripts/company.ts`](scripts/company.ts) seats four people, each with a program in another language and a store of their own, and plays [`company/party.story`](company/party.story): eleven edits, undo and redo, an emoji, two spells without a network. Between them goes nothing but what one program printed and the next is given to read, shuffled, and every third line twice. Then everybody moves one seat on, until each language has played each part. Whatever anybody reads on the way, and what all four read at the end, must be what each program says when it plays the whole story alone.
 
-This run is **red today**: the printed Rust cannot read a store with a line break in it (finding 1). With every line break of the story replaced by ` | `, all four seatings read the same.
-
 ## The page
 
 `web/` is 100 lines of TypeScript round the printed program: it hands over what a box holds and where its caret is, and draws what comes back. What was typed, where the caret of the other goes, what waits at the cut and what undo takes back is decided in [`page.slg`](src/together/page.slg). A caret stands behind a character and not at a number, so it stays there while the other types in front of it.
 
 ## Limits
 
-- `bin/check apps` is red, for the reasons at the top.
+- `bin/check apps` is red, for the reason at the top.
+- A person keeps to one program: the file in which Ruby keeps a desk is not read by the other three, nor theirs by Ruby (finding 2).
 - Sampling, not proof: 200 histories of up to seven changes by three people. What needs more people or a longer way round can be missed, and one known mistake is.
 - The text never forgets. Erased characters stay for ever, and nobody notices when everybody has heard of them. The paper has the same limit and names ways round it.
 - Undo takes back one edit, and in the page every key is one. A person expects a word.
