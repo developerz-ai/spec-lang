@@ -39,7 +39,7 @@ impl Code<'_, '_, '_> {
     /// From here on, `cond` was true, or false.
     pub fn assume(&mut self, cond: &Expr, holds: bool) {
         match &cond.kind {
-            ExprKind::Prim { op: Prim::Not, args } => args.iter().for_each(|x| self.assume(x, !holds)),
+            ExprKind::Prim { op: Prim::Not, args, .. } => args.iter().for_each(|x| self.assume(x, !holds)),
             ExprKind::Logic { op, left, right } => {
                 // Both sides are known where the operator needed both.
                 let (needs_both, left_holds) = match op {
@@ -100,7 +100,11 @@ impl Code<'_, '_, '_> {
                     let value = self.expr(value).s;
                     self.learn(self.path(subject, path), value, held);
                 }
-                PatStep::Equals { .. } | PatStep::Event { .. } | PatStep::Never | PatStep::Bind { .. } => {}
+                PatStep::Equals { .. }
+                | PatStep::Within { .. }
+                | PatStep::Event { .. }
+                | PatStep::Never
+                | PatStep::Bind { .. } => {}
             }
         }
     }

@@ -1,7 +1,7 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
 use super::{Lowerer, R, Typer, decls, id32, refuse};
-use crate::node::Expected;
+use crate::node::{Expected, Place, PlaceRoot};
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
@@ -30,7 +30,15 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                 let mut t = Typer::new(low, info.qualified.clone());
                 let mut v = t.expr_as(value, &want)?;
                 t.finish_expr(&mut v);
-                Given::State { state: *state, value: v }
+                let place = Place {
+                    root: PlaceRoot::State(*state),
+                    path: Vec::new(),
+                    ty: want,
+                    check: Some(low.dty(&prog.state(*state).ty)),
+                    key: None,
+                    around: Vec::new(),
+                };
+                Given::Place { place, value: v }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { span, .. } => return Err(Diag::unsupported(*span, "a call in `@given`")),
@@ -69,12 +77,19 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     Ok(Law {
         info,
         params,
-        trace,
+        trace: Some(trace),
         traced: traced.to_vec(),
         start_rules: start_rules(prog, traced),
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),
+        // A rule causes no other: nothing here waits, falls due or can be cut short.
+        caused: traced.to_vec(),
+        deadlines: Vec::new(),
+        crash: false,
+        timed: false,
+        horizon: None,
+        eventually: false,
         body,
     })
 }

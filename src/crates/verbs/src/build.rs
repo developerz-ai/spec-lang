@@ -10,7 +10,7 @@ use crate::files;
 use crate::reply::{Diagnostics, Reply};
 use spec_lang_diag::Diag;
 use spec_lang_ir::AppDecl;
-use spec_lang_lir::{Lir, OutFile, Printer, lower};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::path::{Path, PathBuf};
@@ -46,6 +46,11 @@ impl Target {
             Some(Target { name, printer: *p })
         };
         PRINTERS.iter().find_map(one).ok_or_else(|| format!("one of {}", Target::names()))
+    }
+
+    /// A build keeps everything the program asks for, or is refused.
+    pub(crate) fn meets(self, asked: &[plan::Asked]) -> Result<(), Vec<Diag>> {
+        plan::refuse(asked, self.name, self.printer.takes())
     }
 
     /// Every name a target may be called by, for a message.
@@ -111,7 +116,11 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Resul
 fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec<Diag>> {
     let target = app.target.as_deref().unwrap_or("");
     match Target::named(target) {
-        Ok(t) => t.printer.app(lir, &app.info.name),
+        Ok(t) => {
+            let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
+            t.meets(&plan::needs(lir, manifest))?;
+            t.printer.app(lir, &app.info.name)
+        }
         Err(names) => Err(vec![
             Diag::error("E-NOTE-ARG", app.info.name_span, format!("no printer for `@target({target})`: {names}"))
                 .with_decl(name),
@@ -122,7 +131,10 @@ fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec
 /// Print the program's checks for one language.
 pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path) -> Built {
     let mut built = Built::default();
-    let files = lower(&loaded.program).and_then(|lir| target.printer.tests(&lir));
+    let files = lower(&loaded.program).and_then(|lir| {
+        target.meets(&plan::needs(&lir, None))?;
+        target.printer.tests(&lir, &TestsMode::default())
+    });
     built.add(What::Tests(target.name), out.to_path_buf(), files);
     built
 }
@@ -146,5 +158,47 @@ impl Built {
         let result = Object::new().set("outputs", self.outputs.iter().map(output).collect::<Json>());
         let diagnostics = Diagnostics::of(&self.errors, &loaded.program.prog.sources);
         Reply::about(loaded, "build", self.errors.is_empty(), result, diagnostics)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+    use spec_lang_lir::node::ExprKind;
+    use spec_lang_lir::pending::UNPRINTED;
+    use spec_lang_lir::{DTy, LTy, build};
+
+    /// A printer has a form or refuses the program: it never writes that it has nothing to write.
+    #[test]
+    fn no_printer_prints_a_form_it_does_not_have() {
+        let one = || build::int(1, LTy::Int);
+        let of_time = build::func("f", vec![build::param("x", LTy::Time, DTy::Time)], one());
+        let tried = build::func("f", Vec::new(), build::node(ExprKind::TryCall(Box::new(one())), LTy::Int));
+        let mut kept = build::func("f", Vec::new(), one());
+        kept.memo = Some(8);
+        for f in [of_time, tried, kept] {
+            let lir = build::lir(vec![f], Vec::new());
+            for t in Target::all() {
+                match t.printer.tests(&lir, &TestsMode::default()) {
+                    Err(ds) => assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{}: {ds:?}", t.name),
+                    Ok(files) => {
+                        let holds = |f: &OutFile| String::from_utf8_lossy(&f.bytes).contains(UNPRINTED);
+                        assert!(!files.iter().any(holds), "{}", t.name);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Without a form of its own there is something to print, on every printer.
+    #[test]
+    fn a_program_made_by_hand_is_printed() {
+        let lir = build::lir(vec![build::func("f", Vec::new(), build::int(1, LTy::Int))], Vec::new());
+        for t in Target::all() {
+            let files = t.printer.tests(&lir, &TestsMode::default()).expect(t.name);
+            assert!(files.iter().any(|f| f.path == "bin/test"), "{}", t.name);
+        }
     }
 }

@@ -2,6 +2,7 @@
 //! C++ condition. A type with nothing to check gives no condition.
 
 use super::{Fx, closed};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{ClaimId, DTy};
 
 impl<'g, 'a> Fx<'g, 'a> {
@@ -12,6 +13,22 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         match d {
             DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => None,
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => Some(UNPRINTED.into()),
             DTy::Named(t) => Some(format!("{}({v})", self.g.valid_name(*t))),
             DTy::Range { lo, hi, inclusive } => {
                 let lo = super::expr::int_literal(*lo).at(10);

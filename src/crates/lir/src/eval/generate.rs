@@ -2,7 +2,7 @@
 //! algorithm, step for step, so the same seed gives the same values.
 
 use super::machine::{Halt, Machine};
-use super::value::Value;
+use super::value::{Value, new_type};
 use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
@@ -175,8 +175,25 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &DTy) -> Result<Va
                 }
                 TypeDef::Sum { .. } => return Err(GenError::Exhausted("a built-in sum".into())),
                 TypeDef::RuleSet { .. } => return Err(GenError::Exhausted("a rule set".into())),
+                TypeDef::Template => return Err(GenError::Exhausted("a generic declaration".into())),
             }
         }
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. }
+        | DTy::Func(..) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
 }

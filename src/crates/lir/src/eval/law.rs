@@ -79,7 +79,7 @@ fn ask<'l>(ctx: &Ctx<'l>, law: &'l Law, trace: Trace<'l>, others: &[Value<'l>]) 
     let trace = Value::Trace(Rc::new(trace));
     let mut others = others.iter();
     for (i, p) in law.params.iter().enumerate() {
-        if i == law.trace {
+        if Some(i) == law.trace {
             env.push(&p.name, trace.clone());
         } else if let Some(v) = others.next() {
             env.push(&p.name, v.clone());
@@ -167,7 +167,7 @@ fn recorded(lir: &Lir, law: &Law, run: &TraceRun<'_>, others: &[Value<'_>]) -> R
     if let Some(end) = run.worlds.last() {
         world(lir, end, &mut record);
     }
-    let params = law.params.iter().enumerate().filter(|(i, _)| *i != law.trace).map(|(_, p)| p);
+    let params = law.params.iter().enumerate().filter(|(i, _)| Some(*i) != law.trace).map(|(_, p)| p);
     for (p, v) in params.zip(others) {
         record.value(&p.name, &show(lir, v));
     }
@@ -226,7 +226,7 @@ fn other_params<'l>(ctx: &Ctx<'l>, law: &'l Law, run: &TraceRun<'l>, rng: &mut R
     let mut m = ctx.machine()?;
     let mut out = Vec::new();
     for (i, p) in law.params.iter().enumerate() {
-        if i != law.trace {
+        if Some(i) != law.trace {
             out.push(value(&mut m, &mut Draw::new(rng, &pools), &p.check).map_err(|e| e.into_diag(law.info.span))?);
         }
     }

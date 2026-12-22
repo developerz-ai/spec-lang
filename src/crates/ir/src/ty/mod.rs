@@ -12,7 +12,7 @@ mod subst;
 mod text;
 
 pub use size::{Size, SizeOp};
-pub use text::TyText;
+pub use text::{TyText, dim_text};
 
 use crate::expr::Expr;
 use crate::ids::{ClaimId, ModuleId, RuleId, StateId, TypeId};

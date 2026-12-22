@@ -45,6 +45,7 @@ impl<'l> Machine<'l> {
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Int(n) => Ok(Value::Int(*n)),
             ExprKind::Text(t) => Ok(Value::text(t)),
+            ExprKind::Float(_) | ExprKind::Bytes(_) => Err(unsupported(e)),
             ExprKind::Interp(parts) => {
                 let mut s = String::new();
                 for p in parts {
@@ -107,7 +108,7 @@ impl<'l> Machine<'l> {
                 self.effect(*handler, *op, name, vals, span)
             }
             ExprKind::EffectRead { handler, op, name } => self.effect(*handler, *op, name, Vec::new(), span),
-            ExprKind::Prim { op, args } => self.prim(env, *op, args, span),
+            ExprKind::Prim { op, args, .. } => self.prim(env, *op, args, span),
             ExprKind::Lambda(l) => {
                 let mut captured = Vec::with_capacity(l.captures.len());
                 for (n, _) in &l.captures {
@@ -215,7 +216,7 @@ impl<'l> Machine<'l> {
                 Err(Halt::Fail(_)) => self.eval(env, fallback),
                 Err(h) => Err(h),
             },
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 let data = self.eval_all(env, args)?;
                 Err(Halt::Fail(Rc::new(Failure { name: name.clone(), data })))
             }
@@ -262,6 +263,15 @@ impl<'l> Machine<'l> {
                     _ => Err(runtime(span, "a range needs Int bounds")),
                 }
             }
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.task_node(env, e)
+            }
+            ExprKind::Engine { .. } | ExprKind::Liveness { .. } => self.kernel_node(env, e),
+            ExprKind::TryCall(_)
+            | ExprKind::Project { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => Err(unsupported(e)),
         }
     }
 
@@ -310,6 +320,9 @@ impl<'l> Machine<'l> {
                         return Ok(false);
                     }
                 }
+                PatStep::Within { lo, .. } => {
+                    return Err(Diag::unsupported(lo.span, "a pattern that is a range").into());
+                }
                 PatStep::Never => return Ok(false),
                 PatStep::Bind { name, path, .. } => match at(v, path) {
                     Some(x) => env.push(name, x),
@@ -321,6 +334,11 @@ impl<'l> Machine<'l> {
     }
 }
 
+/// A node the evaluator does not run.
+pub(super) fn unsupported<'l>(e: &Expr) -> Halt<'l> {
+    Diag::unsupported(e.span, crate::pending::name(&e.kind)).into()
+}
+
 /// The part of `v` a path names, if `v` has it.
 fn at<'l>(v: &Value<'l>, path: &[PathStep]) -> Option<Value<'l>> {
     let mut cur = v.clone();
@@ -329,6 +347,7 @@ fn at<'l>(v: &Value<'l>, path: &[PathStep]) -> Option<Value<'l>> {
             (PathStep::VariantField { ty, tag, index }, Value::Variant(t, g, fs)) if t == ty && g == tag => {
                 fs.get(*index as usize)?.clone()
             }
+            (PathStep::Field { ty, index }, Value::Record(t, fs)) if t == ty => fs.get(*index as usize)?.clone(),
             (PathStep::TupleItem(i), Value::Tuple(xs)) => xs.get(*i as usize)?.clone(),
             (PathStep::EventArg { rule, index }, Value::Event(e)) if e.rule == *rule => {
                 e.args.get(*index as usize)?.clone()

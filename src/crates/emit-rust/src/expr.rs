@@ -3,6 +3,7 @@
 use crate::code::{Code, Fx, Target};
 use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Logic, Part};
+use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::{LTy, TypeDef};
 
 impl Fx<'_, '_> {
@@ -113,7 +114,7 @@ impl Fx<'_, '_> {
                 let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, Vec::new())
             }
-            ExprKind::Prim { op, args } => self.prim(*op, args, &e.ty),
+            ExprKind::Prim { op, args, .. } => self.prim(*op, args, &e.ty),
             ExprKind::Lambda(l) => self.lambda_value(l),
             ExprKind::CallLambda { callee, args } => {
                 let mut items = vec![self.expr(callee)];
@@ -226,7 +227,7 @@ impl Fx<'_, '_> {
             }
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.else_(value, fallback, *unwrap),
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 let items = args.iter().map(|a| self.value(a)).collect();
                 let (pre, items) = self.args(items, false);
                 let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
@@ -285,6 +286,22 @@ impl Fx<'_, '_> {
                     ..Code::default()
                 }
                 .with(&items.iter().collect::<Vec<_>>())
+            }
+            ExprKind::Float(_)
+            | ExprKind::Bytes(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::Project { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => {
+                self.cx.unsupported(e.span, pending::name(&e.kind));
+                Code::lit(UNPRINTED)
             }
         }
     }

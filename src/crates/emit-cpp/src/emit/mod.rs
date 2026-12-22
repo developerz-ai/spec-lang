@@ -17,7 +17,8 @@ use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId, TypeId};
 use spec_lang_lir::eval::{Env, Machine};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot, StmtKind};
-use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef, walk};
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::{DTy, Extern, Info, LTy, Lir, Param, TypeDef, walk};
 use spec_lang_syntax::Span;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -69,11 +70,7 @@ impl<'a> Gen<'a> {
     fn find_fn_ctx(&mut self) -> bool {
         let mut found = false;
         for (i, d) in self.lir.fns.iter().enumerate() {
-            let body = match &d.body {
-                Body::Expr(e) => Some(e),
-                Body::Extern(_) => None,
-            };
-            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(body);
+            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(d.body.expr());
             if !self.fn_ctx[i] && parts.any(|e| self.needs_ctx(e)) {
                 self.fn_ctx[i] = true;
                 found = true;
@@ -254,13 +251,25 @@ impl<'a> Gen<'a> {
             LTy::Bool => "bool".into(),
             LTy::Int => "rt::Int".into(),
             LTy::Text => "rt::Text".into(),
+            // Stored as an `rt::Int` or an `rt::Text`.
+            LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Regex
+            | LTy::Url
+            | LTy::Token
+            | LTy::Qty(..) => self.ty(t.bare()),
+            LTy::Exact | LTy::Float | LTy::Bytes | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
             LTy::Named(id) => self.type_name(*id),
             LTy::Option(t) => format!("rt::Option<{}>", self.ty(t)),
             LTy::List(t) => format!("rt::List<{}>", self.ty(t)),
             LTy::Set(t) => format!("rt::Set<{}>", self.ty(t)),
             LTy::Map(k, v) => format!("rt::Map<{}, {}>", self.ty(k), self.ty(v)),
             LTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.ty(t)).collect::<Vec<_>>().join(", ")),
-            LTy::Range => "rt::Range".into(),
+            LTy::Range(of) if **of == LTy::Int => "rt::Range".into(),
+            LTy::Range(_) => UNPRINTED.into(),
             LTy::Func(ps, r) => {
                 format!(
                     "std::function<{}({})>",
@@ -285,6 +294,22 @@ impl<'a> Gen<'a> {
             DTy::Bool => "bool".into(),
             DTy::Int | DTy::Range { .. } => "rt::Int".into(),
             DTy::Text => "rt::Text".into(),
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => UNPRINTED.into(),
             DTy::Named(id) => match &self.lir.ty(*id).def {
                 TypeDef::RuleSet { .. } => "rt::Event".into(),
                 _ => self.type_name(*id),
@@ -301,9 +326,10 @@ impl<'a> Gen<'a> {
 
     /// Small values travel by value, the rest by reference to const.
     pub fn by_value(&self, t: &LTy) -> bool {
-        match t {
-            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range => true,
+        match t.bare() {
+            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range(_) => true,
             LTy::Named(id) => self.is_enum(*id),
+            // A reference is right for any other type.
             _ => false,
         }
     }

@@ -121,7 +121,7 @@ fn written(p: &Program, lir: &Lir, slot: Slot, out: &mut Vec<Span>) {
             let (StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. }) = &s.kind else { return };
             let fields = place.path.iter().filter_map(|step| match step {
                 PlaceStep::Field { ty, index } => Some(slot == Slot::Field(*ty, *index)),
-                PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => None,
+                PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => None,
             });
             let words = members(lex(p, s.span.file, s.span.lo));
             out.extend(fields.zip(words).filter(|(is_it, _)| *is_it).map(|(_, word)| word));

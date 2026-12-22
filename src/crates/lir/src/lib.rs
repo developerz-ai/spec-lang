@@ -9,11 +9,14 @@
 //! * [`eval`] runs every check of a program on the LIR, so the lowering can
 //!   be judged against the engine check by check.
 //! * [`facts`] is what a program's code can do, worked out once for every printer.
+//! * [`pending`] is what a printer may refuse, and [`plan`] what a target may.
+//! * [`build`] makes a LIR by hand, for a printer's own tests.
 //! * [`print`] renders the LIR as readable text or JSON.
 //! * [`Printer`] is what a language's printer implements; `spec-lang build` picks one by target.
 //!
 //! `README.md` is the contract a printer for a new language implements.
 
+pub mod build;
 pub mod eval;
 pub mod facts;
 mod lower;
@@ -21,6 +24,7 @@ pub mod manifest;
 mod manifest_of;
 pub mod node;
 pub mod pending;
+pub mod plan;
 pub mod prim;
 pub mod print;
 pub mod program;
@@ -29,8 +33,8 @@ pub mod ty;
 pub mod walk;
 
 pub use lower::{lower, lower_unchecked};
-pub use manifest::Manifest;
+pub use manifest::{KindUse, Manifest};
 pub use prim::Prim;
 pub use program::*;
-pub use target::{OutFile, Printer};
+pub use target::{EmitSpan, Grain, OutFile, Printer, TestsMode};
 pub use ty::{ClaimId, DTy, LTy};

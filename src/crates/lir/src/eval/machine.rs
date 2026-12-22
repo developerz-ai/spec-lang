@@ -1,6 +1,7 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
 use super::value::{Failure, Value};
+use crate::node::Expr;
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
@@ -146,7 +147,7 @@ impl<'l> Machine<'l> {
         m.world = states;
         for h in &lir.handlers {
             let mut state = Vec::new();
-            for p in h.pretend.iter().flat_map(|p| &p.state) {
+            for p in lir.pretend_of(h).into_iter().flat_map(|p| &p.state) {
                 let v = match &p.default {
                     Some(e) => m.eval(&mut Env::default(), e)?,
                     None => m.empty_of(&p.ty).unwrap_or(Value::Unit),
@@ -293,10 +294,12 @@ impl<'l> Machine<'l> {
     pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.func(f);
         let mut env = self.prologue(&d.info, &d.params, args)?;
-        let body = match &d.body {
-            Body::Extern(x) => return Err(Self::foreign(&d.info, x)),
-            Body::Expr(e) => e,
-        };
+        self.guards(&mut env, &d.guards)?;
+        contracts(&d.pre, &d.post)?;
+        if d.memo.is_some() {
+            return Err(Diag::unsupported(d.info.span, "`@memo`").into());
+        }
+        let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
         self.epilogue(&d.info, &d.result_check, &v)?;
         Ok(v)
@@ -319,21 +322,43 @@ impl<'l> Machine<'l> {
     fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.rule(r);
         let mut env = self.prologue(&d.info, &d.params, args)?;
-        for g in &d.guards {
-            match self.eval(&mut env, &g.cond) {
+        if let Some(r) = &d.replay {
+            return Err(Diag::unsupported(r.key.span, "`@idempotent`").into());
+        }
+        if d.task.is_some() {
+            return Err(Diag::unsupported(d.info.span, "a task").into());
+        }
+        self.guards(&mut env, &d.guards)?;
+        contracts(&d.pre, &d.post)?;
+        let body = Self::body(&d.info, &d.body)?;
+        let v = self.eval(&mut env, body)?;
+        self.epilogue(&d.info, &d.result_check, &v)?;
+        Ok(v)
+    }
+
+    fn guards(&mut self, env: &mut Env<'l>, guards: &'l [Guard]) -> Halted<'l, ()> {
+        for g in guards {
+            match self.eval(env, &g.cond) {
                 Ok(Value::Bool(true)) => {}
-                Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => return Err(Halt::fail(&g.error)),
+                Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => {
+                    let data = self.eval_all(env, &g.error.args)?;
+                    return Err(Halt::Fail(Rc::new(Failure { name: g.error.name.clone(), data })));
+                }
                 Ok(_) => return Err(mismatch(g.cond.span, "a guard condition is a Bool")),
                 Err(h) => return Err(h),
             }
         }
-        let body = match &d.body {
-            Body::Extern(x) => return Err(Self::foreign(&d.info, x)),
-            Body::Expr(e) => e,
-        };
-        let v = self.eval(&mut env, body)?;
-        self.epilogue(&d.info, &d.result_check, &v)?;
-        Ok(v)
+        Ok(())
+    }
+
+    /// What runs of a declaration's body.
+    fn body(decl: &Info, body: &'l Body) -> Halted<'l, &'l Expr> {
+        match body {
+            Body::Expr(e) => Ok(e),
+            Body::Extern(x) => Err(Self::foreign(decl, x)),
+            Body::Machine(e) => Err(Diag::unsupported(e.span, "a `machine` body").into()),
+            Body::Template => Err(runtime(decl.span, "a generic declaration has no body of its own")),
+        }
     }
 
     /// A rule call from outside, every argument given: its value or refusal.
@@ -355,7 +380,7 @@ impl<'l> Machine<'l> {
         span: Span,
     ) -> Halted<'l, Value<'l>> {
         let handler = self.lir.handler(h);
-        let (Some(pretend), Some(o)) = (&handler.pretend, handler.ops.get(op as usize)) else {
+        let (Some(pretend), Some(o)) = (self.lir.pretend_of(handler), handler.ops.get(op as usize)) else {
             return Err(Diag::error(
                 "E-UNSUPPORTED",
                 span,
@@ -390,5 +415,13 @@ impl<'l> Machine<'l> {
     /// The current world as a value.
     pub fn world_value(&self) -> Value<'l> {
         Value::World(Rc::new(self.world.clone()))
+    }
+}
+
+/// Contracts around a body, which the evaluator does not check.
+fn contracts<'l>(pre: &[Contract], post: &[Contract]) -> Halted<'l, ()> {
+    match pre.iter().chain(post).next() {
+        Some(c) => Err(Diag::unsupported(c.span, "`@pre` and `@post`").into()),
+        None => Ok(()),
     }
 }

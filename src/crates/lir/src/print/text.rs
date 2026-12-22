@@ -6,7 +6,7 @@ use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Program, TypeId};
+use spec_lang_ir::{Backoff, Brand, Program, StateId, TypeId, dim_text};
 
 /// An expression type as text, with type names from the IR (for messages).
 pub(crate) fn ty(prog: &Program, t: &LTy) -> String {
@@ -21,13 +21,29 @@ fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
         LTy::Bool => "Bool".into(),
         LTy::Int => "Int".into(),
         LTy::Text => "Text".into(),
+        LTy::Time => "Time".into(),
+        LTy::Decimal { scale } => format!("Decimal[{scale}]"),
+        LTy::Exact => "Exact".into(),
+        LTy::Word(w) => w.name().into(),
+        LTy::Id(of) => brand(of, name),
+        LTy::Date => "Date".into(),
+        LTy::Url => "Url".into(),
+        LTy::Token => "Token".into(),
+        LTy::Regex => "Regex".into(),
+        LTy::Float => "Float".into(),
+        LTy::Bytes => "Bytes".into(),
+        LTy::Data => "Data".into(),
+        LTy::Qty(x, unit) => format!("{}[{}]", ty_with(x, name), dim_text(unit)),
         LTy::Named(id) => name(*id),
         LTy::Option(x) => format!("Option[{}]", ty_with(x, name)),
         LTy::List(x) => format!("List[{}]", ty_with(x, name)),
         LTy::Set(x) => format!("Set[{}]", ty_with(x, name)),
         LTy::Map(k, v) => format!("Map[{}, {}]", ty_with(k, name), ty_with(v, name)),
         LTy::Tuple(ts) => format!("({})", list(ts)),
-        LTy::Range => "Range".into(),
+        LTy::Outcome(x) => format!("Outcome[{}]", ty_with(x, name)),
+        // A range of `Int` says no more.
+        LTy::Range(x) if **x == LTy::Int => "Range".into(),
+        LTy::Range(x) => format!("Range[{}]", ty_with(x, name)),
         LTy::Func(ps, r) => format!("({}) -> {}", list(ps), ty_with(r, name)),
         LTy::Event(rs) => format!("Event[{}]", rules(rs)),
         LTy::Reply(rs) => format!("Reply[{}]", rules(rs)),
@@ -38,6 +54,18 @@ fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
         LTy::Never => "Never".into(),
         LTy::Var(v) => format!("?{v}"),
     }
+}
+
+fn brand(b: &Brand, name: &dyn Fn(TypeId) -> String) -> String {
+    match b {
+        Brand::Type(id) => format!("Id[{}]", name(*id)),
+        Brand::Name(n) => format!("Id[{n}]"),
+        Brand::Param(i) => format!("Id[_{i}]"),
+    }
+}
+
+fn dots(inclusive: bool) -> &'static str {
+    if inclusive { "..=" } else { "..<" }
 }
 
 /// Renders a whole program.
@@ -70,13 +98,32 @@ impl Printer<'_> {
             DTy::Bool => "Bool".into(),
             DTy::Int => "Int".into(),
             DTy::Text => "Text".into(),
+            DTy::Time => "Time".into(),
+            DTy::Decimal { scale } => format!("Decimal[{scale}]"),
+            DTy::Word(w) => w.name().into(),
+            DTy::Id(of) => brand(of, &|id| self.name(id)),
+            DTy::Date => "Date".into(),
+            DTy::Url => "Url".into(),
+            DTy::Token => "Token".into(),
+            DTy::Regex => "Regex".into(),
+            DTy::Float => "Float".into(),
+            DTy::Bytes => "Bytes".into(),
+            DTy::Data => "Data".into(),
+            DTy::Qty(x, unit) => format!("{}[{}]", self.dty(x), dim_text(unit)),
             DTy::Named(id) => self.name(*id),
             DTy::Option(x) => format!("Option[{}]", self.dty(x)),
             DTy::List(x) => format!("List[{}]", self.dty(x)),
             DTy::Set(x) => format!("Set[{}]", self.dty(x)),
             DTy::Map(k, v) => format!("Map[{}, {}]", self.dty(k), self.dty(v)),
             DTy::Tuple(ts) => format!("({})", ts.iter().map(|x| self.dty(x)).collect::<Vec<_>>().join(", ")),
-            DTy::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
+            DTy::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", dots(*inclusive)),
+            DTy::Between { of, lo, hi, inclusive } => format!("{}({lo}{}{hi})", self.dty(of), dots(*inclusive)),
+            DTy::FloatRange { of, lo, hi, inclusive } => format!("{}({lo}{}{hi})", self.dty(of), dots(*inclusive)),
+            DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", self.dty(of)),
+            DTy::Func(ps, r) => {
+                let params: Vec<String> = ps.iter().map(|x| self.lty(x)).collect();
+                format!("({}) -> {}", params.join(", "), self.lty(r))
+            }
             DTy::Where(b, c) => format!("{} where claim#{}", self.dty(b), c.0),
             DTy::Trace(rs) => {
                 format!(
@@ -130,22 +177,45 @@ impl Printer<'_> {
                 self.result(&f.result, &f.result_check)
             );
             self.line(&head);
+            self.guards(&f.guards);
+            self.contracts(&f.pre, &f.olds, &f.post);
+            self.budget(&f.budget);
+            if let Some(n) = f.memo {
+                self.line(&format!("  memo {n}"));
+            }
             let b = self.body(&f.body);
             self.line(&format!("  = {b}"));
         }
         for r in &lir.rules {
             let trig: Vec<String> = r.triggers.iter().map(note).collect();
             let head = format!(
-                "rule {}({}) -> {}{}",
+                "{} {}({}) -> {}{}",
+                r.kind.as_str(),
                 r.info.qualified,
                 self.params(&r.params),
                 self.result(&r.result, &r.result_check),
                 if trig.is_empty() { String::new() } else { format!(" on {}", trig.join(", ")) }
             );
             self.line(&head);
-            for g in &r.guards {
-                let s = format!("  guard {} else {}", self.expr(&g.cond, 2), g.error);
+            self.guards(&r.guards);
+            if let Some(x) = &r.replay {
+                let s = format!("  replay by {} in {}", self.expr(&x.key, 2), lir.state(x.replies).info.qualified);
                 self.line(&s);
+            }
+            self.contracts(&r.pre, &r.olds, &r.post);
+            self.budget(&r.budget);
+            if let Some(t) = &r.task {
+                self.line(&format!("  task of {} sites, runs in {}", t.sites, lir.state(t.runs).info.qualified));
+                for x in &t.retry {
+                    let on = x.on.as_deref().unwrap_or("any failure");
+                    let end = x.exhausted.as_ref().map(|e| format!(", then {}", lir.rule(e.rule).info.qualified));
+                    let wait = match x.backoff {
+                        Backoff::None => "at once".to_string(),
+                        Backoff::Fixed(d) => format!("after {d}ns"),
+                        Backoff::Exponential => "later each time".to_string(),
+                    };
+                    self.line(&format!("  retry {} on {on} {wait}{}", x.tries, end.unwrap_or_default()));
+                }
             }
             let b = self.body(&r.body);
             self.line(&format!("  = {b}"));
@@ -156,8 +226,16 @@ impl Printer<'_> {
             self.line(&format!("test {}({}) -> {result}", t.info.qualified, self.params(&t.params)));
             for g in &t.given {
                 let s = match g {
-                    Given::State { state, value } => {
-                        format!("  given {} -> {}", lir.state(*state).info.qualified, self.expr(value, 2))
+                    Given::Place { place, value } => {
+                        let at = match place.whole_state() {
+                            Some(state) => lir.state(state).info.qualified.clone(),
+                            None => self.place(place, 2),
+                        };
+                        format!("  given {at} -> {}", self.expr(value, 2))
+                    }
+                    Given::Do(call) => format!("  given {}", self.expr(call, 2)),
+                    Given::Install { pretend, args } => {
+                        format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.args(args, 2))
                     }
                     Given::Test(id) => format!("  given test {}", lir.test(*id).info.qualified),
                 };
@@ -217,18 +295,77 @@ impl Printer<'_> {
                 notes.join(", ")
             ));
             for p in &a.params {
-                let ds: Vec<String> = p
-                    .decls
-                    .iter()
-                    .map(|d| match d {
-                        Named::Rule(r) => lir.rule(*r).info.qualified.clone(),
-                        Named::Fn(f) => lir.func(*f).info.qualified.clone(),
-                    })
-                    .collect();
+                let ds: Vec<String> = p.decls.iter().map(|d| self.named(*d)).collect();
                 self.line(&format!("  {}: {}", p.name, ds.join(", ")));
             }
             let rs: Vec<String> = a.rules.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect();
             self.line(&format!("  reaches {}", rs.join(", ")));
+        }
+        for e in &lir.events {
+            let to: Vec<String> = e.listeners.iter().map(|l| lir.rule(l.rule).info.qualified.clone()).collect();
+            self.line(&format!("event {}({}) to {}", e.info.qualified, self.params(&e.params), to.join(", ")));
+        }
+        for f in &lir.flows {
+            let edge = |e: &Edge| {
+                let via = e.via.map(|r| format!(" via {}", lir.rule(r).info.qualified)).unwrap_or_default();
+                let after = e.after.map(|d| format!(" after {d}ns")).unwrap_or_default();
+                format!("{} -> {}{via}{after}", self.variant(f.record, e.from), self.variant(f.record, e.to))
+            };
+            let edges: Vec<String> = f.edges.iter().map(edge).collect();
+            self.line(&format!("flow {} of {}#{}", f.info.qualified, self.name(f.record), f.field));
+            edges.iter().for_each(|e| self.line(&format!("  {e}")));
+        }
+        if let Some(k) = &lir.kernel {
+            let state = |s: StateId| lir.state(s).info.qualified.clone();
+            self.line(&format!("kernel now {} queue {}", state(k.now), state(k.queue)));
+            for t in &k.timers {
+                let call = format!("{}({})", lir.func(t.next).info.qualified, self.args(&t.args, 1));
+                self.line(&format!("  fires {} at {call}", lir.rule(t.rule).info.qualified));
+            }
+        }
+        for k in &lir.kinds {
+            let decls: Vec<String> = k.decls.iter().map(|(role, d)| format!("{role}: {}", self.named(*d))).collect();
+            self.line(&format!("{}.{} {} ({})", k.library, k.kind, k.name, decls.join(", ")));
+        }
+    }
+
+    fn named(&self, d: Named) -> String {
+        let lir = self.lir;
+        let info = match d {
+            Named::Rule(r) => &lir.rule(r).info,
+            Named::Fn(f) => &lir.func(f).info,
+            Named::Type(t) => &lir.ty(t).info,
+            Named::Const(c) => &lir.constant(c).info,
+            Named::State(s) => &lir.state(s).info,
+            Named::Event(e) => &lir.event(e).info,
+            Named::Flow(f) => &lir.flow(f).info,
+        };
+        info.qualified.clone()
+    }
+
+    fn guards(&mut self, guards: &[Guard]) {
+        for g in guards {
+            let data =
+                if g.error.args.is_empty() { String::new() } else { format!("({})", self.args(&g.error.args, 2)) };
+            let s = format!("  {} {} else {}{data}", g.kind.as_str(), self.expr(&g.cond, 2), g.error.name);
+            self.line(&s);
+        }
+    }
+
+    fn contracts(&mut self, pre: &[Contract], olds: &[(String, Expr)], post: &[Contract]) {
+        let pre = pre.iter().map(|c| format!("  pre {}", self.expr(&c.cond, 2)));
+        let olds = olds.iter().map(|(name, e)| format!("  old {name} = {}", self.expr(e, 2)));
+        let post = post.iter().map(|c| format!("  post {}", self.expr(&c.cond, 2)));
+        let lines: Vec<String> = pre.chain(olds).chain(post).collect();
+        lines.iter().for_each(|l| self.line(l));
+    }
+
+    fn budget(&mut self, b: &Budget) {
+        if let Some(w) = &b.within {
+            self.line(&format!("  within {}ns", w.limit));
+        }
+        if b.no_alloc {
+            self.line("  allocates nothing");
         }
     }
 
@@ -243,6 +380,7 @@ impl Printer<'_> {
                 .join(", ")
         };
         match &t.def {
+            TypeDef::Template => format!("type {}, generic", t.info.qualified),
             TypeDef::Alias { of } => format!("type {} = {}", t.info.qualified, self.dty(of)),
             TypeDef::Record { fields: fs } => format!("type {}({})", t.info.qualified, fields(fs)),
             TypeDef::Sum { variants } => {
@@ -282,6 +420,8 @@ impl Printer<'_> {
     fn body(&self, b: &Body) -> String {
         match b {
             Body::Expr(e) => self.expr(e, 1),
+            Body::Machine(e) => format!("machine {}", self.expr(e, 1)),
+            Body::Template => "generic".into(),
             Body::Extern(x) => {
                 format!("extern {} \"{}#{}\" effects [{}]", x.lang, x.library, x.symbol, x.effects.join(", "))
             }
@@ -309,6 +449,7 @@ impl Printer<'_> {
         for step in p {
             s.push_str(&match step {
                 PathStep::VariantField { ty, tag, index } => format!(".{}#{tag}.{index}", self.name(*ty)),
+                PathStep::Field { ty, index } => format!(".{}.{index}", self.name(*ty)),
                 PathStep::TupleItem(i) => format!(".{i}"),
                 PathStep::EventArg { rule, index } => format!(".{}.{index}", self.lir.rule(*rule).info.qualified),
             });
@@ -334,6 +475,9 @@ impl Printer<'_> {
                     format!("{} is {}", self.path(path), self.lir.rule(*rule).info.qualified)
                 }
                 PatStep::Equals { path, value } => format!("{} == {}", self.path(path), self.expr(value, d)),
+                PatStep::Within { path, lo, hi, inclusive, .. } => {
+                    format!("{} in {}{}{}", self.path(path), self.expr(lo, d), dots(*inclusive), self.expr(hi, d))
+                }
                 PatStep::Never => "never".into(),
                 PatStep::Bind { name, path, ty } => format!("let {name}: {} = {}", self.lty(ty), self.path(path)),
             })
@@ -347,7 +491,9 @@ impl Printer<'_> {
             ExprKind::Unit => "()".into(),
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Int(n) => n.to_string(),
+            ExprKind::Float(x) => x.to_string(),
             ExprKind::Text(t) => format!("{t:?}"),
+            ExprKind::Bytes(b) => format!("b\"{}\"", b.escape_ascii()),
             ExprKind::Interp(parts) => {
                 let ps: Vec<String> = parts
                     .iter()
@@ -379,7 +525,9 @@ impl Printer<'_> {
             }
             ExprKind::Effect { name, args, .. } => format!("effect {name}({})", self.args(args, d)),
             ExprKind::EffectRead { name, .. } => format!("effect {name}"),
-            ExprKind::Prim { op, args } => format!("{}({})", op.name(), self.args(args, d)),
+            ExprKind::Prim { op, args, fits } => {
+                format!("{}{}({})", op.name(), if *fits { "!" } else { "" }, self.args(args, d))
+            }
             ExprKind::Lambda(l) => {
                 let ps: Vec<String> = l.params.iter().map(|(n, t)| format!("{n}: {}", self.lty(t))).collect();
                 let cs: Vec<String> = l.captures.iter().map(|(n, _)| n.clone()).collect();
@@ -421,8 +569,8 @@ impl Printer<'_> {
                 if *unwrap { "else_unwrap" } else { "else" },
                 self.expr(fallback, d)
             ),
-            ExprKind::Fail { name, args } if args.is_empty() => format!("fail {name}"),
-            ExprKind::Fail { name, args } => format!("fail {name}({})", self.args(args, d)),
+            ExprKind::Fail { name, args, .. } if args.is_empty() => format!("fail {name}"),
+            ExprKind::Fail { name, args, .. } => format!("fail {name}({})", self.args(args, d)),
             ExprKind::Match { scrutinee, arms } => {
                 let pad = "  ".repeat(d + 1);
                 let mut s = format!("match {} {{\n", self.expr(scrutinee, d));
@@ -444,7 +592,48 @@ impl Printer<'_> {
                 format!("Map({}): {}", s.join(", "), self.lty(&e.ty))
             }
             ExprKind::Range { lo, hi, inclusive } => {
-                format!("{}{}{}", self.expr(lo, d), if *inclusive { "..=" } else { "..<" }, self.expr(hi, d))
+                format!("{}{}{}", self.expr(lo, d), dots(*inclusive), self.expr(hi, d))
+            }
+            ExprKind::Project { value, path } => format!("({} at {})", self.expr(value, d), self.path(path)),
+            ExprKind::TryCall(x) => format!("try({})", self.expr(x, d)),
+            ExprKind::Step { site, call } => format!("step#{site}({})", self.expr(call, d)),
+            ExprKind::Look { site, value } => format!("look#{site}({})", self.expr(value, d)),
+            ExprKind::All { site, branches } => format!("all#{site}({})", self.args(branches, d)),
+            ExprKind::Race { site, branches, timeout } => {
+                let limit = timeout.as_ref().map(|x| format!("; timeout {}", self.expr(x, d))).unwrap_or_default();
+                format!("race#{site}({}{limit})", self.args(branches, d))
+            }
+            ExprKind::Engine { op, args } => format!("engine {}({})", op.symbol(), self.args(args, d)),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                let from = here.as_ref().map(|x| format!(" from {}", self.expr(x, d))).unwrap_or_default();
+                let limit = within.as_ref().map(|x| format!(" within {}", self.expr(x, d))).unwrap_or_default();
+                format!("(eventually{limit} in {}{from}: {})", self.expr(trace, d), self.expr(pred, d))
+            }
+            ExprKind::ToData(x) => format!("data({})", self.expr(x, d)),
+            ExprKind::FromData { value, to } => format!("({} as {})", self.expr(value, d), self.dty(to)),
+            ExprKind::Iter { source, stages, sink } => {
+                let stage = |s: &Stage| {
+                    let name = match s {
+                        Stage::Filter(_) => "filter",
+                        Stage::Map(_) => "map",
+                        Stage::FlatMap(_) => "flat_map",
+                        Stage::Take(_) => "take",
+                    };
+                    format!(" |> {name}({})", self.expr(s.expr(), d))
+                };
+                let name = match sink {
+                    Sink::List => "list",
+                    Sink::Set => "set",
+                    Sink::Count => "count",
+                    Sink::Sum => "sum",
+                    Sink::Any(_) => "any",
+                    Sink::All(_) => "all",
+                    Sink::Find(_) => "find",
+                    Sink::Fold { .. } => "fold",
+                };
+                let last: Vec<String> = sink.exprs().into_iter().map(|x| self.expr(x, d)).collect();
+                let passes: String = stages.iter().map(stage).collect();
+                format!("iter({}){passes} |> {name}({})", self.expr(source, d), last.join(", "))
             }
         }
     }
@@ -468,6 +657,7 @@ impl Printer<'_> {
                 PlaceStep::Field { index, .. } => format!(".#{index}"),
                 PlaceStep::MapKey(k) => format!("[key {}]", self.expr(k, d)),
                 PlaceStep::ListIndex(k) => format!("[at {}]", self.expr(k, d)),
+                PlaceStep::ArrayIndex(k) => format!("[array at {}]", self.expr(k, d)),
             });
         }
         if let Some(c) = &p.check {
@@ -527,6 +717,13 @@ impl Printer<'_> {
                 let e = els.as_ref().map(|b| format!(" else {}", self.block(b, d))).unwrap_or_default();
                 format!("if {} {}{e}", self.expr(cond, d), self.block(then, d))
             }
+            StmtKind::Match { scrutinee, arms } => {
+                let pad = "  ".repeat(d + 1);
+                let arm =
+                    |a: &StmtArm| format!("{pad}{{{}}} => {}\n", self.pat(&a.pat, d + 1), self.block(&a.body, d + 1));
+                let arms: String = arms.iter().map(arm).collect();
+                format!("match {} {{\n{arms}{}}}", self.expr(scrutinee, d), "  ".repeat(d))
+            }
             StmtKind::Expect { subject, expect } => {
                 format!("expect {} -> {};", self.expr(subject, d), self.expected(expect, d))
             }
@@ -543,6 +740,10 @@ fn note_value(v: &NoteValue) -> String {
             out
         }
         NoteValue::Quantity { value, unit } => format!("{value}{unit}"),
+        NoteValue::Bool(b) => b.to_string(),
+        NoteValue::Name(n) => n.clone(),
+        NoteValue::List(xs) => format!("[{}]", xs.iter().map(note_value).collect::<Vec<_>>().join(", ")),
+        NoteValue::Expr(_) => "an expression".into(),
         NoteValue::Variant { name, args } if args.is_empty() => name.clone(),
         NoteValue::Variant { name, args } => {
             format!("{name}({})", args.iter().map(|a| note_value(&a.value)).collect::<Vec<_>>().join(", "))

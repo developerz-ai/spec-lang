@@ -10,16 +10,19 @@ mod decls;
 mod emit;
 mod machine;
 mod names;
+mod pending;
 mod project;
 mod reach;
 mod unicode;
 
 use decls::Unit;
 use emit::Gen;
+use pending::PENDING;
 use project::file;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The C++ printer.
 #[derive(Debug)]
@@ -79,7 +82,8 @@ impl Printer for Cpp {
         &["cpp"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         let g = Gen::new(lir);
         finish(&g, program(&g, false), |project| {
             project.add(project::cmake_checks(project));
@@ -93,6 +97,10 @@ impl Printer for Cpp {
         let mut project = project::batch_shared();
         let mut errors = Vec::new();
         for (name, lir) in programs {
+            if let Err(e) = refuse(lir, PENDING) {
+                errors.extend(e);
+                continue;
+            }
             let g = Gen::new(lir);
             let units = code(&g, false);
             match refused(&g) {
@@ -109,6 +117,7 @@ impl Printer for Cpp {
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         app::app(lir, app)
     }
 }

@@ -6,6 +6,7 @@ use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::names::{path, string_literal};
 use spec_lang_ir::{RuleId, StateId, TestId};
 use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, LTy, TypeDef};
 use std::fmt::Write;
 
@@ -119,8 +120,26 @@ impl<'g, 'a> Gens<'g, 'a> {
                     s + "}"
                 }
                 TypeDef::Sum { .. } => "rt::stop(\"E-GEN\", \"no value of a built-in sum can be drawn\");".into(),
-                TypeDef::RuleSet { .. } => "rt::stop(\"E-GEN\", \"no value of a rule set can be drawn\");".into(),
+                TypeDef::RuleSet { .. } | TypeDef::Template => {
+                    "rt::stop(\"E-GEN\", \"no value of a rule set can be drawn\");".into()
+                }
             },
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => format!("return {UNPRINTED};"),
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
         }
     }
@@ -238,16 +257,21 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
     }
     for item in &test.given {
         match item {
-            Given::State { state, value } => {
-                let s = lir.state(*state);
+            Given::Place { place, value } => {
+                let Some(state) = place.whole_state() else {
+                    g.unsupported(value.span, "a place inside a state in `@given`");
+                    continue;
+                };
+                let s = lir.state(state);
                 let v = fx.fresh("value");
                 let _ = writeln!(out, "{} {v} = {};", g.dty(&s.check), fx.expr_typed(value));
                 if let Some(c) = fx.conform(&s.check, &v) {
                     let what = string_literal(&format!("this `@given` value of {}", s.info.qualified));
                     let _ = writeln!(out, "rt::claim({c}, {what});");
                 }
-                let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(*state));
+                let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
             }
+            Given::Do(_) | Given::Install { .. } => out.push_str(UNPRINTED),
             Given::Test(parent) if !lir.test(*parent).params.is_empty() => {
                 out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` names a test with parameters; it has no one end world\");\n");
             }
@@ -310,7 +334,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let mut trace = String::from("trace");
         for (i, p) in l.params.iter().enumerate() {
             let Declared { mark, name } = fx.declare(&p.name);
-            if i == l.trace {
+            if Some(i) == l.trace {
                 trace = name;
             } else {
                 let _ = writeln!(draws, "{mark}const auto {name} = {};", gens.call(&p.check));

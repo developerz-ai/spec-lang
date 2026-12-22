@@ -6,7 +6,7 @@
 use spec_lang_diag::Diag;
 use spec_lang_emit_cpp::PRINTER;
 use spec_lang_ir::LibPath;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -49,14 +49,17 @@ fn body<'a>(source: &'a str, what: &str) -> &'a str {
 #[test]
 fn a_project_is_the_same_bytes_twice() {
     let lir = project("pocs/todo-app/src");
-    assert_eq!(printed(PRINTER.tests(&lir)), printed(PRINTER.tests(&lir)));
+    assert_eq!(
+        printed(PRINTER.tests(&lir, &TestsMode::default())),
+        printed(PRINTER.tests(&lir, &TestsMode::default()))
+    );
     assert_eq!(printed(PRINTER.app(&lir, "TodoCpp")), printed(PRINTER.app(&lir, "TodoCpp")));
 }
 
 #[test]
 fn every_check_is_run_by_its_name() {
     let lir = project("pocs/todo-app/src");
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     assert!(files.iter().any(|f| f.path == "bin/test" && f.executable));
     let checks = text(&files, "tests/checks.cpp");
     for check in &lir.checks {
@@ -86,14 +89,14 @@ fn every_file_names_what_it_comes_from_and_no_path_of_this_machine() {
 #[test]
 fn a_declaration_of_a_library_is_named_by_the_librarys_file() {
     let lir = module("use raylib;\nfn red(n: Int) -> raylib.Color = raylib.Color(n, g: 0, b: 0);\n");
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     let header = text(&files, "include/raylib.hpp");
     assert!(header.contains("// type raylib.Color (raylib/contract.slg:7)"), "{header}");
 }
 
 #[test]
 fn provenance_points_at_the_declarations() {
-    let files = printed(PRINTER.tests(&project("pocs/todo-app/src")));
+    let files = printed(PRINTER.tests(&project("pocs/todo-app/src"), &TestsMode::default()));
     let spans = text(&files, "provenance.json");
     let add = spans
         .lines()
@@ -187,7 +190,7 @@ rule risky(k: Int) -> () = { n = 3; m[k] = m[k + 1]; }
 rule look() -> Int = m[1];
 ",
     );
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     let source = text(&files, "src/m.cpp");
     assert!(body(source, "rule m.risky").contains(".atomic();"), "{source}");
     assert!(!body(source, "rule m.safe").contains(".atomic();"), "{source}");
@@ -231,7 +234,7 @@ fn what_is_nested_a_hundred_deep_prints_in_seconds() {
         let (done, printed_in_time) = mpsc::channel();
         // A stack as deep as the command line gives a printer.
         let print = move || {
-            let files = printed(PRINTER.tests(&module(&program)));
+            let files = printed(PRINTER.tests(&module(&program), &TestsMode::default()));
             // Nobody listens once the time is up.
             let _ = done.send(text(&files, "src/m.cpp").len());
         };

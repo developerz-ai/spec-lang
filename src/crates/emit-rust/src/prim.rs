@@ -2,6 +2,7 @@
 
 use crate::code::{Code, Fx};
 use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Prim};
 
 /// A prepared argument: its code and type; `closure` when it is a lambda written in place.
@@ -192,6 +193,8 @@ impl Fx<'_, '_> {
                     ..Code::default()
                 }
             }
+            // `pending` refuses a program with any other.
+            _ => pure(UNPRINTED.into()),
         };
         let mut c = c.m(m || fun_m);
         c.fail |= fail_in;

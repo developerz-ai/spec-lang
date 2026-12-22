@@ -60,7 +60,7 @@ impl Program {
     fn body(&self, name: &str) -> &Expr {
         match &self.lir.func(self.func(name)).body {
             Body::Expr(e) => e,
-            Body::Extern(_) => panic!("extern"),
+            other => panic!("{other:?}"),
         }
     }
     /// The statements of a `fn`'s block body.

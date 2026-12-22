@@ -3,7 +3,7 @@
 #![allow(clippy::panic, clippy::expect_used)]
 
 use spec_lang_emit_ts::PRINTER;
-use spec_lang_lir::Printer;
+use spec_lang_lir::{Printer, TestsMode};
 use spec_lang_types::Checked;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -29,7 +29,7 @@ fn project_of(test: &str, modules: &[(&str, &str)]) -> PathBuf {
     let program = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
     let lir = spec_lang_lir::lower(&Checked::typed(program).expect("it has types")).expect("it lowers");
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-ts-{test}"));
-    for f in PRINTER.tests(&lir).expect("it prints") {
+    for f in PRINTER.tests(&lir, &TestsMode::default()).expect("it prints") {
         let path = dir.join(&f.path);
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("mkdir");
         std::fs::write(&path, &f.bytes).expect("write");

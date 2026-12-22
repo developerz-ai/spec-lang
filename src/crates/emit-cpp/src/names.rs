@@ -3,7 +3,7 @@
 
 use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
-use spec_lang_lir::{Body, Field, Handler, Info, Lir, TypeDef};
+use spec_lang_lir::{Body, Field, Info, Lir, TypeDef};
 use std::collections::BTreeMap;
 
 /// Words a generated identifier may not be: C++ keywords, macros of the C
@@ -209,7 +209,7 @@ impl Names {
             states: state_names(lir, "", flat),
             rule_numbers: numbered(lir.rules.iter().map(|r| &r.info)),
             tests: numbered(lir.tests.iter().map(|t| &t.info)),
-            handlers: handlers(&lir.handlers),
+            handlers: handlers(lir),
             foreign: foreign(lir),
         };
         for m in &lir.modules {
@@ -229,7 +229,7 @@ impl Names {
                     }
                     (variants.iter().map(|v| fields_of(&v.fields)).collect(), own, accessors)
                 }
-                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Default::default(),
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Default::default(),
             };
             names.fields.push(fields);
             names.variants.push(variants);
@@ -282,21 +282,23 @@ pub fn different<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     names.map(|n| all.take(&ident(n))).collect()
 }
 
-fn handlers(all: &[Handler]) -> Vec<HandlerNames> {
+fn handlers(lir: &Lir) -> Vec<HandlerNames> {
     let mut classes = Unique::new("");
     ["World", "Machine", "rule"].iter().for_each(|n| classes.reserve(*n));
     let mut fields = Unique::new("");
     MACHINE.iter().for_each(|n| fields.reserve(*n));
-    all.iter()
+    lir.handlers
+        .iter()
         .map(|h| {
             let mut letters = h.name.chars();
             let class: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
             let class = classes.take(&ident(&class));
-            let pretend = h.pretend.as_ref().map_or_else(String::new, |p| classes.take(&ident(&p.name)));
+            let pretend = lir.pretend_of(h).map_or_else(String::new, |p| classes.take(&ident(&p.name)));
             let mut members = Unique::new("");
             [class.as_str(), pretend.as_str(), "clone"].iter().for_each(|n| members.reserve(*n));
             let ops = h.ops.iter().map(|o| members.take(&ident(&o.name))).collect();
-            let state = h.pretend.iter().flat_map(|p| &p.state).map(|s| members.take(&ident(&s.name))).collect();
+            let state =
+                lir.pretend_of(h).into_iter().flat_map(|p| &p.state).map(|s| members.take(&ident(&s.name))).collect();
             HandlerNames { class, pretend, field: fields.take(&ident(&h.name)), ops, state }
         })
         .collect()

@@ -19,18 +19,8 @@ impl Reach {
             LTy::Named(id) => {
                 self.modules.insert(lir.ty(*id).info.module);
             }
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) => self.lty(lir, t),
-            LTy::Map(k, v) => {
-                self.lty(lir, k);
-                self.lty(lir, v);
-            }
-            LTy::Tuple(ts) => ts.iter().for_each(|t| self.lty(lir, t)),
-            LTy::Func(ps, r) => {
-                ps.iter().for_each(|t| self.lty(lir, t));
-                self.lty(lir, r);
-            }
             LTy::Step(_) | LTy::World | LTy::Trace(_) => self.machine = true,
-            _ => {}
+            _ => t.inside().into_iter().for_each(|t| self.lty(lir, t)),
         }
     }
 
@@ -39,14 +29,8 @@ impl Reach {
             DTy::Named(id) => {
                 self.modules.insert(lir.ty(*id).info.module);
             }
-            DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Where(t, _) => self.dty(lir, t),
-            DTy::Map(k, v) => {
-                self.dty(lir, k);
-                self.dty(lir, v);
-            }
-            DTy::Tuple(ts) => ts.iter().for_each(|t| self.dty(lir, t)),
             DTy::Trace(_) => self.machine = true,
-            _ => {}
+            _ => t.inside().into_iter().for_each(|t| self.dty(lir, t)),
         }
     }
 

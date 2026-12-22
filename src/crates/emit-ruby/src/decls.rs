@@ -140,7 +140,7 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
     }
     for guard in guards {
         let cond = fx.scoped(|fx| fx.value_lines(&guard.cond))?;
-        lines.push(code::block(&format!("Spec.guard({})", code::string(&guard.error)), &[], &cond).s);
+        lines.push(code::block(&format!("Spec.guard({})", code::string(&guard.error.name)), &[], &cond).s);
     }
     let check = fx.result_type(result)?;
     match body {
@@ -151,8 +151,12 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
                 None => call,
             });
         }
-        Body::Expr(Expr { kind: ExprKind::Block(b), .. }) => lines.extend(fx.body_lines(b, check, true)?),
-        Body::Expr(e) => match &check {
+        // The methods of a generic declaration are its instances.
+        Body::Template => {}
+        Body::Expr(Expr { kind: ExprKind::Block(b), .. }) | Body::Machine(Expr { kind: ExprKind::Block(b), .. }) => {
+            lines.extend(fx.body_lines(b, check, true)?)
+        }
+        Body::Expr(e) | Body::Machine(e) => match &check {
             Some(t) => {
                 let v = fx.expr(e)?.s;
                 lines.push(code::call(&format!("{t}.check"), &[v, code::string("the result")]).s);
@@ -181,6 +185,7 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     let name = g.names.type_const(id).to_string();
     let spec_name = code::string(&t.info.name);
     Ok(match &t.def {
+        TypeDef::Template => String::new(),
         TypeDef::Alias { of } => {
             let mut fx = Fx::method(g, m);
             let of = fx.dty(of)?;

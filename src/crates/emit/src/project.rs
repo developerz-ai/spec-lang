@@ -25,12 +25,12 @@ impl Project {
     }
 
     pub fn text(&mut self, path: impl Into<String>, text: impl Into<String>) {
-        self.add(OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: false });
+        self.add(OutFile::new(path, text.into(), false));
     }
 
     /// A file the project runs: `bin/test`.
     pub fn script(&mut self, path: impl Into<String>, text: impl Into<String>) {
-        self.add(OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: true });
+        self.add(OutFile::new(path, text.into(), true));
     }
 
     /// The files so far, in path order: what a build file or a provenance file lists.

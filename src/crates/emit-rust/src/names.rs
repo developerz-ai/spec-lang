@@ -127,7 +127,7 @@ impl Names {
                 let mut taken = Unique::new("_");
                 variants.iter().map(|v| taken.take(&variant(&v.name))).collect()
             }
-            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Vec::new(),
+            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
         });
         let (mut consts, mut claims) = (vec![String::new(); lir.consts.len()], vec![String::new(); lir.claims.len()]);
         lir.modules.iter().for_each(|m| made_up(lir, m.id, &mut consts, &mut claims));

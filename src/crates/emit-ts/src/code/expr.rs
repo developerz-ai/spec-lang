@@ -6,6 +6,7 @@ use crate::plan::is_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::{ConstId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind, Part};
+use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::program::TypeDef;
 use spec_lang_lir::{LTy, Lir};
 
@@ -42,7 +43,7 @@ impl Code<'_, '_, '_> {
             }
             ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
             ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
-            ExprKind::Prim { op, args } => {
+            ExprKind::Prim { op, args, .. } => {
                 let texts: Vec<Text> = args.iter().map(|a| self.operand(*op, a)).collect();
                 self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
             }
@@ -80,7 +81,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.otherwise(value, fallback, *unwrap),
-            ExprKind::Fail { name, args } => self.fail(name, args),
+            ExprKind::Fail { name, args, .. } => self.fail(name, args),
             ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms),
             ExprKind::Block(b) => self.block_expr(b),
             ExprKind::Hole(h) => self.runtime("hole", &[string_literal(h)]),
@@ -91,6 +92,22 @@ impl Code<'_, '_, '_> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let args = [self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
                 self.runtime("range", &args)
+            }
+            ExprKind::Float(_)
+            | ExprKind::Bytes(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::Project { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => {
+                self.out.unsupported(e.span, pending::name(&e.kind));
+                Text::atom(UNPRINTED)
             }
         }
     }
@@ -169,6 +186,6 @@ pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
 pub(super) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
     match &lir.ty(ty).def {
         TypeDef::Sum { variants } => variants.get(tag as usize).map_or("", |v| v.name.as_str()),
-        TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } => "",
+        TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => "",
     }
 }

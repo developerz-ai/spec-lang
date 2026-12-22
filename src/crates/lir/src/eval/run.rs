@@ -10,6 +10,7 @@ use crate::node::Expected;
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::TestId;
+use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Record, Rng, Weight, seed_for};
@@ -181,9 +182,12 @@ impl<'l> Ctx<'l> {
         let mut m = self.machine().map_err(Run::Fail)?;
         for g in &lir.test(t).given {
             match g {
-                Given::State { state, value } => {
+                Given::Place { place, value } => {
+                    let Some(state) = place.whole_state() else {
+                        return Err(refused(value.span, "a place inside a state in `@given`"));
+                    };
                     let v = m.eval(&mut Env::default(), value).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
-                    match m.conform(&v, &lir.state(*state).check) {
+                    match m.conform(&v, &lir.state(state).check) {
                         Ok(None) => m.world[state.index()] = v,
                         Ok(Some(reason)) => {
                             return Err(Run::Fail(Diag::error(
@@ -195,6 +199,8 @@ impl<'l> Ctx<'l> {
                         Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
                 }
+                Given::Do(call) => return Err(refused(call.span, "a call in `@given`")),
+                Given::Install { .. } => return Err(refused(lir.test(t).info.span, "a handler in `@given`")),
                 Given::Test(parent) => {
                     if self.running.contains(parent) || *parent == t {
                         return Err(Run::Fail(Diag::error(
@@ -409,6 +415,10 @@ fn args_of<'l>(ctx: &Ctx<'l>, t: TestId, decl: &str, run: u32) -> Result<Vec<Val
         );
     }
     Ok(out)
+}
+
+fn refused<'l>(span: Span, form: &str) -> Run<'l> {
+    Run::Fail(Diag::unsupported(span, form))
 }
 
 #[cfg(test)]

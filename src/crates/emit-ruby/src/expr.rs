@@ -7,6 +7,7 @@ use crate::names;
 use spec_lang_emit::Text;
 use spec_lang_ir::{FnId, RuleId, TypeId};
 use spec_lang_lir::node::*;
+use spec_lang_lir::pending;
 use spec_lang_lir::{Info, LTy, Param, TypeDef};
 use spec_lang_syntax::Span;
 
@@ -36,7 +37,7 @@ impl Fx<'_> {
                 code::call("Spec.effect", &all)
             }
             ExprKind::EffectRead { handler, name, .. } => code::call("Spec.effect", &self.effect_head(*handler, name)),
-            ExprKind::Prim { op, args } => self.prim(*op, args)?,
+            ExprKind::Prim { op, args, .. } => self.prim(*op, args)?,
             ExprKind::Lambda(l) => self.lambda(e.span, l)?,
             ExprKind::CallLambda { callee, args } => {
                 let f = self.expr(callee)?.at(ATOM);
@@ -82,7 +83,7 @@ impl Fx<'_> {
                 Text::new(code::chain(&operands, word), prec)
             }
             ExprKind::Compare { first, links } => self.compare(first, links)?,
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 let mut all = vec![code::string(name)];
                 all.extend(self.exprs(args)?);
                 code::call("Spec.fail!", &all)
@@ -108,6 +109,19 @@ impl Fx<'_> {
                 let hi = self.expr(hi)?.at(ATOM);
                 Text::atom(format!("({lo}{}{hi})", if *inclusive { ".." } else { "..." }))
             }
+            ExprKind::Float(_)
+            | ExprKind::Bytes(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::Project { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),
         })
     }
 
@@ -127,9 +141,9 @@ impl Fx<'_> {
     fn negated(&mut self, e: &Expr) -> R<Text> {
         use spec_lang_lir::Prim;
         match &e.kind {
-            ExprKind::Prim { op: Prim::Eq, args } => self.prim(Prim::Ne, args),
-            ExprKind::Prim { op: Prim::Ne, args } => self.prim(Prim::Eq, args),
-            ExprKind::Prim { op: Prim::Not, args } if args.len() == 1 => self.expr(&args[0]),
+            ExprKind::Prim { op: Prim::Eq, args, .. } => self.prim(Prim::Ne, args),
+            ExprKind::Prim { op: Prim::Ne, args, .. } => self.prim(Prim::Eq, args),
+            ExprKind::Prim { op: Prim::Not, args, .. } if args.len() == 1 => self.expr(&args[0]),
             _ => Ok(Text::new(format!("!{}", self.expr(e)?.at(ATOM)), UNARY)),
         }
     }

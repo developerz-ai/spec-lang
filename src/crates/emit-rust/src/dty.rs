@@ -5,6 +5,7 @@ use crate::cx::Cx;
 use crate::expr::int_lit;
 use crate::names::ident;
 use spec_lang_emit::model::shown;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{DTy, LTy, TypeDef};
 
 /// The name of the function in `conform.rs` checking a value against `d` (never asked for a trivial `d`).
@@ -116,7 +117,7 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
                 out.push(format!("match v {{ {} }}", arms.join(" ")));
             }
             // An event is made only by a call of one of the rules: `Cx::trivial`.
-            TypeDef::RuleSet { .. } => {}
+            TypeDef::RuleSet { .. } | TypeDef::Template => {}
         },
         _ => {}
     }
@@ -284,6 +285,22 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
                 _ => format!("return Err(rt::stop(\"E-GEN\", \"no value of `{}` is generated\"))", decl.info.qualified),
             }
         }
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. }
+        | DTy::Func(..) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }

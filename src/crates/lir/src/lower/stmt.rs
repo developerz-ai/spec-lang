@@ -14,7 +14,9 @@ fn falls_through(stmts: &[Stmt]) -> bool {
     match stmts.last().map(|s| &s.kind) {
         Some(StmtKind::Return(_)) => false,
         Some(StmtKind::If { then, els: Some(els), .. }) => falls_through(&then.stmts) || falls_through(&els.stmts),
+        Some(StmtKind::Match { arms, .. }) => arms.iter().any(|a| falls_through(&a.body.stmts)),
         Some(StmtKind::Expr(e)) => e.ty != LTy::Never,
+        // A loop may run no body, and any other goes on.
         _ => true,
     }
 }
@@ -99,7 +101,9 @@ impl<'p> Typer<'_, 'p> {
                 let (iter, item) = match self.shallow(&it.ty) {
                     LTy::List(t) => (it, *t),
                     LTy::Set(t) => (self.prim(Prim::SetList, vec![it], LTy::List(t.clone()), iter.span), *t),
-                    LTy::Range => (self.prim(Prim::RangeList, vec![it], LTy::list(LTy::Int), iter.span), LTy::Int),
+                    LTy::Range(of) if *of == LTy::Int => {
+                        (self.prim(Prim::RangeList, vec![it], LTy::list(LTy::Int), iter.span), LTy::Int)
+                    }
                     other => {
                         return Err(Diag::error(
                             "E-TYPE-MISMATCH",
@@ -134,7 +138,7 @@ impl<'p> Typer<'_, 'p> {
                 StmtKind::Expect { subject, expect }
             }
         };
-        Ok(Stmt { kind, span })
+        Ok(Stmt::new(kind, span))
     }
 
     pub(crate) fn expected(&mut self, e: &'p ir::Expect, ty: &LTy) -> R<Expected> {

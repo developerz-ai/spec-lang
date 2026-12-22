@@ -14,6 +14,7 @@ mod stmt;
 mod typer;
 mod zonk;
 
+use crate::node::Via;
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
@@ -70,6 +71,16 @@ pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         match handlers::lower_handler(&mut low, ir::HandlerId(id32(i))) {
             Ok(h) => handlers.push(h),
             Err(d) => errors.push(d),
+        }
+    }
+    // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
+    let mut pretends = Vec::new();
+    if handlers.len() == core.first_handler.index() {
+        for i in 0..prog.pretends.len() {
+            match handlers::lower_pretend(&mut low, ir::PretendId(id32(i)), &handlers) {
+                Ok(p) => pretends.push(p),
+                Err(d) => errors.push(d),
+            }
         }
     }
     let mut tests = Vec::new();
@@ -141,6 +152,15 @@ pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         checks,
         apps: Vec::new(),
         handlers,
+        pretends,
+        // The lowering takes no form yet that would fill these.
+        events: Vec::new(),
+        flows: Vec::new(),
+        kernel: None,
+        durations: Vec::new(),
+        automata: Vec::new(),
+        kinds: Vec::new(),
+        vias: vec![Vec::new()],
         option_type: prog.option_type,
         result_type: prog.result_type,
         libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.from.to_string() }).collect(),
@@ -227,6 +247,12 @@ impl<'p> Lowerer<'p> {
             is_pub: i.is_pub,
             why: i.why.clone(),
             span: i.span,
+            // `refuse::declaration` lets nothing through that would fill these.
+            args: Vec::new(),
+            place: None,
+            assume: None,
+            notes: Vec::new(),
+            via: Via::default(),
         }
     }
 

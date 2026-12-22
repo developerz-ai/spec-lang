@@ -136,13 +136,86 @@ prims! {
     StepReply = "step.reply", "(Step[R]) -> Reply[R]", "Ok(value) or Err(failure); a refused step has before == after";
     StepBefore = "step.before", "(Step[R]) -> World", "the world before the call";
     StepAfter = "step.after", "(Step[R]) -> World", "the world after the call";
+
+    IntDivRound = "int.div_round", "(Int, Int, Rounding) -> Int", "the exact quotient, rounded; divisor 0 fails DivByZero; overflow stops E-RUNTIME";
+    IntWrap = "int.wrap", "(Int, bits: Int, signed: Bool) -> Int", "the low `bits` bits, read as two's complement when signed; `bits` and `signed` are literals";
+    IntWrapMul = "int.wrap_mul", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact product, which may pass 128 bits";
+    IntWrapPow = "int.wrap_pow", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact power; a negative exponent stops E-CLAIM";
+    IntTrailingZeros = "int.trailing_zeros", "(Int, bits: Int) -> Int", "zero bits below the lowest 1 of the low `bits` bits; of 0, `bits`";
+    IntLeadingZeros = "int.leading_zeros", "(Int, bits: Int) -> Int", "zero bits above the highest 1 of the low `bits` bits; of 0, `bits`";
+    IntCountOnes = "int.count_ones", "(Int, bits: Int) -> Int", "the 1s among the low `bits` bits";
+
+    ExactOf = "exact.of", "(Int, scale: Int) -> Exact", "n / 10^scale; `scale` is a literal";
+    ExactAdd = "exact.add", "(Exact, Exact) -> Exact", "exact and reduced; a part past 128 bits stops E-RUNTIME, here and below";
+    ExactSub = "exact.sub", "(Exact, Exact) -> Exact", "exact difference";
+    ExactMul = "exact.mul", "(Exact, Exact) -> Exact", "exact product";
+    ExactDiv = "exact.div", "(Exact, Exact) -> Exact", "exact quotient; divisor 0 fails DivByZero";
+    ExactPow = "exact.pow", "(Exact, Int) -> Exact", "exact power; a negative exponent stops E-CLAIM";
+    ExactNeg = "exact.neg", "(Exact) -> Exact", "negation";
+    ExactAbs = "exact.abs", "(Exact) -> Exact", "absolute value";
+    ExactMin = "exact.min", "(Exact, Exact) -> Exact", "the smaller";
+    ExactMax = "exact.max", "(Exact, Exact) -> Exact", "the larger";
+    ExactLt = "exact.lt", "(Exact, Exact) -> Bool", "a < b, by value";
+    ExactLe = "exact.le", "(Exact, Exact) -> Bool", "a <= b";
+    ExactGt = "exact.gt", "(Exact, Exact) -> Bool", "a > b";
+    ExactGe = "exact.ge", "(Exact, Exact) -> Bool", "a >= b";
+    ExactRound = "exact.round", "(Exact, scale: Int, Rounding) -> Int", "x * 10^scale, rounded: a decimal of that scale";
+    ExactSum = "exact.sum", "(List[Exact]) -> Exact", "the sum, 0 when empty";
+
+    FloatRatio = "float.ratio", "(Int, Int) -> Float", "the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a";
+    FloatAdd = "float.add", "(Float, Float) -> Float", "binary64, nearest, ties to even; never fused, never reordered";
+    FloatSub = "float.sub", "(Float, Float) -> Float", "as float.add";
+    FloatMul = "float.mul", "(Float, Float) -> Float", "as float.add";
+    FloatDiv = "float.div", "(Float, Float) -> Float", "as float.add; by zero gives inf, -inf or NaN";
+    FloatPow = "float.pow", "(Float, Int) -> Float", "r = 1.0, then n times r = r * x; a negative exponent stops E-CLAIM";
+    FloatNeg = "float.neg", "(Float) -> Float", "negation; of 0.0, 0.0";
+    FloatAbs = "float.abs", "(Float) -> Float", "absolute value";
+    FloatSqrt = "float.sqrt", "(Float) -> Float", "the correctly rounded square root; of a negative number, NaN";
+    FloatMin = "float.min", "(Float, Float) -> Float", "the smaller; NaN is the greatest number";
+    FloatMax = "float.max", "(Float, Float) -> Float", "the larger";
+    FloatLt = "float.lt", "(Float, Float) -> Bool", "a < b in the order with one NaN, last, and one zero";
+    FloatLe = "float.le", "(Float, Float) -> Bool", "a <= b";
+    FloatGt = "float.gt", "(Float, Float) -> Bool", "a > b";
+    FloatGe = "float.ge", "(Float, Float) -> Bool", "a >= b";
+    FloatRound = "float.round", "(Float, Rounding) -> Int", "exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME";
+    FloatSum = "float.sum", "(List[Float]) -> Float", "0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length";
+
+    TextMatches = "text.matches", "(Text, Regex) -> Bool", "the automaton accepts the whole text";
+    BytesSize = "bytes.size", "(Bytes) -> Int", "number of bytes";
+    BytesIndex = "bytes.index", "(Bytes, Int) -> Int", "the byte at i from 0, 0..=255; outside fails Missing";
+    BytesTake = "bytes.take", "(Bytes, Int) -> Bytes", "the first n bytes, all when fewer; a negative n is 0";
+    BytesDrop = "bytes.drop", "(Bytes, Int) -> Bytes", "all but the first n bytes; a negative n is 0";
+    BytesConcat = "bytes.concat", "(Bytes, Bytes) -> Bytes", "`a + b`";
+    BytesText = "bytes.text", "(Bytes) -> Text", "strict UTF-8; anything else fails NotText";
+    BytesList = "bytes.list", "(Bytes) -> List[Int]", "every byte, 0..=255";
+    BytesOfList = "bytes.of_list", "(List[Int]) -> Bytes", "an item outside 0..=255 stops E-CLAIM";
+    BytesOfInt = "bytes.of_int", "(Int, count: Int, little: Bool) -> Bytes", "the low 8 * count bits, two's complement; `count` and `little` are literals";
+    BytesInt = "bytes.int", "(Bytes, little: Bool, signed: Bool) -> Int", "the number those bytes are; at most 8 of them";
+    BytesLt = "bytes.lt", "(Bytes, Bytes) -> Bool", "byte order; a prefix comes first";
+    BytesLe = "bytes.le", "(Bytes, Bytes) -> Bool", "byte order";
+    BytesGt = "bytes.gt", "(Bytes, Bytes) -> Bool", "byte order";
+    BytesGe = "bytes.ge", "(Bytes, Bytes) -> Bool", "byte order";
+
+    ArrayIndex = "array.index", "(List[T], Int) -> T", "the item at i of an array; outside stops E-CLAIM";
+    ArrayFill = "array.fill", "(T, n: Int) -> List[T]", "n times the value; `n` is a literal";
+    RangeHasOf = "range.has_of", "(Range[T], T) -> Bool", "`x in lo..=hi` over any ordered type but Int, by the value order";
+    DataField = "data.field", "(Data, Text) -> Data", "the field or named argument; absent fails Missing";
+    StepAt = "step.at", "(Step[R]) -> Time", "the time of the step";
 }
 
 impl Prim {
     /// The primitives `x in c` names: in a comparison chain the collection
     /// (the right side) is their first argument.
     pub fn is_containment(self) -> bool {
-        matches!(self, Prim::ListContains | Prim::SetContains | Prim::MapHas | Prim::RangeHas | Prim::TextContains)
+        matches!(
+            self,
+            Prim::ListContains
+                | Prim::SetContains
+                | Prim::MapHas
+                | Prim::RangeHas
+                | Prim::RangeHasOf
+                | Prim::TextContains
+        )
     }
 }
 

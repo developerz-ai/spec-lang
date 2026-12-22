@@ -5,6 +5,7 @@ use super::{Code, Declared, Fx, prims};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Param, Prim, walk};
 use std::fmt::Write;
 
@@ -177,6 +178,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 out.push_str("}\n");
             }
+            StmtKind::Match { .. } => self.g.unsupported(s.span, "a `match` whose arms are statements"),
             StmtKind::Expect { subject, expect } => self.expect(subject, expect, out),
         }
     }
@@ -256,6 +258,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         for step in steps {
             at = match step {
                 PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
+                PlaceStep::ArrayIndex(_) => UNPRINTED.to_string(),
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
                     format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
                 }

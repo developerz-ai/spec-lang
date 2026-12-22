@@ -4,7 +4,8 @@
 
 use crate::prim::Prim;
 use crate::ty::{ClaimId, DTy, LTy};
-use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId, TypeId};
+use spec_lang_ir::num::F64;
+use spec_lang_ir::{ConstId, EngineOp, FnId, HandlerId, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 
 #[derive(Clone, Debug)]
@@ -12,7 +13,12 @@ pub struct Expr {
     pub kind: ExprKind,
     pub ty: LTy,
     pub span: Span,
+    pub via: Via,
 }
+
+/// Why something differs from the source: an index into [`crate::Lir::vias`]. 0: it does not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Via(pub u16);
 
 /// `&&`, `||`, `implies`: left to right, stop when decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +42,11 @@ impl Logic {
 pub enum ExprKind {
     Unit,
     Bool(bool),
+    /// A literal of `Int` or of any type stored as one.
     Int(i128),
+    Float(F64),
     Text(String),
+    Bytes(Vec<u8>),
     /// `"a {x} b"`: literal parts, and values shown with `show` (`README.md`).
     Interp(Vec<Part>),
     Local(String),
@@ -93,6 +102,8 @@ pub enum ExprKind {
     Prim {
         op: Prim,
         args: Vec<Expr>,
+        /// The optimiser showed that the result of an `int.*` stays inside 128 bits.
+        fits: bool,
     },
     Lambda(Box<Lambda>),
     /// Call a function value.
@@ -167,8 +178,12 @@ pub enum ExprKind {
     /// `fail Name(data)`: arguments left to right, then the failure.
     Fail {
         name: String,
+        /// The record its data has, when the error is declared with one.
+        ty: Option<TypeId>,
         args: Vec<Expr>,
     },
+    /// `try_call(x)`: `Ok(value)` or `Err(failure)`, the writes of a call that failed undone. A stop is not caught.
+    TryCall(Box<Expr>),
     /// Arms in order; the first whose pattern matches. No arm: stops E-RUNTIME.
     Match {
         scrutinee: Box<Expr>,
@@ -188,6 +203,110 @@ pub enum ExprKind {
         hi: Box<Expr>,
         inclusive: bool,
     },
+    /// The part of `value` a pattern reached: what a name bound by `.is(..)` stands for. Only where the pattern held.
+    Project {
+        value: Box<Expr>,
+        path: Vec<PathStep>,
+    },
+    /// One step of a task: replayed from the journal of its run, or done once and written there. `site` counts the
+    /// steps, the reads, the `all`s and the `race`s of the body.
+    Step {
+        site: u32,
+        call: Box<Expr>,
+    },
+    /// A read of state in the body of a task: journalled, so that a replay takes the same branches. Not a step.
+    Look {
+        site: u32,
+        value: Box<Expr>,
+    },
+    /// `all(..)`: branch i runs under the step prefix `[site, i]`; a tuple of what they give.
+    All {
+        site: u32,
+        branches: Vec<Expr>,
+    },
+    /// `race(..)`: the same, and the first that succeeds is the value.
+    Race {
+        site: u32,
+        branches: Vec<Expr>,
+        timeout: Option<Box<Expr>>,
+    },
+    /// An operation of core: `clock.advance(d)`, `tasks.drain()`, `random.token()`. The kernel performs it.
+    Engine {
+        op: EngineOp,
+        args: Vec<Expr>,
+    },
+    /// `t.within(d, p)`, `t.eventually(p)`, from `here`: a step, a world, or the start of the trace.
+    Liveness {
+        trace: Box<Expr>,
+        here: Option<Box<Expr>>,
+        within: Option<Box<Expr>>,
+        pred: Box<Expr>,
+    },
+    /// A value as `Data`, with its type for `show`.
+    ToData(Box<Expr>),
+    /// `Data` as a value of a type; one that does not conform fails `BadData`.
+    FromData {
+        value: Box<Expr>,
+        to: DTy,
+    },
+    /// One pass over a collection, for a chain of `list.*`. Only the optimiser makes it.
+    Iter {
+        source: Box<Expr>,
+        stages: Vec<Stage>,
+        sink: Sink,
+    },
+}
+
+/// What happens to each item on its way. Each holds a function of the item, or a number.
+#[derive(Clone, Debug)]
+pub enum Stage {
+    Filter(Expr),
+    Map(Expr),
+    FlatMap(Expr),
+    Take(Expr),
+}
+
+impl Stage {
+    pub fn expr(&self) -> &Expr {
+        match self {
+            Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
+        }
+    }
+    pub(crate) fn expr_mut(&mut self) -> &mut Expr {
+        match self {
+            Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
+        }
+    }
+}
+
+/// What the items that arrive become.
+#[derive(Clone, Debug)]
+pub enum Sink {
+    List,
+    Set,
+    Count,
+    Sum,
+    Any(Box<Expr>),
+    All(Box<Expr>),
+    Find(Box<Expr>),
+    Fold { start: Box<Expr>, f: Box<Expr> },
+}
+
+impl Sink {
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
+            Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],
+            Sink::Fold { start, f } => vec![start, f],
+        }
+    }
+    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut Expr> {
+        match self {
+            Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
+            Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],
+            Sink::Fold { start, f } => vec![start, f],
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -230,6 +349,7 @@ pub struct Block {
 pub struct Stmt {
     pub kind: StmtKind,
     pub span: Span,
+    pub via: Via,
 }
 
 #[derive(Clone, Debug)]
@@ -277,11 +397,22 @@ pub enum StmtKind {
         then: Block,
         els: Option<Block>,
     },
+    /// Arms in order; the first whose pattern matches runs. The arms cover every value.
+    Match {
+        scrutinee: Expr,
+        arms: Vec<StmtArm>,
+    },
     /// A test step `subject -> value;` or `subject -> fail E;`.
     Expect {
         subject: Expr,
         expect: Expected,
     },
+}
+
+#[derive(Clone, Debug)]
+pub struct StmtArm {
+    pub pat: Pat,
+    pub body: Block,
 }
 
 /// What a test step or a `@cases` row expects.
@@ -325,9 +456,14 @@ pub enum PlaceRoot {
 
 #[derive(Clone, Debug)]
 pub enum PlaceStep {
-    Field { ty: TypeId, index: u32 },
+    Field {
+        ty: TypeId,
+        index: u32,
+    },
     MapKey(Expr),
     ListIndex(Expr),
+    /// Of an array: outside stops E-CLAIM.
+    ArrayIndex(Expr),
 }
 
 /// A pattern compiled to steps run in order against the scrutinee: the first
@@ -356,6 +492,14 @@ pub enum PatStep {
         path: Vec<PathStep>,
         value: Expr,
     },
+    /// The value at `path` is in the range; `by` is the primitive that says so.
+    Within {
+        path: Vec<PathStep>,
+        lo: Expr,
+        hi: Expr,
+        inclusive: bool,
+        by: Prim,
+    },
     /// Never matches (a field the variant does not have).
     Never,
     Bind {
@@ -374,6 +518,11 @@ pub enum PathStep {
         tag: u32,
         index: u32,
     },
+    /// Field `index` of the record `ty`.
+    Field {
+        ty: TypeId,
+        index: u32,
+    },
     TupleItem(u32),
     /// Argument `index` of a call of `rule`.
     EventArg {
@@ -382,8 +531,29 @@ pub enum PathStep {
     },
 }
 
+impl Place {
+    /// The state, when the place is a whole one.
+    pub fn whole_state(&self) -> Option<StateId> {
+        match &self.root {
+            PlaceRoot::State(s) if self.path.is_empty() => Some(*s),
+            PlaceRoot::State(_) | PlaceRoot::Local(_) => None,
+        }
+    }
+}
+
 impl Expr {
     pub fn new(kind: ExprKind, ty: LTy, span: Span) -> Self {
-        Expr { kind, ty, span }
+        Expr { kind, ty, span, via: Via::default() }
+    }
+
+    /// An operation on these values that may leave 128 bits.
+    pub fn prim(op: Prim, args: Vec<Expr>, ty: LTy, span: Span) -> Self {
+        Expr::new(ExprKind::Prim { op, args, fits: false }, ty, span)
+    }
+}
+
+impl Stmt {
+    pub fn new(kind: StmtKind, span: Span) -> Self {
+        Stmt { kind, span, via: Via::default() }
     }
 }

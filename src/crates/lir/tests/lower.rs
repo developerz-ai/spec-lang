@@ -25,7 +25,7 @@ fn body<'a>(l: &'a Lir, name: &str) -> &'a spec_lang_lir::node::Expr {
     let f = l.fns.iter().find(|f| f.info.name == name).unwrap();
     match &f.body {
         Body::Expr(e) => e,
-        Body::Extern(_) => panic!("extern"),
+        other => panic!("{other:?}"),
     }
 }
 
@@ -206,7 +206,7 @@ fn a_rule_is_a_guarded_atomic_transition() {
         "state n: Int = 0;\n@guard(k > 0 else Bad)\nrule add(k: Int) = { n = n + k; if n > 10 { fail Big; } }\ntest t = { add(0) -> fail Bad; add(4); add(9) -> fail Big; assert n == 4; }",
     );
     let r = l.rules.iter().find(|r| r.info.name == "add").unwrap();
-    assert_eq!(r.guards[0].error, "Bad");
+    assert_eq!(r.guards[0].error.name, "Bad");
     green(&l);
 }
 

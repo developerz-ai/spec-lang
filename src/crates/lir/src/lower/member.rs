@@ -116,8 +116,8 @@ impl<'p> Typer<'_, 'p> {
             (LTy::Map(..), "size") => p(Prim::MapSize, LTy::Int, self, r),
             (LTy::Map(k, _), "keys") => p(Prim::MapKeys, LTy::List(k.clone()), self, r),
             (LTy::Map(_, v), "values") => p(Prim::MapValues, LTy::List(v.clone()), self, r),
-            (LTy::Range, "list") => p(Prim::RangeList, LTy::list(LTy::Int), self, r),
-            (LTy::Range, "size") => {
+            (LTy::Range(of), "list") if **of == LTy::Int => p(Prim::RangeList, LTy::list(LTy::Int), self, r),
+            (LTy::Range(of), "size") if **of == LTy::Int => {
                 let l = self.prim(Prim::RangeList, vec![r], LTy::list(LTy::Int), span);
                 p(Prim::ListSize, LTy::Int, self, l)
             }
@@ -166,7 +166,7 @@ impl<'p> Typer<'_, 'p> {
                 let items = self.prim(Prim::SetList, vec![r], LTy::List(t.clone()), span);
                 self.seq_method(Seq::Set, items, *t, name, args, span)
             }
-            LTy::Range => {
+            LTy::Range(of) if *of == LTy::Int => {
                 let items = self.prim(Prim::RangeList, vec![r], LTy::list(LTy::Int), span);
                 self.seq_method(Seq::Range, items, LTy::Int, name, args, span)
             }
@@ -333,7 +333,7 @@ impl<'p> Typer<'_, 'p> {
                 let recv = match kind {
                     Seq::List => LTy::list(t),
                     Seq::Set => LTy::set(t),
-                    Seq::Range => LTy::Range,
+                    Seq::Range => LTy::range(LTy::Int),
                 };
                 return Err(self.no_member(&recv, name, span));
             }

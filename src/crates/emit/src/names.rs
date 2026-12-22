@@ -1,6 +1,7 @@
 //! Names: spec-lang's to a language's case, words a language reserves, and names that must differ in one place.
 //! Which words are reserved is each printer's to know.
 
+use spec_lang_ir::Brand;
 use spec_lang_lir::{DTy, Info, LTy, Lir};
 use std::collections::BTreeSet;
 
@@ -139,6 +140,24 @@ pub fn type_word(lir: &Lir, d: &DTy) -> String {
         DTy::Bool => "bool".into(),
         DTy::Int => "int".into(),
         DTy::Text => "text".into(),
+        DTy::Time => "time".into(),
+        DTy::Decimal { scale } => format!("decimal_{scale}"),
+        DTy::Word(w) => w.name().into(),
+        DTy::Id(of) => brand_word(lir, of),
+        DTy::Date => "date".into(),
+        DTy::Url => "url".into(),
+        DTy::Token => "token".into(),
+        DTy::Regex => "regex".into(),
+        DTy::Float => "float".into(),
+        DTy::Bytes => "bytes".into(),
+        DTy::Data => "data".into(),
+        DTy::Qty(x, _) => format!("{}_with_unit", word(x)),
+        DTy::Between { of, lo, hi, inclusive } => {
+            format!("{}_{}_{}{}", word(of), number(*lo), number(*hi), if *inclusive { "" } else { "_open" })
+        }
+        DTy::FloatRange { of, .. } => format!("{}_range", word(of)),
+        DTy::Len { of, lo, hi } => format!("{}_of_{lo}_to_{hi}", word(of)),
+        DTy::Func(..) => "fn".into(),
         DTy::Named(t) => snake(&lir.ty(*t).info.name),
         DTy::Option(x) => format!("option_{}", word(x)),
         DTy::List(x) => format!("list_{}", word(x)),
@@ -153,6 +172,14 @@ pub fn type_word(lir: &Lir, d: &DTy) -> String {
     }
 }
 
+fn brand_word(lir: &Lir, of: &Brand) -> String {
+    match of {
+        Brand::Type(t) => format!("id_{}", snake(&lir.ty(*t).info.name)),
+        Brand::Name(name) => format!("id_{}", snake(name)),
+        Brand::Param(i) => format!("id_{i}"),
+    }
+}
+
 /// The same for the type an expression has: `Option[Int]` is `option_int`.
 pub fn value_word(lir: &Lir, t: &LTy) -> String {
     let word = |t: &LTy| value_word(lir, t);
@@ -161,13 +188,28 @@ pub fn value_word(lir: &Lir, t: &LTy) -> String {
         LTy::Bool => "bool".into(),
         LTy::Int => "int".into(),
         LTy::Text => "text".into(),
+        LTy::Time => "time".into(),
+        LTy::Decimal { scale } => format!("decimal_{scale}"),
+        LTy::Exact => "exact".into(),
+        LTy::Word(w) => w.name().into(),
+        LTy::Id(of) => brand_word(lir, of),
+        LTy::Date => "date".into(),
+        LTy::Url => "url".into(),
+        LTy::Token => "token".into(),
+        LTy::Regex => "regex".into(),
+        LTy::Float => "float".into(),
+        LTy::Bytes => "bytes".into(),
+        LTy::Data => "data".into(),
+        LTy::Qty(x, _) => format!("{}_with_unit", word(x)),
+        LTy::Outcome(x) => format!("outcome_{}", word(x)),
         LTy::Named(id) => snake(&lir.ty(*id).info.name),
         LTy::Option(x) => format!("option_{}", word(x)),
         LTy::List(x) => format!("list_{}", word(x)),
         LTy::Set(x) => format!("set_{}", word(x)),
         LTy::Map(k, v) => format!("map_{}_{}", word(k), word(v)),
         LTy::Tuple(xs) => joined("tuple", xs.iter().map(word)),
-        LTy::Range => "range".into(),
+        LTy::Range(x) if **x == LTy::Int => "range".into(),
+        LTy::Range(x) => format!("range_{}", word(x)),
         LTy::Func(ps, r) => format!("{}_to_{}", joined("fn", ps.iter().map(word)), word(r)),
         LTy::Event(_) => "event".into(),
         LTy::Reply(_) => "reply".into(),
@@ -190,8 +232,6 @@ fn number(n: i128) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spec_lang_ir::ModuleId;
-    use spec_lang_syntax::{FileId, Span};
 
     #[test]
     fn a_name_is_words_in_every_case() {
@@ -209,14 +249,7 @@ mod tests {
     }
 
     fn info(qualified: &str) -> Info {
-        Info {
-            module: ModuleId(0),
-            name: qualified.rsplit('.').next().unwrap_or("").into(),
-            qualified: qualified.into(),
-            is_pub: true,
-            why: None,
-            span: Span::new(FileId(0), 0, 0),
-        }
+        Info { qualified: qualified.into(), ..spec_lang_lir::build::info(qualified.rsplit('.').next().unwrap_or("")) }
     }
 
     #[test]

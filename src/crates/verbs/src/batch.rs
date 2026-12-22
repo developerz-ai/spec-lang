@@ -10,6 +10,7 @@
 use crate::build::Target;
 use crate::{Overlay, Project, files};
 use spec_lang_diag::Diag;
+use spec_lang_lir::plan::needs;
 use spec_lang_lir::{Lir, OutFile, lower};
 use spec_lang_syntax::SourceMap;
 use spec_lang_types::Checked;
@@ -98,11 +99,15 @@ fn lowered(path: &str) -> Lowered {
 pub fn run(plan: &Plan, out: &Path, mut say: impl FnMut(Object)) -> Result<bool, String> {
     let programs: Vec<Lowered> = parallel(&plan.programs, |(_, path)| lowered(path));
     let mut all = true;
-    for Target { name: target, printer } in &plan.targets {
+    for to in &plan.targets {
+        let Target { name: target, printer } = to;
         let jobs: Vec<(&String, &Lowered)> = plan.programs.iter().map(|(n, _)| n).zip(&programs).collect();
         let printed = parallel(&jobs, |(name, lowered)| match lowered {
             Err(r) => Err(r.clone()),
-            Ok((p, lir)) => printer.batch(&[(name.as_str(), lir)]).map_err(|ds| Refused::of(&ds, &p.prog.sources)),
+            Ok((p, lir)) => {
+                let files = to.meets(&needs(lir, None)).and_then(|()| printer.batch(&[(name.as_str(), lir)]));
+                files.map_err(|ds| Refused::of(&ds, &p.prog.sources))
+            }
         });
         let project = merged(&jobs, &printed).map_err(|why| format!("{target}: {why}"))?;
         let unwritten = |ds: Vec<Diag>| ds.into_iter().map(|d| d.message).collect::<Vec<_>>().join("\n");
@@ -201,7 +206,7 @@ mod tests {
         fn refused<T>() -> Result<T, Refused> {
             Err(Refused { codes: BTreeSet::new(), why: String::new() })
         }
-        let file = |path: &str, text: &str| OutFile { path: path.into(), bytes: text.into(), executable: false };
+        let file = |path: &str, text: &str| OutFile::new(path, text, false);
         let (a, b, c) = ("a".to_string(), "b".to_string(), "c".to_string());
         let jobs = [(&a, &refused()), (&b, &refused()), (&c, &refused())];
         let own = |n: &str, rt: &str| Ok(vec![file("rt/lib.rs", rt), file(&format!("{n}/main.rs"), n)]);

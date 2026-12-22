@@ -1,0 +1,235 @@
+//! Every primitive, as `crate::prim` defines it: one file per family.
+
+mod array;
+mod bits;
+mod bytes;
+mod exact;
+mod float;
+mod int;
+mod list;
+mod map;
+mod set;
+mod text;
+
+use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime};
+use super::value::Value;
+use crate::node::Expr;
+use crate::prim::Prim;
+use spec_lang_diag::Diag;
+use spec_lang_syntax::Span;
+
+fn overflow<'l>(span: Span) -> Halt<'l> {
+    runtime(
+        span,
+        "an Int beyond the evaluator's 128-bit range (the language's Int is unbounded; this evaluator is not)",
+    )
+}
+
+fn arity<'l>(span: Span, p: Prim, want: &str) -> Halt<'l> {
+    Diag::error("E-TYPE-ARITY", span, format!("`{}` takes {want}", p.name())).into()
+}
+
+fn no_fit<'l>(op: Prim, span: Span) -> Halt<'l> {
+    mismatch(span, format!("`{}` does not apply to these values", op.name()))
+}
+
+/// A primitive the evaluator does not have.
+fn unsupported<'l>(op: Prim, span: Span) -> Halt<'l> {
+    Diag::unsupported(span, format!("the primitive `{}`", op.name())).into()
+}
+
+impl<'l> Machine<'l> {
+    pub(crate) fn prim(&mut self, env: &mut Env<'l>, op: Prim, args: &'l [Expr], span: Span) -> Halted<'l, Value<'l>> {
+        let vals = self.eval_all(env, args)?;
+        self.apply_prim(op, vals, span)
+    }
+
+    fn holds(&mut self, f: &Value<'l>, x: Value<'l>, span: Span) -> Halted<'l, bool> {
+        match self.apply(f, vec![x], span)? {
+            Value::Bool(b) => Ok(b),
+            _ => Err(mismatch(span, "a predicate gave no Bool")),
+        }
+    }
+
+    pub(crate) fn apply_prim(&mut self, op: Prim, a: Vec<Value<'l>>, span: Span) -> Halted<'l, Value<'l>> {
+        let a = a.as_slice();
+        match op {
+            Prim::Eq
+            | Prim::Ne
+            | Prim::Not
+            | Prim::RangeList
+            | Prim::RangeHas
+            | Prim::TraceSteps
+            | Prim::TraceStates
+            | Prim::StepEvent
+            | Prim::StepReply
+            | Prim::StepBefore
+            | Prim::StepAfter => self.general(op, a, span),
+            Prim::IntAdd
+            | Prim::IntSub
+            | Prim::IntMul
+            | Prim::IntNeg
+            | Prim::IntMod
+            | Prim::IntPow
+            | Prim::IntDiv
+            | Prim::IntBand
+            | Prim::IntBor
+            | Prim::IntBxor
+            | Prim::IntShl
+            | Prim::IntShr
+            | Prim::IntLt
+            | Prim::IntLe
+            | Prim::IntGt
+            | Prim::IntGe
+            | Prim::IntAbs
+            | Prim::IntMin
+            | Prim::IntMax
+            | Prim::IntClamp => self.int(op, a, span),
+            Prim::TextLt
+            | Prim::TextLe
+            | Prim::TextGt
+            | Prim::TextGe
+            | Prim::TextSize
+            | Prim::TextBytes
+            | Prim::TextTrim
+            | Prim::TextLower
+            | Prim::TextStartsWith
+            | Prim::TextContains
+            | Prim::TextSplit
+            | Prim::TextReplace
+            | Prim::TextTake
+            | Prim::TextDrop => self.text_prim(op, a, span),
+            Prim::ListSize
+            | Prim::ListFirst
+            | Prim::ListLast
+            | Prim::ListGet
+            | Prim::ListIndex
+            | Prim::ListFilter
+            | Prim::ListMap
+            | Prim::ListFlatMap
+            | Prim::ListFold
+            | Prim::ListAll
+            | Prim::ListAny
+            | Prim::ListFind
+            | Prim::ListPosition
+            | Prim::ListSum
+            | Prim::ListSumBy
+            | Prim::ListMin
+            | Prim::ListMax
+            | Prim::ListMinBy
+            | Prim::ListMaxBy
+            | Prim::ListContains
+            | Prim::ListDistinct
+            | Prim::ListSort
+            | Prim::ListSortBy
+            | Prim::ListReversed
+            | Prim::ListTake
+            | Prim::ListDrop
+            | Prim::ListZip
+            | Prim::ListGroupBy
+            | Prim::ListJoin
+            | Prim::ListConcat
+            | Prim::ListPush
+            | Prim::ListInsert
+            | Prim::ListRemove => self.list_prim(op, a, span),
+            Prim::SetList
+            | Prim::SetOfList
+            | Prim::SetSize
+            | Prim::SetContains
+            | Prim::SetUnion
+            | Prim::SetDifference
+            | Prim::SetInsert
+            | Prim::SetRemove => self.set_prim(op, a, span),
+            Prim::MapSize
+            | Prim::MapKeys
+            | Prim::MapValues
+            | Prim::MapGet
+            | Prim::MapIndex
+            | Prim::MapHas
+            | Prim::MapRemove => self.map_prim(op, a, span),
+            Prim::IntWrap
+            | Prim::IntWrapMul
+            | Prim::IntWrapPow
+            | Prim::IntTrailingZeros
+            | Prim::IntLeadingZeros
+            | Prim::IntCountOnes => bits::apply(op, a, span),
+            Prim::IntDivRound
+            | Prim::ExactOf
+            | Prim::ExactAdd
+            | Prim::ExactSub
+            | Prim::ExactMul
+            | Prim::ExactDiv
+            | Prim::ExactPow
+            | Prim::ExactNeg
+            | Prim::ExactAbs
+            | Prim::ExactMin
+            | Prim::ExactMax
+            | Prim::ExactLt
+            | Prim::ExactLe
+            | Prim::ExactGt
+            | Prim::ExactGe
+            | Prim::ExactRound
+            | Prim::ExactSum => exact::apply(op, a, span),
+            Prim::FloatRatio
+            | Prim::FloatAdd
+            | Prim::FloatSub
+            | Prim::FloatMul
+            | Prim::FloatDiv
+            | Prim::FloatPow
+            | Prim::FloatNeg
+            | Prim::FloatAbs
+            | Prim::FloatSqrt
+            | Prim::FloatMin
+            | Prim::FloatMax
+            | Prim::FloatLt
+            | Prim::FloatLe
+            | Prim::FloatGt
+            | Prim::FloatGe
+            | Prim::FloatRound
+            | Prim::FloatSum => float::apply(op, a, span),
+            Prim::BytesSize
+            | Prim::BytesIndex
+            | Prim::BytesTake
+            | Prim::BytesDrop
+            | Prim::BytesConcat
+            | Prim::BytesText
+            | Prim::BytesList
+            | Prim::BytesOfList
+            | Prim::BytesOfInt
+            | Prim::BytesInt
+            | Prim::BytesLt
+            | Prim::BytesLe
+            | Prim::BytesGt
+            | Prim::BytesGe => bytes::apply(op, a, span),
+            Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
+            Prim::TextMatches | Prim::RangeHasOf | Prim::DataField | Prim::StepAt => Err(unsupported(op, span)),
+        }
+    }
+
+    /// Those that go for any type, and those of a range, a trace and a step.
+    fn general(&mut self, op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Value<'l>> {
+        use Value as V;
+        Ok(match (op, a) {
+            (Prim::Eq, [x, y]) => V::Bool(x == y),
+            (Prim::Ne, [x, y]) => V::Bool(x != y),
+            (Prim::Not, [V::Bool(b)]) => V::Bool(!b),
+            (Prim::RangeList, [V::Range(lo, hi, incl)]) => {
+                let end = if *incl { *hi } else { hi.saturating_sub(1) };
+                if end.saturating_sub(*lo) > 10_000_000 {
+                    return Err(runtime(span, "a range of more than ten million numbers"));
+                }
+                V::list((*lo..=end).map(V::Int).collect())
+            }
+            (Prim::RangeHas, [V::Range(lo, hi, incl), V::Int(n)]) => {
+                V::Bool(*n >= *lo && if *incl { *n <= *hi } else { *n < *hi })
+            }
+            (Prim::TraceSteps, [V::Trace(t)]) => V::list(t.steps.clone()),
+            (Prim::TraceStates, [V::Trace(t)]) => V::list(t.states.clone()),
+            (Prim::StepEvent, [V::Step(s)]) => s.event.clone(),
+            (Prim::StepReply, [V::Step(s)]) => s.reply.clone(),
+            (Prim::StepBefore, [V::Step(s)]) => s.before.clone(),
+            (Prim::StepAfter, [V::Step(s)]) => s.after.clone(),
+            _ => return Err(no_fit(op, span)),
+        })
+    }
+}

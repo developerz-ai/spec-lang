@@ -10,6 +10,7 @@ use spec_lang_emit::project::location;
 use spec_lang_ir::{ConstId, FnId, ModuleId, TypeId};
 use spec_lang_lir::facts::{Effects, Facts};
 use spec_lang_lir::node::{Expr, Lambda};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
 
 /// The declared types a file has a function for, each with the function's name.
@@ -102,6 +103,17 @@ impl<'a> Cx<'a> {
             LTy::Bool => "bool".into(),
             LTy::Int => "Int".into(),
             LTy::Text => "String".into(),
+            // Stored as an `Int` or a `String`.
+            LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Regex
+            | LTy::Url
+            | LTy::Token
+            | LTy::Qty(..) => self.ty(t.bare(), from),
+            LTy::Exact | LTy::Float | LTy::Bytes | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
             LTy::Named(id) if *id == self.lir.option_type => "Opt<()>".into(),
             LTy::Named(id) if *id == self.lir.result_type => "crate::machine::Reply".into(),
             LTy::Named(id) => self.type_path(*id, from),
@@ -110,7 +122,8 @@ impl<'a> Cx<'a> {
             LTy::Set(x) => format!("BTreeSet<{}>", self.ty(x, from)),
             LTy::Map(k, v) => format!("BTreeMap<{}, {}>", self.ty(k, from), self.ty(v, from)),
             LTy::Tuple(xs) => self.tuple_ty(xs, from),
-            LTy::Range => "Range".into(),
+            LTy::Range(of) if **of == LTy::Int => "Range".into(),
+            LTy::Range(_) => UNPRINTED.into(),
             LTy::Func(ps, r) => format!("Fun<Machine, {}, {}>", self.tuple_ty(ps, from), self.ty(r, from)),
             LTy::Event(_) => "crate::machine::Event".into(),
             LTy::Reply(_) => "crate::machine::Reply".into(),
@@ -137,9 +150,10 @@ impl<'a> Cx<'a> {
 
     /// Whether a value of the type is `Copy` in Rust (read without `.clone()`).
     pub fn copy(&self, t: &LTy) -> bool {
-        match t {
-            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range | LTy::Never => true,
+        match t.bare() {
+            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range(_) | LTy::Never => true,
             LTy::Tuple(xs) => xs.iter().all(|x| self.copy(x)),
+            // A clone too many is right for any other type.
             _ => false,
         }
     }
@@ -151,6 +165,20 @@ impl<'a> Cx<'a> {
             DTy::Bool => LTy::Bool,
             DTy::Int | DTy::Range { .. } => LTy::Int,
             DTy::Text => LTy::Text,
+            DTy::Time => LTy::Time,
+            DTy::Decimal { scale } => LTy::Decimal { scale: *scale },
+            DTy::Word(w) => LTy::Word(*w),
+            DTy::Id(of) => LTy::Id(of.clone()),
+            DTy::Date => LTy::Date,
+            DTy::Url => LTy::Url,
+            DTy::Token => LTy::Token,
+            DTy::Regex => LTy::Regex,
+            DTy::Float => LTy::Float,
+            DTy::Bytes => LTy::Bytes,
+            DTy::Data => LTy::Data,
+            DTy::Qty(x, unit) => LTy::Qty(Box::new(self.lty(x)), unit.clone()),
+            DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Len { of, .. } => self.lty(of),
+            DTy::Func(ps, r) => LTy::Func(ps.clone(), r.clone()),
             DTy::Named(t) => match &self.lir.ty(*t).def {
                 TypeDef::Alias { of } => self.lty(of),
                 TypeDef::RuleSet { rules } => LTy::Event(rules.clone()),
@@ -179,14 +207,36 @@ impl<'a> Cx<'a> {
         match d {
             DTy::Named(t) => match &self.lir.ty(*t).def {
                 TypeDef::Alias { of } => self.trivial(of),
-                TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => !self.dty_m(d),
+                TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {
+                    !self.dty_m(d)
+                }
             },
             DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.trivial(x),
             DTy::Map(k, v) => self.trivial(k) && self.trivial(v),
             DTy::Tuple(xs) => xs.iter().all(|x| self.trivial(x)),
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Where(..) | DTy::Trace(_) => {
-                self.facts.check_is_trivial(d)
-            }
+            DTy::Unit
+            | DTy::Bool
+            | DTy::Int
+            | DTy::Text
+            | DTy::Range { .. }
+            | DTy::Where(..)
+            | DTy::Trace(_)
+            | DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => self.facts.check_is_trivial(d),
         }
     }
 

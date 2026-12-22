@@ -112,6 +112,9 @@ impl<'l> Machine<'l> {
                     return Ok(Flow::Return(v));
                 }
             }
+            StmtKind::Match { .. } => {
+                return Err(Diag::unsupported(s.span, "a `match` whose arms are statements").into());
+            }
             StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
         }
         Ok(Flow::Normal)
@@ -159,6 +162,7 @@ impl<'l> Machine<'l> {
                 PlaceStep::Field { index, .. } => Key::Field(*index),
                 PlaceStep::MapKey(k) => Key::Map(self.eval(env, k)?),
                 PlaceStep::ListIndex(k) => Key::List(self.eval(env, k)?),
+                PlaceStep::ArrayIndex(k) => return Err(Diag::unsupported(k.span, "a write inside an array").into()),
             });
         }
         Ok(out)

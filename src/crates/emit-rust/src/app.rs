@@ -12,6 +12,7 @@ use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
 use spec_lang_ir::{HandlerId, StateId, TypeId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Extern, LTy};
 use std::collections::BTreeMap;
 
@@ -234,6 +235,7 @@ fn arg_text(a: &NoteArg) -> String {
         NoteValue::Variant { name, args } => {
             format!("NoteValue::Variant({name:?}, {})", slice(args.iter().map(arg_text)))
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     };
     format!("NoteArg {{ param: {:?}, value: {v} }}", a.param)
 }
@@ -252,6 +254,8 @@ fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
     let machine = match c.decl {
         Named::Rule(_) => true,
         Named::Fn(f) => cx.fn_m(f),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => false,
     };
     let mut call = Vec::from_iter(machine.then(|| "m".to_string()));
     for (i, p) in c.params.iter().enumerate() {

@@ -221,6 +221,9 @@ impl Fx<'_> {
                 };
                 vec![if_text(&cond, &then, els.as_deref())]
             }
+            StmtKind::Match { .. } => {
+                return Err(self.g.unsupported(s.span, "a `match` whose arms are statements"));
+            }
             StmtKind::Expect { subject, expect } => vec![self.expect(subject, expect)?],
         })
     }
@@ -283,6 +286,7 @@ impl Fx<'_> {
                 PlaceStep::Field { ty, index } => format!(":{}", self.member(*ty, None, *index)),
                 PlaceStep::MapKey(k) => self.held(k, hold, "key", lines)?,
                 PlaceStep::ListIndex(k) => self.held(k, hold, "index", lines)?,
+                PlaceStep::ArrayIndex(k) => return Err(self.g.unsupported(k.span, "a write inside an array")),
             });
         }
         Ok(steps)
@@ -392,7 +396,7 @@ fn path_text(path: &[PlaceStep], steps: &[String]) -> String {
         .map(|(step, text)| match step {
             PlaceStep::Field { .. } => text.clone(),
             PlaceStep::MapKey(_) => format!("Spec.key({text})"),
-            PlaceStep::ListIndex(_) => format!("Spec.index({text})"),
+            PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => format!("Spec.index({text})"),
         })
         .collect();
     format!("[{}]", typed.join(", "))

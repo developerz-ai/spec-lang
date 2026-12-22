@@ -64,9 +64,10 @@ pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Re
     for f in &a.fields {
         params.push(AppParam { name: f.name.clone(), decls: f.decls.iter().filter_map(named).collect() });
     }
-    let roots = a.named().into_iter().filter_map(|d| match named(&d)? {
-        Named::Rule(r) => Some(Callee::Rule(r)),
-        Named::Fn(f) => Some(Callee::Fn(f)),
+    let roots = a.named().into_iter().filter_map(|d| match d {
+        DeclRef::Rule(r) => Some(Callee::Rule(r)),
+        DeclRef::Fn(f) => Some(Callee::Fn(f)),
+        _ => None,
     });
     Ok(Manifest {
         name: a.info.name.clone(),

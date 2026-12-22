@@ -1,24 +1,33 @@
 //! The declaration tables of a lowered program. Ids are the IR's: a
 //! `TypeId` here names the same type as in `spec_lang_ir::Program`.
 
-use crate::manifest::Manifest;
-use crate::node::{Block, Expected, Expr};
+use crate::manifest::{KindUse, Manifest, Note};
+use crate::node::{Block, Expected, Expr, Place, Via};
 use crate::ty::{ClaimId, DTy, LTy};
-use spec_lang_ir::{ConstId, FnId, HandlerId, LawId, ModuleId, RuleId, StateId, TestId, TypeId};
+use spec_lang_ir::{
+    Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, Listener, ModuleId, Over,
+    PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
+};
 use spec_lang_syntax::{SourceMap, Span};
+use spec_lang_world::Automaton;
 use std::collections::BTreeSet;
 
 /// A whole program, lowered.
 #[derive(Debug)]
 pub struct Lir {
     pub modules: Vec<Module>,
+    /// The program's under their ids, then what is made on demand: instances of generics, declarations of core the
+    /// program reaches, the kernel's.
     pub types: Vec<TypeDecl>,
     /// Every `where` claim, as a function of `self`.
     pub claims: Vec<Claim>,
     pub consts: Vec<Const>,
     pub states: Vec<State>,
     pub fns: Vec<Func>,
+    /// Rules and tasks.
     pub rules: Vec<Rule>,
+    pub events: Vec<Event>,
+    pub flows: Vec<Flow>,
     pub tests: Vec<Test>,
     pub laws: Vec<Law>,
     /// Every check, in the order and with the names `spec-lang test` uses.
@@ -27,6 +36,19 @@ pub struct Lir {
     pub apps: Vec<Manifest>,
     /// Every handler of a loaded library, by `HandlerId`.
     pub handlers: Vec<Handler>,
+    /// What tests run for a handler, by `PretendId`: its library's, and those a test installs.
+    pub pretends: Vec<Pretend>,
+    /// `None`: nothing waits and nothing reads the clock, so nothing is added for it.
+    pub kernel: Option<Kernel>,
+    /// Where a trace draws lengths of time from: the `Time` literals and constants of the program, and 0, ascending.
+    /// Empty when the program has no `Time`.
+    pub durations: Vec<i128>,
+    /// What every `re"..."` compiles to.
+    pub automata: Vec<Automaton>,
+    /// Uses of kinds, for the runtimes of their libraries.
+    pub kinds: Vec<KindUse>,
+    /// Chains of names of strategies, what a [`Via`] names. The first is empty.
+    pub vias: Vec<Vec<String>>,
     /// The built-in `Option[T] = Some(value: T) | none`.
     pub option_type: TypeId,
     /// The built-in `Result = Ok(value) | Err(error)` of trace replies.
@@ -62,8 +84,18 @@ impl Lir {
     pub fn law(&self, id: LawId) -> &Law {
         &self.laws[id.index()]
     }
+    pub fn event(&self, id: EventId) -> &Event {
+        &self.events[id.index()]
+    }
+    pub fn flow(&self, id: FlowId) -> &Flow {
+        &self.flows[id.index()]
+    }
     pub fn handler(&self, id: HandlerId) -> &Handler {
         &self.handlers[id.index()]
+    }
+    /// What tests run for the handler when they install nothing else.
+    pub fn pretend_of(&self, h: &Handler) -> Option<&Pretend> {
+        h.pretend.map(|p| &self.pretends[p.index()])
     }
 
     /// Whether a value of `t` can hold one of a [`TypeDecl::recursive`] type.
@@ -73,10 +105,6 @@ impl Lir {
 
     fn holds(&self, t: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
         match t {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Trace(_) => false,
-            DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Where(t, _) => self.holds(t, seen),
-            DTy::Map(k, v) => self.holds(k, seen) || self.holds(v, seen),
-            DTy::Tuple(ts) => ts.iter().any(|t| self.holds(t, seen)),
             DTy::Named(id) if !seen.insert(*id) => false,
             DTy::Named(id) => {
                 let d = self.ty(*id);
@@ -87,9 +115,10 @@ impl Lir {
                         TypeDef::Sum { variants } => {
                             variants.iter().flat_map(|v| &v.fields).any(|f| self.holds(&f.check, seen))
                         }
-                        TypeDef::RuleSet { .. } => false,
+                        TypeDef::RuleSet { .. } | TypeDef::Template => false,
                     }
             }
+            _ => t.inside().into_iter().any(|t| self.holds(t, seen)),
         }
     }
 }
@@ -121,6 +150,35 @@ pub struct Info {
     pub is_pub: bool,
     pub why: Option<String>,
     pub span: Span,
+    /// The arguments of an instance of a generic declaration: `Tree[Int]`.
+    pub args: Vec<LTy>,
+    /// `@place(x)`.
+    pub place: Option<String>,
+    /// Why, where `@assume` admits it.
+    pub assume: Option<String>,
+    /// The notes of libraries a runtime reads.
+    pub notes: Vec<Note>,
+    pub via: Via,
+}
+
+/// What a value may not reach (card, Labels).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelKind {
+    Pii,
+    Secret,
+    Tenant,
+    Readers,
+}
+
+impl LabelKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LabelKind::Pii => "pii",
+            LabelKind::Secret => "secret",
+            LabelKind::Tenant => "tenant",
+            LabelKind::Readers => "readers",
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -151,6 +209,8 @@ pub enum TypeDef {
     RuleSet {
         rules: Vec<RuleId>,
     },
+    /// A generic declaration: its instances follow under other ids. A printer prints nothing.
+    Template,
 }
 
 #[derive(Debug)]
@@ -160,6 +220,7 @@ pub struct Field {
     pub check: DTy,
     /// A closed expression evaluated when the field is not given.
     pub default: Option<Expr>,
+    pub labels: Vec<LabelKind>,
 }
 
 #[derive(Debug)]
@@ -201,6 +262,21 @@ pub struct State {
     pub check: DTy,
     /// `None`: starts empty (`Map()`, `Set()`, `[]` or `none`).
     pub init: Option<Expr>,
+    pub role: StateRole,
+    /// What a read may miss, when the state is `Replicated[T, c]` with `c` below `linear`.
+    pub level: Option<Level>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateRole {
+    Program,
+    /// Commits and rolls back like the others, and is no part of a world anybody looks at: not for `==`, `show`, the
+    /// digest, `t.states`, nor for a drawn world.
+    Kernel,
+    /// An `@mmio` layout: a record of registers. A part of a world.
+    Device,
+    /// The owned values of a type, a `List` kept ascending. A part of a world.
+    Ledger(TypeId),
 }
 
 #[derive(Debug)]
@@ -210,15 +286,33 @@ pub struct Param {
     pub check: DTy,
     /// Evaluated when the argument is absent, with the earlier parameters in scope.
     pub default: Option<Expr>,
+    pub labels: Vec<LabelKind>,
+    /// The optimiser showed that every caller gives a value that conforms: no check at entry.
+    pub trusted: bool,
 }
 
 /// The body of a `fn` or rule.
 #[derive(Debug)]
 pub enum Body {
     Expr(Expr),
+    /// `machine { }`: ownership is checked and gone. A target may keep widths, the order of accesses, and that nothing
+    /// is allocated.
+    Machine(Expr),
     /// `foreign <lang> "<library>#<symbol>"`: an external call the LIR names
     /// and never runs. The evaluator blocks a check that reaches it (`B-FOREIGN`).
     Extern(Extern),
+    /// Of a generic declaration: its instances have the body. A printer prints nothing.
+    Template,
+}
+
+impl Body {
+    /// What runs, when the program says it.
+    pub fn expr(&self) -> Option<&Expr> {
+        match self {
+            Body::Expr(e) | Body::Machine(e) => Some(e),
+            Body::Extern(_) | Body::Template => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -233,22 +327,56 @@ pub struct Extern {
     pub effects: Vec<String>,
 }
 
-/// A `fn`: prologue = fill defaults in order (earlier parameters in scope),
-/// `conform` every parameter in order; then the body; then `conform` the result.
+/// `@pre`, `@post`: true, or the call stops `E-CLAIM-PRE` or `E-CLAIM-POST` at `span`. Never a refusal.
+#[derive(Debug)]
+pub struct Contract {
+    pub cond: Expr,
+    pub span: Span,
+    /// The condition as written, for messages.
+    pub text: String,
+}
+
+/// What a call may cost.
+#[derive(Clone, Debug, Default)]
+pub struct Budget {
+    pub within: Option<Within>,
+    /// `@alloc(none)`.
+    pub no_alloc: bool,
+}
+
+/// `@within(20us, per: frame, over: stop)`, in nanoseconds.
+#[derive(Clone, Copy, Debug)]
+pub struct Within {
+    pub limit: i128,
+    pub per: Option<i128>,
+    pub over: Over,
+}
+
+/// A `fn`. Prologue: fill defaults in order (earlier parameters in scope), `conform` every parameter in order, `guards`,
+/// `pre`, and `olds` as locals. Then the body, `conform` of the result, and `post` with the local `result`.
 #[derive(Debug)]
 pub struct Func {
     pub info: Info,
     pub params: Vec<Param>,
     pub result: LTy,
     pub result_check: Option<DTy>,
+    /// Of a `query`: who may ask.
+    pub guards: Vec<Guard>,
+    pub pre: Vec<Contract>,
     pub body: Body,
+    pub post: Vec<Contract>,
+    /// What each `old(e)` of `post` is: the name of the local, and its value before the body.
+    pub olds: Vec<(String, Expr)>,
     /// `@uses` as written.
     pub uses: Vec<String>,
+    pub budget: Budget,
+    /// `@memo(n)`: how many results are kept.
+    pub memo: Option<u64>,
 }
 
-/// A rule: a world transition. Prologue as a `fn`; then each guard in order:
-/// false, or a failure while evaluating it, fails with the guard's error;
-/// then the body; then `conform` the result. Called from outside a rule it
+/// A rule: a world transition. Prologue: defaults and `conform` as a `fn`; the guards of kind `Access`; `replay`; those
+/// of kind `Edge`; `pre`; the guards of kind `Guard`; `olds`. A guard that is false, or fails while it is evaluated,
+/// fails with its error. Then the body, `conform` of the result, and `post`. Called from outside a rule it
 /// is atomic: on any failure the world and the effects it buffered are
 /// restored; on success the buffered effects are sent. Called inside a rule
 /// it joins that rule's step.
@@ -258,17 +386,195 @@ pub struct Rule {
     pub params: Vec<Param>,
     pub result: LTy,
     pub result_check: Option<DTy>,
+    pub kind: RuleKind,
+    /// In the order they run.
     pub guards: Vec<Guard>,
+    /// `@idempotent(key)`.
+    pub replay: Option<Replay>,
+    pub pre: Vec<Contract>,
     pub body: Body,
+    pub post: Vec<Contract>,
+    /// As [`Func::olds`].
+    pub olds: Vec<(String, Expr)>,
     pub uses: Vec<String>,
     /// `@on(...)` as data: `cli("add")`, `tick(60Hz)`.
-    pub triggers: Vec<crate::manifest::Note>,
+    pub triggers: Vec<Note>,
+    pub budget: Budget,
+    /// What makes it a task.
+    pub task: Option<Task>,
 }
 
 #[derive(Debug)]
 pub struct Guard {
     pub cond: Expr,
-    pub error: String,
+    pub error: Refusal,
+    pub kind: GuardKind,
+    pub span: Span,
+    pub via: Via,
+}
+
+/// What a guard that does not hold fails with: `Closed(at: now())`.
+#[derive(Debug)]
+pub struct Refusal {
+    pub name: String,
+    /// The record its data has, when the error is declared with one.
+    pub ty: Option<TypeId>,
+    pub args: Vec<Expr>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuardKind {
+    /// `@access`.
+    Access,
+    /// Who may take the edge of a flow the body certainly tries.
+    Edge,
+    /// `@guard`.
+    Guard,
+}
+
+impl GuardKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GuardKind::Access => "access",
+            GuardKind::Edge => "edge",
+            GuardKind::Guard => "guard",
+        }
+    }
+}
+
+/// The first reply under a key is kept in `replies`; the same key with other arguments fails `KeyReused`.
+#[derive(Debug)]
+pub struct Replay {
+    pub key: Expr,
+    /// A state of the kernel: `Map[key, (arguments, reply)]`.
+    pub replies: StateId,
+}
+
+/// Steps, each done once: what a stop interrupts goes on from there (card, Rules and effects).
+#[derive(Debug)]
+pub struct Task {
+    /// How many sites its body has ([`crate::node::ExprKind::Step`]).
+    pub sites: u32,
+    pub retry: Vec<Retry>,
+    /// A state of the kernel: `Map[key, Run]`.
+    pub runs: StateId,
+    /// A record: arguments, attempt, began, due, journal, how far it is.
+    pub run: TypeId,
+    /// A sum with one variant per site, which holds what that step gave.
+    pub entry: TypeId,
+}
+
+/// `@retry(5, on: Unreachable, backoff: exponential, exhausted: give_up)`: the first that names the error applies.
+#[derive(Clone, Debug)]
+pub struct Retry {
+    /// All attempts, the first included.
+    pub tries: u32,
+    pub on: Option<String>,
+    pub backoff: Backoff,
+    pub exhausted: Option<Exhausted>,
+}
+
+/// `event placed(order: Order);`.
+#[derive(Debug)]
+pub struct Event {
+    pub info: Info,
+    pub params: Vec<Param>,
+    /// In the order they run in.
+    pub listeners: Vec<Listener>,
+}
+
+/// `flow Life(at: Task.status);`: only these moves of the field are legal.
+#[derive(Debug)]
+pub struct Flow {
+    pub info: Info,
+    pub record: TypeId,
+    pub field: u32,
+    pub edges: Vec<Edge>,
+    /// Every place a record of this type can stand in.
+    pub places: Vec<FlowPlaces>,
+    /// `fn (from, to, via) -> Bool`, made by the lowering.
+    pub legal: FnId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edge {
+    /// Tags of the sum.
+    pub from: u32,
+    pub to: u32,
+    /// The rule that may take it.
+    pub via: Option<RuleId>,
+    /// Who may.
+    pub by: Option<Subject>,
+    /// It is taken by itself this many nanoseconds after the place took `from`.
+    pub after: Option<i128>,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct FlowPlaces {
+    pub state: StateId,
+    pub path: Vec<Hop>,
+    /// A state of the kernel, `Map[keys on the way, Time]`: since when each place is where it is. Only when an edge has
+    /// `after`.
+    pub since: Option<StateId>,
+}
+
+/// One step on the way from a state to each record of a type in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hop {
+    Field(u32),
+    VariantField { tag: u32, index: u32 },
+    MapValue,
+    ListItem,
+    SetItem,
+    Some,
+    TupleItem(u32),
+}
+
+/// Events, deadlines, timers and runs as ordinary states of [`StateRole::Kernel`], so that commit, rollback and stores
+/// need nothing of their own for them.
+#[derive(Debug)]
+pub struct Kernel {
+    /// `Time`.
+    pub now: StateId,
+    /// `List[Queued]`.
+    pub queue: StateId,
+    /// A record: commits, the next number in the queue, the next start, the next id, entropy.
+    pub counters: StateId,
+    /// A record: number, commit, due, attempt, item.
+    pub queued: TypeId,
+    /// A sum: variant i is what `dispatch[i]` carries.
+    pub item: TypeId,
+    pub dispatch: Vec<Dispatch>,
+    /// In source order: the order of what falls due at one time.
+    pub timers: Vec<Timer>,
+    /// `List[Dead]`, when the program reads `tasks.dead`.
+    pub dead: Option<StateId>,
+}
+
+/// What happens when an item of the queue is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dispatch {
+    /// The arguments of an event, for one listener.
+    Deliver { event: EventId, rule: RuleId },
+    /// `kernel.timers[i]`: queued again when it is taken.
+    Fire { timer: u32 },
+    /// The key of the place; nothing happens when the place has moved on.
+    Deadline { flow: FlowId, edge: u32 },
+    /// The key of a run.
+    Run { task: RuleId },
+    /// The `exhausted` rule of a task.
+    Call { rule: RuleId },
+    /// An effect outside of a rule: after its commit, without a reply.
+    Send { handler: HandlerId, op: u32 },
+}
+
+/// `next(after, args..)` is the first due time later than `after`.
+#[derive(Debug)]
+pub struct Timer {
+    pub rule: RuleId,
+    pub next: FnId,
+    pub args: Vec<Expr>,
 }
 
 #[derive(Debug)]
@@ -287,18 +593,22 @@ pub struct Test {
 /// One `@given` item, applied left to right to the initial world.
 #[derive(Debug)]
 pub enum Given {
-    /// Evaluate in no scope, `conform` to the state's type, set it.
-    State { state: StateId, value: Expr },
+    /// Evaluate in no scope, then write as [`Place`] says.
+    Place { place: Place, value: Expr },
     /// The end world of another test (run once, remembered).
     Test(TestId),
+    /// A call, and what it changes.
+    Do(Expr),
+    /// Another pretend of a handler, with its configuration.
+    Install { pretend: PretendId, args: Vec<Expr> },
 }
 
 #[derive(Debug)]
 pub struct Law {
     pub info: Info,
     pub params: Vec<Param>,
-    /// Which parameter is the trace.
-    pub trace: usize,
+    /// Which parameter is the trace. `None`: the law is of one world.
+    pub trace: Option<usize>,
     /// The rules the trace calls.
     pub traced: Vec<RuleId>,
     /// The rules that may build a reached start world: every rule of the
@@ -311,6 +621,18 @@ pub struct Law {
     pub starts_under: Vec<LawId>,
     /// Whether a stored world must meet it.
     pub binds_stored: bool,
+    /// `traced`, then everything those can cause: what a step can be of.
+    pub caused: Vec<RuleId>,
+    /// The edges of flows with `after` that are taken by themselves in its trace, by their place in the flow.
+    pub deadlines: Vec<(FlowId, u32)>,
+    /// `crash` is among what it traces.
+    pub crash: bool,
+    /// Time passes in its trace.
+    pub timed: bool,
+    /// The largest `within`, in nanoseconds.
+    pub horizon: Option<i128>,
+    /// It says `eventually`.
+    pub eventually: bool,
     pub body: Expr,
 }
 
@@ -377,7 +699,7 @@ pub struct Handler {
     /// The effect labels it adds (`out.write`).
     pub labels: Vec<String>,
     pub ops: Vec<HandlerOp>,
-    pub pretend: Option<Pretend>,
+    pub pretend: Option<PretendId>,
 }
 
 /// Who may use an operation.
@@ -389,6 +711,8 @@ pub enum OpKind {
     Fn,
     /// Read by tests only.
     Test,
+    /// Called by tasks: it changes the world outside and may be lost.
+    Task,
 }
 
 impl OpKind {
@@ -397,6 +721,7 @@ impl OpKind {
             OpKind::Rule => "rule",
             OpKind::Fn => "fn",
             OpKind::Test => "test",
+            OpKind::Task => "task",
         }
     }
 }
@@ -409,14 +734,21 @@ pub struct HandlerOp {
     pub params: Option<Vec<Param>>,
     pub result: LTy,
     pub uses: Vec<String>,
+    /// What a call that is lost fails with.
+    pub fails: Option<String>,
+    /// It takes any argument (`Data`).
+    pub open: bool,
+    /// Performed by the kernel.
+    pub native: Option<EngineOp>,
 }
 
-/// What tests run for a handler: state (locals the arms may change, kept
-/// between calls, committed and rolled back with the world, fresh in every
-/// test), and one arm per operation.
+/// What tests run for a handler: configuration (evaluated where a test installs it), state (locals the arms may change,
+/// kept between calls, committed and rolled back with the world, fresh in every test), and one arm per operation.
 #[derive(Debug)]
 pub struct Pretend {
     pub name: String,
+    pub handler: HandlerId,
+    pub config: Vec<Param>,
     pub state: Vec<Param>,
     /// Per operation, in the handler's order; `None`: not implemented
     /// (reaching it stops `E-UNSUPPORTED`).
@@ -424,7 +756,7 @@ pub struct Pretend {
 }
 
 /// An arm: the operation's arguments `conform` to its parameters, are
-/// bound to these names beside the state, and the body runs; the state's
+/// bound to these names beside the configuration and the state, and the body runs; the state's
 /// locals as they end are the new state; the body's value is the reply.
 #[derive(Debug)]
 pub struct PretendArm {

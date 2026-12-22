@@ -2,6 +2,7 @@
 
 use super::{Code, Declared, Fx, Ret};
 use spec_lang_lir::node::*;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, TypeDef, walk};
 use std::fmt::Write;
 
@@ -92,6 +93,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                         At::Dyn => format!("{cur}.as<{}>()", self.g.ty(&value.ty)),
                     };
                     out.push(Step::Test(format!("{cur} == {}", self.expr(value).at(10))));
+                }
+                PatStep::Within { lo, .. } => {
+                    self.g.unsupported(lo.span, "a pattern that is a range");
+                    out.push(Step::Test(UNPRINTED.into()));
                 }
                 PatStep::Never => out.push(Step::Test("false".into())),
                 PatStep::Bind { name, path, ty: bound } => {
@@ -357,7 +362,7 @@ pub fn is_place(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Const(_) => true,
         ExprKind::Field { recv, .. } | ExprKind::WorldState { recv, .. } => is_place(recv),
-        ExprKind::Prim { op, args } => {
+        ExprKind::Prim { op, args, .. } => {
             matches!(
                 op,
                 spec_lang_lir::Prim::StepEvent

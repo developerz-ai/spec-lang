@@ -12,6 +12,7 @@ use spec_lang_emit::Text;
 use spec_lang_emit::names::value_word;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind, Place, PlaceRoot, PlaceStep};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{DTy, Prim, walk};
 use spec_lang_syntax::Span;
 
@@ -151,6 +152,7 @@ impl Code<'_, '_, '_> {
                 let inner = self.level(p, &format!("{now}.{field}"), depth + 1, keys, new);
                 format!("{{ ...{now}, {} }}", super::call::property(&field, &inner))
             }
+            Some(PlaceStep::ArrayIndex(_)) => UNPRINTED.to_string(),
             Some(step @ (PlaceStep::MapKey(_) | PlaceStep::ListIndex(_))) => {
                 let key = keys.next().cloned().unwrap_or_default();
                 let is_map = matches!(step, PlaceStep::MapKey(_));
@@ -230,7 +232,7 @@ impl Code<'_, '_, '_> {
         let lir = self.out.plan.lir;
         match p.path.get(depth) {
             Some(PlaceStep::Field { ty, .. }) => camel(&lir.ty(*ty).info.name),
-            Some(PlaceStep::MapKey(_) | PlaceStep::ListIndex(_)) => "inner".to_string(),
+            Some(PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_)) => "inner".to_string(),
             None => camel(&value_word(lir, &p.ty)),
         }
     }

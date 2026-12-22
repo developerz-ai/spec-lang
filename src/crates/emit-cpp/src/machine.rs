@@ -47,7 +47,7 @@ fn handler_decl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String
         out,
         "// A copy of the handler as it is now: what a refused rule goes back to.\nvirtual std::unique_ptr<{class}> clone() const;\n}};\n"
     );
-    let Some(p) = &h.pretend else { return };
+    let Some(p) = g.lir.pretend_of(h) else { return };
     let _ = writeln!(
         out,
         "// pretend {}: what tests run for `{}`.\nclass {pretend} final : public {class} {{\npublic:",
@@ -87,7 +87,7 @@ fn handler_impl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String
         out,
         "std::unique_ptr<{class}> {class}::clone() const {{\nreturn std::make_unique<{class}>(*this);\n}}\n"
     );
-    let Some(p) = &h.pretend else { return };
+    let Some(p) = g.lir.pretend_of(h) else { return };
     for ((o, name), arm) in h.ops.iter().zip(ops).zip(&p.arms) {
         let Some(arm) = arm else { continue };
         let ps = o.params.as_deref().unwrap_or(&[]);
@@ -133,7 +133,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
             reach.params(lir, o.params.as_deref().unwrap_or(&[]));
             reach.lty(lir, &o.result);
         }
-        if let Some(p) = &h.pretend {
+        if let Some(p) = lir.pretend_of(h) {
             reach.params(lir, &p.state);
             p.arms.iter().flatten().for_each(|a| src_reach.expr(lir, &a.body));
             p.state.iter().filter_map(|s| s.default.as_ref()).for_each(|d| reach.expr(lir, d));

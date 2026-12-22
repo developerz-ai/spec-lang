@@ -12,6 +12,7 @@ use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
 use spec_lang_ir::{StateId, TypeId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
 use spec_lang_lir::{DTy, LTy, Lir, Manifest, OutFile, TypeDef};
 use std::fmt::Write;
@@ -194,6 +195,7 @@ fn note_value(v: &NoteValue) -> String {
                 note_args(args)
             )
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     }
 }
 
@@ -211,10 +213,14 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     let (kind, name, params, result) = match c.decl {
         Named::Rule(r) => ("rule", g.rule_name(r), &g.lir.rule(r).params, &g.lir.rule(r).result),
         Named::Fn(f) => ("fn", g.fn_name(f), &g.lir.func(f).params, &g.lir.func(f).result),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => {
+            return UNPRINTED.into();
+        }
     };
     let ctx = match c.decl {
-        Named::Rule(_) => true,
         Named::Fn(f) => g.fn_ctx(f),
+        Named::Rule(_) | Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => true,
     };
     let mut described = Vec::new();
     for (p, shape) in params.iter().zip(&c.params) {

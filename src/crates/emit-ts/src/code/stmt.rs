@@ -202,6 +202,7 @@ impl Code<'_, '_, '_> {
                 self.assume(cond, false);
             }
             StmtKind::If { cond, then, els } => self.if_stmt(cond, then, els.as_ref()),
+            StmtKind::Match { .. } => self.out.unsupported(s.span, "a `match` whose arms are statements"),
             StmtKind::Expect { subject, expect } => {
                 let ty = self.out.type_value(&subject.ty);
                 let got = thunk(&self.expr(subject));
@@ -266,7 +267,8 @@ fn never_past(s: &Stmt) -> Option<&[Expr]> {
         | StmtKind::Assert(e)
         | StmtKind::For { iter: e, .. }
         | StmtKind::While { cond: e, .. }
-        | StmtKind::If { cond: e, .. } => is_never(e).then(|| std::slice::from_ref(e)),
+        | StmtKind::If { cond: e, .. }
+        | StmtKind::Match { scrutinee: e, .. } => is_never(e).then(|| std::slice::from_ref(e)),
         StmtKind::Mutate { args, .. } => args.iter().position(is_never).map(|i| &args[..=i]),
         // An expression is printed as what it is; a test step expects its subject to fail.
         StmtKind::Expr(_) | StmtKind::Return(_) | StmtKind::Expect { .. } => None,

@@ -7,6 +7,7 @@ use crate::file::HEADER;
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Handler, Info, Manifest, OpKind, Param};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
@@ -64,7 +65,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             code::string(&l.info.qualified),
             params,
             format!("->({}) {{ {call} }}", locals.join(", ")),
-            format!("trace: {}", l.trace),
+            format!("trace: {}", l.trace.map_or_else(|| "nil".to_string(), |i| i.to_string())),
             format!("traced: {}", names_of(&l.traced)),
             format!("start: {}", names_of(&l.start_rules)),
             format!("whole_decides: {}", l.whole_decides),
@@ -97,7 +98,7 @@ fn foreign(body: &spec_lang_lir::Body) -> Option<String> {
         spec_lang_lir::Body::Extern(x) => {
             Some(format!("extern: {}", code::string(&format!("{}#{}", x.library, x.symbol))))
         }
-        spec_lang_lir::Body::Expr(_) => None,
+        spec_lang_lir::Body::Expr(_) | spec_lang_lir::Body::Machine(_) | spec_lang_lir::Body::Template => None,
     }
 }
 
@@ -158,6 +159,7 @@ fn note_value(v: &NoteValue) -> String {
                 args.iter().map(|a| format!("{} => {}", code::string(&a.param), note_value(&a.value))).collect();
             format!("Spec::Choice.new({}, {{ {} }})", code::string(name), pairs.join(", "))
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     }
 }
 
@@ -165,7 +167,7 @@ fn note_value(v: &NoteValue) -> String {
 /// the operation's arguments, and gives the reply and the state as it ends.
 fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
     let mut args = vec![code::string(&format!("{}.{}", h.library, h.name))];
-    let pretend = h.pretend.as_ref();
+    let pretend = g.lir.pretend_of(h);
     if let Some(p) = pretend.filter(|p| !p.state.is_empty()) {
         let mut state = Vec::new();
         for s in &p.state {
@@ -186,6 +188,7 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
             OpKind::Rule => ":rule",
             OpKind::Fn => ":fn",
             OpKind::Test => ":test",
+            OpKind::Task => ":task",
         };
         let mut op_args = vec![kind.to_string()];
         if let Some(ps) = &op.params {
@@ -219,6 +222,8 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
     let decl = |n: &Named| match n {
         Named::Rule(r) => lir.rule(*r).info.qualified.clone(),
         Named::Fn(f) => lir.func(*f).info.qualified.clone(),
+        // `lir::manifest_of` makes no other of an app.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => UNPRINTED.into(),
     };
     let params: Vec<String> = a
         .params

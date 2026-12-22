@@ -261,7 +261,7 @@ fn fields_of(def: &TypeDef) -> Vec<Vec<String>> {
     let (variants, own): (Vec<&[Field]>, &[&str]) = match def {
         TypeDef::Record { fields } => (vec![fields], &[]),
         TypeDef::Sum { variants } => (variants.iter().map(|v| v.fields.as_slice()).collect(), &["kind"]),
-        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => return Vec::new(),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => return Vec::new(),
     };
     let mut taken = Unique::new("");
     let mut props = BTreeMap::new();
@@ -309,7 +309,7 @@ fn claims_asked(lir: &Lir) -> BTreeSet<ClaimId> {
 fn claim_word(lir: &Lir, c: ClaimId) -> String {
     let of_type = lir.types.iter().find(|t| match &t.def {
         TypeDef::Alias { of } => own_claims(of).contains(&c),
-        TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => false,
+        TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
     });
     of_type.map_or_else(|| "claim".to_string(), |t| camel(&t.info.name) + "Claim")
 }
@@ -337,7 +337,9 @@ pub fn changed_claims<'d>(lir: &'d Lir, d: &'d DTy) -> (Vec<ClaimId>, &'d DTy) {
         }
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => changed_claims(lir, of),
-            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => (Vec::new(), d),
+            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {
+                (Vec::new(), d)
+            }
         },
         _ => (Vec::new(), d),
     }
@@ -347,7 +349,9 @@ pub fn changed_claims<'d>(lir: &'d Lir, d: &'d DTy) -> (Vec<ClaimId>, &'d DTy) {
 pub fn is_literal(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Unit => true,
-        ExprKind::Prim { op: Prim::IntNeg, args } => matches!(args.as_slice(), [Expr { kind: ExprKind::Int(_), .. }]),
+        ExprKind::Prim { op: Prim::IntNeg, args, .. } => {
+            matches!(args.as_slice(), [Expr { kind: ExprKind::Int(_), .. }])
+        }
         _ => false,
     }
 }

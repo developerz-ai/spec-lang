@@ -6,8 +6,8 @@
 
 use crate::names::{Unique, state_names, type_word};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{FnId, RuleId, StateId, TypeId};
-use spec_lang_lir::facts::{Callee, Facts};
+use spec_lang_ir::{Brand, FnId, RuleId, StateId, TypeId, dim_text};
+use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
 use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,6 +184,8 @@ impl AppModel {
         let place = |d: &Named| match d {
             Named::Rule(_) => rules.iter().position(|c| c.decl == *d).map(CallableIndex::Rule),
             Named::Fn(_) => fns.iter().position(|c| c.decl == *d).map(CallableIndex::Fn),
+            // No library calls one.
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => None,
         };
         let params = app
             .params
@@ -214,6 +216,7 @@ fn fns_of(lir: &Lir, named: &[Named]) -> Vec<FnId> {
         match d {
             Named::Fn(f) if !out.contains(f) => out.push(*f),
             Named::Fn(_) | Named::Rule(_) => {}
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => {}
         }
     }
     let of_rules = lir.rules.iter().map(|r| (&r.body, &r.params));
@@ -271,10 +274,13 @@ impl Builder<'_> {
         uses: &[String],
         body: &Body,
     ) -> Callable {
-        let fx = self.facts.callee(match decl {
-            Named::Rule(r) => Callee::Rule(r),
-            Named::Fn(f) => Callee::Fn(f),
-        });
+        let nothing = Effects::default();
+        let fx = match decl {
+            Named::Rule(r) => self.facts.callee(Callee::Rule(r)),
+            Named::Fn(f) => self.facts.callee(Callee::Fn(f)),
+            // Nobody calls one.
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => &nothing,
+        };
         Callable {
             decl,
             info: info.clone(),
@@ -287,7 +293,7 @@ impl Builder<'_> {
             needs_machine: fx.needs_machine(),
             foreign: match body {
                 Body::Extern(x) => Some(x.clone()),
-                Body::Expr(_) => None,
+                Body::Expr(_) | Body::Machine(_) | Body::Template => None,
             },
         }
     }
@@ -364,6 +370,23 @@ impl Builder<'_> {
             DTy::Map(k, v) => Shape::Map(self.ty(k)?, self.ty(v)?),
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
             DTy::Trace(_) => return None,
+            // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => return None,
             DTy::Named(t) => match &lir.ty(*t).def {
                 TypeDef::Alias { of } => self.shape(of)?,
                 TypeDef::Record { fields } => Shape::Record { ty: *t, fields: self.fields(fields)? },
@@ -374,7 +397,7 @@ impl Builder<'_> {
                     let variants = variants.iter().map(|v| variant(self, v)).collect::<Option<_>>()?;
                     Shape::Sum { ty: *t, variants }
                 }
-                TypeDef::RuleSet { .. } => return None,
+                TypeDef::RuleSet { .. } | TypeDef::Template => return None,
             },
         })
     }
@@ -389,6 +412,23 @@ fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
         DTy::Trace(_) => false,
+        // Not until a [`Shape`] says how a library sees one.
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. }
+        | DTy::Func(..) => false,
         DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, x, seen),
         DTy::Map(k, v) => is_data(lir, k, seen) && is_data(lir, v, seen),
         DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, x, seen)),
@@ -402,7 +442,7 @@ fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
                 TypeDef::Sum { variants } => {
                     variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, &f.check, seen))
                 }
-                TypeDef::RuleSet { .. } => false,
+                TypeDef::RuleSet { .. } | TypeDef::Template => false,
             }
         }
     }
@@ -417,13 +457,28 @@ fn declared(t: &LTy) -> Option<DTy> {
         LTy::Bool => DTy::Bool,
         LTy::Int => DTy::Int,
         LTy::Text => DTy::Text,
+        LTy::Time => DTy::Time,
+        LTy::Decimal { scale } => DTy::Decimal { scale: *scale },
+        LTy::Word(w) => DTy::Word(*w),
+        LTy::Id(of) => DTy::Id(of.clone()),
+        LTy::Date => DTy::Date,
+        LTy::Url => DTy::Url,
+        LTy::Token => DTy::Token,
+        LTy::Regex => DTy::Regex,
+        LTy::Float => DTy::Float,
+        LTy::Bytes => DTy::Bytes,
+        LTy::Data => DTy::Data,
+        LTy::Qty(x, unit) => DTy::Qty(one(x)?, unit.clone()),
         LTy::Named(id) => DTy::Named(*id),
         LTy::Option(x) => DTy::Option(one(x)?),
         LTy::List(x) => DTy::List(one(x)?),
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
-        LTy::Range
+        // Nobody can write the type of a decimal that is not rounded yet.
+        LTy::Exact
+        | LTy::Outcome(_)
+        | LTy::Range(_)
         | LTy::Func(..)
         | LTy::Event(_)
         | LTy::Reply(_)
@@ -441,9 +496,25 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         DTy::Where(base, _) => bounds(lir, base),
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => bounds(lir, of),
-            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => None,
+            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => None,
         },
-        DTy::Unit
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. }
+        | DTy::Func(..)
+        | DTy::Unit
         | DTy::Bool
         | DTy::Int
         | DTy::Text
@@ -464,6 +535,20 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Bool => "Bool".into(),
         DTy::Int => "Int".into(),
         DTy::Text => "Text".into(),
+        DTy::Time => "Time".into(),
+        DTy::Decimal { scale } => format!("Decimal[{scale}]"),
+        DTy::Word(w) => w.name().into(),
+        DTy::Id(Brand::Type(t)) => format!("Id[{}]", lir.ty(*t).info.name),
+        DTy::Id(Brand::Name(name)) => format!("Id[{name}]"),
+        DTy::Id(Brand::Param(i)) => format!("Id[_{i}]"),
+        DTy::Date => "Date".into(),
+        DTy::Url => "Url".into(),
+        DTy::Token => "Token".into(),
+        DTy::Regex => "Regex".into(),
+        DTy::Float => "Float".into(),
+        DTy::Bytes => "Bytes".into(),
+        DTy::Data => "Data".into(),
+        DTy::Qty(x, unit) => format!("{}[{}]", one(x), dim_text(unit)),
         DTy::Named(t) => lir.ty(*t).info.name.clone(),
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
@@ -471,6 +556,15 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
         DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),
         DTy::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
+        DTy::Between { of, lo, hi, inclusive } => {
+            format!("{}({lo}{}{hi})", one(of), if *inclusive { "..=" } else { "..<" })
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            format!("{}({lo}{}{hi})", one(of), if *inclusive { "..=" } else { "..<" })
+        }
+        DTy::Len { of, lo, hi } if lo == hi => format!("{}[{lo}]", one(of)),
+        DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", one(of)),
+        DTy::Func(..) => "a function".into(),
         DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
         DTy::Trace(rules) => {
             let rules: Vec<&str> = rules.iter().map(|r| lir.rule(*r).info.name.as_str()).collect();

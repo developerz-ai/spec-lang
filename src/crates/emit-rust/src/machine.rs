@@ -102,7 +102,7 @@ fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
     let mut types = Unique::new("");
     OWN.iter().for_each(|n| types.reserve(*n));
     for (i, h) in (0..).zip(&lir.handlers) {
-        let Some(p) = &h.pretend else { continue };
+        let Some(p) = lir.pretend_of(h) else { continue };
         let name = types.take(&pascal(&p.name));
         let field = cx.names.handler(HandlerId(i)).to_string();
         let own: Vec<String> =
@@ -315,7 +315,7 @@ fn op_item(cx: &mut Cx<'_>, hi: usize, oi: usize, name: &str) -> String {
     let op = &h.ops[oi];
     let f = cx.names.op(HandlerId(hi as u32), oi as u32).to_string();
     let ret = cx.ty(&op.result, None);
-    let arm = h.pretend.as_ref().and_then(|p| p.arms.get(oi).and_then(Option::as_ref).map(|a| (p, a)));
+    let arm = lir.pretend_of(h).and_then(|p| p.arms.get(oi).and_then(Option::as_ref).map(|a| (p, a)));
     let doc = format!("/// `{}.{name}` of library `{}`: in checks, its pretend runs.", h.name, h.library);
     let Some((pretend, arm)) = arm else {
         let list: Vec<String> =

@@ -28,16 +28,29 @@ pub(super) fn of(facts: &Facts, r: &Rule) -> Commit {
     }
     for g in &r.guards {
         at.handling(|at| at.expr(&g.cond));
+        g.error.args.iter().for_each(|a| at.expr(a));
         at.late |= at.written;
     }
+    for c in &r.pre {
+        at.handling(|at| at.expr(&c.cond));
+        at.late |= at.written;
+    }
+    r.olds.iter().for_each(|(_, e)| at.expr(e));
     match &r.body {
         Body::Expr(e) => at.expr(e),
+        // Nobody has looked into one.
+        Body::Machine(_) => (at.ever, at.late) = (true, true),
         // Nothing of the program to put back: what a library did stays done.
-        Body::Extern(_) => {}
+        Body::Extern(_) | Body::Template => {}
     }
     // The body may have returned before or after a write.
     at.written = at.ever;
     r.result_check.iter().for_each(|d| at.ends(&facts.check(d)));
+    // A contract that does not hold stops the call, and what is kept of one is a write.
+    at.late |= at.written && !r.post.is_empty();
+    if r.replay.is_some() || r.task.is_some() {
+        (at.ever, at.late) = (true, true);
+    }
     match (at.ever, at.late) {
         (false, _) => Commit::ReadOnly,
         (true, false) => Commit::NoUndo,
@@ -122,6 +135,7 @@ impl Follow<'_> {
                 self.written |= self.ever;
                 self.ever |= outer;
             }
+            // Anything else does what it does after what is in it.
             _ => {
                 walk::operands(e, &mut |x| self.expr(x));
                 self.node(e);
@@ -175,6 +189,18 @@ impl Follow<'_> {
             StmtKind::If { cond, then, els } => {
                 self.expr(cond);
                 self.branches(&mut [&mut |at| at.block(then), &mut |at| els.as_ref().is_none_or(|b| at.block(b))]);
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee);
+                let before = self.written;
+                let mut after = false;
+                for a in arms {
+                    self.written = before;
+                    self.ends(&self.facts.pat(&a.pat));
+                    let goes_on = self.block(&a.body);
+                    after |= goes_on && self.written;
+                }
+                self.written = after;
             }
             StmtKind::For { iter, body, .. } => {
                 self.expr(iter);

@@ -3,6 +3,7 @@
 use super::{Code, prec};
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Prim};
 
 /// How a primitive on `a`, `b` ... reads.
@@ -131,6 +132,8 @@ impl Code<'_, '_, '_> {
             Prim::StepReply => Property("reply"),
             Prim::StepBefore => Property("before"),
             Prim::StepAfter => Property("after"),
+            // `pending` refuses a program with any other.
+            _ => return Text::atom(UNPRINTED),
         };
         let mut args: Vec<String> = a.iter().map(|x| x.s.clone()).collect();
         match form {

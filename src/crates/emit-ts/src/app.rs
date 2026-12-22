@@ -15,6 +15,7 @@ use spec_lang_emit::names::kebab;
 use spec_lang_emit::{Project, Runtimes};
 use spec_lang_lir::OutFile;
 use spec_lang_lir::manifest::Named;
+use spec_lang_lir::pending::UNPRINTED;
 
 pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let lir = plan.lir;
@@ -42,6 +43,8 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
     let info = |n: Named| match n {
         Named::Rule(r) => plan.rule_info(r),
         Named::Fn(f) => plan.fn_info(f),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => UNPRINTED,
     };
     let rules: Vec<&str> = app.rules.iter().map(|r| info(r.decl)).collect();
     let mut params = Vec::new();

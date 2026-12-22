@@ -5,6 +5,7 @@ use crate::code::{Code, Fx, Target, declared, uses};
 use crate::names::{bare, ident};
 use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
 use spec_lang_lir::node::{Block, Expected, Expr, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
@@ -169,6 +170,7 @@ impl Fx<'_, '_> {
                     None => out.push(format!("if {} {{ {t} }}", c.text)),
                 }
             }
+            StmtKind::Match { .. } => self.cx.unsupported(s.span, "a `match` whose arms are statements"),
             StmtKind::Expect { subject, expect } => {
                 let sub = self.value(subject);
                 let got = self.tmp();
@@ -394,6 +396,7 @@ impl Fx<'_, '_> {
                     }
                     is_place = true;
                 }
+                PlaceStep::ArrayIndex(_) => cur = UNPRINTED.into(),
                 PlaceStep::MapKey(_) => {
                     cur = format!("rt::list::map_at(&{cur}, &{})?", k.next().cloned().unwrap_or_default());
                     is_place = false;

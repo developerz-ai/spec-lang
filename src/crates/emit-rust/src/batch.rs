@@ -2,9 +2,11 @@
 //! program a package under its name. The files at the top are the same whichever programs are there.
 
 use crate::cx::{Cx, Mode};
+use crate::pending::PENDING;
 use crate::project::{RUNTIME, Runtime, checks_main, program};
 use spec_lang_diag::Diag;
 use spec_lang_emit::Project;
+use spec_lang_lir::pending::refuse;
 use spec_lang_lir::{Lir, OutFile};
 
 /// Directories of the workspace that are not a program.
@@ -60,6 +62,7 @@ fn own(name: &str, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     if !plain_name || TAKEN.contains(&name) {
         return Err(vec![Diag::load(format!("a program of a batch cannot be named `{name}`"))]);
     }
+    refuse(lir, PENDING)?;
     let mut out = program(&mut Cx::new(lir, Mode::Tests), Runtime::Crate, |_| Vec::new())?;
     let lib = format!("program_{}", name.replace('-', "_"));
     out.project.text("src/main.rs", checks_main(&lib));

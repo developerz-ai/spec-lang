@@ -2,11 +2,13 @@
 //! Rust. Every node is an object with `"node"` naming its kind; every
 //! expression has `"ty"`. Keys keep a fixed order, so output is byte-stable.
 
-use crate::manifest::{Manifest, Named, Note, NoteArg, NoteValue};
+use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
+use spec_lang_ir::{Backoff, Brand, Level, Listener, Over, dim_text};
 use spec_lang_wire::{Json, Object};
+use spec_lang_world::Automaton;
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
@@ -20,6 +22,15 @@ fn rules(rs: &[spec_lang_ir::RuleId]) -> Json {
     arr(rs, |r| r.0)
 }
 
+/// What an id is an id of: a type of the program, or a name no type has.
+fn brand(of: Object, b: &Brand) -> Object {
+    match b {
+        Brand::Type(id) => of.set("type", id.0),
+        Brand::Name(name) => of.set("name", name),
+        Brand::Param(i) => of.set("param", *i),
+    }
+}
+
 pub fn lty(t: &LTy) -> Object {
     let k = |n: &str| Object::new().set("ty", n);
     match t {
@@ -27,13 +38,29 @@ pub fn lty(t: &LTy) -> Object {
         LTy::Bool => k("Bool"),
         LTy::Int => k("Int"),
         LTy::Text => k("Text"),
+        LTy::Time => k("Time"),
+        LTy::Decimal { scale } => k("Decimal").set("scale", *scale),
+        LTy::Exact => k("Exact"),
+        LTy::Word(w) => k("Word").set("word", w.name()),
+        LTy::Id(of) => brand(k("Id"), of),
+        LTy::Date => k("Date"),
+        LTy::Url => k("Url"),
+        LTy::Token => k("Token"),
+        LTy::Regex => k("Regex"),
+        LTy::Float => k("Float"),
+        LTy::Bytes => k("Bytes"),
+        LTy::Data => k("Data"),
+        LTy::Qty(x, unit) => k("Qty").set("of", lty(x)).set("unit", dim_text(unit)),
         LTy::Named(id) => k("Named").set("type", id.0),
         LTy::Option(x) => k("Option").set("of", lty(x)),
         LTy::List(x) => k("List").set("of", lty(x)),
         LTy::Set(x) => k("Set").set("of", lty(x)),
         LTy::Map(a, b) => k("Map").set("key", lty(a)).set("value", lty(b)),
         LTy::Tuple(ts) => k("Tuple").set("items", arr(ts, lty)),
-        LTy::Range => k("Range"),
+        LTy::Outcome(x) => k("Outcome").set("of", lty(x)),
+        // A range of `Int` says no more.
+        LTy::Range(x) if **x == LTy::Int => k("Range"),
+        LTy::Range(x) => k("Range").set("of", lty(x)),
         LTy::Func(ps, r) => k("Func").set("params", arr(ps, lty)).set("result", lty(r)),
         LTy::Event(rs) => k("Event").set("rules", rules(rs)),
         LTy::Reply(rs) => k("Reply").set("rules", rules(rs)),
@@ -53,6 +80,18 @@ pub fn dty(t: &DTy) -> Object {
         DTy::Bool => k("Bool"),
         DTy::Int => k("Int"),
         DTy::Text => k("Text"),
+        DTy::Time => k("Time"),
+        DTy::Decimal { scale } => k("Decimal").set("scale", *scale),
+        DTy::Word(w) => k("Word").set("word", w.name()),
+        DTy::Id(of) => brand(k("Id"), of),
+        DTy::Date => k("Date"),
+        DTy::Url => k("Url"),
+        DTy::Token => k("Token"),
+        DTy::Regex => k("Regex"),
+        DTy::Float => k("Float"),
+        DTy::Bytes => k("Bytes"),
+        DTy::Data => k("Data"),
+        DTy::Qty(x, unit) => k("Qty").set("of", dty(x)).set("unit", dim_text(unit)),
         DTy::Named(id) => k("Named").set("type", id.0),
         DTy::Option(x) => k("Option").set("of", dty(x)),
         DTy::List(x) => k("List").set("of", dty(x)),
@@ -60,6 +99,16 @@ pub fn dty(t: &DTy) -> Object {
         DTy::Map(a, b) => k("Map").set("key", dty(a)).set("value", dty(b)),
         DTy::Tuple(ts) => k("Tuple").set("items", arr(ts, dty)),
         DTy::Range { lo, hi, inclusive } => k("Range").set("lo", *lo).set("hi", *hi).set("inclusive", *inclusive),
+        DTy::Between { of, lo, hi, inclusive } => {
+            k("Between").set("of", dty(of)).set("lo", *lo).set("hi", *hi).set("inclusive", *inclusive)
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => k("FloatRange")
+            .set("of", dty(of))
+            .set("lo", lo.to_string())
+            .set("hi", hi.to_string())
+            .set("inclusive", *inclusive),
+        DTy::Len { of, lo, hi } => k("Len").set("of", dty(of)).set("lo", *lo).set("hi", *hi),
+        DTy::Func(ps, r) => k("Func").set("params", arr(ps, lty)).set("result", lty(r)),
         DTy::Where(b, c) => k("Where").set("base", dty(b)).set("claim", c.0),
         DTy::Trace(rs) => k("Trace").set("rules", rules(rs)),
     }
@@ -74,6 +123,7 @@ fn path(p: &[PathStep]) -> Json {
         PathStep::VariantField { ty, tag, index } => {
             node("variant_field").set("type", ty.0).set("tag", *tag).set("index", *index)
         }
+        PathStep::Field { ty, index } => node("field").set("type", ty.0).set("index", *index),
         PathStep::TupleItem(i) => node("tuple_item").set("index", *i),
         PathStep::EventArg { rule, index } => node("event_arg").set("rule", rule.0).set("index", *index),
     })
@@ -84,6 +134,12 @@ fn pat(p: &Pat) -> Json {
         PatStep::Tag { path: p, ty, tag } => node("tag").set("path", path(p)).set("type", ty.0).set("tag", *tag),
         PatStep::Event { path: p, rule } => node("event").set("path", path(p)).set("rule", rule.0),
         PatStep::Equals { path: p, value } => node("equals").set("path", path(p)).set("value", expr(value)),
+        PatStep::Within { path: p, lo, hi, inclusive, by } => node("within")
+            .set("path", path(p))
+            .set("lo", expr(lo))
+            .set("hi", expr(hi))
+            .set("inclusive", *inclusive)
+            .set("by", by.name()),
         PatStep::Never => node("never"),
         PatStep::Bind { name, path: p, ty } => node("bind").set("name", name).set("path", path(p)).set("ty", lty(ty)),
     })
@@ -94,7 +150,9 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::Unit => node("unit"),
         ExprKind::Bool(b) => node("bool").set("value", *b),
         ExprKind::Int(n) => node("int").set("value", *n),
+        ExprKind::Float(x) => node("float").set("value", x.to_string()),
         ExprKind::Text(t) => node("text").set("value", t),
+        ExprKind::Bytes(b) => node("bytes").set("value", arr(b, |x| i128::from(*x))),
         ExprKind::Interp(parts) => node("interp").set(
             "parts",
             arr(parts, |p| match p {
@@ -119,7 +177,9 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::EffectRead { handler, op, name } => {
             node("effect_read").set("handler", handler.0).set("op", *op).set("name", name)
         }
-        ExprKind::Prim { op, args } => node("prim").set("op", op.name()).set("args", arr(args, expr)),
+        ExprKind::Prim { op, args, fits } => {
+            node("prim").set("op", op.name()).set("args", arr(args, expr)).set_opt("fits", fits.then_some(true))
+        }
         ExprKind::Lambda(l) => node("lambda")
             .set("params", arr(&l.params, |(n, t)| Object::new().set("name", n).set("ty", lty(t))))
             .set("captures", arr(&l.captures, |(n, t)| Object::new().set("name", n).set("ty", lty(t))))
@@ -164,7 +224,10 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::Else { value, fallback, unwrap } => {
             node("else").set("value", expr(value)).set("fallback", expr(fallback)).set("unwrap", *unwrap)
         }
-        ExprKind::Fail { name, args } => node("fail").set("name", name).set("args", arr(args, expr)),
+        ExprKind::Fail { name, ty, args } => {
+            node("fail").set("name", name).set_opt("type", ty.map(|t| t.0)).set("args", arr(args, expr))
+        }
+        ExprKind::TryCall(x) => node("try_call").set("value", expr(x)),
         ExprKind::Match { scrutinee, arms } => node("match")
             .set("scrutinee", expr(scrutinee))
             .set("arms", arr(arms, |a| Object::new().set("pattern", pat(&a.pat)).set("value", expr(&a.value)))),
@@ -179,8 +242,55 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::Range { lo, hi, inclusive } => {
             node("range").set("lo", expr(lo)).set("hi", expr(hi)).set("inclusive", *inclusive)
         }
+        ExprKind::Project { value, path: p } => node("project").set("value", expr(value)).set("path", path(p)),
+        ExprKind::Step { site, call } => node("step").set("site", *site).set("call", expr(call)),
+        ExprKind::Look { site, value } => node("look").set("site", *site).set("value", expr(value)),
+        ExprKind::All { site, branches } => node("all").set("site", *site).set("branches", arr(branches, expr)),
+        ExprKind::Race { site, branches, timeout } => node("race")
+            .set("site", *site)
+            .set("branches", arr(branches, expr))
+            .set("timeout", timeout.as_deref().map(expr)),
+        ExprKind::Engine { op, args } => node("engine").set("op", op.symbol()).set("args", arr(args, expr)),
+        ExprKind::Liveness { trace, here, within, pred } => node("liveness")
+            .set("trace", expr(trace))
+            .set("here", here.as_deref().map(expr))
+            .set("within", within.as_deref().map(expr))
+            .set("holds", expr(pred)),
+        ExprKind::ToData(x) => node("to_data").set("value", expr(x)),
+        ExprKind::FromData { value, to } => node("from_data").set("value", expr(value)).set("to", dty(to)),
+        ExprKind::Iter { source, stages, sink: end } => {
+            node("iter").set("source", expr(source)).set("stages", arr(stages, stage)).set("sink", sink(end))
+        }
     };
-    o.set("ty", lty(&e.ty))
+    via(o.set("ty", lty(&e.ty)), e.via)
+}
+
+/// Why something differs from the source, said only when it does.
+fn via(o: Object, v: Via) -> Object {
+    o.set_opt("via", (v != Via::default()).then_some(u32::from(v.0)))
+}
+
+fn stage(s: &Stage) -> Object {
+    let name = match s {
+        Stage::Filter(_) => "filter",
+        Stage::Map(_) => "map",
+        Stage::FlatMap(_) => "flat_map",
+        Stage::Take(_) => "take",
+    };
+    node(name).set("value", expr(s.expr()))
+}
+
+fn sink(s: &Sink) -> Object {
+    match s {
+        Sink::List => node("list"),
+        Sink::Set => node("set"),
+        Sink::Count => node("count"),
+        Sink::Sum => node("sum"),
+        Sink::Any(f) => node("any").set("value", expr(f)),
+        Sink::All(f) => node("all").set("value", expr(f)),
+        Sink::Find(f) => node("find").set("value", expr(f)),
+        Sink::Fold { start, f } => node("fold").set("start", expr(start)).set("value", expr(f)),
+    }
 }
 
 fn expected(e: &Expected) -> Object {
@@ -203,6 +313,7 @@ fn place(p: &Place) -> Object {
                 PlaceStep::Field { ty, index } => node("field").set("type", ty.0).set("index", *index),
                 PlaceStep::MapKey(k) => node("map_key").set("key", expr(k)),
                 PlaceStep::ListIndex(k) => node("list_index").set("index", expr(k)),
+                PlaceStep::ArrayIndex(k) => node("array_index").set("index", expr(k)),
             }),
         )
         .set("ty", lty(&p.ty))
@@ -216,7 +327,11 @@ pub fn block(b: &Block) -> Object {
 }
 
 fn stmt(st: &Stmt) -> Object {
-    match &st.kind {
+    via(stmt_kind(&st.kind), st.via)
+}
+
+fn stmt_kind(kind: &StmtKind) -> Object {
+    match kind {
         StmtKind::Let { name, mutable, ty, check, value } => node("let")
             .set("name", name)
             .set("mutable", *mutable)
@@ -237,19 +352,36 @@ fn stmt(st: &Stmt) -> Object {
         StmtKind::If { cond, then, els } => {
             node("if").set("cond", expr(cond)).set("then", block(then)).set("else", els.as_ref().map(block))
         }
+        StmtKind::Match { scrutinee, arms } => node("match")
+            .set("scrutinee", expr(scrutinee))
+            .set("arms", arr(arms, |a| Object::new().set("pattern", pat(&a.pat)).set("body", block(&a.body)))),
         StmtKind::Expect { subject, expect } => {
             node("expect").set("subject", expr(subject)).set("expect", expected(expect))
         }
     }
 }
 
+/// A list, said only when something is in it.
+fn some<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Option<Json> {
+    (!xs.is_empty()).then(|| arr(xs, f))
+}
+
 fn info(i: &Info) -> Object {
-    Object::new()
+    let o = Object::new()
         .set("module", i.module.0)
         .set("name", &i.name)
         .set("qualified", &i.qualified)
         .set("pub", i.is_pub)
         .set("why", i.why.as_ref())
+        .set_opt("args", some(&i.args, lty))
+        .set_opt("place", i.place.as_ref())
+        .set_opt("assume", i.assume.as_ref())
+        .set_opt("notes", some(&i.notes, note));
+    via(o, i.via)
+}
+
+fn labels(ls: &[LabelKind]) -> Option<Json> {
+    some(ls, |l| l.as_str())
 }
 
 fn params(ps: &[Param]) -> Json {
@@ -259,12 +391,16 @@ fn params(ps: &[Param]) -> Json {
             .set("ty", lty(&p.ty))
             .set("check", dty(&p.check))
             .set("default", opt(&p.default))
+            .set_opt("labels", labels(&p.labels))
+            .set_opt("trusted", p.trusted.then_some(true))
     })
 }
 
 fn body(b: &Body) -> Object {
     match b {
         Body::Expr(e) => node("expr").set("value", expr(e)),
+        Body::Machine(e) => node("machine").set("value", expr(e)),
+        Body::Template => node("template"),
         Body::Extern(x) => node("extern")
             .set("lang", &x.lang)
             .set("library", &x.library)
@@ -273,12 +409,158 @@ fn body(b: &Body) -> Object {
     }
 }
 
+fn contracts(cs: &[Contract]) -> Option<Json> {
+    some(cs, |c| Object::new().set("cond", expr(&c.cond)).set("text", &c.text))
+}
+
+fn olds(os: &[(String, Expr)]) -> Option<Json> {
+    some(os, |(name, e)| Object::new().set("name", name).set("value", expr(e)))
+}
+
+fn guard(g: &Guard) -> Object {
+    let o = Object::new()
+        .set("cond", expr(&g.cond))
+        .set("error", &g.error.name)
+        .set_opt("error_type", g.error.ty.map(|t| t.0))
+        .set_opt("data", some(&g.error.args, expr))
+        .set_opt("kind", (g.kind != GuardKind::Guard).then(|| g.kind.as_str()));
+    via(o, g.via)
+}
+
+fn budget(b: &Budget) -> Option<Object> {
+    let within = b.within.map(|w| {
+        let over = match w.over {
+            Over::Report => "report",
+            Over::Stop => "stop",
+            Over::Refuse => "refuse",
+        };
+        Object::new().set("limit", w.limit).set("per", w.per).set("over", over)
+    });
+    let any = within.is_some() || b.no_alloc;
+    any.then(|| Object::new().set_opt("within", within).set_opt("no_alloc", b.no_alloc.then_some(true)))
+}
+
+fn task(t: &Task) -> Object {
+    let retry = |r: &Retry| {
+        let backoff = match r.backoff {
+            Backoff::None => node("none"),
+            Backoff::Fixed(d) => node("fixed").set("wait", d),
+            Backoff::Exponential => node("exponential"),
+        };
+        let exhausted =
+            r.exhausted.as_ref().map(|x| Object::new().set("rule", x.rule.0).set("args", arr(&x.args, |i| *i)));
+        Object::new().set("tries", r.tries).set("on", r.on.as_ref()).set("backoff", backoff).set("exhausted", exhausted)
+    };
+    Object::new()
+        .set("sites", t.sites)
+        .set("retry", arr(&t.retry, retry))
+        .set("runs", t.runs.0)
+        .set("run", t.run.0)
+        .set("entry", t.entry.0)
+}
+
+fn event(e: &Event) -> Object {
+    let listener = |l: &Listener| Object::new().set("rule", l.rule.0).set("args", arr(&l.args, |a| *a));
+    Object::new()
+        .set("info", info(&e.info))
+        .set("params", params(&e.params))
+        .set("listeners", arr(&e.listeners, listener))
+}
+
+fn flow(f: &Flow) -> Object {
+    let edge = |e: &Edge| {
+        Object::new()
+            .set("from", e.from)
+            .set("to", e.to)
+            .set("via", e.via.map(|r| r.0))
+            .set("by", e.by.map(|s| Object::new().set("fn", s.f.0).set("takes_row", s.takes_row)))
+            .set("after", e.after)
+    };
+    let hop = |h: &Hop| match h {
+        Hop::Field(i) => node("field").set("index", *i),
+        Hop::VariantField { tag, index } => node("variant_field").set("tag", *tag).set("index", *index),
+        Hop::MapValue => node("map_value"),
+        Hop::ListItem => node("list_item"),
+        Hop::SetItem => node("set_item"),
+        Hop::Some => node("some"),
+        Hop::TupleItem(i) => node("tuple_item").set("index", *i),
+    };
+    let places = |p: &FlowPlaces| {
+        Object::new().set("state", p.state.0).set("path", arr(&p.path, hop)).set("since", p.since.map(|s| s.0))
+    };
+    Object::new()
+        .set("info", info(&f.info))
+        .set("record", f.record.0)
+        .set("field", f.field)
+        .set("edges", arr(&f.edges, edge))
+        .set("places", arr(&f.places, places))
+        .set("legal", f.legal.0)
+}
+
+fn kernel(k: &Kernel) -> Object {
+    let dispatch = |d: &Dispatch| match d {
+        Dispatch::Deliver { event, rule } => node("deliver").set("event", event.0).set("rule", rule.0),
+        Dispatch::Fire { timer } => node("fire").set("timer", *timer),
+        Dispatch::Deadline { flow, edge } => node("deadline").set("flow", flow.0).set("edge", *edge),
+        Dispatch::Run { task } => node("run").set("task", task.0),
+        Dispatch::Call { rule } => node("call").set("rule", rule.0),
+        Dispatch::Send { handler, op } => node("send").set("handler", handler.0).set("op", *op),
+    };
+    let timer = |t: &Timer| Object::new().set("rule", t.rule.0).set("next", t.next.0).set("args", arr(&t.args, expr));
+    Object::new()
+        .set("now", k.now.0)
+        .set("queue", k.queue.0)
+        .set("counters", k.counters.0)
+        .set("queued", k.queued.0)
+        .set("item", k.item.0)
+        .set("dispatch", arr(&k.dispatch, dispatch))
+        .set("timers", arr(&k.timers, timer))
+        .set("dead", k.dead.map(|s| s.0))
+}
+
+fn automaton(a: &Automaton) -> Object {
+    let class = |(first, last, class): &(u32, u32, u16)| {
+        Json::from(vec![Json::from(*first), (*last).into(), u32::from(*class).into()])
+    };
+    Object::new()
+        .set("classes", arr(&a.classes, class))
+        .set("next", arr(&a.next, |row| arr(row, |s| u32::from(*s))))
+        .set("accept", arr(&a.accept, |x| *x))
+}
+
+fn kind_use(lir: &Lir, k: &KindUse) -> Object {
+    Object::new()
+        .set("library", &k.library)
+        .set("kind", &k.kind)
+        .set("name", &k.name)
+        .set("notes", arr(&k.notes, note))
+        .set("decls", arr(&k.decls, |(role, d)| Object::new().set("role", role).set("decl", named(lir, *d))))
+}
+
+/// A declaration by its table and its place there.
+fn named(lir: &Lir, d: Named) -> Object {
+    let (kind, id, info) = match d {
+        Named::Rule(r) => ("rule", r.0, &lir.rule(r).info),
+        Named::Fn(f) => ("fn", f.0, &lir.func(f).info),
+        Named::Type(t) => ("type", t.0, &lir.ty(t).info),
+        Named::Const(c) => ("const", c.0, &lir.constant(c).info),
+        Named::State(s) => ("state", s.0, &lir.state(s).info),
+        Named::Event(e) => ("event", e.0, &lir.event(e).info),
+        Named::Flow(f) => ("flow", f.0, &lir.flow(f).info),
+    };
+    node(kind).set("id", id).set("qualified", &info.qualified)
+}
+
 fn note_value(v: &NoteValue) -> Object {
     match v {
         NoteValue::Int(i) => node("int").set("value", *i),
         NoteValue::Text(t) => node("text").set("value", t),
         NoteValue::Quantity { value, unit } => node("quantity").set("value", *value).set("unit", unit),
         NoteValue::Variant { name, args } => node("variant").set("name", name).set("args", note_args(args)),
+        NoteValue::Bool(b) => node("bool").set("value", *b),
+        NoteValue::Name(n) => node("name").set("value", n),
+        NoteValue::List(xs) => node("list").set("items", arr(xs, note_value)),
+        NoteValue::Expr(e) => node("expr").set("value", expr(e)),
     }
 }
 
@@ -297,6 +579,7 @@ fn fields(fs: &[Field]) -> Json {
             .set("ty", lty(&f.ty))
             .set("check", dty(&f.check))
             .set("default", opt(&f.default))
+            .set_opt("labels", labels(&f.labels))
     })
 }
 
@@ -310,15 +593,7 @@ pub fn manifest(lir: &Lir, m: &Manifest) -> Object {
         .set("notes", arr(&m.notes, note))
         .set(
             "params",
-            arr(&m.params, |p| {
-                Object::new().set("name", &p.name).set(
-                    "decls",
-                    arr(&p.decls, |d| match d {
-                        Named::Rule(r) => node("rule").set("id", r.0).set("qualified", &lir.rule(*r).info.qualified),
-                        Named::Fn(f) => node("fn").set("id", f.0).set("qualified", &lir.func(*f).info.qualified),
-                    }),
-                )
-            }),
+            arr(&m.params, |p| Object::new().set("name", &p.name).set("decls", arr(&p.decls, |d| named(lir, *d)))),
         )
         .set(
             "rules",
@@ -337,7 +612,7 @@ pub fn manifest(lir: &Lir, m: &Manifest) -> Object {
                         "extern",
                         match &rule.body {
                             Body::Extern(_) => Some(body(&rule.body)),
-                            Body::Expr(_) => None,
+                            Body::Expr(_) | Body::Machine(_) | Body::Template => None,
                         },
                     )
             }),
@@ -372,6 +647,7 @@ pub fn program(lir: &Lir) -> Object {
                         }),
                     ),
                     TypeDef::RuleSet { rules: rs } => node("rule_set").set("rules", rules(rs)),
+                    TypeDef::Template => node("template"),
                 };
                 Object::new()
                     .set("info", info(&t.info))
@@ -408,6 +684,23 @@ pub fn program(lir: &Lir) -> Object {
                     .set("ty", lty(&st.ty))
                     .set("check", dty(&st.check))
                     .set("init", opt(&st.init))
+                    .set_opt(
+                        "role",
+                        match st.role {
+                            StateRole::Program => None,
+                            StateRole::Kernel => Some(node("kernel")),
+                            StateRole::Device => Some(node("device")),
+                            StateRole::Ledger(t) => Some(node("ledger").set("type", t.0)),
+                        },
+                    )
+                    .set_opt(
+                        "level",
+                        st.level.map(|l| match l {
+                            Level::Eventual => "eventual",
+                            Level::Causal => "causal",
+                            Level::Linear => "linear",
+                        }),
+                    )
             }),
         )
         .set(
@@ -420,6 +713,12 @@ pub fn program(lir: &Lir) -> Object {
                     .set("result_check", f.result_check.as_ref().map(dty))
                     .set("uses", &f.uses)
                     .set("body", body(&f.body))
+                    .set_opt("guards", some(&f.guards, guard))
+                    .set_opt("pre", contracts(&f.pre))
+                    .set_opt("post", contracts(&f.post))
+                    .set_opt("olds", olds(&f.olds))
+                    .set_opt("budget", budget(&f.budget))
+                    .set_opt("memo", f.memo)
             }),
         )
         .set(
@@ -430,10 +729,19 @@ pub fn program(lir: &Lir) -> Object {
                     .set("params", params(&r.params))
                     .set("result", lty(&r.result))
                     .set("result_check", r.result_check.as_ref().map(dty))
-                    .set("guards", arr(&r.guards, |g| Object::new().set("cond", expr(&g.cond)).set("error", &g.error)))
+                    .set("guards", arr(&r.guards, guard))
                     .set("uses", &r.uses)
                     .set("triggers", arr(&r.triggers, note))
                     .set("body", body(&r.body))
+                    .set_opt("task", r.task.as_ref().map(task))
+                    .set_opt(
+                        "replay",
+                        r.replay.as_ref().map(|x| Object::new().set("key", expr(&x.key)).set("replies", x.replies.0)),
+                    )
+                    .set_opt("pre", contracts(&r.pre))
+                    .set_opt("post", contracts(&r.post))
+                    .set_opt("olds", olds(&r.olds))
+                    .set_opt("budget", budget(&r.budget))
             }),
         )
         .set(
@@ -447,8 +755,13 @@ pub fn program(lir: &Lir) -> Object {
                     .set(
                         "given",
                         arr(&t.given, |g| match g {
-                            Given::State { state, value } => {
-                                node("state").set("state", state.0).set("value", expr(value))
+                            Given::Place { place: p, value } => match p.whole_state() {
+                                Some(state) => node("state").set("state", state.0).set("value", expr(value)),
+                                None => node("place").set("place", place(p)).set("value", expr(value)),
+                            },
+                            Given::Do(call) => node("do").set("call", expr(call)),
+                            Given::Install { pretend, args } => {
+                                node("install").set("pretend", pretend.0).set("args", arr(args, expr))
                             }
                             Given::Test(id) => node("test").set("test", id.0),
                         }),
@@ -462,13 +775,19 @@ pub fn program(lir: &Lir) -> Object {
                 Object::new()
                     .set("info", info(&l.info))
                     .set("params", params(&l.params))
-                    .set("trace", i128::try_from(l.trace).unwrap_or(0))
+                    .set("trace", l.trace.and_then(|i| i128::try_from(i).ok()))
                     .set("traced", rules(&l.traced))
                     .set("start_rules", rules(&l.start_rules))
                     .set("whole_decides", l.whole_decides)
                     .set("starts_under", arr(&l.starts_under, |l| l.0))
                     .set("binds_stored", l.binds_stored)
                     .set("body", expr(&l.body))
+                    .set_opt("caused", (l.caused != l.traced).then(|| rules(&l.caused)))
+                    .set_opt("deadlines", some(&l.deadlines, |(f, e)| Object::new().set("flow", f.0).set("edge", *e)))
+                    .set_opt("crash", l.crash.then_some(true))
+                    .set_opt("timed", l.timed.then_some(true))
+                    .set_opt("horizon", l.horizon)
+                    .set_opt("eventually", l.eventually.then_some(true))
             }),
         )
         .set(
@@ -498,4 +817,14 @@ pub fn program(lir: &Lir) -> Object {
             }),
         )
         .set("apps", arr(&lir.apps, |m| manifest(lir, m)))
+        .set_opt("events", some(&lir.events, event))
+        .set_opt("flows", some(&lir.flows, flow))
+        .set_opt("kernel", lir.kernel.as_ref().map(kernel))
+        .set_opt("durations", some(&lir.durations, |d| *d))
+        .set_opt("automata", some(&lir.automata, automaton))
+        .set_opt("kinds", some(&lir.kinds, |k| kind_use(lir, k)))
+        .set_opt(
+            "vias",
+            (lir.vias.len() > 1).then(|| arr(&lir.vias, |names| names.iter().map(String::as_str).collect::<Json>())),
+        )
 }

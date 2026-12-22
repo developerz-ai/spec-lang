@@ -6,6 +6,7 @@ use crate::gen_::{Fx, R};
 use crate::stmt::assign;
 use spec_lang_emit::Text;
 use spec_lang_lir::node::*;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, TypeDef, walk};
 use std::collections::BTreeSet;
 
@@ -24,6 +25,7 @@ impl Fx<'_> {
                 PathStep::VariantField { ty, tag, index } => {
                     out.push_str(&format!(".{}", self.member(*ty, Some(*tag), *index)));
                 }
+                PathStep::Field { .. } => out = UNPRINTED.into(),
                 PathStep::TupleItem(i) => out.push_str(&format!("[{i}]")),
                 PathStep::EventArg { index, .. } => out.push_str(&format!(".args[{index}]")),
             }
@@ -87,6 +89,7 @@ impl Fx<'_> {
                     let v = self.expr(value)?;
                     conds.push(format!("{} == {}", self.access(subject, path), v.at(code::CMP)));
                 }
+                PatStep::Within { lo, .. } => return Err(self.g.unsupported(lo.span, "a pattern that is a range")),
                 PatStep::Never => conds.push("false".into()),
                 PatStep::Bind { name, .. } if !entangled && !read.contains(name) => {}
                 PatStep::Bind { name, path, .. } => {

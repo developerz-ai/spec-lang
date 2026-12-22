@@ -3,6 +3,7 @@
 use crate::code;
 use crate::gen_::{Fx, R};
 use spec_lang_ir::TypeId;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{ClaimId, DTy, LTy, TypeDef};
 
 impl Fx<'_> {
@@ -16,6 +17,22 @@ impl Fx<'_> {
         match t {
             DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => false,
             DTy::Range { .. } | DTy::Where(..) => true,
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => true,
             DTy::Option(t) | DTy::List(t) | DTy::Set(t) => self.strict_in(t, seen),
             DTy::Map(k, v) => self.strict_in(k, seen) || self.strict_in(v, seen),
             DTy::Tuple(ts) => ts.iter().any(|t| self.strict_in(t, seen)),
@@ -37,6 +54,22 @@ impl Fx<'_> {
             DTy::Int => "Spec::Type::INT".into(),
             DTy::Text => "Spec::Type::TEXT".into(),
             DTy::Trace(_) => "Spec::Type::TRACE".into(),
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => UNPRINTED.into(),
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),

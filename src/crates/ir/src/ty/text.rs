@@ -40,8 +40,8 @@ impl TyText<'_> {
             Ty::Decimal(Scale::Digits(n)) => format!("Decimal[{n}]"),
             Ty::Decimal(Scale::Currency | Scale::Exact) => "Decimal".into(),
             Ty::Qty(base, unit) => match &**base {
-                Ty::Decimal(Scale::Currency) => format!("Money[{}]", dim(unit)),
-                base => format!("{}[{}]", self.ty(base), dim(unit)),
+                Ty::Decimal(Scale::Currency) => format!("Money[{}]", dim_text(unit)),
+                base => format!("{}[{}]", self.ty(base), dim_text(unit)),
             },
             Ty::Param(i) => param(*i),
             Ty::Named(id, args) => {
@@ -94,7 +94,7 @@ impl TyText<'_> {
     fn args(&self, args: &[TyArg]) -> String {
         let one = |a: &TyArg| match a {
             TyArg::Ty(t) => self.ty(t),
-            TyArg::Dim(d) => dim(d),
+            TyArg::Dim(d) => dim_text(d),
             TyArg::Size(s) => size(s),
         };
         args.iter().map(one).collect::<Vec<_>>().join(", ")
@@ -141,8 +141,8 @@ fn size(s: &Size) -> String {
     }
 }
 
-/// `m*kg/s^2`.
-fn dim(d: &Dim) -> String {
+/// A unit as source writes it: `m*kg/s^2`.
+pub fn dim_text(d: &Dim) -> String {
     let atom = |a: DimAtom| match a {
         DimAtom::Base(b) => b.symbol().to_string(),
         DimAtom::Cur(c) => c.code().to_string(),

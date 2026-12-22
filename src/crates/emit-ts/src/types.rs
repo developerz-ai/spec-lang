@@ -5,6 +5,7 @@ use crate::code::{Code, prec};
 use crate::names::{int_literal, string_literal};
 use crate::out::Out;
 use spec_lang_ir::TypeId;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::TypeDef;
 use spec_lang_lir::{ClaimId, DTy, LTy, walk};
 
@@ -17,6 +18,17 @@ impl Out<'_, '_> {
             LTy::Bool => "boolean".into(),
             LTy::Int => "bigint".into(),
             LTy::Text => "string".into(),
+            // Stored as a `bigint` or a `string`.
+            LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Regex
+            | LTy::Url
+            | LTy::Token
+            | LTy::Qty(..) => self.type_text(t.bare()),
+            LTy::Exact | LTy::Float | LTy::Bytes | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
             LTy::Named(id) => self.named_text(*id),
             LTy::Option(x) => self.generic("Option", &[x]),
             LTy::List(x) => readonly_array(&self.type_text(x)),
@@ -26,7 +38,8 @@ impl Out<'_, '_> {
                 let items: Vec<String> = xs.iter().map(|x| self.type_text(x)).collect();
                 format!("readonly [{}]", items.join(", "))
             }
-            LTy::Range => self.rt_type("Range"),
+            LTy::Range(of) if **of == LTy::Int => self.rt_type("Range"),
+            LTy::Range(_) => UNPRINTED.into(),
             LTy::Func(ps, r) => {
                 let param = |(i, p): (usize, &LTy)| format!("a{i}: {}", self.type_text(p));
                 let params: Vec<String> = ps.iter().enumerate().map(param).collect();
@@ -50,6 +63,22 @@ impl Out<'_, '_> {
             DTy::Bool => "boolean".into(),
             DTy::Int | DTy::Range { .. } => "bigint".into(),
             DTy::Text => "string".into(),
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => UNPRINTED.into(),
             DTy::Where(base, _) => self.declared_text(base),
             DTy::Named(id) => self.named_text(*id),
             DTy::Option(x) => format!("{}<{}>", self.rt_type("Option"), self.declared_text(x)),
@@ -82,7 +111,9 @@ impl Out<'_, '_> {
         let decl = plan.lir.ty(id);
         match &decl.def {
             TypeDef::RuleSet { .. } => self.rt_type("Event"),
-            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } => self.decl_type(&decl.info),
+            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::Template => {
+                self.decl_type(&decl.info)
+            }
         }
     }
 
@@ -95,6 +126,20 @@ impl Out<'_, '_> {
             LTy::Bool => self.rt("bool"),
             LTy::Int => self.rt("int"),
             LTy::Text => self.rt("text"),
+            LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Regex
+            | LTy::Url
+            | LTy::Token
+            | LTy::Qty(..)
+            | LTy::Exact
+            | LTy::Float
+            | LTy::Bytes
+            | LTy::Data
+            | LTy::Outcome(_) => UNPRINTED.into(),
             LTy::Named(id) => self.named_value(*id),
             LTy::Option(x) => format!("{}({})", self.rt("option"), self.type_value(x)),
             LTy::List(x) => format!("{}({})", self.rt("list"), self.type_value(x)),
@@ -104,7 +149,8 @@ impl Out<'_, '_> {
                 let items: Vec<String> = xs.iter().map(|x| self.type_value(x)).collect();
                 format!("{}({})", self.rt("tuple"), items.join(", "))
             }
-            LTy::Range => self.rt("rangeValue"),
+            LTy::Range(of) if **of == LTy::Int => self.rt("rangeValue"),
+            LTy::Range(_) => UNPRINTED.into(),
             LTy::Func(..) | LTy::Never | LTy::Var(_) => self.rt("func"),
             LTy::Event(_) => self.rt("event"),
             LTy::Reply(_) => self.rt("replies"),
@@ -122,6 +168,22 @@ impl Out<'_, '_> {
             DTy::Bool => self.rt("bool"),
             DTy::Int => self.rt("int"),
             DTy::Text => self.rt("text"),
+            DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Len { .. }
+            | DTy::Func(..) => UNPRINTED.into(),
             DTy::Named(id) => self.named_value(*id),
             DTy::Option(x) => format!("{}({})", self.rt("option"), self.declared_value(x)),
             DTy::List(x) => format!("{}({})", self.rt("list"), self.declared_value(x)),
@@ -150,7 +212,9 @@ impl Out<'_, '_> {
         }
         match &plan.lir.ty(id).def {
             TypeDef::RuleSet { .. } => self.rt("event"),
-            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } => self.type_ref(id),
+            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::Template => {
+                self.type_ref(id)
+            }
         }
     }
 

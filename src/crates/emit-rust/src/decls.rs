@@ -83,8 +83,8 @@ const NESTED: &str = "let _nested = rt::budget::nested()?;";
 fn prologue(fx: &mut Fx<'_, '_>, params: &[Param], body: &Body, decl: &str) -> Vec<String> {
     let mut out = Vec::new();
     let written = match body {
-        Body::Expr(e) => walk::locals(e).written,
-        Body::Extern(_) => BTreeSet::new(),
+        Body::Expr(e) | Body::Machine(e) => walk::locals(e).written,
+        Body::Extern(_) | Body::Template => BTreeSet::new(),
     };
     for p in params {
         let n = ident(&p.name);
@@ -130,7 +130,9 @@ fn body(
             }
             return out;
         }
-        Body::Expr(e) => e,
+        // The `fn`s of a generic declaration are its instances.
+        Body::Template => return out,
+        Body::Expr(e) | Body::Machine(e) => e,
     };
     let checked = check.filter(|d| !fx.cx.trivial(d));
     match (checked, &e.kind) {
@@ -179,6 +181,7 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
                 let of = cx.ty(&cx.lty(of), Some(module));
                 vec![format!("{}{checked}pub type {} = {of};", heading(cx, &decl.info, "Type"), cx.names.ty(id))]
             }
+            TypeDef::Template => Vec::new(),
             TypeDef::RuleSet { rules } => {
                 let names: Vec<String> = rules.iter().map(|r| format!("`{}`", lir.rule(*r).info.qualified)).collect();
                 vec![format!(
@@ -367,11 +370,7 @@ fn const_item(cx: &mut Cx<'_>, module: ModuleId, id: ConstId) -> String {
 
 /// The expressions of a declaration: its parameters' defaults, `more`, its body.
 fn expressions<'e>(params: &'e [Param], more: impl Iterator<Item = &'e Expr>, body: &'e Body) -> Vec<&'e Expr> {
-    let own = match body {
-        Body::Expr(e) => Some(e),
-        Body::Extern(_) => None,
-    };
-    params.iter().filter_map(|p| p.default.as_ref()).chain(more).chain(own).collect()
+    params.iter().filter_map(|p| p.default.as_ref()).chain(more).chain(body.expr()).collect()
 }
 
 fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
@@ -403,9 +402,9 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     for g in &r.guards {
         let c = fx.value(&g.cond);
         if !c.fail && c.pre.is_empty() {
-            lines.push(format!("if !{} {{ return Err(rt::fail({:?}, Vec::new())); }}", c.operand(), g.error));
+            lines.push(format!("if !{} {{ return Err(rt::fail({:?}, Vec::new())); }}", c.operand(), g.error.name));
         } else {
-            lines.push(format!("rt::guard({}, {:?})?;", crate::code::caught(&c), g.error));
+            lines.push(format!("rt::guard({}, {:?})?;", crate::code::caught(&c), g.error.name));
         }
     }
     lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.result_check.as_ref()));

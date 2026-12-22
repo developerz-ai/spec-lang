@@ -57,7 +57,11 @@ impl<'l, 'p> Typer<'l, 'p> {
             LTy::Set(x) => LTy::set(self.zonk(&x)),
             LTy::Map(k, v) => LTy::map(self.zonk(&k), self.zonk(&v)),
             LTy::Tuple(ts) => LTy::Tuple(ts.iter().map(|x| self.zonk(x)).collect()),
+            LTy::Qty(x, unit) => LTy::Qty(Box::new(self.zonk(&x)), unit),
+            LTy::Outcome(x) => LTy::Outcome(Box::new(self.zonk(&x))),
+            LTy::Range(x) => LTy::range(self.zonk(&x)),
             LTy::Func(ps, r) => LTy::func(ps.iter().map(|x| self.zonk(x)).collect(), self.zonk(&r)),
+            // Nothing inside.
             other => other,
         }
     }
@@ -82,11 +86,7 @@ impl<'l, 'p> Typer<'l, 'p> {
     fn occurs(&self, v: u32, t: &LTy) -> bool {
         match self.shallow(t) {
             LTy::Var(w) => v == w,
-            LTy::Option(x) | LTy::List(x) | LTy::Set(x) => self.occurs(v, &x),
-            LTy::Map(k, x) => self.occurs(v, &k) || self.occurs(v, &x),
-            LTy::Tuple(ts) => ts.iter().any(|x| self.occurs(v, x)),
-            LTy::Func(ps, r) => ps.iter().any(|x| self.occurs(v, x)) || self.occurs(v, &r),
-            _ => false,
+            t => t.inside().into_iter().any(|x| self.occurs(v, x)),
         }
     }
 
@@ -103,9 +103,12 @@ impl<'l, 'p> Typer<'l, 'p> {
                 self.subst[*v as usize] = Some(t.clone());
                 Ok(())
             }
-            (LTy::Option(p), LTy::Option(q)) | (LTy::List(p), LTy::List(q)) | (LTy::Set(p), LTy::Set(q)) => {
-                self.unify(p, q, span)
-            }
+            (LTy::Option(p), LTy::Option(q))
+            | (LTy::List(p), LTy::List(q))
+            | (LTy::Set(p), LTy::Set(q))
+            | (LTy::Outcome(p), LTy::Outcome(q))
+            | (LTy::Range(p), LTy::Range(q)) => self.unify(p, q, span),
+            (LTy::Qty(p, d), LTy::Qty(q, e)) if d == e => self.unify(p, q, span),
             (LTy::Map(k1, v1), LTy::Map(k2, v2)) => {
                 self.unify(k1, k2, span)?;
                 self.unify(v1, v2, span)

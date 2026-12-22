@@ -224,7 +224,7 @@ impl Names {
                         members: variants.iter().map(|v| members(&v.fields)).collect(),
                     }
                 }
-                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Type { name, ..Type::default() },
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Type { name, ..Type::default() },
             });
         }
         let mut taken = BTreeSet::new();

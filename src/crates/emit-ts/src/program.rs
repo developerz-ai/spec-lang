@@ -8,6 +8,7 @@ use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{FnId, HandlerId, LawId, RuleId};
 use spec_lang_lir::manifest::{Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{Body, Func, Law, Rule};
 use spec_lang_lir::{Info, LTy, Param};
 
@@ -97,7 +98,7 @@ impl Out<'_, '_> {
         let all = [
             format!("id: {}", string_literal(&l.info.qualified)),
             format!("params: [{}]", params.join(", ")),
-            format!("trace: {}", l.trace),
+            format!("trace: {}", l.trace.map_or_else(|| "undefined".to_string(), |i| i.to_string())),
             format!("traced: [{}]", rules(&l.traced)),
             format!("start: [{}]", rules(&l.start_rules)),
             format!("wholeDecides: {}", l.whole_decides),
@@ -130,5 +131,6 @@ fn note_value(v: &NoteValue) -> String {
         NoteValue::Variant { name, args } => {
             format!("{{ kind: \"variant\", name: {}, args: [{}] }}", string_literal(name), note_args(args))
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     }
 }

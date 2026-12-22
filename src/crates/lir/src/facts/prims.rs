@@ -131,6 +131,77 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
             fx.allocates = true;
             fx.fail("Uneven");
         }
+
+        Prim::IntWrap
+        | Prim::IntWrapMul
+        | Prim::IntTrailingZeros
+        | Prim::IntLeadingZeros
+        | Prim::IntCountOnes
+        | Prim::ExactOf
+        | Prim::ExactMin
+        | Prim::ExactMax
+        | Prim::ExactLt
+        | Prim::ExactLe
+        | Prim::ExactGt
+        | Prim::ExactGe
+        | Prim::FloatRatio
+        | Prim::FloatAdd
+        | Prim::FloatSub
+        | Prim::FloatMul
+        | Prim::FloatDiv
+        | Prim::FloatNeg
+        | Prim::FloatAbs
+        | Prim::FloatSqrt
+        | Prim::FloatMin
+        | Prim::FloatMax
+        | Prim::FloatLt
+        | Prim::FloatLe
+        | Prim::FloatGt
+        | Prim::FloatGe
+        | Prim::FloatSum
+        | Prim::TextMatches
+        | Prim::BytesSize
+        | Prim::BytesInt
+        | Prim::BytesLt
+        | Prim::BytesLe
+        | Prim::BytesGt
+        | Prim::BytesGe
+        | Prim::RangeHasOf
+        | Prim::StepAt => {}
+        Prim::IntWrapPow
+        | Prim::ExactAdd
+        | Prim::ExactSub
+        | Prim::ExactMul
+        | Prim::ExactPow
+        | Prim::ExactNeg
+        | Prim::ExactAbs
+        | Prim::ExactRound
+        | Prim::ExactSum
+        | Prim::FloatPow
+        | Prim::ArrayIndex => fx.stops = true,
+        Prim::IntDivRound | Prim::ExactDiv => {
+            fx.fail("DivByZero");
+            fx.stops = true;
+        }
+        Prim::FloatRound => {
+            fx.fail("NotFinite");
+            fx.stops = true;
+        }
+        Prim::BytesIndex | Prim::DataField => fx.fail("Missing"),
+        Prim::BytesText => {
+            fx.allocates = true;
+            fx.fail("NotText");
+        }
+        Prim::BytesOfList => {
+            fx.allocates = true;
+            fx.stops = true;
+        }
+        Prim::BytesTake
+        | Prim::BytesDrop
+        | Prim::BytesConcat
+        | Prim::BytesList
+        | Prim::BytesOfInt
+        | Prim::ArrayFill => fx.allocates = true,
     }
     fx
 }
@@ -139,7 +210,7 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
 fn literal(e: &Expr) -> Option<i128> {
     match &e.kind {
         ExprKind::Int(n) => Some(*n),
-        ExprKind::Prim { op: Prim::IntNeg, args } => match args.as_slice() {
+        ExprKind::Prim { op: Prim::IntNeg, args, .. } => match args.as_slice() {
             [Expr { kind: ExprKind::Int(n), .. }] => n.checked_neg(),
             _ => None,
         },

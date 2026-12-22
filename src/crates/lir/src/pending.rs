@@ -1,10 +1,13 @@
 //! Forms of the LIR a printer may not say yet, each as the `E-UNSUPPORTED` it answers with: a program that uses one is
-//! refused by name, never printed without its meaning. A printer that learns a form drops its call here; a form every
-//! printer has leaves this file.
+//! refused by name, never printed without its meaning. Each printer has its own list and calls [`refuse`] before it
+//! prints. A printer that learns a form takes its line out of that list; a form every printer has leaves this file.
 
 use crate::Lir;
+use crate::manifest::{Note, NoteValue};
 use crate::node::*;
+use crate::prim::Prim;
 use crate::program::*;
+use crate::ty::{DTy, LTy};
 use crate::walk;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
@@ -12,95 +15,640 @@ use spec_lang_syntax::Span;
 /// One form: where a program uses it.
 pub type Form = fn(&Lir) -> Vec<Diag>;
 
+/// What a printer writes where it has nothing to write for a type or a node yet. [`refuse`] has answered before anyone
+/// reads it; if a printer's list misses the form, what it prints names nothing, so it does not run.
+pub const UNPRINTED: &str = "unprinted";
+
 /// What a printer that does not have `forms` answers to a program.
 pub fn refuse(lir: &Lir, forms: &[Form]) -> Result<(), Vec<Diag>> {
     let found: Vec<Diag> = forms.iter().flat_map(|f| f(lir)).collect();
     if found.is_empty() { Ok(()) } else { Err(found) }
 }
 
-/// A write inside a value whose type has a claim ([`Place::around`]).
-pub fn enclosing_claims(lir: &Lir) -> Vec<Diag> {
-    places(lir, "a write inside a value whose type has a claim", |p| !p.around.is_empty())
+/// What a node is, for whoever refuses it.
+pub fn name(e: &ExprKind) -> &'static str {
+    match e {
+        ExprKind::Unit => "`()`",
+        ExprKind::Bool(_) => "a Bool",
+        ExprKind::Int(_) => "an Int",
+        ExprKind::Float(_) => "a Float",
+        ExprKind::Text(_) => "a Text",
+        ExprKind::Bytes(_) => "a literal of bytes",
+        ExprKind::Interp(_) => "a Text with values in it",
+        ExprKind::Local(_) => "a local",
+        ExprKind::Const(_) => "a constant",
+        ExprKind::State(_) => "a state",
+        ExprKind::Variant { .. } => "a variant",
+        ExprKind::Some(_) => "`Some`",
+        ExprKind::None => "`none`",
+        ExprKind::Construct { .. } => "a constructor",
+        ExprKind::CallFn { .. } => "a call of a `fn`",
+        ExprKind::CallRule { .. } => "a call of a rule",
+        ExprKind::Effect { .. } => "a call of a library",
+        ExprKind::EffectRead { .. } => "a value of a library",
+        ExprKind::Prim { .. } => "a primitive",
+        ExprKind::Lambda(_) => "a lambda",
+        ExprKind::CallLambda { .. } => "a call of a function value",
+        ExprKind::Field { .. } | ExprKind::VariantField { .. } => "a field",
+        ExprKind::WorldState { .. } => "a state of a world",
+        ExprKind::EventArg { .. } => "an argument of a traced call",
+        ExprKind::With { .. } => "`.with(..)`",
+        ExprKind::Is { .. } => "`.is(..)`",
+        ExprKind::If { .. } => "`if`",
+        ExprKind::Logic { .. } => "`&&`, `||` or `implies`",
+        ExprKind::Compare { .. } => "a comparison",
+        ExprKind::Else { .. } => "`else`",
+        ExprKind::Fail { .. } => "`fail`",
+        ExprKind::TryCall(_) => "`try_call`",
+        ExprKind::Match { .. } => "`match`",
+        ExprKind::Block(_) => "a block",
+        ExprKind::Hole(_) => "a hole",
+        ExprKind::Tuple(_) => "a tuple",
+        ExprKind::List(_) => "a List",
+        ExprKind::SetOf(_) => "a Set",
+        ExprKind::MapOf(_) => "a Map",
+        ExprKind::Range { .. } => "a range",
+        ExprKind::Project { .. } => "a name bound by `.is(..)`",
+        ExprKind::Step { .. } => "a step of a task",
+        ExprKind::Look { .. } => "a read of state in a task",
+        ExprKind::All { .. } => "`all`",
+        ExprKind::Race { .. } => "`race`",
+        ExprKind::Engine { .. } => "an operation of the clock, the queue or chance",
+        ExprKind::Liveness { .. } => "`eventually` or `within`",
+        ExprKind::ToData(_) | ExprKind::FromData { .. } => "a value as `Data`",
+        ExprKind::Iter { .. } => "one pass over a collection",
+    }
 }
 
-/// A `var` whose type leaves something to check at every write ([`Place::check`] and [`Place::key`] of a local).
-pub fn checked_locals(lir: &Lir) -> Vec<Diag> {
-    places(lir, "a write to a `var` whose type has a range or a claim", |p| {
-        matches!(p.root, PlaceRoot::Local(_)) && (p.check.is_some() || p.key.is_some())
+// ---- types ----
+
+/// `Time`.
+pub fn times(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Time`", |t| matches!(t, LTy::Time))
+}
+
+/// `Decimal`, `Money`, and a decimal nobody has rounded.
+pub fn decimals(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Decimal`", |t| matches!(t, LTy::Decimal { .. } | LTy::Exact))
+}
+
+/// `u8 .. i64`.
+pub fn words(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a machine word", |t| matches!(t, LTy::Word(_)))
+}
+
+pub fn ids(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "an `Id`", |t| matches!(t, LTy::Id(_)))
+}
+
+pub fn dates(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Date`", |t| matches!(t, LTy::Date))
+}
+
+pub fn urls(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Url`", |t| matches!(t, LTy::Url))
+}
+
+pub fn tokens(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Token`", |t| matches!(t, LTy::Token))
+}
+
+pub fn regexes(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Regex`", |t| matches!(t, LTy::Regex))
+}
+
+pub fn floats(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a `Float`", |t| matches!(t, LTy::Float))
+}
+
+pub fn bytes(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "`Bytes`", |t| matches!(t, LTy::Bytes))
+}
+
+/// A value whose type travels with it.
+pub fn data(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a value as `Data`", |t| matches!(t, LTy::Data))
+}
+
+/// A number with a unit.
+pub fn units(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a number with a unit", |t| matches!(t, LTy::Qty(..)))
+}
+
+/// A range used as a value, of anything but `Int`.
+pub fn ranges(lir: &Lir) -> Vec<Diag> {
+    typed(lir, "a range of a type that is not Int", |t| matches!(t, LTy::Range(of) if **of != LTy::Int))
+}
+
+/// `40ms..=60ms` as a type.
+pub fn ranged(lir: &Lir) -> Vec<Diag> {
+    declared(lir, "a type that is a range of anything but Int", |t| {
+        matches!(t, DTy::Between { .. } | DTy::FloatRange { .. })
     })
 }
 
-/// A property or a law that draws a value of a recursive type ([`TypeDecl::recursive`]).
-pub fn recursive_draws(lir: &Lir) -> Vec<Diag> {
-    let mut out = Vec::new();
-    for c in &lir.checks {
-        let (info, drawn): (&Info, Vec<&crate::DTy>) = match &c.what {
-            CheckWhat::Property(t) => (&lir.test(*t).info, lir.test(*t).params.iter().map(|p| &p.check).collect()),
-            CheckWhat::Law(l) => {
-                let law = lir.law(*l);
-                let calls = law.traced.iter().chain(&law.start_rules).flat_map(|r| &lir.rule(*r).params);
-                let worlds = lir.states.iter().map(|s| &s.check);
-                (&law.info, law.params.iter().chain(calls).map(|p| &p.check).chain(worlds).collect())
-            }
-            CheckWhat::Case { .. } | CheckWhat::Test(_) => continue,
-        };
-        if drawn.iter().any(|t| lir.holds_recursive(t)) {
-            out.push(refused(info.span, "drawing a value of a type that holds itself").with_decl(&info.qualified));
+/// `Text[1..=500]`, `Bytes[16]`, `Array[T, n]`.
+pub fn sized(lir: &Lir) -> Vec<Diag> {
+    declared(lir, "a type with a size", |t| matches!(t, DTy::Len { .. }))
+}
+
+/// A parameter that is a function.
+pub fn functions(lir: &Lir) -> Vec<Diag> {
+    declared(lir, "a parameter that is a function", |t| matches!(t, DTy::Func(..)))
+}
+
+// ---- nodes ----
+
+/// `try_call(x)`, and what it gives.
+pub fn try_calls(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::TryCall(_)))
+}
+
+/// A name bound by `.is(..)`.
+pub fn projections(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Project { .. }))
+}
+
+/// Steps of a task, `all`, `race`.
+pub fn steps(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| {
+        matches!(e, ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. })
+    })
+}
+
+/// Operations of core, which the kernel performs.
+pub fn engine(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Engine { .. }))
+}
+
+/// `eventually` and `within`.
+pub fn liveness(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Liveness { .. }))
+}
+
+/// `ToData` and `FromData`.
+pub fn conversions(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::ToData(_) | ExprKind::FromData { .. }))
+}
+
+/// What the optimiser makes of a chain of `list.*`.
+pub fn passes(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Iter { .. }))
+}
+
+/// A `match` whose arms are statements.
+pub fn match_statements(lir: &Lir) -> Vec<Diag> {
+    statements(lir, |s| matches!(s, StmtKind::Match { .. }).then_some("a `match` whose arms are statements"))
+}
+
+/// A write inside an array.
+pub fn array_places(lir: &Lir) -> Vec<Diag> {
+    statements(lir, |s| match s {
+        StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } => {
+            place.path.iter().any(|x| matches!(x, PlaceStep::ArrayIndex(_))).then_some("a write inside an array")
         }
+        _ => None,
+    })
+}
+
+/// A pattern of a record.
+pub fn record_patterns(lir: &Lir) -> Vec<Diag> {
+    patterns(lir, "a pattern of a record", |s| {
+        let path = match s {
+            PatStep::Tag { path, .. }
+            | PatStep::Event { path, .. }
+            | PatStep::Equals { path, .. }
+            | PatStep::Within { path, .. }
+            | PatStep::Bind { path, .. } => path.as_slice(),
+            PatStep::Never => &[],
+        };
+        path.iter().any(|p| matches!(p, PathStep::Field { .. }))
+    })
+}
+
+/// A pattern that is a range.
+pub fn range_patterns(lir: &Lir) -> Vec<Diag> {
+    patterns(lir, "a pattern that is a range", |s| matches!(s, PatStep::Within { .. }))
+}
+
+// ---- primitives ----
+
+/// The low bits of a number, wrapping, and counting them.
+pub fn bit_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| {
+        matches!(
+            p,
+            Prim::IntWrap
+                | Prim::IntWrapMul
+                | Prim::IntWrapPow
+                | Prim::IntTrailingZeros
+                | Prim::IntLeadingZeros
+                | Prim::IntCountOnes
+        )
+    })
+}
+
+/// `int.div_round`: a quotient and how to round it.
+pub fn rounding(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::IntDivRound))
+}
+
+/// `exact.*`.
+pub fn exact_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("exact."))
+}
+
+/// `float.*`.
+pub fn float_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("float."))
+}
+
+/// `bytes.*`.
+pub fn bytes_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("bytes."))
+}
+
+/// `array.*`.
+pub fn array_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("array."))
+}
+
+/// `text.matches`.
+pub fn matches_prim(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::TextMatches))
+}
+
+/// `x in lo..=hi` over anything but `Int`.
+pub fn range_has(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::RangeHasOf))
+}
+
+/// `data.field`.
+pub fn data_field(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::DataField))
+}
+
+/// `step.at`.
+pub fn step_time(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::StepAt))
+}
+
+// ---- declarations ----
+
+/// A generic declaration and its instances.
+pub fn generics(lir: &Lir) -> Vec<Diag> {
+    let types = lir.types.iter().filter(|t| matches!(t.def, TypeDef::Template)).map(|t| &t.info);
+    let fns = lir.fns.iter().filter(|f| matches!(f.body, Body::Template)).map(|f| &f.info);
+    let rules = lir.rules.iter().filter(|r| matches!(r.body, Body::Template)).map(|r| &r.info);
+    let mut found: Vec<Diag> = types.chain(fns).chain(rules).map(|i| of(i, "a generic declaration")).collect();
+    found.extend(declared_so(lir, |i| (!i.args.is_empty()).then_some("an instance of a generic declaration")));
+    found
+}
+
+/// `@place(x)`.
+pub fn places(lir: &Lir) -> Vec<Diag> {
+    declared_so(lir, |i| i.place.as_ref().map(|_| "`@place`"))
+}
+
+/// The notes of libraries on a declaration.
+pub fn notes(lir: &Lir) -> Vec<Diag> {
+    declared_so(lir, |i| (!i.notes.is_empty()).then_some("a note of a library on a declaration"))
+}
+
+/// `@pii`, `@secret`, `@tenant` and row access.
+pub fn labels(lir: &Lir) -> Vec<Diag> {
+    let of_type = |t: &TypeDecl| match &t.def {
+        TypeDef::Record { fields } => fields.iter().any(|f| !f.labels.is_empty()),
+        TypeDef::Sum { variants } => variants.iter().flat_map(|v| &v.fields).any(|f| !f.labels.is_empty()),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
+    };
+    let labelled = |ps: &[Param]| ps.iter().any(|p| !p.labels.is_empty());
+    let types = lir.types.iter().filter(|t| of_type(t)).map(|t| &t.info);
+    let fns = lir.fns.iter().filter(|f| labelled(&f.params)).map(|f| &f.info);
+    let rules = lir.rules.iter().filter(|r| labelled(&r.params)).map(|r| &r.info);
+    types.chain(fns).chain(rules).map(|i| of(i, "a label")).collect()
+}
+
+/// `@pre`, `@post`, `old`.
+pub fn contracts(lir: &Lir) -> Vec<Diag> {
+    let fns = lir.fns.iter().flat_map(|f| f.pre.iter().chain(&f.post));
+    let rules = lir.rules.iter().flat_map(|r| r.pre.iter().chain(&r.post));
+    fns.chain(rules).map(|c| refused(c.span, "`@pre` and `@post`")).collect()
+}
+
+/// `@access`, on a rule and on a `query`.
+pub fn access(lir: &Lir) -> Vec<Diag> {
+    guards(lir, "`@access`", |g| g.kind == GuardKind::Access)
+}
+
+/// Who may take the edge of a flow.
+pub fn edges(lir: &Lir) -> Vec<Diag> {
+    guards(lir, "who may move a `flow`", |g| g.kind == GuardKind::Edge)
+}
+
+/// A guard whose error has data.
+pub fn guard_data(lir: &Lir) -> Vec<Diag> {
+    guards(lir, "the data of a guard's error", |g| !g.error.args.is_empty())
+}
+
+/// `@idempotent`.
+pub fn replays(lir: &Lir) -> Vec<Diag> {
+    lir.rules.iter().filter_map(|r| r.replay.as_ref()).map(|x| refused(x.key.span, "`@idempotent`")).collect()
+}
+
+/// `@memo`.
+pub fn memos(lir: &Lir) -> Vec<Diag> {
+    lir.fns.iter().filter(|f| f.memo.is_some()).map(|f| of(&f.info, "`@memo`")).collect()
+}
+
+/// `@within` and `@alloc`.
+pub fn budgets(lir: &Lir) -> Vec<Diag> {
+    let costs = |b: &Budget| b.within.is_some() || b.no_alloc;
+    let fns = lir.fns.iter().filter(|f| costs(&f.budget)).map(|f| &f.info);
+    let rules = lir.rules.iter().filter(|r| costs(&r.budget)).map(|r| &r.info);
+    fns.chain(rules).map(|i| of(i, "a budget")).collect()
+}
+
+/// Events, timers, deadlines and tasks: whatever waits.
+pub fn kernel(lir: &Lir) -> Vec<Diag> {
+    let events = lir.events.iter().map(|e| of(&e.info, "an `event`"));
+    let flows = lir.flows.iter().map(|f| of(&f.info, "a `flow`"));
+    let tasks = lir.rules.iter().filter(|r| r.task.is_some()).map(|r| of(&r.info, "a `task`"));
+    let timers =
+        lir.kernel.iter().flat_map(|k| &k.timers).map(|t| of(&lir.rule(t.rule).info, "a trigger that is a timer"));
+    let found: Vec<Diag> = events.chain(flows).chain(tasks).chain(timers).collect();
+    match (&lir.kernel, found.is_empty()) {
+        (Some(k), true) => vec![of(&lir.state(k.now).info, "a program that reads the clock")],
+        _ => found,
     }
-    out
+}
+
+/// `machine { }`.
+pub fn machine_bodies(lir: &Lir) -> Vec<Diag> {
+    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
+    let machine = |b: &Body| if let Body::Machine(e) = b { Some(e.span) } else { None };
+    bodies.filter_map(machine).map(|at| refused(at, "a `machine` body")).collect()
+}
+
+/// `@mmio`, and the owned values of a type.
+pub fn devices(lir: &Lir) -> Vec<Diag> {
+    let what = |s: &State| match s.role {
+        StateRole::Program | StateRole::Kernel => None,
+        StateRole::Device => Some("a device"),
+        StateRole::Ledger(_) => Some("a type whose values are owned"),
+    };
+    lir.states.iter().filter_map(|s| what(s).map(|w| of(&s.info, w))).collect()
+}
+
+/// `Replicated[T, eventual]`.
+pub fn replicated(lir: &Lir) -> Vec<Diag> {
+    lir.states.iter().filter(|s| s.level.is_some()).map(|s| of(&s.info, "a replicated state")).collect()
+}
+
+/// `@given(tasks[1] -> t)`.
+pub fn given_places(lir: &Lir) -> Vec<Diag> {
+    given(
+        lir,
+        "a place inside a state in `@given`",
+        |g| matches!(g, Given::Place { place, .. } if place.whole_state().is_none()),
+    )
+}
+
+/// `@given(add(1))`.
+pub fn given_calls(lir: &Lir) -> Vec<Diag> {
+    given(lir, "a call in `@given`", |g| matches!(g, Given::Do(_)))
+}
+
+/// `@given(Offline(after: 2))`.
+pub fn installs(lir: &Lir) -> Vec<Diag> {
+    given(lir, "a handler in `@given`", |g| matches!(g, Given::Install { .. }))
+}
+
+/// A law about time, a crash, or one world.
+pub fn laws(lir: &Lir) -> Vec<Diag> {
+    let what = |l: &Law| {
+        if l.trace.is_none() {
+            Some("a law of one world")
+        } else if l.crash {
+            Some("a law about a crash")
+        } else if l.timed || !l.deadlines.is_empty() || l.caused != l.traced {
+            Some("a law in whose trace time passes")
+        } else {
+            None
+        }
+    };
+    lir.laws.iter().filter_map(|l| what(l).map(|w| of(&l.info, w))).collect()
+}
+
+/// An operation that can be lost, that takes any argument, or that the kernel performs.
+pub fn operations(lir: &Lir) -> Vec<Diag> {
+    let mut used: Vec<(Span, &'static str)> = Vec::new();
+    walk::program_exprs(lir, &mut |e| {
+        let (ExprKind::Effect { handler, op, .. } | ExprKind::EffectRead { handler, op, .. }) = &e.kind else { return };
+        let op = &lir.handler(*handler).ops[*op as usize];
+        if op.fails.is_some() || op.kind == OpKind::Task {
+            used.push((e.span, "an operation that can be lost"));
+        } else if op.open {
+            used.push((e.span, "an operation that takes any argument"));
+        } else if op.native.is_some() {
+            used.push((e.span, "an operation of the kernel"));
+        }
+    });
+    used.into_iter().map(|(at, what)| refused(at, what)).collect()
+}
+
+/// An argument of a library's note that is a list, an expression, a truth or a name of the library.
+pub fn note_values(lir: &Lir) -> Vec<Diag> {
+    let plain = |n: &Note| n.args.iter().all(|a| plain_value(&a.value));
+    let rules = lir.rules.iter().filter(|r| !r.triggers.iter().all(plain));
+    let rules = rules.map(|r| of(&r.info, "this argument of a trigger"));
+    let apps = lir.apps.iter().filter(|a| !a.notes.iter().all(plain));
+    rules.chain(apps.map(|a| refused(a.span, "this argument of an app's note"))).collect()
+}
+
+fn plain_value(v: &NoteValue) -> bool {
+    match v {
+        NoteValue::Int(_) | NoteValue::Text(_) | NoteValue::Quantity { .. } => true,
+        NoteValue::Variant { args, .. } => args.iter().all(|a| plain_value(&a.value)),
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => false,
+    }
+}
+
+// ---- finding them ----
+
+fn of(info: &Info, what: &str) -> Diag {
+    refused(info.span, what).with_decl(&info.qualified)
+}
+
+fn declared_so(lir: &Lir, what: fn(&Info) -> Option<&'static str>) -> Vec<Diag> {
+    let infos = lir.types.iter().map(|t| &t.info).chain(lir.consts.iter().map(|c| &c.info));
+    let infos = infos.chain(lir.states.iter().map(|s| &s.info)).chain(lir.fns.iter().map(|f| &f.info));
+    let infos = infos.chain(lir.rules.iter().map(|r| &r.info)).chain(lir.events.iter().map(|e| &e.info));
+    let infos = infos.chain(lir.tests.iter().map(|t| &t.info)).chain(lir.laws.iter().map(|l| &l.info));
+    infos.filter_map(|i| what(i).map(|w| of(i, w))).collect()
+}
+
+fn guards(lir: &Lir, what: &str, is: fn(&Guard) -> bool) -> Vec<Diag> {
+    let all = lir.fns.iter().flat_map(|f| &f.guards).chain(lir.rules.iter().flat_map(|r| &r.guards));
+    all.filter(|g| is(g)).map(|g| refused(g.span, what)).collect()
+}
+
+fn given(lir: &Lir, what: &str, is: fn(&Given) -> bool) -> Vec<Diag> {
+    lir.tests.iter().filter(|t| t.given.iter().any(is)).map(|t| of(&t.info, what)).collect()
 }
 
 fn refused(span: Span, what: &str) -> Diag {
     Diag::unsupported(span, format!("this printer does not print {what}"))
 }
 
-/// One refusal per statement whose place `uses` the form.
-fn places(lir: &Lir, what: &str, uses: impl Fn(&Place) -> bool) -> Vec<Diag> {
+/// The first expression of each declaration of a type like this, and each declaration that holds one.
+fn typed(lir: &Lir, what: &str, is: fn(&LTy) -> bool) -> Vec<Diag> {
+    fn inside(t: &LTy, is: fn(&LTy) -> bool) -> bool {
+        is(t) || t.inside().into_iter().any(|t| inside(t, is))
+    }
     let mut out = Vec::new();
+    declarations(lir, &mut |info, t, _| {
+        if t.is_some_and(|t| inside(t, is)) {
+            out.push(refused(info.span, what).with_decl(&info.qualified));
+        }
+    });
+    walk::program_exprs(lir, &mut |e| {
+        if inside(&e.ty, is) {
+            out.push(refused(e.span, what));
+        }
+    });
+    once(out)
+}
+
+fn declared(lir: &Lir, what: &str, is: fn(&DTy) -> bool) -> Vec<Diag> {
+    fn inside(t: &DTy, is: fn(&DTy) -> bool) -> bool {
+        is(t) || t.inside().into_iter().any(|t| inside(t, is))
+    }
+    let mut out = Vec::new();
+    declarations(lir, &mut |info, _, d| {
+        if d.is_some_and(|d| inside(d, is)) {
+            out.push(refused(info.span, what).with_decl(&info.qualified));
+        }
+    });
     let mut stmt = |s: &Stmt| {
-        if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind
-            && uses(place)
+        if let StmtKind::Let { check: Some(d), .. } = &s.kind
+            && inside(d, is)
         {
             out.push(refused(s.span, what));
         }
     };
-    let mut expr = |e: &Expr| match &e.kind {
-        ExprKind::Block(b) => statements(b, &mut stmt),
-        ExprKind::Lambda(l) => {
-            if let LambdaBody::Block(b) = &l.body {
-                statements(b, &mut stmt);
+    all_statements(lir, &mut stmt);
+    once(out)
+}
+
+/// Takes the declaration, and one type of it: of a value, or as declared, or both.
+type Visit<'v> = &'v mut dyn FnMut(&Info, Option<&LTy>, Option<&DTy>);
+
+/// Every type a declaration has.
+fn declarations(lir: &Lir, f: Visit<'_>) {
+    fn params(info: &Info, ps: &[Param], f: Visit<'_>) {
+        ps.iter().for_each(|p| f(info, Some(&p.ty), Some(&p.check)));
+    }
+    for t in &lir.types {
+        let fields: Vec<&Field> = match &t.def {
+            TypeDef::Alias { of } => {
+                f(&t.info, None, Some(of));
+                Vec::new()
             }
+            TypeDef::Record { fields } => fields.iter().collect(),
+            TypeDef::Sum { variants } => variants.iter().flat_map(|v| &v.fields).collect(),
+            TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
+        };
+        fields.into_iter().for_each(|x| f(&t.info, Some(&x.ty), Some(&x.check)));
+    }
+    lir.consts.iter().for_each(|c| f(&c.info, Some(&c.ty), c.declared.as_ref()));
+    lir.states.iter().for_each(|s| f(&s.info, Some(&s.ty), Some(&s.check)));
+    for d in &lir.fns {
+        params(&d.info, &d.params, f);
+        f(&d.info, Some(&d.result), d.result_check.as_ref());
+    }
+    for d in &lir.rules {
+        params(&d.info, &d.params, f);
+        f(&d.info, Some(&d.result), d.result_check.as_ref());
+    }
+    for t in &lir.tests {
+        params(&t.info, &t.params, f);
+        f(&t.info, Some(&t.result), t.result_check.as_ref());
+    }
+    lir.laws.iter().for_each(|l| params(&l.info, &l.params, f));
+}
+
+/// Where a node like this is, named as [`name`] names it.
+fn nodes(lir: &Lir, is: fn(&ExprKind) -> bool) -> Vec<Diag> {
+    let mut out = Vec::new();
+    walk::program_exprs(lir, &mut |e| {
+        if is(&e.kind) {
+            out.push(refused(e.span, name(&e.kind)));
         }
-        _ => {}
+    });
+    once(out)
+}
+
+fn prims(lir: &Lir, is: fn(Prim) -> bool) -> Vec<Diag> {
+    let mut out = Vec::new();
+    let mut push = |p: Prim, at: Span| {
+        if is(p) {
+            out.push(refused(at, &format!("the primitive `{}`", p.name())));
+        }
     };
-    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
-    for b in bodies {
-        if let Body::Expr(e) = b {
-            walk::exprs(e, &mut expr);
+    walk::program_exprs(lir, &mut |e| match &e.kind {
+        ExprKind::Prim { op, .. } => push(*op, e.span),
+        ExprKind::Compare { links, .. } => links.iter().for_each(|(op, x)| push(*op, x.span)),
+        _ => {}
+    });
+    all_statements(lir, &mut |s| {
+        if let StmtKind::Mutate { op, .. } = &s.kind {
+            push(*op, s.span);
         }
-    }
-    lir.consts.iter().for_each(|c| walk::exprs(&c.value, &mut expr));
-    lir.tests.iter().for_each(|t| walk::block_exprs(&t.body, &mut expr));
-    lir.laws.iter().for_each(|l| walk::exprs(&l.body, &mut expr));
-    for arm in lir.handlers.iter().filter_map(|h| h.pretend.as_ref()).flat_map(|p| p.arms.iter().flatten()) {
-        walk::exprs(&arm.body, &mut expr);
-    }
-    lir.tests.iter().for_each(|t| statements(&t.body, &mut stmt));
+    });
+    once(out)
+}
+
+/// One refusal per statement `what` names a form of.
+fn statements(lir: &Lir, what: fn(&StmtKind) -> Option<&'static str>) -> Vec<Diag> {
+    let mut out = Vec::new();
+    all_statements(lir, &mut |s| out.extend(what(&s.kind).map(|w| refused(s.span, w))));
     out
 }
 
-/// Every statement of a block and of the `for`, `while` and `if` in it.
-fn statements(b: &Block, f: &mut dyn FnMut(&Stmt)) {
-    for s in &b.stmts {
-        f(s);
-        match &s.kind {
-            StmtKind::For { body, .. } | StmtKind::While { body, .. } => statements(body, f),
-            StmtKind::If { then, els, .. } => {
-                statements(then, f);
-                els.iter().for_each(|b| statements(b, f));
-            }
-            _ => {}
+fn patterns(lir: &Lir, what: &str, is: fn(&PatStep) -> bool) -> Vec<Diag> {
+    let mut out = Vec::new();
+    let mut pat = |p: &Pat, at: Span| {
+        if p.steps.iter().any(is) {
+            out.push(refused(at, what));
         }
-    }
+    };
+    walk::program_exprs(lir, &mut |e| match &e.kind {
+        ExprKind::Is { pat: p, .. } => pat(p, e.span),
+        ExprKind::Match { arms, .. } => arms.iter().for_each(|a| pat(&a.pat, a.value.span)),
+        _ => {}
+    });
+    all_statements(lir, &mut |s| {
+        if let StmtKind::Match { arms, .. } = &s.kind {
+            arms.iter().for_each(|a| pat(&a.pat, a.body.span));
+        }
+    });
+    once(out)
+}
+
+/// Every statement of a program.
+fn all_statements(lir: &Lir, f: &mut dyn FnMut(&Stmt)) {
+    walk::program_exprs(lir, &mut |e| walk::block_stmts(e, f));
+    lir.tests.iter().for_each(|t| walk::own_stmts(&t.body.stmts, f));
+}
+
+/// Each place once.
+fn once(mut found: Vec<Diag>) -> Vec<Diag> {
+    let mut seen = Vec::new();
+    found.retain(|d| {
+        let new = !seen.contains(&d.span);
+        seen.push(d.span);
+        new
+    });
+    found
 }

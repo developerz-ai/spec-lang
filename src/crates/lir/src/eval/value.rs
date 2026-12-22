@@ -5,7 +5,10 @@
 //! different kinds order by kind (only traces mix kinds; the order between
 //! them is the engine's).
 
+use super::machine::Halt;
 use crate::node::Lambda;
+use crate::ty::DTy;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{RuleId, TypeId};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -138,3 +141,8 @@ impl PartialEq for Value<'_> {
 }
 
 impl Eq for Value<'_> {}
+
+/// A type the evaluator has no values of.
+pub(super) fn new_type<'l>(ty: &DTy) -> Halt<'l> {
+    Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: a value of the type {ty:?}")).into()
+}

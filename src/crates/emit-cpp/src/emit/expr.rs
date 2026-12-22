@@ -7,6 +7,7 @@ use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
+use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::{DTy, LTy, Prim, walk};
 use spec_lang_syntax::Span;
 use std::fmt::Write;
@@ -50,7 +51,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::EffectRead { handler, op, .. } => {
                 Code::atom(format!("{}.{}()", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
             }
-            ExprKind::Prim { op, args } => {
+            ExprKind::Prim { op, args, .. } => {
                 let refs: Vec<&Expr> = args.iter().collect();
                 self.ordered(&refs, &e.ty, |a| prims::apply(*op, a))
             }
@@ -108,7 +109,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             ExprKind::Compare { first, links } => self.compare(e, first, links),
             ExprKind::Else { value, fallback, unwrap } => self.else_(value, fallback, *unwrap),
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 let refs: Vec<&Expr> = args.iter().collect();
                 let name = string_literal(name);
                 self.ordered(&refs, &e.ty, |a| {
@@ -137,6 +138,22 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             ExprKind::Range { lo, hi, inclusive } => {
                 Code::atom(format!("rt::Range{{{}, {}, {inclusive}}}", self.expr(lo).at(2), self.expr(hi).at(2)))
+            }
+            ExprKind::Float(_)
+            | ExprKind::Bytes(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::Project { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => {
+                self.g.unsupported(e.span, pending::name(&e.kind));
+                Code::atom(UNPRINTED)
             }
         }
     }

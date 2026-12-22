@@ -63,7 +63,7 @@ mod tests {
     use super::*;
 
     fn file(path: &str, text: &str) -> OutFile {
-        OutFile { path: path.to_string(), bytes: text.as_bytes().to_vec(), executable: path.starts_with("bin/") }
+        OutFile::new(path, text, path.starts_with("bin/"))
     }
 
     #[test]

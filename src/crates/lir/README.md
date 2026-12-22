@@ -24,8 +24,9 @@ Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where 
 State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none)
 Func     params (name, LTy, check DTy, default Expr?), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
 Rule     as Func, plus guards [(cond, Error)] in order and triggers (library notes as data)
-Handler  a library's operations (out.line, out.text) and its pretend: state + one arm per operation, run by tests
-Test     params, result LTy + check, given [state := Expr | end world of Test], body Block
+Handler  a library's operations (out.line, out.text), and which of the pretends tests run for it
+Pretend  configuration, state, one arm per operation
+Test     params, result LTy + check, given [Place := Expr | end world of Test], body Block
 Law      params, which is the trace, traced rules, start rules, body Expr
 Check    name, kind (case | test | property | law), what: Case{target, args, expect} | Test | Property | Law
 Manifest per app: target, shape, notes, params naming declarations, every reachable rule
@@ -45,6 +46,22 @@ Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Equals{pat
 ```
 
 Two kinds of type. `LTy` is every expression's: claims erased (an alias is its base, a range type `Int`), records and sums nominal, plus `Range`, `Func`, `Event[R]`, `Reply[R]`, `Failure`, `Step[R]`, `World`, `Trace[R]` for traces, and `Never` for `fail` and `?hole`. `DTy` is a declared type kept where a value is checked against it: ranges and `where` claims included.
+
+### In the tree, made by nothing yet
+
+The types name forms the lowering refuses today (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator answers each with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
+
+| Where | What |
+|---|---|
+| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty Outcome`, `Range` of any ordered type; as declared, also `Between FloatRange Len Func`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
+| `ExprKind` | `Float Bytes TryCall Project` · of a task `Step Look All Race` · `Engine` (the clock, the queue, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `StmtKind`, `Pat`, `Place` | `Match`, arms of statements · `PatStep::Within`, `PathStep::Field` · `PlaceStep::ArrayIndex` |
+| `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
+| `Info`, `Field`, `Param`, `State` | `args` of an instance, `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
+| `Lir` | `events`, `flows`, `kernel`: what waits is kept in ordinary states of `StateRole::Kernel`, so commit and rollback need nothing of their own for it · `durations`, `automata`, `kinds` · `vias`, the strategies that a `Via` names |
+| `Test`, `Law` | `Given::{Place, Do, Install}`: a place inside a state, a call, another pretend · a law without a trace, with deadlines, a crash, `eventually` |
+
+`plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest with `E-PLAN-REFUSED`, one per need.
 
 ## What each node means
 
@@ -173,6 +190,71 @@ The engine is the authority; these are its semantics, written so a printer can f
 | `step.before` | `(Step[R]) -> World` | the world before the call |
 | `step.after` | `(Step[R]) -> World` | the world after the call |
 
+The next ones are for the numbers beyond `Int`, `Bytes`, patterns over text and arrays. The lowering makes none of them, the evaluator refuses
+each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every printer that does not have it.
+
+| Primitive | Signature | Meaning |
+|---|---|---|
+| `int.div_round` | `(Int, Int, Rounding) -> Int` | the exact quotient, rounded; divisor 0 fails DivByZero; overflow stops E-RUNTIME |
+| `int.wrap` | `(Int, bits: Int, signed: Bool) -> Int` | the low `bits` bits, read as two's complement when signed; `bits` and `signed` are literals |
+| `int.wrap_mul` | `(Int, Int, bits: Int, signed: Bool) -> Int` | `int.wrap` of the exact product, which may pass 128 bits |
+| `int.wrap_pow` | `(Int, Int, bits: Int, signed: Bool) -> Int` | `int.wrap` of the exact power; a negative exponent stops E-CLAIM |
+| `int.trailing_zeros` | `(Int, bits: Int) -> Int` | zero bits below the lowest 1 of the low `bits` bits; of 0, `bits` |
+| `int.leading_zeros` | `(Int, bits: Int) -> Int` | zero bits above the highest 1 of the low `bits` bits; of 0, `bits` |
+| `int.count_ones` | `(Int, bits: Int) -> Int` | the 1s among the low `bits` bits |
+| `exact.of` | `(Int, scale: Int) -> Exact` | n / 10^scale; `scale` is a literal |
+| `exact.add` | `(Exact, Exact) -> Exact` | exact and reduced; a part past 128 bits stops E-RUNTIME, here and below |
+| `exact.sub` | `(Exact, Exact) -> Exact` | exact difference |
+| `exact.mul` | `(Exact, Exact) -> Exact` | exact product |
+| `exact.div` | `(Exact, Exact) -> Exact` | exact quotient; divisor 0 fails DivByZero |
+| `exact.pow` | `(Exact, Int) -> Exact` | exact power; a negative exponent stops E-CLAIM |
+| `exact.neg` | `(Exact) -> Exact` | negation |
+| `exact.abs` | `(Exact) -> Exact` | absolute value |
+| `exact.min` | `(Exact, Exact) -> Exact` | the smaller |
+| `exact.max` | `(Exact, Exact) -> Exact` | the larger |
+| `exact.lt` | `(Exact, Exact) -> Bool` | a < b, by value |
+| `exact.le` | `(Exact, Exact) -> Bool` | a <= b |
+| `exact.gt` | `(Exact, Exact) -> Bool` | a > b |
+| `exact.ge` | `(Exact, Exact) -> Bool` | a >= b |
+| `exact.round` | `(Exact, scale: Int, Rounding) -> Int` | x * 10^scale, rounded: a decimal of that scale |
+| `exact.sum` | `(List[Exact]) -> Exact` | the sum, 0 when empty |
+| `float.ratio` | `(Int, Int) -> Float` | the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a |
+| `float.add` | `(Float, Float) -> Float` | binary64, nearest, ties to even; never fused, never reordered |
+| `float.sub` | `(Float, Float) -> Float` | as float.add |
+| `float.mul` | `(Float, Float) -> Float` | as float.add |
+| `float.div` | `(Float, Float) -> Float` | as float.add; by zero gives inf, -inf or NaN |
+| `float.pow` | `(Float, Int) -> Float` | r = 1.0, then n times r = r * x; a negative exponent stops E-CLAIM |
+| `float.neg` | `(Float) -> Float` | negation; of 0.0, 0.0 |
+| `float.abs` | `(Float) -> Float` | absolute value |
+| `float.sqrt` | `(Float) -> Float` | the correctly rounded square root; of a negative number, NaN |
+| `float.min` | `(Float, Float) -> Float` | the smaller; NaN is the greatest number |
+| `float.max` | `(Float, Float) -> Float` | the larger |
+| `float.lt` | `(Float, Float) -> Bool` | a < b in the order with one NaN, last, and one zero |
+| `float.le` | `(Float, Float) -> Bool` | a <= b |
+| `float.gt` | `(Float, Float) -> Bool` | a > b |
+| `float.ge` | `(Float, Float) -> Bool` | a >= b |
+| `float.round` | `(Float, Rounding) -> Int` | exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME |
+| `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
+| `text.matches` | `(Text, Regex) -> Bool` | the automaton accepts the whole text |
+| `bytes.size` | `(Bytes) -> Int` | number of bytes |
+| `bytes.index` | `(Bytes, Int) -> Int` | the byte at i from 0, 0..=255; outside fails Missing |
+| `bytes.take` | `(Bytes, Int) -> Bytes` | the first n bytes, all when fewer; a negative n is 0 |
+| `bytes.drop` | `(Bytes, Int) -> Bytes` | all but the first n bytes; a negative n is 0 |
+| `bytes.concat` | `(Bytes, Bytes) -> Bytes` | `a + b` |
+| `bytes.text` | `(Bytes) -> Text` | strict UTF-8; anything else fails NotText |
+| `bytes.list` | `(Bytes) -> List[Int]` | every byte, 0..=255 |
+| `bytes.of_list` | `(List[Int]) -> Bytes` | an item outside 0..=255 stops E-CLAIM |
+| `bytes.of_int` | `(Int, count: Int, little: Bool) -> Bytes` | the low 8 * count bits, two's complement; `count` and `little` are literals |
+| `bytes.int` | `(Bytes, little: Bool, signed: Bool) -> Int` | the number those bytes are; at most 8 of them |
+| `bytes.lt` | `(Bytes, Bytes) -> Bool` | byte order; a prefix comes first |
+| `bytes.le` | `(Bytes, Bytes) -> Bool` | byte order |
+| `bytes.gt` | `(Bytes, Bytes) -> Bool` | byte order |
+| `bytes.ge` | `(Bytes, Bytes) -> Bool` | byte order |
+| `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
+| `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
+| `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
+| `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
+| `step.at` | `(Step[R]) -> Time` | the time of the step |
 
 ## Tests as data
 
@@ -208,7 +290,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
 3. The 93 primitives above, each once.
-4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives.
+4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.
 7. Tests: every `Check` as a native test named `check.name`, printing `{"check", "status"}` lines; the generator and seeds above for properties and laws; `blocked` for a check that reaches an `Extern`.

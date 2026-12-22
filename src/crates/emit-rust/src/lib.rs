@@ -18,13 +18,16 @@ mod expr;
 mod machine;
 mod names;
 mod pat;
+mod pending;
 mod prim;
 mod project;
 mod stmt;
 mod undo;
 
+use pending::PENDING;
 use spec_lang_diag::Diag;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The Rust printer: `@target(rust)`.
 #[derive(Debug)]
@@ -38,7 +41,8 @@ impl Printer for Rust {
         &["rust"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         project::tests(lir)
     }
 
@@ -47,6 +51,7 @@ impl Printer for Rust {
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         project::app(lir, app)
     }
 }

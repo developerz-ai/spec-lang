@@ -60,11 +60,11 @@ pub fn runtime_files(files: &[(&str, &str)]) -> impl Iterator<Item = OutFile> {
 }
 
 pub fn file(path: &str, text: &str) -> OutFile {
-    OutFile { path: path.to_string(), bytes: text.as_bytes().to_vec(), executable: false }
+    OutFile::new(path, text, false)
 }
 
 pub fn script(path: &str, text: &str) -> OutFile {
-    OutFile { path: path.to_string(), bytes: text.as_bytes().to_vec(), executable: true }
+    OutFile::new(path, text, true)
 }
 
 /// A runtime file with the line that says where it comes from.

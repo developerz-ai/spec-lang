@@ -5,7 +5,7 @@
 
 use spec_lang_emit_ruby::PRINTER;
 use spec_lang_lir::eval::Config;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -59,8 +59,10 @@ fn path<'a>(files: &'a [OutFile], path: &str) -> &'a OutFile {
 #[test]
 fn the_same_program_prints_the_same_bytes() {
     let project = repo().join("pocs/todo-app/src");
-    let (one, two) =
-        (PRINTER.tests(&lower(&project)).expect("prints"), PRINTER.tests(&lower(&project)).expect("prints"));
+    let (one, two) = (
+        PRINTER.tests(&lower(&project), &TestsMode::default()).expect("prints"),
+        PRINTER.tests(&lower(&project), &TestsMode::default()).expect("prints"),
+    );
     assert_eq!(one, two);
     let mut paths: Vec<&str> = one.iter().map(|f| f.path.as_str()).collect();
     let all = paths.len();
@@ -117,7 +119,12 @@ fn every_printed_file_parses_without_a_warning() {
     for (name, files) in [
         ("todo", PRINTER.app(&lower(&repo().join("pocs/todo-app/src")), "TodoRuby").expect("prints")),
         ("skyhop", PRINTER.app(&lower(&repo().join("pocs/platformer/src")), "SkyhopRuby").expect("prints")),
-        ("loops", PRINTER.tests(&lower(&repo().join("src/corpus/f19-loops-var-return"))).expect("prints")),
+        (
+            "loops",
+            PRINTER
+                .tests(&lower(&repo().join("src/corpus/f19-loops-var-return")), &TestsMode::default())
+                .expect("prints"),
+        ),
     ] {
         let dir = scratch(name);
         write(&dir, &files);
@@ -136,7 +143,7 @@ fn every_printed_file_parses_without_a_warning() {
 /// The project printed for `project`, in a scratch directory.
 fn printed(name: &str, project: &Path) -> PathBuf {
     let dir = scratch(name);
-    write(&dir, &PRINTER.tests(&lower(project)).expect("prints"));
+    write(&dir, &PRINTER.tests(&lower(project), &TestsMode::default()).expect("prints"));
     dir
 }
 
@@ -224,7 +231,7 @@ fn a_digest_is_fnv_1a_over_lines() {
 
 #[test]
 fn a_rule_names_every_state_a_call_of_it_writes() {
-    let files = PRINTER.tests(&lower(&programs().join("writes"))).expect("prints");
+    let files = PRINTER.tests(&lower(&programs().join("writes")), &TestsMode::default()).expect("prints");
     let program = String::from_utf8(path(&files, "lib/program.rb").bytes.clone()).expect("utf-8");
     for (rule, writes) in [
         ("quiet", Some("writes: %w[writes.n]")),
@@ -242,7 +249,7 @@ fn a_rule_names_every_state_a_call_of_it_writes() {
 
 #[test]
 fn a_projects_provenance_points_at_the_declarations() {
-    let files = PRINTER.tests(&lower(&repo().join("pocs/todo-app/src"))).expect("prints");
+    let files = PRINTER.tests(&lower(&repo().join("pocs/todo-app/src")), &TestsMode::default()).expect("prints");
     let text = |p: &str| String::from_utf8(path(&files, p).bytes.clone()).expect("utf-8");
     let spans = text("provenance.json");
     let add = spans.lines().find(|l| l.contains("\"decl\":\"todo.board.add\"")).expect("a span of the rule");

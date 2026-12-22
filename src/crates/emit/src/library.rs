@@ -158,7 +158,7 @@ fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> V
         match body {
             Body::Extern(x) if x.library.is_empty() => errors.push(without_library(info, &x.symbol)),
             Body::Extern(x) => add(&x.library),
-            Body::Expr(_) => {}
+            Body::Expr(_) | Body::Machine(_) | Body::Template => {}
         }
     }
     out
@@ -216,7 +216,13 @@ fn executable(app: &Manifest, runner: &Runtime) -> Result<String, Diag> {
         let note = app.notes.iter().find(|n| n.name == note)?;
         match &note.args.iter().find(|a| a.param == param)?.value {
             NoteValue::Text(t) => Some(t.clone()),
-            NoteValue::Int(_) | NoteValue::Quantity { .. } | NoteValue::Variant { .. } => None,
+            NoteValue::Int(_)
+            | NoteValue::Quantity { .. }
+            | NoteValue::Variant { .. }
+            | NoteValue::Bool(_)
+            | NoteValue::Name(_)
+            | NoteValue::List(_)
+            | NoteValue::Expr(_) => None,
         }
     });
     let name = named.unwrap_or_else(|| kebab(&app.name));
@@ -239,7 +245,7 @@ fn copy(dir: &Path, into: &str, out: &mut Vec<OutFile>) -> std::io::Result<()> {
         if path.is_dir() {
             copy(&path, &to, out)?;
         } else {
-            out.push(OutFile { path: to, bytes: std::fs::read(&path)?, executable: is_executable(&path)? });
+            out.push(OutFile::new(to, std::fs::read(&path)?, is_executable(&path)?));
         }
     }
     Ok(())

@@ -5,6 +5,7 @@ use super::{Code, Sink, all_of, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Arm, Pat, PatStep, PathStep};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Prim, walk};
 
 /// A pattern on some subject.
@@ -40,6 +41,7 @@ impl Code<'_, '_, '_> {
                     let value_text = self.expr(value);
                     out.tests.push(self.equal(Prim::Eq, [at, value_text], [None, Some(value)], &value.ty));
                 }
+                PatStep::Within { .. } => out.tests.push(Text::atom(UNPRINTED)),
                 PatStep::Never => out.tests.push(Text::atom("false")),
                 PatStep::Bind { name, path, ty } => {
                     let at = self.path(subject, path);
@@ -60,6 +62,7 @@ impl Code<'_, '_, '_> {
             PathStep::VariantField { ty, tag, index } => {
                 format!("{at}.{}", self.out.plan.field(*ty, *tag as usize, *index as usize))
             }
+            PathStep::Field { .. } => UNPRINTED.to_string(),
             PathStep::TupleItem(i) => format!("{at}[{i}]"),
             PathStep::EventArg { index, .. } => format!("{at}.args[{index}]"),
         })

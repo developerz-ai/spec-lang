@@ -13,6 +13,7 @@ mod machine;
 mod module;
 mod names;
 mod out;
+mod pending;
 mod plan;
 mod pretend;
 mod program;
@@ -20,10 +21,12 @@ mod project;
 mod types;
 
 use file::Printed;
+use pending::PENDING;
 use plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Project;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The printer `spec-lang build` finds by target.
 #[derive(Debug)]
@@ -37,7 +40,8 @@ impl Printer for TypeScript {
         &["ts", "bun"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         let plan = Plan::new(lir);
         let mut files = Project::new();
         project::common(&mut files, "spec-lang-checks", "the program's checks");
@@ -46,6 +50,7 @@ impl Printer for TypeScript {
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         let plan = Plan::new(lir);
         app::project(&plan, app, program(&plan)?)
     }

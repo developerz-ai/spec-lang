@@ -4,7 +4,7 @@
 
 use super::machine::{Env, Halt, Halted, Machine};
 use super::show::show;
-use super::value::Value;
+use super::value::{Value, new_type};
 use crate::program::TypeDef;
 use crate::ty::{ClaimId, DTy};
 
@@ -99,12 +99,32 @@ impl<'l> Machine<'l> {
                         },
                         _ => no(&format!("a {}", decl.info.name)),
                     },
+                    TypeDef::Template => no("a type: it is a generic declaration"),
                     TypeDef::RuleSet { rules } => match v {
                         Value::Event(e) if rules.contains(&e.rule) => Ok(None),
                         _ => no("a call of one of its rules"),
                     },
                 }
             }
+            (
+                DTy::Time
+                | DTy::Decimal { .. }
+                | DTy::Word(_)
+                | DTy::Id(_)
+                | DTy::Date
+                | DTy::Url
+                | DTy::Token
+                | DTy::Regex
+                | DTy::Float
+                | DTy::Bytes
+                | DTy::Data
+                | DTy::Qty(..)
+                | DTy::Between { .. }
+                | DTy::FloatRange { .. }
+                | DTy::Len { .. }
+                | DTy::Func(..),
+                _,
+            ) => Err(new_type(ty)),
             (DTy::Trace(_), Value::Trace(_)) => Ok(None),
             (DTy::Trace(_), _) => no("a Trace"),
         }

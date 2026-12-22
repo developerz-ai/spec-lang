@@ -28,35 +28,47 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
             ir::OpKind::Task => return Err(Diag::unsupported(o.span, "a `task` operation")),
         };
         let result = o.result.as_ref().map_or(LTy::Unit, |t| low.erase(t));
-        ops.push(HandlerOp { name: o.name.clone(), kind, params, result, uses: o.uses.clone() });
+        // `refuse::handler` lets through no operation that would fill the last three.
+        ops.push(HandlerOp {
+            name: o.name.clone(),
+            kind,
+            params,
+            result,
+            uses: o.uses.clone(),
+            fails: None,
+            open: false,
+            native: None,
+        });
     }
-    let pretend = match prog.pretend_of(id) {
-        None => None,
-        Some(p) => {
-            refuse::pretend(p)?;
-            let mut t = Typer::new(low, format!("{decl}: pretend {}", p.info.name));
-            let state = decls::params(&mut t, &p.state)?;
-            let mut arms = Vec::new();
-            for (i, arm) in p.arms.iter().enumerate() {
-                let Some(arm) = arm else {
-                    arms.push(None);
-                    continue;
-                };
-                let op = &ops[i];
-                let tys: Vec<LTy> = op.params.iter().flatten().map(|p| p.ty.clone()).collect();
-                let mark = t.mark();
-                let params: Vec<(String, LTy)> = arm.params.iter().cloned().zip(tys).collect();
-                for (n, ty) in &params {
-                    t.bind(n, ty.clone());
-                }
-                let body = if op.kind == OpKind::Rule { t.expr(&arm.body) } else { t.expr_as(&arm.body, &op.result) };
-                t.reset(mark);
-                let mut body = body?;
-                t.finish_expr(&mut body);
-                arms.push(Some(PretendArm { params, body }));
-            }
-            Some(Pretend { name: p.info.name.clone(), state, arms })
+    Ok(Handler { name: h.info.name.clone(), library, labels: h.labels.clone(), ops, pretend: h.pretend })
+}
+
+/// A pretend and its arms, each typed by the operation of its handler in `handlers`.
+pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: &[Handler]) -> R<Pretend> {
+    let p = low.prog.pretend(id);
+    refuse::pretend(p)?;
+    let handler = &handlers[p.handler.index()];
+    let decl = format!("handler {}.{}: pretend {}", handler.library, handler.name, p.info.name);
+    let mut t = Typer::new(low, decl);
+    let state = decls::params(&mut t, &p.state)?;
+    let mut arms = Vec::new();
+    for (arm, op) in p.arms.iter().zip(&handler.ops) {
+        let Some(arm) = arm else {
+            arms.push(None);
+            continue;
+        };
+        let tys: Vec<LTy> = op.params.iter().flatten().map(|p| p.ty.clone()).collect();
+        let mark = t.mark();
+        let params: Vec<(String, LTy)> = arm.params.iter().cloned().zip(tys).collect();
+        for (n, ty) in &params {
+            t.bind(n, ty.clone());
         }
-    };
-    Ok(Handler { name: h.info.name.clone(), library, labels: h.labels.clone(), ops, pretend })
+        let body = if op.kind == OpKind::Rule { t.expr(&arm.body) } else { t.expr_as(&arm.body, &op.result) };
+        t.reset(mark);
+        let mut body = body?;
+        t.finish_expr(&mut body);
+        arms.push(Some(PretendArm { params, body }));
+    }
+    // `refuse::pretend` lets through none that has a configuration.
+    Ok(Pretend { name: p.info.name.clone(), handler: p.handler, config: Vec::new(), state, arms })
 }

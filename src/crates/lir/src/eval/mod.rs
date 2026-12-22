@@ -8,12 +8,14 @@
 mod conform;
 mod expr;
 mod generate;
+mod kernel;
 mod law;
 mod machine;
 mod prims;
 mod run;
 pub mod show;
 mod stmt;
+mod task;
 pub mod value;
 
 pub use machine::{Env, Flow, Halt, Halted, Machine};

@@ -11,6 +11,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 
 /// The type of a printed check, a printed test and the suite.
@@ -89,7 +90,7 @@ fn recursive(plan: &Plan<'_>) -> Vec<String> {
                 let height = variants.iter().map(|v| v.height).min();
                 variants.iter().filter(|v| Some(v.height) == height).map(|v| string_literal(&v.name)).collect()
             }
-            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Vec::new(),
+            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
         };
         format!("{}: [{}]", string_literal(&t.info.qualified), least.join(", "))
     };
@@ -145,11 +146,13 @@ impl Out<'_, '_> {
             Given::Test(parent) => {
                 format!("{{ test: {} }}", string_literal(&self.plan.lir.test(*parent).info.qualified))
             }
-            Given::State { state, value } => {
+            Given::Place { place, value } => {
+                let Some(state) = place.whole_state() else { return UNPRINTED.into() };
                 let value = self.of_world(|code| code.expr(value).at(prec::ARROW));
-                let name = string_literal(&self.plan.lir.state(*state).info.qualified);
+                let name = string_literal(&self.plan.lir.state(state).info.qualified);
                 format!("{{ state: {name}, value: {value} }}")
             }
+            Given::Do(_) | Given::Install { .. } => UNPRINTED.into(),
         }
     }
 

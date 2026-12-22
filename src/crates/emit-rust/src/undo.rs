@@ -33,7 +33,7 @@ impl Step {
         match step {
             PlaceStep::Field { ty, index } => Step::Field(*ty, *index),
             PlaceStep::MapKey(_) => Step::Key,
-            PlaceStep::ListIndex(_) => Step::Index,
+            PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => Step::Index,
         }
     }
 }

@@ -45,12 +45,17 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | what an expression becomes | `crates/ir/src/lower/expr/<form>.rs` |
 | which notes exist, where, and what one means | `crates/ir/src/lower/note/<group>.rs`, one row per note |
 | what a library (`libs/<name>/`) adds, how `use` finds it | `crates/ir/src/lower/library/`, `crates/ir/src/library.rs`; never a library's name in Rust |
+| a form that is refused, and what it is called when it is | `crates/ir/src/form.rs`; the arm that refuses it is one call into the file that will run it |
 | a library method | `crates/engine/src/stdlib/<receiver>.rs`; `seq.rs` holds what List, Set and ranges share |
+| arithmetic of numbers beyond `Int` | `crates/ir/src/num/`; in the interpreter `crates/engine/src/eval/number.rs` |
+| the clock, the queue, tasks, chance, faults, who may call | `crates/engine/src/machine/<concern>.rs`; what a step remembers of them: `StepRecord` |
 | rule atomicity, claims | `crates/engine/src/interp/rule.rs`, `conform.rs`; a write to a place: `eval/place.rs` |
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
 | what a check reads that it does not name (a new kind of declaration, a new thing laws draw) | `crates/testing/src/reads.rs`: what it leaves out is a stale pass |
 | which run decides when runs end differently | `crates/world/src/outcome.rs` |
 | a lint | `crates/check/src/lint.rs` |
+| a node, type or primitive of the LIR | `crates/lir/src/{node,ty,prim,program}.rs`; what a printer does not have yet: its `src/pending.rs`, forms in `crates/lir/src/pending.rs` |
+| what a target must keep of a program | `crates/lir/src/plan.rs` |
 | the type of an expression, what a member names | `crates/types/src/` |
 | a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
 | the family of a code, the lesson it teaches | `crates/diag/families.md`, `crates/diag/lessons.md` |

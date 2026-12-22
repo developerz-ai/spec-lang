@@ -1,7 +1,8 @@
-//! The 93 primitives, each as the C++ the runtime gives it.
+//! The primitives, each as the C++ the runtime gives it.
 
 use super::Code;
 use spec_lang_lir::Prim;
+use spec_lang_lir::pending::UNPRINTED;
 
 /// A primitive applied to printed arguments.
 pub fn apply(op: Prim, a: &[Code]) -> Code {
@@ -92,6 +93,8 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::StepReply => member("reply"),
         Prim::StepBefore => member("before"),
         Prim::StepAfter => member("after"),
+        // `pending` refuses a program with any other.
+        _ => Code::atom(UNPRINTED),
     }
 }
 

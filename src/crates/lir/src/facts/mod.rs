@@ -15,7 +15,7 @@ pub use effects::{Callee, Effects, any_order};
 
 use crate::node::*;
 use crate::prim::Prim;
-use crate::program::{Body, Field, Guard, Lir, Param, TypeDecl, TypeDef};
+use crate::program::{Body, Contract, Field, Guard, Lir, Param, TypeDecl, TypeDef};
 use crate::ty::{ClaimId, DTy, LTy};
 use crate::walk;
 use spec_lang_ir::{FnId, HandlerId, RuleId, TypeId};
@@ -35,10 +35,19 @@ pub struct Facts {
     ops: Vec<Vec<Effects>>,
     /// Calling a function value nothing more is known of.
     applied: Effects,
+    /// What a node nobody has looked into may do.
+    anything: Effects,
     trivial: Vec<bool>,
     boxed: BTreeSet<(TypeId, u32, u32)>,
     types: Vec<TypeFacts>,
     commits: Vec<Commit>,
+}
+
+/// `@pre`, `@post`, and what `old(..)` of them is.
+struct Contracts<'l> {
+    pre: &'l [Contract],
+    olds: &'l [(String, Expr)],
+    post: &'l [Contract],
 }
 
 #[derive(Debug, Default)]
@@ -66,6 +75,7 @@ impl Facts {
             claims: vec![Effects::default(); lir.claims.len()],
             ops: lir.handlers.iter().map(|h| vec![Effects::default(); h.ops.len()]).collect(),
             applied: Effects::default(),
+            anything: Effects::anything(lir),
             trivial: types::trivial(lir),
             boxed: types::boxed(lir),
             types: lir.types.iter().map(TypeFacts::of).collect(),
@@ -86,7 +96,9 @@ impl Facts {
         for i in 0..lir.types.len() {
             let mut check = match &lir.types[i].def {
                 TypeDef::Alias { of } => self.check(of),
-                TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => Effects::default(),
+                TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {
+                    Effects::default()
+                }
             };
             let fields = types::shapes(lir, TypeId(id32(i)));
             for (v, fields) in fields.into_iter().enumerate() {
@@ -109,11 +121,16 @@ impl Facts {
             set(&mut self.consts[i], new);
         }
         for (i, d) in lir.fns.iter().enumerate() {
-            let new = self.callable(&d.params, &[], &d.body, d.result_check.as_ref());
+            let contracts = Contracts { pre: &d.pre, olds: &d.olds, post: &d.post };
+            let new = self.callable(&d.params, &d.guards, contracts, &d.body, d.result_check.as_ref());
             set(&mut self.fns[i], recursive(new, Callee::Fn(FnId(id32(i)))));
         }
         for (i, d) in lir.rules.iter().enumerate() {
-            let new = self.callable(&d.params, &d.guards, &d.body, d.result_check.as_ref());
+            let contracts = Contracts { pre: &d.pre, olds: &d.olds, post: &d.post };
+            let mut new = self.callable(&d.params, &d.guards, contracts, &d.body, d.result_check.as_ref());
+            if d.replay.is_some() || d.task.is_some() {
+                new.add(&self.anything);
+            }
             set(&mut self.rules[i], recursive(new, Callee::Rule(RuleId(id32(i)))));
         }
         for (h, handler) in lir.handlers.iter().enumerate() {
@@ -121,7 +138,7 @@ impl Facts {
                 // The library's own runtime may stop on what a pretend never meets: a closed pipe, a full disk.
                 let mut new = Effects { stops: true, ..Effects::default() };
                 op.params.iter().flatten().for_each(|p| new.add(&self.check(&p.check)));
-                if let Some(arm) = handler.pretend.as_ref().and_then(|p| p.arms.get(k)).and_then(Option::as_ref) {
+                if let Some(arm) = lir.pretend_of(handler).and_then(|p| p.arms.get(k)).and_then(Option::as_ref) {
                     new.add(&self.effects(&arm.body));
                 }
                 new.ops.insert((HandlerId(id32(h)), id32(k)));
@@ -138,8 +155,15 @@ impl Facts {
         changed
     }
 
-    /// A call of a `fn` or a rule: defaults, parameter checks, guards, the body, the result's check.
-    fn callable(&self, params: &[Param], guards: &[Guard], body: &Body, result: Option<&DTy>) -> Effects {
+    /// A call of a `fn` or a rule: defaults, parameter checks, guards, contracts, the body, the result's check.
+    fn callable(
+        &self,
+        params: &[Param],
+        guards: &[Guard],
+        contracts: Contracts<'_>,
+        body: &Body,
+        result: Option<&DTy>,
+    ) -> Effects {
         let mut fx = Effects::default();
         for p in params {
             p.default.iter().for_each(|d| fx.add(&self.effects(d)));
@@ -147,10 +171,19 @@ impl Facts {
         }
         for g in guards {
             fx.add(&self.effects(&g.cond).handled());
-            fx.fail(&g.error);
+            g.error.args.iter().for_each(|a| fx.add(&self.effects(a)));
+            fx.fail(&g.error.name);
+            fx.fails_with_data |= !g.error.args.is_empty();
         }
+        for c in contracts.pre.iter().chain(contracts.post) {
+            fx.add(&self.effects(&c.cond).handled());
+            fx.stops = true;
+        }
+        contracts.olds.iter().for_each(|(_, e)| fx.add(&self.effects(e)));
         match body {
             Body::Expr(e) => fx.add(&self.effects(e)),
+            Body::Machine(_) => fx.add(&self.anything),
+            Body::Template => {}
             // An app stops when the library gives a value of another type.
             Body::Extern(_) => fx.add(&Effects { blocks: true, outside: true, stops: true, ..Effects::default() }),
         }
@@ -184,8 +217,23 @@ impl Facts {
     pub fn check(&self, d: &DTy) -> Effects {
         let mut fx = Effects::default();
         match d {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => {}
-            DTy::Range { .. } => fx.stops = true,
+            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Func(..) | DTy::Trace(_) => {}
+            DTy::Range { .. }
+            | DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data => fx.stops = true,
+            DTy::Qty(t, _) | DTy::Between { of: t, .. } | DTy::FloatRange { of: t, .. } | DTy::Len { of: t, .. } => {
+                fx = self.check(t);
+                fx.stops = true;
+            }
             DTy::Where(base, claim) => {
                 fx = self.check(base);
                 fx.add(&self.claim(*claim));
@@ -291,7 +339,9 @@ impl Facts {
             ExprKind::Unit
             | ExprKind::Bool(_)
             | ExprKind::Int(_)
+            | ExprKind::Float(_)
             | ExprKind::Text(_)
+            | ExprKind::Bytes(_)
             | ExprKind::Local(_)
             | ExprKind::Variant { .. }
             | ExprKind::Some(_)
@@ -335,7 +385,7 @@ impl Facts {
                 fx.outside = true;
             }
             ExprKind::EffectRead { handler, op, .. } => fx = self.op(*handler, *op),
-            ExprKind::Prim { op, args } => {
+            ExprKind::Prim { op, args, .. } => {
                 fx = prims::effects(*op, args.first(), args.get(1..).unwrap_or(&[]));
                 args.iter().filter(|a| matches!(a.ty, LTy::Func(..))).for_each(|a| fx.add(&self.apply(a)));
             }
@@ -343,12 +393,24 @@ impl Facts {
             ExprKind::VariantField { by_tag, .. } => fx.stops = by_tag.iter().any(Option::is_none),
             ExprKind::EventArg { by_rule, .. } => fx.stops = by_rule.iter().any(|(_, i)| i.is_none()),
             ExprKind::Compare { links, .. } => links.iter().for_each(|(op, _)| fx.add(&prims::effects(*op, None, &[]))),
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 fx.fail(name);
                 fx.fails_with_data = !args.is_empty();
             }
             ExprKind::Match { scrutinee, arms } => fx.stops = !self.covers(&scrutinee.ty, arms),
             ExprKind::Hole(_) => fx.blocks = true,
+            // Not looked into: never too little.
+            ExprKind::Project { .. }
+            | ExprKind::TryCall(_)
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => fx = self.anything.clone(),
         }
         fx
     }
@@ -397,7 +459,13 @@ impl Facts {
                 Some(PatStep::Equals { path, value: Expr { kind: ExprKind::Bool(b), .. } }) if path.is_empty() => {
                     bools.insert(*b);
                 }
-                Some(PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Equals { .. } | PatStep::Never) => {}
+                Some(
+                    PatStep::Tag { .. }
+                    | PatStep::Event { .. }
+                    | PatStep::Equals { .. }
+                    | PatStep::Within { .. }
+                    | PatStep::Never,
+                ) => {}
             }
         }
         bools.len() == 2 || matches!(scrutinee, LTy::Event(all) if all.iter().all(|r| rules.contains(r)))
@@ -448,6 +516,13 @@ impl Facts {
                 fx.add(&self.statements(&then.stmts));
                 els.iter().for_each(|b| fx.add(&self.statements(&b.stmts)));
             }
+            StmtKind::Match { scrutinee, arms } => {
+                fx = self.effects(scrutinee);
+                for a in arms {
+                    fx.add(&self.pat(&a.pat));
+                    fx.add(&self.statements(&a.body.stmts));
+                }
+            }
             StmtKind::Expect { subject, expect } => {
                 fx = self.effects(subject).handled();
                 match expect {
@@ -481,6 +556,7 @@ impl Facts {
                 // An assignment adds the key it ends in; anything else must be there.
                 PlaceStep::MapKey(_) if change.is_none() && i + 1 == p.path.len() => {}
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => fx.fail("Missing"),
+                PlaceStep::ArrayIndex(_) => fx.stops = true,
             }
         }
         p.check.iter().chain(&p.key).for_each(|d| fx.add(&self.check(d)));
@@ -497,7 +573,7 @@ impl TypeFacts {
             TypeDef::Sum { variants } => {
                 (variants.iter().map(|v| blank(&v.fields)).collect::<Vec<Vec<_>>>(), variants.len())
             }
-            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => (Vec::new(), 0),
+            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => (Vec::new(), 0),
         };
         TypeFacts { check: Effects::default(), fields, variants }
     }

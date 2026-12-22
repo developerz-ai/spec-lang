@@ -97,7 +97,7 @@ Every code is in [`crates/diag/codes.md`](crates/diag/codes.md) with what it enf
 |---|---|
 | `vocab.slg` | `Program.libraries[i]`: `notes` (an `@allows(app)` note, or a trigger with `@allows(on)`, with typed parameters: `Text`, `Int`, a range with an optional unit, or a sum the vocabulary declares), `handlers` (ids into `Program.handlers`: name, effect labels, operations with kind `rule`/`fn`/`test`, parameters and `@uses`), `app` (a shape: parameters naming a `rule` or `fn`, and a trigger a rule must carry); `use lib.handler;` offers another library's handler |
 | `contract.slg` | the module `<name>` (`Module.library` set), when it declares anything; its own `use` loads its libraries |
-| `pretend.slg` | `Handler.pretend`: state parameters with start values, one arm per operation, lowered like any body |
+| `pretend.slg` | `Program.pretends`, by `Handler.pretend`: state parameters with start values, one arm per operation, lowered like any body |
 
 Everything the check stage, lint and engine know about a library comes from that data: which notes exist and where (`lower/note/`), trigger and note arguments (`lower/library/uses.rs`, `note_use`), app shapes (`lower/decl/app.rs`), which effects exist and who may use them (`effect_of`), effect inference (`check/src/effects.rs`: an operation has its declared `@uses`; a `foreign` declaration may state any label a loaded handler declares), and what a test runs (`engine/src/interp/effect.rs`, `run_effect`: the pretend's arm over its state, which a rule called from outside commits or rolls back with the world). `grep -rnE '"(cli|game|raylib|tick|window|bin|store|screen|out)"|"[a-z]+\.(line|text|write|read)"|vocab::|GAME|OutLine|OutText|\.bin\b|\.store\b|\.window\b' crates/{syntax,ir,check,engine,testing,verbs,cli}/src` finds one line, the directory `out` the loader does not read. One place still names a library's note: a printer reads `bin` for the executable's name. `crates/view` draws every library effect as the one outside target `out` (`out.line`).
 
@@ -217,10 +217,11 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `wire` | what crosses a process boundary: one JSON type with its reader and writer, the JSON-RPC loop of a server, and SHA-256. No dependencies |
 | `diag` | the diagnostic shape; human and JSON renderings; the code registry, [`codes.md`](crates/diag/codes.md) |
 | `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program, what each word of the text means (`names`), what each declaration refers to (`refs`); **the public API emitters and views read** |
+| `types` | the type of every expression by its number, what a member names, what is left to show; `Checked`, a program that passed the check stage, which `engine`, `testing` and `lir` take. It types nothing yet: whoever asks keeps the answer it has without |
 | `check` | effects inferred against `@uses`; defaults; lint |
 | `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
 | `ledger` | `spec-lang.lock`: the first name of each declaration that has another today. `edit` writes it |
-| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
+| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the automaton of a `Regex`. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |

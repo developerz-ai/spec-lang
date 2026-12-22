@@ -1,5 +1,6 @@
 //! What evaluating a piece of a program can do besides give a value, and when two pieces may change places.
 
+use crate::program::Lir;
 use crate::ty::ClaimId;
 use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
 use std::collections::BTreeSet;
@@ -45,6 +46,27 @@ pub struct Effects {
 }
 
 impl Effects {
+    /// Everything a program can do: what is said of a node nobody has looked into.
+    pub(super) fn anything(lir: &Lir) -> Effects {
+        let id = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
+        let states: BTreeSet<StateId> = (0..lir.states.len()).map(|i| StateId(id(i))).collect();
+        let ops = lir.handlers.iter().enumerate();
+        let ops = ops.flat_map(|(h, d)| (0..d.ops.len()).map(move |k| (HandlerId(id(h)), id(k)))).collect();
+        Effects {
+            fails: BTreeSet::from(["any failure".to_string()]),
+            fails_with_data: true,
+            stops: true,
+            blocks: true,
+            reads: states.clone(),
+            writes: states,
+            ops,
+            outside: true,
+            applies: true,
+            allocates: true,
+            ..Effects::default()
+        }
+    }
+
     /// Both, one after the other or either.
     pub fn add(&mut self, o: &Effects) {
         self.fails.extend(o.fails.iter().cloned());

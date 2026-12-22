@@ -208,7 +208,7 @@ impl Needs<'_, '_> {
                             v.fields.iter().enumerate().map(move |(i, f)| (Some(tag as u32), i as u32, f))
                         })
                         .collect(),
-                    TypeDef::RuleSet { .. } => Vec::new(),
+                    TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
                 };
                 for (tag, i, f) in fields {
                     n.hard = !g.is_boxed(t, tag, i);
@@ -359,6 +359,8 @@ fn type_decl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let of_variant = &g.names.variants[t.index()];
     out.push_str(&origin(g, "type", &d.info));
     match &d.def {
+        // The types of a generic declaration are its instances.
+        TypeDef::Template => {}
         TypeDef::Alias { of } => {
             let _ = writeln!(out, "using {name} = {};", g.dty(of));
         }
@@ -437,7 +439,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
         out.push_str(&order_impl(name, own));
     }
     match &d.def {
-        TypeDef::RuleSet { .. } => {}
+        TypeDef::RuleSet { .. } | TypeDef::Template => {}
         TypeDef::Alias { of } => {
             if let Some(c) = fx.conform(of, "value") {
                 let _ = writeln!(out, "{valid} {{\nreturn {c};\n}}\n");
@@ -528,7 +530,8 @@ pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Opti
     let ret = if *res == LTy::Unit { Ret::Void } else { Ret::Value };
     let mut inner = String::new();
     match b {
-        Body::Expr(e) => fx.tail(e, &mut inner, ret),
+        Body::Expr(e) | Body::Machine(e) => fx.tail(e, &mut inner, ret),
+        Body::Template => {}
         Body::Extern(x) => {
             let args: Vec<String> = ps.iter().map(|p| fx.local(&p.name)).collect();
             let call = format!("{}({})", g.foreign_name(x), args.join(", "));
@@ -603,7 +606,7 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     prologue(&mut fx, &d.params, &mut out);
     for guard in &d.guards {
         let cond = fx.expr(&guard.cond);
-        let error = string_literal(&guard.error);
+        let error = string_literal(&guard.error.name);
         if g.facts.expr(&guard.cond).can_fail() {
             let _ = writeln!(out, "rt::guard([&] {{ return {}; }}, {error});", cond.s);
         } else {
@@ -660,7 +663,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
                         f.default.iter().for_each(|d| head.expr(lir, d));
                         claim_reach(g, &f.check, &mut all);
                     }),
-                    TypeDef::RuleSet { .. } => {}
+                    TypeDef::RuleSet { .. } | TypeDef::Template => {}
                 }
                 let info = &lir.ty(t).info;
                 let (mut decl, mut def) = (String::new(), String::new());
@@ -773,15 +776,9 @@ fn claim_reach(g: &Gen<'_>, d: &DTy, reach: &mut Reach) {
             reach.expr(g.lir, &g.lir.claim(*c).body);
             claim_reach(g, b, reach);
         }
-        DTy::Option(t) | DTy::List(t) | DTy::Set(t) => claim_reach(g, t, reach),
-        DTy::Map(k, v) => {
-            claim_reach(g, k, reach);
-            claim_reach(g, v, reach);
-        }
-        DTy::Tuple(ts) => ts.iter().for_each(|t| claim_reach(g, t, reach)),
         DTy::Named(t) => {
             reach.modules.insert(g.lir.ty(*t).info.module);
         }
-        _ => {}
+        _ => d.inside().into_iter().for_each(|t| claim_reach(g, t, reach)),
     }
 }

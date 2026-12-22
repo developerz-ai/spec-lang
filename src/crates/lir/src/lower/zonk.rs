@@ -14,7 +14,9 @@ pub(crate) fn each_ty(e: &mut Expr, f: &mut dyn FnMut(&mut LTy, Span)) {
         ExprKind::Unit
         | ExprKind::Bool(_)
         | ExprKind::Int(_)
+        | ExprKind::Float(_)
         | ExprKind::Text(_)
+        | ExprKind::Bytes(_)
         | ExprKind::Local(_)
         | ExprKind::Const(_)
         | ExprKind::State(_)
@@ -29,7 +31,13 @@ pub(crate) fn each_ty(e: &mut Expr, f: &mut dyn FnMut(&mut LTy, Span)) {
                 }
             }
         }
-        ExprKind::Some(x) => each_ty(x, f),
+        ExprKind::Some(x)
+        | ExprKind::TryCall(x)
+        | ExprKind::ToData(x)
+        | ExprKind::Project { value: x, .. }
+        | ExprKind::Step { call: x, .. }
+        | ExprKind::Look { value: x, .. }
+        | ExprKind::FromData { value: x, .. } => each_ty(x, f),
         ExprKind::Construct { args, .. } | ExprKind::CallFn { args, .. } | ExprKind::CallRule { args, .. } => {
             for a in args.iter_mut().flatten() {
                 each_ty(a, f);
@@ -38,6 +46,8 @@ pub(crate) fn each_ty(e: &mut Expr, f: &mut dyn FnMut(&mut LTy, Span)) {
         ExprKind::Effect { args, .. }
         | ExprKind::Prim { args, .. }
         | ExprKind::Fail { args, .. }
+        | ExprKind::All { branches: args, .. }
+        | ExprKind::Engine { args, .. }
         | ExprKind::Tuple(args)
         | ExprKind::List(args)
         | ExprKind::SetOf(args) => {
@@ -112,6 +122,19 @@ pub(crate) fn each_ty(e: &mut Expr, f: &mut dyn FnMut(&mut LTy, Span)) {
             each_ty(lo, f);
             each_ty(hi, f);
         }
+        ExprKind::Race { branches, timeout, .. } => {
+            timeout.iter_mut().for_each(|x| each_ty(x, f));
+            branches.iter_mut().for_each(|x| each_ty(x, f));
+        }
+        ExprKind::Liveness { trace, here, within, pred } => {
+            each_ty(trace, f);
+            here.iter_mut().chain(within).for_each(|x| each_ty(x, f));
+            each_ty(pred, f);
+        }
+        ExprKind::Iter { source, stages, sink } => {
+            each_ty(source, f);
+            stages.iter_mut().map(Stage::expr_mut).chain(sink.exprs_mut()).for_each(|x| each_ty(x, f));
+        }
     }
 }
 
@@ -119,6 +142,10 @@ fn pat_tys(p: &mut Pat, span: Span, f: &mut dyn FnMut(&mut LTy, Span)) {
     for s in &mut p.steps {
         match s {
             PatStep::Equals { value, .. } => each_ty(value, f),
+            PatStep::Within { lo, hi, .. } => {
+                each_ty(lo, f);
+                each_ty(hi, f);
+            }
             PatStep::Bind { ty, .. } => f(ty, span),
             PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never => {}
         }
@@ -171,6 +198,13 @@ fn stmt_tys(s: &mut Stmt, f: &mut dyn FnMut(&mut LTy, Span)) {
                 block_tys(b, f);
             }
         }
+        StmtKind::Match { scrutinee, arms } => {
+            each_ty(scrutinee, f);
+            for a in arms {
+                pat_tys(&mut a.pat, span, f);
+                block_tys(&mut a.body, f);
+            }
+        }
         StmtKind::Expect { subject, expect } => {
             each_ty(subject, f);
             match expect {
@@ -188,7 +222,7 @@ fn stmt_tys(s: &mut Stmt, f: &mut dyn FnMut(&mut LTy, Span)) {
 fn place_tys(p: &mut Place, span: Span, f: &mut dyn FnMut(&mut LTy, Span)) {
     f(&mut p.ty, span);
     for s in &mut p.path {
-        if let PlaceStep::MapKey(x) | PlaceStep::ListIndex(x) = s {
+        if let PlaceStep::MapKey(x) | PlaceStep::ListIndex(x) | PlaceStep::ArrayIndex(x) = s {
             each_ty(x, f);
         }
     }
@@ -203,6 +237,10 @@ fn default_unit(t: &LTy) -> LTy {
         LTy::Map(k, v) => LTy::map(default_unit(k), default_unit(v)),
         LTy::Tuple(ts) => LTy::Tuple(ts.iter().map(default_unit).collect()),
         LTy::Func(ps, r) => LTy::func(ps.iter().map(default_unit).collect(), default_unit(r)),
+        LTy::Outcome(x) => LTy::Outcome(Box::new(default_unit(x))),
+        LTy::Range(x) => LTy::range(default_unit(x)),
+        LTy::Qty(x, unit) => LTy::Qty(Box::new(default_unit(x)), unit.clone()),
+        // Nothing inside.
         other => other.clone(),
     }
 }

@@ -180,7 +180,7 @@ impl<'p> Typer<'_, 'p> {
             K::Range { lo, hi, inclusive } => {
                 let lo = self.expr_as(lo, &LTy::Int)?;
                 let hi = self.expr_as(hi, &LTy::Int)?;
-                mk(ExprKind::Range { lo: Box::new(lo), hi: Box::new(hi), inclusive: *inclusive }, LTy::Range)
+                mk(ExprKind::Range { lo: Box::new(lo), hi: Box::new(hi), inclusive: *inclusive }, LTy::range(LTy::Int))
             }
             K::Tuple(xs) => {
                 let xs = self.exprs(xs)?;
@@ -241,7 +241,7 @@ impl<'p> Typer<'_, 'p> {
             }
             K::Fail(f) => {
                 let args = self.failure(f)?;
-                mk(ExprKind::Fail { name: f.error.name.clone(), args }, LTy::Never)
+                mk(ExprKind::Fail { name: f.error.name.clone(), ty: f.error.ty, args }, LTy::Never)
             }
             K::Match { scrutinee, arms } => {
                 let s = self.expr(scrutinee)?;
@@ -311,11 +311,11 @@ impl<'p> Typer<'_, 'p> {
     /// value order separates them), after both are evaluated in order. A
     /// block: `let $left = a; let $right = b; return false;` (`true` for `!=`).
     fn unequal_types(&self, left: Expr, right: Expr, ne: bool, span: Span) -> Expr {
-        let st = |name: &str, value: Expr| Stmt {
-            span: value.span,
-            kind: StmtKind::Let { name: name.into(), mutable: false, ty: value.ty.clone(), check: None, value },
+        let st = |name: &str, value: Expr| {
+            let (at, ty) = (value.span, value.ty.clone());
+            Stmt::new(StmtKind::Let { name: name.into(), mutable: false, ty, check: None, value }, at)
         };
-        let ret = Stmt { kind: StmtKind::Return(Some(Expr::new(ExprKind::Bool(ne), LTy::Bool, span))), span };
+        let ret = Stmt::new(StmtKind::Return(Some(Expr::new(ExprKind::Bool(ne), LTy::Bool, span))), span);
         let block = Block { stmts: vec![st("$left", left), st("$right", right), ret], ty: LTy::Bool, span };
         Expr::new(ExprKind::Block(block), LTy::Bool, span)
     }
@@ -325,7 +325,7 @@ impl<'p> Typer<'_, 'p> {
     }
 
     pub(crate) fn prim(&self, op: Prim, args: Vec<Expr>, ty: LTy, span: Span) -> Expr {
-        Expr::new(ExprKind::Prim { op, args }, ty, span)
+        Expr::prim(op, args, ty, span)
     }
 
     /// A lambda with known parameter types.
@@ -539,7 +539,7 @@ impl<'p> Typer<'_, 'p> {
                 LTy::List(t) => self.unify(left, &t, span).map(|_| Prim::ListContains),
                 LTy::Set(t) => self.unify(left, &t, span).map(|_| Prim::SetContains),
                 LTy::Map(k, _) => self.unify(left, &k, span).map(|_| Prim::MapHas),
-                LTy::Range => self.unify(left, &LTy::Int, span).map(|_| Prim::RangeHas),
+                LTy::Range(of) if *of == LTy::Int => self.unify(left, &LTy::Int, span).map(|_| Prim::RangeHas),
                 LTy::Text => self.unify(left, &LTy::Text, span).map(|_| Prim::TextContains),
                 other => Err(Diag::error(
                     "E-TYPE-MISMATCH",

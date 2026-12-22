@@ -43,7 +43,8 @@ impl Out<'_, '_> {
         self.file.line(format!("/** `{}` of library `{}` in the checks. */", h.name, h.library));
         self.file.line(format!("class {class} implements {interface} {{"));
         let mut taken = Unique::new("");
-        let state = h.pretend.iter().flat_map(|p| &p.state);
+        let pretend = self.plan.lir.pretend_of(h);
+        let state = pretend.into_iter().flat_map(|p| &p.state);
         let kept: Vec<Kept<'_>> =
             state.map(|param| Kept { param, field: format!("#{}", taken.take(&camel(&param.name))) }).collect();
         for k in &kept {
@@ -52,7 +53,7 @@ impl Out<'_, '_> {
             self.file.line(format!("{}: {ty} = {};", k.field, first.unwrap_or_else(|| "undefined".into())));
         }
         for (i, op) in h.ops.iter().enumerate() {
-            let arm = h.pretend.as_ref().and_then(|p| p.arms.get(i)).and_then(Option::as_ref);
+            let arm = pretend.and_then(|p| p.arms.get(i)).and_then(Option::as_ref);
             self.file.blank();
             self.operation(self.plan.op(id, i), h, op, arm, &kept);
         }

@@ -12,7 +12,7 @@ pub(super) fn shapes(lir: &Lir, id: TypeId) -> Vec<&[Field]> {
         _ if d.builtin => Vec::new(),
         TypeDef::Record { fields } => vec![fields.as_slice()],
         TypeDef::Sum { variants } => variants.iter().map(|v| v.fields.as_slice()).collect(),
-        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Vec::new(),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
     }
 }
 
@@ -25,7 +25,7 @@ pub(super) fn trivial(lir: &Lir) -> Vec<bool> {
             let ok = match &lir.types[i].def {
                 TypeDef::Alias { of } => is_trivial(&out, of),
                 // The typing makes the two rule sets of an event and its declared type equal.
-                TypeDef::RuleSet { .. } => true,
+                TypeDef::RuleSet { .. } | TypeDef::Template => true,
                 TypeDef::Record { .. } | TypeDef::Sum { .. } => {
                     let id = TypeId(u32::try_from(i).unwrap_or(u32::MAX));
                     shapes(lir, id).into_iter().flatten().all(|f| is_trivial(&out, &f.check))
@@ -42,8 +42,24 @@ pub(super) fn trivial(lir: &Lir) -> Vec<bool> {
 
 pub(super) fn is_trivial(types: &[bool], d: &DTy) -> bool {
     match d {
-        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => true,
+        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Func(..) | DTy::Trace(_) => true,
         DTy::Range { .. } | DTy::Where(..) => false,
+        // Stored as something wider, or not looked at yet.
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. } => false,
         DTy::Named(t) => types[t.index()],
         DTy::Option(t) | DTy::List(t) | DTy::Set(t) => is_trivial(types, t),
         DTy::Map(k, v) => is_trivial(types, k) && is_trivial(types, v),
@@ -57,16 +73,29 @@ fn in_place(t: &LTy, out: &mut BTreeSet<TypeId>) {
         LTy::Named(id) => {
             out.insert(*id);
         }
-        LTy::Option(x) => in_place(x, out),
+        LTy::Option(x) | LTy::Outcome(x) => in_place(x, out),
         LTy::Tuple(xs) => xs.iter().for_each(|x| in_place(x, out)),
         LTy::Unit
         | LTy::Bool
         | LTy::Int
         | LTy::Text
+        | LTy::Time
+        | LTy::Decimal { .. }
+        | LTy::Exact
+        | LTy::Word(_)
+        | LTy::Id(_)
+        | LTy::Date
+        | LTy::Url
+        | LTy::Token
+        | LTy::Regex
+        | LTy::Float
+        | LTy::Bytes
+        | LTy::Data
+        | LTy::Qty(..)
         | LTy::List(_)
         | LTy::Set(_)
         | LTy::Map(..)
-        | LTy::Range
+        | LTy::Range(_)
         | LTy::Func(..)
         | LTy::Event(_)
         | LTy::Reply(_)

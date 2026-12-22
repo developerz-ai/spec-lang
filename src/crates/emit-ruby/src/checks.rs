@@ -9,6 +9,7 @@ use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::node::Expected;
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
 
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
@@ -68,11 +69,15 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
         for item in &t.given {
             given.push(match item {
                 Given::Test(parent) => format!("SUITE.after({})", code::string(&g.lir.test(*parent).info.qualified)),
-                Given::State { state, value } => {
-                    let head = format!("SUITE.set({})", code::string(&g.lir.state(*state).info.qualified));
+                Given::Place { place, value } => {
+                    let Some(state) = place.whole_state() else {
+                        return Err(g.unsupported(value.span, "a place inside a state in `@given`"));
+                    };
+                    let head = format!("SUITE.set({})", code::string(&g.lir.state(state).info.qualified));
                     let value = f.scoped(|f| f.value_lines(value))?;
                     code::block(&head, &[], &value).s
                 }
+                Given::Do(_) | Given::Install { .. } => UNPRINTED.into(),
             });
         }
         args.push(format!("given: {}", code::list("", "[", &given, "]")));

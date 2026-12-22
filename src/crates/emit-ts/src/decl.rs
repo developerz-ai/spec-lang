@@ -155,7 +155,7 @@ impl<'l> Code<'_, '_, 'l> {
             negated(&cond)
         };
         let fail = self.out.rt("fail");
-        self.line(format!("if ({refused}) {fail}({});", string_literal(&g.error)));
+        self.line(format!("if ({refused}) {fail}({});", string_literal(&g.error.name)));
         self.mark("guard", g.cond.span, from);
         self.assume(&g.cond, true);
     }

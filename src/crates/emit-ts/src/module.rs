@@ -20,7 +20,7 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     let here = |info: &Info| info.module == m;
     for (id, t) in (0..).map(TypeId).zip(&lir.types).filter(|(_, t)| here(&t.info) && !t.builtin) {
         match &t.def {
-            TypeDef::RuleSet { .. } => {}
+            TypeDef::RuleSet { .. } | TypeDef::Template => {}
             TypeDef::Alias { of } => out.declaration("type", &t.info, |out| out.alias(&t.info, of)),
             TypeDef::Record { fields } => out.declaration("type", &t.info, |out| out.record(id, &t.info, fields)),
             TypeDef::Sum { variants } => out.declaration("type", &t.info, |out| out.sum(id, &t.info, variants)),
@@ -182,9 +182,13 @@ impl<'l> Out<'_, 'l> {
 
     fn body(&mut self, body: &'l program::Body, info: &Info, params: &[Param], result: &LTy) -> Body<'l> {
         match body {
-            program::Body::Expr(e) => Body::Expr(e),
+            program::Body::Expr(e) | program::Body::Machine(e) => Body::Expr(e),
             program::Body::Extern(x) => {
                 self.foreign_decl(info, x, params, result);
+                Body::Foreign
+            }
+            program::Body::Template => {
+                self.unsupported(info.span, "a generic declaration");
                 Body::Foreign
             }
         }

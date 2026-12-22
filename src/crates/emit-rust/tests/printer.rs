@@ -6,7 +6,7 @@
 use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -60,7 +60,7 @@ fn todo_with(bin: &str, more: &str) -> Lir {
 
 /// `src/<file>.rs` of its checks project.
 fn module(lir: &Lir, file: &str) -> String {
-    let files = PRINTER.tests(lir).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let files = PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
     text(&files, &format!("src/{file}.rs")).unwrap_or_else(|| panic!("no src/{file}.rs")).to_string()
 }
 
@@ -82,9 +82,9 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
     for p in programs {
         let lir = lowered(&p);
         let Ok(lir) = lir else { panic_at(&p, lir.err()) };
-        let first = PRINTER.tests(&lir);
+        let first = PRINTER.tests(&lir, &TestsMode::default());
         let Ok(files) = first else { panic_at(&p, first.err().map(|d| format!("{d:?}"))) };
-        assert_eq!(Ok(&files), PRINTER.tests(&lir).as_ref().map_err(|_| ()), "{}", p.display());
+        assert_eq!(Ok(&files), PRINTER.tests(&lir, &TestsMode::default()).as_ref().map_err(|_| ()), "{}", p.display());
         for f in &files {
             let body = String::from_utf8_lossy(&f.bytes);
             assert!(!body.contains("#![allow"), "{}: {} switches a lint off", p.display(), f.path);
@@ -119,7 +119,7 @@ fn an_app_is_its_program_its_manifest_and_its_libraries_runtimes() {
 fn provenance_names_real_lines() {
     let p = root().join("pocs/todo-app/src");
     let Ok(lir) = lowered(&p) else { panic_at(&p, None) };
-    let Ok(files) = PRINTER.tests(&lir) else { panic_at(&p, None) };
+    let Ok(files) = PRINTER.tests(&lir, &TestsMode::default()) else { panic_at(&p, None) };
     let Some(prov) = text(&files, "provenance.json") else { panic_at(&p, Some("no provenance.json".into())) };
     for d in lir
         .fns

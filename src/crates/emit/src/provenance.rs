@@ -28,7 +28,7 @@ pub fn file<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Lines])>) -> OutF
         })
         .collect();
     let text = format!("{{\"spans\":[\n{}\n]}}\n", spans.join(",\n"));
-    OutFile { path: PATH.into(), bytes: text.into_bytes(), executable: false }
+    OutFile::new(PATH, text, false)
 }
 
 #[cfg(test)]

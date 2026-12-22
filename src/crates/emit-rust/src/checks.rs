@@ -7,6 +7,7 @@ use crate::dty::{draw, draw_params};
 use crate::names::ident;
 use spec_lang_ir::TestId;
 use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test};
 use spec_lang_lir::{LTy, Law};
 
@@ -121,19 +122,24 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
     for (k, g) in t.given.iter().enumerate() {
         match g {
             Given::Test(parent) => given.push(format!("Given::Test({})", parent.index())),
-            Given::State { state, value } => {
+            Given::Place { place, value } => {
+                let Some(state) = place.whole_state() else {
+                    given.push(UNPRINTED.into());
+                    continue;
+                };
                 let f = format!("given_{}_{k}", id.index());
-                let s = cx.lir.state(*state);
+                let s = cx.lir.state(state);
                 let mut fx = Fx::new(cx, None, true);
                 let v = fx.value(value);
                 let mut lines = v.pre.clone();
                 lines.push(format!("let v = {};", v.text));
                 lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
-                lines.push(format!("m.world.{} = v; Ok(())", cx.names.state(*state)));
+                lines.push(format!("m.world.{} = v; Ok(())", cx.names.state(state)));
                 let doc = format!("`@given({} -> ..)` of `{}`.", s.info.qualified, t.info.qualified);
                 items.push(function(&doc, &f, "()", &lines));
                 given.push(format!("Given::State({f})"));
             }
+            Given::Do(_) | Given::Install { .. } => given.push(UNPRINTED.into()),
         }
     }
     let path = cx.names.path(None, t.info.module, &ident(&t.info.name));
@@ -159,7 +165,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     let mut lines = Vec::new();
     let mut args = vec!["m".to_string()];
     for (pi, p) in l.params.iter().enumerate() {
-        if pi == l.trace {
+        if Some(pi) == l.trace {
             args.push("t".into());
             continue;
         }
