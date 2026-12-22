@@ -101,7 +101,7 @@ module Spec
 
       # The arguments of the run and how its attempt ended; nil when it wants another step.
       def pass(run, key, left)
-        record = @world.public_send(run.runs)[key]
+        record = @world.public_send(run.runs).fetch(key, nil)
         return if record.nil?
 
         rule(run.began).call([key]) if record.began.equal?(NONE)
@@ -158,7 +158,7 @@ module Spec
         limit, past = @strand.run.within
         return if limit.nil? || past == :report
 
-        began = @world.public_send(@strand.run.runs)[@strand.key].began
+        began = @world.public_send(@strand.run.runs).fetch(@strand.key).began
         return if now - began.value <= limit
 
         throw :over, past == :stop ? Ok.new(nil) : Err.new(Failure.new("Overrun"))

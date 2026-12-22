@@ -12,8 +12,7 @@ module Spec
     when Integer, String then a <=> b # UTF-8 bytes order as code points do
     when Array then compare_items(a, b)
     when true, false then a == b ? 0 : (a ? 1 : -1)
-    when ::Set then compare_items(a.to_a, b.to_a)
-    when Hash then compare_items(a.to_a, b.to_a)
+    when Set, Map then compare_items(a.to_a, b.to_a)
     when nil then 0
     when Some then b.is_a?(Some) ? compare(a.value, b.value) : -1
     when None then b.is_a?(None) ? 0 : 1

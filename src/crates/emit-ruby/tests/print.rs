@@ -253,7 +253,7 @@ most = [-1, 0, 1, 998, 999, 1997, 1998, 1999, 5000].flat_map do |number|
   of_set, looks = looks, 0
   wider = Spec::Maps.put(map, item, 1)
   numbers = [*(0...1000).map { |n| n * 2 }, number].uniq.sort
-  right = more.map(&:number) == numbers && wider.keys.map(&:number) == numbers && wider[item] == 1
+  right = more.map(&:number) == numbers && wider.keys.map(&:number) == numbers && wider.fetch(item) == 1
   abort "#{number} is not in its place" unless right && more.frozen? && wider.frozen?
   [of_set, looks]
 end.max
@@ -262,6 +262,52 @@ puts most <= 3 * 12 ? "few" : "#{most} looks"
 "##;
     let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whatever was added or taken out before, a Set and a Map say what a table that is sorted each time says, and what they
+/// were made from stays as it was.
+#[test]
+fn a_set_and_a_map_are_in_order_whatever_made_them() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("ordered", &repo().join("src/corpus/f24-rule-atomic"));
+    let script = r##"
+require "spec"
+Row = Data.define(:number)
+random = Random.new(1)
+same = lambda do |set, map, table|
+  rows = table.keys.sort_by(&:number)
+  fresh = [Spec::Sets.of(rows.shuffle(random: random)), Spec::Maps.of(table.to_a.shuffle(random: random))]
+  [set.to_a == rows, set.each.to_a == rows, set.size == rows.size, set.empty? == rows.empty?,
+   map.keys == rows, map.values == table.values_at(*rows), map.to_a == rows.map { |row| [row, table[row]] },
+   map.size == rows.size, rows.all? { |row| set.include?(row) && map.key?(row) && map.fetch(row) == table[row] },
+   [set, map] == fresh, [set, map].eql?(fresh), [set, map].hash == fresh.hash,
+   [set, map].all?(&:frozen?), Spec.compare(set, fresh[0]).zero?, Spec.compare(map, fresh[1]).zero?].all?
+end
+made = []
+40.times do
+  set, map, table = Spec::Sets::EMPTY, Spec::Maps::EMPTY, {}
+  60.times do |at|
+    row = Row.new(random.rand(25))
+    if random.rand(3).zero?
+      set, map = random.rand(2).zero? ? set - [row] : set - Spec::Sets.of([row]), map.except(row)
+      table = table.reject { |key, _| key == row }
+    else
+      set, map, table = Spec::Sets.add(set, row), Spec::Maps.put(map, row, at), table.merge(row => at)
+    end
+    made << [set, map, table]
+  end
+end
+wrong = made.count { |one| !same.call(*one) }
+one, two = made.last(2).map(&:first)
+wrong += 1 unless Spec::Sets.union(one, two).to_a == (one.to_a | two.to_a).sort_by(&:number)
+wrong += 1 if Spec::Sets::EMPTY == Spec::Maps::EMPTY
+puts "#{wrong} of #{made.size} wrong"
+"##;
+    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "0 of 2400 wrong\n", "{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

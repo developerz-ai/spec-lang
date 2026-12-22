@@ -8,7 +8,7 @@ require_relative "rounding"
 
 module Spec
   # A result of Float arithmetic: the language has one NaN, and one zero. As the same object a NaN equals itself in a
-  # List, a Set and a Hash.
+  # List, a Set and a Map.
   def self.float(result) = result.nan? ? Float::NAN : result + 0.0
 
   module Floats

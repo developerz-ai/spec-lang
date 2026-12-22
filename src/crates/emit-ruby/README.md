@@ -31,7 +31,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 |---|---|
 | `Int` | `Integer`, held to the engine's 128 bits: `Spec.int(a + b)` stops with `E-RUNTIME` where the result is computed, so before anything that comes after it. A command line or a store with a larger number holds no `Int` |
 | `Text`, `Bool`, `()` | a UTF-8 `String`, `true`/`false`, `nil` |
-| `List`, `Set`, `Map`, tuple | `Array`; `::Set` and `Hash` built in ascending value order; `Spec::Tuple` |
+| `List`, `Set`, `Map`, tuple | `Array`; `Spec::Set` and `Spec::Map`, a `::Set` and a `Hash` with their keys in ascending value order; `Spec::Tuple` |
 | `Option[T]` | `Spec::Some` or `Spec::NONE`, never `nil` |
 | a machine word, `Decimal`, `Time`, `Date`, `Id`, and any of them with a unit | the `Integer` the LIR stores; `Url` and `Token` a `String`. The value does not say what it is, so the printer hands its type to whatever shows it: `Spec.show(value, type)`. It does so only for such types |
 | `+%`, low bits | `Spec::Words`; a word that comes from an `Int` any other way is checked: E-CLAIM |
@@ -64,7 +64,7 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 | | Lines |
 |---|---|
 | this printer, `src/*.rs` | 3943 |
-| its runtime, `prelude/` | 4293 |
+| its runtime, `prelude/` | 4366 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |

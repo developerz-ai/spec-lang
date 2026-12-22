@@ -3,8 +3,8 @@
 # The runtime of the Ruby printer of spec-lang build: the values that are not plain Ruby values.
 # The same in every generated project; change the printer, not this file.
 #
-# Bool, Int, Text, List, Set and Map are true/false, Integer, a UTF-8 String, an Array, a Set and a Hash; a Set and
-# a Hash are kept in ascending order of the value order (spec/order.rb), so they iterate as the language says.
+# Bool, Int, Text and List are true/false, Integer, a UTF-8 String and an Array. A Set and a Map are a Spec::Set and a
+# Spec::Map (spec/prims.rb), which iterate in ascending order of the value order (spec/order.rb).
 # `()` is nil. A range is a Range of Integers. A function is a lambda.
 
 module Spec

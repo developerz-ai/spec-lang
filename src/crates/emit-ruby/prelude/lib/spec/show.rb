@@ -15,8 +15,8 @@ module Spec
     when true, false then value.to_s
     when nil then "()"
     when Array then show_items(value, type)
-    when ::Set then "Set(#{value.map { |item| show(item, type&.of) }.join(", ")})"
-    when Hash then "Map(#{value.map { |key, item| "#{show(key, type&.key)} -> #{show(item, type&.of)}" }.join(", ")})"
+    when Set then "Set(#{value.map { |item| show(item, type&.of) }.join(", ")})"
+    when Map then "Map(#{value.map { |key, item| "#{show(key, type&.key)} -> #{show(item, type&.of)}" }.join(", ")})"
     else show_other(value, type)
     end
   end
