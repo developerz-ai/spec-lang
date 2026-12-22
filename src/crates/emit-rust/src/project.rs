@@ -2,10 +2,10 @@
 //! the runtime, `Cargo.toml`, `bin/test`. Every Rust file is parsed and printed by `prettyplease`, so a printer
 //! bug is an error here and not in rustc.
 
-use crate::code::uses;
 use crate::cx::{Cx, Mode};
 use crate::decls::{needs_new, new_m};
 use crate::names::{bare, ident};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::Lines;
 use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
@@ -138,14 +138,46 @@ fn imported(path: &str, names: &[&str], own: &str) -> bool {
     }
 }
 
+/// The names that code finds by an import: not a field, nor the end of a path, nor a variant where its `enum` declares it.
+/// A call of `.show()` finds `Show`.
+fn names_used(code: TokenStream, in_enum: bool, out: &mut BTreeSet<String>) {
+    let (mut before, mut last, mut enum_named) = (' ', ' ', false);
+    for token in code {
+        let mut now = 'x';
+        match token {
+            TokenTree::Punct(p) => now = p.as_char(),
+            TokenTree::Ident(name) => {
+                let name = name.to_string();
+                // After `::` or `.`, but not after the `..` of a range or of `..rest`.
+                let of_another = (before, last) == (':', ':') || (last == '.' && before != '.');
+                let declared = in_enum && matches!(last, ' ' | ',' | ']');
+                if last == '.' && name == "show" {
+                    out.insert("Show".into());
+                }
+                enum_named |= name == "enum";
+                if !of_another && !declared {
+                    out.insert(name);
+                }
+            }
+            TokenTree::Group(g) => {
+                let variants = enum_named && g.delimiter() == Delimiter::Brace;
+                enum_named &= !variants;
+                now = if g.delimiter() == Delimiter::Bracket { ']' } else { 'x' };
+                names_used(g.stream(), variants, out);
+            }
+            TokenTree::Literal(_) => {}
+        }
+        (before, last) = (last, now);
+    }
+}
+
 /// `use` lines for the names a file's body uses; `spoken` are the program's own.
-fn imports(body: &str, own: &str, spoken: &BTreeSet<String>) -> String {
-    let code: String = body.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+fn imports(used: &BTreeSet<String>, own: &str, spoken: &BTreeSet<String>) -> String {
     let mut out = Vec::new();
     for (path, names) in IMPORTS.iter().filter(|(path, names)| imported(path, names, own)) {
-        let used = |n: &&&str| uses(&code, n) || (**n == "Show" && code.contains(".show()"));
-        let module = *path == "crate::rt" && code.contains("rt::");
-        let list: Vec<&str> = module.then_some("self").into_iter().chain(names.iter().filter(used).copied()).collect();
+        let module = *path == "crate::rt" && used.contains("rt");
+        let here = names.iter().copied().filter(|n| used.contains(*n));
+        let list: Vec<&str> = module.then_some("self").into_iter().chain(here).collect();
         match list.as_slice() {
             [] => {}
             ["self"] => out.push(format!("use {path};")),
@@ -153,7 +185,7 @@ fn imports(body: &str, own: &str, spoken: &BTreeSet<String>) -> String {
             many => out.push(format!("use {path}::{{{}}};", many.join(", "))),
         }
     }
-    let values = crate::value::TYPES.iter().filter(|(name, _)| !spoken.contains(*name) && uses(&code, name));
+    let values = crate::value::TYPES.iter().filter(|(name, _)| !spoken.contains(*name) && used.contains(*name));
     out.extend(values.map(|(name, file)| format!("use crate::rt::{file}::{name};")));
     out.join("\n")
 }
@@ -200,7 +232,14 @@ pub struct Printed {
 impl Printed {
     /// A Rust file, parsed and printed; `body` holds the marks `cx` has given since the last one.
     fn rust(&mut self, cx: &mut Cx<'_>, path: &str, header: &str, own: &str, body: &str) -> Result<(), Diag> {
-        let raw = format!("{header}\n{}\n\n{body}\n", imports(body, own, &cx.spoken));
+        let code = cx.marks.take(body).map_err(|why| broken(path, why))?.text;
+        let mut used = BTreeSet::new();
+        names_used(code.parse().map_err(|why| broken(path, why))?, false, &mut used);
+        // `pub use rt;` names the crate itself.
+        if !code.contains("rt::") {
+            used.remove("rt");
+        }
+        let raw = format!("{header}\n{}\n\n{body}\n", imports(&used, own, &cx.spoken));
         let taken = std::mem::take(&mut cx.marks).take(&raw).map_err(|why| broken(path, why))?;
         let file = syn::parse_file(&taken.text).map_err(|e| {
             let at = e.span().start();

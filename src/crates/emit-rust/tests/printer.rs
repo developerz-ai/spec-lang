@@ -497,7 +497,7 @@ fn what_is_printed_passes_the_linter() {
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("linted");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
     for f in files {
         let path = dir.join(&f.path);
         let made = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
@@ -520,6 +520,24 @@ fn a_function_as_wide_as_its_author_made_it_is_no_mistake() {
     };
     assert_eq!(of(7), None);
     assert!(of(8).is_some_and(|t| t.ends_with("\ntoo-many-arguments-threshold = 8\n")));
+}
+
+#[test]
+fn a_name_of_the_program_is_no_use_of_the_runtimes() {
+    let text = "type Bound = Check(no: Int) | Param;
+state law: Int = 0;
+rule claim(no: Int) = { law = no; }
+fn program(b: Bound) -> Int = match b { Check(no) => no; Param => 0; }
+law claimed(t: Trace[claim]) = t.steps.all(it.event.is(claim(_)));
+";
+    let files = PRINTER.tests(&source("demo", text), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    for f in files.iter().filter(|f| !f.path.starts_with("src/rt") && f.path.ends_with(".rs")) {
+        let body = String::from_utf8_lossy(&f.bytes);
+        let imported = body.lines().filter(|l| l.starts_with("use ")).collect::<Vec<_>>().join("\n");
+        for name in ["Claim", "Param"] {
+            assert!(!imported.contains(name), "{}: {imported}", f.path);
+        }
+    }
 }
 
 #[test]

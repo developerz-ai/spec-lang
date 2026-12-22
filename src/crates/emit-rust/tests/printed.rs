@@ -14,7 +14,7 @@ const VECTORS: &str = include_str!("../../lir/vectors/values.tsv");
 
 /// How each check of the program ends, by its name: the code it stops with, nothing when it passes.
 fn ends(name: &str, lir: &Lir) -> BTreeMap<String, String> {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-rust-{name}"));
     let files = PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
     for f in files {
         let path = dir.join(&f.path);
