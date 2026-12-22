@@ -1,3 +1,9 @@
 {
-  "tools": ["rust", "ruby", "cpp"]
+  "tools": ["rust", "ruby", "cpp"],
+  "programs": {
+    "rust": "gen/rust/target/release/chess",
+    "bun": "gen/bun/dist/chess",
+    "ruby": "gen/ruby/exe/chess",
+    "cpp": "gen/cpp/build/chess"
+  }
 }

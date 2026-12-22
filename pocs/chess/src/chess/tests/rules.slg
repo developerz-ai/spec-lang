@@ -7,6 +7,7 @@ use chess.ending.Verdict;
 use chess.fen;
 use chess.moves;
 use chess.notation;
+use chess.position.lawful;
 
 fn may(t: Text, move: Text) -> Bool = {
   let p = fen.read(t);
@@ -27,6 +28,23 @@ fn may(t: Text, move: Text) -> Bool = {
 @why("out of check, through check, into check: never. A rook may pass an attacked square, the king may not")
 test castling(t: Text, move: Text) -> Bool = {
   return may(t, move: move);
+}
+
+@cases(
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7", "e1g1") -> "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 4 7",
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7", "e1c1") -> "r3k2r/8/8/8/8/8/8/2KR3R b kq - 4 7",
+  ("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 3 7", "e8g8") -> "r4rk1/8/8/8/8/8/8/R3K2R w KQ - 4 8",
+  ("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 3 7", "e8c8") -> "2kr3r/8/8/8/8/8/8/R3K2R w KQ - 4 8",
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7", "a1a8") -> "R3k2r/8/8/8/8/8/8/4K2R b Kk - 0 7",
+  ("4k3/8/8/8/8/8/4P3/4K3 w - - 5 9", "e2e4") -> "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 9",
+  ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 9", "e5d6") -> "4k3/8/3P4/8/8/8/8/4K3 b - - 0 9",
+  ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8n") -> "N3k3/8/8/8/8/8/8/4K3 b - - 0 1",
+)
+@why("what is written when a move is made: two men castle, a right goes with the rook that is taken, the round is black's to end")
+test leads_to(t: Text, move: Text) -> Text = {
+  let p = fen.read(t);
+  let m = moves.legal(p).find(notation.by_squares(it) == move) else fail NoMove;
+  return fen.write(moves.after(p, m: m));
 }
 
 @cases(
@@ -55,6 +73,56 @@ test pins_and_checks(t: Text, move: Text) -> Bool = {
 }
 
 @cases(
+  "4k3/8/8/3pP3/8/8/8/4K2R w K d6 0 1" -> true,
+  "4k3/8/8/8/8/8/8/8 w - - 0 1" -> false,
+  "8/8/8/8/8/8/8/4K3 w - - 0 1" -> false,
+  "4k3/8/8/8/8/8/1P6/P3K3 w - - 0 1" -> false,
+  "1p2k3/8/8/8/8/8/1P6/4K3 w - - 0 1" -> false,
+  "4k3/8/8/8/8/8/8/4K2R w KQ - 0 1" -> false,
+  "4k3/8/8/8/8/8/4K3/7R w K - 0 1" -> false,
+  "4k3/8/8/8/8/8/8/4RK2 w - - 0 1" -> false,
+  "4k3/8/8/4P3/3p4/8/8/4K3 w - d5 0 1" -> false,
+  "4k3/8/3n4/3pP3/8/8/8/4K3 w - d6 0 1" -> false,
+  "4k3/3n4/8/3pP3/8/8/8/4K3 w - d6 0 1" -> false,
+  "4k3/8/8/3PP3/8/8/8/4K3 w - d6 0 1" -> false,
+)
+@why("a king each, no pawn on an outer rank, rights only for men at home, a square passed only just now, and nobody's king left to be taken")
+test makes_sense(t: Text) -> Bool = {
+  return lawful(fen.read(t));
+}
+
+@cases(
+  ("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", "4k3/8/8/8/8/8/8/R3K3 w Q - 8 5") -> true,
+  ("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", "4k3/8/8/8/8/8/8/R3K3 b Q - 0 1") -> false,
+  ("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", "4k3/8/8/8/8/8/8/R3K3 w - - 0 1") -> false,
+  ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1") -> false,
+  ("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1", "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1") -> true,
+)
+@why("9.2.2: who is to move and what they may do count, how the game came there does not")
+test same_position(a: Text, b: Text) -> Bool = {
+  return ending.same(fen.read(a), b: fen.read(b));
+}
+
+@cases(
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1") -> "O-O",
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1c1") -> "O-O-O",
+  ("5k2/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1") -> "O-O+",
+  ("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", "a1c1") -> "Qc1",
+  ("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", "e1e2") -> "Ke2",
+  ("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1", "e4e1") -> "Qee1",
+  ("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1", "h1e1") -> "Q1e1",
+  ("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1", "h4e1") -> "Qh4e1",
+  ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6") -> "exd6",
+  ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8q") -> "a8=Q+",
+)
+@why("file, rank or both only when they are needed; three queens that see one square need all three ways")
+test said(t: Text, move: Text) -> Text = {
+  let p = fen.read(t);
+  let all = moves.legal(p);
+  return notation.said(p, may: all, m: all.find(notation.by_squares(it) == move) else fail NoMove);
+}
+
+@cases(
   "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" -> ["a7a8b", "a7a8n", "a7a8q", "a7a8r"],
   "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"
     -> ["a7a8b", "a7a8n", "a7a8q", "a7a8r", "a7b8b", "a7b8n", "a7b8q", "a7b8r"],
@@ -75,7 +143,9 @@ test promotions(t: Text) -> List[Text] = {
   "4kb2/8/8/8/8/8/8/4KB2 w - - 0 1" -> Open,
   "2b1k3/8/8/8/8/8/8/4KB2 w - - 0 1" -> Draw(DeadPosition),
   "4k3/8/8/8/8/8/8/3NKN2 w - - 0 1" -> Open,
+  "4k3/8/8/8/8/8/8/4KN2 w - - 0 1" -> Draw(DeadPosition),
   "4kn2/8/8/8/8/8/8/4KB2 w - - 0 1" -> Open,
+  "4kn2/8/8/8/8/8/8/2B1K3 w - - 0 1" -> Open,
   "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1" -> Open,
 )
 @why("two knights cannot force mate, but mate can happen: that game goes on. Mate counts before the seventy-five moves")

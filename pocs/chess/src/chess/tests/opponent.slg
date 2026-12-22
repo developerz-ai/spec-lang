@@ -1,8 +1,12 @@
 // chess.tests.opponent: that the search finds what is there, and that what it leaves out changes nothing.
 
+use chess.board.Side;
+use chess.ending.Verdict;
 use chess.fen;
+use chess.game;
 use chess.moves;
 use chess.notation;
+use chess.opponent;
 use chess.position.Lawful;
 use chess.position.Position;
 use chess.position.in_check;
@@ -50,4 +54,18 @@ test leaving_moves_out_changes_nothing = {
     assert search.worth(p, depth: 1) == full(p, depth: 1);
     assert search.worth(p, depth: 2) == full(p, depth: 2);
   }
+}
+
+@why("the dearest prize is looked at first and is defended here: the free knight is the better one")
+test the_first_capture_is_not_the_last_word = {
+  let p = fen.read("7k/8/4p3/3r4/n7/8/8/K2Q4 w - - 0 1");
+  assert search.worth(p, depth: 0) == full(p, depth: 0);
+}
+
+@why("the machine's move is a move of the game: it can end it, and there is none after that")
+test the_machine_plays = {
+  game.set_up(fen.read("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"));
+  opponent.answer();
+  assert game.verdict() == Mate(White) and game.past.size == 1;
+  opponent.answer() -> fail GameOver;
 }

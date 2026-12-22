@@ -1,0 +1,23 @@
+[package]
+name = "chess"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "program"
+path = "src/lib.rs"
+
+[[bin]]
+name = "chess"
+path = "src/main.rs"
+
+[[bin]]
+name = "checks"
+path = "src/bin/checks.rs"
+
+[profile.release]
+debug = false
+
+# A printed project stands alone; it never joins an enclosing workspace.
+[workspace]

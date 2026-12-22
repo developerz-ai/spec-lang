@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08, 09, 10 and 12 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 13 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -13,7 +13,7 @@
 | 07 | [a second backend](07-second-backend/README.md) | platform independence | yes |
 | 08 | [todo app, four backends](../../pocs/todo-app/README.md) | one source to Rust, TypeScript, Ruby and C++, by hand and by `spec-lang build`, one parity suite | yes, four |
 | 09 | [platformer, four backends and a C library](../../pocs/platformer/README.md) | a fixed-tick 3D game: pure rules, laws over play, `foreign c` bindings to raylib in four languages by hand and by `spec-lang build`, pixel parity | yes, four |
-| 10 | [chess](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged by numbers known outside: the ways there are to make n moves | not yet |
+| 10 | [chess, four backends and a page](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged from outside: the ways there are to make n moves, and the moves another program lists; an opponent that chooses alike in four languages | yes, four |
 | 11 | [together, four backends and a page](../../pocs/together/README.md) | a text that several people edit with no server: every order of messages is a trace, the laws of a published paper, five published algorithms asked the same questions, four languages at one text | yes, four |
 | 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
 | 13 | [sheet](../../pocs/sheet/README.md) | a spreadsheet: a small language of its own, a graph recalculated in the right order, undo; laws against a plain second definition | yes, four |

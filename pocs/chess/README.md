@@ -36,25 +36,102 @@ fn safe(p: Position, m: Move) -> Bool = not in_check(moved(p, m: m), side: p.tur
 | `table` | the game as commands of a shell |
 | `laws` `tests/` | what holds of every game; the exceptions one by one; whole games of the books |
 
+![The page: a game after four moves, a bishop picked up, the squares it may go to marked](page.png)
+
+## Play it
+
+```bash
+bin/check apps            # builds the four programs and the page
+bin/chess page            # in the browser, against the printed TypeScript
+bin/chess ruby            # in the terminal, against any of the four
+bin/chess cpp count 4     # 197281: one command of one program; --help lists them
+```
+
+The page in [`scripts/`](scripts/) draws and passes on clicks. What may be played, what a move does, how it is written and when the game is over are answers of the printed program; the opponent thinks on a thread of its own, so the page stays awake. The terminal is one short loop in `bin/chess`.
+
+## Judged from outside
+
+| What | By |
+|---|---|
+| the ways there are to make n moves from six positions | [`vectors/perft.tsv`](vectors/perft.tsv): counts published for chess programs to test themselves with |
+| every legal move of sixty positions, written both ways, and why a game is over | [`vectors/positions.tsv`](vectors/positions.tsv): python-chess 1.11.2 |
+| whole games | [`vectors/games.tsv`](vectors/games.tsv): the Opera game, the Immortal game, Sam Loyd's stalemate in ten moves. Every move is understood as the books write it, the end is theirs, and the score comes out word for word |
+| each other | the same best move and the same value for it on five positions; one game of twelve moves in which the four take turns on one store, and the same game by each alone |
+
+`bun scripts/parity.ts` asks all of it; `--deep` goes further, `--only cpp` asks one.
+
+How deep each goes is a matter of its speed. These are the largest counts it is asked for:
+
+| Program | in the gate | with `--deep` |
+|---|---|---|
+| Rust, C++ | 674,624: 22 of the 28 counts | 15,833,292: all 28 |
+| TypeScript | 8,902: 14 of 28 | 97,862 |
+| Ruby | 8,902: 14 of 28 | 9,467 |
+
 ## Laws
 
-Each says something of any position, or of any game. They look from thirteen positions where an exception is near, one of them each time and one move on, and are green in under ten seconds of processor time (`user` of `time`, 8 cores with other work on them), so they are asked after every change.
+Each says something of any position, or of any game. They look from thirteen positions where an exception is near, one of them each time and now and then one move on. All of `spec-lang test src` takes about seven seconds of processor time ([method](findings.md#numbers)), so they are asked after every change.
 
-| Law or test | Is there for |
-|---|---|
-| the type `Lawful` of `current` | a move that leaves its own side in check, whatever rule makes it |
-| `what_a_move_leaves_behind` | pins, double checks, a king that steps back on the line of its check; a pawn taken in passing that stays; the fifty moves, which a capture or a pawn move starts again; a king or a rook that comes home and wants to castle |
-| `no_legal_move_is_left_out` | the quick way to the legal moves, held against the rule itself: a pawn taken in passing that uncovers a rook |
-| `only_knights_jump` | a pawn's first move of two squares over somebody; castling over somebody, out of check and through it |
-| `a_man_takes_what_it_attacks` | the two places that know how men move: where they go, and what they attack |
-| `an_ended_game_takes_no_move` | mate, stalemate and the draws |
-| `a_move_and_its_taking_back_is_nothing` | taking back |
-| `texts_say_one_thing` | FEN there and back; `Nbd7` where `Nd7` could be two moves |
-| `colours_do_not_matter` | a rule that is right for white and wrong for black |
-| `an_attacked_square_is_one_a_man_takes_on` | the tables, held against arithmetic on boards with any men at all |
-| `leaving_moves_out_changes_nothing` | the search, held against the same search that skips nothing |
+For each the mistake it is there for was planted. `bun scripts/planted.ts` does it again: it puts one mistake of [`planted/mistakes.json`](planted/mistakes.json) at a time into a copy of the program and counts how many of five seeds turn a check red. A position is given as its text here; the toolchain prints the arguments that lead to it.
 
-From outside: the counts of moves in [`vectors/perft.tsv`](vectors/perft.tsv) and the games of the books in [`vectors/games.tsv`](vectors/games.tsv). `src/` asks the first counts of each position and two short games; the deeper counts and the long games are for the printed programs, which come next.
+| Law or test | Planted mistake | Seeds | What the toolchain answered |
+|---|---|---|---|
+| `no_legal_move_is_left_out` | a man between king and rook is let go | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1`: f4 may not leave its rank |
+| | a king that moves is not looked at again | 5 of 5 | the same position: the king steps back on the line of the check |
+| | a pawn taken in passing is not looked at again | 5 of 5 | `8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1`: both pawns leave the rank and the queen sees the king |
+| `only_knights_jump` | the square the king passes may be attacked | 5 of 5 | `r3k2r/8/8/8/8/8/5r2/4K2R w Kq - 0 1` |
+| | castling out of check, short; long | 5 of 5 each | `4k3/8/8/8/8/4r3/8/R3K2R w KQ - 0 1` |
+| | the rook may jump over the knight's square | 5 of 5 | `r3kr2/8/8/8/8/8/8/RN2K2R w KQq - 0 1` |
+| | a pawn's first two squares go over somebody | 5 of 5 | `4k3/8/8/7N/4n3/n7/P3P3/4K2N w - - 0 1`: a2 |
+| `a_man_takes_what_it_attacks` | a pawn's first two squares end on somebody | 5 of 5 | the same position: e2 |
+| | a line ends before the man it meets | 5 of 5 | nothing can take from afar |
+| `what_a_move_leaves_behind` | the pawn taken in passing stays on the board | 5 of 5 | `8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1` |
+| | the square a pawn passed stays for the moves after | 5 of 5 | `8/2p5/3p4/KP5r/1R2Pp1k/8/6P1/8 b - e3 0 1` |
+| | a rook that is taken leaves its right to castle | 5 of 5 | `r3kr2/8/8/8/8/7R/8/RN2K3 b Qq - 1 1` |
+| | king and rook may move and still castle | 5 of 5 | `r3k2r/8/8/8/8/8/5r2/3K3R b q - 1 1` |
+| | the rights are read off the board: king and rook at home | 5 of 5 | `r3k2r/8/8/8/8/8/5r2/4K2R w Kq - 0 1`: h8 is at home and has lost its right |
+| | a capture counts as a quiet move | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
+| `an_ended_game_takes_no_move` | `play` does not ask whether the game is over | 4 of 5 | `walk.step(0);` from a game of 150 quiet moves. `the_same_position_again` and `nothing_to_take_back` see it always |
+| | `play` does not ask whether the move is legal | 5 of 5 | `E-CLAIM`: `current` takes only a `Lawful` position |
+| `texts_say_one_thing` | two men are told apart by the file only | 5 of 5 | `4k3/8/8/7N/4n3/n7/P3P3/4K2N w - - 0 1`: `Nhg3`, twice |
+| | the square a pawn passed is not read | 5 of 5 | no check runs: a constant "failed with NotAPosition" |
+| `colours_do_not_matter` | black's pawns go two squares from the sixth rank | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
+| | black's pawns stay pawns on the last rank | 5 of 5 | `1n2k3/P7/8/8/8/2N5/p7/4K3 b - - 1 1` |
+| | black's pawns are weighed by white's ranks | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
+| `an_attacked_square_is_one_a_man_takes_on` | one of a knight's eight steps is missing | 5 of 5 | a lone knight on e5 |
+| `leaving_moves_out_changes_nothing` | the window of the search is handed on unturned | example | expected -482, found -200000 |
+| `the_first_capture_is_not_the_last_word` | the search looks at every second capture | example | expected 274, found -46 |
+| `the_same_position_again` | a claimed draw outlives the move taken back | example | the next move is refused |
+| `a_right_that_was_there_once_makes_another_position` | repetition forgets the rights to castle | example | expected `fail NothingToClaim`, found `Threefold` |
+| `a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken` | repetition counts a passed square nobody can use | example | expected `Threefold`, found `fail NothingToClaim` |
+| `over` | seventy-five moves are asked before mate | example | expected `Mate(White)`, found `Draw(SeventyFiveMoves)` |
+| | bishops on both colours count as dead | example | expected `Open`, found `Draw(DeadPosition)` |
+| `ways_to_move` | a pawn becomes a queen and nothing else | example | expected 264, found 228 |
+| | nobody castles long | example | expected 48, found 47 |
+| | a pawn never goes two squares | example | expected 20, found 12 |
+
+`a_move_and_its_taking_back_is_nothing` has no row: it holds by the way a move is kept, with the position it was played in.
+
+The type `Lawful` of `current` is a law too: a move that leaves its own side in check is refused by it, whatever rule makes the move.
+
+What no law here says is that something *may* happen: they speak of the moves there are. The last three rows are such mistakes. Only the counts and the examples see them.
+
+### Mutation
+
+`spec-lang test src chess.<module> --mutate` makes small changes of its own and names those that no check notices. It found what no planted mistake had: after the long games had gone to `vectors/`, nothing in `src/` noticed when the rook stayed where it was in castling, when `O-O` was not written, or when nobody could claim the fifty moves. `leads_to`, `said`, `fifty_moves`, `makes_sense`, `same_position`, `nothing_to_take_back` and `the_machine_plays` were written for its answers.
+
+| Module | Tried | Refused before a check ran | Undecided | Noticed | Not noticed |
+|---|---|---|---|---|---|
+| `moves` | 176 | 5 | 3 | 165 | 3: two shortcuts, which only cost time, and the side of a castling, which its rook already decides: it attacks the squares that have to be safe |
+| `board` | 80 | 38 | 0 | 40 | 2: `> 0` against `>= 0` where nothing is 0, and lines of no squares |
+| `position` | 80 | 45 | 0 | 33 | 2: a board without a king, which is refused before, and a square that is never read |
+| `ending` | 70 | 0 | 0 | 68 | 2: a shortcut, and `+` against `-` where only odd or even is asked |
+| `game` | 32 | 3 | 0 | 29 | 0 |
+| `notation` | 70 | 2 | 0 | 66 | 2: `>` against `>=` between two squares that differ, and a shortcut |
+| `fen` | 120 | 105 | 0 | 9 | 6: `read` asks `write` in the end, so what is let through before is refused there; squares no pawn passes; a shortcut |
+| `search` | 100 | 3 | 7 | 41 | 49 |
+
+Of `search`, most of the 49 are what a man is worth and where he stands well. That is taste: I hold no check against it, and the four programs are held to the same taste by the parity run. The others change what is left out or in which order, which costs time and no answer, or stand in the value of a stalemate and of a mate, which no check asks for. One was a hole, every second capture skipped, and has its test now. `render` and `table` were not tried.
 
 ## Choices
 
@@ -66,16 +143,10 @@ From outside: the counts of moves in [`vectors/perft.tsv`](vectors/perft.tsv) an
 | Which text is a position | the one `write` gives for it, so there is one text for a position; a FEN of fewer fields or another order is refused |
 | A dead position | the men alone decide: lone kings, one minor piece, bishops all on one colour |
 
-## Run it
-
-```bash
-bin/check spec                                              # parse, check, lint, test
-"$(../../bin/toolchain)" test src chess.laws        # the laws alone
-```
-
 ## Limits
 
 - **Dead position is narrower than the article.** Two walls of pawns that nobody can ever pass are dead too, and here that game goes on until a draw is claimed.
 - A clock, a resignation and a draw by agreement are between two people and are not here.
-- The laws are sampled, and look one move on from thirteen positions: an exception that none of these comes near is not seen by them. The counts from outside are what makes an unnoticed gap unlikely.
-- No printed program yet: Rust, TypeScript, Ruby and C++, their parity and a page to play on come next.
+- The laws are sampled, and look at most one move on from thirteen positions: an exception that none of these comes near is not seen by them. The counts from outside are what makes an unnoticed gap unlikely.
+- The opponent is small: it looks at most three moves ahead on the page, does not see a repetition coming, and plays the same game every time.
+- Agreement was checked on the positions of `vectors/` and `scripts/parity.ts`. A position in none of them could still tell two programs apart.

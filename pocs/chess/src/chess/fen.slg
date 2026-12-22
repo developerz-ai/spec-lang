@@ -92,6 +92,7 @@ fn number_of(t: Text) -> Int = letters(t).fold(0, (n, c) => 10 * n + digit(c));
     round: 40,
   ),
   "8/8/8/8/8/8/8/9 w - - 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/7 w - - 0 1" -> fail NotAPosition,
   "8/8/8/8/8/8/44/71 w - - 0 1" -> fail NotAPosition,
   "8/8/8/8/8/8/8/8 x - - 0 1" -> fail NotAPosition,
   "8/8/8/8/8/8/8/8 w - - 00 1" -> fail NotAPosition,

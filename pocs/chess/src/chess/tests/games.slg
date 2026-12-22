@@ -23,6 +23,11 @@ test games_of_the_books(score: Text) -> Verdict = {
   return game.verdict();
 }
 
+test a_move_is_understood_either_way = {
+  play_all("e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O");
+  assert game.past.last.move == moves.Move(4, to: 6);
+}
+
 @why("what may be claimed must be claimed; at the fifth time nobody has to")
 test the_same_position_again = {
   game.set_up(fen.read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"));
@@ -42,6 +47,29 @@ test the_same_position_again = {
   assert game.verdict() == Open;
   play_all("Ng8");
   assert game.verdict() == Draw(Fivefold);
+}
+
+@why("fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing")
+test fifty_moves = {
+  game.set_up(fen.read("4k3/8/8/8/8/8/4R3/4K3 b - - 98 80"));
+  let away = move_of("Kd7");
+  game.claim_draw(Some(away)) -> fail NothingToClaim;
+  game.play(away);
+  game.claim_draw() -> fail NothingToClaim;
+  let last = move_of("Re3");
+  game.claim_draw(Some(moves.Move(last.to, to: last.from))) -> fail Illegal;
+  game.claim_draw(Some(last)) -> FiftyMoves;
+  game.take_back();
+  play_all("Kd8 Re3");
+  game.claim_draw() -> FiftyMoves;
+}
+
+@why("another game has no past, and one that is over says so whatever the move")
+test nothing_to_take_back = {
+  play_all("f3 e5 g4 Qh4#");
+  game.play(moves.Move(0, to: 0)) -> fail GameOver;
+  game.set_up(game.opening);
+  game.take_back() -> fail NothingToTakeBack;
 }
 
 @why("the first of the four times both could still castle: that is not the same position")
