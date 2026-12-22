@@ -21,7 +21,7 @@ One file for each system, the editor extension, their sums, and a signed stateme
 ## To make one
 
 1. Set `version` in `src/Cargo.toml` and in `editors/vscode/package.json`; a test holds them together. Land it.
-2. Run the workflow by hand on that commit: the dry run builds, packs, installs and tries everything and publishes nothing. A pull request that touches these files runs it too.
+2. Ask for a dry run of that commit, below.
 3. Tag the commit `v<version>` and push the tag. The workflow refuses a tag that names another version, attests every file, and leaves a draft.
 4. Read the draft, then publish it. From then on this works on Linux, macOS and in Git Bash on Windows:
 
@@ -30,6 +30,17 @@ curl -fsSL https://github.com/developerz-ai/spec-lang/releases/latest/download/i
 ```
 
 Whoever wants to know who built a file: `gh attestation verify spec-lang-<target>.tar.gz --repo developerz-ai/spec-lang`.
+
+## A dry run
+
+It builds, packs, installs and tries everything on the five systems and publishes nothing. No push starts one; somebody asks:
+
+| Where | How |
+|---|---|
+| On a pull request | put the label `release-dry-run` on it: `gh pr edit <number> --add-label release-dry-run`. The run is of the pull request as it stands then. For another, take the label off and put it on again; that ends one that still runs |
+| On a branch, once the workflow is on `main` | `gh workflow run release.yml --ref <branch>`, or "Run workflow" on the page of the workflow |
+
+`gh run watch` follows it. Its files are the artifact `release` of the run, for seven days.
 
 ## In somebody else's workflow
 

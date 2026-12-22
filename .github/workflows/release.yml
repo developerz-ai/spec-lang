@@ -6,25 +6,28 @@
 #   install  the installer and the action, on each system, from these files
 #   draft    only on a tag: attests where the files come from, and drafts the release. A person publishes it.
 #
-# Anywhere but on a tag it is a dry run: everything but the last job.
+# By hand, or on a pull request that is given the label `release-dry-run`, it is a dry run: everything but the last job.
+# A push to a pull request starts nothing. What needs a job that was skipped is skipped with it.
 name: release
 
 on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [.github/workflows/release.yml, .github/actions/setup/**, "scripts/release/**"]
+    types: [labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # By its label too: another one that is put on starts a run of its own, which skips every job and must end no dry run.
+  group: release-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 45
@@ -64,6 +67,7 @@ jobs:
           retention-days: 3
 
   editor:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

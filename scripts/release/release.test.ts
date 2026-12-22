@@ -82,3 +82,16 @@ test("the extension and the toolchain are one version", async () => {
   const extension = await Bun.file(join(here, "../../editors/vscode/package.json")).json();
   expect(extension.version).toBe(version);
 });
+
+test("on a pull request nothing starts but by the label, and what comes later waits for it", async () => {
+  const text = readFileSync(join(here, "../../.github/workflows/release.yml"), "utf8");
+  const flow = Bun.YAML.parse(text) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string | string[] }> };
+  expect(flow.on).toEqual({ push: { tags: ["v*"] }, pull_request: { types: ["labeled"] }, workflow_dispatch: null });
+  for (const [name, job] of Object.entries(flow.jobs)) {
+    if (job.needs === undefined) {
+      expect([name, job.if]).toEqual([name, "github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'"]);
+    }
+    // Any of these would run a job though the ones it needs were skipped.
+    expect([name, /always\(|failure\(|cancelled\(/.test(job.if ?? "")]).toEqual([name, false]);
+  }
+});
