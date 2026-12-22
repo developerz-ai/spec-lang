@@ -2,7 +2,7 @@
 
 import { outcome } from "./failure.ts";
 import { once, Type } from "./types.ts";
-import { type FailureValue, failure, failureValue } from "./world.ts";
+import { type FailureValue, failure, failureOf, failureValue } from "./world.ts";
 
 export type Attempt<T> =
   | { readonly kind: "Ok"; readonly value: T }
@@ -12,6 +12,12 @@ export type Attempt<T> =
 export function tryCall<T>(call: () => T): Attempt<T> {
   const ended = outcome(call);
   return ended.ok ? { kind: "Ok", value: ended.value } : { kind: "Err", error: failureValue(ended.failure) };
+}
+
+/** What it gave, or its failure once more. */
+export function unwrap<T>(gave: Attempt<T>): T {
+  if (gave.kind === "Ok") return gave.value;
+  throw failureOf(gave.error);
 }
 
 export class AttemptType<T> extends Type<Attempt<T>> {

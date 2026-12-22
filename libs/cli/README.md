@@ -12,8 +12,19 @@ A program its user runs from a shell: one command per rule, its parameters the a
 
 `contract.slg` is empty: arguments, the store and standard output are the runtime's, not calls a program makes. `pretend.slg` keeps the lines a test sent: a rule refused rolls its lines back with its writes, and each test starts with none.
 
+## What an app keeps
+
+The file of `@store` holds the states of the modules that have a rule the app can reach; a state that is only read, or only changed by the rules of tests and laws, is not in it and has its first value in every run. The apps of one program in different languages read each other's file when they reach the same modules.
+
+- **Not its own file.** One that holds another state, or lacks one, was written by another app or an older version of this one. The app names the state, ends with exit code 3 and leaves the file as it is. There is no migration: a program that adds a state reads no file from before.
+- **Names in the file.** A state's name, or its whole path (`shelf.books.count`) when two of them share it. So is one called `version`, since that is the file's own key.
+- **`Option` in `Option`.** `none` is `null`; `Some(none)` is `{"some":null}`.
+- **Too much for it.** An `Int` beyond 2^53, or more than 64 arrays and objects one in another with the file itself as the first, is refused with `full`, and nothing is written.
+- **Another place.** The variable `<BIN>_STORE` says where the file is, with `_` for each `-` of the name: `BOOK_SHELF_STORE` for `@bin("book-shelf")`.
+
+The whole format is in [`real/README.md`](real/README.md#the-store).
+
 ## Limits
 
 - One POC wrote it, for one program. Derived parsing (flags, sets, sums as words) is a table in the POC's card, not a declaration here: the toolchain checks a rule's trigger, not that its parameters have a command-line form.
 - `@store` has one variant. Another kind of store is a new variant here and a new branch in every runtime.
-- The todo printers in `src/crates/emit-*` read `@bin`, `@store`, `cli(...)` and `out` by these names; they are this library's runtime, not yet moved to `real/`.

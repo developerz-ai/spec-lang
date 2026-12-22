@@ -4,7 +4,7 @@
 import * as rt from "../../src/runtime/index.ts";
 import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
-import { CheckFailed, heaviest } from "./ends.ts";
+import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Draw, Recursion } from "./generate.ts";
 import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
@@ -59,6 +59,7 @@ export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?
 export interface Program<W extends rt.Machine, V> {
   /** A machine at the initial world: every state's initial value, checked; fresh handlers. */
   readonly fresh: () => W;
+  readonly waiting?: Waiting<W, V>;
   readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;
@@ -76,7 +77,24 @@ export interface Program<W extends rt.Machine, V> {
 export type Given<W> =
   | { readonly state: string; readonly value: (w: W) => unknown }
   | { readonly test: string }
-  | { readonly change: (w: W) => unknown };
+  | { readonly change: (w: W) => unknown; readonly state?: string };
+
+/** What the checks do with a world in which something waits or falls due. */
+export interface Waiting<W extends rt.Machine, V> {
+  /** The world of a run or a trace, by its name, begins; `goesOn` when it is another test's. */
+  begin(w: W, seed: bigint, run: string, goesOn: boolean): void;
+  /** Makes `to` go on where `from` ended. */
+  goOn(from: W, to: W): void;
+  /** `state` was written from outside every rule. */
+  placed(w: W, state: string): void;
+  trace(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: V | undefined): Traced<V>;
+}
+
+/** A trace, and why the call after its last step has no reply: the steps before it are a trace all the same. */
+export interface Traced<V> {
+  readonly trace: rt.Trace<V>;
+  readonly stopped: End | undefined;
+}
 
 export interface TestParam<W> {
   readonly name: string;
@@ -142,8 +160,8 @@ function decide(count: number, run: (i: number) => void): Status {
   return "pass";
 }
 
-/** The end of a test with nothing given to it, for the tests that start there. */
-type End<V> = { readonly world: V } | { readonly halt: unknown };
+/** The world a test with nothing given to it ended in, for the tests that start there. */
+type EndWorld<W> = { readonly world: W } | { readonly halt: unknown };
 
 /** A test another starts from did not pass. */
 class ParentFailed extends rt.Blocked {
@@ -156,8 +174,8 @@ class ParentFailed extends rt.Blocked {
 export class Runner<W extends rt.Machine, V> {
   readonly recursion: Recursion;
   readonly drawings: readonly Drawing[];
-  /** Of the tests a `@given` names: every state's value, never the handlers'. */
-  private readonly ends = new Map<string, End<V>>();
+  /** Of the tests a `@given` names. */
+  private readonly ends = new Map<string, EndWorld<W>>();
   private readonly running: string[] = [];
 
   constructor(
@@ -295,6 +313,11 @@ export class Runner<W extends rt.Machine, V> {
 
   /** One run of a test in the world `w` is at: its parameters bound as a call binds them, then its body. */
   private runIn(w: W, test: Test<W>, given: readonly unknown[]): unknown {
+    if (this.program.waiting !== undefined) {
+      const shown = test.params.map((p, i) => (given[i] === undefined ? "_" : p.type.show(given[i])));
+      const goesOn = test.given.some((g) => "test" in g);
+      this.program.waiting.begin(w, this.config.seed, `${test.id}(${shown.join(", ")})`, goesOn);
+    }
     const args: unknown[] = [];
     for (const [i, p] of test.params.entries()) args.push(given[i] === undefined ? p.default?.(w, args) : given[i]);
     for (const [i, p] of test.params.entries()) rt.check(p.type, args[i], `argument \`${p.name}\``);
@@ -317,27 +340,31 @@ export class Runner<W extends rt.Machine, V> {
         const end = this.endOf(g.test);
         this.running.pop();
         if ("halt" in end) throw new ParentFailed(g.test, end.halt);
-        this.enter(w, end.world);
+        // What the handlers kept belongs to that test alone.
+        this.enter(w, this.program.value(end.world));
+        this.program.waiting?.goOn(end.world, w);
       } else if ("change" in g) {
         g.change(w);
+        if (g.state !== undefined) this.program.waiting?.placed(w, g.state);
       } else {
         const state = this.program.states.find((s) => s.name === g.state);
         state?.set(w, rt.check(state.type, g.value(w), "this `@given` value"));
+        this.program.waiting?.placed(w, g.state);
       }
     }
     return w;
   }
 
   /** How a test another starts from ended, run once; it records no lines. */
-  private endOf(id: string): End<V> {
+  private endOf(id: string): EndWorld<W> {
     const known = this.ends.get(id);
     if (known !== undefined) return known;
-    let end: End<V>;
+    let end: EndWorld<W>;
     try {
       const test = this.testNamed(id);
       const w = this.given(test);
       recording(undefined, () => this.runIn(w, test, []));
-      end = { world: this.program.value(w) };
+      end = { world: w };
     } catch (e) {
       end = { halt: e };
     }

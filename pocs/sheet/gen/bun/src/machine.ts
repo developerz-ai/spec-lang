@@ -109,6 +109,7 @@ export class World implements rt.Machine {
     this.readers = world.readers;
     this.past = world.past;
     this.future = world.future;
+
     this.fx.out.restore(fx[0]);
   }
 }

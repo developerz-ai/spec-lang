@@ -1,13 +1,13 @@
 //! Declarations every kind of file prints alike: a function with its parameters, its checks and its body, a parameter
 //! as data, and a call of a declaration with its arguments in an array.
 
-use crate::code::{Code, Sink, prec, thunk};
+use crate::code::{Caller, Code, Sink, prec, thunk};
 use crate::names::{string_literal, template_part};
 use crate::out::Out;
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Block, Expr};
 use spec_lang_lir::program::{Guard, Param};
-use spec_lang_lir::{DTy, Info, LTy};
+use spec_lang_lir::{DTy, Info, LTy, walk};
 
 /// The body of a function.
 #[derive(Clone, Copy, Debug)]
@@ -30,6 +30,7 @@ pub struct Function<'l> {
     pub guards: &'l [Guard],
     /// Where the results of its calls are kept: `@memo`.
     pub kept: Option<String>,
+    pub caller: Caller,
     /// The body runs so that a call that ends without a value leaves no trace.
     pub commit: Commit,
     pub result: &'l LTy,
@@ -45,6 +46,7 @@ impl<'l> Out<'_, 'l> {
         let result = self.type_text(f.result);
 
         let mut code = Code::new(self, f.world);
+        code.caller = f.caller;
         // What follows each parameter's name.
         let mut declared = Vec::new();
         let mut names = Vec::new();
@@ -97,15 +99,40 @@ impl<'l> Out<'_, 'l> {
         self.file.line("}");
     }
 
-    /// A parameter as data: `{ name: "no", type: TaskNo, hasDefault: false }`; its default too, when that reads
-    /// neither a state nor another parameter.
-    pub fn param_info(&mut self, p: &Param) -> String {
+    /// The default of parameter `i` as a function of the world and the arguments before it, `a`.
+    pub fn default_of(&mut self, params: &[Param], i: usize, caller: Caller) -> Option<String> {
+        let d = params[i].default.as_ref()?;
+        let mut code = Code::new(self, true);
+        code.caller = caller;
+        code.reserve("a");
+        for (k, earlier) in params[..i].iter().enumerate() {
+            let ty = code.out.type_text(&earlier.ty);
+            code.bind_as(&earlier.name, &format!("(a[{k}] as {ty})"), false);
+        }
+        let value = code.default(d);
+        let reads = params[..i].iter().any(|p| walk::mentions(d, &p.name));
+        Some(format!("{} => {value}", taking(code.world_used, reads)))
+    }
+
+    /// Parameters as data: `{ name: "no", type: TaskNo, hasDefault: false }`; a default too, when it reads neither a
+    /// state nor another parameter. A trace of a program in which something waits needs any other as well.
+    pub fn param_infos(&mut self, params: &[Param]) -> String {
+        (0..params.len()).map(|i| self.param_info(params, i)).collect::<Vec<_>>().join(", ")
+    }
+
+    fn param_info(&mut self, params: &[Param], i: usize) -> String {
+        let p = &params[i];
         let ty = self.declared_value(&p.check);
         let closed = p.default.as_ref().filter(|d| self.plan.facts.expr(d).is_constant());
-        let default = closed.map_or_else(String::new, |d| {
+        let default = if let Some(d) = closed {
             let value = Code::new(self, false).expr(d);
             format!(", default: {}", thunk(&value))
-        });
+        } else if self.plan.lir.kernel.is_some() {
+            let fills = self.default_of(params, i, Caller::Rule);
+            fills.map_or_else(String::new, |d| format!(", fills: {d}"))
+        } else {
+            String::new()
+        };
         let name = string_literal(&p.name);
         format!("{{ name: {name}, type: {ty}, hasDefault: {}{default} }}", p.default.is_some())
     }
@@ -144,7 +171,7 @@ impl<'l> Code<'_, '_, 'l> {
     }
 
     /// `if (!cond) rt.fail("E");`
-    fn guard(&mut self, g: &Guard) {
+    pub fn guard(&mut self, g: &Guard) {
         let from = self.position();
         let refused = self.refused(&g.cond);
         let fail = self.under(&g.cond, false, |c| c.fail(&g.error.name, &g.error.args)).s;
@@ -160,5 +187,15 @@ impl<'l> Code<'_, '_, 'l> {
             return format!("!{}({})", self.out.rt("holds"), thunk(&text));
         }
         self.negation(cond).s
+    }
+}
+
+/// The parameters of a function of the world and of some arguments, `a`: those of them that it reads.
+pub fn taking(world: bool, arguments: bool) -> &'static str {
+    match (world, arguments) {
+        (true, true) => "(w, a)",
+        (false, true) => "(_w, a)",
+        (true, false) => "(w)",
+        (false, false) => "()",
     }
 }

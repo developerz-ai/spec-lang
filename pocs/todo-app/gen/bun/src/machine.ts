@@ -67,6 +67,7 @@ export class World implements rt.Machine {
     const { world, fx } = saved as { world: WorldValue; fx: unknown[] };
     this.tasks = world.tasks;
     this.nextNo = world.nextNo;
+
     this.fx.out.restore(fx[0]);
   }
 }

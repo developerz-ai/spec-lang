@@ -1,5 +1,6 @@
 //! The checks' runner in a project: of its files those that the printed checks import, and those that these files
-//! import. Only a program whose checks draw a `Time` has `draw-time.ts`.
+//! import. Only a program whose checks draw a `Time` has `draw-time.ts`, and only one in which something waits or falls
+//! due has `waiting.ts` and what that takes.
 
 use crate::runtime::need;
 use spec_lang_emit::Project;
@@ -18,6 +19,9 @@ const FILES: &[(&str, &str)] = &[
     ("rng.ts", include_str!("../runtime/test/support/rng.ts")),
     ("run.ts", include_str!("../runtime/test/support/run.ts")),
     ("seen.ts", include_str!("../runtime/test/support/seen.ts")),
+    ("trace.ts", include_str!("../runtime/test/support/trace.ts")),
+    ("waiting.ts", include_str!("../runtime/test/support/waiting.ts")),
+    ("world.ts", include_str!("../runtime/test/support/world.ts")),
 ];
 
 /// Adds the files of the runner that the project's checks need.

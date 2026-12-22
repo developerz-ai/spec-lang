@@ -1,5 +1,6 @@
 //! Expressions: which module prints each kind, and the plain ones: literals, names, texts, collections.
 
+use super::number::may_leave;
 use super::{Code, prec};
 use crate::names::{float_literal, int_literal, string_literal, template_part};
 use crate::plan::is_literal;
@@ -41,19 +42,25 @@ impl Code<'_, '_, '_> {
                 let needs_world = plan.facts.fns[func.index()].needs_machine();
                 self.call(&plan.lir.func(*func).info, needs_world, args, e.span)
             }
-            ExprKind::CallRule { rule, args } => {
-                let plan = self.out.plan;
-                self.call(&plan.lir.rule(*rule).info, true, args, e.span)
+            ExprKind::CallRule { rule, args } => self.call_rule(*rule, args, e),
+            ExprKind::Effect { handler, op, args, .. } => {
+                let call = self.effect(*handler, *op as usize, args, e.span);
+                match self.out.plan.lir.handler(*handler).ops.get(*op as usize) {
+                    Some(o) => self.sent(o.kind, o.fails.as_deref(), call, e),
+                    None => call,
+                }
             }
-            ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
             ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
             ExprKind::Prim { op: Prim::Not, args, .. } => {
                 args.first().map_or_else(|| Text::atom(UNPRINTED), |x| self.negation(x))
             }
-            ExprKind::Prim { op, args, fits } => self.plain(*op, *fits, args).unwrap_or_else(|| {
-                let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
-                self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
-            }),
+            ExprKind::Prim { op, args, fits } => {
+                let given = self.plain(*op, *fits, args).unwrap_or_else(|| {
+                    let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
+                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
+                });
+                if may_leave(*op) { self.held(given, &e.ty) } else { given }
+            }
             ExprKind::Lambda(l) => self.lambda(l, e.span),
             ExprKind::CallLambda { callee, args } => self.call_lambda(callee, args),
             ExprKind::Field { recv, ty, index, .. } => {
@@ -109,14 +116,16 @@ impl Code<'_, '_, '_> {
                 self.runtime("tryCall", &[call])
             }
             ExprKind::Project { value, path } => self.project(value, path, &e.ty),
-            ExprKind::Cast(_)
-            | ExprKind::Emit { .. }
+            ExprKind::Cast(x) => {
+                let x = self.expr(x);
+                self.held(x, &e.ty)
+            }
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.task_node(e)
+            }
+            ExprKind::Engine { op, args } => self.engine_op(*op, args, e),
+            ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Step { .. }
-            | ExprKind::Look { .. }
-            | ExprKind::All { .. }
-            | ExprKind::Race { .. }
-            | ExprKind::Engine { .. }
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
@@ -125,6 +134,15 @@ impl Code<'_, '_, '_> {
                 Text::atom(UNPRINTED)
             }
         }
+    }
+
+    /// A number at its type: one that its machine word does not hold stops the check.
+    fn held(&mut self, x: Text, ty: &LTy) -> Text {
+        if !matches!(ty, LTy::Word(_)) {
+            return x;
+        }
+        let ty = self.out.type_value(ty);
+        self.runtime("check", &[ty, x.s])
     }
 
     /// A call of the runtime's function `name`.

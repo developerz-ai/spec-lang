@@ -9,7 +9,7 @@ use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{HandlerId, StateId};
 use spec_lang_lir::LTy;
-use spec_lang_lir::program::State;
+use spec_lang_lir::program::{State, StateRole};
 
 /// The TypeScript interface of a handler: `out` gives `OutHandler`.
 pub fn handler_type(name: &str) -> String {
@@ -57,7 +57,9 @@ impl Out<'_, '_> {
     /// The world's value at one moment, its type, and each state as data.
     fn world_value(&mut self) {
         let plan = self.plan;
-        let states: Vec<(StateId, &State)> = (0..).map(StateId).zip(&plan.lir.states).collect();
+        // What waits is no part of the world a program sees.
+        let states = (0..).map(StateId).zip(&plan.lir.states).filter(|(_, s)| s.role != StateRole::Kernel);
+        let states: Vec<(StateId, &State)> = states.collect();
         self.file.blank();
         self.file.line("/** Every state at one moment. */");
         if states.is_empty() {
@@ -104,6 +106,11 @@ impl Out<'_, '_> {
             let ty = self.type_text(&s.ty);
             self.file.line(format!("{name}: {ty};"));
         }
+        if plan.lir.kernel.is_some() {
+            let engine = self.rt_type("Engine");
+            self.file.line("/** Whoever runs the program: calls it from outside, and performs what waits. */");
+            self.file.line(format!("engine!: {engine}<World>;"));
+        }
         self.file.blank();
         self.file.line("/** Every state at its initial value, each checked against its type. */");
         self.file.line("constructor(readonly fx: Handlers) {");
@@ -120,20 +127,35 @@ impl Out<'_, '_> {
         self.file.line("}\n");
 
         let each = |f: &dyn Fn(&str) -> String, names: &[&str]| names.iter().map(|n| f(n)).collect::<Vec<_>>();
-        let names: Vec<&str> = states.iter().map(|(n, _)| *n).collect();
-        let values = each(&|n| format!("{n}: this.{n}"), &names).join(", ");
+        let of_kernel = |kernel: bool| {
+            let mine = states.iter().filter(|(_, s)| (s.role == StateRole::Kernel) == kernel);
+            mine.map(|(n, _)| *n).collect::<Vec<&str>>()
+        };
+        let [names, waiting] = [of_kernel(false), of_kernel(true)];
+        let values = |names: &[&str]| each(&|n| format!("{n}: this.{n}"), names).join(", ");
         let saved = each(&|h| format!("this.fx.{h}.save()"), &handlers).join(", ");
-        self.file.line(format!("value(): WorldValue {{\nreturn {{ {values} }};\n}}\n"));
-        self.file.line(format!("save(): unknown {{\nreturn {{ world: this.value(), fx: [{saved}] }};\n}}\n"));
-        let held: Vec<&str> =
-            [("world", names.is_empty()), ("fx", handlers.is_empty())].iter().filter(|h| !h.1).map(|h| h.0).collect();
+        self.file.line(format!("value(): WorldValue {{\nreturn {{ {} }};\n}}\n", values(&names)));
+        let kernel = if waiting.is_empty() { String::new() } else { format!("kernel: {{ {} }}, ", values(&waiting)) };
+        self.file.line(format!("save(): unknown {{\nreturn {{ world: this.value(), {kernel}fx: [{saved}] }};\n}}\n"));
+        let parts = [("world", names.is_empty()), ("kernel", waiting.is_empty()), ("fx", handlers.is_empty())];
+        let held: Vec<&str> = parts.iter().filter(|h| !h.1).map(|h| h.0).collect();
         if held.is_empty() {
             self.file.line("restore(): void {}\n}");
             return;
         }
         self.file.line("restore(saved: unknown): void {");
-        self.file.line(format!("const {{ {} }} = saved as {{ world: WorldValue; fx: unknown[] }};", held.join(", ")));
+        let kernel = if waiting.is_empty() {
+            String::new()
+        } else {
+            let of: Vec<String> = waiting.iter().map(|n| string_literal(n)).collect();
+            format!("kernel: Pick<World, {}>; ", of.join(" | "))
+        };
+        self.file.line(format!(
+            "const {{ {} }} = saved as {{ world: WorldValue; {kernel}fx: unknown[] }};",
+            held.join(", ")
+        ));
         self.file.line(each(&|n| format!("this.{n} = world.{n};"), &names).join("\n"));
+        self.file.line(each(&|n| format!("this.{n} = kernel.{n};"), &waiting).join("\n"));
         let put_back = |(i, h): (usize, &&str)| format!("this.fx.{h}.restore(fx[{i}]);");
         self.file.line(handlers.iter().enumerate().map(put_back).collect::<Vec<_>>().join("\n"));
         self.file.line("}\n}");

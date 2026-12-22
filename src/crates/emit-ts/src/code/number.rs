@@ -8,6 +8,12 @@ use spec_lang_emit::Text;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{LTy, Prim};
 
+/// Whether what the operation gives of machine words may be none: a number that nothing cuts to one.
+pub(super) fn may_leave(op: Prim) -> bool {
+    let cut = matches!(op, Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow);
+    !cut && op.signature().ends_with("-> Int")
+}
+
 impl Code<'_, '_, '_> {
     /// Argument `i` of a primitive.
     pub(super) fn argument(&mut self, op: Prim, i: usize, e: &Expr) -> Text {

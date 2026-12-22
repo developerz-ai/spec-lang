@@ -72,13 +72,14 @@ impl Out<'_, '_> {
             DTy::Float => "number".into(),
             DTy::Bytes => "Uint8Array".into(),
             DTy::Regex => self.rt_type("Pattern"),
-            DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
+            DTy::Data => UNPRINTED.into(),
             DTy::Where(of, _)
             | DTy::Qty(of, _)
             | DTy::Between { of, .. }
             | DTy::FloatRange { of, .. }
             | DTy::Len { of, .. } => self.declared_text(of),
             DTy::Func(params, result) => self.type_text(&LTy::Func(params.clone(), result.clone())),
+            DTy::Unchecked(of) => self.type_text(of),
             DTy::Named(id) => self.named_text(*id),
             DTy::Option(x) => format!("{}<{}>", self.rt_type("Option"), self.declared_text(x)),
             DTy::List(x) => readonly_array(&self.declared_text(x)),
@@ -184,7 +185,7 @@ impl Out<'_, '_> {
                 self.measured(&of, unit)
             }
             DTy::Regex => self.rt("pattern"),
-            DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
+            DTy::Data => UNPRINTED.into(),
             DTy::Between { of, lo, hi, inclusive } => {
                 let ends = [lo, hi].map(|n| int_literal(*n, if **of == DTy::Time { &LTy::Time } else { &LTy::Int }));
                 format!("{}({}, {}, {inclusive})", self.rt("between"), self.declared_value(of), ends.join(", "))
@@ -195,6 +196,7 @@ impl Out<'_, '_> {
             }
             DTy::Len { of, lo, hi } => format!("{}({}, {lo}, {hi})", self.rt("sized"), self.declared_value(of)),
             DTy::Func(..) => self.rt("func"),
+            DTy::Unchecked(of) => self.type_value(of),
             DTy::Named(id) => self.named_value(*id),
             DTy::Option(x) => format!("{}({})", self.rt("option"), self.declared_value(x)),
             DTy::List(x) => format!("{}({})", self.rt("list"), self.declared_value(x)),

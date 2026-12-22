@@ -1,14 +1,14 @@
 //! One spec-lang module as one TypeScript file: its types, each a TypeScript type and a runtime `Type` of the same
 //! name, its constants, functions, rules and laws, in the order they are declared within each kind.
 
-use crate::code::{Code, prec, thunk};
+use crate::code::{Caller, Code, prec, thunk};
 use crate::decl::{Body, Function};
 use crate::file::Printed;
 use crate::names::string_literal;
 use crate::out::Out;
-use crate::plan::{Plan, is_literal};
+use crate::plan::{Plan, is_literal, of_runtime};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{ModuleId, TypeId};
+use spec_lang_ir::{ModuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDef, Variant};
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Param};
@@ -18,7 +18,7 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     let lir = plan.lir;
     let mut out = Out::new(plan, &plan.module(m).path, &format!(" from module {}.", plan.source(m)), Some(m));
     let here = |info: &Info| info.module == m;
-    for (id, t) in (0..).map(TypeId).zip(&lir.types).filter(|(_, t)| here(&t.info) && !t.builtin) {
+    for (id, t) in (0..).map(TypeId).zip(&lir.types).filter(|(_, t)| here(&t.info) && !of_runtime(&t.info)) {
         match &t.def {
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
             TypeDef::Alias { of } => out.declaration("type", &t.info, |out| out.alias(&t.info, of)),
@@ -32,7 +32,8 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
         out.func(f, does.needs_machine());
     }
     for (r, id) in lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info)) {
-        out.rule(r, plan.facts.commit(id));
+        // The steps of a task are commits of their own: what they did stays when it fails.
+        out.rule(r, if r.kind == RuleKind::Task { Commit::NoUndo } else { plan.facts.commit(id) });
     }
     lir.laws.iter().filter(|l| here(&l.info)).for_each(|l| out.law(l));
     out.finish()
@@ -70,7 +71,8 @@ impl<'l> Out<'_, 'l> {
             }
             declared.push(format!("{}({})", self.rt("variant"), args.join(", ")));
         }
-        self.file.line(format!("export type {name} = {};", members.join(" | ")));
+        let members = if members.is_empty() { "never".to_string() } else { members.join(" | ") };
+        self.file.line(format!("export type {name} = {members};"));
         self.type_const(info, "SumType", "oneOf", name, &format!("[{}]", declared.join(", ")));
     }
 
@@ -140,6 +142,7 @@ impl<'l> Out<'_, 'l> {
                 world,
                 guards: &f.guards,
                 kept,
+                caller: Caller::Rule,
                 commit: Commit::ReadOnly,
                 result: &f.result,
                 result_check: f.result_check.as_ref(),
@@ -171,7 +174,8 @@ impl<'l> Out<'_, 'l> {
     }
 
     fn rule(&mut self, r: &'l Rule, commit: Commit) {
-        self.declaration("rule", &r.info, |out| {
+        let task = r.kind == RuleKind::Task;
+        self.declaration(if task { "task" } else { "rule" }, &r.info, |out| {
             let body = out.body(&r.body, &r.info, &r.params, &r.result);
             out.function(&Function {
                 info: &r.info,
@@ -180,6 +184,7 @@ impl<'l> Out<'_, 'l> {
                 world: true,
                 guards: &r.guards,
                 kept: None,
+                caller: if task { Caller::Task } else { Caller::Rule },
                 commit,
                 result: &r.result,
                 result_check: r.result_check.as_ref(),
@@ -198,6 +203,7 @@ impl<'l> Out<'_, 'l> {
                 world,
                 guards: &[],
                 kept: None,
+                caller: Caller::Rule,
                 commit: Commit::ReadOnly,
                 result: &LTy::Bool,
                 result_check: None,
@@ -223,14 +229,13 @@ impl<'l> Out<'_, 'l> {
     /// What a `foreign` declaration is, beside its function: what a library's runtime binds.
     fn foreign_decl(&mut self, info: &Info, x: &Extern, params: &[Param], result: &LTy) {
         let class = self.rt("ExternInfo");
-        let params: Vec<String> = params.iter().map(|p| self.param_info(p)).collect();
+        let params = self.param_infos(params);
         let result = self.type_value(result);
         let [id, lang, library, symbol] =
             [&info.qualified, &x.lang, &x.library, &x.symbol].map(|text| string_literal(text));
         self.file.line(format!(
-            "export const {}: {class} = {{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol}, params: [{}], result: {result} }};",
-            self.plan.foreign(info),
-            params.join(", ")
+            "export const {}: {class} = {{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol}, params: [{params}], result: {result} }};",
+            self.plan.foreign(info)
         ));
         self.file.blank();
     }

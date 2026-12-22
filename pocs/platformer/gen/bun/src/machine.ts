@@ -146,6 +146,7 @@ export class World implements rt.Machine {
     this.crawlers = world.crawlers;
     this.lives = world.lives;
     this.mode = world.mode;
+
     this.fx.out.restore(fx[0]);
     this.fx.screen.restore(fx[1]);
     this.fx.keys.restore(fx[2]);

@@ -149,8 +149,11 @@ fn branches(test: &Expr<'_>, then: &Body<'_>, els: Option<&Else<'_>>) -> Doc {
 
 fn class_member(m: &ClassMember<'_>) -> Doc {
     match m {
-        ClassMember::Field { name, ty, value: None } => seq([Doc::from(*name), annotation(Some(ty)), ";".into()]),
-        ClassMember::Field { name, ty, value: Some(value) } => {
+        ClassMember::Field { name, later, ty, value: None } => {
+            let name = if *later { seq([Doc::from(*name), "!".into()]) } else { Doc::from(*name) };
+            seq([name, annotation(Some(ty)), ";".into()])
+        }
+        ClassMember::Field { name, ty, value: Some(value), .. } => {
             seq([declare(Doc::from(*name), Some(ty), value), ";".into()])
         }
         ClassMember::Method { name, sig, body } => {

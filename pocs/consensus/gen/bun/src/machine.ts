@@ -94,6 +94,7 @@ export class World implements rt.Machine {
     this.seen = world.seen;
     this.me = world.me;
     this.here = world.here;
+
     this.fx.out.restore(fx[0]);
   }
 }

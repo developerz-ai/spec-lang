@@ -15,8 +15,10 @@ pub mod prec;
 mod prim;
 mod stmt;
 mod value;
+mod world;
 
 pub use stmt::{Sink, thunk};
+pub use world::Caller;
 
 use known::Known;
 
@@ -36,6 +38,8 @@ pub struct Code<'o, 'a, 'l> {
     locals: Scopes<bool>,
     /// Whether `w`, the world, is in scope.
     world: bool,
+    /// Whose code it is: a call of a rule means something else in a task and in a test.
+    pub caller: Caller,
     /// Whether what was printed reads `w`.
     pub world_used: bool,
     /// What a `return` of the function being printed checks its value against; none inside a function in it.
@@ -60,6 +64,7 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
             out,
             locals,
             world,
+            caller: Caller::Rule,
             world_used: false,
             result: None,
             known: Vec::new(),

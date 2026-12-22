@@ -142,6 +142,7 @@ impl Code<'_, '_, '_> {
             Prim::StepReply => Property("reply"),
             Prim::StepBefore => Property("before"),
             Prim::StepAfter => Property("after"),
+            Prim::StepAt => Property("at"),
             // `pending` refuses a program with any other.
             _ => match self.number_form(op, a, written) {
                 Some(form) => form,

@@ -121,6 +121,8 @@ export class Machine implements rt.Machine {
     someEntriesOf,
   );
 
+  engine!: rt.Engine<Machine>;
+
   constructor(readonly fx: Handlers) {}
 
   save(): { a: bigint; b: string } {

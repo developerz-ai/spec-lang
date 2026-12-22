@@ -9,6 +9,7 @@ mod code;
 mod decl;
 mod drawn;
 mod file;
+mod kernel;
 mod layout;
 mod machine;
 mod module;

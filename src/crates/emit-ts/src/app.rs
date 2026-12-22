@@ -22,6 +22,10 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
     let Some(app) = lir.apps.iter().find(|a| a.name == name) else {
         return Err(vec![Diag::new(Severity::Error, "E-UNSUPPORTED", format!("no app named {name}"))]);
     };
+    if lir.kernel.is_some() {
+        let what = "TypeScript: an app of a program in which something waits or falls due";
+        return Err(vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)]);
+    }
     let runtimes = Runtimes::of(lir, &plan.facts, app, "ts")?;
     let model = AppModel::of(lir, &plan.facts, app)?;
     printed.push(manifest_file(plan, &model)?);

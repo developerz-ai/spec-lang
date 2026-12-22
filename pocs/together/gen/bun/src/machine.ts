@@ -109,6 +109,7 @@ export class World implements rt.Machine {
     this.sent = world.sent;
     this.mine = world.mine;
     this.log = world.log;
+
     this.fx.out.restore(fx[0]);
   }
 }

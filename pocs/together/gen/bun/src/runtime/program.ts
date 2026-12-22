@@ -37,6 +37,8 @@ export interface LawInfo<W> {
   readonly wholeDecides: boolean;
   readonly startsUnder: readonly string[];
   readonly bindsStored: boolean;
+  /** Of a program in which something waits or falls due: the timers that fire in its trace, and what else happens. */
+  readonly waits?: { readonly fires: readonly RuleInfo<W>[]; readonly timed: boolean; readonly crash: boolean };
   readonly body: (w: W, args: readonly unknown[]) => boolean;
 }
 

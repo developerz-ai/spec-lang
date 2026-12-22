@@ -3,7 +3,7 @@
 // must hold of every prefix with each.
 
 import * as rt from "../../src/runtime/index.ts";
-import type { Runner } from "./checks.ts";
+import type { Runner, Traced } from "./checks.ts";
 import { record } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Exhausted } from "./generate.ts";
@@ -23,7 +23,8 @@ class LawFalse extends CheckFailed {}
 export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.LawInfo<W>, index: number): void {
   const rng = new Rng(seedFor(r.config.seed, law.id, index));
   const start = index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined;
-  const { trace, stopped } = traceFrom(r, rng, law, start?.world);
+  const { trace, stopped } =
+    r.program.waiting?.trace(r, rng, law, index, start?.world) ?? traceFrom(r, rng, law, start?.world);
   const sets = start?.brokeWith
     ? [start.brokeWith]
     : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, trace));
@@ -142,13 +143,13 @@ function lawfulWorld<W extends rt.Machine, V>(
   return undefined;
 }
 
-/** A trace, and why the call after its last step has no reply: the steps before it are a trace all the same. */
+/** A trace of a program in which nothing waits. */
 function traceFrom<W extends rt.Machine, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
   start: V | undefined,
-): { readonly trace: rt.Trace<V>; readonly stopped: End | undefined } {
+): Traced<V> {
   const w = r.fresh();
   if (start !== undefined) r.enter(w, start);
   else {
@@ -168,14 +169,14 @@ function traceFrom<W extends rt.Machine, V>(
       return { trace: { steps, states }, stopped: { end: e } };
     }
     const after = r.program.value(w);
-    steps.push({ event, reply: replied, before, after });
+    steps.push({ event, reply: replied, before, after, at: 0n });
     states.push(after);
   }
   return { trace: { steps, states }, stopped: undefined };
 }
 
 /** A random call of one of the rules, its arguments drawn with the world it is made in in reach. */
-function randomEvent<W extends rt.Machine, V>(
+export function randomEvent<W extends rt.Machine, V>(
   r: Runner<W, V>,
   w: W,
   rng: Rng,

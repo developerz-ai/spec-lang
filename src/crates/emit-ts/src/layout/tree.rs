@@ -135,8 +135,18 @@ pub enum Member<'t> {
 
 #[derive(Debug)]
 pub enum ClassMember<'t> {
-    Field { name: &'t str, ty: Type<'t>, value: Option<Expr<'t>> },
-    Method { name: &'t str, sig: Signature<'t>, body: Block<'t> },
+    /// `later`: `name!: T;`, which somebody else gives a value.
+    Field {
+        name: &'t str,
+        later: bool,
+        ty: Type<'t>,
+        value: Option<Expr<'t>>,
+    },
+    Method {
+        name: &'t str,
+        sig: Signature<'t>,
+        body: Block<'t>,
+    },
 }
 
 #[derive(Debug)]

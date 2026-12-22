@@ -291,10 +291,11 @@ impl<'t> Parser<'t> {
             let sig = self.signature()?;
             return Ok(ClassMember::Method { name, sig, body: self.block()? });
         }
+        let later = self.eat("!");
         self.expect(":")?;
         let ty = self.ty()?;
         let value = if self.eat("=") { Some(self.expr()?) } else { None };
         self.expect(";")?;
-        Ok(ClassMember::Field { name, ty, value })
+        Ok(ClassMember::Field { name, later, ty, value })
     }
 }

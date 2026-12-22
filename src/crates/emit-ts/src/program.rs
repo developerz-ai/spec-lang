@@ -29,6 +29,8 @@ pub fn program_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     let foreign: Vec<&Info> = bodies.filter(|(_, b)| matches!(b, Body::Extern(_))).map(|(info, _)| info).collect();
     let externs: Vec<String> = foreign.into_iter().map(|info| out.foreign(info)).collect();
 
+    lir.kernel.iter().for_each(|k| out.kernel(k));
+
     let class = out.rt_type("Program");
     let [world, states] = ["World", "states"].map(|n| out.machine_value(n));
     let [value, held] = ["WorldValue", "Handlers"].map(|n| out.machine_type(n));
@@ -75,13 +77,13 @@ impl Out<'_, '_> {
     fn callable(&mut self, info: &Info, params: &[Param], result: &LTy, world: bool) -> Vec<String> {
         let callee = self.decl(info);
         let call = self.applied(&callee, world, params, true);
-        let params: Vec<String> = params.iter().map(|p| self.param_info(p)).collect();
+        let params = self.param_infos(params);
         let result = self.type_value(result);
         vec![
             format!("id: {}", string_literal(&info.qualified)),
             format!("name: {}", string_literal(&info.name)),
             format!("why: {}", info.why.as_ref().map_or_else(|| "undefined".into(), |w| string_literal(w))),
-            format!("params: [{}]", params.join(", ")),
+            format!("params: [{params}]"),
             format!("result: {result}"),
             format!("call: {call}"),
         ]
@@ -91,13 +93,13 @@ impl Out<'_, '_> {
         let plan = self.plan;
         let callee = self.decl(&l.info);
         let body = self.applied(&callee, plan.facts.expr(&l.body).needs_machine(), &l.params, false);
-        let params: Vec<String> = l.params.iter().map(|p| self.param_info(p)).collect();
+        let params = self.param_infos(&l.params);
         let rules = |ids: &[RuleId]| names(ids.iter().map(|r| plan.rule_info(*r)));
         let lir = plan.lir;
         let under: Vec<String> = l.starts_under.iter().map(|u| string_literal(&lir.law(*u).info.qualified)).collect();
-        let all = [
+        let mut all = vec![
             format!("id: {}", string_literal(&l.info.qualified)),
-            format!("params: [{}]", params.join(", ")),
+            format!("params: [{params}]"),
             format!("trace: {}", l.trace.map_or_else(|| "undefined".to_string(), |i| i.to_string())),
             format!("traced: [{}]", rules(&l.traced)),
             format!("start: [{}]", rules(&l.start_rules)),
@@ -106,6 +108,10 @@ impl Out<'_, '_> {
             format!("bindsStored: {}", l.binds_stored),
             format!("body: {body}"),
         ];
+        if lir.kernel.is_some() {
+            let fires = rules(&l.fires);
+            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {} }}", l.timed, l.crash));
+        }
         self.info(plan.law_info(id), "LawInfo", &all);
     }
 }

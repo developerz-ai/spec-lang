@@ -1,7 +1,7 @@
 //! The program's checks as a test suite: each `test` a function in `test/<module>.ts`, and `test/checks.ts`, every
 //! check in the order and with the names `spec-lang test` uses.
 
-use crate::code::{Code, Sink, prec};
+use crate::code::{Caller, Code, Sink, prec};
 use crate::decl::{Body, Function};
 use crate::drawn;
 use crate::file::Printed;
@@ -11,7 +11,7 @@ use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
-use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 
@@ -36,6 +36,7 @@ pub fn test_file(plan: &Plan<'_>, m: ModuleId) -> Option<Result<Printed, Vec<Dia
                 world: true,
                 guards: &[],
                 kept: None,
+                caller: Caller::Test,
                 commit: Commit::ReadOnly,
                 result: &t.result,
                 result_check: t.result_check.as_ref(),
@@ -76,7 +77,14 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     out.file.blank();
     out.file.line("/** The program as the checks run it: pretend handlers, fresh for every check. */");
     out.file.line(format!("export const suite: check.Program<{world}, {value}> = {{"));
-    out.file.line("fresh: () => program.world(pretend()),");
+    if plan.lir.kernel.is_some() {
+        out.file.value("src/program.ts", "kernelTable");
+        out.file.value("test/support/waiting.ts", "Waiting");
+        out.file.line("fresh: () => Waiting.world(program.world(pretend()), kernelTable),");
+        out.file.line("waiting: new Waiting(kernelTable),");
+    } else {
+        out.file.line("fresh: () => program.world(pretend()),");
+    }
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
     let drawings = drawn::drawings(plan);
@@ -168,21 +176,8 @@ impl Out<'_, '_> {
         let mut out = Vec::new();
         for (i, p) in t.params.iter().enumerate() {
             let mut info = format!("name: {}, type: {}", string_literal(&p.name), self.declared_value(&p.check));
-            if let Some(d) = &p.default {
-                let mut code = Code::new(self, true);
-                code.reserve("a");
-                for (k, earlier) in t.params[..i].iter().enumerate() {
-                    let ty = code.out.type_text(&earlier.ty);
-                    code.bind_as(&earlier.name, &format!("(a[{k}] as {ty})"), false);
-                }
-                let value = code.default(d);
-                let reads = t.params[..i].iter().any(|p| spec_lang_lir::walk::mentions(d, &p.name));
-                let params = match (code.world_used, reads) {
-                    (_, true) => format!("({}, a)", if code.world_used { "w" } else { "_w" }),
-                    (true, false) => "(w)".into(),
-                    (false, false) => "()".into(),
-                };
-                info.push_str(&format!(", default: {params} => {value}"));
+            if let Some(default) = self.default_of(&t.params, i, Caller::Test) {
+                info.push_str(&format!(", default: {default}"));
             }
             out.push(format!("{{ {info} }}"));
         }
@@ -196,23 +191,27 @@ impl Out<'_, '_> {
             }
             Given::Place { place, value } => {
                 let Some(state) = place.whole_state() else {
-                    return self.change(|code| code.assign(place, value, value.span));
+                    let changed = self.change(|code| code.assign(place, value, value.span));
+                    let PlaceRoot::State(state) = &place.root else { return changed };
+                    let state = string_literal(&self.plan.lir.state(*state).info.qualified);
+                    return format!("{{ state: {state}, {} }}", changed);
                 };
                 let value = self.of_world(|code| code.expr(value).at(prec::ARROW));
                 let name = string_literal(&self.plan.lir.state(state).info.qualified);
                 format!("{{ state: {name}, value: {value} }}")
             }
-            Given::Do(call) => self.change(|code| code.tail(call, Sink::Discard)),
+            Given::Do(call) => format!("{{ {} }}", self.change(|code| code.tail(call, Sink::Discard))),
             Given::Install { .. } => UNPRINTED.into(),
         }
     }
 
-    /// Statements that change the world.
+    /// `change: (w) => { ... }`: statements that change the world.
     fn change(&mut self, f: impl FnOnce(&mut Code<'_, '_, '_>)) -> String {
         let mut code = Code::new(self, true);
+        code.caller = Caller::Test;
         f(&mut code);
         let world = if code.world_used { "w" } else { "" };
-        format!("{{ change: ({world}) => {{\n{}\n}} }}", code.finish().0.join("\n"))
+        format!("change: ({world}) => {{\n{}\n}}", code.finish().0.join("\n"))
     }
 
     /// `r.fnCase(boardSplitFn, () => [7n, 2n], { gives: () => [3n, 1n] })`.
@@ -241,6 +240,7 @@ impl Out<'_, '_> {
     /// A function of the world, `w` left out where nothing reads it.
     fn of_world(&mut self, f: impl FnOnce(&mut Code<'_, '_, '_>) -> String) -> String {
         let mut code = Code::new(self, true);
+        code.caller = Caller::Test;
         let value = f(&mut code);
         let value = crate::code::guarded(&value);
         format!("{} => {value}", if code.world_used { "(w)" } else { "()" })

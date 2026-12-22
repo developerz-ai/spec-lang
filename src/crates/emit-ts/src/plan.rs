@@ -27,11 +27,31 @@ pub fn reserved(lir: &Lir) -> impl Iterator<Item = &'static str> {
 }
 
 /// Those of the files around the modules, which read a module through its alias.
-const AROUND: &[&str] = &["a", "_a", "r", "v", "fx", "program", "states", "pretend", "suite", "checks", "tests", "app"];
+const AROUND: &[&str] = &[
+    "a",
+    "_a",
+    "r",
+    "v",
+    "fx",
+    "program",
+    "states",
+    "pretend",
+    "suite",
+    "checks",
+    "tests",
+    "app",
+    "engine",
+    "kernelTable",
+];
 
 /// What every world, and every handler, has beside the program's own.
 const WORLD_MEMBERS: &[&str] = &["fx", "save", "restore", "value", "constructor"];
 const HANDLER_MEMBERS: &[&str] = &["save", "restore", "constructor"];
+
+/// Whether the runtime declares the type: core's own that its functions take and give.
+pub fn of_runtime(info: &Info) -> bool {
+    ["core.Option", "core.Result", "core.Rounding"].contains(&info.qualified.as_str())
+}
 
 /// One module's file.
 #[derive(Debug)]
@@ -56,6 +76,8 @@ pub struct Plan<'l> {
     declared: BTreeMap<&'l str, String>,
     /// By qualified name: the data beside a `foreign` declaration's function.
     foreign: BTreeMap<&'l str, String>,
+    /// By task: the data of its runs in `src/program.ts`.
+    runs: BTreeMap<RuleId, String>,
     /// By qualified name: where the results of a `fn` with `@memo` are kept.
     kept: BTreeMap<&'l str, String>,
     /// The claims some write asks on their own, which are values of their module's file.
@@ -74,15 +96,18 @@ pub struct Plan<'l> {
 
 impl<'l> Plan<'l> {
     pub fn new(lir: &'l Lir) -> Self {
+        let mut members = WORLD_MEMBERS.to_vec();
+        members.extend(lir.kernel.is_some().then_some("engine"));
         let mut plan = Plan {
             lir,
             facts: Facts::of(lir),
             modules: Vec::new(),
             declared: BTreeMap::new(),
             foreign: BTreeMap::new(),
+            runs: BTreeMap::new(),
             kept: BTreeMap::new(),
             claims: BTreeMap::new(),
-            states: state_names(lir, "", |n| member(camel(n), WORLD_MEMBERS)),
+            states: state_names(lir, "", |n| member(camel(n), &members)),
             fields: lir.types.iter().map(|t| fields_of(&t.def)).collect(),
             handlers: unique(lir.handlers.iter().map(|h| camel(&h.name))),
             ops: lir.handlers.iter().map(|h| methods(h.ops.iter().map(|o| o.name.as_str()))).collect(),
@@ -107,6 +132,8 @@ impl<'l> Plan<'l> {
         let mut info = |i: &Info, kind: &str| around.take(&(camel(&i.qualified) + kind));
         plan.rules = lir.rules.iter().map(|r| info(&r.info, "Rule")).collect();
         plan.fns = lir.fns.iter().map(|f| info(&f.info, "Fn")).collect();
+        let tasks = lir.kernel.iter().flat_map(|k| &k.runs).map(|r| (r.task, &lir.rule(r.task).info));
+        plan.runs = tasks.map(|(task, i)| (task, info(i, "Runs"))).collect();
         plan.laws = lir.laws.iter().map(|l| info(&l.info, "Law")).collect();
         plan
     }
@@ -115,7 +142,7 @@ impl<'l> Plan<'l> {
     fn name_module(&mut self, m: ModuleId, asked: &BTreeSet<ClaimId>) -> BTreeSet<String> {
         let lir = self.lir;
         let own = |i: &&'l Info| i.module == m;
-        let types: Vec<&Info> = lir.types.iter().filter(|t| !t.builtin).map(|t| &t.info).filter(own).collect();
+        let types: Vec<&Info> = lir.types.iter().map(|t| &t.info).filter(|i| own(i) && !of_runtime(i)).collect();
         let fns = lir.fns.iter().map(|f| &f.info);
         let rules = lir.rules.iter().map(|r| &r.info);
         let consts = lir.consts.iter().map(|c| &c.info);
@@ -192,13 +219,26 @@ impl<'l> Plan<'l> {
 
     /// `todo.board (todo/board.slg)`.
     pub fn source(&self, m: ModuleId) -> String {
-        let name = &self.lir.modules[m.index()].name;
-        format!("{name} ({}.slg)", name.replace('.', "/"))
+        let module = &self.lir.modules[m.index()];
+        if module.path.is_empty() {
+            return format!("{}, which no source has: the compiler made it", module.name);
+        }
+        format!("{} ({}.slg)", module.name, module.name.replace('.', "/"))
     }
 
-    /// Every module whose file is printed, in id order: all but the built-in `core`.
+    /// Every module whose file is printed, in id order: `core` only where the runtime does not declare all of it.
     pub fn modules(&self) -> impl Iterator<Item = ModuleId> + '_ {
-        self.lir.modules.iter().skip(1).map(|m| m.id)
+        let core = self.lir.modules.first().filter(|m| self.declares(m.id)).map(|m| m.id);
+        core.into_iter().chain(self.lir.modules.iter().skip(1).map(|m| m.id))
+    }
+
+    fn declares(&self, m: ModuleId) -> bool {
+        let lir = self.lir;
+        let types = lir.types.iter().map(|t| &t.info).filter(|i| !of_runtime(i));
+        let consts = lir.consts.iter().map(|c| &c.info);
+        let rules = lir.rules.iter().map(|r| &r.info);
+        let mut all = types.chain(consts).chain(rules).chain(lir.fns.iter().map(|f| &f.info));
+        all.any(|i| i.module == m)
     }
 
     /// The name of a type, `fn`, rule, constant, law or test in its file.
@@ -208,6 +248,10 @@ impl<'l> Plan<'l> {
 
     pub fn foreign(&self, info: &Info) -> &str {
         self.foreign.get(info.qualified.as_str()).map_or("", String::as_str)
+    }
+
+    pub fn runs(&self, task: RuleId) -> &str {
+        self.runs.get(&task).map_or("", String::as_str)
     }
 
     /// Where the results of a `fn` with `@memo` are kept.

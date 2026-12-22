@@ -16,7 +16,9 @@ src/bin/corpus --target ts                                  # what the printed c
 | `src/<module>.ts` | one spec-lang module: its types, constants, `fn`s, rules and laws, each with its `.slg` line |
 | `src/patterns.ts` | only where the program has a `re".."`: each as the table the compiler made of it |
 | `src/machine.ts` | the world: every state, the effect handlers, save and restore |
-| `src/program.ts` | the program as data (`rt.Program`): rules, functions, laws, foreign calls |
+| `src/program.ts` | the program as data (`rt.Program`): rules, functions, laws, foreign calls; where something waits, also `kernelTable` |
+| `src/kernel.ts` | only where something waits or falls due: the module `kernel` that `lir::expand` makes, printed like any other |
+| `src/core.ts` | only where the program uses a declaration of `core` that the runtime does not have |
 | `src/app.ts`, `src/main.ts` | an app's manifest as data (`rt.App`), and the entry point |
 | `src/lib/<library>/` | copied from `libs/<library>/real/ts/` |
 | `src/runtime/` | copied from `runtime/`: of its files those that the rest of the project names something of, and what they import |
@@ -29,10 +31,10 @@ src/bin/corpus --target ts                                  # what the printed c
 |---|---|
 | `plan.rs` | names, import aliases, properties: what is decided once, before a file is printed |
 | `names.rs` `types.rs` | TypeScript's words and literals; `LTy` as a TypeScript type, `LTy` and `DTy` as runtime types |
-| `patterns.rs` | the program's patterns |
+| `patterns.rs` `kernel.rs` | the program's patterns; which state, function and rule of the module `kernel` is what |
 | `file.rs` `out.rs` | one file being printed: its imports, its lines, where they come from |
 | `runtime.rs` | which files of the runtime a project gets: the ones that declare a name another file reads as `rt.name` |
-| `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place`, one concern each; `known`, what TypeScript has narrowed |
+| `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place` `world`, one concern each; `known`, what TypeScript has narrowed |
 | `pending.rs` `drawn.rs` | the forms of the LIR this printer refuses by name; how the checks' runner draws a type that few programs have, or that it cannot |
 | `support.rs` | the files of `test/support/` that the printed checks import, and no other |
 | `decl.rs` `module.rs` `machine.rs` `program.rs` `pretend.rs` `checks.rs` `app.rs` `project.rs` | a function; one kind of file each |
@@ -63,9 +65,28 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
 
+| `task` | a function like a rule's, never atomic. Each step goes through the engine: `w.engine.step("Site0", orders.mark, no)`, `w.engine.look(..)`, `all`, `race` |
+| a call in a test, where something waits | `engine(w).call(() => orders.place(w, 1n))`: a commit, and then everything it causes |
+
 Values are immutable, so the undo of a rule is the references its states held; nothing is logged. A write copies one run of each map on the way, not the map.
 
 TypeScript refuses a comparison whose answer it has worked out (`l.kind === "Red"` where `l` is known to be `Green`). A program may write one, or call a rule that changes the state after a guard. `code/known.rs` records what the conditions passed so far say, and compares such a value as its whole type: `(w.light as Light).kind === "Green"`.
+
+## The world at run time
+
+A program without events, timers, deadlines, tasks, kept replies, clock or chance has none of this: no engine, no file, plain calls. In any other, `lir::expand` has made states, functions and rules of nearly all of it ([In the LIR](../lir/README.md)); the runtime adds what no function says.
+
+| File | Holds |
+|---|---|
+| `runtime/src/runtime/kernel.ts` | `rt.Kernel<W>`, the table; `rt.Engine<W>`: what is one commit, what runs next, what falls due |
+| `runtime/src/runtime/task.ts` | a pass over a run of a task: the journal, `all`, `race`, the end of an attempt |
+| `runtime/test/support/world.ts` | the engine of a test: `clock.advance`, `tasks.drain`, faults, chance from a seed |
+| `runtime/test/support/trace.ts` | the engine of a trace: one choice after another, every order drawn |
+| `runtime/test/support/waiting.ts` | what the checks' runner asks of such a program: seeds, a world that goes on, a trace |
+
+`World` has an `engine`, given by whoever runs the program. An engine says what is its own by overriding: `pick` (which of several comes next), `answer` (how a call to the outside ends), `happened` and `taken` (what a trace records), `newSteps`, `due`, `fire`, `freshId`, `randomInt`, `randomToken`. An app's runtime has none yet: an app of such a program does not run.
+
+`tests/world.rs` prints every program of `lir/vectors/world` and compares each check's digest with what the model in `lir/vectors/model.py` says: 236 checks, tests and the first trace of each law.
 
 ## Layout
 
