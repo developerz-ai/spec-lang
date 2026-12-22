@@ -74,7 +74,7 @@ export class Queue {
     const copy = readJson<Copy>(this.path("copies", name));
     if (!copy) throw new Error(`${folder} is no copy of this queue: bin/take ${name}, in the repository, makes one`);
     const tree = this.git.read(folder, this.path("index", name));
-    return { commit: this.git.commit(tree, copy.base, `copy of ${name}`), copy };
+    return { commit: this.git.carry(tree, copy.base, `copy of ${name}`), copy };
   }
 
   /** Makes the folder a copy that stands on the head of the branch, or brings one up to it; the files that conflict. */
@@ -99,7 +99,7 @@ export class Queue {
   merged(name: string, folder: string): { commit: string; conflicts: string[] } {
     const { commit, copy } = this.snapshot(name, folder);
     const { tree, conflicts } = this.git.merge(this.head(), commit, copy.sent);
-    return { commit: this.git.commit(tree, this.head(), `copy of ${name}`), conflicts };
+    return { commit: this.git.carry(tree, this.head(), `copy of ${name}`), conflicts };
   }
 
   /** Hands the copy in, as it is now, and waits until it has landed or was refused. */

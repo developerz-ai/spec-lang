@@ -36,6 +36,12 @@ export class Git {
     return this.run(["commit-tree", tree, "-p", parent], { input: message });
   }
 
+  /** A commit that only carries files to a merge and never lands: it needs no author, and a machine may know none. */
+  carry(tree: string, parent: string, message: string): string {
+    const author = ["-c", "user.name=queue", "-c", "user.email=queue@localhost"];
+    return this.run([...author, "commit-tree", tree, "-p", parent], { input: message });
+  }
+
   treeOf(commit: string): string {
     return this.run(["rev-parse", `${commit}^{tree}`]);
   }
