@@ -41,6 +41,11 @@ impl Env {
         self.vars.push((Rc::from(name), v));
     }
 
+    /// What the locals are, in the order they were bound.
+    pub(crate) fn values(&self) -> Vec<Value> {
+        self.vars.iter().map(|(_, v)| v.clone()).collect()
+    }
+
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }

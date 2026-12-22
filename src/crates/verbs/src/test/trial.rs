@@ -7,32 +7,37 @@ use spec_lang_ident::Hash;
 use spec_lang_mutate::Mutant;
 use spec_lang_testing::{Check, CheckResult, Config, Status};
 use spec_lang_types::Checked;
+use spec_lang_world::Weight;
+use spec_lang_world::parallel::{RunResult, Tally, decide};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Evaluation steps that the checks of one changed program may take.
+pub(crate) const STEPS: u64 = 100_000_000;
+
 /// The program without a change, and how changed ones are tried: on one thread each, their results kept apart.
-pub(super) struct Trial<'a> {
-    pub(super) project: &'a Project,
-    pub(super) base: &'a Loaded<Checked>,
-    pub(super) config: Config,
-    pub(super) store: Store,
+pub(crate) struct Trial<'a> {
+    pub(crate) project: &'a Project,
+    pub(crate) base: &'a Loaded<Checked>,
+    pub(crate) config: Config,
+    pub(crate) store: Store,
     keys: BTreeMap<Check, Hash>,
 }
 
 impl<'a> Trial<'a> {
-    pub(super) fn of(project: &'a Project, base: &'a Loaded<Checked>, config: Config, store: &Store) -> Self {
+    pub(crate) fn of(project: &'a Project, base: &'a Loaded<Checked>, config: Config, store: &Store) -> Self {
         let config = Config { jobs: 1, digests: false, ..config };
         Trial { project, base, config, store: store.trials(), keys: keys(base, &config) }
     }
 
     /// `None` when what comes out is no program.
-    pub(super) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
+    pub(crate) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
         let file = self.base.program.prog.sources.get(m.span.file)?;
         let path = self.project.path_of(&file.path)?;
         self.project.check(&Overlay::from([(path, Some(m.apply(&file.text)?))])).ok()
     }
 
     /// The checks of a changed program that could say something else than without the change, the quick kinds first.
-    pub(super) fn touched(&self, changed: &Loaded<Checked>) -> Vec<Check> {
+    pub(crate) fn touched(&self, changed: &Loaded<Checked>) -> Vec<Check> {
         let known: BTreeSet<&Hash> = self.keys.values().collect();
         let now = keys(changed, &self.config);
         let differs = |c: &Check| now.get(c).is_none_or(|key| !known.contains(key));
@@ -41,11 +46,38 @@ impl<'a> Trial<'a> {
         touched
     }
 
-    pub(super) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, digests: bool) -> Runs<'p> {
-        Runs::new(&changed.program, changed.index(), Config { digests, ..self.config }, &self.store)
+    /// `judge` of each item, on as many threads, in the order of the items.
+    pub(crate) fn each<T: Sync, R: Send>(items: &[T], jobs: usize, judge: impl Fn(&T) -> R + Sync) -> Vec<R> {
+        let count = u32::try_from(items.len()).unwrap_or(u32::MAX);
+        let one = |(): &mut (), i: u32| {
+            let judged = items.get(i as usize).map(&judge);
+            RunResult::<(), InOrder<R>> { tally: InOrder(judged.into_iter().collect()), failure: None, record: None }
+        };
+        decide(count, jobs, |()| Weight::Failed, || (), one).tally.0
+    }
+
+    /// The checks of a changed program, which may take so many evaluation steps together: a change can make a loop that
+    /// has no end.
+    pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, digests: bool, steps: u64) -> Runs<'p> {
+        let config = Config { digests, ..self.config };
+        Runs::allowed(&changed.program, changed.index(), config, &self.store, steps)
     }
 }
 
-pub(super) fn is_red(c: &CheckResult) -> bool {
+struct InOrder<R>(Vec<R>);
+
+impl<R> Default for InOrder<R> {
+    fn default() -> Self {
+        InOrder(Vec::new())
+    }
+}
+
+impl<R: Send> Tally for InOrder<R> {
+    fn add(&mut self, later: Self) {
+        self.0.extend(later.0);
+    }
+}
+
+pub(crate) fn is_red(c: &CheckResult) -> bool {
     !(c.status == Status::Pass || c.blocked_by_foreign())
 }

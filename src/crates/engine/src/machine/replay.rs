@@ -11,4 +11,9 @@ impl Interp<'_> {
     pub(crate) fn replay(&mut self, _env: &mut Env, rule: &RuleDecl) -> Halted<Option<Value>> {
         rule.idempotent.as_ref().map_or(Ok(None), |key| Err(Halt::unsupported(key.span, "`@idempotent`")))
     }
+
+    /// Keep `reply` under the key of this call, which ran. The world holds it, so a caller that fails takes it back.
+    pub(crate) fn keep_reply(&mut self, _env: &mut Env, rule: &RuleDecl, _reply: &Value) -> Halted<()> {
+        rule.idempotent.as_ref().map_or(Ok(()), |key| Err(Halt::unsupported(key.span, "`@idempotent`")))
+    }
 }

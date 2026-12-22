@@ -3,14 +3,12 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import { record, recording } from "./digest.ts";
+import { CheckFailed, heaviest } from "./ends.ts";
 import { Draw, Recursion } from "./generate.ts";
-import { lawHolds } from "./laws.ts";
+import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
 
 export type Status = "pass" | "fail" | "blocked";
-
-/** A test step did not hold (`F-TEST`), or a `@cases` row (`F-CASE`). */
-export class CheckFailed extends Error {}
 
 // ---- the steps of a printed test ----
 
@@ -119,14 +117,18 @@ export function verdictOf(e: unknown): "fail" | "blocked" {
   return e instanceof rt.Blocked ? "blocked" : "fail";
 }
 
-/** Runs `f`, where only a foreign body blocks: reaching a hole is a failure there. */
-function unfinishedFails<T>(f: () => T): T {
-  try {
-    return f();
-  } catch (e) {
-    if (e instanceof rt.Blocked && e.code === "F-BLOCKED") throw new CheckFailed(e.message);
-    throw e;
-  }
+/** `run` for each number below `count`: throws the end that speaks for them all, when one did not pass. */
+function decide(count: number, run: (i: number) => void): Status {
+  const worst = heaviest(count, (i) => {
+    try {
+      run(i);
+    } catch (end) {
+      return { end };
+    }
+    return undefined;
+  });
+  if (worst !== undefined) throw worst.end;
+  return "pass";
 }
 
 /** The end of a test with nothing given to it, for the tests that start there. */
@@ -225,25 +227,25 @@ export class Runner<W extends rt.Machine, V> {
     return "pass";
   }
 
-  /** `runs` runs with generated arguments; the first that does not pass decides. */
+  /** `runs` runs with generated arguments. */
   property(id: string): Status {
     const test = this.testNamed(id);
-    for (let run = 0; run < this.config.runs; run++) {
+    return decide(this.config.runs, (run) => {
       this.fresh();
       const draw = new Draw(new Rng(seedFor(this.config.seed, id, run)), this.recursion);
-      const args = unfinishedFails(() => test.params.map((p) => draw.value(p.type)));
+      const args = test.params.map((p) => draw.value(p.type));
       this.runIn(this.given(test), test, args);
-    }
-    return "pass";
+    });
   }
 
   law(id: string): Status {
+    return decide(this.config.traces, (trace) => judgeTrace(this, this.lawNamed(id), trace));
+  }
+
+  lawNamed(id: string): rt.LawInfo<W> {
     const law = this.program.laws.find((l) => l.id === id);
     if (law === undefined) throw new Error(`no law ${id}`);
-    for (let trace = 0; trace < this.config.traces; trace++) {
-      if (!unfinishedFails(() => lawHolds(this, law, trace))) throw new CheckFailed(`${id} is false on trace ${trace}`);
-    }
-    return "pass";
+    return law;
   }
 
   private testNamed(id: string): Test<W> {
@@ -279,10 +281,7 @@ export class Runner<W extends rt.Machine, V> {
         this.enter(w, end.world);
       } else {
         const state = this.program.states.find((s) => s.name === g.state);
-        state?.set(
-          w,
-          unfinishedFails(() => rt.check(state.type, g.value(w), "this `@given` value")),
-        );
+        state?.set(w, rt.check(state.type, g.value(w), "this `@given` value"));
       }
     }
     return w;

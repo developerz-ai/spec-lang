@@ -256,10 +256,10 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     g.marked(kind, &c.info, &text)
 }
 
-/// The laws about a world alone, those whose one parameter is the trace: each must hold on a stored world.
+/// The laws that a stored world must meet.
 fn laws(g: &Gen<'_>) -> String {
     let mut out = String::new();
-    for l in g.lir.laws.iter().filter(|l| l.params.len() == 1) {
+    for l in g.lir.laws.iter().filter(|l| l.binds_stored) {
         let mut fx = Fx::new(g, Some("ctx"), l.info.span);
         let trace = fx.declare(&l.params[0].name).name;
         let mut body = String::new();
@@ -323,7 +323,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     );
     let _ = writeln!(
         c,
-        "// The laws about one world alone: each must hold on a world a library hands back to the program.\nconst std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {{\n{}}};\n\n}}  // namespace\n",
+        "// The laws that bind a stored world: each must hold on a world a library hands back to the program.\nconst std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {{\n{}}};\n\n}}  // namespace\n",
         laws(g)
     );
     for n in &model.notes {

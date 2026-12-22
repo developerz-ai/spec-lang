@@ -445,12 +445,26 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.fn("hop.world.view", [], ->(_a) { Hop::World.view }, result: -> { Hop::World::View })
   p.law(
+    "hop.laws.the_stage_is_a_level",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::Laws.the_stage_is_a_level(t) },
+    trace: 0,
+    traced: %w[hop.world.start],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: true
+  )
+  p.law(
     "hop.laws.never_inside_a_solid",
     [p.param("t", -> { Spec::Type::TRACE })],
     ->(t) { Hop::Laws.never_inside_a_solid(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.never_inside_a_solid hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.speed_is_bounded",
@@ -458,7 +472,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.speed_is_bounded(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.speed_is_bounded hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.taken_only_grows",
@@ -466,7 +483,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.taken_only_grows(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.lives_never_rise",
@@ -474,7 +494,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.lives_never_rise(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.lost_means_no_lives",
@@ -482,7 +505,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.lost_means_no_lives(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.lost_means_no_lives hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.over_is_final",
@@ -490,7 +516,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.over_is_final(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.one_tick_per_step",
@@ -498,7 +527,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.one_tick_per_step(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: false
   )
   p.law(
     "hop.laws.taken_are_real_gems",
@@ -506,7 +538,10 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.taken_are_real_gems(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step]
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    binds_stored: true
   )
   p.handler(
     "cli.out",

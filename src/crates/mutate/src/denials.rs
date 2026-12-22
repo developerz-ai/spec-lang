@@ -39,6 +39,29 @@ pub fn denials(p: &Program, d: DeclRef) -> Vec<Mutant> {
     out
 }
 
+/// The value an example asks for, of the row or the step at `whole`: what somebody changes who wants green and not right.
+pub fn wanted(p: &Program, d: DeclRef, whole: Span) -> Option<Span> {
+    let decl = p.ast_of(d)?;
+    let mut found = None;
+    let mut look = |e: &Expr, span: Span| {
+        if let (ExprKind::Arrow(_, wanted), true) = (&e.kind, span == whole) {
+            found = Some(wanted.span);
+        }
+    };
+    let tables = decl.notes.iter().filter(|n| n.path.dotted() == "cases");
+    tables.flat_map(|n| n.args.iter().flatten()).for_each(|row| look(&row.value, row.value.span));
+    if let Tail::Body(Body::Value(body)) = &decl.tail {
+        walk::value(body, &mut |node| {
+            if let Node::Stmt { stmt, .. } = node
+                && let StmtKind::Expr(e) = &stmt.kind
+            {
+                look(e, stmt.span);
+            }
+        });
+    }
+    found
+}
+
 /// Every `T where claim` a declaration writes.
 fn claims(decl: &Decl, deny: &mut dyn FnMut(&Expr)) {
     let params = decl.params.iter().flatten().filter_map(|q| q.ty.as_ref());

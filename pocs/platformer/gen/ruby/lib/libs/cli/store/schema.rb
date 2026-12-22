@@ -23,7 +23,7 @@ module Libs
           states = program.states.select { |state| modules.include?(state.name.rpartition(".").first) }
           scalars, collections = states.partition { |state| !%i[map set list].include?(Codec.base(state.type).kind) }
           @fields = (scalars + collections).map { |state| [key(state, states), state] }
-          @laws = program.laws.select { |law| law.params.size == 1 }
+          @laws = program.laws.select(&:binds_stored)
         end
 
         def initial = @program.initial_world

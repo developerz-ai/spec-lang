@@ -1,0 +1,98 @@
+//! What is offered to mend a red check was run, and mends it.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_cache::{Store, Tested};
+use spec_lang_diag::contract::{Effect, Fix};
+use spec_lang_testing::{Config, Status};
+use spec_lang_types::Checked;
+use spec_lang_verbs::repair::repair;
+use spec_lang_verbs::test::Suite;
+use spec_lang_verbs::{Loaded, Overlay, Project};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const CONFIG: Config =
+    Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, reached_only: false, jobs: 4, digests: false };
+
+fn place(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("repair-{name}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A program, and its report with what mends it.
+fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
+    let project = Project::open(dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
+    let suite = Suite::of(loaded, false);
+    let mut tested = suite.run(CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested, CONFIG, &Store::Off);
+    (suite.loaded, tested)
+}
+
+fn program(name: &str, text: &str) -> (Loaded<Checked>, Tested) {
+    let dir = place(name);
+    fs::write(dir.join("m.slg"), text).unwrap();
+    repaired(&dir)
+}
+
+fn does(fixes: &[Fix]) -> Vec<&str> {
+    fixes.iter().map(|f| f.does.as_str()).collect()
+}
+
+/// The invitation of docs/idea/07-agent-loop.md: the guard lets one day too many in.
+#[test]
+fn the_edge_of_a_guard() {
+    let (_, tested) = program(
+        "guard",
+        "state members: Set[Int];
+@guard(day <= 7 else Gone)
+rule accept(by: Int, day: Int) = { members.insert(by); }
+test open_on_day_six = { accept(1, day: 6); assert members.size == 1; }
+test closed_from_day_seven = { accept(1, day: 7) -> fail Gone; }
+law late_is_nothing(t: Trace[accept]) = t.steps.all(s => s.event.day >= 7 implies s.after == s.before);
+",
+    );
+    let [open, closed, law] = &tested.report.checks[..] else { panic!("three checks") };
+    assert_eq!((open.status, closed.status, law.status), (Status::Pass, Status::Fail, Status::Fail));
+    let d = closed.diag.as_ref().unwrap();
+    // `7` as `6` says the same of whole days.
+    assert_eq!(does(&d.fixes), ["`<` for `<=` in m.accept", "`6` for `7` in m.accept"]);
+    let first = &d.fixes[0];
+    assert_eq!((first.effect, first.checked.green, first.checked.red), (Effect::Unknown, 3, 0));
+    assert_eq!(d.related, ["m.late_is_nothing"]);
+    // The edit that asks for less is named, and not among the fixes.
+    let refused = d.refused.as_ref().unwrap();
+    assert_eq!((refused.does.as_str(), refused.effect), ("the example asks for `()`", Effect::Weakens));
+    let notes = &law.diag.as_ref().unwrap().notes;
+    assert!(notes.iter().any(|n| n == "the first fix of m.closed_from_day_seven mends this too"), "{notes:?}");
+}
+
+#[test]
+fn a_fix_that_breaks_what_held_is_dropped() {
+    let (_, tested) = program(
+        "breaks",
+        "@cases(1 -> 2, 2 -> 4, 3 -> 9)
+pub fn f(n: Int) -> Int = n + n;
+",
+    );
+    let d = tested.report.checks[2].diag.as_ref().unwrap();
+    assert_eq!((d.fixes.len(), d.cost.unwrap().dropped), (0, 2), "3 * 3 is 9, and 1 * 1 is not 2: {d:?}");
+}
+
+/// A law is true of a rule that refuses everybody. That is no way to make it true.
+#[test]
+fn a_rule_is_not_mended_by_refusing_all() {
+    let (_, tested) = program(
+        "refuses",
+        "state n: Int = 0;
+@guard(by in [1, 2, 3] else No)
+rule up(by: 0..=9) = { n = n + by; }
+law still(t: Trace[up]) = t.states.all(w => w.n == 0);
+",
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    assert!(!does(&d.fixes).iter().any(|f| f.contains("not (")), "{:?}", does(&d.fixes));
+}

@@ -102,10 +102,16 @@ void report_pass(const std::string& check, const Digest& seen) {
   std::cout << "{\"check\": " << json(check) << ", \"status\": \"pass\", \"digest\": \"" << seen.hex() << "\"}\n";
 }
 
-void report(const std::string& check, const char* status, const Diag& diag) {
-  if (std::string_view{status} == "fail") any_failed = true;
-  std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << status << "\", \"code\": " << json(diag.code)
-            << ", \"diagnostic\": " << json(diag.message) << "}\n";
+Weight weight(const Diag& diag) {
+  if (diag.code == "B-FOREIGN") return Weight::Foreign;
+  return diag.code == "F-BLOCKED" ? Weight::Hole : Weight::Failed;
+}
+
+void report(const std::string& check, const Diag& diag) {
+  const bool failed = weight(diag) == Weight::Failed;
+  any_failed = any_failed || failed;
+  std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << (failed ? "fail" : "blocked")
+            << "\", \"code\": " << json(diag.code) << ", \"diagnostic\": " << json(diag.message) << "}\n";
 }
 
 }  // namespace rt::test

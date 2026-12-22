@@ -29,8 +29,9 @@ fn a_start_the_parameters_refute_is_dropped() {
     let law = law(&KEYED.replace("ROW", "k"));
     assert_eq!(law.status, Status::Pass, "{:?}", law.diag);
     // Dropped traces are not counted among the lawful ones.
-    let Evidence::Traces { lawful, .. } = law.evidence else { panic!("{:?}", law.evidence) };
-    assert!(lawful > 0 && lawful < 100, "{lawful} of 100 random starts were judged");
+    let Evidence::Traces(traces) = law.evidence else { panic!("{:?}", law.evidence) };
+    assert!(traces.lawful > 0 && traces.lawful < 100, "{} of 100 random starts were judged", traces.lawful);
+    assert_eq!((traces.judged, traces.steps), (100 + traces.lawful, 6));
 }
 
 #[test]
@@ -51,4 +52,85 @@ fn a_reached_start_is_never_dropped() {
     assert_eq!(law.status, Status::Fail);
     let notes = law.diag.unwrap().notes.join("\n");
     assert!(notes.contains("false already at the start world"), "{notes}");
+}
+
+/// The law `m.keyed` of this program, as it ends.
+fn notes(src: &str) -> (Status, String) {
+    let law = law(src);
+    (law.status, law.diag.map(|d| format!("{}: {}\n{}", d.code, d.message, d.notes.join("\n"))).unwrap_or_default())
+}
+
+/// What a law cannot be evaluated on is its own fault, and the smallest such world is shown.
+#[test]
+fn a_law_without_an_answer_on_a_drawn_world_is_red_with_that_world() {
+    let (status, said) = notes(
+        "type Key = 1..=4;
+        state rows: Map[Key, Int];
+        pub rule touch(k: Key) = { rows[k] = rows[k] + 1; }
+        law keyed(t: Trace[touch]) = t.states.all(w => w.rows.keys.all(k => w.rows[k + 10] == 0));",
+    );
+    assert_eq!(status, Status::Fail);
+    assert!(said.starts_with("F-LAW: the law failed with Missing instead of giving a Bool"), "{said}");
+    assert!(said.contains(" -> 0),"), "{said}");
+    assert!(said.contains("no answer already at the start world"), "{said}");
+}
+
+/// It has no answer for one `k` in a hundred. The world is drawn with one that breaks it, and judged with that one.
+#[test]
+fn the_parameters_that_leave_a_law_without_an_answer_are_kept_with_the_world() {
+    let (status, said) = notes(
+        "state n: 0..=1 = 0;
+        pub rule rest() = { }
+        law keyed(t: Trace[rest], k: 1..=100) = t.states.all(w => w.n == 0 or k != 50 or [1][k] == 1);",
+    );
+    assert_eq!(status, Status::Fail);
+    assert!(said.contains("k = 50"), "{said}");
+}
+
+const TRUSTING: &str = "
+type Row(no: 1..=99, name: Text = \"\");
+state rows: Map[1..=99, Row];
+pub rule put(no: 1..=99) = { rows[no] = Row(no); }
+@guard(no in rows else NoRow)
+pub rule drop(no: 1..=99) = { rows.remove(rows[no].no); }
+law keyed(t: Trace[drop]) = t.steps.all(s => s.reply.is(Ok(_)) implies not (s.event.no in s.after.rows));
+";
+
+/// The law that is offered traces every rule that writes what it reads: with it in the program the check is green.
+#[test]
+fn the_missing_law_that_is_offered_is_enough() {
+    let red = law(TRUSTING);
+    assert_eq!(red.status, Status::Fail);
+    let offered = red.diag.unwrap().alternatives.into_iter().find_map(|a| a.edits.into_iter().next()).unwrap();
+    assert!(offered.text.contains("Trace[drop | put]"), "{}", offered.text);
+    let green = law(&format!("{TRUSTING}{}", offered.text));
+    assert_eq!(green.status, Status::Pass, "{:?}", green.diag);
+    // The same law over fewer rules says nothing of where a trace starts.
+    let fewer = law(&format!("{TRUSTING}{}", offered.text.replace("drop | put", "drop")));
+    assert_eq!(fewer.status, Status::Fail);
+}
+
+/// Where no drawn world is left the evidence says so, and by which laws; where one is, it counts.
+#[test]
+fn a_law_that_was_never_judged_from_a_drawn_world_says_which_laws_left_none() {
+    let program = |or: &str| {
+        format!(
+            "state n: Int = 70000000001;
+            state m: 0..=9 = 0;
+            pub rule up() = {{ n = 70000000002; }}
+            pub rule on(k: 0..=9) = {{ m = k; }}
+            law one_value(t: Trace[up]) = t.states.all(it.n in [70000000001, 70000000002, {or}]);
+            law always(t: Trace[on]) = t.states.all(it.m >= 0);
+            law keyed(t: Trace[up]) = t.steps.all(it.after.n == 70000000002);"
+        )
+    };
+    let evidence = |or| law(&program(or)).evidence;
+    let Evidence::Traces(closed) = evidence("70000000003") else { panic!() };
+    assert_eq!((closed.lawful, closed.closed_by()), (0, vec!["m.one_value"]));
+    assert_eq!(
+        evidence("70000000003").to_string(),
+        "sampled(200 traces of up to 6 steps, judged only from reached worlds: no drawn one satisfies `one_value`)"
+    );
+    let Evidence::Traces(open) = evidence("it.n") else { panic!() };
+    assert_eq!((open.lawful, open.closed_by()), (100, vec![]));
 }

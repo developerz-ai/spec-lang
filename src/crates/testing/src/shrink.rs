@@ -81,6 +81,29 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
             }
             c
         }
-        _ => Vec::new(),
+        // As small as they get, or not shrunk.
+        Value::Unit
+        | Value::Bool(_)
+        | Value::Word(..)
+        | Value::Float(_)
+        | Value::Dec(_)
+        | Value::Time(_)
+        | Value::Qty(..)
+        | Value::Id(_)
+        | Value::Date(_)
+        | Value::Url(_)
+        | Value::Token(_)
+        | Value::Bytes(_)
+        | Value::Regex(_)
+        | Value::Array(_)
+        | Value::Tuple(_)
+        | Value::Group(_)
+        | Value::Range(_)
+        | Value::Func(_)
+        | Value::Failure(_)
+        | Value::Event(_)
+        | Value::World(_)
+        | Value::Step(_)
+        | Value::Trace(_) => Vec::new(),
     }
 }

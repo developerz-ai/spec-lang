@@ -48,7 +48,7 @@ function state(v: Verdict): { sign: string; tone: string; says: string; title?: 
   return { sign: "✓", tone: "good", says: v.unit.kind === "test" ? "step through" : short(first?.evidence), title: first?.evidence };
 }
 
-/** `sampled(200 traces x 40 steps, ...)` as `200 traces`: the row's title has it whole. */
+/** `sampled(200 traces of up to 40 steps, ...)` as `200 traces`: the row's title has it whole. */
 function short(evidence = ""): string {
   const n = evidence.match(/^sampled\((\d+)( traces)?/);
   return n ? `held on ${n[1]}${n[2] ?? " values"}` : evidence;

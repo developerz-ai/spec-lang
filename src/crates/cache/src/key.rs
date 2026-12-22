@@ -3,6 +3,7 @@
 use crate::ENGINE;
 use spec_lang_ident::{Hash, Index};
 use spec_lang_ir::Program;
+use spec_lang_ir::laws::narrowing;
 use spec_lang_testing::{Check, Config, Kind, reads};
 use spec_lang_wire::Sha256;
 
@@ -23,6 +24,11 @@ pub fn key(p: &Program, index: &Index, check: Check, config: &Config) -> Key {
     part(kind.as_str().as_bytes());
     part(check.name(p).as_bytes());
     samples(kind, config).iter().for_each(|n| part(&n.to_be_bytes()));
+    if let Check::Law(l) = check {
+        // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
+        narrowing(p, l).iter().for_each(|k| part(p.qualified(&p.law(*k).info).as_bytes()));
+        part(b"");
+    }
     // The interpreter starts every library's pretends, whoever uses them.
     for library in &p.libraries {
         part(library.name.as_bytes());
@@ -46,8 +52,9 @@ pub fn key(p: &Program, index: &Index, check: Check, config: &Config) -> Key {
 /// The settings a check of this kind runs by.
 fn samples(kind: Kind, c: &Config) -> Vec<u64> {
     match kind {
-        Kind::Case | Kind::Test => Vec::new(),
+        // The order in which what it starts arrives, and the ids it draws.
+        Kind::Case | Kind::Test => vec![c.seed],
         Kind::Property => vec![c.seed, c.runs.into()],
-        Kind::Law => vec![c.seed, c.traces.into(), c.steps.into(), c.prefix.into()],
+        Kind::Law => vec![c.seed, c.traces.into(), c.steps.into(), c.prefix.into(), c.reached_only.into()],
     }
 }

@@ -294,6 +294,20 @@ fn a_part_moves_with_what_is_said_about_it() {
     );
 }
 
+/// What is said behind a note is about its one value, and goes where that goes.
+#[test]
+fn the_only_value_of_a_note_takes_what_is_said_about_the_note() {
+    let project = project("alone");
+    let two = "@guard(item in free else NoItem) // first this\n@guard(free[item] > 0 else SoldOut)";
+    let text = STOCK.replace("@guard(item in free else NoItem, free[item] > 0 else SoldOut)", two);
+    let unwritten = Overlay::from([(PathBuf::from("shop/stock.slg"), Some(text))]);
+    let asked = request(r#"{"edits":[{"op":"move","target":"reserve","at":"guard[0]","after":"guard[1]"}]}"#);
+    let edits = propose(&project, &unwritten, &asked).unwrap().edits;
+    let now = edits[Path::new("shop/stock.slg")].as_ref().unwrap();
+    let want = "@guard(\n  free[item] > 0 else SoldOut,\n  item in free else NoItem, // first this\n)\n";
+    assert!(now.contains(want), "{now}");
+}
+
 const LOCKED: &str = "spec-lang.lock\n+{\n+  \"format\": 1,\n+  \"moves\": {\n+    \"NEW\": \"OLD\"\n+  }\n+}\n";
 
 fn lock(old: &str, new: &str) -> String {

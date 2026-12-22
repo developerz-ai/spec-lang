@@ -22,6 +22,44 @@ pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
     out.out
 }
 
+/// The changes of `d` that could mend it: one sign, number, name or order for another. A guard, a side of a condition
+/// or a statement is never taken away: that turns a check green by doing less.
+pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
+    let mut out = Vec::new();
+    for m in changes(p, d) {
+        match m.op {
+            Op::Number => out.extend(one_less(m.was(p)).map(|text| Mutant { text, ..m.clone() })),
+            Op::Arithmetic => {
+                let third = ["+", "-", "*"].into_iter().find(|sign| *sign != m.was(p) && *sign != m.text);
+                out.extend(third.map(|sign| Mutant { text: sign.into(), ..m.clone() }));
+            }
+            _ => {}
+        }
+        let keeps = match m.op {
+            Op::GuardGone | Op::StatementGone | Op::Text | Op::Denial => false,
+            // `a and b` for `a or b`, not one side alone.
+            Op::Logic => matches!(m.text.as_str(), "and" | "or"),
+            _ => true,
+        };
+        if keeps {
+            out.push(m);
+        }
+    }
+    out
+}
+
+fn one_less(number: &str) -> Option<String> {
+    another(number, |n| n.checked_sub(1).filter(|n| *n >= 0))
+}
+
+/// Another number with the unit this one has. `1.5` and `0xff` are no count.
+fn another(number: &str, of: impl Fn(i128) -> Option<i128>) -> Option<String> {
+    let digits = number.find(|c: char| !c.is_ascii_digit() && c != '_').unwrap_or(number.len());
+    let (count, unit) = number.split_at(digits);
+    let new = of(count.replace('_', "").parse().ok()?)?;
+    (!unit.starts_with(['.', 'x', 'b'])).then(|| format!("{new}{unit}"))
+}
+
 struct Changes<'p> {
     p: &'p Program,
     d: DeclRef,
@@ -97,7 +135,11 @@ impl<'p> Changes<'p> {
             }
             ExprKind::Binary(op, a, b) => self.binary(e, *op, a, b),
             ExprKind::Unary(UnOp::Not, of) => self.put(Op::Negate, e.span, format!("({})", self.text(of))),
-            ExprKind::Num(n) => self.number(e, n),
+            ExprKind::Num(n) => {
+                if let Some(more) = another(n, |n| n.checked_add(1)) {
+                    self.put(Op::Number, e.span, more);
+                }
+            }
             ExprKind::Text(t) => self.put(Op::Text, e.span, if t.raw.is_empty() { "\"?\"" } else { "\"\"" }),
             ExprKind::Name(name) if name == "true" => self.put(Op::Bool, e.span, "false"),
             ExprKind::Name(name) if name == "false" => self.put(Op::Bool, e.span, "true"),
@@ -148,17 +190,6 @@ impl<'p> Changes<'p> {
         self.operator(kind, a, b, new);
         if matches!(op, BinOp::And | BinOp::Or) {
             [a, b].into_iter().for_each(|side| self.put(Op::Logic, e.span, format!("({})", self.text(side))));
-        }
-    }
-
-    /// One more, with the unit it has.
-    fn number(&mut self, e: &Expr, n: &str) {
-        let digits = n.find(|c: char| !c.is_ascii_digit() && c != '_').unwrap_or(n.len());
-        if let Some(more) = n[..digits].replace('_', "").parse::<i128>().ok().and_then(|n| n.checked_add(1)) {
-            // `1.5` and `0xff` are no count.
-            if !n[digits..].starts_with(['.', 'x', 'b']) {
-                self.put(Op::Number, e.span, format!("{more}{}", &n[digits..]));
-            }
         }
     }
 

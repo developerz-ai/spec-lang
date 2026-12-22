@@ -9,7 +9,8 @@ use spec_lang_testing::{Check, Config, Status, checks};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-const FEW: Config = Config { seed: 0, runs: 3, traces: 2, steps: 5, prefix: 2, jobs: 1, digests: false };
+const FEW: Config =
+    Config { seed: 0, runs: 3, traces: 2, steps: 5, prefix: 2, reached_only: false, jobs: 1, digests: false };
 
 /// A directory with nothing in it.
 fn fresh(name: &str) -> PathBuf {
@@ -97,18 +98,19 @@ fn a_new_declaration_runs_what_draws_on_its_kind() {
     let add = |text: &str| todo.reruns(&[(BOARD, "state next_no", &format!("{text}\nstate next_no"))], FEW);
     assert_eq!(add("fn unused(n: Int) -> Int = n;"), NONE);
     assert_eq!(named(&add("test one = { assert 1 == 1; }")), ["todo.board.one"]);
-    // Every law draws a world of every state and holds it against every law.
-    let laws = add("law positive(t: Trace[clear]) = t.states.all(w => w.next_no > 0);");
+    // Every law draws a world of every state, and holds it against the laws that say what every world is: this one
+    // traces the only rule that writes what it reads.
+    let laws = add("law positive(t: Trace[add]) = t.states.all(w => w.next_no > 0);");
     assert_eq!((laws.len(), laws.iter().filter(|c| c.starts_with("todo.laws.")).count()), (8, 7), "{laws:?}");
     assert_eq!(add("state more: Int = 0;").len(), 7);
 }
 
-/// A setting counts where it is used.
+/// A setting counts where it is used. A seed is used everywhere: the order in which events arrive comes from it, and
+/// the ids a test draws.
 #[test]
-fn another_seed_runs_what_is_drawn() {
+fn another_setting_runs_what_goes_by_it() {
     let todo = Todo::new("seed");
-    let drawn = todo.reruns(&[], Config { seed: 1, ..FEW });
-    assert_eq!(drawn.len(), 8, "seven laws and a property: {drawn:?}");
+    assert_eq!(todo.reruns(&[], Config { seed: 1, ..FEW }).len(), 35);
     assert_eq!(
         named(&todo.reruns(&[], Config { runs: 4, ..FEW })),
         ["todo.tests.scenarios.unknown_numbers_are_refused"]

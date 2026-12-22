@@ -176,13 +176,15 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
         params(&draw_params(), &drawn),
         lines.join(" ")
     ));
-    let numbers =
-        |rules: &[spec_lang_ir::RuleId]| rules.iter().map(|r| r.index().to_string()).collect::<Vec<_>>().join(", ");
+    let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     format!(
-        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], draw: {f} }},",
+        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, draw: {f} }},",
         l.info.qualified,
-        numbers(&l.traced),
-        numbers(&l.start_rules)
+        numbers(&mut l.traced.iter().map(|r| r.index())),
+        numbers(&mut l.start_rules.iter().map(|r| r.index())),
+        l.whole_decides,
+        numbers(&mut l.starts_under.iter().map(|l| l.index())),
+        l.binds_stored
     )
 }
 

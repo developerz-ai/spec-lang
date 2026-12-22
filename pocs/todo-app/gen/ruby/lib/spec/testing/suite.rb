@@ -10,9 +10,9 @@ module Spec
       def self.pass(digest) = new("pass", nil, nil, digest.to_s)
 
       # A check is blocked, not failed, when it reached a hole or a foreign body.
-      def self.of(error, blocking: %w[B-FOREIGN])
+      def self.of(error)
         code = Testing.code_of(error)
-        new(blocking.include?(code) ? "blocked" : "fail", code, error.message)
+        new(Testing.weight(code) == FAILED ? "fail" : "blocked", code, error.message)
       end
 
       def initialize(status:, code:, message:, digest: nil) = super
@@ -26,17 +26,43 @@ module Spec
       end
     end
 
-    # A test that did not reach its end: `status` is "fail" or "blocked".
-    class Ended < StandardError
-      attr_reader :status, :code
+    # How much a run that did not pass says of its check: anything that is wrong more than a hole, a hole more than a
+    # foreign body.
+    FAILED = 2
+    WEIGHTS = { "B-FOREIGN" => 0, "F-BLOCKED" => 1 }.freeze
 
-      def initialize(status, code, message)
-        @status = status
+    def self.weight(code) = WEIGHTS.fetch(code, FAILED)
+
+    # Of the errors the block gives for the numbers below `count` the heaviest, then the lowest; nil when each passed.
+    # Nothing outweighs a failure, so the first is the last.
+    def self.heaviest(count)
+      found = nil
+      count.times do |number|
+        error = yield number
+        next if error.nil? || (found && weight(code_of(error)) <= weight(code_of(found)))
+
+        found = error
+        break if weight(code_of(error)) == FAILED
+      end
+      found
+    end
+
+    # What the block raised, or nil.
+    def self.stopped
+      yield
+      nil
+    rescue StandardError, SystemStackError => e
+      e
+    end
+
+    # A test that did not reach its end, with the code that says why.
+    class Ended < StandardError
+      attr_reader :code
+
+      def initialize(code, message)
         @code = code
         super(message)
       end
-
-      def outcome = Outcome.new(code == "B-FOREIGN" ? "blocked" : status, code, message)
     end
 
     # A parameter of a test. `default` takes the arguments before it; it is nil when an argument is required.
@@ -108,7 +134,7 @@ module Spec
       # A test without parameters is one check: its `@given` world, then its steps.
       def scenario(name) = add(name, :test) { outcome { end_of(name).last } }
 
-      # A test with parameters: `runs` runs with generated arguments; the first that does not pass decides.
+      # A test with parameters: `runs` runs with generated arguments.
       def property(name) = add(name, :property) { outcome { property_digest(@tests.fetch(name)) } }
 
       # A `@cases` row on a fn: one call on a fresh machine.
@@ -140,9 +166,7 @@ module Spec
       def add(name, kind, &run) = @checks << Check.new(name:, kind:, run:)
 
       def row(name)
-        add(name, :case) do
-          outcome(blocking: %w[B-FOREIGN F-BLOCKED]) { Digest.new.tap { |digest| yield digest } }
-        end
+        add(name, :case) { outcome { Digest.new.tap { |digest| yield digest } } }
       end
 
       def expect(got, expected)
@@ -150,12 +174,10 @@ module Spec
       end
 
       # The block gives the Digest of what a passing check saw.
-      def outcome(blocking: %w[B-FOREIGN])
+      def outcome
         Outcome.pass(yield)
-      rescue Ended => e
-        blocking.include?(e.code) ? Outcome.new("blocked", e.code, e.message) : e.outcome
       rescue StandardError, SystemStackError => e
-        Outcome.of(e, blocking:)
+        Outcome.of(e)
       end
 
       # One run of a test, from its `@given` world, in which the block gives its arguments. Raises Ended when it reached
@@ -178,13 +200,10 @@ module Spec
         test.params.zip(args).each_with_object([]) { |(param, given), values| values << param.bind(given, values) }
       end
 
-      # A hole or a foreign body blocks a run; anything else that stops it fails it.
       def guarded
         yield
-      rescue Blocked => e
-        raise Ended.new("blocked", e.code, e.message)
       rescue StandardError, SystemStackError => e
-        raise Ended.new("fail", Testing.code_of(e), e.message)
+        raise Ended.new(Testing.code_of(e), e.message)
       end
 
       # A run no `@cases` row judges: nothing expected the refusal that ended its body.
@@ -192,7 +211,7 @@ module Spec
         run = run_test(test, digest) { args }
         return run.machine.world unless run.reply.is_a?(Failure)
 
-        raise Ended.new("fail", "F-TEST", "this step was refused: #{Spec.show(run.reply)}")
+        raise Ended.new("F-TEST", "this step was refused: #{Spec.show(run.reply)}")
       end
 
       # The end world of a test without parameters and the digest of its run; run once and remembered, also when it
@@ -222,7 +241,7 @@ module Spec
       rescue Ended
         raise
       rescue StandardError, SystemStackError => e
-        raise Ended.new("fail", Testing.code_of(e), e.message)
+        raise Ended.new(Testing.code_of(e), e.message)
       end
 
       def set_state(at, item)
@@ -234,18 +253,17 @@ module Spec
 
       def parent_world(test, parent)
         if @running.include?(parent) || parent == test.name
-          raise Ended.new("fail", "E-TYPE-MISMATCH", "`@given` tests form a cycle")
+          raise Ended.new("E-TYPE-MISMATCH", "`@given` tests form a cycle")
         end
         unless @tests.fetch(parent).params.empty?
-          raise Ended.new("fail", "E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
+          raise Ended.new("E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
         end
 
         @running.push(test.name)
         begin
           end_of(parent).first
         rescue Ended => e
-          foreign = e.status == "blocked" && e.code == "B-FOREIGN"
-          raise Ended.new("blocked", foreign ? "B-FOREIGN" : "F-BLOCKED", "blocked by #{parent}")
+          raise Ended.new(e.code == "B-FOREIGN" ? "B-FOREIGN" : "F-BLOCKED", "blocked by #{parent}")
         ensure
           @running.pop
         end
@@ -253,7 +271,11 @@ module Spec
 
       def property_digest(test)
         digest = Digest.new
-        @config.runs.times { |run| run_through(test, arguments(test, run), digest) }
+        stopped = Testing.heaviest(@config.runs) do |run|
+          Testing.stopped { run_through(test, arguments(test, run), digest) }
+        end
+        raise stopped if stopped
+
         digest
       end
 

@@ -2,10 +2,15 @@
 
 use hop.world;
 use hop.geom;
+use hop.levels;
 use hop.physics;
 use hop.model.Mode;
 
 type Play = world.start | world.step;
+
+@why("the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one")
+law the_stage_is_a_level(t: Trace[world.start]) =
+  t.states.all(w => (1..=2).any(n => w.stage == levels.level(n)));
 
 @why("the hero is never inside a solid")
 law never_inside_a_solid(t: Trace[Play]) =

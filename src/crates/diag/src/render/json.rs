@@ -77,6 +77,12 @@ fn fix(map: &SourceMap, f: &Fix) -> Object {
         .set("checked", checked)
 }
 
+impl Counterexample {
+    pub fn json(&self) -> Object {
+        counterexample(self)
+    }
+}
+
 fn counterexample(c: &Counterexample) -> Object {
     let reached: Json = match &c.start.reached {
         Reached::By(calls) => calls.into(),
@@ -102,7 +108,8 @@ fn evidence(e: &Evidence) -> Object {
 }
 
 fn cost(c: Cost) -> Object {
-    Object::new().set("ran", c.ran).set("cached", c.cached).set("steps", c.steps).set("dropped", c.dropped)
+    let ran = Object::new().set("ran", c.ran).set("cached", c.cached).set("steps", c.steps);
+    ran.set("dropped", c.dropped).set("untried", c.untried)
 }
 
 fn hole(h: &Hole) -> Object {

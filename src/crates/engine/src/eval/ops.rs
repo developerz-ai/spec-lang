@@ -20,6 +20,7 @@ impl Interp<'_> {
             (UnOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
             (UnOp::Neg, Value::Int(n)) => n.checked_neg().map(Value::Int).ok_or_else(|| overflow(span)),
             (UnOp::Pos, Value::Int(n)) => Ok(Value::Int(n)),
+            (UnOp::Neg | UnOp::Pos, v) if v.is_measure() => self.signed(op, v, span),
             (op, v) => {
                 Err(Diag::error("E-TYPE-MISMATCH", span, format!("`{op:?}` does not apply to {}", show(self.prog, &v)))
                     .into())
@@ -38,7 +39,11 @@ impl Interp<'_> {
         match op {
             BinOp::And => return Ok(Value::Bool(self.bool_of(env, l)? && self.bool_of(env, r)?)),
             BinOp::Or => return Ok(Value::Bool(self.bool_of(env, l)? || self.bool_of(env, r)?)),
-            BinOp::Implies => return Ok(Value::Bool(!self.bool_of(env, l)? || self.bool_of(env, r)?)),
+            BinOp::Implies => {
+                let met = self.bool_of(env, l)?;
+                self.watch.iter().for_each(|w| w.premise(l.span, met));
+                return Ok(Value::Bool(!met || self.bool_of(env, r)?));
+            }
             _ => {}
         }
         let a = self.eval(env, l)?;
@@ -86,6 +91,7 @@ impl Interp<'_> {
             (BinOp::Add, Value::Text(_), Value::Text(_)) => {
                 Err(Diag::error("E-TYPE-MISMATCH", span, "`+` does not join Text").with_note("write \"{a}{b}\"").into())
             }
+            _ if a.is_measure() || b.is_measure() => self.measures(op, a, b, span),
             _ => Err(Diag::error(
                 "E-TYPE-MISMATCH",
                 span,
@@ -118,8 +124,12 @@ impl Interp<'_> {
             CmpOp::In => self.contains(b, a, span),
             _ => {
                 let ord = match (a, b) {
-                    (Value::Int(x), Value::Int(y)) => x.cmp(y),
+                    (Value::Int(x), Value::Int(y)) => {
+                        self.watch.iter().for_each(|w| w.compared(op, *x, *y, span));
+                        x.cmp(y)
+                    }
                     (Value::Text(x), Value::Text(y)) => x.cmp(y),
+                    _ if a.is_measure() || b.is_measure() => self.order(a, b, span)?,
                     _ => {
                         return Err(Diag::error(
                             "E-TYPE-MISMATCH",
@@ -149,10 +159,7 @@ impl Interp<'_> {
             Value::List(xs) => Ok(xs.contains(x)),
             Value::Set(xs) => Ok(xs.contains(x)),
             Value::Map(m) => Ok(m.contains_key(x)),
-            Value::Range(lo, hi, incl) => Ok(match x {
-                Value::Int(n) => *n >= *lo && if *incl { *n <= *hi } else { *n < *hi },
-                _ => false,
-            }),
+            Value::Range(r) => Ok(r.holds(x)),
             Value::Text(t) => match x {
                 Value::Text(s) => Ok(t.contains(&**s)),
                 _ => Err(runtime(span, "`in` on Text looks for Text")),

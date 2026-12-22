@@ -4,6 +4,7 @@ use spec_lang_cache::{State, Tested};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
+use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::Card;
@@ -71,6 +72,14 @@ pub fn report(t: &Tested, sources: &SourceMap) -> String {
     if t.cost.cached > 0 {
         out += &format!("{} run; {} unchanged since they passed\n", t.cost.ran, t.cost.cached);
     }
+    match t.report.checks.iter().filter(|c| c.earlier).count() {
+        0 => {}
+        n => {
+            out += &format!(
+                "{n} failed on what an earlier run found, not on a draw of this one (--no-cache draws alone)\n"
+            )
+        }
+    }
     let State { homeless, trouble } = &t.cache;
     if let Some(why) = homeless {
         out += &format!("no result is kept: {why}\n");
@@ -85,7 +94,9 @@ pub fn report(t: &Tested, sources: &SourceMap) -> String {
 pub fn mutants(m: &Mutants) -> String {
     let count = |f: &Fates, of: &str, none: &str| {
         let noticed: usize = f.noticed.values().sum();
-        format!("{} {of}: {noticed} noticed, {} no program, {} {none}\n", f.tried(), f.refused, f.unnoticed.len())
+        let undecided = if f.undecided == 0 { String::new() } else { format!(", {} without an end", f.undecided) };
+        let (tried, refused, unnoticed) = (f.tried(), f.refused, f.unnoticed.len());
+        format!("{tried} {of}: {noticed} noticed, {refused} no program{undecided}, {unnoticed} {none}\n")
     };
     let mut out = count(&m.changes, "changes of a fn or rule", "that no check notices");
     out += &m.changes.unnoticed.iter().map(unnoticed).collect::<String>();
@@ -93,8 +104,30 @@ pub fn mutants(m: &Mutants) -> String {
     out + &m.denials.unnoticed.iter().map(unnoticed).collect::<String>()
 }
 
+/// What nobody exercised, a line each.
+pub fn coverage(c: &Coverage, p: &Program) -> String {
+    let mut out = match c.uncovered.len() {
+        0 => "every body was run, and every choice went each way\n".to_string(),
+        n => format!("{n} ways no check went\n"),
+    };
+    for u in &c.uncovered {
+        let text = if u.what == Way::Body { String::new() } else { format!(" `{}`", line(p.snippet(u.at))) };
+        let near = u.nearest.map(|n| format!(", the nearest was {n} away")).unwrap_or_default();
+        let decl = p.qualified(p.info(u.decl));
+        out += &format!("  {}  {decl}  {}{text}: never {}{near}\n", p.location(u.at), u.what.as_str(), u.missing);
+    }
+    if !c.derived_only.is_empty() {
+        out += &format!("refused only in generated runs, by no example: {}\n", c.derived_only.join(", "));
+    }
+    out
+}
+
+/// A piece of source on one line.
+fn line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn unnoticed(u: &Unnoticed) -> String {
-    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let is = if u.is.is_empty() { "nothing".into() } else { format!("`{}`", line(&u.is)) };
     let seen = match &u.seen_by[..] {
         [] => "no run saw a difference".to_string(),

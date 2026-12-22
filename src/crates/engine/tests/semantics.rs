@@ -216,7 +216,7 @@ fn a_fork_has_the_world_of_its_base_and_a_full_budget() {
         (d.code, d.message.as_str()),
         ("E-RUNTIME", "the evaluation budget ran out (a loop that does not end?)")
     );
-    assert_eq!(it.steps_left, 0);
+    assert_eq!(it.steps_left(), 0);
     other.step(rule(&p, "up"), vec![]).unwrap();
     assert_eq!((&it.world.states[0], &other.world.states[0]), (&Value::Int(2), &Value::Int(3)));
 }

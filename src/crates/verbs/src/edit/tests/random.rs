@@ -458,8 +458,12 @@ impl Before {
             }
             if only_moves {
                 let config = Config { runs: 3, traces: 3, steps: 5, jobs: 1, ..Config::default() };
-                let red = |l: &Loaded<Checked>| {
-                    run_all(&l.program, config).checks.iter().filter(|c| c.diag.is_some()).count()
+                let red = |l: &Loaded<Checked>| -> BTreeMap<String, bool> {
+                    run_all(&l.program, config).checks.into_iter().map(|c| (c.name, c.diag.is_some())).collect()
+                };
+                // What a check draws hangs on its name, so one that has another may meet other cases.
+                let differ = |old: BTreeMap<String, bool>, now: BTreeMap<String, bool>| {
+                    old.iter().any(|(name, red)| now.get(name).is_some_and(|r| r != red)) || old.len() != now.len()
                 };
                 // A value prints with its names, so a text of a test may hold one that is another now.
                 let printed = request.edits.iter().any(|e| match &e.change {
@@ -469,7 +473,7 @@ impl Before {
                     }
                     _ => false,
                 });
-                if !printed && red(after) != red(&self.loaded) {
+                if !printed && differ(red(&self.loaded), red(after)) {
                     return Err("the checks say something else".into());
                 }
             }

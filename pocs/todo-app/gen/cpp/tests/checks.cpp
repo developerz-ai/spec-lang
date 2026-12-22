@@ -383,7 +383,9 @@ void run(const rt::test::Config& config) {
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // only add moves the counter, and only up
   // law todo.laws.next_only_grows (todo/laws.slg:13)
   suite.laws.push_back(
@@ -397,7 +399,9 @@ void run(const rt::test::Config& config) {
        {program::rule::todo_board_add},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // a command that names a task touches no other task
   // law todo.laws.others_untouched (todo/laws.slg:17)
   suite.laws.push_back(
@@ -418,7 +422,9 @@ void run(const rt::test::Config& config) {
         program::rule::todo_board_remove},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // law todo.laws.clear_keeps_every_open_task (todo/laws.slg:21)
   suite.laws.push_back(
       {"todo.laws.clear_keeps_every_open_task",
@@ -440,7 +446,9 @@ void run(const rt::test::Config& config) {
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // law todo.laws.reads_change_nothing (todo/laws.slg:26)
   suite.laws.push_back(
       {"todo.laws.reads_change_nothing",
@@ -452,7 +460,9 @@ void run(const rt::test::Config& config) {
        {program::rule::todo_board_list, program::rule::todo_board_stats},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // a refused command leaves the board as it was
   // law todo.laws.refusal_changes_nothing (todo/laws.slg:29)
   suite.laws.push_back(
@@ -466,7 +476,9 @@ void run(const rt::test::Config& config) {
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
   // a task is stored under its own number
   // law todo.laws.stored_under_its_number (todo/laws.slg:33)
   suite.laws.push_back(
@@ -482,7 +494,9 @@ void run(const rt::test::Config& config) {
         program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
        {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
         program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats}});
+        program::rule::todo_board_clear, program::rule::todo_board_stats},
+       true,
+       {0, 6}});
 
   suite.test("todo.board.three_open_one_done", 0, given_todo_board_three_open_one_done,
              steps_todo_board_three_open_one_done);

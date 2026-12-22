@@ -1,6 +1,6 @@
 //! `SPEC_LANG_ENGINE`: the hash of what makes a verdict, the program apart. It is over the sources of this crate and of
-//! every crate of the workspace below it, the core library, and the compiler: after a change to any of them no kept
-//! result counts.
+//! every crate of the workspace below it, the core library, the compiler and how it is asked to build: after a change
+//! to any of them no kept result counts.
 
 use spec_lang_wire::Sha256;
 use std::collections::BTreeSet;
@@ -15,6 +15,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut hash = Sha256::new();
     for name in below(&crates, "cache")? {
         let dir = crates.join(&name);
+        // Which features of another crate are on, a build script is not told.
+        if fs::read_to_string(dir.join("Cargo.toml"))?.lines().any(|l| l.trim() == "[features]") {
+            return Err(format!("{name} has features, and a kept result would not say under which it was got").into());
+        }
         take(&mut hash, &dir, &dir.join("Cargo.toml"))?;
         take_all(&mut hash, &dir, &dir.join("src"))?;
     }
@@ -23,6 +27,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let core = here.join("../../../libs/core");
     if core.is_dir() {
         take_all(&mut hash, &core, &core)?;
+    }
+    take(&mut hash, &crates, &crates.join("../Cargo.toml"))?;
+    for how in ["TARGET", "PROFILE", "OPT_LEVEL", "CARGO_ENCODED_RUSTFLAGS"] {
+        println!("cargo::rerun-if-env-changed={how}");
+        hash.part(env::var(how).unwrap_or_default().as_bytes());
     }
     hash.part(&Command::new(env::var("RUSTC")?).arg("-vV").output()?.stdout);
     let hex: String = hash.finish().iter().map(|b| format!("{b:02x}")).collect();
@@ -53,7 +62,7 @@ fn take_all(hash: &mut Sha256, root: &Path, dir: &Path) -> Result<(), Box<dyn Er
 /// Take one file, under its path from `root`.
 fn take(hash: &mut Sha256, root: &Path, file: &Path) -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed={}", file.display());
-    hash.part(file.strip_prefix(root)?.to_string_lossy().as_bytes());
+    hash.part(file.strip_prefix(root).unwrap_or(file).to_string_lossy().as_bytes());
     hash.part(&fs::read(file)?);
     Ok(())
 }

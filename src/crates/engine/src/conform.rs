@@ -22,7 +22,15 @@ impl Interp<'_> {
             (Ty::Unit, Value::Unit)
             | (Ty::Bool, Value::Bool(_))
             | (Ty::Int, Value::Int(_))
-            | (Ty::Text, Value::Text(_)) => Ok(None),
+            | (Ty::Text, Value::Text(_))
+            | (Ty::Bytes, Value::Bytes(_))
+            | (Ty::Time, Value::Time(_))
+            | (Ty::Regex, Value::Regex(_))
+            | (Ty::Url, Value::Url(_))
+            | (Ty::Date, Value::Date(_))
+            | (Ty::Token, Value::Token(_))
+            | (Ty::Float, Value::Float(_))
+            | (Ty::Id(_), Value::Id(_)) => Ok(None),
             (Ty::Unit, _) => no("()"),
             (Ty::Bool, _) => no("a Bool"),
             (Ty::Int, _) => no("an Int"),
@@ -88,7 +96,7 @@ impl Interp<'_> {
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
                 TypeDef::Rules(set) => match v {
-                    Value::Event(e) if set.rules.contains(&e.rule) => Ok(None),
+                    Value::Event(e) if e.rule().is_some_and(|r| set.rules.contains(&r)) => Ok(None),
                     _ => no("a call of one of its rules"),
                 },
             },

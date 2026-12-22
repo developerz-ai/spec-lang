@@ -1,7 +1,7 @@
 parse   ok       1 files
 check   ok       names, notes, guards, arity, state ownership, effects, defaults
 lint    ok       0 warnings
-test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
+test    failure  seed 0; properties 100 runs; laws 200 traces of up to 40 steps and every prefix of each, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
   main
     FAIL    property sums_are_small (xs: List[0..=9])      sampled(100)
         failure[F-TEST]: assert xs.sum() < 10 is false

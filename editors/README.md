@@ -142,7 +142,7 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 
 - **The server knows no types.** Hover does not say the type of a local, and after a dot it offers every field of the program and every member of the built-in types, whatever stands before the dot.
 - **One error in a project stops what needs the whole of it.** While a text does not load, hover, definition and references answer for the parts that are as they were when it last did, and rename waits.
-- **A window of its own.** A document that is no file, and a fence in Markdown, have no server.
+- **Files only.** A document that was never saved and a fence in Markdown have no server.
 - **The TextMate grammar reads one line and guesses from the neighbours of a word.** It is wrong where only a parser can tell:
   - a keyword used as a name where an operand starts (`x == match then 1`, `in (a)`) or as a kind (`let storage;`) keeps the colour of a keyword;
   - a keyword that touches the next word (`a elseb`, which the language reads as `a else b`) looks like a name;

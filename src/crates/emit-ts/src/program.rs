@@ -92,12 +92,17 @@ impl Out<'_, '_> {
         let body = self.applied(&callee, plan.facts.expr(&l.body).needs_machine(), &l.params, false);
         let params: Vec<String> = l.params.iter().map(|p| self.param_info(p)).collect();
         let rules = |ids: &[RuleId]| names(ids.iter().map(|r| plan.rule_info(*r)));
+        let lir = plan.lir;
+        let under: Vec<String> = l.starts_under.iter().map(|u| string_literal(&lir.law(*u).info.qualified)).collect();
         let all = [
             format!("id: {}", string_literal(&l.info.qualified)),
             format!("params: [{}]", params.join(", ")),
             format!("trace: {}", l.trace),
             format!("traced: [{}]", rules(&l.traced)),
             format!("start: [{}]", rules(&l.start_rules)),
+            format!("wholeDecides: {}", l.whole_decides),
+            format!("startsUnder: [{}]", under.join(", ")),
+            format!("bindsStored: {}", l.binds_stored),
             format!("body: {body}"),
         ];
         self.info(plan.law_info(id), "LawInfo", &all);

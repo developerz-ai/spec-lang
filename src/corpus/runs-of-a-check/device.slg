@@ -1,0 +1,16 @@
+// runs-of-a-check pins (module device): every rule of this module reaches a `foreign` body, so no call leads to a start
+// world, and the initial one is what its traces start from.
+
+use properties.native;
+
+state level: Int = 0;
+
+rule set(x: 0..=9) = {
+  level = native(x);
+}
+
+law starts_at_zero(t: Trace[set]) =
+  t.states.size > 1 or t.states.first.level != 0;
+
+law stays_at_zero(t: Trace[set]) =
+  t.states.all(w => w.level == 0);

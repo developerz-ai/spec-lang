@@ -2,10 +2,12 @@
 //! read without parentheses (`xs.size`), methods called with them
 //! (`xs.reversed()`). A name used the other way round is an error that says so.
 
+mod array;
 mod id;
 mod int;
 mod list;
 mod map;
+mod measure;
 mod range;
 mod seq;
 mod set;
@@ -52,7 +54,10 @@ impl Interp<'_> {
             Value::List(xs) => list::list_prop(xs, name)?,
             Value::Set(xs) => set::set_prop(xs, name),
             Value::Map(m) => map::map_prop(m, name),
-            Value::Range(..) => self.range_prop(&v, name, span)?,
+            Value::Range(_) => self.range_prop(&v, name, span)?,
+            v if v.is_measure() => self.measure_prop(v, name, span)?,
+            Value::Bytes(_) | Value::Array(_) => self.array_prop(&v, name, span)?,
+            Value::Group(items) => items.iter().find(|(n, _)| n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
         found.ok_or_else(|| self.no_member(&v, name, false, span))
@@ -73,7 +78,7 @@ impl Interp<'_> {
             Value::Text(t) => self.text_method(t.clone(), name, &args, span)?,
             Value::List(xs) => self.seq_method(Seq::List, (**xs).clone(), name, args, span)?,
             Value::Set(xs) => self.seq_method(Seq::Set, xs.iter().cloned().collect(), name, args, span)?,
-            Value::Range(..) => {
+            Value::Range(_) => {
                 let items = self.items(v.clone(), span)?;
                 self.seq_method(Seq::Range, items, name, args, span)?
             }
@@ -82,6 +87,8 @@ impl Interp<'_> {
             Value::Trace(_) if matches!(name, "eventually" | "within") => {
                 return Err(Diag::unsupported(span, format!("`t.{name}`: liveness over traces")).into());
             }
+            v if v.is_measure() => self.measure_method(v, name, args, span)?,
+            Value::Bytes(_) | Value::Array(_) => self.array_method(&v, name, args, span)?,
             _ => None,
         };
         r.ok_or_else(|| self.no_member(&v, name, true, span))

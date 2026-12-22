@@ -1,7 +1,7 @@
 //! What broke a check, tried again before anything new is drawn: whether a fix holds is then known in one run, and what
 //! was found once is not lost to another seed.
 
-use crate::{Cache, Key, Shelf};
+use crate::{Cache, Shelf};
 use spec_lang_ident::Hash;
 use spec_lang_ir::Program;
 use spec_lang_testing::{Check, CheckResult, Config, Found, Judged, Runner, Seen, Since};
@@ -42,11 +42,18 @@ impl<'p> Open<'p> {
     }
 
     /// The report of the run that broke the check when all it reads was as it is now.
-    pub(crate) fn shown_as_it_was(&self, key: &Key, runner: &mut Runner<'_>, config: &Config) -> Option<CheckResult> {
+    pub(crate) fn shown_as_it_was(
+        &self,
+        key: &Hash,
+        runner: &mut Runner<'_>,
+        config: &Config,
+    ) -> Option<(CheckResult, Found)> {
         let entry = self.entries.iter().find(|e| is_of(e, key))?;
         let judged = runner.again(self.check, self.found(entry)?, Since::Nothing)?;
         let evidence = Seen::read(entry.get("seen")?)?.evidence(self.check, config);
-        Some(CheckResult { evidence, ..judged.check })
+        let found = judged.found?;
+        let earlier = found.how.starts_with(EARLIER);
+        Some((CheckResult { evidence, earlier, ..judged.check }, found))
     }
 
     /// The first that breaks the check still.
@@ -54,7 +61,8 @@ impl<'p> Open<'p> {
         self.entries.iter().find_map(|e| {
             let found = self.found(e)?;
             let how = format!("{EARLIER}{}", found.how.trim_start_matches(EARLIER));
-            runner.again(self.check, Found { how, ..found }, Since::Edits)
+            let judged = runner.again(self.check, Found { how, ..found }, Since::Edits)?;
+            Some(Judged { check: CheckResult { earlier: true, ..judged.check }, ..judged })
         })
     }
 
@@ -62,7 +70,7 @@ impl<'p> Open<'p> {
         Found::read(self.program, self.check, entry.get("found")?)
     }
 
-    pub(crate) fn keep(self, cache: &Cache, key: &Key, result: &CheckResult, found: &Found) {
+    pub(crate) fn keep(self, cache: &Cache, key: &Hash, result: &CheckResult, found: &Found) {
         let Some(json) = found.json(self.program) else { return };
         let entry = Object::new().set("key", key.to_string()).set("seen", Seen::of(result).json()).set("found", json);
         let others = self.entries.into_iter().filter(|e| !is_of(e, key));
@@ -71,6 +79,6 @@ impl<'p> Open<'p> {
     }
 }
 
-fn is_of(entry: &Json, key: &Key) -> bool {
+fn is_of(entry: &Json, key: &Hash) -> bool {
     entry.get("key").and_then(Json::as_str) == Some(key.to_string().as_str())
 }

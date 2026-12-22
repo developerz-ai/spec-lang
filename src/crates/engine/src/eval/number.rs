@@ -6,8 +6,9 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_ir::num::{Dim, Num, Word};
-use spec_lang_ir::{Expr, Lit, OnType};
+use spec_lang_ir::{BinOp, Expr, Lit, OnType, UnOp};
 use spec_lang_syntax::Span;
+use std::cmp::Ordering;
 
 impl Interp<'_> {
     /// `0.5`, `10ms`, `1u64`: a value of the type its suffix says.
@@ -18,6 +19,26 @@ impl Interp<'_> {
     /// `(k)[m]`: the number `x` is, with a unit.
     pub(super) fn quantity(&mut self, _env: &mut Env, _x: &Expr, _unit: &Dim, span: Span) -> Halted<Value> {
         Err(Halt::unsupported(span, "a unit on a number"))
+    }
+
+    /// `-x`, `+x`.
+    pub(super) fn signed(&mut self, _op: UnOp, _x: Value, span: Span) -> Halted<Value> {
+        Err(Halt::unsupported(span, "the sign of a number that is no Int"))
+    }
+
+    /// `a op b`, where one of them at least is no `Int`.
+    pub(super) fn measures(&mut self, _op: BinOp, _a: Value, _b: Value, span: Span) -> Halted<Value> {
+        Err(Halt::unsupported(span, "arithmetic on numbers that are no Int"))
+    }
+
+    /// How `a` stands to `b`, where one of them at least is no `Int`.
+    pub(super) fn order(&mut self, _a: &Value, _b: &Value, span: Span) -> Halted<Ordering> {
+        Err(Halt::unsupported(span, "`<` on numbers that are no Int"))
+    }
+
+    /// `lo..=hi` over numbers that are no `Int`.
+    pub(super) fn range(&mut self, _lo: Value, _hi: Value, _inclusive: bool, span: Span) -> Halted<Value> {
+        Err(Halt::unsupported(span, "a range over numbers that are no Int"))
     }
 
     pub(super) fn literal(&mut self, _l: &Lit, span: Span) -> Halted<Value> {

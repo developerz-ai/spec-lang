@@ -356,67 +356,18 @@ const rt::meta::Type& type_mode() {
   return type;
 }
 
-// The laws about one world alone: each must hold on a world a library hands back to the program.
+// The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
-    // the hero is never inside a solid
-    // law hop.laws.never_inside_a_solid (hop/laws.slg:10)
+    // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
+    // law hop.laws.the_stage_is_a_level (hop/laws.slg:11)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
-    return rt::all(w.stage.solids, [&](const slg_program::hop::model::Solid& s) {
-      return !slg_program::hop::geom::overlaps(slg_program::hop::physics::body(w.player.at), s.box);
-    });
-  });
-},
-    // speeds stay in bounds, so a body never passes through a solid in one tick
-    // law hop.laws.speed_is_bounded (hop/laws.slg:15)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.states, [&](const program::World& w) {
-    return rt::abs(w.player.vel.x) <= slg_program::hop::physics::run_speed &&
-               rt::abs(w.player.vel.z) <= slg_program::hop::physics::run_speed && [&]() -> bool {
-      const auto left = 0_i - slg_program::hop::physics::max_fall;
-      const auto right = w.player.vel.y;
-      if (!(left <= right)) return false;
-      const auto right_2 = slg_program::hop::physics::jump_speed;
-      if (!(right <= right_2)) return false;
-      return true;
-    }();
-  });
-},
-    // a gem once taken stays taken until the level starts again
-    // law hop.laws.taken_only_grows (hop/laws.slg:21)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-    return rt::all(rt::list(s.before.taken), [&](rt::Int g) { return rt::contains(s.after.taken, g); });
-  });
-},
-    // lives only go down during play
-    // law hop.laws.lives_never_rise (hop/laws.slg:25)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after.lives <= it.before.lives; });
-},
-    // no lives left is exactly a lost game
-    // law hop.laws.lost_means_no_lives (hop/laws.slg:29)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.states, [&](const program::World& w) {
-    return (w.lives == 0_i) == (w.mode == slg_program::hop::model::Mode::Lost);
-  });
-},
-    // a finished game is final: a step is refused and nothing moves
-    // law hop.laws.over_is_final (hop/laws.slg:33)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-    return !(s.before.mode != slg_program::hop::model::Mode::Playing) || (!s.reply.ok() && s.after == s.before);
-  });
-},
-    // time moves one tick per accepted step
-    // law hop.laws.one_tick_per_step (hop/laws.slg:37)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-    return !s.reply.ok() || s.after.ticks == s.before.ticks + 1_i;
+    return rt::any(rt::list(rt::Range{1_i, 2_i, true}),
+                   [&](rt::Int n) { return w.stage == slg_program::hop::levels::level(n); });
   });
 },
     // a taken gem is one the level has
-    // law hop.laws.taken_are_real_gems (hop/laws.slg:41)
+    // law hop.laws.taken_are_real_gems (hop/laws.slg:46)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::list(w.taken), [&](rt::Int n) {

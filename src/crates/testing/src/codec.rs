@@ -3,7 +3,7 @@
 //! What a value is of is written by name, a type by its path and a field by its own, so a program that has changed
 //! since reads the value it has a place for and refuses the rest. Nothing is guessed.
 
-use spec_lang_engine::Value;
+use spec_lang_engine::{RangeValue, Value};
 use spec_lang_ir::*;
 use spec_lang_wire::{Json, Object};
 use std::rc::Rc;
@@ -32,9 +32,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::List(xs) => one("list", all(&mut xs.iter())?.into()),
         Value::Tuple(xs) => one("tuple", all(&mut xs.iter())?.into()),
         Value::Set(xs) => one("set", all(&mut xs.iter())?.into()),
-        Value::Range(lo, hi, inclusive) => {
-            one("range", vec![Json::from(*lo), (*hi).into(), (*inclusive).into()].into())
-        }
+        Value::Range(r) => one("range", vec![encode(p, &r.lo)?, encode(p, &r.hi)?, r.inclusive.into()].into()),
         Value::Map(m) => {
             let pair = |(k, v)| Some(Json::from(vec![encode(p, k)?, encode(p, v)?]));
             one("map", m.iter().map(pair).collect::<Option<Vec<Json>>>()?.into())
@@ -49,9 +47,26 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
             let named = Object::new().set("type", type_name(p, *t)).set("variant", &of.name);
             Some(named.set("fields", fields(&of.fields, xs)?).into())
         }
-        Value::Func(_) | Value::Failure(_) | Value::Event(_) | Value::World(_) | Value::Step(_) | Value::Trace(_) => {
-            None
-        }
+        Value::Func(_)
+        | Value::Group(_)
+        | Value::Failure(_)
+        | Value::Event(_)
+        | Value::World(_)
+        | Value::Step(_)
+        | Value::Trace(_) => None,
+        // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
+        Value::Word(..)
+        | Value::Float(_)
+        | Value::Dec(_)
+        | Value::Time(_)
+        | Value::Qty(..)
+        | Value::Id(_)
+        | Value::Date(_)
+        | Value::Url(_)
+        | Value::Token(_)
+        | Value::Bytes(_)
+        | Value::Regex(_)
+        | Value::Array(_) => None,
     }
 }
 
@@ -80,7 +95,8 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         return Some(Value::Set(Rc::new(all(xs)?.into_iter().collect())));
     }
     if let Some([lo, hi, inclusive]) = j.get("range").and_then(Json::as_arr) {
-        return Some(Value::Range(lo.as_int()?, hi.as_int()?, inclusive.as_bool()?));
+        let (lo, hi) = (decode(p, lo)?, decode(p, hi)?);
+        return Some(Value::Range(Rc::new(RangeValue { lo, hi, inclusive: inclusive.as_bool()? })));
     }
     if let Some(pairs) = j.get("map") {
         let pair = |x: &Json| if let [k, v] = x.as_arr()? { Some((decode(p, k)?, decode(p, v)?)) } else { None };

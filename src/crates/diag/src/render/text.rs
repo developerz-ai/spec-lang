@@ -114,6 +114,18 @@ fn counterexample(c: &Counterexample) -> String {
     if let Some(handle) = &c.replay {
         out.push_str(&format!(", {handle}"));
     }
+    out + &c.steps()
+}
+
+impl Counterexample {
+    /// The run itself, a line each: where it starts, its calls, what the last changed, and the test to paste.
+    pub fn steps(&self) -> String {
+        steps(self)
+    }
+}
+
+fn steps(c: &Counterexample) -> String {
+    let mut out = String::new();
     let mut line = |name: &str, text: String| {
         if !text.is_empty() {
             out.push_str(&format!("\n  {name:<8} {text}"));
@@ -161,8 +173,15 @@ fn hole(h: &Hole) -> String {
 }
 
 fn cost(c: Cost) -> String {
-    let dropped = if c.dropped > 0 { format!(", {} fixes did not hold", c.dropped) } else { String::new() };
-    format!("cost: {} checks run, {} from the cache, {} steps{dropped}", c.ran, c.cached, c.steps)
+    let counted = [
+        (u64::from(c.ran), "checks run"),
+        (u64::from(c.cached), "from the cache"),
+        (c.steps, "steps"),
+        (u64::from(c.dropped), "edits that mend nothing"),
+        (u64::from(c.untried), "edits not tried"),
+    ];
+    let counted = counted.iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}"));
+    format!("cost: {}", counted.collect::<Vec<_>>().join(", "))
 }
 
 /// The first line of the span with carets under it.

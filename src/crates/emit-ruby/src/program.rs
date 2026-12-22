@@ -59,6 +59,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         let names_of = |ids: &[spec_lang_ir::RuleId]| {
             code::words(&ids.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect::<Vec<_>>())
         };
+        let under: Vec<String> = l.starts_under.iter().map(|u| lir.law(*u).info.qualified.clone()).collect();
         let args = vec![
             code::string(&l.info.qualified),
             params,
@@ -66,6 +67,9 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             format!("trace: {}", l.trace),
             format!("traced: {}", names_of(&l.traced)),
             format!("start: {}", names_of(&l.start_rules)),
+            format!("whole_decides: {}", l.whole_decides),
+            format!("starts_under: {}", code::words(&under)),
+            format!("binds_stored: {}", l.binds_stored),
         ];
         entries.push(code::call("p.law", &args).s);
     }

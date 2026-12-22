@@ -39,18 +39,26 @@ impl Interp<'_> {
         if let Some(reply) = self.replay(&mut env, d)? {
             return Ok(reply);
         }
+        self.entry_moves(&mut env, &d.entry_moves)?;
         self.check_pre(&mut env, &d.info, &d.pre)?;
         d.guards.iter().try_for_each(|g| self.guard(&mut env, &d.info, g))?;
         self.save_old(&mut env, &d.post)?;
-        let v = self.body(&mut env, &d.info, &d.body)?;
+        let v = match d.kind {
+            RuleKind::Rule => self.body(&mut env, &d.info, &d.body)?,
+            RuleKind::Task => self.run_task(&mut env, d)?,
+        };
         self.check_result(&env, &d.info, &d.result, &v)?;
         self.check_post(&mut env, &d.info, &d.post, &v)?;
+        self.keep_reply(&mut env, d, &v)?;
         Ok(v)
     }
 
     /// A condition that is false, or fails, refuses the call with the error its clause names.
     fn guard(&mut self, env: &mut Env, decl: &DeclInfo, g: &Guard) -> Halted<()> {
-        match self.eval(env, &g.cond) {
+        let holds = self.eval(env, &g.cond);
+        // A condition that fails refuses as one that is false.
+        self.went(g.cond.span, holds.as_ref().unwrap_or(&Value::Bool(false)));
+        match holds {
             Ok(Value::Bool(true)) => Ok(()),
             Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => Err(Halt::Fail(self.failure(env, &g.error)?)),
             Ok(other) => Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "a guard condition is a Bool")

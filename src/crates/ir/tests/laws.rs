@@ -1,0 +1,177 @@
+//! What the form of a law decides, row by row.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use spec_lang_ir::laws::{binds_stored, narrowing, whole_decides};
+use spec_lang_ir::*;
+
+fn program(modules: &[(&str, &str)]) -> Program {
+    let texts = modules.iter().map(|(m, text)| (m.to_string(), format!("{m}.slg"), text.to_string()));
+    load_sources(texts.collect()).unwrap_or_else(|e| panic!("{}", e.render()))
+}
+
+fn law(p: &Program, name: &str) -> LawId {
+    match p.find_decl(name) {
+        Ok(DeclRef::Law(l)) => l,
+        other => panic!("{name}: {other:?}"),
+    }
+}
+
+fn names(p: &Program, laws: Vec<LawId>) -> Vec<String> {
+    laws.into_iter().map(|l| p.qualified(&p.law(l).info)).collect()
+}
+
+const COUNTER: &str = "
+state n: Int = 0;
+state on: Bool = false;
+rule up(k: Int) = { n = n + k; }
+rule flip() = { on = not on; }
+fn small(t: Trace[up]) -> Bool = t.states.all(it.n < 9);
+";
+
+#[test]
+fn a_whole_trace_decides_only_where_each_step_and_state_is_asked_by_itself() {
+    let rows = [
+        ("t.steps.all(it.after.n > 0)", true),
+        ("t.states.all(w => w.n > 0)", true),
+        ("t.steps.all(s => s.after.n > 0) and t.states.all(w => w.n > 0)", true),
+        ("(t.steps.all(s => s.after.n > 0) and t.states.all(it.on)) and t.steps.all(it.before.on)", true),
+        ("t.steps.all(s => s.after == s.before or s.event.k > x)", true),
+        // Another word than `all`, another operator than `and`.
+        ("t.steps.any(it.after.n > 0)", false),
+        ("t.steps.all(it.after.on) or t.states.all(it.on)", false),
+        ("t.steps.all(it.after.on) implies t.states.all(it.on)", false),
+        ("not t.steps.all(it.after.on)", false),
+        ("t.steps.all(it.after.on) and t.steps.size < 40", false),
+        ("t.steps.all(it.after.on) and true", false),
+        ("t.steps.map(it.after).all(it.on)", false),
+        // What is asked looks at the trace again.
+        ("t.steps.all(s => t.steps.size < 40)", false),
+        ("t.states.all(w => w.n <= t.states.last.n)", false),
+        ("t.states.all(w => t.steps.all(s => s.after.n >= w.n))", false),
+        // Not in sight.
+        ("small(t)", false),
+        ("t.states.last.n > 0", false),
+        ("x > 0", false),
+    ];
+    for (body, want) in rows {
+        let p = program(&[("m", &format!("{COUNTER} law l(t: Trace[up], x: Int) = {body};"))]);
+        assert_eq!(whole_decides(&p, law(&p, "m.l")), want, "{body}");
+    }
+}
+
+/// Whether `narrows`, a law with this trace and body, keeps the traces of another law over `up` from starting.
+fn narrows(trace: &str, body: &str) -> bool {
+    let text = format!(
+        "{COUNTER} law narrows(t: Trace[{trace}]) = {body}; law other(t: Trace[up]) = t.steps.all(it.after.n != 3);"
+    );
+    let p = program(&[("m", &text)]);
+    let found = names(&p, narrowing(&p, law(&p, "m.other")));
+    // A law about steps is never assumed, of its own traces neither.
+    assert!(!found.contains(&"m.other".to_string()));
+    found == ["m.narrows"]
+}
+
+#[test]
+fn a_law_narrows_when_it_is_over_single_states_and_traces_every_rule_that_writes_what_it_reads() {
+    let rows = [
+        ("up", "t.states.all(it.n >= 0)", true),
+        ("up | flip", "t.states.all(it.n >= 0)", true),
+        ("up | flip", "t.states.all(it.n >= 0 or it.on)", true),
+        ("up | flip", "t.states.all(it.n >= 0) and t.states.all(w => w.on)", true),
+        // `flip` writes `on`.
+        ("up", "t.states.all(it.n >= 0 or it.on)", false),
+        ("up", "t.states.all(it.n >= 0) and t.states.all(it.on)", false),
+        // A world used whole is one of which every state is read.
+        ("up", "t.states.all(w => w == w)", false),
+        ("up | flip", "t.states.all(w => w == w)", true),
+        ("up", "t.states.all(w => \"{w}\" != \"\")", false),
+        ("up", "t.states.all(w => [w.n].all(it >= 0))", true),
+        // Another form says nothing of where a trace starts.
+        ("up", "t.steps.all(it.before.n >= 0)", false),
+        ("up", "t.states.all(it.n >= 0) and t.steps.all(it.after.n >= 0)", false),
+        ("up", "t.states.last.n >= 0", false),
+        ("up", "t.states.first.n >= 0", false),
+        ("up", "small(t)", false),
+    ];
+    for (trace, body, want) in rows {
+        assert_eq!(narrows(trace, body), want, "Trace[{trace}] = {body}");
+    }
+}
+
+#[test]
+fn a_rule_writes_what_the_rules_it_calls_write() {
+    let text = |trace: &str| {
+        format!(
+            "state n: Int = 0;
+            rule inner() = {{ n = 1; }}
+            rule outer() = {{ inner(); }}
+            rule outermost() = {{ outer(); }}
+            rule aside() = {{ }}
+            law one(t: Trace[{trace}]) = t.states.all(it.n <= 1);
+            law other(t: Trace[aside]) = t.steps.all(it.after.n == it.before.n);"
+        )
+    };
+    for (trace, want) in [("inner | outer | outermost", 1), ("inner | outer", 0), ("outer | outermost", 0)] {
+        let p = program(&[("m", &text(trace))]);
+        assert_eq!(narrowing(&p, law(&p, "m.other")).len(), want, "Trace[{trace}]");
+    }
+}
+
+#[test]
+fn a_law_is_assumed_of_its_own_traces_whatever_else_writes_what_it_reads() {
+    let p = program(&[(
+        "m",
+        "state n: Int = 0;
+        rule up() = { n = n + 1; }
+        rule down() = { n = n - 1; }
+        law of_states(t: Trace[up]) = t.states.all(it.n >= 0);
+        law of_steps(t: Trace[up]) = t.steps.all(it.after.n > 0);
+        law of_both(t: Trace[up]) = t.steps.all(it.after.n > 0) and t.states.all(it.n >= 0);",
+    )]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "m.of_states"))), ["m.of_states"]);
+    assert!(narrowing(&p, law(&p, "m.of_steps")).is_empty());
+    assert!(narrowing(&p, law(&p, "m.of_both")).is_empty());
+}
+
+/// Wherever the laws are written: what counts is whose rules they trace.
+#[test]
+fn a_law_narrows_the_traces_of_the_modules_whose_rules_it_traces() {
+    let p = program(&[
+        ("shop", "state stock: Int = 5; pub rule sell() = { stock = stock - 1; }"),
+        ("clock", "state ticks: Int = 0; pub rule tick() = { ticks = ticks + 1; }"),
+        (
+            "laws",
+            "use shop; use clock;
+            law stock_left(t: Trace[shop.sell]) = t.states.all(it.stock >= 0);
+            law time_passes(t: Trace[clock.tick]) = t.states.all(it.ticks >= 0);
+            law of_the_shop(t: Trace[shop.sell]) = t.steps.all(it.after.stock < 9);
+            law of_both(t: Trace[shop.sell | clock.tick]) = t.steps.all(it.after.stock < 9);",
+        ),
+    ]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "laws.of_the_shop"))), ["laws.stock_left"]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "laws.of_both"))), ["laws.stock_left", "laws.time_passes"]);
+}
+
+#[test]
+fn a_stored_world_must_meet_what_every_reached_world_meets() {
+    let p = program(&[(
+        "m",
+        "state n: Int = 0;
+        state m: Int = 0;
+        rule up() = { n = n + 1; }
+        rule both() = { n = 0; m = 1; }
+        law kept(t: Trace[up | both]) = t.states.all(it.n >= 0);
+        law not_by_both(t: Trace[up]) = t.states.all(it.n >= 0);
+        law with_another(t: Trace[both], k: Int) = t.states.all(it.m != k or k < 2);
+        law of_steps(t: Trace[up | both]) = t.steps.all(it.after.n >= 0);",
+    )]);
+    let bound: Vec<&str> = p
+        .laws
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| binds_stored(&p, LawId(*i as u32)))
+        .map(|(_, l)| l.info.name.as_str())
+        .collect();
+    assert_eq!(bound, ["kept"]);
+}

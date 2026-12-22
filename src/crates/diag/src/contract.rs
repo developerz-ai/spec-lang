@@ -128,6 +128,8 @@ pub struct Cost {
     pub steps: u64,
     /// Fixes tried and not offered, because they did not hold.
     pub dropped: u32,
+    /// Edits that could be a fix and were not tried: the search has an end.
+    pub untried: u32,
 }
 
 /// The hole a run reached.

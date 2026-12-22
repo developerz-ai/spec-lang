@@ -1,7 +1,7 @@
 //! What the checks notice: the program with one thing in it another, many times over, and whether something turns red.
 
 use super::choice::all;
-use super::trial::{Trial, is_red};
+use super::trial::{STEPS, Trial, is_red};
 use crate::{Loaded, Project, Reply};
 use spec_lang_cache::Store;
 use spec_lang_ir::DeclRef;
@@ -9,8 +9,7 @@ use spec_lang_mutate::{Mutant, changes, denials};
 use spec_lang_testing::{Check, Config, Status};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
-use spec_lang_world::parallel::{RunResult, Tally, decide};
-use spec_lang_world::{Digest, Weight};
+use spec_lang_world::Digest;
 use std::collections::BTreeMap;
 
 /// What became of the mutants of some declarations.
@@ -26,6 +25,8 @@ pub struct Mutants {
 pub struct Fates {
     /// No program came out: the toolchain noticed.
     pub refused: usize,
+    /// Programs whose checks came to no end within the steps they may take.
+    pub undecided: usize,
     /// How many each check was the first to notice.
     pub noticed: BTreeMap<String, usize>,
     /// In the order of the program.
@@ -48,24 +49,15 @@ pub struct Unnoticed {
 
 impl Fates {
     pub fn tried(&self) -> usize {
-        self.refused + self.noticed.values().sum::<usize>() + self.unnoticed.len()
+        self.refused + self.undecided + self.noticed.values().sum::<usize>() + self.unnoticed.len()
     }
 }
 
 enum Fate {
     Refused,
+    Undecided,
     Noticed(String),
     Unnoticed { seen_by: Vec<String> },
-}
-
-/// The fates by the number of the mutant.
-#[derive(Default)]
-struct ByNumber(Vec<Fate>);
-
-impl Tally for ByNumber {
-    fn add(&mut self, later: Self) {
-        self.0.extend(later.0);
-    }
 }
 
 /// Try the mutants of `decls` on a program whose checks are green. Each is judged by the checks that could read the
@@ -79,7 +71,7 @@ pub fn mutants(
 ) -> Mutants {
     let p = &loaded.program.prog;
     let trial = Trial::of(project, loaded, config, store);
-    let mut runs = trial.runs(loaded, true);
+    let mut runs = trial.runs(loaded, true, u64::MAX);
     let passed = all(loaded).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
     let judge = Judge { saw: passed.map(|c| (c.name, c.digest)).collect(), trial: &trial };
     let of = |make: fn(&_, _) -> Vec<Mutant>| decls.iter().flat_map(|d| make(p, *d)).collect::<Vec<Mutant>>();
@@ -94,16 +86,12 @@ struct Judge<'a> {
 
 impl Judge<'_> {
     fn fates(&self, mutants: &[Mutant], jobs: usize) -> Fates {
-        let count = u32::try_from(mutants.len()).unwrap_or(u32::MAX);
-        let judge = |(): &mut (), i: u32| {
-            let fate = mutants.get(i as usize).map(|m| self.fate(m));
-            RunResult::<(), ByNumber> { tally: ByNumber(fate.into_iter().collect()), failure: None, record: None }
-        };
-        let judged = decide(count, jobs, |()| Weight::Failed, || (), judge).tally.0;
+        let judged = Trial::each(mutants, jobs, |m| self.fate(m));
         let mut fates = Fates::default();
         for (m, fate) in mutants.iter().zip(judged) {
             match fate {
                 Fate::Refused => fates.refused += 1,
+                Fate::Undecided => fates.undecided += 1,
                 Fate::Noticed(check) => *fates.noticed.entry(check).or_default() += 1,
                 Fate::Unnoticed { seen_by } => fates.unnoticed.push(self.unnoticed(m, seen_by)),
             }
@@ -130,11 +118,11 @@ impl Judge<'_> {
         let itself = matches!(m.decl, DeclRef::Test(_) | DeclRef::Law(_)).then_some(m.decl);
         let is_asked = |c: &Check| itself.is_none_or(|d| c.decl() == d) && self.saw.contains_key(&c.name(p));
         let checks: Vec<Check> = self.trial.touched(&changed).into_iter().filter(is_asked).collect();
-        let mut runs = self.trial.runs(&changed, false);
+        let mut runs = self.trial.runs(&changed, false, STEPS);
         if let Some(red) = checks.iter().map(|c| runs.check(*c)).find(is_red) {
-            return Fate::Noticed(red.name);
+            return if runs.ran_out() { Fate::Undecided } else { Fate::Noticed(red.name) };
         }
-        let mut runs = self.trial.runs(&changed, true);
+        let mut runs = self.trial.runs(&changed, true, u64::MAX);
         let other = |c: &Check| self.saw.get(&c.name(p)) != Some(&runs.check(*c).digest);
         Fate::Unnoticed { seen_by: checks.iter().copied().filter(other).map(|c| c.name(p)).collect() }
     }
@@ -165,6 +153,7 @@ impl Fates {
         Object::new()
             .set("tried", self.tried())
             .set("refused", self.refused)
+            .set("undecided", self.undecided)
             .set("noticed", self.noticed.iter().map(|(check, n)| (check.as_str(), *n)).collect::<Object>())
             .set("unnoticed", self.unnoticed.iter().map(unnoticed).collect::<Json>())
     }

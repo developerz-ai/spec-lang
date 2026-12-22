@@ -7,6 +7,8 @@
 //! libraries, the settings its kind samples by, and [`ENGINE`]. What a key
 //! covers too much of costs a run; what it left out would be a stale pass.
 //!
+//! A pass counts for the binary that got it and for no other, whatever the two were built from.
+//!
 //! Only passes are looked up by key. A failure keeps its counterexample
 //! ([`Shelf::Open`]), which the next run of the check tries before it searches.
 //!
@@ -17,11 +19,13 @@
 
 mod key;
 mod open;
+mod replay;
 mod run;
 mod store;
 
 pub use key::{Key, key};
-pub use run::{Cost, Runs, State, Store, Tested, run};
+pub use replay::{Replayed, replay};
+pub use run::{Cost, Runs, State, Store, Tested, run, watched};
 pub use store::{Cache, Shelf, Trouble};
 
 /// The hash of all that makes a verdict but the program: this toolchain's sources and the compiler that built it.

@@ -32,7 +32,9 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
         };
         RunResult { tally: 0, failure, record }
     };
-    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(program, cfg), one);
+    let together = ctx.watched.together();
+    let start = || Ctx::watching(program, cfg, &together);
+    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     let Some((run, d)) = merged.first else {
         return Ended::pass(merged.digest);
     };

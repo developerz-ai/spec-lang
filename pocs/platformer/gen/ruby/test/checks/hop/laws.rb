@@ -6,6 +6,7 @@ module Checks
   module HopLawsChecks
     SUITE = Spec::Testing.suite
 
+    SUITE.law("hop.laws.the_stage_is_a_level")
     SUITE.law("hop.laws.never_inside_a_solid")
     SUITE.law("hop.laws.speed_is_bounded")
     SUITE.law("hop.laws.taken_only_grows")

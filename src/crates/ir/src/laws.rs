@@ -1,0 +1,164 @@
+//! What the form of a law decides: whether one look at a whole trace is enough, and which laws say where the traces of
+//! a law may start. The engine and the lowering of the LIR both ask here; a printed runner is told.
+
+use crate::expr::*;
+use crate::ids::*;
+use crate::program::*;
+use crate::refs::{RefKind, Target, refs_of};
+use crate::visit::walk_expr;
+use std::collections::BTreeSet;
+
+/// Whether a law that holds of a trace holds of every prefix of it.
+///
+/// True of `t.steps.all(..)`, `t.states.all(..)` and those joined by `and`, where what is asked of each step or state
+/// does not mention the trace: a prefix has fewer of them and the same ones. Any other law is judged on each prefix.
+pub fn whole_decides(p: &Program, l: LawId) -> bool {
+    asks_each(p, l).is_some()
+}
+
+/// The laws whose `false` on a world keeps the traces of `l` from starting there, in the order they are asked.
+///
+/// A law over single states, `t.states.all(..)` or some joined by `and`, says of `l` itself what holds before each
+/// step, so `l` rests on itself: with the initial world and every step of its rules checked, that is induction. It says
+/// it of the traces of another law only when every rule that writes what it reads is one it traces, else a rule it
+/// never looked at may lead to the world it rules out; and only when both trace a rule of one module, wherever the laws
+/// themselves are written.
+pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
+    let modules = traced_modules(p, l);
+    laws(p)
+        .filter(|k| speaks_of_states(p, *k))
+        .filter(|k| *k == l || (inductive(p, *k) && !modules.is_disjoint(&traced_modules(p, *k))))
+        .collect()
+}
+
+/// The rules that write a state of `states`, themselves or through what they call.
+pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
+    rules(p).filter(|r| !writes(p, *r).is_disjoint(states)).collect()
+}
+
+/// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
+/// rule that writes a state it reads.
+fn inductive(p: &Program, l: LawId) -> bool {
+    let Some(reads) = states_read(p, l) else { return false };
+    let traced = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
+    writers(p, &reads).iter().all(|r| traced.contains(r))
+}
+
+/// Whether a world that was stored must meet the law: it says what every world the program reaches is, and says it
+/// without another parameter.
+pub fn binds_stored(p: &Program, l: LawId) -> bool {
+    p.law(l).params.len() == 1 && inductive(p, l)
+}
+
+fn laws(p: &Program) -> impl Iterator<Item = LawId> {
+    (0..p.laws.len()).map(|i| LawId(next_id(i)))
+}
+
+fn rules(p: &Program) -> impl Iterator<Item = RuleId> {
+    (0..p.rules.len()).map(|i| RuleId(next_id(i)))
+}
+
+fn traced_modules(p: &Program, l: LawId) -> BTreeSet<ModuleId> {
+    let rules = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
+    rules.iter().map(|r| p.rule(*r).info.module).collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Steps,
+    States,
+}
+
+/// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace.
+fn asks_each(p: &Program, l: LawId) -> Option<Vec<(Part, &Lambda)>> {
+    let law = p.law(l);
+    let trace = &law.params[law.trace()?.0].name;
+    let mut asked = Vec::new();
+    let mut parts = vec![&law.body];
+    while let Some(e) = parts.pop() {
+        match &e.kind {
+            ExprKind::Binary(BinOp::And, a, b) => parts.extend([&**b, &**a]),
+            ExprKind::Method { recv, name, args } if name == "all" => {
+                let ExprKind::Prop { recv, name } = &recv.kind else { return None };
+                let part = match name.as_str() {
+                    "steps" => Part::Steps,
+                    "states" => Part::States,
+                    _ => return None,
+                };
+                let ([Arg { value, .. }], true) = (&args[..], is_local(recv, trace)) else { return None };
+                let ExprKind::Lambda(asks) = &value.kind else { return None };
+                let mut mentioned = false;
+                walk_expr(p, value, &mut |x| mentioned |= is_local(x, trace));
+                if mentioned {
+                    return None;
+                }
+                asked.push((part, p.lambda(*asks)));
+            }
+            _ => return None,
+        }
+    }
+    Some(asked)
+}
+
+/// Nothing shadows, so a name is one thing everywhere in a law.
+fn is_local(e: &Expr, name: &str) -> bool {
+    matches!(&e.kind, ExprKind::Local(n) if n == name)
+}
+
+fn speaks_of_states(p: &Program, l: LawId) -> bool {
+    asks_each(p, l).is_some_and(|asked| asked.iter().all(|(part, _)| *part == Part::States))
+}
+
+/// The states that a law over single states reads; `None` for another law.
+fn states_read(p: &Program, l: LawId) -> Option<BTreeSet<StateId>> {
+    let asked = asks_each(p, l)?;
+    let mut out = BTreeSet::new();
+    for (part, asks) in asked {
+        if part != Part::States {
+            return None;
+        }
+        out.extend(read_of(p, asks));
+    }
+    Some(out)
+}
+
+/// The states `asks` reads of the world it is given. A world that goes anywhere whole counts as read whole.
+fn read_of(p: &Program, asks: &Lambda) -> BTreeSet<StateId> {
+    let every = || (0..p.states.len()).map(|i| StateId(next_id(i)));
+    let ([world], LambdaBody::Expr(body)) = (&asks.params[..], &asks.body) else { return every().collect() };
+    let (mut worlds, mut parts) = (0, 0);
+    let mut out = BTreeSet::new();
+    walk_expr(p, body, &mut |x| {
+        worlds += usize::from(is_local(x, world));
+        if let ExprKind::Prop { recv, name } = &x.kind
+            && is_local(recv, world)
+        {
+            parts += 1;
+            // Of a module that is named, `w.board.tasks`, every state counts.
+            out.extend(every().filter(|s| {
+                let info = &p.state(*s).info;
+                info.name == *name || p.module(info.module).name.rsplit('.').next() == Some(name.as_str())
+            }));
+        }
+    });
+    if parts < worlds { every().collect() } else { out }
+}
+
+/// The states a call of `r` writes, itself or through what it calls.
+fn writes(p: &Program, r: RuleId) -> BTreeSet<StateId> {
+    let mut out = BTreeSet::new();
+    let mut seen = BTreeSet::from([DeclRef::Rule(r)]);
+    let mut todo = vec![DeclRef::Rule(r)];
+    while let Some(d) = todo.pop() {
+        for r in refs_of(p, d) {
+            match (r.kind, r.to) {
+                (RefKind::Writes, Target::Decl(DeclRef::State(s))) => {
+                    out.insert(s);
+                }
+                (RefKind::Calls, Target::Decl(to)) if seen.insert(to) => todo.push(to),
+                _ => {}
+            }
+        }
+    }
+    out
+}

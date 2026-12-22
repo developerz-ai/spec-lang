@@ -19,6 +19,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("src/runtime/world.ts", include_str!("../runtime/src/runtime/world.ts")),
     ("test/support/checks.ts", include_str!("../runtime/test/support/checks.ts")),
     ("test/support/digest.ts", include_str!("../runtime/test/support/digest.ts")),
+    ("test/support/ends.ts", include_str!("../runtime/test/support/ends.ts")),
     ("test/support/generate.ts", include_str!("../runtime/test/support/generate.ts")),
     ("test/support/laws.ts", include_str!("../runtime/test/support/laws.ts")),
     ("test/support/rng.ts", include_str!("../runtime/test/support/rng.ts")),

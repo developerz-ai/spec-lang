@@ -537,6 +537,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "hop.geom.vec_text case[0]",
     run: (r) => r.fnCase(hopGeomVecTextFn, () => [geom.Vec3.make([1n, -2n, 3n])], { gives: () => "1,-2,3" }),
   },
+  { name: "hop.laws.the_stage_is_a_level", run: (r) => r.law("hop.laws.the_stage_is_a_level") },
   { name: "hop.laws.never_inside_a_solid", run: (r) => r.law("hop.laws.never_inside_a_solid") },
   { name: "hop.laws.speed_is_bounded", run: (r) => r.law("hop.laws.speed_is_bounded") },
   { name: "hop.laws.taken_only_grows", run: (r) => r.law("hop.laws.taken_only_grows") },

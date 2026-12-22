@@ -8,7 +8,8 @@ use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Status, checks};
 use std::path::Path;
 
-const FEW: Config = Config { seed: 0, runs: 20, traces: 20, steps: 10, prefix: 4, jobs: 2, digests: false };
+const FEW: Config =
+    Config { seed: 0, runs: 20, traces: 20, steps: 10, prefix: 4, reached_only: false, jobs: 2, digests: false };
 
 fn cache(name: &str) -> Store {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("again-{name}"));
@@ -86,6 +87,68 @@ fn it_is_made_smaller_on_the_program_as_it_is() {
     let store = cache("smaller");
     assert!(has_note(&check(&rare("n < 500"), FEW, &store), "counterexample: holds(n: 500, m: 0)"));
     assert!(has_note(&check(&rare("n < 20"), FEW, &store), "counterexample: holds(n: 20, m: 0)"));
+}
+
+const TANK: &str = "state level: Int = 0;
+@guard(level + by <= LIMIT else Full)
+rule fill(by: 0..=9) = { level = level + by; }
+rule drain() = { level = 0; }
+law fits(t: Trace[fill | drain]) = t.states.all(w => w.level <= MOST);
+";
+
+/// A trace of a law is run again like any case: broken as before, broken otherwise after an edit, mended, and another
+/// thing altogether when its rules or its states are others.
+#[test]
+fn a_trace_is_tried_on_what_the_program_is_now() {
+    let tank = |limit: &str, most: &str| TANK.replace("LIMIT", limit).replace("MOST", most);
+    // One short trace from the initial world: nothing is found but what is kept.
+    let blind = Config { traces: 1, steps: 1, prefix: 0, ..FEW };
+    let store = cache("trace");
+    let first = check(&tank("30", "20"), FEW, &store);
+    assert!(first.status == Status::Fail && has_note(&first, "trace "), "{first:?}");
+    let edited = tank("25", "20");
+    assert_eq!(check(&edited, blind, &Store::Off).status, Status::Pass);
+    let again = check(&edited, blind, &store);
+    assert!(again.status == Status::Fail && has_note(&again, "kept from an earlier run: trace "), "{again:?}");
+    assert_eq!(said(&check(&edited, blind, &store)), said(&again));
+    for other in [
+        tank("20", "20"),
+        tank("25", "20").replace("0..=9", "0..=3").replace("level = 0", "level = 1"),
+        tank("25", "20").replace("fill", "pour"),
+        tank("25", "20").replace("level", "depth"),
+        tank("25", "20").replace("Trace[fill | drain]", "Trace[drain]"),
+    ] {
+        let fresh = check(&other, blind, &Store::Off);
+        let kept = check(&other, blind, &store);
+        if kept.status != fresh.status {
+            assert!(has_note(&kept, "kept from an earlier run: "), "{other}");
+        }
+        assert_eq!(check(&other, blind, &store).status, kept.status);
+    }
+    assert_eq!(check(&tank("20", "20"), FEW, &store).status, Status::Pass);
+}
+
+/// A start the laws rule out now is where no trace starts.
+#[test]
+fn a_start_that_is_ruled_out_is_not_tried() {
+    let text = |more: &str| {
+        format!(
+            "state a: 0..=99 = 0;\nrule up(by: 0..=9) = {{ if a + by < 50 {{ a = a + by; }} }}\nlaw small(t: Trace[up]) = t.steps.all(s => s.after.a < 60);\n{more}"
+        )
+    };
+    let only = |text: &str, store: &Store| {
+        let p =
+            load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let p = spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors));
+        let index = Index::of(&p.prog, &Moves::default());
+        run(&p, &index, &checks(&p.prog)[..1], FEW, store).report.checks.remove(0)
+    };
+    let store = cache("start");
+    let open = only(&text(""), &store);
+    assert_eq!(open.status, Status::Fail, "a drawn start of 60 and more");
+    let closed = text("law under_fifty(t: Trace[up]) = t.states.all(w => w.a < 50);");
+    assert_eq!(only(&closed, &store).status, Status::Pass);
+    assert_eq!(only(&closed, &Store::Off).status, Status::Pass);
 }
 
 /// What fits no parameter any more is no counterexample.

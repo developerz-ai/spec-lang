@@ -6,8 +6,8 @@ lint    warning  1 warnings
     |
   3 | state lost: Int = 0; //~ W-LINT-UNUSED-DECL
     |       ^^^^
-test    ok       seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
+test    ok       seed 0; properties 100 runs; laws 200 traces of up to 40 steps and every prefix of each, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
   main
-    pass    law      reads_the_world (t: Trace[up])         sampled(200 traces x 40 steps, 100 from lawful worlds)
-    pass    law      hands_its_trace_on (t: Trace[up])      sampled(200 traces x 40 steps, 100 from lawful worlds)
+    pass    law      reads_the_world (t: Trace[up])         sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+    pass    law      hands_its_trace_on (t: Trace[up])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
 2 checks: 2 passed, 0 failed, 0 blocked

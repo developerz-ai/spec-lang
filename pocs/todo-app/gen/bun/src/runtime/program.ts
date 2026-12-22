@@ -21,13 +21,21 @@ export interface FnInfo<W> {
   readonly call: (w: W, args: readonly unknown[]) => unknown;
 }
 
-/** A `law` as data: which parameter is the trace, the rules it traces and those that may build its start. */
+/**
+ * A `law` as data: which parameter is the trace, the rules it traces and those that may build its start. The compiler
+ * says what its form decides: `wholeDecides` when a trace it holds of is one it holds of every prefix of;
+ * `startsUnder`, the laws whose `false` keeps a trace of it from starting in a drawn world, itself among them when it
+ * is assumed there; `bindsStored` when a stored world must meet it.
+ */
 export interface LawInfo<W> {
   readonly id: string;
   readonly params: readonly ParamInfo[];
   readonly trace: number;
   readonly traced: readonly RuleInfo<W>[];
   readonly start: readonly RuleInfo<W>[];
+  readonly wholeDecides: boolean;
+  readonly startsUnder: readonly string[];
+  readonly bindsStored: boolean;
   readonly body: (w: W, args: readonly unknown[]) => boolean;
 }
 
@@ -76,9 +84,9 @@ export interface App<W> {
   readonly rules: readonly RuleInfo<W>[];
 }
 
-/** The laws a world alone must meet: each law whose one parameter is its trace, on a trace of no steps. */
+/** Whether a stored world meets the laws that bind one, each on a trace of no steps. */
 export function lawful<W extends Machine, V>(program: Program<W, V>, w: W, still: (v: V) => Trace<V>): boolean {
-  return program.laws.filter((l) => l.params.length === 1).every((l) => l.body(w, [still(program.value(w))]));
+  return program.laws.filter((l) => l.bindsStored).every((l) => l.body(w, [still(program.value(w))]));
 }
 
 type Implementation = (args: readonly unknown[], decl: ExternInfo) => unknown;

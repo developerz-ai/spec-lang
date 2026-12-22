@@ -3,8 +3,8 @@
 
 use crate::generate::{Draw, Pools, value};
 use crate::scenario::{Ctx, halt_diag};
-use spec_lang_diag::Diag;
-use spec_lang_engine::{Event, Interp, Outcome, Step, Trace, Value, World};
+use spec_lang_diag::{Diag, Severity};
+use spec_lang_engine::{Event, Interp, Outcome, Snapshot, Step, Tail, Trace, Value, World};
 use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::*;
 use spec_lang_world::Rng;
@@ -32,19 +32,33 @@ impl TraceRun {
         TraceRun { start: Some(w.clone()), worlds: vec![w], ..TraceRun::default() }
     }
 
-    /// `t` as the law sees it, cut after `n` steps.
-    pub(crate) fn value(&self, n: usize) -> Value {
-        let mut steps = Vec::new();
-        for (i, (e, r)) in self.steps.iter().take(n).enumerate() {
-            steps.push(Value::Step(Rc::new(Step {
-                event: Value::Event(e.clone()),
-                reply: r.clone(),
-                before: Value::World(Rc::new(self.worlds[i].clone())),
-                after: Value::World(Rc::new(self.worlds[i + 1].clone())),
-            })));
+    /// The run as a law sees it.
+    pub(crate) fn trace(&self) -> Trace {
+        let world = |(i, w): (u32, &World)| Value::World(Rc::new(Snapshot { world: w.clone(), index: i }));
+        let states: Vec<Value> = (0..).zip(&self.worlds).map(world).collect();
+        let around = states.iter().zip(states.iter().skip(1)).zip(self.worlds.iter().skip(1));
+        let steps = (0..).zip(&self.steps).zip(around);
+        let steps = steps.map(|((index, (event, reply)), ((before, after), end))| {
+            Value::Step(Rc::new(Step {
+                event: Value::Event(event.clone()),
+                reply: reply.clone(),
+                at: end.now,
+                index,
+                before: before.clone(),
+                after: after.clone(),
+            }))
+        });
+        Trace { steps: steps.collect(), states, tail: Tail::default() }
+    }
+
+    /// The run up to its first `n` steps. It did not stop there.
+    pub(crate) fn cut(mut self, n: usize) -> Self {
+        if n < self.steps.len() {
+            self.stopped = None;
+            self.steps.truncate(n);
+            self.worlds.truncate(n + 1);
         }
-        let states = self.worlds.iter().take(n + 1).map(|w| Value::World(Rc::new(w.clone()))).collect();
-        Value::Trace(Rc::new(Trace { steps, states }))
+        self
     }
 }
 
@@ -58,9 +72,12 @@ fn reply(prog: &Program, o: Outcome) -> Value {
 }
 
 fn call(ctx: &Ctx<'_>, it: &mut Interp<'_>, e: &Event) -> Result<Value, Diag> {
-    let span = ctx.prog.rule(e.rule).info.name_span;
     let call = spec_lang_engine::display::call(ctx.prog, e);
-    it.step(e.rule, e.args.clone())
+    let Some(rule) = e.rule() else {
+        return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {call}")));
+    };
+    let span = ctx.prog.rule(rule).info.name_span;
+    it.step(rule, e.args.clone())
         .map(|o| reply(ctx.prog, o))
         .map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
 }
@@ -69,23 +86,26 @@ fn call(ctx: &Ctx<'_>, it: &mut Interp<'_>, e: &Event) -> Result<Value, Diag> {
 /// that own the traced rules, except one that can reach a `foreign` body
 /// (only a backend runs it; a traced rule that reaches one still blocks).
 pub(crate) fn prefix_rules(prog: &Program, traced: &[RuleId]) -> Vec<RuleId> {
+    beside(prog, traced).filter(|r| !reaches_foreign(prog, *r)).collect()
+}
+
+/// Every rule of the modules that own the traced rules.
+pub(crate) fn beside(prog: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
     let modules: Vec<ModuleId> = traced.iter().map(|r| prog.rule(*r).info.module).collect();
-    (0..prog.rules.len())
-        .map(|i| RuleId(u32::try_from(i).unwrap_or(0)))
-        .filter(|r| modules.contains(&prog.rule(*r).info.module) && !reaches_foreign(prog, *r))
-        .collect()
+    let rules = (0..prog.rules.len()).map(|i| RuleId(u32::try_from(i).unwrap_or(0)));
+    rules.filter(move |r| modules.contains(&prog.rule(*r).info.module))
 }
 
 fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[RuleId]) -> Result<Rc<Event>, Diag> {
     let Some(&rule) = rng.pick(rules) else {
-        return Err(Diag::new(spec_lang_diag::Severity::Error, "E-GEN", "a trace with no rules"));
+        return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
     let pools = Pools::from_worlds(ctx.prog, std::iter::once(&it.world));
     let mut args = Vec::new();
     for p in &ctx.prog.rule(rule).params {
         args.push(value(it, &mut Draw::new(rng, &pools, &ctx.shapes), &p.ty).map_err(|e| e.into_diag(p.span))?);
     }
-    Ok(Rc::new(Event { rule, args }))
+    Ok(Rc::new(Event::call(rule, args)))
 }
 
 /// Generate and run one trace: from `start` if given, else from the initial

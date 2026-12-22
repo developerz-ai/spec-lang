@@ -320,12 +320,15 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let mut body = String::new();
         fx.tail(&l.body, &mut body, Ret::Value);
         let ids = |rs: &[RuleId]| rs.iter().map(|r| g.rule_const(*r)).collect::<Vec<_>>().join(", ");
+        let under: Vec<String> = l.starts_under.iter().map(|u| u.index().to_string()).collect();
         let name = string_literal(&l.info.qualified);
         let drawn = if lines.is_empty() { String::new() } else { format!(", [=] {{ return {}; }}", lines.join(" + ")) };
         let text = format!(
-            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}}});",
+            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}}});",
             ids(&l.traced),
-            ids(&l.start_rules)
+            ids(&l.start_rules),
+            l.whole_decides,
+            under.join(", ")
         );
         // A parameter is read by its line too.
         let law = origin(g, "law", &l.info) + &fx.resolve(&text) + "\n";

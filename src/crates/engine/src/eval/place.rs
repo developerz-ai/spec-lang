@@ -79,7 +79,10 @@ impl<'p> Interp<'p> {
             }
         }
         match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()] = new,
+            PlaceRoot::State(s) => {
+                self.world.states[s.index()] = new;
+                self.moved(*s, p.span)?;
+            }
             PlaceRoot::Local { name, .. } => {
                 env.set(name, new);
             }

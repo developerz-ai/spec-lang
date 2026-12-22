@@ -100,19 +100,21 @@ fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
     }
     let start = world(&it);
     let mut shown = Vec::new();
-    let mut seen = Trace { steps: Vec::new(), states: Vec::new() };
+    let mut seen = Trace::default();
     for e in &t.prefix {
         shown.push(event(&mut it, e, true)?.0);
     }
-    seen.states.push(it.world_value());
-    for e in t.steps.iter().take(t.broke_at) {
-        let before = it.world_value();
+    seen.states.push(it.world_value(0));
+    for (index, e) in (0u32..).zip(t.steps.iter().take(t.broke_at)) {
+        let before = it.world_value(index);
         let (step, reply) = event(&mut it, e, false)?;
         shown.push(step);
-        let after = it.world_value();
+        let after = it.world_value(index + 1);
         seen.steps.push(Value::Step(Rc::new(Step {
             event: Value::Event(e.clone()),
             reply,
+            at: it.world.now,
+            index,
             before,
             after: after.clone(),
         })));
@@ -130,8 +132,9 @@ fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
 fn event(it: &mut Interp<'_>, e: &Event, lead: bool) -> Option<(Shown, Value)> {
     let p = it.prog;
     let args: Vec<Option<Value>> = e.args.iter().cloned().map(Some).collect();
-    let inside = inside(it, e.rule, args.clone());
-    let result = it.call_rule(e.rule, args);
+    let rule = e.rule()?;
+    let inside = inside(it, rule, args.clone());
+    let result = it.call_rule(rule, args);
     let reply = Reply::of(p, &result)?;
     let (tag, v) = match result {
         Ok(v) => (OK_TAG, v),
@@ -140,7 +143,7 @@ fn event(it: &mut Interp<'_>, e: &Event, lead: bool) -> Option<(Shown, Value)> {
     };
     let shown = Shown {
         call: short(p, e),
-        place: place(&p.sources, p.rule(e.rule).info.name_span),
+        place: place(&p.sources, p.rule(rule).info.name_span),
         reply: Some(reply),
         inside,
         world: world(it),

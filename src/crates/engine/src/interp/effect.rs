@@ -14,7 +14,13 @@ impl Interp<'_> {
         let prog = self.prog;
         let h = prog.handler(e.handler);
         let name = prog.effect_name(e);
-        let (Some(pretend), Some(op)) = (prog.pretend_of(e.handler), prog.effect_op(e)) else {
+        if let Some(op) = prog.effect_op(e).and_then(|op| op.native) {
+            return self.native(op, args, span);
+        }
+        let installed = self.machine.installed.get(&e.handler);
+        let config = installed.map(|i| i.config.clone()).unwrap_or_default();
+        let pretend = installed.map(|i| prog.pretend(i.pretend)).or_else(|| prog.pretend_of(e.handler));
+        let (Some(pretend), Some(op)) = (pretend, prog.effect_op(e)) else {
             let library = prog.declared_by(&h.info);
             return Err(Diag::error(
                 "E-UNSUPPORTED",
@@ -32,6 +38,9 @@ impl Interp<'_> {
             }
         }
         let mut env = Env::default();
+        for (p, v) in pretend.config.iter().zip(config) {
+            env.push(&p.name, v);
+        }
         let state = self.handlers.get(e.handler.index()).cloned().unwrap_or_default();
         for (p, v) in pretend.state.iter().zip(state) {
             env.push(&p.name, v);
@@ -45,5 +54,26 @@ impl Interp<'_> {
             *slot = state;
         }
         Ok(v)
+    }
+
+    /// Perform an operation of core: its library gives it a name and types, and no body.
+    pub(super) fn native(&mut self, op: EngineOp, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
+        match op {
+            EngineOp::ClockNow | EngineOp::ClockAt | EngineOp::ClockAdvance => self.clock(op, args, span),
+            EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken | EngineOp::RandomSeed => {
+                self.random(op, args, span)
+            }
+            EngineOp::NetDrop | EngineOp::NetDuplicate | EngineOp::StoreConflict | EngineOp::Crash => {
+                self.fault(op, args, span)
+            }
+            EngineOp::TasksDrain
+            | EngineOp::TasksDead
+            | EngineOp::RunAttempt
+            | EngineOp::RunDue
+            | EngineOp::RunKey
+            | EngineOp::RunConcurrency
+            | EngineOp::RunRate => self.tasks(op, args, span),
+            EngineOp::HandlerCalls | EngineOp::RowsIdentity | EngineOp::RowsRemoved => self.rows(op, args, span),
+        }
     }
 }

@@ -29,11 +29,11 @@ A command that names no project means the nearest directory upward that holds a 
 | `--seed N` (0) `--runs N` (100) `--traces N` (200) `--steps N` (40) | how much is sampled: runs per property, traces per law, steps per trace. No run and no trace at all is a usage error |
 | `--jobs N` (every core) | worker threads; the report does not depend on it |
 | `--since <commit>` | only the checks that could read something that is not as in that commit. Library files count when they are in the same repository |
-| `--seeds 0..=19` | the sampled checks under one seed after another, up to the first that turns red; the report is that of the last seed |
+| `--seeds 0..=19` | the checks under one seed after another, up to the first that turns red; the report is that of the last seed |
 | `--on <target>` | then the same checks as that language's code: which are the `same`, which `diverge`, which are `not transferable` ([11](../docs/idea/11-backends-and-parity.md)). The target's toolchain builds in the cache directory |
 | `--mutate` | then the program with one thing changed, many times over, and what no check notices: [below](#what-no-check-notices). The names say what is changed |
 | `--watch` | again at every change of the project's files, until it is stopped |
-| `--no-cache` | run every check and keep nothing |
+| `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
 | `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
@@ -42,9 +42,9 @@ Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a
 
 ### What is not run again
 
-A check that passed is not run again until something it could read changes: a declaration it reaches through what is named, a rule, state or law that is drawn on without a name (every law reads all three), a library, a setting its kind samples by, the toolchain. Layout, a comment, a `@why`, a local's name and another declaration's `@cases` are read by nobody. `test` ends with `2 run; 88 unchanged since they passed`, and a check that is not run again has the report a run would give.
+A check that passed is not run again until something it could read changes: a declaration it reaches through what is named, a rule, state or law that is drawn on without a name (a law reads every state, the rules beside those it traces, and the laws that say where its traces may start), a library, a setting its kind samples by, the toolchain. Layout, a comment, a `@why`, a local's name and another declaration's `@cases` are read by nobody. `test` ends with `2 run; 88 unchanged since they passed`, and a check that is not run again has the report a run would give.
 
-A check that failed runs every time. What broke it is tried first, shrunk again if the program has changed: when it breaks the check still, that is the report, and its last note says `kept from an earlier run`; when it does not, the check runs as if nothing were known. A property has this; a law is searched from the start.
+A check that failed runs every time. What broke it is tried first, shrunk again if the program has changed: when it breaks the check still, that is the report, and its last note says `kept from an earlier run`; when it does not, the check runs as if nothing were known.
 
 The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. What a target's toolchain built for `--on` is there too, one directory a project and target. Deleting all of it costs a run.
 
@@ -380,7 +380,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A library is read from whatever directory the search path finds first; the lock file pins none, so two checkouts can load different libraries under one name. The `program` of their replies differs.
 - A `foreign` body is never run: what rests on it is `assumed` until a backend linked to the symbol runs it. The interpreter checks the arguments' types before it blocks, never the result.
 - `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing.
-- A pass is kept by what a check could read, not by what it did read: an edit of any rule, state or law runs every law again.
+- A pass is kept by what a check could read, not by what it did read: an edit of any state runs every law again, and an edit of a rule every law that traces a rule of its module.
 - A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words. A mutant that never ends costs its check the whole budget.
 - `--watch` looks at the files of the project, not at those of its libraries.
 - Numbers about speed come from one machine and one program.

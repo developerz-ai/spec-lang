@@ -408,6 +408,11 @@ impl Maker<'_> {
                     return Err(fail(format!("`{}` does not go beside `{}`", from.name, to.name)));
                 }
                 let text = with_comments(t.file, from.span);
+                // The last value of a note takes the note with it, and what is said about that.
+                let text = match t.parts.alone_in(i) {
+                    Some(note) => commented(t.file, note, text),
+                    None => text,
+                };
                 add(m, part(i), Act::Remove);
                 add(m, part(j), if matches!(place, Place::Before(_)) { Act::Before(text) } else { Act::After(text) });
             }
@@ -544,12 +549,17 @@ fn without_uses(text: &str, tree: &ast::File) -> String {
 
 /// A thing with the comments that are about it: those right above it, and the one behind it or its comma.
 fn with_comments(f: &File, span: Span) -> String {
+    commented(f, span, f.slice(span).to_string())
+}
+
+/// `inner` with the comments that are about what stands at `span`.
+fn commented(f: &File, span: Span, inner: String) -> String {
     let end = f.comma(span.hi).map_or(span.hi, |comma| comma.hi);
-    let thing = f.text.get(step::lead(f, span)..span.hi as usize).unwrap_or("");
-    match f.text.get(end as usize..step::tail(f, end)) {
-        Some(comment) if !comment.is_empty() => format!("{thing} {}", comment.trim()),
-        _ => thing.to_string(),
-    }
+    let above = f.text.get(step::lead(f, span)..span.lo as usize).unwrap_or("");
+    let behind = f.text.get(end as usize..step::tail(f, end)).unwrap_or("").trim();
+    // A comment goes to the end of its line.
+    let gap = if inner.contains("//") { "\n" } else { " " };
+    if behind.is_empty() { format!("{above}{inner}") } else { format!("{above}{inner}{gap}{behind}") }
 }
 
 /// The first words of a text, on one line.

@@ -77,6 +77,7 @@ fn halt(h: Halt, span: Option<spec_lang_syntax::Span>) -> Option<Diag> {
             });
         }
         Halt::Fail(f) => format!("evaluating it failed with {}", f.name),
+        Halt::Paused | Halt::Crashed | Halt::Unknown => return Some(Halt::escaped()),
     };
     let d = Diag::new(Severity::Error, "E-TYPE-MISMATCH", message);
     Some(span.map_or(d.clone(), |s| d.with_span(s)))

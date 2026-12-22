@@ -67,20 +67,24 @@ impl Interp<'_> {
         let d = self.prog.func(f);
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.check_pre(&mut env, &d.info, &d.pre)?;
-        self.save_old(&mut env, &d.post)?;
-        let v = self.body(&mut env, &d.info, &d.body)?;
-        self.check_result(&env, &d.info, &d.result, &v)?;
-        self.check_post(&mut env, &d.info, &d.post, &v)?;
-        Ok(v)
+        self.cached(&mut env, d, |it, env| {
+            it.save_old(env, &d.post)?;
+            let v = it.body(env, &d.info, &d.body)?;
+            it.check_result(env, &d.info, &d.result, &v)?;
+            it.check_post(env, &d.info, &d.post, &v)?;
+            Ok(v)
+        })
     }
 
     /// What the body of `decl` gives, in whichever form it is written.
     pub(super) fn body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
+        self.went(decl.name_span, &Value::Bool(true));
         match body {
             Body::Define(e) => self.eval(env, e),
             Body::Declared => Err(Halt::hole(&decl.name, decl.span)),
             Body::Machine(e) => self.machine_body(env, e),
             Body::Foreign(f) => Err(Halt::foreign(&self.prog.qualified(decl), f)),
+            Body::Native(Native::Engine(op)) => self.native(*op, env.values(), decl.span),
             Body::Native(op) => {
                 Err(Halt::unsupported(decl.span, format!("`foreign {} \"{}\"`", op.stage(), op.symbol())))
             }

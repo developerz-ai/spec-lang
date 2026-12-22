@@ -1,6 +1,7 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
 use crate::plan::Table;
+use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
@@ -55,13 +56,22 @@ pub(crate) struct Ctx<'p> {
     pub(crate) shapes: Shapes,
     end_worlds: HashMap<TestId, Ran>,
     running: Vec<TestId>,
+    pub(crate) watched: Watched,
 }
 
 impl<'p> Ctx<'p> {
     pub(crate) fn new(program: &'p Checked, cfg: Config) -> Self {
+        Ctx::watching(program, cfg, &Together::default())
+    }
+
+    /// One whose interpreters tell what they come to, together with those of other threads.
+    pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
-        let base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
-        Ctx { program, prog, cfg, base, shapes: Shapes::of(prog), end_worlds: HashMap::new(), running: Vec::new() }
+        let watched = together.watch();
+        let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
+        base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
+        let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
+        Ctx { program, prog, cfg, base, shapes, end_worlds, running, watched }
     }
 
     /// An interpreter at the initial world, with a full budget.
@@ -181,9 +191,9 @@ impl<'p> Ctx<'p> {
     /// [`Self::run_test`] in the world `it` is at. Only this run is on the record: `it` has none before and after.
     fn run_from(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Ran {
         it.record = self.cfg.digests.then(Record::default);
-        let left = it.steps_left;
+        let left = it.steps_left();
         let run = self.run_body(it, t, args);
-        let steps = left - it.steps_left;
+        let steps = left - it.steps_left();
         let mut record = it.record.take();
         if let Some(record) = &mut record {
             for (state, v) in self.prog.states.iter().zip(&it.world.states) {
@@ -248,6 +258,7 @@ pub(crate) fn halt_diag(prog: &Program, h: Halt, span: Option<spec_lang_syntax::
             Diag::new(Severity::Failure, "F-TEST", format!("failed with {}", show(prog, &Value::Failure(f))))
         }
         Halt::Blocked(d) => *d,
+        Halt::Paused | Halt::Crashed | Halt::Unknown => Halt::escaped(),
     };
     match (d.span, span) {
         (None, Some(s)) => d.with_span(s),

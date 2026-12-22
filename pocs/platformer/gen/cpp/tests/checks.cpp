@@ -977,11 +977,25 @@ void run(const rt::test::Config& config) {
   }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::hop::world::step(ctx, e.args.at(0).as<slg_program::hop::model::Pad>()); });
   }};
+  // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
+  // law hop.laws.the_stage_is_a_level (hop/laws.slg:11)
+  suite.laws.push_back({"hop.laws.the_stage_is_a_level",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::any(rt::list(rt::Range{1_i, 2_i, true}),
+                       [&](rt::Int n) { return w.stage == slg_program::hop::levels::level(n); });
+      });
+    }};
+  },
+                        {program::rule::hop_world_start},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
   // the hero is never inside a solid
-  // law hop.laws.never_inside_a_solid (hop/laws.slg:10)
-  suite.laws.push_back(
-      {"hop.laws.never_inside_a_solid",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.never_inside_a_solid (hop/laws.slg:15)
+  suite.laws.push_back({"hop.laws.never_inside_a_solid",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(w.stage.solids, [&](const slg_program::hop::model::Solid& s) {
@@ -990,13 +1004,14 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_start, program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 1, 8}});
   // speeds stay in bounds, so a body never passes through a solid in one tick
-  // law hop.laws.speed_is_bounded (hop/laws.slg:15)
-  suite.laws.push_back(
-      {"hop.laws.speed_is_bounded",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.speed_is_bounded (hop/laws.slg:20)
+  suite.laws.push_back({"hop.laws.speed_is_bounded",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::abs(w.player.vel.x) <= slg_program::hop::physics::run_speed &&
@@ -1011,76 +1026,82 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_start, program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 2, 8}});
   // a gem once taken stays taken until the level starts again
-  // law hop.laws.taken_only_grows (hop/laws.slg:21)
-  suite.laws.push_back(
-      {"hop.laws.taken_only_grows",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.taken_only_grows (hop/laws.slg:26)
+  suite.laws.push_back({"hop.laws.taken_only_grows",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return rt::all(rt::list(s.before.taken), [&](rt::Int g) { return rt::contains(s.after.taken, g); });
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
   // lives only go down during play
-  // law hop.laws.lives_never_rise (hop/laws.slg:25)
-  suite.laws.push_back(
-      {"hop.laws.lives_never_rise",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.lives_never_rise (hop/laws.slg:30)
+  suite.laws.push_back({"hop.laws.lives_never_rise",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after.lives <= it.before.lives; });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
   // no lives left is exactly a lost game
-  // law hop.laws.lost_means_no_lives (hop/laws.slg:29)
-  suite.laws.push_back(
-      {"hop.laws.lost_means_no_lives",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.lost_means_no_lives (hop/laws.slg:34)
+  suite.laws.push_back({"hop.laws.lost_means_no_lives",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return (w.lives == 0_i) == (w.mode == slg_program::hop::model::Mode::Lost);
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_start, program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 5, 8}});
   // a finished game is final: a step is refused and nothing moves
-  // law hop.laws.over_is_final (hop/laws.slg:33)
-  suite.laws.push_back(
-      {"hop.laws.over_is_final",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.over_is_final (hop/laws.slg:38)
+  suite.laws.push_back({"hop.laws.over_is_final",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.before.mode != slg_program::hop::model::Mode::Playing) || (!s.reply.ok() && s.after == s.before);
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
   // time moves one tick per accepted step
-  // law hop.laws.one_tick_per_step (hop/laws.slg:37)
-  suite.laws.push_back(
-      {"hop.laws.one_tick_per_step",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.one_tick_per_step (hop/laws.slg:42)
+  suite.laws.push_back({"hop.laws.one_tick_per_step",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !s.reply.ok() || s.after.ticks == s.before.ticks + 1_i;
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
   // a taken gem is one the level has
-  // law hop.laws.taken_are_real_gems (hop/laws.slg:41)
-  suite.laws.push_back(
-      {"hop.laws.taken_are_real_gems",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+  // law hop.laws.taken_are_real_gems (hop/laws.slg:46)
+  suite.laws.push_back({"hop.laws.taken_are_real_gems",
+                        []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::list(w.taken), [&](rt::Int n) {
@@ -1089,8 +1110,10 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step}});
+                        {program::rule::hop_world_start, program::rule::hop_world_step},
+                        {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+                        true,
+                        {0, 8}});
 
   suite.case_fn("hop.geom.plus case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::hop::geom::Vec3{.x = 1_i, .y = 2_i, .z = 3_i});
@@ -1209,6 +1232,7 @@ void run(const rt::test::Config& config) {
   suite.law(5);
   suite.law(6);
   suite.law(7);
+  suite.law(8);
   suite.case_fn("hop.levels.q case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = 4_i;
     return rt::test::gives([&] { return slg_program::hop::levels::q(arg_0); }, [&] { return 256_i; });

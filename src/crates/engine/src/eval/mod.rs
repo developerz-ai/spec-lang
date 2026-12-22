@@ -13,7 +13,7 @@ mod stmt;
 use crate::display::{interpolate, show};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
-use crate::value::{Closure, Failure, Value};
+use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, SOME_TAG};
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,11 +112,14 @@ impl Interp<'_> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;
                 let hi = self.eval(env, hi)?;
-                match (lo, hi) {
-                    (Value::Int(a), Value::Int(b)) => Ok(Value::Range(a, b, *inclusive)),
+                match (&lo, &hi) {
+                    (Value::Int(_), Value::Int(_)) => {
+                        Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive: *inclusive })))
+                    }
+                    (a, b) if a.is_measure() && b.is_measure() => self.range(lo, hi, *inclusive, e.span),
                     (a, b) => Err(runtime(
                         e.span,
-                        format!("a range needs Int bounds, found {} and {}", show(self.prog, &a), show(self.prog, &b)),
+                        format!("a range needs Int bounds, found {} and {}", show(self.prog, a), show(self.prog, b)),
                     )),
                 }
             }
@@ -145,11 +148,15 @@ impl Interp<'_> {
                 let (captured, targs) = (env.vars.clone(), env.targs.clone());
                 Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
             }
-            ExprKind::If { cond, then, els } => match self.eval(env, cond)? {
-                Value::Bool(true) => self.eval(env, then),
-                Value::Bool(false) => self.eval(env, els),
-                v => Err(self.not_bool(&v, cond.span)),
-            },
+            ExprKind::If { cond, then, els } => {
+                let holds = self.eval(env, cond)?;
+                self.went(cond.span, &holds);
+                match holds {
+                    Value::Bool(true) => self.eval(env, then),
+                    Value::Bool(false) => self.eval(env, els),
+                    v => Err(self.not_bool(&v, cond.span)),
+                }
+            }
             ExprKind::Else { value, fallback, unwrap_option } => match self.eval(env, value) {
                 Ok(Value::Variant(t, tag, fields)) if *unwrap_option && t == self.prog.option_type => {
                     if tag == SOME_TAG {
@@ -168,6 +175,7 @@ impl Interp<'_> {
                 for arm in arms {
                     let mark = env.mark();
                     if self.matches(env, &v, &arm.pattern)? {
+                        self.went(arm.span, &Value::Bool(true));
                         let r = self.eval(env, &arm.value);
                         env.truncate(mark);
                         return r;
@@ -211,7 +219,7 @@ impl Interp<'_> {
                 None => return Err(Halt::unsupported(f.error.span, "an error's field that takes its default")),
             }
         }
-        Ok(Rc::new(Failure { name: f.error.name.clone(), data }))
+        Ok(Rc::new(Failure { name: f.error.name.clone(), ty: f.error.ty, data }))
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {

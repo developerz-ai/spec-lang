@@ -11,6 +11,7 @@ spec-lang-wire.workspace = true
 spec-lang-world.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-types.workspace = true
+spec-lang-diag.workspace = true
 spec-lang-ident.workspace = true
 spec-lang-testing.workspace = true
 

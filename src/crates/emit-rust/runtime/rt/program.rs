@@ -80,6 +80,13 @@ pub struct LawDecl<P: Program> {
     /// The rules a trace calls and the rules that may build its start world, by [`Program::random_event`]'s numbers.
     pub traced: &'static [usize],
     pub start: &'static [usize],
+    /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other is judged on each prefix.
+    pub whole_decides: bool,
+    /// The laws, by number, whose `false` on a drawn world keeps a trace of this one from starting there; this one is
+    /// among them when it is assumed there.
+    pub starts_under: &'static [usize],
+    /// Whether a stored world must meet it.
+    pub binds_stored: bool,
     /// Draws the parameters besides the trace.
     pub draw: fn(&mut P, &mut Rng, &P::Pools) -> R<LawBody<P>>,
 }

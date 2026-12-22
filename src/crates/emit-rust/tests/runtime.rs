@@ -137,14 +137,38 @@ fn draw_adds(_: &mut Counter, rng: &mut Rng) -> R<Body<Counter>> {
     }))
 }
 
-/// `k` is drawn; a start other than 0 is allowed for `k = 0` only, and for any other `k` the law stops on it.
+/// `k` is drawn, and any other than 0 refutes a start other than 0. No call changes the world.
 fn draw_law(_: &mut Counter, rng: &mut Rng, _: &()) -> R<LawBody<Counter>> {
     let k = rng.below(3);
-    Ok(Box::new(move |_, t: TraceOf<Counter>| match (t.states.first().map(|w| w.n), t.steps.is_empty()) {
-        (Some(0), _) => Ok(true),
-        (_, true) if k != 0 => Err(fail("NotAStart", Vec::new())),
-        _ => Ok(k == 0),
-    }))
+    Ok(Box::new(move |_, t: TraceOf<Counter>| Ok(k == 0 || t.states.iter().all(|w| w.n == 0))))
+}
+
+/// The same, but for the `k` that refute a start it has no answer.
+fn draw_stops(m: &mut Counter, rng: &mut Rng, pools: &()) -> R<LawBody<Counter>> {
+    let law = draw_law(m, rng, pools)?;
+    Ok(Box::new(move |m, t| if law(m, t)? { Ok(true) } else { Err(fail("NotAStart", Vec::new())) }))
+}
+
+/// False of one trace that is drawn only as a prefix of another.
+fn draw_not_seven(_: &mut Counter, _: &mut Rng, _: &()) -> R<LawBody<Counter>> {
+    Ok(Box::new(|_, t: TraceOf<Counter>| Ok(t.steps.len() != 7)))
+}
+
+/// Reaches a hole on a start other than 0, and is false after three steps from 0.
+fn draw_hole_first(_: &mut Counter, _: &mut Rng, _: &()) -> R<LawBody<Counter>> {
+    Ok(Box::new(
+        |_, t: TraceOf<Counter>| {
+            if t.states.iter().any(|w| w.n != 0) { Err(rt::hole("later")) } else { Ok(t.steps.len() < 3) }
+        },
+    ))
+}
+
+const fn law(
+    name: &'static str,
+    starts_under: &'static [usize],
+    draw: fn(&mut Counter, &mut Rng, &()) -> R<LawBody<Counter>>,
+) -> LawDecl<Counter> {
+    LawDecl { name, traced: &[0], start: &[0], whole_decides: false, starts_under, binds_stored: false, draw }
 }
 
 const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Counter> {
@@ -152,13 +176,23 @@ const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Co
 }
 
 static TESTS: &[TestDecl<Counter>] = &[test("m.loops", loops), test("m.recurses", recurses), test("m.adds", adds)];
-static LAWS: &[LawDecl<Counter>] = &[LawDecl { name: "m.law", traced: &[0], start: &[0], draw: draw_law }];
+static LAWS: &[LawDecl<Counter>] = &[
+    law("m.law", &[0], draw_law),
+    law("m.unassumed", &[], draw_law),
+    law("m.stops", &[2], draw_stops),
+    law("m.not_seven", &[], draw_not_seven),
+    law("m.hole_first", &[], draw_hole_first),
+];
 static CHECKS: &[Check<Counter>] = &[
     Check { name: "m.loops", what: What::Test(0) },
     Check { name: "m.recurses", what: What::Test(1) },
     Check { name: "m.adds", what: What::Test(2) },
     Check { name: "m.property", what: What::Property { test: 2, draw: draw_adds } },
     Check { name: "m.law", what: What::Law(0) },
+    Check { name: "m.unassumed", what: What::Law(1) },
+    Check { name: "m.stops", what: What::Law(2) },
+    Check { name: "m.not_seven", what: What::Law(3) },
+    Check { name: "m.hole_first", what: What::Law(4) },
 ];
 
 impl Program for Counter {
@@ -240,17 +274,40 @@ fn a_program_that_does_not_end_stops() {
 #[test]
 fn a_shard_runs_every_nth_check() {
     let names = |index, of| verdicts(Config::default(), Shard { index, of }).into_iter().map(|(n, _)| n);
-    assert_eq!(names(0, 2).collect::<Vec<_>>(), ["m.loops", "m.adds", "m.law"]);
-    assert_eq!(names(1, 2).collect::<Vec<_>>(), ["m.recurses", "m.property"]);
+    assert_eq!(names(0, 5).collect::<Vec<_>>(), ["m.loops", "m.unassumed"]);
+    assert_eq!(names(3, 5).collect::<Vec<_>>(), ["m.property", "m.hole_first"]);
     let whole = verdicts(Config::default(), Shard::ALL);
-    let parts = verdicts(Config::default(), Shard { index: 2, of: 3 });
+    let parts = verdicts(Config::default(), Shard { index: 2, of: whole.len() });
     assert_eq!(parts, [whole[2].clone()], "a check gives what it gives beside the others");
 }
 
+fn law_fails(name: &str) -> bool {
+    match verdict(name) {
+        Verdict::Pass { .. } => false,
+        Verdict::Fail(note) => note.code == "F-LAW",
+        Verdict::Blocked(note) => panic!("{name}: {note:?}"),
+    }
+}
+
 #[test]
-fn a_start_that_a_law_does_not_allow_is_no_evidence() {
-    // Its parameters make the law false on most traces from a drawn world, and stop it on the start alone.
-    assert!(matches!(verdict("m.law"), Verdict::Pass { .. }), "{:?}", verdict("m.law"));
+fn a_start_that_refutes_the_law_is_no_evidence_only_where_the_law_is_assumed() {
+    assert!(!law_fails("m.law"));
+    assert!(law_fails("m.unassumed"));
+}
+
+#[test]
+fn a_law_without_an_answer_on_a_drawn_start_fails() {
+    assert!(law_fails("m.stops"));
+}
+
+#[test]
+fn a_law_is_asked_of_every_prefix() {
+    assert!(law_fails("m.not_seven"));
+}
+
+#[test]
+fn a_trace_that_refutes_the_law_outweighs_one_that_met_a_hole() {
+    assert!(law_fails("m.hole_first"));
 }
 
 #[test]

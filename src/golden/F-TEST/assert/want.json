@@ -28,6 +28,7 @@
       "found": "2",
       "edits": [],
       "alternatives": [],
+      "cost": {"ran": 4, "cached": 0, "steps": 0, "dropped": 4},
       "lesson": {"card": "`@given(world)` then steps: `call;` is *when*; `call -> value;` is *when + then*; `call -> fail Err;` is a refusal", "form": "state left: Int = 2;\n\n@guard(left > 0 else Empty)\nrule take() -> Int = {\n  left = left - 1;\n  return left;\n}\n\n@given(left -> 2)\ntest takes_until_empty = {\n  take();\n  take() -> 0;\n  take() -> fail Empty;\n}"},
       "notes": []
     }

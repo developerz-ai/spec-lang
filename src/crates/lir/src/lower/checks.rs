@@ -6,6 +6,7 @@ use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
+use spec_lang_ir::laws::{binds_stored, narrowing, whole_decides};
 use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::{LawId, ModuleId, RuleId, TestId};
 
@@ -65,8 +66,17 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let params = decls::params(&mut t, &d.params)?;
     let mut body = t.expr_as(&d.body, &LTy::Bool)?;
     t.finish_expr(&mut body);
-    let start_rules = start_rules(prog, traced);
-    Ok(Law { info, params, trace, traced: traced.to_vec(), start_rules, body })
+    Ok(Law {
+        info,
+        params,
+        trace,
+        traced: traced.to_vec(),
+        start_rules: start_rules(prog, traced),
+        whole_decides: whole_decides(prog, id),
+        starts_under: narrowing(prog, id),
+        binds_stored: binds_stored(prog, id),
+        body,
+    })
 }
 
 /// Every rule of the modules that own the traced rules, except one that can

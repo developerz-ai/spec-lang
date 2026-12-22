@@ -122,7 +122,7 @@ struct App {
   // The world as a record of the states, in their order, and back.
   std::function<Data(const program::Machine&)> world;
   std::function<void(program::Machine&, const Data&)> set_world;
-  // Whether every law about one world alone holds on the machine's world.
+  // Whether the machine's world meets every law that binds a stored one.
   std::function<bool(const program::Machine&)> lawful;
 
   const Note* note(std::string_view library, std::string_view name) const;

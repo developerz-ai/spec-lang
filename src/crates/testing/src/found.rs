@@ -36,7 +36,7 @@ impl Found {
             Counterexample::Trace(t) => {
                 let calls = |es: &[Rc<Event>]| {
                     let call = |e: &Rc<Event>| {
-                        let rule = p.qualified(&p.rule(e.rule).info);
+                        let rule = p.qualified(&p.rule(e.rule()?).info);
                         Some(Object::new().set("rule", rule).set("args", all(&e.args)?).into())
                     };
                     es.iter().map(call).collect::<Option<Vec<Json>>>()
@@ -68,14 +68,14 @@ impl Found {
                 let call = |j: &Json| {
                     let name = j.get("rule")?.as_str()?;
                     let rule = (0..).map(RuleId).zip(&p.rules).find(|(_, r)| p.qualified(&r.info) == name)?.0;
-                    Some(Rc::new(Event { rule, args: all(j.get("args")?)? }))
+                    Some(Rc::new(Event::call(rule, all(j.get("args")?)?)))
                 };
                 let calls = |j: &Json| j.as_arr()?.iter().map(call).collect::<Option<Vec<_>>>();
                 let start = match json.get("start") {
                     Some(written) => {
                         let written = written.as_obj()?;
                         let each = states(p).map(|s| decode(p, written.get(&s)?)).collect::<Option<Vec<_>>>()?;
-                        (written.iter().count() == each.len()).then_some(Some(World { states: each }))?
+                        (written.iter().count() == each.len()).then_some(Some(World::new(each)))?
                     }
                     None => None,
                 };

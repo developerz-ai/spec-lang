@@ -6,6 +6,7 @@
 //! (for `parse` and `fmt`, also a path they cannot read).
 
 mod args;
+mod ask;
 mod build_cmd;
 mod edit_cmd;
 mod fmt_cmd;

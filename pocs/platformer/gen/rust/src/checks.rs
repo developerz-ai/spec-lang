@@ -446,8 +446,18 @@ fn given_39_1(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// The parameters of `hop.laws.never_inside_a_solid` besides its trace, drawn after it.
+/// The parameters of `hop.laws.the_stage_is_a_level` besides its trace, drawn after it.
 fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::the_stage_is_a_level(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.laws.never_inside_a_solid` besides its trace, drawn after it.
+fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::never_inside_a_solid(
             m,
@@ -457,7 +467,7 @@ fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.speed_is_bounded` besides its trace, drawn after it.
-fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::speed_is_bounded(
             m,
@@ -467,7 +477,7 @@ fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.taken_only_grows` besides its trace, drawn after it.
-fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_only_grows(
             m,
@@ -477,7 +487,7 @@ fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.lives_never_rise` besides its trace, drawn after it.
-fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lives_never_rise(
             m,
@@ -487,7 +497,7 @@ fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.lost_means_no_lives` besides its trace, drawn after it.
-fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lost_means_no_lives(
             m,
@@ -497,12 +507,12 @@ fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.over_is_final` besides its trace, drawn after it.
-fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::over_is_final(m, t)))
 }
 
 /// The parameters of `hop.laws.one_tick_per_step` besides its trace, drawn after it.
-fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::one_tick_per_step(
             m,
@@ -512,7 +522,7 @@ fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.taken_are_real_gems` besides its trace, drawn after it.
-fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_8(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_are_real_gems(
             m,
@@ -717,7 +727,7 @@ fn case_16(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.levels.q case[0]`.
-fn case_25(_: &mut Machine) -> R<()> {
+fn case_26(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::levels::q(4))?;
     rt::digest::reply(&got);
     let want: Int = 256;
@@ -725,7 +735,7 @@ fn case_25(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.levels.q case[1]`.
-fn case_26(_: &mut Machine) -> R<()> {
+fn case_27(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::levels::q(rt::int::neg(2)?))?;
     rt::digest::reply(&got);
     let want: Int = rt::int::neg(128)?;
@@ -733,7 +743,7 @@ fn case_26(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[0]`.
-fn case_27(_: &mut Machine) -> R<()> {
+fn case_28(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(None, None, None, None, None)?,
@@ -745,7 +755,7 @@ fn case_27(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[1]`.
-fn case_28(_: &mut Machine) -> R<()> {
+fn case_29(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
@@ -757,7 +767,7 @@ fn case_28(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[2]`.
-fn case_29(_: &mut Machine) -> R<()> {
+fn case_30(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(Some(true), None, Some(true), None, None)?,
@@ -773,7 +783,7 @@ fn case_29(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[3]`.
-fn case_30(_: &mut Machine) -> R<()> {
+fn case_31(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
             crate::hop::model::Pad::new(Some(true), Some(true), None, None, None)?,
@@ -785,7 +795,7 @@ fn case_30(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[0]`.
-fn case_31(_: &mut Machine) -> R<()> {
+fn case_32(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, None, None, None, None)?,
@@ -798,7 +808,7 @@ fn case_31(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[1]`.
-fn case_32(_: &mut Machine) -> R<()> {
+fn case_33(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
@@ -811,7 +821,7 @@ fn case_32(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[2]`.
-fn case_33(_: &mut Machine) -> R<()> {
+fn case_34(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(None, None, Some(true), None, None)?,
@@ -824,7 +834,7 @@ fn case_33(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[3]`.
-fn case_34(_: &mut Machine) -> R<()> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
             crate::hop::model::Pad::new(Some(true), None, None, Some(true), None)?,
@@ -837,7 +847,7 @@ fn case_34(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.patrol case[0]`.
-fn case_35(_: &mut Machine) -> R<()> {
+fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
             crate::hop::model::Crawler::new(
@@ -863,7 +873,7 @@ fn case_35(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.patrol case[1]`.
-fn case_36(_: &mut Machine) -> R<()> {
+fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
             crate::hop::model::Crawler::new(
@@ -889,7 +899,7 @@ fn case_36(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[0]`.
-fn case_37(_: &mut Machine) -> R<()> {
+fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::PipMesh),
     )?;
@@ -899,7 +909,7 @@ fn case_37(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[1]`.
-fn case_38(_: &mut Machine) -> R<()> {
+fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::CrawlerMesh),
     )?;
@@ -909,7 +919,7 @@ fn case_38(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[2]`.
-fn case_39(_: &mut Machine) -> R<()> {
+fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::GemMesh),
     )?;
@@ -919,7 +929,7 @@ fn case_39(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[3]`.
-fn case_40(_: &mut Machine) -> R<()> {
+fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::asset_name(crate::hop::render::Asset::FlagMesh),
     )?;
@@ -929,7 +939,7 @@ fn case_40(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[0]`.
-fn case_41(_: &mut Machine) -> R<()> {
+fn case_42(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(0))?;
     rt::digest::reply(&got);
     let want: Int = rt::int::neg(32)?;
@@ -937,7 +947,7 @@ fn case_41(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[1]`.
-fn case_42(_: &mut Machine) -> R<()> {
+fn case_43(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(16))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -945,7 +955,7 @@ fn case_42(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[2]`.
-fn case_43(_: &mut Machine) -> R<()> {
+fn case_44(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(32))?;
     rt::digest::reply(&got);
     let want: Int = 32;
@@ -953,7 +963,7 @@ fn case_43(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[3]`.
-fn case_44(_: &mut Machine) -> R<()> {
+fn case_45(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(48))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -961,7 +971,7 @@ fn case_44(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.draw_text case[0]`.
-fn case_45(_: &mut Machine) -> R<()> {
+fn case_46(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::draw_text(crate::hop::render::Draw::Cube {
             r#box: crate::hop::geom::Box_ {
@@ -977,7 +987,7 @@ fn case_45(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.draw_text case[1]`.
-fn case_46(_: &mut Machine) -> R<()> {
+fn case_47(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::draw_text(
             crate::hop::render::Draw::new_mesh(
@@ -993,7 +1003,7 @@ fn case_46(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `hop.tests.edge.touch_matches_raylib` drawn from its parameters' types.
-fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
+fn draw_48(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
     let pools = Pools::default();
     let a0 = crate::draw::r#box(m, rng, &pools)?;
     let a1 = crate::draw::r#box(m, rng, &pools)?;
@@ -1007,7 +1017,7 @@ fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
 }
 
 /// `hop.tests.runs.pad_of case[0]`.
-fn case_61(_: &mut Machine) -> R<()> {
+fn case_62(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("-")))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
@@ -1021,7 +1031,7 @@ fn case_61(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.tests.runs.pad_of case[1]`.
-fn case_62(_: &mut Machine) -> R<()> {
+fn case_63(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("RJ")))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
@@ -1035,7 +1045,7 @@ fn case_62(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.tests.runs.pad_of case[2]`.
-fn case_63(_: &mut Machine) -> R<()> {
+fn case_64(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("LFB")))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
@@ -1317,52 +1327,85 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 /// Every law, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
+        name: "hop.laws.the_stage_is_a_level",
+        traced: &[10],
+        start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: true,
+        draw: law_0,
+    },
+    LawDecl {
         name: "hop.laws.never_inside_a_solid",
         traced: &[10, 12],
         start: &[10, 11, 12],
-        draw: law_0,
+        whole_decides: true,
+        starts_under: &[0, 1, 8],
+        binds_stored: false,
+        draw: law_1,
     },
     LawDecl {
         name: "hop.laws.speed_is_bounded",
         traced: &[10, 12],
         start: &[10, 11, 12],
-        draw: law_1,
+        whole_decides: true,
+        starts_under: &[0, 2, 8],
+        binds_stored: false,
+        draw: law_2,
     },
     LawDecl {
         name: "hop.laws.taken_only_grows",
         traced: &[12],
         start: &[10, 11, 12],
-        draw: law_2,
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: false,
+        draw: law_3,
     },
     LawDecl {
         name: "hop.laws.lives_never_rise",
         traced: &[12],
         start: &[10, 11, 12],
-        draw: law_3,
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: false,
+        draw: law_4,
     },
     LawDecl {
         name: "hop.laws.lost_means_no_lives",
         traced: &[10, 12],
         start: &[10, 11, 12],
-        draw: law_4,
+        whole_decides: true,
+        starts_under: &[0, 5, 8],
+        binds_stored: false,
+        draw: law_5,
     },
     LawDecl {
         name: "hop.laws.over_is_final",
         traced: &[12],
         start: &[10, 11, 12],
-        draw: law_5,
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: false,
+        draw: law_6,
     },
     LawDecl {
         name: "hop.laws.one_tick_per_step",
         traced: &[12],
         start: &[10, 11, 12],
-        draw: law_6,
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: false,
+        draw: law_7,
     },
     LawDecl {
         name: "hop.laws.taken_are_real_gems",
         traced: &[10, 12],
         start: &[10, 11, 12],
-        draw: law_7,
+        whole_decides: true,
+        starts_under: &[0, 8],
+        binds_stored: true,
+        draw: law_8,
     },
 ];
 
@@ -1437,130 +1480,134 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Case(case_16),
     },
     Check {
-        name: "hop.laws.never_inside_a_solid",
+        name: "hop.laws.the_stage_is_a_level",
         what: What::Law(0),
     },
     Check {
-        name: "hop.laws.speed_is_bounded",
+        name: "hop.laws.never_inside_a_solid",
         what: What::Law(1),
     },
     Check {
-        name: "hop.laws.taken_only_grows",
+        name: "hop.laws.speed_is_bounded",
         what: What::Law(2),
     },
     Check {
-        name: "hop.laws.lives_never_rise",
+        name: "hop.laws.taken_only_grows",
         what: What::Law(3),
     },
     Check {
-        name: "hop.laws.lost_means_no_lives",
+        name: "hop.laws.lives_never_rise",
         what: What::Law(4),
     },
     Check {
-        name: "hop.laws.over_is_final",
+        name: "hop.laws.lost_means_no_lives",
         what: What::Law(5),
     },
     Check {
-        name: "hop.laws.one_tick_per_step",
+        name: "hop.laws.over_is_final",
         what: What::Law(6),
     },
     Check {
-        name: "hop.laws.taken_are_real_gems",
+        name: "hop.laws.one_tick_per_step",
         what: What::Law(7),
     },
     Check {
-        name: "hop.levels.q case[0]",
-        what: What::Case(case_25),
+        name: "hop.laws.taken_are_real_gems",
+        what: What::Law(8),
     },
     Check {
-        name: "hop.levels.q case[1]",
+        name: "hop.levels.q case[0]",
         what: What::Case(case_26),
     },
     Check {
-        name: "hop.physics.walk_target case[0]",
+        name: "hop.levels.q case[1]",
         what: What::Case(case_27),
     },
     Check {
-        name: "hop.physics.walk_target case[1]",
+        name: "hop.physics.walk_target case[0]",
         what: What::Case(case_28),
     },
     Check {
-        name: "hop.physics.walk_target case[2]",
+        name: "hop.physics.walk_target case[1]",
         what: What::Case(case_29),
     },
     Check {
-        name: "hop.physics.walk_target case[3]",
+        name: "hop.physics.walk_target case[2]",
         what: What::Case(case_30),
     },
     Check {
-        name: "hop.physics.facing case[0]",
+        name: "hop.physics.walk_target case[3]",
         what: What::Case(case_31),
     },
     Check {
-        name: "hop.physics.facing case[1]",
+        name: "hop.physics.facing case[0]",
         what: What::Case(case_32),
     },
     Check {
-        name: "hop.physics.facing case[2]",
+        name: "hop.physics.facing case[1]",
         what: What::Case(case_33),
     },
     Check {
-        name: "hop.physics.facing case[3]",
+        name: "hop.physics.facing case[2]",
         what: What::Case(case_34),
     },
     Check {
-        name: "hop.physics.patrol case[0]",
+        name: "hop.physics.facing case[3]",
         what: What::Case(case_35),
     },
     Check {
-        name: "hop.physics.patrol case[1]",
+        name: "hop.physics.patrol case[0]",
         what: What::Case(case_36),
     },
     Check {
-        name: "hop.render.asset_name case[0]",
+        name: "hop.physics.patrol case[1]",
         what: What::Case(case_37),
     },
     Check {
-        name: "hop.render.asset_name case[1]",
+        name: "hop.render.asset_name case[0]",
         what: What::Case(case_38),
     },
     Check {
-        name: "hop.render.asset_name case[2]",
+        name: "hop.render.asset_name case[1]",
         what: What::Case(case_39),
     },
     Check {
-        name: "hop.render.asset_name case[3]",
+        name: "hop.render.asset_name case[2]",
         what: What::Case(case_40),
     },
     Check {
-        name: "hop.render.bob case[0]",
+        name: "hop.render.asset_name case[3]",
         what: What::Case(case_41),
     },
     Check {
-        name: "hop.render.bob case[1]",
+        name: "hop.render.bob case[0]",
         what: What::Case(case_42),
     },
     Check {
-        name: "hop.render.bob case[2]",
+        name: "hop.render.bob case[1]",
         what: What::Case(case_43),
     },
     Check {
-        name: "hop.render.bob case[3]",
+        name: "hop.render.bob case[2]",
         what: What::Case(case_44),
     },
     Check {
-        name: "hop.render.draw_text case[0]",
+        name: "hop.render.bob case[3]",
         what: What::Case(case_45),
     },
     Check {
-        name: "hop.render.draw_text case[1]",
+        name: "hop.render.draw_text case[0]",
         what: What::Case(case_46),
+    },
+    Check {
+        name: "hop.render.draw_text case[1]",
+        what: What::Case(case_47),
     },
     Check {
         name: "hop.tests.edge.touch_matches_raylib",
         what: What::Property {
             test: 0,
-            draw: draw_47,
+            draw: draw_48,
         },
     },
     Check {
@@ -1617,15 +1664,15 @@ pub static CHECKS: &[Check<Machine>] = &[
     },
     Check {
         name: "hop.tests.runs.pad_of case[0]",
-        what: What::Case(case_61),
-    },
-    Check {
-        name: "hop.tests.runs.pad_of case[1]",
         what: What::Case(case_62),
     },
     Check {
-        name: "hop.tests.runs.pad_of case[2]",
+        name: "hop.tests.runs.pad_of case[1]",
         what: What::Case(case_63),
+    },
+    Check {
+        name: "hop.tests.runs.pad_of case[2]",
+        what: What::Case(case_64),
     },
     Check {
         name: "hop.tests.runs.the_meadow_can_be_won",

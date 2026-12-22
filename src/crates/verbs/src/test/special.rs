@@ -1,6 +1,6 @@
 //! `E-SPECIAL`: a branch that nothing but an example needs.
 
-use super::trial::{Trial, is_red};
+use super::trial::{STEPS, Trial, is_red};
 use crate::{Loaded, Project};
 use spec_lang_cache::{Store, Tested};
 use spec_lang_diag::Diag;
@@ -33,10 +33,14 @@ pub fn special(
 fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Diag> {
     let without = trial.load(&s.without)?;
     let q = &without.program.prog;
-    let mut runs = trial.runs(&without, false);
+    let mut runs = trial.runs(&without, false, STEPS);
     let mut red = Vec::new();
     for check in trial.touched(&without).into_iter().filter(|c| passed.contains(c.name(q).as_str())) {
-        if is_red(&runs.check(check)) {
+        let red_without = is_red(&runs.check(check));
+        if runs.ran_out() {
+            return None;
+        }
+        if red_without {
             if !names(q, check, &s.literal) {
                 return None;
             }

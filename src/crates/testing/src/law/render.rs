@@ -1,12 +1,15 @@
 //! A counterexample as text: the test to paste, the step it broke at, and what that step changed.
 
-use super::verdict::{Verdict, verdict};
+use super::verdict::{Break, How};
+use super::{Law, Others};
 use crate::scenario::Ctx;
 use crate::trace::TraceRun;
+use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, show};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
+use std::rc::Rc;
 
 /// A step as a test writes it: `call;`, `call -> v;` or `call -> fail E;`.
 fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
@@ -21,71 +24,74 @@ fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
     }
 }
 
-/// The fewest steps of the run after which the law is false.
-pub(super) fn broke_at(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, others: &[(String, Value)]) -> usize {
-    (0..=run.steps.len())
-        .find(|n| matches!(verdict(ctx, law, run, *n, others), Verdict::False))
-        .unwrap_or(run.steps.len())
-}
-
-/// The counterexample as a pasteable test, that it broke at step `n`, and what changed.
+/// What breaks the law, with the run that shows it. The run ends where the law breaks; it had `from` calls when it was
+/// found.
 pub(super) fn counterexample(
     ctx: &Ctx<'_>,
-    law: &LawDecl,
+    law: &Law<'_>,
     run: &TraceRun,
-    others: &[(String, Value)],
-    n: usize,
+    others: &Others,
+    broke: &Break,
     from: usize,
 ) -> Diag {
-    let prog = ctx.prog;
+    let (prog, name) = (ctx.prog, &law.decl.info.name);
+    let states = |w: &World| -> Vec<(String, String)> {
+        prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
+    };
+    let lines =
+        |calls: &[(Rc<Event>, Value)]| -> Vec<String> { calls.iter().map(|(e, r)| step_line(ctx, e, r)).collect() };
+    let (prefix, trace) = (lines(&run.prefix), lines(&run.steps));
     let mut test = String::new();
     if let Some(w) = &run.start {
-        let items: Vec<String> = w
-            .states
-            .iter()
-            .enumerate()
-            .map(|(i, v)| format!("  {} -> {},", prog.qualified(&prog.states[i].info), show(prog, v)))
-            .collect();
-        test.push_str(&format!("@given(\n{}\n)\n", items.join("\n")));
+        let given: Vec<String> = states(w).iter().map(|(state, v)| format!("  {state} -> {v},")).collect();
+        test.push_str(&format!("@given(\n{}\n)\n", given.join("\n")));
     }
-    test.push_str(&format!("test {}_counterexample = {{\n", law.info.name));
-    for (e, r) in &run.prefix {
-        test.push_str(&format!("  {}\n", step_line(ctx, e, r)));
-    }
+    test.push_str(&format!("test {name}_counterexample = {{\n"));
+    prefix.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
     test.push_str("  // the trace starts here\n");
-    for (e, r) in &run.steps {
-        test.push_str(&format!("  {}\n", step_line(ctx, e, r)));
-    }
+    trace.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
     test.push('}');
-    let size = run.prefix.len() + run.steps.len();
+    let size = prefix.len() + trace.len();
     let from_where = if run.start.is_some() { "from a random lawful world" } else { "from a reached world" };
-    let mut d = Diag::new(
-        Severity::Failure,
-        "F-LAW",
-        format!("law {} is false after {} call(s) {from_where}", law.info.name, size),
-    )
-        .with_span(law.body.span)
-        .with_note(match run.start {
-            Some(_) => "start: a random world its types and every law allow; no rule call was searched for that reaches it, so a missing state law is as likely as a bug".to_string(),
-            None => "start: the initial world, then the calls above the trace".to_string(),
-        })
-        .with_note(format!("shrunk from {from} to {size} call(s):\n{test}"));
-    if !others.is_empty() {
-        let shown: Vec<String> = others.iter().map(|(k, v)| format!("{k} = {}", show(prog, v))).collect();
-        d = d.with_note(format!("with {}", shown.join(", ")));
+    let mut d = match &broke.how {
+        How::False => {
+            let what = format!("law {name} is false after {size} call(s) {from_where}");
+            Diag::new(Severity::Failure, "F-LAW", what).with_span(law.decl.body.span)
+        }
+        How::Stopped(d) => d.clone().with_note(format!("law {name} has no answer after {size} call(s) {from_where}")),
+    };
+    if run.start.is_some() {
+        d = d.with_note(
+            "nobody searched for calls that reach the start world: a missing state law is as likely as a bug",
+        );
     }
-    if n == 0 {
-        d = d.with_note("false already at the start world");
-    } else {
-        let (e, r) = &run.steps[n - 1];
-        d = d.with_note(format!("broke at step {n}: {}", step_line(ctx, e, r)));
-        d = d.with_note(format!("changed: {}", diff(prog, &run.worlds[n - 1], &run.worlds[n])));
+    let changed = match (trace.last(), &run.worlds[..]) {
+        (Some(_), [.., before, after]) => diff(prog, before, after),
+        _ => Vec::new(),
+    };
+    d.counterexample = Some(Counterexample {
+        replay: None,
+        start: Start {
+            world: run.worlds.first().map(states).unwrap_or_default(),
+            reached: if run.start.is_some() { Reached::NotSearched } else { Reached::By(prefix) },
+        },
+        trace,
+        broke_at: broke.at,
+        changed,
+        with: others.iter().map(|(k, v)| (k.clone(), show(prog, v))).collect(),
+        shrunk: (from, size),
+        test,
+    });
+    match (broke.at, &broke.how, &run.start) {
+        (0, How::False, Some(_)) => {
+            d.with_note("only a law that is `t.states.all(..)` itself is assumed of a start world")
+        }
+        _ => d,
     }
-    d
 }
 
 /// The state entries a step changed: `board.tasks[2]: absent -> Task(...)`.
-fn diff(prog: &Program, before: &World, after: &World) -> String {
+fn diff(prog: &Program, before: &World, after: &World) -> Vec<String> {
     let mut out = Vec::new();
     for (i, (b, a)) in before.states.iter().zip(&after.states).enumerate() {
         if b == a {
@@ -106,5 +112,5 @@ fn diff(prog: &Program, before: &World, after: &World) -> String {
             _ => out.push(format!("{name}: {} -> {}", show(prog, b), show(prog, a))),
         }
     }
-    if out.is_empty() { "nothing".to_string() } else { out.join("; ") }
+    out
 }

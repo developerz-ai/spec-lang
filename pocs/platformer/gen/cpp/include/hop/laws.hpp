@@ -5,7 +5,7 @@
 
 namespace slg_program::hop::laws {
 
-// type hop.laws.Play (hop/laws.slg:8)
+// type hop.laws.Play (hop/laws.slg:9)
 using Play = rt::Event;
 
 }  // namespace slg_program::hop::laws

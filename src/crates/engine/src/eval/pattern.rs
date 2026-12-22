@@ -58,7 +58,7 @@ impl Interp<'_> {
                 _ => Ok(false),
             },
             Pattern::Call { rule, args } => match v {
-                Value::Event(e) if e.rule == *rule => {
+                Value::Event(e) if e.rule() == Some(*rule) => {
                     let names: Vec<String> = self.prog.rule(*rule).params.iter().map(|p| p.name.clone()).collect();
                     self.match_args(env, &e.args, &names, args)
                 }

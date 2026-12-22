@@ -6,6 +6,8 @@
 //! named changes the run when it is added, and nothing the check names shows it.
 
 use crate::plan::Check;
+use crate::trace::beside;
+use spec_lang_ir::laws::narrowing;
 use spec_lang_ir::*;
 use spec_lang_world::Config;
 use std::collections::BTreeSet;
@@ -19,10 +21,13 @@ pub fn reads(prog: &Program, check: Check, config: &Config) -> BTreeSet<DeclRef>
         // The digest of a run is of its whole end world.
         roots.extend(declared().filter(|d| matches!(d, DeclRef::State(_))));
     }
-    if let Check::Law(_) = check {
-        // A start world is every state, drawn, and lawful by the laws that bind it. Which laws those are hangs on who
-        // writes what they read, so every rule counts, and not only those a prefix calls.
-        roots.extend(declared().filter(|d| matches!(d, DeclRef::State(_) | DeclRef::Law(_) | DeclRef::Rule(_))));
+    if let Check::Law(l) = check {
+        // A start world is every state, drawn, and one the laws that narrow the starts allow; or the rules beside the
+        // traced ones have led there.
+        roots.extend(declared().filter(|d| matches!(d, DeclRef::State(_))));
+        roots.extend(narrowing(prog, l).into_iter().map(DeclRef::Law));
+        let traced = prog.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
+        roots.extend(beside(prog, traced).map(DeclRef::Rule));
     }
     roots
 }

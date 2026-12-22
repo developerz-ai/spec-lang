@@ -165,7 +165,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: true
   )
   p.law(
     "todo.laws.next_only_grows",
@@ -182,7 +185,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.others_untouched",
@@ -199,7 +205,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.clear_keeps_every_open_task",
@@ -223,7 +232,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.reads_change_nothing",
@@ -240,7 +252,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.refusal_changes_nothing",
@@ -264,7 +279,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.stored_under_its_number",
@@ -288,7 +306,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: true
   )
   p.handler(
     "cli.out",

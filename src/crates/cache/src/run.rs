@@ -1,9 +1,9 @@
 //! Running the checks of a program, or not where a run could only say what an earlier one said.
 
 use crate::open::Open;
-use crate::{Cache, Key, Shelf, Trouble, key};
-use spec_lang_ident::Index;
-use spec_lang_testing::{Check, CheckResult, Config, Judged, Report, Runner, Seen, Status};
+use crate::{Cache, Key, Shelf, Trouble, key, replay};
+use spec_lang_ident::{Hash, Index};
+use spec_lang_testing::{Check, CheckResult, Config, Coverage, Found, Report, Runner, Seen, Status, covered};
 use spec_lang_types::Checked;
 use spec_lang_wire::Object;
 use spec_lang_world::Stopwatch;
@@ -53,15 +53,11 @@ pub struct Tested {
 }
 
 impl Tested {
-    /// This and a later run of some of its checks as one: each result is the later one's where it has one.
+    /// A later run, with what this one took too.
     pub fn then(self, later: Tested) -> Tested {
-        let mut checks = later.report.checks;
-        let last = |c: CheckResult| checks.iter().position(|l| l.name == c.name).map_or(c, |at| checks.swap_remove(at));
-        let all = self.report.checks.into_iter().map(last).collect();
-        let report =
-            Report { config: later.report.config, checks: all, micros: self.report.micros + later.report.micros };
         let cost = Cost { ran: self.cost.ran + later.cost.ran, cached: self.cost.cached + later.cost.cached };
-        Tested { report, cost, cache: later.cache }
+        let report = Report { micros: self.report.micros + later.report.micros, ..later.report };
+        Tested { report, cost, ..later }
     }
 }
 
@@ -105,6 +101,13 @@ pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, s
     })
 }
 
+/// These checks, each run, and what of the program none of them came to.
+pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, Coverage) {
+    let (report, coverage) = covered(program, checks, config);
+    let cost = Cost { ran: u32::try_from(checks.len()).unwrap_or(u32::MAX), cached: 0 };
+    (Tested { report, cost, cache: State::default() }, coverage)
+}
+
 /// The checks of one program under one configuration, one at a time. A check runs where nothing is known of it.
 #[derive(Debug)]
 pub struct Runs<'a> {
@@ -120,7 +123,15 @@ pub struct Runs<'a> {
 
 impl<'a> Runs<'a> {
     pub fn new(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store) -> Self {
-        let runner = Runner::new(program, config);
+        Runs::on(program, index, config, store, Runner::new(program, config))
+    }
+
+    /// Checks that may take so many evaluation steps together, and no result of one that had too few of them.
+    pub fn allowed(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, steps: u64) -> Self {
+        Runs::on(program, index, config, store, Runner::allowed(program, config, steps))
+    }
+
+    fn on(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, runner: Runner<'a>) -> Self {
         let cache = match store {
             // A program without an initial world has no check that passes, and no check names the state that is wrong.
             Store::On(cache) | Store::Trials(cache) if runner.starts() => Some(cache),
@@ -130,21 +141,30 @@ impl<'a> Runs<'a> {
         Runs { program, index, config, cache, tries_again, runner, cost: Cost::default() }
     }
 
+    /// The evaluation steps of the checks that were run ([`Runner::steps`]).
+    pub fn steps(&self) -> u64 {
+        self.runner.steps()
+    }
+
+    /// Whether the steps came to their end, so that the last check says nothing.
+    pub fn ran_out(&self) -> bool {
+        self.runner.steps_left() == 0
+    }
+
     /// The result of a check that passed when all it reads was as it is now, unless a case has been found since that it
     /// was not tried on.
     pub fn known(&self, check: Check) -> Option<CheckResult> {
-        let cache = self.cache?;
-        let passed = Passed::of(cache, &self.key(check))?;
+        let (cache, key) = self.place(check)?;
+        let passed = Passed::of(cache, &key)?;
         (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
     }
 
     /// What is known of a check, or what it gives now, which is kept.
     pub fn check(&mut self, check: Check) -> CheckResult {
-        let Some(cache) = self.cache else {
+        let Some((cache, key)) = self.place(check) else {
             self.cost.ran += 1;
             return self.runner.check(check).check;
         };
-        let key = self.key(check);
         let open = self.open(cache, check);
         let passed = Passed::of(cache, &key).and_then(|p| Some((self.report(check, &p.seen)?, p)));
         if let Some((result, _)) = passed.as_ref().filter(|(_, p)| p.tried == open.stamp()) {
@@ -152,20 +172,42 @@ impl<'a> Runs<'a> {
             return result.clone();
         }
         self.cost.ran += 1;
-        if let Some(result) = open.shown_as_it_was(&key, &mut self.runner, &self.config) {
+        if let Some((mut result, found)) = open.shown_as_it_was(&key, &mut self.runner, &self.config) {
+            self.name(cache, check, &mut result, &found);
             return result;
         }
         // What broke it before, then what it passed on, else a run as if nothing were known.
         let again = open.still_broken(&mut self.runner);
-        let passed = passed.map(|(check, _)| Judged { check, found: None });
-        let Judged { check: result, found } = again.or(passed).unwrap_or_else(|| self.runner.check(check));
+        let (mut result, found) = match (again, passed) {
+            (Some(again), _) => (again.check, again.found),
+            (None, Some((passed, _))) => (passed, None),
+            (None, None) => {
+                let now = self.runner.check(check);
+                (now.check, now.found)
+            }
+        };
         if result.status == Status::Pass {
             Passed { seen: Seen::of(&result), tried: open.stamp() }.keep(cache, &key);
         }
-        if let Some(found) = found {
+        if let Some(found) = found.filter(|_| self.tries_again) {
+            self.name(cache, check, &mut result, &found);
             open.keep(cache, &key, &result, &found);
         }
         result
+    }
+
+    /// Keep the case that broke a check where its handle finds it, and say the handle.
+    fn name(&self, cache: &Cache, check: Check, result: &mut CheckResult, found: &Found) {
+        let handle = replay::keep(cache, &self.program.prog, check, found);
+        if let (Some(handle), Some(d)) = (handle, &mut result.diag) {
+            replay::name(d, handle);
+        }
+    }
+
+    /// Where the result of a check is kept.
+    fn place(&self, check: Check) -> Option<(&'a Cache, Hash)> {
+        let cache = self.cache?;
+        Some((cache, cache.own(&self.key(check))?))
     }
 
     /// The counterexamples to try. Trials have none: another program's would decide what they say.
@@ -195,12 +237,12 @@ struct Passed {
 }
 
 impl Passed {
-    fn of(cache: &Cache, key: &Key) -> Option<Passed> {
+    fn of(cache: &Cache, key: &Hash) -> Option<Passed> {
         let entry = cache.get(Shelf::Passes, key)?;
         Some(Passed { seen: Seen::read(entry.get("seen")?)?, tried: entry.get("tried")?.as_str()?.to_string() })
     }
 
-    fn keep(&self, cache: &Cache, key: &Key) {
+    fn keep(&self, cache: &Cache, key: &Hash) {
         cache.put(Shelf::Passes, key, Object::new().set("seen", self.seen.json()).set("tried", &self.tried));
     }
 }

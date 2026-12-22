@@ -18,13 +18,19 @@ pub enum Halt {
     /// A `?hole` (`F-BLOCKED`) or a `foreign` body (`B-FOREIGN`) was
     /// reached: the check cannot run further here.
     Blocked(Box<Diag>),
+    /// A task reached a second new step: it goes on from its journal, at a later choice. Never leaves `machine`.
+    Paused,
+    /// The world stopped inside an outside call. Never leaves `machine`.
+    Crashed,
+    /// `eventually` or `within` of a trace that neither shows it nor rules it out. Only a law can end so.
+    Unknown,
 }
 
 pub type Halted<T> = Result<T, Halt>;
 
 impl Halt {
     pub fn fail(name: &str) -> Halt {
-        Halt::Fail(Rc::new(Failure { name: name.to_string(), data: Vec::new() }))
+        Halt::Fail(Rc::new(Failure { name: name.to_string(), ty: None, data: Vec::new() }))
     }
 
     pub fn missing() -> Halt {
@@ -39,6 +45,17 @@ impl Halt {
     /// [`Halt::unsupported`] where no place is known; whoever asked adds it.
     pub fn unplaced(form: impl std::fmt::Display) -> Halt {
         Diag::new(spec_lang_diag::Severity::Error, "E-UNSUPPORTED", format!("unsupported: {form}")).into()
+    }
+
+    /// The value has another type than `what` asks for.
+    pub fn untyped(span: spec_lang_syntax::Span, what: impl Into<String>) -> Halt {
+        Diag::error("E-TYPE-MISMATCH", span, what).into()
+    }
+
+    /// What `Paused`, `Crashed` and `Unknown` are where nobody waits for them: a bug of the engine.
+    pub fn escaped() -> Diag {
+        let message = "a run stopped where nothing can take it up again, a bug of the interpreter";
+        Diag::new(spec_lang_diag::Severity::Error, "E-RUNTIME", message)
     }
 
     /// A `?hole` was reached.

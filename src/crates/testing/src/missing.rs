@@ -10,15 +10,19 @@ use crate::scenario::Ctx;
 use crate::trace::{generate, prefix_rules};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::{Value, World};
+use spec_lang_ir::laws::writers;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
+use std::collections::BTreeSet;
 
 /// Reached traces sampled to test a candidate law.
 const SAMPLE: u64 = 40;
 
 /// One candidate: its source and its test on a world.
 struct Candidate {
+    /// The state it reads.
+    state: StateId,
     name: String,
     body: String,
     holds: Box<dyn Fn(&World) -> bool>,
@@ -38,6 +42,7 @@ fn key_fields(prog: &Program) -> Vec<Candidate> {
             }
             let (m, field) = (s.info.name.clone(), f.name.clone());
             out.push(Candidate {
+                state: StateId(u32::try_from(i).unwrap_or(0)),
                 name: format!("{m}_under_their_{field}"),
                 body: format!("t.states.all(w => w.{m}.keys.all(k => w.{m}[k].{field} == k))"),
                 holds: Box::new(move |w: &World| match w.states.get(i) {
@@ -67,31 +72,60 @@ fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &[RuleId]) -> Vec<World>
     out
 }
 
+/// The trace parameter of a law about `state` offered beside `law`: only one that traces every rule that writes the
+/// state keeps other laws from starting where it is false. `None` when a rule has no name there.
+fn trace_of(prog: &Program, law: &LawDecl, traced: &[RuleId], state: StateId) -> Option<String> {
+    let mut rules = traced.to_vec();
+    rules.extend(writers(prog, &BTreeSet::from([state])).into_iter().filter(|r| !traced.contains(r)));
+    if rules.len() == traced.len() {
+        let (i, _) = law.trace()?;
+        return Some(prog.snippet(law.params[i].span).to_string());
+    }
+    let named = |r: &RuleId| {
+        let info = &prog.rule(*r).info;
+        let bound = prog.module(law.info.module).uses.iter().find_map(|u| match u {
+            UseItem::Decl { decl, name, .. } if *decl == DeclRef::Rule(*r) => Some(name.clone()),
+            UseItem::Module { module, alias, .. } if *module == info.module => Some(format!("{alias}.{}", info.name)),
+            _ => None,
+        });
+        if info.module == law.info.module { Some(info.name.clone()) } else { bound }
+    };
+    let names: Option<Vec<String>> = rules.iter().map(named).collect();
+    names.map(|names| format!("t: Trace[{}]", names.join(" | ")))
+}
+
 /// Add the offer to a lawful-start counterexample: a candidate law that rules
 /// the start world out, or the two answers when none fits.
-pub(crate) fn offer(ctx: &Ctx<'_>, law: &LawDecl, start: &World, d: Diag) -> Diag {
+pub(crate) fn offer(ctx: &Ctx<'_>, law: LawId, start: &World, d: Diag) -> Diag {
     let prog = ctx.prog;
-    let Some((ti, TraceSet { rules: traced, .. })) = law.trace() else { return d };
-    let trace_param = prog.snippet(law.params[ti].span).to_string();
+    let law = prog.law(law);
+    let Some((_, TraceSet { rules: traced, .. })) = law.trace() else { return d };
     let worlds = reached_worlds(ctx, law, traced);
     let fit = key_fields(prog).into_iter().find(|c| !(c.holds)(start) && worlds.iter().all(|w| (c.holds)(w)));
     let end = Span::new(law.info.span.file, law.info.span.hi, law.info.span.hi);
     let bug = "a rule is wrong: change it so the law holds from this world too";
     match fit {
         Some(c) => {
-            let text = format!("\n\n@why(\"...\")\nlaw {}({trace_param}) =\n  {};", c.name, c.body);
+            let trace = trace_of(prog, law, traced, c.state);
+            let edit = trace.map(|trace| Edit {
+                span: end,
+                text: format!("\n\n@why(\"...\")\nlaw {}({trace}) =\n  {};", c.name, c.body),
+            });
             d.with_note(format!(
                 "missing law? `{}` is false on this start world and held on all {} worlds of {SAMPLE} reached traces (sampled, not proven)",
                 c.body,
                 worlds.len()
             ))
-            .with_alternative("no rule can reach this world: say so with a state law", vec![Edit { span: end, text }])
+            .with_alternative(
+                "no rule can reach this world: say so with a state law that traces every rule that writes what it reads",
+                edit.into_iter().collect(),
+            )
             .with_alternative(bug, Vec::new())
         }
         None => d
             .with_note("no candidate state law from the catalogue excludes this start world")
             .with_alternative(
-                "no rule can reach this world: add a law `t.states.all(w => ...)` that excludes it",
+                "no rule can reach this world: add a law `t.states.all(w => ...)` that excludes it and traces every rule that writes what it reads",
                 Vec::new(),
             )
             .with_alternative(bug, Vec::new()),

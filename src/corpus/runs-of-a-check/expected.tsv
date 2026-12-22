@@ -1,0 +1,11 @@
+properties.fails_low	fail	F-TEST
+properties.fails_high	fail	F-TEST
+properties.fails_beside_a_hole	fail	F-TEST
+properties.fails_after_a_hole	fail	F-TEST
+properties.a_hole_beside_a_foreign_body	blocked	F-BLOCKED
+properties.a_foreign_body_beside_a_hole	blocked	F-BLOCKED
+traces.low_is_small	fail	F-LAW
+traces.high_is_small	fail	F-LAW
+traces.never_moves	fail	F-LAW
+traces.waits_low	blocked	F-BLOCKED
+device.starts_at_zero	fail	F-LAW

@@ -1,15 +1,35 @@
 //! Module `hop.laws`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
-use crate::rt::{self, Int, R};
+use crate::rt::{self, Int, R, Range};
 use crate::machine::Machine;
 
-/// Rule set `hop.laws.Play`, `hop/laws.slg:8`.
+/// Rule set `hop.laws.Play`, `hop/laws.slg:9`.
 /// The calls of `hop.world.start`, `hop.world.step`: a value of it is a `crate::machine::Event` of one of them.
 pub type Play = crate::machine::Event;
 
+/// the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
+///
+/// Law `hop.laws.the_stage_is_a_level`, `hop/laws.slg:11`.
+pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            rt::list::any(
+                &(Range {
+                    lo: 1,
+                    hi: 2,
+                    inclusive: true,
+                })
+                    .list()?,
+                |n: Int| -> R<bool> { Ok(w.stage == crate::hop::levels::level(n)?) },
+            )
+        },
+    )
+}
+
 /// the hero is never inside a solid
 ///
-/// Law `hop.laws.never_inside_a_solid`, `hop/laws.slg:10`.
+/// Law `hop.laws.never_inside_a_solid`, `hop/laws.slg:15`.
 pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -31,7 +51,7 @@ pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 
 /// speeds stay in bounds, so a body never passes through a solid in one tick
 ///
-/// Law `hop.laws.speed_is_bounded`, `hop/laws.slg:15`.
+/// Law `hop.laws.speed_is_bounded`, `hop/laws.slg:20`.
 pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -57,7 +77,7 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// a gem once taken stays taken until the level starts again
 ///
-/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:21`.
+/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:26`.
 pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -72,7 +92,7 @@ pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// lives only go down during play
 ///
-/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:25`.
+/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:30`.
 pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -82,7 +102,7 @@ pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// no lives left is exactly a lost game
 ///
-/// Law `hop.laws.lost_means_no_lives`, `hop/laws.slg:29`.
+/// Law `hop.laws.lost_means_no_lives`, `hop/laws.slg:34`.
 pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -94,7 +114,7 @@ pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool
 
 /// a finished game is final: a step is refused and nothing moves
 ///
-/// Law `hop.laws.over_is_final`, `hop/laws.slg:33`.
+/// Law `hop.laws.over_is_final`, `hop/laws.slg:38`.
 pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -110,7 +130,7 @@ pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// time moves one tick per accepted step
 ///
-/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:37`.
+/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:42`.
 pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -125,7 +145,7 @@ pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> 
 
 /// a taken gem is one the level has
 ///
-/// Law `hop.laws.taken_are_real_gems`, `hop/laws.slg:41`.
+/// Law `hop.laws.taken_are_real_gems`, `hop/laws.slg:46`.
 pub fn taken_are_real_gems(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,

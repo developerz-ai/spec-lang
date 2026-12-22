@@ -304,6 +304,13 @@ pub struct Law {
     /// The rules that may build a reached start world: every rule of the
     /// traced rules' modules that cannot reach a foreign body.
     pub start_rules: Vec<RuleId>,
+    /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other law is judged on each prefix.
+    pub whole_decides: bool,
+    /// The laws whose `false` on a drawn world keeps a trace of this one from starting there, in the order they are
+    /// asked. This one is among them when it is assumed before each step (`spec_lang_ir::laws::narrowing`).
+    pub starts_under: Vec<LawId>,
+    /// Whether a stored world must meet it.
+    pub binds_stored: bool,
     pub body: Expr,
 }
 

@@ -30,6 +30,7 @@ pub mod error;
 pub mod expr;
 mod form;
 pub mod ids;
+pub mod laws;
 pub mod library;
 mod load;
 mod lower;

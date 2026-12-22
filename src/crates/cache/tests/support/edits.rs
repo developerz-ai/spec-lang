@@ -83,8 +83,9 @@ fn kin(rng: &mut Rng, text: &str, words: &[Range<usize>]) -> Option<String> {
 fn number(rng: &mut Rng, text: &str, words: &[Range<usize>]) -> Option<String> {
     let known: Vec<_> = words.iter().filter_map(|w| Some((w.clone(), text[w.clone()].parse::<i64>().ok()?))).collect();
     let (word, n) = rng.pick(&known)?.clone();
-    // A number may grow at every step of a long walk.
-    let new = *rng.pick(&[n.saturating_add(1), n - 1, 0, 1, n.saturating_mul(10)])?;
+    // A number may grow at every step of a long walk, and be how often something is done.
+    let more = if n.abs() < 1000 { n * 10 } else { n };
+    let new = *rng.pick(&[n.saturating_add(1), n - 1, 0, 1, more])?;
     Some(replaced(text, word, &new.to_string()))
 }
 
@@ -136,4 +137,25 @@ fn tokens(text: &str) -> Vec<Range<usize>> {
 
 fn declarations(text: &str) -> Vec<Range<usize>> {
     parse_file(FileId(0), text).map(|f| f.decls.iter().map(|d| range(d.span)).collect()).unwrap_or_default()
+}
+
+/// Whether a `while` that makes a list longer is another one than in `first`. The step budget ends it when it has no end
+/// of its own, but each step copies the list, so that takes hours.
+pub fn grows_without_end(texts: &Texts, first: &Texts) -> bool {
+    let known: Vec<&str> = first.values().flat_map(|t| loops(t)).collect();
+    let grows = |l: &&str| l.contains(".push(") || l.contains(".line(");
+    texts.values().flat_map(|t| loops(t)).filter(grows).any(|l| !known.contains(&l))
+}
+
+/// Each `while` of a text, up to the brace that closes it.
+fn loops(text: &str) -> Vec<&str> {
+    let end = |from: usize| {
+        let mut depth = 0;
+        let closes = |c: char| {
+            depth += i32::from(c == '{') - i32::from(c == '}');
+            c == '}' && depth == 0
+        };
+        text[from..].find(closes).map_or(text.len(), |at| from + at)
+    };
+    text.match_indices("while ").map(|(from, _)| &text[from..end(from)]).collect()
 }

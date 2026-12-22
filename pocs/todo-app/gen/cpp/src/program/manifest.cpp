@@ -125,7 +125,7 @@ const rt::meta::Type& type_status() {
   return type;
 }
 
-// The laws about one world alone: each must hold on a world a library hands back to the program.
+// The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // a number is never reused
     // law todo.laws.numbers_below_next (todo/laws.slg:9)
@@ -133,33 +133,6 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::keys(w.tasks), [&](rt::Int it) { return it < w.next_no; });
   });
-},
-    // only add moves the counter, and only up
-    // law todo.laws.next_only_grows (todo/laws.slg:13)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after.next_no >= it.before.next_no; });
-},
-    // law todo.laws.clear_keeps_every_open_task (todo/laws.slg:21)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-    return !(s.event.rule == program::rule::todo_board_clear) ||
-           (rt::all(rt::values(s.after.tasks),
-                    [&](const slg_program::todo::model::Task& it) {
-      return it.status == slg_program::todo::model::Status::Open;
-    }) && rt::size(s.after.tasks) ==
-                rt::size(rt::filter(rt::values(s.before.tasks), [&](const slg_program::todo::model::Task& it) {
-      return it.status == slg_program::todo::model::Status::Open;
-    })));
-  });
-},
-    // law todo.laws.reads_change_nothing (todo/laws.slg:26)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after == it.before; });
-},
-    // a refused command leaves the board as it was
-    // law todo.laws.refusal_changes_nothing (todo/laws.slg:29)
-    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
-  return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return !!s.reply.ok() || s.after == s.before; });
 },
     // a task is stored under its own number
     // law todo.laws.stored_under_its_number (todo/laws.slg:33)

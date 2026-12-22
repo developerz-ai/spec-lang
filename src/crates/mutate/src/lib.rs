@@ -4,6 +4,7 @@
 //! | Of | Gives | A check should |
 //! |---|---|---|
 //! | [`changes`] | a `fn` or a `rule` with one thing in it another | fail |
+//! | [`repairs`] | those of them that could mend a mistake | turn green |
 //! | [`denials`] | a test, a law or a claim that asks for the opposite | fail: else it never came to that place |
 //! | [`specials`] | a branch on a value of an example, without the branch | be another than that example's |
 //!
@@ -15,8 +16,8 @@ mod denials;
 mod specials;
 mod walk;
 
-pub use changes::changes;
-pub use denials::denials;
+pub use changes::{changes, repairs};
+pub use denials::{denials, wanted};
 pub use specials::{Special, literals, specials};
 
 use spec_lang_ir::{DeclRef, Program};

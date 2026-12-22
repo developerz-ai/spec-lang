@@ -175,6 +175,8 @@ mod tests {
             evidence: Evidence::Example,
             diag: None,
             digest: digest.map(|d| d.parse().unwrap()),
+            earlier: false,
+            unmet: Vec::new(),
             micros: 0,
         }
     }

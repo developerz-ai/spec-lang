@@ -3,7 +3,9 @@
 use super::{DEFAULT_BUDGET, Interp};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
+use crate::machine::Machine;
 use crate::value::Value;
+use crate::watch::Fuel;
 use crate::world::World;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
@@ -19,12 +21,14 @@ impl<'p> Interp<'p> {
         let mut it = Interp {
             prog,
             typed: &program.typed,
-            world: World { states: Vec::new() },
+            world: World::default(),
             handlers: Vec::new(),
+            machine: Machine::default(),
             consts: vec![None; prog.consts.len()],
-            steps_left: DEFAULT_BUDGET,
+            fuel: Fuel::of(DEFAULT_BUDGET, None),
             depth_left: stack::depth_limit(),
             record: None,
+            watch: None,
         };
         let mut states = Vec::new();
         for s in &prog.states {

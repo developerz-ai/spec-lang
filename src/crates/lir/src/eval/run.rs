@@ -24,8 +24,8 @@ pub enum Status {
 }
 
 impl Status {
-    /// What a check that ended with `d` is.
-    pub(crate) fn of(d: &Diag) -> Status {
+    /// Of a check that this diagnostic ended.
+    fn of(d: &Diag) -> Status {
         if Weight::of(d.code) == Weight::Failed { Status::Fail } else { Status::Blocked }
     }
 
@@ -66,23 +66,19 @@ fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
     lir.checks
         .iter()
         .map(|c| {
-            let (mut status, diag, digest) = match &c.what {
+            let (status, diag, digest) = match &c.what {
                 CheckWhat::Case { target, args, expect } => match run_case(&mut ctx, *target, args, expect) {
                     Ok(record) => passed(record.as_ref().map(Digest::from)),
-                    Err(d) if d.code == "F-BLOCKED" => stopped(Status::Blocked, d),
-                    Err(d) => stopped(Status::Fail, d),
+                    Err(d) => stopped(d),
                 },
                 CheckWhat::Test(t) => {
                     let Ran { run, record } = ctx.end_of(*t);
                     let digest = record.as_ref().map(Digest::from);
-                    run.failure().map_or_else(|| passed(digest), |(s, d)| stopped(s, d))
+                    run.failure().map_or_else(|| passed(digest), stopped)
                 }
                 CheckWhat::Property(t) => property(&ctx, *t),
                 CheckWhat::Law(l) => super::law::run_law(&ctx, *l),
             };
-            if diag.as_ref().is_some_and(|d| d.code == "B-FOREIGN") {
-                status = Status::Blocked;
-            }
             CheckOutcome {
                 name: c.name.clone(),
                 kind: c.kind,
@@ -101,8 +97,8 @@ pub(crate) fn passed(digest: Option<Digest>) -> Ended {
     (Status::Pass, None, digest)
 }
 
-pub(crate) fn stopped(status: Status, d: Diag) -> Ended {
-    (status, Some(d), None)
+pub(crate) fn stopped(d: Diag) -> Ended {
+    (Status::of(&d), Some(d), None)
 }
 
 /// How one run of a test ended.
@@ -120,11 +116,10 @@ pub(crate) enum Run<'l> {
 }
 
 impl Run<'_> {
-    fn failure(self) -> Option<(Status, Diag)> {
+    fn failure(self) -> Option<Diag> {
         match self {
             Run::Pass { .. } => None,
-            Run::Refused(_, d) | Run::Fail(d) => Some((Status::Fail, d)),
-            Run::Blocked(d) => Some((Status::Blocked, d)),
+            Run::Refused(_, d) | Run::Fail(d) | Run::Blocked(d) => Some(d),
         }
     }
 }
@@ -390,7 +385,7 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
             Ok(args) => {
                 let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
                 let note = || format!("run {run}, seed {}", seed_for(cfg.seed, decl, u64::from(run)));
-                (ran.run.failure().map(|(_, d)| d.with_note(note())), ran.record)
+                (ran.run.failure().map(|d| d.with_note(note())), ran.record)
             }
         };
         RunResult { tally: 0, failure, record }
@@ -398,7 +393,7 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
     let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(lir, cfg), one);
     match merged.first {
         None => passed(merged.digest),
-        Some((_, d)) => stopped(Status::of(&d), d),
+        Some((_, d)) => stopped(d),
     }
 }
 

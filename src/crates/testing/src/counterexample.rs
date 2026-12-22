@@ -4,6 +4,7 @@
 use crate::found::Found;
 use crate::report::{CheckResult, Status};
 use spec_lang_diag::Diag;
+use spec_lang_engine::watch::Came;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_world::Digest;
 use std::rc::Rc;
@@ -13,6 +14,8 @@ use std::rc::Rc;
 pub struct Judged {
     pub check: CheckResult,
     pub found: Option<Found>,
+    /// What its runs came to. Of a check that did not pass it depends on how many of them were still begun.
+    pub came: Came,
 }
 
 /// The smallest case found that breaks a property or a law.

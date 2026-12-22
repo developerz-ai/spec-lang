@@ -68,7 +68,7 @@ fn conserved() -> (SourceMap, Diag) {
     d.owner = Some("the owner of conserved".into());
     d.hole = Some(Hole { name: "rest".into(), live: vec![("a".into(), "1".into()), ("b".into(), "2".into())] });
     d.related = strings(&["bank.keeps_all", "bank.round_trip"]);
-    d.cost = Some(Cost { ran: 3, cached: 32, steps: 10_422, dropped: 2 });
+    d.cost = Some(Cost { ran: 3, cached: 32, steps: 10_422, dropped: 2, untried: 5 });
     (map, d)
 }
 
@@ -104,7 +104,7 @@ failure[F-LAW]: law conserved is false
    = hole: ?rest, where a = 1, b = 2
    = card: {}
 {form}   = the same cause: bank.keeps_all, bank.round_trip
-   = cost: 3 checks run, 32 from the cache, 10422 steps, 2 fixes did not hold
+   = cost: 3 checks run, 32 from the cache, 10422 steps, 2 edits that mend nothing, 5 edits not tried
    = seed 7
 ",
         lesson.card
@@ -140,7 +140,7 @@ fn json_says_all_of_it() {
         r#""effect":"weakens","checked":{"green":6,"red":1,"breaks":[]}},"#.to_string(),
         r#""otherwise":"land --dispute conserved","#.to_string(),
         r#""evidence":{"before":"sampled","after":"refuted","trusts":["engine"]},"#.to_string(),
-        r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2},"#.to_string(),
+        r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2,"untried":5},"#.to_string(),
         r#""owner":"the owner of conserved","hole":{"name":"rest","live":{"a":"1","b":"2"}},"#.to_string(),
         format!(r#""lesson":{{"card":{},"form":{}}},"#, Json::from(lesson.card), Json::from(lesson.form)),
         r#""related":["bank.keeps_all","bank.round_trip"],"notes":["seed 7"]}"#.to_string(),

@@ -19,7 +19,8 @@ use spec_lang_world::{Digest, Rng, seed_for};
 use std::path::{Path, PathBuf};
 
 /// Few runs of each check, and what they saw. That a check reads something shows in its first runs or never.
-const CONFIG: Config = Config { seed: 0, runs: 6, traces: 4, steps: 6, prefix: 4, jobs: 1, digests: true };
+const CONFIG: Config =
+    Config { seed: 0, runs: 6, traces: 4, steps: 6, prefix: 4, reached_only: false, jobs: 1, digests: true };
 
 /// Edited programs per program that are compared: as many as `EDITS` says, or this many.
 const EDITS: usize = 60;
@@ -100,6 +101,9 @@ fn walk(program: &str, edits: usize, seed: u64) -> [usize; 3] {
             break;
         }
         let next = if count[0] == 0 { now.clone() } else { edits::edit(&mut rng, &now) };
+        if edits::grows_without_end(&next, &first) {
+            continue;
+        }
         let Some(p) = checked(dir, &libs, &next) else { continue };
         let (index, all) = (Index::of(&p.prog, &Moves::default()), checks(&p.prog));
         let fresh = run(&p, &index, &all, CONFIG, &Store::Off);
@@ -140,7 +144,9 @@ fn a_kept_result_is_the_one_a_run_gives() {
     let edits = given("EDITS").map_or(EDITS, |n| usize::try_from(n).unwrap());
     let seed = given("WALK").unwrap_or(WALK);
     let share = |p: &str| if SLOW.contains(&p) { edits.div_ceil(10) } else { edits };
-    let mut programs: Vec<_> = programs().into_iter().map(|p| (share(&p), p)).collect();
+    // `OF=f23` walks from the programs of that name alone.
+    let of = std::env::var("OF").unwrap_or_default();
+    let mut programs: Vec<_> = programs().into_iter().filter(|p| p.contains(&of)).map(|p| (share(&p), p)).collect();
     // The slow ones take longest, so they start first.
     programs.sort();
     let counts = pool::map(&programs, |(edits, program)| walk(program, *edits, seed));

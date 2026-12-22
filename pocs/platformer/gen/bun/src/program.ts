@@ -663,12 +663,27 @@ export const hopWorldViewFn: rt.FnInfo<World> = {
   call: (w, _a) => world.view(w),
 };
 
+export const hopLawsTheStageIsALevelLaw: rt.LawInfo<World> = {
+  id: "hop.laws.the_stage_is_a_level",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule],
+  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: true,
+  body: (_w, a) => laws.theStageIsALevel(a[0] as rt.Trace<WorldValue>),
+};
+
 export const hopLawsNeverInsideASolidLaw: rt.LawInfo<World> = {
   id: "hop.laws.never_inside_a_solid",
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.never_inside_a_solid", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.neverInsideASolid(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -678,6 +693,9 @@ export const hopLawsSpeedIsBoundedLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.speed_is_bounded", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.speedIsBounded(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -687,6 +705,9 @@ export const hopLawsTakenOnlyGrowsLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.takenOnlyGrows(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -696,6 +717,9 @@ export const hopLawsLivesNeverRiseLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.livesNeverRise(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -705,6 +729,9 @@ export const hopLawsLostMeansNoLivesLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.lost_means_no_lives", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.lostMeansNoLives(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -714,6 +741,9 @@ export const hopLawsOverIsFinalLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.overIsFinal(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -723,6 +753,9 @@ export const hopLawsOneTickPerStepLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: false,
   body: (_w, a) => laws.oneTickPerStep(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -732,6 +765,9 @@ export const hopLawsTakenAreRealGemsLaw: rt.LawInfo<World> = {
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: ["hop.laws.the_stage_is_a_level", "hop.laws.taken_are_real_gems"],
+  bindsStored: true,
   body: (_w, a) => laws.takenAreRealGems(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -802,6 +838,7 @@ export const program: rt.Program<World, WorldValue> = {
     hopWorldViewFn,
   ],
   laws: [
+    hopLawsTheStageIsALevelLaw,
     hopLawsNeverInsideASolidLaw,
     hopLawsSpeedIsBoundedLaw,
     hopLawsTakenOnlyGrowsLaw,

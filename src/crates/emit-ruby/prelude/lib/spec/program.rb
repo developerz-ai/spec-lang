@@ -57,8 +57,11 @@ module Spec
   class Rule < Callable; end
   class Fn < Callable; end
 
-  # A law: a Bool over a trace and its other parameters.
-  Law = Data.define(:name, :params, :trace, :traced, :start, :body)
+  # A law: a Bool over a trace and its other parameters. The compiler says what its form decides: `whole_decides` when a
+  # trace it holds of is one it holds of every prefix of; `starts_under`, the laws whose `false` keeps a trace of it from
+  # starting in a drawn world, itself among them when it is assumed there; `binds_stored` when a stored world must meet
+  # it.
+  Law = Data.define(:name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body)
 
   # One state: its place in the world, declared type and initial value.
   class State
@@ -116,9 +119,7 @@ module Spec
 
     def fn(name, params, body, **) = @fns[name] = Fn.new(@fns.size, name, params, body, **)
 
-    def law(name, params, body, trace:, traced:, start:)
-      @laws << Law.new(name:, params:, trace:, traced:, start:, body:)
-    end
+    def law(name, params, body, **) = @laws << Law.new(name:, params:, body:, **)
 
     # `state` is [name, initial value] per pretend state; `ops` is name => Operation.
     def handler(key, state: [], ops: {})

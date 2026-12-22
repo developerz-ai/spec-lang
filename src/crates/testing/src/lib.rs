@@ -6,18 +6,21 @@
 //! | `@cases` on a `fn` or `test` | one call per row | `example` |
 //! | `test` without parameters | its `@given` world, then its steps | `example` |
 //! | `test` with parameters | parameters generated from their types, seeded, shrunk | `sampled(n)` |
-//! | `law` | random traces of the rules its `Trace[...]` names | `sampled(n traces x k steps)` |
+//! | `law` | random traces of the rules its `Trace[...]` names | `sampled(n traces of up to k steps)` |
 //!
 //! Nothing here reports `proven`: sampling is never proof. Every run is
 //! seeded and deterministic; the counts are in [`Config`] and in the report.
 
+mod accepts;
 mod codec;
 pub mod counterexample;
+mod coverage;
 mod found;
 mod generate;
 mod law;
 mod missing;
 mod plan;
+mod premises;
 mod property;
 mod reads;
 pub mod report;
@@ -26,12 +29,14 @@ mod scenario;
 mod seen;
 mod shrink;
 mod trace;
+mod watched;
 
 pub use counterexample::{BrokenTrace, Counterexample, Judged};
+pub use coverage::{Coverage, Uncovered, What, covered};
 pub use found::{Found, Since};
 pub use plan::{Check, Table, checks, checks_of, plan};
 pub use reads::reads;
-pub use report::{CheckResult, Evidence, Kind, Report, Status};
+pub use report::{CheckResult, Evidence, Kind, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use seen::Seen;
 pub use spec_lang_world::Config;

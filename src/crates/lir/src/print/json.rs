@@ -465,6 +465,9 @@ pub fn program(lir: &Lir) -> Object {
                     .set("trace", i128::try_from(l.trace).unwrap_or(0))
                     .set("traced", rules(&l.traced))
                     .set("start_rules", rules(&l.start_rules))
+                    .set("whole_decides", l.whole_decides)
+                    .set("starts_under", arr(&l.starts_under, |l| l.0))
+                    .set("binds_stored", l.binds_stored)
                     .set("body", expr(&l.body))
             }),
         )

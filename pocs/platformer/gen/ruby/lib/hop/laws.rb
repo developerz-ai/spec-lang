@@ -4,10 +4,16 @@
 
 module Hop
   module Laws
-    # type Play (hop/laws.slg:8)
+    # type Play (hop/laws.slg:9)
     Play = Spec::Type.rules("Play", "hop.world.start", "hop.world.step")
 
-    # law never_inside_a_solid (hop/laws.slg:10)
+    # law the_stage_is_a_level (hop/laws.slg:11)
+    # @why the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
+    def self.the_stage_is_a_level(t)
+      t.states.all? { |w| Spec::Ranges.list((1..2)).any? { |n| w.stage == Hop::Levels.level(n) } }
+    end
+
+    # law never_inside_a_solid (hop/laws.slg:15)
     # @why the hero is never inside a solid
     def self.never_inside_a_solid(t)
       t.states.all? do |w|
@@ -15,7 +21,7 @@ module Hop
       end
     end
 
-    # law speed_is_bounded (hop/laws.slg:15)
+    # law speed_is_bounded (hop/laws.slg:20)
     # @why speeds stay in bounds, so a body never passes through a solid in one tick
     def self.speed_is_bounded(t)
       t.states.all? do |w|
@@ -25,23 +31,23 @@ module Hop
       end
     end
 
-    # law taken_only_grows (hop/laws.slg:21)
+    # law taken_only_grows (hop/laws.slg:26)
     # @why a gem once taken stays taken until the level starts again
     def self.taken_only_grows(t)
       t.steps.all? { |s| s.before.taken.to_a.all? { |g| s.after.taken.include?(g) } }
     end
 
-    # law lives_never_rise (hop/laws.slg:25)
+    # law lives_never_rise (hop/laws.slg:30)
     # @why lives only go down during play
     def self.lives_never_rise(t) = t.steps.all? { |it| it.after.lives <= it.before.lives }
 
-    # law lost_means_no_lives (hop/laws.slg:29)
+    # law lost_means_no_lives (hop/laws.slg:34)
     # @why no lives left is exactly a lost game
     def self.lost_means_no_lives(t)
       t.states.all? { |w| (w.lives == 0) == (w.mode == Hop::Model::Mode::Lost) }
     end
 
-    # law over_is_final (hop/laws.slg:33)
+    # law over_is_final (hop/laws.slg:38)
     # @why a finished game is final: a step is refused and nothing moves
     def self.over_is_final(t)
       t.steps.all? do |s|
@@ -49,13 +55,13 @@ module Hop
       end
     end
 
-    # law one_tick_per_step (hop/laws.slg:37)
+    # law one_tick_per_step (hop/laws.slg:42)
     # @why time moves one tick per accepted step
     def self.one_tick_per_step(t)
       t.steps.all? { |s| !s.reply.is_a?(Spec::Ok) || s.after.ticks == Spec.int(s.before.ticks + 1) }
     end
 
-    # law taken_are_real_gems (hop/laws.slg:41)
+    # law taken_are_real_gems (hop/laws.slg:46)
     # @why a taken gem is one the level has
     def self.taken_are_real_gems(t)
       t.states.all? { |w| w.taken.to_a.all? { |n| w.stage.gems.any? { |it| it.no == n } } }

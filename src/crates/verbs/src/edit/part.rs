@@ -81,6 +81,15 @@ impl Parts {
         p
     }
 
+    /// The note that has the value `i` and no other.
+    pub(crate) fn alone_in(&self, i: usize) -> Option<Span> {
+        let value = self.parts.get(i).filter(|p| p.kind == Kind::Arg)?.span;
+        let holds = |note: Span, x: Span| note.lo <= x.lo && x.hi <= note.hi;
+        let note = self.parts.iter().find(|p| p.kind == Kind::Note && holds(p.span, value))?.span;
+        let values = self.parts.iter().filter(|p| p.kind == Kind::Arg && holds(note, p.span));
+        (values.count() == 1).then_some(note)
+    }
+
     fn part(&mut self, name: String, kind: Kind, span: Span) {
         self.parts.push(Part { name, kind, span });
     }

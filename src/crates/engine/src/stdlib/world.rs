@@ -3,25 +3,24 @@
 use crate::error::Halted;
 use crate::eval::runtime;
 use crate::interp::Interp;
-use crate::value::{Event, Step, Trace, Value};
-use crate::world::World;
+use crate::value::{Event, Snapshot, Step, Trace, Value};
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
 
 impl Interp<'_> {
-    pub(super) fn world_prop(&self, w: &World, name: &str, span: Span) -> Halted<Option<Value>> {
+    pub(super) fn world_prop(&self, w: &Snapshot, name: &str, span: Span) -> Halted<Option<Value>> {
         let ids: Vec<usize> =
             self.prog.states.iter().enumerate().filter(|(_, s)| s.info.name == name).map(|(i, _)| i).collect();
         Ok(match ids.as_slice() {
-            [i] => w.states.get(*i).cloned(),
+            [i] => w.world.states.get(*i).cloned(),
             [] => None,
             _ => return Err(runtime(span, format!("several modules have a state `{name}`"))),
         })
     }
 
     pub(super) fn event_prop(&self, e: &Event, name: &str, span: Span) -> Halted<Option<Value>> {
-        let r = self.prog.rule(e.rule);
-        Ok(match r.params.iter().position(|p| p.name == name) {
+        let params = e.rule().map_or(&[][..], |r| &self.prog.rule(r).params);
+        Ok(match params.iter().position(|p| p.name == name) {
             Some(i) => e.args.get(i).cloned(),
             None => {
                 return Err(Diag::error(

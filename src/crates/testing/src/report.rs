@@ -1,10 +1,13 @@
 //! Results, and how a person reads them.
 
 use crate::plan::Check;
+use crate::premises::premises;
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
-use spec_lang_syntax::SourceMap;
+use spec_lang_syntax::{SourceMap, Span};
+use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
+use std::collections::BTreeSet;
 
 /// The quickest to run first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -59,21 +62,55 @@ pub enum Evidence {
     Example,
     /// `n` generated runs.
     Sampled(u32),
-    /// `traces` random traces of up to `steps` steps, `lawful` of them from
-    /// a random world the types and laws allow, the rest from reached worlds.
-    Traces { traces: u32, steps: u32, lawful: u32 },
+    Traces(Traces),
     /// The check reached a `foreign` body (`foreign c "raylib#X"`): what it
     /// rests on is assumed until a backend runs it (card, Altitude is the form of the body).
     Assumed(String),
 }
 
+/// The random traces a law was asked about, counted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Traces {
+    /// Those it was judged on. One whose start world the law's own parameters refute is not.
+    pub judged: u32,
+    /// The steps of the longest: the law was judged on every prefix of each.
+    pub steps: u32,
+    /// Those that started from a random world the types and laws allow; the others from one the rules reached.
+    pub lawful: u32,
+    /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
+    pub(crate) refused_by: BTreeSet<String>,
+}
+
+impl Traces {
+    /// One trace of `steps` steps.
+    pub(crate) fn one(steps: usize, lawful: bool) -> Self {
+        let steps = u32::try_from(steps).unwrap_or(u32::MAX);
+        Traces { judged: 1, steps, lawful: u32::from(lawful), refused_by: BTreeSet::new() }
+    }
+
+    /// The laws that left no drawn world to start from: the traces speak only of worlds the rules reached. Empty when
+    /// one started from a drawn world, or none was drawn.
+    pub fn closed_by(&self) -> Vec<&str> {
+        self.refused_by.iter().filter(|_| self.lawful == 0).map(String::as_str).collect()
+    }
+}
+
+impl Tally for Traces {
+    fn add(&mut self, later: Self) {
+        self.judged += later.judged;
+        self.steps = self.steps.max(later.steps);
+        self.lawful += later.lawful;
+        self.refused_by.extend(later.refused_by);
+    }
+}
+
 impl Evidence {
-    /// What a check of this kind shows when it holds; `lawful` counts the traces from a random world.
-    pub(crate) fn of(kind: Kind, c: &Config, lawful: u32) -> Evidence {
+    /// What a check of this kind shows when it holds; `traces` counts those of a law.
+    pub(crate) fn of(kind: Kind, c: &Config, traces: Traces) -> Evidence {
         match kind {
             Kind::Case | Kind::Test => Evidence::Example,
             Kind::Property => Evidence::Sampled(c.runs),
-            Kind::Law => Evidence::Traces { traces: c.traces, steps: c.steps, lawful },
+            Kind::Law => Evidence::Traces(traces),
         }
     }
 }
@@ -83,8 +120,16 @@ impl std::fmt::Display for Evidence {
         match self {
             Evidence::Example => write!(f, "example"),
             Evidence::Sampled(n) => write!(f, "sampled({n})"),
-            Evidence::Traces { traces, steps, lawful } => {
-                write!(f, "sampled({traces} traces x {steps} steps, {lawful} from lawful worlds)")
+            Evidence::Traces(traces) => {
+                let Traces { judged, steps, lawful, .. } = traces;
+                write!(f, "sampled({judged} traces of up to {steps} steps, ")?;
+                let closed_by = traces.closed_by();
+                if closed_by.is_empty() {
+                    return write!(f, "{lawful} from lawful worlds)");
+                }
+                let names: Vec<String> =
+                    closed_by.iter().map(|law| format!("`{}`", law.rsplit('.').next().unwrap_or(law))).collect();
+                write!(f, "judged only from reached worlds: no drawn one satisfies {})", names.join(" and "))
             }
             Evidence::Assumed(foreign) => write!(f, "assumed ({foreign}: runs only on a backend)"),
         }
@@ -107,6 +152,10 @@ pub struct CheckResult {
     pub diag: Option<Diag>,
     /// What a passing check saw, when `Config::digests` asked for it.
     pub digest: Option<Digest>,
+    /// It failed on a case an earlier run found, which the draws of this one need not show.
+    pub earlier: bool,
+    /// The premises, left of an `implies`, that no run met of a check that passed: by their number in its text.
+    pub unmet: Vec<u32>,
     pub micros: u128,
 }
 
@@ -124,8 +173,16 @@ impl CheckResult {
             evidence,
             diag: None,
             digest: None,
+            earlier: false,
+            unmet: Vec::new(),
             micros: 0,
         }
+    }
+
+    /// Where the premises stand that no run met.
+    pub fn unmet_at(&self, prog: &Program, check: Check) -> Vec<Span> {
+        let all = premises(prog, check);
+        self.unmet.iter().filter_map(|i| Some(all.get(*i as usize)?.if_so)).collect()
     }
 
     pub fn blocked_by_foreign(&self) -> bool {
@@ -157,7 +214,7 @@ impl Report {
     pub fn settings(&self) -> String {
         let c = &self.config;
         format!(
-            "seed {}; properties {} runs; laws {} traces x {} steps, even ones from a start reached by up to {} random calls, odd ones from a random world the types and laws allow",
+            "seed {}; properties {} runs; laws {} traces of up to {} steps and every prefix of each, even ones from a start reached by up to {} random calls, odd ones from a random world the types and laws allow",
             c.seed, c.runs, c.traces, c.steps, c.prefix
         )
     }

@@ -1,0 +1,40 @@
+// laws-where-they-start pins (module shop): which laws keep a trace from starting in a drawn world. The shop sells one
+// more than it has, and only a word that no sample finds empties it, so the law that says so is caught from a drawn
+// world or not at all. Beside it stand laws that are false of an empty shop, or have no answer there, and hide nothing:
+// one does not trace the rule that empties the shop, one traces a rule of another module, one stops on every start.
+
+pub type Code = Text where 3 <= self.size <= 12;
+
+state stock: 0..=5 = 5;
+state sold: Int = 0;
+
+@guard(c == "clearance" else NotTheWord)
+rule clear(c: Code) = {
+  stock = 0;
+}
+
+rule sell() = {
+  sold = sold + 1;
+  stock = if stock > 1 then stock - 1 else 1;
+}
+
+rule look() -> Int = {
+  return stock;
+}
+
+test the_word_empties_the_shop = {
+  look() -> 5;
+  clear("clear") -> fail NotTheWord;
+  clear("clearance");
+  look() -> 0;
+}
+
+// Kept by `sell`, so it holds of its own traces; `clear` breaks it.
+law there_is_stock(t: Trace[sell]) =
+  t.states.all(w => w.stock > 0);
+
+law sells_what_it_has(t: Trace[sell]) =
+  t.steps.all(s => s.before.stock > 0);
+
+law the_first_look_answers(t: Trace[look]) =
+  t.steps.first.reply.is(Ok(_));

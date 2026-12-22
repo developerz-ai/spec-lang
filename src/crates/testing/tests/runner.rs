@@ -75,7 +75,7 @@ fn a_broken_law_gives_the_trace_that_breaks_it() {
     };
     let before = total(&it);
     for e in t.prefix.iter().chain(&t.steps) {
-        assert!(matches!(it.step(e.rule, e.args.clone()).unwrap(), Outcome::Ok(_)));
+        assert!(matches!(it.step(e.rule().unwrap(), e.args.clone()).unwrap(), Outcome::Ok(_)));
     }
     assert_eq!(total(&it), before + 1);
 }

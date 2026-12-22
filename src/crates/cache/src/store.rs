@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::UNIX_EPOCH;
 use std::{env, fs};
 
 /// The directory of this form of the files. Another form gets another one.
@@ -42,6 +43,8 @@ impl Shelf {
 #[derive(Debug)]
 pub struct Cache {
     root: PathBuf,
+    /// This binary; `None` when nobody can say which it is.
+    build: Option<Hash>,
     damaged: AtomicU32,
     unwritten: Mutex<Option<String>>,
 }
@@ -73,7 +76,13 @@ impl Cache {
 
     /// The one in `dir`, which need not exist yet.
     pub fn at(dir: &Path) -> Cache {
-        Cache { root: dir.join(FORM), damaged: AtomicU32::new(0), unwritten: Mutex::new(None) }
+        Cache { root: dir.join(FORM), build: build(), damaged: AtomicU32::new(0), unwritten: Mutex::new(None) }
+    }
+
+    /// What a result of this binary with this key is kept under. A build system goes by the times of files and can take
+    /// an old object for a current one, so [`crate::ENGINE`] alone could name two binaries.
+    pub(crate) fn own(&self, key: &Hash) -> Option<Hash> {
+        Some(Hash(sha256(&[&self.build?.0, &key.0])))
     }
 
     /// Another one, in this one's directory.
@@ -187,6 +196,13 @@ fn make_room(dir: &Path) {
 fn sealed(shelf: Shelf, hash: &Hash, entry: &Json) -> Vec<u8> {
     let text = entry.to_string();
     format!("{}\n{text}\n", seal(shelf, hash, text.as_bytes())).into_bytes()
+}
+
+/// Which file runs here, by its size and the time it was written.
+fn build() -> Option<Hash> {
+    let file = fs::metadata(env::current_exe().ok()?).ok()?;
+    let written = file.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some(Hash(sha256(&[crate::ENGINE.as_bytes(), &file.len().to_be_bytes(), &written.as_nanos().to_be_bytes()])))
 }
 
 fn opened(shelf: Shelf, hash: &Hash, bytes: &[u8]) -> Option<Json> {

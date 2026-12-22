@@ -1,20 +1,27 @@
 //! `test`: the `@cases` rows, scenarios, properties and laws of a program, all or some.
 
 mod choice;
+mod coverage;
+mod find;
 mod mutants;
 mod on;
 mod special;
 mod trial;
+mod vacuous;
 
 pub(crate) use choice::keys;
 pub use choice::{all, declarations, named, since};
+pub use coverage::with_coverage;
+pub use find::{Answer, NoAnswer, Search, find};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
 pub use special::special;
+pub(crate) use trial::{Trial, is_red};
+pub use vacuous::vacuous;
 
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Stage};
-use spec_lang_cache::{Store, Tested, run};
+use spec_lang_cache::{Replayed, Store, Tested, run};
 use spec_lang_diag::Diag;
 use spec_lang_testing::{Check, Config, Status, checks};
 use spec_lang_types::Checked;
@@ -48,17 +55,15 @@ impl Suite {
         self.run_some(&checks(&self.loaded.program.prog), config, store)
     }
 
-    /// The sampled checks of `chosen` under one seed after another, the others once, until something is red. The report
-    /// is that of the last seed, which is its [`Config::seed`].
+    /// `chosen` under one seed after another, until something is red. The report is that of the last seed, which is its
+    /// [`Config::seed`].
     pub fn run_seeds(&self, chosen: &[Check], config: Config, seeds: RangeInclusive<u64>, store: &Store) -> Tested {
-        let is_drawn = |c: &Check| matches!(c, Check::Property(_) | Check::Law(_));
-        let drawn: Vec<Check> = chosen.iter().copied().filter(is_drawn).collect();
         let mut tested = self.run_some(chosen, Config { seed: *seeds.start(), ..config }, store);
         for seed in seeds.skip(1) {
-            if !tested.report.green() || drawn.is_empty() {
+            if !tested.report.green() {
                 break;
             }
-            let next = self.run_some(&drawn, Config { seed, ..config }, store);
+            let next = self.run_some(chosen, Config { seed, ..config }, store);
             tested = tested.then(next);
         }
         tested
@@ -98,6 +103,7 @@ impl Suite {
                 .set("status", c.status.as_str().to_lowercase())
                 .set("evidence", c.evidence.to_string())
                 .set_opt("diagnostic", found)
+                .set_opt("earlier", c.earlier.then_some(true))
                 .set_opt("digest", c.digest.map(|d| d.to_string()));
             checks.push(check);
         }
@@ -124,4 +130,12 @@ impl Suite {
             .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()));
         Reply::about(&self.loaded, "test", self.green(tested), result, diagnostics)
     }
+}
+
+/// The answer to `--replay`: whether the case breaks its check still, and what the check says of it.
+pub fn replayed(loaded: &Loaded<Checked>, handle: &str, replayed: &Replayed) -> Reply {
+    let Replayed { check, broken } = replayed;
+    let result = Object::new().set("replay", handle).set("check", check).set("breaks", broken.is_some());
+    let diagnostics = Diagnostics::of(broken.as_slice(), &loaded.program.prog.sources);
+    Reply::about(loaded, "test", broken.is_none(), result, diagnostics)
 }

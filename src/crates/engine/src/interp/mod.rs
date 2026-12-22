@@ -7,7 +7,9 @@ mod start;
 
 use crate::error::Halted;
 use crate::eval::Env;
-use crate::value::{Failure, Value};
+use crate::machine::Machine;
+use crate::value::{Failure, Snapshot, Value};
+use crate::watch::{Fuel, Watch};
 use crate::world::World;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
@@ -36,14 +38,17 @@ pub struct Interp<'p> {
     /// handler id; empty for a handler without one. Committed and rolled
     /// back with the world; a new interpreter starts it fresh.
     pub handlers: Vec<Vec<Value>>,
+    /// Clock, queue, tasks and faults: the parts of a run that no world holds.
+    pub machine: Machine,
     consts: Vec<Option<Value>>,
-    /// Evaluation steps left before `E-RUNTIME`.
-    pub steps_left: u64,
+    fuel: Fuel,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
+    /// Who notes which way each choice goes; a fork tells the same one.
+    pub watch: Option<Rc<Watch>>,
 }
 
 impl<'p> Interp<'p> {
@@ -54,21 +59,35 @@ impl<'p> Interp<'p> {
             typed: self.typed,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
+            machine: self.machine.fork(),
             consts: self.consts.clone(),
-            steps_left: DEFAULT_BUDGET,
+            fuel: Fuel::of(DEFAULT_BUDGET, self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
             record: None,
+            watch: self.watch.clone(),
+        }
+    }
+
+    /// A choice was `v`, when that is a Bool.
+    pub(crate) fn went(&self, at: spec_lang_syntax::Span, v: &Value) {
+        if let (Some(watch), Value::Bool(yes)) = (&self.watch, v) {
+            watch.went(at, *yes);
         }
     }
 
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
-        if self.steps_left == 0 {
+        if self.fuel.left == 0 {
             return Err(
                 Diag::error("E-RUNTIME", span, "the evaluation budget ran out (a loop that does not end?)").into()
             );
         }
-        self.steps_left -= 1;
+        self.fuel.left -= 1;
         Ok(())
+    }
+
+    /// Evaluation steps left before `E-RUNTIME`.
+    pub fn steps_left(&self) -> u64 {
+        self.fuel.left
     }
 
     /// Run `f` one evaluation deeper; past what the thread's stack holds it
@@ -112,8 +131,8 @@ impl<'p> Interp<'p> {
         self.eval(env, e)
     }
 
-    /// A [`Value::World`] of the current states.
-    pub fn world_value(&self) -> Value {
-        Value::World(Rc::new(self.world.clone()))
+    /// The world as it is now, as the `index`-th of a trace.
+    pub fn world_value(&self, index: u32) -> Value {
+        Value::World(Rc::new(Snapshot { world: self.world.clone(), index }))
     }
 }

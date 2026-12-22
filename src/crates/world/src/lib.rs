@@ -5,6 +5,7 @@
 //!
 //! | Module | Holds |
 //! |---|---|
+//! | [`automaton`] | a pattern over text, compiled |
 //! | [`rng`] | SplitMix64, and the seed of a numbered run |
 //! | [`draw`] | an `Int` and a `Text` |
 //! | [`config`] | how much is sampled |
@@ -14,6 +15,7 @@
 //! | [`stack`] | the thread an evaluation runs on, and how deep it may nest |
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
 
+pub mod automaton;
 pub mod config;
 pub mod digest;
 pub mod draw;
@@ -23,6 +25,7 @@ pub mod rng;
 pub mod stack;
 pub mod stopwatch;
 
+pub use automaton::Automaton;
 pub use config::Config;
 pub use digest::{Digest, Record};
 pub use outcome::Weight;

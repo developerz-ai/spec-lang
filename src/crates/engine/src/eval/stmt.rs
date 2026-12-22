@@ -99,7 +99,9 @@ impl Interp<'_> {
                 }
             }
             StmtKind::While { cond, body } => loop {
-                match self.eval(env, cond)? {
+                let again = self.eval(env, cond)?;
+                self.went(cond.span, &again);
+                match again {
                     Value::Bool(true) => {}
                     Value::Bool(false) => break,
                     v => return Err(self.not_bool(&v, cond.span)),
@@ -109,7 +111,9 @@ impl Interp<'_> {
                 }
             },
             StmtKind::If { cond, then, els } => {
-                let flow = match self.eval(env, cond)? {
+                let holds = self.eval(env, cond)?;
+                self.went(cond.span, &holds);
+                let flow = match holds {
                     Value::Bool(true) => self.exec_block(env, then)?,
                     Value::Bool(false) => match els {
                         Some(b) => self.exec_block(env, b)?,
@@ -142,8 +146,11 @@ impl Interp<'_> {
         match v {
             Value::List(xs) => Ok((*xs).clone()),
             Value::Set(xs) => Ok(xs.iter().cloned().collect()),
-            Value::Range(lo, hi, incl) => {
-                let end = if incl { hi } else { hi - 1 };
+            Value::Range(r) => {
+                let (Value::Int(lo), Value::Int(hi)) = (&r.lo, &r.hi) else {
+                    return Err(Halt::unsupported(span, "the elements of a range that is not of Int"));
+                };
+                let (lo, end) = (*lo, if r.inclusive { *hi } else { hi - 1 });
                 if end.saturating_sub(lo) > 10_000_000 {
                     return Err(runtime(span, "a range of more than ten million numbers"));
                 }

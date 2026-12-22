@@ -1,0 +1,42 @@
+// laws-that-stop pins: a law that has no answer on a drawn start world is red by itself. No rule opens an account, so
+// only a drawn world has one, and there each of these laws meets a hole or a failure. The world is not thrown away for
+// it: that is the law's own fault, and hides no world from the laws beside it.
+
+type Id = 1..=4;
+type Account(balance: 0..=100);
+
+state accounts: Map[Id, Account];
+
+@guard(accounts[from].balance >= n else Insufficient)
+@guard(accounts[to].balance + n <= 100 else Full)
+rule pay(from: Id, to: Id, n: 1..=9) = {
+  accounts[from].balance = accounts[from].balance - n;
+  accounts[to].balance = accounts[to].balance + n;
+}
+
+@given(accounts -> Map(1 -> Account(9), 2 -> Account(0)))
+test money_moves = {
+  pay(1, to: 2, n: 9);
+  pay(1, to: 2, n: 1) -> fail Insufficient;
+  assert accounts == Map(1 -> Account(0), 2 -> Account(9));
+}
+
+fn is_sound(a: Account) -> Bool = ?is_sound;
+
+law unfinished(t: Trace[pay]) =
+  t.states.all(w => w.accounts.values.all(is_sound(it)));
+
+law a_wrong_key(t: Trace[pay]) =
+  t.states.all(w => w.accounts.keys.all(k => w.accounts[k + 10].balance == 0));
+
+// It stops for the `k` that are in the drawn world, and those are not many.
+law a_wrong_key_for_some(t: Trace[pay], k: Id) =
+  t.states.all(w => k in w.accounts implies w.accounts[k + 10].balance >= 0);
+
+// True, and not a word less is asked of it because the others stop.
+law no_money_is_made(t: Trace[pay]) =
+  t.steps.all(s =>
+    s.after.accounts.values.sum(x => x.balance) == s.before.accounts.values.sum(x => x.balance));
+
+law no_account_is_ever_moved_from(t: Trace[pay]) =
+  t.steps.all(s => s.reply.is(Err(_)));

@@ -35,6 +35,7 @@ name = "spec-lang-cache"
 version = "0.1.0"
 dependencies = [
  "spec-lang-check",
+ "spec-lang-diag",
  "spec-lang-ident",
  "spec-lang-ir",
  "spec-lang-syntax",

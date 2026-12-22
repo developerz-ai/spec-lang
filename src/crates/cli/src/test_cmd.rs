@@ -1,10 +1,12 @@
 //! `spec-lang test`: parse, check, lint, test. A stage with errors is the last one; warnings are not errors.
 
 use crate::args::{Args, SAMPLING};
+use crate::ask;
 use crate::render::{self, emit};
 use spec_lang_cache::{Store, Tested};
 use spec_lang_testing::{Check, Config};
 use spec_lang_verbs::build::Target;
+use spec_lang_verbs::repair::repair;
 use spec_lang_verbs::test::{self, NoParity, Parity, Suite};
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
 use std::ops::RangeInclusive;
@@ -17,8 +19,8 @@ const LOOK: Duration = Duration::from_millis(250);
 pub fn run(args: &[String]) -> Result<u8, String> {
     let args = Args::read(
         args,
-        &["--json", "--digests", "--no-cache", "--watch", "--mutate"],
-        &[&SAMPLING[..], &["--deny", "--since", "--seeds", "--on"]].concat(),
+        &["--json", "--digests", "--no-cache", "--watch", "--mutate", "--coverage"],
+        &[&SAMPLING[..], &["--deny", "--since", "--seeds", "--on", "--find", "--in", "--replay"]].concat(),
     )?;
     let asked = Asked::of(&args)?;
     if !args.has("--watch") {
@@ -48,6 +50,11 @@ struct Asked<'a> {
     on: Option<Target>,
     /// Try mutants of the declarations it names, instead of picking checks by them.
     mutate: bool,
+    coverage: bool,
+    /// A question about traces to answer instead, and the module whose rules they call.
+    find: Option<(&'a str, Option<&'a str>)>,
+    /// The handle of the counterexample to run instead.
+    replay: Option<&'a str>,
     deny_warnings: bool,
     store: Store,
     json: bool,
@@ -68,11 +75,24 @@ impl<'a> Asked<'a> {
         if seeds.is_some() && args.has("--seed") {
             return Err("--seeds names every seed, so it takes no --seed".into());
         }
-        let mutate = args.has("--mutate");
-        if let Some(other) = ["--since", "--seeds", "--on"].iter().find(|f| mutate && args.has(f)) {
-            return Err(format!("--mutate takes no {other}"));
+        // The first of each cannot be asked for together with the others.
+        for (one, others) in [
+            ("--find", &["--replay", "--mutate", "--coverage", "--since", "--seeds", "--on"][..]),
+            ("--replay", &["--mutate", "--coverage", "--since", "--seeds", "--on", "--no-cache"]),
+            ("--mutate", &["--coverage", "--since", "--seeds", "--on"]),
+            ("--coverage", &["--seeds"]),
+        ] {
+            if let Some(other) = others.iter().find(|f| args.has(one) && args.has(f)) {
+                return Err(format!("{one} takes no {other}"));
+            }
+        }
+        if args.has("--in") && !args.has("--find") {
+            return Err("--in says where --find looks, so it takes one".into());
         }
         let (root, names) = args.project_and_names()?;
+        if let (Some(asks), Some(name)) = (["--find", "--replay"].iter().find(|f| args.has(f)), names.first()) {
+            return Err(format!("{asks} runs no check by its name, found {name:?}"));
+        }
         Ok(Asked {
             root,
             names: names.to_vec(),
@@ -81,7 +101,10 @@ impl<'a> Asked<'a> {
             config: Config { digests: config.digests || on.is_some(), ..config },
             seeds,
             on,
-            mutate,
+            mutate: args.has("--mutate"),
+            coverage: args.has("--coverage"),
+            find: args.value("--find").map(|question| (question, args.value("--in"))),
+            replay: args.value("--replay"),
             deny_warnings,
             store,
             json: args.has("--json"),
@@ -102,6 +125,12 @@ impl<'a> Asked<'a> {
                 return 1;
             }
         };
+        if let Some((question, module)) = self.find {
+            return ask::find(&project, &suite, question, module, self.config, self.json);
+        }
+        if let Some(handle) = self.replay {
+            return ask::again(&suite, handle, self.config, &self.store, self.json);
+        }
         let chosen = if self.mutate {
             test::declarations(&suite.loaded, &self.names).map(|targets| (test::all(&suite.loaded), targets))
         } else {
@@ -114,13 +143,19 @@ impl<'a> Asked<'a> {
         if !self.json {
             emit(&stages_of(&suite));
         }
-        let tested = match &self.seeds {
-            Some(seeds) => suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store),
-            None => suite.run_some(&chosen, self.config, &self.store),
+        let (mut tested, coverage) = match &self.seeds {
+            _ if self.coverage => {
+                let (tested, coverage) = suite.run_watched(&chosen, self.config);
+                (tested, Some(coverage))
+            }
+            Some(seeds) => (suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store), None),
+            None => (suite.run_some(&chosen, self.config, &self.store), None),
         };
+        repair(&project, &suite.loaded, &mut tested, self.config, &self.store);
         let special = test::special(&project, &suite.loaded, &tested, self.config, &self.store);
         let before = suite.warnings.len();
         suite.warnings.extend(special);
+        suite.warnings.extend(test::vacuous(&suite.loaded, &tested));
         let on = self.on.map(|target| (target, test::on(&project, &suite, &tested, target)));
         let green = suite.green(&tested) && on.as_ref().is_none_or(|(_, on)| test::agree(on));
         // Where a check is red without a change, red says nothing of one.
@@ -131,6 +166,9 @@ impl<'a> Asked<'a> {
             if let Some((target, on)) = &on {
                 reply = test::with_parity(reply, *target, on, &suite.loaded.program.prog.sources);
             }
+            if let Some(coverage) = &coverage {
+                reply = test::with_coverage(reply, coverage, &suite.loaded.program.prog);
+            }
             if let Some(mutants) = &mutants {
                 reply = mutants.tell(reply);
             }
@@ -140,6 +178,9 @@ impl<'a> Asked<'a> {
             emit(&render::diags(&suite.warnings[before..], &suite.loaded.program.prog.sources));
             if let Some((target, on)) = &on {
                 emit(&parity(&suite, *target, on));
+            }
+            if let Some(coverage) = &coverage {
+                emit(&render::coverage(coverage, &suite.loaded.program.prog));
             }
             if let Some(mutants) = &mutants {
                 emit(&render::mutants(mutants));

@@ -14,6 +14,8 @@ pub struct Config {
     pub steps: u32,
     /// At most this many random calls build each trace's start world.
     pub prefix: u32,
+    /// Every trace starts where calls have led, none from a drawn world.
+    pub reached_only: bool,
     /// Worker threads for the runs of one law or property. Results never
     /// depend on it: runs are merged by number, not by thread.
     pub jobs: usize,
@@ -24,6 +26,6 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let jobs = std::thread::available_parallelism().map_or(1, usize::from);
-        Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, jobs, digests: false }
+        Config { seed: 0, runs: 100, traces: 200, steps: 40, prefix: 10, reached_only: false, jobs, digests: false }
     }
 }

@@ -14,6 +14,7 @@ pub mod init;
 mod members;
 pub mod names;
 mod project;
+pub mod repair;
 mod reply;
 pub mod session;
 pub mod test;

@@ -4,33 +4,82 @@
 //! variant then fields, lists and tuples item by item.
 
 use crate::world::World;
-use spec_lang_ir::{LambdaId, RuleId, TyArg, TypeId};
+use spec_lang_ir::num::{Dim, F64, Ratio, Word};
+use spec_lang_ir::{Date, FlowId, LambdaId, RuleId, TyArg, TypeId};
+use spec_lang_world::Automaton;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+/// Values of two kinds are ordered as the kinds stand here. An `Atomic[T]` is its `T`.
 #[derive(Clone, Debug)]
 pub enum Value {
     Unit,
     Bool(bool),
     Int(i128),
+    /// Inside the word's range.
+    Word(Word, i128),
+    Float(F64),
+    /// `Decimal`, and the amount of a `Money`.
+    Dec(Dec),
+    /// In nanoseconds.
+    Time(i128),
+    /// A number with its unit or currency, neither missing and no `Qty` inside.
+    Qty(Rc<Value>, Rc<Dim>),
+    Id(i128),
+    Date(Date),
     Text(Rc<str>),
+    Url(Rc<str>),
+    Token(Rc<str>),
+    Bytes(Rc<[u8]>),
+    Regex(Rc<Regex>),
     List(Rc<Vec<Value>>),
+    Array(Rc<Vec<Value>>),
     Set(Rc<BTreeSet<Value>>),
     Map(Rc<BTreeMap<Value, Value>>),
     Tuple(Rc<Vec<Value>>),
+    /// `all(a: .., b: ..)`: names and values, as written.
+    Group(Rc<Vec<(String, Value)>>),
     Record(TypeId, Rc<Vec<Value>>),
     Variant(TypeId, u32, Rc<Vec<Value>>),
-    /// `lo..=hi` or `lo..<hi` over `Int`.
-    Range(i128, i128, bool),
+    Range(Rc<RangeValue>),
     Func(Rc<Closure>),
-    /// A refused reply in a trace.
+    /// A refused reply in a trace, and what `try_call` caught.
     Failure(Rc<Failure>),
-    /// A rule call in a trace: `t.steps[i].event`.
+    /// What made a step of a trace: `t.steps[i].event`.
     Event(Rc<Event>),
-    World(Rc<World>),
+    World(Rc<Snapshot>),
     Step(Rc<Step>),
     Trace(Rc<Trace>),
+}
+
+/// A `Decimal`. Two are equal and ordered by `value`.
+#[derive(Clone, Copy, Debug)]
+pub struct Dec {
+    pub value: Ratio,
+    /// How many digits after the point it is kept and shown with; `None`: it was never rounded.
+    pub scale: Option<u32>,
+}
+
+/// `lo..=hi` or `lo..<hi`, over any type with an order.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RangeValue {
+    pub lo: Value,
+    pub hi: Value,
+    pub inclusive: bool,
+}
+
+impl RangeValue {
+    pub fn holds(&self, x: &Value) -> bool {
+        self.lo <= *x && if self.inclusive { *x <= self.hi } else { *x < self.hi }
+    }
+}
+
+/// `re"..."`, compiled once. Two are equal when their texts are.
+#[derive(Debug)]
+pub struct Regex {
+    pub text: String,
+    pub automaton: Automaton,
 }
 
 /// A lambda with the locals it saw.
@@ -42,18 +91,51 @@ pub struct Closure {
     pub targs: Vec<TyArg>,
 }
 
-/// A failure: its error name and data.
+/// A failure: its error and the data it holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Failure {
     pub name: String,
+    /// The type that declares the error; `None` for one that is only a name.
+    pub ty: Option<TypeId>,
     pub data: Vec<Value>,
 }
 
-/// One call of a rule, with its arguments in parameter order.
+/// What made a step of a trace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    /// A call, a delivery or a firing of a rule, the end of a task's run, or `crash`.
+    Rule(RuleId),
+    /// A flow's place stayed in a variant as long as the flow allows.
+    Deadline { flow: FlowId, edge: u32 },
+}
+
+/// What happened, with the arguments of its rule in the order of the parameters.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Event {
-    pub rule: RuleId,
+    pub source: Source,
     pub args: Vec<Value>,
+}
+
+impl Event {
+    pub fn call(rule: RuleId, args: Vec<Value>) -> Event {
+        Event { source: Source::Rule(rule), args }
+    }
+
+    /// The rule it is of; `None` for a deadline.
+    pub fn rule(&self) -> Option<RuleId> {
+        match self.source {
+            Source::Rule(r) => Some(r),
+            Source::Deadline { .. } => None,
+        }
+    }
+}
+
+/// A world as a law sees it. Two are equal and ordered as [`World`]s are, whenever they were.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub world: World,
+    /// Its place among the worlds of the trace, those of the tail included.
+    pub index: u32,
 }
 
 /// One step of a trace.
@@ -62,15 +144,31 @@ pub struct Step {
     pub event: Value,
     /// The reply value, or [`Value::Failure`].
     pub reply: Value,
+    /// When it happened, since the world began.
+    pub at: i128,
+    /// Its place in the trace.
+    pub index: u32,
     pub before: Value,
     pub after: Value,
 }
 
 /// A whole trace: its steps and the world before and after each.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Trace {
     pub steps: Vec<Value>,
     pub states: Vec<Value>,
+    pub tail: Tail,
+}
+
+/// What happens after the last step of a trace when nobody calls and nothing goes wrong. Only `eventually` and `within`
+/// read it.
+#[derive(Clone, Debug, Default)]
+pub struct Tail {
+    pub worlds: Vec<Snapshot>,
+    /// How long it was watched, since the world began.
+    pub end: i128,
+    /// It came to rest: nothing can change any more.
+    pub rest: bool,
 }
 
 impl Value {
@@ -87,32 +185,75 @@ impl Value {
             Value::Unit => 0,
             Value::Bool(_) => 1,
             Value::Int(_) => 2,
-            Value::Text(_) => 3,
-            Value::List(_) => 4,
-            Value::Set(_) => 5,
-            Value::Map(_) => 6,
-            Value::Tuple(_) => 7,
-            Value::Record(..) => 8,
-            Value::Variant(..) => 9,
-            Value::Range(..) => 10,
-            Value::Func(_) => 11,
-            Value::Failure(_) => 12,
-            Value::Event(_) => 13,
-            Value::World(_) => 14,
-            Value::Step(_) => 15,
-            Value::Trace(_) => 16,
+            Value::Word(..) => 3,
+            Value::Float(_) => 4,
+            Value::Dec(_) => 5,
+            Value::Time(_) => 6,
+            Value::Qty(..) => 7,
+            Value::Id(_) => 8,
+            Value::Date(_) => 9,
+            Value::Text(_) => 10,
+            Value::Url(_) => 11,
+            Value::Token(_) => 12,
+            Value::Bytes(_) => 13,
+            Value::Regex(_) => 14,
+            Value::List(_) => 15,
+            Value::Array(_) => 16,
+            Value::Set(_) => 17,
+            Value::Map(_) => 18,
+            Value::Tuple(_) => 19,
+            Value::Group(_) => 20,
+            Value::Record(..) => 21,
+            Value::Variant(..) => 22,
+            Value::Range(_) => 23,
+            Value::Func(_) => 24,
+            Value::Failure(_) => 25,
+            Value::Event(_) => 26,
+            Value::World(_) => 27,
+            Value::Step(_) => 28,
+            Value::Trace(_) => 29,
         }
+    }
+
+    /// Whether it is a number that is no plain `Int`: `eval/number.rs` computes with it.
+    pub(crate) fn is_measure(&self) -> bool {
+        matches!(
+            self,
+            Value::Word(..) | Value::Float(_) | Value::Dec(_) | Value::Time(_) | Value::Qty(..) | Value::Date(_)
+        )
     }
 
     /// Whether `==` is defined: everything but functions.
     pub fn comparable(&self) -> bool {
         match self {
             Value::Func(_) => false,
-            Value::List(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
+            Value::List(xs) | Value::Array(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
                 xs.iter().all(Value::comparable)
             }
+            Value::Group(xs) => xs.iter().all(|(_, x)| x.comparable()),
             Value::Map(m) => m.values().all(Value::comparable),
-            _ => true,
+            Value::Unit
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Word(..)
+            | Value::Float(_)
+            | Value::Dec(_)
+            | Value::Time(_)
+            | Value::Qty(..)
+            | Value::Id(_)
+            | Value::Date(_)
+            | Value::Text(_)
+            | Value::Url(_)
+            | Value::Token(_)
+            | Value::Bytes(_)
+            | Value::Regex(_)
+            | Value::Set(_)
+            | Value::Range(_)
+            | Value::Failure(_)
+            | Value::Event(_)
+            | Value::World(_)
+            | Value::Step(_)
+            | Value::Trace(_) => true,
         }
     }
 }
@@ -123,22 +264,31 @@ impl Ord for Value {
         match (self, other) {
             (Unit, Unit) => Ordering::Equal,
             (Bool(a), Bool(b)) => a.cmp(b),
-            (Int(a), Int(b)) => a.cmp(b),
-            (Text(a), Text(b)) => a.cmp(b),
-            (List(a), List(b)) | (Tuple(a), Tuple(b)) => a.cmp(b),
+            (Int(a), Int(b)) | (Time(a), Time(b)) | (Id(a), Id(b)) => a.cmp(b),
+            (Word(w, a), Word(v, b)) => w.cmp(v).then(a.cmp(b)),
+            (Float(a), Float(b)) => a.cmp(b),
+            (Dec(a), Dec(b)) => a.value.cmp(&b.value),
+            (Qty(a, u), Qty(b, v)) => u.cmp(v).then_with(|| a.cmp(b)),
+            (Date(a), Date(b)) => a.cmp(b),
+            (Text(a), Text(b)) | (Url(a), Url(b)) | (Token(a), Token(b)) => a.cmp(b),
+            (Bytes(a), Bytes(b)) => a.cmp(b),
+            (Regex(a), Regex(b)) => a.text.cmp(&b.text),
+            (List(a), List(b)) | (Array(a), Array(b)) | (Tuple(a), Tuple(b)) => a.cmp(b),
             (Set(a), Set(b)) => a.cmp(b),
             (Map(a), Map(b)) => a.cmp(b),
+            (Group(a), Group(b)) => a.cmp(b),
             (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| a.cmp(b)),
             (Variant(t, x, a), Variant(u, y, b)) => t.cmp(u).then(x.cmp(y)).then_with(|| a.cmp(b)),
-            (Range(a, b, c), Range(d, e, f)) => (a, b, c).cmp(&(d, e, f)),
+            (Range(a), Range(b)) => a.cmp(b),
             (Func(a), Func(b)) => (Rc::as_ptr(a) as usize).cmp(&(Rc::as_ptr(b) as usize)),
             (Failure(a), Failure(b)) => a.cmp(b),
             (Event(a), Event(b)) => a.cmp(b),
-            (World(a), World(b)) => a.states.cmp(&b.states),
+            (World(a), World(b)) => a.world.cmp(&b.world),
             (Step(a), Step(b)) => {
                 (&a.event, &a.reply, &a.before, &a.after).cmp(&(&b.event, &b.reply, &b.before, &b.after))
             }
             (Trace(a), Trace(b)) => (&a.steps, &a.states).cmp(&(&b.steps, &b.states)),
+            // Two kinds. The test `every_kind_is_ordered_by_what_it_holds` fails for a kind that has no line above.
             _ => self.rank().cmp(&other.rank()),
         }
     }
@@ -161,6 +311,7 @@ impl Eq for Value {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_lang_ir::num::DimAtom;
 
     #[test]
     fn order_is_the_library_order() {
@@ -171,5 +322,76 @@ mod tests {
         let b = Value::Variant(t, 1, Rc::new(vec![]));
         assert!(a < b, "declared variant order first");
         assert_eq!(Value::list(vec![Value::Int(1)]), Value::list(vec![Value::Int(1)]));
+    }
+
+    /// Two values of every kind but `Unit`, the smaller first.
+    fn pairs() -> Vec<(Value, Value)> {
+        let int = Value::Int;
+        let items = |n| Rc::new(vec![int(n)]);
+        let t = TypeId(0);
+        let world = |n| World::new(vec![int(n)]);
+        let snapshot = |n| Value::World(Rc::new(Snapshot { world: world(n), index: 0 }));
+        let step =
+            |n| Step { event: Value::Unit, reply: int(n), at: 0, index: 0, before: Value::Unit, after: Value::Unit };
+        let dec = |n| Value::Dec(Dec { value: Ratio::from(n), scale: None });
+        let metres = Rc::new(Dim::product([(DimAtom::Base(spec_lang_ir::num::Base::M), 1)]).unwrap_or_default());
+        let automaton = || Automaton { classes: Vec::new(), next: Vec::new(), accept: Vec::new() };
+        let regex = |s: &str| Value::Regex(Rc::new(Regex { text: s.into(), automaton: automaton() }));
+        let date = |day| Value::Date(Date { year: 2026, month: 1, day });
+        let closure = || Value::Func(Rc::new(Closure { lambda: LambdaId(0), captured: Vec::new(), targs: Vec::new() }));
+        let (f, g) = (closure(), closure());
+        let two = |make: &dyn Fn(i128) -> Value| (make(1), make(2));
+        vec![
+            (Value::Bool(false), Value::Bool(true)),
+            two(&int),
+            two(&|n| Value::Word(Word::U8, n)),
+            (Value::Float(F64::new(1.0)), Value::Float(F64::new(2.0))),
+            two(&dec),
+            two(&Value::Time),
+            two(&|n| Value::Qty(Rc::new(int(n)), metres.clone())),
+            two(&Value::Id),
+            (date(1), date(2)),
+            (Value::text("a"), Value::text("b")),
+            (Value::Url("a".into()), Value::Url("b".into())),
+            (Value::Token("a".into()), Value::Token("b".into())),
+            (Value::Bytes([1].into()), Value::Bytes([2].into())),
+            (regex("a"), regex("b")),
+            two(&|n| Value::List(items(n))),
+            two(&|n| Value::Array(items(n))),
+            two(&|n| Value::Set(Rc::new([int(n)].into()))),
+            two(&|n| Value::Map(Rc::new([(int(0), int(n))].into()))),
+            two(&|n| Value::Tuple(items(n))),
+            two(&|n| Value::Group(Rc::new(vec![("a".into(), int(n))]))),
+            two(&|n| Value::Record(t, items(n))),
+            two(&|n| Value::Variant(t, 0, items(n))),
+            two(&|n| Value::Range(Rc::new(RangeValue { lo: int(0), hi: int(n), inclusive: true }))),
+            if f < g { (f, g) } else { (g, f) },
+            two(&|n| Value::Failure(Rc::new(Failure { name: "E".into(), ty: None, data: vec![int(n)] }))),
+            two(&|n| Value::Event(Rc::new(Event::call(RuleId(0), vec![int(n)])))),
+            two(&snapshot),
+            two(&|n| Value::Step(Rc::new(step(n)))),
+            two(&|n| Value::Trace(Rc::new(Trace { steps: vec![int(n)], ..Trace::default() }))),
+        ]
+    }
+
+    #[test]
+    fn every_kind_is_ordered_by_what_it_holds() {
+        let pairs = pairs();
+        let ranks: Vec<u8> = pairs.iter().map(|(a, _)| a.rank()).collect();
+        let kinds = Value::Trace(Rc::default()).rank();
+        assert_eq!(ranks, (1..=kinds).collect::<Vec<_>>(), "a kind without a pair, or out of order");
+        for (a, b) in &pairs {
+            assert!(a < b && b > a && a == a && a != b, "{a:?} and {b:?}");
+        }
+        assert!(pairs.windows(2).all(|w| w[0].1 < w[1].0), "a later kind is greater");
+    }
+
+    /// Money is worth the same however many digits it is kept with, and a world is the same whenever it was.
+    #[test]
+    fn how_a_value_came_to_be_is_no_part_of_it() {
+        let dec = |scale| Value::Dec(Dec { value: Ratio::from(1), scale });
+        assert_eq!(dec(Some(2)), dec(None));
+        let at = |now, index| Value::World(Rc::new(Snapshot { world: World { now, ..World::new(vec![]) }, index }));
+        assert_eq!(at(0, 0), at(5, 1));
     }
 }
