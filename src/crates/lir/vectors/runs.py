@@ -29,7 +29,7 @@ def show_rows(rows):
 def show_call(prog, name, args):
     if isinstance(name, tuple):
         edge = prog["flow"][name[1]]
-        return f"{prog['name']}.Life({args[0]}, {edge['from']} -> {edge['to']})"
+        return f"{prog['name']}.Life({args[0]}, to: {edge['to']})"
     if name == "crash":
         return "core.crash()"
     names = [p[0] for p in next(d for d in prog["decls"] if d["name"] == name)["params"]]

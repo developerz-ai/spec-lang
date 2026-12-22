@@ -43,8 +43,8 @@ pub struct Lir {
     /// Where a trace draws lengths of time from: the `Time` literals and constants of the program, and 0, ascending.
     /// Empty when the program has no `Time`.
     pub durations: Vec<i128>,
-    /// What every `re"..."` compiles to.
-    pub automata: Vec<Automaton>,
+    /// One for each different text of a `re"..."`, ascending by it: the order of the indexes is the order of the values.
+    pub patterns: Vec<Pattern>,
     /// Uses of kinds, for the runtimes of their libraries.
     pub kinds: Vec<KindUse>,
     /// Chains of names of strategies, what a [`Via`] names. The first is empty.
@@ -121,6 +121,14 @@ impl Lir {
             _ => t.inside().into_iter().any(|t| self.holds(t, seen)),
         }
     }
+}
+
+/// `re"a+"`. Two of them are equal when they are written alike, though others may stand for the same texts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pattern {
+    /// Between the quotes, for `show`.
+    pub text: String,
+    pub automaton: Automaton,
 }
 
 /// A loaded library: its name and the directory that holds its `vocab.slg` and `real/`.
@@ -740,6 +748,8 @@ pub struct HandlerOp {
     pub open: bool,
     /// Performed by the kernel.
     pub native: Option<EngineOp>,
+    /// Where its library declares it.
+    pub span: Span,
 }
 
 /// What tests run for a handler: configuration (evaluated where a test installs it), state (locals the arms may change,
@@ -747,6 +757,7 @@ pub struct HandlerOp {
 #[derive(Debug)]
 pub struct Pretend {
     pub name: String,
+    pub span: Span,
     pub handler: HandlerId,
     pub config: Vec<Param>,
     pub state: Vec<Param>,

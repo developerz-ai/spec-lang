@@ -58,7 +58,7 @@ The types name forms the lowering refuses today (`lower/refuse.rs`). Their doc c
 | `StmtKind`, `Pat`, `Place` | `Match`, arms of statements · `PatStep::Within`, `PathStep::Field` · `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `args` of an instance, `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
-| `Lir` | `events`, `flows`, `kernel`: what waits is kept in ordinary states of `StateRole::Kernel`, so commit and rollback need nothing of their own for it · `durations`, `automata`, `kinds` · `vias`, the strategies that a `Via` names |
+| `Lir` | `events`, `flows`, `kernel`: what waits is kept in ordinary states of `StateRole::Kernel`, so commit and rollback need nothing of their own for it · `durations`, `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Install}`: a place inside a state, a call, another pretend · a law without a trace, with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. Nothing asks for a need yet, so its code `E-PLAN-REFUSED` is still reserved in `codes.md`.
@@ -89,6 +89,25 @@ The engine is the authority; these are its semantics, written so a printer can f
 | Text | sizes, `take` and `drop` count code points; `trim` removes the 25 `White_Space` code points; nothing is normalised |
 | Budget | 20,000,000 evaluation steps per machine, then `E-RUNTIME` (the engine's; the counts are not identical, so a program that runs out may disagree) |
 | Depth | 30,000 nested evaluations on a stack of 512 MB, then `E-RUNTIME` (`crates/world/src/stack.rs`): a recursion that does not end is a failing check, never a crash of the runner. A printer has its language's own stack and no such count; the judge has no program that recurses past it |
+
+### The text of a value
+
+`show` writes a value as source that reads back, wherever the language has such source. `"{x}"` is the same, but for `Text`, `Url` and `Token`, which it writes raw.
+
+| Type | Text |
+|---|---|
+| `Time` | the largest of `d h min s ms us ns` that divides it: `10min`, `90s`, `-90s`, `0s` |
+| `Decimal[s]` | all `s` digits, no point when `s` is 0: `19.90`, `-0.05` |
+| `Exact` | without trailing zeros where the digits end (`1.075`, `2`), else the reduced fraction `1/3` |
+| `Float` | `nan`, `inf`, `-inf`, else the shortest digits that read back: `ir/src/num/float.rs` |
+| `Word`, `Id`, `Date` | `200u8`, `Id(7)`, `date"2026-11-24"` |
+| `Url`, `Regex`, `Token` | `url"https://a.b"`, `re"a+"` as written, `Token("t1")`, escaped as `Text` is |
+| `Bytes` | `b"ab\x00"`: printable ASCII as it is, `\"`, `\\`, `\n`, `\t`, any other byte `\xNN` in lower case |
+| with a unit | one currency stands behind the number, `19.90USD`; any other unit in brackets, `9.81[m/s^2]`, `4[m]`, `1.08[USD/EUR]`. A fraction has brackets always: `1/3[USD]` |
+
+In a literal with a prefix `{` stands for itself: there is nothing to interpolate, so `\{` is no escape in `b`, `url`, `re` and `date`.
+
+A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one below: `m*kg/s^2`, `1/s`, in the order of `Dim::powers` (`ir/src/ty/text.rs`, `dim_text`).
 
 ## Primitives
 
@@ -328,18 +347,18 @@ One call from outside is one commit, however many rules it calls. `store.conflic
 
 - **Only `clock.advance` and `tasks.drain` make due things happen.** Something overdue waits for the next of them, `clock.advance(0s)` included.
 - What falls due: a timer (it calls its rule, or starts its task, and is due next at `next(due)`), a deadline of a flow, a run whose backoff is over (it stops sleeping, so the settle takes it up).
-- The first is the one with the least time; at one time, the one that stands first in the source: modules in the order of `Lir.modules`, then the position of the rule, the `@edge` or the task. Two deadlines of one edge go by place, in the value order; two runs of one task by number.
+- **The first** is the one with the least time; at one time, the one that stands first in the source: modules in the order of `Lir.modules`, then the position of the rule, the `@edge` or the task. Of one rule or task: its timers, as its `@on` stand, before its runs that sleep; the runs by number. Two deadlines of one edge go by place, in the value order.
 - `every(d)`: at every multiple of `d`: `(t div d + 1) * d` after `t`. `tick(r)`: the k-th time is `floor(k * 10^9 / r)`, so it never drifts; after `t`, `k = ceil((t + 1) * r / 10^9)`.
 - A timer whose rule refuses is not tried again before its next time.
 
-That ties go by source order is the card's; [26](../../../docs/idea/26-program-structure.md) says that the order of declarations means nothing. Both stand until the docs choose: no program of `src/corpus` may hang on a tie.
+Source order at a tie is the card's rule, and the one place where the order of declarations means something, against [26](../../../docs/idea/26-program-structure.md). `vectors/world/ties.slg` holds every tie; no program of `src/corpus` may hang on one.
 
 ### Chance
 
 | | |
 |---|---|
 | `Id.fresh()` | with `n` ids so far: `2^32 + (((n xor (seed mod 2^32)) * 0x9E3779B1) mod 2^32)`. No two are equal before `2^32` of them, none is one a test writes by hand, and their order says nothing |
-| `random.int(lo..=hi)` | two words, the high one first: `lo + (high * 2^64 + low) mod (hi - lo + 1)`, also when `lo = hi`. An empty range stops `E-CLAIM` |
+| `random.int(lo..=hi)` | two words, the high one first: `lo + (high * 2^64 + low) mod (hi - lo + 1)`. **Two words whatever the range is**, `lo = hi` too: not the runtime's own `between`, which draws none there. An empty range stops `E-CLAIM` |
 | `random.token()` | two words as 32 lower-case hexadecimal digits, the high one first |
 | `random.seed(n)` | `words = n mod 2^64`. Ids go on as they were |
 
@@ -359,6 +378,7 @@ A **place** of a flow is a record of its type inside a state, under fields, map 
 - A move from `A` to `B` needs an edge `A -> B` with `via: r`, where `r` is the innermost rule whose body has the write. Without one it fails `IllegalMove`. An edge's `by` that was not asked at entry (step 4 of a call) is asked at the write, of the row as it was: no is `Forbidden`.
 - Each statement is looked at by itself: a rule that writes twice makes two moves. A move sets `since = now`, so a self-move starts `after` anew.
 - **A deadline.** An edge `A -> B` with `after: d` is due at `since + d` while the place holds `A`. It is a commit of its own without a caller: it writes `B`, `since = now`, and the claims around the place are checked as at any write. A place that moved, went or began anew has no deadline of its earlier stay.
+- **Its name** in a trace. Where records of the type can stand in one way only, its deadlines are calls of `Life`, the flow; where in several (two states, two fields), of `Life_orders_item`: the flow, the state, and the names of the fields and variants on the way, a place in a tuple by its number.
 
 ### Tasks
 
@@ -447,7 +467,7 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | a call or delivery of a task was answered by a kept reply, or was refused | that call and reply |
 | a start began a run or joined one; a `t.start(..)` in a rule | none |
 | an attempt failed and another follows | none |
-| a deadline | an event of its own: the flow, the edge, and the keys of the place; the reply `Ok(())`. `show` writes `m.Life(1, Open -> Expired)` |
+| a deadline | a call of the flow, `Ok(())`: `m.Life(1, to: Expired)`. Its first argument is the key of the place, several keys on the way are one tuple, and without a key it has none |
 | a crash | `core.crash()`, `Ok(())`, `before == after` |
 
 ### Not settled
@@ -551,5 +571,6 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - Statuses agree; diagnostics do not (messages, spans, shrunk counterexamples differ).
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
+- A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
 - The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

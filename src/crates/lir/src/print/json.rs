@@ -821,7 +821,7 @@ pub fn program(lir: &Lir) -> Object {
         .set_opt("flows", some(&lir.flows, flow))
         .set_opt("kernel", lir.kernel.as_ref().map(kernel))
         .set_opt("durations", some(&lir.durations, |d| *d))
-        .set_opt("automata", some(&lir.automata, automaton))
+        .set_opt("patterns", some(&lir.patterns, |p| automaton(&p.automaton).set("text", &p.text)))
         .set_opt("kinds", some(&lir.kinds, |k| kind_use(lir, k)))
         .set_opt(
             "vias",

@@ -158,7 +158,7 @@ pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         flows: Vec::new(),
         kernel: None,
         durations: Vec::new(),
-        automata: Vec::new(),
+        patterns: Vec::new(),
         kinds: Vec::new(),
         vias: vec![Vec::new()],
         option_type: prog.option_type,

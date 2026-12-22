@@ -130,7 +130,7 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         pretends: Vec::new(),
         kernel: None,
         durations: Vec::new(),
-        automata: Vec::new(),
+        patterns: Vec::new(),
         kinds: Vec::new(),
         vias: vec![Vec::new()],
         option_type: TypeId(0),

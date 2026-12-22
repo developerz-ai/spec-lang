@@ -75,6 +75,28 @@ TICKS = {
     "laws": laws(["w1"], ["third", "many"], timed=True, durations=[0, 5 * S]),
 }
 
+TIES = {
+    "name": "ties",
+    "about": "What falls due at one time goes in source order: a rule, a task's timer before its runs, then the flow.",
+    "flow": [{"from": "A", "to": "B", "after": 4 * S}, {"from": "B", "to": "C", "after": 4 * S}],
+    "decls": [
+        rule("early", [], [["log", "early {now}"]], on=[["every", 4 * S]]),
+        rule("mark", [], [["log", "mark {now}"]]),
+        rule("give_up", [], [["log", "give up {now}"]]),
+        task("job", [], [["do", ["call", "mark", []]], ["fail", "Never"]], on=[["every", 2 * S]],
+             retry=[{"tries": 2, "backoff": 2 * S, "exhausted": "give_up"}]),
+        rule("put", [("n", R3)], [["put", "n", "A"], ["log", "put {n}"]]),
+        rule("late", [], [["log", "late {now}"]], on=[["every", 4 * S], ["every", 2 * S]]),
+    ],
+    "tests": [
+        test("a_timer_before_a_run_that_sleeps", ("advance", 3 * S), ("advance", S)),
+        test("a_deadline_after_the_rules", call("put", 2), call("put", 1), ("advance", 4 * S), ("advance", 4 * S)),
+        test("what_is_overdue_sees_now", call("put", 1), ("advance", 2 * S), ("at", 7 * S), ("advance", S)),
+        test("drain_ends_with_the_last_run", call("put", 1), ("advance", 2 * S), ("drain",)),
+    ],
+    "laws": laws(["w1", "w2", "w3"], ["put", "job", "early", "late"], timed=True, durations=[0, 2 * S, 4 * S]),
+}
+
 EVENTS = {
     "name": "events",
     "about": "Events: delivered after the commit, each listener in a commit of its own, in order within one lane.",
@@ -420,4 +442,4 @@ BUDGET = {
     "laws": laws(["w1", "w2", "w3", "w4"], ["tells", "stops", "refuses"], timed=True, durations=[0, S]),
 }
 
-PROGRAMS = [CLOCK, TICKS, EVENTS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]
+PROGRAMS = [CLOCK, TICKS, TIES, EVENTS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]

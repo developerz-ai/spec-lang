@@ -1,0 +1,91 @@
+// What falls due at one time goes in source order: a rule, a task's timer before its runs, then the flow.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+type Status = A | B | C;
+type Row(status: Status);
+state rows: Map[Int, Row];
+
+@on(every(4000000000ns))
+rule early() = {
+  log.push("early {now().div(1ns, floor)}");
+}
+
+rule mark() = {
+  log.push("mark {now().div(1ns, floor)}");
+}
+
+rule give_up() = {
+  log.push("give up {now().div(1ns, floor)}");
+}
+
+@on(every(2000000000ns))
+@retry(2, backoff: 2000000000ns, exhausted: give_up)
+task job() = {
+  mark();
+  fail Never;
+}
+
+rule put(n: 0..=3) = {
+  rows[n] = Row(A);
+  log.push("put {n}");
+}
+
+@on(every(4000000000ns))
+@on(every(2000000000ns))
+rule late() = {
+  log.push("late {now().div(1ns, floor)}");
+}
+
+@edge(A -> B, after: 4000000000ns)
+@edge(B -> C, after: 4000000000ns)
+flow Life(at: Row.status);
+
+test a_timer_before_a_run_that_sleeps = {
+  clock.advance(3000000000ns);
+  log.drop(0) -> ["mark 2000000000", "late 2000000000"];
+  clock.advance(1000000000ns);
+  log.drop(2) -> ["early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"];
+  rows -> Map();
+}
+
+test a_deadline_after_the_rules = {
+  put(2) -> ();
+  log.drop(0) -> ["put 2"];
+  put(1) -> ();
+  log.drop(1) -> ["put 1"];
+  clock.advance(4000000000ns);
+  log.drop(2) -> ["mark 2000000000", "late 2000000000", "early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"];
+  clock.advance(4000000000ns);
+  log.drop(10) -> ["mark 6000000000", "mark 6000000000", "give up 6000000000", "late 6000000000", "early 8000000000", "mark 8000000000", "mark 8000000000", "give up 8000000000", "late 8000000000", "late 8000000000"];
+  rows -> Map(1 -> Row(C), 2 -> Row(C));
+}
+
+test what_is_overdue_sees_now = {
+  put(1) -> ();
+  log.drop(0) -> ["put 1"];
+  clock.advance(2000000000ns);
+  log.drop(1) -> ["mark 2000000000", "late 2000000000"];
+  clock.at(7000000000ns);
+  log.size -> 3;
+  clock.advance(1000000000ns);
+  log.drop(3) -> ["mark 7000000000", "give up 7000000000", "early 8000000000", "mark 8000000000", "late 8000000000", "late 8000000000"];
+  rows -> Map(1 -> Row(B));
+}
+
+test drain_ends_with_the_last_run = {
+  put(1) -> ();
+  log.drop(0) -> ["put 1"];
+  clock.advance(2000000000ns);
+  log.drop(1) -> ["mark 2000000000", "late 2000000000"];
+  tasks.drain();
+  log.drop(3) -> ["mark 4000000000", "give up 4000000000"];
+  rows -> Map(1 -> Row(A));
+}
+
+law w1(t: Trace[put | job | early | late]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[put | job | early | late]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[put | job | early | late]) = t.states.size == t.steps.size + 1;

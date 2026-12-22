@@ -38,6 +38,7 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
             fails: None,
             open: false,
             native: None,
+            span: o.span,
         });
     }
     Ok(Handler { name: h.info.name.clone(), library, labels: h.labels.clone(), ops, pretend: h.pretend })
@@ -70,5 +71,5 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
         arms.push(Some(PretendArm { params, body }));
     }
     // `refuse::pretend` lets through none that has a configuration.
-    Ok(Pretend { name: p.info.name.clone(), handler: p.handler, config: Vec::new(), state, arms })
+    Ok(Pretend { name: p.info.name.clone(), span: p.info.span, handler: p.handler, config: Vec::new(), state, arms })
 }

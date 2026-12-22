@@ -507,9 +507,9 @@ fn typed(lir: &Lir, what: &str, is: fn(&LTy) -> bool) -> Vec<Diag> {
         is(t) || t.inside().into_iter().any(|t| inside(t, is))
     }
     let mut out = Vec::new();
-    declarations(lir, &mut |info, t, _| {
+    declarations(lir, &mut |at, decl, t, _| {
         if t.is_some_and(|t| inside(t, is)) {
-            out.push(refused(info.span, what).with_decl(&info.qualified));
+            out.push(refused(at, what).with_decl(decl));
         }
     });
     walk::program_exprs(lir, &mut |e| {
@@ -525,9 +525,9 @@ fn declared(lir: &Lir, what: &str, is: fn(&DTy) -> bool) -> Vec<Diag> {
         is(t) || t.inside().into_iter().any(|t| inside(t, is))
     }
     let mut out = Vec::new();
-    declarations(lir, &mut |info, _, d| {
+    declarations(lir, &mut |at, decl, _, d| {
         if d.is_some_and(|d| inside(d, is)) {
-            out.push(refused(info.span, what).with_decl(&info.qualified));
+            out.push(refused(at, what).with_decl(decl));
         }
     });
     let mut stmt = |s: &Stmt| {
@@ -541,41 +541,47 @@ fn declared(lir: &Lir, what: &str, is: fn(&DTy) -> bool) -> Vec<Diag> {
     once(out)
 }
 
-/// Takes the declaration, and one type of it: of a value, or as declared, or both.
-type Visit<'v> = &'v mut dyn FnMut(&Info, Option<&LTy>, Option<&DTy>);
+/// Takes a declaration, where it is and its whole name, and one type of it: of a value, or as declared, or both.
+type Visit<'v> = &'v mut dyn FnMut(Span, &str, Option<&LTy>, Option<&DTy>);
 
-/// Every type a declaration has.
+/// Every type a declaration has. An operation of a library too, though nobody calls it: a printer writes them all.
 fn declarations(lir: &Lir, f: Visit<'_>) {
-    fn params(info: &Info, ps: &[Param], f: Visit<'_>) {
-        ps.iter().for_each(|p| f(info, Some(&p.ty), Some(&p.check)));
+    fn params(at: Span, decl: &str, ps: &[Param], f: Visit<'_>) {
+        ps.iter().for_each(|p| f(at, decl, Some(&p.ty), Some(&p.check)));
     }
     for t in &lir.types {
         let fields: Vec<&Field> = match &t.def {
             TypeDef::Alias { of } => {
-                f(&t.info, None, Some(of));
+                f(t.info.span, &t.info.qualified, None, Some(of));
                 Vec::new()
             }
             TypeDef::Record { fields } => fields.iter().collect(),
             TypeDef::Sum { variants } => variants.iter().flat_map(|v| &v.fields).collect(),
             TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
         };
-        fields.into_iter().for_each(|x| f(&t.info, Some(&x.ty), Some(&x.check)));
+        fields.into_iter().for_each(|x| f(t.info.span, &t.info.qualified, Some(&x.ty), Some(&x.check)));
     }
-    lir.consts.iter().for_each(|c| f(&c.info, Some(&c.ty), c.declared.as_ref()));
-    lir.states.iter().for_each(|s| f(&s.info, Some(&s.ty), Some(&s.check)));
-    for d in &lir.fns {
-        params(&d.info, &d.params, f);
-        f(&d.info, Some(&d.result), d.result_check.as_ref());
+    lir.consts.iter().for_each(|c| f(c.info.span, &c.info.qualified, Some(&c.ty), c.declared.as_ref()));
+    lir.states.iter().for_each(|s| f(s.info.span, &s.info.qualified, Some(&s.ty), Some(&s.check)));
+    let fns = lir.fns.iter().map(|d| (&d.info, &d.params, &d.result, &d.result_check));
+    let rules = lir.rules.iter().map(|d| (&d.info, &d.params, &d.result, &d.result_check));
+    let tests = lir.tests.iter().map(|d| (&d.info, &d.params, &d.result, &d.result_check));
+    for (info, ps, result, check) in fns.chain(rules).chain(tests) {
+        params(info.span, &info.qualified, ps, f);
+        f(info.span, &info.qualified, Some(result), check.as_ref());
     }
-    for d in &lir.rules {
-        params(&d.info, &d.params, f);
-        f(&d.info, Some(&d.result), d.result_check.as_ref());
+    lir.laws.iter().for_each(|l| params(l.info.span, &l.info.qualified, &l.params, f));
+    for h in &lir.handlers {
+        for o in &h.ops {
+            let decl = format!("{}.{}.{}", h.library, h.name, o.name);
+            o.params.iter().for_each(|ps| params(o.span, &decl, ps, f));
+            f(o.span, &decl, Some(&o.result), None);
+        }
     }
-    for t in &lir.tests {
-        params(&t.info, &t.params, f);
-        f(&t.info, Some(&t.result), t.result_check.as_ref());
+    for p in &lir.pretends {
+        params(p.span, &p.name, &p.config, f);
+        params(p.span, &p.name, &p.state, f);
     }
-    lir.laws.iter().for_each(|l| params(&l.info, &l.params, f));
 }
 
 /// Where a node like this is, named as [`name`] names it.

@@ -15,6 +15,7 @@ use spec_lang_lir::pending::{self, Form};
 use spec_lang_lir::print::{json, text as as_text};
 use spec_lang_lir::program::*;
 use spec_lang_lir::{DTy, LTy, Prim};
+use spec_lang_syntax::Span;
 
 macro_rules! forms {
     ($($form:ident,)*) => { &[$((stringify!($form), pending::$form),)*] };
@@ -322,6 +323,7 @@ fn plain() -> Lir {
             fails: None,
             open: false,
             native: None,
+            span: one().span,
         }],
         pretend: None,
     });
@@ -416,7 +418,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("installs", |l| {
             let handler = HandlerId(0);
             let (config, state, arms) = (Vec::new(), Vec::new(), vec![None]);
-            l.pretends.push(Pretend { name: "Off".into(), handler, config, state, arms });
+            l.pretends.push(Pretend { name: "Off".into(), span: one().span, handler, config, state, arms });
             l.tests[0].given.push(Given::Install { pretend: PretendId(0), args: Vec::new() });
         }),
         ("laws", |l| l.laws[0].trace = None),
@@ -448,4 +450,35 @@ fn a_program_is_refused_with_every_form_it_holds() {
     lir.fns[0].pre.push(contract());
     let refused = pending::refuse(&lir, &forms).unwrap_err();
     assert_eq!(refused.len(), 2, "{refused:?}");
+}
+
+/// A printer writes every operation of a library that a program uses, called or not, and every state of a pretend.
+#[test]
+fn an_operation_that_nobody_calls_is_refused_by_its_type() {
+    let at = |lo| Span { lo, ..one().span };
+    let mut lir = plain();
+    lir.fns.pop();
+    let op = |params, result, lo| HandlerOp {
+        name: "later".into(),
+        kind: OpKind::Fn,
+        params,
+        result,
+        uses: Vec::new(),
+        fails: None,
+        open: false,
+        native: None,
+        span: at(lo),
+    };
+    lir.handlers[0].ops.push(op(None, LTy::list(LTy::Float), 7));
+    lir.handlers[0].ops.push(op(Some(vec![param("t", LTy::Time, DTy::Time)]), LTy::Unit, 8));
+    let state = vec![param("sent", LTy::Bytes, DTy::Bytes)];
+    let (name, handler) = ("Off".into(), HandlerId(0));
+    lir.pretends.push(Pretend { name, span: at(9), handler, config: Vec::new(), state, arms: Vec::new() });
+    for (form, place, decl) in
+        [(pending::floats as Form, 7, "lib.h.later"), (pending::times, 8, "lib.h.later"), (pending::bytes, 9, "Off")]
+    {
+        let found = form(&lir);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].span, found[0].decl.as_deref()), (Some(at(place)), Some(decl)));
+    }
 }

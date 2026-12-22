@@ -39,7 +39,7 @@ pub enum LTy {
     Url,
     /// Stored as `Text`.
     Token,
-    /// An index into [`crate::Lir::automata`], stored as `Int`.
+    /// An index into [`crate::Lir::patterns`], stored as `Int`.
     Regex,
     /// binary64 with one NaN. A type of the runtime.
     Float,

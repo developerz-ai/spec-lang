@@ -693,17 +693,17 @@ class World:
         if timers:
             for i, t in enumerate(self.timers):
                 if self.fires is None or t["rule"] in self.fires:
-                    found.append((t["due"], (0, order[t["rule"]]), i, lambda t=t: self.fire(t)))
+                    found.append((t["due"], (0, order[t["rule"]], 0), i, lambda t=t: self.fire(t)))
         for i, edge in enumerate(self.prog.get("flow", [])):
             if "after" in edge:
                 for key, at in self.since.items():
                     if self.rows[key] == edge["from"]:
                         act = lambda i=i, key=key: self.expire(i, key)
-                        found.append((at + edge["after"], (1, i), key, act))
+                        found.append((at + edge["after"], (1, i, 0), key, act))
         for by_key in self.runs.values():
             for r in by_key.values():
                 if not r.ended and r.wakes is not None:
-                    found.append((r.wakes, (0, order[r.task]), r.number, lambda r=r: self.wake(r)))
+                    found.append((r.wakes, (0, order[r.task], 1), r.number, lambda r=r: self.wake(r)))
         return sorted(found, key=lambda x: x[:3])
 
     def fire(self, timer):
