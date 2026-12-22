@@ -32,7 +32,9 @@ pub mod library;
 mod load;
 mod lower;
 pub mod names;
+mod native;
 pub mod num;
+mod number;
 pub mod program;
 pub mod refs;
 pub mod shape;
@@ -43,9 +45,13 @@ pub use error::IrError;
 pub use expr::*;
 pub use ids::*;
 pub use library::*;
-pub use load::{LoadFailure, load_file, load_project, load_project_with, load_sources, load_sources_with};
+pub use load::{
+    LoadFailure, Texts, load_file, load_project, load_project_with, load_sources, load_sources_with, load_texts,
+    read_project,
+};
 pub use lower::text::{escape, note_text};
 pub use names::{NameTarget, NameUse};
+pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use program::*;
-pub use shape::{Shapes, is_refined, open};
-pub use ty::{Claim, Ty};
+pub use shape::{Shapes, is_refined, open, within};
+pub use ty::*;

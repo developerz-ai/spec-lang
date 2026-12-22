@@ -5,6 +5,7 @@ use crate::library::LibPath;
 use crate::lower::lower_program;
 use crate::program::Program;
 use spec_lang_syntax::SourceMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Loading stopped: the errors, and the sources their spans point into.
@@ -35,25 +36,39 @@ pub fn load_project(dir: &Path) -> Result<Program, LoadFailure> {
 
 /// [`load_project`] with an explicit library search path.
 pub fn load_project_with(dir: &Path, libs: &LibPath) -> Result<Program, LoadFailure> {
-    if dir.is_file() {
-        let name = dir.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        return load_sources_with(vec![(name, dir.display().to_string(), read(dir)?)], libs);
+    load_texts(dir, &read_project(dir)?, libs)
+}
+
+/// The texts of a project, each by its path from the project's directory. A project that is one file is read as a
+/// directory with that file alone.
+pub type Texts = BTreeMap<PathBuf, String>;
+
+/// Every `.slg` file under `project`, or the one file it names, as it is on disk now.
+pub fn read_project(project: &Path) -> Result<Texts, LoadFailure> {
+    if project.is_file() {
+        let name = PathBuf::from(project.file_name().unwrap_or_default());
+        return Ok([(name, read(project)?)].into());
     }
-    if !dir.is_dir() {
-        return Err(LoadFailure::plain(IrError::load(format!("{}: no such file or directory", dir.display()))));
+    if !project.is_dir() {
+        return Err(LoadFailure::plain(IrError::load(format!("{}: no such file or directory", project.display()))));
     }
     let mut files = Vec::new();
-    walk(dir, &mut files).map_err(|e| LoadFailure::plain(IrError::load(format!("{}: {e}", dir.display()))))?;
-    let mut sources = Vec::new();
-    for f in files {
-        let rel = f.strip_prefix(dir).unwrap_or(&f).with_extension("");
-        let name = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join(".");
-        sources.push((name, f.display().to_string(), read(&f)?));
+    walk(project, &mut files).map_err(|e| LoadFailure::plain(IrError::load(format!("{}: {e}", project.display()))))?;
+    files.into_iter().map(|f| Ok((f.strip_prefix(project).unwrap_or(&f).to_path_buf(), read(&f)?))).collect()
+}
+
+/// Load the program that `texts` are, as if they were on disk in `project`.
+pub fn load_texts(project: &Path, texts: &Texts, libs: &LibPath) -> Result<Program, LoadFailure> {
+    if texts.is_empty() {
+        return Err(LoadFailure::plain(IrError::load(format!("{}: no .slg files", project.display()))));
     }
-    if sources.is_empty() {
-        return Err(LoadFailure::plain(IrError::load(format!("{}: no .slg files", dir.display()))));
-    }
-    load_sources_with(sources, libs)
+    let dir = if project.is_file() { project.parent().unwrap_or(project) } else { project };
+    let sources = texts.iter().map(|(path, text)| {
+        let module = path.with_extension("");
+        let names = module.components().map(|c| c.as_os_str().to_string_lossy().into_owned());
+        (names.collect::<Vec<_>>().join("."), dir.join(path).display().to_string(), text.clone())
+    });
+    load_sources_with(sources.collect(), libs)
 }
 
 /// Load one file as one module.
