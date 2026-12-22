@@ -217,9 +217,9 @@ impl Site<'_, '_> {
                 if !r.uses.is_empty() {
                     rows.push(("@uses".to_string(), code(&r.uses.join(", "))));
                 }
-                for g in &r.guards {
+                for (note, g) in r.clauses() {
                     rows.push((
-                        "@guard".to_string(),
+                        format!("@{note}"),
                         format!("{} else <code>{}</code>", code(&f.src(g.cond.span)), h(&g.error.error.name)),
                     ));
                 }

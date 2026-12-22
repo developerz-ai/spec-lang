@@ -429,7 +429,7 @@ impl<'p> Ctx<'p> {
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Run {
         let test = self.prog.test(t);
         let decl = self.prog.qualified(&test.info);
-        let stopped = |h: Halt, span, at: Option<String>| {
+        let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>| {
             let place = |d: Diag| {
                 let d = d.in_decl(&decl);
                 at.clone().map_or(d.clone(), |at| d.with_at(at))
@@ -440,6 +440,7 @@ impl<'p> Ctx<'p> {
                     let d = Diag::new(Severity::Failure, "F-TEST", what)
                         .with_span(span)
                         .with_note("write `-> fail Name;` if the refusal is expected");
+                    let d = it.why_refused(d, &f);
                     Run::Refused(f, place(d))
                 }
                 Halt::Blocked(d) => Run::Blocked(place(*d)),
@@ -448,7 +449,7 @@ impl<'p> Ctx<'p> {
         };
         let mut env = match it.bind(&test.info, &test.params, args) {
             Ok(env) => env,
-            Err(h) => return stopped(h, test.info.name_span, None),
+            Err(h) => return stopped(it, h, test.info.name_span, None),
         };
         if let Some(record) = &mut it.record {
             for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(&p.name)?))) {
@@ -463,12 +464,12 @@ impl<'p> Ctx<'p> {
                     value = v;
                     break;
                 }
-                Err(h) => return stopped(h, s.span, Some(format!("body.stmt[{i}]"))),
+                Err(h) => return stopped(it, h, s.span, Some(format!("body.stmt[{i}]"))),
             }
         }
         match it.check_result(&env, &test.info, &test.result, &value) {
             Ok(()) => Run::Pass { world: it.world.clone(), value },
-            Err(h) => stopped(h, test.info.name_span, None),
+            Err(h) => stopped(it, h, test.info.name_span, None),
         }
     }
 }

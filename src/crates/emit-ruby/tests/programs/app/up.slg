@@ -15,8 +15,8 @@ state level: Int where root(self) >= 0 = root(17);
 @why("one command")
 @on(cli("up"))
 @uses(level.write, out.write)
-pub rule up(by: Small) = {
-  level = level + by;
+pub rule up(steps: Small) = {
+  level = level + steps;
   out.line("{level}");
 }
 

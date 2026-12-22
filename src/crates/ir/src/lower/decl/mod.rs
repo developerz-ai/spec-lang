@@ -15,6 +15,7 @@ mod test;
 mod type_;
 
 pub(crate) use params::body_expr;
+pub(crate) use rule::{clause_error, refusal};
 pub(crate) use type_::{add_core, flatten_bar};
 
 use super::cx::R;

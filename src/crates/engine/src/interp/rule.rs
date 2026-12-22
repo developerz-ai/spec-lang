@@ -3,6 +3,7 @@
 use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
+use crate::machine::{Refusal, RefusedBy};
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
@@ -29,14 +30,14 @@ impl Interp<'_> {
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.made(DeclRef::Rule(r), &env);
         self.machine.bound.get_or_insert_with(|| env.values());
-        self.access(&mut env, &d.access)?;
+        self.access(&mut env, r, &d.access)?;
         let keyed = self.keyed(&mut env, r, d)?;
         if let Some(reply) = keyed.as_ref().map_or(Ok(None), |call| self.replay(call))? {
             return Ok(reply);
         }
         self.entry_moves(&mut env, &d.entry_moves)?;
         self.check_pre(&mut env, &d.info, &d.pre)?;
-        d.guards.iter().try_for_each(|g| self.guard(&mut env, &d.info, g))?;
+        d.guards.iter().try_for_each(|g| self.clause(&mut env, r, "guard", g))?;
         self.save_old(&mut env, &d.post)?;
         let v = match d.kind {
             RuleKind::Rule => self.body(&mut env, &d.info, &d.body)?,
@@ -50,18 +51,24 @@ impl Interp<'_> {
         Ok(v)
     }
 
-    /// A condition that is false, or fails, refuses the call with the error its clause names.
-    fn guard(&mut self, env: &mut Env, decl: &DeclInfo, g: &Guard) -> Halted<()> {
+    /// A clause of `@guard` or `@access`, as `note` says: a condition that is false, or fails, refuses the call with the
+    /// error the clause names. The caller learns that name; the clause is for whoever reads the report of a test.
+    pub(crate) fn clause(&mut self, env: &mut Env, r: RuleId, note: &'static str, g: &Guard) -> Halted<()> {
         let holds = self.eval(env, &g.cond);
         // A condition that fails refuses as one that is false.
         let answer = holds.as_ref().unwrap_or(&Value::Bool(false));
         self.went(g.cond.span, answer);
-        self.decides("guard", g.cond.span, answer);
+        self.decides(note, g.cond.span, answer);
         match holds {
             Ok(Value::Bool(true)) => Ok(()),
-            Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => Err(Halt::Fail(self.failure(env, &g.error)?)),
-            Ok(other) => Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "a guard condition is a Bool")
-                .with_decl(self.prog.qualified(decl))
+            Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => {
+                let failure = self.failure(env, &g.error)?;
+                let by = RefusedBy::Clause { note, at: g.span };
+                self.machine.refusal = Some(Refusal { failure: failure.clone(), rule: r, by });
+                Err(Halt::Fail(failure))
+            }
+            Ok(other) => Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "the condition of a clause is a Bool")
+                .with_decl(self.prog.qualified(&self.prog.rule(r).info))
                 .with_expected("Bool", crate::display::show(self.prog, &other))
                 .into()),
             Err(h) => Err(h),

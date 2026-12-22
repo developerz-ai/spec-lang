@@ -16,7 +16,7 @@ impl Interp<'_> {
         self.watch.as_ref()?.log.as_ref()
     }
 
-    fn source(&self, at: Span) -> String {
+    pub(crate) fn source(&self, at: Span) -> String {
         self.prog.snippet(at).split_whitespace().collect::<Vec<_>>().join(" ")
     }
 

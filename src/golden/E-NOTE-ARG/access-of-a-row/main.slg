@@ -1,0 +1,4 @@
+state n: Int = 0;
+
+@access(by -> all) //~ E-NOTE-ARG
+rule set(by: Int) = { n = by; }

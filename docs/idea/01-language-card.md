@@ -65,7 +65,7 @@ Callers never change when the body does.
 | `@given(state -> value, handler, other_test)` | starting world of a test; a test name starts from its end state |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |
 | `@pii` `@secret` `@tenant(x)` | information-flow labels, also on parameters |
-| `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On an entity: `@access(owner -> all, admin -> read)`. Absent where someone can call in: **denied**. Whether the call is legal now is a `@guard` |
+| `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On an entity: `@access(owner -> all, admin -> read)`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
 | `@edge(A -> B, via: rule, by: who, after: t)` | one legal move of a `flow`; any other fails `IllegalMove`; a self-move restarts `after`; `by` names a subject `fn` and adds to `@access` |
 | `@assume("reason")` | admits a claim unproven; always listed in reports |
 | `@target(x)` | choose a backend |

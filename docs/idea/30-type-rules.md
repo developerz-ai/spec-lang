@@ -212,7 +212,7 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 ```
 
-**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
+**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
 
 **Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
 
@@ -227,7 +227,9 @@ N-Once              a note appears once per declaration unless declared repeatab
                     (@guard, @edge, @access clauses, @retry)                           E-NOTE-DUP
 N-Clash             pairs declared contradictory, e.g. @memo with @alloc(none)        E-NOTE-CLASH
 N-Access            a declaration someone can call in to (a calling trigger, an app surface) has @access;
-                    one with no `by` and no way in has none                          E-ACCESS-MISSING / -ORPHAN
+                    where the trigger has no caller, as a command line, one that takes `by`  E-ACCESS-MISSING
+                    a clause that names `by` stands on a declaration with that parameter      E-ACCESS-ORPHAN
+                    what a pattern in a clause binds is in scope of that clause alone
 ```
 
 ```text

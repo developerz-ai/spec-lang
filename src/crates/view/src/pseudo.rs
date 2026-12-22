@@ -584,7 +584,7 @@ impl Printer<'_, '_> {
                 if !x.uses.is_empty() {
                     self.line(&format!("uses {}", x.uses.join(", ")));
                 }
-                for g in &x.guards {
+                for (_, g) in x.clauses() {
                     let text =
                         format!("require {} else fail {}", self.expr(&g.cond, Level::Implies), g.error.error.name);
                     self.line(&text);

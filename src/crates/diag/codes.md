@@ -40,10 +40,12 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
 | `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses` | `30` section 8 |
-| `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace | `30` section 8, E-Kind |
+| `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace; a clause of `@access` that does more than read states and the time | `30` section 8, E-Kind |
 | `E-WORLD` | two items of a `@given` that leave one module, one place of a state or the clock different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
-| `E-GUARD-FORM` | a `@guard` clause is not `condition else Error` | card, Core notes: `@guard(p else Err)` |
+| `E-GUARD-FORM` | a `@guard` clause is not `condition else Error`, or what stands behind the `else` of a clause of `@guard` or `@access` is no name | card, Core notes: `@guard(p else Err)`, `@access(p else Err)` |
+| `E-ACCESS-MISSING` | a rule that a trigger or an app lets the outside call and that takes the caller, `by`, without an `@access`; it offers the `fn`s of its module that ask about `by` | `27-authorization.md`; `30` section 9, N-Access |
+| `E-ACCESS-ORPHAN` | an `@access` that names `by` on a declaration without that parameter | `30` section 9, N-Access |
 | `E-UNSUPPORTED` | a form this toolchain does not implement yet; never a silent wrong answer | `src/README.md`, Limits |
 | `E-OPEN` | two behaviours remain; the diagnostic lists both as alternatives | card, Minimal and sufficient |
 
@@ -105,8 +107,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
 | `E-FLOW-EDGE` | an `@edge` that names no variant, no rule that writes the place, or a bad subject | access |
 | `E-FLOW-MOVE` | a rule writes a move no edge allows it | access |
-| `E-ACCESS-MISSING` | a rule or query reachable from outside that says nothing about its caller | access |
-| `E-ACCESS-ORPHAN` | an `@access` that names a caller the declaration does not have | access |
 | `E-ALTITUDE` | `own ref mut`, an atomic or a device outside a body that may use it | machine |
 | `E-PLACE-MOVED` | a use after a move | machine |
 | `E-PLACE-LEAK` | an owned value that a `machine` body neither moves nor consumes on every path | machine |

@@ -51,9 +51,9 @@ pub enum Op {
     Method,
     /// Two arguments in each other's place.
     Arguments,
-    /// A guard that lets everybody pass.
+    /// A clause of `@guard` or `@access` that lets everybody pass.
     GuardGone,
-    /// Two guards in the other order: another refusal when both refuse.
+    /// Two of its clauses in the other order: another refusal when both refuse.
     GuardOrder,
     /// A statement that is not there.
     StatementGone,

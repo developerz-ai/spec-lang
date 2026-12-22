@@ -130,6 +130,27 @@ test counts = {
 }
 ```
 
+## `E-ACCESS-MISSING` `E-ACCESS-ORPHAN`
+
+> may this caller call at all: a Bool over `by` and the parameters, default `NotFound`
+
+```slg
+state owner: Int = 1;
+state open: Bool = true;
+
+@access(by == owner)
+@guard(open else Closed)
+rule close(by: Int) = {
+  open = false;
+}
+
+test only_the_owner_closes = {
+  close(2) -> fail NotFound;
+  close(1);
+  close(1) -> fail Closed;
+}
+```
+
 ## `E-GUARD-FORM` `E-CLAIM`
 
 > runtime refusal with a typed error, checked before the body

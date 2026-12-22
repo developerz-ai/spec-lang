@@ -15,7 +15,8 @@ const LIKE: [(&str, &str); 4] = [("all", "any"), ("min", "max"), ("first", "last
 pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
     let (DeclRef::Fn(_) | DeclRef::Rule(_), Some(decl)) = (d, p.ast_of(d)) else { return Vec::new() };
     let mut out = Changes { p, d, out: Vec::new() };
-    out.guards(decl);
+    out.clauses(decl, "access");
+    out.clauses(decl, "guard");
     if let Tail::Body(Body::Value(body)) = &decl.tail {
         walk::value(body, &mut |node| out.node(node));
     }
@@ -23,10 +24,14 @@ pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
 }
 
 /// The changes of `d` that could mend it: one sign, number, name or order for another. A guard, a side of a condition
-/// or a statement is never taken away: that turns a check green by doing less.
+/// or a statement is never taken away: that turns a check green by doing less. Who may call is not changed at all: the
+/// one who answers for it says so.
 pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
+    let notes = p.ast_of(d).into_iter().flat_map(|decl| &decl.notes);
+    let access: Vec<Span> = notes.filter(|n| n.path.dotted() == "access").map(|n| n.span).collect();
+    let says_who = |m: &Mutant| access.iter().any(|at| at.lo < m.span.hi && m.span.lo < at.hi);
     let mut out = Vec::new();
-    for m in changes(p, d) {
+    for m in changes(p, d).into_iter().filter(|m| !says_who(m)) {
         match m.op {
             Op::Number => out.extend(one_less(m.was(p)).map(|text| Mutant { text, ..m.clone() })),
             Op::Arithmetic => {
@@ -75,13 +80,15 @@ impl<'p> Changes<'p> {
         self.p.snippet(e.span)
     }
 
-    /// Clauses are asked in their order, and the first that refuses says why.
-    fn guards(&mut self, decl: &Decl) {
-        let notes = decl.notes.iter().filter(|n| n.path.dotted() == "guard");
+    /// The clauses of `@guard` or `@access` are asked in their order, and the first that refuses says why.
+    fn clauses(&mut self, decl: &Decl, note: &str) {
+        let notes = decl.notes.iter().filter(|n| n.path.dotted() == note);
         let clauses: Vec<&Arg> = notes.flat_map(|n| n.args.iter().flatten()).collect();
         for (i, clause) in clauses.iter().enumerate() {
-            let ExprKind::Else(cond, _) = &clause.value.kind else { continue };
-            self.put(Op::GuardGone, cond.span, "true");
+            let cond = if let ExprKind::Else(cond, _) = &clause.value.kind { cond } else { &clause.value };
+            if self.text(cond) != "true" {
+                self.put(Op::GuardGone, cond.span, "true");
+            }
             self.negated(cond);
             walk::expr(cond, &mut |node| self.node(node));
             if let Some(next) = clauses.get(i + 1) {

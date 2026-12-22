@@ -130,7 +130,8 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         memo,
     } = d;
     header(info, params, *result_own)?;
-    clauses(access, pre, post)?;
+    none(access.first().map(|g| g.span), "`@access` on a `fn`")?;
+    contracts(pre, post)?;
     cost(budget)?;
     none(memo.as_ref().map(|m| m.span), "`@memo`")
 }
@@ -159,8 +160,8 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     } = d;
     none((*kind == ir::RuleKind::Task).then_some(info.name_span), "kind `task`")?;
     header(info, params, *result_own)?;
-    clauses(access, pre, post)?;
-    none(guards.iter().find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span), "the data of a guard's error")?;
+    contracts(pre, post)?;
+    none(access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span), "the data of a guard's error")?;
     none(idempotent.as_ref().map(|e| e.span), "`@idempotent`")?;
     none(retry.first().map(|r| r.span), "`@retry`")?;
     none(entry_moves.first().map(|m| m.place.span), "a move of a `flow`")?;
@@ -215,8 +216,7 @@ pub(super) fn fields(fields: &[ir::Field]) -> R<()> {
     none(fields.iter().find(|f| !f.labels.is_empty()).map(|f| f.span), "a label")
 }
 
-fn clauses(access: &[ir::Guard], pre: &[ir::Contract], post: &[ir::Contract]) -> R<()> {
-    none(access.first().map(|g| g.span), "`@access`")?;
+fn contracts(pre: &[ir::Contract], post: &[ir::Contract]) -> R<()> {
     none(pre.first().map(|c| c.span), "`@pre`")?;
     none(post.first().map(|c| c.span), "`@post`")
 }

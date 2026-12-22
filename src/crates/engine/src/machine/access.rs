@@ -1,13 +1,30 @@
-//! `@access`: who may call (card, Access).
+//! `@access`: who may call (`docs/idea/27-authorization.md`).
 
-use crate::error::{Halt, Halted};
+use crate::error::Halted;
 use crate::eval::Env;
 use crate::interp::Interp;
-use spec_lang_ir::Guard;
+use crate::machine::RefusedBy;
+use crate::value::Failure;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{Guard, RuleId};
 
 impl Interp<'_> {
     /// Every clause holds of the caller, before anything else of the call is looked at.
-    pub(crate) fn access(&mut self, _env: &mut Env, clauses: &[Guard]) -> Halted<()> {
-        clauses.first().map_or(Ok(()), |c| Err(Halt::unsupported(c.span, "`@access`")))
+    pub(crate) fn access(&mut self, env: &mut Env, r: RuleId, clauses: &[Guard]) -> Halted<()> {
+        clauses.iter().try_for_each(|c| {
+            let mark = env.mark();
+            let asked = self.clause(env, r, "access", c);
+            env.truncate(mark);
+            asked
+        })
+    }
+
+    /// `d`, which says that a step gave `f`, with what refused it: an error alone, `NotFound` above all, does not.
+    pub fn why_refused(&self, d: Diag, f: &Failure) -> Diag {
+        let Some(last) = self.machine.refusal.as_ref().filter(|r| std::ptr::eq(&*r.failure, f)) else { return d };
+        let rule = self.prog.qualified(&self.prog.rule(last.rule).info);
+        d.with_note(match last.by {
+            RefusedBy::Clause { note, at } => format!("`{rule}` refused it: `@{note}({})` does not hold", self.source(at)),
+        })
     }
 }

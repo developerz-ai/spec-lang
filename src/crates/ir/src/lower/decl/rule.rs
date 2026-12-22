@@ -5,9 +5,10 @@ use crate::error::IrError;
 use crate::expr::{Args, ErrorRef, Failure};
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{BodyKind, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::note::clauses;
 use crate::program::*;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
 
 impl Lowerer {
@@ -28,24 +29,20 @@ impl Lowerer {
 
     pub(super) fn rule_body(&mut self, r: RuleId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let mut cx = self.params_cx(m, BodyKind::Rule, &decl.params);
+        let mut access = Vec::new();
+        for clause in clauses(&decl.notes, "access") {
+            let at = format!("access[{}]", access.len());
+            // Who may call is asked by itself: what a clause binds is gone behind it.
+            let mark = cx.mark();
+            access.push(self.access_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
+            cx.pop_to(mark);
+        }
         let idempotent = self.idempotent_of(&mut cx, decl)?;
         let mut guards = Vec::new();
         for clause in clauses(&decl.notes, "guard") {
             let at = format!("guard[{}]", guards.len());
-            let AK::Else(cond, err) = &clause.kind else {
-                return Err(IrError::error("E-GUARD-FORM", clause.span, "a guard clause is `condition else Error`")
-                    .with_at(at)
-                    .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
-            };
-            let Some(error) = err.as_name() else {
-                return Err(
-                    IrError::error("E-GUARD-FORM", err.span, "the error of a guard clause is a name").with_at(at)
-                );
-            };
             // What it binds is in scope of the clauses behind it, and of the body.
-            let cond = self.lower_condition(&mut cx, cond).map_err(|e| e.with_at(at))?;
-            let error = ErrorRef { name: error.to_string(), ty: None, span: err.span };
-            guards.push(Guard { cond, error: Failure { error, args: Args::default() }, span: clause.span });
+            guards.push(self.guard_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
         }
         let uses = self.uses_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
@@ -64,6 +61,7 @@ impl Lowerer {
             }
         };
         let x = &mut self.prog.rules[r.index()];
+        x.access = access;
         x.idempotent = idempotent;
         x.guards = guards;
         x.uses = uses;
@@ -71,4 +69,28 @@ impl Lowerer {
         x.body = body;
         Ok(())
     }
+
+    /// `condition else Error` of a `@guard`.
+    fn guard_clause(&mut self, cx: &mut Cx, clause: &ast::Expr) -> R<Guard> {
+        let AK::Else(cond, err) = &clause.kind else {
+            return Err(IrError::error("E-GUARD-FORM", clause.span, "a guard clause is `condition else Error`")
+                .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
+        };
+        let error = clause_error(err)?;
+        let cond = self.lower_condition(cx, cond)?;
+        Ok(Guard { cond, error, span: clause.span })
+    }
+}
+
+/// The error behind the `else` of a clause.
+pub(crate) fn clause_error(err: &ast::Expr) -> R<Failure> {
+    let Some(name) = err.as_name() else {
+        return Err(IrError::error("E-GUARD-FORM", err.span, "the error of a clause is a name"));
+    };
+    Ok(refusal(name, err.span))
+}
+
+/// The failure `name`, which says nothing more.
+pub(crate) fn refusal(name: &str, span: Span) -> Failure {
+    Failure { error: ErrorRef { name: name.to_string(), ty: None, span }, args: Args::default() }
 }

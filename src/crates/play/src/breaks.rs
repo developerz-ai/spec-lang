@@ -2,7 +2,7 @@
 //!
 //! | Edit | In |
 //! |---|---|
-//! | a guard is gone | a rule |
+//! | a clause of `@guard` or `@access` is gone | a rule |
 //! | a statement is gone | the body of a rule |
 //! | an operator is its neighbour: `<` for `<=`, `-` for `+`, `!=` for `==`, `or` for `and` | a rule or a `fn`, its guards included |
 //!
@@ -61,13 +61,13 @@ fn rules(p: &Program) -> impl Iterator<Item = &RuleDecl> {
 
 fn guards(p: &Program) -> Vec<Break> {
     let of = |r: &RuleDecl| -> Vec<Break> {
-        let gone = |g: &Guard| Break {
+        let gone = |(note, g): (&str, &Guard)| Break {
             decl: p.qualified(&r.info),
-            does: format!("the guard `{}` is gone", one_line(p.snippet(g.span))),
+            does: format!("the {note} `{}` is gone", one_line(p.snippet(g.span))),
             span: whole_clause(p, g.span),
             text: "",
         };
-        r.guards.iter().map(gone).collect()
+        r.clauses().map(gone).collect()
     };
     rules(p).flat_map(of).collect()
 }
@@ -114,7 +114,7 @@ fn operators(p: &Program) -> Vec<Break> {
     let mut out = Vec::new();
     for r in rules(p) {
         let decl = p.qualified(&r.info);
-        for e in r.guards.iter().map(|g| &g.cond).chain(r.body.expr()) {
+        for e in r.clauses().map(|(_, g)| &g.cond).chain(r.body.expr()) {
             operators_in(p, &decl, e, &mut out);
         }
     }

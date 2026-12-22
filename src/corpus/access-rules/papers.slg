@@ -1,0 +1,198 @@
+// access-rules pins: `@access` is asked first, before every guard. A clause that is false
+// or that fails, over a row that is not there, denies the call: `NotFound`, or the error the clause names. The first clause
+// that says no gives the error. A rule inside a rule is asked too, about the `by` it is given. What a clause reads is not in
+// `@uses`, and what it binds is gone behind it.
+
+type UserId = 1..=4;
+type PaperId = 1..=3;
+type Kind = Person | Agent(of: UserId);
+type User(kind: Kind = Person, admin: Bool = false);
+type Paper(owner: UserId, title: Text, readers: Set[UserId] = Set(), locked: Bool = false);
+
+state users: Map[UserId, User];
+state papers: Map[PaperId, Paper];
+
+const ana: UserId = 1;
+const bob: UserId = 2;
+const bot: UserId = 3;
+const eve: UserId = 4;
+
+fn member(by: UserId) -> Bool = by in users;
+
+fn person(by: UserId) -> Bool = member(by) and users[by].kind == Person;
+
+fn admin(by: UserId) -> Bool = users[by].admin;
+
+fn acts_for(by: UserId, user: UserId) -> Bool = by == user or users[by].kind.is(Agent(user));
+
+@why("whoever is a member may write a paper of their own")
+@access(member(by))
+@guard(not (id in papers) else Taken)
+@uses(papers.write)
+pub rule write(by: UserId, id: PaperId, title: Text) = {
+  papers[id] = Paper(owner: by, title: title);
+}
+
+@why("an agent does the small work of the one it acts for")
+@access(acts_for(by, user: papers[id].owner))
+@guard(not papers[id].locked else Locked, title != papers[id].title else Same)
+@uses(papers.write)
+pub rule rename(by: UserId, id: PaperId, title: Text) = {
+  papers[id].title = title;
+}
+
+@why("handing out a paper is done in person, never by an agent")
+@access(papers[id].owner == by, person(by) else InPerson)
+@guard(to in users else NoSuchUser)
+@uses(papers.write, users.read)
+pub rule share(by: UserId, id: PaperId, to: UserId) = {
+  papers[id].readers.insert(to);
+}
+
+@why("that there are admins is known to every member")
+@access(member(by))
+@access(admin(by) else Forbidden)
+@guard(id in papers else NoPaper)
+@uses(papers.write)
+pub rule lock(by: UserId, id: PaperId) = {
+  papers[id].locked = true;
+}
+
+@why("a paper goes with everything its owner may do to it")
+@uses(papers.write, users.read)
+pub rule rename_and_share(by: UserId, id: PaperId, title: Text, to: UserId) = {
+  rename(by, id: id, title: title);
+  share(by, id: id, to: to);
+}
+
+@why("nobody calls it: it acts for whom the data names, who is asked about then")
+@uses(papers.write)
+pub rule tidy() -> Int = {
+  var done = 0;
+  for id in papers.keys {
+    let ok = rename_quietly(id) else false;
+    if ok { done = done + 1; }
+  }
+  return done;
+}
+
+rule rename_quietly(id: PaperId) -> Bool = {
+  let by = papers[id].owner;
+  rename(by, id: id, title: papers[id].title.trim());
+  return true;
+}
+
+@why("an agent is told for whom it acts, and the name it finds is not one of the body")
+@access(users[by].kind.is(Agent(of)) and papers[id].owner == of)
+@uses(papers.write)
+pub rule sign(by: UserId, id: PaperId) = {
+  let of = "for {papers[id].owner}";
+  papers[id].title = "{papers[id].title}, {of}";
+}
+
+@why("a member may be taken away, and with that all they may do")
+@access(admin(by))
+@uses(users.write)
+pub rule expel(by: UserId, user: UserId) = {
+  users.remove(user);
+}
+
+// ---- tests ----
+
+@given(
+  users -> Map(1 -> User(), 2 -> User(admin: true), 3 -> User(kind: Agent(1))),
+  papers -> Map(1 -> Paper(owner: 1, title: "Plan")),
+)
+test office = {
+  assert member(ana) and member(bob) and member(bot) and not member(eve);
+  assert acts_for(bot, user: ana) and not acts_for(bot, user: bob);
+}
+
+@given(office)
+test a_denied_call_says_nothing_and_does_nothing = {
+  rename(bob, id: 1, title: "Mine") -> fail NotFound;
+  // Nobody has a paper 2: the same answer.
+  rename(bob, id: 2, title: "Mine") -> fail NotFound;
+  // And so has somebody of whom nothing is known.
+  rename(eve, id: 1, title: "Mine") -> fail NotFound;
+  papers[1] -> Paper(owner: 1, title: "Plan");
+  rename(ana, id: 1, title: "Mine");
+  papers[1].title -> "Mine";
+}
+
+@given(office)
+test before_the_guards = {
+  write(eve, id: 1, title: "New") -> fail NotFound;
+  write(bob, id: 1, title: "New") -> fail Taken;
+  rename(bob, id: 1, title: "Plan") -> fail NotFound;
+  rename(ana, id: 1, title: "Plan") -> fail Same;
+}
+
+@given(office)
+test the_first_clause_that_says_no = {
+  share(bot, id: 1, to: 2) -> fail NotFound;
+  share(ana, id: 1, to: eve) -> fail NoSuchUser;
+  lock(eve, id: 1) -> fail NotFound;
+  lock(ana, id: 1) -> fail Forbidden;
+  // Whether there is a paper is asked of who may lock one.
+  lock(ana, id: 3) -> fail Forbidden;
+  lock(bob, id: 3) -> fail NoPaper;
+  lock(bob, id: 1);
+  rename(ana, id: 1, title: "Mine") -> fail Locked;
+  rename(ana, id: 1, title: "Plan") -> fail Locked;
+}
+
+@given(office, papers -> Map(2 -> Paper(owner: 3, title: "Notes")))
+test in_person = {
+  share(bot, id: 2, to: 1) -> fail InPerson;
+  rename(bot, id: 2, title: "Notes 2");
+  papers[2].title -> "Notes 2";
+}
+
+@given(office)
+test a_rule_in_a_rule_is_asked_too = {
+  // The agent may rename and may not share: neither is done.
+  rename_and_share(bot, id: 1, title: "Mine", to: 2) -> fail NotFound;
+  papers[1].title -> "Plan";
+  rename_and_share(ana, id: 1, title: "Mine", to: 2);
+  papers[1] -> Paper(owner: 1, title: "Mine", readers: Set(2));
+}
+
+@given(
+  users -> Map(1 -> User()),
+  papers -> Map(1 -> Paper(owner: 1, title: " a "), 2 -> Paper(owner: 4, title: " b ")),
+)
+test one_the_data_names_is_asked_now = {
+  // Four is gone, and an owner needs no row to act for themselves: `by == user` says so before `users[by]` is read.
+  tidy() -> 2;
+  papers.values.map(it.title) -> ["a", "b"];
+}
+
+@given(office)
+test who_is_gone_may_nothing = {
+  write(ana, id: 2, title: "More");
+  papers[2] -> Paper(owner: 1, title: "More");
+  expel(ana, user: 2) -> fail NotFound;
+  expel(bob, user: ana);
+  write(ana, id: 3, title: "Even more") -> fail NotFound;
+  // Their papers are still theirs.
+  rename(ana, id: 2, title: "Less");
+  share(ana, id: 2, to: bob) -> fail InPerson;
+}
+
+@given(office)
+test what_a_clause_binds_is_its_own = {
+  sign(ana, id: 1) -> fail NotFound;
+  sign(bot, id: 1);
+  papers[1].title -> "Plan, for 1";
+}
+
+law a_paper_changes_by_who_may(t: Trace[rename | share | lock | sign], p: PaperId) =
+  t.steps.all(s => p in s.before.papers and s.after.papers[p] != s.before.papers[p] implies
+    s.event.by == s.before.papers[p].owner
+    or s.before.users[s.event.by].admin
+    or s.before.users[s.event.by].kind == Agent(s.before.papers[p].owner));
+
+law who_is_expelled_changes_no_paper(t: Trace[write | share | lock | expel], u: UserId) =
+  t.steps.all(s => not (u in s.before.users) and s.event.by == u implies
+    s.after.papers == s.before.papers);

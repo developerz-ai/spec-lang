@@ -7,7 +7,7 @@ use crate::Loaded;
 use crate::test::{Trial, like};
 use spec_lang_diag::contract::{Checked as Counted, Effect, Fix};
 use spec_lang_diag::{Diag, Edit};
-use spec_lang_ir::DeclRef;
+use spec_lang_ir::{DeclRef, RuleDecl};
 use spec_lang_mutate::{Mutant, Op, repairs, wanted};
 use spec_lang_testing::{Allowance, Came, Check, Found, Judged, Runner, Since, Status, checks, place};
 use spec_lang_types::Checked;
@@ -57,8 +57,9 @@ impl<'a> Red<'a> {
     pub(super) fn reached(&self) -> Vec<DeclRef> {
         let p = &self.trial.base.program.prog;
         let last = |d: DeclRef| {
-            let guards = if let DeclRef::Rule(r) = d { &p.rule(r).guards[..] } else { &[] };
-            let places = std::iter::once(p.info(d).name_span).chain(guards.iter().map(|g| g.cond.span));
+            let rule = if let DeclRef::Rule(r) = d { Some(p.rule(r)) } else { None };
+            let clauses = rule.into_iter().flat_map(RuleDecl::clauses).map(|(_, g)| g.cond.span);
+            let places = std::iter::once(p.info(d).name_span).chain(clauses);
             places.filter_map(|at| Some(self.came.choices.get(&place(at))?.last)).max()
         };
         let mut called: Vec<(Reverse<u64>, DeclRef)> = p.own().filter_map(|d| Some((Reverse(last(d)?), d))).collect();

@@ -3,7 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::{Program, load_sources};
-use spec_lang_mutate::{Mutant, changes, denials};
+use spec_lang_mutate::{Mutant, changes, denials, repairs};
 
 fn load(text: &str) -> Program {
     load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()))
@@ -73,6 +73,25 @@ rule r(a: Bool) = {
         // Neither `return` stands before another statement of its block.
     ];
     assert_eq!(said(text, "m.r", changes), want);
+}
+
+/// Every mistake is made in who may call, and no mend is looked for there.
+#[test]
+fn who_may_call() {
+    let rest = "@guard(n > 0 else No)\nrule r(by: Int) = { return; }";
+    let text = &format!("state n: Int = 0;\n@access(by == 1)\n@access(true)\n{rest}");
+    let access = [
+        "guard gone: by == 1 | true",
+        "negate: == | !=",
+        "number: 1 | 2",
+        "guard order: by == 1)\n@access(true | true)\n@access(by == 1",
+        "negate: true | not (true)",
+    ];
+    let all = said(text, "m.r", changes);
+    assert_eq!(all[..access.len()], access);
+    let open = said(&format!("state n: Int = 0;\n{rest}"), "m.r", repairs);
+    assert!(!open.is_empty());
+    assert_eq!(said(text, "m.r", repairs), open);
 }
 
 #[test]

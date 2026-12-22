@@ -218,6 +218,7 @@ impl Interp<'_> {
         )
         .with_span(span)
         .with_expected(text(&wanted), text(&got));
+        let d = if let Err(f) = &got { self.why_refused(d, f) } else { d };
         Err(Halt::Check(Box::new(d)))
     }
 }

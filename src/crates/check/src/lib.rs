@@ -2,8 +2,9 @@
 //!
 //! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
 //!   covers the effects its body has, called rules and fns included; what is
-//!   computed outside a world reads none; every default, constant, state
-//!   initial value and argument of a note is of its declared type; every statement does something. What passes is a [`Checked`], the only program that runs or is lowered.
+//!   computed outside a world reads none; whoever may be called from outside says by whom; every default, constant, state
+//!   initial value and argument of a note is of its declared type; every statement does something. What passes is a
+//!   [`Checked`], the only program that runs or is lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -12,6 +13,7 @@
 //! Name, note, guard-form, arity and state-ownership errors come from the IR
 //! loader itself; this crate adds what needs the whole program.
 
+mod access;
 mod closed;
 mod defaults;
 mod dropped;
@@ -32,6 +34,7 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     let (typed, mut errors) = infer(&prog);
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
+    errors.extend(access::check_access(&prog));
     errors.extend(closed::check_closed(&prog, &fns));
     errors.extend(dropped::check_dropped(&prog, &typed, &fns, &rules, &errors));
     let program = Checked { prog, typed };

@@ -16,7 +16,7 @@ Each row is a form the design writes and the engine does not run. The diagnostic
 |---|---|---|
 | `Id[Org]`, `Id[User]` | `E-UNSUPPORTED` unsupported: the type `Id[Org]` | `type OrgId = 1..=4;`, `type UserId = 1..=4;` |
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | the literal `1` |
-| `@access(owns(by, org: org))` on each rule | `E-UNSUPPORTED` unsupported: the note `@access` on a `rule` | **a model, not the form**: a first guard `@guard(owns(by, org: org) else NotFound)`. It gives what the card promises for a direct call in a test (a denial is `NotFound`, before any guard); it says nothing about exposure, default denial or what a printer must emit |
+| `@access(owns(by, org: org))` on each rule | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | **a model, not the form**: a first guard `@guard(owns(by, org: org) else NotFound)`. It gives what the card promises for a direct call in a test (a denial is `NotFound`, before any guard); it says nothing about exposure, default denial or what a printer must emit |
 | `seats.entries` with `it.key`, `it.value` | `E-TYPE-MISMATCH` `Map(..) has no `entries`` , at run time, on the path that reaches it | `seats.keys` and `seats[k]` |
 | `@given(orgs[acme] -> Org(limit: 3), ...)` | `E-UNSUPPORTED` unsupported: the `@given` item `orgs[1] -> Org(limit: 3)` | whole places: `@given(orgs -> Map(1 -> Org(limit: 3)), seats -> Map(...))` |
 
@@ -28,7 +28,7 @@ Each row is a form the design writes and the engine does not run. The diagnostic
 
 ## Limits
 
-- The access model is a guard written by hand; nothing checks that it equals what `@access` will mean.
+- The access model is a guard written by hand; nothing checks that it equals what `@access` means.
 - Without `add`'s `Full` guard only the scenario `full` fails; `never_over` did not fail in 200 traces, because limits are drawn from `1..=500` and four users cannot fill them.
 - The law parameter `o` is one value per check (the engine's open choice 5), so each law is sampled for one organisation.
 - Mutants were run once, by hand, with seed 0.

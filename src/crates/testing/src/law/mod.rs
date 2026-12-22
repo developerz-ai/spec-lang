@@ -227,20 +227,21 @@ impl OneTrace {
 
     fn tally(&self, prog: &Program, law: &Law<'_>) -> Traces {
         let named = law.decl.trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-        let calls = named.iter().map(|r| self.calls_of(*r, &prog.rule(*r).guards)).collect();
+        let calls = named.iter().map(|r| self.calls_of(*r, prog.rule(*r))).collect();
         Traces { calls, ..Traces::one(self.run.steps.len(), self.run.start.is_some()) }
     }
 
     /// What came of the steps of one rule.
-    fn calls_of(&self, r: RuleId, guards: &[Guard]) -> Calls {
-        let mut calls = Calls { accepted: 0, refused: vec![0; guards.len() + 1] };
+    fn calls_of(&self, r: RuleId, rule: &RuleDecl) -> Calls {
+        let clauses: Vec<&str> = rule.clauses().map(|(_, g)| g.error.error.name.as_str()).collect();
+        let mut calls = Calls { accepted: 0, refused: vec![0; clauses.len() + 1] };
         for (_, reply) in self.run.steps.iter().filter(|(e, _)| e.rule() == Some(r)) {
             let refusal = if let Value::Variant(_, _, held) = reply { held.first() } else { None };
             let Some(Value::Failure(f)) = refusal else {
                 calls.accepted += 1;
                 continue;
             };
-            let at = guards.iter().position(|g| g.error.error.name == f.name).unwrap_or(guards.len());
+            let at = clauses.iter().position(|name| *name == f.name).unwrap_or(clauses.len());
             calls.refused[at] += 1;
         }
         calls

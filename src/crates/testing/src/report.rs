@@ -88,8 +88,8 @@ pub struct Traces {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Calls {
     pub accepted: u32,
-    /// How many were refused with the error of each guard, counted at the first one that has it; the last number is of
-    /// those that failed with another.
+    /// How many were refused with the error of each clause ([`spec_lang_ir::RuleDecl::clauses`]), counted at the first one
+    /// that has it; the last number is of those that failed with another.
     pub refused: Vec<u32>,
 }
 

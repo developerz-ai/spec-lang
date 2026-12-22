@@ -36,8 +36,8 @@ fn refused(p: &Program, law: &LawDecl, r: RuleId, calls: &Calls, result: &CheckR
     let message = format!("no call of `{name}` was accepted: all {all} were refused in {}", result.evidence);
     let mut d = Diag::warning("E-VACUOUS", at, message).with_decl(&result.decl);
     for (i, n) in calls.refused.iter().enumerate().filter(|(_, n)| **n > 0) {
-        d = d.with_note(match rule.guards.get(i) {
-            Some(g) => format!("{n} by `{}` else {}", p.snippet(g.cond.span), g.error.error.name),
+        d = d.with_note(match rule.clauses().nth(i) {
+            Some((_, g)) => format!("{n} by `{}` else {}", p.snippet(g.cond.span), g.error.error.name),
             None => format!("{n} by what the rule does after its guards"),
         });
     }

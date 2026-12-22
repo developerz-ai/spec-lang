@@ -217,7 +217,7 @@ fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Object> {
     let mut copy = it.fork();
     let Ok(mut env) = copy.bind(&rule.info, &rule.params, args) else { return Vec::new() };
     let mut out = Vec::new();
-    if !rule.guards.iter().all(|g| matches!(copy.eval_in(&mut env, &g.cond), Ok(Value::Bool(true)))) {
+    if !rule.clauses().all(|(_, g)| matches!(copy.eval_in(&mut env, &g.cond), Ok(Value::Bool(true)))) {
         return out;
     }
     for s in &body.stmts {

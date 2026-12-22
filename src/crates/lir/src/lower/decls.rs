@@ -203,11 +203,14 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let params = params(&mut t, &d.params)?;
     let mut guards = Vec::new();
     let written: Vec<&ir::Guard> = d.guards.iter().collect();
-    for (i, g) in d.guards.iter().enumerate() {
+    // No clause of `@access` sees what another binds.
+    let access = d.access.iter().map(|g| (g, GuardKind::Access, &[][..]));
+    let asked = d.guards.iter().enumerate().map(|(i, g)| (g, GuardKind::Guard, &written[..i]));
+    for (g, kind, before) in access.chain(asked) {
         let unmet = |_: &ir::Guard| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span);
-        let cond = t.behind(&written[..i], &g.cond, &unmet)?;
+        let cond = t.behind(before, &g.cond, &unmet)?;
         let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-        guards.push(Guard { cond, error, kind: GuardKind::Guard, span: g.span, via: Via::default() });
+        guards.push(Guard { cond, error, kind, span: g.span, via: Via::default() });
     }
     let (body, result, result_check) = body(&mut t, &written, &d.body, &d.info, &d.result, &d.uses)?;
     let triggers = d.triggers.iter().map(crate::manifest_of::trigger).collect::<R<_>>()?;

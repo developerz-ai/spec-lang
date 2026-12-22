@@ -6,6 +6,7 @@
 //! handler's operation has the effects its `@uses` declares in the library;
 //! a `foreign` declaration has the ones its `@uses` states, taken as written
 //! (they cannot be inferred). Both pass to whatever calls them.
+//! What `@access` reads is its own and not in `@uses`: who may call is read off the note.
 //! A state of the rule's own module is named bare (`tasks`), another's with
 //! its module's last segment (`board.tasks`).
 
@@ -197,7 +198,7 @@ pub(crate) fn checked<'a>(
 /// What a call of `f` does by itself; what it calls is named, not looked into.
 pub(crate) fn of_fn(p: &Program, f: &FnDecl) -> Effects {
     let mut e = body(p, &f.body, &f.uses);
-    e.join_calls(direct(p, &checked(&f.params, &f.access, &f.pre, &f.post)));
+    e.join_calls(direct(p, &checked(&f.params, &[], &f.pre, &f.post)));
     e
 }
 
@@ -210,7 +211,6 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
         .map(|r| {
             let mut e = body(p, &r.body, &r.uses);
             e.join_calls(direct(p, &checked(&r.params, &r.guards, &r.pre, &r.post)));
-            e.join_calls(direct(p, &checked(&[], &r.access, &[], &[])));
             e.join_calls(direct(p, &r.idempotent.iter().collect::<Vec<_>>()));
             e
         })
@@ -316,11 +316,14 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
 }
 
 const KEY: &str = "the key of `@idempotent`";
+const ACCESS: &str = "`@access`";
 
-/// `E-EFFECT-KIND` for a question that does something. What a guard, `@access`, `@pre` or `@post` asks may read a state,
-/// the clock and what a handler answers; the key of `@idempotent` only a state, or no two calls would have the same one.
+/// `E-EFFECT-KIND` for a question that does something. What a guard, `@pre` or `@post` asks may read a state, the clock and
+/// what a handler answers; `@access` a state and the clock, for who may call is decided here and not outside; the key of
+/// `@idempotent` only a state, or no two calls would have the same one.
 fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Diag> {
-    let clauses = r.access.iter().chain(&r.guards).map(|g| ("a guard", &g.cond));
+    let access = r.access.iter().map(|g| (ACCESS, &g.cond));
+    let guards = r.guards.iter().map(|g| ("a guard", &g.cond));
     let contracts = r.pre.iter().chain(&r.post).map(|c| ("a contract", &c.cond));
     let key = r.idempotent.iter().map(|key| (KEY, key));
     let does = |(what, e): (&str, &Expr)| {
@@ -331,8 +334,10 @@ fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Di
             }
         });
         let labels = closed(e).labels(p, r.info.module);
+        let of_state = |l: &String| l.ends_with(".read") && !p.world_labels().contains(l) && !of_core(p, l);
         let may = |l: &String| match what {
-            KEY => l.ends_with(".read") && !p.world_labels().contains(l) && !of_core(p, l),
+            KEY => of_state(l),
+            ACCESS => l == "clock.read" || of_state(l),
             // A draw takes a number away from what comes after it.
             _ => l == "clock.read" || l.ends_with(".read") && !of_core(p, l),
         };
@@ -342,7 +347,7 @@ fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Di
                 .with_decl(p.qualified(&r.info)),
         )
     };
-    clauses.chain(contracts).chain(key).filter_map(does).collect()
+    access.chain(guards).chain(contracts).chain(key).filter_map(does).collect()
 }
 
 /// Whether `label` is an effect of core: `clock.read`, `random.read`.

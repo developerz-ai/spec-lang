@@ -73,7 +73,7 @@ pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, 
         let refused = |came: &Came, g: &Guard| came.choices.get(&place(g.cond.span)).is_some_and(|w| w.no);
         let guards = p.own().filter_map(|d| if let DeclRef::Rule(r) = d { Some(p.rule(r)) } else { None });
         let derived_only = guards
-            .flat_map(|r| r.guards.iter().map(move |g| (r, g)))
+            .flat_map(|r| r.clauses().map(move |(_, g)| (r, g)))
             .filter(|(_, g)| refused(&drawn, g) && !refused(&examples, g))
             .map(|(r, g)| format!("{}.{}", p.qualified(&r.info), g.error.error.name))
             .collect();
@@ -97,8 +97,12 @@ impl<'a> Look<'a> {
     fn of(mut self) -> Vec<Uncovered> {
         let p = self.p;
         let (body, guards) = match self.decl {
-            DeclRef::Fn(f) => (&p.func(f).body, &[][..]),
-            DeclRef::Rule(r) => (&p.rule(r).body, &p.rule(r).guards[..]),
+            DeclRef::Fn(f) => (&p.func(f).body, Vec::new()),
+            // `@access(true)` lets everybody in, and says so.
+            DeclRef::Rule(r) => {
+                let asks = |g: &&Guard| !matches!(g.cond.kind, ExprKind::Bool(true));
+                (&p.rule(r).body, p.rule(r).clauses().map(|(_, g)| g).filter(asks).collect())
+            }
             DeclRef::Law(l) => {
                 self.body(&p.law(l).body);
                 return self.found;

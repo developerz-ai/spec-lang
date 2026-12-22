@@ -15,7 +15,7 @@ Port of `docs/pocs/03-invites-and-webhooks/program.md` (invites only, as the des
 | `@edge(Pending -> Expired, after: 7d)` | with the flow; `7d` alone: `E-UNSUPPORTED` unsupported: the number `7d`: only whole numbers without a unit | dropped: no invite expires. `Expired` stays in the type |
 | `event accepted(id: Id[Invite], user: Id[User]);` | `E-UNSUPPORTED` unsupported: kind `event` | dropped |
 | `accepted.emit(id, user: by);` | `E-NAME-UNKNOWN` no `accepted` in scope | dropped; nothing in the design listens to it |
-| `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | `E-UNSUPPORTED` unsupported: the note `@access` on a `rule` | **a model, not the form**: a first guard with the same condition, `else NotFound` |
+| `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | **a model, not the form**: a first guard with the same condition, `else NotFound` |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | the parameter without its label |
 | `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | **a model**: `resend` takes the new token as an argument, `fresh: Text` |
 | `@uses(invites.write, random.read)` | accepted; `W-LINT-EFFECT-UNUSED` once the body has no such effect | `@uses(invites.write, admins.read)` |

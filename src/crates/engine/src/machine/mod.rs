@@ -35,6 +35,7 @@ use faults::Faults;
 use policy::Policy;
 use preempt::Preempt;
 use spec_lang_ir::{FlowId, HandlerId, OK_TAG, PretendId, RuleId};
+use spec_lang_syntax::Span;
 use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -56,6 +57,8 @@ pub struct Machine {
     pub refused: Vec<(Event, Rc<Failure>)>,
     /// What was due together in a trace, for the text of a counterexample.
     pub ties: Vec<Tie>,
+    /// The last call that was refused, and by what: the failure says it only to who may know.
+    pub(crate) refusal: Option<Refusal>,
     /// The arguments of the call under way, once its defaults are known.
     pub(crate) bound: Option<Vec<Value>>,
     /// The edges of flows that were taken, by their place in the flow.
@@ -67,6 +70,21 @@ impl Machine {
     pub(crate) fn fork(&self) -> Machine {
         Machine { installed: self.installed.clone(), ..Machine::default() }
     }
+}
+
+/// Why a call was refused, for whoever reads the report of a test. No value of the program holds it.
+#[derive(Clone, Debug)]
+pub(crate) struct Refusal {
+    pub(crate) failure: Rc<Failure>,
+    /// The rule that refused.
+    pub(crate) rule: RuleId,
+    pub(crate) by: RefusedBy,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RefusedBy {
+    /// A clause of this note.
+    Clause { note: &'static str, at: Span },
 }
 
 /// `@given(Pretend(config))`.

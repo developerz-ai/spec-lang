@@ -8,6 +8,7 @@ state balance: Int = 0;
 state heard: List[Int];
 state next: Int = 1;
 state tickets: List[Int];
+state clients: Set[Int] = Set(1, 2);
 
 @why("a request that is sent again is paid once")
 @idempotent(request)
@@ -62,6 +63,31 @@ pub rule refund(shop: Text, no: Int) = {
 @uses(balance.write)
 pub rule fee(request: Int) = {
   balance = balance + 1;
+}
+
+@why("who may not ask gets no answer that was kept for who might")
+@access(by in clients)
+@idempotent(request)
+@uses(balance.write)
+pub rule draw(by: Int, request: Int) -> Int = {
+  balance = balance - 1;
+  return balance;
+}
+
+@why("a client can leave")
+@uses(clients.write)
+pub rule leave(by: Int) = {
+  clients.remove(by);
+}
+
+test who_may_ask_comes_before_the_key = {
+  draw(1, request: 1) -> -1;
+  draw(1, request: 1) -> -1;
+  draw(3, request: 1) -> fail NotFound;
+  // The key is the same and the caller is another: that is another request.
+  draw(2, request: 1) -> fail KeyReused;
+  leave(1);
+  draw(1, request: 1) -> fail NotFound;
 }
 
 test the_first_reply_is_kept = {

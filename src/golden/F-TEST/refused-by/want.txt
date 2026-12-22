@@ -1,0 +1,43 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     not_the_owner              example
+        failure[F-TEST]: this step was refused: fail NotFound
+          --> <dir>/main.slg:13:3-13:19  in main.not_the_owner body.stmt[0]
+           |
+        13 |   close(2, id: 1); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^
+           = write `-> fail Name;` if the refusal is expected
+           = `main.close` refused it: `@access(docs[id].owner == by)` does not hold
+    FAIL    test     the_second_clause          example
+        failure[F-TEST]: close(3, id: 2) gave fail NotFound
+          --> <dir>/main.slg:19:3-19:25  in main.the_second_clause body.stmt[0]
+           |
+        19 |   close(3, id: 2) -> (); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^^^^
+           = expected (), found fail NotFound
+           = `main.close` refused it: `@access(by != 3)` does not hold
+    FAIL    test     not_access_at_all          example
+        failure[F-TEST]: close(1, id: 1) gave fail NotFound
+          --> <dir>/main.slg:24:3-24:34  in main.not_access_at_all body.stmt[0]
+           |
+        24 |   close(1, id: 1) -> fail Closed; //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected fail Closed, found fail NotFound
+           = `main.close` refused it: `@guard(docs[id].open else NotFound)` does not hold
+    pass    test     not_the_owner_starts       example
+mends
+  main.not_the_owner
+    --> <dir>/main.slg:13:3-13:19
+     = no small change mends it: 2 were tried
+  main.the_second_clause
+    --> <dir>/main.slg:19:3-19:25
+     = not: the example asks for `fail NotFound`: replace `()` with `fail NotFound` (weakens; 1 check green)
+     = no small change mends it: 2 were tried
+  main.not_access_at_all
+    --> <dir>/main.slg:24:3-24:34
+     = not: the example asks for `fail NotFound`: replace `fail Closed` with `fail NotFound` (weakens; 1 check green)
+     = no small change mends it: 2 were tried
+test    failure  seed 0
+4 checks: 1 passed, 3 failed, 0 blocked

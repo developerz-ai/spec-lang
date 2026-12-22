@@ -22,11 +22,11 @@ pub(crate) fn interface<'p>(
     d: DeclRef,
     inferred: Option<&Effects>,
 ) -> Option<Parts> {
-    let (uses, guards): (&[String], &[Guard]) = match d {
-        DeclRef::Fn(f) => (&p.func(f).uses, &[]),
-        DeclRef::Rule(r) => (&p.rule(r).uses, &p.rule(r).guards),
+    let (uses, rule): (&[String], Option<&RuleDecl>) = match d {
+        DeclRef::Fn(f) => (&p.func(f).uses, None),
+        DeclRef::Rule(r) => (&p.rule(r).uses, Some(p.rule(r))),
         // Whoever names a state sees its type; what it starts with is its body.
-        DeclRef::State(_) => (&[], &[]),
+        DeclRef::State(_) => (&[], None),
         DeclRef::Type(_)
         | DeclRef::Const(_)
         | DeclRef::Test(_)
@@ -46,7 +46,8 @@ pub(crate) fn interface<'p>(
     } else {
         uses.iter().map(|label| written(p, ids, p.info(d).module, label)).collect()
     };
-    let fails: BTreeSet<&str> = guards.iter().map(|g| g.error.error.name.as_str()).collect();
+    let clauses = rule.into_iter().flat_map(RuleDecl::clauses);
+    let fails: BTreeSet<&str> = clauses.map(|(_, g)| g.error.error.name.as_str()).collect();
     out.push(&[b"uses"]);
     effects.iter().for_each(|e| out.push(&[e.as_bytes()]));
     out.push(&[b"fails"]);

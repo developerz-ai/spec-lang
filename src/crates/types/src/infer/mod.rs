@@ -109,8 +109,7 @@ impl<'p> Infer<'p> {
             out.extend(p.handlers.iter().flat_map(|h| &h.ops).filter_map(|op| op.fails.clone()));
             for d in p.modules.iter().skip(1).flat_map(|m| m.decls.iter().chain(&m.words.decls)) {
                 if let DeclRef::Rule(r) = d {
-                    let r = p.rule(*r);
-                    out.extend(r.guards.iter().chain(&r.access).map(|g| g.error.error.name.clone()));
+                    out.extend(p.rule(*r).clauses().map(|(_, g)| g.error.error.name.clone()));
                 }
                 for e in exprs_of(p, *d) {
                     walk_expr(p, e, &mut |x| {
@@ -149,6 +148,7 @@ enum Part<'p> {
     Param(&'p str),
     /// Of `@idempotent`.
     Key,
+    Access(usize),
     Guard(usize),
     Case(usize),
     Given(usize),
@@ -320,6 +320,7 @@ fn at(parts: &[Part<'_>]) -> String {
     let one = |part: &Part<'_>| match part {
         Part::Param(name) => format!("param[{name}]"),
         Part::Key => "idempotent".into(),
+        Part::Access(i) => format!("access[{i}]"),
         Part::Guard(i) => format!("guard[{i}]"),
         Part::Case(i) => format!("case[{i}]"),
         Part::Given(i) => format!("given[{i}]"),

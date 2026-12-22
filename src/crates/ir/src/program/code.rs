@@ -191,6 +191,12 @@ impl RuleDecl {
             entry_moves: Vec::new(),
         }
     }
+
+    /// Every clause of `@access` and of `@guard` with the name of its note, in the order they are asked.
+    pub fn clauses(&self) -> impl Iterator<Item = (&'static str, &Guard)> {
+        let named = |note, of: &'static str| std::iter::repeat(of).zip(note);
+        named(&self.access, "access").chain(named(&self.guards, "guard"))
+    }
 }
 
 /// What calls a rule or a task from outside: `@on(...)`.

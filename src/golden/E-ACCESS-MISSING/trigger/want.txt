@@ -1,0 +1,11 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-ACCESS-MISSING]: `@on(cli("add"))` lets the outside call this, and no `@access` says who may
+    --> <dir>/main.slg:14:6-14:9  in main.add
+     |
+  14 | rule add(by: Int, text: Text) = { notes.push(text); } //~ E-ACCESS-MISSING
+     |      ^^^
+     = expected @access(condition), found no `@access`
+     = option: only where `member(by)`: insert `@access(member(by))` at 12:1
+     = option: only where `wrote(by, text: text)`: insert `@access(wrote(by, text: text))` at 12:1
+     = where someone can call in, a call without `@access` is denied; `@access(true)` lets everybody in

@@ -112,15 +112,15 @@ fn an_app_computes_before_it_has_a_world() {
     }
     let dir = scratch("app");
     write(&dir, &PRINTER.app(&lower(&programs().join("app")), "Up").expect("prints"));
-    let up = |by: &str| {
+    let up = |steps: &str| {
         let mut run = Command::new(dir.join("exe/up"));
-        let ran = run.args(["up", by]).current_dir(&dir).output().expect("runs");
+        let ran = run.args(["up", steps]).current_dir(&dir).output().expect("runs");
         let said = [ran.stdout, ran.stderr].map(|b| String::from_utf8_lossy(&b).into_owned());
         (said.concat(), ran.status.code())
     };
     assert_eq!(up("3"), ("8\n".into(), Some(0)));
     assert_eq!(up("4"), ("12\n".into(), Some(0)));
-    assert_eq!(up("101"), ("error: <by>: not a Small\n".into(), Some(2)));
+    assert_eq!(up("101"), ("error: <steps>: not a Small\n".into(), Some(2)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

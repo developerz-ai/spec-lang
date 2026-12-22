@@ -77,6 +77,7 @@ impl<'p> Infer<'p> {
                         b.check(a, &erase(p, &x.ty, &[]), Why::Written);
                     }
                 }
+                b.access(&r.access);
                 b.part(Part::Key, |b| {
                     r.idempotent.iter().for_each(|key| {
                         b.synth(key);
@@ -317,6 +318,16 @@ impl<'p> Body<'_, 'p> {
                 }
             });
             self.bind_written(&x.name, t, &x.ty);
+        }
+    }
+
+    /// What a clause binds is gone behind it.
+    fn access(&mut self, clauses: &'p [Guard]) {
+        for (i, g) in clauses.iter().enumerate() {
+            self.part(Part::Access(i), |b| {
+                b.scope(|b| b.check(&g.cond, &Type::Bool, Why::Truth("the condition of an `@access`")));
+                b.failure(&g.error);
+            });
         }
     }
 
