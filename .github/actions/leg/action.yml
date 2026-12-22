@@ -38,17 +38,24 @@ runs:
       if: contains(inputs.tools, ',rust,')
       shell: bash
       run: rustup toolchain install
+    # A POC is found by its folder, here too.
+    - name: the Rust projects a cache holds
+      id: cargo
+      if: contains(inputs.tools, ',rust,')
+      shell: bash
+      run: |
+        {
+          echo "workspaces<<EOF"
+          echo src
+          for manifest in pocs/*/{out,gen}/rust/Cargo.toml; do [ ! -e "$manifest" ] || dirname "$manifest"; done
+          echo EOF
+        } >> "$GITHUB_OUTPUT"
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       if: contains(inputs.tools, ',rust,')
       with:
         shared-key: ${{ inputs.name }}
         save-if: ${{ github.ref == 'refs/heads/main' }} # a pull request reads main's
-        workspaces: |
-          src
-          pocs/todo-app/out/rust
-          pocs/todo-app/gen/rust
-          pocs/platformer/out/rust
-          pocs/platformer/gen/rust
+        workspaces: ${{ steps.cargo.outputs.workspaces }}
     - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
       if: inputs.name == 'rust-test'
       with:

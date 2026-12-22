@@ -1,0 +1,8 @@
+use cli;
+use sample.divisor;
+
+@why("the rust program")
+@target(rust)
+@bin("sample")
+@store(file(".sample.json"))
+app SampleRust(rules: [divisor.ask, divisor.tell]);

@@ -1,0 +1,14 @@
+# Answers known from outside this project. The format is in scripts/poc/transcript.ts.
+# from: math.gcd of Python's standard library
+
+# case: two numbers with a common divisor
+$ ["gcd", "1071", "462"]
+> 21
+
+# case: zero is divided by everything
+$ ["gcd", "0", "5"]
+> 5
+$ ["gcd", "7", "0"]
+> 7
+$ ["asked"]
+> 2

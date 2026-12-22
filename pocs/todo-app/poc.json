@@ -1,0 +1,13 @@
+{
+  "tools": ["rust", "ruby", "cpp"],
+  "programs": {
+    "rust": "out/rust/target/release/todo",
+    "bun": "out/bun/dist/todo",
+    "ruby": "out/ruby/exe/todo",
+    "cpp": "out/cpp/build/todo",
+    "gen-rust": "gen/rust/target/release/todo",
+    "gen-bun": "gen/bun/dist/todo",
+    "gen-ruby": "gen/ruby/exe/todo",
+    "gen-cpp": "gen/cpp/build/todo"
+  }
+}

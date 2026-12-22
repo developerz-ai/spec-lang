@@ -1,14 +1,18 @@
 // The gate, as data: every check this repository has, what it reads and what it needs.
 // `bin/check` runs these legs on a laptop, and .github/workflows/ci.yml builds its matrix from the same table,
 // so the two cannot drift. A leg is skipped when nothing it reads changed since it was last green (verdicts.ts).
+// A proof of concept is found by its folder: pocs/<name>/poc.json names its tools, and nothing here names it.
+import { type Poc, pocs } from "../lib/pocs.ts";
 
 /** What a leg needs installed beyond bun and uv. CI's leg action installs exactly these. */
-export type Tool =
-  | "compiler" // a built `spec-lang` binary (toolchain.ts); the leg gets its path in SPEC_LANG
-  | "rust"
-  | "ruby"
-  | "cpp" // cmake, a C++23 compiler, the pinned clang-format
-  | "raylib"; // raylib in pocs/platformer/vendor, a virtual X server, software GL
+export const TOOLS = [
+  "compiler", // a built `spec-lang` binary (toolchain.ts); the leg gets its path in SPEC_LANG
+  "rust",
+  "ruby",
+  "cpp", // cmake, a C++23 compiler, the pinned clang-format
+  "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
+] as const;
+export type Tool = (typeof TOOLS)[number];
 
 export type Leg = {
   name: string;
@@ -24,7 +28,13 @@ export type Leg = {
 };
 
 /** Changing how the gate runs is a change to every leg. */
-export const COMMON_INPUTS = ["scripts/gate/**", ".github/workflows/ci.yml", ".github/actions/**", ".bun-version"];
+export const COMMON_INPUTS = [
+  "scripts/gate/**",
+  "scripts/lib/{files,pocs}.ts",
+  ".github/workflows/ci.yml",
+  ".github/actions/**",
+  ".bun-version",
+];
 
 /** What a `spec-lang` binary is built from: the key of toolchain.ts. */
 export const COMPILER_INPUTS = [
@@ -50,8 +60,12 @@ function corpus(target: string, tools: Tool[]): Leg {
   };
 }
 
-function poc(name: string, tools: Tool[]): Leg[] {
+/** The two legs of a proof of concept. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
+export function poc({ name, tools }: Poc): Leg[] {
   const dir = `pocs/${name}`;
+  const known = tools.filter((t): t is Tool => (TOOLS as readonly string[]).includes(t) && t !== "compiler");
+  const unknown = tools.filter((t) => !(known as string[]).includes(t));
+  if (unknown.length > 0) throw new Error(`${dir}/poc.json: no tool ${unknown.join(", ")}: one of ${TOOLS.slice(1).join(", ")}`);
   return [
     {
       name: `${name}-spec`,
@@ -64,9 +78,9 @@ function poc(name: string, tools: Tool[]): Leg[] {
     {
       name: `${name}-apps`,
       area: "pocs",
-      about: `${name}: every backend, written by hand and generated, passes its own gate and the parity suite`,
-      inputs: [`${dir}/**`, `!${dir}/docs/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/*.sh"],
-      tools: ["rust", "ruby", "cpp", ...tools],
+      about: `${name}: every backend passes its own gate, and all of them give the same answers`,
+      inputs: [`${dir}/**`, `!${dir}/docs/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/*.sh", "scripts/poc/*.ts"],
+      tools: known,
       run: [`${dir}/bin/check apps`],
     },
   ];
@@ -82,7 +96,7 @@ export const LEGS: Leg[] = [
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh scripts/poc/template/bin/*",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -134,8 +148,15 @@ export const LEGS: Leg[] = [
   corpus("ts", []),
   corpus("ruby", ["ruby"]),
   corpus("cpp", ["cpp"]),
-  ...poc("todo-app", []),
-  ...poc("platformer", ["raylib"]),
+  ...pocs().flatMap(poc),
+  {
+    name: "poc-template",
+    area: "pocs",
+    about: "what bin/new-poc writes is green before a word of it is changed",
+    inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"],
+    tools: ["compiler", "rust", "ruby", "cpp"],
+    run: ["bin/new-poc --try"],
+  },
   {
     name: "editors",
     area: "editors",

@@ -35,10 +35,10 @@ INSERTS = ["else", "then", "where", "mod", "band", "if", "fail", "not", "in", "a
            "|", "^", "²", "..=", "±", "@", "?", '"x"', 're"y"', "1e5", "0x", "x", " ", "\n", "¬", "∈", "own",
            "return", "for", "while", "var"]
 TOKEN = re.compile(r'\w+|"[^"\n]*"|\.\.=|\.\.<|->|=>|==|!=|<=|>=|\S|\s+')
-PLACES = ["docs", "README.md", "libs", "src/corpus", "pocs/todo-app/src", "pocs/platformer/src"]
+PLACES = ["docs", "README.md", "libs", "src/corpus", "pocs/*/src"]
 
 parser = Lark(grammar(), start="file", parser="lalr", strict=True)
-texts = [text for _, text, _ in sources([root / p for p in PLACES])]
+texts = [text for _, text, _ in sources([path for p in PLACES for path in sorted(root.glob(p))])]
 rnd = random.Random(seed)
 
 

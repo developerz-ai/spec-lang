@@ -1,0 +1,13 @@
+{
+  "tools": ["rust", "ruby", "cpp", "raylib"],
+  "programs": {
+    "rust": "out/rust/target/release/skyhop",
+    "bun": "out/bun/dist/skyhop",
+    "ruby": "out/ruby/exe/skyhop",
+    "cpp": "out/cpp/build/skyhop",
+    "gen-rust": "gen/rust/target/release/skyhop",
+    "gen-bun": "gen/bun/dist/skyhop",
+    "gen-ruby": "gen/ruby/exe/skyhop",
+    "gen-cpp": "gen/cpp/build/skyhop"
+  }
+}

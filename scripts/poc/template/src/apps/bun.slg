@@ -1,0 +1,8 @@
+use cli;
+use sample.divisor;
+
+@why("the bun program")
+@target(bun)
+@bin("sample")
+@store(file(".sample.json"))
+app SampleBun(rules: [divisor.ask, divisor.tell]);

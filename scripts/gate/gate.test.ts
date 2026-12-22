@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { ROOT } from "../lib/files.ts";
+import { pocs, readPoc } from "../lib/pocs.ts";
 import { matching, Tree, treeFiles } from "./inputs.ts";
-import { COMPILER_INPUTS, LEGS, type Leg, select } from "./legs.ts";
+import { COMPILER_INPUTS, LEGS, type Leg, poc, select } from "./legs.ts";
 import { compilerKey, scope } from "./scope.ts";
 import { greenKey, isGreen, markGreen } from "./verdicts.ts";
 
@@ -53,8 +54,38 @@ describe("a leg's inputs", () => {
 
   it("every glob of every leg names something", () => {
     const files = treeFiles();
+    const mayBeEmpty = (g: string) => g.startsWith("!pocs/"); // not every proof of concept has docs/ or out/
     for (const l of LEGS)
-      for (const g of l.inputs) expect(`${l.name} ${g} ${matching([g.replace(/^!/, "")], files).length > 0}`).toBe(`${l.name} ${g} true`);
+      for (const g of l.inputs.filter((g) => !mayBeEmpty(g)))
+        expect(`${l.name} ${g} ${matching([g.replace(/^!/, "")], files).length > 0}`).toBe(`${l.name} ${g} true`);
+  });
+});
+
+describe("proofs of concept", () => {
+  it("every folder of pocs/ has a poc.json, its two legs, and the scripts they run", () => {
+    const files = treeFiles();
+    const folders = [...new Set(files.flatMap((f) => /^pocs\/([^/]+)\//.exec(f)?.[1] ?? []))];
+    expect(folders.length).toBeGreaterThan(1);
+    expect(pocs().map((p) => p.name)).toEqual(folders);
+    for (const name of folders) {
+      expect(select([`${name}-spec`, `${name}-apps`]).map((l) => l.run)).toEqual([
+        [`pocs/${name}/bin/check spec`],
+        [`pocs/${name}/bin/check apps`],
+      ]);
+      expect(statSync(join(ROOT, "pocs", name, "bin/check")).mode & 0o111).not.toBe(0);
+    }
+  });
+
+  it("a poc.json names tools the gate can install, and nothing else", () => {
+    const write = (text: string) => writeFileSync(join(dir, "poc.json"), text);
+    write('{"tools": ["rust", "raylib"], "programs": {"rust": "gen/rust/target/release/x"}}');
+    expect(poc(readPoc(dir)).map((l) => l.tools)).toEqual([["compiler"], ["rust", "raylib"]]);
+    write('{"tools": ["cobol"]}');
+    expect(() => poc(readPoc(dir))).toThrow("no tool cobol");
+    write('{"tools": "rust"}');
+    expect(() => readPoc(dir)).toThrow('"tools" is a list');
+    write('{"tools": [], "apps": 1}');
+    expect(() => readPoc(dir)).toThrow("not apps");
   });
 });
 

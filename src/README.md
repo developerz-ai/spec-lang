@@ -359,7 +359,7 @@ The extra user time is the cost of a fresh interpreter per run and of threads; i
 
 `src/corpus/` is what "any program" means for the compiler of [decision 009](../docs/decisions/009-one-compiler-any-language.md): one small program per feature of the card the engine runs, and the five design POCs ported to what the engine runs, each with the list of forms it had to cut. [`corpus/README.md`](corpus/README.md) says what each pins.
 
-`src/bin/corpus` is the judge, a leg of `bin/check` per target: it runs every check of those programs and of the two POCs on the engine, on the LIR evaluator and as each printer's code, and prints the first check that differs. [`scripts/corpus/README.md`](../scripts/corpus/README.md) holds the contract a side meets.
+`src/bin/corpus` is the judge, a leg of `bin/check` per target: it runs every check of those programs and of every POC on the engine, on the LIR evaluator and as each printer's code, and prints the first check that differs. [`scripts/corpus/README.md`](../scripts/corpus/README.md) holds the contract a side meets.
 
 ## Proof that the tests can fail
 

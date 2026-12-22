@@ -17,8 +17,6 @@ export type Program = {
   refused: Map<string, string>;
 };
 
-const POCS = ["todo-app", "platformer"];
-
 /** The lines of a small table that say something: not blank, not a `#` comment. */
 function rows(text: string): string[] {
   return text.split("\n").filter((l) => l.trim() !== "" && !l.startsWith("#"));
@@ -66,15 +64,16 @@ function dirs(path: string): string[] {
 }
 
 /**
- * Every directory of src/corpus/, the suite of each library that has one (`libs/text/tests` is `libs-text`) and both
- * POCs, by name. `sides` are the names a `refused` file may use.
+ * Every directory of src/corpus/, the suite of each library that has one (`libs/text/tests` is `libs-text`) and every
+ * POC, by name. `sides` are the names a `refused` file may use.
  */
 export function programs(sides: string[]): Program[] {
   const strict = ["--deny", "warnings"];
   const suites = dirs("libs").filter((name) => existsSync(join(ROOT, "libs", name, "tests")));
+  const pocs = dirs("pocs").filter((name) => existsSync(join(ROOT, "pocs", name, "src")));
   return [
     ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, strict, sides)),
     ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, strict, sides)),
-    ...POCS.map((name) => read(name, `pocs/${name}/src`, [], sides)),
+    ...pocs.map((name) => read(name, `pocs/${name}/src`, [], sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
 }

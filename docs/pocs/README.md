@@ -24,6 +24,8 @@ Do them in order. Stop after any of them if its stop rule is met.
 4. A bug found becomes an engine test before it is fixed.
 5. Write `findings.md` in the POC folder.
 
+A runnable one starts with `bin/new-poc <name>`: `pocs/<name>/` with a small program, its four printed backends, answers known from outside in `vectors/`, and a gate. It is found by its folder; `poc.json` names the tools its gate needs and each backend's program.
+
 ## What to write in findings
 
 | Section | Holds |

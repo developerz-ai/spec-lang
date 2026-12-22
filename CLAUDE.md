@@ -2,7 +2,7 @@
 
 A programming language for AI authors. **The AI writes logic and tests, the interpreter runs them at once, the compiler generates the software.** Existing languages and frameworks are the compiler's intermediate representation.
 
-**Status `As of 2026-12-22`:** design, plus a toolchain in `src/`. `spec-lang test` checks and tests a program; `edit` changes it by the names of its parts and answers with what that broke; `build` prints it as Rust, TypeScript, Ruby and C++, judged on every program of `src/corpus` and both POCs; `mcp` and `lsp` serve the same to a model and to an editor. Forms the engine does not run (`task`, `flow`, `event`, units, `@access`) are refused; [what runs](docs/idea/README.md#what-runs) lists every one. Describe nothing beyond what `bin/check` shows running.
+**Status `As of 2026-12-22`:** design, plus a toolchain in `src/`. `spec-lang test` checks and tests a program; `edit` changes it by the names of its parts and answers with what that broke; `build` prints it as Rust, TypeScript, Ruby and C++, judged on every program of `src/corpus` and every POC; `mcp` and `lsp` serve the same to a model and to an editor. Forms the engine does not run (`task`, `flow`, `event`, units, `@access`) are refused; [what runs](docs/idea/README.md#what-runs) lists every one. Describe nothing beyond what `bin/check` shows running.
 
 ## Response rules
 Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End summary: 2 sentences at most.
@@ -25,7 +25,7 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 |---|---|
 | `docs/idea/` | the design; index in `docs/idea/README.md` |
 | `docs/decisions/` | one record per one-way door |
-| `scripts/`, `bin/` | the gate, the corpus judge, the pull request loop; `.dz/` configures the developerz.ai review |
+| `scripts/`, `bin/` | the gate, the corpus judge, the pull request loop, what the POCs share (`scripts/poc/`, `scripts/lib/poc.sh`); `.dz/` configures the developerz.ai review |
 | `docs/pocs/` | proofs of concept, one folder each, written for an agent with no other context |
 | `src/` | the toolchain, Rust: parser, engine, LIR, and a printer each for Rust, TypeScript, Ruby, C++; own `CLAUDE.md` |
 | `pocs/` | runnable proofs: spec-lang source, hand-projected backends, their gate; each has its own `CLAUDE.md` |
@@ -45,11 +45,12 @@ bin/watch bin/test engine # any command again on every save
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
+bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
 Skill `slg` · commands `/decision`, `/poc`, `/fix-ci` · agent `doc-reviewer`. Run `bin/check` before every commit.
 
-**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read.
+**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read.
 
 Conventions: the `gold-standards-in-ai` repo.

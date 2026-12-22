@@ -2,7 +2,7 @@
 
 > **Status `As of 2026-12-21`.** Judges the engine, the LIR evaluator and four printers. Each reports a digest of what every passing check saw, and the judge compares them.
 
-`src/bin/corpus` runs every check of every program of `src/corpus/`, of the suite of each library that has one (`libs/text/tests` is `libs-text`) and of both POCs on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
+`src/bin/corpus` runs every check of every program of `src/corpus/`, of the suite of each library that has one (`libs/text/tests` is `libs-text`) and of every POC in `pocs/` on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
 
 A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir --eval --json --digests`), or a target: `rust`, `ts`, `ruby`, `cpp`.
 

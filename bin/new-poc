@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Starts a proof of concept, green from the first minute: bin/new-poc <name> writes pocs/<name>/. `bin/new-poc --help`.
+exec bun "$(dirname "$0")/../scripts/poc/new.ts" "$@"

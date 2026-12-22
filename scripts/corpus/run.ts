@@ -20,8 +20,8 @@ import { Times } from "./times.ts";
 const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--table] [--times] [--force] [--jobs N]
 
 Runs every check of every program on the engine, the LIR evaluator and each target's printed code, and compares them.
-A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or todo-app / platformer for
-the POCs; none named: all of them.
+A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or a POC by its folder in
+pocs/; none named: all of them.
 
   --target T   judge only this printer (repeatable; default: all)
   --table      one row per program, also when everything agrees

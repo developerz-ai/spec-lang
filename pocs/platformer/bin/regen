@@ -4,4 +4,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/regen.sh
 source ../../scripts/lib/regen.sh
-regen rust=SkyhopRust bun=SkyhopBun ruby=SkyhopRuby cpp=SkyhopCpp -- "$@"
+regen "$@"

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Prints gen/<backend> again from src/ with the real compiler: bin/regen [--check] [rust|bun|ruby|cpp]...
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/regen.sh
+source ../../scripts/lib/regen.sh
+regen "$@"
