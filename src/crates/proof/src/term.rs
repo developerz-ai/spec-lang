@@ -5,6 +5,7 @@
 //! term, and an argument's id is always below the id of the term it is in.
 //! `linear.rs` and `closure.rs` lean on that order.
 
+use crate::budget::spend;
 use crate::fault::Fault;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -106,7 +107,7 @@ pub struct Term {
 pub(crate) struct Entry {
     pub term: Term,
     pub sort: SortId,
-    /// The bound variables that no binder in the term binds, counted from outside it.
+    /// The bound variables that no binder in the term binds, counted from outside it, in order.
     pub loose: Vec<(u32, SortId)>,
     /// Above the number of every [`Op::Var`] in the term, 0 for none.
     pub vars: u64,
@@ -128,6 +129,8 @@ pub struct Bank {
     cons: Vec<Con>,
     terms: Vec<Entry>,
     term_ids: BTreeMap<Term, TermId>,
+    /// What [`Bank::add`] may still take: see [`crate::Budget::cells`].
+    pub(crate) cells: u64,
 }
 
 impl Default for Bank {
@@ -153,6 +156,7 @@ impl Bank {
             cons: Vec::new(),
             term_ids: BTreeMap::from([(terms[0].term.clone(), Bank::FALSE), (terms[1].term.clone(), Bank::TRUE)]),
             terms,
+            cells: u64::MAX,
         }
     }
 
@@ -278,16 +282,20 @@ impl Bank {
 
     /// The id of `op` on `args`, or why there is no such term.
     pub fn add(&mut self, op: Op, args: &[TermId]) -> Result<TermId, Fault> {
+        let mut cost = 1 + args.len();
+        let mut vars = if let Op::Var(n, _) = op { u64::from(n) + 1 } else { 0 };
+        for &a in args {
+            let entry = self.entry(a)?;
+            cost = cost.saturating_add(entry.loose.len());
+            vars = vars.max(entry.vars);
+        }
+        spend(&mut self.cells, cost)?;
         let term = Term { op, args: args.to_vec() };
         if let Some(&id) = self.term_ids.get(&term) {
             return Ok(id);
         }
         let sort = self.sort_term(&term)?;
         let loose = self.loose(&term)?;
-        let mut vars = if let Op::Var(n, _) = term.op { u64::from(n) + 1 } else { 0 };
-        for &a in args {
-            vars = vars.max(self.entry(a)?.vars);
-        }
         let id = TermId(next(self.terms.len())?);
         self.terms.push(Entry { term: term.clone(), sort, loose, vars });
         self.term_ids.insert(term, id);
@@ -320,9 +328,9 @@ impl Bank {
         if let Op::Bound(n, s) = term.op {
             return Ok(vec![(n, s)]);
         }
-        let mut loose = Vec::new();
+        let mut loose = BTreeSet::new();
         for &a in self.unbound_args(term) {
-            loose.extend_from_slice(&self.entry(a)?.loose);
+            loose.extend(&self.entry(a)?.loose);
         }
         let binds = self.binds(term)?;
         if let (false, Some(&body)) = (binds.is_empty(), term.args.last()) {
@@ -330,13 +338,11 @@ impl Bank {
                 match binds.get(n as usize) {
                     Some(&own) if own == s => {}
                     Some(_) => return Err(Fault::IllSorted),
-                    None => loose.push((n - binds.len() as u32, s)),
+                    None => _ = loose.insert((n - binds.len() as u32, s)),
                 }
             }
         }
-        loose.sort_unstable();
-        loose.dedup();
-        Ok(loose)
+        Ok(loose.into_iter().collect())
     }
 
     /// The sort of a term, from its arguments' sorts. What is not listed is not a term.

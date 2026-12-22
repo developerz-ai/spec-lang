@@ -4,12 +4,13 @@
 
 mod common;
 
-use spec_lang_proof::check;
+use spec_lang_proof::{Budget, check};
 
 #[test]
 fn the_laws_have_certificates() {
     for law in common::laws::all() {
-        let used = check(&law.problem, &law.cert).unwrap_or_else(|why| panic!("{}: {why}", law.name));
+        let used =
+            check(&law.problem, &law.cert, Budget::default()).unwrap_or_else(|why| panic!("{}: {why}", law.name));
         println!("{}: {} steps, {} terms, {used:?}", law.name, law.cert.steps.len(), law.cert.terms.len());
         // What the wrong twin lacks, the proof leaned on.
         for (n, (right, wrong)) in law.problem.hyps.iter().zip(&law.wrong.hyps).enumerate() {
@@ -31,6 +32,6 @@ fn the_wrong_twins_are_wrong_and_the_laws_are_not() {
         };
         assert!(refutes(&law.wrong), "{}: the values do not refute the wrong twin", law.name);
         assert!(!refutes(&law.problem), "{}: the values refute the law", law.name);
-        assert!(check(&law.wrong, &law.cert).is_err(), "{}: accepted with the mistake", law.name);
+        assert!(check(&law.wrong, &law.cert, Budget::default()).is_err(), "{}: accepted with the mistake", law.name);
     }
 }

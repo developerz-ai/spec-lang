@@ -4,9 +4,10 @@
 
 mod common;
 
-use common::Terms;
+use common::{PLENTY, Terms};
 use spec_lang_proof::{
-    Bank, Branch, Cert, Closing, ConId, FactId, Fault, Op, Problem, Rejected, Rule, Sort, SortId, Step, TermId, check,
+    Bank, Branch, Budget, Cert, Closing, ConId, FactId, Fault, Op, Problem, Rejected, Rule, Sort, SortId, Step, TermId,
+    check,
 };
 
 struct Goal(Bank);
@@ -46,7 +47,7 @@ fn a_deep_formula_does_not_reach_the_stack() {
             };
         }
         let problem = Problem { bank: g.0, hyps: vec![t], goal: p };
-        assert!(check(&problem, &Cert { terms: vec![], steps: vec![close(&[0, 1])] }).is_ok());
+        assert!(check(&problem, &Cert { terms: vec![], steps: vec![close(&[0, 1])] }, Budget::default()).is_ok());
         drop(problem);
     });
 }
@@ -65,7 +66,7 @@ fn a_deep_sum_does_not_reach_the_stack() {
         let problem = Problem { bank: g.0, hyps: vec![], goal: same };
         let steps =
             vec![Step::Rule(Rule::Negate { not: FactId(0) }), Step::Close(Closing::Arith(vec![(FactId(1), 1)]))];
-        assert!(check(&problem, &Cert { terms: vec![], steps }).is_ok());
+        assert!(check(&problem, &Cert { terms: vec![], steps }, Budget::default()).is_ok());
     });
 }
 
@@ -93,7 +94,7 @@ fn a_binder_over_many_binders_does_not_reach_the_stack() {
         let stored = g.store(m, k, one);
         let sum = g.agg(stored, weight);
         let problem = Problem { bank: g.0, hyps: vec![every], goal: Bank::FALSE };
-        let mut branch = Branch::new(&problem).unwrap();
+        let mut branch = Branch::new(&problem, PLENTY).unwrap();
         branch.apply(&Rule::Instance { forall: FactId(0), at: a }).unwrap();
         branch.apply(&Rule::Read { of: sum }).unwrap();
     });
@@ -108,9 +109,9 @@ fn a_long_proof_does_not_reach_the_stack() {
         let mut steps = vec![Step::Cut(p); DEEP as usize];
         steps.extend(vec![close(&[0, 1]); DEEP as usize + 1]);
         let cert = Cert { terms: vec![], steps };
-        assert!(check(&problem, &cert.clone()).is_ok());
+        assert!(check(&problem, &cert.clone(), Budget::default()).is_ok());
         let short = Cert { steps: cert.steps[1..].to_vec(), terms: vec![] };
-        assert_eq!(check(&problem, &short).map_err(|r| r.fault), Err(Fault::Trailing));
+        assert_eq!(check(&problem, &short, Budget::default()).map_err(|r| r.fault), Err(Fault::Trailing));
     });
 }
 
@@ -129,7 +130,7 @@ fn a_sum_of_shared_sums_is_read_once_per_term() {
     let zero = g.int(0);
     let gives = g.eq(all[150], same);
     let hyps = vec![g.le(all[199], zero)];
-    let mut branch = Branch::new(&Problem { bank: g.0, hyps, goal: Bank::FALSE }).unwrap();
+    let mut branch = Branch::new(&Problem { bank: g.0, hyps, goal: Bank::FALSE }, PLENTY).unwrap();
     branch.apply(&Rule::Linear { uses: vec![], by: 1, gives }).unwrap();
     // This one counts `x` more often than an `i128` can say.
     assert_eq!(branch.close(&Closing::Arith(vec![(FactId(0), 1)])), Err(Fault::Overflow));
@@ -145,7 +146,8 @@ fn arithmetic_that_leaves_the_range_is_refused() {
     let huge = g.t(Op::Scale(i128::MAX), &[x]);
     let facts = [g.le(more, x), g.le(less, x), g.le(huge, y), g.le(x, least), g.le(least, x)];
     let gives = g.le(x, y);
-    let mut branch = Branch::new(&Problem { bank: g.0.clone(), hyps: facts.to_vec(), goal: Bank::FALSE }).unwrap();
+    let mut branch =
+        Branch::new(&Problem { bank: g.0.clone(), hyps: facts.to_vec(), goal: Bank::FALSE }, PLENTY).unwrap();
     for (uses, fault) in [
         (vec![(0, 1)], Fault::Overflow),
         (vec![(1, 1)], Fault::Overflow),
@@ -186,7 +188,7 @@ fn equalities_in_a_circle_end() {
     let (once, third, fifth) = (f(&mut g, 1), f(&mut g, 3), f(&mut g, 5));
     let hyps = vec![g.eq(l, longer), g.eq(s, pushed), g.eq(m, stored), g.eq(third, x), g.eq(fifth, x)];
     let gives = g.eq(once, x);
-    let mut branch = Branch::new(&Problem { bank: g.0.clone(), hyps, goal: Bank::FALSE }).unwrap();
+    let mut branch = Branch::new(&Problem { bank: g.0.clone(), hyps, goal: Bank::FALSE }, PLENTY).unwrap();
     let all: Vec<FactId> = (0..5).map(FactId).collect();
     // f(f(f(x))) = x and f(f(f(f(f(x))))) = x, so f(x) = x.
     branch.apply(&Rule::Congruence { uses: all.clone(), gives }).unwrap();
@@ -314,7 +316,7 @@ fn a_name_from_nowhere_is_refused_in_every_step() {
         Step::Rule(Rule::Witness { exists: f, fresh: 9 }),
         Step::Rule(Rule::Shape { is: f }),
     ];
-    let run = |step: Step| check(&problem, &Cert { terms: vec![], steps: vec![step] });
+    let run = |step: Step| check(&problem, &Cert { terms: vec![], steps: vec![step] }, Budget::default());
     for step in by_term {
         assert_eq!(run(step), Err(Rejected { step: Some(0), fault: Fault::NoTerm(t) }));
     }

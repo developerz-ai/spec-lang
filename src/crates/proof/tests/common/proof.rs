@@ -2,7 +2,7 @@
 //! instance, which rule about a sum); [`Proof::finish`] does the rest by
 //! trying what applies. Nothing here is trusted: the kernel refuses what is wrong.
 
-use super::Terms;
+use super::{PLENTY, Terms};
 use spec_lang_proof::{Bank, Branch, Cert, Closing, Closure, FactId, Op, Problem, Rule, Step, TermId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +25,7 @@ impl Terms for Proof {
 
 impl Proof {
     pub fn of(problem: &Problem) -> Proof {
-        let branch = Branch::new(problem).unwrap();
+        let branch = Branch::new(problem, PLENTY).unwrap();
         Proof { known: branch.bank.size(), first: branch.facts().len(), branch, steps: Vec::new(), fresh: 1000 }
     }
 
@@ -122,17 +122,18 @@ impl Proof {
     /// One branch per case; `each` must close the branch it is given.
     pub fn split(&mut self, or: FactId, mut each: impl FnMut(&mut Proof, FactId)) {
         let cases = self.branch.split(or).unwrap();
-        self.steps.push((Step::Split(or), cases.len()));
-        self.branches(cases, &mut each);
+        self.branches(Step::Split(or), cases, &mut each);
     }
 
     pub fn cut(&mut self, on: TermId, mut each: impl FnMut(&mut Proof, FactId)) {
         let cases = self.branch.cut(on).unwrap();
-        self.steps.push((Step::Cut(on), cases.len()));
-        self.branches(cases, &mut each);
+        self.branches(Step::Cut(on), cases, &mut each);
     }
 
-    fn branches(&mut self, cases: Vec<TermId>, each: &mut dyn FnMut(&mut Proof, FactId)) {
+    /// `cases` is the `Or` whose parts the step assumes.
+    fn branches(&mut self, step: Step, cases: TermId, each: &mut dyn FnMut(&mut Proof, FactId)) {
+        let cases = self.branch.bank.term(cases).unwrap().args.clone();
+        self.steps.push((step, cases.len()));
         let mark = self.branch.mark();
         for case in cases {
             let fact = self.branch.assume(case).unwrap();
@@ -296,7 +297,7 @@ impl Proof {
         let mut known = Vec::new();
         let mut false_ones = Vec::new();
         let terms = subterms(&self.branch.bank, self.branch.facts());
-        let classes = self.classes();
+        let mut classes = self.classes();
         let bank = classes.bank();
         for t in terms {
             let term = bank.term(t).unwrap();
@@ -314,18 +315,18 @@ impl Proof {
     /// An `Or` fact of which equality has not settled a part to be true.
     fn undecided_or(&mut self) -> Option<FactId> {
         let facts = self.branch.facts().to_vec();
-        let classes = self.classes();
-        let undecided = |&f: &TermId| {
+        let mut classes = self.classes();
+        let mut undecided = |&f: &TermId| {
             let term = classes.bank().term(f).unwrap();
             term.op == Op::Or && !term.args.iter().any(|&part| classes.same(part, Bank::TRUE))
         };
-        facts.iter().position(undecided).map(|n| FactId(n as u32))
+        facts.iter().position(&mut undecided).map(|n| FactId(n as u32))
     }
 
     /// A condition of an `Ite`, or a side of an equality of truths, that equality has not settled.
     fn undecided_condition(&mut self) -> Option<TermId> {
         let terms = subterms(&self.branch.bank, self.branch.facts());
-        let classes = self.classes();
+        let mut classes = self.classes();
         let bank = classes.bank();
         let conditions = terms.into_iter().flat_map(|t| {
             let term = bank.term(t).unwrap();
@@ -351,7 +352,7 @@ impl Proof {
                 pairs.extend(atoms.range(..a).map(|&b| (a, b)));
                 pairs.extend(self.worth(a).into_iter().map(|b| (a, b)));
             }
-            let classes = self.classes();
+            let mut classes = self.classes();
             pairs.retain(|&(a, b)| classes.same(a, b));
             let mut found = Vec::new();
             for (a, b) in pairs {

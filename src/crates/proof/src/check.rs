@@ -1,5 +1,6 @@
 //! The branch a proof is on, and the loop that replays a certificate.
 
+use crate::budget::Budget;
 use crate::cert::{Cert, Closing, FactId, Problem, Rule, Step, Used};
 use crate::closure::Closure;
 use crate::fault::{Fault, Rejected};
@@ -18,6 +19,8 @@ pub struct Branch {
     vars: u64,
     /// How many hypotheses there are; the fact of that number is the negated goal.
     hyps: usize,
+    /// What may still be looked at: see [`Budget::visits`].
+    visits: u64,
     used: Used,
 }
 
@@ -30,12 +33,14 @@ pub struct Mark {
 
 impl Branch {
     /// The hypotheses and the negated goal. Refused if a data sort has no value.
-    pub fn new(problem: &Problem) -> Result<Branch, Fault> {
+    pub fn new(problem: &Problem, budget: Budget) -> Result<Branch, Fault> {
         let mut bank = problem.bank.clone();
         bank.all_inhabited()?;
         let not_goal = bank.not(problem.goal)?;
+        bank.cells = budget.cells;
         let hyps = problem.hyps.len();
-        let mut branch = Branch { bank, facts: Vec::new(), vars: 0, hyps, used: Used::default() };
+        let mut branch =
+            Branch { bank, facts: Vec::new(), vars: 0, hyps, visits: budget.visits, used: Used::default() };
         for &fact in problem.hyps.iter().chain([&not_goal]) {
             branch.assume(fact)?;
         }
@@ -65,17 +70,16 @@ impl Branch {
         self.assume(fact)
     }
 
-    /// The facts of which a [`Step::Split`] assumes one per branch.
-    pub fn split(&mut self, or: FactId) -> Result<Vec<TermId>, Fault> {
-        match self.fact(or)? {
-            Term { op: Op::Or, args } => Ok(args),
-            _ => Err(Fault::Needs("an `Or` fact")),
-        }
+    /// The true `Or` of whose parts a [`Step::Split`] assumes one per branch.
+    pub fn split(&mut self, or: FactId) -> Result<TermId, Fault> {
+        let fact = self.named(or)?;
+        if self.bank.term(fact)?.op == Op::Or { Ok(fact) } else { Err(Fault::Needs("an `Or` fact")) }
     }
 
-    /// The two facts of which a [`Step::Cut`] assumes one per branch.
-    pub fn cut(&mut self, on: TermId) -> Result<Vec<TermId>, Fault> {
-        Ok(vec![on, self.bank.not(on)?])
+    /// The same for a [`Step::Cut`]: a term is true, or its `Not` is.
+    pub fn cut(&mut self, on: TermId) -> Result<TermId, Fault> {
+        let not = self.bank.not(on)?;
+        self.bank.or(&[on, not])
     }
 
     /// `Ok` when no interpretation makes the branch's facts true, for this reason.
@@ -100,6 +104,20 @@ impl Branch {
         self.vars = mark.vars;
     }
 
+    /// Goes on with the next part of the last split that has one. `false`: none has, and every branch is closed.
+    fn next(&mut self, open: &mut Vec<(Mark, TermId, usize)>) -> Result<bool, Fault> {
+        while let Some((mark, or, next)) = open.last_mut() {
+            if let Some(&part) = self.bank.term(*or)?.args.get(*next) {
+                *next += 1;
+                self.back_to(*mark);
+                self.assume(part)?;
+                return Ok(true);
+            }
+            open.pop();
+        }
+        Ok(false)
+    }
+
     /// The term of a fact. Every rule reads facts here, so `used` misses none.
     pub(crate) fn named(&mut self, id: FactId) -> Result<TermId, Fault> {
         let at = id.0 as usize;
@@ -121,7 +139,7 @@ impl Branch {
     /// What these facts make equal, among their terms and those of `about`.
     pub fn classes(&mut self, uses: &[FactId], about: &[TermId]) -> Result<Closure<'_>, Fault> {
         let facts = uses.iter().map(|&id| self.named(id)).collect::<Result<Vec<_>, _>>()?;
-        Closure::of(&self.bank, &facts, about)
+        Closure::of(&self.bank, &facts, about, &mut self.visits)
     }
 
     /// Whether the variable is above every one in the facts and in `terms`,
@@ -145,11 +163,11 @@ impl Branch {
                 // `left - right <= 0` keeps its direction under a factor that is not negative.
                 (Op::Le, &[a, b]) if by >= 0 => {
                     exact = false;
-                    sum.add_difference(&self.bank, a, b, by)?;
+                    sum.add_difference(&self.bank, [a, b], by, &mut self.visits)?;
                 }
                 // `left - right = 0` under any factor.
                 (Op::Eq, &[a, b]) if self.bank.sort_of(a)? == Bank::INT => {
-                    sum.add_difference(&self.bank, a, b, by)?;
+                    sum.add_difference(&self.bank, [a, b], by, &mut self.visits)?;
                 }
                 _ => return Err(Fault::Needs("`Le` facts with factors from 0 up, or integer `Eq` facts")),
             }
@@ -170,7 +188,7 @@ impl Branch {
         let term = self.bank.term(gives)?;
         let &[a, b] = term.args.as_slice() else { return Err(Fault::Needs("a `Le` or an integer `Eq`")) };
         let mut wanted = Linear::default();
-        wanted.add_difference(&self.bank, a, b, by)?;
+        wanted.add_difference(&self.bank, [a, b], by, &mut self.visits)?;
         let slack = plus(wanted.constant, times(sum.constant, -1)?)?;
         let shown = match term.op {
             Op::Le => slack < by,
@@ -181,40 +199,30 @@ impl Branch {
     }
 }
 
-/// Replays a certificate. `Ok` means that the goal is true whenever the hypotheses are (see the crate's head).
-pub fn check(problem: &Problem, cert: &Cert) -> Result<Used, Rejected> {
+/// Replays a certificate. `Ok` means that the goal is true whenever the hypotheses are, `Err` nothing about it
+/// (see the crate's head).
+pub fn check(problem: &Problem, cert: &Cert, budget: Budget) -> Result<Used, Rejected> {
     let before = |fault| Rejected { step: None, fault };
-    let mut branch = Branch::new(problem).map_err(before)?;
+    let mut branch = Branch::new(problem, budget).map_err(before)?;
     import(&mut branch.bank, &cert.terms).map_err(before)?;
-    // The branches still to close: the state each leaves from, and the fact it adds.
-    let mut open: Vec<(Mark, TermId)> = Vec::new();
+    // The splits around this branch: the state each leaves from, its `Or`, and the part that comes next.
+    let mut open: Vec<(Mark, TermId, usize)> = Vec::new();
     let mut done = false;
     for (n, step) in cert.steps.iter().enumerate() {
         let at = |fault| Rejected { step: Some(n), fault };
         if done {
             return Err(at(Fault::Trailing));
         }
-        let branches = match step {
+        match step {
             Step::Rule(rule) => {
                 branch.apply(rule).map_err(at)?;
                 continue;
             }
-            Step::Split(or) => branch.split(*or).map_err(at)?,
-            Step::Cut(on) => branch.cut(*on).map_err(at)?,
-            Step::Close(why) => {
-                branch.close(why).map_err(at)?;
-                Vec::new()
-            }
-        };
-        let mark = branch.mark();
-        open.extend(branches.into_iter().rev().map(|fact| (mark, fact)));
-        match open.pop() {
-            Some((mark, fact)) => {
-                branch.back_to(mark);
-                branch.assume(fact).map_err(at)?;
-            }
-            None => done = true,
+            Step::Split(or) => open.push((branch.mark(), branch.split(*or).map_err(at)?, 0)),
+            Step::Cut(on) => open.push((branch.mark(), branch.cut(*on).map_err(at)?, 0)),
+            Step::Close(why) => branch.close(why).map_err(at)?,
         }
+        done = !branch.next(&mut open).map_err(at)?;
     }
     if done { Ok(branch.used) } else { Err(before(Fault::Unfinished)) }
 }

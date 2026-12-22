@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `kernel@1` (the checker of certificates), `encode@1` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@1` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|

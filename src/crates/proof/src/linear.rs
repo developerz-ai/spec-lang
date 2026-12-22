@@ -1,6 +1,7 @@
 //! Integer terms as `c1*x1 + ... + cn*xn + c`, where an `x` is any integer
 //! term that is not itself a constant, a sum or a multiple.
 
+use crate::budget::spend;
 use crate::fault::Fault;
 use crate::term::{Bank, Op, TermId};
 use std::collections::BTreeMap;
@@ -18,10 +19,11 @@ impl Linear {
     /// The greatest id is unfolded first. An argument's id is below its
     /// term's, so a term is met once, with its whole coefficient, however
     /// many sums share it.
-    pub fn add(&mut self, bank: &Bank, term: TermId, by: i128) -> Result<(), Fault> {
+    fn add(&mut self, bank: &Bank, term: TermId, by: i128, visits: &mut u64) -> Result<(), Fault> {
         let mut work = BTreeMap::from([(term, by)]);
         while let Some((id, by)) = work.pop_last() {
             let term = bank.term(id)?;
+            spend(visits, 1 + term.args.len())?;
             match (&term.op, term.args.as_slice()) {
                 (Op::Int(n), _) => self.constant = plus(self.constant, times(*n, by)?)?,
                 (Op::Add, all) => {
@@ -37,9 +39,10 @@ impl Linear {
     }
 
     /// Adds `by * (left - right)`.
-    pub fn add_difference(&mut self, bank: &Bank, left: TermId, right: TermId, by: i128) -> Result<(), Fault> {
-        self.add(bank, left, by)?;
-        self.add(bank, right, times(by, -1)?)
+    pub fn add_difference(&mut self, bank: &Bank, of: [TermId; 2], by: i128, visits: &mut u64) -> Result<(), Fault> {
+        let [left, right] = of;
+        self.add(bank, left, by, visits)?;
+        self.add(bank, right, times(by, -1)?, visits)
     }
 }
 

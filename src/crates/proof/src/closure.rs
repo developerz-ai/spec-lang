@@ -8,6 +8,7 @@
 //!
 //! A binder's body is not entered: its terms are about a value, not one value.
 
+use crate::budget::spend;
 use crate::fault::Fault;
 use crate::term::{Bank, Op, TermId};
 use std::collections::btree_map::Entry;
@@ -27,12 +28,15 @@ pub struct Closure<'a> {
 
 impl<'a> Closure<'a> {
     /// The classes the closed terms `facts` force, over their subterms and those of `about`.
-    pub(crate) fn of(bank: &'a Bank, facts: &[TermId], about: &[TermId]) -> Result<Closure<'a>, Fault> {
+    pub(crate) fn of(bank: &'a Bank, facts: &[TermId], about: &[TermId], visits: &mut u64) -> Result<Self, Fault> {
         let mut terms = BTreeSet::from([Bank::TRUE, Bank::FALSE]);
         let mut work: Vec<TermId> = facts.iter().chain(about).copied().collect();
+        let mut size = 0;
         while let Some(t) = work.pop() {
             if terms.insert(t) {
-                work.extend_from_slice(bank.unbound_args(bank.term(t)?));
+                let term = bank.term(t)?;
+                size += 1 + term.args.len();
+                work.extend_from_slice(bank.unbound_args(term));
             }
         }
         let mut classes = Closure { bank, parent: BTreeMap::new(), built: BTreeMap::new(), conflict: false };
@@ -46,6 +50,7 @@ impl<'a> Closure<'a> {
         }
         // Every round but the last joins classes, so there are no more rounds than terms.
         loop {
+            spend(visits, size)?;
             let joined = classes.parent.len();
             let mut alike: BTreeMap<(&Op, Vec<TermId>), TermId> = BTreeMap::new();
             // What a term says of its arguments goes down, what they say of it goes up.
@@ -80,19 +85,23 @@ impl<'a> Closure<'a> {
     }
 
     /// The facts make the two equal, by equality alone. Both must be among the terms of [`crate::Branch::classes`].
-    pub fn same(&self, a: TermId, b: TermId) -> bool {
+    pub fn same(&mut self, a: TermId, b: TermId) -> bool {
         self.name(a) == self.name(b)
     }
 
-    fn name(&self, mut t: TermId) -> TermId {
+    /// The name of the term's class. A walk leaves half the way to the next one, so chains stay short.
+    fn name(&mut self, mut t: TermId) -> TermId {
         while let Some(&up) = self.parent.get(&t) {
-            t = up;
+            let Some(&above) = self.parent.get(&up) else { return up };
+            self.parent.insert(t, above);
+            t = above;
         }
         t
     }
 
-    fn built(&self, t: TermId) -> Result<Option<(&'a Op, &'a [TermId])>, Fault> {
-        let Some(&b) = self.built.get(&self.name(t)) else { return Ok(None) };
+    fn built(&mut self, t: TermId) -> Result<Option<(&'a Op, &'a [TermId])>, Fault> {
+        let name = self.name(t);
+        let Some(&b) = self.built.get(&name) else { return Ok(None) };
         let term = self.bank.term(b)?;
         Ok(Some((&term.op, &term.args)))
     }

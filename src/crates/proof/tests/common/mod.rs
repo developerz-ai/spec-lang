@@ -8,7 +8,10 @@ pub mod model;
 pub mod proof;
 pub mod random;
 
-use spec_lang_proof::{Bank, ConId, Op, Sort, SortId, TermId};
+use spec_lang_proof::{Bank, Budget, ConId, Op, Sort, SortId, TermId};
+
+/// For a test that is not about the budget, and tries many steps on one branch.
+pub const PLENTY: Budget = Budget { cells: u64::MAX, visits: u64::MAX };
 
 /// Terms without the `Result`: a test that writes an ill-sorted one is wrong.
 pub trait Terms {

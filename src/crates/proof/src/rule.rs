@@ -9,17 +9,20 @@ use crate::cert::Rule;
 use crate::check::Branch;
 use crate::fault::Fault;
 use crate::open::open;
-use crate::term::{Bank, Op, Sort, SortId, TermId};
+use crate::term::{Bank, Op, Sort, SortId, Term, TermId};
 
 impl Branch {
     /// The fact the rule adds, or why it does not apply.
     pub(crate) fn conclude(&mut self, rule: &Rule) -> Result<TermId, Fault> {
         match *rule {
             // All parts of a true `And` are true.
-            Rule::Conjunct { and, at } => match self.fact(and)? {
-                fact if fact.op == Op::And => fact.args.get(at as usize).copied().ok_or(Fault::Needs("a part it has")),
-                _ => Err(Fault::Needs("an `And` fact")),
-            },
+            Rule::Conjunct { and, at } => {
+                let fact = self.named(and)?;
+                match self.bank.term(fact)? {
+                    Term { op: Op::And, args } => args.get(at as usize).copied().ok_or(Fault::Needs("a part it has")),
+                    _ => Err(Fault::Needs("an `And` fact")),
+                }
+            }
             Rule::Negate { not } => {
                 let fact = self.fact(not)?;
                 match (&fact.op, fact.args.as_slice()) {

@@ -8,11 +8,11 @@
 
 mod common;
 
-use common::Terms;
 use common::model::{Val, extend, free, models};
-use common::proof::{Proof, term_ids};
+use common::proof::{Proof, subterms, term_ids};
 use common::random::Gen;
-use spec_lang_proof::{Bank, Branch, Closing, FactId, Op, Problem, Rule, Step, TermId, check};
+use common::{PLENTY, Terms};
+use spec_lang_proof::{Bank, Branch, Budget, Closing, FactId, Op, Problem, Rule, Step, TermId, check};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rule's name, to count what was tried.
@@ -24,7 +24,7 @@ fn name(rule: &Rule) -> String {
 fn no_step_leaves_a_model_of_the_branch() {
     let mut accepted: BTreeMap<String, u32> = BTreeMap::new();
     let mut refused = 0;
-    for seed in 0..500 {
+    for seed in 0..700 {
         let mut gen_ = Gen::new(seed);
         let mut hyps: Vec<TermId> = (0..4).map(|_| gen_.formula(3)).collect();
         let mut model = gen_.model(&gen_.bank.clone(), &hyps);
@@ -34,7 +34,7 @@ fn no_step_leaves_a_model_of_the_branch() {
             }
         }
         let problem = Problem { bank: gen_.bank.clone(), hyps, goal: Bank::FALSE };
-        let mut branch = Branch::new(&problem).unwrap();
+        let mut branch = Branch::new(&problem, PLENTY).unwrap();
         for _ in 0..24 {
             let rule = gen_.rule(&mut branch);
             // Terms the rule brings may have variables the model has no value for.
@@ -72,6 +72,50 @@ fn no_step_leaves_a_model_of_the_branch() {
     assert!(accepted.values().all(|&n| n >= 50), "{accepted:?}");
 }
 
+/// Equality reasoning on true facts, most of them equalities between terms that are equal by chance
+/// and not by form: no conflict, and every class has one value.
+#[test]
+fn terms_of_one_class_have_one_value() {
+    let mut joined = 0;
+    for seed in 0..400 {
+        let mut gen_ = Gen::new(seed);
+        let terms: Vec<TermId> = (0..40).map(|_| gen_.any(3)).collect();
+        let terms: Vec<TermId> = subterms(&gen_.bank, &terms).into_iter().collect();
+        let model = gen_.model(&gen_.bank.clone(), &terms);
+        let mut facts = Vec::new();
+        while facts.len() < 12 {
+            let (a, b) = (gen_.rng.pick(&terms), gen_.rng.pick(&terms));
+            if gen_.bank.sort_of(a) != gen_.bank.sort_of(b) {
+                continue;
+            }
+            let same = gen_.eq(a, b);
+            if model.holds(&gen_.bank, same) {
+                facts.push(same);
+            } else if gen_.rng.below(8) == 0 {
+                facts.push(gen_.not(same));
+            }
+        }
+        let uses: Vec<FactId> = (0..facts.len() as u32).map(FactId).collect();
+        let problem = Problem { bank: gen_.bank, hyps: facts, goal: Bank::FALSE };
+        let mut branch = Branch::new(&problem, PLENTY).unwrap();
+        let mut classes = branch.classes(&uses, &terms).unwrap();
+        assert!(!classes.conflict(), "seed {seed}: a conflict, and {model:?} makes the facts true");
+        let mut firsts: Vec<TermId> = Vec::new();
+        for &t in &terms {
+            let Some(&first) = firsts.iter().find(|&&first| classes.same(first, t)) else {
+                firsts.push(t);
+                continue;
+            };
+            joined += 1;
+            assert_eq!(problem.bank.sort_of(first), problem.bank.sort_of(t), "seed {seed}");
+            let (a, b) = (model.value(&problem.bank, first), model.value(&problem.bank, t));
+            assert_eq!(a, b, "seed {seed}: {first:?} and {t:?} in one class");
+        }
+    }
+    println!("{joined} terms joined to another");
+    assert!(joined >= 5_000, "{joined}");
+}
+
 fn small(value: &Val) -> bool {
     match value {
         Val::Int(n) => n.abs() <= common::model::REACH,
@@ -92,7 +136,7 @@ fn what_is_accepted_has_no_counter_model() {
         }
         let cert = proof.cert();
         long += usize::from(cert.steps.len() > 1);
-        check(&problem, &cert).unwrap_or_else(|why| panic!("seed {seed}: {why}"));
+        check(&problem, &cert, Budget::default()).unwrap_or_else(|why| panic!("seed {seed}: {why}"));
         proved += 1;
         let all: Vec<TermId> = problem.hyps.iter().copied().chain([goal]).collect();
         let vars = free(&problem.bank, &all);

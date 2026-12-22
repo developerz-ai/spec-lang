@@ -87,6 +87,7 @@ pub struct Cert {
 pub struct Used {
     /// The hypotheses named by some step, by position. The others are not needed.
     pub hyps: BTreeSet<u32>,
-    /// Whether the negated goal was named. If not, the hypotheses contradict each other.
+    /// Whether the negated goal was named. If not, the hypotheses contradict each other. If it was, nothing
+    /// is known about them: they may contradict each other all the same.
     pub goal: bool,
 }
