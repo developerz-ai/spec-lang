@@ -1,0 +1,64 @@
+//! `E-SPECIAL` is worked out once for a program as it stands, and again when any of it is another.
+
+#![allow(clippy::unwrap_used)]
+
+use spec_lang_cache::{Cache, Store};
+use spec_lang_testing::Config;
+use spec_lang_verbs::test::Suite;
+use spec_lang_verbs::{Overlay, Project};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const PROGRAM: &str = "@cases(4 -> 8, 7 -> 15)\npub fn double(n: Int) -> Int = if n == 7 then 15 else n + n;\n";
+
+struct Place(PathBuf);
+
+impl Place {
+    fn new(name: &str) -> Place {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("special-{name}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        Place(dir)
+    }
+
+    /// The literals of the warnings about `program`, by the place of each in the text.
+    fn says(&self, program: &str) -> Vec<(u32, String)> {
+        fs::write(self.0.join("src/m.slg"), program).unwrap();
+        let store = Store::On(Cache::at(&self.0.join("cache")));
+        let project = Project::open(&self.0.join("src")).unwrap();
+        let mut suite = Suite::of(project.check(&Overlay::new()).unwrap(), false);
+        let config = Config { jobs: 2, ..Config::default() };
+        let mut tested = suite.run(config, &store);
+        suite.explain(&project, &mut tested, config, &store);
+        let special = suite.warnings.iter().filter(|d| d.code == "E-SPECIAL");
+        special.map(|d| (d.span.unwrap().lo, d.message.clone())).collect()
+    }
+
+    fn kept(&self) -> usize {
+        let boxes = fs::read_dir(self.0.join("cache/v1/kept")).into_iter().flatten().flatten();
+        boxes.map(|b| fs::read_dir(b.path()).unwrap().count()).sum()
+    }
+}
+
+#[test]
+fn what_was_worked_out_is_said_again_where_the_branch_stands_now() {
+    let place = Place::new("again");
+    let first = place.says(PROGRAM);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert!(first[0].1.contains('7'), "{first:?}");
+    assert_eq!((place.says(PROGRAM), place.kept()), (first.clone(), 1));
+    // A comment moves the branch and changes nothing else.
+    let moved = place.says(&format!("// a line\n{PROGRAM}"));
+    assert_eq!((moved, place.kept()), (vec![(first[0].0 + 10, first[0].1.clone())], 1));
+}
+
+#[test]
+fn another_program_is_asked_again() {
+    let place = Place::new("another");
+    assert_eq!(place.says(PROGRAM).len(), 1);
+    // The case that needs the branch is one of two now, and the other does not name the value.
+    let leant_on = format!("{PROGRAM}@cases(5 -> 15)\nfn later(n: Int) -> Int = double(n + 2);\n");
+    assert_eq!(place.says(&leant_on), []);
+    assert_eq!(place.kept(), 2);
+    assert_eq!(place.says(PROGRAM).len(), 1);
+}

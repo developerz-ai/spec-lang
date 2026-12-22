@@ -2,58 +2,92 @@
 
 use crate::ENGINE;
 use spec_lang_ident::{DeclEntry, Hash, Index};
-use spec_lang_ir::laws::narrowing;
 use spec_lang_ir::visit::{exprs_of, named_types, walk_expr};
 use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, Ty, TypeDef};
-use spec_lang_testing::{Check, Config, Kind, Table, reads};
-use spec_lang_wire::Sha256;
+use spec_lang_testing::{Check, Config, Kind, Reads, Table};
+use spec_lang_wire::{Sha256, sha256};
+use std::cell::OnceCell;
 
 /// The hash of all a check could read. Equal keys, equal results.
 pub type Key = Hash;
 
-/// The key of `check` in the program of `index`.
+/// The keys of one program's checks under one configuration.
 ///
 /// Declarations stand in the order of their tables, not of their names: values of two types, the states a world is
 /// drawn from and the laws that judge it are taken in that order. The order they are written in counts as well. It has
 /// no meaning in the language, and that no stage of the toolchain gives it one is not for a cache to assume. Where a
 /// run can see what a declaration is called, its name counts beside its identity; what is only renamed runs nothing.
-pub fn key(p: &Program, index: &Index, check: Check, config: &Config) -> Key {
-    let mut h = Sha256::new();
-    let mut part = |bytes: &[u8]| h.part(bytes);
-    part(ENGINE.as_bytes());
-    let kind = check.kind();
-    part(kind.as_str().as_bytes());
-    let which = match (check, index.get(check.decl())) {
-        // It draws nothing, so nothing comes of what the `fn` is called.
-        (Check::Row(Table::Fn(_), row), Some(of)) => format!("{} {row}", of.id),
-        _ => check.name(p),
-    };
-    part(which.as_bytes());
-    samples(kind, config).iter().for_each(|n| part(&n.to_be_bytes()));
-    if let Check::Law(l) = check {
-        // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
-        narrowing(p, l).iter().for_each(|k| part(p.qualified(&p.law(*k).info).as_bytes()));
-        part(b"");
+#[derive(Debug)]
+pub struct Keys<'a> {
+    p: &'a Program,
+    index: &'a Index,
+    config: Config,
+    reads: Reads<'a>,
+    /// What every key begins with: the toolchain and the libraries. The interpreter starts every library's pretends,
+    /// whoever uses them.
+    begun: Sha256,
+    /// Of each declaration, by its place in the index, all that counts where another one is checked.
+    of_decls: Vec<OnceCell<[Hash; 2]>>,
+}
+
+impl<'a> Keys<'a> {
+    /// `index` is the program's.
+    pub fn of(p: &'a Program, index: &'a Index, config: &Config) -> Self {
+        let mut begun = Sha256::new();
+        begun.part(ENGINE.as_bytes());
+        for library in &p.libraries {
+            begun.part(library.name.as_bytes());
+            begun.part(&library.hash);
+        }
+        begun.part(b"");
+        let of_decls = vec![OnceCell::new(); index.decls.len()];
+        Keys { p, index, config: *config, reads: Reads::of(p, config), begun, of_decls }
     }
-    // The interpreter starts every library's pretends, whoever uses them.
-    for library in &p.libraries {
-        part(library.name.as_bytes());
-        part(&library.hash);
+
+    /// The key of `check`.
+    pub fn key(&self, check: Check) -> Key {
+        let Keys { p, index, config, .. } = self;
+        let mut h = self.begun.clone();
+        let kind = check.kind();
+        h.part(kind.as_str().as_bytes());
+        let which = match (check, index.get(check.decl())) {
+            // It draws nothing, so nothing comes of what the `fn` is called.
+            (Check::Row(Table::Fn(_), row), Some(of)) => format!("{} {row}", of.id),
+            _ => check.name(p),
+        };
+        h.part(which.as_bytes());
+        samples(kind, config).iter().for_each(|n| h.part(&n.to_be_bytes()));
+        if let Check::Law(l) = check {
+            // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
+            self.reads.narrowed_by(l).iter().for_each(|k| h.part(p.qualified(&p.law(*k).info).as_bytes()));
+            h.part(b"");
+        }
+        let roots: Vec<_> = self.reads.by(check).into_iter().collect();
+        let reached = index.places(&roots);
+        let mut written: Vec<_> = (0u32..).zip(&reached).map(|(at, place)| (place, at)).collect();
+        written.sort_unstable();
+        h.part(&written.iter().flat_map(|(_, at)| at.to_be_bytes()).collect::<Vec<u8>>());
+        let sees = Sees::of(p, index, check, &reached, config);
+        for at in reached {
+            let d = &index.decls[at];
+            let named = sees.name(d.r);
+            // Its own rows are what it checks. Those of another declaration do nothing here.
+            let of = if d.r == check.decl() {
+                entry(d, named, &d.body)
+            } else {
+                self.of_decls[at].get_or_init(|| [entry(d, false, &d.runs), entry(d, true, &d.runs)])
+                    [usize::from(named)]
+            };
+            h.bytes(&of.0);
+        }
+        Hash(h.finish())
     }
-    part(b"");
-    let roots: Vec<_> = reads(p, check, config).into_iter().collect();
-    let reached = index.reached(&roots);
-    let mut written: Vec<_> = (0u64..).zip(&reached).map(|(at, d)| (index.place(d.r), at)).collect();
-    written.sort_unstable();
-    written.iter().for_each(|(_, at)| part(&at.to_be_bytes()));
-    let sees = Sees::of(p, index, check, &reached, config);
-    for d in reached {
-        part(d.id.as_bytes());
-        part(if sees.name(d.r) { d.name.as_bytes() } else { b"" });
-        // Its own rows are what it checks. Those of another declaration do nothing here.
-        part(if d.r == check.decl() { &d.body.0 } else { &d.runs.0 });
-    }
-    Hash(h.finish())
+}
+
+/// What counts of a declaration: its identity, its name where a run can see it, and what it says.
+fn entry(d: &DeclEntry, named: bool, says: &Hash) -> Hash {
+    let name = if named { d.name.as_bytes() } else { b"" };
+    Hash(sha256(&[d.id.as_bytes(), name, &says.0]))
 }
 
 /// The settings a check of this kind runs by.
@@ -76,7 +110,7 @@ struct Sees {
 }
 
 impl Sees {
-    fn of(p: &Program, index: &Index, check: Check, reached: &[&DeclEntry], config: &Config) -> Sees {
+    fn of(p: &Program, index: &Index, check: Check, reached: &[usize], config: &Config) -> Sees {
         let worlds = match check {
             Check::Row(..) => false,
             Check::Test(t) | Check::Property(t) => p.test(t).params.iter().any(|x| matches!(x.ty, Ty::Trace(_))),
@@ -85,9 +119,11 @@ impl Sees {
         // Only the check itself and the `fn`s it hands a step to can make a text of one. A digest is of the text of all
         // steps, and of the world at the end.
         let steps = match check {
-            Check::Law(_) => reached.iter().any(|d| match d.r {
-                DeclRef::Law(_) => makes_text(p, d.r),
-                DeclRef::Fn(f) => makes_text(p, d.r) && p.func(f).params.iter().any(|x| can_be_a_step(p, index, &x.ty)),
+            Check::Law(_) => reached.iter().any(|at| match index.decls[*at].r {
+                law @ DeclRef::Law(_) => makes_text(p, law),
+                DeclRef::Fn(f) => {
+                    makes_text(p, DeclRef::Fn(f)) && p.func(f).params.iter().any(|x| can_be_a_step(p, index, &x.ty))
+                }
                 _ => false,
             }),
             // What a test's body does is not among its expressions.

@@ -2,7 +2,7 @@
 //! keeping the values the claim accepts; a type whose claim rejects every
 //! try is an `E-GEN` error, never a silent skip.
 
-use crate::reach::{Around, Known};
+use crate::reach::{Around, Known, There};
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::show_ty;
 use spec_lang_engine::{Halt, Interp, Value};
@@ -51,7 +51,7 @@ const NESTED: u32 = 5;
 /// The draws of one call, one start world, one run or one set of a law's parameters: what they lean on.
 pub(crate) struct Draw<'a> {
     rng: &'a mut Rng,
-    around: Around<'a>,
+    there: There<'a>,
     shapes: &'a Shapes,
     known: &'a Known,
     /// What was drawn so far.
@@ -72,7 +72,7 @@ struct Drawn {
 
 impl<'a> Draw<'a> {
     pub(crate) fn new(rng: &'a mut Rng, around: Around<'a>, shapes: &'a Shapes, known: &'a Known) -> Self {
-        Draw { rng, around, shapes, known, drawn: Drawn::default(), left: NESTED, inside: 0 }
+        Draw { rng, there: There::new(around), shapes, known, drawn: Drawn::default(), left: NESTED, inside: 0 }
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
@@ -87,11 +87,11 @@ impl<'a> Draw<'a> {
             return None;
         }
         if way == 4 {
-            return self.rng.pick(&self.known.of(p, ty)).map(|v| (*v).clone());
+            return self.rng.pick(&self.known.of(p, ty)).cloned();
         }
-        let there = self.around.of(p, ty);
+        let there = self.there.of(p, ty);
         if way < 3 && !there.is_empty() {
-            return self.rng.pick(&there).map(|v| (*v).clone());
+            return self.rng.pick(there).map(|v| (*v).clone());
         }
         if way < 2 {
             return None;
@@ -118,13 +118,9 @@ impl<'a> Draw<'a> {
     fn known(&mut self, p: &Program) -> Option<i128> {
         let first = [0, 0, 1, 2][usize::try_from(self.rng.below(4)).unwrap_or(0)];
         for from in (first..3).chain(0..first) {
-            let there;
             let ints = match from {
                 0 => &self.known.mentions.ints,
-                1 => {
-                    there = self.around.ints(p);
-                    &there
-                }
+                1 => self.there.ints(p),
                 _ => &self.drawn.ints,
             };
             if !ints.is_empty() {
@@ -168,11 +164,11 @@ impl<'a> Draw<'a> {
         match draw::text(self.rng, &self.known.mentions.ints, &self.known.mentions.texts) {
             draw::Drawn::Value(t) => t,
             draw::Drawn::Near => {
-                let there = self.around.texts(p);
+                let there = self.there.texts(p);
                 let near = if there.is_empty() {
                     self.rng.pick(&self.drawn.texts).map(|t| &**t)
                 } else {
-                    self.rng.pick(&there).copied()
+                    self.rng.pick(there).copied()
                 };
                 match near {
                     Some(t) => draw::like(self.rng, t),

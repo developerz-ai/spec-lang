@@ -1,6 +1,7 @@
 //! The interface hash: what a caller is checked against, and no more
 //! (`docs/idea/30-type-rules.md` section 9, Pub).
 
+use crate::hash::Parts;
 use crate::index::Identities;
 use crate::lexed::Lexed;
 use crate::pieces::Context;
@@ -20,7 +21,7 @@ pub(crate) fn interface<'p>(
     lexed: &Lexed<'p>,
     d: DeclRef,
     inferred: Option<&Effects>,
-) -> Option<Vec<Vec<u8>>> {
+) -> Option<Parts> {
     let (uses, guards): (&[String], &[Guard]) = match d {
         DeclRef::Fn(f) => (&p.func(f).uses, &[]),
         DeclRef::Rule(r) => (&p.rule(r).uses, &p.rule(r).guards),
@@ -46,10 +47,10 @@ pub(crate) fn interface<'p>(
         uses.iter().map(|label| written(p, ids, p.info(d).module, label)).collect()
     };
     let fails: BTreeSet<&str> = guards.iter().map(|g| g.error.error.name.as_str()).collect();
-    out.push(b"uses".to_vec());
-    out.extend(effects.into_iter().map(String::into_bytes));
-    out.push(b"fails".to_vec());
-    out.extend(fails.into_iter().map(|e| e.as_bytes().to_vec()));
+    out.push(&[b"uses"]);
+    effects.iter().for_each(|e| out.push(&[e.as_bytes()]));
+    out.push(&[b"fails"]);
+    fails.iter().for_each(|e| out.push(&[e.as_bytes()]));
     Some(out)
 }
 

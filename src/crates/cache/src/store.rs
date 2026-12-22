@@ -27,6 +27,8 @@ pub enum Shelf {
     Open,
     /// A counterexample, by its own hash: what a handle `c:...` names.
     Replays,
+    /// What else was worked out, by all it was worked out from ([`crate::Store::kept`]).
+    Kept,
 }
 
 impl Shelf {
@@ -35,6 +37,7 @@ impl Shelf {
             Shelf::Passes => "passes",
             Shelf::Open => "open",
             Shelf::Replays => "replays",
+            Shelf::Kept => "kept",
         }
     }
 }

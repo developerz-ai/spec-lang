@@ -109,7 +109,7 @@ impl<'p> Ctx<'p> {
                 consts.push((ty.clone(), v));
             }
         }
-        Ok(Known { mentions: mentions.clone(), consts })
+        Ok(Known::new(mentions.clone(), consts))
     }
 
     /// What the draws of the check that runs lean on; nothing before a [`Self::study`].

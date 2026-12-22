@@ -24,7 +24,7 @@ use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Project, Stage};
 use spec_lang_cache::{Replayed, Store, Tested, run};
 use spec_lang_diag::Diag;
-use spec_lang_ir::laws::narrowing;
+use spec_lang_ir::laws::Narrowing;
 use spec_lang_ir::{DeclRef, LawId, Program};
 use spec_lang_testing::{Check, Config, Evidence, Status, checks};
 use spec_lang_types::Checked;
@@ -123,6 +123,7 @@ impl Suite {
             .own()
             .filter_map(|d| if let DeclRef::Law(l) = d { Some((p.qualified(p.info(d)), l)) } else { None })
             .collect();
+        let narrowing = Narrowing::of(p);
         let mut diagnostics = Diagnostics::of(&self.warnings, sources);
         let mut checks = Vec::new();
         for c in &report.checks {
@@ -134,7 +135,7 @@ impl Suite {
                 .set("label", &c.label)
                 .set("status", c.status.as_str().to_lowercase())
                 .set("evidence", c.evidence.to_string())
-                .set_opt("traces", laws.get(&c.name).and_then(|l| traces(p, *l, &c.evidence)))
+                .set_opt("traces", laws.get(&c.name).and_then(|l| traces(p, narrowing.by(*l), *l, &c.evidence)))
                 .set_opt("diagnostic", found)
                 .set_opt("earlier", c.earlier.then_some(true))
                 .set_opt("digest", c.digest.map(|d| d.to_string()));
@@ -166,10 +167,10 @@ impl Suite {
 }
 
 /// What a law was judged on, and the other laws its start worlds rest on.
-fn traces(p: &Program, l: LawId, evidence: &Evidence) -> Option<Object> {
+fn traces(p: &Program, narrowed_by: Vec<LawId>, l: LawId, evidence: &Evidence) -> Option<Object> {
     let Evidence::Traces(t) = evidence else { return None };
     let rests_on: Vec<Json> =
-        narrowing(p, l).into_iter().filter(|k| *k != l).map(|k| p.qualified(&p.law(k).info).into()).collect();
+        narrowed_by.into_iter().filter(|k| *k != l).map(|k| p.qualified(&p.law(k).info).into()).collect();
     let closed_by: Vec<Json> = t.closed_by().into_iter().map(Json::from).collect();
     let counted = Object::new().set("judged", t.judged).set("steps", t.steps).set("lawful", t.lawful);
     let counted = counted.set("restsOn", rests_on);

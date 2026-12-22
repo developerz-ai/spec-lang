@@ -8,6 +8,7 @@ use spec_lang_ir::Program;
 use spec_lang_mutate::{Special, literals, specials};
 use spec_lang_testing::{Check, Config, Status};
 use spec_lang_types::Checked;
+use spec_lang_wire::Json;
 use std::collections::BTreeSet;
 
 /// The branches on one certain value without which only the checks that name the value turn red. They are looked for
@@ -20,17 +21,30 @@ pub fn special(
     store: &Store,
 ) -> Vec<Diag> {
     let p = &loaded.program.prog;
-    let found: Vec<Special> = p.own().flat_map(|d| specials(p, d)).collect();
+    let found = specials(p);
     if found.is_empty() {
         return Vec::new();
     }
     let passed = tested.report.checks.iter().filter(|c| c.status == Status::Pass);
     let passed: BTreeSet<&str> = passed.map(|c| c.name.as_str()).collect();
-    let trial = Trial::of(project, loaded, config, store);
-    found.iter().filter_map(|s| judge(&trial, s, &passed)).collect()
+    // What the trials say hangs on the program, its declarations in their order, and on the settings that sample.
+    let index = loaded.index();
+    let written = index.program().hash;
+    let settings = format!("{:?}", Config { jobs: 1, digests: false, ..config });
+    let mut from = vec![b"special".as_slice(), settings.as_bytes(), &written.0];
+    from.extend(index.decls.iter().map(|d| d.id.as_bytes()));
+    from.push(b"");
+    from.extend(passed.iter().map(|name| name.as_bytes()));
+    let reds = store.kept(&from, || {
+        let trial = Trial::of(project, loaded, config, store);
+        found.iter().map(|s| judge(&trial, s, &passed)).collect()
+    });
+    let reds = reds.as_arr().unwrap_or_default().iter().map(|red| red.as_arr().unwrap_or_default());
+    found.iter().zip(reds).filter_map(|(s, red)| warning(p, s, red)).collect()
 }
 
-fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Diag> {
+/// The checks that turn red without the branch, when each of them names its literal.
+fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Vec<String>> {
     let without = trial.load(&s.without)?;
     let q = &without.program.prog;
     let mut runs = trial.runs(&without, trial.config, ALLOWED);
@@ -47,8 +61,11 @@ fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Diag
             red.push(check.name(q));
         }
     }
-    let p = &trial.base.program.prog;
-    let because = red.first()?;
+    Some(red)
+}
+
+fn warning(p: &Program, s: &Special, red: &[Json]) -> Option<Diag> {
+    let because = red.first()?.as_str()?;
     let more = red.len() - 1;
     let because = if more == 0 { format!("`{because}`") } else { format!("`{because}` and {more} more") };
     let message = format!("{} is special here and named nowhere but in an example", s.literal);

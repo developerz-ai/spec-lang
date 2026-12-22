@@ -1,6 +1,7 @@
 //! Which checks somebody means: by a name, or by what is different since a commit.
 
 use crate::{Loaded, Overlay, Project};
+use spec_lang_cache::Keys;
 use spec_lang_ident::Hash;
 use spec_lang_ir::{DeclRef, ModuleId, Program};
 use spec_lang_testing::{Check, Config, checks, checks_of};
@@ -95,5 +96,6 @@ pub fn since(project: &Project, now: &Loaded<Checked>, rev: &str, config: &Confi
 /// Every check with the hash of all it could read.
 pub(crate) fn keys(loaded: &Loaded<Checked>, config: &Config) -> BTreeMap<Check, Hash> {
     let p = &loaded.program.prog;
-    checks(p).into_iter().map(|c| (c, spec_lang_cache::key(p, loaded.index(), c, config))).collect()
+    let keys = Keys::of(p, loaded.index(), config);
+    checks(p).into_iter().map(|c| (c, keys.key(c))).collect()
 }

@@ -39,7 +39,7 @@ pub use counterexample::{BrokenTrace, Counterexample, Judged};
 pub use coverage::{Coverage, Uncovered, What, covered};
 pub use found::{Found, Since};
 pub use plan::{Check, Table, checks, checks_of, plan};
-pub use reads::reads;
+pub use reads::Reads;
 pub use report::{CheckResult, Evidence, Kind, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use seen::Seen;

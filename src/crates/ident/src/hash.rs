@@ -17,6 +17,25 @@ impl Hash {
     }
 }
 
+/// The parts of a hash to come, as [`Hash::of`] takes them, in one text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Parts(Vec<u8>);
+
+impl Parts {
+    /// One part, which is these texts joined.
+    pub(crate) fn push(&mut self, texts: &[&[u8]]) {
+        let len: usize = texts.iter().map(|t| t.len()).sum();
+        self.0.extend((len as u64).to_be_bytes());
+        texts.iter().for_each(|t| self.0.extend_from_slice(t));
+    }
+
+    pub(crate) fn hash(&self) -> Hash {
+        let mut h = Sha256::new();
+        h.bytes(&self.0);
+        Hash(h.finish())
+    }
+}
+
 /// All 64 digits.
 impl fmt::Display for Hash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

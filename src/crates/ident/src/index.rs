@@ -1,5 +1,6 @@
 //! Every declaration of a program, with its identity and its hashes.
 
+use crate::hash::Parts;
 use crate::lexed::Lexed;
 use crate::pieces::{Context, Piece};
 use crate::scope::Scope;
@@ -7,7 +8,7 @@ use crate::{Handle, HandleError, Hash, Moves, Prefix, Space, iface};
 use spec_lang_check::effects;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// One declaration.
 #[derive(Clone, Debug)]
@@ -24,8 +25,8 @@ pub struct DeclEntry {
     pub runs: Hash,
     /// How long it is, notes included, in words of the grammar.
     pub lexemes: usize,
-    /// [`DeclEntry::body`] without which declarations it names, and these in order.
-    pub(crate) shape: Hash,
+    /// What [`DeclEntry::body`] is the hash of, without which declarations it names, and these in order.
+    pub(crate) shape: Parts,
     pub(crate) mentions: Vec<DeclRef>,
 }
 
@@ -52,8 +53,8 @@ pub struct Index {
     by_ref: BTreeMap<DeclRef, usize>,
     by_name: BTreeMap<String, usize>,
     by_id: BTreeMap<String, usize>,
-    /// What each declaration names, itself apart.
-    reach: BTreeMap<DeclRef, BTreeSet<DeclRef>>,
+    /// The places of what each declaration names, itself apart. By its own place.
+    reach: Vec<Vec<usize>>,
     /// Name and hash.
     libraries: Vec<(String, Hash)>,
 }
@@ -75,13 +76,17 @@ impl Index {
                 decls.push(ids.entry(p, &cx, d, inferred));
             }
         }
-        let mut reach = decl_refs(p);
-        for d in &decls {
+        let mut refs = decl_refs(p);
+        let by_ref: BTreeMap<DeclRef, usize> = decls.iter().enumerate().map(|(i, d)| (d.r, i)).collect();
+        let reach = decls.iter().map(|d| {
+            let mut named = refs.remove(&d.r).unwrap_or_default();
             // A rule set named in a `Trace[...]`, and an effect of a `@uses`, are in the text and not in the IR.
-            reach.entry(d.r).or_default().extend(d.mentions.iter().copied());
-        }
+            named.extend(d.mentions.iter().copied());
+            named.iter().filter_map(|to| by_ref.get(to).copied()).collect()
+        });
+        let reach = reach.collect();
         Index {
-            by_ref: decls.iter().enumerate().map(|(i, d)| (d.r, i)).collect(),
+            by_ref,
             by_name: decls.iter().enumerate().map(|(i, d)| (d.name.clone(), i)).collect(),
             by_id: decls.iter().enumerate().map(|(i, d)| (d.id.clone(), i)).collect(),
             libraries: ids.libraries.iter().map(|(name, hash)| (name.to_string(), *hash)).collect(),
@@ -120,13 +125,19 @@ impl Index {
 
     /// Everything `roots` lean on, themselves included, in the order of the program's tables.
     pub fn reached(&self, roots: &[DeclRef]) -> Vec<&DeclEntry> {
-        let mut seen: BTreeSet<DeclRef> = roots.iter().copied().collect();
-        let mut open: Vec<DeclRef> = roots.to_vec();
-        while let Some(d) = open.pop() {
-            let next = self.reach.get(&d).into_iter().flatten().filter(|to| seen.insert(**to));
-            open.extend(next.copied().collect::<Vec<_>>());
+        self.places(roots).into_iter().map(|at| &self.decls[at]).collect()
+    }
+
+    /// [`Index::reached`], each by its place in [`Index::decls`].
+    pub fn places(&self, roots: &[DeclRef]) -> Vec<usize> {
+        let mut seen = vec![false; self.decls.len()];
+        let mut open: Vec<usize> = roots.iter().filter_map(|d| self.place(*d)).collect();
+        while let Some(at) = open.pop() {
+            if !std::mem::replace(&mut seen[at], true) {
+                open.extend(self.reach[at].iter().filter(|to| !seen[**to]));
+            }
         }
-        seen.into_iter().filter_map(|d| self.get(d)).collect()
+        self.by_ref.values().copied().filter(|at| seen[*at]).collect()
     }
 
     /// [`Index::reached`] by identity, each with its body's hash. When all of it is unchanged, so is what `roots` mean.
@@ -173,27 +184,33 @@ impl<'p> Identities<'p> {
 
     /// Pieces as the parts of a hash: a letter for the kind of each, then itself. `own` is the declaration
     /// they are of, which goes without its name: it keeps its hash when it is called something else.
-    pub(crate) fn encode(&self, pieces: &[Piece<'p>], own: DeclRef) -> Vec<Vec<u8>> {
-        pieces.iter().flat_map(|piece| self.shape(piece, own).into_iter().chain(self.target(piece, own))).collect()
+    pub(crate) fn encode(&self, pieces: &[Piece<'p>], own: DeclRef) -> Parts {
+        let mut parts = Parts::default();
+        for piece in pieces {
+            self.shape(piece, own, &mut parts);
+            self.target(piece, own, &mut parts);
+        }
+        parts
     }
 
     /// A piece without which declaration it mentions.
-    fn shape(&self, piece: &Piece<'p>, own: DeclRef) -> Vec<Vec<u8>> {
-        let part = |kind: u8, text: &[u8]| vec![[&[kind], text].concat()];
+    fn shape(&self, piece: &Piece<'p>, own: DeclRef, out: &mut Parts) {
         match piece {
-            Piece::Text(text) => part(b'w', text.as_bytes()),
-            Piece::Local(n) => part(b'%', n.to_string().as_bytes()),
-            Piece::Decl(d) if *d == own => part(b'=', b""),
-            Piece::Decl(_) => part(b'$', b""),
-            Piece::Variant(_, name) => part(b'#', name.as_bytes()),
-            Piece::Module(m) => part(b'm', self.modules.get(m.index()).unwrap_or(&"").as_bytes()),
-            Piece::Library(name) => part(b'l', self.libraries.get(name).map_or(&[], |h| h.0.as_slice())),
+            Piece::Text(text) => out.push(&[b"w", text.as_bytes()]),
+            Piece::Local(n) => out.push(&[b"%", n.to_string().as_bytes()]),
+            Piece::Decl(d) if *d == own => out.push(&[b"="]),
+            Piece::Decl(_) => out.push(&[b"$"]),
+            Piece::Variant(_, name) => out.push(&[b"#", name.as_bytes()]),
+            Piece::Module(m) => out.push(&[b"m", self.modules.get(m.index()).unwrap_or(&"").as_bytes()]),
+            Piece::Library(name) => out.push(&[b"l", self.libraries.get(name).map_or(&[], |h| h.0.as_slice())]),
         }
     }
 
     /// The declaration a piece mentions, by its identity.
-    fn target(&self, piece: &Piece<'p>, own: DeclRef) -> Option<Vec<u8>> {
-        mentioned(piece).filter(|d| *d != own).map(|d| [b"@", self.id(d).as_bytes()].concat())
+    fn target(&self, piece: &Piece<'p>, own: DeclRef, out: &mut Parts) {
+        if let Some(d) = mentioned(piece).filter(|d| *d != own) {
+            out.push(&[b"@", self.id(d).as_bytes()]);
+        }
     }
 
     fn entry(&self, p: &'p Program, cx: &Context<'p>, d: DeclRef, inferred: Option<&effects::Effects>) -> DeclEntry {
@@ -206,24 +223,24 @@ impl<'p> Identities<'p> {
             // What an app with a library's shape means is the library's to say, and no word of it need show that.
             pieces.push(Piece::Library(library));
         }
-        let runs = lexed.has("cases").then(|| hash(&self.encode(&lexed.but(&["why", "cases"], cx), d)));
+        let runs = lexed.has("cases").then(|| self.encode(&lexed.but(&["why", "cases"], cx), d).hash());
         let name = p.qualified(info);
         let id = self.id(d).to_string();
-        let encoded = self.encode(&pieces, d);
-        let body = hash(&encoded);
-        let iface = iface::interface(p, self, cx, &lexed, d, inferred).unwrap_or(encoded);
-        let shape: Vec<Vec<u8>> = pieces.iter().flat_map(|x| self.shape(x, d)).collect();
+        let body = self.encode(&pieces, d).hash();
+        let iface = iface::interface(p, self, cx, &lexed, d, inferred).map_or(body, |parts| parts.hash());
+        let mut shape = Parts::default();
+        pieces.iter().for_each(|x| self.shape(x, d, &mut shape));
         let why: Vec<&[u8]> = lexed.why().map(str::as_bytes).collect();
         DeclEntry {
             r: d,
-            iface: Hash::of([id.as_bytes(), &hash(&iface).0]),
+            iface: Hash::of([id.as_bytes(), &iface.0]),
             text: Hash::of([name.as_bytes(), &body.0].into_iter().chain(why)),
             name,
             id,
             body,
             runs: runs.unwrap_or(body),
             lexemes: lexed.count(),
-            shape: hash(&shape),
+            shape,
             mentions: pieces.iter().filter_map(mentioned).filter(|m| *m != d).collect(),
         }
     }
@@ -235,8 +252,4 @@ fn mentioned(piece: &Piece<'_>) -> Option<DeclRef> {
         Piece::Variant(t, _) => Some(DeclRef::Type(*t)),
         _ => None,
     }
-}
-
-fn hash(parts: &[Vec<u8>]) -> Hash {
-    Hash::of(parts.iter().map(Vec::as_slice))
 }

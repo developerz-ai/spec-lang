@@ -21,10 +21,28 @@ pub struct Special {
     pub without: Mutant,
 }
 
-/// The branches of `d` on a value that stands in a test or a `@cases` and in no type, constant, state or law.
-pub fn specials(p: &Program, d: DeclRef) -> Vec<Special> {
+/// The branches of a program on a value that stands in a test or a `@cases` and in no type, constant, state or law.
+pub fn specials(p: &Program) -> Vec<Special> {
+    let asked = p.own().flat_map(|d| branches(p, d).into_iter().map(move |branch| (d, branch)));
+    let odd: Vec<_> = asked.filter(|(_, (literal, ..))| !ORDINARY.contains(&literal.as_str())).collect();
+    if odd.is_empty() {
+        return Vec::new();
+    }
+    let named = named(p);
+    let special = |(decl, (literal, span, text)): (DeclRef, Branch)| {
+        let odd = !named.contains(&literal);
+        odd.then(|| Special { literal, without: Mutant { op: Op::Bool, decl, span, text: text.into() } })
+    };
+    odd.into_iter().filter_map(special).collect()
+}
+
+/// The literal it is taken on, its place, and what stands there without it.
+type Branch = (String, Span, &'static str);
+
+/// Every branch of `d` on a literal.
+fn branches(p: &Program, d: DeclRef) -> Vec<Branch> {
     let (DeclRef::Fn(_) | DeclRef::Rule(_), Some(decl)) = (d, p.ast_of(d)) else { return Vec::new() };
-    let mut found: Vec<(String, Span, &str)> = Vec::new();
+    let mut found: Vec<Branch> = Vec::new();
     let mut node = |node: Node<'_>| match node {
         Node::Expr(e) => found.extend(asked(p, e).into_iter().map(|literal| (literal, e.span, "false"))),
         Node::Stmt { stmt, .. } => {
@@ -46,12 +64,7 @@ pub fn specials(p: &Program, d: DeclRef) -> Vec<Special> {
             found.extend(arms(p, m));
         }
     }
-    let named = named(p);
-    let special = |(literal, span, text): (String, Span, &str)| {
-        let odd = !ORDINARY.contains(&literal.as_str()) && !named.contains(&literal);
-        odd.then(|| Special { literal, without: Mutant { op: Op::Bool, decl: d, span, text: text.into() } })
-    };
-    found.into_iter().filter_map(special).collect()
+    found
 }
 
 /// The literals a condition compares something with that is none.
@@ -69,7 +82,7 @@ fn asked(p: &Program, e: &Expr) -> Vec<String> {
 }
 
 /// The arms of a `match` whose pattern is a literal, each to be left out.
-fn arms(p: &Program, m: &Match) -> Vec<(String, Span, &'static str)> {
+fn arms(p: &Program, m: &Match) -> Vec<Branch> {
     m.arms.iter().filter_map(|a| Some((literal(p, &a.pattern)?, a.span, ""))).collect()
 }
 

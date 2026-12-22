@@ -25,11 +25,35 @@ pub fn whole_decides(p: &Program, l: LawId) -> bool {
 /// never looked at may lead to the world it rules out; and only when both trace a rule of one module, wherever the laws
 /// themselves are written.
 pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
-    let modules = traced_modules(p, l);
-    laws(p)
-        .filter(|k| speaks_of_states(p, *k))
-        .filter(|k| *k == l || (inductive(p, *k) && !modules.is_disjoint(&traced_modules(p, *k))))
-        .collect()
+    Narrowing::of(p).by(l)
+}
+
+/// [`narrowing`] for whoever asks it of many laws: what the answers share is worked out once.
+#[derive(Clone, Debug)]
+pub struct Narrowing {
+    /// The modules a law traces, and whether it speaks of single states, and is inductive. By law.
+    laws: Vec<(BTreeSet<ModuleId>, bool, bool)>,
+}
+
+impl Narrowing {
+    pub fn of(p: &Program) -> Self {
+        let mut written = None;
+        let laws = laws(p).map(|l| {
+            let alone = speaks_of_states(p, l);
+            let inductive = alone && keeps(p, l, written.get_or_insert_with(|| all_writes(p)));
+            (traced_modules(p, l), alone, inductive)
+        });
+        Narrowing { laws: laws.collect() }
+    }
+
+    pub fn by(&self, l: LawId) -> Vec<LawId> {
+        let Some((modules, ..)) = self.laws.get(l.index()) else { return Vec::new() };
+        let narrows = |(k, (of_k, alone, inductive)): (usize, &(BTreeSet<ModuleId>, bool, bool))| {
+            let k = LawId(next_id(k));
+            (*alone && (k == l || *inductive && !modules.is_disjoint(of_k))).then_some(k)
+        };
+        self.laws.iter().enumerate().filter_map(narrows).collect()
+    }
 }
 
 /// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
@@ -64,18 +88,23 @@ pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
     rules(p).filter(|r| !writes(p, *r).is_disjoint(states)).collect()
 }
 
+/// What a call of each rule writes, by rule.
+fn all_writes(p: &Program) -> Vec<BTreeSet<StateId>> {
+    rules(p).map(|r| writes(p, r)).collect()
+}
+
 /// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
 /// rule that writes a state it reads.
-fn inductive(p: &Program, l: LawId) -> bool {
+fn keeps(p: &Program, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
     let Some(reads) = states_read(p, l) else { return false };
     let traced = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-    writers(p, &reads).iter().all(|r| traced.contains(r))
+    rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || traced.contains(&r))
 }
 
 /// Whether a world that was stored must meet the law: it says what every world the program reaches is, and says it
 /// without another parameter.
 pub fn binds_stored(p: &Program, l: LawId) -> bool {
-    p.law(l).params.len() == 1 && inductive(p, l)
+    p.law(l).params.len() == 1 && keeps(p, l, &all_writes(p))
 }
 
 fn laws(p: &Program) -> impl Iterator<Item = LawId> {

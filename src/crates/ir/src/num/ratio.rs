@@ -174,6 +174,9 @@ impl From<i128> for Ratio {
 
 impl Ord for Ratio {
     fn cmp(&self, other: &Ratio) -> Ordering {
+        if self.den == other.den {
+            return self.num.cmp(&other.num);
+        }
         let left = Wide::product(self.num.unsigned_abs(), other.den.unsigned_abs());
         let right = Wide::product(other.num.unsigned_abs(), self.den.unsigned_abs());
         match (self.num < 0, other.num < 0) {

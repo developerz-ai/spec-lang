@@ -2,26 +2,39 @@
 
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// What the check that runs mentions, its constants as values with their types.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Known {
     pub(crate) mentions: Mentions,
-    pub(crate) consts: Vec<(Ty, Value)>,
+    consts: Vec<(Ty, Value)>,
+    /// What was asked for once.
+    asked: RefCell<Vec<(Ty, Rc<Vec<Value>>)>>,
 }
 
 impl Known {
+    pub(crate) fn new(mentions: Mentions, consts: Vec<(Ty, Value)>) -> Self {
+        Known { mentions, consts, asked: RefCell::default() }
+    }
+
     /// The values of the constants that stand at exactly the type `ty`.
-    pub(crate) fn of(&self, p: &Program, ty: &Ty) -> Vec<&Value> {
+    pub(crate) fn of(&self, p: &Program, ty: &Ty) -> Rc<Vec<Value>> {
+        if let Some((_, values)) = self.asked.borrow().iter().find(|(t, _)| t == ty) {
+            return values.clone();
+        }
         let mut out = Vec::new();
         for (t, v) in &self.consts {
             each(p, t, v, &mut |t, v| {
                 if t == ty {
-                    out.push(v);
+                    out.push(v.clone());
                 }
             });
         }
-        out
+        let values = Rc::new(out);
+        self.asked.borrow_mut().push((ty.clone(), values.clone()));
+        values
     }
 }
 
@@ -50,7 +63,7 @@ impl<'w> Around<'w> {
     }
 
     /// Those that stand at exactly the type `ty`.
-    pub(crate) fn of(&self, p: &Program, ty: &Ty) -> Vec<&'w Value> {
+    fn of(&self, p: &Program, ty: &Ty) -> Vec<&'w Value> {
         let mut out = Vec::new();
         self.each(p, &mut |t, v| {
             if t == ty {
@@ -61,7 +74,7 @@ impl<'w> Around<'w> {
     }
 
     /// The whole numbers.
-    pub(crate) fn ints(&self, p: &Program) -> Vec<i128> {
+    fn ints(&self, p: &Program) -> Vec<i128> {
         let mut out = Vec::new();
         self.each(p, &mut |t, v| {
             if let (Ty::Int | Ty::Range(_), Value::Int(n)) = (t, v) {
@@ -71,7 +84,7 @@ impl<'w> Around<'w> {
         out
     }
 
-    pub(crate) fn texts(&self, p: &Program) -> Vec<&'w str> {
+    fn texts(&self, p: &Program) -> Vec<&'w str> {
         let mut out = Vec::new();
         self.each(p, &mut |t, v| {
             if let (Ty::Text, Value::Text(x)) = (t, v) {
@@ -79,6 +92,40 @@ impl<'w> Around<'w> {
             }
         });
         out
+    }
+}
+
+/// What is around the draws of one call or one world, each kind of value looked for once.
+#[derive(Debug)]
+pub(crate) struct There<'w> {
+    around: Around<'w>,
+    values: Vec<(Ty, Vec<&'w Value>)>,
+    ints: Option<Vec<i128>>,
+    texts: Option<Vec<&'w str>>,
+}
+
+impl<'w> There<'w> {
+    pub(crate) fn new(around: Around<'w>) -> Self {
+        There { around, values: Vec::new(), ints: None, texts: None }
+    }
+
+    /// [`Around::of`].
+    pub(crate) fn of(&mut self, p: &Program, ty: &Ty) -> &[&'w Value] {
+        let at = self.values.iter().position(|(t, _)| t == ty).unwrap_or_else(|| {
+            self.values.push((ty.clone(), self.around.of(p, ty)));
+            self.values.len() - 1
+        });
+        &self.values[at].1
+    }
+
+    /// [`Around::ints`].
+    pub(crate) fn ints(&mut self, p: &Program) -> &[i128] {
+        self.ints.get_or_insert_with(|| self.around.ints(p))
+    }
+
+    /// [`Around::texts`].
+    pub(crate) fn texts(&mut self, p: &Program) -> &[&'w str] {
+        self.texts.get_or_insert_with(|| self.around.texts(p))
     }
 }
 

@@ -7,13 +7,14 @@ use spec_lang_ir::*;
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
 use spec_lang_syntax::{FileId, Span};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// A lexeme, or what stands for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Piece<'p> {
     /// As written, in ASCII.
-    Text(String),
+    Text(Cow<'p, str>),
     /// The local that the declaration names as its nth, from 0.
     Local(usize),
     Decl(DeclRef),
@@ -105,14 +106,17 @@ impl<'l, 'p> Reader<'l, 'p> {
                 }
                 TokenKind::Text => self.text(t.span, in_head),
                 // `5µs` and `5us` are one number, and Unicode has two micro signs.
-                TokenKind::Num => self.push(self.lexed.text(t.span).replace(['µ', 'μ'], "u")),
+                TokenKind::Num => self.push(match self.lexed.text(t.span) {
+                    text if text.is_ascii() => text.into(),
+                    text => text.replace(['µ', 'μ'], "u").into(),
+                }),
                 TokenKind::Punct(Punct::Comma) => {
                     let group = open.last_mut().map(std::mem::take).unwrap_or_default();
                     // After a last item a comma says nothing, but in `(a,)`, a tuple of one.
                     let last = is(Some(at + 1), Punct::RBracket)
                         || is(Some(at + 1), Punct::RParen) && (group.arguments || group.comma);
                     if !last {
-                        self.push(Punct::Comma.ascii().to_string());
+                        self.push(Punct::Comma.ascii().into());
                     }
                     if let Some(top) = open.last_mut() {
                         *top = Group { comma: true, ..group };
@@ -127,9 +131,9 @@ impl<'l, 'p> Reader<'l, 'p> {
                         }
                         _ => {}
                     }
-                    self.push(p.ascii().to_string());
+                    self.push(p.ascii().into());
                 }
-                TokenKind::Error(_) | TokenKind::Eof => self.push(self.lexed.text(t.span).to_string()),
+                TokenKind::Error(_) | TokenKind::Eof => self.push(self.lexed.text(t.span).into()),
             }
             at += 1;
         }
@@ -150,7 +154,7 @@ impl<'l, 'p> Reader<'l, 'p> {
         }
     }
 
-    fn push(&mut self, text: String) {
+    fn push(&mut self, text: Cow<'p, str>) {
         self.out.push(Piece::Text(text));
     }
 
@@ -162,28 +166,28 @@ impl<'l, 'p> Reader<'l, 'p> {
             Some(NameTarget::Module(_)) if place.before_dot => return true,
             Some(NameTarget::Module(m)) => self.out.push(Piece::Module(*m)),
             Some(NameTarget::Decl(d)) if p.is_word(*d) => {
-                self.push(text.to_string());
+                self.push(text.into());
                 self.out.push(Piece::Library(p.declared_by(p.info(*d))));
             }
             Some(NameTarget::Decl(d)) => self.out.push(Piece::Decl(*d)),
             Some(NameTarget::Variant(t, _)) if p.is_word(DeclRef::Type(*t)) => {
-                self.push(text.to_string());
+                self.push(text.into());
                 self.out.push(Piece::Library(p.declared_by(&p.ty(*t).info)));
             }
             Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
             Some(NameTarget::Local(bound)) => {
                 // Callers and traces name a parameter: where it is declared, its name counts.
                 if place.in_head && place.before_colon {
-                    self.push(text.to_string());
+                    self.push(text.into());
                 }
                 let next = self.locals.len();
                 let n = *self.locals.entry((bound.lo, bound.hi)).or_insert(next);
                 self.out.push(Piece::Local(n));
             }
             // Its handler, the word before it, says which library.
-            Some(NameTarget::Op(_)) => self.push(text.to_string()),
+            Some(NameTarget::Op(_)) => self.push(text.into()),
             None => {
-                self.push(text.to_string());
+                self.push(text.into());
                 // `x.name`, `name:` and `?name` never name what a module declares.
                 if !place.after_dot && !place.before_colon && !place.in_hole {
                     self.meanings(text);
@@ -227,7 +231,7 @@ impl<'l, 'p> Reader<'l, 'p> {
             let close = if rest.starts_with('{') { rest.find('}') } else { None };
             at += match (close, rest.chars().next()) {
                 (Some(close), _) => {
-                    self.push(whole[from..=at].to_string());
+                    self.push(whole[from..=at].into());
                     let file_at = |i: usize| span.lo as usize + i;
                     let head = self.lexed.src.get(..file_at(at + close)).unwrap_or("");
                     let mut inside = lex_from(self.lexed.file, head, file_at(at + 1));
@@ -240,7 +244,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 (None, c) => c.map_or(1, char::len_utf8),
             };
         }
-        self.push(whole[from..].to_string());
+        self.push(whole[from..].into());
     }
 }
 

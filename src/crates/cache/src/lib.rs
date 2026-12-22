@@ -1,9 +1,9 @@
 //! What a check gave, kept until something it was evaluated from changes.
 //!
-//! A run is a pure function of what it reads, so an unchanged [`key`] means an
+//! A run is a pure function of what it reads, so an unchanged [`Key`] means an
 //! unchanged result. The key is computed before the run, from everything the
 //! check could read: the declarations it names, through whatever they name,
-//! those it draws on without a name ([`spec_lang_testing::reads`]), the
+//! those it draws on without a name ([`spec_lang_testing::Reads`]), the
 //! libraries, the settings its kind samples by, and [`ENGINE`]. What a key
 //! covers too much of costs a run; what it left out would be a stale pass.
 //!
@@ -23,7 +23,7 @@ mod replay;
 mod run;
 mod store;
 
-pub use key::{Key, key};
+pub use key::{Key, Keys};
 pub use replay::{Replayed, replay};
 pub use run::{Cost, Runs, State, Store, Tested, run, watched};
 pub use store::{Cache, Shelf, Trouble};

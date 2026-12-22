@@ -1,13 +1,13 @@
 //! Running the checks of a program, or not where a run could only say what an earlier one said.
 
 use crate::open::Open;
-use crate::{Cache, Key, Shelf, Trouble, key, replay};
+use crate::{Cache, Key, Keys, Shelf, Trouble, replay};
 use spec_lang_ident::{Hash, Index};
 use spec_lang_testing::{
     Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Report, Runner, Seen, Status, covered,
 };
 use spec_lang_types::Checked;
-use spec_lang_wire::Object;
+use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::Stopwatch;
 use spec_lang_world::stack::with_stack;
 
@@ -35,6 +35,17 @@ impl Store {
             Store::On(cache) | Store::Trials(cache) => Store::Trials(cache.apart("trials")),
             Store::Off | Store::Homeless(_) => Store::Off,
         }
+    }
+
+    /// What `work` gives, which hangs on nothing but `from` and this toolchain: kept, and not worked out again.
+    pub fn kept(&self, from: &[&[u8]], work: impl FnOnce() -> Json) -> Json {
+        let (Store::On(cache) | Store::Trials(cache)) = self else { return work() };
+        let Some(at) = cache.own(&Hash(sha256(from))) else { return work() };
+        cache.get(Shelf::Kept, &at).unwrap_or_else(|| {
+            let now = work();
+            cache.put(Shelf::Kept, &at, now.clone());
+            now
+        })
     }
 
     fn state(&self) -> State {
@@ -114,7 +125,7 @@ pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, 
 #[derive(Debug)]
 pub struct Runs<'a> {
     program: &'a Checked,
-    index: &'a Index,
+    keys: Keys<'a>,
     config: Config,
     cache: Option<&'a Cache>,
     /// Whether what broke a check is tried again.
@@ -140,7 +151,8 @@ impl<'a> Runs<'a> {
             _ => None,
         };
         let tries_again = matches!(store, Store::On(_));
-        Runs { program, index, config, cache, tries_again, runner, cost: Cost::default() }
+        let keys = Keys::of(&program.prog, index, &config);
+        Runs { program, keys, config, cache, tries_again, runner, cost: Cost::default() }
     }
 
     /// The evaluation steps of the checks that were run ([`Runner::steps`]).
@@ -239,7 +251,7 @@ impl<'a> Runs<'a> {
 
     /// The hash of all that `check` could read.
     pub fn key(&self, check: Check) -> Key {
-        key(&self.program.prog, self.index, check, &self.config)
+        self.keys.key(check)
     }
 }
 
