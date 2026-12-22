@@ -104,27 +104,28 @@ fn the_missing_law_that_is_offered_is_enough() {
     assert_eq!(fewer.status, Status::Fail);
 }
 
-/// Where no drawn world is left the evidence says so, and by which laws; where one is, it counts.
+/// Where no drawn world is left the evidence says so, and by which laws; where one is, it counts. No drawn list has more
+/// than 40 items.
 #[test]
 fn a_law_that_was_never_judged_from_a_drawn_world_says_which_laws_left_none() {
-    let program = |or: &str| {
+    let program = |least: &str| {
         format!(
-            "state n: Int = 70000000001;
+            "state n: List[Int] = [];
             state m: 0..=9 = 0;
-            pub rule up() = {{ n = 70000000002; }}
+            pub rule up() = {{ n = n + [0]; }}
             pub rule on(k: 0..=9) = {{ m = k; }}
-            law one_value(t: Trace[up]) = t.states.all(it.n in [70000000001, 70000000002, {or}]);
+            law is_long(t: Trace[up]) = t.states.all(it.n.size >= {least});
             law always(t: Trace[on]) = t.states.all(it.m >= 0);
-            law keyed(t: Trace[up]) = t.steps.all(it.after.n == 70000000002);"
+            law keyed(t: Trace[up]) = t.steps.all(it.after.n.size == it.before.n.size + 1);"
         )
     };
     let evidence = |or| law(&program(or)).evidence;
-    let Evidence::Traces(closed) = evidence("70000000003") else { panic!() };
-    assert_eq!((closed.lawful, closed.closed_by()), (0, vec!["m.one_value"]));
+    let Evidence::Traces(closed) = evidence("50") else { panic!() };
+    assert_eq!((closed.lawful, closed.closed_by()), (0, vec!["m.is_long"]));
     assert_eq!(
-        evidence("70000000003").to_string(),
-        "sampled(200 traces of up to 6 steps, judged only from reached worlds: no drawn one satisfies `one_value`)"
+        evidence("50").to_string(),
+        "sampled(200 traces of up to 6 steps, judged only from reached worlds: no drawn one satisfies `is_long`)"
     );
-    let Evidence::Traces(open) = evidence("it.n") else { panic!() };
+    let Evidence::Traces(open) = evidence("0") else { panic!() };
     assert_eq!((open.lawful, open.closed_by()), (100, vec![]));
 }

@@ -134,8 +134,11 @@ module Spec
       # A test without parameters is one check: its `@given` world, then its steps.
       def scenario(name) = add(name, :test) { outcome { end_of(name).last } }
 
+      # What a property or a law is written with; the block gives [type, value] for each constant.
+      def mentions(ints, texts, &consts) = Mentions.new(ints:, texts:, consts: consts || NO_DATA)
+
       # A test with parameters: `runs` runs with generated arguments.
-      def property(name) = add(name, :property) { outcome { property_digest(@tests.fetch(name)) } }
+      def property(name, mentions) = add(name, :property) { outcome { property_digest(@tests.fetch(name), mentions) } }
 
       # A `@cases` row on a fn: one call on a fresh machine.
       def case(name, call, expected)
@@ -157,7 +160,9 @@ module Spec
         end
       end
 
-      def law(name) = add(name, :law) { LawRun.new(self, @program.laws.find { |law| law.name == name }).outcome }
+      def law(name, mentions)
+        add(name, :law) { LawRun.new(self, @program.laws.find { |law| law.name == name }, mentions).outcome }
+      end
 
       def machine = Machine.new(@program, turns: TURNS)
 
@@ -269,18 +274,18 @@ module Spec
         end
       end
 
-      def property_digest(test)
+      def property_digest(test, mentions)
         digest = Digest.new
         stopped = Testing.heaviest(@config.runs) do |run|
-          Testing.stopped { run_through(test, arguments(test, run), digest) }
+          Testing.stopped { run_through(test, arguments(test, mentions, run), digest) }
         end
         raise stopped if stopped
 
         digest
       end
 
-      def arguments(test, run)
-        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, test.name, run)))
+      def arguments(test, mentions, run)
+        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, test.name, run)), mentions)
         Spec.on(machine) { test.params.map { |param| generator.draw(param.type) } }
       end
     end

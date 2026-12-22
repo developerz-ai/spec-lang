@@ -1,22 +1,22 @@
 //! `machine.rs`: the world (every state), the machine that holds it with the handlers' state, its writes and what
-//! undoes them, each handler operation, and what traces are made of (events, replies, pools of drawn values).
+//! undoes them, each handler operation, and what traces are made of (events, replies, draws).
 
 use crate::code::{Code, Fx, declared, params};
 use crate::cx::Cx;
 use crate::decls::VALUE;
-use crate::dty::{draw, pool_types};
+use crate::dty::draw;
 use crate::names::ident;
 use crate::undo::{Change, Root, Writes};
 use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::{HandlerId, RuleId, StateId};
-use spec_lang_lir::{DTy, LTy, walk};
+use spec_lang_lir::{LTy, walk};
 use std::collections::BTreeSet;
 
 /// Types `machine.rs` names without a path: a handler's state has another name.
 const OWN: &[&str] = &[
-    "BTreeMap", "BTreeSet", "Box", "Check", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
-    "Never", "Opt", "Out", "Pools", "Program", "R", "Range", "Reply", "Rng", "Self", "Show", "Step", "String",
-    "TestDecl", "Trace", "Undo", "Vec", "World",
+    "BTreeMap", "BTreeSet", "Box", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
+    "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String", "TestDecl",
+    "Trace", "Typed", "Undo", "Vec", "World",
 ];
 
 /// Per state: its field of the world, its qualified name.
@@ -53,13 +53,13 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     }
     let start = start(cx, &inits);
     let (events, call) = events(cx);
-    let (pools, draws) = draws(cx);
+    let draws = draws(cx);
     let digest: Vec<String> =
         states(cx).iter().map(|(f, q)| format!("rt::digest::value({q:?}, &world.{f});")).collect();
     let digest = digest.join(" ");
     out.push(format!(
         "impl Program for Machine {{\n\
-         type World = World; type Event = Event; type Out = Out; type Pools = Pools; type Undo = Undo;\n\n\
+         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;\n\n\
          {start}\n\n\
          fn world(&self) -> &World {{ &self.world }}\n\n\
          fn set_world(&mut self, world: World) {{ self.world = world; }}\n\n\
@@ -74,7 +74,6 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     ));
     out.extend(ops);
     out.extend(events);
-    out.push(pools);
     out.join("\n\n")
 }
 
@@ -219,65 +218,44 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         "/// A step's reply: the rule's value or its refusal.\npub type Reply = rt::trace::Reply<Out>;".into(),
         "/// One step of a trace: the call, its reply, the world before and after.\npub type Step = rt::trace::Step<Event, Out, World>;".into(),
         "/// What a law reads.\npub type Trace = rt::trace::Trace<Event, Out, World>;".into(),
+        "/// The draws of one call, one start world, one run or one set of a law's parameters.\npub type Draw<'a> = rt::draw::Draw<'a, Machine>;".into(),
     ];
     let call = if calls.is_empty() { "match *event {}".into() } else { format!("Ok({})", matched("event", &calls)) };
     (items, format!("fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"))
 }
 
-/// The pools' type; and the methods that draw a world and an event.
-fn draws(cx: &mut Cx<'_>) -> (String, String) {
+/// The methods that see a world and an event, and those that draw one.
+fn draws(cx: &mut Cx<'_>) -> String {
     let lir = cx.lir;
-    let pools = pool_types(cx);
-    let fields: Vec<String> =
-        pools.iter().enumerate().map(|(i, d)| format!("pub p{i}: Vec<{}>,", cx.ty(&cx.lty(d), None))).collect();
-    let ty = format!(
-        "/// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements \
-         of each `Set[K]`.\n#[derive(Clone, Debug, Default)]\npub struct Pools {{ {} }}",
-        fields.join(" ")
-    );
-    let mut fills = Vec::new();
-    for ((f, _), s) in states(cx).iter().zip(&lir.states) {
-        let (item, all) = match &s.check {
-            DTy::Map(k, _) => (k, "keys()"),
-            DTy::Set(k) => (k, "iter()"),
-            _ => continue,
-        };
-        let p = pools.iter().position(|d| *d == **item).unwrap_or(0);
-        fills.push(format!("p{p}.extend(world.{f}.{all}.cloned());"));
-    }
-    let made: Vec<String> = (0..pools.len()).map(|i| format!("let mut p{i} = BTreeSet::new();")).collect();
-    let done: Vec<String> = (0..pools.len()).map(|i| format!("p{i}: p{i}.into_iter().collect()")).collect();
-    let of = if pools.is_empty() {
-        "Pools {}".to_string()
-    } else {
-        format!("{} for world in worlds {{ {} }} Pools {{ {} }}", made.join(" "), fills.join(" "), done.join(", "))
-    };
     let world: Vec<String> = if lir.laws.is_empty() {
         Vec::new()
     } else {
-        states(cx).iter().zip(&lir.states).map(|((f, _), s)| format!("{f}: {}", draw(cx, &s.check, "pools"))).collect()
+        let mut fields = Vec::new();
+        for ((f, _), s) in states(cx).iter().zip(&lir.states) {
+            let at_first =
+                if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
+            fields.push(format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {} }}", draw(cx, &s.check)));
+        }
+        fields
     };
     let world = if lir.laws.is_empty() {
         "Err(rt::stop(\"E-GEN\", \"no law draws a world\"))".to_string()
     } else {
-        format!("let (m, pools) = (self, &Pools::default()); Ok(World {{ {} }})", world.join(", "))
+        format!("{}Ok(World {{ {} }})", if world.is_empty() { "" } else { "let m = self; " }, world.join(", "))
     };
     let traced: BTreeSet<RuleId> =
         lir.laws.iter().flat_map(|l| l.traced.iter().chain(&l.start_rules)).copied().collect();
     let mut arms = Vec::new();
     for id in traced {
-        let fields: Vec<String> = lir
-            .rule(id)
-            .params
-            .iter()
-            .map(|p| format!("{}: {}", ident(&p.name), draw(cx, &p.check, "pools")))
-            .collect();
+        let params = &lir.rule(id).params;
+        let fields: Vec<String> =
+            params.iter().map(|p| format!("{}: {}", ident(&p.name), draw(cx, &p.check))).collect();
         arms.push(format!("{} => Ok(Event::{} {{ {} }}),", id.index(), cx.names.event(id), fields.join(", ")));
     }
     let event = if arms.is_empty() {
         "Err(rt::stop(\"E-GEN\", \"no law draws a call\"))".to_string()
     } else {
-        let m = if arms.iter().any(|a| a.contains("(m,")) { "let m = self; " } else { "" };
+        let m = if arms.iter().any(|a| a.contains("(m, draw)")) { "let m = self; " } else { "" };
         format!(
             "{m}match rule {{ {} _ => Err(rt::stop(\"E-GEN\", \"no law draws a call of this rule\")), }}",
             arms.join(" ")
@@ -287,15 +265,14 @@ fn draws(cx: &mut Cx<'_>) -> (String, String) {
         let list: Vec<String> = list.iter().map(|s| (*s).to_string()).collect();
         params(&list, body)
     };
-    let methods = format!(
-        "fn pools({}) -> Pools {{ {of} }}\n\n\
+    format!(
+        "fn see_world(world: &World, seen: &mut Seen<Typed>) {{ crate::seen::world(world, seen); }}\n\n\
+         fn see_event(event: &Event, seen: &mut Seen<Typed>) {{ crate::seen::event(event, seen); }}\n\n\
          fn random_world(&mut self, {}) -> R<World> {{ {world} }}\n\n\
          fn random_event(&mut self, {}) -> R<Event> {{ {event} }}",
-        own(&["worlds: &[World]"], &of),
-        own(&["rng: &mut Rng"], &world),
-        own(&["rng: &mut Rng", "pools: &Pools", "rule: usize"], &event)
-    );
-    (ty, methods)
+        own(&["draw: &mut Draw<'_>", "whole: bool"], &world),
+        own(&["draw: &mut Draw<'_>", "rule: usize"], &event)
+    )
 }
 
 /// The value a state or handler state starts with when none is written.

@@ -9,6 +9,8 @@ use spec_lang_testing::{Config, run_all};
 use spec_lang_types::Checked;
 
 const PROGRAM: &str = include_str!("../../testing/tests/digest.slg");
+const DRAWS: &str = include_str!("../../../corpus/draws-of-a-seed/draws.slg");
+const DIGESTS: &str = include_str!("../../../corpus/draws-of-a-seed/digests.tsv");
 
 #[test]
 fn both_evaluators_saw_the_same() {
@@ -21,4 +23,16 @@ fn both_evaluators_saw_the_same() {
         assert_eq!(engine, lir);
         assert_eq!(engine.iter().flatten().count(), if digests { 9 } else { 0 });
     }
+}
+
+/// The digests of `corpus/draws-of-a-seed` come from a program that shares no code with either evaluator.
+#[test]
+fn a_seed_draws_what_another_program_says() {
+    let sources = vec![("draws".into(), "draws.slg".into(), DRAWS.into())];
+    let program = Checked::typed(load_sources(sources).unwrap()).unwrap();
+    let lir = spec_lang_lir::lower(&program).unwrap();
+    let seen = eval::run_all(&lir, Config { digests: true, ..Config::default() });
+    let lines = lir.checks.iter().zip(&seen);
+    let lines = lines.map(|(c, r)| format!("{}\t{}\n", c.decl, r.digest.map_or("none".into(), |d| d.to_string())));
+    assert_eq!(lines.collect::<String>(), DIGESTS);
 }

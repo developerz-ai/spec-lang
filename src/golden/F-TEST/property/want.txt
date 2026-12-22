@@ -9,6 +9,6 @@ test    failure  seed 0; properties 100 runs; laws 200 traces of up to 40 steps 
           |
         3 |   assert xs.sum() < 10; //~ F-TEST
           |          ^^^^^^^^^^^^^
-           = counterexample: sums_are_small(xs: [7, 8])
-           = run 15 of 100, seed 1254944475991922589 (base seed 0)
+           = counterexample: sums_are_small(xs: [2, 2, 6])
+           = run 2 of 100, seed 2677689531716697592 (base seed 0)
 1 checks: 0 passed, 1 failed, 0 blocked

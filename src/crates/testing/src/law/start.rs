@@ -2,13 +2,15 @@
 
 use super::verdict::{How, ask};
 use super::{Law, Others};
-use crate::generate::{Draw, Pools, value};
+use crate::generate::{Draw, value};
+use crate::reach::Around;
 use crate::scenario::Ctx;
 use crate::trace::TraceRun;
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::{LawDecl, LawId, Ty};
 use spec_lang_world::Rng;
+use spec_lang_world::draw::SETS;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -41,13 +43,22 @@ pub(super) fn lawful_world(
     rng: &mut Rng,
 ) -> Result<Result<Drawn, BTreeSet<LawId>>, Diag> {
     let mut it = ctx.interp()?;
-    let pools = Pools::default();
+    let (initial, known) = (it.world.clone(), ctx.known()?);
     let mut refused_by = BTreeSet::new();
-    for _ in 0..WORLD_TRIES {
+    for attempt in 0..WORLD_TRIES {
+        // A stream of its own, so that a world may be refused before all of it is drawn.
+        let rng = &mut Rng::new(rng.next_u64());
+        let mut draw = Draw::new(rng, Around::world(&initial), &ctx.shapes, &known);
         let mut states = Vec::new();
-        for s in &ctx.prog.states {
-            let mut draw = Draw::new(rng, &pools, &ctx.shapes);
-            states.push(value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?);
+        for (s, at_first) in ctx.prog.states.iter().zip(&initial.states) {
+            // Where a world of values that have nothing to do with each other is refused, half of them stay as they are
+            // at the beginning: those that must agree then often do.
+            let drawn = if attempt > 0 && draw.keeps() {
+                at_first.clone()
+            } else {
+                value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?
+            };
+            states.push(drawn);
         }
         let world = World::new(states);
         match admits(ctx, law, &world, rng)? {
@@ -61,33 +72,46 @@ pub(super) fn lawful_world(
     Ok(Err(refused_by))
 }
 
-/// Asks the laws that narrow the starts of `law` about a world alone, in their order, each with parameters of its own.
-/// Only a clean `false` says no: another law that cannot be evaluated is red by its own check and hides no world.
+/// Asks the laws that narrow the starts of `law` about a world alone, in their order, each with as many sets of its
+/// other parameters as a trace is judged with. Only a clean `false` says no, and the first one ends it: another law that
+/// cannot be evaluated is red by its own check and hides no world.
 pub(super) fn admits(ctx: &Ctx<'_>, law: &Law<'_>, world: &World, rng: &mut Rng) -> Result<Admitted, Diag> {
     let alone = TraceRun::at(world.clone());
     let mut breaks = None;
     let still = Value::Trace(Rc::new(alone.trace()));
     for l in &law.starts_under {
         let asked = ctx.prog.law(*l);
-        let others = other_params(ctx, asked, &alone, rng)?;
-        match ask(ctx, asked, still.clone(), &others) {
-            None => {}
-            Some(How::False) => return Ok(Admitted::No(*l)),
-            Some(How::Stopped(_)) if *l == law.id => breaks = Some(others),
-            Some(How::Stopped(_)) => {}
+        for _ in 0..sets(asked) {
+            let others = other_params(ctx, asked, &alone, rng)?;
+            match ask(ctx, asked, still.clone(), &others) {
+                None => {}
+                Some(How::False) => return Ok(Admitted::No(*l)),
+                Some(How::Stopped(_)) if *l == law.id && breaks.is_none() => breaks = Some(others),
+                Some(How::Stopped(_)) => {}
+            }
         }
     }
     Ok(breaks.map_or(Admitted::Yes, Admitted::Breaks))
 }
 
-/// Parameters besides the trace, generated after it so numbers can lean on
-/// keys that occur somewhere in the trace.
+/// How many sets of its other parameters a law is asked with. Without any there is one way to ask.
+pub(super) fn sets(law: &LawDecl) -> usize {
+    if law.params.len() == 1 { 1 } else { SETS }
+}
+
+/// One set of the parameters besides the trace, generated after it, all with one of its worlds in reach and the call
+/// that led there: what a law says of a user and an order it says of two that belong together.
 pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &mut Rng) -> Result<Others, Diag> {
-    let pools = Pools::from_worlds(ctx.prog, run.worlds.iter());
+    if law.params.len() == 1 {
+        return Ok(Vec::new());
+    }
+    let at = usize::try_from(rng.below(run.worlds.len() as u64)).unwrap_or(0);
+    let call = at.checked_sub(1).and_then(|i| run.steps.get(i)).map(|(e, _)| &**e);
+    let known = ctx.known()?;
+    let mut draw = Draw::new(rng, Around { call, world: run.worlds.get(at) }, &ctx.shapes, &known);
     let mut it = ctx.interp()?;
     let mut out = Vec::new();
     for p in law.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_))) {
-        let mut draw = Draw::new(rng, &pools, &ctx.shapes);
         out.push((p.name.clone(), value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?));
     }
     Ok(out)

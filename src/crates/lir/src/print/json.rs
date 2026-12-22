@@ -6,12 +6,19 @@ use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Over, dim_text};
+use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, dim_text};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::Automaton;
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
+}
+
+fn mentions(m: &Mentions) -> Object {
+    Object::new()
+        .set("ints", arr(&m.ints, |n| *n))
+        .set("texts", arr(&m.texts, |t| t.clone()))
+        .set("consts", arr(&m.consts, |c| c.0))
 }
 
 fn node(kind: &str) -> Object {
@@ -766,6 +773,7 @@ pub fn program(lir: &Lir) -> Object {
                         }),
                     )
                     .set("body", block(&t.body))
+                    .set("mentions", mentions(&t.mentions))
             }),
         )
         .set(
@@ -787,6 +795,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("timed", l.timed.then_some(true))
                     .set_opt("horizon", l.horizon)
                     .set_opt("eventually", l.eventually.then_some(true))
+                    .set("mentions", mentions(&l.mentions))
             }),
         )
         .set(

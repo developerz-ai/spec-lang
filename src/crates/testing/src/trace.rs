@@ -2,15 +2,14 @@
 //! of the traced rules, every argument generated from its parameter's type.
 //! What those calls cause happens too, in any order the language allows and between them: a run is a list of choices.
 
-use crate::generate::{Draw, Pools, value};
+use crate::generate::{Draw, value};
+use crate::reach::Around;
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
-use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::*;
 use spec_lang_world::Rng;
 use spec_lang_world::choice::{self, Kind, View};
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// One thing that happens next.
@@ -193,43 +192,15 @@ fn traced<'p>(ctx: &Ctx<'p>, start: &Option<World>) -> Result<Interp<'p>, Diag> 
     Ok(it)
 }
 
-/// The rules whose calls may build a start world: every rule of the modules
-/// that own the traced rules and those they cause, except one that can reach a
-/// `foreign` body (only a backend runs it; a traced rule that reaches one still
-/// blocks), and one that an event of the program calls.
-pub(crate) fn prefix_rules(prog: &Program, set: &TraceSet) -> Vec<RuleId> {
-    let (caused, heard) = (prog.caused_by(set), heard(prog, &prog.emitted()));
-    beside(prog, &caused).filter(|r| !heard.contains(r) && !reaches_foreign(prog, *r)).collect()
-}
-
-/// The traced rules that a trace calls: not one that listens to an event which the trace emits. That one runs when the
-/// event does, with what it carries.
-pub(crate) fn called(prog: &Program, set: &TraceSet) -> Vec<RuleId> {
-    let emitted = prog.caused_by(set).into_iter().flat_map(|r| prog.emitted_by(r)).collect();
-    let heard = heard(prog, &emitted);
-    set.rules.iter().copied().filter(|r| !heard.contains(r)).collect()
-}
-
-/// Who listens to one of `events`.
-fn heard(prog: &Program, events: &BTreeSet<EventId>) -> BTreeSet<RuleId> {
-    events.iter().flat_map(|e| prog.event(*e).listeners.iter().map(|l| l.rule)).collect()
-}
-
-/// Every rule of the modules that own the traced rules.
-pub(crate) fn beside(prog: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
-    let modules: Vec<ModuleId> = traced.iter().map(|r| prog.rule(*r).info.module).collect();
-    let rules = (0..prog.rules.len()).map(|i| RuleId(u32::try_from(i).unwrap_or(0)));
-    rules.filter(move |r| modules.contains(&prog.rule(*r).info.module))
-}
-
 fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[RuleId]) -> Result<Rc<Event>, Diag> {
     let Some(&rule) = rng.pick(rules) else {
         return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
-    let pools = Pools::from_worlds(ctx.prog, std::iter::once(&it.world));
+    let (world, known) = (it.world.clone(), ctx.known()?);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, &known);
     let mut args = Vec::new();
     for p in &ctx.prog.rule(rule).params {
-        args.push(value(it, &mut Draw::new(rng, &pools, &ctx.shapes), &p.ty).map_err(|e| e.into_diag(p.span))?);
+        args.push(value(it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?);
     }
     Ok(Rc::new(Event::call(rule, args)))
 }

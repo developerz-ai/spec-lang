@@ -20,6 +20,7 @@ const PRELUDE: &[(&str, &str)] = &[
     ("lib/spec/testing.rb", include_str!("../prelude/lib/spec/testing.rb")),
     ("lib/spec/testing/digest.rb", include_str!("../prelude/lib/spec/testing/digest.rb")),
     ("lib/spec/testing/rng.rb", include_str!("../prelude/lib/spec/testing/rng.rb")),
+    ("lib/spec/testing/seen.rb", include_str!("../prelude/lib/spec/testing/seen.rb")),
     ("lib/spec/testing/generate.rb", include_str!("../prelude/lib/spec/testing/generate.rb")),
     ("lib/spec/testing/suite.rb", include_str!("../prelude/lib/spec/testing/suite.rb")),
     ("lib/spec/testing/law.rb", include_str!("../prelude/lib/spec/testing/law.rb")),

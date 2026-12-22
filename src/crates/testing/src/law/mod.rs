@@ -10,17 +10,17 @@ use crate::counterexample::{BrokenTrace, Counterexample, Ended};
 use crate::found::Found;
 use crate::report::Traces;
 use crate::scenario::Ctx;
-use crate::trace::{TraceRun, called, generate, prefix_rules};
+use crate::trace::{TraceRun, generate};
 pub(crate) use again::again;
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::Value;
 use spec_lang_engine::display::show;
-use spec_lang_ir::laws::{narrowing, whole_decides};
+use spec_lang_ir::laws::{called, narrowing, start_rules, whole_decides};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
-use start::{lawful_world, other_params};
+use start::{lawful_world, other_params, sets};
 use std::collections::BTreeSet;
 use verdict::{Break, How, judge};
 
@@ -37,6 +37,7 @@ pub(crate) struct Law<'p> {
     /// The laws whose `false` on a drawn world keeps a trace from starting there; itself among them when what it says
     /// of single states is assumed before each step.
     starts_under: Vec<LawId>,
+    mentions: Mentions,
 }
 
 impl<'p> Law<'p> {
@@ -44,9 +45,9 @@ impl<'p> Law<'p> {
     fn new(prog: &'p Program, id: LawId) -> Option<Self> {
         let decl = prog.law(id);
         let (_, traced) = decl.trace()?;
-        let (calls, prefix) = (called(prog, traced), prefix_rules(prog, traced));
-        let whole_decides = whole_decides(prog, id);
-        Some(Law { id, decl, calls, prefix, whole_decides, starts_under: narrowing(prog, id) })
+        let (calls, prefix) = (called(prog, traced), start_rules(prog, traced));
+        let (whole_decides, mentions) = (whole_decides(prog, id), mentions(prog, DeclRef::Law(id)));
+        Some(Law { id, decl, calls, prefix, whole_decides, starts_under: narrowing(prog, id), mentions })
     }
 
     /// Whether no trace starts where the law itself is false.
@@ -66,42 +67,43 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         let d = Diag::error("E-TYPE-MISMATCH", info.span, "a law needs a Trace parameter");
         return Ended::stopped(d.with_decl(prog.qualified(info)));
     };
+    ctx.study(&law.mentions);
     let one = |ctx: &mut Ctx<'_>, i| {
         let t = match one_trace(ctx, &law, i) {
             Ok(t) => t,
             Err(d) => return RunResult { tally: Traces::default(), failure: Some(Failure::Stopped(d)), record: None },
         };
         let record = ctx.cfg.digests.then(|| t.record(ctx));
-        let found = judge(ctx, &law, &t.run, &t.others);
-        // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
-        let dropped = found.as_ref().is_some_and(|b| never_allowed(&law, &t.run, b));
-        // Of a trace that stopped nothing more is known.
-        let failure = found
-            .filter(|_| !dropped)
-            .map(|b| Failure::Law(b.how.weight()))
-            .or_else(|| t.run.stopped.as_ref().map(|d| Failure::Stopped(d.clone().with_note(t.at()))));
-        let refused_by = if dropped { BTreeSet::from([law.id]) } else { t.refused_by };
+        let (judged, refused_by, failure) = match t.judge(ctx, &law) {
+            Judged::Dropped => (Traces::default(), BTreeSet::from([law.id]), None),
+            Judged::Broke(set, b) => (t.tally(), t.refused_by, Some(Failure::Law(set, b.how.weight()))),
+            // Of a trace that stopped nothing more is known.
+            Judged::Held => {
+                let stopped = t.run.stopped.as_ref().map(|d| Failure::Stopped(d.clone().with_note(t.at())));
+                (t.tally(), t.refused_by, stopped)
+            }
+        };
         let refused_by = refused_by.into_iter().map(|l| ctx.prog.qualified(&ctx.prog.law(l).info)).collect();
-        let judged = if dropped { Traces::default() } else { Traces::one(t.run.steps.len(), t.run.start.is_some()) };
         let tally = Traces { refused_by, ..judged };
         RunResult { tally, failure, record }
     };
     let together = ctx.watched.together();
-    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, || Ctx::watching(program, cfg, &together), one);
+    let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
+    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
     *counted = merged.tally;
     match merged.first {
         None => Ended::pass(merged.digest),
         Some((_, Failure::Stopped(d))) => Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info))),
-        Some((i, Failure::Law(_))) if cfg.verdict_only => {
+        Some((i, Failure::Law(..))) if cfg.verdict_only => {
             let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.decl.info.name));
             Ended::stopped(d.with_span(law.decl.body.span).in_decl(&prog.qualified(&law.decl.info)))
         }
         // Run that trace again here, where its values can live, and shrink it.
-        Some((i, Failure::Law(_))) => match one_trace(ctx, &law, i) {
-            Ok(t) => {
+        Some((i, Failure::Law(set, _))) => match one_trace(ctx, &law, i) {
+            Ok(mut t) => {
                 let how = format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed);
                 let from = t.run.prefix.len() + t.run.steps.len();
-                broken(ctx, &law, t.run, t.others, how, from)
+                broken(ctx, &law, t.run, t.sets.swap_remove(set), how, from)
             }
             Err(d) => Ended::stopped(d),
         },
@@ -111,7 +113,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
 /// How the check of a law ends on a run that breaks it: with that run, shrunk. `how` says which run it is, `from` how
 /// many calls it had when it was found.
 pub(crate) fn broken(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, others: Others, how: String, from: usize) -> Ended {
-    let Some(first) = judge(ctx, law, &run, &others) else { return Ended::pass(None) };
+    let Some(first) = judge(ctx, law, &run.trace(), &others) else { return Ended::pass(None) };
     let (run, broke) = shrink(ctx, law, run, &others, first);
     shown(ctx, law, run, others, &broke, how, from)
 }
@@ -152,24 +154,34 @@ fn never_allowed(law: &Law<'_>, run: &TraceRun, found: &Break) -> bool {
 enum Failure {
     /// The trace has no start, or no end that the law could be asked about.
     Stopped(Diag),
-    Law(Weight),
+    /// With this set of parameters it does not hold.
+    Law(usize, Weight),
 }
 
 impl Failure {
     fn weight(&self) -> Weight {
         match self {
             Failure::Stopped(d) => Weight::of(d.code),
-            Failure::Law(weight) => *weight,
+            Failure::Law(_, weight) => *weight,
         }
     }
 }
 
-/// One generated trace and the law's other parameters.
+/// What a trace says of its law.
+enum Judged {
+    /// It started from a world the law does not allow, and says nothing.
+    Dropped,
+    Held,
+    /// Of the sets of parameters that break the law the heaviest, then the first.
+    Broke(usize, Break),
+}
+
+/// One generated trace, and the sets of the law's other parameters it is judged with.
 struct OneTrace {
     /// The laws that were false of the worlds drawn for its start, when none was left.
     refused_by: BTreeSet<LawId>,
     run: TraceRun,
-    others: Others,
+    sets: Vec<Others>,
     index: u32,
     seed: u64,
 }
@@ -185,10 +197,31 @@ impl OneTrace {
         for (state, v) in prog.states.iter().zip(self.run.worlds.last().iter().flat_map(|w| &w.states)) {
             record.value(&prog.qualified(&state.info), &show(prog, v));
         }
-        for (name, v) in &self.others {
+        for (name, v) in self.sets.iter().flatten() {
             record.value(name, &show(prog, v));
         }
         record
+    }
+
+    /// The law with every set of parameters. The start was drawn before them: where one refutes it, that world was never
+    /// allowed, and nothing that came of it counts.
+    fn judge(&self, ctx: &Ctx<'_>, law: &Law<'_>) -> Judged {
+        let trace = self.run.trace();
+        let mut worst: Option<(usize, Break)> = None;
+        for (set, others) in self.sets.iter().enumerate() {
+            let Some(found) = judge(ctx, law, &trace, others) else { continue };
+            if never_allowed(law, &self.run, &found) {
+                return Judged::Dropped;
+            }
+            if worst.as_ref().is_none_or(|(_, w)| w.how.weight() < found.how.weight()) {
+                worst = Some((set, found));
+            }
+        }
+        worst.map_or(Judged::Held, |(set, found)| Judged::Broke(set, found))
+    }
+
+    fn tally(&self) -> Traces {
+        Traces::one(self.run.steps.len(), self.run.start.is_some())
     }
 
     fn at(&self) -> String {
@@ -211,11 +244,27 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
     }
     let run = generate(ctx, &mut rng, &law.calls, &law.prefix, start)
         .map_err(|d| d.in_decl(&decl).with_note(format!("trace {i}, seed {seed}")))?;
-    let others = match broke_with {
-        Some(others) => others,
-        None => other_params(ctx, law.decl, &run, &mut rng).map_err(|d| d.in_decl(&decl))?,
+    let sets = match broke_with {
+        Some(others) => vec![others],
+        None => (0..sets(law.decl))
+            .map(|_| other_params(ctx, law.decl, &run, &mut rng))
+            .collect::<Result<_, _>>()
+            .map_err(|d| d.in_decl(&decl))?,
     };
-    Ok(OneTrace { refused_by, run, others, index: i, seed })
+    Ok(OneTrace { refused_by, run, sets, index: i, seed })
+}
+
+/// What trace number `i` of a law saw.
+#[cfg(test)]
+pub(crate) fn first_records(
+    program: &spec_lang_types::Checked,
+    cfg: spec_lang_world::Config,
+    l: LawId,
+    i: u32,
+) -> Record {
+    let law = Law::new(&program.prog, l).unwrap();
+    let ctx = Ctx::new(program, cfg).studied(&law.mentions);
+    one_trace(&ctx, &law, i).unwrap().record(&ctx)
 }
 
 #[cfg(test)]
@@ -242,7 +291,7 @@ mod tests {
         let law = Law { whole_decides, ..Law::new(&p.prog, l).unwrap() };
         let of = |i| {
             let t = one_trace(&ctx, &law, i).unwrap();
-            judge(&ctx, &law, &t.run, &t.others).map(|b| match b.how {
+            judge(&ctx, &law, &t.run.trace(), &t.sets[0]).map(|b| match b.how {
                 How::False => (b.at, "false".to_string()),
                 How::Stopped(d) => (b.at, format!("{}: {}", d.code, d.message)),
             })

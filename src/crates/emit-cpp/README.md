@@ -8,7 +8,7 @@
 Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types, constants, fns, rules; each under `// rule a.b (file.slg:line)`
     ──machine.rs──> program/machine    World (every state), one class per handler and its pretend, Machine
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
-    ──checks.rs───> tests/checks.cpp   every check, the generators of its properties and laws
+    ──checks.rs───> tests/checks.cpp   every check, the generators of its properties and laws; seen.rs: what a draw takes again
     ──app.rs──────> program/data       every record and sum as rt::Data and back
                     program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world
                     lib/<library>/     libs/<library>/real/cpp/, as its runtime.conf says
@@ -28,7 +28,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
-| `runtime/tests/rt` | the test runner, the digest, and the engine's generator (SplitMix64, FNV-1a seeds) |
+| `runtime/tests/rt` | the test runner, the digest, the numbers of a seed (`random`), and the engine's draws that need no type of the program (`draw`) |
 | `runtime/test` | the runtime's own test, printed nowhere |
 
 What an expression can do (fail, stop, read or write a state) comes from `lir::facts`; names, provenance, the manifest's model and the libraries' runtimes come from [`emit`](../emit/README.md).

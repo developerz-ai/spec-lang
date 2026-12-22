@@ -6,8 +6,7 @@
 //! named changes the run when it is added, and nothing the check names shows it.
 
 use crate::plan::Check;
-use crate::trace::beside;
-use spec_lang_ir::laws::narrowing;
+use spec_lang_ir::laws::{beside, narrowing};
 use spec_lang_ir::*;
 use spec_lang_world::Config;
 use std::collections::BTreeSet;

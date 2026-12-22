@@ -2,8 +2,9 @@
 //! a `@cases` row, a scenario (its `@given` world, then its steps), a
 //! property (generated arguments), a law (random traces, `law.rs`).
 
-use super::generate::{Draw, Pools, value};
+use super::generate::{Draw, value};
 use super::machine::{Env, Flow, Halt, Machine};
+use super::reach::Around;
 use super::show::show;
 use super::value::{Failure, Value};
 use crate::node::Expected;
@@ -406,13 +407,10 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
 fn args_of<'l>(ctx: &Ctx<'l>, t: TestId, decl: &str, run: u32) -> Result<Vec<Value<'l>>, Diag> {
     let mut rng = Rng::new(seed_for(ctx.cfg.seed, decl, u64::from(run)));
     let mut m = ctx.machine()?;
-    let pools = Pools::default();
+    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.lir.test(t).mentions);
     let mut out = Vec::new();
     for p in &ctx.lir.test(t).params {
-        out.push(
-            value(&mut m, &mut Draw::new(&mut rng, &pools), &p.check)
-                .map_err(|e| e.into_diag(ctx.lir.test(t).info.span))?,
-        );
+        out.push(value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(ctx.lir.test(t).info.span))?);
     }
     Ok(out)
 }

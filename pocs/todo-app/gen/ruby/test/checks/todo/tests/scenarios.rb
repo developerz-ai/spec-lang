@@ -138,6 +138,9 @@ module Checks
     SUITE.scenario("todo.tests.scenarios.done_and_reopen_move_once")
     SUITE.scenario("todo.tests.scenarios.rename_keeps_the_rest")
     SUITE.scenario("todo.tests.scenarios.clear_removes_only_done")
-    SUITE.property("todo.tests.scenarios.unknown_numbers_are_refused")
+    SUITE.property(
+      "todo.tests.scenarios.unknown_numbers_are_refused",
+      SUITE.mentions([1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", "-", "] ", "finished", "home", "low one", "plain", "removed ", "urgent", "work", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
   end
 end

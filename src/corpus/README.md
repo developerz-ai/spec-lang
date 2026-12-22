@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 66 programs, 1,506 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
+> **Status `As of 2026-12-22`.** The judge, `src/bin/corpus`, runs every program here, the suites in `libs/` and the two POCs: 69 programs, 1,563 checks. The LIR evaluator, Rust, TypeScript and C++ agree with the engine on every check, and on the values each passing check computes; Ruby on all but `a_slice_fits` of `libs-text`, where it cannot `take` more than 2^63 characters.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
@@ -71,6 +71,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-write-order` | 7 | a write takes its value, then its keys, when either changes state; a removal keeps the claims on what is left |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
+| `draws-of-a-seed` | 14 | what a seed draws, value by value: every way there is to draw one. `digests.tsv` and `lines.txt` are worked out by `vectors.py`, which shares no code with the engine, the evaluator or a printer, from the rules in [`crates/lir/README.md`](../crates/lir/README.md) |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |

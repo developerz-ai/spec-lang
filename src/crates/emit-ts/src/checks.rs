@@ -8,9 +8,9 @@ use crate::names::string_literal;
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
-use spec_lang_ir::ModuleId;
+use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
-use spec_lang_lir::node::{Expected, Expr};
+use spec_lang_lir::node::{Expected, Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 
@@ -60,11 +60,23 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     out.file.line("};");
 
     out.file.blank();
+    out.file.line("/** What each property and each law is written with: the draws lean on it. */");
+    out.file.line(format!("const mentions: Readonly<Record<string, check.Mentions<{world}>>> = {{"));
+    for c in &lir.checks {
+        match &c.what {
+            CheckWhat::Property(t) => out.mentions(&lir.test(*t).info.qualified, &lir.test(*t).mentions),
+            CheckWhat::Law(l) => out.mentions(&lir.law(*l).info.qualified, &lir.law(*l).mentions),
+            CheckWhat::Case { .. } | CheckWhat::Test(_) => {}
+        }
+    }
+    out.file.line("};");
+
+    out.file.blank();
     out.file.line("/** The program as the checks run it: pretend handlers, fresh for every check. */");
     out.file.line(format!("export const suite: check.Program<{world}, {value}> = {{"));
     out.file.line("fresh: () => program.world(pretend()),");
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
-    out.file.line(format!("recursive: {{ {} }},\n}};", recursive(plan).join(", ")));
+    out.file.line(format!("recursive: {{ {} }},\nmentions,\n}};", recursive(plan).join(", ")));
 
     out.file.blank();
     out.file.line(format!("export const checks: readonly check.Check<{world}, {value}>[] = ["));
@@ -112,6 +124,30 @@ impl Out<'_, '_> {
         self.file.line(format!(
             "{id}: {{ id: {id}, params: [{params}], result: {result}, given: [{}], body: {body} }},",
             given.join(", ")
+        ));
+    }
+
+    /// `"todo.laws.grows": { ints: [..], texts: [..], consts: (w) => [[type, value], ..] },`.
+    fn mentions(&mut self, id: &str, m: &Mentions) {
+        let plan = self.plan;
+        let ints: Vec<String> = m.ints.iter().map(|n| format!("{n}n")).collect();
+        let texts: Vec<String> = m.texts.iter().map(|t| string_literal(t)).collect();
+        let consts = m.consts.iter().map(|id| (*id, plan.lir.constant(*id)));
+        let consts: Vec<(String, Expr)> = consts
+            .filter_map(|(id, c)| {
+                let ty = self.declared_value(c.declared.as_ref()?);
+                Some((ty, Expr::new(ExprKind::Const(id), c.ty.clone(), c.info.span)))
+            })
+            .collect();
+        let consts = self.of_world(|code| {
+            let places = consts.iter().map(|(ty, value)| format!("[{ty}, {}]", code.expr(value).at(prec::ARROW)));
+            format!("[{}]", places.collect::<Vec<_>>().join(", "))
+        });
+        self.file.line(format!(
+            "{}: {{ ints: [{}], texts: [{}], consts: {consts} }},",
+            string_literal(id),
+            ints.join(", "),
+            texts.join(", ")
         ));
     }
 

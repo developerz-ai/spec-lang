@@ -18,6 +18,6 @@ module Checks
       params: [SUITE.argument("a", -> { Hop::Geom::Box }), SUITE.argument("b", -> { Hop::Geom::Box })]
     )
 
-    SUITE.property("hop.tests.edge.touch_matches_raylib")
+    SUITE.property("hop.tests.edge.touch_matches_raylib", SUITE.mentions([-1048576, 1048576], []))
   end
 end

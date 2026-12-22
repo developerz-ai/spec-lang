@@ -2,12 +2,9 @@
 
 import type { WorldValue } from "../machine.ts";
 import * as rt from "../runtime/index.ts";
-import * as geom from "./geom.ts";
 import * as levels from "./levels.ts";
-import type * as model from "./model.ts";
-import * as physics from "./physics.ts";
 
-/** law the_stage_is_a_level (hop/laws.slg:11): the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one */
+/** law the_stage_is_a_level (hop/laws.slg:7): the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one */
 export function theStageIsALevel(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     rt
@@ -17,40 +14,17 @@ export function theStageIsALevel(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law never_inside_a_solid (hop/laws.slg:15): the hero is never inside a solid */
-export function neverInsideASolid(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w2: WorldValue) =>
-    w2.stage.solids.every((s: model.Solid) => !geom.overlaps(physics.body(w2.player.at), s.box)),
-  );
-}
-
-/** law speed_is_bounded (hop/laws.slg:20): speeds stay in bounds, so a body never passes through a solid in one tick */
-export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every(
-    (w2: WorldValue) =>
-      rt.abs(w2.player.vel.x) <= physics.runSpeed &&
-      rt.abs(w2.player.vel.z) <= physics.runSpeed &&
-      rt.sub(0n, physics.maxFall) <= w2.player.vel.y &&
-      w2.player.vel.y <= physics.jumpSpeed,
-  );
-}
-
-/** law taken_only_grows (hop/laws.slg:26): a gem once taken stays taken until the level starts again */
+/** law taken_only_grows (hop/laws.slg:11): a gem once taken stays taken until the level starts again */
 export function takenOnlyGrows(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => s.before.taken.list().every((g: bigint) => s.after.taken.has(g)));
 }
 
-/** law lives_never_rise (hop/laws.slg:30): lives only go down during play */
+/** law lives_never_rise (hop/laws.slg:15): lives only go down during play */
 export function livesNeverRise(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((it: rt.Step<WorldValue>) => it.after.lives <= it.before.lives);
 }
 
-/** law lost_means_no_lives (hop/laws.slg:34): no lives left is exactly a lost game */
-export function lostMeansNoLives(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w2: WorldValue) => (w2.lives === 0n) === (w2.mode.kind === "Lost"));
-}
-
-/** law over_is_final (hop/laws.slg:38): a finished game is final: a step is refused and nothing moves */
+/** law over_is_final (hop/laws.slg:19): a finished game is final: a step is refused and nothing moves */
 export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
@@ -58,16 +32,9 @@ export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law one_tick_per_step (hop/laws.slg:42): time moves one tick per accepted step */
+/** law one_tick_per_step (hop/laws.slg:23): time moves one tick per accepted step */
 export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) => !(s.reply.kind === "Ok") || s.after.ticks === rt.add(s.before.ticks, 1n),
-  );
-}
-
-/** law taken_are_real_gems (hop/laws.slg:46): a taken gem is one the level has */
-export function takenAreRealGems(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w2: WorldValue) =>
-    w2.taken.list().every((n: bigint) => w2.stage.gems.some((it: model.Gem) => it.no === n)),
   );
 }

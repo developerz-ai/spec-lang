@@ -1,8 +1,9 @@
 //! The world, the machine, each handler operation, events and replies of traces.
 
 use crate::rt::{self, Failure, Int, R, Show};
-use crate::rt::rng::Rng;
+use crate::rt::draw::Seen;
 use crate::rt::program::{Check, LawDecl, Program, TestDecl};
+use crate::seen::Typed;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every state's value at one moment.
@@ -144,7 +145,7 @@ impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
-    type Pools = Pools;
+    type Typed = Typed;
     type Undo = Undo;
     fn start() -> R<Machine> {
         let stage = crate::hop::levels::meadow()?;
@@ -249,44 +250,68 @@ impl Program for Machine {
     fn checks() -> &'static [Check<Machine>] {
         crate::checks::CHECKS
     }
-    fn pools(worlds: &[World]) -> Pools {
-        let mut p0 = BTreeSet::new();
-        for world in worlds {
-            p0.extend(world.taken.iter().cloned());
-            p0.extend(world.crawlers.keys().cloned());
-        }
-        Pools {
-            p0: p0.into_iter().collect(),
-        }
+    fn see_world(world: &World, seen: &mut Seen<Typed>) {
+        crate::seen::world(world, seen);
     }
-    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
-        let (m, pools) = (self, &Pools::default());
+    fn see_event(event: &Event, seen: &mut Seen<Typed>) {
+        crate::seen::event(event, seen);
+    }
+    fn random_world(&mut self, draw: &mut Draw<'_>, whole: bool) -> R<World> {
+        let m = self;
         Ok(World {
-            stage: crate::draw::level(m, rng, pools)?,
-            ticks: crate::draw::int(m, rng, pools)?,
-            player: crate::draw::player(m, rng, pools)?,
-            taken: crate::draw::set_int(m, rng, pools)?,
-            crawlers: crate::draw::map_int_crawler(m, rng, pools)?,
-            lives: crate::draw::range_0_3(m, rng, pools)?,
-            mode: crate::draw::mode(m, rng, pools)?,
+            stage: if !whole && draw.keeps() {
+                m.world.stage.clone()
+            } else {
+                crate::draw::level(m, draw)?
+            },
+            ticks: if !whole && draw.keeps() {
+                m.world.ticks
+            } else {
+                crate::draw::int(m, draw)?
+            },
+            player: if !whole && draw.keeps() {
+                m.world.player.clone()
+            } else {
+                crate::draw::player(m, draw)?
+            },
+            taken: if !whole && draw.keeps() {
+                m.world.taken.clone()
+            } else {
+                crate::draw::set_int(m, draw)?
+            },
+            crawlers: if !whole && draw.keeps() {
+                m.world.crawlers.clone()
+            } else {
+                crate::draw::map_int_crawler(m, draw)?
+            },
+            lives: if !whole && draw.keeps() {
+                m.world.lives
+            } else {
+                crate::draw::range_0_3(m, draw)?
+            },
+            mode: if !whole && draw.keeps() {
+                m.world.mode.clone()
+            } else {
+                crate::draw::mode(m, draw)?
+            },
         })
     }
-    fn random_event(&mut self, rng: &mut Rng, pools: &Pools, rule: usize) -> R<Event> {
+    fn random_event(&mut self, draw: &mut Draw<'_>, rule: usize) -> R<Event> {
         let m = self;
         match rule {
             10 => {
                 Ok(Event::Start {
-                    level: crate::draw::level_no(m, rng, pools)?,
+                    level: crate::draw::level_no(m, draw)?,
                 })
             }
             11 => {
                 Ok(Event::Lose {
-                    why: crate::draw::text(m, rng, pools)?,
+                    why: crate::draw::text(m, draw)?,
                 })
             }
             12 => {
                 Ok(Event::Step {
-                    pad: crate::draw::pad(m, rng, pools)?,
+                    pad: crate::draw::pad(m, draw)?,
                 })
             }
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
@@ -538,8 +563,5 @@ pub type Step = rt::trace::Step<Event, Out, World>;
 /// What a law reads.
 pub type Trace = rt::trace::Trace<Event, Out, World>;
 
-/// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements of each `Set[K]`.
-#[derive(Clone, Debug, Default)]
-pub struct Pools {
-    pub p0: Vec<Int>,
-}
+/// The draws of one call, one start world, one run or one set of a law's parameters.
+pub type Draw<'a> = rt::draw::Draw<'a, Machine>;

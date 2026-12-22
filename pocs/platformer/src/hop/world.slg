@@ -149,6 +149,53 @@ pub rule step(pad: Pad) = {
   }
 }
 
+// What every world is that the rules lead to. Each of these laws traces every rule that writes what it reads, so the
+// traces of the others start only where it holds.
+
+fn far(at: Vec3) -> Int = at.x.abs().max(at.z.abs());
+
+@why("every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level")
+law a_fall_ends_near(t: Trace[start | step | lose]) =
+  t.states.all(w => w.player.at.y >= physics.kill_y
+    and 3 * far(w.player.at) + w.player.at.y + 45 * w.player.vel.y <= 24576);
+
+fn may_jump(p: Player) -> Bool = p.grounded or p.coyote > 0 or p.riding.is(Some(_));
+
+@why("whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero")
+law a_jump_starts_near(t: Trace[start | step | lose]) =
+  t.states.all(w => may_jump(w.player) implies
+    (far(w.player.at) <= 6464 + 24 * (physics.coyote_ticks - w.player.coyote)
+      and w.player.at.y <= 512 + 48 * (physics.coyote_ticks - w.player.coyote)));
+
+fn on_beat(c: Crawler, home: Crawler) -> Bool =
+  c.with(at: home.at, dir: home.dir) == home
+  and c.at.with(x: home.at.x) == home.at
+  and c.lo <= c.at.x <= c.hi;
+
+@why("a crawler is one of the level's and never leaves its beat")
+law crawlers_keep_their_beat(t: Trace[start | step]) =
+  t.states.all(w => w.crawlers.keys.all(n =>
+    w.stage.crawlers.any(home => home.no == n and on_beat(w.crawlers[n], home: home))));
+
+@why("the hero is never inside a solid")
+law never_inside_a_solid(t: Trace[start | step | lose]) =
+  t.states.all(w =>
+    w.stage.solids.all(s => not geom.overlaps(physics.body(w.player.at), b: s.box)));
+
+@why("speeds stay in bounds, so a body never passes through a solid in one tick")
+law speed_is_bounded(t: Trace[start | step | lose]) =
+  t.states.all(w => w.player.vel.x.abs() <= physics.run_speed
+    and w.player.vel.z.abs() <= physics.run_speed
+    and 0 - physics.max_fall <= w.player.vel.y <= physics.jump_speed);
+
+@why("no lives left is exactly a lost game")
+law lost_means_no_lives(t: Trace[start | step | lose]) =
+  t.states.all(w => (w.lives == 0) == (w.mode == Lost));
+
+@why("a taken gem is one the level has")
+law taken_are_real_gems(t: Trace[start | step]) =
+  t.states.all(w => w.taken.all(n => w.stage.gems.any(it.no == n)));
+
 fn mode_text(m: Mode) -> Text = match m {
   Playing => "playing";
   Won => "won";

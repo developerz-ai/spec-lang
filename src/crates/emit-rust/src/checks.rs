@@ -5,6 +5,7 @@ use crate::code::{Fx, params};
 use crate::cx::Cx;
 use crate::dty::{draw, draw_params};
 use crate::names::ident;
+use crate::seen::mentions;
 use spec_lang_ir::TestId;
 use spec_lang_lir::node::{Expected, Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
@@ -81,7 +82,8 @@ pub fn file(cx: &mut Cx<'_>) -> String {
             CheckWhat::Property(t) => {
                 let f = format!("draw_{k}");
                 items.push(property_item(cx, &f, lir.test(*t)));
-                format!("What::Property {{ test: {}, draw: {f} }}", t.index())
+                let mentions = mentions(&lir.test(*t).mentions, &format!("test_{}", t.index()));
+                format!("What::Property {{ test: {}, mentions: {mentions}, draw: {f} }}", t.index())
             }
             CheckWhat::Case { target: CaseTarget::Test(t), args, expect } => {
                 let f = format!("case_{k}");
@@ -159,7 +161,7 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
 }
 
 /// A law as `LAWS` has it, and the function drawing its other parameters: they are copied into each use, for the law
-/// may be asked again of the trace's start alone.
+/// is asked of more than one prefix.
 fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) -> String {
     let f = format!("law_{number}");
     let mut lines = Vec::new();
@@ -169,7 +171,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
             args.push("t".into());
             continue;
         }
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check, "pools")));
+        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
         lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
         args.push(if cx.copy(&p.ty) { format!("a{pi}") } else { format!("a{pi}.clone()") });
     }
@@ -184,26 +186,28 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     ));
     let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     format!(
-        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, draw: {f} }},",
+        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, mentions: {}, draw: {f} }},",
         l.info.qualified,
         numbers(&mut l.traced.iter().map(|r| r.index())),
         numbers(&mut l.start_rules.iter().map(|r| r.index())),
         l.whole_decides,
         numbers(&mut l.starts_under.iter().map(|l| l.index())),
-        l.binds_stored
+        l.binds_stored,
+        l.params.len() > 1,
+        mentions(&l.mentions, &format!("law_{number}"))
     )
 }
 
 fn property_item(cx: &mut Cx<'_>, f: &str, t: &Test) -> String {
-    let mut lines = vec!["let pools = Pools::default();".to_string()];
+    let mut lines = Vec::new();
     let mut args = Vec::new();
     for (pi, p) in t.params.iter().enumerate() {
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check, "&pools")));
+        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
         args.push(Some(format!("a{pi}")));
     }
     lines.push(boxed(&steps(t, &test_call(cx, t, &args))));
     format!(
-        "/// Arguments of `{}` drawn from its parameters' types.\nfn {f}(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {{ {} }}",
+        "/// Arguments of `{}` drawn from its parameters' types.\nfn {f}(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {{ {} }}",
         t.info.qualified,
         lines.join(" ")
     )

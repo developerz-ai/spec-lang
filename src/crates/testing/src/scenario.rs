@@ -1,6 +1,7 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
 use crate::plan::Table;
+use crate::reach::Known;
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, show};
@@ -65,6 +66,7 @@ pub(crate) struct Ctx<'p> {
     /// An interpreter at the initial world, or why there is none.
     base: Result<Interp<'p>, Diag>,
     pub(crate) shapes: Shapes,
+    known: Result<Rc<Known>, Diag>,
     end_worlds: HashMap<TestId, Ran>,
     running: Vec<TestId>,
     pub(crate) watched: Watched,
@@ -82,7 +84,37 @@ impl<'p> Ctx<'p> {
         let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
         base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
-        Ctx { program, prog, cfg, base, shapes, end_worlds, running, watched }
+        Ctx { program, prog, cfg, base, shapes, known: Ok(Rc::default()), end_worlds, running, watched }
+    }
+
+    /// The same, its draws leaning on what a check mentions.
+    pub(crate) fn studied(mut self, mentions: &Mentions) -> Self {
+        self.study(mentions);
+        self
+    }
+
+    /// Leans the draws from here on on what a check mentions.
+    pub(crate) fn study(&mut self, mentions: &Mentions) {
+        self.known = self.values_of(mentions).map(Rc::new);
+    }
+
+    /// The constants evaluated here are for the draws: a check that only draws near one has not come to it.
+    fn values_of(&self, mentions: &Mentions) -> Result<Known, Diag> {
+        let mut it = self.interp()?;
+        it.watch = None;
+        let mut consts = Vec::new();
+        for c in mentions.consts.iter().map(|c| self.prog.constant(*c)) {
+            if let Some(ty) = &c.ty {
+                let v = it.eval_closed(&c.value).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
+                consts.push((ty.clone(), v));
+            }
+        }
+        Ok(Known { mentions: mentions.clone(), consts })
+    }
+
+    /// What the draws of the check that runs lean on; nothing before a [`Self::study`].
+    pub(crate) fn known(&self) -> Result<Rc<Known>, Diag> {
+        self.known.clone()
     }
 
     /// An interpreter at the initial world, with a full budget.

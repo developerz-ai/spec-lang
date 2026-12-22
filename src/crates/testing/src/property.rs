@@ -2,7 +2,8 @@
 
 use crate::counterexample::{Counterexample, Ended};
 use crate::found::{Found, Since};
-use crate::generate::{Draw, Pools, value};
+use crate::generate::{Draw, value};
+use crate::reach::Around;
 use crate::report::Status;
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
@@ -22,6 +23,8 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
     let program = ctx.program;
     let decl = ctx.prog.qualified(&ctx.prog.test(t).info);
     let cfg = ctx.cfg;
+    let mentions = mentions(ctx.prog, DeclRef::Test(t));
+    ctx.study(&mentions);
     let one = |ctx: &mut Ctx<'_>, run| {
         let (failure, record) = match args_of(ctx, t, &decl, run) {
             Err(d) => (Some(d), None),
@@ -33,7 +36,7 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
         RunResult { tally: 0, failure, record }
     };
     let together = ctx.watched.together();
-    let start = || Ctx::watching(program, cfg, &together);
+    let start = || Ctx::watching(program, cfg, &together).studied(&mentions);
     let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     let Some((run, d)) = merged.first else {
         return Ended::pass(merged.digest);
@@ -85,13 +88,13 @@ fn conforms(it: &mut Interp<'_>, v: &Value, ty: &Ty) -> bool {
 
 /// The arguments of run number `run`: a pure function of the seed, the
 /// test's name and the number.
-fn args_of(ctx: &Ctx<'_>, t: TestId, decl: &str, run: u32) -> Result<Vec<Value>, Diag> {
+pub(crate) fn args_of(ctx: &Ctx<'_>, t: TestId, decl: &str, run: u32) -> Result<Vec<Value>, Diag> {
     let mut rng = Rng::new(seed_for(ctx.cfg.seed, decl, u64::from(run)));
     let mut it = ctx.interp()?;
-    let pools = Pools::default();
+    let known = ctx.known()?;
+    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.shapes, &known);
     let mut args = Vec::new();
     for p in &ctx.prog.test(t).params {
-        let mut draw = Draw::new(&mut rng, &pools, &ctx.shapes);
         args.push(value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span).in_decl(decl))?);
     }
     Ok(args)

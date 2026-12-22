@@ -17,6 +17,7 @@ const RUNNER: &[(&str, &str)] = &[
     ("test/support/laws.ts", include_str!("../runtime/test/support/laws.ts")),
     ("test/support/rng.ts", include_str!("../runtime/test/support/rng.ts")),
     ("test/support/run.ts", include_str!("../runtime/test/support/run.ts")),
+    ("test/support/seen.ts", include_str!("../runtime/test/support/seen.ts")),
 ];
 
 const BIOME: &str = include_str!("../runtime/biome.json");

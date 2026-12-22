@@ -21,7 +21,7 @@ pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Opti
         return None;
     }
     let run = replay(ctx, &t.start, &t.prefix, &t.steps).ok()?;
-    let broke = judge(ctx, &law, &run, &t.others)?;
+    let broke = judge(ctx, &law, &run.trace(), &t.others)?;
     if broke.how.weight() != Weight::Failed || never_allowed(&law, &run, &broke) {
         return None;
     }

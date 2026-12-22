@@ -12,6 +12,7 @@ mod kernel;
 mod law;
 mod machine;
 mod prims;
+mod reach;
 mod run;
 pub mod show;
 mod stmt;

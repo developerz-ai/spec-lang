@@ -54,7 +54,7 @@ fn names(j: &Json) -> Vec<&str> {
 }
 
 const PROGRAM: &str = "fn one() -> Int = 1;\ntest ones = { assert one() == 1; }\n\
-    test rare(n: 0..=9999) = { assert n mod 200 != 7; }\ntest small(n: 0..=9) = { assert n < 10; }\n";
+    test rare(n: 0..=9999) = { assert n * n mod 499 != 5; }\ntest small(n: 0..=9) = { assert n < 10; }\n";
 
 #[test]
 fn some_checks() {
@@ -146,7 +146,7 @@ rule up(by: Int) = { n = n + by; }
 fn twice(x: Int) -> Int = x + x;
 test ups = { up(2); up(0) -> fail Nothing; }
 test never(x: 0..=9) = { if x > 9 { assert x == 0; } assert twice(x) == 2 * x; }
-law grows(t: Trace[up]) = t.steps.all(s => s.event.by == 123456 implies s.after.n >= s.before.n);
+law grows(t: Trace[up]) = t.steps.all(s => (s.event.by mod 1000003) * (s.event.by mod 1000003) mod 1000003 == 239914 implies s.after.n >= s.before.n);
 ";
     let place = Place::new("mutants", program);
     let (code, reply) = place.reply(&["--mutate"]);
@@ -182,9 +182,13 @@ fn a_question_about_traces() {
     let place = Place::new("find", TANK);
     let (code, reply) = place.reply(&["--find", "t.states.last.level == 30"]);
     assert_eq!((code, at(&reply, "result.found")), (Some(0), &Json::Bool(true)));
-    let calls = at(&reply, "result.run.start.reached").as_arr().unwrap().len()
-        + at(&reply, "result.run.trace").as_arr().unwrap().len();
-    assert_eq!(calls, 4, "9 + 9 + 9 + 3: {reply}");
+    // `main.fill(6);`: together they fill it, so none of them can go.
+    let calls = ["result.run.start.reached", "result.run.trace"].map(|part| at(&reply, part).as_arr().unwrap());
+    let poured = |call: &Json| -> i128 {
+        let by = call.as_str().unwrap().strip_prefix("main.fill(").and_then(|c| c.strip_suffix(");"));
+        by.unwrap_or_else(|| panic!("{call}")).parse().unwrap()
+    };
+    assert_eq!(calls.into_iter().flatten().map(poured).sum::<i128>(), 30, "{reply}");
     // The guard lets nobody there.
     let (code, reply) = place.reply(&["--find", "t.states.any(w => w.level > 30)", "--traces", "20"]);
     assert_eq!((code, at(&reply, "result.found")), (Some(1), &Json::Bool(false)));

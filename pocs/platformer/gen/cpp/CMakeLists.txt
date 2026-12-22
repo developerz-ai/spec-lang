@@ -21,7 +21,6 @@ endif()
 # The program: its modules, the machine, the manifest, the runtime prelude. No library, no I/O.
 add_library(program STATIC
   src/hop/geom.cpp
-  src/hop/laws.cpp
   src/hop/levels.cpp
   src/hop/model.cpp
   src/hop/physics.cpp
@@ -62,6 +61,7 @@ enable_testing()
 add_executable(checks
   tests/checks.cpp
   tests/rt/digest.cpp
+  tests/rt/draw.cpp
   tests/rt/random.cpp
   tests/rt/suite.cpp
 )

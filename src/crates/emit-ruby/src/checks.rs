@@ -7,8 +7,8 @@ use crate::expr::lambda_text;
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
-use spec_lang_ir::ModuleId;
-use spec_lang_lir::node::Expected;
+use spec_lang_ir::{Mentions, ModuleId};
+use spec_lang_lir::node::{Expected, Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
 
@@ -89,8 +89,8 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
     let name = code::string(&c.name);
     Ok(match &c.what {
         CheckWhat::Test(_) => format!("SUITE.scenario({name})"),
-        CheckWhat::Property(_) => format!("SUITE.property({name})"),
-        CheckWhat::Law(_) => format!("SUITE.law({name})"),
+        CheckWhat::Property(t) => code::call("SUITE.property", &[name, mentions(g, &g.lir.test(*t).mentions)?]).s,
+        CheckWhat::Law(l) => code::call("SUITE.law", &[name, mentions(g, &g.lir.law(*l).mentions)?]).s,
         CheckWhat::Case { target, args, expect } => {
             let mut f = fx(g);
             let (head, run) = match target {
@@ -125,6 +125,26 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
             code::call(head, &[run, vec![expected]].concat()).s
         }
     })
+}
+
+/// What a property or a law is written with: `SUITE.mentions([1, 90], ["west"]) { [[NO, LIMIT]] }`.
+fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
+    let mut f = fx(g);
+    let ints: Vec<String> = m.ints.iter().map(i128::to_string).collect();
+    let texts: Vec<String> = m.texts.iter().map(|t| code::string(t)).collect();
+    let mut consts = Vec::new();
+    for id in &m.consts {
+        let c = g.lir.constant(*id);
+        if let Some(declared) = &c.declared {
+            let value = f.expr(&Expr::new(ExprKind::Const(*id), c.ty.clone(), c.info.span))?.s;
+            consts.push(code::list("", "[", &[f.dty(declared)?, value], "]"));
+        }
+    }
+    let head = format!("SUITE.mentions([{}], [{}])", ints.join(", "), texts.join(", "));
+    if consts.is_empty() {
+        return Ok(head);
+    }
+    Ok(code::block(&head, &[], &[code::list("", "[", &consts, "]")]).s)
 }
 
 fn thunk(body: &str) -> String {

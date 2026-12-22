@@ -16,6 +16,7 @@
 
 #include "rt/budget.hpp"
 #include "rt/digest.hpp"
+#include "rt/draw.hpp"
 #include "rt/random.hpp"
 #include "rt/value.hpp"
 
@@ -128,25 +129,16 @@ struct Run {
   std::string lines = {};
 };
 
-// What one draw needs: the generator, and the pools of values already in a world.
-template <class Pools>
-struct Gen {
-  Rng& rng;
-  const Pools& pools;
-  // How deep values of recursive types may still nest here: at 0 a sum is one of its lowest variants, and a
-  // collection that could hold another is empty.
-  int left = 5;
-  // Inside a value of a recursive type.
-  void enter() {
-    left = std::max(left - 1, 0);
-  }
-};
+// With how many sets of its other parameters a law is asked.
+inline constexpr std::uint64_t kSets = 8;
 
-template <class Machine, class World, class Pools>
+template <class Machine, class World, class Typed>
 class Suite {
  public:
   using RunT = Run<World>;
-  using GenT = Gen<Pools>;
+  using GenT = Gen<Typed>;
+  using SeenT = Seen<Typed>;
+  using MentionsT = Mentions<Typed>;
   // Builds the world a test starts from; empty for the initial one.
   using Given = std::function<void(Suite&, Machine&)>;
   using Steps = std::function<void(Machine&)>;
@@ -154,6 +146,8 @@ class Suite {
   struct RuleDriver {
     std::function<Event(GenT)> draw;
     std::function<Reply(Machine&, const Event&)> call;
+    // Shows every value the arguments of a call hold.
+    std::function<void(const Event&, SeenT&)> see;
   };
   // A law with its parameters besides the trace drawn: whether it holds on a trace, and the lines that name
   // what was drawn (empty when it has no such parameter).
@@ -171,11 +165,18 @@ class Suite {
     // The laws, by index, whose `false` on a drawn world keeps a trace of this one from starting there; this one is
     // among them when it is assumed there.
     std::vector<std::size_t> starts_under;
+    // Whether it has parameters besides the trace.
+    bool has_params;
+    // What the draws of its traces lean on.
+    MentionsT mentions;
   };
 
   explicit Suite(const Config& config) : config_(config) {}
 
-  std::function<World(GenT)> draw_world;
+  // A start world: `whole`, or with some states as they are in the initial one.
+  std::function<World(GenT, bool)> draw_world;
+  // Shows every value a world holds, a state after the other.
+  std::function<void(const World&, SeenT&)> see_world;
   // `<state> = <value>` for each state, in order.
   std::function<std::string(const World&)> world_lines;
   std::map<int, RuleDriver> rules;
@@ -255,17 +256,18 @@ class Suite {
   }
 
   // A property: `draw` gives each run's steps, their arguments drawn from the run's own seed.
-  void property(const std::string& name, const std::string& decl, const Given& given,
+  void property(const std::string& name, const std::string& decl, const Given& given, const MentionsT& mentions,
                 const std::function<Steps(GenT)>& draw) {
     if (!mine()) return;
     Digest seen;
     const auto ended = heaviest(config_.runs, [&](std::uint64_t i) -> std::optional<Diag> {
       Rng rng{seed_for(config_.seed, decl, i)};
-      const Pools pools{};
+      const SeenT nothing;
+      SeenT drawn;
       RunT r;
       try {
         budget::refill();
-        r = run(given, draw(GenT{rng, pools}));
+        r = run(given, draw(GenT{rng, mentions, nothing, drawn}));
       } catch (...) {
         r = failed();
       }
@@ -360,16 +362,27 @@ class Suite {
       std::optional<Drawn> drawn;
       if (i % 2 == 1) drawn = lawful_world(rng, law);
       const Walk walk = generate(rng, def, drawn ? std::optional{drawn->world} : std::nullopt);
-      const Bound bound = drawn && drawn->stops_with ? *drawn->stops_with : bind(def, walk.worlds, rng);
+      std::vector<Bound> bounds;
+      if (drawn && drawn->stops_with) {
+        bounds.push_back(*drawn->stops_with);
+      } else {
+        for (auto set = sets(def); set > 0; --set) bounds.push_back(bind(def, def.mentions, walk, rng));
+      }
       for (const auto& step : walk.trace(walk.steps.size()).steps) seen.add(show(step) + "\n");
       seen.add(world_lines(walk.worlds.back()));
-      if (bound.drawn) seen.add(bound.drawn());
-      const std::optional<Break> broke = shortest_break(def, bound, walk);
-      // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
-      const bool never_allowed =
-          drawn && broke && broke->is_false && broke->at == 0 &&
-          std::find(def.starts_under.begin(), def.starts_under.end(), law) != def.starts_under.end();
-      if (broke && !never_allowed) return static_cast<const Diag&>(*broke);
+      for (const Bound& bound : bounds) {
+        if (bound.drawn) seen.add(bound.drawn());
+      }
+      const bool assumed = drawn && std::ranges::find(def.starts_under, law) != def.starts_under.end();
+      std::optional<Break> worst;
+      for (const Bound& bound : bounds) {
+        std::optional<Break> broke = shortest_break(def, bound, walk);
+        // The start was drawn before the law's other parameters. Where one set of them refutes it, that world was never
+        // allowed, and nothing that came of it counts.
+        if (assumed && broke && broke->is_false && broke->at == 0) return std::nullopt;
+        if (broke && (!worst || weight(*broke) > weight(*worst))) worst = std::move(broke);
+      }
+      if (worst) return static_cast<const Diag&>(*worst);
       // Of a trace that stopped nothing more is known.
       return walk.stopped;
     } catch (...) {
@@ -388,12 +401,26 @@ class Suite {
     });
   }
 
-  // The law's other parameters, drawn with pools of every world given.
-  Bound bind(const LawDef& def, const std::vector<World>& worlds, Rng& rng) {
-    Pools pools{};
-    for (const auto& w : worlds) pools.add(w);
+  // Without another parameter there is one way to ask.
+  static std::uint64_t sets(const LawDef& def) {
+    return def.has_params ? kSets : 1;
+  }
+
+  // One set of the law's other parameters, drawn with one world of the walk in reach and the call that led there.
+  // `mentions` are those of the law that is checked, also where `def` only narrows its starts.
+  Bound bind(const LawDef& def, const MentionsT& mentions, const Walk& walk, Rng& rng) {
+    SeenT there;
+    if (def.has_params) {
+      const auto at = rng.below(walk.worlds.size());
+      if (at > 0) {
+        const Event& event = walk.steps[at - 1].first;
+        rules.at(event.rule).see(event, there);
+      }
+      see_world(walk.worlds[at], there);
+    }
+    SeenT drawn;
     budget::refill();
-    return def.bind(GenT{rng, pools});
+    return def.bind(GenT{rng, mentions, there, drawn});
   }
 
   // Why the law does not hold of a trace.
@@ -414,31 +441,36 @@ class Suite {
   // if 200 tries find one. Only a clean `false` says no: where the law itself stops, it is judged on that world with
   // those parameters.
   std::optional<Drawn> lawful_world(Rng& rng, std::size_t law) {
+    const MentionsT& mentions = laws[law].mentions;
+    SeenT initial;
+    see_world(Machine{}.world, initial);
     for (int tries = 0; tries < 200; ++tries) {
-      const Pools none{};
-      Drawn drawn{draw_world(GenT{rng, none}), {}};
+      Rng own(rng.next());
+      SeenT states;
+      Drawn drawn{draw_world(GenT{own, mentions, initial, states}, tries == 0), {}};
       const Walk walk{{}, {drawn.world}};
       bool lawful = true;
       for (const std::size_t under : laws[law].starts_under) {
-        const Bound bound = bind(laws[under], walk.worlds, rng);
-        const std::optional<How> how = ask(laws[under], bound, walk.trace(0));
-        if (how && !how->stopped) {
-          lawful = false;
-          break;
+        for (auto set = sets(laws[under]); lawful && set > 0; --set) {
+          const Bound bound = bind(laws[under], mentions, walk, own);
+          const std::optional<How> how = ask(laws[under], bound, walk.trace(0));
+          lawful = !how || how->stopped;
+          if (how && how->stopped && under == law && !drawn.stops_with) drawn.stops_with = bound;
         }
-        if (how && under == law) drawn.stops_with = bound;
+        if (!lawful) break;
       }
       if (lawful) return drawn;
     }
     return std::nullopt;
   }
 
-  Event random_event(Machine& m, Rng& rng, const std::vector<int>& from) {
+  Event random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
     if (from.empty()) stop("E-GEN", "a trace with no rules");
     const int rule = from[rng.below(from.size())];
-    Pools pools{};
-    pools.add(m.world);
-    return rules.at(rule).draw(GenT{rng, pools});
+    SeenT there;
+    see_world(m.world, there);
+    SeenT drawn;
+    return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn});
   }
 
   Walk generate(Rng& rng, const LawDef& def, std::optional<World> start) {
@@ -451,13 +483,13 @@ class Suite {
       // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
       if (def.start.empty()) calls = 0;
       for (; calls > 0; --calls) {
-        const Event e = random_event(m, rng, def.start);
+        const Event e = random_event(m, rng, def, def.start);
         rules.at(e.rule).call(m, e);
       }
     }
     Walk walk{{}, {m.world}};
     for (std::uint64_t i = 0; i < config_.steps; ++i) {
-      Event e = random_event(m, rng, def.traced);
+      Event e = random_event(m, rng, def, def.traced);
       try {
         Reply r = rules.at(e.rule).call(m, e);
         walk.steps.emplace_back(std::move(e), std::move(r));

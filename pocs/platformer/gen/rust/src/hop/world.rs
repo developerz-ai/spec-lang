@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// everything the screen needs, read once per frame
 ///
-/// Record `hop.world.View`, `hop/world.slg:162`.
+/// Record `hop.world.View`, `hop/world.slg:209`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct View {
     pub stage: crate::hop::model::Level,
@@ -35,7 +35,51 @@ impl Show for View {
     }
 }
 
-/// Fn `hop.world.mode_text`, `hop/world.slg:152`.
+/// Fn `hop.world.far`, `hop/world.slg:155`.
+pub fn far(at: crate::hop::geom::Vec3) -> R<Int> {
+    Ok(rt::int::abs(at.x)?.max(rt::int::abs(at.z)?))
+}
+
+/// Fn `hop.world.may_jump`, `hop/world.slg:162`.
+pub fn may_jump(p: crate::hop::model::Player) -> R<bool> {
+    Ok((p.grounded || (p.coyote > 0)) || (matches!(&p.riding, Opt::Some(_))))
+}
+
+/// Fn `hop.world.on_beat`, `hop/world.slg:170`.
+pub fn on_beat(
+    c: crate::hop::model::Crawler,
+    home: crate::hop::model::Crawler,
+) -> R<bool> {
+    let mut tmp1 = c.clone();
+    let tmp2 = home.at.clone();
+    tmp1.at = tmp2;
+    let tmp3 = home.dir;
+    rt::claim(crate::conform::range_minus1_1(&tmp3)?, "field `dir`")?;
+    tmp1.dir = tmp3;
+    Ok(
+        ((tmp1 == home)
+            && {
+                let mut tmp4 = c.at.clone();
+                let tmp5 = home.at.x;
+                rt::claim(crate::conform::sub(&tmp5)?, "field `x`")?;
+                tmp4.x = tmp5;
+                tmp4 == home.at
+            })
+            && {
+                let tmp6 = c.lo;
+                {
+                    let tmp7 = c.at.x;
+                    tmp6 <= tmp7
+                        && {
+                            let tmp8 = c.hi;
+                            tmp7 <= tmp8
+                        }
+                }
+            },
+    )
+}
+
+/// Fn `hop.world.mode_text`, `hop/world.slg:199`.
 pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
     Ok(
         match &m_ {
@@ -48,7 +92,7 @@ pub fn mode_text(m_: crate::hop::model::Mode) -> R<String> {
 
 /// one line that sums up a run, printed after the last tick
 ///
-/// Fn `hop.world.summary`, `hop/world.slg:158`.
+/// Fn `hop.world.summary`, `hop/world.slg:205`.
 pub fn summary(m: &mut Machine) -> R<String> {
     let tmp1 = m.world.ticks.show();
     let tmp2 = mode_text(m.world.mode.clone())?;
@@ -68,7 +112,7 @@ pub fn summary(m: &mut Machine) -> R<String> {
     )
 }
 
-/// Fn `hop.world.view`, `hop/world.slg:173`.
+/// Fn `hop.world.view`, `hop/world.slg:220`.
 pub fn view(m: &mut Machine) -> R<View> {
     let tmp1 = m.world.stage.clone();
     let tmp2 = m.world.ticks;
@@ -361,89 +405,254 @@ pub fn step(m: &mut Machine, pad: crate::hop::model::Pad) -> R<()> {
 
 /// a body just past the first ledge of the meadow, still within its coyote ticks
 ///
-/// Test `hop.world.past_the_first_ledge`, `hop/world.slg:185`.
+/// Test `hop.world.past_the_first_ledge`, `hop/world.slg:232`.
 pub fn past_the_first_ledge(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// running at the stone step of the meadow
 ///
-/// Test `hop.world.running_at_the_step`, `hop/world.slg:189`.
+/// Test `hop.world.running_at_the_step`, `hop/world.slg:236`.
 pub fn running_at_the_step(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// a one-metre room whose ceiling is lower than a jump
 ///
-/// Test `hop.world.under_a_low_ceiling`, `hop/world.slg:196`.
+/// Test `hop.world.under_a_low_ceiling`, `hop/world.slg:243`.
 pub fn under_a_low_ceiling(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.riding_the_mover`, `hop/world.slg:217`.
+/// Test `hop.world.riding_the_mover`, `hop/world.slg:264`.
 pub fn riding_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.above_the_mover`, `hop/world.slg:223`.
+/// Test `hop.world.above_the_mover`, `hop/world.slg:270`.
 pub fn above_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.at_the_third_gem`, `hop/world.slg:226`.
+/// Test `hop.world.at_the_third_gem`, `hop/world.slg:273`.
 pub fn at_the_third_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:229`.
+/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:276`.
 pub fn falling_on_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:237`.
+/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:284`.
 pub fn running_at_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out`, `hop/world.slg:245`.
+/// Test `hop.world.about_to_fall_out`, `hop/world.slg:292`.
 pub fn about_to_fall_out(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:251`.
+/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:298`.
 pub fn about_to_fall_out_for_the_last_time(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.beside_the_flag`, `hop/world.slg:258`.
+/// Test `hop.world.beside_the_flag`, `hop/world.slg:305`.
 pub fn beside_the_flag(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// a gem already taken, then a fall
 ///
-/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:261`.
+/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:308`.
 pub fn about_to_fall_out_holding_a_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// rising beside a crawler, feet above its middle
 ///
-/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:269`.
+/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:316`.
 pub fn rising_beside_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// under the mover, inside its thickness, falling
 ///
-/// Test `hop.world.under_the_mover`, `hop/world.slg:278`.
+/// Test `hop.world.under_the_mover`, `hop/world.slg:325`.
 pub fn under_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// falling as fast as anything falls, onto the first floor
 ///
-/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:282`.
+/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:329`.
 pub fn falling_fast_onto_the_floor(_m: &mut Machine) -> R<()> {
     Ok(())
+}
+
+/// every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level
+///
+/// Law `hop.world.a_fall_ends_near`, `hop/world.slg:157`.
+pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            Ok(
+                (w.player.at.y >= crate::hop::physics::kill_y()?)
+                    && (rt::int::add(
+                        rt::int::add(
+                            rt::int::mul(3, far(w.player.at.clone())?)?,
+                            w.player.at.y,
+                        )?,
+                        rt::int::mul(45, w.player.vel.y)?,
+                    )? <= 24576),
+            )
+        },
+    )
+}
+
+/// whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero
+///
+/// Law `hop.world.a_jump_starts_near`, `hop/world.slg:164`.
+pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            Ok(
+                !may_jump(w.player.clone())?
+                    || ((far(w.player.at.clone())?
+                        <= rt::int::add(
+                            6464,
+                            rt::int::mul(
+                                24,
+                                rt::int::sub(
+                                    crate::hop::physics::COYOTE_TICKS,
+                                    w.player.coyote,
+                                )?,
+                            )?,
+                        )?)
+                        && (w.player.at.y
+                            <= rt::int::add(
+                                512,
+                                rt::int::mul(
+                                    48,
+                                    rt::int::sub(
+                                        crate::hop::physics::COYOTE_TICKS,
+                                        w.player.coyote,
+                                    )?,
+                                )?,
+                            )?)),
+            )
+        },
+    )
+}
+
+/// a crawler is one of the level's and never leaves its beat
+///
+/// Law `hop.world.crawlers_keep_their_beat`, `hop/world.slg:175`.
+pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            rt::list::all(
+                &w.crawlers.keys().cloned().collect::<Vec<_>>(),
+                |n: Int| -> R<bool> {
+                    rt::list::any(
+                        &w.stage.crawlers,
+                        |home: crate::hop::model::Crawler| -> R<bool> {
+                            Ok(
+                                (home.no == n)
+                                    && on_beat(
+                                        rt::list::map_at(&w.crawlers, &n)?,
+                                        home.clone(),
+                                    )?,
+                            )
+                        },
+                    )
+                },
+            )
+        },
+    )
+}
+
+/// the hero is never inside a solid
+///
+/// Law `hop.world.never_inside_a_solid`, `hop/world.slg:180`.
+pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            rt::list::all(
+                &w.stage.solids,
+                |s: crate::hop::model::Solid| -> R<bool> {
+                    Ok(
+                        !crate::hop::geom::overlaps(
+                            crate::hop::physics::body(w.player.at.clone())?,
+                            s.r#box.clone(),
+                        )?,
+                    )
+                },
+            )
+        },
+    )
+}
+
+/// speeds stay in bounds, so a body never passes through a solid in one tick
+///
+/// Law `hop.world.speed_is_bounded`, `hop/world.slg:185`.
+pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            Ok(
+                ((rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED)
+                    && (rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED))
+                    && {
+                        let tmp1 = rt::int::sub(0, crate::hop::physics::MAX_FALL)?;
+                        {
+                            let tmp2 = w.player.vel.y;
+                            tmp1 <= tmp2
+                                && {
+                                    let tmp3 = crate::hop::physics::JUMP_SPEED;
+                                    tmp2 <= tmp3
+                                }
+                        }
+                    },
+            )
+        },
+    )
+}
+
+/// no lives left is exactly a lost game
+///
+/// Law `hop.world.lost_means_no_lives`, `hop/world.slg:191`.
+pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            Ok((w.lives == 0) == (w.mode == crate::hop::model::Mode::Lost))
+        },
+    )
+}
+
+/// a taken gem is one the level has
+///
+/// Law `hop.world.taken_are_real_gems`, `hop/world.slg:195`.
+pub fn taken_are_real_gems(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: crate::machine::World| -> R<bool> {
+            rt::list::all(
+                &w.taken.iter().cloned().collect::<Vec<_>>(),
+                |n: Int| -> R<bool> {
+                    rt::list::any(
+                        &w.stage.gems,
+                        |it: crate::hop::model::Gem| -> R<bool> { Ok(it.no == n) },
+                    )
+                },
+            )
+        },
+    )
 }

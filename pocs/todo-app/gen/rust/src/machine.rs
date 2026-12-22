@@ -1,8 +1,9 @@
 //! The world, the machine, each handler operation, events and replies of traces.
 
 use crate::rt::{self, Failure, Int, Opt, R, Show};
-use crate::rt::rng::Rng;
+use crate::rt::draw::Seen;
 use crate::rt::program::{Check, LawDecl, Program, TestDecl};
+use crate::seen::Typed;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every state's value at one moment.
@@ -108,7 +109,7 @@ impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
-    type Pools = Pools;
+    type Typed = Typed;
     type Undo = Undo;
     fn start() -> R<Machine> {
         let tasks = BTreeMap::new();
@@ -176,57 +177,62 @@ impl Program for Machine {
     fn checks() -> &'static [Check<Machine>] {
         crate::checks::CHECKS
     }
-    fn pools(worlds: &[World]) -> Pools {
-        let mut p0 = BTreeSet::new();
-        for world in worlds {
-            p0.extend(world.tasks.keys().cloned());
-        }
-        Pools {
-            p0: p0.into_iter().collect(),
-        }
+    fn see_world(world: &World, seen: &mut Seen<Typed>) {
+        crate::seen::world(world, seen);
     }
-    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
-        let (m, pools) = (self, &Pools::default());
+    fn see_event(event: &Event, seen: &mut Seen<Typed>) {
+        crate::seen::event(event, seen);
+    }
+    fn random_world(&mut self, draw: &mut Draw<'_>, whole: bool) -> R<World> {
+        let m = self;
         Ok(World {
-            tasks: crate::draw::map_task_no_task(m, rng, pools)?,
-            next_no: crate::draw::task_no(m, rng, pools)?,
+            tasks: if !whole && draw.keeps() {
+                m.world.tasks.clone()
+            } else {
+                crate::draw::map_task_no_task(m, draw)?
+            },
+            next_no: if !whole && draw.keeps() {
+                m.world.next_no
+            } else {
+                crate::draw::task_no(m, draw)?
+            },
         })
     }
-    fn random_event(&mut self, rng: &mut Rng, pools: &Pools, rule: usize) -> R<Event> {
+    fn random_event(&mut self, draw: &mut Draw<'_>, rule: usize) -> R<Event> {
         let m = self;
         match rule {
             0 => {
                 Ok(Event::Add {
-                    title: crate::draw::title(m, rng, pools)?,
-                    priority: crate::draw::priority(m, rng, pools)?,
-                    tags: crate::draw::set_tag(m, rng, pools)?,
+                    title: crate::draw::title(m, draw)?,
+                    priority: crate::draw::priority(m, draw)?,
+                    tags: crate::draw::set_tag(m, draw)?,
                 })
             }
             1 => {
                 Ok(Event::List {
-                    all: crate::draw::bool(m, rng, pools)?,
-                    tag: crate::draw::option_tag(m, rng, pools)?,
+                    all: crate::draw::bool(m, draw)?,
+                    tag: crate::draw::option_tag(m, draw)?,
                 })
             }
             2 => {
                 Ok(Event::Done {
-                    no: crate::draw::task_no(m, rng, pools)?,
+                    no: crate::draw::task_no(m, draw)?,
                 })
             }
             3 => {
                 Ok(Event::Reopen {
-                    no: crate::draw::task_no(m, rng, pools)?,
+                    no: crate::draw::task_no(m, draw)?,
                 })
             }
             4 => {
                 Ok(Event::Rename {
-                    no: crate::draw::task_no(m, rng, pools)?,
-                    title: crate::draw::title(m, rng, pools)?,
+                    no: crate::draw::task_no(m, draw)?,
+                    title: crate::draw::title(m, draw)?,
                 })
             }
             5 => {
                 Ok(Event::Remove {
-                    no: crate::draw::task_no(m, rng, pools)?,
+                    no: crate::draw::task_no(m, draw)?,
                 })
             }
             6 => Ok(Event::Clear {}),
@@ -394,8 +400,5 @@ pub type Step = rt::trace::Step<Event, Out, World>;
 /// What a law reads.
 pub type Trace = rt::trace::Trace<Event, Out, World>;
 
-/// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements of each `Set[K]`.
-#[derive(Clone, Debug, Default)]
-pub struct Pools {
-    pub p0: Vec<Int>,
-}
+/// The draws of one call, one start world, one run or one set of a law's parameters.
+pub type Draw<'a> = rt::draw::Draw<'a, Machine>;

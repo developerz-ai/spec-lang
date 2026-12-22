@@ -49,7 +49,9 @@ fn a_digest_is_of_the_lines_the_judge_documents() {
         ("m.each (k: 3..=3)", of(&[["k = 3", "()", "m.n = 4", "m.note = \"a\\n\""]; 2].concat())),
         (
             "m.grows (t: Trace[two], k: 5..=5)",
-            of(&["m.two(2) -> Ok(3)", "m.two(2) -> Ok(5)", "m.n = 5", "m.note = \"a\\n\"", "k = 5"]),
+            // One trace is judged with eight sets of the law's other parameters.
+            of(&[&["m.two(2) -> Ok(3)", "m.two(2) -> Ok(5)", "m.n = 5", "m.note = \"a\\n\""][..], &["k = 5"; 8]]
+                .concat()),
         ),
     ]
     .into_iter()

@@ -6,7 +6,7 @@ use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Backoff, Brand, StateId, TypeId, dim_text};
+use spec_lang_ir::{Backoff, Brand, Mentions, StateId, TypeId, dim_text};
 
 fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
     let list = |ts: &[LTy]| ts.iter().map(|x| ty_with(x, name)).collect::<Vec<_>>().join(", ");
@@ -128,6 +128,14 @@ impl Printer<'_> {
         }
     }
 
+    /// What the draws of a check lean on.
+    fn mentions(&mut self, m: &Mentions) {
+        let mut said: Vec<String> = m.ints.iter().map(i128::to_string).collect();
+        said.extend(m.texts.iter().map(|t| format!("{t:?}")));
+        said.extend(m.consts.iter().map(|c| self.lir.constant(*c).info.qualified.clone()));
+        self.line(&format!("  mentions {}", if said.is_empty() { "nothing".into() } else { said.join(", ") }));
+    }
+
     fn line(&mut self, s: &str) {
         self.out.push_str(s);
         self.out.push('\n');
@@ -235,6 +243,9 @@ impl Printer<'_> {
                 };
                 self.line(&s);
             }
+            if !t.params.is_empty() {
+                self.mentions(&t.mentions);
+            }
             let b = self.block(&t.body, 1);
             self.line(&format!("  = {b}"));
         }
@@ -249,6 +260,7 @@ impl Printer<'_> {
                 "  {asked}; a drawn start under {}",
                 if under.is_empty() { "none".into() } else { under.join(", ") }
             ));
+            self.mentions(&l.mentions);
             let b = self.expr(&l.body, 2);
             self.line(&format!("  = {b}"));
         }

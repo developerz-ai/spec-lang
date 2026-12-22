@@ -7,6 +7,9 @@ import { CheckFailed, heaviest } from "./ends.ts";
 import { Draw, Recursion } from "./generate.ts";
 import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
+import type { Mentions, Place } from "./seen.ts";
+
+export type { Mentions } from "./seen.ts";
 
 export type Status = "pass" | "fail" | "blocked";
 
@@ -62,6 +65,8 @@ export interface Program<W extends rt.Machine, V> {
   readonly laws: readonly rt.LawInfo<W>[];
   /** Each type that can hold a value of its own type, with the variants its smallest values are. */
   readonly recursive: Readonly<Record<string, readonly string[]>>;
+  /** What the draws of each property and of each law lean on, by the check's name. */
+  readonly mentions: Readonly<Record<string, Mentions<W>>>;
 }
 
 /** A state set to a value, by its qualified name, or the end world of another test. */
@@ -175,6 +180,18 @@ export class Runner<W extends rt.Machine, V> {
     for (const s of this.program.states) s.set(w, (world as Record<string, unknown>)[s.prop]);
   }
 
+  /** Every state's value in `world`, at the type the state has. */
+  places(world: V): Place[] {
+    return this.program.states.map((s) => [s.type, (world as Record<string, unknown>)[s.prop]]);
+  }
+
+  /** What the draws of the property or the law `id` lean on. */
+  mentions(id: string): Mentions<W> {
+    const mentions = this.program.mentions[id];
+    if (mentions === undefined) throw new Error(`no mentions of ${id}`);
+    return mentions;
+  }
+
   /** The lines that say a world. */
   recordWorld(world: V): void {
     for (const s of this.program.states) {
@@ -232,7 +249,8 @@ export class Runner<W extends rt.Machine, V> {
     const test = this.testNamed(id);
     return decide(this.config.runs, (run) => {
       this.fresh();
-      const draw = new Draw(new Rng(seedFor(this.config.seed, id, run)), this.recursion);
+      const rng = new Rng(seedFor(this.config.seed, id, run));
+      const draw = new Draw(rng, this.recursion, this.mentions(id), () => this.fresh());
       const args = test.params.map((p) => draw.value(p.type));
       this.runIn(this.given(test), test, args);
     });

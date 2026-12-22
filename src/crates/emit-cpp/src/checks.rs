@@ -4,6 +4,7 @@
 use crate::decls::{ModuleDecls, Unit, banner, body, origin, params, prologue, result};
 use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::names::{path, string_literal};
+use crate::seen::{Sees, repeats, typed};
 use spec_lang_ir::{RuleId, StateId, TestId};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
@@ -14,21 +15,11 @@ use std::fmt::Write;
 struct Gens<'g, 'a> {
     g: &'g Gen<'a>,
     types: Vec<DTy>,
-    /// The types whose values a world keeps: keys of `Map` states and elements of `Set` states.
-    pools: Vec<DTy>,
 }
 
 impl<'g, 'a> Gens<'g, 'a> {
     fn new(g: &'g Gen<'a>) -> Self {
-        let mut pools: Vec<DTy> = Vec::new();
-        for s in &g.lir.states {
-            if let DTy::Map(k, _) | DTy::Set(k) = &s.check
-                && !pools.contains(k)
-            {
-                pools.push((**k).clone());
-            }
-        }
-        Gens { g, types: Vec::new(), pools }
+        Gens { g, types: Vec::new() }
     }
 
     /// The call that draws one value of `d`.
@@ -51,31 +42,27 @@ impl<'g, 'a> Gens<'g, 'a> {
         match d {
             DTy::Unit => "return rt::unit;".into(),
             DTy::Bool => "return g.rng.chance(1, 2);".into(),
-            DTy::Int => "return rt::test::draw_int(g.rng);".into(),
-            DTy::Text => "return rt::test::draw_text(g.rng);".into(),
+            DTy::Int => "return g.number();".into(),
+            DTy::Text => "return g.text();".into(),
             DTy::Range { lo, hi, inclusive } => {
                 let hi = if *inclusive { *hi } else { hi - 1 };
-                format!(
-                    "return rt::test::draw_range(g.rng, {}, {});",
-                    crate::emit::int_literal(*lo).s,
-                    crate::emit::int_literal(hi).s
-                )
+                format!("return g.range({}, {});", crate::emit::int_literal(*lo).s, crate::emit::int_literal(hi).s)
             }
             // At its depth limit a collection that could hold another recursive value is empty, with nothing drawn.
             DTy::Option(_) | DTy::List(_) | DTy::Set(_) | DTy::Map(..) if ends && g.lir.holds_recursive(d) => {
-                format!("if (g.left == 0) return {{}};\n{}", self.base(d, false))
+                format!("if (g.ended()) return {{}};\n{}", self.base(d, false))
             }
             DTy::Option(inner) => {
                 format!("if (g.rng.chance(1, 3)) return {{}};\nreturn {ty}{{{}}};", self.call(inner))
             }
             DTy::List(t) => {
-                format!("return rt::test::draw_list<{}>(g.rng, [&] {{ return {}; }});", g.dty(t), self.call(t))
+                format!("return rt::test::draw_list<{}>(g, [&] {{ return {}; }});", g.dty(t), self.call(t))
             }
             DTy::Set(t) => {
-                format!("return rt::test::draw_set<{}>(g.rng, [&] {{ return {}; }});", g.dty(t), self.call(t))
+                format!("return rt::test::draw_set<{}>(g, [&] {{ return {}; }});", g.dty(t), self.call(t))
             }
             DTy::Map(k, v) => format!(
-                "return rt::test::draw_map<{}, {}>(g.rng, [&] {{ return {}; }}, [&] {{ return {}; }});",
+                "return rt::test::draw_map<{}, {}>(g, [&] {{ return {}; }}, [&] {{ return {}; }});",
                 g.dty(k),
                 g.dty(v),
                 self.call(k),
@@ -101,8 +88,10 @@ impl<'g, 'a> Gens<'g, 'a> {
                     let least = variants.iter().map(|v| v.height).min().unwrap_or(0);
                     let lowest: Vec<String> =
                         (0..variants.len()).filter(|i| variants[*i].height == least).map(|i| i.to_string()).collect();
+                    // Among several, one draw picks; the only one is still drawn, for the draws after it.
                     let pick = if g.lir.ty(*t).recursive {
-                        format!("lowest ? rt::test::one_of(g.rng, {{{}}}) : {all}", lowest.join(", "))
+                        let some = format!("std::array<std::uint64_t, {}>{{{}}}", lowest.len(), lowest.join(", "));
+                        format!("lowest ? {some}.at(g.rng.below({})) : {all}", lowest.len())
                     } else {
                         all
                     };
@@ -144,6 +133,22 @@ impl<'g, 'a> Gens<'g, 'a> {
         }
     }
 
+    /// The statements that draw one field of a record at `value` anew, chosen by the draw.
+    fn change(&mut self, d: &DTy) -> String {
+        let g = self.g;
+        let DTy::Named(t) = d else { return String::new() };
+        let TypeDef::Record { fields } = &g.lir.ty(*t).def else { return String::new() };
+        if fields.is_empty() {
+            return String::new();
+        }
+        let mut out = format!("switch (g.other_field({})) {{\n", fields.len());
+        for (i, f) in (0..).zip(fields) {
+            let draw = self.call(&f.check);
+            let _ = writeln!(out, "case {i}:\nvalue.{} = {draw};\nbreak;", g.field_name(*t, None, i));
+        }
+        out + "default:\nbreak;\n}\n"
+    }
+
     /// Every generator asked for so far, and those they ask for in turn.
     fn print(&mut self) -> String {
         let g = self.g;
@@ -153,28 +158,53 @@ impl<'g, 'a> Gens<'g, 'a> {
             let d = self.types[i].clone();
             let ty = g.dty(&d);
             let base = self.base(&d, true);
+            let holds = g.lir.holds_recursive(&d);
+            let takes = repeats(g, &d);
+            let mut first = String::new();
+            if takes && holds {
+                first.push_str("const bool outside = g.outside();\n");
+            }
             // Inside a value of a type that holds itself, one level less is left.
-            let inside = match &d {
-                DTy::Named(t) if g.lir.ty(*t).recursive => {
-                    let sum = matches!(g.lir.ty(*t).def, TypeDef::Sum { .. });
-                    format!("{}g.enter();\n", if sum { "const bool lowest = g.left == 0;\n" } else { "" })
+            if let DTy::Named(t) = &d
+                && g.lir.ty(*t).recursive
+            {
+                if matches!(g.lir.ty(*t).def, TypeDef::Sum { .. }) {
+                    first.push_str("const bool lowest = g.ended();\n");
                 }
-                _ => String::new(),
-            };
-            let pool = self.pools.iter().position(|p| *p == d);
+                first.push_str("g.enter();\n");
+            }
             let mut fx = Fx::new(g, None, crate::emit::no_span());
-            let conform = fx.conform(&d, "value");
-            let body = if pool.is_none() && conform.is_none() {
-                base
+            let conform = fx.conform(&d, "value").map_or("[](const auto&) { return true; }".to_string(), |c| {
+                format!("[&](const {ty}& value) {{ return {c}; }}")
+            });
+            let name = string_literal(&ty);
+            let mut body = if takes {
+                let change = match self.change(&d) {
+                    none if none.is_empty() => "[](auto&) {}".into(),
+                    lines => format!("[&]({ty}& value) {{\n{lines}}}"),
+                };
+                let outside = if holds { "outside" } else { "true" };
+                format!(
+                    "rt::test::keep_or_take<{ty}>(g, &Typed::of_{i}, {outside}, [&]() -> {ty} {{\n{base}\n}}, {change}, {conform}, {name})"
+                )
+            } else if g.checks(&d) {
+                format!("rt::test::keep<{ty}>([&]() -> {ty} {{\n{base}\n}}, {conform}, {name})")
             } else {
-                let pool = pool.map_or("nullptr".to_string(), |p| format!("&g.pools.pool_{p}"));
-                let name = string_literal(&ty);
-                let ok = conform.map_or("[](const auto&) { return true; }".to_string(), |c| {
-                    format!("[&](const {ty}& value) {{ return {c}; }}")
-                });
-                format!("return rt::test::keep<{ty}>(g.rng, {pool}, [&]() -> {ty} {{\n{base}\n}}, {ok}, {name});")
+                String::new()
             };
-            bodies.push(format!("{ty} draw_{i}([[maybe_unused]] Gen g) {{\n{inside}{body}\n}}\n"));
+            let plain = match d {
+                DTy::Int | DTy::Range { .. } => Some("ints"),
+                DTy::Text => Some("texts"),
+                _ => None,
+            };
+            body = match (body.is_empty(), plain) {
+                (true, _) => base,
+                (false, None) => format!("return {body};"),
+                (false, Some(list)) => {
+                    format!("const {ty} value = {body};\ng.drawn.{list}.push_back(value);\nreturn value;")
+                }
+            };
+            bodies.push(format!("{ty} draw_{i}([[maybe_unused]] Gen g) {{\n{first}{body}\n}}\n"));
             i += 1;
         }
         let mut out = String::from(
@@ -185,33 +215,6 @@ impl<'g, 'a> Gens<'g, 'a> {
         }
         out.push('\n');
         out + &bodies.join("\n")
-    }
-
-    fn pools_struct(&self) -> String {
-        let g = self.g;
-        let mut s = String::from(
-            "// Values already in a world, by declared type: the keys of each `Map` state and the elements of each `Set` state.\nstruct Pools {\n",
-        );
-        for (i, p) in self.pools.iter().enumerate() {
-            let _ = writeln!(s, "rt::Set<{}> pool_{i};", g.dty(p));
-        }
-        s.push_str("void add([[maybe_unused]] const World& world) {\n");
-        for (i, st) in g.lir.states.iter().enumerate() {
-            let field = g.state_field(StateId(i as u32));
-            match &st.check {
-                DTy::Map(k, _) => {
-                    let p = self.pools.iter().position(|x| x == &**k).unwrap_or(0);
-                    let _ =
-                        writeln!(s, "for (const auto& entry : world.{field}) {{\npool_{p}.insert(entry.first);\n}}");
-                }
-                DTy::Set(k) => {
-                    let p = self.pools.iter().position(|x| x == &**k).unwrap_or(0);
-                    let _ = writeln!(s, "pool_{p}.insert(world.{field}.begin(), world.{field}.end());");
-                }
-                _ => {}
-            }
-        }
-        s + "}\n};\n"
     }
 }
 
@@ -322,6 +325,7 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
 pub fn checks(g: &Gen<'_>) -> Unit {
     let lir = g.lir;
     let mut gens = Gens::new(g);
+    let mut sees = Sees::new(g);
     let tests: Vec<(String, String)> = (0..lir.tests.len()).map(|i| test(g, TestId(i as u32))).collect();
 
     // Laws and the rules their traces call.
@@ -348,11 +352,13 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let name = string_literal(&l.info.qualified);
         let drawn = if lines.is_empty() { String::new() } else { format!(", [=] {{ return {}; }}", lines.join(" + ")) };
         let text = format!(
-            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}}});",
+            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}, {}, {}}});",
             ids(&l.traced),
             ids(&l.start_rules),
             l.whole_decides,
-            under.join(", ")
+            under.join(", "),
+            l.params.len() > 1,
+            sees.mentions(&l.mentions)
         );
         // A parameter is read by its line too.
         let law = origin(g, "law", &l.info) + &fx.resolve(&text) + "\n";
@@ -376,10 +382,11 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         // A braced list is evaluated in order: the arguments are drawn left to right.
         let _ = writeln!(
             drivers,
-            "suite.rules[{id}] = {{[]([[maybe_unused]] Gen g) {{ return rt::Event{{{id}, {{{}}}}}; }},\n[](Machine& ctx, [[maybe_unused]] const rt::Event& e) {{ return rt::reply_of([&] {{ {give}{}({}); }}); }}}};",
+            "suite.rules[{id}] = {{[]([[maybe_unused]] Gen g) {{ return rt::Event{{{id}, {{{}}}}}; }},\n[](Machine& ctx, [[maybe_unused]] const rt::Event& e) {{ return rt::reply_of([&] {{ {give}{}({}); }}); }},\n[]([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {{\n{}}}}};",
             draws.join(", "),
             g.rule_name(*r),
-            args.join(", ")
+            args.join(", "),
+            sees.event(d)
         );
     }
     let mut world = String::from("suite.world_lines = []([[maybe_unused]] const World& world) {\nstd::string lines;\n");
@@ -389,11 +396,18 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     }
     world.push_str("return lines;\n};\n");
     if !lir.laws.is_empty() {
-        world.push_str("suite.draw_world = []([[maybe_unused]] Gen g) {\nWorld world;\n");
+        world.push_str("suite.draw_world = []([[maybe_unused]] Gen g, [[maybe_unused]] bool whole) {\n");
+        world.push_str("World world = Machine{}.world;\n");
         for (i, st) in lir.states.iter().enumerate() {
-            let _ = writeln!(world, "world.{} = {};", g.state_field(StateId(i as u32)), gens.call(&st.check));
+            let (field, drawn) = (g.state_field(StateId(i as u32)), gens.call(&st.check));
+            let _ = writeln!(world, "if (whole || !g.keeps()) world.{field} = {drawn};");
         }
         world.push_str("return world;\n};\n");
+        let _ = write!(
+            world,
+            "suite.see_world = []([[maybe_unused]] const World& world, [[maybe_unused]] Seen& seen) {{\n{}}};\n",
+            sees.world()
+        );
     }
     let mut rule_names = String::from("rt::name_rules({\n");
     for r in &lir.rules {
@@ -428,9 +442,10 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                 }
                 let _ = writeln!(
                     main,
-                    "suite.property({name}, {}, {}, []([[maybe_unused]] Gen g) -> Suite::Steps {{\n{draws}return [=](Machine& ctx) {{ steps_{}({}); }};\n}});",
+                    "suite.property({name}, {}, {}, {}, []([[maybe_unused]] Gen g) -> Suite::Steps {{\n{draws}return [=](Machine& ctx) {{ steps_{}({}); }};\n}});",
                     string_literal(&test.info.qualified),
                     given_fn(g, *t),
+                    sees.mentions(&test.mentions),
                     test_fn(g, *t),
                     args.join(", ")
                 );
@@ -480,12 +495,14 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             let _ = writeln!(text, "#include \"{}.hpp\"", path(&m.name));
         }
     }
+    // What is kept are the values of the types that are drawn: every generator has been asked for.
+    let (draws, seen) = (gens.print(), sees.print(&gens.types));
     let _ = writeln!(
         text,
-        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::Suite<Machine, World, Pools>;\nusing Gen = rt::test::Gen<Pools>;\n",
-        gens.pools_struct()
+        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::Suite<Machine, World, Typed>;\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
+        typed(g, &gens.types)
     );
-    let _ = writeln!(text, "{}", gens.print());
+    let _ = writeln!(text, "{draws}\n{seen}");
     tests.iter().for_each(|(decl, _)| text.push_str(decl));
     text.push('\n');
     tests.iter().for_each(|(_, def)| text.push_str(def));

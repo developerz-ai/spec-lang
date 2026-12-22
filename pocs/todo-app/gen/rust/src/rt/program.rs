@@ -2,7 +2,7 @@
 //! `crate::machine::Machine` implements it; the runner, the manifest and every library's runtime take any `P: Program`,
 //! so none of them names a program and each can be tested against a small one written by hand.
 
-use super::rng::Rng;
+use super::draw::{Draw, Mentions, Seen};
 use super::trace::Trace;
 use super::undo::Log;
 use super::{Failure, R, Show};
@@ -16,8 +16,8 @@ pub trait Program: Clone + Debug + 'static {
     type Event: Clone + Debug + Ord + Show;
     /// What a rule gives, one variant per result type.
     type Out: Clone + Debug + Ord + Show;
-    /// Values already in a world, by declared type: what half the draws of such a type take.
-    type Pools: Default + Debug;
+    /// The values of each type of which one may be drawn again (`draw.rs`).
+    type Typed: Clone + Debug + Default;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 
@@ -39,11 +39,14 @@ pub trait Program: Clone + Debug + 'static {
     /// Every check, in the order `spec-lang test` runs them.
     fn checks() -> &'static [Check<Self>];
 
-    fn pools(worlds: &[Self::World]) -> Self::Pools;
+    /// Shows every value a world holds, a state after the other.
+    fn see_world(world: &Self::World, seen: &mut Seen<Self::Typed>);
+    /// Shows every value the arguments of a call hold.
+    fn see_event(event: &Self::Event, seen: &mut Seen<Self::Typed>);
     /// A world drawn from the states' declared types, state by state.
-    fn random_world(&mut self, rng: &mut Rng) -> R<Self::World>;
+    fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
-    fn random_event(&mut self, rng: &mut Rng, pools: &Self::Pools, rule: usize) -> R<Self::Event>;
+    fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
 }
@@ -87,8 +90,12 @@ pub struct LawDecl<P: Program> {
     pub starts_under: &'static [usize],
     /// Whether a stored world must meet it.
     pub binds_stored: bool,
+    /// Whether it has parameters besides the trace.
+    pub has_params: bool,
+    /// What the draws of its traces lean on.
+    pub mentions: Mentions<P>,
     /// Draws the parameters besides the trace.
-    pub draw: fn(&mut P, &mut Rng, &P::Pools) -> R<LawBody<P>>,
+    pub draw: fn(&mut P, &mut Draw<'_, P>) -> R<LawBody<P>>,
 }
 
 #[derive(Debug)]
@@ -104,7 +111,8 @@ pub enum What<P: Program> {
     Test(usize),
     Property {
         test: usize,
-        draw: fn(&mut P, &mut Rng) -> R<Body<P>>,
+        mentions: Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Body<P>>,
     },
     Law(usize),
 }

@@ -65,8 +65,8 @@ mod libs {
     }
 }
 
+use rt::draw::{Draw, Mentions, Seen};
 use rt::program::{Body, Check, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
-use rt::rng::Rng;
 use rt::runner::{Config, Shard, Verdict, run};
 use rt::undo::{Log, atomic};
 use rt::{Failure, Int, R, Show, budget, digest, fail, int, settle};
@@ -129,8 +129,8 @@ fn adds(m: &mut Counter) -> R<()> {
     rt::expect_value(settle(add(m, 2))?, 2)
 }
 
-fn draw_adds(_: &mut Counter, rng: &mut Rng) -> R<Body<Counter>> {
-    let k = rt::rng::in_range(rng, 0, 9);
+fn draw_adds(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<Body<Counter>> {
+    let k = draw.range(0, 9);
     Ok(Box::new(move |m| {
         digest::value("k", &k);
         rt::expect_value(settle(add(m, k))?, k)
@@ -138,24 +138,24 @@ fn draw_adds(_: &mut Counter, rng: &mut Rng) -> R<Body<Counter>> {
 }
 
 /// `k` is drawn, and any other than 0 refutes a start other than 0. No call changes the world.
-fn draw_law(_: &mut Counter, rng: &mut Rng, _: &()) -> R<LawBody<Counter>> {
-    let k = rng.below(3);
+fn draw_law(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    let k = draw.rng.below(3);
     Ok(Box::new(move |_, t: TraceOf<Counter>| Ok(k == 0 || t.states.iter().all(|w| w.n == 0))))
 }
 
 /// The same, but for the `k` that refute a start it has no answer.
-fn draw_stops(m: &mut Counter, rng: &mut Rng, pools: &()) -> R<LawBody<Counter>> {
-    let law = draw_law(m, rng, pools)?;
+fn draw_stops(m: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    let law = draw_law(m, draw)?;
     Ok(Box::new(move |m, t| if law(m, t)? { Ok(true) } else { Err(fail("NotAStart", Vec::new())) }))
 }
 
 /// False of one trace that is drawn only as a prefix of another.
-fn draw_not_seven(_: &mut Counter, _: &mut Rng, _: &()) -> R<LawBody<Counter>> {
+fn draw_not_seven(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
     Ok(Box::new(|_, t: TraceOf<Counter>| Ok(t.steps.len() != 7)))
 }
 
 /// Reaches a hole on a start other than 0, and is false after three steps from 0.
-fn draw_hole_first(_: &mut Counter, _: &mut Rng, _: &()) -> R<LawBody<Counter>> {
+fn draw_hole_first(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
     Ok(Box::new(
         |_, t: TraceOf<Counter>| {
             if t.states.iter().any(|w| w.n != 0) { Err(rt::hole("later")) } else { Ok(t.steps.len() < 3) }
@@ -163,12 +163,25 @@ fn draw_hole_first(_: &mut Counter, _: &mut Rng, _: &()) -> R<LawBody<Counter>> 
     ))
 }
 
+const NOTHING: Mentions<Counter> = Mentions { ints: &[], texts: &[], consts: |_, _| Ok(()) };
+
 const fn law(
     name: &'static str,
     starts_under: &'static [usize],
-    draw: fn(&mut Counter, &mut Rng, &()) -> R<LawBody<Counter>>,
+    has_params: bool,
+    draw: fn(&mut Counter, &mut Draw<'_, Counter>) -> R<LawBody<Counter>>,
 ) -> LawDecl<Counter> {
-    LawDecl { name, traced: &[0], start: &[0], whole_decides: false, starts_under, binds_stored: false, draw }
+    LawDecl {
+        name,
+        traced: &[0],
+        start: &[0],
+        whole_decides: false,
+        starts_under,
+        binds_stored: false,
+        has_params,
+        mentions: NOTHING,
+        draw,
+    }
 }
 
 const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Counter> {
@@ -177,17 +190,17 @@ const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Co
 
 static TESTS: &[TestDecl<Counter>] = &[test("m.loops", loops), test("m.recurses", recurses), test("m.adds", adds)];
 static LAWS: &[LawDecl<Counter>] = &[
-    law("m.law", &[0], draw_law),
-    law("m.unassumed", &[], draw_law),
-    law("m.stops", &[2], draw_stops),
-    law("m.not_seven", &[], draw_not_seven),
-    law("m.hole_first", &[], draw_hole_first),
+    law("m.law", &[0], true, draw_law),
+    law("m.unassumed", &[], true, draw_law),
+    law("m.stops", &[2], true, draw_stops),
+    law("m.not_seven", &[], false, draw_not_seven),
+    law("m.hole_first", &[], false, draw_hole_first),
 ];
 static CHECKS: &[Check<Counter>] = &[
     Check { name: "m.loops", what: What::Test(0) },
     Check { name: "m.recurses", what: What::Test(1) },
     Check { name: "m.adds", what: What::Test(2) },
-    Check { name: "m.property", what: What::Property { test: 2, draw: draw_adds } },
+    Check { name: "m.property", what: What::Property { test: 2, mentions: NOTHING, draw: draw_adds } },
     Check { name: "m.law", what: What::Law(0) },
     Check { name: "m.unassumed", what: What::Law(1) },
     Check { name: "m.stops", what: What::Law(2) },
@@ -199,7 +212,7 @@ impl Program for Counter {
     type World = World;
     type Event = Int;
     type Out = Int;
-    type Pools = ();
+    type Typed = Vec<Int>;
     type Undo = Int;
 
     fn start() -> R<Self> {
@@ -230,12 +243,19 @@ impl Program for Counter {
     fn checks() -> &'static [Check<Self>] {
         CHECKS
     }
-    fn pools(_: &[World]) {}
-    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
-        Ok(World { n: rt::rng::in_range(rng, 1, 5) })
+    fn see_world(world: &World, seen: &mut Seen<Vec<Int>>) {
+        seen.of.push(world.n);
+        seen.ints.push(world.n);
+    }
+    fn see_event(k: &Int, seen: &mut Seen<Vec<Int>>) {
+        seen.of.push(*k);
+        seen.ints.push(*k);
+    }
+    fn random_world(&mut self, draw: &mut Draw<'_, Self>, _whole: bool) -> R<World> {
+        Ok(World { n: draw.range(1, 5) })
     }
     /// A call that leaves the world as it is: a start is 0 unless it was drawn.
-    fn random_event(&mut self, _: &mut Rng, (): &(), _: usize) -> R<Int> {
+    fn random_event(&mut self, _: &mut Draw<'_, Self>, _: usize) -> R<Int> {
         Ok(0)
     }
     fn call(&mut self, event: &Int) -> R<Result<Int, Failure>> {

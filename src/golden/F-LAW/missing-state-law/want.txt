@@ -10,20 +10,20 @@ test    failure  seed 0; properties 100 runs; laws 200 traces of up to 40 steps 
         11 |   t.steps.all(s => s.reply.is(Ok(_)) implies s.after.tasks.size == s.before.tasks.size - 1); //~ F-LAW
            |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
            = counterexample, shrunk from 40 to 1 call(s)
-               start    main.tasks = Map(45 -> Task(1, name: ""))
+               start    main.tasks = Map(52 -> Task(1, name: ""))
                reached  not searched
-               call 1   main.remove(45);   <- broke here
+               call 1   main.remove(52);   <- broke here
                as a test:
                  @given(
-                   main.tasks -> Map(45 -> Task(1, name: "")),
+                   main.tasks -> Map(52 -> Task(1, name: "")),
                  )
                  test removed_is_gone_counterexample = {
                    // the trace starts here
-                   main.remove(45);
+                   main.remove(52);
                  }
            = option: no rule can reach this world: say so with a state law that traces every rule that writes what it reads: insert "\n\n@why(\"...\")\nlaw tasks_under_their_no(t: Trace[remove | add]) =\n  t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k));" at <dir>/main.slg:11:93-11:93
            = option: a rule is wrong: change it so the law holds from this world too: 
-           = cost: 1 checks run, 95718 steps, 1 edits that mend nothing
+           = cost: 1 checks run, 100816 steps, 1 edits that mend nothing
            = nobody searched for calls that reach the start world: a missing state law is as likely as a bug
            = missing law? `t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k))` is false on this start world and held on all 1640 worlds of 40 reached traces (sampled, not proven)
            = trace 1 of 200, seed 391624255481388103 (base seed 0)

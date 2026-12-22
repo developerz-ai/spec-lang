@@ -128,7 +128,9 @@ const MUTANTS: &[Mutant] = &[
         file: "todo/model.slg",
         from: "t.size <= 200",
         to: "t.size <= 2000",
-        survives: Some("no case or test has a title of 201 to 2000 code points; generated titles are at most 12"),
+        survives: Some(
+            "no case or test says that a title of 201 code points is refused; a generated one is what the claim itself allows",
+        ),
     },
     Mutant {
         name: "add ignores its priority",

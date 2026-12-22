@@ -20,6 +20,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("budget.rs", include_str!("../runtime/rt/budget.rs")),
     ("data.rs", include_str!("../runtime/rt/data.rs")),
     ("digest.rs", include_str!("../runtime/rt/digest.rs")),
+    ("draw.rs", include_str!("../runtime/rt/draw.rs")),
     ("expect.rs", include_str!("../runtime/rt/expect.rs")),
     ("fun.rs", include_str!("../runtime/rt/fun.rs")),
     ("int.rs", include_str!("../runtime/rt/int.rs")),
@@ -100,9 +101,10 @@ pub fn whole_runtime() -> Vec<(String, String)> {
 const IMPORTS: &[(&str, &[&str])] = &[
     ("crate::rt", &["Failure", "Fun", "Int", "Never", "Opt", "R", "Range", "Show"]),
     ("crate::machine", &["Machine"]),
-    ("crate::rt::rng", &["Rng"]),
+    ("crate::rt::draw", &["Mentions", "Seen"]),
     ("crate::rt::program", &["Body", "Check", "Given", "LawBody", "LawDecl", "Program", "TestDecl", "What"]),
-    ("crate::machine", &["Pools", "Trace", "World"]),
+    ("crate::machine", &["Draw", "Event", "Trace", "World"]),
+    ("crate::seen", &["Typed"]),
     ("crate::rt::data", &["AsData", "Data", "Shape", "Ty"]),
     (
         "crate::rt::app",
@@ -278,8 +280,9 @@ pub fn program(
     // The machine has a method per write the files before it print.
     let checks = crate::checks::file(cx);
     let machine = crate::machine::file(cx);
-    let pools = crate::dty::pool_types(cx);
-    let draw = crate::dty::gen_file(cx, &pools);
+    let draw = crate::dty::gen_file(cx);
+    // Kept are the values of the types that are drawn: every generator has been asked for.
+    let seen = crate::seen::file(cx);
     let mut roots = vec![
         Root {
             name: "checks",
@@ -295,6 +298,11 @@ pub fn program(
             name: "draw",
             says: "A generator per declared type a property, law or trace draws from: the engine's draws.",
             body: Some(draw),
+        },
+        Root {
+            name: "seen",
+            says: "Every value a world, a call or a constant holds, by the type it stands at: what a draw takes again.",
+            body: Some(seen),
         },
     ];
     roots.extend(more(cx));

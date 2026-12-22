@@ -14,6 +14,7 @@
 | `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the 93 primitives |
 | `decls.rs` | a module's file |
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
+| `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
 | `machine.rs` `undo.rs` `checks.rs` | the world, handlers and traces; what a write leaves to undo; every check as data |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
 | `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
@@ -37,7 +38,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A write to a part | the claims of every place around it are asked of the changed copy before it is stored |
 | A program without end | a `while` turn costs one of 20,000,000 a check may spend; a call that can reach itself costs one of 30,000 levels. Out of either stops `E-RUNTIME`. Nothing else is counted |
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
-| A law | a trace that starts in a drawn world counts only when the law holds on that start alone, with the same other parameters |
+| A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |
 | A foreign body | in `tests` it blocks; in an app it calls `crate::libs::<library>::call(symbol, data)`, and its result is checked. The app's own checks run it: the platformer's `touch_matches_raylib` is `pass` there and `blocked` in `tests` |

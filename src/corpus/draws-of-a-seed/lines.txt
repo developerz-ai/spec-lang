@@ -1,0 +1,480 @@
+# draws.numbers, run 0
+a = 9
+b = -5
+c = 655315
+d = 1
+e = 7
+f = -104
+# draws.numbers, run 1
+a = 9
+b = 9
+c = 999999
+d = 3
+e = 8
+f = -440
+# draws.numbers, run 2
+a = 145
+b = 32808
+c = 6
+d = -2
+e = 7
+f = -256
+# draws.numbers, run 3
+a = -3
+b = -3
+c = 0
+d = -3
+e = 7
+f = -366
+# draws.texts, run 0
+a = "0y\\1"
+b = "0y\\1"
+c = ","
+# draws.texts, run 1
+a = "a3oba42"
+b = "٣\u{2028}"
+c = "٣\u{2028}"
+# draws.texts, run 2
+a = "lma6-00"
+b = "lma6-00"
+c = "."
+# draws.texts, run 3
+a = "xhnnqbs"
+b = "é"
+c = "ay-2ee"
+# draws.collections, run 0
+xs = [85, 89, -9]
+s = Set(-2, 0)
+m = Map(1 -> "'/\\\"\u{3000}é\u{7F}e", 492 -> "C2dR-zd\{C1,%", 3484 -> "", 76493 -> "", 92572 -> "5k", 99999 -> "\n")
+deep = []
+# draws.collections, run 1
+xs = [4, 196, 2147483648, 197, 7, 7, 0, 196, 0, 0, 0, 4, 193, -5, 3, 245007854920168, 245007854920168, -4294967297, 20, 3, -10, -9, 3, -2, -5701736925189355922, -43336548, 6, -10, 256, 146084591965, -63250521, -10, 7, 10, 129, 0, 197, 4, 4]
+s = Set(1)
+m = Map(97890 -> "lfj6")
+deep = [[[true, true, true], [false, false, true], [false], [true, false, false]], [[false], [], [false, false, true], [true]], [[true, false, false]], [[false, false], [false], [true, false, false]], [[false, false, true]], [[false, true, false]], [[true, true], []], [[false, true, true], []]]
+# draws.collections, run 2
+xs = [65535, 0]
+s = Set(0, 2)
+m = Map()
+deep = []
+# draws.collections, run 3
+xs = [2, 3]
+s = Set(2)
+m = Map()
+deep = [[[false, false, false], [], [true, true], [false, false, false], [true, true, false], [false], [false, true, true], [false, true, true]]]
+# draws.choices, run 0
+o = none
+p = Some(none)
+q = (false, 2)
+c = Red
+# draws.choices, run 1
+o = Some(-3)
+p = Some(none)
+q = (false, 1)
+c = Green
+# draws.choices, run 2
+o = none
+p = Some(Some(false))
+q = (true, 0)
+c = Blue
+# draws.choices, run 3
+o = Some(7)
+p = Some(none)
+q = (false, 0)
+c = Blue
+# draws.records, run 0
+a = Box(15, label: "36", tint: Some(Blue))
+b = Box(1869, label: "36", tint: Some(Blue))
+c = [Box(2, label: "q9p", tint: Some(Blue))]
+# draws.records, run 1
+a = Box(2, label: ",", tint: none)
+b = Box(2, label: "R\"", tint: Some(Red))
+c = [Box(2, label: "R\"", tint: Some(Red)), Box(2, label: "R\"", tint: Some(Red))]
+# draws.records, run 2
+a = Box(59285, label: "'wur", tint: Some(Blue))
+b = Box(1, label: "'wur", tint: Some(Blue))
+c = [Box(59285, label: "'wur", tint: Some(Blue)), Box(59285, label: "'wur", tint: Some(Blue)), Box(91, label: "'wur", tint: Some(Red))]
+# draws.records, run 3
+a = Box(62204, label: "f9", tint: none)
+b = Box(62204, label: "f9", tint: none)
+c = [Box(62204, label: "f9", tint: none), Box(62204, label: "\u{D}\u{7F}á'Z", tint: Some(Green)), Box(62204, label: "f9", tint: Some(Red))]
+# draws.sums, run 0
+c = Red
+t = Number(2)
+ts = [Word("👩ß\u{0}'"), Pair(Green, b: Blue)]
+# draws.sums, run 1
+c = Red
+t = Word(" ")
+ts = [Word(" ")]
+# draws.sums, run 2
+c = Green
+t = Pair(Green, b: Green)
+ts = [Number(2), Pair(Green, b: Blue), Number(2), Pair(Red, b: Red), Pair(Red, b: Red), Number(2), Word("V")]
+# draws.sums, run 3
+c = Blue
+t = Number(-2)
+ts = []
+# draws.trees, run 0
+t = Leaf(73728)
+ts = []
+# draws.trees, run 1
+t = Node(Leaf(99999), right: Node(Leaf(99998), right: Leaf(99998)))
+ts = [Leaf(99998)]
+# draws.trees, run 2
+t = Node(Node(Node(Node(Node(Leaf(2), right: Leaf(2)), right: Leaf(4)), right: Node(Node(Leaf(4), right: Leaf(25073)), right: Leaf(25073))), right: Node(Leaf(94904), right: Leaf(25073))), right: Leaf(42))
+ts = [Leaf(42), Node(Node(Node(Leaf(2), right: Node(Leaf(2), right: Node(Leaf(23129), right: Leaf(50429)))), right: Node(Node(Node(Leaf(72004), right: Leaf(72004)), right: Leaf(51253)), right: Leaf(99999))), right: Leaf(25072)), Leaf(99999), Leaf(99999)]
+# draws.trees, run 3
+t = Node(Leaf(25924), right: Leaf(25924))
+ts = [Leaf(25924), Leaf(25924), Leaf(25924)]
+# draws.chains, run 0
+c = Chain(97757, next: Some(Chain(77888, next: Some(Chain(97757, next: none)))))
+cs = [Chain(97757, next: Some(Chain(15235, next: Some(Chain(2, next: Some(Chain(3, next: Some(Chain(2, next: none))))))))), Chain(2, next: Some(Chain(3, next: Some(Chain(2, next: none))))), Chain(3, next: Some(Chain(2, next: none))), Chain(3, next: Some(Chain(3, next: none))), Chain(3, next: none)]
+# draws.chains, run 1
+c = Chain(13847, next: Some(Chain(1, next: Some(Chain(1, next: Some(Chain(1, next: Some(Chain(1, next: none)))))))))
+cs = [Chain(1, next: Some(Chain(1, next: Some(Chain(1, next: none))))), Chain(1, next: Some(Chain(87916, next: Some(Chain(3, next: none))))), Chain(40982, next: none), Chain(99998, next: Some(Chain(1, next: Some(Chain(1, next: Some(Chain(1, next: Some(Chain(1, next: none))))))))), Chain(34927, next: none), Chain(1, next: Some(Chain(2, next: Some(Chain(2, next: Some(Chain(67740, next: Some(Chain(99998, next: none))))))))), Chain(1, next: Some(Chain(2, next: Some(Chain(2, next: Some(Chain(67740, next: Some(Chain(99998, next: none))))))))), Chain(99998, next: Some(Chain(88849, next: none)))]
+# draws.chains, run 2
+c = Chain(14227, next: none)
+cs = []
+# draws.chains, run 3
+c = Chain(1, next: none)
+cs = [Chain(43709, next: Some(Chain(43709, next: Some(Chain(20842, next: none))))), Chain(2, next: Some(Chain(2, next: none))), Chain(99998, next: none), Chain(1, next: none)]
+# draws.branches, run 0
+r = Rose(4, kids: [Rose(1, kids: [Rose(4, kids: [Rose(12365, kids: [Rose(64072, kids: [])]), Rose(70877, kids: [Rose(30662, kids: []), Rose(12365, kids: [])])]), Rose(30662, kids: [Rose(99999, kids: [Rose(6884, kids: []), Rose(67676, kids: [])]), Rose(59564, kids: [Rose(30662, kids: [])])])]), Rose(1, kids: [Rose(35591, kids: [Rose(59564, kids: [Rose(99998, kids: [])]), Rose(99998, kids: [Rose(99998, kids: []), Rose(82267, kids: [])])]), Rose(1, kids: [Rose(1, kids: []), Rose(99998, kids: [Rose(35591, kids: []), Rose(21952, kids: [])])])]), Rose(21952, kids: [Rose(21952, kids: [Rose(21952, kids: [Rose(1286, kids: []), Rose(2, kids: [])]), Rose(30662, kids: [Rose(99998, kids: []), Rose(99998, kids: [])])])]), Rose(59564, kids: [Rose(59873, kids: [Rose(20723, kids: [Rose(35591, kids: []), Rose(36665, kids: [])])]), Rose(31009, kids: [])]), Rose(31009, kids: []), Rose(82399, kids: [Rose(82267, kids: []), Rose(49326, kids: [Rose(49326, kids: [Rose(49326, kids: []), Rose(82267, kids: [])]), Rose(36190, kids: [])])]), Rose(99998, kids: [Rose(3, kids: [Rose(99998, kids: [Rose(24885, kids: []), Rose(24885, kids: [])]), Rose(24885, kids: [Rose(29784, kids: []), Rose(39, kids: [])])]), Rose(67677, kids: [Rose(67677, kids: [Rose(67677, kids: []), Rose(248, kids: [])]), Rose(248, kids: [Rose(248, kids: []), Rose(248, kids: [])])])]), Rose(95610, kids: [Rose(95610, kids: []), Rose(99998, kids: [])])])
+f = Folder(69243, inside: Map(-3 -> Folder(59, inside: Map(0 -> Folder(31009, inside: Map(0 -> Folder(99998, inside: Map(1 -> Folder(10930, inside: Map()))), 2 -> Folder(99998, inside: Map(-2 -> Folder(30662, inside: Map()))))), 2 -> Folder(82267, inside: Map(0 -> Folder(44942, inside: Map()))))), 0 -> Folder(44942, inside: Map(-2 -> Folder(99997, inside: Map(-2 -> Folder(29863, inside: Map(3 -> Folder(71348, inside: Map()))), 3 -> Folder(71348, inside: Map(1 -> Folder(1083, inside: Map()), 3 -> Folder(22, inside: Map()))))), -1 -> Folder(17, inside: Map(-1 -> Folder(30662, inside: Map()), 2 -> Folder(45044, inside: Map(2 -> Folder(30662, inside: Map()))))))), 2 -> Folder(99998, inside: Map(1 -> Folder(99998, inside: Map(0 -> Folder(3, inside: Map(0 -> Folder(59, inside: Map()), 2 -> Folder(59, inside: Map()))), 1 -> Folder(1, inside: Map(-3 -> Folder(1, inside: Map()), 1 -> Folder(67677, inside: Map())))))))))
+rs = [Rose(71349, kids: [Rose(21952, kids: [Rose(21952, kids: []), Rose(99998, kids: [Rose(36191, kids: [Rose(5364, kids: []), Rose(709, kids: [])])])]), Rose(1, kids: [Rose(1, kids: [Rose(11652, kids: [Rose(4, kids: []), Rose(4, kids: [])]), Rose(11749, kids: [Rose(25085, kids: []), Rose(45, kids: [])])]), Rose(19178, kids: [Rose(19958, kids: [Rose(99999, kids: []), Rose(1, kids: [])])])]), Rose(29649, kids: [Rose(29649, kids: [Rose(1051, kids: [Rose(1051, kids: []), Rose(1, kids: [])]), Rose(40, kids: [Rose(22, kids: []), Rose(98767, kids: [])])]), Rose(980, kids: [Rose(1, kids: [Rose(88451, kids: [])]), Rose(74172, kids: [Rose(49326, kids: []), Rose(70877, kids: [])])])])])]
+# draws.branches, run 1
+r = Rose(99998, kids: [Rose(20897, kids: []), Rose(4, kids: [Rose(4, kids: [Rose(146, kids: [Rose(5388, kids: []), Rose(5388, kids: [])]), Rose(33629, kids: [Rose(20897, kids: []), Rose(33629, kids: [])])]), Rose(33629, kids: [Rose(51830, kids: [Rose(51830, kids: []), Rose(1157, kids: [])]), Rose(1157, kids: [Rose(32102, kids: []), Rose(42688, kids: [])])])]), Rose(613, kids: [Rose(99998, kids: [Rose(146, kids: [Rose(51830, kids: []), Rose(8116, kids: [])])])]), Rose(8116, kids: [Rose(8116, kids: [Rose(1, kids: [Rose(13086, kids: []), Rose(13384, kids: [])]), Rose(2, kids: [Rose(13087, kids: []), Rose(13087, kids: [])])])]), Rose(2, kids: [Rose(275, kids: [Rose(16725, kids: []), Rose(13384, kids: [Rose(59771, kids: []), Rose(1, kids: [])])]), Rose(42688, kids: [Rose(51830, kids: [Rose(55676, kids: []), Rose(81745, kids: [])]), Rose(4, kids: [])])]), Rose(4, kids: [Rose(4, kids: [Rose(4, kids: [Rose(74358, kids: []), Rose(81240, kids: [])]), Rose(81240, kids: [Rose(81240, kids: []), Rose(4, kids: [])])]), Rose(4, kids: [Rose(50032, kids: []), Rose(50032, kids: [Rose(50032, kids: []), Rose(50032, kids: [])])])]), Rose(146, kids: [Rose(146, kids: [Rose(24330, kids: [Rose(146, kids: []), Rose(99998, kids: [])]), Rose(48817, kids: [Rose(2, kids: [])])]), Rose(13087, kids: [Rose(5388, kids: [Rose(51830, kids: []), Rose(42965, kids: [])]), Rose(1157, kids: [Rose(20897, kids: []), Rose(20897, kids: [])])])]), Rose(72986, kids: [Rose(24330, kids: [Rose(50591, kids: [Rose(50591, kids: []), Rose(18079, kids: [])])])])])
+f = Folder(81240, inside: Map(2 -> Folder(13086, inside: Map(-3 -> Folder(13086, inside: Map(-3 -> Folder(51830, inside: Map(-1 -> Folder(1157, inside: Map()), 3 -> Folder(51483, inside: Map()))))), 2 -> Folder(51483, inside: Map(-3 -> Folder(69493, inside: Map(2 -> Folder(62573, inside: Map()))), 2 -> Folder(2, inside: Map(-1 -> Folder(51830, inside: Map()))))))), 3 -> Folder(180, inside: Map(-1 -> Folder(350, inside: Map(1 -> Folder(3, inside: Map(1 -> Folder(98499, inside: Map()), 3 -> Folder(62573, inside: Map()))), 2 -> Folder(350, inside: Map(2 -> Folder(50032, inside: Map())))))))))
+rs = []
+# draws.branches, run 2
+r = Rose(2, kids: [Rose(2, kids: [Rose(61417, kids: [Rose(2, kids: [Rose(2, kids: []), Rose(2, kids: [])])]), Rose(34631, kids: [Rose(34631, kids: [Rose(2, kids: [])]), Rose(2, kids: [Rose(2, kids: []), Rose(2, kids: [])])])]), Rose(2, kids: [Rose(2, kids: [])]), Rose(2, kids: [Rose(2, kids: [Rose(16778, kids: []), Rose(2, kids: [Rose(99999, kids: [])])]), Rose(2, kids: [Rose(99999, kids: [Rose(99999, kids: [])]), Rose(99998, kids: [])])]), Rose(16777, kids: [Rose(16778, kids: [Rose(2, kids: [Rose(83478, kids: []), Rose(2, kids: [])]), Rose(13870, kids: [Rose(13870, kids: []), Rose(13870, kids: [])])]), Rose(13870, kids: [Rose(68, kids: [Rose(2, kids: [])]), Rose(2, kids: [Rose(61417, kids: []), Rose(16777, kids: [])])])]), Rose(2, kids: [Rose(2, kids: [Rose(40337, kids: [Rose(3, kids: []), Rose(2770, kids: [])]), Rose(16777, kids: [Rose(6381, kids: [])])]), Rose(6381, kids: [Rose(2, kids: [Rose(99999, kids: []), Rose(2, kids: [])]), Rose(33399, kids: [Rose(33399, kids: [])])])]), Rose(99998, kids: [Rose(99998, kids: [Rose(86, kids: [Rose(99998, kids: []), Rose(99999, kids: [])]), Rose(99999, kids: [Rose(3, kids: []), Rose(3, kids: [])])])])])
+f = Folder(28457, inside: Map(-3 -> Folder(1006, inside: Map(-3 -> Folder(2, inside: Map(-3 -> Folder(9441, inside: Map(-3 -> Folder(99999, inside: Map()), 1 -> Folder(99999, inside: Map()))), -2 -> Folder(99999, inside: Map(0 -> Folder(3014, inside: Map()), 2 -> Folder(9441, inside: Map()))))), 2 -> Folder(99998, inside: Map(1 -> Folder(87759, inside: Map(0 -> Folder(43302, inside: Map()))), 2 -> Folder(99998, inside: Map(-2 -> Folder(15824, inside: Map()), 2 -> Folder(16777, inside: Map()))))))), -2 -> Folder(1, inside: Map(-2 -> Folder(2, inside: Map(2 -> Folder(1906, inside: Map()))), 1 -> Folder(16777, inside: Map(-2 -> Folder(2, inside: Map()))))), -1 -> Folder(99998, inside: Map(-1 -> Folder(99998, inside: Map(-1 -> Folder(78, inside: Map(2 -> Folder(43892, inside: Map()))), 1 -> Folder(99999, inside: Map(-1 -> Folder(46997, inside: Map()), 3 -> Folder(99999, inside: Map()))))), 2 -> Folder(43892, inside: Map(-1 -> Folder(99999, inside: Map(-2 -> Folder(35273, inside: Map()), 0 -> Folder(35273, inside: Map()))), 2 -> Folder(3, inside: Map(2 -> Folder(1, inside: Map()), 3 -> Folder(43795, inside: Map()))))))), 3 -> Folder(1906, inside: Map(0 -> Folder(16778, inside: Map(-3 -> Folder(396, inside: Map(1 -> Folder(2, inside: Map()), 3 -> Folder(6381, inside: Map()))), -2 -> Folder(52535, inside: Map(-3 -> Folder(2, inside: Map()), 2 -> Folder(52535, inside: Map()))))), 3 -> Folder(33399, inside: Map(3 -> Folder(68682, inside: Map(-2 -> Folder(78, inside: Map()), 3 -> Folder(68682, inside: Map())))))))))
+rs = [Rose(2, kids: [Rose(2, kids: [Rose(2626, kids: [Rose(5664, kids: [Rose(2, kids: [])]), Rose(1, kids: [])])]), Rose(35273, kids: [Rose(35273, kids: [Rose(40515, kids: [Rose(89, kids: []), Rose(99999, kids: [])]), Rose(49456, kids: [Rose(530, kids: []), Rose(86, kids: [])])]), Rose(53149, kids: [Rose(9348, kids: [Rose(9348, kids: []), Rose(3, kids: [])]), Rose(3, kids: [Rose(77, kids: [])])])]), Rose(77, kids: [])]), Rose(99999, kids: [Rose(29, kids: [Rose(40589, kids: [Rose(61242, kids: [Rose(74239, kids: []), Rose(74239, kids: [])]), Rose(99999, kids: [Rose(3, kids: []), Rose(1, kids: [])])]), Rose(16869, kids: [Rose(16869, kids: [Rose(16869, kids: []), Rose(31298, kids: [])])])]), Rose(436, kids: [Rose(436, kids: [Rose(2, kids: [Rose(90449, kids: []), Rose(2, kids: [])]), Rose(537, kids: [Rose(2, kids: []), Rose(2, kids: [])])]), Rose(46332, kids: [Rose(45, kids: [Rose(2, kids: []), Rose(951, kids: [])]), Rose(951, kids: [Rose(951, kids: [])])])])])]
+# draws.branches, run 3
+r = Rose(11265, kids: [])
+f = Folder(99998, inside: Map(0 -> Folder(65130, inside: Map(-1 -> Folder(10, inside: Map()), 0 -> Folder(24286, inside: Map(0 -> Folder(70836, inside: Map(-3 -> Folder(84814, inside: Map()))))))), 1 -> Folder(10, inside: Map(-2 -> Folder(74956, inside: Map(-1 -> Folder(99998, inside: Map(1 -> Folder(9366, inside: Map()))), 1 -> Folder(207, inside: Map(-1 -> Folder(25359, inside: Map()))))), 2 -> Folder(40033, inside: Map(2 -> Folder(40033, inside: Map(-2 -> Folder(40033, inside: Map()), 2 -> Folder(40033, inside: Map()))))))), 2 -> Folder(86040, inside: Map(-3 -> Folder(84253, inside: Map(2 -> Folder(70928, inside: Map(0 -> Folder(2, inside: Map()), 2 -> Folder(9821, inside: Map()))))))), 3 -> Folder(2, inside: Map(-3 -> Folder(3891, inside: Map(-2 -> Folder(3891, inside: Map()))), -2 -> Folder(35847, inside: Map(1 -> Folder(2, inside: Map(-2 -> Folder(3891, inside: Map())))))))))
+rs = [Rose(11265, kids: [Rose(46867, kids: [Rose(46867, kids: [Rose(46159, kids: [])]), Rose(46159, kids: [Rose(99999, kids: [Rose(77483, kids: []), Rose(91771, kids: [])]), Rose(84992, kids: [Rose(34068, kids: [])])])])])]
+# draws.near_what_is_mentioned, run 0
+n = 2
+t = "xm0-9Bx"
+p = 1
+b = Box(21364, label: "house", tint: Some(Blue))
+# draws.near_what_is_mentioned, run 1
+n = -149
+t = ""
+p = 1
+b = Box(40404, label: "house", tint: Some(Blue))
+# draws.near_what_is_mentioned, run 2
+n = 0
+t = "house"
+p = 74854
+b = Box(40404, label: "house", tint: none)
+# draws.near_what_is_mentioned, run 3
+n = 1799982
+t = "h0daZm78"
+p = 645
+b = Box(96812, label: "\t\u{85}\\%\u{2028}a", tint: Some(Blue))
+# draws.of_every_rule, trace 0
+draws.put(55456, label: "MF") -> Ok(())
+draws.move(55456, to: Box(55456, label: "MF", tint: none)) -> Ok(())
+draws.say(Number(-3), n: -3) -> Ok(-3)
+draws.say(Pair(Green, b: Blue), n: 0) -> Ok(0)
+draws.rows = Map(55456 -> Box(55456, label: "MF", tint: none))
+draws.said = Some(Pair(Green, b: Blue))
+draws.total = 0
+draws.level = 0
+# draws.of_every_rule, trace 1
+draws.raise(15) -> Ok(15)
+draws.say(Word("xay"), n: 1) -> Ok(1)
+draws.put(388, label: "rwk") -> Ok(())
+draws.raise(2) -> Ok(17)
+draws.rows = Map(388 -> Box(388, label: "rwk", tint: none))
+draws.said = Some(Word("xay"))
+draws.total = 1
+draws.level = 17
+# draws.of_every_rule, trace 2
+draws.say(Pair(Red, b: Blue), n: 0) -> Ok(0)
+draws.put(100, label: "\u{0}😀 ") -> Ok(())
+draws.move(100, to: Box(100, label: "\u{0}😀 ", tint: none)) -> Ok(())
+draws.move(100, to: Box(100, label: "\u{0}😀 ", tint: Some(Red))) -> Ok(())
+draws.rows = Map(100 -> Box(100, label: "\u{0}😀 ", tint: Some(Red)))
+draws.said = Some(Pair(Red, b: Blue))
+draws.total = 0
+draws.level = 12
+# draws.of_every_rule, trace 3
+draws.move(22795, to: Box(12254, label: "nb8", tint: none)) -> Ok(())
+draws.move(12254, to: Box(99998, label: "nb8", tint: Some(Green))) -> Ok(())
+draws.move(6, to: Box(99998, label: "nb8", tint: Some(Blue))) -> Ok(())
+draws.move(99999, to: Box(99998, label: "nb8", tint: Some(Blue))) -> Ok(())
+draws.rows = Map(99998 -> Box(99998, label: "nb8", tint: Some(Blue)))
+draws.said = Some(Pair(Red, b: Blue))
+draws.total = 0
+draws.level = 54
+# draws.of_a_box, trace 0
+draws.move(61720, to: Box(61720, label: "\u{D}́\\\t", tint: Some(Blue))) -> Ok(())
+draws.put(1852, label: "\u{D}́\\\t") -> Ok(())
+draws.move(1852, to: Box(1852, label: "\u{D}́\\\t", tint: none)) -> Ok(())
+draws.put(99998, label: "\u{D}́\\\t") -> Ok(())
+draws.rows = Map(1852 -> Box(1852, label: "\u{D}́\\\t", tint: none), 61720 -> Box(61720, label: "\u{D}́\\\t", tint: Some(Blue)), 99998 -> Box(99998, label: "\u{D}́\\\t", tint: none))
+draws.said = none
+draws.total = 0
+draws.level = 0
+no = 54058
+box = Box(100, label: "o7kl", tint: Some(Blue))
+name = "$aB_f"
+no = 19192
+box = Box(1, label: ":", tint: Some(Green))
+name = ":"
+no = 114
+box = Box(45290, label: "2tv", tint: Some(Red))
+name = ":"
+no = 1852
+box = Box(61720, label: "\u{D}́\\\t", tint: Some(Blue))
+name = "\u{D}́\\\t"
+no = 61720
+box = Box(12, label: "\u{D}́\\\t", tint: none)
+name = "\u{D}́\\\t"
+no = 36673
+box = Box(36673, label: "4lhk", tint: none)
+name = "4LHK"
+no = 30189
+box = Box(61720, label: "\u{D}́\\\t", tint: Some(Red))
+name = "\u{D}́\\\t"
+no = 61720
+box = Box(61720, label: "\u{D}́\\\t", tint: Some(Green))
+name = "\u{D}́\\\t"
+# draws.of_a_box, trace 1
+draws.put(20336, label: "é") -> Ok(())
+draws.put(20336, label: "}\u{85}\"٣\t") -> Ok(())
+draws.put(20336, label: "}\u{85}\"٣\t") -> Ok(())
+draws.put(99999, label: "Σ\{") -> Ok(())
+draws.rows = Map(20336 -> Box(20336, label: "}\u{85}\"٣\t", tint: none), 99999 -> Box(99999, label: "Σ\{", tint: none))
+draws.said = none
+draws.total = 54
+draws.level = 0
+no = 20336
+box = Box(20336, label: "}\u{85}\"٣\t", tint: none)
+name = "}\u{85}\"٣\t"
+no = 20336
+box = Box(20336, label: "l-", tint: Some(Red))
+name = "é"
+no = 20336
+box = Box(20336, label: "}\u{85}\"٣\t", tint: Some(Blue))
+name = "}\u{85}\"٣\t"
+no = 2
+box = Box(2, label: "}\u{85}\"٣\t", tint: Some(Green))
+name = "}\u{85}\"٣\t"
+no = 20336
+box = Box(20336, label: "}\u{85}\"٣\t", tint: Some(Red))
+name = "}\u{85}\"٣\t"
+no = 447
+box = Box(20336, label: "x7q30", tint: Some(Red))
+name = "}\u{85}\"٣\t"
+no = 40485
+box = Box(99998, label: "fow9t-", tint: Some(Green))
+name = "fow9t-"
+no = 90
+box = Box(90, label: "e😀\u{3000}\"\u{A0}", tint: Some(Red))
+name = "e😀\u{3000}\"\u{A0}"
+# draws.of_a_box, trace 2
+draws.put(29, label: "u") -> Ok(())
+draws.move(8350, to: Box(29, label: "u", tint: Some(Green))) -> Ok(())
+draws.put(29, label: "u") -> Ok(())
+draws.put(29, label: "VJ|0") -> Ok(())
+draws.rows = Map(29 -> Box(29, label: "VJ|0", tint: none))
+draws.said = none
+draws.total = 0
+draws.level = 16
+no = 4
+box = Box(29, label: "VJ|0", tint: none)
+name = "iig"
+no = 30
+box = Box(29, label: "VJ|0", tint: Some(Blue))
+name = "VJ|0"
+no = 29
+box = Box(29463, label: "VJ|0", tint: none)
+name = "VJ|0"
+no = 29
+box = Box(29, label: "0Zxd-", tint: Some(Red))
+name = "U"
+no = 29
+box = Box(3, label: "2Awol2", tint: Some(Red))
+name = "u"
+no = 29
+box = Box(29, label: "u", tint: none)
+name = "u"
+no = 11144
+box = Box(11144, label: "u", tint: Some(Red))
+name = "u"
+no = 62489
+box = Box(29, label: "u", tint: Some(Red))
+name = "u"
+# draws.of_a_box, trace 3
+draws.move(43096, to: Box(43096, label: "PT", tint: none)) -> Ok(())
+draws.put(152, label: "PT") -> Ok(())
+draws.move(152, to: Box(152, label: "PT", tint: Some(Green))) -> Ok(())
+draws.move(43096, to: Box(152, label: "PT", tint: Some(Green))) -> Ok(())
+draws.rows = Map(152 -> Box(152, label: "PT", tint: Some(Green)))
+draws.said = Some(Pair(Red, b: Blue))
+draws.total = 0
+draws.level = 73
+no = 89714
+box = Box(5829, label: "中\\#ǅ中٣", tint: none)
+name = "PT"
+no = 152
+box = Box(43096, label: "PT", tint: none)
+name = "PT"
+no = 50155
+box = Box(78973, label: "537w", tint: Some(Red))
+name = "PT"
+no = 152
+box = Box(43096, label: "PT", tint: none)
+name = "P"
+no = 43096
+box = Box(43096, label: "PT", tint: Some(Blue))
+name = "PT"
+no = 61466
+box = Box(43096, label: "PT", tint: none)
+name = "PT"
+no = 43096
+box = Box(43096, label: "PT", tint: Some(Green))
+name = "PT"
+no = 16317
+box = Box(55326, label: "PT", tint: none)
+name = "PT"
+# draws.never_above_ninety, trace 0
+draws.raise(16) -> Ok(16)
+draws.raise(29) -> Ok(45)
+draws.raise(2) -> Ok(47)
+draws.raise(1) -> Ok(48)
+draws.rows = Map(2 -> Box(2, label: "Z", tint: none), 64751 -> Box(64751, label: "Z", tint: none))
+draws.said = none
+draws.total = 0
+draws.level = 48
+by = 64745
+by = 0
+by = 47
+by = -10
+by = 5
+by = 9
+by = 2
+by = 0
+# draws.never_above_ninety, trace 1
+draws.raise(1) -> Ok(1)
+draws.raise(1) -> Ok(2)
+draws.raise(2) -> Ok(4)
+draws.raise(6) -> Ok(10)
+draws.rows = Map()
+draws.said = Some(Pair(Green, b: Green))
+draws.total = 0
+draws.level = 10
+by = 0
+by = 0
+by = 0
+by = 9
+by = 1
+by = 0
+by = 2
+by = 1
+# draws.never_above_ninety, trace 2
+draws.raise(2) -> Ok(2)
+draws.raise(23) -> Ok(25)
+draws.raise(3) -> Ok(28)
+draws.raise(22) -> Ok(50)
+draws.rows = Map(90 -> Box(90, label: ":", tint: Some(Green)), 153 -> Box(153, label: ":", tint: none))
+draws.said = none
+draws.total = 0
+draws.level = 50
+by = 0
+by = 0
+by = 7
+by = 0
+by = -18446744073709551615
+by = -5
+by = 5968618065850396
+by = 949894707913845
+# draws.never_above_ninety, trace 3
+draws.raise(7) -> Ok(62)
+draws.raise(28) -> Ok(90)
+draws.raise(16) -> Err(fail TooHigh)
+draws.raise(7) -> Err(fail TooHigh)
+draws.rows = Map()
+draws.said = Some(Word(","))
+draws.total = 17718967816383735
+draws.level = 90
+by = 10
+by = 10
+by = 99999
+by = 17718967816383735
+by = 99
+by = 17718967816383735
+by = 6
+by = 107277342436752
+# draws.each_box_under_its_number, trace 0
+draws.move(15561, to: Box(15561, label: "\u{2028}\u{0}", tint: none)) -> Ok(())
+draws.put(27, label: "\u{2028}\u{0}") -> Ok(())
+draws.move(15561, to: Box(58524, label: "\u{2028}\u{0}", tint: Some(Blue))) -> Ok(())
+draws.put(4230, label: "\u{2028}\u{0}") -> Ok(())
+draws.rows = Map(27 -> Box(27, label: "\u{2028}\u{0}", tint: none), 90 -> Box(90, label: "\u{2028}\u{0}", tint: none), 4230 -> Box(4230, label: "\u{2028}\u{0}", tint: none), 58524 -> Box(58524, label: "\u{2028}\u{0}", tint: Some(Blue)))
+draws.said = Some(Number(2))
+draws.total = 0
+draws.level = 0
+no = 58524
+no = 27
+no = 90
+no = 90
+no = 28691
+no = 15561
+no = 15561
+no = 27
+# draws.each_box_under_its_number, trace 1
+draws.move(3, to: Box(99999, label: "aa​", tint: Some(Green))) -> Ok(())
+draws.move(181, to: Box(30, label: "aa​", tint: Some(Red))) -> Ok(())
+draws.put(99998, label: "ozB") -> Ok(())
+draws.move(31448, to: Box(31448, label: "333", tint: Some(Green))) -> Ok(())
+draws.rows = Map(30 -> Box(30, label: "aa​", tint: Some(Red)), 330 -> Box(330, label: "333", tint: Some(Blue)), 31448 -> Box(31448, label: "333", tint: Some(Green)), 99998 -> Box(99998, label: "ozB", tint: none), 99999 -> Box(99999, label: "aa​", tint: Some(Green)))
+draws.said = Some(Pair(Blue, b: Green))
+draws.total = 0
+draws.level = 0
+no = 330
+no = 30
+no = 181
+no = 1
+no = 20369
+no = 31448
+no = 99999
+no = 2106
+# draws.each_box_under_its_number, trace 2
+draws.move(1, to: Box(1, label: ".", tint: none)) -> Ok(())
+draws.move(1, to: Box(1, label: ".", tint: Some(Blue))) -> Ok(())
+draws.move(1, to: Box(1, label: ".", tint: none)) -> Ok(())
+draws.move(1, to: Box(1, label: ".", tint: Some(Green))) -> Ok(())
+draws.rows = Map(1 -> Box(1, label: ".", tint: Some(Green)))
+draws.said = none
+draws.total = 0
+draws.level = 0
+no = 1
+no = 1
+no = 1
+no = 12508
+no = 1
+no = 1
+no = 1
+no = 2400
+# draws.each_box_under_its_number, trace 3
+draws.move(43580, to: Box(43580, label: "91f6zn", tint: none)) -> Ok(())
+draws.put(83794, label: "91f6zn") -> Ok(())
+draws.move(35014, to: Box(83794, label: "91F6ZN", tint: Some(Blue))) -> Ok(())
+draws.move(1, to: Box(1, label: "91F6ZN", tint: Some(Red))) -> Ok(())
+draws.rows = Map(1 -> Box(1, label: "91F6ZN", tint: Some(Red)), 43580 -> Box(43580, label: "91f6zn", tint: none), 83794 -> Box(83794, label: "91F6ZN", tint: Some(Blue)))
+draws.said = Some(Pair(Blue, b: Red))
+draws.total = 9
+draws.level = 0
+no = 43580
+no = 60
+no = 43580
+no = 1
+no = 43580
+no = 83794
+no = 66194
+no = 83794

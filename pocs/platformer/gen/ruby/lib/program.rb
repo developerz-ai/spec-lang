@@ -431,6 +431,24 @@ PROGRAM = Spec::Program.new do |p|
     why: "one letter per Pad field, as the game vocabulary reads a script: L R F B J, or - for none"
   )
   p.fn(
+    "hop.world.far",
+    [p.param("at", -> { Hop::Geom::Vec3 })],
+    ->(a) { Hop::World.far(a[0]) },
+    result: -> { Spec::Type::INT }
+  )
+  p.fn(
+    "hop.world.may_jump",
+    [p.param("p", -> { Hop::Model::Player })],
+    ->(a) { Hop::World.may_jump(a[0]) },
+    result: -> { Spec::Type::BOOL }
+  )
+  p.fn(
+    "hop.world.on_beat",
+    [p.param("c", -> { Hop::Model::Crawler }), p.param("home", -> { Hop::Model::Crawler })],
+    ->(a) { Hop::World.on_beat(a[0], a[1]) },
+    result: -> { Spec::Type::BOOL }
+  )
+  p.fn(
     "hop.world.mode_text",
     [p.param("m", -> { Hop::Model::Mode })],
     ->(a) { Hop::World.mode_text(a[0]) },
@@ -452,30 +470,17 @@ PROGRAM = Spec::Program.new do |p|
     traced: %w[hop.world.start],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: true
-  )
-  p.law(
-    "hop.laws.never_inside_a_solid",
-    [p.param("t", -> { Spec::Type::TRACE })],
-    ->(t) { Hop::Laws.never_inside_a_solid(t) },
-    trace: 0,
-    traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
-    whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.never_inside_a_solid hop.laws.taken_are_real_gems],
-    binds_stored: false
-  )
-  p.law(
-    "hop.laws.speed_is_bounded",
-    [p.param("t", -> { Spec::Type::TRACE })],
-    ->(t) { Hop::Laws.speed_is_bounded(t) },
-    trace: 0,
-    traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
-    whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.speed_is_bounded hop.laws.taken_are_real_gems],
-    binds_stored: false
   )
   p.law(
     "hop.laws.taken_only_grows",
@@ -485,7 +490,16 @@ PROGRAM = Spec::Program.new do |p|
     traced: %w[hop.world.step],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: false
   )
   p.law(
@@ -496,18 +510,16 @@ PROGRAM = Spec::Program.new do |p|
     traced: %w[hop.world.step],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
-    binds_stored: false
-  )
-  p.law(
-    "hop.laws.lost_means_no_lives",
-    [p.param("t", -> { Spec::Type::TRACE })],
-    ->(t) { Hop::Laws.lost_means_no_lives(t) },
-    trace: 0,
-    traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
-    whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.lost_means_no_lives hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: false
   )
   p.law(
@@ -518,7 +530,16 @@ PROGRAM = Spec::Program.new do |p|
     traced: %w[hop.world.step],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: false
   )
   p.law(
@@ -529,18 +550,156 @@ PROGRAM = Spec::Program.new do |p|
     traced: %w[hop.world.step],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: false
   )
   p.law(
-    "hop.laws.taken_are_real_gems",
+    "hop.world.a_fall_ends_near",
     [p.param("t", -> { Spec::Type::TRACE })],
-    ->(t) { Hop::Laws.taken_are_real_gems(t) },
+    ->(t) { Hop::World.a_fall_ends_near(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step hop.world.lose],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.a_jump_starts_near",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.a_jump_starts_near(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step hop.world.lose],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.crawlers_keep_their_beat",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.crawlers_keep_their_beat(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
     start: %w[hop.world.start hop.world.lose hop.world.step],
     whole_decides: true,
-    starts_under: %w[hop.laws.the_stage_is_a_level hop.laws.taken_are_real_gems],
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.never_inside_a_solid",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.never_inside_a_solid(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step hop.world.lose],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.speed_is_bounded",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.speed_is_bounded(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step hop.world.lose],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.lost_means_no_lives",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.lost_means_no_lives(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step hop.world.lose],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "hop.world.taken_are_real_gems",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::World.taken_are_real_gems(t) },
+    trace: 0,
+    traced: %w[hop.world.start hop.world.step],
+    start: %w[hop.world.start hop.world.lose hop.world.step],
+    whole_decides: true,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
     binds_stored: true
   )
   p.handler(

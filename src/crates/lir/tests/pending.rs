@@ -4,7 +4,7 @@
 
 use spec_lang_ir::num::{Dim, F64, Word};
 use spec_lang_ir::{
-    Brand, EngineOp, FlowId, FnId, HandlerId, Level, Over, PretendId, RuleId, RuleKind, StateId, TypeId,
+    Brand, EngineOp, FlowId, FnId, HandlerId, Level, Mentions, Over, PretendId, RuleId, RuleKind, StateId, TypeId,
 };
 use spec_lang_lir::build::*;
 use spec_lang_lir::eval::{Halt, Machine};
@@ -292,7 +292,15 @@ fn plain() -> Lir {
     });
     let body = Block { stmts: Vec::new(), ty: LTy::Unit, span: one().span };
     let given = vec![Given::Place { place: whole(), value: *one() }];
-    l.tests.push(Test { info: info("t"), params: Vec::new(), given, body, result: LTy::Unit, result_check: None });
+    l.tests.push(Test {
+        info: info("t"),
+        params: Vec::new(),
+        given,
+        body,
+        result: LTy::Unit,
+        result_check: None,
+        mentions: Mentions::default(),
+    });
     l.laws.push(Law {
         info: info("l"),
         params: Vec::new(),
@@ -308,6 +316,7 @@ fn plain() -> Lir {
         timed: false,
         horizon: None,
         eventually: false,
+        mentions: Mentions::default(),
         body: *one(),
     });
     l.handlers.push(Handler {

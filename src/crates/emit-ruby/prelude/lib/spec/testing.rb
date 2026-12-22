@@ -6,6 +6,7 @@
 require_relative "../spec"
 require_relative "testing/digest"
 require_relative "testing/rng"
+require_relative "testing/seen"
 require_relative "testing/generate"
 require_relative "testing/suite"
 require_relative "testing/law"

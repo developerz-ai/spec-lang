@@ -3,45 +3,13 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
+import { type Mentions, repeats, Seen } from "./seen.ts";
 
 /** Tries per value before a claim counts as unmet. */
 const TRIES = 400;
 
 /** No value of a type was found. */
 export class Exhausted extends Error {}
-
-/** Values already in a world, by declared type: the keys of each `Map[K, V]` state, the elements of each `Set[K]`. */
-export class Pools {
-  private readonly pools = new Map<string, { readonly type: rt.Type; items: rt.OrdSet<unknown> }>();
-
-  static of(states: readonly rt.Field[], worlds: Iterable<unknown>): Pools {
-    const p = new Pools();
-    for (const w of worlds) {
-      for (const s of states) {
-        const v = (w as Record<string, unknown>)[s.prop];
-        if (s.type instanceof rt.MapType && v instanceof rt.OrdMap) p.add(s.type.keys, v.keys());
-        else if (s.type instanceof rt.SetType && v instanceof rt.OrdSet) p.add(s.type.of, v.list());
-      }
-    }
-    return p;
-  }
-
-  private add(type: rt.Type, values: readonly unknown[]): void {
-    let pool = this.pools.get(type.key);
-    if (pool === undefined) {
-      pool = { type, items: rt.OrdSet.empty(type) };
-      this.pools.set(type.key, pool);
-    }
-    for (const v of values) pool.items = pool.items.insert(v);
-  }
-
-  get(type: rt.Type): readonly unknown[] | undefined {
-    const items = this.pools.get(type.key)?.items.list();
-    return items === undefined || items.length === 0 ? undefined : items;
-  }
-}
-
-const none = new Pools();
 
 /** How many recursive types a drawn value nests before it takes the shortest way to its end. */
 const NESTED = 5;
@@ -88,52 +56,94 @@ export class Recursion {
   }
 }
 
-/** Draws values: a generator's numbers, the pools it may take from, and how deep a recursive value may still go. */
-export class Draw {
+/** The most items a collection has, by how many collections and values of recursive types it is in. */
+const MOST = [40, 8, 3];
+/** The most further in. */
+const DEEP = 2;
+
+/** The most characters of a text drawn for its length. */
+const LONGEST = 1000;
+
+/** The draws of one call, one start world, one run or one set of a law's parameters: what they lean on. */
+export class Draw<W> {
+  /** What was drawn so far. */
+  private readonly drawn = new Seen();
   private left = NESTED;
+  /** How many collections this is in. */
+  private inside = 0;
 
   constructor(
     private readonly rng: Rng,
     private readonly recursion: Recursion,
-    private readonly pools: Pools = none,
+    private readonly mentions: Mentions<W>,
+    private readonly fresh: () => W,
+    /** The values in reach. */
+    private readonly there: Seen = new Seen(),
   ) {}
 
-  /** A value of `type`: half the time, when a pool holds that type, one of the pool, else a fresh one; kept when it conforms. */
+  /** Whether a state of a start world stays as it is in the initial one. */
+  keeps(): boolean {
+    return this.rng.chance(1, 2);
+  }
+
+  /** A value of `type`: one that is there already or a fresh one, kept when it conforms. */
   value(type: rt.Type): unknown {
+    const again = repeats(type);
     for (let i = 0; i < TRIES; i++) {
-      const pool = this.pools.get(type);
-      const v = pool !== undefined && this.rng.chance(1, 2) ? this.rng.pick(pool) : this.base(type);
-      if (type.conform(v) === undefined) return v;
+      // Inside a value of a recursive type one that can hold another is always fresh: each would nest what the last one
+      // nests, and no count would end it.
+      const taken = again && (this.left === NESTED || !this.recursion.holds(type)) ? this.again(type) : undefined;
+      const v = taken === undefined ? this.base(type) : this.otherField(type, taken.value);
+      if (type.conform(v) === undefined) {
+        if (again) this.drawn.add(type, v);
+        return v;
+      }
     }
     throw new Exhausted(`no value of \`${type.key}\` found in ${TRIES} tries`);
+  }
+
+  /** A value of `type` that is there already: in the world, drawn a moment ago, or a constant. */
+  private again(type: rt.Type): { readonly value: unknown } | undefined {
+    const rng = this.rng;
+    const one = (values: readonly unknown[]) => (values.length === 0 ? undefined : { value: rng.pick(values) });
+    const way = rng.below(8);
+    if (way > 4) return undefined;
+    if (way === 4) return one(Seen.all(this.mentions.consts(this.fresh())).of(type));
+    const there = this.there.of(type);
+    if (way < 3 && there.length > 0) return one(there);
+    const drawn = this.drawn.of(type);
+    if (way < 2 || drawn.length === 0) return undefined;
+    return rng.chance(1, 2) ? { value: drawn.at(-1) } : one(drawn);
+  }
+
+  /** A record that is there already, half of the time with one field drawn anew; any other value as it is. */
+  private otherField(type: rt.Type, v: unknown): unknown {
+    if (!(type instanceof rt.RecordType) || type.fields.length === 0 || this.rng.chance(1, 2)) return v;
+    const field = this.rng.pick(type.fields);
+    return this.fields({ ...(v as object) }, field ? [field] : [], this.recursion.least(type) !== undefined);
   }
 
   private base(type: rt.Type): unknown {
     const rng = this.rng;
     // Where no recursive type may nest any more, what could hold one stays empty.
     const end = this.left === 0 && this.recursion.holds(type);
-    const items = <T>(one: () => T): T[] => Array.from({ length: end ? 0 : rng.below(4) }, one);
     if (type instanceof rt.UnitType) return null;
     if (type instanceof rt.BoolType) return rng.chance(1, 2);
-    if (type instanceof rt.RangeType) {
-      const hi = type.inclusive ? type.hi : type.hi - 1n;
-      if (rng.chance(1, 5)) return rng.chance(1, 2) ? type.lo : hi;
-      return rng.between(type.lo, hi);
-    }
-    if (type instanceof rt.IntType) return int(rng);
-    if (type instanceof rt.TextType) return text(rng);
+    if (type instanceof rt.RangeType) return this.range(type.lo, type.inclusive ? type.hi : type.hi - 1n);
+    if (type instanceof rt.IntType) return this.int();
+    if (type instanceof rt.TextType) return this.text();
     if (type instanceof rt.OptionType) return end || rng.chance(1, 3) ? rt.none : rt.some(this.value(type.of));
-    if (type instanceof rt.ListType) return items(() => this.value(type.of));
+    if (type instanceof rt.ListType) return this.items(end, () => this.value(type.of));
     if (type instanceof rt.SetType) {
       return rt.OrdSet.of(
         type.of,
-        items(() => this.value(type.of)),
+        this.items(end, () => this.value(type.of)),
       );
     }
     if (type instanceof rt.MapType) {
       return rt.OrdMap.of(
         type.keys,
-        items(() => [this.value(type.keys), this.value(type.values)] as const),
+        this.items(end, () => [this.value(type.keys), this.value(type.values)] as const),
       );
     }
     if (type instanceof rt.TupleType) return type.items.map((t) => this.value(t));
@@ -157,75 +167,142 @@ export class Draw {
     this.left = around;
     return into;
   }
-}
 
-/** Boundaries a machine word breaks at. */
-const EDGES: readonly bigint[] = [
-  0n,
-  1n,
-  -1n,
-  2_147_483_647n,
-  2_147_483_648n,
-  9_007_199_254_740_992n,
-  9_007_199_254_740_993n,
-  9_223_372_036_854_775_807n,
-  9_223_372_036_854_775_808n,
-  -9_223_372_036_854_775_808n,
-  18_446_744_073_709_551_616n,
-];
+  /** The items of one collection; none where it must end. */
+  private items<T>(end: boolean, one: () => T): T[] {
+    if (end) return [];
+    const n = this.size(MOST[this.inside + NESTED - this.left] ?? DEEP);
+    this.inside += 1;
+    const items = Array.from({ length: n }, one);
+    this.inside -= 1;
+    return items;
+  }
 
-/** Small numbers most of the time, then boundaries a machine word breaks at. */
-function int(rng: Rng): bigint {
-  const band = rng.below(100);
-  if (band < 35) return rng.between(0n, 10n);
-  if (band < 55) return rng.between(11n, 100n);
-  if (band < 70) return rng.between(-10n, -1n);
-  if (band < 80) return rng.pick(EDGES) ?? 0n;
-  if (band < 90) return rng.between(101n, 1n << 62n);
-  return -rng.between(11n, 1n << 62n);
-}
+  /** Few most of the time, sometimes near a number the program mentions; at most `most`. */
+  private size(most: number): number {
+    const rng = this.rng;
+    const way = rng.below(16);
+    if (way < 2) return 0;
+    if (way < 5) return 1;
+    if (way < 8) return 2;
+    if (way < 10) return Math.min(3, most);
+    if (way < 13) return Math.min(4 + rng.below(5), most);
+    if (way === 13) return Math.min(9 + rng.below(32), most);
+    const near = rng.pick(this.mentions.ints.filter((n) => 2n <= n && n <= BigInt(most)));
+    return Math.min(near === undefined ? 4 + rng.below(5) : Number(near) + rng.below(3) - 1, most);
+  }
 
-const WORD = "abcdefghijklmnopqrstuvwxyz0123456789-";
-const MIX = [
-  "a",
-  "Z",
-  " ",
-  "\t",
-  "\n",
-  "é",
-  "ß",
-  "中",
-  "😀",
-  "\u3000",
-  "\u0085",
-  "\u00a0",
-  "\u200b",
-  "\ufeff",
-  "\u007f",
-  "\u0001",
-  '"',
-  "\\",
-  "{",
-  "}",
-  "#",
-  "-",
-];
+  /** A number the program mentions, one of the world, or one drawn a moment ago. */
+  private known(): bigint | undefined {
+    const from = [this.mentions.ints, this.there.ints, this.drawn.ints];
+    const first = [0, 0, 1, 2][this.rng.below(4)] ?? 0;
+    const ints = [...from.slice(first), ...from.slice(0, first)].find((xs) => xs.length > 0);
+    return ints && this.rng.pick(ints);
+  }
 
-/** Shell-safe words, printable ASCII, a mix with Unicode space, controls and astral characters, or empty. */
-function text(rng: Rng): string {
-  const draw = (n: number, one: () => string): string => {
-    let s = "";
-    for (let i = 0; i < n; i++) s += one();
-    return s;
-  };
-  switch (rng.below(4)) {
-    case 0:
-      return draw(1 + rng.below(8), () => rng.pick([...WORD]) ?? "a");
-    case 1:
-      return draw(rng.below(13), () => String.fromCharCode(32 + rng.below(95)));
-    case 2:
-      return draw(rng.below(9), () => rng.pick(MIX) ?? "a");
-    default:
-      return "";
+  /** A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance. */
+  private near(): bigint | undefined {
+    const n = this.known();
+    if (n === undefined) return undefined;
+    const way = this.rng.below(8);
+    const near = way === 0 ? n - (this.known() ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
+    return BigInt.asIntN(128, near) === near ? near : undefined;
+  }
+
+  /** A small number, one of any magnitude, one where a machine word breaks, one near a known one. */
+  private int(): bigint {
+    const rng = this.rng;
+    const way = rng.below(16);
+    if (way < 5) return rng.between(0n, 10n);
+    if (way < 7) return rng.between(-10n, -1n);
+    if (way === 7) return rng.between(11n, 100n);
+    if (way < 10) return this.magnitude();
+    if (way === 10) {
+      const edge = (rng.pick(EDGES) ?? 0n) + rng.between(-1n, 1n);
+      return rng.chance(1, 3) ? -edge : edge;
+    }
+    return this.near() ?? this.magnitude();
+  }
+
+  /** Of a length in bits drawn first; one in four is negative. */
+  private magnitude(): bigint {
+    const n = this.ofBits(63);
+    return this.rng.chance(1, 4) ? -n : n;
+  }
+
+  /** A number above zero of at most `most` bits, each length as likely. */
+  private ofBits(most: number): bigint {
+    const top = 1n << BigInt(this.rng.below(most));
+    return this.rng.between(top, 2n * top - 1n);
+  }
+
+  /** A number of `lo..=hi`: an end, one beside an end, one near a known one, one of any distance from the end closest to zero, or any. */
+  private range(lo: bigint, hi: bigint): bigint {
+    const way = this.rng.below(16);
+    let n: bigint | undefined;
+    if (way < 3) n = this.rng.pick([lo, hi, lo + 1n, hi - 1n]);
+    else if (way < 7) n = this.near();
+    else if (way < 10) {
+      const away = this.ofBits(Math.min((hi - lo).toString(2).length, 126));
+      n = hi <= 0n ? hi - away : (lo > 0n ? lo : 0n) + away;
+    }
+    return n !== undefined && lo <= n && n <= hi ? n : this.rng.between(lo, hi);
+  }
+
+  /** A word, printable ASCII, `MIX`, nothing, one of a length the program mentions, one it mentions, alone or between words, or one near a known one. */
+  private text(): string {
+    const rng = this.rng;
+    const way = rng.below(16);
+    if (way < 3) return this.word();
+    if (way < 5) return joined(rng.below(13), () => String.fromCharCode(32 + rng.below(95)));
+    if (way < 8) return joined(rng.below(9), () => rng.pick(MIX) ?? " ");
+    if (way === 8) return "";
+    if (way < 11) {
+      const n = this.size(LONGEST);
+      return this.word().repeat(n).slice(0, n);
+    }
+    if (way < 14) {
+      const mentioned = rng.chance(1, 4) ? undefined : rng.pick(this.mentions.texts);
+      const between = mentioned ?? rng.pick(SEPARATORS) ?? " ";
+      const words = Array.from({ length: 1 + rng.below(4) }, () => (rng.chance(1, 3) ? "" : this.word()));
+      return words.length === 1 ? between : words.join(between);
+    }
+    const near = rng.pick(this.there.texts.length > 0 ? this.there.texts : this.drawn.texts);
+    return near === undefined ? this.word() : this.like(near);
+  }
+
+  private word(): string {
+    return joined(1 + this.rng.below(8), () => WORD[this.rng.below(WORD.length)] ?? "a");
+  }
+
+  /** `t` with every ASCII letter in the other case, with one character more, or with one less. */
+  private like(t: string): string {
+    const way = this.rng.below(4);
+    if (way < 2) return t.replace(/[a-zA-Z]/g, (c) => (c < "a" ? c.toLowerCase() : c.toUpperCase()));
+    return way === 2 ? t + (this.rng.pick([" ", "a", "0"]) ?? " ") : [...t].slice(0, -1).join("");
   }
 }
+
+/** What is added to a known number, by the way it was drawn. */
+const BESIDE = [0n, 0n, 0n, 0n, 0n, -1n, 1n, 1n];
+
+function joined(n: number, one: () => string): string {
+  return Array.from({ length: n }, one).join("");
+}
+
+/** Where a machine word or a double breaks. */
+const EDGES: readonly bigint[] = [7n, 8n, 15n, 16n, 31n, 32n, 53n, 63n, 64n].map((n) => 1n << n);
+
+const WORD = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
+
+/**
+ * Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
+ * letter before them, and what a shell or a string literal reads as its own.
+ */
+const MIX: readonly string[] = [
+  ..."aZ \t\n\r\0",
+  ...["é", "e", "\u0301", "ß", "İ", "Σ", "ς", "ǅ", "中", "😀", "👩", "\u200d", "\u3000", "\u0085", "\u00a0", "\u200b"],
+  ...["\u2028", "\ufeff", "\u007f", "\u0001", '"', "'", "\\", "{", "}", "#", "-", "/", "%", "٣"],
+];
+
+const SEPARATORS = [" ", ",", "\n", "-", ".", "/", ":", ", "];

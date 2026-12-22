@@ -7,9 +7,12 @@ module Spec
   module Testing
     # A law holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of (law, i):
     # an odd `i` starts at a drawn world that the laws allow, an even one at the initial world after up to `prefix`
-    # random calls. The engine draws the same traces from the same seed.
+    # random calls. Each trace is judged with several sets of the law's other parameters. The engine draws the same from
+    # the same seed.
     class LawRun
       WORLD_TRIES = 200
+      # With how many sets of its other parameters a law is asked.
+      SETS = 8
 
       # The law is false of a trace of `steps` steps.
       class False < Stop
@@ -31,11 +34,12 @@ module Spec
       # A drawn world, and the other parameters with which the law itself stops on it.
       Start = Data.define(:world, :stops_with)
 
-      def initialize(suite, law)
+      def initialize(suite, law, mentions)
         @suite = suite
         @program = suite.program
         @config = suite.config
         @law = law
+        @mentions = mentions
         @digest = Digest.new
       end
 
@@ -49,19 +53,21 @@ module Spec
       # Raises what breaks the law on a trace, or what stopped the trace.
       def judge(index)
         @rng = Rng.new(Rng.seed_for(@config.seed, @law.name, index))
-        @generator = Generator.new(@rng)
         start = index.odd? ? lawful_start : nil
         walk = walk_from(start&.world)
-        others = start&.stops_with || other_params(@law, walk.worlds)
-        record(walk, others)
-        broke = shortest_break(walk, others)
-        raise broke if broke && !(start && never_allowed?(broke))
+        sets = start&.stops_with ? [start.stops_with] : Array.new(sets_of(@law)) { other_params(@law, walk, @rng) }
+        record(walk, sets)
+        broke = sets.map { |others| shortest_break(walk, others) }
+        return if start && broke.any? { |error| never_allowed?(error) }
+
+        worst = Testing.heaviest(broke.size) { |set| broke[set] }
+        raise worst if worst
         # Of a trace that stopped nothing more is known.
         raise walk.stopped if walk.stopped
       end
 
       # Whether the law is only false of the drawn world itself, where it is assumed: the start was drawn before its
-      # other parameters, and where they refute it no rule was judged.
+      # other parameters. Where one set refutes it, that world was never allowed, and nothing that came of it counts.
       def never_allowed?(broke) = broke.is_a?(False) && broke.steps.zero? && @law.starts_under.include?(@law.name)
 
       # The law on every prefix, the empty one included. Of what breaks it the heaviest, then that of the shortest.
@@ -82,45 +88,71 @@ module Spec
         end
       end
 
-      def record(walk, others)
+      def record(walk, sets)
         walk.steps.each { |step| @digest.line(Spec.show(step)) }
         @digest.world(@program, walk.worlds.last)
-        @digest.values(params_besides_trace(@law), others)
+        sets.each { |others| @digest.values(params_besides_trace(@law), others) }
       end
 
       # Every state drawn from its type, until none of the laws that the starts are under is false of the world. Only a
       # clean false says no: where the law itself stops, it is judged on that world with those parameters.
       def lawful_start
-        WORLD_TRIES.times do
-          states = Spec.on(@suite.machine) { @program.states.map { |state| @generator.draw(state.type) } }
-          start = start_at(@program.world_class.new(*states))
+        initial = @suite.machine.world
+        there = in_reach(initial)
+        WORLD_TRIES.times do |attempt|
+          own = Rng.new(@rng.next_u64)
+          generator = Generator.new(own, @mentions, there)
+          world = Spec.on(@suite.machine) { draw_world(generator, initial, whole: attempt.zero?) }
+          start = start_at(world, own)
           return start if start
         end
         nil
       end
 
-      def start_at(world)
+      # Every state drawn, or some of them as they are in the initial world.
+      def draw_world(generator, initial, whole:)
+        states = @program.states.zip(initial.deconstruct).map do |state, at_first|
+          !whole && generator.keeps? ? at_first : generator.draw(state.type)
+        end
+        @program.world_class.new(*states)
+      end
+
+      def start_at(world, rng)
         stops_with = nil
+        alone = Walk.at(world)
         @law.starts_under.each do |name|
           law = @program.laws.find { |other| other.name == name }
-          others = other_params(law, [world])
-          broke = ask(law, Walk.at(world).prefix(0), others)
-          return nil if broke.is_a?(False)
+          sets_of(law).times do
+            others = other_params(law, alone, rng)
+            broke = ask(law, alone.prefix(0), others)
+            return nil if broke.is_a?(False)
 
-          stops_with = others if broke && law == @law
+            stops_with ||= others if broke && law == @law
+          end
         end
         Start.new(world:, stops_with:)
       end
 
       def params_besides_trace(law) = law.params.reject.with_index { |_, i| i == law.trace }
 
-      # The law's other parameters, drawn with pools of every world of the trace.
-      def other_params(law, worlds)
+      # Without another parameter there is one way to ask.
+      def sets_of(law) = law.params.size == 1 ? 1 : SETS
+
+      # One set of the law's other parameters, drawn with one world of the walk in reach and the call that led there.
+      def other_params(law, walk, rng)
         params = params_besides_trace(law)
         return [] if params.empty?
 
-        pools = Pools.from_worlds(@program, worlds)
-        Spec.on(@suite.machine) { params.map { |param| @generator.draw(param.type, pools) } }
+        at = rng.below(walk.worlds.size)
+        event = at.zero? ? nil : walk.steps[at - 1].event
+        generator = Generator.new(rng, @mentions, in_reach(walk.worlds[at], event))
+        Spec.on(@suite.machine) { params.map { |param| generator.draw(param.type) } }
+      end
+
+      # The values of a world, before them those of the arguments of the call that led there.
+      def in_reach(world, event = nil)
+        arguments = event ? event.rule.params.map(&:type).zip(event.args) : []
+        Seen.all(arguments + Seen.places(@program, world))
       end
 
       def walk_from(start)
@@ -153,8 +185,8 @@ module Spec
       def random_event(machine, rules)
         Spec.stop!("E-GEN", "a trace with no rules") if rules.empty?
         rule = @program.rules.fetch(@rng.pick(rules))
-        pools = rule.params.empty? ? Pools::EMPTY : Pools.from_worlds(@program, [machine.world])
-        Event.new(rule:, args: rule.params.map { |param| @generator.draw(param.type, pools) })
+        generator = Generator.new(@rng, @mentions, rule.params.empty? ? Seen.new : in_reach(machine.world))
+        Event.new(rule:, args: rule.params.map { |param| generator.draw(param.type) })
       end
 
       # One call from outside: its value, or the refusal it gave.

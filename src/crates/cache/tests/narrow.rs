@@ -206,3 +206,44 @@ test rings = {{ ring(); assert heard == Set(1, 2); }}
     assert_eq!(ran(&format!("{one}{two}{three}")), (Status::Fail, true));
     assert_eq!(ran(&one), (Status::Fail, true));
 }
+
+/// A draw leans on the numbers, the texts and the constants a check is written with, wherever they are: an edit of one
+/// draws other values, so what passed says nothing any more.
+#[test]
+fn what_a_draw_leans_on_runs_again() {
+    const PROGRAM: &str = "
+        type Slot = Int where self != blocked and self > -1000;
+        const blocked: Int = 77;
+        const spare: Slot = 5;
+        state seats: Map[Slot, Int];
+        fn enough(n: Int) -> Bool = n < 40;
+        fn few() -> Int = 3;
+        @guard(enough(n) else TooMany)
+        rule sit(at: Slot, n: 0..=99) = { seats[at] = n; }
+        law seated(t: Trace[sit]) = t.states.all(w => w.seats.values.all(it < 40));
+        test any_slot(s: Slot) = { assert s == s; }
+        test one_more(n: Int) = { assert n == n and spare == spare; }
+    ";
+    let store = Store::On(Cache::at(&fresh("draws")));
+    let ran = |edit: Option<(&str, &str)>| {
+        let text = edit.map_or(PROGRAM.to_string(), |(from, to)| {
+            assert!(PROGRAM.contains(from), "{from:?}");
+            PROGRAM.replace(from, to)
+        });
+        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let p = spec_lang_check::check(p).unwrap();
+        let index = Index::of(&p.prog, &Moves::default());
+        let one = |c: &Check| run(&p, &index, &[*c], FEW, &store).cost.ran == 1;
+        checks(&p.prog).into_iter().filter(one).map(|c| c.name(&p.prog)).collect::<BTreeSet<_>>()
+    };
+    assert_eq!(named(&ran(None)), ["m.any_slot", "m.one_more", "m.seated"]);
+    assert_eq!(ran(None), NONE);
+    // In a `fn` that only the guard of a traced rule calls.
+    assert_eq!(named(&ran(Some(("n < 40;", "n < 39;")))), ["m.seated"]);
+    // In a constant that only the claim of a type names; the state is of that type, and the law names only `w.seats`.
+    assert_eq!(named(&ran(Some(("blocked: Int = 77", "blocked: Int = 78")))), ["m.any_slot", "m.one_more", "m.seated"]);
+    // In a constant that one test names.
+    assert_eq!(named(&ran(Some(("spare: Slot = 5", "spare: Slot = 6")))), ["m.one_more"]);
+    // In a `fn` that no check reaches.
+    assert_eq!(ran(Some(("few() -> Int = 3", "few() -> Int = 4"))), NONE);
+}

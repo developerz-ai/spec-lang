@@ -2,18 +2,18 @@
 
 use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
-use crate::rt::rng::Rng;
-use crate::machine::Pools;
+use crate::machine::Draw;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A value of `TaskNo`.
-pub fn task_no(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Int> {
-    for _ in 0..rt::rng::TRIES {
-        let v = match rt::rng::from_pool(rng, &pools.p0) {
+pub fn task_no(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.task_no)? {
             Some(v) => v,
-            None => int_where2(m, rng, pools)?,
+            None => crate::draw::int_where2(m, draw)?,
         };
         if crate::conform::task_no(&v)? {
+            draw.drawn.of.task_no.push(v);
             return Ok(v);
         }
     }
@@ -23,19 +23,19 @@ pub fn task_no(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Int> {
 /// A value of `Map[TaskNo, Task]`.
 pub fn map_task_no_task(
     m: &mut Machine,
-    rng: &mut Rng,
-    pools: &Pools,
+    draw: &mut Draw<'_>,
 ) -> R<BTreeMap<Int, crate::todo::model::Task>> {
-    for _ in 0..rt::rng::TRIES {
+    for _ in 0..rt::draw::TRIES {
         let v = {
-            let n = rng.below(4);
-            let mut map = BTreeMap::new();
+            let n = draw.open();
+            let mut xs = BTreeMap::new();
             for _ in 0..n {
-                let k = task_no(m, rng, pools)?;
-                let v = task(m, rng, pools)?;
-                map.insert(k, v);
+                let k = crate::draw::task_no(m, draw)?;
+                let v = crate::draw::task(m, draw)?;
+                xs.insert(k, v);
             }
-            map
+            draw.close();
+            xs
         };
         if crate::conform::map_task_no_task(&v)? {
             return Ok(v);
@@ -45,10 +45,14 @@ pub fn map_task_no_task(
 }
 
 /// A value of `Title`.
-pub fn title(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
-    for _ in 0..rt::rng::TRIES {
-        let v = text_where0(m, rng, pools)?;
+pub fn title(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.title)? {
+            Some(v) => v,
+            None => crate::draw::text_where0(m, draw)?,
+        };
         if crate::conform::title(&v)? {
+            draw.drawn.of.title.push(v.clone());
             return Ok(v);
         }
     }
@@ -58,11 +62,10 @@ pub fn title(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
 /// A value of `Priority`.
 pub fn priority(
     _m: &mut Machine,
-    rng: &mut Rng,
-    _pools: &Pools,
+    draw: &mut Draw<'_>,
 ) -> R<crate::todo::model::Priority> {
     Ok(
-        match rng.below(3) {
+        match draw.rng.below(3) {
             0 => crate::todo::model::Priority::Low,
             1 => crate::todo::model::Priority::Normal,
             _ => crate::todo::model::Priority::High,
@@ -71,14 +74,15 @@ pub fn priority(
 }
 
 /// A value of `Set[Tag]`.
-pub fn set_tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<BTreeSet<String>> {
-    for _ in 0..rt::rng::TRIES {
+pub fn set_tag(m: &mut Machine, draw: &mut Draw<'_>) -> R<BTreeSet<String>> {
+    for _ in 0..rt::draw::TRIES {
         let v = {
-            let n = rng.below(4);
+            let n = draw.open();
             let mut xs = BTreeSet::new();
             for _ in 0..n {
-                xs.insert(tag(m, rng, pools)?);
+                xs.insert(crate::draw::tag(m, draw)?);
             }
+            draw.close();
             xs
         };
         if crate::conform::set_tag(&v)? {
@@ -89,17 +93,19 @@ pub fn set_tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<BTreeSet<Stri
 }
 
 /// A value of `Bool`.
-pub fn bool(_m: &mut Machine, rng: &mut Rng, _pools: &Pools) -> R<bool> {
-    Ok(rng.chance(1, 2))
+pub fn bool(_m: &mut Machine, draw: &mut Draw<'_>) -> R<bool> {
+    Ok(draw.rng.chance(1, 2))
 }
 
 /// A value of `Option[Tag]`.
-pub fn option_tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Opt<String>> {
-    for _ in 0..rt::rng::TRIES {
-        let v = if rng.chance(1, 3) {
-            Opt::None
-        } else {
-            Opt::Some(tag(m, rng, pools)?)
+pub fn option_tag(m: &mut Machine, draw: &mut Draw<'_>) -> R<Opt<String>> {
+    for _ in 0..rt::draw::TRIES {
+        let v = {
+            if draw.rng.chance(1, 3) {
+                Opt::None
+            } else {
+                Opt::Some(crate::draw::tag(m, draw)?)
+            }
         };
         if crate::conform::option_tag(&v)? {
             return Ok(v);
@@ -109,10 +115,14 @@ pub fn option_tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Opt<String
 }
 
 /// A value of `Int where self >= 1`.
-pub fn int_where2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Int> {
-    for _ in 0..rt::rng::TRIES {
-        let v = int(m, rng, pools)?;
+pub fn int_where2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.int_where2)? {
+            Some(v) => v,
+            None => crate::draw::int(m, draw)?,
+        };
         if crate::conform::int_where2(&v)? {
+            draw.drawn.of.int_where2.push(v);
             return Ok(v);
         }
     }
@@ -120,25 +130,42 @@ pub fn int_where2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<Int> {
 }
 
 /// A value of `Task`.
-pub fn task(
-    m: &mut Machine,
-    rng: &mut Rng,
-    pools: &Pools,
-) -> R<crate::todo::model::Task> {
-    Ok(crate::todo::model::Task {
-        no: task_no(m, rng, pools)?,
-        title: title(m, rng, pools)?,
-        status: status(m, rng, pools)?,
-        priority: priority(m, rng, pools)?,
-        tags: set_tag(m, rng, pools)?,
-    })
+pub fn task(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::todo::model::Task> {
+    let v = match draw.again(m, |of| &of.task)? {
+        Some(mut v) => {
+            match draw.other_field(5) {
+                Some(0) => v.no = crate::draw::task_no(m, draw)?,
+                Some(1) => v.title = crate::draw::title(m, draw)?,
+                Some(2) => v.status = crate::draw::status(m, draw)?,
+                Some(3) => v.priority = crate::draw::priority(m, draw)?,
+                Some(4) => v.tags = crate::draw::set_tag(m, draw)?,
+                _ => {}
+            }
+            v
+        }
+        None => {
+            crate::todo::model::Task {
+                no: crate::draw::task_no(m, draw)?,
+                title: crate::draw::title(m, draw)?,
+                status: crate::draw::status(m, draw)?,
+                priority: crate::draw::priority(m, draw)?,
+                tags: crate::draw::set_tag(m, draw)?,
+            }
+        }
+    };
+    draw.drawn.of.task.push(v.clone());
+    Ok(v)
 }
 
 /// A value of `Text where is_title(self)`.
-pub fn text_where0(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
-    for _ in 0..rt::rng::TRIES {
-        let v = text(m, rng, pools)?;
+pub fn text_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.text_where0)? {
+            Some(v) => v,
+            None => crate::draw::text(m, draw)?,
+        };
         if crate::conform::text_where0(&v)? {
+            draw.drawn.of.text_where0.push(v.clone());
             return Ok(v);
         }
     }
@@ -146,10 +173,14 @@ pub fn text_where0(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
 }
 
 /// A value of `Tag`.
-pub fn tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
-    for _ in 0..rt::rng::TRIES {
-        let v = text_where1(m, rng, pools)?;
+pub fn tag(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.tag)? {
+            Some(v) => v,
+            None => crate::draw::text_where1(m, draw)?,
+        };
         if crate::conform::tag(&v)? {
+            draw.drawn.of.tag.push(v.clone());
             return Ok(v);
         }
     }
@@ -157,18 +188,20 @@ pub fn tag(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
 }
 
 /// A value of `Int`.
-pub fn int(_m: &mut Machine, rng: &mut Rng, _pools: &Pools) -> R<Int> {
-    Ok(rt::rng::int(rng))
+pub fn int(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
+    let v = match draw.again(m, |of| &of.int)? {
+        Some(v) => v,
+        None => draw.int(),
+    };
+    draw.drawn.of.int.push(v);
+    draw.drawn.ints.push(v);
+    Ok(v)
 }
 
 /// A value of `Status`.
-pub fn status(
-    _m: &mut Machine,
-    rng: &mut Rng,
-    _pools: &Pools,
-) -> R<crate::todo::model::Status> {
+pub fn status(_m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::todo::model::Status> {
     Ok(
-        match rng.below(2) {
+        match draw.rng.below(2) {
             0 => crate::todo::model::Status::Open,
             _ => crate::todo::model::Status::Done,
         },
@@ -176,15 +209,25 @@ pub fn status(
 }
 
 /// A value of `Text`.
-pub fn text(_m: &mut Machine, rng: &mut Rng, _pools: &Pools) -> R<String> {
-    Ok(rt::rng::text(rng))
+pub fn text(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    let v = match draw.again(m, |of| &of.text)? {
+        Some(v) => v,
+        None => draw.text(),
+    };
+    draw.drawn.of.text.push(v.clone());
+    draw.drawn.texts.push(v.clone());
+    Ok(v)
 }
 
 /// A value of `Text where is_tag(self)`.
-pub fn text_where1(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<String> {
-    for _ in 0..rt::rng::TRIES {
-        let v = text(m, rng, pools)?;
+pub fn text_where1(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.text_where1)? {
+            Some(v) => v,
+            None => crate::draw::text(m, draw)?,
+        };
         if crate::conform::text_where1(&v)? {
+            draw.drawn.of.text_where1.push(v.clone());
             return Ok(v);
         }
     }

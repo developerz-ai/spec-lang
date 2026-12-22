@@ -404,7 +404,7 @@ fn type_decl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
 }
 
 /// A field of the variant `v` points to.
-fn of_pointer(g: &Gen<'_>, t: TypeId, tag: u32, index: u32) -> String {
+pub fn of_pointer(g: &Gen<'_>, t: TypeId, tag: u32, index: u32) -> String {
     let field = format!("v->{}", g.field_name(t, Some(tag), index));
     if g.is_boxed(t, Some(tag), index) { format!("(*{field})") } else { field }
 }

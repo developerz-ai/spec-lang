@@ -493,7 +493,7 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 |---|---|---|
 | `@cases` row | `Case{target: Fn | Test, args (None: default), expect}` | on a `fn`: a fresh machine, the row's arguments, left to right, in no scope, then one call. On a test: one run of it: its `@given` world, then the row's arguments, left to right, in no scope **and in that world**, bound as a call binds them (an absent one takes its default, the earlier parameters in scope; then `conform` each); its value is the body's `return`, `()` without one, after `conform` to `Test.result_check`; a refusal no `else` and no `->` step handled is the run's refusal, not a failed step. Then `expect`, evaluated in no scope on the machine the target ran on: `Value(v)` passes when the target gave a value equal to `v`; `Fail{name, args}` passes when it was refused with that name and, when `args` is not empty, with data equal to them, item by item. Anything else fails `F-CASE`; a step or an `assert` that does not hold fails the row as it fails the test |
 | test | `Test` id | `@given` items in order (a state set after `conform`; a parent test's end world, run once and remembered; a parent that failed or reached a hole blocks it `F-BLOCKED`, one that reached a foreign body blocks it `B-FOREIGN`); then the steps. Handler state starts fresh in every test |
-| property | `Property` id; parameters carry their `DTy` | `runs` runs of the test; a refusal that ends the body fails the run, and what the body returns is not looked at but by `conform` to `Test.result_check`; run `i` draws every parameter from `seed_for(seed, "<test path>", i)` with empty pools, on a fresh machine; the lowest-numbered run that does not pass decides |
+| property | `Property` id; parameters carry their `DTy` | `runs` runs of the test; a refusal that ends the body fails the run, and what the body returns is not looked at but by `conform` to `Test.result_check`; run `i` draws every parameter from `seed_for(seed, "<test path>", i)`, on a fresh machine; the lowest-numbered run that does not pass decides |
 | law | `Law` id; traced rules, start rules, `whole_decides`, `starts_under` | [below](#a-law) |
 
 **Which run speaks for a check** (`crates/world/src/outcome.rs`): of the runs of a property or the traces of a law that did not pass, one that failed (refuted, an error, a spent budget) before one that met a hole (`F-BLOCKED`), that before one that met a foreign body (`B-FOREIGN`); among equals the lowest number. The first that failed ends the search. The code alone decides the status: the last two are `blocked`, anything else is `fail`.
@@ -502,17 +502,87 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 
 Trace `i` comes from `Rng(seed_for(seed, "<law path>", i))`, in this order:
 
-1. **The start.** Odd `i` draws a world, every state from its `DTy`, up to 200 times. Each is put to the laws of `starts_under`, in their order: that law's other parameters are drawn with pools of the world, then it is asked about the world alone (no steps, one state). A clean `false` rejects the world, and the next is drawn. A law that stops rejects nothing; when it is the judged law itself, the world is taken and the trace is judged with those parameters. Even `i`, or 200 worlds rejected, starts at the initial world after `below(prefix + 1)` random calls of the start rules (none when there are no start rules, but the number is drawn).
-2. **The steps.** `steps` random calls of the traced rules: `pick` a rule, then its arguments with pools of the current world. A call that stops ends the trace; the steps before it are judged.
-3. **The law's other parameters**, with pools of every world of the trace.
+1. **The start.** Odd `i` draws a world, up to 200 times, each time from a stream of its own, `Rng(next)`: every state from its `DTy`, then what the laws below are asked with. So a side may refuse a world before all of it is drawn. From the second time on, `chance(1, 2)` before a state leaves it as it is in the initial world: states that must agree with each other then often do. Each is put to the laws of `starts_under`, in their order: a law is asked about the world alone (no steps, one state) with eight sets of its own other parameters, each drawn before it is asked; the first clean `false` rejects the world, and the next is drawn. A law that stops rejects nothing; when it is the judged law itself, the world is taken and the trace is judged with the first set it stopped at, alone. Even `i`, or 200 worlds rejected, starts at the initial world after `below(prefix + 1)` random calls of the start rules (none when there are no start rules, but the number is drawn).
+2. **The steps.** `steps` random calls of the traced rules: `pick` a rule, then draw its arguments. A call that stops ends the trace; the steps before it are judged.
+3. **The law's other parameters**: eight sets, or the one empty set of a law without any.
 
-The law must hold of **every prefix** of the trace, the one without steps included. `whole_decides` says that the law's form makes one look at the whole trace enough: `t.steps.all(..)` and `t.states.all(..)` joined by `and`, none of them mentioning the trace. Where the whole does not hold, and for any other law, each prefix is asked, shortest first; of those that break the law the heaviest counts, then the shortest.
+With each set the law must hold of **every prefix** of the trace, the one without steps included. `whole_decides` says that the law's form makes one look at the whole trace enough: `t.steps.all(..)` and `t.states.all(..)` joined by `and`, none of them mentioning the trace. Where the whole does not hold, and for any other law, each prefix is asked, shortest first; of those that break the law the heaviest counts, then the shortest. Of the sets the heaviest counts, then the first.
 
-A trace that started from a drawn world on which the judged law is itself in `starts_under` and false without a step, for the parameters drawn, is dropped: neither a failure nor one of the traces counted. A trace that stopped, and that the law holds of so far, ends as what stopped it.
+A trace that started from a drawn world, of a law that is itself in `starts_under` and false there without a step with any of the sets, is dropped whole: whatever else came of it, it is neither a failure nor one of the traces counted. A trace that stopped, and that the law holds of so far, ends as what stopped it.
 
 `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
-**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/generate.rs`): SplitMix64; `seed_for` is FNV-1a of the check's path, mixed with the base seed and the run number, then one SplitMix64 step. A value of a `DTy`: when a pool holds values of exactly that type, half the time one of them (`chance(1, 2)`, `pick`); else a base value; kept when it conforms, else drawn again (400 tries, then `E-GEN`). Base values: `Bool` `chance(1, 2)`; `Int` by `below(100)` bands (0..=10, 11..=100, -10..=-1, eleven word edges, 101..=2^62, -(11..=2^62)); `Text` from one of four alphabets; a range one of its ends one time in five, else uniform; `Option` `none` one time in three; `List`, `Set`, `Map` `below(4)` items; records field by field; sums `below(variants)`. **Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type `left` is one less than around it, and never less than 0. Where `left` is 0, a value of a recursive *sum* is drawn among its variants of least `height` only, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` whose item, key or value can hold a recursive type (`Lir::holds_recursive`) is empty, with no draw at all. The pool is asked first, as everywhere. A type that holds no recursive type draws as if there were no count. Pools hold the keys of each state declared `Map[K, V]` and the elements of each declared `Set[K]`.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py` is written from this section alone and gives the digests every side has to reach.
+
+The numbers of a seed are SplitMix64. `seed_for` is FNV-1a of the check's path, xor the base seed rotated left by 17, xor the run number times `0x9E3779B97F4A7C15`, then one step. `below(n)` is the next number modulo `n`, and draws nothing for 0; `between(lo, hi)` takes two numbers, the high half first, modulo the count, and draws nothing when `hi <= lo`; `chance(a, b)` is `below(b) < a`; `pick` is the item at `below(length)`, and nothing, drawing nothing, of an empty list.
+
+What a draw knows:
+
+| | Holds |
+|---|---|
+| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it and in all it reaches, for a law its start rules too, the rows of `@cases` apart: the whole numbers (the ends of ranges as they are written, one after `-` with its sign and without) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
+| the values in reach | those of the world the draw is for, a state after the other in the order of the program, each value before what it holds, an entry's key before its value; where a call led to that world, its arguments before them |
+| the values drawn | since the arguments of this call, this start world, this run or this set of parameters began: of a type that repeats, those that met it, in the order they were done |
+
+| Drawn for | In reach |
+|---|---|
+| the parameters of a property | nothing |
+| the arguments of a call | the world before it |
+| the states of a start world | the initial world |
+| one set of a law's other parameters | one world of the trace, by `below` their number, and the call that led there |
+
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. `Int`, `Text`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+
+| `below(8)` | Takes |
+|---|---|
+| 0, 1 | one in reach, by `pick`; without any a fresh one |
+| 2 | one in reach, by `pick`; without any as 3 |
+| 3 | one drawn: `chance(1, 2)` the last, else by `pick`; without any a fresh one |
+| 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one |
+| 5 to 7 | a fresh one |
+
+A record taken this way stays as it is by `chance(1, 2)`, or if it has no field; else the field at `below` their number is drawn anew.
+
+**Fresh values.** `Bool`: `chance(1, 2)`. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
+
+| `below(16)` | A size |
+|---|---|
+| 0, 1 / 2 to 4 / 5 to 7 / 8, 9 | 0 / 1 / 2 / 3 |
+| 10 to 12 | 4 + `below(5)` |
+| 13 | 9 + `below(32)` |
+| 14, 15 | a mentioned number from 2 to the most, by `pick`, plus `below(3)`, minus 1; without any 4 + `below(5)` |
+
+A size above the most is the most.
+
+| `below(16)` | An `Int` |
+|---|---|
+| 0 to 4 / 5, 6 / 7 | `between` 0 and 10 / -10 and -1 / 11 and 100 |
+| 8, 9 | a magnitude: `between(2^k, 2^(k+1) - 1)` with `k = below(63)`, negative by `chance(1, 4)` |
+| 10 | one of 2^7, 2^8, 2^15, 2^16, 2^31, 2^32, 2^53, 2^63, 2^64 by `pick`, plus `between(-1, 1)`, negative by `chance(1, 3)` |
+| 11 to 15 | near a known number; without one a magnitude |
+
+| `below(16)` | A range from `lo` to its last number `hi` |
+|---|---|
+| 0 to 2 | `pick` of `lo`, `hi`, `lo + 1`, `hi - 1` |
+| 3 to 6 | near a known number |
+| 7 to 9 | `between(2^k, 2^(k+1) - 1)` with `k` `below` the length of `hi - lo` in bits, from 1 to 126: that far below `hi` when `hi <= 0`, else that far above the greater of `lo` and 0 |
+| 10 to 15 | `between(lo, hi)` |
+
+What falls outside the range, or is no number, is `between(lo, hi)` instead.
+
+**Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int` and range. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
+
+| `below(16)` | A `Text` |
+|---|---|
+| 0 to 2 | a word: 1 + `below(8)` of `a` to `z`, `0` to `9`, `-`, `A`, `B`, `Z`, by `pick` |
+| 3, 4 | `below(13)` of the 95 printable ASCII characters |
+| 5 to 7 | `below(9)` of `MIX` in `draw.rs`, by `pick`: spaces, controls, marks, letters that change size with their case, what a shell or a literal reads as its own |
+| 8 | the empty one |
+| 9, 10 | a size, at most 1000, then a word, repeated and cut to that many characters |
+| 11 to 13 | what stands between: by `chance(1, 4)`, or when no text is mentioned, a `pick` of `SEPARATORS`, else a `pick` of the mentioned texts. Then 1 + `below(4)` pieces, each empty by `chance(1, 3)`, else a word. One piece gives what stands between alone, more give the pieces with it between them |
+| 14, 15 | a `pick` of the texts in reach that stand at `Text`, or without any of those drawn, changed by `below(4)`: 0 and 1 every ASCII letter in the other case, 2 a `pick` of space, `a`, `0` at its end, 3 without its last character. With neither, a word |
+
+**Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type it is one less than around it, never less than 0. Where it is 0, a recursive sum is drawn among its variants of least `height`, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` that can hold a recursive type (`Lir::holds_recursive`) is empty and draws nothing. Inside a value of a recursive type a type that can hold one does not repeat: its values are fresh, for each taken again would nest what the last one nests.
 
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
 

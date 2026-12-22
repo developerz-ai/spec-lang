@@ -5,99 +5,107 @@
 
 module Spec
   module Testing
-    # Values a generator may reuse: the keys of each state declared `Map[K, V]` and the elements of each declared
-    # `Set[K]`, by exactly that type.
-    class Pools
-      def self.from_worlds(program, worlds)
-        pools = new
-        program.states.each do |state|
-          type = state.type
-          case type.kind
-          when :map then pools.add(type.key, worlds.flat_map { |world| world.public_send(state.member).keys })
-          when :set then pools.add(type.of, worlds.flat_map { |world| world.public_send(state.member).to_a })
-          end
-        end
-        pools
-      end
-
-      def initialize
-        @pools = {}.compare_by_identity
-        @sorted = {}.compare_by_identity
-      end
-
-      def add(type, values)
-        (@pools[type] ||= []).concat(values)
-        @sorted.delete(type)
-      end
-
-      # The values of exactly this type, ascending, or nil when there are none.
-      def get(type)
-        return nil unless @pools.key?(type)
-
-        values = @sorted[type] ||= Spec.sort(@pools[type].uniq)
-        values.empty? ? nil : values
-      end
-
-      EMPTY = new.freeze
-    end
-
-    # Draws values of a declared type exactly as the engine does, so a seed reproduces its run here.
+    # Draws the values of one call, one start world, one run or one set of a law's parameters exactly as the engine does,
+    # so a seed reproduces its run here. `there` are the values in reach (spec/testing/seen.rb).
     class Generator
       TRIES = 400
       # How many values of recursive types may be nested in one another before a draw takes the shortest way out.
       DEPTH = 5
-      EDGES = [
-        0, 1, -1, 2_147_483_647, 2_147_483_648, 9_007_199_254_740_992, 9_007_199_254_740_993,
-        9_223_372_036_854_775_807, 9_223_372_036_854_775_808, -9_223_372_036_854_775_808, 18_446_744_073_709_551_616
-      ].freeze
-      WORD = "abcdefghijklmnopqrstuvwxyz0123456789-".chars.freeze
+      # The most items a collection has, by how many collections and values of recursive types it is in; further in it
+      # is as the last.
+      MOST = [40, 8, 3, 2].freeze
+      # The most characters of a text drawn for its length.
+      LONGEST = 1000
+      # Where a machine word or a double breaks.
+      EDGES = [7, 8, 15, 16, 31, 32, 53, 63, 64].map { |bits| 1 << bits }.freeze
+      WORD = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ".chars.freeze
+      # Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join
+      # the letter before them, and what a shell or a string literal reads as its own.
       MIX = [
-        "a", "Z", " ", "\t", "\n", "é", "ß", "中", "😀", "\u3000", "\u0085", "\u00A0", "\u200B", "\uFEFF",
-        "\u007F", "\u0001", '"', "\\", "{", "}", "#", "-"
+        "a", "Z", " ", "\t", "\n", "\r", "\0", "é", "e", "\u0301", "ß", "İ", "Σ", "ς", "ǅ", "中", "😀", "👩", "\u200D",
+        "\u3000", "\u0085", "\u00A0", "\u200B", "\u2028", "\uFEFF", "\u007F", "\u0001", '"', "'", "\\", "{", "}", "#",
+        "-", "/", "%", "٣"
       ].freeze
+      SEPARATORS = [" ", ",", "\n", "-", ".", "/", ":", ", "].freeze
 
-      def initialize(rng) = @rng = rng
-
-      # The value of one parameter or one state.
-      def draw(type, pools = Pools::EMPTY)
+      def initialize(rng, mentions, there = Seen.new)
+        @rng = rng
+        @mentions = mentions
+        @there = there
+        @drawn = Seen.new
         @left = DEPTH
-        value(type, pools)
+        @inside = 0
       end
 
-      private
+      # Whether a state of a start world stays as it is in the initial one.
+      def keeps? = @rng.chance(1, 2)
 
-      # Half the time a value of the type's pool when it has one, else a fresh one. Only a claim can refuse a value:
-      # the parts of any other type are drawn to conform.
-      def value(type, pools)
-        return candidate(type, pools) unless type.kind == :where
-
+      # A value of the type: one that is there already or a fresh one, kept when it conforms. The parts of a fresh one
+      # are drawn to conform, so of those only a claim can refuse one.
+      def draw(type)
+        repeats = Testing.repeats?(type)
         TRIES.times do
-          drawn = candidate(type, pools)
-          return drawn if type.holds?(drawn)
+          taken = repeats && may_take?(type) ? again(type) : NOTHING
+          value = taken.equal?(NOTHING) ? fresh(type) : other_field(type, taken)
+          next unless taken.equal?(NOTHING) && type.kind != :where || type.conforms?(value)
+
+          @drawn.add(type, value) if repeats
+          return value
         end
         Spec.stop!("E-GEN", "no value of the type found in #{TRIES} tries")
       end
 
-      def candidate(type, pools)
-        pool = pools.get(type)
-        pool && @rng.chance(1, 2) ? @rng.pick(pool) : fresh(type, pools)
+      private
+
+      # No value: nil is one, `()`.
+      NOTHING = Object.new.freeze
+
+      # Inside a value of a recursive type one that can hold another is always fresh: each would nest what the last one
+      # nests, and no count would end it.
+      def may_take?(type) = @left == DEPTH || !type.holds_recursive?
+
+      # A value of the type that is there already: in the world, drawn a moment ago, or a constant.
+      def again(type)
+        way = @rng.below(8)
+        return NOTHING if way > 4
+        return one_of(Seen.all(@mentions.consts.call).of(type)) if way == 4
+
+        there = @there.of(type)
+        return one_of(there) if way < 3 && !there.empty?
+
+        drawn = @drawn.of(type)
+        return NOTHING if way < 2 || drawn.empty?
+
+        @rng.chance(1, 2) ? drawn.last : one_of(drawn)
       end
 
-      def fresh(type, pools)
+      def one_of(values) = values.empty? ? NOTHING : @rng.pick(values)
+
+      # A record that is there already, half of the time with one field drawn anew; any other value as it is.
+      def other_field(type, value)
+        return value if type.kind != :record || type.field_types.empty? || @rng.chance(1, 2)
+
+        index = @rng.below(type.field_types.size)
+        parts = value.deconstruct.dup
+        parts[index] = inside(type) { draw(type.field_types[index]) }
+        type.new(*parts)
+      end
+
+      def fresh(type)
         case type.kind
-        when :record then inside(type) { type.new(*type.field_types.map { |field| value(field, pools) }) }
-        when :range then in_range(type)
+        when :record then inside(type) { type.new(*type.field_types.map { |field| draw(field) }) }
+        when :range then in_range(type.lo, type.last)
         when :int then int
         when :bool then @rng.chance(1, 2)
         when :text then text
-        when :alias then value(type.of, pools)
-        when :where then value(type.base, pools)
-        when :sum then variant(type, pools)
-        when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(value(type.of, pools))
-        when :list then Array.new(count(type)) { value(type.of, pools) }
-        when :set then Sets.of(Array.new(count(type)) { value(type.of, pools) })
-        when :map then Maps.of(Array.new(count(type)) { [value(type.key, pools), value(type.of, pools)] })
-        when :tuple then Tuple.new(type.items.map { |item| value(item, pools) })
+        when :alias then draw(type.of)
+        when :where then draw(type.base)
+        when :sum then variant(type)
+        when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(draw(type.of))
+        when :list then items(type) { draw(type.of) }
+        when :set then Sets.of(items(type) { draw(type.of) })
+        when :map then Maps.of(items(type) { [draw(type.key), draw(type.of)] })
+        when :tuple then Tuple.new(type.items.map { |item| draw(item) })
         when :unit then nil
         else Spec.stop!("E-GEN", "no value of a #{type.kind} can be drawn")
         end
@@ -117,39 +125,139 @@ module Spec
       # Too deep for a collection of values that could go deeper still.
       def ends?(type) = @left.zero? && type.holds_recursive?
 
-      def count(type) = ends?(type) ? 0 : @rng.below(4)
+      # The items of one collection.
+      def items(type, &one)
+        return [] if ends?(type)
 
-      def variant(type, pools)
+        count = size(MOST[@inside + DEPTH - @left] || MOST.last)
+        @inside += 1
+        made = Array.new(count, &one)
+        @inside -= 1
+        made
+      end
+
+      # Few most of the time, sometimes near a number the program mentions; at most `most`.
+      def size(most)
+        count =
+          case @rng.below(16)
+          when 0..1 then 0
+          when 2..4 then 1
+          when 5..7 then 2
+          when 8..9 then 3
+          when 10..12 then 4 + @rng.below(5)
+          when 13 then 9 + @rng.below(32)
+          else
+            near = @rng.pick(@mentions.ints.select { |n| n.between?(2, most) })
+            near ? near + @rng.below(3) - 1 : 4 + @rng.below(5)
+          end
+        [count, most].min
+      end
+
+      def variant(type)
         variants = @left.zero? && type.recursive? ? type.shortest : type.variants
         chosen = variants.fetch(@rng.below(variants.size))
         return chosen unless chosen.is_a?(Class)
 
-        inside(type) { chosen.new(*chosen.field_types.map { |field| value(field, pools) }) }
+        inside(type) { chosen.new(*chosen.field_types.map { |field| draw(field) }) }
       end
 
-      def in_range(type)
-        return @rng.chance(1, 2) ? type.lo : type.last if @rng.chance(1, 5)
-
-        @rng.between(type.lo, type.last)
+      # A number the program mentions, one of the world, or one drawn a moment ago; nil without any.
+      def known
+        first = [0, 0, 1, 2][@rng.below(4)]
+        ints = [@mentions.ints, @there.ints, @drawn.ints].rotate(first).find { |from| !from.empty? }
+        ints && @rng.pick(ints)
       end
 
+      # A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
+      def near
+        number = known
+        return nil if number.nil?
+
+        number =
+          case @rng.below(8)
+          when 0 then number - known
+          when 1 then number * @rng.between(2, 50)
+          when 2..4 then number
+          when 5 then number - 1
+          else number + 1
+          end
+        Ints.fits?(number) ? number : nil
+      end
+
+      # A small number, one of any magnitude, one where a machine word breaks, one near a known one.
       def int
-        case @rng.below(100)
-        when 0...35 then @rng.between(0, 10)
-        when 35...55 then @rng.between(11, 100)
-        when 55...70 then @rng.between(-10, -1)
-        when 70...80 then @rng.pick(EDGES)
-        when 80...90 then @rng.between(101, 1 << 62)
-        else -@rng.between(11, 1 << 62)
+        case @rng.below(16)
+        when 0..4 then @rng.between(0, 10)
+        when 5..6 then @rng.between(-10, -1)
+        when 7 then @rng.between(11, 100)
+        when 8..9 then magnitude
+        when 10
+          edge = @rng.pick(EDGES) + @rng.between(-1, 1)
+          @rng.chance(1, 3) ? -edge : edge
+        else near || magnitude
         end
       end
 
+      # Of a length in bits drawn first; one in four is negative.
+      def magnitude
+        number = of_bits(63)
+        @rng.chance(1, 4) ? -number : number
+      end
+
+      # A number above zero of at most `most` bits, each length as likely.
+      def of_bits(most)
+        top = 1 << @rng.below(most)
+        @rng.between(top, (2 * top) - 1)
+      end
+
+      # A number of the range: an end, one beside an end, one near a known one, one of any distance from the end closest
+      # to zero, or any.
+      def in_range(from, to)
+        number =
+          case @rng.below(16)
+          when 0..2 then @rng.pick([from, to, from + 1, to - 1])
+          when 3..6 then near
+          when 7..9
+            away = of_bits((to - from).bit_length.clamp(1, 126))
+            to <= 0 ? to - away : [from, 0].max + away
+          end
+        number&.between?(from, to) ? number : @rng.between(from, to)
+      end
+
+      # A word, printable ASCII, MIX, nothing, one of a length the program mentions, one it mentions, alone or between
+      # words, or one near a known one.
       def text
+        case @rng.below(16)
+        when 0..2 then word
+        when 3..4 then Array.new(@rng.below(13)) { (32 + @rng.below(95)).chr(Encoding::UTF_8) }.join
+        when 5..7 then Array.new(@rng.below(9)) { @rng.pick(MIX) }.join
+        when 8 then ""
+        when 9..10
+          length = size(LONGEST)
+          (word * length)[0, length]
+        when 11..13 then joined
+        else
+          known = @rng.pick(@there.texts.empty? ? @drawn.texts : @there.texts)
+          known ? like(known) : word
+        end
+      end
+
+      def word = Array.new(1 + @rng.below(8)) { @rng.pick(WORD) }.join
+
+      # Words, some of them empty, with a text the program mentions or a separator between them; of one word, only that.
+      def joined
+        between = @rng.chance(1, 4) ? nil : @rng.pick(@mentions.texts)
+        between ||= @rng.pick(SEPARATORS)
+        words = Array.new(1 + @rng.below(4)) { @rng.chance(1, 3) ? "" : word }
+        words.size == 1 ? between : words.join(between)
+      end
+
+      # The text with every ASCII letter in the other case, with one character more, or with one less.
+      def like(text)
         case @rng.below(4)
-        when 0 then Array.new(1 + @rng.below(8)) { @rng.pick(WORD) }.join
-        when 1 then Array.new(@rng.below(13)) { (32 + @rng.below(95)).chr(Encoding::UTF_8) }.join
-        when 2 then Array.new(@rng.below(9)) { @rng.pick(MIX) }.join
-        else ""
+        when 0..1 then text.tr("a-zA-Z", "A-Za-z")
+        when 2 then text + @rng.pick([" ", "a", "0"])
+        else text[0...-1]
         end
       end
     end

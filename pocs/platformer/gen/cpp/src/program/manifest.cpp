@@ -2,7 +2,6 @@
 #include "program/manifest.hpp"
 
 #include "hop/geom.hpp"
-#include "hop/laws.hpp"
 #include "hop/levels.hpp"
 #include "hop/model.hpp"
 #include "hop/physics.hpp"
@@ -271,8 +270,8 @@ const rt::meta::Type& type_crawler() {
                                    .name = "Crawler",
                                    .fields = {{"no", &type_int},
                                               {"at", &type_vec3},
-                                              {"lo", &type_int},
-                                              {"hi", &type_int},
+                                              {"lo", &type_sub},
+                                              {"hi", &type_sub},
                                               {"dir", &type_range_minus1_1},
                                               {"speed", &type_range_1_8}},
                                    .conforms = [](const rt::Data& data) {
@@ -359,15 +358,75 @@ const rt::meta::Type& type_mode() {
 // The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
-    // law hop.laws.the_stage_is_a_level (hop/laws.slg:11)
+    // law hop.laws.the_stage_is_a_level (hop/laws.slg:7)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::any(rt::list(rt::Range{1_i, 2_i, true}),
                    [&](rt::Int n) { return w.stage == slg_program::hop::levels::level(n); });
   });
 },
+    // every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level
+    // law hop.world.a_fall_ends_near (hop/world.slg:157)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return w.player.at.y >= slg_program::hop::physics::kill_y &&
+           3_i * slg_program::hop::world::far(w.player.at) + w.player.at.y + 45_i * w.player.vel.y <= 24576_i;
+  });
+},
+    // whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero
+    // law hop.world.a_jump_starts_near (hop/world.slg:164)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return !slg_program::hop::world::may_jump(w.player) ||
+           (slg_program::hop::world::far(w.player.at) <=
+                6464_i + 24_i * (slg_program::hop::physics::coyote_ticks - w.player.coyote) &&
+            w.player.at.y <= 512_i + 48_i * (slg_program::hop::physics::coyote_ticks - w.player.coyote));
+  });
+},
+    // a crawler is one of the level's and never leaves its beat
+    // law hop.world.crawlers_keep_their_beat (hop/world.slg:175)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return rt::all(rt::keys(w.crawlers), [&](rt::Int n) {
+      return rt::any(w.stage.crawlers, [&](const slg_program::hop::model::Crawler& home) {
+        return home.no == n && slg_program::hop::world::on_beat(rt::at(w.crawlers, n), home);
+      });
+    });
+  });
+},
+    // the hero is never inside a solid
+    // law hop.world.never_inside_a_solid (hop/world.slg:180)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return rt::all(w.stage.solids, [&](const slg_program::hop::model::Solid& s) {
+      return !slg_program::hop::geom::overlaps(slg_program::hop::physics::body(w.player.at), s.box);
+    });
+  });
+},
+    // speeds stay in bounds, so a body never passes through a solid in one tick
+    // law hop.world.speed_is_bounded (hop/world.slg:185)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return rt::abs(w.player.vel.x) <= slg_program::hop::physics::run_speed &&
+               rt::abs(w.player.vel.z) <= slg_program::hop::physics::run_speed && [&]() -> bool {
+      const auto left = 0_i - slg_program::hop::physics::max_fall;
+      const auto right = w.player.vel.y;
+      if (!(left <= right)) return false;
+      const auto right_2 = slg_program::hop::physics::jump_speed;
+      if (!(right <= right_2)) return false;
+      return true;
+    }();
+  });
+},
+    // no lives left is exactly a lost game
+    // law hop.world.lost_means_no_lives (hop/world.slg:191)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return (w.lives == 0_i) == (w.mode == slg_program::hop::model::Mode::Lost);
+  });
+},
     // a taken gem is one the level has
-    // law hop.laws.taken_are_real_gems (hop/laws.slg:46)
+    // law hop.world.taken_are_real_gems (hop/world.slg:195)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::list(w.taken), [&](rt::Int n) {
@@ -466,7 +525,7 @@ return to_data(slg_program::hop::screen::read_pad());
 {.qualified = "hop.render.dump", .name = "dump", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_list_text, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
 return to_data(slg_program::hop::render::dump(ctx));
 }},
-// fn hop.world.summary (hop/world.slg:158)
+// fn hop.world.summary (hop/world.slg:205)
 {.qualified = "hop.world.summary", .name = "summary", .why = "one line that sums up a run, printed after the last tick", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_text, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
 return to_data(slg_program::hop::world::summary(ctx));
 }},
@@ -485,6 +544,10 @@ return to_data(slg_program::hop::render::asset_name(rt::from<slg_program::hop::r
 // fn hop.render.rgb_text (hop/render.slg:91)
 {.qualified = "hop.render.rgb_text", .name = "rgb_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"c", &type_rgb, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 return to_data(slg_program::hop::render::rgb_text(rt::from<slg_program::hop::model::Rgb>(args.at(0))));
+}},
+// fn hop.world.far (hop/world.slg:155)
+{.qualified = "hop.world.far", .name = "far", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"at", &type_vec3, false}}, .result = &type_int, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
+return to_data(slg_program::hop::world::far(rt::from<slg_program::hop::geom::Vec3>(args.at(0))));
 }},
 },
 .states = {{"hop.world.stage", "stage", &type_level}, {"hop.world.ticks", "ticks", &type_int}, {"hop.world.player", "player", &type_player}, {"hop.world.taken", "taken", &type_set_int}, {"hop.world.crawlers", "crawlers", &type_map_int_crawler}, {"hop.world.lives", "lives", &type_range_0_3}, {"hop.world.mode", "mode", &type_mode}},

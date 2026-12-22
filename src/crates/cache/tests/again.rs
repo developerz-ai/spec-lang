@@ -185,7 +185,7 @@ fn a_case_of_other_types_is_not_tried() {
 /// What an old case came to is not what the check came to: its draws met the premise, or nothing did.
 #[test]
 fn an_old_case_meets_no_premise() {
-    let rare = |then: &str| format!("test seldom(n: 0..=99999) = {{ assert 40000 < n < 40100 implies {then}; }}");
+    let rare = |then: &str| format!("test seldom(n: 0..=99999) = {{ assert n * n mod 4999 == 5 implies {then}; }}");
     let store = cache("premise");
     let many = Config { runs: 30_000, jobs: 4, ..FEW };
     assert_eq!(check(&rare("n < 0"), many, &store).status, Status::Fail, "some draw meets it");

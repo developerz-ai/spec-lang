@@ -12,10 +12,10 @@ src/
   hop/model.slg     Pad, Player, Solid, Mover, Gem, Crawler, Level
   hop/levels.slg    the meadow and the ridge, on a quarter-metre grid
   hop/physics.slg   one tick of movement: run, jump, coyote time, slide, fall, one-way movers, patrol
-  hop/world.slg     the state and two rules, start and step; named start worlds for tests
+  hop/world.slg     the state, two rules, start and step, and what every world they lead to is; named start worlds for tests
   hop/render.slg    the frame as data, and as text
   hop/screen.slg    every raylib call, declared `foreign c`, and the rule that draws a frame
-  hop/laws.slg      nine laws over any sequence of starts and steps
+  hop/laws.slg      what holds along any sequence of steps
   hop/tests/        moves, touches, whole winning runs of both levels, raylib against the spec
   apps/{rust,bun,ruby,cpp}.slg   the only files that differ: @target(...)
 ```
@@ -48,7 +48,7 @@ pub fn patrol(c: Crawler) -> Crawler = {
 }
 ```
 
-The C library, as written (`hop/screen.slg`), and a law:
+The C library, as written (`hop/screen.slg`), and a law (`hop/world.slg`):
 
 ```slg
 @uses(screen.write)
@@ -57,7 +57,7 @@ rule draw_cube(box: Box, color: Rgb) = foreign c "raylib#DrawCube";
 pub fn check_collision_boxes(a: Box, b: Box) -> Bool = foreign c "raylib#CheckCollisionBoxes";
 
 @why("the hero is never inside a solid")
-law never_inside_a_solid(t: Trace[Play]) =
+law never_inside_a_solid(t: Trace[start | step | lose]) =
   t.states.all(w => w.stage.solids.all(s => not geom.overlaps(physics.body(w.player.at), b: s.box)));
 ```
 
@@ -79,7 +79,7 @@ Measured on 2026-11-24, one machine (AMD Ryzen 7 5700X3D, 16 threads, Linux 7.0,
 | Executable | 377 KB, links raylib | 111 MB, runtime included | a 744-byte launcher | 107 KB, links raylib |
 | Median per command, parity runner | 0.7 ms | 3.8 ms | 35.0 ms | 0.9 ms |
 
-Spec: 621 product lines (start worlds included), 247 test lines, 70 of them the raylib edge. `spec-lang test src --deny warnings`: 89 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only on a backend, where all four run it against the real library.
+Spec: 621 product lines (start worlds included), 247 test lines, 70 of them the raylib edge. `spec-lang test src --deny warnings`: 93 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only on a backend, where all four run it against the real library.
 
 Methods: lines from `bun scripts/stats/loc.ts` (non-blank, test by path); edge lines are non-blank lines under each backend's `screen` code (Bun adds its shim). Times from `bun scripts/parity/run.ts`, wall time of each process, median over 71 runs. Sizes from `ls -l`.
 

@@ -2,9 +2,11 @@
 //! green asks this too.
 
 use crate::runner::Runner;
-use crate::trace::{called, generate, prefix_rules};
+use crate::scenario::Ctx;
+use crate::trace::generate;
 use spec_lang_engine::Value;
-use spec_lang_ir::{LawId, OK_TAG, RuleId};
+use spec_lang_ir::laws::{called, start_rules};
+use spec_lang_ir::{DeclRef, LawId, OK_TAG, RuleId, mentions};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
 
@@ -15,11 +17,12 @@ impl Runner<'_> {
     /// The rules in the trace of `l` that were called and not refused at least once.
     pub fn accepts(&self, l: LawId) -> BTreeSet<RuleId> {
         let ctx = self.ctx();
+        let ctx = Ctx::new(ctx.program, ctx.cfg).studied(&mentions(ctx.prog, DeclRef::Law(l)));
         let law = ctx.prog.law(l);
         let Some((_, traced)) = law.trace() else { return BTreeSet::new() };
-        let (calls, prefix) = (called(ctx.prog, traced), prefix_rules(ctx.prog, traced));
+        let (calls, prefix) = (called(ctx.prog, traced), start_rules(ctx.prog, traced));
         let name = ctx.prog.qualified(&law.info);
-        let run = |i| generate(ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &calls, &prefix, None).ok();
+        let run = |i| generate(&ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &calls, &prefix, None).ok();
         let steps = (0..TRACES).filter_map(run).flat_map(|t| t.steps);
         steps.filter(|(_, reply)| matches!(reply, Value::Variant(_, OK_TAG, _))).filter_map(|(e, _)| e.rule()).collect()
     }

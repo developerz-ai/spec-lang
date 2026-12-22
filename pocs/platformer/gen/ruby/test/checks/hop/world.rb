@@ -6,7 +6,7 @@ module Checks
   module HopWorldChecks
     SUITE = Spec::Testing.suite
 
-    # test past_the_first_ledge (hop/world.slg:185)
+    # test past_the_first_ledge (hop/world.slg:232)
     # @why a body just past the first ledge of the meadow, still within its coyote ticks
     def self.past_the_first_ledge = nil
     SUITE.test(
@@ -20,7 +20,7 @@ module Checks
       ]
     )
 
-    # test running_at_the_step (hop/world.slg:189)
+    # test running_at_the_step (hop/world.slg:236)
     # @why running at the stone step of the meadow
     def self.running_at_the_step = nil
     SUITE.test(
@@ -38,7 +38,7 @@ module Checks
       ]
     )
 
-    # test under_a_low_ceiling (hop/world.slg:196)
+    # test under_a_low_ceiling (hop/world.slg:243)
     # @why a one-metre room whose ceiling is lower than a jump
     def self.under_a_low_ceiling = nil
     SUITE.test(
@@ -74,7 +74,7 @@ module Checks
       ]
     )
 
-    # test riding_the_mover (hop/world.slg:217)
+    # test riding_the_mover (hop/world.slg:264)
     def self.riding_the_mover = nil
     SUITE.test(
       "hop.world.riding_the_mover",
@@ -91,7 +91,7 @@ module Checks
       ]
     )
 
-    # test above_the_mover (hop/world.slg:223)
+    # test above_the_mover (hop/world.slg:270)
     def self.above_the_mover = nil
     SUITE.test(
       "hop.world.above_the_mover",
@@ -104,7 +104,7 @@ module Checks
       ]
     )
 
-    # test at_the_third_gem (hop/world.slg:226)
+    # test at_the_third_gem (hop/world.slg:273)
     def self.at_the_third_gem = nil
     SUITE.test(
       "hop.world.at_the_third_gem",
@@ -117,7 +117,7 @@ module Checks
       ]
     )
 
-    # test falling_on_the_crawler (hop/world.slg:229)
+    # test falling_on_the_crawler (hop/world.slg:276)
     def self.falling_on_the_crawler = nil
     SUITE.test(
       "hop.world.falling_on_the_crawler",
@@ -147,7 +147,7 @@ module Checks
       ]
     )
 
-    # test running_at_the_crawler (hop/world.slg:237)
+    # test running_at_the_crawler (hop/world.slg:284)
     def self.running_at_the_crawler = nil
     SUITE.test(
       "hop.world.running_at_the_crawler",
@@ -178,7 +178,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out (hop/world.slg:245)
+    # test about_to_fall_out (hop/world.slg:292)
     def self.about_to_fall_out = nil
     SUITE.test(
       "hop.world.about_to_fall_out",
@@ -194,7 +194,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_for_the_last_time (hop/world.slg:251)
+    # test about_to_fall_out_for_the_last_time (hop/world.slg:298)
     def self.about_to_fall_out_for_the_last_time = nil
     SUITE.test(
       "hop.world.about_to_fall_out_for_the_last_time",
@@ -211,7 +211,7 @@ module Checks
       ]
     )
 
-    # test beside_the_flag (hop/world.slg:258)
+    # test beside_the_flag (hop/world.slg:305)
     def self.beside_the_flag = nil
     SUITE.test(
       "hop.world.beside_the_flag",
@@ -224,7 +224,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_holding_a_gem (hop/world.slg:261)
+    # test about_to_fall_out_holding_a_gem (hop/world.slg:308)
     # @why a gem already taken, then a fall
     def self.about_to_fall_out_holding_a_gem = nil
     SUITE.test(
@@ -242,7 +242,7 @@ module Checks
       ]
     )
 
-    # test rising_beside_the_crawler (hop/world.slg:269)
+    # test rising_beside_the_crawler (hop/world.slg:316)
     # @why rising beside a crawler, feet above its middle
     def self.rising_beside_the_crawler = nil
     SUITE.test(
@@ -273,7 +273,7 @@ module Checks
       ]
     )
 
-    # test under_the_mover (hop/world.slg:278)
+    # test under_the_mover (hop/world.slg:325)
     # @why under the mover, inside its thickness, falling
     def self.under_the_mover = nil
     SUITE.test(
@@ -287,7 +287,7 @@ module Checks
       ]
     )
 
-    # test falling_fast_onto_the_floor (hop/world.slg:282)
+    # test falling_fast_onto_the_floor (hop/world.slg:329)
     # @why falling as fast as anything falls, onto the first floor
     def self.falling_fast_onto_the_floor = nil
     SUITE.test(
@@ -304,6 +304,202 @@ module Checks
       ]
     )
 
+    SUITE.law(
+      "hop.world.a_fall_ends_near",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 24576, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.a_jump_starts_near",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 512, 768, 1024, 2048, 6464, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.crawlers_keep_their_beat",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.never_inside_a_solid",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.speed_is_bounded",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.lost_means_no_lives",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
+      "hop.world.taken_are_real_gems",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
     SUITE.scenario("hop.world.past_the_first_ledge")
     SUITE.scenario("hop.world.running_at_the_step")
     SUITE.scenario("hop.world.under_a_low_ceiling")

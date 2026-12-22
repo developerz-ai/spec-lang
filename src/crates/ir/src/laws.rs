@@ -5,7 +5,8 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
 use crate::refs::{RefKind, Target, refs_of};
-use crate::visit::walk_expr;
+use crate::ty::TraceSet;
+use crate::visit::{reaches_foreign, walk_expr};
 use std::collections::BTreeSet;
 
 /// Whether a law that holds of a trace holds of every prefix of it.
@@ -29,6 +30,33 @@ pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
         .filter(|k| speaks_of_states(p, *k))
         .filter(|k| *k == l || (inductive(p, *k) && !modules.is_disjoint(&traced_modules(p, *k))))
         .collect()
+}
+
+/// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
+/// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
+/// blocks), and one that an event of the program calls.
+pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
+    let heard = heard(p, &p.emitted());
+    beside(p, &p.caused_by(set)).filter(|r| !heard.contains(r) && !reaches_foreign(p, *r)).collect()
+}
+
+/// The traced rules that a trace calls: not one that listens to an event which the trace emits. That one runs when the
+/// event does, with what it carries.
+pub fn called(p: &Program, set: &TraceSet) -> Vec<RuleId> {
+    let emitted = p.caused_by(set).into_iter().flat_map(|r| p.emitted_by(r)).collect();
+    let heard = heard(p, &emitted);
+    set.rules.iter().copied().filter(|r| !heard.contains(r)).collect()
+}
+
+/// Who listens to one of `events`.
+fn heard(p: &Program, events: &BTreeSet<EventId>) -> BTreeSet<RuleId> {
+    events.iter().flat_map(|e| p.event(*e).listeners.iter().map(|l| l.rule)).collect()
+}
+
+/// Every rule of the modules that own the traced rules.
+pub fn beside(p: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
+    let modules: BTreeSet<ModuleId> = traced.iter().map(|r| p.rule(*r).info.module).collect();
+    rules(p).filter(move |r| modules.contains(&p.rule(*r).info.module))
 }
 
 /// The rules that write a state of `states`, themselves or through what they call.

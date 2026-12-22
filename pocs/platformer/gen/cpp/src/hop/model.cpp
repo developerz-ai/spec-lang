@@ -66,7 +66,9 @@ rt::Text show(const Crawler& value) {
 }
 
 bool valid(const Crawler& value) {
-  return valid(value.at) && (value.dir >= -1_i && value.dir <= 1_i) && (value.speed >= 1_i && value.speed <= 8_i);
+  return valid(value.at) && slg_program::hop::geom::valid_sub(value.lo) &&
+         slg_program::hop::geom::valid_sub(value.hi) && (value.dir >= -1_i && value.dir <= 1_i) &&
+         (value.speed >= 1_i && value.speed <= 8_i);
 }
 
 rt::Text show(const Level& value) {

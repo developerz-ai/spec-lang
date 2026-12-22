@@ -22,6 +22,7 @@ mod missing;
 mod plan;
 mod premises;
 mod property;
+mod reach;
 mod reads;
 pub mod report;
 mod runner;
@@ -29,6 +30,8 @@ mod scenario;
 mod seen;
 mod shrink;
 mod steps;
+#[cfg(test)]
+mod tests;
 mod trace;
 mod watched;
 

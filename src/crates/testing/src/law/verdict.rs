@@ -2,7 +2,6 @@
 
 use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
-use crate::trace::TraceRun;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Env, Halt, Trace, Value};
@@ -44,21 +43,20 @@ pub(super) struct Break {
     pub(super) how: How,
 }
 
-/// The law on every prefix of the run, the empty one included: a trace is any finite one. Of the prefixes that break
+/// The law on every prefix of the trace, the empty one included: a trace is any finite one. Of the prefixes that break
 /// it the heaviest is given, then the shortest.
-pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others) -> Option<Break> {
-    let trace = run.trace();
+pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others) -> Option<Break> {
     let prefix = |n: usize| Trace {
         steps: trace.steps[..n].to_vec(),
         states: trace.states[..=n].to_vec(),
         tail: trace.tail.clone(),
     };
     let ask = |n| ask(ctx, law.decl, Value::Trace(Rc::new(prefix(n))), others);
-    if law.whole_decides && ask(run.steps.len()).is_none() {
+    if law.whole_decides && ask(trace.steps.len()).is_none() {
         return None;
     }
     let mut found: Option<Break> = None;
-    for at in 0..=run.steps.len() {
+    for at in 0..=trace.steps.len() {
         let Some(how) = ask(at) else { continue };
         if found.as_ref().is_none_or(|b| b.how.weight() < how.weight()) {
             found = Some(Break { at, how });

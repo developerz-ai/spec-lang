@@ -2,9 +2,9 @@
 
 use crate::rt::{self, R};
 use crate::machine::Machine;
-use crate::rt::rng::Rng;
+use crate::rt::draw::Mentions;
 use crate::rt::program::{Body, Check, Given, LawBody, LawDecl, TestDecl, What};
-use crate::machine::{Pools, Trace};
+use crate::machine::{Draw, Trace};
 use std::collections::BTreeSet;
 
 /// `@given(todo.board.tasks -> ..)` of `todo.board.three_open_one_done`.
@@ -70,7 +70,7 @@ fn given_0_1(m: &mut Machine) -> R<()> {
 }
 
 /// The parameters of `todo.laws.numbers_below_next` besides its trace, drawn after it.
-fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::numbers_below_next(
             m,
@@ -80,7 +80,7 @@ fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.next_only_grows` besides its trace, drawn after it.
-fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::next_only_grows(
             m,
@@ -90,8 +90,8 @@ fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.others_untouched` besides its trace, drawn after it.
-fn law_2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<LawBody<Machine>> {
-    let a1 = crate::draw::task_no(m, rng, pools)?;
+fn law_2(m: &mut Machine, draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    let a1 = crate::draw::task_no(m, draw)?;
     rt::digest::value("k", &a1);
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::others_untouched(
@@ -103,7 +103,7 @@ fn law_2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<LawBody<Machine>> {
 }
 
 /// The parameters of `todo.laws.clear_keeps_every_open_task` besides its trace, drawn after it.
-fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::clear_keeps_every_open_task(
             m,
@@ -113,7 +113,7 @@ fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.reads_change_nothing` besides its trace, drawn after it.
-fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::reads_change_nothing(
             m,
@@ -123,7 +123,7 @@ fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.refusal_changes_nothing` besides its trace, drawn after it.
-fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::refusal_changes_nothing(
             m,
@@ -133,7 +133,7 @@ fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.stored_under_its_number` besides its trace, drawn after it.
-fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
         Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::stored_under_its_number(
             m,
@@ -305,9 +305,8 @@ fn case_25(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `todo.tests.scenarios.unknown_numbers_are_refused` drawn from its parameters' types.
-fn draw_34(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
-    let pools = Pools::default();
-    let a0 = crate::draw::task_no(m, rng, &pools)?;
+fn draw_34(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+    let a0 = crate::draw::task_no(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::todo::tests::scenarios::unknown_numbers_are_refused(
             m,
@@ -391,6 +390,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: true,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_0,
     },
     LawDecl {
@@ -400,6 +423,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: false,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_1,
     },
     LawDecl {
@@ -409,6 +456,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: false,
+        has_params: true,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_2,
     },
     LawDecl {
@@ -418,6 +489,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: false,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_3,
     },
     LawDecl {
@@ -427,6 +522,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: false,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_4,
     },
     LawDecl {
@@ -436,6 +555,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: false,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_5,
     },
     LawDecl {
@@ -445,6 +588,30 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         whole_decides: true,
         starts_under: &[0, 6],
         binds_stored: true,
+        has_params: false,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            consts: |_, _| Ok(()),
+        },
         draw: law_6,
     },
 ];
@@ -591,6 +758,30 @@ pub static CHECKS: &[Check<Machine>] = &[
         name: "todo.tests.scenarios.unknown_numbers_are_refused",
         what: What::Property {
             test: 9,
+            mentions: Mentions {
+                ints: &[1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200],
+                texts: &[
+                    " ",
+                    " !high",
+                    " !low",
+                    " #",
+                    " [",
+                    "-",
+                    "] ",
+                    "finished",
+                    "home",
+                    "low one",
+                    "plain",
+                    "removed ",
+                    "urgent",
+                    "work",
+                    "x",
+                    "\u{85}",
+                    "\u{2028}",
+                    "\u{2029}",
+                ],
+                consts: |_, _| Ok(()),
+            },
             draw: draw_34,
         },
     },

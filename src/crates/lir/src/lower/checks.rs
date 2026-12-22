@@ -1,13 +1,12 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
-use super::{Code, Lowerer, R, decls, id32, refuse};
+use super::{Code, Lowerer, R, decls, refuse};
 use crate::node::{Place, PlaceRoot};
 use crate::program::*;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::laws::{binds_stored, narrowing, whole_decides};
-use spec_lang_ir::visit::reaches_foreign;
-use spec_lang_ir::{LawId, ModuleId, RuleId, TestId};
+use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
+use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
@@ -45,7 +44,8 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let result = t.low.result(ir::DeclRef::Test(id), d.result.as_ref())?;
     let body = t.value_block(&d.body, result.clone())?;
     let result_check = d.result.as_ref().map(|r| t.low.dty(r));
-    Ok(Test { info, params, result, result_check, given, body })
+    let mentions = if params.is_empty() { Mentions::default() } else { mentions(prog, ir::DeclRef::Test(id)) };
+    Ok(Test { info, params, result, result_check, given, body, mentions })
 }
 
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
@@ -54,7 +54,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     refuse::declaration(&d.info, &[])?;
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
-    let Some((trace, ir::TraceSet { rules: traced, .. })) = d.trace() else {
+    let Some((trace, set)) = d.trace() else {
         return Err(spec_lang_diag::Diag::error("E-TYPE-MISMATCH", d.info.span, "a law needs a Trace parameter")
             .with_decl(info.qualified));
     };
@@ -65,30 +65,21 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         info,
         params,
         trace: Some(trace),
-        traced: traced.to_vec(),
-        start_rules: start_rules(prog, traced),
+        traced: set.rules.clone(),
+        start_rules: start_rules(prog, set),
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),
         // A rule causes no other: nothing here waits, falls due or can be cut short.
-        caused: traced.to_vec(),
+        caused: set.rules.clone(),
         deadlines: Vec::new(),
         crash: false,
         timed: false,
         horizon: None,
         eventually: false,
         body,
+        mentions: mentions(prog, DeclRef::Law(id)),
     })
-}
-
-/// Every rule of the modules that own the traced rules, except one that can
-/// reach a foreign body.
-fn start_rules(prog: &ir::Program, traced: &[RuleId]) -> Vec<RuleId> {
-    let modules: Vec<ModuleId> = traced.iter().map(|r| prog.rule(*r).info.module).collect();
-    (0..prog.rules.len())
-        .map(|i| RuleId(id32(i)))
-        .filter(|r| modules.contains(&prog.rule(*r).info.module) && !reaches_foreign(prog, *r))
-        .collect()
 }
 
 /// One `@cases` row.

@@ -21,6 +21,7 @@ mod pat;
 mod pending;
 mod prim;
 mod project;
+mod seen;
 mod stmt;
 mod undo;
 

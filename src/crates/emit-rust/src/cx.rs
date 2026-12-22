@@ -18,11 +18,13 @@ use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
 pub struct Registry {
     pub items: Vec<(DTy, String)>,
     names: Unique,
+    prefix: &'static str,
 }
 
 impl Registry {
-    fn new() -> Self {
-        Registry { items: Vec::new(), names: Unique::new("_") }
+    /// Its functions are named after their types, after `prefix`.
+    fn new(prefix: &'static str) -> Self {
+        Registry { items: Vec::new(), names: Unique::new("_"), prefix }
     }
 
     /// The function's name, registering it on first use.
@@ -30,7 +32,7 @@ impl Registry {
         if let Some((_, n)) = self.items.iter().find(|(x, _)| x == d) {
             return n.clone();
         }
-        let n = self.names.take(&crate::names::ident(&type_word(lir, d)));
+        let n = self.names.take(&crate::names::ident(&format!("{}{}", self.prefix, type_word(lir, d))));
         self.items.push((d.clone(), n.clone()));
         n
     }
@@ -53,6 +55,8 @@ pub struct Cx<'a> {
     pub mode: Mode,
     pub conforms: Registry,
     pub gens: Registry,
+    /// The types in whose values something is seen (`seen.rs`).
+    pub sees: Registry,
     pub writes: Writes,
     /// The declarations of the file being printed.
     pub marks: Marks,
@@ -71,8 +75,9 @@ impl<'a> Cx<'a> {
             facts: Facts::of(lir),
             names: Names::new(lir),
             mode,
-            conforms: Registry::new(),
-            gens: Registry::new(),
+            conforms: Registry::new(""),
+            gens: Registry::new(""),
+            sees: Registry::new("see_"),
             writes: Writes::default(),
             marks: Marks::new(),
             diags: Vec::new(),

@@ -5,8 +5,8 @@ use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, Via};
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::{
-    Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, ModuleId,
-    Over, PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
+    Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
+    ModuleId, Over, PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_world::Automaton;
@@ -596,6 +596,8 @@ pub struct Test {
     pub result_check: Option<DTy>,
     pub given: Vec<Given>,
     pub body: Block,
+    /// What the draws of a property lean on; empty for a test without parameters.
+    pub mentions: Mentions,
 }
 
 /// One `@given` item, applied left to right to the initial world.
@@ -642,6 +644,8 @@ pub struct Law {
     /// It says `eventually`.
     pub eventually: bool,
     pub body: Expr,
+    /// What the draws of its traces lean on.
+    pub mentions: Mentions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

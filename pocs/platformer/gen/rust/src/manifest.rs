@@ -127,6 +127,12 @@ fn fn_rgb_text_6(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
     Ok(crate::hop::render::rgb_text(a0)?.to_data())
 }
 
+fn fn_far_7(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
+    let mut args = args.into_iter();
+    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
+    Ok(crate::hop::world::far(a0)?.to_data())
+}
+
 impl AsData for crate::hop::geom::Vec3 {
     fn to_data(&self) -> Data {
         Data::Record(
@@ -297,8 +303,10 @@ impl AsData for crate::hop::model::Crawler {
         Some(crate::hop::model::Crawler {
             no: AsData::from_data(d.field("no")?)?,
             at: AsData::from_data(d.field("at")?)?,
-            lo: AsData::from_data(d.field("lo")?)?,
-            hi: AsData::from_data(d.field("hi")?)?,
+            lo: AsData::from_data(d.field("lo")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
+            hi: AsData::from_data(d.field("hi")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
             dir: AsData::from_data(d.field("dir")?)
                 .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))?,
             speed: AsData::from_data(d.field("speed")?)
@@ -858,6 +866,20 @@ pub static APP: App<Machine> = App {
             result: &TY_TEXT,
             call: fn_rgb_text_6,
         },
+        Func {
+            name: "far",
+            qualified: "hop.world.far",
+            why: None,
+            params: &[
+                Param {
+                    name: "at",
+                    ty: &TY_VEC3,
+                    has_default: false,
+                },
+            ],
+            result: &TY_INT,
+            call: fn_far_7,
+        },
     ],
     externs: &[
         Extern {
@@ -1298,8 +1320,8 @@ pub static TY_CRAWLER: Ty = Ty {
         &[
             ("no", &TY_INT),
             ("at", &TY_VEC3),
-            ("lo", &TY_INT),
-            ("hi", &TY_INT),
+            ("lo", &TY_SUB),
+            ("hi", &TY_SUB),
             ("dir", &TY_RANGE_MINUS1_1),
             ("speed", &TY_RANGE_1_8),
         ],

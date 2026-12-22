@@ -7,6 +7,7 @@ pub mod app;
 pub mod budget;
 pub mod data;
 pub mod digest;
+pub mod draw;
 mod expect;
 pub mod fun;
 pub mod int;

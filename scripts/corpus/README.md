@@ -39,12 +39,12 @@ What a passing check saw, so that two sides agree on values and not only on verd
 | test | one *run* |
 | `@cases` row on a test | one *run*; then `<reply>`: the value the test's body gave (`()` without one), or its refusal |
 | property | the *run* of run 0, then of run 1, up to the last |
-| law | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then `<name> = <value>` for each parameter of the law but the trace, in declared order |
+| law | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then, for each set of the law's other parameters the trace is judged with (eight; one, empty, for a law without any), `<name> = <value>` for each of them, in declared order |
 
 - A *run* of a test is: `<name> = <value>` for each of its parameters, in declared order; `<reply>` for each `->` step, in the order they are evaluated, a step inside a loop once per turn; then the *world* at the end.
 - The *world* is `<state> = <value>` for each state of the program, in the order of the LIR's `states`; `<state>` is the qualified name (`todo.board.tasks`).
 - `<value>` is `show(value)`: what `"{x}"` prints for anything but `Text`, and `Text` in quotes with escapes (`src/crates/lir/src/eval/show.rs`). `<reply>` is `show` of the step's value, or `fail Name` / `fail Name(data)` when it was refused. `<step>` is `show` of the `Step`: `board.add("milk") -> Ok(1)`, `board.done(9) -> Err(fail NotFound)`.
-- A trace that is dropped, because the law is false of its drawn start for the drawn parameters, gives its lines like any other.
+- A trace that is dropped, because the law is false of its drawn start for some drawn parameters, gives its lines like any other.
 - The calls before a trace's start world, the steps of a `@given` parent, asserts, and the runs a shrinker makes give no lines.
 
 | Bytes | Digest |

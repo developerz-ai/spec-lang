@@ -1,6 +1,7 @@
 //! The check runner: every check of the program, with the engine's verdicts. A `@cases` row, a scenario (its `@given`
 //! world, then its steps), a property (generated arguments, the lowest failing run decides) and a law (`law.rs`).
 
+use super::draw::{Draw, Mentions, Seen};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
 use super::{Halt, R, Why, budget, digest};
@@ -222,7 +223,7 @@ impl<P: Program> Runner<P> {
             What::Case(row) => self.case(*row),
             What::TestCase { test, args } => self.test_case(*test, *args),
             What::Test(t) => self.end_of(*t).map(|end| end.digest),
-            What::Property { test, draw } => self.property(*test, *draw),
+            What::Property { test, mentions, draw } => self.property(*test, mentions, *draw),
             What::Law(l) => super::law::run(&self.start, self.cfg, *l),
         })
     }
@@ -241,12 +242,19 @@ impl<P: Program> Runner<P> {
         held.map(|()| digest).map_err(|h| Note::of(&h))
     }
 
-    fn property(&mut self, t: usize, draw: fn(&mut P, &mut Rng) -> R<Body<P>>) -> Result<u64, Note> {
+    fn property(
+        &mut self,
+        t: usize,
+        mentions: &Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Body<P>>,
+    ) -> Result<u64, Note> {
         let name = P::tests()[t].name;
         decide(self.cfg.runs, |run, seen| {
             let seed = seed_for(self.cfg.seed, name, u64::from(run));
             let mut m = self.start.machine()?;
-            let body = draw(&mut m, &mut Rng::new(seed)).map_err(|h| Note::of_gen(&h))?;
+            let mut rng = Rng::new(seed);
+            let args = draw(&mut m, &mut Draw::new(&mut rng, mentions, Seen::default()));
+            let body = args.map_err(|h| Note::of_gen(&h))?;
             let end = self.run_test(t, body, seen);
             end.map(|end| end.digest)
                 .map_err(|n| Note { message: format!("{} (run {run}, seed {seed})", n.message), ..n })
