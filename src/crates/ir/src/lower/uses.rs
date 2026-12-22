@@ -120,8 +120,8 @@ impl Lowerer {
     fn no_such(&self, u: &ast::Use) -> IrError {
         let name = &u.path.segments[0].name;
         let what = format!("`use {}` names no module and no library on the search path", u.path.dotted());
-        let searched = super::library::searched(&self.lib_path);
-        IrError::error("E-NAME-UNKNOWN", u.span, what).with_note(format!("looked for `{name}/` in: {searched}"))
+        let places = self.lib_path.places();
+        IrError::error("E-NAME-UNKNOWN", u.span, what).with_note(format!("looked for `{name}/` in: {places}"))
     }
 
     /// `a.b.c` as the module `a.b`, where the path writes it, and the name `c`.

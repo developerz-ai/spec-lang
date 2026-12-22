@@ -31,6 +31,7 @@ pub mod expr;
 mod form;
 pub mod ids;
 pub mod laws;
+mod libfiles;
 pub mod library;
 mod load;
 mod lower;

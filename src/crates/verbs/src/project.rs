@@ -5,7 +5,7 @@ use crate::{git, members};
 use spec_lang_check::CheckFailure;
 use spec_lang_diag::Diag;
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{LibPath, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project};
+use spec_lang_ir::{LibFrom, LibPath, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::SourceMap;
 use spec_lang_types::Checked;
@@ -183,8 +183,11 @@ impl Project {
 
     /// Whether a library the program uses is not as `commit` has it. One of another repository is as it is.
     pub(crate) fn libraries_differ(&self, p: &Program, commit: &str) -> bool {
-        let used = p.libraries.iter().filter_map(|l| self.libs.find(&l.name));
-        used.into_iter().any(|dir| git::same_repository(&self.dir, &dir) && git::differs(&dir, commit))
+        // One of the toolchain is part of what every key is made of.
+        p.libraries.iter().any(|l| match &l.from {
+            LibFrom::Dir(dir) => git::same_repository(&self.dir, dir) && git::differs(dir, commit),
+            LibFrom::Bundled => false,
+        })
     }
 
     /// The program with `edits`.

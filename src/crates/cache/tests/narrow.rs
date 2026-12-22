@@ -148,8 +148,8 @@ fn a_renamed_type_is_printed_by_its_new_name() {
 #[test]
 fn another_library_runs_everything() {
     let mut todo = Todo::new("library");
-    let cli = todo.libs.find("cli").unwrap();
-    let pretend = cli.join("pretend.slg");
+    let cli = todo.libs.find("cli").unwrap().path("cli");
+    let pretend = Path::new(&cli).join("pretend.slg");
     let text = std::fs::read_to_string(&pretend).unwrap();
     todo.libs.files.insert(pretend, format!("{text}\n// Another one."));
     assert_eq!(todo.reruns(&[], FEW).len(), 35);

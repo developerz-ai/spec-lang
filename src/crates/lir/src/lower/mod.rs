@@ -163,7 +163,7 @@ pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         vias: vec![Vec::new()],
         option_type: prog.option_type,
         result_type: prog.result_type,
-        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.from.to_string() }).collect(),
+        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), from: l.from.clone() }).collect(),
         sources: copy_sources(&prog.sources),
     };
     let facts = crate::facts::Facts::of(&lir);

@@ -44,7 +44,8 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | what a declaration becomes | `crates/ir/src/lower/decl/<kind>.rs`, into the tables of `crates/ir/src/program/` |
 | what an expression becomes | `crates/ir/src/lower/expr/<form>.rs` |
 | which notes exist, where, and what one means | `crates/ir/src/lower/note/<group>.rs`, one row per note |
-| what a library (`libs/<name>/`) adds, how `use` finds it | `crates/ir/src/lower/library/`, `crates/ir/src/library.rs`; never a library's name in Rust |
+| what a word (a note, trigger, handler, pretend) is, declared by a library or a program | `crates/ir/src/lower/decl/{note,handler}.rs`; who may use it: `crates/ir/src/lower/library/`; its arguments: `crates/ir/src/lower/note/args.rs` |
+| how `use` finds a library, and those in the binary | `crates/ir/src/library.rs`, `crates/{ir,emit}/build.rs`; never a library's name in Rust |
 | a form that is refused, and what it is called when it is | `crates/ir/src/form.rs`; the arm that refuses it is one call into the file that will run it |
 | a library method | `crates/engine/src/stdlib/<receiver>.rs`; `seq.rs` holds what List, Set and ranges share |
 | arithmetic of numbers beyond `Int` | `crates/ir/src/num/`; in the interpreter `crates/engine/src/eval/number.rs` |

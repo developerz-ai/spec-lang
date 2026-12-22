@@ -5,8 +5,8 @@ use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, Via};
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::{
-    Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, Listener, ModuleId, Over,
-    PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
+    Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, ModuleId,
+    Over, PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_world::Automaton;
@@ -131,11 +131,11 @@ pub struct Pattern {
     pub automaton: Automaton,
 }
 
-/// A loaded library: its name and the directory that holds its `vocab.slg` and `real/`.
+/// A loaded library, and where its files and its `real/` are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Library {
     pub name: String,
-    pub dir: String,
+    pub from: LibFrom,
 }
 
 /// One source module, `modules[0]` the built-in `core`.

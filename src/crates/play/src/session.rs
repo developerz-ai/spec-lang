@@ -1,11 +1,10 @@
 //! An open program: loaded, checked and linted once, then run one
 //! declaration at a time. The stages are those of `spec-lang test`.
 
-use crate::libraries::embedded;
 use crate::replay;
 use crate::shape::{arr, diagnostic, place};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{DeclRef, Program, load_sources_with};
+use spec_lang_ir::{DeclRef, LibPath, Program, load_sources_with};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Config, Judged, Runner, plan};
 use spec_lang_types::Checked;
@@ -49,7 +48,7 @@ pub fn open(sources: &[Source]) -> (Option<Session>, Json) {
 pub(crate) fn load(sources: &[Source]) -> Result<Program, (SourceMap, Vec<Diag>)> {
     let module = |path: &str| path.trim_end_matches(".slg").replace('/', ".");
     let sources = sources.iter().map(|(path, text)| (module(path), path.clone(), text.clone())).collect();
-    load_sources_with(sources, &embedded()).map_err(|f| (f.sources, f.errors))
+    load_sources_with(sources, &LibPath::bundled()).map_err(|f| (f.sources, f.errors))
 }
 
 fn opened(stage: &str, map: &SourceMap, diags: &[Diag], units: Json) -> Json {

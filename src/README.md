@@ -124,7 +124,7 @@ Every code is in [`crates/diag/codes.md`](crates/diag/codes.md) with what it enf
 
 ## Libraries
 
-`use cli;` that names no module of the project loads the library `cli`: the first `cli/vocab.slg` or `cli/contract.slg` found in the `libs/` directories beside the project and above it (nearest first), then in each directory of `SPEC_LANG_LIBS` (separated like `PATH`), then in the repository's `libs/` this toolchain was built from (`LibPath::builtin`, temporary until packages over git, decision 007). `../libs/README.md` has the layout. `crates/ir/src/lower/library/` reads it:
+`use cli;` that names no module of the project loads the library `cli`: the first `cli/vocab.slg` or `cli/contract.slg` found in the `libs/` directories beside the project and above it (nearest first), then in each directory of `SPEC_LANG_LIBS` (separated like `PATH`), then in the toolchain itself: `crates/ir/build.rs` puts the files `use` reads into the binary, `crates/emit/build.rs` the runtimes a printed project gets. `../libs/README.md` has the layout. `crates/ir/src/lower/library/` reads it:
 
 | File | Becomes |
 |---|---|

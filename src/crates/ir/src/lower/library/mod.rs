@@ -7,5 +7,5 @@ mod find;
 mod uses;
 mod words;
 
-pub(crate) use find::{LibSource, find_libraries, searched};
+pub(crate) use find::{LibSource, find_libraries};
 pub(crate) use words::{Role, form};

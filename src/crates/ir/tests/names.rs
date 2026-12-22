@@ -48,7 +48,7 @@ fn load(modules: &[(&str, &str)]) -> Program {
     let sources = modules.iter().map(|(name, text)| (name.to_string(), format!("{name}.slg"), text.to_string()));
     let files = [("vocab", VOCAB), ("pretend", PRETEND)]
         .map(|(name, text)| (PathBuf::from(format!("libs/box/{name}.slg")), text.to_string()));
-    let libs = LibPath { dirs: vec!["libs".into()], files: files.into() };
+    let libs = LibPath { dirs: vec!["libs".into()], files: files.into(), bundled: false };
     load_sources_with(sources.collect(), &libs).unwrap_or_else(|e| panic!("{}", e.render()))
 }
 

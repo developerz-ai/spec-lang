@@ -34,13 +34,13 @@ For `use cli;` with no module `cli` in the project, the first directory that hol
 
 1. `libs/` beside the project, then in each directory above it, nearest first (for `pocs/todo-app/src`: `pocs/todo-app/libs`, `pocs/libs`, then this directory);
 2. each directory in `SPEC_LANG_LIBS`, separated like `PATH`;
-3. this directory, as the toolchain was built (temporary: until packages come over git, [decision 007](../docs/decisions/007-packages-over-git.md), libraries travel with the toolchain).
+3. the toolchain: every file of this directory that `use` or a build reads is in the binary, runtimes included, so it needs no checkout.
 
 Nothing else is ever read: no install step, no code runs at load.
 
 ## Limits
 
-- The search path is a stopgap. A lock file with a commit and a hash per library ([35](../docs/idea/35-packages.md)) replaces steps 1 to 3; until then, two checkouts can see different libraries under one name.
+- Steps 1 and 2 are a stopgap. A lock file with a commit and a hash per library ([35](../docs/idea/35-packages.md)) replaces them; until then, two checkouts can see different libraries under one name.
 - `cli`, `game` and `raylib` are written for two POCs, `text` and `desktop` for one example of the docs. A second program of each kind will find what they lack.
 - `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` has none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.

@@ -115,8 +115,8 @@ fn a_library_without_a_contract_is_a_module_of_words() {
 fn the_search_path_finds_libs_beside_the_project_first() {
     let dir = root("walk", &[("libs/bell/vocab.slg", BELL_VOCAB), ("app/src/m.slg", "use bell;\n")]);
     let path = LibPath::for_project(&dir.join("app/src"));
-    assert_eq!(path.find("bell").unwrap().canonicalize().unwrap(), dir.join("libs/bell").canonicalize().unwrap());
-    assert!(path.find("cli").is_some(), "the builtin root comes last");
+    assert_eq!(path.find("bell"), Some(LibFrom::Dir(dir.canonicalize().unwrap().join("libs/bell"))));
+    assert_eq!(path.find("cli"), Some(LibFrom::Bundled), "the toolchain's own come last");
     assert!(load_project(&dir.join("app/src")).is_ok());
 }
 
@@ -137,7 +137,7 @@ fn a_handler_two_libraries_offer_is_ambiguous() {
 fn a_library_held_in_memory_needs_no_disk() {
     let files = [("vocab.slg", "@allows(app) note bin(name: Text);\n"), ("contract.slg", "pub fn one() -> Int = 1;\n")]
         .map(|(name, text)| (Path::new("held/small").join(name), text.to_string()));
-    let path = LibPath { dirs: vec!["held".into()], files: files.into() };
+    let path = LibPath { dirs: vec!["held".into()], files: files.into(), bundled: false };
     let sources =
         vec![("m".to_string(), "m.slg".to_string(), "use small;\nfn two() -> Int = small.one() + 1;\n".to_string())];
     let p = spec_lang_ir::load_sources_with(sources, &path).unwrap_or_else(|f| panic!("{}", f.render()));

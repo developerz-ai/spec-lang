@@ -63,7 +63,7 @@ pub fn location(lir: &Lir, span: Span) -> String {
 
 fn source_path(lir: &Lir, path: &str) -> String {
     let in_library = |l: &spec_lang_lir::Library| {
-        let rest = path.strip_prefix(l.dir.trim_end_matches('/'))?.strip_prefix('/')?;
+        let rest = path.strip_prefix(l.from.path(&l.name).trim_end_matches('/'))?.strip_prefix('/')?;
         Some(format!("{}/{rest}", l.name))
     };
     let of_module = |m: &spec_lang_lir::Module| {

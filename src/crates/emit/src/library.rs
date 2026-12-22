@@ -17,14 +17,14 @@
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
 use crate::names::kebab;
+use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_ir::LibFrom;
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::manifest::{Manifest, NoteValue};
 use spec_lang_lir::{Body, Info, Lir, OutFile};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
-const CONF: &str = "runtime.conf";
 const ONCE: &[&str] = &["entry", "module", "executable", "link", "build"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
 
@@ -32,8 +32,7 @@ const REPEATED: &[&str] = &["requires", "provides", "package"];
 #[derive(Clone, Debug)]
 pub struct Runtime {
     pub library: String,
-    /// `libs/<library>/real/<lang>`.
-    pub dir: PathBuf,
+    real: Real,
     conf: BTreeMap<String, Vec<String>>,
 }
 
@@ -59,14 +58,18 @@ impl Runtime {
         self.conf.get(key).into_iter().flatten().map(String::as_str)
     }
 
+    /// Where it is, for a message.
+    pub fn place(&self) -> String {
+        self.real.place()
+    }
+
     /// Its files, under `into` (empty: the project's root), in path order. Not `runtime.conf`, a `README.md` or a
     /// dotfile: those are the directory's own.
     pub fn files(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        let mut out = Vec::new();
-        copy(&self.dir, into, &mut out).map_err(|e| unreadable(&self.dir, &e))?;
-        let conf = if into.is_empty() { CONF.to_string() } else { format!("{into}/{CONF}") };
-        out.retain(|f| f.path != conf);
-        out.sort_by(|a, b| a.path.cmp(&b.path));
+        let mut out = self.real.files().map_err(|e| unreadable(&self.real, &e))?;
+        if !into.is_empty() {
+            out.iter_mut().for_each(|f| f.path = format!("{into}/{}", f.path));
+        }
         Ok(out)
     }
 
@@ -84,7 +87,7 @@ impl Runtimes {
         let mut all: Vec<Runtime> = Vec::new();
         for library in needed(lir, facts, app, &mut errors) {
             match find(lir, &library, lang) {
-                Some(dir) => read(app, &library, dir).map_or_else(|d| errors.push(d), |r| all.push(r)),
+                Some(real) => read(app, &library, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
                 None => {
                     let place = format!("libs/{library}/real/{lang}/{CONF}");
                     errors.push(refuse(app, format!("library `{library}` has no runtime for {lang} ({place})")));
@@ -100,7 +103,7 @@ impl Runtimes {
                     continue;
                 }
                 match find(lir, &role, lang) {
-                    Some(dir) => read(app, &role, dir).map_or_else(|d| errors.push(d), |r| all.push(r)),
+                    Some(real) => read(app, &role, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
                     None => errors.push(refuse(app, format!("none of its libraries provides `{role}` for {lang}"))),
                 }
             }
@@ -135,8 +138,8 @@ fn refuse(app: &Manifest, why: String) -> Diag {
     Diag::unsupported(app.span, format!("app {}: {why}", app.name)).with_decl(app.qualified.clone())
 }
 
-fn unreadable(path: &Path, e: &std::io::Error) -> Diag {
-    Diag::load(format!("{}: {e}", path.display()))
+fn unreadable(real: &Real, e: &std::io::Error) -> Diag {
+    Diag::load(format!("{}: {e}", real.place()))
 }
 
 /// The libraries an app needs, each once, in this order: shape, notes, triggers, handlers, foreign declarations. The
@@ -169,21 +172,26 @@ fn without_library(info: &Info, symbol: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
 }
 
-/// `real/<lang>/` of the library: where `use` found it, else beside a library that was found.
-fn find(lir: &Lir, library: &str, lang: &str) -> Option<PathBuf> {
-    let loaded = lir.libraries.iter().filter(|l| l.name == library).map(|l| PathBuf::from(&l.dir));
-    let beside = lir.libraries.iter().filter_map(|l| Some(Path::new(&l.dir).parent()?.join(library)));
-    loaded.chain(beside).map(|d| d.join("real").join(lang)).find(|d| d.join(CONF).is_file())
+/// The runtime of a library: of one that `use` found, where it found it; of one that a runtime requires, beside those
+/// that were found or in the toolchain.
+fn find(lir: &Lir, library: &str, lang: &str) -> Option<Real> {
+    if let Some(found) = lir.libraries.iter().find(|l| l.name == library) {
+        return Real::of(&found.from, library, lang);
+    }
+    let beside = lir.libraries.iter().filter_map(|l| match &l.from {
+        LibFrom::Dir(dir) => Some(LibFrom::Dir(dir.parent()?.join(library))),
+        LibFrom::Bundled => None,
+    });
+    beside.chain([LibFrom::Bundled]).find_map(|from| Real::of(&from, library, lang))
 }
 
-fn read(app: &Manifest, library: &str, dir: PathBuf) -> Result<Runtime, Diag> {
-    let path = dir.join(CONF);
-    let text = std::fs::read_to_string(&path).map_err(|e| unreadable(&path, &e))?;
+fn read(app: &Manifest, library: &str, real: Real) -> Result<Runtime, Diag> {
+    let text = real.conf().map_err(|e| unreadable(&real, &e))?;
     let conf = parse(&text).map_err(|(line, why)| {
-        let at = format!("{}:{line}: {why}", path.display());
+        let at = format!("{}/{CONF}:{line}: {why}", real.place());
         Diag::new(Severity::Error, "E-UNSUPPORTED", at).with_decl(app.qualified.clone())
     })?;
-    Ok(Runtime { library: library.to_string(), dir, conf })
+    Ok(Runtime { library: library.to_string(), real, conf })
 }
 
 /// The keys of a `runtime.conf`, or the line that is wrong and why.
@@ -231,35 +239,6 @@ fn executable(app: &Manifest, runner: &Runtime) -> Result<String, Diag> {
         return Err(refuse(app, format!("an executable named {name:?}: letters, digits, `.`, `_` and `-` only")));
     }
     Ok(name)
-}
-
-fn copy(dir: &Path, into: &str, out: &mut Vec<OutFile>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        let name = path.file_name().and_then(|n| n.to_str());
-        let name = name.ok_or_else(|| std::io::Error::other(format!("{}: not a UTF-8 name", path.display())))?;
-        if name.starts_with('.') || name == "README.md" {
-            continue;
-        }
-        let to = if into.is_empty() { name.to_string() } else { format!("{into}/{name}") };
-        if path.is_dir() {
-            copy(&path, &to, out)?;
-        } else {
-            out.push(OutFile::new(to, std::fs::read(&path)?, is_executable(&path)?));
-        }
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> std::io::Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(std::fs::metadata(path)?.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable(_: &Path) -> std::io::Result<bool> {
-    Ok(false)
 }
 
 #[cfg(test)]

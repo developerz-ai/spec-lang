@@ -5,7 +5,7 @@
 use super::LibSource;
 use crate::error::IrError;
 use crate::ids::*;
-use crate::library::{LibFrom, Library};
+use crate::library::Library;
 use crate::lower::cx::R;
 use crate::lower::note::clauses;
 use crate::lower::{Entry, Lowerer, Tree};
@@ -24,7 +24,7 @@ impl Lowerer {
     /// each with the module it is of.
     pub(crate) fn library_modules(&mut self, sources: Vec<LibSource>) -> Vec<Tree> {
         let mut trees = Vec::new();
-        for LibSource { name, dir, vocab, pretend, contract, hash } in sources {
+        for LibSource { name, from, vocab, pretend, contract, hash } in sources {
             let contract = contract.and_then(|c| self.prog.find_module(&c)).map(|m| m.id);
             let module = contract.unwrap_or_else(|| {
                 let id = ModuleId(next_id(self.prog.modules.len()));
@@ -32,7 +32,7 @@ impl Lowerer {
                 id
             });
             self.prog.modules[module.index()].library = Some(name.clone());
-            self.prog.libraries.push(Library { name, from: LibFrom::Dir(dir), hash, module });
+            self.prog.libraries.push(Library { name, from, hash, module });
             for (file, is) in [(vocab, Role::Vocabulary), (pretend, Role::Pretend)] {
                 trees.extend(file.map(|file| Tree { module, file: Arc::new(file), is }));
             }

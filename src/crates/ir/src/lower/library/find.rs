@@ -1,17 +1,16 @@
 //! Finding `libs/<name>/` for every `use` that names a library, and parsing its files.
 
 use crate::error::IrError;
-use crate::library::LibPath;
+use crate::library::{LibFrom, LibPath};
 use crate::lower::core::is_core;
 use spec_lang_syntax::ast;
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
-use std::path::PathBuf;
 
 /// A library's files, parsed.
 pub(crate) struct LibSource {
     pub(crate) name: String,
-    pub(crate) dir: PathBuf,
+    pub(crate) from: LibFrom,
     pub(crate) vocab: Option<ast::File>,
     pub(crate) pretend: Option<ast::File>,
     /// The module name of its `contract.slg`, when that declares anything.
@@ -60,26 +59,24 @@ impl Finder<'_> {
         if is_core(name) || self.found.iter().any(|l| l.name == name) || self.open.iter().any(|o| o == name) {
             return;
         }
-        let Some(dir) = self.libs.find(name) else { return };
+        let Some(from) = self.libs.find(name) else { return };
         self.open.push(name.to_string());
         let mut hash = Sha256::new();
-        let [vocab, pretend, contract] = ["vocab.slg", "pretend.slg", "contract.slg"].map(|file| {
-            let path = dir.join(file);
-            self.libs.is_file(&path).then(|| self.parse(file, &path, &mut hash)).flatten()
-        });
+        let [vocab, pretend, contract] = ["vocab.slg", "pretend.slg", "contract.slg"]
+            .map(|file| self.libs.has(&from, name, file).then(|| self.parse(&from, name, file, &mut hash)).flatten());
         let uses = [&vocab, &contract].into_iter().flatten().flat_map(|f| &f.uses);
         let needs: Vec<String> = uses.filter_map(|u| Some(u.path.segments.first()?.name.clone())).collect();
         needs.iter().for_each(|n| self.load(n));
         self.open.retain(|o| o != name);
         let contract = contract.filter(|c| !c.decls.is_empty()).map(|c| {
-            self.contracts.push((name.to_string(), dir.join("contract.slg").display().to_string(), c));
+            self.contracts.push((name.to_string(), format!("{}/contract.slg", from.path(name)), c));
             name.to_string()
         });
-        self.found.push(LibSource { name: name.to_string(), dir, vocab, pretend, contract, hash: hash.finish() });
+        self.found.push(LibSource { name: name.to_string(), from, vocab, pretend, contract, hash: hash.finish() });
     }
 
-    fn parse(&mut self, file: &str, path: &std::path::Path, hash: &mut Sha256) -> Option<ast::File> {
-        let text = match self.libs.read(path) {
+    fn parse(&mut self, from: &LibFrom, name: &str, file: &str, hash: &mut Sha256) -> Option<ast::File> {
+        let text = match self.libs.read(from, name, file) {
             Ok(text) => text,
             Err(f) => {
                 self.errors.extend(f.errors);
@@ -88,14 +85,9 @@ impl Finder<'_> {
         };
         hash.part(file.as_bytes());
         hash.part(text.as_bytes());
-        let id = self.map.add(SourceFile::new(path.display().to_string(), text.clone(), 1));
+        let id = self.map.add(SourceFile::new(format!("{}/{file}", from.path(name)), text.clone(), 1));
         let (tree, wrong) = parse_all(id, &text);
         self.errors.extend(wrong.iter().map(IrError::syntax));
         wrong.is_empty().then_some(tree)
     }
-}
-
-/// Where a library was looked for, for a `use` that found nothing.
-pub(crate) fn searched(libs: &LibPath) -> String {
-    libs.dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
 }

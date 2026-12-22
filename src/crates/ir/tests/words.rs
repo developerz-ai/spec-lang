@@ -8,7 +8,7 @@ use std::path::PathBuf;
 fn try_load(modules: &[(&str, &str)], libs: &[(&str, &str)]) -> Result<Program, Vec<IrError>> {
     let sources = modules.iter().map(|(name, text)| (name.to_string(), format!("{name}.slg"), text.to_string()));
     let files = libs.iter().map(|(path, text)| (PathBuf::from("libs").join(path), text.to_string()));
-    let path = LibPath { dirs: vec!["libs".into()], files: files.collect() };
+    let path = LibPath { dirs: vec!["libs".into()], files: files.collect(), bundled: false };
     load_sources_with(sources.collect(), &path).map_err(|f| f.errors)
 }
 

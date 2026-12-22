@@ -57,7 +57,7 @@ impl<'a> Library<'a> {
     fn of(r: &'a Runtime) -> Result<Self, Diag> {
         match (r.get("entry"), r.get("module")) {
             (Some(entry), Some(module)) => Ok(Library { entry, module }),
-            _ => Err(problem(format!("{}/runtime.conf names no `entry` and `module`", r.dir.display()))),
+            _ => Err(problem(format!("{}/runtime.conf names no `entry` and `module`", r.place()))),
         }
     }
 }
