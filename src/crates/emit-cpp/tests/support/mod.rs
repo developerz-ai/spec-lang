@@ -1,4 +1,5 @@
-//! Programs printed as one batch project, built, and run.
+//! Programs printed as one batch project, built, and run. The tests of every crate write into one folder: what these
+//! make is under `emit-cpp` there.
 
 use spec_lang_emit_cpp::PRINTER;
 use spec_lang_lir::{Lir, Printer};
@@ -10,7 +11,7 @@ pub struct Batch(PathBuf);
 
 impl Batch {
     pub fn built(project: &str, programs: &[(String, &Lir)]) -> Batch {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(project);
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp").join(project);
         // What an earlier run built is kept: only a file that changed is compiled again.
         let batch: Vec<(&str, &Lir)> = programs.iter().map(|(name, lir)| (name.as_str(), *lir)).collect();
         for f in PRINTER.batch(&batch).unwrap_or_else(|ds| panic!("{ds:?}")) {

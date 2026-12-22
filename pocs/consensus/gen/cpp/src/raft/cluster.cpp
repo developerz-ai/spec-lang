@@ -84,12 +84,12 @@ bool valid(const World& value) {
     return slg_program::raft::model::valid_server_no(entry.first);
   }) && std::ranges::all_of(value.servers, [](const auto& entry) { return valid(entry.second); })) &&
          std::ranges::all_of(value.net, [](const auto& item) { return valid(item); }) &&
-         (std::ranges::all_of(value.elected, [](const auto& entry_2) {
-    return slg_program::raft::model::valid_term(entry_2.first);
-  }) && std::ranges::all_of(value.elected, [](const auto& entry_2) {
-    return std::ranges::all_of(entry_2.second,
-                               [](const auto& item_2) { return slg_program::raft::model::valid_server_no(item_2); });
-  })) && std::ranges::all_of(value.applied, [](const auto& item_3) { return valid(item_3); });
+         (std::ranges::all_of(value.elected, [](const auto& entry) {
+    return slg_program::raft::model::valid_term(entry.first);
+  }) && std::ranges::all_of(value.elected, [](const auto& entry) {
+    return std::ranges::all_of(entry.second,
+                               [](const auto& item) { return slg_program::raft::model::valid_server_no(item); });
+  })) && std::ranges::all_of(value.applied, [](const auto& item) { return valid(item); });
 }
 
 bool valid_arrivals(const Arrivals& value) {

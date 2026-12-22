@@ -27,7 +27,7 @@ bool valid(const Plan& value) {
   return (std::ranges::all_of(value.feeds, [](const auto& entry) { return valid(entry.first); }) &&
           std::ranges::all_of(value.feeds, [](const auto& entry) {
     return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
-  })) && (std::ranges::all_of(value.waits, [](const auto& entry_2) { return valid(entry_2.first); }));
+  })) && (std::ranges::all_of(value.waits, [](const auto& entry) { return valid(entry.first); }));
 }
 
 rt::Text show(const Move& value) {

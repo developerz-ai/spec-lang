@@ -26,7 +26,14 @@ pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
 
 /// Whether there is anything to see in a value of `d`: one that repeats, there or inside.
 fn shows(g: &Gen<'_>, d: &DTy) -> bool {
-    repeats(g, d) || d.inside().into_iter().any(|x| shows(g, x))
+    let named = match d {
+        DTy::Named(t) => match &g.lir.ty(*t).def {
+            TypeDef::Alias { of } => Some(of),
+            _ => None,
+        },
+        _ => None,
+    };
+    repeats(g, d) || named.into_iter().chain(d.inside()).any(|x| shows(g, x))
 }
 
 /// The functions that see the values of a type, numbered as they are first asked for.

@@ -116,9 +116,9 @@ fn hold(project: &str, programs: Vec<(String, Lir, Vec<End<'_>>)>) {
     let batch = Batch::built(project, &programs.iter().map(|(name, lir, _)| (name.clone(), lir)).collect::<Vec<_>>());
     let mut wrong = Vec::new();
     for (name, _, expected) in &programs {
-        let said = batch.run(name, &[]).1;
+        let (code, said, complaint) = batch.run(name, &[]);
         let ends: Vec<(&str, &str)> = said.lines().map(|l| (field(l, "check"), end(l))).collect();
-        assert_eq!(ends.len(), expected.len(), "{name}: {said}");
+        assert_eq!(ends.len(), expected.len(), "{name} ended with {code:?}: {said}{complaint}");
         for (e, (check, end)) in expected.iter().zip(ends) {
             assert_eq!(e.check, check);
             if e.stops.unwrap_or("pass") != end {

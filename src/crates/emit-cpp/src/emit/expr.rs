@@ -2,6 +2,7 @@
 //! leaves the order of siblings open and it could show, they are bound to
 //! temporaries in order first.
 
+use super::pattern::is_place;
 use super::{Code, Declared, Fx, Ret, prims, value};
 use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
@@ -36,19 +37,19 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::CallFn { func, args } => {
                 let d = self.g.lir.func(*func);
                 let lead = if self.g.fn_ctx(*func) { Some(self.ctx(e.span)) } else { None };
-                self.call(&self.g.fn_name(*func), lead, &d.params, args, &e.ty, d.result == LTy::Unit)
+                self.call(&self.g.fn_name(*func), lead, &d.params, args, &e.ty, &self.g.facts.expr(e))
             }
             ExprKind::CallRule { rule, args } => {
                 let d = self.g.lir.rule(*rule);
                 let lead = Some(self.ctx(e.span));
-                self.call(&self.g.rule_name(*rule), lead, &d.params, args, &e.ty, d.result == LTy::Unit)
+                self.call(&self.g.rule_name(*rule), lead, &d.params, args, &e.ty, &self.g.facts.expr(e))
             }
             ExprKind::Effect { handler, op, args, .. } => {
                 let o = &self.g.lir.handler(*handler).ops[*op as usize];
                 let target = format!("{}.{}", self.handler(*handler, e.span), self.g.op_name(*handler, *op));
                 let refs: Vec<&Expr> = args.iter().collect();
                 let void = o.result == LTy::Unit;
-                self.ordered(&refs, &e.ty, |a| {
+                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
                     let call = format!("{target}({})", a.iter().map(|x| x.at(2)).collect::<Vec<_>>().join(", "));
                     if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
                 })
@@ -59,17 +60,17 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Prim { op, args, .. } => {
                 if let (Prim::IntWrap, Some((name, sides))) = (op, prims::wrapping(args, &e.ty)) {
                     let call = |a: &[Code]| Code::atom(format!("rt::{name}({}, {})", a[0].at(2), a[1].at(2)));
-                    return self.ordered(&sides, &e.ty, call);
+                    return self.ordered(&sides, &e.ty, &Effects::default(), call);
                 }
                 let refs: Vec<&Expr> = args.iter().collect();
                 let g = self.g;
-                self.ordered(&refs, &e.ty, |a| prims::on(g, *op, &refs, a, &e.ty))
+                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| prims::on(g, *op, &refs, a, &e.ty))
             }
             ExprKind::Lambda(l) => self.lambda(l, false),
             ExprKind::CallLambda { callee, args } => {
                 let mut refs: Vec<&Expr> = vec![callee];
                 refs.extend(args.iter());
-                self.ordered(&refs, &e.ty, |a| {
+                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
                     Code::atom(format!(
                         "{}({})",
                         a[0].at(16),
@@ -122,7 +123,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Fail { name, args, .. } => {
                 let refs: Vec<&Expr> = args.iter().collect();
                 let name = string_literal(name);
-                self.ordered(&refs, &e.ty, |a| {
+                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
                     let mut all = vec![name.clone()];
                     all.extend(a.iter().map(|x| x.at(2)));
                     Code::atom(format!("rt::fail({})", all.join(", ")))
@@ -132,12 +133,15 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Hole(h) => Code::atom(format!("rt::hole({})", string_literal(h))),
             ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::SetOf(xs) => {
                 // A braced list is evaluated in order.
-                let items: Vec<String> = xs.iter().map(|x| self.expr(x).at(2)).collect();
+                let items = match &e.kind {
+                    ExprKind::Tuple(_) => self.together(&xs.iter().collect::<Vec<_>>()),
+                    _ => xs.iter().map(|x| self.expr(x).at(2)).collect(),
+                };
                 Code::atom(format!("{}{{{}}}", self.g.ty(&e.ty), items.join(", ")))
             }
             ExprKind::MapOf(pairs) => {
                 let items: Vec<String> =
-                    pairs.iter().map(|(k, v)| format!("{{{}, {}}}", self.expr(k).at(2), self.expr(v).at(2))).collect();
+                    pairs.iter().map(|(k, v)| format!("{{{}}}", self.together(&[k, v]).join(", "))).collect();
                 let distinct = pairs.iter().all(|(k, _)| matches!(k.kind, ExprKind::Int(_) | ExprKind::Text(_)))
                     && (1..pairs.len()).all(|i| pairs[..i].iter().all(|(k, _)| !same_literal(k, &pairs[i].0)));
                 if distinct {
@@ -194,11 +198,30 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// Siblings in the language's order: plain when C++ may pick any order, else through temporaries.
-    pub fn ordered(&mut self, parts: &[&Expr], ty: &LTy, build: impl FnOnce(&[Code]) -> Code) -> Code {
+    /// The parts of a tuple or a pair: evaluated in order, but copied only when all of them are there.
+    fn together(&mut self, parts: &[&Expr]) -> Vec<String> {
+        let mut items = Vec::new();
+        for (i, x) in parts.iter().enumerate() {
+            let code = self.expr(x);
+            let mut later = Effects::default();
+            parts[i + 1..].iter().for_each(|x| later.add(&self.g.facts.expr(x)));
+            items.push(if refers(x) && self.writes_to(&later, x) { copied(&code) } else { code }.at(2));
+        }
+        items
+    }
+
+    /// Whether what does `fx` writes a state or a local that `e` reads.
+    pub fn writes_to(&self, fx: &Effects, e: &Expr) -> bool {
+        let read = self.g.facts.expr(e);
+        !fx.writes.is_disjoint(&read.reads) || !fx.locals_written.is_disjoint(&read.locals_read)
+    }
+
+    /// Siblings in the language's order: plain when C++ may pick any order, else through temporaries. `fx` is
+    /// what evaluating all of it does.
+    fn ordered(&mut self, parts: &[&Expr], ty: &LTy, fx: &Effects, build: impl FnOnce(&[Code]) -> Code) -> Code {
         self.push_scope();
         let mut body = String::new();
-        let codes = self.siblings(parts, "arg", &Effects::default(), &mut body);
+        let codes = self.siblings(parts, "arg", &Effects::default(), fx, &mut body);
         let built = build(&codes);
         self.pop_scope();
         if body.is_empty() {
@@ -208,15 +231,23 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Siblings as operands of one C++ expression: one that must come before a later one, or before what the
-    /// expression does `then`, is bound in `out` first.
-    pub fn siblings(&mut self, parts: &[&Expr], name: &str, then: &Effects, out: &mut String) -> Vec<Code> {
+    /// expression does `then`, is bound in `out` first. What it is handed by reference is not there any more
+    /// once something `meanwhile` writes that place.
+    pub fn siblings(
+        &mut self,
+        parts: &[&Expr],
+        name: &str,
+        then: &Effects,
+        meanwhile: &Effects,
+        out: &mut String,
+    ) -> Vec<Code> {
         let mut fx: Vec<Effects> = parts.iter().map(|p| self.g.facts.expr(p)).collect();
         fx.push(then.clone());
         let mut codes = Vec::new();
         for (i, p) in parts.iter().enumerate() {
             let code = self.arg(p);
             codes.push(if fx[i + 1..].iter().all(|later| fx[i].commutes(later)) {
-                code
+                if !self.g.by_value(&p.ty) && refers(p) && self.writes_to(meanwhile, p) { copied(&code) } else { code }
             } else {
                 let name = self.fresh(name);
                 let _ = writeln!(out, "const auto {name} = {};", code.at(2));
@@ -281,7 +312,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         params: &[spec_lang_lir::Param],
         args: &[Option<Expr>],
         ty: &LTy,
-        void: bool,
+        fx: &Effects,
     ) -> Code {
         let given = args.iter().rposition(Option::is_some).map_or(0, |i| i + 1).max(self.g.first_cpp_default(params));
         let finish = |mut all: Vec<String>| {
@@ -289,13 +320,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                 all.insert(0, l.clone());
             }
             let call = format!("{name}({})", all.join(", "));
-            if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
+            if *ty == LTy::Unit { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
         };
         let in_steps = |d: &Expr| !super::closed(d);
         if !(0..given).any(|i| args[i].is_none() && params[i].default.as_ref().is_some_and(in_steps)) {
             let exprs: Vec<&Expr> =
                 (0..given).filter_map(|i| args[i].as_ref().or(params[i].default.as_ref())).collect();
-            return self.ordered(&exprs, ty, |a| finish(a.iter().map(|x| x.at(2)).collect()));
+            return self.ordered(&exprs, ty, fx, |a| finish(a.iter().map(|x| x.at(2)).collect()));
         }
         self.push_scope();
         let mut body = String::new();
@@ -384,7 +415,9 @@ impl<'g, 'a> Fx<'g, 'a> {
             if op.is_containment() { prims::apply(op, &[right, left]) } else { prims::apply(op, &[left, right]) }
         };
         if let [(op, right)] = links {
-            return self.ordered(&[first, right], &whole.ty, |a| link(*op, a[0].clone(), a[1].clone()));
+            return self.ordered(&[first, right], &whole.ty, &self.g.facts.expr(whole), |a| {
+                link(*op, a[0].clone(), a[1].clone())
+            });
         }
         // A chain: each right side runs once, and only while every earlier link held.
         let repeatable =
@@ -489,6 +522,50 @@ pub fn int_literal(n: i128) -> Code {
         Code::new(format!("-{}_i", n.unsigned_abs()), 15)
     } else {
         Code::atom(format!("{n}_i"))
+    }
+}
+
+/// Whether C++ has `e` as a reference to where it stands: a state, a local, a field, or what the runtime gives as an
+/// `Item`.
+pub fn refers(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::If { then, els, .. } => refers(then) && refers(els),
+        _ => is_place(e) || container(e).is_some(),
+    }
+}
+
+/// The value at a place, which may change after.
+fn copied(place: &Code) -> Code {
+    Code::atom(format!("auto({})", place.at(2)))
+}
+
+/// Whether what C++ refers to with `e` is there after the expression: no item of a value that has no place.
+pub fn stands(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::If { then, els, .. } => stands(then) && stands(els),
+        _ => is_place(e) || container(e).is_some_and(stands),
+    }
+}
+
+/// The list or the map of which the runtime gives an item by reference (`Item` in `rt/collections.hpp`).
+fn container(e: &Expr) -> Option<&Expr> {
+    match &e.kind {
+        ExprKind::Prim {
+            op:
+                Prim::ListIndex
+                | Prim::MapIndex
+                | Prim::ArrayIndex
+                | Prim::ListFirst
+                | Prim::ListLast
+                | Prim::ListMin
+                | Prim::ListMax
+                | Prim::ListMinBy
+                | Prim::ListMaxBy,
+            args,
+            ..
+        } => args.first(),
+        ExprKind::Field { recv, .. } => container(recv),
+        _ => None,
     }
 }
 

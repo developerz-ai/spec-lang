@@ -19,9 +19,7 @@ rt::Text show(const Told& value) {
 bool valid(const Told& value) {
   return std::ranges::all_of(value.past, [](const auto& item) {
     return slg_program::sheet::laws::valid_sheet(item);
-  }) && std::ranges::all_of(value.future, [](const auto& item_2) {
-    return slg_program::sheet::laws::valid_sheet(item_2);
-  });
+  }) && std::ranges::all_of(value.future, [](const auto& item) { return slg_program::sheet::laws::valid_sheet(item); });
 }
 
 // each step finds what the one before it left, going on or going back

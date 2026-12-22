@@ -175,10 +175,11 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
                 first.push_str("g.enter();\n");
             }
-            let mut fx = Fx::new(g, None, crate::emit::no_span());
-            let conform = fx.conform(&d, "value").map_or("[](const auto&) { return true; }".to_string(), |c| {
-                format!("[&](const {ty}& value) {{ return {c}; }}")
-            });
+            let conform = g
+                .conform(&d, "value", crate::emit::no_span())
+                .map_or("[](const auto&) { return true; }".to_string(), |c| {
+                    format!("[&](const {ty}& value) {{ return {c}; }}")
+                });
             let name = string_literal(&ty);
             let mut body = if takes {
                 let change = match self.change(&d) {

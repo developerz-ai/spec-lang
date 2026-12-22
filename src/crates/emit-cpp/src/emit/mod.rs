@@ -69,7 +69,27 @@ impl<'a> Gen<'a> {
         };
         while g.find_fn_ctx() {}
         g.plain_consts = g.find_plain_consts();
+        while g.unmake_plain_const() {}
         g
+    }
+
+    /// A constant that needs a lambda, or one that is no value in a header, is none either; whether there was one.
+    fn unmake_plain_const(&mut self) -> bool {
+        let found = self.lir.consts.iter().zip(&self.plain_consts).position(|(c, plain)| {
+            let mut stands = self.stands_outside(&c.value);
+            walk::exprs(&c.value, &mut |x| stands &= !matches!(x.kind, ExprKind::Const(c) if !self.const_is_plain(c)));
+            *plain && !stands
+        });
+        found.map(|i| self.plain_consts[i] = false).is_some()
+    }
+
+    /// Whether `e` can be written outside every body: a lambda there may not say `[&]`, whatever it reads.
+    fn stands_outside(&self, e: &Expr) -> bool {
+        // What it refuses is said where `e` is printed.
+        let refused = self.errors.borrow().len();
+        let stands = !Fx::new(self, None, e.span).expr_typed(e).contains("[&]");
+        self.errors.borrow_mut().truncate(refused);
+        stands
     }
 
     /// One pass over every `fn`; whether one more needs the machine.
@@ -418,7 +438,8 @@ impl<'a> Gen<'a> {
     /// The first parameter from which every later one has a closed default, a C++ default argument. Arguments before it
     /// are always written at the call.
     pub fn first_cpp_default(&self, params: &[Param]) -> usize {
-        params.iter().rposition(|p| !p.default.as_ref().is_some_and(closed)).map_or(0, |i| i + 1)
+        let stands = |d: &Expr| closed(d) && self.stands_outside(d);
+        params.iter().rposition(|p| !p.default.as_ref().is_some_and(stands)).map_or(0, |i| i + 1)
     }
 
     /// A field's default when it stands in the struct. One that makes a value of a type that can hold itself, or a

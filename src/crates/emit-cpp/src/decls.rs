@@ -431,7 +431,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let of_variant = &g.names.variants[t.index()];
     let valid = format!("bool {}(const {name}& value)", bare(&g.valid_name(t)));
     let checks = g.checks(&DTy::Named(t));
-    let mut fx = Fx::new(g, None, d.info.span);
+    let conform = |of: &DTy, value: &str| g.conform(of, value, d.info.span);
     if d.recursive {
         let fields = &g.names.fields[t.index()];
         for (vn, fields) in of_variant.iter().zip(fields) {
@@ -444,7 +444,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     match &d.def {
         TypeDef::RuleSet { .. } | TypeDef::Template => {}
         TypeDef::Alias { of } => {
-            if let Some(c) = fx.conform(of, "value") {
+            if let Some(c) = conform(of, "value") {
                 let _ = writeln!(out, "{valid} {{\nreturn {c};\n}}\n");
             }
         }
@@ -458,7 +458,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                 let parts: Vec<String> = fields
                     .iter()
                     .enumerate()
-                    .filter_map(|(i, f)| fx.conform(&f.check, &g.field("value", t, None, i as u32)))
+                    .filter_map(|(i, f)| conform(&f.check, &g.field("value", t, None, i as u32)))
                     .collect();
                 let _ = writeln!(out, "{valid} {{\nreturn {};\n}}\n", parts.join(" && "));
             }
@@ -500,7 +500,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                 for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
                     let parts: Vec<String> = (0..)
                         .zip(&v.fields)
-                        .filter_map(|(i, f)| fx.conform(&f.check, &of_pointer(g, t, tag, i)))
+                        .filter_map(|(i, f)| conform(&f.check, &of_pointer(g, t, tag, i)))
                         .collect();
                     if !parts.is_empty() {
                         let _ = writeln!(

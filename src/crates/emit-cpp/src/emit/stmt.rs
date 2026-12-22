@@ -1,6 +1,6 @@
 //! Statements, places, and bodies that end by giving a value.
 
-use super::expr::needs_statements;
+use super::expr::{needs_statements, refers, stands};
 use super::{Code, Declared, Fx, prims};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
@@ -135,10 +135,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let _ = writeln!(out, "rt::check({});", self.expr(e).s);
             }
             StmtKind::For { var, iter, body, .. } => {
-                // The list is read once, before the loop: a place the body may change is copied first.
-                let place = matches!(iter.kind, ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Field { .. });
+                // The list is read once, before the loop: a place the body may change is copied first, and an item of
+                // a value that has no place, which is gone when the loop begins.
                 let mut items = self.expr(iter).at(2);
-                if place && !self.g.facts.block(body).commutes(&self.g.facts.expr(iter)) {
+                if refers(iter) && (!stands(iter) || self.writes_to(&self.g.facts.block(body), iter)) {
                     let copy = self.fresh("items");
                     let _ = writeln!(out, "const auto {copy} = {items};");
                     items = copy;
@@ -202,7 +202,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.against(&subject, expect)
     }
 
-    /// The same for a call of a test's steps, which are no declaration of the program.
+    /// The same for a call of a test's steps, which are no declaration of the program. The arguments are names.
     pub fn answer_of_call(
         &mut self,
         name: &str,
@@ -212,7 +212,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         expect: &Expected,
     ) -> String {
         let machine = self.ctx(self.span);
-        let call = self.call(name, Some(machine), params, args, ty, *ty == LTy::Unit);
+        let call = self.call(name, Some(machine), params, args, ty, &Effects::default());
         let subject = match expect {
             Expected::Value(_) => format!("[&]() -> {} {{ return {}; }}", self.g.ty(ty), call.at(2)),
             Expected::Fail { .. } => format!("[&] {{ {}; }}", without_value(&call)),
@@ -338,10 +338,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             None
         };
         let (v, mut key_codes) = match &named {
-            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, out)),
+            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, &Effects::default(), out)),
             None => {
                 let parts: Vec<&Expr> = std::iter::once(value).chain(keys.iter().copied()).collect();
-                let mut codes = self.siblings(&parts, "value", &then, out);
+                let mut codes = self.siblings(&parts, "value", &then, &Effects::default(), out);
                 (codes.remove(0).at(2), codes)
             }
         };
@@ -382,7 +382,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], out: &mut String) {
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
-        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), out);
+        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
         let mut key_codes = codes.split_off(args.len());
         let checked = p.check.as_ref().filter(|c| self.g.checks(c));
         let is_state = matches!(p.root, PlaceRoot::State(_));

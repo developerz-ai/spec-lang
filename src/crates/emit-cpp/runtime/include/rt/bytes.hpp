@@ -11,7 +11,8 @@ namespace rt {
 struct Bytes {
   std::vector<std::uint8_t> data = {};
 
-  friend std::strong_ordering operator<=>(const Bytes&, const Bytes&) = default;
+  // Not that of the vector: written into its caller, GCC 13 takes it for a read past the end of an object.
+  friend std::strong_ordering operator<=>(const Bytes& a, const Bytes& b);
   friend bool operator==(const Bytes&, const Bytes&) = default;
   friend Bytes operator+(Bytes a, const Bytes& b) {
     a.data.insert(a.data.end(), b.data.begin(), b.data.end());

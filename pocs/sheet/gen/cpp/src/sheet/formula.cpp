@@ -329,7 +329,7 @@ bool valid(const Expr& value) {
   }
   if (const auto* v = std::get_if<Expr::Unknown>(&value.alt)) {
     return slg_program::sheet::formula::valid_stranger(v->name) &&
-           std::ranges::all_of(v->args, [](const auto& item_2) { return valid(item_2); });
+           std::ranges::all_of(v->args, [](const auto& item) { return valid(item); });
   }
   if (const auto* v = std::get_if<Expr::Named>(&value.alt)) {
     return slg_program::sheet::formula::valid_name(v->name);

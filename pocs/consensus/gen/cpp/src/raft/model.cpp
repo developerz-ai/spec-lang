@@ -96,10 +96,10 @@ bool valid(const Role& value) {
       return slg_program::raft::model::valid_server_no(entry.first);
     }) && std::ranges::all_of(v->next, [](const auto& entry) {
       return slg_program::raft::model::valid_index(entry.second);
-    })) && (std::ranges::all_of(v->held, [](const auto& entry_2) {
-      return slg_program::raft::model::valid_server_no(entry_2.first);
-    }) && std::ranges::all_of(v->held, [](const auto& entry_2) {
-      return slg_program::raft::model::valid_index(entry_2.second);
+    })) && (std::ranges::all_of(v->held, [](const auto& entry) {
+      return slg_program::raft::model::valid_server_no(entry.first);
+    }) && std::ranges::all_of(v->held, [](const auto& entry) {
+      return slg_program::raft::model::valid_index(entry.second);
     }));
   }
   return true;

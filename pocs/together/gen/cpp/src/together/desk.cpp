@@ -18,8 +18,8 @@ rt::Text show(const Desk& value) {
 bool valid(const Desk& value) {
   return slg_program::together::model::valid_site(value.site) && std::ranges::all_of(value.done, [](const auto& item) {
     return slg_program::together::model::valid_no(item);
-  }) && std::ranges::all_of(value.undone, [](const auto& item_2) {
-    return slg_program::together::model::valid_no(item_2);
+  }) && std::ranges::all_of(value.undone, [](const auto& item) {
+    return slg_program::together::model::valid_no(item);
   }) && valid(value.text);
 }
 

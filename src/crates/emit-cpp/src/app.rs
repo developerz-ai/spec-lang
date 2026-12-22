@@ -149,7 +149,7 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
         let mut all = vec![format!(".kind = rt::meta::Kind::{kind}")];
         all.extend(declared_name(g.lir, &t.declared).map(|n| format!(".name = {}", string_literal(n))));
         all.extend(parts);
-        if let Some(c) = Fx::new(g, None, no_span()).conform(&t.declared, "value") {
+        if let Some(c) = g.conform(&t.declared, "value", no_span()) {
             all.push(format!(
                 ".conforms = [](const rt::Data& data) {{\nconst auto value = rt::from<{}>(data);\nreturn {c};\n}}",
                 g.dty(&t.declared)

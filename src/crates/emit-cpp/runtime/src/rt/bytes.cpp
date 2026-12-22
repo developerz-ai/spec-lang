@@ -1,6 +1,7 @@
 #include "rt/bytes.hpp"
 
 #include <algorithm>
+#include <cstring>
 
 #include "rt/text.hpp"
 
@@ -12,6 +13,12 @@ std::ptrdiff_t offset(const Bytes& bytes, Int count) {
   return static_cast<std::ptrdiff_t>(clamp(count, 0, most).to_long());
 }
 }  // namespace
+
+std::strong_ordering operator<=>(const Bytes& a, const Bytes& b) {
+  const std::size_t both = std::min(a.data.size(), b.data.size());
+  const int way = both == 0 ? 0 : std::memcmp(a.data.data(), b.data.data(), both);
+  return way != 0 ? way <=> 0 : a.data.size() <=> b.data.size();
+}
 
 Text show(const Bytes& bytes) {
   static constexpr std::string_view hex = "0123456789abcdef";

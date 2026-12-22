@@ -1,0 +1,23 @@
+// defaults-that-map pins: a constant or a default whose value takes a function of its own, wherever it is left out: a
+// constant read by another, a parameter that stands last, one before others, and a field.
+const steps: List[Int] = (0..<4).map(it * 10);
+const third: Int = steps[2];
+const twice: List[Int] = steps.map(it * 2);
+
+type Row(cells: List[Int] = (0..<3).map(it), size: Int = 3);
+
+fn after(n: Int, by: Int = [1, 2].map(it + 1).sum()) -> Int = n + by;
+fn in_all(n: Int, add: List[Int] = [1, 2].map(it + 1), then: Int = 5) -> Int = n + add.sum() + then;
+
+test constants = {
+  assert steps == [0, 10, 20, 30] and third == 20 and twice == [0, 20, 40, 60];
+}
+
+test parameters = {
+  assert after(1) == 6 and after(1, by: 2) == 3;
+  assert in_all(1) == 11 and in_all(1, then: 1) == 7 and in_all(1, add: [4]) == 10;
+}
+
+test fields = {
+  assert Row().cells == [0, 1, 2] and Row(size: 1).cells.size == 3 and Row([7]).size == 3;
+}

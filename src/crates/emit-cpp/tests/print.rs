@@ -41,6 +41,39 @@ fn printed(result: Result<Vec<OutFile>, Vec<Diag>>) -> Vec<OutFile> {
     result.unwrap_or_else(|ds| panic!("the printer refused: {:?}", ds.iter().map(|d| &d.message).collect::<Vec<_>>()))
 }
 
+/// A claim that asks each item is a condition with a lambda, whose parameter the printer marks until it knows whether
+/// anything reads it. A claim of a type stands in no body that would settle the mark.
+#[test]
+fn a_claim_leaves_no_mark_of_the_printer() {
+    let program = r#"
+use cli;
+
+type Few = List[Text] where self.size <= 3 and self.all(it.size > 0);
+type Row(names: Few, ones: List[Int] where self.any(it == 1));
+type Kind = Many(of: List[Int] where self.all(it > 0)) | Nothing;
+
+state rows: List[Row];
+
+@on(cli("add"))
+@uses(rows.write)
+pub rule add(names: Few, ones: List[Int] where self.any(it == 1)) = {
+  rows.push(Row(names, ones));
+}
+
+test drawn(row: Row, kind: Kind, few: Few) = { assert row.names.size <= 3 and few.size <= 3 and kind == kind; }
+
+@target(cpp)
+@bin("rows")
+app Rows(rules: [add]);
+"#;
+    let lir = module(program);
+    let files = [PRINTER.tests(&lir, &TestsMode::default()), PRINTER.app(&lir, "Rows")].map(printed).concat();
+    for file in files {
+        let left = file.bytes.iter().find(|b| b.is_ascii_control() && !b.is_ascii_whitespace());
+        assert_eq!(left, None, "{}: {}", file.path, String::from_utf8_lossy(&file.bytes));
+    }
+}
+
 /// The lines of the declaration that starts under `// <what> m.<name>`, up to a line that ends it.
 fn body<'a>(source: &'a str, what: &str) -> &'a str {
     let (_, rest) = source.split_once(&format!("// {what} (")).unwrap_or_else(|| panic!("no {what}: {source}"));
@@ -74,7 +107,7 @@ fn cpp_files(dir: &Path, found: &mut Vec<PathBuf>) {
 #[test]
 fn what_a_project_carries_unchanged_has_its_format() {
     let files = printed(PRINTER.tests(&module("rule a() = {}\n"), &TestsMode::default()));
-    let style = Path::new(env!("CARGO_TARGET_TMPDIR")).join("carried.clang-format");
+    let style = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp.clang-format");
     std::fs::write(&style, text(&files, ".clang-format")).expect("write");
     let mut carried = Vec::new();
     cpp_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime"), &mut carried);

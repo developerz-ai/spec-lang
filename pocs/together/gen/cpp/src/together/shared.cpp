@@ -21,12 +21,12 @@ rt::Text show(const Shared& value) {
 
 bool valid(const Shared& value) {
   return std::ranges::all_of(value.line, [](const auto& item) { return valid(item); }) &&
-         std::ranges::all_of(value.taken_back, [](const auto& item_2) { return valid(item_2); }) &&
+         std::ranges::all_of(value.taken_back, [](const auto& item) { return valid(item); }) &&
          (std::ranges::all_of(value.heard, [](const auto& entry) {
     return slg_program::together::model::valid_site(entry.first);
   }) && std::ranges::all_of(value.heard, [](const auto& entry) {
     return slg_program::together::model::valid_no(entry.second);
-  })) && std::ranges::all_of(value.waiting, [](const auto& item_3) { return valid(item_3); });
+  })) && std::ranges::all_of(value.waiting, [](const auto& item) { return valid(item); });
 }
 
 // the changes of a site are taken in one after the other, so their count says which are in

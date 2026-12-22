@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string>
 
+#include "rt/bytes.hpp"
 #include "rt/date.hpp"
 #include "rt/decimal.hpp"
 #include "rt/exact.hpp"
@@ -233,6 +234,14 @@ void a_decimal_shows_every_digit() {
   expect(rt::show(0.50_dec) == "0.50" && rt::show(-0.50_dec) == "-0.50", "as many digits as its scale");
 }
 
+void bytes_are_in_order() {
+  const std::vector<rt::Bytes> all{{}, {{0}}, {{0, 0}}, {{0, 255}}, {{1}}, {{127, 255}}, {{128}}, {{255}}, {{255, 0}}};
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    for (std::size_t k = 0; k < all.size(); ++k)
+      expect((all[i] <=> all[k]) == (i <=> k), "byte by byte, a prefix first");
+  }
+}
+
 void words_add_up_to_an_int() {
   const rt::List<std::uint8_t> bytes{200, 100, 255};
   expect(rt::sum(bytes) == Int{555}, "a sum of words is no word");
@@ -249,6 +258,7 @@ int main() {
   the_digest_is_the_toolchains();
   a_tuple_reads_back();
   a_decimal_shows_every_digit();
+  bytes_are_in_order();
   words_add_up_to_an_int();
   return failures == 0 ? 0 : 1;
 }

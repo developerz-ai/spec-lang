@@ -19,7 +19,7 @@ fn written(loaded: Result<Program, LoadFailure>, app: &str) -> (PathBuf, Vec<Str
     let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
     let lir = spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"));
     let files = PRINTER.app(&lir, app).unwrap_or_else(|ds| panic!("{ds:?}"));
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(app);
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp").join(app);
     for file in &files {
         let path = out.join(&file.path);
         std::fs::create_dir_all(path.parent().expect("a file is in a directory")).expect("mkdir");

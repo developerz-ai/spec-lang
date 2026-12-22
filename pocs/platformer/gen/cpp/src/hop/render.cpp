@@ -74,7 +74,7 @@ rt::Text show(const Frame& value) {
 bool valid(const Frame& value) {
   return valid(value.sky) && valid(value.eye) && valid(value.target) &&
          std::ranges::all_of(value.world, [](const auto& item) { return valid(item); }) &&
-         std::ranges::all_of(value.labels, [](const auto& item_2) { return valid(item_2); });
+         std::ranges::all_of(value.labels, [](const auto& item) { return valid(item); });
 }
 
 // fn hop.render.asset_name (hop/render.slg:41)

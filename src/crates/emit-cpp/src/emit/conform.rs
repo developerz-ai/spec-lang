@@ -1,8 +1,18 @@
 //! `conform`: whether a value is of a declared type, claims included, as a
 //! C++ condition. A type with nothing to check gives no condition.
 
-use super::{Code, Fx, closed, int_literal, value};
+use super::{Code, Fx, Gen, closed, int_literal, value};
 use spec_lang_lir::{ClaimId, DTy, LTy};
+use spec_lang_syntax::Span;
+
+impl Gen<'_> {
+    /// [`Fx::conform`] where no body is around it, for a type or a declaration at `at`.
+    pub fn conform(&self, d: &DTy, v: &str, at: Span) -> Option<String> {
+        let mut fx = Fx::new(self, None, at);
+        let condition = fx.conform(d, v)?;
+        Some(fx.resolve(&condition))
+    }
+}
 
 impl<'g, 'a> Fx<'g, 'a> {
     /// The condition that `v` (a C++ expression safe to repeat) conforms to `d`, or `None` when it always does.

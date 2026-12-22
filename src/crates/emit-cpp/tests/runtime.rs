@@ -29,7 +29,7 @@ fn succeeds(command: &mut Command) {
 #[test]
 fn the_runtime_is_clean_under_the_sanitizers() {
     let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime");
-    let built = Path::new(env!("CARGO_TARGET_TMPDIR")).join("runtime");
+    let built = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp/runtime");
     std::fs::create_dir_all(&built).expect("mkdir");
     let sources = ["test", "src/rt", "tests/rt"].into_iter().flat_map(|dir| sources(&runtime.join(dir)));
     let objects: Vec<(PathBuf, PathBuf)> = (0..).zip(sources).map(|(i, s)| (s, built.join(format!("{i}.o")))).collect();

@@ -934,47 +934,52 @@ void see_14(const slg_program::sheet::tests::corner::Near& value, Seen& seen);
 void see_15(const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>& value, Seen& seen);
 void see_16(const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>& value, Seen& seen);
 void see_17(const rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>& value, Seen& seen);
-void see_18(const rt::Int& value, Seen& seen);
+void see_18(const rt::List<slg_program::sheet::book::Edit>& value, Seen& seen);
 void see_19(const rt::Int& value, Seen& seen);
-void see_20(const slg_program::sheet::formula::Op& value, Seen& seen);
-void see_21(const slg_program::sheet::number::Top& value, Seen& seen);
-void see_22(const slg_program::sheet::number::Under& value, Seen& seen);
-void see_23(const rt::Int& value, Seen& seen);
-void see_24(const rt::Int& value, Seen& seen);
+void see_20(const rt::Int& value, Seen& seen);
+void see_21(const slg_program::sheet::formula::Op& value, Seen& seen);
+void see_22(const slg_program::sheet::number::Top& value, Seen& seen);
+void see_23(const slg_program::sheet::number::Under& value, Seen& seen);
+void see_24(const slg_program::sheet::book::Edit& value, Seen& seen);
 void see_25(const rt::Int& value, Seen& seen);
 void see_26(const rt::Int& value, Seen& seen);
 void see_27(const rt::Int& value, Seen& seen);
-void see_28(const slg_program::sheet::content::Content& value, Seen& seen);
-void see_29(const slg_program::sheet::value_::Value& value, Seen& seen);
-void see_30(const slg_program::sheet::cell::Block& value, Seen& seen);
-void see_31(const rt::Int& value, Seen& seen);
-void see_32(const rt::Int& value, Seen& seen);
-void see_33(const slg_program::sheet::number::Literal& value, Seen& seen);
-void see_34(const slg_program::sheet::formula::Expr& value, Seen& seen);
-void see_35(const slg_program::sheet::value_::Trouble& value, Seen& seen);
-void see_36(const rt::Int& value, Seen& seen);
-void see_37(const rt::Int& value, Seen& seen);
-void see_38(const slg_program::sheet::number::Unsigned& value, Seen& seen);
-void see_39(const slg_program::sheet::formula::Ref& value, Seen& seen);
-void see_40(const slg_program::sheet::formula::Area& value, Seen& seen);
-void see_41(const rt::List<slg_program::sheet::formula::Expr>& value, Seen& seen);
-void see_42(const slg_program::sheet::formula::Stranger& value, Seen& seen);
-void see_43(const slg_program::sheet::formula::Name& value, Seen& seen);
-void see_44(const rt::List<slg_program::sheet::cell::Cell>& value, Seen& seen);
-void see_45(const slg_program::sheet::number::Literal& value, Seen& seen);
-void see_46(const slg_program::sheet::formula::Corners& value, Seen& seen);
-void see_47(const rt::Text& value, Seen& seen);
-void see_48(const rt::Text& value, Seen& seen);
-void see_49(const slg_program::sheet::formula::Corners& value, Seen& seen);
+void see_28(const rt::Int& value, Seen& seen);
+void see_29(const rt::Int& value, Seen& seen);
+void see_30(const slg_program::sheet::content::Content& value, Seen& seen);
+void see_31(const slg_program::sheet::value_::Value& value, Seen& seen);
+void see_32(const slg_program::sheet::cell::Block& value, Seen& seen);
+void see_33(const rt::Int& value, Seen& seen);
+void see_34(const rt::Int& value, Seen& seen);
+void see_35(const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>& value, Seen& seen);
+void see_36(const slg_program::sheet::number::Literal& value, Seen& seen);
+void see_37(const slg_program::sheet::formula::Expr& value, Seen& seen);
+void see_38(const slg_program::sheet::value_::Trouble& value, Seen& seen);
+void see_39(const slg_program::sheet::book::Change& value, Seen& seen);
+void see_40(const rt::Int& value, Seen& seen);
+void see_41(const rt::Int& value, Seen& seen);
+void see_42(const slg_program::sheet::number::Unsigned& value, Seen& seen);
+void see_43(const slg_program::sheet::formula::Ref& value, Seen& seen);
+void see_44(const slg_program::sheet::formula::Area& value, Seen& seen);
+void see_45(const rt::List<slg_program::sheet::formula::Expr>& value, Seen& seen);
+void see_46(const slg_program::sheet::formula::Stranger& value, Seen& seen);
+void see_47(const slg_program::sheet::formula::Name& value, Seen& seen);
+void see_48(const rt::List<slg_program::sheet::cell::Cell>& value, Seen& seen);
+void see_49(const rt::Option<slg_program::sheet::content::Content>& value, Seen& seen);
+void see_50(const slg_program::sheet::number::Literal& value, Seen& seen);
+void see_51(const slg_program::sheet::formula::Corners& value, Seen& seen);
+void see_52(const rt::Text& value, Seen& seen);
+void see_53(const rt::Text& value, Seen& seen);
+void see_54(const slg_program::sheet::formula::Corners& value, Seen& seen);
 
 void see_0([[maybe_unused]] const slg_program::sheet::cell::RowNo& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_22.push_back(value);
-  see_18(value, seen);
+  see_19(value, seen);
 }
 
 void see_1([[maybe_unused]] const slg_program::sheet::cell::ColNo& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_23.push_back(value);
-  see_19(value, seen);
+  see_20(value, seen);
 }
 
 void see_2([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
@@ -988,14 +993,14 @@ void see_3([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
 
 void see_4([[maybe_unused]] const rt::List<slg_program::sheet::formula::Op>& value, [[maybe_unused]] Seen& seen) {
   for (const auto& item : value) {
-    see_20(item, seen);
+    see_21(item, seen);
   }
 }
 
 void see_5([[maybe_unused]] const slg_program::sheet::number::Number& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_51.push_back(value);
-  see_21(value.top, seen);
-  see_22(value.under, seen);
+  see_22(value.top, seen);
+  see_23(value.under, seen);
 }
 
 void see_6([[maybe_unused]] const rt::List<rt::Text>& value, [[maybe_unused]] Seen& seen) {
@@ -1012,6 +1017,9 @@ void see_7([[maybe_unused]] const rt::Set<slg_program::sheet::cell::Cell>& value
 
 void see_8([[maybe_unused]] const slg_program::sheet::book::Move& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_1.push_back(value);
+  if (const auto* v = std::get_if<slg_program::sheet::book::Move::Do>(&value.alt)) {
+    see_24(v->step, seen);
+  }
 }
 
 void see_9([[maybe_unused]] const slg_program::sheet::cell::Cell& value, [[maybe_unused]] Seen& seen) {
@@ -1038,23 +1046,23 @@ void see_11([[maybe_unused]] const slg_program::sheet::cell::Line& value, [[mayb
 
 void see_12([[maybe_unused]] const slg_program::sheet::tests::corner::Spot& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_7.push_back(value);
-  see_23(value.row, seen);
-  see_24(value.col, seen);
+  see_25(value.row, seen);
+  see_26(value.col, seen);
 }
 
 void see_13([[maybe_unused]] const slg_program::sheet::tests::corner::Typed& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_8.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Typed::Small>(&value.alt)) {
-    see_25(v->n, seen);
+    see_27(v->n, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Typed::Said>(&value.alt)) {
-    see_26(v->what, seen);
+    see_28(v->what, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Typed::One>(&value.alt)) {
     see_12(v->at, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Typed::Pair>(&value.alt)) {
-    see_20(v->op, seen);
+    see_21(v->op, seen);
     see_12(v->a, seen);
     see_12(v->b, seen);
   }
@@ -1072,10 +1080,10 @@ void see_13([[maybe_unused]] const slg_program::sheet::tests::corner::Typed& val
 void see_14([[maybe_unused]] const slg_program::sheet::tests::corner::Near& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_9.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Near::Down>(&value.alt)) {
-    see_27(v->row, seen);
+    see_29(v->row, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Near::Across>(&value.alt)) {
-    see_23(v->col, seen);
+    see_25(v->col, seen);
   }
 }
 
@@ -1083,7 +1091,7 @@ void see_15([[maybe_unused]] const rt::Map<slg_program::sheet::cell::Cell, slg_p
             [[maybe_unused]] Seen& seen) {
   for (const auto& entry : value) {
     see_9(entry.first, seen);
-    see_28(entry.second, seen);
+    see_30(entry.second, seen);
   }
 }
 
@@ -1091,7 +1099,7 @@ void see_16([[maybe_unused]] const rt::Map<slg_program::sheet::cell::Cell, slg_p
             [[maybe_unused]] Seen& seen) {
   for (const auto& entry : value) {
     see_9(entry.first, seen);
-    see_29(entry.second, seen);
+    see_31(entry.second, seen);
   }
 }
 
@@ -1099,77 +1107,87 @@ void see_17(
     [[maybe_unused]] const rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>& value,
     [[maybe_unused]] Seen& seen) {
   for (const auto& entry : value) {
-    see_30(entry.first, seen);
+    see_32(entry.first, seen);
     see_7(entry.second, seen);
   }
 }
 
-void see_18([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_18([[maybe_unused]] const rt::List<slg_program::sheet::book::Edit>& value, [[maybe_unused]] Seen& seen) {
+  for (const auto& item : value) {
+    see_24(item, seen);
+  }
+}
+
+void see_19([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_47.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_19([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_20([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_48.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_20([[maybe_unused]] const slg_program::sheet::formula::Op& value, [[maybe_unused]] Seen& seen) {
+void see_21([[maybe_unused]] const slg_program::sheet::formula::Op& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_28.push_back(value);
 }
 
-void see_21([[maybe_unused]] const slg_program::sheet::number::Top& value, [[maybe_unused]] Seen& seen) {
+void see_22([[maybe_unused]] const slg_program::sheet::number::Top& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_61.push_back(value);
-  see_31(value, seen);
+  see_33(value, seen);
 }
 
-void see_22([[maybe_unused]] const slg_program::sheet::number::Under& value, [[maybe_unused]] Seen& seen) {
+void see_23([[maybe_unused]] const slg_program::sheet::number::Under& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_62.push_back(value);
-  see_32(value, seen);
+  see_34(value, seen);
 }
 
-void see_23([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_24([[maybe_unused]] const slg_program::sheet::book::Edit& value, [[maybe_unused]] Seen& seen) {
+  see_35(value, seen);
+}
+
+void see_25([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_24.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_24([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_26([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_25.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_25([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_27([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_26.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_26([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_28([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_27.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_27([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_29([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_30.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_28([[maybe_unused]] const slg_program::sheet::content::Content& value, [[maybe_unused]] Seen& seen) {
+void see_30([[maybe_unused]] const slg_program::sheet::content::Content& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_18.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::content::Content::Figure>(&value.alt)) {
-    see_33(v->is, seen);
+    see_36(v->is, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::content::Content::Words>(&value.alt)) {
     see_2(v->is, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::content::Content::Formula>(&value.alt)) {
-    see_34(v->is, seen);
+    see_37(v->is, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::content::Content::Unread>(&value.alt)) {
     see_2(v->typed, seen);
   }
 }
 
-void see_29([[maybe_unused]] const slg_program::sheet::value_::Value& value, [[maybe_unused]] Seen& seen) {
+void see_31([[maybe_unused]] const slg_program::sheet::value_::Value& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_31.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::value_::Value::Num>(&value.alt)) {
     see_5(v->is, seen);
@@ -1178,11 +1196,11 @@ void see_29([[maybe_unused]] const slg_program::sheet::value_::Value& value, [[m
     see_2(v->is, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::value_::Value::Bad>(&value.alt)) {
-    see_35(v->is, seen);
+    see_38(v->is, seen);
   }
 }
 
-void see_30([[maybe_unused]] const slg_program::sheet::cell::Block& value, [[maybe_unused]] Seen& seen) {
+void see_32([[maybe_unused]] const slg_program::sheet::cell::Block& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_32.push_back(value);
   see_0(value.top, seen);
   see_1(value.left, seen);
@@ -1190,138 +1208,157 @@ void see_30([[maybe_unused]] const slg_program::sheet::cell::Block& value, [[may
   see_1(value.right, seen);
 }
 
-void see_31([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_33([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_66.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_32([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_34([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_67.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_33([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_36.push_back(value);
-  see_36(value.digits, seen);
-  see_37(value.places, seen);
+void see_35([[maybe_unused]] const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>& value,
+            [[maybe_unused]] Seen& seen) {
+  for (const auto& entry : value) {
+    see_9(entry.first, seen);
+    see_39(entry.second, seen);
+  }
 }
 
-void see_34([[maybe_unused]] const slg_program::sheet::formula::Expr& value, [[maybe_unused]] Seen& seen) {
+void see_36([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_36.push_back(value);
+  see_40(value.digits, seen);
+  see_41(value.places, seen);
+}
+
+void see_37([[maybe_unused]] const slg_program::sheet::formula::Expr& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_19.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Amount>(&value.alt)) {
-    see_38(v->is, seen);
+    see_42(v->is, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Quote>(&value.alt)) {
     see_2(v->text, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::At>(&value.alt)) {
-    see_39(v->cell, seen);
+    see_43(v->cell, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Many>(&value.alt)) {
-    see_40(v->area, seen);
+    see_44(v->area, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Negated>(&value.alt)) {
-    see_34((*v->of), seen);
+    see_37((*v->of), seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Percent>(&value.alt)) {
-    see_34((*v->of), seen);
+    see_37((*v->of), seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Two>(&value.alt)) {
-    see_20(v->op, seen);
-    see_34((*v->left), seen);
-    see_34((*v->right), seen);
+    see_21(v->op, seen);
+    see_37((*v->left), seen);
+    see_37((*v->right), seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Call>(&value.alt)) {
-    see_41(v->args, seen);
+    see_45(v->args, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Unknown>(&value.alt)) {
-    see_42(v->name, seen);
-    see_41(v->args, seen);
+    see_46(v->name, seen);
+    see_45(v->args, seen);
   }
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Named>(&value.alt)) {
-    see_43(v->name, seen);
+    see_47(v->name, seen);
   }
 }
 
-void see_35([[maybe_unused]] const slg_program::sheet::value_::Trouble& value, [[maybe_unused]] Seen& seen) {
+void see_38([[maybe_unused]] const slg_program::sheet::value_::Trouble& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_52.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::value_::Trouble::Circle>(&value.alt)) {
-    see_44(v->through, seen);
+    see_48(v->through, seen);
   }
 }
 
-void see_36([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_39([[maybe_unused]] const slg_program::sheet::book::Change& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_60.push_back(value);
+  see_49(value.was, seen);
+  see_49(value.now, seen);
+}
+
+void see_40([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_53.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_37([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_41([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_54.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_38([[maybe_unused]] const slg_program::sheet::number::Unsigned& value, [[maybe_unused]] Seen& seen) {
+void see_42([[maybe_unused]] const slg_program::sheet::number::Unsigned& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_38.push_back(value);
-  see_45(value, seen);
+  see_50(value, seen);
 }
 
-void see_39([[maybe_unused]] const slg_program::sheet::formula::Ref& value, [[maybe_unused]] Seen& seen) {
+void see_43([[maybe_unused]] const slg_program::sheet::formula::Ref& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_40.push_back(value);
   see_0(value.row, seen);
   see_1(value.col, seen);
 }
 
-void see_40([[maybe_unused]] const slg_program::sheet::formula::Area& value, [[maybe_unused]] Seen& seen) {
+void see_44([[maybe_unused]] const slg_program::sheet::formula::Area& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_41.push_back(value);
-  see_46(value, seen);
+  see_51(value, seen);
 }
 
-void see_41([[maybe_unused]] const rt::List<slg_program::sheet::formula::Expr>& value, [[maybe_unused]] Seen& seen) {
+void see_45([[maybe_unused]] const rt::List<slg_program::sheet::formula::Expr>& value, [[maybe_unused]] Seen& seen) {
   for (const auto& item : value) {
-    see_34(item, seen);
+    see_37(item, seen);
   }
 }
 
-void see_42([[maybe_unused]] const slg_program::sheet::formula::Stranger& value, [[maybe_unused]] Seen& seen) {
+void see_46([[maybe_unused]] const slg_program::sheet::formula::Stranger& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_43.push_back(value);
-  see_47(value, seen);
+  see_52(value, seen);
 }
 
-void see_43([[maybe_unused]] const slg_program::sheet::formula::Name& value, [[maybe_unused]] Seen& seen) {
+void see_47([[maybe_unused]] const slg_program::sheet::formula::Name& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_44.push_back(value);
-  see_48(value, seen);
+  see_53(value, seen);
 }
 
-void see_44([[maybe_unused]] const rt::List<slg_program::sheet::cell::Cell>& value, [[maybe_unused]] Seen& seen) {
+void see_48([[maybe_unused]] const rt::List<slg_program::sheet::cell::Cell>& value, [[maybe_unused]] Seen& seen) {
   for (const auto& item : value) {
     see_9(item, seen);
   }
 }
 
-void see_45([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
+void see_49([[maybe_unused]] const rt::Option<slg_program::sheet::content::Content>& value,
+            [[maybe_unused]] Seen& seen) {
+  if (value.has_value()) see_30(*value, seen);
+}
+
+void see_50([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_55.push_back(value);
-  see_33(value, seen);
+  see_36(value, seen);
 }
 
-void see_46([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
+void see_51([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_56.push_back(value);
-  see_49(value, seen);
+  see_54(value, seen);
 }
 
-void see_47([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
+void see_52([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_57.push_back(value);
   see_2(value, seen);
 }
 
-void see_48([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
+void see_53([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_58.push_back(value);
   see_2(value, seen);
 }
 
-void see_49([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
+void see_54([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_64.push_back(value);
-  see_39(value.from, seen);
-  see_39(value.to, seen);
+  see_43(value.from, seen);
+  see_43(value.to, seen);
 }
 
 void steps_sheet_cell_a_name_is_read_as_its_cell(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
@@ -1604,6 +1641,8 @@ void run(const rt::test::Config& config) {
     see_15(world.cells, seen);
     see_16(world.values, seen);
     see_17(world.readers, seen);
+    see_18(world.past, seen);
+    see_18(world.future, seen);
   };
   suite.rules[program::rule::sheet_book_settle] = {[]([[maybe_unused]] Gen g) {
     return rt::Event{program::rule::sheet_book_settle, {rt::Dyn{draw_0(g)}}};
