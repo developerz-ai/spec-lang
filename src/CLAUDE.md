@@ -45,6 +45,8 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | a library method | `crates/engine/src/stdlib/<receiver>.rs`; `seq.rs` holds what List, Set and ranges share |
 | rule atomicity, claims | `crates/engine/src/interp/rule.rs`, `conform.rs`; a write to a place: `eval/place.rs` |
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
+| what a check reads that it does not name (a new kind of declaration, a new thing laws draw) | `crates/testing/src/reads.rs`: what it leaves out is a stale pass |
+| which run decides when runs end differently | `crates/world/src/outcome.rs` |
 | a lint | `crates/check/src/lint.rs` |
 | the type of an expression, what a member names | `crates/types/src/` |
 | a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
@@ -52,4 +54,6 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | what a word means, what refers to what | `crates/ir/src/names.rs`, `crates/ir/src/refs.rs` |
 | what an edit can say, where a part of a declaration is | `crates/verbs/src/edit/`: `request.rs`, `part.rs` |
 | a verb (`test`, `view`, `edit`, `build`), or the reply of `--json` | `crates/verbs/src/`; the command line only is `crates/cli/src/` |
+| a tool of `spec-lang mcp`: what it takes, what it says | `crates/mcp/src/tools.json`, `tools.rs`; how a session works: `crates/verbs/src/session.rs` |
 | what a declaration is after a rename or an edit | `crates/ident/src/` |
+| when a check runs again, where results are kept | `crates/cache/src/`: `key.rs`, `store.rs` |

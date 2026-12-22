@@ -76,8 +76,8 @@ impl Session {
 
     /// Do what is asked, and say what came of it.
     pub fn ask(&mut self, project: &mut Project, asked: &Asked, config: Config, store: &Store) -> Reply {
-        self.steps.truncate(self.steps.len().saturating_sub(asked.undo));
-        let rebased = match self.refresh(project) {
+        self.undo(project, asked.undo);
+        let rebased = match self.refresh(project, "edit") {
             Ok(rebased) => rebased,
             Err(reply) => return self.finish(*reply, false),
         };
@@ -102,6 +102,14 @@ impl Session {
             };
         }
         self.finish(reply, rebased)
+    }
+
+    /// Take back the last `count` requests. What the author knew of a declaration they know after it.
+    fn undo(&mut self, project: &Project, count: usize) {
+        let old = Tree::of(&project.texts(&self.unwritten()));
+        self.steps.truncate(self.steps.len().saturating_sub(count));
+        let new = Tree::of(&project.texts(&self.unwritten()));
+        self.know(&old, &new, |name| name.to_string());
     }
 
     /// Whether the program checks as the session has it.
@@ -159,17 +167,26 @@ impl Session {
     /// What the author knew of a declaration they know after their own edit, whatever it is called now.
     fn follow(&mut self, old: &Tree, new: &Tree, edited: &Edited) {
         let changes = edited.changes();
+        let called = |name: &str| {
+            let moved = changes.moved.iter().find(|(from, _)| from == name);
+            moved.map_or(name, |(_, to)| to).to_string()
+        };
+        self.know(old, new, called);
+        changes.changed.iter().for_each(|c| self.saw(&c.decl, c.handle));
+    }
+
+    /// The author made `new` of `old`, in which each declaration is `called` something: they know it now if they knew
+    /// it then.
+    fn know(&mut self, old: &Tree, new: &Tree, called: impl Fn(&str) -> String) {
         for (name, had) in std::mem::take(&mut self.seen) {
-            let moved = changes.moved.iter().find(|(from, _)| *from == name);
-            let now = moved.map_or(name.as_str(), |(_, to)| to);
             let known = old.text(&name).is_some_and(|text| written(text) == had);
-            match new.text(now) {
-                Some(text) if known => self.saw(now, written(text)),
-                Some(_) => self.saw(now, had),
+            let now = called(&name);
+            match new.text(&now) {
+                Some(text) if known => self.saw(&now, written(text)),
+                Some(_) => self.saw(&now, had),
                 None => {}
             }
         }
-        changes.changed.iter().for_each(|c| self.saw(&c.decl, c.handle));
     }
 
     /// Say with each error how many edits in a row ended with it.
@@ -189,7 +206,7 @@ impl Session {
 
     /// Make the edits again when a file they changed is another one on disk now. True when that was so; the error is
     /// the reply that says which edit no longer stands, and then nothing has changed.
-    pub fn refresh(&mut self, project: &Project) -> Result<bool, Box<Reply>> {
+    pub fn refresh(&mut self, project: &Project, verb: &'static str) -> Result<bool, Box<Reply>> {
         let paths = self.unwritten();
         self.went_by.retain(|path, _| paths.contains_key(path));
         if self.went_by.iter().all(|(path, text)| project.disk(path) == *text) {
@@ -216,7 +233,7 @@ impl Session {
                         d.notes.extend(refused.errors.iter().map(ToString::to_string));
                     }
                     let current = other.and_then(|(name, _)| Current::named(&tree, name));
-                    return Err(Box::new(stale(&d, current)));
+                    return Err(Box::new(stale(verb, &d, current)));
                 }
             };
             made.push(unwritten.clone());
@@ -253,9 +270,9 @@ fn on(tree: &Tree, request: &Request) -> BTreeMap<String, Handle> {
     request.edits.iter().filter_map(handle).collect()
 }
 
-fn stale(why: &Diag, current: Option<Current>) -> Reply {
+fn stale(verb: &'static str, why: &Diag, current: Option<Current>) -> Reply {
     let diagnostics = Diagnostics::of(std::slice::from_ref(why), &SourceMap::new());
     let current: Option<Json> = current.map(|c| [c.json()].into_iter().collect());
     let result = Object::new().set("written", false).set_opt("current", current);
-    Reply { verb: "edit", ok: false, program: None, result, diagnostics }
+    Reply { verb, ok: false, program: None, result, diagnostics }
 }

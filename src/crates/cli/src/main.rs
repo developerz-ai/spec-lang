@@ -11,6 +11,7 @@ mod edit_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod lir_cmd;
+mod mcp_cmd;
 mod parse_cmd;
 mod render;
 mod sources;
@@ -51,6 +52,8 @@ else the current directory.
   build [<project>] [--app <name>] --out <dir>   check, then print each app with the printer its @target names
   build [<project>] --target <t> --tests --out <dir>   print the program's checks for one target; <dir>/bin/test runs them
 
+  mcp [<project>]                  serve view, edit, test and build as tools over standard input and output, until it ends
+
   With --json, test, view, edit and build answer with one JSON object on one line (src/README.md, The reply).
 
   build --batch [<name>=]<project>... --target <t>|all... --out <dir>   the checks of many programs for many targets
@@ -77,6 +80,7 @@ fn run(argv: &[String]) -> u8 {
         "view" => view_cmd::run(args),
         "edit" => edit_cmd::run(args),
         "build" => build_cmd::run(args),
+        "mcp" => mcp_cmd::run(args),
         "lir" => lir_cmd::run(args),
         "parse" => parse_cmd::run(args),
         "fmt" => fmt_cmd::run(args),

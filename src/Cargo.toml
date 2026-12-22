@@ -30,6 +30,7 @@ spec-lang-emit-ts = { path = "crates/emit-ts" }
 spec-lang-emit-ruby = { path = "crates/emit-ruby" }
 spec-lang-emit-cpp = { path = "crates/emit-cpp" }
 spec-lang-verbs = { path = "crates/verbs" }
+spec-lang-mcp = { path = "crates/mcp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

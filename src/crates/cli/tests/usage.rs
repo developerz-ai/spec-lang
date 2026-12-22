@@ -15,7 +15,7 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 35] = [
+    let wrong: [(&[&str], &str); 36] = [
         (&[], "usage: spec-lang <command>"),
         (&["no-such-command"], "usage: spec-lang <command>"),
         (&["init", "a", "b"], "unexpected argument \"b\""),
@@ -48,6 +48,7 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["build", "a", "--out", "--json"], "--out needs a value"),
         (&["build", "a", "--out", "o", "--tests"], "--tests and one --target go together"),
         (&["build", "a", "--out", "o", "--tests", "--target", "cobol"], "no printer for target \"cobol\": one of rust"),
+        (&["mcp", "a", "--json"], "unknown flag --json"),
         (&["lir", "a", "--seed", "1"], "unknown flag --seed"),
         (&["lir", "a", "--eval", "--fast"], "unknown flag --fast"),
         (&["parse", "a", "--fast"], "unknown flag --fast"),

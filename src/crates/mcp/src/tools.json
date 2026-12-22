@@ -1,0 +1,95 @@
+[
+  {
+    "name": "view",
+    "title": "Read the program",
+    "description": "With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decl": {"type": "string", "description": "`todo.board.done`, or an end of it that no other declaration has"},
+        "as": {"enum": ["pseudo", "diagram"]},
+        "module": {"type": "string", "description": "with `as: pseudo`"},
+        "kind": {"enum": ["class", "state", "sequence", "modules", "effects", "calls", "impact"], "description": "with `as: diagram`"},
+        "format": {"enum": ["markdown", "mermaid", "plantuml", "json"], "description": "of the diagram; markdown when absent"},
+        "subject": {"type": "string", "description": "what the diagram is of: a type, a rule, a scenario"},
+        "handle": {"type": "string", "description": "`o:..`: go on reading a text that was too long for a reply"},
+        "from": {"type": "integer", "minimum": 0, "description": "with `handle`: the byte to go on at"},
+        "session": {"type": "string", "description": "read what this session has, unwritten edits included"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "edit",
+    "title": "Change the program",
+    "description": "Change declarations or parts of them by name. The edits of one call are made together or not at all; names and places are those of the program before the call. The result is formatted, checked, and every check that can be affected is run. It is written when it checks, unless there is a `session`.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "target"],
+            "properties": {
+              "op": {
+                "enum": ["replace", "add", "create", "remove", "move", "rename"],
+                "description": "replace: `with` takes the place of the target or of its part `at`; a text of notes alone replaces the notes of those names. add: `with` goes into the target (a declaration into a module; a note, or a statement at the top of the body, into a declaration), to the end of the row `at` (`case`, `guard`, `param`, `body`), or `before`/`after` a part. create: a module. remove: a module, a declaration or a part. move: `to` another module, uses follow; or `before`/`after` its like. rename: the target, or the field, parameter, variant or local `at`; every use follows."
+              },
+              "target": {"type": "string", "description": "a declaration, `board.done`, or a module, `todo.board`"},
+              "at": {"type": "string", "description": "a part: `@why`, `guard[0]`, `case[2]`, `given[0]`, `param[title]`, `body`, `body.stmt[1]`, `body.arm[0]`, `body.stmt[1].then.stmt[0]`, or its own words"},
+              "before": {"type": "string"},
+              "after": {"type": "string"},
+              "to": {"type": "string"},
+              "with": {"type": "string", "description": "source text"},
+              "base": {"type": "string", "description": "the handle `view` or `edit` gave for the target; a target that has changed since is refused, with its text"}
+            }
+          }
+        },
+        "reads": {"type": "object", "additionalProperties": {"type": "string"}, "description": "handles, by name, of other declarations the edit relies on"},
+        "session": {"type": "string", "description": "a name of your choice: its edits wait, each on top of the last"},
+        "undo": {"type": "integer", "minimum": 1, "description": "first take back so many of the session's last calls"},
+        "write": {"type": "boolean", "description": "true: write all the session has, if it checks. false without a session: only try"}
+      }
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "test",
+    "title": "Run the checks",
+    "description": "Run every `@cases` row, test, property and law. The reply counts them and lists those that did not pass, each with its diagnostic.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {"type": "string", "description": "test what this session has, unwritten edits included"},
+        "all": {"type": "boolean", "description": "list the checks that passed too"},
+        "denyWarnings": {"type": "boolean"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "a property, 100 when absent"},
+        "traces": {"type": "integer", "minimum": 1, "description": "a law, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "build",
+    "title": "Print the software",
+    "description": "Print each `app` as source of the language its `@target` names, or with `checks` the program's checks for one language. It runs no check: `test` first.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app": {"type": "string", "description": "one app, not all"},
+        "checks": {"enum": ["rust", "ts", "ruby", "cpp"], "description": "print the checks for this language, no app"},
+        "out": {"type": "string", "description": "a directory below the project; `out` when absent"},
+        "session": {"type": "string", "description": "build what this session has, unwritten edits included"}
+      }
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+  }
+]

@@ -1,0 +1,76 @@
+//! The files of a directory as a commit has them. Git is asked and nothing is written.
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// The commit a revision names.
+pub(crate) fn commit(dir: &Path, rev: &str) -> Result<String, String> {
+    let commit = format!("{rev}^{{commit}}");
+    let hash = ask(dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", &commit], b"").map_err(|why| {
+        if why.is_empty() { format!("`{rev}` is no commit of the repository of {}", dir.display()) } else { why }
+    })?;
+    Ok(text(hash)?.trim().to_string())
+}
+
+/// The files under `dir` that `wanted` picks by their path from it.
+pub(crate) fn files(
+    dir: &Path,
+    commit: &str,
+    wanted: impl Fn(&Path) -> bool,
+) -> Result<BTreeMap<PathBuf, String>, String> {
+    let listed = text(ask(dir, ["ls-tree", "-r", "-z", commit], b"")?)?;
+    // `<mode> blob <hash>\t<path>`
+    let blobs = listed.split('\0').filter_map(|line| {
+        let (about, path) = line.split_once('\t')?;
+        Some((PathBuf::from(path), about.split(' ').next_back()?.to_string()))
+    });
+    let (paths, hashes): (Vec<PathBuf>, Vec<String>) = blobs.filter(|(path, _)| wanted(path)).unzip();
+    let asked: String = hashes.iter().map(|hash| format!("{hash}\n")).collect();
+    let contents = ask(dir, ["cat-file", "--batch"], asked.as_bytes())?;
+    let mut rest = contents.as_slice();
+    let mut files = BTreeMap::new();
+    for path in paths {
+        // `<hash> blob <size>`, the content, a line's end.
+        let garbled = || format!("git gave no content for {} at {commit}", path.display());
+        let end = rest.iter().position(|b| *b == b'\n').ok_or_else(garbled)?;
+        let size = std::str::from_utf8(&rest[..end]).ok().and_then(|head| head.rsplit(' ').next()?.parse().ok());
+        let size: usize = size.ok_or_else(garbled)?;
+        let content = rest.get(end + 1..end + 1 + size).ok_or_else(garbled)?.to_vec();
+        rest = rest.get(end + size + 2..).ok_or_else(garbled)?;
+        files.insert(path, text(content)?.replace("\r\n", "\n"));
+    }
+    Ok(files)
+}
+
+/// Whether a file under `dir` is not as `commit` has it. A directory of no repository is no commit's.
+pub(crate) fn differs(dir: &Path, commit: &str) -> bool {
+    let silent = |args: &[&str]| ask(dir, args, b"").is_ok_and(|said| said.is_empty());
+    !(silent(&["diff", "--name-only", commit, "--", "."])
+        && silent(&["ls-files", "--others", "--exclude-standard", "--", "."]))
+}
+
+fn text(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|e| format!("git gave no UTF-8: {e}"))
+}
+
+fn ask(dir: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>, input: &[u8]) -> Result<Vec<u8>, String> {
+    let mut git = Command::new("git");
+    git.arg("-C").arg(dir).args(args).env("GIT_OPTIONAL_LOCKS", "0");
+    git.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut git = git.spawn().map_err(|e| format!("git: {e}"))?;
+    let mut stdin = git.stdin.take();
+    let output = std::thread::scope(|s| {
+        // Beside the reading: it may answer before it has read all.
+        s.spawn(move || stdin.as_mut().map(|pipe| pipe.write_all(input)));
+        git.wait_with_output()
+    });
+    let output = output.map_err(|e| format!("git: {e}"))?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}

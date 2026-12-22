@@ -65,6 +65,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-ir",
  "spec-lang-lir",
+ "spec-lang-mcp",
  "spec-lang-syntax",
  "spec-lang-testing",
  "spec-lang-verbs",
@@ -196,6 +197,17 @@ dependencies = [
  "spec-lang-types",
  "spec-lang-wire",
  "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-mcp"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-cache",
+ "spec-lang-ident",
+ "spec-lang-testing",
+ "spec-lang-verbs",
+ "spec-lang-wire",
 ]
 
 [[package]]

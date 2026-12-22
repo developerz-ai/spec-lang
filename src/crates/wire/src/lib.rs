@@ -4,12 +4,14 @@
 //!   [`Json::pretty`] for files under version control), and a reader that
 //!   refuses what is not JSON and says where. The bytes are a function of the
 //!   value: an object keeps its keys in the order they were set.
+//! * [`rpc`]: the JSON-RPC messages of a server and the loop that answers them.
 //! * [`Sha256`]: the hash that names declarations, files and results.
 //!
 //! No dependencies, inside the workspace or out.
 
 mod json;
 mod read;
+pub mod rpc;
 mod sha256;
 mod write;
 

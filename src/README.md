@@ -22,7 +22,17 @@ target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (
 
 A command that names no project means the nearest directory upward that holds a `spec-lang.lock`, else the current one. A first word that is a directory, a path or a `.slg` file is the project. A flag a command does not have is a usage error.
 
-`spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--digests` (with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares; [definition](../scripts/corpus/README.md#the-digest)), `--deny warnings`. Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+`spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--digests` (with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares; [definition](../scripts/corpus/README.md#the-digest)), `--deny warnings`, `--no-cache` (run every check, keep nothing; `--digests` does the same). Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+
+### What is not run again
+
+A check that passed is not run again until something it could read changes: a declaration it reaches through what is named, a rule, state or law that is drawn on without a name (every law reads all three), a library, a setting its kind samples by, the toolchain. Layout, a comment, a `@why`, a local's name and another declaration's `@cases` are read by nobody. `test` ends with `2 run; 88 unchanged since they passed`, and a check that is not run again has the report a run would give.
+
+A check that failed runs every time. What broke it is tried first, shrunk again if the program has changed: when it breaks the check still, that is the report, and its last note says `kept from an earlier run`; when it does not, the check runs as if nothing were known. A property has this; a law is searched from the start.
+
+The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. Deleting the directory costs a run.
+
+`crates/cache/tests/sound.rs` compares: it edits every program of the corpus and both POCs at random, step after step, and after each step the kept results must say what a run without them says, down to the digest of what a check saw.
 
 ## `spec-lang parse` and `spec-lang fmt`
 
@@ -87,6 +97,7 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
  "result": {"stage": "test",
             "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},
             "counts": {"passed": 1, "failed": 1, "blocked": 0},
+            "cost": {"ran": 2, "cached": 0},
             "checks": [{"check": "main.positive case[0]", "kind": "case", "decl": "main.positive", "label": "(1) -> 1", "status": "pass", "evidence": "example"},
                        {"check": "main.positive case[1]", "kind": "case", "decl": "main.positive", "label": "(0) -> 0", "status": "fail", "evidence": "example", "diagnostic": 0}]},
  "diagnostics": [{"severity": "failure", "code": "F-CASE", "family": "E-CASE", "message": "the case gave fail Zero", "decl": "main.positive", "at": "case[1]"}]}
@@ -103,7 +114,7 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
 | Answer | `result` |
 |---|---|
 | any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
-| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests` |
+| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten` |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again. Stopped by an error: `stage` |
@@ -143,6 +154,22 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 `crates/verbs/src/edit/tests/random.rs` makes random requests on every program of the corpus and the two POCs, bare and with comments all over them, and compares the texts before and after word by word: an accepted request parses, checks, is laid out and changes nothing but what it names.
 
+### Tools for an agent
+
+`spec-lang mcp [<project>]` serves `view`, `edit`, `test` and `build` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+
+| It | Does |
+|---|---|
+| Protocol | `2026-07-28`, in which each request says its version, and `2025-11-25`, which begins with `initialize`. A request that is taken back has no answer; one that is worked on is finished first |
+| A result | the reply above, as `structuredContent` and as text. `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
+| Shorter than the reply | a `test` lists only the checks that did not pass, as `red`, unless `all` is asked for; a diagnostic has no empty members; a text over 16 KiB is `{"handle": "o:..", "bytes": n}`, which `view` gives in pieces; diagnostics over 24 KiB are counted in `diagnosticsLeftOut` |
+| `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. `view`, `test` and `build` with the same `session` see its edits |
+| What a session remembers | what it has shown of each declaration, which is the `base` of an edit that names none; which lessons it gave; how many edits in a row ended with the same error, which it says from the second on |
+| Somebody else writes a file the session changed | its edits are made again on the file as it is (`rebased`) when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
+| Its end | sessions live in the process. What was not written ends with it |
+
+`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, the program of [`26-program-structure.md`](../docs/idea/26-program-structure.md) as `level.slg` unless there is a source file, `AGENTS.md`, and `out/` in `.gitignore`. What is there stays; a directory with a lock file is refused.
+
 ## Architecture
 
 ```text
@@ -157,7 +184,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | Crate | Concern |
 |---|---|
 | `syntax` | text to AST; no meaning. `unicode` holds Python's `re` tables |
-| `wire` | what crosses a process boundary: one JSON type with its reader and writer, and SHA-256. No dependencies |
+| `wire` | what crosses a process boundary: one JSON type with its reader and writer, the JSON-RPC loop of a server, and SHA-256. No dependencies |
 | `diag` | the diagnostic shape; human and JSON renderings; the code registry, [`codes.md`](crates/diag/codes.md) |
 | `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program, what each word of the text means (`names`), what each declaration refers to (`refs`); **the public API emitters and views read** |
 | `check` | effects inferred against `@uses`; defaults; lint |
@@ -166,12 +193,14 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
+| `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |
 | `lir` | the typed, language-neutral lowering printers read, app manifests, and an evaluator of it judged against the engine (decision 009): [`README`](crates/lir/README.md) |
 | `emit` | what is the same for every printer: printed text with its precedence, names that must differ, the locals of a body |
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
 | `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
 
 `ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`). A project's hidden entries and its directories `out`, `node_modules` and `target` are not read.
@@ -297,6 +326,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 26. **What a pretend arm is.** The card's `handler FrozenClock(at: Time) = { clock.now -> at; }` gives a reply. Chosen: in `pretend.slg`, `handler.op(params) -> x;` binds the operation's parameters; for a `rule` operation `x` is a statement (`sent.push(text)`), for any other the reply; the handler's parameters, written `name: mut T = start`, are its state.
 27. **Which project a command means**, when it names none: the nearest directory upward with a `spec-lang.lock` (`crates/verbs/src/project.rs`, `Project::nearest`). A single word that is both a directory and a name is the directory (`crates/cli/src/args.rs`, `project`): `view --as pseudo . todo` names the module.
 
+28. **A check whose runs end differently.** One that failed decides (refuted, an error or a spent budget, the lowest number first), then one that met a `?hole` or a failing parent, then one that met a `foreign` body (`crates/world/src/outcome.rs`). A trace that stops part way is judged on the calls before.
+29. **What a kept counterexample may do.** Chosen: a check fails when a case of an earlier run still breaks it, though this seed would not draw that case. `--no-cache` asks what this seed draws.
+
 ## Limits
 
 - No type checker for expressions: a mistyped expression is found when it runs, as `E-TYPE-MISMATCH` or `E-RUNTIME`, and only on the paths a test reaches.
@@ -312,5 +344,6 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.
 - A library is read from whatever directory the search path finds first; the lock file pins none, so two checkouts can load different libraries under one name. The `program` of their replies differs.
 - A `foreign` body is never run: what rests on it is `assumed` until a backend linked to the symbol runs it. The interpreter checks the arguments' types before it blocks, never the result.
-- `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing, and no result is kept.
+- `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing.
+- A pass is kept by what a check could read, not by what it did read: an edit of any rule, state or law runs every law again.
 - Numbers about speed come from one machine and one program.

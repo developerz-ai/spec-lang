@@ -24,6 +24,15 @@ const CONFIG: Config = Config { seed: 0, runs: 6, traces: 4, steps: 6, prefix: 4
 /// Edited programs per program that are compared: as many as `EDITS` says, or this many.
 const EDITS: usize = 60;
 
+/// The edits that are drawn: those of `WALK`, or these.
+const WALK: u64 = 7;
+
+/// A number from the environment.
+fn given(name: &str) -> Option<u64> {
+    let text = std::env::var(name).ok()?;
+    Some(text.parse().unwrap_or_else(|_| panic!("{name} is a number, not {text:?}")))
+}
+
 /// Programs whose checks take a hundred times as long as those of the others get a tenth of the edits: long traces, and
 /// loops and recursions that an edit leaves without an end.
 const SLOW: [&str; 5] = [
@@ -79,10 +88,10 @@ fn programs() -> Vec<String> {
 }
 
 /// Edit after edit: compared programs, kept results that were used, checks that ran.
-fn walk(program: &str, edits: usize) -> [usize; 3] {
+fn walk(program: &str, edits: usize, seed: u64) -> [usize; 3] {
     let (dir, name) = (&repo().join(program), program.replace('/', "-"));
     let (libs, store, first) = (LibPath::for_project(dir), cache(&name), read_project(dir).unwrap());
-    let mut rng = Rng::new(seed_for(7, &name, 0));
+    let mut rng = Rng::new(seed_for(seed, &name, 0));
     let mut now = first.clone();
     let mut count = [0; 3];
     // Most edits give no program, so a program that few of them fit ends the walk before its count.
@@ -127,12 +136,13 @@ fn left_behind(name: &str, texts: &Texts) -> PathBuf {
 /// The one mistake a cache must not make is a stale pass.
 #[test]
 fn a_kept_result_is_the_one_a_run_gives() {
-    let edits = std::env::var("EDITS").ok().map_or(EDITS, |n| n.parse().expect("EDITS is a number"));
+    let edits = given("EDITS").map_or(EDITS, |n| usize::try_from(n).unwrap());
+    let seed = given("WALK").unwrap_or(WALK);
     let share = |p: &str| if SLOW.contains(&p) { edits.div_ceil(10) } else { edits };
     let mut programs: Vec<_> = programs().into_iter().map(|p| (share(&p), p)).collect();
     // The slow ones take longest, so they start first.
     programs.sort();
-    let counts = pool::map(&programs, |(edits, program)| walk(program, *edits));
+    let counts = pool::map(&programs, |(edits, program)| walk(program, *edits, seed));
     let [compared, cached, ran] = [0, 1, 2].map(|i| counts.iter().map(|c| c[i]).sum::<usize>());
     eprintln!("{compared} programs compared; {cached} results kept, {ran} checks run");
     // The test proves nothing where edits give no programs, or where nothing is ever kept.
