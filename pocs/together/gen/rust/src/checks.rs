@@ -845,7 +845,7 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     },
 ];
 
-/// Every law, by number.
+/// Every law over traces, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "together.laws.a_change_follows_what_it_speaks_of",

@@ -1,8 +1,9 @@
 // How far each example program of the design gets in the toolchain, as the documents have it: the measure of what is
 // left to build. A program that is all green today must stay so: `--floor` compares with scripts/programs/green.txt.
-// Usage: bin/programs [name]... [--floor]
+// Usage: bin/programs --help
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
 import { replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
@@ -13,6 +14,18 @@ const TOURS = ["docs/idea/24-examples.md", "docs/idea/15-domain-tour.md"];
 const POCS = "docs/pocs/*/program.md";
 const FLOOR = "scripts/programs/green.txt";
 const WORK = join(ROOT, "tmp/programs");
+
+const HELP = `Usage: bin/programs [name]... [--floor]
+
+Runs each larger program of the docs, as its document has it, through \`spec-lang test\`, and says how far it gets:
+its name, the stage it reached (parse, check, test, green), the checks that passed, and the codes that stopped it.
+With names: only those, each with the first thing that stopped it.
+
+  --floor    exit 1 unless the green ones are exactly those of ${FLOOR}: a program
+             that was green may not be lost, and one that is new to it is added there by hand
+  --help     this text
+
+The binary is the one in SPEC_LANG, or else what bin/toolchain builds.`;
 
 export type Example = { name: string; from: string; source: string };
 
@@ -91,8 +104,15 @@ function row(e: Example, r: Result): string {
 }
 
 async function main(args: string[]): Promise<number> {
-  const floor = args.includes("--floor");
-  const names = args.filter((a) => a !== "--floor");
+  const { values, positionals: names } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { help: { type: "boolean", short: "h" }, floor: { type: "boolean", default: false } },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
   const all = examples();
   const unknown = names.find((n) => !all.some((e) => e.name === n));
   if (unknown) {
@@ -108,7 +128,7 @@ async function main(args: string[]): Promise<number> {
   }
   const green = results.filter(({ r }) => r.stage === "green").map(({ e }) => e.name);
   console.log(`\n${green.length} of ${chosen.length} green`);
-  if (!floor) return 0;
+  if (!values.floor) return 0;
   const kept = readFileSync(join(ROOT, FLOOR), "utf8").split("\n").filter(Boolean);
   const lost = kept.filter((n) => chosen.some((e) => e.name === n) && !green.includes(n));
   const won = green.filter((n) => !kept.includes(n));

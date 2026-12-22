@@ -6,7 +6,8 @@
 //! | `@cases` on a `fn` or `test` | one call per row | `example` |
 //! | `test` without parameters | its `@given` world, then its steps | `example` |
 //! | `test` with parameters | parameters generated from their types, seeded, shrunk | `sampled(n)` |
-//! | `law` | random traces of the rules its `Trace[...]` names | `sampled(n traces of up to k steps)` |
+//! | `law` over a `Trace[...]` | random traces of the rules it names | `sampled(n traces of up to k steps)` |
+//! | `law` over values | as a `test` with parameters; without any, once | `sampled(n)`, `example` |
 //!
 //! Nothing here reports `proven`: sampling is never proof. Every run is
 //! seeded and deterministic; the counts are in [`Config`] and in the report.

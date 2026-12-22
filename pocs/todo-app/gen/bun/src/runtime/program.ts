@@ -30,7 +30,8 @@ export interface FnInfo<W> {
 export interface LawInfo<W> {
   readonly id: string;
   readonly params: readonly ParamInfo[];
-  readonly trace: number;
+  /** Which parameter is the trace; `undefined`: the law is over values. */
+  readonly trace: number | undefined;
   readonly traced: readonly RuleInfo<W>[];
   readonly start: readonly RuleInfo<W>[];
   readonly wholeDecides: boolean;

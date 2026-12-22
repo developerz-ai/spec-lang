@@ -60,7 +60,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
-| `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
+| `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
@@ -137,7 +137,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Tests** | | |
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
-| a `law` over values, or over two traces | refused | E-TYPE-MISMATCH/law-without-trace, E-TYPE-MISMATCH/law-over-two-traces |
+| a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
 | time that passes in a trace, `at` of a step; the engine runs it, the printers refuse it | yes | world-clock, world-timers |
 | `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
 | **Verbs** | | |

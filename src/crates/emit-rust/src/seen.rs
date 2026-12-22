@@ -137,12 +137,12 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
     out.join(" ")
 }
 
-/// What a world holds, and what the arguments of a call hold: nothing in a program without a law.
+/// What a world holds, and what the arguments of a call hold: nothing in a program without a law over a trace.
 fn places(cx: &mut Cx<'_>) -> [String; 2] {
     let lir = cx.lir;
     let mut world = Vec::new();
     let mut arms = Vec::new();
-    if !lir.laws.is_empty() {
+    if lir.has_traces() {
         for (i, s) in (0..).zip(&lir.states) {
             let field = cx.names.state(StateId(i)).to_string();
             world.extend(see(cx, &s.check, &format!("&world.{field}")));

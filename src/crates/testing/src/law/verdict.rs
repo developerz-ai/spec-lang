@@ -4,14 +4,14 @@ use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Env, Halt, Trace, Value};
+use spec_lang_engine::{Env, Halt, Interp, Trace, Value};
 use spec_lang_ir::{LawDecl, Ty};
 use spec_lang_world::Weight;
 use std::rc::Rc;
 
-/// Why a law does not hold of a trace.
+/// Why a law does not hold.
 #[derive(Clone, Debug)]
-pub(super) enum How {
+pub(crate) enum How {
     False,
     /// It gives no Bool: a failure, an error, a hole.
     Stopped(Diag),
@@ -22,6 +22,23 @@ impl How {
         match self {
             How::False => Weight::Failed,
             How::Stopped(d) => Weight::of(d.code),
+        }
+    }
+
+    /// What stopped it, `None` where it is simply false.
+    pub(super) fn stopped(self) -> Option<Diag> {
+        match self {
+            How::False => None,
+            How::Stopped(d) => Some(d),
+        }
+    }
+
+    /// Of a law without a trace: what it says with the values it was asked with.
+    pub(crate) fn of_values(self, law: &LawDecl) -> Diag {
+        match self {
+            How::False => Diag::new(Severity::Failure, "F-LAW", format!("law {} is false", law.info.name))
+                .with_span(law.body.span),
+            How::Stopped(d) => d,
         }
     }
 
@@ -83,8 +100,13 @@ pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -
             env.push(name, v.clone());
         }
     }
+    claim(ctx, law, &mut it, &mut env)
+}
+
+/// Why the claim of a law does not hold where its parameters are bound.
+pub(crate) fn claim(ctx: &Ctx<'_>, law: &LawDecl, it: &mut Interp<'_>, env: &mut Env) -> Option<How> {
     let body = &law.body;
-    match it.eval_in(&mut env, body) {
+    match it.eval_in(env, body) {
         Ok(Value::Bool(true)) => None,
         Ok(Value::Bool(false)) => Some(How::False),
         Ok(v) => Some(How::Stopped(

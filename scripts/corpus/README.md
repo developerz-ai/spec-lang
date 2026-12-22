@@ -40,7 +40,8 @@ What a passing check saw, so that two sides agree on values and not only on verd
 | test | one *run* |
 | `@cases` row on a test | one *run*; then `<reply>`: the value the test's body gave (`()` without one), or its refusal |
 | property | the *run* of run 0, then of run 1, up to the last |
-| law | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then, for each set of the law's other parameters the trace is judged with (eight; one, empty, for a law without any), `<name> = <value>` for each of them, in declared order |
+| law without a `Trace` | for run 0, then run 1, up to the last, which is run 0 where the law has no parameter: `<name> = <value>` for each of its parameters, in declared order |
+| law over a `Trace` | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then, for each set of the law's other parameters the trace is judged with (eight; one, empty, for a law without any), `<name> = <value>` for each of them, in declared order |
 
 - A *run* of a test is: `<name> = <value>` for each of its parameters, in declared order; `<reply>` for each `->` step, in the order they are evaluated, a step inside a loop once per turn; then the *world* at the end.
 - The *world* is `<state> = <value>` for each state of the program, in the order of the LIR's `states`; `<state>` is the qualified name (`todo.board.tasks`).

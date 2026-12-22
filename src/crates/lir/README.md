@@ -68,7 +68,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
 | `Lir` | `events`, `flows`, and `kernel`, which `expand` makes of them ("In the LIR") · `durations`, `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
-| `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law without a trace, with deadlines, a crash, `eventually` |
+| `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
 
@@ -562,11 +562,12 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 | `@cases` row | `Case{target: Fn | Test, args (None: default), expect}` | on a `fn`: a fresh machine, the row's arguments, left to right, in no scope, then one call. On a test: one run of it: its `@given` world, then the row's arguments, left to right, in no scope **and in that world**, bound as a call binds them (an absent one takes its default, the earlier parameters in scope; then `conform` each); its value is the body's `return`, `()` without one, after `conform` to `Test.result_check`; a refusal no `else` and no `->` step handled is the run's refusal, not a failed step. Then `expect`, evaluated in no scope on the machine the target ran on: `Value(v)` passes when the target gave a value equal to `v`; `Fail{name, args}` passes when it was refused with that name and, when `args` is not empty, with data equal to them, item by item. Anything else fails `F-CASE`; a step or an `assert` that does not hold fails the row as it fails the test |
 | test | `Test` id | `@given` items in order (a state set after `conform`; a parent test's end world, run once and remembered; a parent that failed or reached a hole blocks it `F-BLOCKED`, one that reached a foreign body blocks it `B-FOREIGN`); then the steps. Before any of them the pretends are installed: those of the parent tests, then its own in their place, each told its configuration (arguments, then defaults in order) and then at its starting state. A handler that no test names a pretend for has its own, the one that needs to be told nothing; with none, a call stops, `E-UNSUPPORTED` where no pretend exists and `E-NAME-AMBIG` where a test has to name one |
 | property | `Property` id; parameters carry their `DTy` | `runs` runs of the test; a refusal that ends the body fails the run, and what the body returns is not looked at but by `conform` to `Test.result_check`; run `i` draws every parameter from `seed_for(seed, "<test path>", i)`, on a fresh machine; the lowest-numbered run that does not pass decides |
-| law | `Law` id; traced rules, start rules, `whole_decides`, `starts_under` | [below](#a-law) |
+| law without a trace | `Law` id, `trace` is `None`; parameters carry their `DTy` | a property whose steps are one claim: `runs` runs, one when it has no parameter; run `i` draws every parameter from `seed_for(seed, "<law path>", i)`, on a fresh machine, and evaluates the body there. `false`, or a failure in place of a truth, fails the run `F-LAW`. The lowest-numbered run that does not hold decides. The body reads no state and has no effect (`E-EFFECT-KIND`), so its world is the initial one |
+| law over a trace | `Law` id; traced rules, start rules, `whole_decides`, `starts_under` | [below](#a-law-over-a-trace) |
 
 **Which run speaks for a check** (`crates/world/src/outcome.rs`): of the runs of a property or the traces of a law that did not pass, one that failed (refuted, an error, a spent budget) before one that met a hole (`F-BLOCKED`), that before one that met a foreign body (`B-FOREIGN`); among equals the lowest number. The first that failed ends the search. The code alone decides the status: the last two are `blocked`, anything else is `fail`.
 
-### A law
+### A law over a trace
 
 Trace `i` comes from `Rng(seed_for(seed, "<law path>", i))`, in this order:
 

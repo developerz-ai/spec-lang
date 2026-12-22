@@ -6,11 +6,11 @@ use crate::cx::Cx;
 use crate::dty::{draw, draw_params};
 use crate::names::ident;
 use crate::seen::mentions;
-use spec_lang_ir::TestId;
+use spec_lang_ir::{LawId, TestId};
 use spec_lang_lir::node::{Expected, Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test};
-use spec_lang_lir::{LTy, Law};
+use spec_lang_lir::{LTy, Law, Lir};
 
 /// `path(m, a, ..)`: a test called with these arguments, `Some(..)` where the parameter has a default.
 fn test_call(cx: &Cx<'_>, t: &Test, args: &[Option<String>]) -> String {
@@ -73,12 +73,14 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     for ti in 0..lir.tests.len() {
         tests.push(test_item(cx, TestId(ti as u32), &mut items));
     }
-    let laws: Vec<String> = lir.laws.iter().enumerate().map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
+    let laws = lir.laws.iter().enumerate().filter(|(_, l)| l.trace.is_some());
+    let laws: Vec<String> = laws.map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
     let mut checks = Vec::new();
     for (k, c) in lir.checks.iter().enumerate() {
         let what = match &c.what {
             CheckWhat::Test(t) => format!("What::Test({})", t.index()),
-            CheckWhat::Law(l) => format!("What::Law({})", l.index()),
+            CheckWhat::Law(l) if lir.law(*l).trace.is_none() => claim_item(cx, *l, &mut items),
+            CheckWhat::Law(l) => format!("What::Law({})", traced(lir, *l)),
             CheckWhat::Property(t) => {
                 let f = format!("draw_{k}");
                 items.push(property_item(cx, &f, lir.test(*t)));
@@ -109,7 +111,10 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         checks.push(format!("Check {{ name: {:?}, what: {what} }},", c.name));
     }
     items.push(format!("/// Every test, by number.\npub static TESTS: &[TestDecl<Machine>] = &[{}];", tests.join(" ")));
-    items.push(format!("/// Every law, by number.\npub static LAWS: &[LawDecl<Machine>] = &[{}];", laws.join(" ")));
+    items.push(format!(
+        "/// Every law over traces, by number.\npub static LAWS: &[LawDecl<Machine>] = &[{}];",
+        laws.join(" ")
+    ));
     items.push(format!(
         "/// Every check, in the order `spec-lang test` runs them.\npub static CHECKS: &[Check<Machine>] = &[{}];",
         checks.join(" ")
@@ -191,10 +196,42 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
         numbers(&mut l.traced.iter().map(|r| r.index())),
         numbers(&mut l.start_rules.iter().map(|r| r.index())),
         l.whole_decides,
-        numbers(&mut l.starts_under.iter().map(|l| l.index())),
+        numbers(&mut l.starts_under.iter().map(|l| traced(cx.lir, *l))),
         l.binds_stored,
         l.params.len() > 1,
         mentions(&l.mentions, &format!("law_{number}"))
+    )
+}
+
+/// The number of a law over traces in `LAWS`.
+fn traced(lir: &Lir, l: LawId) -> usize {
+    lir.laws[..l.index()].iter().filter(|l| l.trace.is_some()).count()
+}
+
+/// A law without a trace as `CHECKS` has it, and the function that draws its parameters.
+fn claim_item(cx: &mut Cx<'_>, id: LawId, items: &mut Vec<String>) -> String {
+    let (l, f) = (cx.lir.law(id), format!("law_{}", id.index()));
+    let mut lines = Vec::new();
+    let mut args = vec!["m".to_string()];
+    for (pi, p) in l.params.iter().enumerate() {
+        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
+        lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
+        args.push(format!("a{pi}"));
+    }
+    let drawn = lines.join(" ");
+    let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
+    lines.push(format!("Ok(Box::new(move |m: &mut Machine| {path}({})))", args.join(", ")));
+    items.push(format!(
+        "/// The parameters of `{}`.\nfn {f}({}) -> R<Claim<Machine>> {{ {} }}",
+        l.info.qualified,
+        params(&draw_params(), &drawn),
+        lines.join(" ")
+    ));
+    format!(
+        "What::Claim {{ law: {:?}, has_params: {}, mentions: {}, draw: {f} }}",
+        l.info.qualified,
+        !l.params.is_empty(),
+        mentions(&l.mentions, &f)
     )
 }
 

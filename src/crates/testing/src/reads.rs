@@ -39,7 +39,9 @@ impl<'p> Reads<'p> {
         let prog = self.prog;
         let mut roots = self.always.clone();
         roots.insert(check.decl());
-        if let Check::Law(l) = check {
+        if let Check::Law(l) = check
+            && prog.law(l).trace().is_some()
+        {
             // A start world is every state, drawn, and one the laws that narrow the starts allow; or the rules beside
             // the traced ones have led there.
             roots.extend(declared(prog).filter(|d| matches!(d, DeclRef::State(_))));

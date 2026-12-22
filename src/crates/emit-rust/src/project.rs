@@ -105,7 +105,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("crate::rt", &["Failure", "Fun", "Int", "Never", "Opt", "R", "Range", "Show"]),
     ("crate::machine", &["Machine"]),
     ("crate::rt::draw", &["Mentions", "Seen"]),
-    ("crate::rt::program", &["Body", "Check", "Given", "LawBody", "LawDecl", "Program", "TestDecl", "What"]),
+    ("crate::rt::program", &["Body", "Check", "Claim", "Given", "LawBody", "LawDecl", "Program", "TestDecl", "What"]),
     ("crate::machine", &["Draw", "Event", "Trace", "World"]),
     ("crate::seen", &["Typed"]),
     ("crate::rt::data", &["AsData", "Data", "Shape", "Ty"]),

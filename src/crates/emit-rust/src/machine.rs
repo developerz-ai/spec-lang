@@ -232,7 +232,7 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
 /// The methods that see a world and an event, and those that draw one.
 fn draws(cx: &mut Cx<'_>) -> String {
     let lir = cx.lir;
-    let world: Vec<String> = if lir.laws.is_empty() {
+    let world: Vec<String> = if !lir.has_traces() {
         Vec::new()
     } else {
         let mut fields = Vec::new();
@@ -243,7 +243,7 @@ fn draws(cx: &mut Cx<'_>) -> String {
         }
         fields
     };
-    let world = if lir.laws.is_empty() {
+    let world = if !lir.has_traces() {
         "Err(rt::stop(\"E-GEN\", \"no law draws a world\"))".to_string()
     } else {
         format!("{}Ok(World {{ {} }})", if world.is_empty() { "" } else { "let m = self; " }, world.join(", "))

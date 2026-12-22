@@ -2,7 +2,7 @@
 //! worked out for the first runs of every check there. `tests/seeds.rs` holds the engine to the digests of all runs.
 
 use crate::law::first_records;
-use crate::property::args_of;
+use crate::property::{Subject, args_of};
 use crate::scenario::Ctx;
 use spec_lang_engine::display::show;
 use spec_lang_ir::*;
@@ -39,7 +39,7 @@ fn a_seed_draws_what_another_program_says() {
         let got = match prog.find_decl(&check).unwrap() {
             DeclRef::Test(t) => {
                 let ctx = Ctx::new(&program, cfg).studied(&mentions(prog, DeclRef::Test(t)));
-                let args = args_of(&ctx, t, &check, run).unwrap();
+                let args = args_of(&ctx, Subject::Test(t), &check, run).unwrap();
                 let mut got = Record::default();
                 prog.test(t).params.iter().zip(&args).for_each(|(p, v)| got.value(&p.name, &show(prog, v)));
                 got

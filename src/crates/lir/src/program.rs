@@ -93,6 +93,11 @@ impl Lir {
     pub fn test(&self, id: TestId) -> &Test {
         &self.tests[id.index()]
     }
+    /// Whether a law is asked of traces, so that worlds and calls are drawn.
+    pub fn has_traces(&self) -> bool {
+        self.laws.iter().any(|l| l.trace.is_some())
+    }
+
     pub fn law(&self, id: LawId) -> &Law {
         &self.laws[id.index()]
     }
@@ -668,7 +673,7 @@ pub enum Given {
 pub struct Law {
     pub info: Info,
     pub params: Vec<Param>,
-    /// Which parameter is the trace. `None`: the law is of one world.
+    /// Which parameter is the trace. `None`: the law is over values, and asks nothing of a world.
     pub trace: Option<usize>,
     /// The rules the trace calls. After `expand`, neither one of a timer nor one that listens to an event which the
     /// trace emits: those run when their time or their event comes.

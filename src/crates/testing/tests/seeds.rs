@@ -43,3 +43,16 @@ fn so_do_those_of_lengths_of_time() {
 fn so_do_those_of_every_other_number() {
     agree(drawn!("draws-of-numbers"), 4);
 }
+
+/// A law over values draws what a test of its name with its parameters draws. Without a state both see those alone.
+#[test]
+fn a_law_over_values_sees_what_a_property_sees() {
+    let of = |same: &str| {
+        let text = format!("type Pair(a: Int, of: List[Text]);\n{same}");
+        let program = Checked::typed(load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap()).unwrap();
+        run_all(&program, Config { digests: true, ..Config::default() }).checks.pop().unwrap().digest.unwrap()
+    };
+    let law = of("law same(n: 1..=900, p: Pair, m: Map[Text, Pair]) = n != 0 or p == p;");
+    assert_eq!(law, of("test same(n: 1..=900, p: Pair, m: Map[Text, Pair]) = { assert n != 0 or p == p; }"));
+    assert_ne!(law, of("law other(n: 1..=900, p: Pair, m: Map[Text, Pair]) = n != 0 or p == p;"));
+}

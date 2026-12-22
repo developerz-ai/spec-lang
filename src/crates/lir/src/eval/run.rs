@@ -11,7 +11,7 @@ use super::value::{Failure, Value};
 use crate::node::{Expected, ExprKind};
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{EngineOp, TestId};
+use spec_lang_ir::{EngineOp, Mentions, TestId};
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
@@ -491,7 +491,8 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
     let cfg = ctx.cfg;
     let decl = &lir.test(t).info.qualified;
     let one = |ctx: &mut Ctx<'_>, run| {
-        let (failure, record) = match args_of(ctx, t, decl, run) {
+        let test = ctx.lir.test(t);
+        let (failure, record) = match args_of(ctx, &test.info, &test.params, &test.mentions, run) {
             Err(d) => (Some(d), None),
             Ok(args) => {
                 let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
@@ -509,15 +510,18 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
     }
 }
 
-fn args_of<'l>(ctx: &Ctx<'l>, t: TestId, decl: &str, run: u32) -> Result<Vec<Value<'l>>, Diag> {
-    let mut rng = Rng::new(seed_for(ctx.cfg.seed, decl, u64::from(run)));
+/// The values of run number `run` of the property or the law `info`.
+pub(crate) fn args_of<'l>(
+    ctx: &Ctx<'l>,
+    info: &Info,
+    params: &'l [Param],
+    mentions: &'l Mentions,
+    run: u32,
+) -> Result<Vec<Value<'l>>, Diag> {
+    let mut rng = Rng::new(seed_for(ctx.cfg.seed, &info.qualified, u64::from(run)));
     let mut m = ctx.machine()?;
-    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.lir.test(t).mentions);
-    let mut out = Vec::new();
-    for p in &ctx.lir.test(t).params {
-        out.push(value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(ctx.lir.test(t).info.span))?);
-    }
-    Ok(out)
+    let mut draw = Draw::new(&mut rng, Around::default(), mentions);
+    params.iter().map(|p| value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(info.span))).collect()
 }
 
 fn refused<'l>(span: Span, form: &str) -> Run<'l> {

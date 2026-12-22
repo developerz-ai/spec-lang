@@ -1,6 +1,7 @@
 //! Which checks a program has and what each is called, known without running one. The LIR evaluator and every printed
 //! program use the same names.
 
+use crate::property::Subject;
 use crate::report::Kind;
 use spec_lang_engine::display::show_ty;
 use spec_lang_ir::*;
@@ -66,6 +67,15 @@ impl Check {
             Check::Row(Table::Fn(f), _) => DeclRef::Fn(f),
             Check::Row(Table::Test(t), _) | Check::Test(t) | Check::Property(t) => DeclRef::Test(t),
             Check::Law(l) => DeclRef::Law(l),
+        }
+    }
+
+    /// What it runs with drawn values, when it does no more than that.
+    pub(crate) fn of_values(self, prog: &Program) -> Option<Subject> {
+        match self {
+            Check::Property(t) => Some(Subject::Test(t)),
+            Check::Law(l) if prog.law(l).trace().is_none() => Some(Subject::Law(l)),
+            Check::Row(..) | Check::Test(_) | Check::Law(_) => None,
         }
     }
 

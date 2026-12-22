@@ -1,0 +1,6 @@
+values.never_4711	fail	F-LAW
+values.false_of_most	fail	F-LAW
+values.false_without_values	fail	F-LAW
+values.stops_on_an_empty_list	fail	F-LAW
+values.blocked_by_a_hole	blocked	F-BLOCKED
+values.false_before_a_hole	fail	F-LAW

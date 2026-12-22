@@ -66,25 +66,23 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     refuse::declaration(&d.info)?;
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
-    let Some((trace, set)) = d.trace() else {
-        return Err(spec_lang_diag::Diag::error("E-TYPE-MISMATCH", d.info.span, "a law needs a Trace parameter")
-            .with_decl(info.qualified));
-    };
+    let traced = d.trace();
+    let rules = || traced.map(|(_, set)| set.rules.clone()).unwrap_or_default();
     let mut t = Code::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
     let body = t.expr(&d.body)?;
     Ok(Law {
         info,
         params,
-        trace: Some(trace),
-        traced: set.rules.clone(),
+        trace: traced.map(|(i, _)| i),
+        traced: rules(),
         fires: Vec::new(),
-        start_rules: start_rules(prog, set),
+        start_rules: traced.map(|(_, set)| start_rules(prog, set)).unwrap_or_default(),
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),
         // A rule causes no other: nothing here waits, falls due or can be cut short.
-        caused: set.rules.clone(),
+        caused: rules(),
         deadlines: Vec::new(),
         crash: false,
         timed: false,

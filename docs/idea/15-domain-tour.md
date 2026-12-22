@@ -1,6 +1,6 @@
 # Domain tour
 
-> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** `desktop` and `compiler-pass` run; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
 
 Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`, `@connect`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 
@@ -382,6 +382,6 @@ test counts_and_sorts = {
 ## Limits
 
 - The language's designer wrote these. They show reach; whether models write it well is the trial in [02](02-syntax.md).
-- Parsing is the only check that ran. Types, units and laws were reviewed by eye.
+- Of the programs that do not run, parsing is the only check that ran. Their types, units and laws were reviewed by eye.
 - The short ones flatter the language: most of a real mobile or desktop app is platform behaviour that stays foreign. [12](12-frameworks.md) and [19](19-density-and-experiments.md) say how the share is to be measured.
 - Each vocabulary needs its own card, and a model pays for reading it. Eleven domains mean eleven taxes.

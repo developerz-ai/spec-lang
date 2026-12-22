@@ -139,6 +139,7 @@ O-Sub     a value enters T where φ: argument, return, construction, assignment 
 O-Pre     a call:  callee's @pre with arguments substituted                                   E-CLAIM-PRE
 O-Post    a return:  @post with result and old(...)                                           E-CLAIM-POST
 O-Law     per rule r and law L whose Trace names r:  L(before) ∧ step_r ⊨ L(after)            E-LAW
+O-Value   per law L without a Trace, x its parameters:  claims(x) ⊨ L(x)                       E-LAW
 O-Flow    per write to a flow place by rule r:  some edge with via: r reaches the new variant E-FLOW-MOVE
 O-Budget  per @within / @alloc:  cost(body) ≤ limit                                           E-BUDGET
 ```

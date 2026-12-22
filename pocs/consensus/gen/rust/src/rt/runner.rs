@@ -225,6 +225,11 @@ impl<P: Program> Runner<P> {
             What::Test(t) => self.end_of(*t).map(|end| end.digest),
             What::Property { test, mentions, draw } => self.property(*test, mentions, *draw),
             What::Law(l) => super::law::run(&self.start, self.cfg, *l),
+            What::Claim { law, has_params, mentions, draw } => {
+                super::law::claim(&self.start, self.cfg, law, *has_params, |m, rng| {
+                    draw(m, &mut Draw::new(rng, mentions, Seen::default()))
+                })
+            }
         })
     }
 

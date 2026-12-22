@@ -2,13 +2,13 @@
 //! something of their own, as what it does otherwise than another one.
 
 use crate::generate::{Draw, value};
-use crate::law::{Law, says};
+use crate::law::{Law, says, says_of_values};
 use crate::plan::{Check, at_row, checks};
-use crate::property::args_of;
+use crate::property::{args_of, run_with};
 use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
 use crate::watched::Together;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::Diag;
 use spec_lang_engine::watch::{Allowance, Made, Meter};
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::of_every_world;
@@ -42,8 +42,8 @@ impl std::fmt::Debug for Sampler<'_> {
     }
 }
 
-/// The calls of `of` that the examples of a program make: its `@cases` rows, its scenarios, and of each property the
-/// first few runs. Only of the checks that `asks` picks.
+/// The calls of `of` that the examples of a program make: its `@cases` rows, its scenarios, and of each property and
+/// each law over values the first few runs. Only of the checks that `asks` picks.
 pub fn examples(
     program: &Checked,
     cfg: Config,
@@ -59,15 +59,15 @@ pub fn examples(
         match check {
             Check::Row(table, i) => drop(run_case(&mut ctx, table, &table.rows(p)[i], &decl, at_row(i))),
             Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
-            Check::Property(t) => {
-                ctx.study(&mentions(p, DeclRef::Test(t)));
-                for run in 0..DRAWS {
-                    if let Ok(args) = args_of(&ctx, t, &decl, run) {
-                        ctx.run_test(t, args.into_iter().map(Some).collect());
+            Check::Property(_) | Check::Law(_) => {
+                let Some(subject) = check.of_values(p) else { continue };
+                ctx.study(&mentions(p, subject.decl()));
+                for run in 0..if subject.is_drawn(p) { DRAWS } else { 1 } {
+                    if let Ok(args) = args_of(&ctx, subject, &decl, run) {
+                        run_with(&mut ctx, subject, &args);
                     }
                 }
             }
-            Check::Law(_) => {}
         }
     }
     ctx.watched.by.made()
@@ -164,10 +164,13 @@ impl<'p> Sampler<'p> {
         self.values(&mut it, rng, self.ctx.prog.law(l).info.span, &types)
     }
 
-    /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order.
+    /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order. A law
+    /// over values is asked with them alone.
     pub fn says(&self, l: LawId, start: &World, calls: &[Rc<Event>], others: &[Value]) -> Result<Said, Diag> {
-        let without = || Diag::new(Severity::Error, "E-UNSUPPORTED", "unsupported: a law without a trace");
-        says(&self.ctx, self.laws.get(&l).ok_or_else(without)?, start, calls, others)
+        match self.laws.get(&l) {
+            Some(law) => says(&self.ctx, law, start, calls, others),
+            None => says_of_values(&self.ctx, self.ctx.prog.law(l), start, others),
+        }
     }
 
     /// Whether `v` is of the type `ty`, claims included.

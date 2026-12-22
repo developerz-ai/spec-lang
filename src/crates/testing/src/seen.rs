@@ -25,8 +25,8 @@ impl Seen {
         Seen { traces, digest: result.digest, unmet, vacuous, took }
     }
 
-    pub fn evidence(&self, check: Check, config: &Config) -> Evidence {
-        Evidence::of(check.kind(), config, self.traces.clone())
+    pub fn evidence(&self, prog: &Program, check: Check, config: &Config) -> Evidence {
+        Evidence::of(prog, check, config, self.traces.clone())
     }
 
     /// The result again of the check, which passed, under the same settings. `None` when they ask for the digest of a
@@ -39,7 +39,7 @@ impl Seen {
             unmet,
             vacuous: self.vacuous,
             took: self.took,
-            ..CheckResult::passed(prog, check, self.evidence(check, config))
+            ..CheckResult::passed(prog, check, self.evidence(prog, check, config))
         })
     }
 

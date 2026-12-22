@@ -47,6 +47,9 @@ fn a_digest_is_of_the_lines_the_judge_documents() {
         ("m.row 2 -> 4", of(&["k = 2", "twice = 4", "()", "m.n = 3", "m.note = \"a\\n\"", "4"])),
         ("m.row 9 -> fail Low", of(&["k = 9", "twice = 18", "()", "m.n = 10", "m.note = \"a\\n\"", "fail Low(9)"])),
         ("m.each (k: 3..=3)", of(&[["k = 3", "()", "m.n = 4", "m.note = \"a\\n\""]; 2].concat())),
+        ("m.whole (k: 5..=5, twice: 6..=6)", of(&["k = 5", "twice = 6", "k = 5", "twice = 6"])),
+        // A law without a parameter saw nothing that is worth a line.
+        ("m.once ()", of(&[])),
         (
             "m.grows (t: Trace[two], k: 5..=5)",
             // One trace is judged with eight sets of the law's other parameters.

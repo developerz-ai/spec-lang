@@ -169,8 +169,17 @@ module Spec
       end
 
       def law(name, mentions)
-        run = @program.schedule ? ScheduledRun : LawRun
-        add(name, :law) { run.new(self, @program.laws.find { |law| law.name == name }, mentions).outcome }
+        traced = @program.schedule ? ScheduledRun : LawRun
+        add(name, :law) do
+          law = @program.laws.find { |it| it.name == name }
+          (law.trace ? traced : ClaimRun).new(self, law, mentions).outcome
+        end
+      end
+
+      # What run number `run` of a property or of a law over values draws for its parameters.
+      def arguments(of, mentions, run)
+        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, of.name, run)), mentions)
+        Spec.on(machine) { of.params.map { |param| generator.draw(param.type) } }
       end
 
       def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)
@@ -309,11 +318,6 @@ module Spec
         raise stopped if stopped
 
         digest
-      end
-
-      def arguments(test, mentions, run)
-        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, test.name, run)), mentions)
-        Spec.on(machine) { test.params.map { |param| generator.draw(param.type) } }
       end
     end
 

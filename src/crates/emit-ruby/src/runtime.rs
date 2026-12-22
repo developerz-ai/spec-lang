@@ -30,6 +30,7 @@ const BASE: &[(&str, &str)] = &[
     file!("testing/generate.rb"),
     file!("testing/suite.rb"),
     file!("testing/law.rb"),
+    file!("testing/claim.rb"),
     file!("testing/runner.rb"),
 ];
 

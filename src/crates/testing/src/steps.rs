@@ -2,6 +2,7 @@
 
 use crate::counterexample::Counterexample;
 use crate::plan::{Check, at_row};
+use crate::property::run_with;
 use crate::scenario::{Ctx, run_case};
 use crate::trace::{Moves, replay};
 use crate::watched::Together;
@@ -23,9 +24,7 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
             let _ = run_case(&mut ctx, table, table.rows(p).get(i)?, &p.qualified(p.info(check.decl())), at_row(i));
         }
         (Check::Test(t), _) => drop(ctx.run_test(t, Vec::new())),
-        (Check::Property(t), Some(Counterexample::Args(args))) => {
-            ctx.run_test(t, args.iter().cloned().map(Some).collect());
-        }
+        (_, Some(Counterexample::Args(args))) => run_with(&mut ctx, check.of_values(&program.prog)?, args),
         (Check::Law(l), Some(Counterexample::Trace(t))) => {
             let moves = Moves::of(ctx.prog, ctx.prog.law(l).trace()?.1);
             drop(replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.steps));

@@ -4,7 +4,7 @@ use crate::ENGINE;
 use spec_lang_ident::{DeclEntry, Hash, Index};
 use spec_lang_ir::visit::{exprs_of, named_types, walk_expr};
 use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, Ty, TypeDef};
-use spec_lang_testing::{Check, Config, Kind, Reads, Table};
+use spec_lang_testing::{Check, Config, Reads, Table};
 use spec_lang_wire::{Sha256, sha256};
 use std::cell::OnceCell;
 
@@ -56,7 +56,7 @@ impl<'a> Keys<'a> {
             _ => check.name(p),
         };
         h.part(which.as_bytes());
-        samples(kind, config).iter().for_each(|n| h.part(&n.to_be_bytes()));
+        samples(p, check, config).iter().for_each(|n| h.part(&n.to_be_bytes()));
         if let Check::Law(l) = check {
             // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
             self.reads.narrowed_by(l).iter().for_each(|k| h.part(p.qualified(&p.law(*k).info).as_bytes()));
@@ -96,13 +96,14 @@ fn entry(d: &DeclEntry, named: bool, says: &Hash) -> Hash {
     Hash(sha256(&[d.id.as_bytes(), name, &says.0]))
 }
 
-/// The settings a check of this kind runs by.
-fn samples(kind: Kind, c: &Config) -> Vec<u64> {
-    match kind {
+/// The settings a check runs by.
+fn samples(p: &Program, check: Check, c: &Config) -> Vec<u64> {
+    match check {
         // The order in which what it starts arrives, and the ids it draws.
-        Kind::Case | Kind::Test => vec![c.seed],
-        Kind::Property => vec![c.seed, c.runs.into()],
-        Kind::Law => vec![c.seed, c.traces.into(), c.steps.into(), c.prefix.into(), c.reached_only.into()],
+        Check::Row(..) | Check::Test(_) => vec![c.seed],
+        Check::Property(_) => vec![c.seed, c.runs.into()],
+        Check::Law(l) if p.law(l).trace().is_none() => vec![c.seed, c.runs.into()],
+        Check::Law(_) => vec![c.seed, c.traces.into(), c.steps.into(), c.prefix.into(), c.reached_only.into()],
     }
 }
 
@@ -120,7 +121,7 @@ impl Sees {
         let worlds = match check {
             Check::Row(..) => false,
             Check::Test(t) | Check::Property(t) => p.test(t).params.iter().any(|x| matches!(x.ty, Ty::Trace(_))),
-            Check::Law(_) => true,
+            Check::Law(l) => p.law(l).trace().is_some(),
         };
         // Only the check itself and the `fn`s it hands a step to can make a text of one. A digest is of the text of all
         // steps, and of the world at the end.

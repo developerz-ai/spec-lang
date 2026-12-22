@@ -124,10 +124,10 @@ impl<'p> Runner<'p> {
         let start = Stopwatch::start();
         self.ctx.begin();
         self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
-        let (ended, traces) = match check {
-            Check::Property(t) => (property::again(&mut self.ctx, t, found, since)?, Traces::default()),
-            Check::Law(l) => law::again(&self.ctx, l, found, since)?,
-            Check::Row(..) | Check::Test(_) => return None,
+        let (ended, traces) = match (check.of_values(self.prog), check) {
+            (Some(subject), _) => (property::again(&mut self.ctx, subject, found, since)?, Traces::default()),
+            (None, Check::Law(l)) => law::again(&self.ctx, l, found, since)?,
+            (None, _) => return None,
         };
         Some(self.judged(check, ended, traces, &start))
     }
@@ -136,7 +136,7 @@ impl<'p> Runner<'p> {
         let Ended { status, diag, found, digest } = ended;
         let evidence = match diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
             Some(d) => Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string())),
-            None => Evidence::of(check.kind(), &self.ctx.cfg, traces),
+            None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),
         };
         let digest = digest.filter(|_| self.ctx.cfg.digests);
         let micros = start.elapsed().as_micros();
@@ -155,6 +155,9 @@ impl<'p> Runner<'p> {
 
     fn end(&mut self, check: Check, traces: &mut Traces) -> Ended {
         let ctx = &mut self.ctx;
+        if let Some(subject) = check.of_values(self.prog) {
+            return run_property(ctx, subject);
+        }
         match check {
             Check::Row(table, i) => {
                 let decl = self.prog.qualified(self.prog.info(check.decl()));
@@ -163,12 +166,11 @@ impl<'p> Runner<'p> {
                     Err(d) => Ended::stopped(d),
                 }
             }
-            Check::Test(t) => {
+            Check::Test(t) | Check::Property(t) => {
                 let Ran { run, record, .. } = ctx.end_of(t);
                 let pass = || Ended::pass(record.as_ref().map(Digest::from));
                 run.failure().map_or_else(pass, Ended::stopped)
             }
-            Check::Property(t) => run_property(ctx, t),
             Check::Law(l) => run_law(ctx, l, traces),
         }
     }

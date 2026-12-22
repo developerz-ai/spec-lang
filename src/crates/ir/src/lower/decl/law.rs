@@ -19,13 +19,13 @@ impl Lowerer {
     pub(super) fn law_signature(&mut self, l: LawId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let params = self.lower_params(m, decl)?;
         let traces = params.iter().filter(|p| matches!(p.ty, Ty::Trace(_))).count();
-        if traces != 1 {
+        if traces > 1 {
             return Err(IrError::error(
                 "E-TYPE-MISMATCH",
                 decl.name.span,
-                "a law takes exactly one `Trace[...]` parameter",
+                "a law takes one `Trace[...]` parameter at most",
             )
-            .with_expected("1 trace parameter", traces.to_string()));
+            .with_expected("at most 1 trace parameter", traces.to_string()));
         }
         self.prog.laws[l.index()].params = params;
         Ok(())

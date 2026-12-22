@@ -5,7 +5,7 @@
 
 module Spec
   module Testing
-    # A law holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of (law, i):
+    # A law over a trace holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of (law, i):
     # an odd `i` starts at a drawn world that the laws allow, an even one at the initial world after up to `prefix`
     # random calls. Each trace is judged with several sets of the law's other parameters. The engine draws the same from
     # the same seed.
@@ -81,11 +81,8 @@ module Spec
       # Why a law does not hold of a trace: that it is false, or what it stopped with.
       def ask(law, trace, others)
         Testing.stopped do
-          held = Spec.on(@suite.machine) { law.body.call(*others.dup.insert(law.trace, trace)) }
-          Spec.stop!("E-TYPE-MISMATCH", "a law is a Bool") unless [true, false].include?(held)
-          raise False.new(law, trace.steps.size) unless held
-        rescue Failure => e
-          raise Stop.new("F-LAW", "the law failed with #{e.name} instead of giving a Bool")
+          args = others.dup.insert(law.trace, trace)
+          raise False.new(law, trace.steps.size) unless Testing.holds?(law, args, @suite.machine)
         end
       end
 

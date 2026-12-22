@@ -55,6 +55,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f28-scenarios` | 5 | `call;`, `call -> value;`, `call -> fail E;` for guards, `fail`, `Missing`, `Uneven`, `DivByZero` |
 | `f29-properties` | 14 | generation from every type form, early return, a fresh world per run, `@given` and `@cases` on a test |
 | `f30-laws-traces` | 15 | `t.states`, `t.steps` with `before after event reply`, `s.event.n`, `s.event.is(rule(..))`, event sets, a law parameter |
+| `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
 | `laws-where-they-start` | 9 (3 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of |
 | `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |

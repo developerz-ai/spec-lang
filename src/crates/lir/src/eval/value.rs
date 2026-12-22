@@ -69,7 +69,7 @@ pub struct Step<'l> {
     pub at: i128,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Trace<'l> {
     pub steps: Vec<Value<'l>>,
     pub states: Vec<Value<'l>>,

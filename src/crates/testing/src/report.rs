@@ -136,12 +136,12 @@ impl Tally for Traces {
 }
 
 impl Evidence {
-    /// What a check of this kind shows when it holds; `traces` counts those of a law.
-    pub(crate) fn of(kind: Kind, c: &Config, traces: Traces) -> Evidence {
-        match kind {
-            Kind::Case | Kind::Test => Evidence::Example,
-            Kind::Property => Evidence::Sampled(c.runs),
-            Kind::Law => Evidence::Traces(traces),
+    /// What a check shows when it holds; `traces` counts those of a law over them.
+    pub(crate) fn of(prog: &Program, check: Check, c: &Config, traces: Traces) -> Evidence {
+        match (check.of_values(prog), check) {
+            (Some(subject), _) if subject.is_drawn(prog) => Evidence::Sampled(c.runs),
+            (None, Check::Law(_)) => Evidence::Traces(traces),
+            _ => Evidence::Example,
         }
     }
 }
@@ -261,12 +261,12 @@ impl Report {
     /// The seed, and how much was sampled of what the checks sample.
     pub fn settings(&self) -> String {
         let c = &self.config;
-        let has = |kind: Kind| self.checks.iter().any(|check| check.kind == kind);
+        let has = |shown: fn(&Evidence) -> bool| self.checks.iter().any(|check| shown(&check.evidence));
         let mut out = format!("seed {}", c.seed);
-        if has(Kind::Property) {
+        if has(|e| matches!(e, Evidence::Sampled(_))) {
             out += &format!("; {} runs a property", c.runs);
         }
-        if has(Kind::Law) {
+        if has(|e| matches!(e, Evidence::Traces(_))) {
             out += &format!("; {} traces of up to {} calls a law", c.traces, c.steps);
         }
         out

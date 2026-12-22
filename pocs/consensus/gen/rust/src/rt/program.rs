@@ -34,7 +34,7 @@ pub trait Program: Clone + Debug + 'static {
 
     /// Every test, by number.
     fn tests() -> &'static [TestDecl<Self>];
-    /// Every law, by number.
+    /// Every law over traces, by number.
     fn laws() -> &'static [LawDecl<Self>];
     /// Every check, in the order `spec-lang test` runs them.
     fn checks() -> &'static [Check<Self>];
@@ -58,6 +58,9 @@ pub type TraceOf<P> = Trace<<P as Program>::Event, <P as Program>::Out, <P as Pr
 pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
 /// A law's body with its other parameters drawn: called with a trace, and with its start alone.
 pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>) -> R<bool>>;
+
+/// The claim of a law without a trace, its parameters drawn.
+pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
 
 /// One `@given` item.
 #[derive(Debug)]
@@ -115,6 +118,13 @@ pub enum What<P: Program> {
         draw: fn(&mut P, &mut Draw<'_, P>) -> R<Body<P>>,
     },
     Law(usize),
+    /// A law without a trace.
+    Claim {
+        law: &'static str,
+        has_params: bool,
+        mentions: Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Claim<P>>,
+    },
 }
 
 #[derive(Debug)]

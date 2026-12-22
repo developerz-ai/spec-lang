@@ -59,7 +59,10 @@ fn each(plan: &Plan<'_>, mut f: impl FnMut(&Info, &[Rare])) {
             CheckWhat::Law(l) => {
                 let law = lir.law(l);
                 drawn(&law.info, checks(&law.params));
-                lir.states.iter().for_each(|s| drawn(&s.info, vec![&s.check]));
+                // Without a trace there is no world to draw.
+                if law.trace.is_some() {
+                    lir.states.iter().for_each(|s| drawn(&s.info, vec![&s.check]));
+                }
                 let called = law.traced.iter().chain(&law.start_rules);
                 called.map(|r| lir.rule(*r)).for_each(|r| drawn(&r.info, checks(&r.params)));
             }

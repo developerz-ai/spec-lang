@@ -128,6 +128,22 @@ fn another_setting_runs_what_goes_by_it() {
     assert_eq!(todo.reruns(&[], Config { jobs: 3, ..FEW }), NONE);
 }
 
+/// A law over values goes by what a property goes by, and reads no world.
+#[test]
+fn a_law_over_values_runs_as_a_property_does() {
+    let store = Store::On(Cache::at(&fresh("values")));
+    let ran = |more: &str, config: Config| {
+        let text = format!("fn twice(n: Int) -> Int = n + n;{more}law doubled(n: Int) = twice(n) == 2 * n;");
+        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let p = spec_lang_check::check(p).unwrap();
+        run(&p, &Index::of(&p.prog, &Moves::default()), &checks(&p.prog), config, &store).cost.ran
+    };
+    assert_eq!([ran("", FEW), ran("", FEW)], [1, 0]);
+    assert_eq!(ran("", Config { traces: 9, steps: 9, ..FEW }), 0);
+    assert_eq!(ran("", Config { runs: 9, ..FEW }), 1);
+    assert_eq!(ran("state level: Int = 0; rule fill() = { level = 1; }", FEW), 0);
+}
+
 /// A declaration that got another name says the same, but a program can print the name.
 #[test]
 fn a_renamed_type_is_printed_by_its_new_name() {

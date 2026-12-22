@@ -452,12 +452,15 @@ pub fn installs(lir: &Lir) -> Vec<Diag> {
     out
 }
 
-/// A law about time, a crash, or one world.
+/// A law without a trace.
+pub fn value_laws(lir: &Lir) -> Vec<Diag> {
+    lir.laws.iter().filter(|l| l.trace.is_none()).map(|l| of(&l.info, "a law without a trace")).collect()
+}
+
+/// A law about time or a crash.
 pub fn laws(lir: &Lir) -> Vec<Diag> {
     let what = |l: &Law| {
-        if l.trace.is_none() {
-            Some("a law of one world")
-        } else if l.crash {
+        if l.crash {
             Some("a law about a crash")
         } else if l.timed || !l.deadlines.is_empty() || l.caused != l.traced {
             Some("a law in whose trace time passes")

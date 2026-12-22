@@ -5,7 +5,7 @@
 
 use spec_lang_engine::{Interp, Outcome, Value};
 use spec_lang_ir::{DeclRef, load_sources};
-use spec_lang_testing::{Config, Counterexample, Runner, plan, run_all};
+use spec_lang_testing::{Check, Config, Counterexample, Found, Runner, Since, plan, run_all};
 use spec_lang_types::Checked;
 
 const PURSE: &str = "
@@ -24,6 +24,8 @@ law kept(t: Trace[move]) = t.steps.all(it.after.purse.values.sum() == it.before.
 @given(purse -> Map(1 -> 7))
 test start = { assert purse.size == 1; }
 test small(n: 0..=99) = { assert n < 10; }
+law tiny(n: 0..=99, of: Key) = n < 10 or of == 9;
+law listed(xs: List[Int]) = xs.first <= xs.max();
 ";
 
 fn purse() -> Checked {
@@ -43,13 +45,13 @@ fn one_declaration_at_a_time_gives_the_same_report() {
     let p = purse();
     let all: Vec<_> = run_all(&p, Config::default()).checks;
     let order = plan(&p.prog);
-    assert_eq!(order.len(), 4);
+    assert_eq!(order.len(), 6);
     let mut runner = Runner::new(&p, Config::default());
     // Last first: no result leans on the ones before it.
     let mut apart: Vec<Vec<_>> = order.iter().rev().map(|d| runner.run(*d)).collect();
     apart.reverse();
     let apart: Vec<_> = apart.into_iter().flatten().map(|c| c.check).collect();
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 7);
     for (a, b) in all.iter().zip(&apart) {
         assert_eq!(
             (&a.decl, &a.label, a.status, &a.evidence, &a.diag),
@@ -86,6 +88,29 @@ fn a_broken_law_gives_the_trace_that_breaks_it() {
 fn a_broken_property_gives_its_smallest_arguments() {
     let Counterexample::Args(args) = broken(&purse(), "small") else { panic!("a property gives arguments") };
     assert_eq!(args, [Value::Int(10)]);
+}
+
+/// A law without a trace is a property in one claim: it gives arguments too, of its smallest failing run.
+#[test]
+fn a_broken_law_over_values_gives_its_smallest_values() {
+    let p = purse();
+    let Counterexample::Args(args) = broken(&p, "tiny") else { panic!("a law over values gives values") };
+    assert_eq!(args, [Value::Int(10), Value::Int(1)]);
+    // A failure is no answer, and no answer is no pass.
+    let Counterexample::Args(args) = broken(&p, "listed") else { panic!("a law over values gives values") };
+    assert_eq!(args, [Value::list(Vec::new())]);
+}
+
+/// What it was broken with is kept as text, and breaks the law again when it is read back.
+#[test]
+fn the_values_of_a_law_are_read_back() {
+    let p = purse();
+    let Ok(DeclRef::Law(l)) = p.prog.find_decl("tiny") else { panic!("tiny is a law") };
+    let mut runner = Runner::new(&p, Config::default());
+    let found = runner.check(Check::Law(l)).found.unwrap();
+    let read = Found::read(&p.prog, Check::Law(l), &found.json(&p.prog).unwrap()).unwrap();
+    let again = runner.again(Check::Law(l), read, Since::Nothing).unwrap();
+    assert_eq!(again.check.diag, runner.check(Check::Law(l)).check.diag);
 }
 
 #[test]

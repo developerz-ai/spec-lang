@@ -1,12 +1,12 @@
 //! Laws over random traces, drawn as the engine draws them: from a world the program reached or from any lawful one. A
-//! law must hold of every prefix of a trace.
+//! law must hold of every prefix of a trace. One without a trace is asked of drawn values, as a property is.
 
 use super::draw::{Draw, Mentions, SETS, Seen};
-use super::program::{LawBody, LawDecl, Program, TraceOf};
+use super::program::{Claim, LawBody, LawDecl, Program, TraceOf};
 use super::rng::{Rng, seed_for};
 use super::runner::{Config, Note, Start, Weight, decide};
 use super::trace::{Reply, Step, Trace};
-use super::{Why, digest};
+use super::{R, Why, digest};
 
 /// Worlds drawn for one lawful start before a trace starts at a reached one.
 const WORLD_TRIES: u32 = 200;
@@ -42,7 +42,7 @@ struct Laws<'s, P> {
     start: &'s Start<P>,
 }
 
-/// Why a law does not hold of a trace.
+/// Why a law does not hold.
 enum How {
     False,
     /// It gives no `bool`: a failure, an error, a hole.
@@ -50,6 +50,18 @@ enum How {
 }
 
 impl How {
+    /// `None` when it holds.
+    fn of(answer: R<bool>) -> Option<How> {
+        match answer {
+            Ok(true) => None,
+            Ok(false) => Some(How::False),
+            Err(h) => Some(How::Stopped(match h.why() {
+                Why::Fail(f) => Note::new("F-LAW", format!("the law failed with {} instead of giving a Bool", f.name)),
+                _ => Note::of(&h),
+            })),
+        }
+    }
+
     fn weight(&self) -> Weight {
         match self {
             How::False => Weight::Failed,
@@ -65,6 +77,28 @@ type Drawn<P> = (<P as Program>::World, Option<LawBody<P>>);
 pub(super) fn run<P: Program>(start: &Start<P>, cfg: Config, l: usize) -> Result<u64, Note> {
     let laws = Laws { cfg, start };
     decide(cfg.traces, |i, seen| laws.one(l, i, seen))
+}
+
+/// A law without a trace: each of its runs asks it once, in the initial world, with values drawn from the seed of the law
+/// and the run's number. Without a parameter there is one way to ask.
+pub(super) fn claim<P: Program>(
+    start: &Start<P>,
+    cfg: Config,
+    law: &'static str,
+    has_params: bool,
+    draw: impl Fn(&mut P, &mut Rng) -> R<Claim<P>>,
+) -> Result<u64, Note> {
+    decide(if has_params { cfg.runs } else { 1 }, |run, seen| {
+        let seed = seed_for(cfg.seed, law, u64::from(run));
+        let mut m = start.machine()?;
+        let (body, seen) = digest::record(seen, || draw(&mut m, &mut Rng::new(seed)));
+        let body = body.map_err(|h| Note::of_gen(&h))?;
+        match How::of(body(&mut start.machine()?)) {
+            None => Ok(seen),
+            Some(How::False) => Err(Note::new("F-LAW", format!("law {law} is false in run {run}, seed {seed}"))),
+            Some(How::Stopped(note)) => Err(note),
+        }
+    })
 }
 
 /// Whether a stored world meets the laws that bind one.
@@ -144,14 +178,7 @@ impl<P: Program> Laws<'_, P> {
             Ok(m) => m,
             Err(note) => return Some(How::Stopped(note)),
         };
-        match body(&mut m, trace) {
-            Ok(true) => None,
-            Ok(false) => Some(How::False),
-            Err(h) => Some(How::Stopped(match h.why() {
-                Why::Fail(f) => Note::new("F-LAW", format!("the law failed with {} instead of giving a Bool", f.name)),
-                _ => Note::of(&h),
-            })),
-        }
+        How::of(body(&mut m, trace))
     }
 
     /// One set of the parameters besides the trace, drawn with one of its worlds in reach and the call that led there.

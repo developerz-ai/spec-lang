@@ -80,7 +80,8 @@ function ask<W extends rt.Machine, V>(
   others: Others,
 ): End | undefined {
   try {
-    const args = others.map(([, v]) => v as unknown).toSpliced(law.trace, 0, trace);
+    const values = others.map(([, v]) => v as unknown);
+    const args = law.trace === undefined ? values : values.toSpliced(law.trace, 0, trace);
     if (law.body(r.fresh(), args)) return undefined;
     return { end: new LawFalse(`${law.id} is false of a trace of ${trace.steps.length} steps`) };
   } catch (e) {

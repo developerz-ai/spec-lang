@@ -3,13 +3,14 @@
 //! lawful world, even ones from the initial world after up to `prefix`
 //! random calls of the law's start rules; then `steps` random calls of the
 //! traced rules; then the other parameters. The law must hold of every prefix.
+//! A law without a trace is asked of drawn values, as a property is.
 //! A false law is reported, not shrunk (the engine's shrinking changes the message, never the verdict).
 
 use super::asked::{Asked, text};
 use super::generate::{Draw, value};
 use super::machine::Env;
 use super::reach::Around;
-use super::run::{Ctx, Ended, halt_diag, passed, stopped, world};
+use super::run::{Ctx, Ended, args_of, halt_diag, passed, stopped, world};
 use super::show::show;
 use super::trace::{TraceRun, generate};
 use super::value::{Step, Trace, Value};
@@ -56,7 +57,7 @@ impl How {
     }
 }
 
-/// Why the law does not hold of a trace, the other parameters fixed.
+/// Why the law does not hold of a trace, the other parameters fixed; of these parameters alone where it has no trace.
 fn ask<'l>(ctx: &Ctx<'l>, law: &'l Law, trace: Trace<'l>, others: &[Value<'l>]) -> Option<How> {
     let mut m = match ctx.machine() {
         Ok(m) => m,
@@ -106,6 +107,40 @@ fn judge<'l>(ctx: &Ctx<'l>, law: &'l Law, trace: &Trace<'l>, others: &[Value<'l>
 }
 
 pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
+    if ctx.lir.law(l).trace.is_none() { of_values(ctx, l) } else { of_traces(ctx, l) }
+}
+
+/// A law without a trace: each run asks it once, in the initial world.
+fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
+    let (lir, cfg, law) = (ctx.lir, ctx.cfg, ctx.lir.law(l));
+    let one = |ctx: &mut Ctx<'_>, run| {
+        let args = match args_of(ctx, &law.info, &law.params, &law.mentions, run) {
+            Ok(args) => args,
+            Err(d) => return RunResult { tally: Asked::default(), failure: Some(d), record: None },
+        };
+        let failure = ask(ctx, law, Trace::default(), &args).map(|how| match how {
+            How::False => Diag::new(Severity::Failure, "F-LAW", format!("law {} is false in run {run}", law.info.name))
+                .with_span(law.body.span)
+                .with_note(format!(
+                    "run {run}, seed {}; `spec-lang test` shrinks it",
+                    seed_for(cfg.seed, &law.info.qualified, u64::from(run))
+                )),
+            How::Stopped(d) => d,
+        });
+        let mut record = Record::default();
+        with(lir, law, &args, &mut record);
+        RunResult { tally: ctx.notes.take(), failure, record: cfg.digests.then_some(record) }
+    };
+    let start = || Ctx::new(lir, cfg, text(lir, &CheckWhat::Law(l)));
+    let runs = if law.params.is_empty() { 1 } else { cfg.runs };
+    let merged = decide(runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
+    match merged.first {
+        None => passed(merged.digest, merged.tally),
+        Some((_, d)) => stopped(d),
+    }
+}
+
+fn of_traces(ctx: &Ctx<'_>, l: LawId) -> Ended {
     let lir = ctx.lir;
     let cfg = ctx.cfg;
     let law = lir.law(l);
@@ -174,11 +209,14 @@ fn recorded(lir: &Lir, law: &Law, run: &TraceRun<'_>, sets: &[Vec<Value<'_>>]) -
         record.line(&format!("{} -> {}", show(lir, &Value::Event(step.event.clone())), show(lir, &step.reply)));
     }
     world(lir, run.steps.last().map_or(&run.start, |s| &s.world), &mut record);
-    for set in sets {
-        let params = law.params.iter().enumerate().filter(|(i, _)| Some(*i) != law.trace).map(|(_, p)| p);
-        params.zip(set).for_each(|(p, v)| record.value(&p.name, &show(lir, v)));
-    }
+    sets.iter().for_each(|set| with(lir, law, set, &mut record));
     record
+}
+
+/// The values of the law's parameters besides the trace.
+fn with(lir: &Lir, law: &Law, set: &[Value<'_>], record: &mut Record) {
+    let params = law.params.iter().enumerate().filter(|(i, _)| Some(*i) != law.trace).map(|(_, p)| p);
+    params.zip(set).for_each(|(p, v)| record.value(&p.name, &show(lir, v)));
 }
 
 fn one_trace<'l>(ctx: &Ctx<'l>, l: LawId, i: u32) -> Result<(TraceRun<'l>, Vec<Vec<Value<'l>>>), Diag> {

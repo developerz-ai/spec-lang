@@ -591,7 +591,7 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     },
 ];
 
-/// Every law, by number.
+/// Every law over traces, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "raft.cluster.every_world_was_come_to",

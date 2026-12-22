@@ -168,6 +168,15 @@ fn constants_states_and_laws() {
 }
 
 #[test]
+fn a_law_over_values_is_asked_with_the_same_values() {
+    let old = "fn half(n: Int) -> Int = n.div(2, floor);\nlaw small(n: 0..=9) = half(n) <= 4;\n";
+    let new = "fn half(n: Int) -> Int = n.div(2, floor);\nlaw small(n: 0..=9) = half(n) < 4;\n";
+    let d = between("values", old, new);
+    let small = &of(&d, "m.small").witnesses[0];
+    assert_eq!((small.old.as_str(), small.new.as_str()), ("holds", "is false"));
+}
+
+#[test]
 fn a_count_that_only_one_of_them_keeps_shows_in_a_run_of_both() {
     let old = "state n: Int = 0;\nrule knock() = { n = n + 1; }\n";
     let new = "state n: Int = 0;\nstate tries: Int = 0;\n@guard(tries < 3 else Enough)\nrule knock() = { n = n + 1; tries = tries + 1; }\n";

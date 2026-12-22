@@ -9,5 +9,7 @@ test filled = {
   assert level > 5 implies level < 7; //~ E-VACUOUS
 }
 
+law beyond(n: 0..=9) = n > 9 implies n == 3; //~ E-VACUOUS
+
 law drained(t: Trace[fill]) =
   t.steps.all(s => s.after.level < s.before.level implies s.after.level == 0); //~ E-VACUOUS

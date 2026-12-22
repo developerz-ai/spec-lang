@@ -80,6 +80,7 @@ const FORMS: &[(&str, Form)] = forms![
     given_places,
     given_calls,
     installs,
+    value_laws,
     laws,
     operations,
     note_values,
@@ -469,7 +470,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
             let (name, config, state, arms) = ("Off".into(), Vec::new(), Vec::new(), vec![None]);
             l.pretends.push(Pretend { name, span: one().span, handler: HandlerId(0), config, state, arms });
         }),
-        ("laws", |l| l.laws[0].trace = None),
+        ("value_laws", |l| l.laws[0].trace = None),
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),
         ("operations", |l| l.handlers[0].ops[0].kind = OpKind::Task),

@@ -1,4 +1,5 @@
-//! Laws over random traces, with a shrunk counterexample written as a test.
+//! Laws over random traces, with a shrunk counterexample written as a test. A law without a trace is asked of drawn
+//! values, as a property is (`property.rs`).
 
 mod again;
 mod render;
@@ -13,7 +14,7 @@ use crate::report::{Calls, Traces};
 use crate::scenario::Ctx;
 use crate::trace::{Moves, TraceRun, generate};
 pub(crate) use again::again;
-pub(crate) use says::says;
+pub(crate) use says::{says, says_of_values};
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::Value;
@@ -24,6 +25,7 @@ use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{lawful_world, other_params, sets};
 use std::collections::BTreeSet;
+pub(crate) use verdict::claim;
 use verdict::{Break, How, judge};
 
 /// A law, and what its form says of how to judge it.
@@ -41,7 +43,7 @@ pub(crate) struct Law<'p> {
 }
 
 impl<'p> Law<'p> {
-    /// `None` for a law without a trace, which no program has.
+    /// `None` for a law without a trace.
     pub(crate) fn new(prog: &'p Program, id: LawId) -> Option<Self> {
         let decl = prog.law(id);
         let (_, traced) = decl.trace()?;
@@ -59,7 +61,7 @@ impl<'p> Law<'p> {
 /// The law's other parameters, by name.
 type Others = Vec<(String, Value)>;
 
-/// Check a law; `counted` says what was judged.
+/// Check a law over traces; `counted` says what was judged.
 pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ended {
     let (program, prog, cfg) = (ctx.program, ctx.prog, ctx.cfg);
     let Some(law) = Law::new(prog, l) else {

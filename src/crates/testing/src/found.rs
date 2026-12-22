@@ -68,7 +68,7 @@ impl Found {
         let all = |j: &Json| j.as_arr()?.iter().map(|v| decode(p, v)).collect::<Option<Vec<_>>>();
         let count = |j: &Json| usize::try_from(j.as_int()?).ok();
         let case = match check {
-            Check::Property(_) => Counterexample::Args(all(json.get("args")?)?),
+            _ if check.of_values(p).is_some() => Counterexample::Args(all(json.get("args")?)?),
             Check::Law(l) => {
                 let call = |j: &Json| {
                     let name = j.get("rule")?.as_str()?;
@@ -102,7 +102,7 @@ impl Found {
                     broke_at: count(json.get("brokeAt")?)?,
                 })
             }
-            Check::Row(..) | Check::Test(_) => return None,
+            Check::Row(..) | Check::Test(_) | Check::Property(_) => return None,
         };
         Some(Found { case, how: json.get("how")?.as_str()?.to_string(), from: count(json.get("from")?)? })
     }

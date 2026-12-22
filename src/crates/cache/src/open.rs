@@ -54,7 +54,7 @@ impl<'p> Open<'p> {
     ) -> Option<(CheckResult, Found)> {
         let entry = self.entries.iter().find(|e| is_of(e, key))?;
         let judged = runner.again(self.check, self.found(entry)?, Since::Nothing)?;
-        let evidence = Seen::read(entry.get("seen")?)?.evidence(self.check, config);
+        let evidence = Seen::read(entry.get("seen")?)?.evidence(self.program, self.check, config);
         let found = judged.found?;
         let earlier = found.how.starts_with(EARLIER);
         Some((CheckResult { evidence, earlier, ..judged.check }, found))

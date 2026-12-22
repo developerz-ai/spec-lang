@@ -73,6 +73,8 @@ From `@given`, or from **any world its types, flows and laws allow**. So `Trace[
 
 **A law speaks of every finite trace.** The empty one is a trace, and so is every prefix of a longer one: `t.steps.size == 40` is false, and `t.steps.first` without a guard has no answer on the trace without steps.
 
+**A law without a trace speaks of values.** `law undo_restores(t: Text, e: Edit) = ...` is a property in one claim: it holds of every value its parameters may have, and it is drawn, shrunk and reported as a `test` with parameters is. It reads no state. One without a parameter says something of constants, and is asked once.
+
 **A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.
 
 **A law that met no case is not one that holds.** When every call of a rule in its trace was refused, or no trace met the premise of its claim, the report says so (`E-VACUOUS`) and names the guards that refused, with their counts. It is a warning, and red where warnings are denied: nothing was found false, and nothing was asked.

@@ -9,6 +9,7 @@ const DIR: &str = "test/support";
 
 const FILES: &[(&str, &str)] = &[
     ("checks.ts", include_str!("../runtime/test/support/checks.ts")),
+    ("claims.ts", include_str!("../runtime/test/support/claims.ts")),
     ("digest.ts", include_str!("../runtime/test/support/digest.ts")),
     ("draw-time.ts", include_str!("../runtime/test/support/draw-time.ts")),
     ("ends.ts", include_str!("../runtime/test/support/ends.ts")),

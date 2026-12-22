@@ -21,7 +21,7 @@ fn both_evaluators_saw_the_same() {
         let engine: Vec<_> = run_all(&program, cfg).checks.iter().map(|c| c.digest).collect();
         let lir: Vec<_> = eval::run_all(&lir, cfg).iter().map(|c| c.digest).collect();
         assert_eq!(engine, lir);
-        assert_eq!(engine.iter().flatten().count(), if digests { 9 } else { 0 });
+        assert_eq!(engine.iter().flatten().count(), if digests { 11 } else { 0 });
     }
 }
 

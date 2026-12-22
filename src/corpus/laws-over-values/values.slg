@@ -1,0 +1,76 @@
+// laws-over-values pins: a law without a `Trace` is a property that is one claim. Its values are drawn as those of a
+// test with parameters are, so a passing one has the same digest on every side; a run that finds it false, or without
+// an answer, decides; a hole and a foreign body block it; without a parameter it is asked once.
+
+type Cents = Int where self >= 0;
+type Percent = 0..=100;
+type Ends(low: Int, high: Int);
+type Pair = Ends where self.low <= self.high;
+type Shape = Dot | Box(side: Cents) | Group(of: List[Shape]);
+
+const HUNDRED: Percent = 100;
+
+pub fn hundredths(all: Cents, part: Percent) -> Int = all * part;
+
+pub fn swapped(p: (Int, Text)) -> (Text, Int) = match p {
+  (n, t) => (t, n);
+}
+
+pub fn dots(s: Shape) -> Int = match s {
+  Dot => 1;
+  Box(_) => 0;
+  Group(xs) => xs.sum(x => dots(x));
+}
+
+pub fn native(n: Int) -> Int = foreign c "f";
+
+pub fn later(n: Int) -> Int = ?later;
+
+law a_share_is_a_part(all: Cents, part: Percent) =
+  0 <= hundredths(all, part) <= all * 100;
+
+law more_is_not_less(all: Cents, a: Percent, b: Percent) =
+  a <= b implies hundredths(all, a) <= hundredths(all, b);
+
+law claims_hold_of_what_is_drawn(p: Pair, c: Cents) =
+  p.low <= p.high and c >= 0;
+
+law twice_reversed(xs: List[Int]) =
+  xs.reversed().reversed() == xs;
+
+law sorted_keeps_what_is_there(xs: List[Shape], s: Set[Shape]) =
+  xs.sort(it).size == xs.size and xs.all(x => x in s implies x in xs.sort(it));
+
+law swapped_back(n: Int, t: Text, m: Map[Percent, Text]) =
+  swapped((n, t)) == (t, n) and m.size <= 101;
+
+law a_group_counts_its_own(s: Shape) =
+  dots(Group([s, Dot])) == dots(s) + 1;
+
+law asked_once =
+  hundredths(7, part: HUNDRED) == 700;
+
+law nothing_to_ask_from(o: Option[Int]) =
+  o != none implies (o else 0) == (o else 1);
+
+// True of nearly every number there is.
+law never_4711(n: Int, m: Percent) =
+  n != 4711 or m > 50;
+
+law false_of_most(a: Int, b: Text) =
+  a > 0 and b.size > 2;
+
+law false_without_values =
+  HUNDRED < 100;
+
+law stops_on_an_empty_list(xs: List[Int]) =
+  xs.first == xs[0];
+
+law blocked_by_a_hole(n: Percent) =
+  later(n) >= n;
+
+law blocked_by_a_foreign_body(n: Percent) =
+  native(n) >= n;
+
+law false_before_a_hole(n: Percent) =
+  (if n < 50 then later(n) else n) < 50;

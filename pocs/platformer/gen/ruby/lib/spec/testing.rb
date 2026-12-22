@@ -10,6 +10,7 @@ require_relative "testing/seen"
 require_relative "testing/generate"
 require_relative "testing/suite"
 require_relative "testing/law"
+require_relative "testing/claim"
 require_relative "testing/runner"
 
 module Spec

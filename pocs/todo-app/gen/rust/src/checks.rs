@@ -381,7 +381,7 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     },
 ];
 
-/// Every law, by number.
+/// Every law over traces, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "todo.laws.numbers_below_next",

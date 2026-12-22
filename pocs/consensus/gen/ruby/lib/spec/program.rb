@@ -63,7 +63,8 @@ module Spec
   class Rule < Callable; end
   class Fn < Callable; end
 
-  # A law: a Bool over a trace and its other parameters. The compiler says what its form decides: `whole_decides` when a
+  # A law: a Bool over a trace and its other parameters; `trace` says which one that is, `nil` when it is over values
+  # alone. The compiler says what its form decides: `whole_decides` when a
   # trace it holds of is one it holds of every prefix of; `starts_under`, the laws whose `false` keeps a trace of it from
   # starting in a drawn world, itself among them when it is assumed there; `binds_stored` when a stored world must meet
   # it.

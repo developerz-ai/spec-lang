@@ -89,6 +89,15 @@ test all = { forgotten(0); last_digit(3); last_digit(12); assert grade(0) != gra
     assert_eq!(of_law, ["arm Err(_) => false;: taken"], "{missing:?}");
 }
 
+/// A law over values is one body more.
+#[test]
+fn the_ways_of_a_law_over_values() {
+    let law = "law graded(n: 0..=9) = if n > 9 then grade(n) == \"low\" else grade(n) != \"\";\n";
+    let (missing, _) = missing(&format!("{TANK}{law}"), 1);
+    let of_law: Vec<_> = missing.iter().filter(|m| m.contains("n > 9")).collect();
+    assert_eq!(of_law, ["if n > 9: true"], "{missing:?}");
+}
+
 /// A drawn value goes a way like any other. That it does is no example.
 #[test]
 fn what_only_drawn_values_refuse() {

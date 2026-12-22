@@ -2,6 +2,7 @@
 // each with one verdict: pass, fail or blocked.
 
 import * as rt from "../../src/runtime/index.ts";
+import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
 import { CheckFailed, heaviest } from "./ends.ts";
 import { Draw, Recursion } from "./generate.ts";
@@ -261,16 +262,23 @@ export class Runner<W extends rt.Machine, V> {
   property(id: string): Status {
     const test = this.testNamed(id);
     return decide(this.config.runs, (run) => {
-      this.fresh();
-      const rng = new Rng(seedFor(this.config.seed, id, run));
-      const draw = this.draw(rng, id);
-      const args = test.params.map((p) => draw.value(p.type));
+      const args = this.drawn(id, test.params, run);
       this.runIn(this.given(test), test, args);
     });
   }
 
+  /** The arguments of run number `run` of the property or the law `id`. */
+  drawn(id: string, params: readonly { readonly type: rt.Type }[], run: number): readonly unknown[] {
+    this.fresh();
+    const draw = this.draw(new Rng(seedFor(this.config.seed, id, run)), id);
+    return params.map((p) => draw.value(p.type));
+  }
+
   law(id: string): Status {
-    return decide(this.config.traces, (trace) => judgeTrace(this, this.lawNamed(id), trace));
+    const law = this.lawNamed(id);
+    if (law.trace !== undefined) return decide(this.config.traces, (trace) => judgeTrace(this, law, trace));
+    // Without a parameter there is one way to ask it.
+    return decide(law.params.length === 0 ? 1 : this.config.runs, (run) => judgeClaim(this, law, run));
   }
 
   lawNamed(id: string): rt.LawInfo<W> {
