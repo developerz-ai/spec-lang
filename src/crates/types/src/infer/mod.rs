@@ -31,6 +31,7 @@ use crate::ty::{Type, TypeArg, erase};
 use crate::{ElseKind, Member, Typed};
 use say::Why;
 use spec_lang_diag::Diag;
+use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Program, StateId, Ty};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +50,7 @@ pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
         errors: Vec::new(),
         states,
         blamed: BTreeSet::new(),
+        errors_named: None,
     };
     it.declarations();
     it.finish()
@@ -64,6 +66,8 @@ struct Infer<'p> {
     states: BTreeMap<&'p str, Vec<StateId>>,
     /// Declarations whose result nobody wrote and somebody found wrong: that is said once.
     blamed: BTreeSet<DeclRef>,
+    /// The names of errors, once somebody asked.
+    errors_named: Option<BTreeSet<String>>,
 }
 
 impl<'p> Infer<'p> {
@@ -77,6 +81,30 @@ impl<'p> Infer<'p> {
         }
         errors.sort_by_key(|d| d.span.map(|s| (s.file, s.lo)));
         (typed, errors)
+    }
+
+    /// The names that something in the program, its libraries or core fails with. Read once, and only for a program
+    /// that asks for an error by its name.
+    fn errors_named(&mut self) -> &BTreeSet<String> {
+        let p = self.p;
+        self.errors_named.get_or_insert_with(|| {
+            let mut out: BTreeSet<String> = p.core.members.failures().cloned().collect();
+            out.extend(p.handlers.iter().flat_map(|h| &h.ops).filter_map(|op| op.fails.clone()));
+            for d in p.modules.iter().skip(1).flat_map(|m| m.decls.iter().chain(&m.words.decls)) {
+                if let DeclRef::Rule(r) = d {
+                    let r = p.rule(*r);
+                    out.extend(r.guards.iter().chain(&r.access).map(|g| g.error.error.name.clone()));
+                }
+                for e in exprs_of(p, *d) {
+                    walk_expr(p, e, &mut |x| {
+                        if let ExprKind::Fail(f) = &x.kind {
+                            out.insert(f.error.name.clone());
+                        }
+                    });
+                }
+            }
+            out
+        })
     }
 
     fn set(&mut self, e: &Expr, t: &Type) {

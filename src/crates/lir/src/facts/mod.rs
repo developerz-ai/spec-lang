@@ -321,6 +321,7 @@ impl Facts {
                 }
                 fx
             }
+            ExprKind::TryCall(call) => self.effects(call).handled(),
             ExprKind::Block(b) => self.statements(&b.stmts),
             _ => {
                 let mut fx = Effects::default();
@@ -353,6 +354,7 @@ impl Facts {
             | ExprKind::If { .. }
             | ExprKind::Logic { .. }
             | ExprKind::Else { .. }
+            | ExprKind::TryCall(_)
             | ExprKind::Block(_)
             | ExprKind::Tuple(_)
             | ExprKind::Range { .. } => {}
@@ -401,7 +403,6 @@ impl Facts {
             ExprKind::Hole(_) => fx.blocks = true,
             // Not looked into: never too little.
             ExprKind::Project { .. }
-            | ExprKind::TryCall(_)
             | ExprKind::Step { .. }
             | ExprKind::Look { .. }
             | ExprKind::All { .. }
@@ -462,6 +463,7 @@ impl Facts {
                 Some(
                     PatStep::Tag { .. }
                     | PatStep::Event { .. }
+                    | PatStep::Error { .. }
                     | PatStep::Equals { .. }
                     | PatStep::Within { .. }
                     | PatStep::Never,

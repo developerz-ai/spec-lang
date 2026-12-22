@@ -18,15 +18,9 @@ const LEASE: Seconds = 300;
 
 fn busy(box: BoxId) -> Bool = tasks.values.any(it.life.is(Running(box, _)));
 
-fn held(l: Life, box: BoxId, at: Seconds) -> Bool = match l {
-  Running(b, until) => b == box and at < until;
-  _ => false;
-}
+fn held(l: Life, box: BoxId, at: Seconds) -> Bool = l.is(Running(box, until)) and at < until;
 
-fn overdue(l: Life, at: Seconds) -> Bool = match l {
-  Running(_, until) => at >= until;
-  _ => false;
-}
+fn overdue(l: Life, at: Seconds) -> Bool = l.is(Running(_, until)) and at >= until;
 
 fn within_lease(l: Life, at: Seconds) -> Bool = match l {
   Running(_, until) => until <= at + LEASE;

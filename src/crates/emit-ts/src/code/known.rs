@@ -103,6 +103,7 @@ impl Code<'_, '_, '_> {
                 PatStep::Equals { .. }
                 | PatStep::Within { .. }
                 | PatStep::Event { .. }
+                | PatStep::Error { .. }
                 | PatStep::Never
                 | PatStep::Bind { .. } => {}
             }

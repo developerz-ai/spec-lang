@@ -3,6 +3,7 @@
 
 mod checks;
 mod code;
+mod cond;
 mod decls;
 mod expr;
 mod handlers;

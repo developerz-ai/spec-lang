@@ -475,6 +475,11 @@ pub enum PatStep {
         path: Vec<PathStep>,
         rule: RuleId,
     },
+    /// The failure at `path` is the error `name`.
+    Error {
+        path: Vec<PathStep>,
+        name: String,
+    },
     /// The value at `path` equals `value` (evaluated now).
     Equals {
         path: Vec<PathStep>,
@@ -517,6 +522,8 @@ pub enum PathStep {
         rule: RuleId,
         index: u32,
     },
+    /// Data `index` of a failure, whose name a step before this one found.
+    ErrorData(u32),
 }
 
 impl Place {

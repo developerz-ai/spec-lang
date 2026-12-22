@@ -146,29 +146,38 @@ fn states_read(p: &Program, l: LawId) -> Option<BTreeSet<StateId>> {
         if part != Part::States {
             return None;
         }
-        out.extend(read_of(p, asks));
+        out.extend(read_of(p, p.law(l).info.module, asks));
     }
     Some(out)
 }
 
-/// The states `asks` reads of the world it is given. A world that goes anywhere whole counts as read whole.
-fn read_of(p: &Program, asks: &Lambda) -> BTreeSet<StateId> {
+/// The states `asks`, written in module `m`, reads of the world it is given. A world that goes anywhere whole counts
+/// as read whole.
+fn read_of(p: &Program, m: ModuleId, asks: &Lambda) -> BTreeSet<StateId> {
     let every = || (0..p.states.len()).map(|i| StateId(next_id(i)));
     let ([world], LambdaBody::Expr(body)) = (&asks.params[..], &asks.body) else { return every().collect() };
+    // Of a module that is named, `w.board.tasks`, every state counts.
+    let named = |s: &StateId, name: &str| {
+        let info = &p.state(*s).info;
+        info.name == *name || p.module(info.module).name.rsplit('.').next() == Some(name)
+    };
     let (mut worlds, mut parts) = (0, 0);
     let mut out = BTreeSet::new();
     walk_expr(p, body, &mut |x| {
         worlds += usize::from(is_local(x, world));
-        if let ExprKind::Prop { recv, name } = &x.kind
-            && is_local(recv, world)
-        {
-            parts += 1;
-            // Of a module that is named, `w.board.tasks`, every state counts.
-            out.extend(every().filter(|s| {
-                let info = &p.state(*s).info;
-                info.name == *name || p.module(info.module).name.rsplit('.').next() == Some(name.as_str())
-            }));
-        }
+        let read: Vec<StateId> = match &x.kind {
+            ExprKind::Prop { recv, name } if is_local(recv, world) => {
+                let of: Vec<StateId> = every().filter(|s| named(s, name)).collect();
+                // `w.values`: the world stands for the one state of its module.
+                if of.is_empty() { p.only_state(m).into_iter().collect() } else { of }
+            }
+            ExprKind::Index { recv, .. } | ExprKind::Method { recv, .. } if is_local(recv, world) => {
+                p.only_state(m).into_iter().collect()
+            }
+            _ => return,
+        };
+        parts += usize::from(!read.is_empty());
+        out.extend(read);
     });
     if parts < worlds { every().collect() } else { out }
 }

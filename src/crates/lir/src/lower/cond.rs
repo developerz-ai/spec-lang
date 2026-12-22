@@ -1,0 +1,282 @@
+//! Conditions that bind names: `if seat.is(Held(by)) and by == me { .. }`.
+//!
+//! In the LIR a `match` binds, and nothing else. What stands left of `.is` is read once, before what the condition
+//! decides, so a name keeps its value when the place it came from is written.
+
+use super::{Code, R};
+use crate::node::*;
+use crate::ty::LTy;
+use spec_lang_ir as ir;
+use spec_lang_ir::{BinOp, ExprKind as K};
+use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
+
+/// What a condition decides, lowered where its names are in scope.
+type Decided<'a, 'c, 'l, 'p, T> = &'a mut (dyn FnMut(&mut Code<'l, 'p>) -> R<T> + 'c);
+
+/// Whether an `.is(..)` of `c` binds a name for what `c` decides.
+pub(super) fn binds(c: &ir::Expr) -> bool {
+    !bound(c).is_empty()
+}
+
+/// The names `c` binds.
+fn bound(c: &ir::Expr) -> Vec<&str> {
+    match &c.kind {
+        K::Is { binds, .. } => binds.iter().map(String::as_str).collect(),
+        K::Binary(BinOp::And, l, r) => bound(l).into_iter().chain(bound(r)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The locals `e` reads.
+fn locals<'p>(p: &'p ir::Program, e: &'p ir::Expr) -> BTreeSet<&'p str> {
+    let mut out = BTreeSet::new();
+    ir::visit::walk_expr(p, e, &mut |x| {
+        if let K::Local(n) = &x.kind {
+            out.insert(n.as_str());
+        }
+    });
+    out
+}
+
+impl<'l, 'p> Code<'l, 'p> {
+    /// `then` where `c` holds, else `els`: an expression of type `ty`. `els` may stand in several arms, so it is small.
+    pub(super) fn held(
+        &mut self,
+        c: &'p ir::Expr,
+        ty: &LTy,
+        els: &Expr,
+        then: Decided<'_, '_, 'l, 'p, Expr>,
+    ) -> R<Expr> {
+        let kind = match &c.kind {
+            K::Binary(BinOp::And, l, r) if binds(c) => {
+                return self.held(l, ty, els, &mut |code| code.held(r, ty, els, &mut *then));
+            }
+            K::Is { value, pattern, .. } if binds(c) => {
+                let (scrutinee, pat, value) = self.matched(value, pattern, c.span, then)?;
+                let mut arms = vec![Arm { pat, value }];
+                if !matches_all(&arms[0].pat) {
+                    arms.push(Arm { pat: Pat::default(), value: els.clone() });
+                }
+                ExprKind::Match { scrutinee: Box::new(scrutinee), arms }
+            }
+            _ => ExprKind::If { cond: self.boxed(c)?, then: Box::new(then(self)?), els: Box::new(els.clone()) },
+        };
+        Ok(Expr::new(kind, ty.clone(), c.span))
+    }
+
+    /// `e`, which stands behind `guards`: where it reads a name one of them binds, inside that one's condition. The
+    /// condition has held, and nothing was written since; `els` says what stands where it would not.
+    pub(super) fn behind(
+        &mut self,
+        guards: &[&'p ir::Guard],
+        e: &'p ir::Expr,
+        els: &dyn Fn(&ir::Guard) -> Expr,
+    ) -> R<Expr> {
+        let mut read = locals(self.low.prog, e);
+        let mut needed = Vec::new();
+        for g in guards.iter().rev() {
+            if bound(&g.cond).iter().any(|n| read.contains(n)) {
+                read.extend(locals(self.low.prog, &g.cond));
+                needed.push(*g);
+            }
+        }
+        needed.reverse();
+        let ty = self.ty(e)?;
+        self.inside(&needed, &ty, e, els)
+    }
+
+    fn inside(
+        &mut self,
+        guards: &[&'p ir::Guard],
+        ty: &LTy,
+        e: &'p ir::Expr,
+        els: &dyn Fn(&ir::Guard) -> Expr,
+    ) -> R<Expr> {
+        match guards {
+            [] => self.expr(e),
+            [g, rest @ ..] => self.held(&g.cond, ty, &els(g), &mut |code| code.inside(rest, ty, e, els)),
+        }
+    }
+
+    /// `if cond then a else b`. Where several arms of the condition lead to `b`, what `a` gives is an Option first:
+    /// `b` stands there once.
+    pub(super) fn choice(&mut self, e: &ir::Expr, cond: &'p ir::Expr, a: &'p ir::Expr, b: &'p ir::Expr) -> R<Expr> {
+        let (ty, span) = (self.ty(e)?, e.span);
+        let els = self.expr(b)?;
+        if matches!(cond.kind, K::Is { .. }) || els.ty == LTy::Never {
+            return self.held(cond, &ty, &els, &mut |code| code.expr(a));
+        }
+        let maybe = LTy::option(ty.clone());
+        let none = Expr::new(ExprKind::None, maybe.clone(), span);
+        let value = self.held(cond, &maybe, &none, &mut |code| {
+            let v = code.expr(a)?;
+            if v.ty == LTy::Never {
+                return Ok(v);
+            }
+            let span = v.span;
+            Ok(Expr::new(ExprKind::Some(Box::new(v)), maybe.clone(), span))
+        })?;
+        let there = Pat {
+            steps: vec![
+                PatStep::Tag { path: Vec::new(), ty: self.low.prog.option_type, tag: ir::SOME_TAG },
+                PatStep::Bind {
+                    name: "$value".into(),
+                    path: vec![PathStep::VariantField { ty: self.low.prog.option_type, tag: ir::SOME_TAG, index: 0 }],
+                    ty: ty.clone(),
+                },
+            ],
+        };
+        let arms = vec![
+            Arm { pat: there, value: Expr::new(ExprKind::Local("$value".into()), ty.clone(), span) },
+            Arm { pat: Pat::default(), value: els },
+        ];
+        Ok(Expr::new(ExprKind::Match { scrutinee: Box::new(value), arms }, ty, span))
+    }
+
+    /// `if cond { then } else { els }`, in statements.
+    pub(super) fn branch(
+        &mut self,
+        cond: &'p ir::Expr,
+        then: &'p ir::Block,
+        els: Option<&'p ir::Block>,
+        span: Span,
+        out: &mut Vec<Stmt>,
+    ) -> R<()> {
+        let Some(els) = els else {
+            let held = self.held_block(cond, span, &mut |code| code.stmts(&then.stmts))?;
+            out.push(held);
+            return Ok(());
+        };
+        if let K::Is { value, pattern, .. } = &cond.kind {
+            let els = self.stmts(&els.stmts)?;
+            let (value, pat, then) = self.matched(value, pattern, span, &mut |code| code.stmts(&then.stmts))?;
+            out.push(self.arms(value, pat, then, els, span));
+            return Ok(());
+        }
+        // Several conditions lead to `els`: whether one did is kept, so that it stands there once.
+        let not = self.name("not");
+        out.push(self.flag(&not, true, span));
+        let held = self.held_block(cond, span, &mut |code| {
+            let mut stmts = vec![code.set(&not, false, span)];
+            stmts.extend(code.stmts(&then.stmts)?);
+            Ok(stmts)
+        })?;
+        out.push(held);
+        let cond = Expr::new(ExprKind::Local(not), LTy::Bool, span);
+        out.push(Stmt::new(StmtKind::If { cond, then: self.block(els)?, els: None }, span));
+        Ok(())
+    }
+
+    /// `while cond { body }`.
+    pub(super) fn looped(&mut self, cond: &'p ir::Expr, body: &'p ir::Block, span: Span, out: &mut Vec<Stmt>) -> R<()> {
+        let again = self.name("again");
+        out.push(self.flag(&again, true, span));
+        let held = self.held_block(cond, span, &mut |code| {
+            let mut stmts = vec![code.set(&again, true, span)];
+            stmts.extend(code.stmts(&body.stmts)?);
+            Ok(stmts)
+        })?;
+        let stmts = vec![self.set(&again, false, span), held];
+        let cond = Expr::new(ExprKind::Local(again), LTy::Bool, span);
+        out.push(Stmt::new(StmtKind::While { cond, body: self.of(stmts, span) }, span));
+        Ok(())
+    }
+
+    /// `then` where `c` holds, in statements.
+    fn held_block(&mut self, c: &'p ir::Expr, span: Span, then: Decided<'_, '_, 'l, 'p, Vec<Stmt>>) -> R<Stmt> {
+        match &c.kind {
+            K::Binary(BinOp::And, l, r) if binds(c) => {
+                self.held_block(l, span, &mut |code| Ok(vec![code.held_block(r, span, &mut *then)?]))
+            }
+            K::Is { value, pattern, .. } if binds(c) => {
+                let (value, pat, then) = self.matched(value, pattern, span, then)?;
+                Ok(self.arms(value, pat, then, Vec::new(), span))
+            }
+            _ => {
+                let cond = self.expr(c)?;
+                let then = then(self)?;
+                Ok(Stmt::new(StmtKind::If { cond, then: self.of(then, span), els: None }, span))
+            }
+        }
+    }
+
+    /// `value`, `pattern` against it, and `then` where its names are in scope.
+    fn matched<T>(
+        &mut self,
+        value: &'p ir::Expr,
+        pattern: &'p ir::Pattern,
+        span: Span,
+        then: Decided<'_, '_, 'l, 'p, T>,
+    ) -> R<(Expr, Pat, T)> {
+        let value = self.expr(value)?;
+        let mark = self.mark();
+        let pat = self.pattern(pattern, &value.ty, span)?;
+        let then = then(self)?;
+        self.reset(mark);
+        Ok((value, pat, then))
+    }
+
+    /// `match value { pat => { then }; _ => { els } }` as a statement. Its arms are values unless a `return` leaves one.
+    fn arms(&self, value: Expr, pat: Pat, then: Vec<Stmt>, els: Vec<Stmt>, span: Span) -> Stmt {
+        let all = matches_all(&pat);
+        let kind = if returns(&then) || returns(&els) {
+            let mut arms = vec![StmtArm { pat, body: self.of(then, span) }];
+            if !all {
+                arms.push(StmtArm { pat: Pat::default(), body: self.of(els, span) });
+            }
+            StmtKind::Match { scrutinee: value, arms }
+        } else {
+            let unit = |stmts| Expr::new(ExprKind::Block(Block { stmts, ty: LTy::Unit, span }), LTy::Unit, span);
+            let mut arms = vec![Arm { pat, value: unit(then) }];
+            if !all {
+                arms.push(Arm { pat: Pat::default(), value: unit(els) });
+            }
+            StmtKind::Expr(Expr::new(ExprKind::Match { scrutinee: Box::new(value), arms }, LTy::Unit, span))
+        };
+        Stmt::new(kind, span)
+    }
+
+    /// Statements inside statements.
+    fn of(&self, stmts: Vec<Stmt>, span: Span) -> Block {
+        Block { stmts, ty: self.returns.last().cloned().unwrap_or(LTy::Unit), span }
+    }
+
+    fn flag(&self, name: &str, value: bool, span: Span) -> Stmt {
+        let value = Expr::new(ExprKind::Bool(value), LTy::Bool, span);
+        Stmt::new(StmtKind::Let { name: name.into(), mutable: true, ty: LTy::Bool, check: None, value }, span)
+    }
+
+    fn set(&self, name: &str, value: bool, span: Span) -> Stmt {
+        let place = Place {
+            root: PlaceRoot::Local(name.into()),
+            path: Vec::new(),
+            ty: LTy::Bool,
+            check: None,
+            key: None,
+            around: Vec::new(),
+        };
+        Stmt::new(StmtKind::Assign { place, value: Expr::new(ExprKind::Bool(value), LTy::Bool, span) }, span)
+    }
+}
+
+/// It tests nothing.
+fn matches_all(p: &Pat) -> bool {
+    p.steps.iter().all(|s| matches!(s, PatStep::Bind { .. }))
+}
+
+/// Whether a `return` leaves the statements: one in a value of its own, or in a lambda, leaves only that.
+fn returns(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|s| match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::If { then, els, .. } => returns(&then.stmts) || els.as_ref().is_some_and(|b| returns(&b.stmts)),
+        StmtKind::For { body, .. } | StmtKind::While { body, .. } => returns(&body.stmts),
+        StmtKind::Match { arms, .. } => arms.iter().any(|a| returns(&a.body.stmts)),
+        StmtKind::Let { .. }
+        | StmtKind::Assign { .. }
+        | StmtKind::Mutate { .. }
+        | StmtKind::Expr(_)
+        | StmtKind::Assert(_)
+        | StmtKind::Expect { .. } => false,
+    })
+}

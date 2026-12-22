@@ -153,6 +153,8 @@ impl Printer<'_, '_> {
                 format!("{}({})", self.f.variant_name(*ty, *tag), self.pat_args(args))
             }
             Pattern::Record { ty, args, .. } => format!("{}({})", self.name(DeclRef::Type(*ty)), self.pat_args(args)),
+            Pattern::Failure { error, args, .. } if args.is_empty() => error.name.clone(),
+            Pattern::Failure { error, args, .. } => format!("{}({})", error.name, self.pat_args(args)),
             Pattern::Range { span, .. } => self.f.src(*span),
             Pattern::Tuple(ps, _) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
             Pattern::Call { rule, args, .. } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),

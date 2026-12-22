@@ -44,12 +44,15 @@ impl<'p> Code<'_, 'p> {
                     };
                     if *tag == ir::SOME_TAG { vec![("value".into(), inside)] } else { Vec::new() }
                 } else if *t == prog.result_type {
-                    let rules: &[ir::RuleId] = if let LTy::Reply(rules) = ty { rules } else { &[] };
-                    let result = match rules.first() {
+                    let result = match ty {
+                        LTy::Outcome(given) => (**given).clone(),
                         // Nothing reads the payload: the rules' results need not agree.
-                        Some(_) if args.iter().all(|a| matches!(a.pattern, P::Wild)) => LTy::Never,
-                        Some(r) => self.low.result(ir::DeclRef::Rule(*r), prog.rule(*r).result.as_ref())?,
-                        None => LTy::Never,
+                        LTy::Reply(_) if args.iter().all(|a| matches!(a.pattern, P::Wild)) => LTy::Never,
+                        LTy::Reply(rules) => match rules.first() {
+                            Some(r) => self.low.result(ir::DeclRef::Rule(*r), prog.rule(*r).result.as_ref())?,
+                            None => LTy::Never,
+                        },
+                        _ => LTy::Never,
                     };
                     vec![if *tag == ir::OK_TAG { ("value".into(), result) } else { ("error".into(), LTy::Failure) }]
                 } else {
@@ -74,6 +77,16 @@ impl<'p> Code<'_, 'p> {
                     self.pat_at(q, &t, &at(PathStep::TupleItem(id32(i))), span, out)?;
                 }
                 Ok(())
+            }
+            P::Failure { error, args, .. } => {
+                let fields: Vec<(String, LTy)> = match error.ty.map(|t| &prog.ty(t).def) {
+                    Some(ir::TypeDef::Record(fields)) => {
+                        fields.iter().map(|f| (f.name.clone(), self.low.erase(&f.ty))).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                out.steps.push(PatStep::Error { path: path.to_vec(), name: error.name.clone() });
+                self.pat_args(args, &fields, span, out, |i| at(PathStep::ErrorData(i)))
             }
             P::Call { rule, args, .. } => {
                 let fields: Vec<(String, LTy)> =

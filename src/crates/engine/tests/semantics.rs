@@ -110,6 +110,20 @@ fn integers_stop_instead_of_wrapping() {
 }
 
 #[test]
+fn a_name_that_stands_twice_in_a_pattern_is_bound_once_and_then_compared() {
+    let p = program(
+        "type Move = Go(from: Int, to: Int) | Stay;\nfn twins(p: (Int, Int)) -> Bool = p.is((n, n));\n\
+         fn round(m: Move) -> Int = match m { Go(n, to: n) => n; Go(_, _) => -1; Stay => 0; }\n\
+         fn rounds() -> List[Int] = [round(Go(4, to: 4)), round(Go(4, to: 5)), round(Stay)];",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let pair = |a, b| Value::Tuple(std::rc::Rc::new(vec![Value::Int(a), Value::Int(b)]));
+    assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 2)]).unwrap(), Value::Bool(true));
+    assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 3)]).unwrap(), Value::Bool(false));
+    assert_eq!(call(&p, &mut it, "rounds", vec![]).unwrap(), Value::list([4, -1, 0].map(Value::Int).to_vec()));
+}
+
+#[test]
 fn unsupported_forms_are_errors_with_a_place() {
     let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = 10ms;\n".into())]).unwrap_err();
     assert_eq!(f.errors[0].code, "E-UNSUPPORTED");

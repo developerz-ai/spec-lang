@@ -26,11 +26,13 @@ pub(crate) struct Code<'l, 'p> {
     frames: Vec<Frame>,
     /// What a `return` gives, innermost block last.
     pub(crate) returns: Vec<LTy>,
+    /// How many locals no source names.
+    made: usize,
 }
 
 impl<'l, 'p> Code<'l, 'p> {
     pub(crate) fn new(low: &'l mut Lowerer<'p>, decl: String) -> Self {
-        Code { low, decl, scopes: Vec::new(), frames: Vec::new(), returns: Vec::new() }
+        Code { low, decl, scopes: Vec::new(), frames: Vec::new(), returns: Vec::new(), made: 0 }
     }
 
     pub(crate) fn unsupported(&self, span: Span, what: impl std::fmt::Display) -> Diag {
@@ -69,6 +71,12 @@ impl<'l, 'p> Code<'l, 'p> {
 
     pub(crate) fn bind(&mut self, name: &str, ty: LTy) {
         self.scopes.push((name.to_string(), ty));
+    }
+
+    /// A local that no source names and no other has.
+    pub(crate) fn name(&mut self, what: &str) -> String {
+        self.made += 1;
+        format!("${what}{}", self.made)
     }
 
     /// A local's type; a lambda that reads an outer local captures it.
@@ -112,6 +120,7 @@ impl Lowerer<'_> {
             Type::Tuple(ts) => LTy::Tuple(all(ts)?),
             Type::RangeOf(t) if one(t)? == LTy::Int => LTy::range(LTy::Int),
             Type::Func(params, result) => LTy::func(all(params)?, one(result)?),
+            Type::Result(t) => LTy::Outcome(Box::new(one(t)?)),
             Type::Failure => LTy::Failure,
             Type::Event(rules) => LTy::Event(rules.clone()),
             Type::Reply(rules) => LTy::Reply(rules.clone()),
@@ -137,7 +146,6 @@ impl Lowerer<'_> {
             | Type::Group(_)
             | Type::Atomic(_)
             | Type::Array(..)
-            | Type::Result(_)
             | Type::Var(_)
             | Type::Error => return None,
         })

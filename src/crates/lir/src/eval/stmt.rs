@@ -112,8 +112,18 @@ impl<'l> Machine<'l> {
                     return Ok(Flow::Return(v));
                 }
             }
-            StmtKind::Match { .. } => {
-                return Err(Diag::unsupported(s.span, "a `match` whose arms are statements").into());
+            StmtKind::Match { scrutinee, arms } => {
+                let v = self.eval(env, scrutinee)?;
+                for arm in arms {
+                    let mark = env.mark();
+                    if self.matches(env, &v, &arm.pat)? {
+                        let flow = self.exec_block(env, &arm.body);
+                        env.truncate(mark);
+                        return flow;
+                    }
+                    env.truncate(mark);
+                }
+                return Err(runtime(s.span, format!("no arm matches {}", show(self.lir, &v))));
             }
             StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
         }

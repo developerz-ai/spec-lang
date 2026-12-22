@@ -21,12 +21,14 @@ pub fn members_of(p: &Program, t: &Type) -> Vec<Offer> {
     let offer = |name: &str, form: String, member: Member| Offer { name: name.to_string(), form, member };
     let mut out: Vec<Offer> = match t {
         Type::Named(ty, _) => fields(p, *ty),
-        Type::World(_) => {
+        Type::World(m) => {
             let state = |(i, s): (usize, &spec_lang_ir::StateDecl)| {
                 let id = StateId(u32::try_from(i).unwrap_or(u32::MAX));
                 offer(&s.info.name, colon(p, &s.ty), Member::WorldState(id))
             };
-            p.states.iter().enumerate().map(state).collect()
+            // The states come first: a member of the one the world stands for does not hide a state of its name.
+            let only = p.only_state(*m).map(|s| members_of(p, &erase(p, &p.state(s).ty, &[])));
+            p.states.iter().enumerate().map(state).chain(only.into_iter().flatten()).collect()
         }
         Type::Event(rules) => arguments_of(p, rules),
         Type::Step(_) => ["event", "reply", "before", "after"].map(|n| offer(n, String::new(), Member::Trace)).into(),

@@ -26,11 +26,11 @@ impl Lowerer {
     }
 
     pub(super) fn lower_cond(&mut self, cx: &mut Cx, c: &ast::Expr, a: &ast::Expr, b: &ast::Expr) -> R<ExprKind> {
-        Ok(ExprKind::If {
-            cond: Box::new(self.lower_expr(cx, c)?),
-            then: Box::new(self.lower_expr(cx, a)?),
-            els: Box::new(self.lower_expr(cx, b)?),
-        })
+        let mark = cx.mark();
+        let cond = Box::new(self.lower_condition(cx, c)?);
+        let then = self.lower_expr(cx, a);
+        cx.pop_to(mark);
+        Ok(ExprKind::If { cond, then: Box::new(then?), els: Box::new(self.lower_expr(cx, b)?) })
     }
 
     pub(super) fn lower_is(&mut self, cx: &mut Cx, recv: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
@@ -38,13 +38,8 @@ impl Lowerer {
             return Err(IrError::error("E-TYPE-ARITY", span, "`.is` takes one pattern"));
         };
         let value = Box::new(self.lower_expr(cx, recv)?);
-        let mark = cx.mark();
         let mut binds = Vec::new();
         let pattern = self.lower_pattern(cx, &arg.value, &mut binds)?;
-        cx.pop_to(mark);
-        if !binds.is_empty() {
-            return Err(IrError::unsupported(arg.span, "a pattern in `.is(...)` that binds names"));
-        }
         Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern), binds }, span))
     }
 }

@@ -68,7 +68,7 @@ impl Interp<'_> {
                 self.mutate(env, place, &keys, *op, args, s.span)?;
             }
             StmtKind::MemberCall { place, name, args } => self.member_call(env, place, name, args, s.span)?,
-            StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms, s.span),
+            StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms),
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;
             }
@@ -98,6 +98,7 @@ impl Interp<'_> {
                 }
             }
             StmtKind::While { cond, body } => loop {
+                let mark = env.mark();
                 let again = self.eval(env, cond)?;
                 self.went(cond.span, &again);
                 self.decides("while", cond.span, &again);
@@ -106,11 +107,14 @@ impl Interp<'_> {
                     Value::Bool(false) => break,
                     v => return Err(self.not_bool(&v, cond.span)),
                 }
-                if let Flow::Return(v) = self.exec_block(env, body)? {
+                let flow = self.exec_block(env, body)?;
+                env.truncate(mark);
+                if let Flow::Return(v) = flow {
                     return Ok(Flow::Return(v));
                 }
             },
             StmtKind::If { cond, then, els } => {
+                let mark = env.mark();
                 let holds = self.eval(env, cond)?;
                 self.went(cond.span, &holds);
                 self.decides("if", cond.span, &holds);
@@ -122,6 +126,7 @@ impl Interp<'_> {
                     },
                     v => return Err(self.not_bool(&v, cond.span)),
                 };
+                env.truncate(mark);
                 if let Flow::Return(v) = flow {
                     return Ok(Flow::Return(v));
                 }
@@ -132,14 +137,20 @@ impl Interp<'_> {
     }
 
     /// A `match` as a statement: the block of the first arm that matches, whose `return` is the declaration's.
-    fn match_stmt(
-        &mut self,
-        _env: &mut Env,
-        _scrutinee: &Expr,
-        _arms: &[StmtArm],
-        span: spec_lang_syntax::Span,
-    ) -> Halted<Flow> {
-        Err(Halt::unsupported(span, "a `match` that is a statement"))
+    fn match_stmt(&mut self, env: &mut Env, scrutinee: &Expr, arms: &[StmtArm]) -> Halted<Flow> {
+        let v = self.eval(env, scrutinee)?;
+        for arm in arms {
+            let mark = env.mark();
+            if self.matches(env, &v, &arm.pattern)? {
+                self.went(arm.span, &Value::Bool(true));
+                self.takes(arm.span);
+                let flow = self.exec_block(env, &arm.body);
+                env.truncate(mark);
+                return flow;
+            }
+            env.truncate(mark);
+        }
+        Err(runtime(scrutinee.span, format!("no arm matches {}", show(self.prog, &v))))
     }
 
     /// The elements a `for` visits, computed once before the loop.

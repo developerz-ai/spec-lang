@@ -102,6 +102,7 @@ impl Pattern {
             | Pattern::Value(_)
             | Pattern::Variant { .. }
             | Pattern::Tuple(..)
+            | Pattern::Failure { .. }
             | Pattern::Call { .. } => "a pattern",
         }
     }

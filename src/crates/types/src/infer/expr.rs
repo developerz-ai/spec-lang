@@ -92,9 +92,6 @@ impl<'p> Body<'_, 'p> {
             K::Unary(op, x) => self.unary(*op, x, e.span),
             K::Binary(op, l, r) => self.binary(*op, l, r, e.span),
             K::Compare(first, rest) => self.compare(first, rest),
-            K::Is { binds, .. } if !binds.is_empty() => {
-                self.unsupported(e.span, "a pattern in `.is(...)` that binds names")
-            }
             K::Is { value, pattern, .. } => self.is(value, pattern),
             K::Range { lo, hi, .. } => self.range(lo, hi),
             K::Tuple(items) => self.tuple(items, goal),
@@ -107,13 +104,16 @@ impl<'p> Body<'_, 'p> {
                 self.failure(f);
                 Type::Never
             }
+            K::TryCall(call) => {
+                let t = self.synth(call);
+                Type::Result(Box::new(self.held(t)))
+            }
             K::Match { scrutinee, arms } => self.matched(scrutinee, arms, goal),
             K::Block(b) => self.value_block(b, goal),
             K::Num(_)
             | K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
-            | K::TryCall(_)
             | K::Around { .. }
             | K::ArrayFill(_)
             | K::Old(_)
@@ -185,8 +185,10 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn choice(&mut self, cond: &'p Expr, then: &'p Expr, els: &'p Expr, goal: Goal<'_, 'p>) -> Type {
-        self.check(cond, &Type::Bool, Why::Truth("a condition"));
-        let t = self.branch(Type::Never, then, goal);
+        let t = self.scope(|b| {
+            b.check(cond, &Type::Bool, Why::Truth("a condition"));
+            b.branch(Type::Never, then, goal)
+        });
         self.branch(t, els, goal)
     }
 
@@ -302,7 +304,8 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn index(&mut self, recv: &'p Expr, key: &'p Expr) -> Type {
         let t = self.synth(recv);
-        match self.known(&t) {
+        let t = self.known(&t);
+        match self.only_state(recv, t) {
             Type::Map(k, v) => {
                 self.check(key, &k, Why::Key);
                 *v
@@ -330,6 +333,9 @@ impl<'p> Body<'_, 'p> {
                     .with_expected("a Map or a List", self.text(other));
                 if *other == Type::Text {
                     d = d.with_note("the first letters are `t.take(n)`, the rest `t.drop(n)`");
+                }
+                if let Type::World(_) = other {
+                    d = d.with_note("a world stands for a state where its module has one: name the state you mean");
                 }
                 self.wrong(d)
             }
@@ -601,9 +607,10 @@ impl<'p> Body<'_, 'p> {
     }
 
     #[inline(never)]
+    /// The names it binds are locals from here on: whoever it decides for ends them.
     fn is(&mut self, value: &'p Expr, pattern: &'p Pattern) -> Type {
         let t = self.synth(value);
-        self.scope(|b| b.pattern(pattern, &t));
+        self.pattern(pattern, &t);
         Type::Bool
     }
 

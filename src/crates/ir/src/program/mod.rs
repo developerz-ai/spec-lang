@@ -208,6 +208,13 @@ impl Program {
         self.modules.iter().skip(1).flat_map(|m| m.decls.iter().copied())
     }
 
+    /// The state of a module that has one: a world seen from there stands for it (`s.before[k]`).
+    pub fn only_state(&self, m: ModuleId) -> Option<StateId> {
+        let mut own =
+            self.module(m).decls.iter().filter_map(|d| if let DeclRef::State(s) = d { Some(*s) } else { None });
+        own.next().filter(|_| own.next().is_none())
+    }
+
     /// Whether core declares it.
     pub fn is_core(&self, info: &DeclInfo) -> bool {
         info.module == ModuleId(0)

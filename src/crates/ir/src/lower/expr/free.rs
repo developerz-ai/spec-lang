@@ -1,6 +1,7 @@
 //! The core library's free names, and the calls of the world: `placed.emit(..)`.
 
-use crate::expr::Expr;
+use crate::error::IrError;
+use crate::expr::{Expr, ExprKind};
 use crate::ids::DeclRef;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
@@ -14,6 +15,23 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 pub(crate) const FREE_NAMES: &[&str] = &["now", "try_call", "all", "race", "timeout", "old"];
 
 impl Lowerer {
+    /// `try_call(f(x))`: what the call gives, or its failure.
+    pub(super) fn lower_try_call(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let [arg] = args else {
+            return Err(IrError::error("E-TYPE-ARITY", span, "`try_call` takes one call"));
+        };
+        let call = self.lower_expr(cx, &arg.value)?;
+        if !matches!(call.kind, ExprKind::Call { .. }) {
+            return Err(IrError::error(
+                "E-TYPE-MISMATCH",
+                arg.span,
+                "`try_call` takes a call, whose failure it catches",
+            )
+            .with_expected("a call: `f(x)`", self.prog.snippet(arg.span)));
+        }
+        Ok(Expr::new(ExprKind::TryCall(Box::new(call)), span))
+    }
+
     /// What `callee(args)` is when it asks something of the world; `None` for any other call.
     pub(super) fn world_call(
         &mut self,

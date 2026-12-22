@@ -57,6 +57,9 @@ impl Lowerer {
             return self.bound_call(cx, c, args, span);
         }
         if let AK::Name(n) = &callee.kind {
+            if n == "try_call" {
+                return self.lower_try_call(cx, args, span);
+            }
             return Err(self.unknown_name(cx, n, callee.span));
         }
         let AK::Field(recv, name) = &callee.kind else {

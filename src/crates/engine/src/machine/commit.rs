@@ -54,14 +54,19 @@ impl Interp<'_> {
         result
     }
 
-    /// Note a commit or a refusal for whoever listens. A run that stopped is neither.
-    fn note_step(&mut self, event: Event, result: &Halted<Value>, before: World) {
+    /// `Ok(v)` or `Err(e)`; `None` of a run that stopped.
+    pub(crate) fn reply(&self, result: &Halted<Value>) -> Option<Value> {
         let (tag, v) = match result {
             Ok(v) => (OK_TAG, v.clone()),
             Err(Halt::Fail(f)) => (ERR_TAG, Value::Failure(f.clone())),
-            Err(_) => return,
+            Err(_) => return None,
         };
-        let reply = Value::Variant(self.prog.result_type, tag, Rc::new(vec![v]));
+        Some(Value::Variant(self.prog.result_type, tag, Rc::new(vec![v])))
+    }
+
+    /// Note a commit or a refusal for whoever listens. A run that stopped is neither.
+    fn note_step(&mut self, event: Event, result: &Halted<Value>, before: World) {
+        let Some(reply) = self.reply(result) else { return };
         let (at, after) = (self.world.now, self.world.clone());
         self.machine.log.iter_mut().for_each(|log| {
             let (event, reply, before, after) = (event.clone(), reply.clone(), before.clone(), after.clone());

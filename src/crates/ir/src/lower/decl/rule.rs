@@ -41,7 +41,8 @@ impl Lowerer {
                     IrError::error("E-GUARD-FORM", err.span, "the error of a guard clause is a name").with_at(at)
                 );
             };
-            let cond = self.lower_expr(&mut cx, cond).map_err(|e| e.with_at(at))?;
+            // What it binds is in scope of the clauses behind it, and of the body.
+            let cond = self.lower_condition(&mut cx, cond).map_err(|e| e.with_at(at))?;
             let error = ErrorRef { name: error.to_string(), ty: None, span: err.span };
             guards.push(Guard { cond, error: Failure { error, args: Args::default() }, span: clause.span });
         }

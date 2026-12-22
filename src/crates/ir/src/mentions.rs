@@ -133,7 +133,10 @@ impl Found<'_> {
     fn pattern(&mut self, p: &Pattern) {
         match p {
             Pattern::Range { lo, hi, .. } => self.ints.extend([lo, hi].into_iter().filter_map(|n| n.whole().ok())),
-            Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
+            Pattern::Variant { args, .. }
+            | Pattern::Record { args, .. }
+            | Pattern::Failure { args, .. }
+            | Pattern::Call { args, .. } => {
                 args.iter().for_each(|a| self.pattern(&a.pattern));
             }
             Pattern::Tuple(ps, _) => ps.iter().for_each(|p| self.pattern(p)),

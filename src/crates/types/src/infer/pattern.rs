@@ -5,7 +5,9 @@ use super::call::built;
 use super::say::Why;
 use crate::ty::{Type, erase};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Callee, DeclRef, Expr, ExprKind, OK_TAG, PatArg, Pattern, RuleId, SOME_TAG, TypeId};
+use spec_lang_ir::{
+    Callee, DeclRef, ErrorRef, Expr, ExprKind, OK_TAG, PatArg, Pattern, RuleId, SOME_TAG, TypeDef, TypeId, nearest,
+};
 use spec_lang_syntax::Span;
 
 impl<'p> Body<'_, 'p> {
@@ -81,6 +83,7 @@ impl<'p> Body<'_, 'p> {
                 let fields: Vec<_> = rule.params.iter().map(|x| (x.name.as_str(), erase(self.p, &x.ty, &[]))).collect();
                 self.pattern_args(args, &fields);
             }
+            Pattern::Failure { error, args, span } => self.error(pattern, error, args, value, *span),
             Pattern::Record { span, .. } | Pattern::Range { span, .. } => {
                 self.unsupported(*span, pattern.form());
             }
@@ -110,16 +113,19 @@ impl<'p> Body<'_, 'p> {
         if ty == p.result_type {
             let reply = match self.known(value) {
                 Type::Reply(rules) => Some(rules),
+                Type::Result(given) => {
+                    return if tag == OK_TAG { vec![("value", *given)] } else { self.caught(args, span) };
+                }
                 Type::Never | Type::Error => None,
                 _ => {
                     let mut d = self.not_of(span, value, &Type::Result(Box::new(Type::Error)), Why::Pattern);
-                    d.found = Some("the reply of a step".into());
+                    d.found = Some("what `try_call` gives, or the reply of a step".into());
                     self.wrong(d);
                     None
                 }
             };
             if tag != OK_TAG {
-                return vec![("error", reply.map_or(Type::Error, |_| Type::Failure))];
+                return if reply.is_some() { self.caught(args, span) } else { vec![("error", Type::Error)] };
             }
             // What nobody reads may be of any type, a different one for each rule.
             let read = args.iter().any(|a| !matches!(a.pattern, Pattern::Wild));
@@ -132,6 +138,41 @@ impl<'p> Body<'_, 'p> {
         }
         let fields = built(p, Callee::Variant(ty, tag)).map_or(&[][..], |(_, fields)| fields);
         fields.iter().map(|f| (f.name.as_str(), erase(p, &f.ty, &[]))).collect()
+    }
+
+    /// The failure in `Err(..)`. A name that an error of the program has would bind there and match every one.
+    fn caught(&mut self, args: &'p [PatArg], span: Span) -> Vec<(&'p str, Type)> {
+        for a in args {
+            if let Pattern::Bind(n) = &a.pattern
+                && self.it.errors_named().contains(n)
+            {
+                let d = Diag::error("E-NAME-AMBIG", span, format!("`{n}` is an error of the program"))
+                    .with_note(format!("in `Err({n})` it is a new name, which every error matches: bind another"));
+                self.wrong(d);
+            }
+        }
+        vec![("error", Type::Failure)]
+    }
+
+    /// `NotHeld` or `Taken(by)` in `Err(..)`.
+    fn error(&mut self, pattern: &'p Pattern, error: &'p ErrorRef, args: &'p [PatArg], value: &Type, span: Span) {
+        let fields = match error.ty.map(|t| &self.p.ty(t).def) {
+            Some(TypeDef::Record(fields)) => fields.as_slice(),
+            _ => &[],
+        };
+        let mut data: Vec<_> = fields.iter().map(|f| (f.name.as_str(), erase(self.p, &f.ty, &[]))).collect();
+        if !matches!(self.known(value), Type::Failure | Type::Never | Type::Error) {
+            self.pattern_mismatch(pattern, span, value, &Type::Failure);
+            data.clear();
+        } else if !self.it.errors_named().contains(&error.name) {
+            let d = Diag::error("E-NAME-UNKNOWN", error.span, format!("nothing fails with `{}`", error.name));
+            let near = nearest(&error.name, self.it.errors_named().iter());
+            self.wrong(near.into_iter().fold(d, |d, n| d.with_edit(error.span, n)));
+        } else if error.ty.is_none() && !args.is_empty() {
+            self.unsupported(span, format!("the data of `{0}`, which no `type {0}(..)` declares", error.name));
+        }
+        // What has no type here is a mistake that was told: its names fit everywhere.
+        self.pattern_args(args, &data);
     }
 
     /// What every one of `rules` gives when it is not refused.
@@ -149,7 +190,7 @@ impl<'p> Body<'_, 'p> {
                         let text = format!("`{one}` and `{other}` give two types, so `Ok(..)` has none");
                         let d = Diag::error("E-TYPE-MISMATCH", span, text)
                             .with_expected(self.text(&given), self.text(&t))
-                            .with_note("ask for the event first, in a `match` on `event`, or write `Ok(_)`");
+                            .with_note("trace one of them alone, or write `Ok(_)`");
                         return self.wrong(d);
                     }
                 }

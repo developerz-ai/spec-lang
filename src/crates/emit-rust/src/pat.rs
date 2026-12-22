@@ -113,7 +113,9 @@ impl Fx<'_, '_> {
                 let parent = self.node(ch, root, prefix, wanted.as_ref());
                 let p = self.tmp();
                 match step {
-                    PathStep::Field { .. } => Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None },
+                    PathStep::Field { .. } | PathStep::ErrorData(_) => {
+                        Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None }
+                    }
                     PathStep::TupleItem(i) => {
                         let ty = match &parent.ty {
                             Some(LTy::Tuple(xs)) => xs.get(*i as usize).cloned(),
@@ -254,7 +256,7 @@ impl Fx<'_, '_> {
                     ch.fail |= v.fail;
                     ch.links.push(Link::Cond(format!("{} == {}", n.deref(), v.sealed().operand())));
                 }
-                PatStep::Within { .. } => ch.links.push(Link::Cond(UNPRINTED.into())),
+                PatStep::Error { .. } | PatStep::Within { .. } => ch.links.push(Link::Cond(UNPRINTED.into())),
                 PatStep::Never => ch.links.push(Link::Cond("false".into())),
                 PatStep::Bind { name, path, ty } => {
                     if !bind {

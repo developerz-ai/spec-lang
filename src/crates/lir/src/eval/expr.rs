@@ -263,15 +263,21 @@ impl<'l> Machine<'l> {
                     _ => Err(runtime(span, "a range needs Int bounds")),
                 }
             }
+            ExprKind::TryCall(call) => {
+                let (tag, v) = match self.eval(env, call) {
+                    Ok(v) => (spec_lang_ir::OK_TAG, v),
+                    Err(Halt::Fail(f)) => (spec_lang_ir::ERR_TAG, Value::Failure(f)),
+                    Err(stopped) => return Err(stopped),
+                };
+                Ok(Value::Variant(self.lir.result_type, tag, Rc::new(vec![v])))
+            }
             ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
                 self.task_node(env, e)
             }
             ExprKind::Engine { .. } | ExprKind::Liveness { .. } => self.kernel_node(env, e),
-            ExprKind::TryCall(_)
-            | ExprKind::Project { .. }
-            | ExprKind::ToData(_)
-            | ExprKind::FromData { .. }
-            | ExprKind::Iter { .. } => Err(unsupported(e)),
+            ExprKind::Project { .. } | ExprKind::ToData(_) | ExprKind::FromData { .. } | ExprKind::Iter { .. } => {
+                Err(unsupported(e))
+            }
         }
     }
 
@@ -314,6 +320,10 @@ impl<'l> Machine<'l> {
                     Some(Value::Event(e)) if e.rule == *rule => {}
                     _ => return Ok(false),
                 },
+                PatStep::Error { path, name } => match at(v, path) {
+                    Some(Value::Failure(f)) if f.name == *name => {}
+                    _ => return Ok(false),
+                },
                 PatStep::Equals { path, value } => {
                     let x = self.eval(env, value)?;
                     if at(v, path).as_ref() != Some(&x) {
@@ -348,6 +358,7 @@ fn at<'l>(v: &Value<'l>, path: &[PathStep]) -> Option<Value<'l>> {
                 fs.get(*index as usize)?.clone()
             }
             (PathStep::Field { ty, index }, Value::Record(t, fs)) if t == ty => fs.get(*index as usize)?.clone(),
+            (PathStep::ErrorData(i), Value::Failure(f)) => f.data.get(*i as usize)?.clone(),
             (PathStep::TupleItem(i), Value::Tuple(xs)) => xs.get(*i as usize)?.clone(),
             (PathStep::EventArg { rule, index }, Value::Event(e)) if e.rule == *rule => {
                 e.args.get(*index as usize)?.clone()

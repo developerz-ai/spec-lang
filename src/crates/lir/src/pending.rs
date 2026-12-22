@@ -217,6 +217,7 @@ pub fn record_patterns(lir: &Lir) -> Vec<Diag> {
         let path = match s {
             PatStep::Tag { path, .. }
             | PatStep::Event { path, .. }
+            | PatStep::Error { path, .. }
             | PatStep::Equals { path, .. }
             | PatStep::Within { path, .. }
             | PatStep::Bind { path, .. } => path.as_slice(),
@@ -224,6 +225,11 @@ pub fn record_patterns(lir: &Lir) -> Vec<Diag> {
         };
         path.iter().any(|p| matches!(p, PathStep::Field { .. }))
     })
+}
+
+/// An error's name in `Err(..)`.
+pub fn error_patterns(lir: &Lir) -> Vec<Diag> {
+    patterns(lir, "a pattern that names an error", |s| matches!(s, PatStep::Error { .. }))
 }
 
 /// A pattern that is a range.

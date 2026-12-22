@@ -39,28 +39,48 @@ impl Lowerer {
 
     fn lower_match(&mut self, cx: &mut Cx, m: &ast::Match) -> R<Expr> {
         let scrutinee = Box::new(self.lower_expr(cx, &m.scrutinee)?);
-        let mut arms: Vec<Arm> = Vec::new();
-        for (i, a) in m.arms.iter().enumerate() {
-            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
-                self.reachable(cx, a, before, last)?;
-            }
-            let mark = cx.mark();
-            let mut binds = Vec::new();
-            let arm = (|| {
-                let pattern = self.lower_pattern(cx, &a.pattern, &mut binds)?;
-                let value = self.lower_value(cx, &a.value)?;
-                Ok(Arm { pattern, value, span: a.span })
-            })();
-            cx.pop_to(mark);
-            arms.push(arm?);
-        }
+        let arms = self.lower_arms(cx, m, |lw, cx, value| lw.lower_value(cx, value))?;
+        let arms = arms.into_iter().map(|(pattern, value, span)| Arm { pattern, value, span }).collect();
         Ok(Expr::new(ExprKind::Match { scrutinee, arms }, m.span))
     }
 
+    /// A `match` with a `return` that leaves the declaration.
+    fn lower_match_stmt(&mut self, cx: &mut Cx, m: &ast::Match, span: Span) -> R<Stmt> {
+        let scrutinee = self.lower_expr(cx, &m.scrutinee)?;
+        let arms = self.lower_arms(cx, m, |lw, cx, value| match value {
+            ast::Value::Block(b) => lw.lower_block(cx, b),
+            ast::Value::Match(m) => Ok(Block { stmts: vec![lw.lower_match_stmt(cx, m, m.span)?], span: m.span }),
+            ast::Value::Expr(e) => Ok(Block { stmts: vec![lw.lower_expr_stmt(cx, e, e.span)?], span: e.span }),
+        })?;
+        let arms = arms.into_iter().map(|(pattern, body, span)| StmtArm { pattern, body, span }).collect();
+        Ok(Stmt { kind: StmtKind::Match { scrutinee, arms }, span })
+    }
+
+    /// The arms of a `match`, each with what `value` makes of its value where the names of its pattern are in scope.
+    fn lower_arms<T>(
+        &mut self,
+        cx: &mut Cx,
+        m: &ast::Match,
+        mut value: impl FnMut(&mut Self, &mut Cx, &ast::Value) -> R<T>,
+    ) -> R<Vec<(Pattern, T, Span)>> {
+        let mut arms: Vec<(Pattern, T, Span)> = Vec::new();
+        for (i, a) in m.arms.iter().enumerate() {
+            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
+                self.reachable(cx, a, before, &last.0)?;
+            }
+            let mark = cx.mark();
+            let pattern = self.lower_pattern(cx, &a.pattern, &mut Vec::new());
+            let arm = pattern.and_then(|pattern| Ok((pattern, value(self, cx, &a.value)?, a.span)));
+            cx.pop_to(mark);
+            arms.push(arm?);
+        }
+        Ok(arms)
+    }
+
     /// `arm` runs for some value: the arm before it does not match every one.
-    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Arm) -> R<()> {
+    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Pattern) -> R<()> {
         let dead = |why: String| IrError::error("E-MATCH-DEAD", arm.span, format!("this arm never runs: {why}"));
-        match &last.pattern {
+        match last {
             Pattern::Wild => Err(dead("`_` matches every value".to_string())),
             Pattern::Bind(n) => {
                 let d = dead(format!("`{n}` is a new name, which binds every value"));
@@ -76,6 +96,7 @@ impl Lowerer {
             | Pattern::Record { .. }
             | Pattern::Tuple(..)
             | Pattern::Range { .. }
+            | Pattern::Failure { .. }
             | Pattern::Call { .. } => Ok(()),
         }
     }
@@ -99,7 +120,7 @@ impl Lowerer {
                 None => None,
             }),
             SK::Assert(e) => StmtKind::Assert(self.lower_expr(cx, e)?),
-            SK::Expr(e) => return self.lower_expr_stmt(cx, e, s),
+            SK::Expr(e) => return self.lower_expr_stmt(cx, e, s.span),
             SK::Assign { place, value } => {
                 let place = self.lower_place(cx, place)?;
                 StmtKind::Assign { place, value: self.lower_value(cx, value)? }
@@ -112,13 +133,16 @@ impl Lowerer {
                 StmtKind::For { var: var.name.clone(), iter, body: body? }
             }
             SK::While { cond, body } => {
-                StmtKind::While { cond: self.lower_expr(cx, cond)?, body: self.lower_block(cx, body)? }
+                let mark = cx.mark();
+                let cond = self.lower_condition(cx, cond)?;
+                let body = self.lower_block(cx, body);
+                cx.pop_to(mark);
+                StmtKind::While { cond, body: body? }
             }
             SK::If(i) => return self.lower_if(cx, i),
             SK::Match(m) => {
-                if let Some(span) = return_in(m) {
-                    return Err(IrError::unsupported(span, "`return` in an arm of a `match` used as a statement")
-                        .with_note("return the whole `match`: `return match x { ... }`"));
+                if returns(m) {
+                    return self.lower_match_stmt(cx, m, s.span);
                 }
                 StmtKind::Expr(self.lower_match(cx, m)?)
             }
@@ -127,8 +151,11 @@ impl Lowerer {
     }
 
     fn lower_if(&mut self, cx: &mut Cx, i: &ast::IfStmt) -> R<Stmt> {
-        let cond = self.lower_expr(cx, &i.cond)?;
-        let then = self.lower_block(cx, &i.then)?;
+        let mark = cx.mark();
+        let cond = self.lower_condition(cx, &i.cond)?;
+        let then = self.lower_block(cx, &i.then);
+        cx.pop_to(mark);
+        let then = then?;
         let els = match &i.els {
             None => None,
             Some(ast::Else::Block(b)) => Some(self.lower_block(cx, b)?),
@@ -140,14 +167,14 @@ impl Lowerer {
         Ok(Stmt { kind: StmtKind::If { cond, then, els }, span: i.span })
     }
 
-    fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, s: &ast::Stmt) -> R<Stmt> {
+    fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, span: Span) -> R<Stmt> {
         if let AK::Arrow(subject, expected) = &e.kind {
             if cx.body != BodyKind::Test {
                 return Err(IrError::unsupported(e.span, "a `call -> value;` step outside a test"));
             }
             let subject = self.lower_expr(cx, subject)?;
             let expect = self.lower_expect(cx, expected)?;
-            return Ok(Stmt { kind: StmtKind::Expect { subject, expect }, span: s.span });
+            return Ok(Stmt { kind: StmtKind::Expect { subject, expect }, span });
         }
         if let AK::Call(callee, args) = &e.kind
             && let AK::Field(recv, m) = &callee.kind
@@ -163,11 +190,11 @@ impl Lowerer {
                 if self.module_of(cx, recv).is_none() {
                     let place = self.lower_place(cx, recv)?;
                     let args = self.lower_positional(cx, args)?;
-                    return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span: s.span });
+                    return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span });
                 }
             }
         }
-        Ok(Stmt { kind: StmtKind::Expr(self.lower_expr(cx, e)?), span: s.span })
+        Ok(Stmt { kind: StmtKind::Expr(self.lower_expr(cx, e)?), span })
     }
 
     /// What a step or a case expects: `fail E` or a value.
@@ -234,27 +261,29 @@ impl Lowerer {
     }
 }
 
-/// The first `return` that would leave a statement `match` from one of its arms. One inside a lambda or a value of
-/// its own leaves only that.
-fn return_in(m: &ast::Match) -> Option<Span> {
-    fn block(b: &ast::Block) -> Option<Span> {
-        b.stmts.iter().find_map(|s| match &s.kind {
-            SK::Return(_) => Some(s.span),
-            SK::Match(m) => return_in(m),
+/// Whether a `return` leaves the statement `match` from one of its arms. One inside a lambda or a value of its own
+/// leaves only that.
+fn returns(m: &ast::Match) -> bool {
+    fn block(b: &ast::Block) -> bool {
+        b.stmts.iter().any(|s| match &s.kind {
+            SK::Return(_) => true,
+            SK::Match(m) => returns(m),
             SK::For { body, .. } | SK::While { body, .. } => block(body),
             SK::If(i) => branch(i),
-            _ => None,
+            _ => false,
         })
     }
-    fn branch(i: &ast::IfStmt) -> Option<Span> {
-        block(&i.then).or_else(|| match i.els.as_ref()? {
-            ast::Else::Block(b) => block(b),
-            ast::Else::If(i) => branch(i),
-        })
+    fn branch(i: &ast::IfStmt) -> bool {
+        block(&i.then)
+            || match &i.els {
+                Some(ast::Else::Block(b)) => block(b),
+                Some(ast::Else::If(i)) => branch(i),
+                None => false,
+            }
     }
-    m.arms.iter().find_map(|a| match &a.value {
+    m.arms.iter().any(|a| match &a.value {
         ast::Value::Block(b) => block(b),
-        ast::Value::Match(m) => return_in(m),
-        ast::Value::Expr(_) => None,
+        ast::Value::Match(m) => returns(m),
+        ast::Value::Expr(_) => false,
     })
 }

@@ -2,7 +2,7 @@
 
 use super::{Env, runtime};
 use crate::display::{show, show_ty};
-use crate::error::{Halt, Halted};
+use crate::error::Halted;
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
@@ -59,8 +59,12 @@ impl Interp<'_> {
     }
 
     /// `try_call(f(x))`: `Ok` of the result, or `Err` of the failure.
-    pub(super) fn try_call(&mut self, _env: &mut Env, _call: &Expr, span: spec_lang_syntax::Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`try_call`"))
+    pub(super) fn try_call(&mut self, env: &mut Env, call: &Expr) -> Halted<Value> {
+        let result = self.eval(env, call);
+        match self.reply(&result) {
+            Some(reply) => Ok(reply),
+            None => result,
+        }
     }
 
     /// Field values with defaults filled in and every claim checked.

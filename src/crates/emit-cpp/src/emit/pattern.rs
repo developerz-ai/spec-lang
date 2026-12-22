@@ -94,6 +94,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     };
                     out.push(Step::Test(format!("{cur} == {}", self.expr(value).at(10))));
                 }
+                PatStep::Error { .. } => out.push(Step::Test(UNPRINTED.into())),
                 PatStep::Within { lo, .. } => {
                     self.g.unsupported(lo.span, "a pattern that is a range");
                     out.push(Step::Test(UNPRINTED.into()));

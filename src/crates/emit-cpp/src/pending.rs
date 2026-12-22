@@ -30,6 +30,7 @@ pub const PENDING: &[Form] = &[
     match_statements,
     array_places,
     record_patterns,
+    error_patterns,
     range_patterns,
     bit_prims,
     rounding,

@@ -12,7 +12,7 @@ use spec_lang_types::Member;
 impl<'p> Code<'_, 'p> {
     pub(super) fn prop(&mut self, e: &'p ir::Expr, recv: &'p ir::Expr, name: &str) -> R<Expr> {
         let (span, ty) = (e.span, self.ty(e)?);
-        let value = self.boxed(recv)?;
+        let value = Box::new(self.receiver(recv)?);
         let kind = match self.low.typed.member(e) {
             Some(Member::Field { ty, index }) => {
                 ExprKind::Field { recv: value, ty: *ty, index: *index, name: name.into() }
@@ -37,12 +37,20 @@ impl<'p> Code<'_, 'p> {
         Ok(Expr::new(kind, ty, span))
     }
 
+    /// What stands before a dot or an index: a world that stands for the one state of its module is that state.
+    pub(super) fn receiver(&mut self, recv: &'p ir::Expr) -> R<Expr> {
+        let value = self.expr(recv)?;
+        let Some(state) = self.low.typed.only_state(recv) else { return Ok(value) };
+        let ty = self.low.erase(&self.low.prog.state(state).ty);
+        Ok(Expr::new(ExprKind::WorldState { recv: Box::new(value), state }, ty, recv.span))
+    }
+
     pub(super) fn method(&mut self, e: &'p ir::Expr, recv: &'p ir::Expr, name: &str, args: &'p [ir::Arg]) -> R<Expr> {
         let (span, ty) = (e.span, self.ty(e)?);
         let Some(Member::Core(head)) = self.low.typed.member(e) else {
             return Err(self.unsupported(span, format!("`.{name}(..)` of this value")));
         };
-        let value = self.expr(recv)?;
+        let value = self.receiver(recv)?;
         let given = self.by_parameter(*head, name, args)?;
         let refuse = |code: &Self| code.unsupported(span, format!("`.{name}(..)` of this value"));
         if !matches!(head, CoreHead::List | CoreHead::Set | CoreHead::Range) {

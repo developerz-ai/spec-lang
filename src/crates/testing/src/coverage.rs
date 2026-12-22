@@ -163,17 +163,21 @@ impl<'a> Look<'a> {
 
     fn body(&mut self, body: &'a Expr) {
         let mut choices = Vec::new();
+        // A `match` without an arm that was taken is one nobody stood at.
+        let taken = |arms: &mut dyn Iterator<Item = Span>| {
+            let arms: Vec<Span> = arms.collect();
+            let stood = arms.iter().any(|at| self.ways(*at).yes);
+            arms.into_iter().filter(move |_| stood).map(|at| (What::Arm, at))
+        };
         walk_expr(self.p, body, &mut |e| match &e.kind {
             ExprKind::If { cond, .. } => choices.push((What::If, cond.span)),
-            // One without an arm that was taken is one nobody stood at.
-            ExprKind::Match { arms, .. } if arms.iter().any(|a| self.ways(a.span).yes) => {
-                choices.extend(arms.iter().map(|a| (What::Arm, a.span)));
-            }
+            ExprKind::Match { arms, .. } => choices.extend(taken(&mut arms.iter().map(|a| a.span))),
             _ => {}
         });
         walk_stmts_in_expr(self.p, body, &mut |s| match &s.kind {
             StmtKind::If { cond, .. } => choices.push((What::If, cond.span)),
             StmtKind::While { cond, .. } => choices.push((What::While, cond.span)),
+            StmtKind::Match { arms, .. } => choices.extend(taken(&mut arms.iter().map(|a| a.span))),
             _ => {}
         });
         choices.sort_by_key(|(_, at)| (at.lo, at.hi));

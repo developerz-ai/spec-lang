@@ -6,8 +6,8 @@ use crate::test::{Trial, is_red, like};
 use spec_lang_cache::{self as runs, Runs};
 use spec_lang_diag::contract::{self, Cost, Effect, Fix};
 use spec_lang_diag::{Diag, Edit};
-use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{DeclRef, ExprKind};
+use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
+use spec_lang_ir::{DeclRef, ExprKind, StmtKind};
 use spec_lang_mutate::{Mutant, Op, repairs, wanted};
 use spec_lang_syntax::Span;
 use spec_lang_testing::{Allowance, Came, Check, Config, Runner, Status, checks, place};
@@ -113,11 +113,18 @@ impl<'a> Mending<'a> {
             _ => None,
         };
         let inside = |at: Span| at.lo <= m.span.lo && m.span.hi <= at.hi;
+        let mut arm = |whole: Span, value: Span| {
+            asked &= !inside(value) || self.came.choices.contains_key(&place(whole));
+        };
         body.into_iter().for_each(|body| {
             walk_expr(p, body, &mut |e| {
                 if let ExprKind::Match { arms, .. } = &e.kind {
-                    asked &=
-                        arms.iter().all(|a| !inside(a.value.span) || self.came.choices.contains_key(&place(a.span)));
+                    arms.iter().for_each(|a| arm(a.span, a.value.span));
+                }
+            });
+            walk_stmts_in_expr(p, body, &mut |s| {
+                if let StmtKind::Match { arms, .. } = &s.kind {
+                    arms.iter().for_each(|a| arm(a.span, a.body.span));
                 }
             });
         });

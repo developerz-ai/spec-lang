@@ -212,7 +212,10 @@ impl Numbers {
         match p {
             Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
             Pattern::Value(e) => self.expr(e),
-            Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
+            Pattern::Variant { args, .. }
+            | Pattern::Record { args, .. }
+            | Pattern::Failure { args, .. }
+            | Pattern::Call { args, .. } => {
                 args.iter_mut().for_each(|a| self.pattern(&mut a.pattern));
             }
             Pattern::Tuple(items, _) => items.iter_mut().for_each(|x| self.pattern(x)),

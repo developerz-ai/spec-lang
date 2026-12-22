@@ -9,14 +9,13 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 
 impl Interp<'_> {
-    /// `v.is(pattern)`. The names it binds are in scope where it holds.
-    pub(super) fn is(&mut self, env: &mut Env, v: &Value, p: &Pattern, binds: &[String], span: Span) -> Halted<Value> {
-        if !binds.is_empty() {
-            return Err(Halt::unsupported(span, "a pattern in `.is(...)` that binds names"));
-        }
+    /// `v.is(pattern)`. The names it binds are locals where it holds, until whoever it decides for ends them.
+    pub(super) fn is(&mut self, env: &mut Env, v: &Value, p: &Pattern) -> Halted<Value> {
         let mark = env.mark();
         let m = self.matches(env, v, p);
-        env.truncate(mark);
+        if !matches!(m, Ok(true)) {
+            env.truncate(mark);
+        }
         Ok(Value::Bool(m?))
     }
 
@@ -54,6 +53,16 @@ impl Interp<'_> {
                         }
                     }
                     Ok(true)
+                }
+                _ => Ok(false),
+            },
+            Pattern::Failure { error, args, .. } => match v {
+                Value::Failure(f) if f.name == error.name => {
+                    let names: Vec<String> = match error.ty.map(|t| &self.prog.ty(t).def) {
+                        Some(TypeDef::Record(fields)) => fields.iter().map(|x| x.name.clone()).collect(),
+                        _ => Vec::new(),
+                    };
+                    self.match_args(env, &f.data, &names, args)
                 }
                 _ => Ok(false),
             },

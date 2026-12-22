@@ -117,6 +117,11 @@ impl CoreTable {
         self.sigs.range(from..).take_while(move |((h, _), _)| *h == head).map(|((_, name), sig)| (name.as_str(), sig))
     }
 
+    /// The names that some member fails with.
+    pub fn failures(&self) -> impl Iterator<Item = &String> {
+        self.sigs.values().flat_map(|sig| &sig.fails)
+    }
+
     fn named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = (CoreHead, &'a CoreSig)> {
         self.sigs.iter().filter(move |((_, n), _)| n == name).map(|((head, _), sig)| (*head, sig))
     }

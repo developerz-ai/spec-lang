@@ -115,13 +115,17 @@ impl<'p> Body<'_, 'p> {
                 true
             }
             StmtKind::While { cond, body } => {
-                self.check(cond, &Type::Bool, Why::Truth("a condition"));
-                self.block(body);
+                self.scope(|b| {
+                    b.check(cond, &Type::Bool, Why::Truth("a condition"));
+                    b.block(body);
+                });
                 !matches!(cond.kind, ExprKind::Bool(true))
             }
             StmtKind::If { cond, then, els } => {
-                self.check(cond, &Type::Bool, Why::Truth("a condition"));
-                let then = self.part(Part::Then, |b| b.block(then));
+                let then = self.scope(|b| {
+                    b.check(cond, &Type::Bool, Why::Truth("a condition"));
+                    b.part(Part::Then, |b| b.block(then))
+                });
                 let els = els.as_ref().is_none_or(|els| self.part(Part::Else, |b| b.other_branch(els)));
                 then || els
             }

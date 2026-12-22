@@ -8,7 +8,7 @@ use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
-use crate::program::NONE_TAG;
+use crate::program::{ERR_TAG, NONE_TAG};
 use spec_lang_syntax::ast::{self, ExprKind as AK, UnOp as AU};
 
 impl Lowerer {
@@ -92,12 +92,40 @@ impl Lowerer {
         slots_of(&fields, written(args))?;
         let mut out = Vec::new();
         for a in args {
-            out.push(PatArg {
-                name: a.name.as_ref().map(|n| n.name.clone()),
-                pattern: self.lower_pattern(cx, &a.value, binds)?,
-            });
+            let pattern = if c == Callee::Variant(self.prog.result_type, ERR_TAG) {
+                self.lower_error_pattern(cx, &a.value, binds)?
+            } else {
+                self.lower_pattern(cx, &a.value, binds)?
+            };
+            out.push(PatArg { name: a.name.as_ref().map(|n| n.name.clone()), pattern });
         }
         Ok(out)
+    }
+
+    /// What stands in `Err(..)`. A name after `fail` declares itself, so it is in scope here and compares: one with a
+    /// capital is an error's, any other binds whichever error it is.
+    fn lower_error_pattern(&mut self, cx: &mut Cx, e: &ast::Expr, binds: &mut Vec<String>) -> R<Pattern> {
+        let (word, args) = match &e.kind {
+            AK::Call(callee, args) => (&**callee, args.as_slice()),
+            _ => (e, &[][..]),
+        };
+        let name = word.as_name().filter(|n| n.starts_with(char::is_uppercase) && !cx.is_local(n));
+        let Some(name) = name else { return self.lower_pattern(cx, e, binds) };
+        let error = self.error_named(cx, name, word.span)?;
+        let args = match error.ty {
+            Some(t) => self.pat_args(cx, Callee::Record(t), args, binds)?,
+            None => {
+                let one = |a: &ast::Arg| match &a.name {
+                    Some(n) => {
+                        Err(IrError::error("E-TYPE-ARITY", n.span, format!("nothing names the data of `{name}`"))
+                            .with_note(format!("declare it: `type {name}({}: T);`", n.name)))
+                    }
+                    None => Ok(PatArg { name: None, pattern: self.lower_pattern(cx, &a.value, binds)? }),
+                };
+                args.iter().map(one).collect::<R<_>>()?
+            }
+        };
+        Ok(Pattern::Failure { error, args, span: e.span })
     }
 
     /// `fail(p)` is not a pattern: a reply is `Ok(v)` or `Err(e)` (card, Traces).

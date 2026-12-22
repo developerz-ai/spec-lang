@@ -128,6 +128,7 @@ impl Follow<'_> {
                 self.handling(|at| at.expr(value));
                 self.expr(fallback);
             }
+            ExprKind::TryCall(call) => self.handling(|at| at.expr(call)),
             ExprKind::Block(b) => {
                 // A `return` in it goes on here, with what was written before it.
                 let outer = std::mem::replace(&mut self.ever, false);

@@ -1,2 +1,0 @@
-type Seat = Free | Held(by: Int);
-fn is_mine(s: Seat, me: Int) -> Bool = s.is(Held(owner)) and owner == me; //~ E-UNSUPPORTED

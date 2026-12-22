@@ -36,13 +36,13 @@ Expr     every node has its LTy
   Construct{ty, tag?, args: [Expr?]} · CallFn · CallRule · Effect{handler, op, name, args} · EffectRead
   Prim{op, args} · Lambda{params, captures, result, body} · CallLambda
   Field{index} · VariantField{by_tag} · WorldState{state} · EventArg{by_rule} · With{changes}
-  Is{value, Pat} · If · Logic{and|or|implies} · Compare{first, links} · Else{unwrap} · Fail{name, args}
+  Is{value, Pat} · If · Logic{and|or|implies} · Compare{first, links} · Else{unwrap} · TryCall · Fail{name, args}
   Match{arms: (Pat, Expr)} · Block · Hole · Tuple · List · SetOf · MapOf · Range
 Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim} · Expr · Return · Assert · For(over a List) · While · If · Expect
 Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?, key DTy?,
          around [(depth, claim)]
-Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Equals{path, e} | Never | Bind{name, path, LTy}
-         path = [VariantField{ty, tag, index} | TupleItem(i) | EventArg{rule, index}] from the scrutinee
+Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path, name} | Equals{path, e} | Never | Bind{name, path, LTy}
+         path = [VariantField{ty, tag, index} | TupleItem(i) | EventArg{rule, index} | ErrorData(i)] from the scrutinee
 ```
 
 Two kinds of type. `LTy` is every expression's: claims erased (an alias is its base, a range type `Int`), records and sums nominal, plus `Range`, `Func`, `Event[R]`, `Reply[R]`, `Failure`, `Step[R]`, `World`, `Trace[R]` for traces, and `Never` for `fail` and `?hole`. `DTy` is a declared type kept where a value is checked against it: ranges and `where` claims included.
@@ -53,8 +53,8 @@ The types name forms the lowering refuses today (`lower/refuse.rs`). Their doc c
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty Outcome`, `Range` of any ordered type; as declared, also `Between FloatRange Len Func`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
-| `ExprKind` | `Float Bytes TryCall Project` · of a task `Step Look All Race` · `Engine` (the clock, the queue, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty`, `Range` of any ordered type; as declared, also `Between FloatRange Len Func`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
+| `ExprKind` | `Float Bytes Project` · of a task `Step Look All Race` · `Engine` (the clock, the queue, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `StmtKind`, `Pat`, `Place` | `Match`, arms of statements · `PatStep::Within`, `PathStep::Field` · `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `args` of an instance, `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
@@ -78,11 +78,12 @@ The engine is the authority; these are its semantics, written so a printer can f
 | Failure | `fail E(data)`, `Missing` (absent key or index, empty `first`/`min`), `DivByZero`, `Uneven`: handled by `else`, a rule's refusal, a test's `-> fail E`. Anything else halts the check |
 | Writes | `Assign` and `Mutate` end alike, and in this order: `conform` the value to `Place.check`; when the path ends in a map key, `conform` that key to `Place.key`; put the value at the path (a missing key or index on the way fails Missing); then for each `(depth, claim)` of `Place.around`, in order, the claim holds of the root's new value after the first `depth` steps of the path (0: the root itself), as a `conform` to `T where claim` asks after its base. A broken one stops `E-CLAIM`; siblings are not looked at again. `None` and an empty list ask nothing: the types leave nothing to check. `Place.check` of a state is always there; of a local it is there when the `var`'s written type, or the declared type of the record field the path ends in, has a range or a claim. Nothing is stored after a stop. A printer may write in place and check `around` after: no program sees the difference, because `E-CLAIM` is never handled and the rule's world is restored |
 | `Else{unwrap}` | a failure of the value gives the fallback; with `unwrap`, `none` too, and `Some(v)` gives `v`. `unwrap` is false on `m[k] else v`, so a stored `none` stays |
+| `TryCall(call)` | an `Outcome`: `Ok(v)` of what the call gives, tag 0 of the built-in `Result`, or `Err(e)` of its failure, tag 1. A halt that is no failure goes on. A failed rule has put back its own writes, as for every caller; what was written before the call stays |
 | Blocks | a `Block` expression's value is its `return`, or `()` when it ends; a `return` inside `if`/`for`/`while` leaves the innermost `Block` expression (a body, a lambda, a match arm's block) |
 | `For` | its list is evaluated once, before the loop (a `Set` iterates through `set.list`, a range through `range.list`) |
 | Lambdas | captured locals are copied when the lambda is made |
 | `Compare` | a link is `op(left, right)`, except `x in c`, which is `op(c, x)`; each right side runs only while every earlier link held |
-| Patterns | steps in order; the first failing test is no match; bindings do not escape an `Is` |
+| Patterns | steps in order; the first failing test is no match; `Error` compares the name of a failure, and `ErrorData(i)` is its data in the order of the fields of the type of that name; bindings do not escape an `Is` |
 | Show | `"{x}"` prints Text raw and anything else as source: `src/eval/show.rs` is the format, character for character. A tuple of one item prints its comma, `(2,)`, because `(2)` reads back as `2` |
 | Value order | `false < true`; numbers by value; Text by code point (a prefix first); records field by field; sums by declared variant, then fields; lists and tuples item by item; sets and maps as their ascending sequences. `Set` and `Map` iterate ascending; every `sort`, `min`, `max`, `distinct`, `group_by` uses this order |
 | Int | exact, from `-2^127` to `2^127 - 1`. An operation whose exact result leaves that range stops with `E-RUNTIME` **where it is computed**: before anything to its right is evaluated, and also when nothing reads the result. A host with unbounded integers checks each result just the same (`overflow-everywhere`, `order-of-ends`); it may leave a check out only where `lir::facts` shows that nobody can see it |

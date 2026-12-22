@@ -82,6 +82,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
+| `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
+| `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop; no printer has it yet |
+| `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
+| `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; no printer has it yet |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 5 | premises of `implies` that are seldom true and are met, so `E-VACUOUS` is not said |
@@ -127,8 +131,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `@given(m[k] -> v)` | `E-UNSUPPORTED` unsupported: the `@given` item `orgs[1] -> Org(limit: 3)` | p01 to p04 |
 | `crash` in `Trace[..]` | `E-NAME-UNKNOWN` no `crash` in scope | p03, p04 |
 | `t.within(d, p)` | `E-UNSUPPORTED` unsupported: `t.within`: liveness over traces, when the law runs | p04, p05 |
-| `x.is(Running(box, until))`, binding | `E-UNSUPPORTED` unsupported: a pattern in `.is(...)` that binds names | p04 |
-| `m.entries` | `E-TYPE-MISMATCH` `Map(..)` has no `entries`, when a check reaches it | p01, p04 |
+| `m.entries` | `E-UNSUPPORTED` unsupported: `.entries` | p01, p04 |
 
 ## Engine findings
 
@@ -136,7 +139,7 @@ Found while writing the corpus. No program here pins them.
 
 1. **`Ok(v)` is a pattern, not a value.** `assert Ok(1) == Ok(1);` is `E-UNSUPPORTED`. So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
 2. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
-3. **Missing forms that are not `E-UNSUPPORTED`.** `try_call(..)`, `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
+3. **Missing forms that are not `E-UNSUPPORTED`.** `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
 4. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
 5. **A text literal cannot hold `"` inside `{...}`.** `"{xs.join(",")}"` is a parse error: the grammar's `TEXT` token ends at the inner quote. This is the grammar, not the engine; the workaround is a `let`.
 

@@ -1,0 +1,2 @@
+fn f(n: Int) -> Int = if n > 0 then n else fail Taken;
+fn g(n: Int) -> Bool = try_call(f(n)).is(Err(Takn)); //~ E-NAME-UNKNOWN

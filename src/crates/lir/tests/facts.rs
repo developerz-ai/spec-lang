@@ -170,11 +170,13 @@ fn failures_are_named_and_else_handles_them() {
         "fn half(n: Int, by: Int) -> Int = { if n > 9 { fail Large(n); } return n mod by; }
 fn safe(n: Int) -> Int = half(n, 2) else 0;
 fn renamed(n: Int) -> Int = half(n, 2) else fail Odd;
+fn caught(n: Int) -> Bool = try_call(half(n, 2)).is(Ok(_));
 fn tenth(n: Int) -> Int = n mod 10;",
     );
     assert_eq!(names(p.of_fn("half")), ["DivByZero", "Large"]);
     assert!(p.of_fn("half").fails_with_data);
     assert!(!p.of_fn("safe").can_fail());
+    assert!(!p.of_fn("caught").can_fail());
     assert_eq!(names(p.of_fn("renamed")), ["Odd"]);
     assert!(!p.of_fn("renamed").fails_with_data);
     assert!(p.of_fn("tenth").is_constant(), "a literal divisor rules out both ends");
@@ -371,7 +373,10 @@ fn get_m() -> Int = m;",
 
 // ---- commit ----
 
-const STATES: &str = "state n: Int = 0;\nstate xs: Map[Int, Int];\n";
+const STATES: &str = "state n: Int = 0;
+state xs: Map[Int, Int];
+fn least(k: Int) -> Int = if k > 3 then k else fail Small;
+";
 
 #[test]
 fn a_rule_needs_an_undo_only_when_something_can_end_it_after_a_write() {
@@ -391,6 +396,8 @@ fn a_rule_needs_an_undo_only_when_something_can_end_it_after_a_write() {
         ("for i in [1, 2] { let a = xs[i]; n = a; }", Commit::Undo),
         ("var i = 0; while i < k { n = 1; i = k; }", Commit::Undo),
         ("n = 1; let a = xs[k] else 0;", Commit::NoUndo),
+        ("n = 1; let a = try_call(least(k));", Commit::NoUndo),
+        ("n = 1; let a = least(k);", Commit::Undo),
         ("out.line(\"a\"); n = k;", Commit::NoUndo),
         ("n = k; out.line(\"a\");", Commit::Undo),
         ("n = 1; n = k mod k;", Commit::Undo),
@@ -407,6 +414,7 @@ fn a_rule_called_inside_puts_back_its_own_writes() {
 rule late() = {{ n = 1; fail Late; }}
 rule only() = {{ late(); }}
 rule after() = {{ late() else (); xs[1] = 1; }}
+rule caught() = {{ let a = try_call(late()); xs[1] = 1; }}
 rule twice() = {{ late(); late(); }}
 rule before() = {{ xs[1] = 1; late(); }}"
     ));
@@ -414,6 +422,7 @@ rule before() = {{ xs[1] = 1; late(); }}"
         ("late", Commit::Undo),
         ("only", Commit::NoUndo),
         ("after", Commit::NoUndo),
+        ("caught", Commit::NoUndo),
         ("twice", Commit::Undo),
         ("before", Commit::Undo),
     ] {

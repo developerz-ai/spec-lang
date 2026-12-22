@@ -1,5 +1,6 @@
 //! Statements, blocks and places.
 
+use super::cond::binds;
 use super::member::items;
 use super::{Code, R, id32};
 use crate::node::*;
@@ -26,12 +27,14 @@ impl<'p> Code<'_, 'p> {
 
     pub(crate) fn stmts(&mut self, stmts: &'p [ir::Stmt]) -> R<Vec<Stmt>> {
         let mark = self.mark();
-        let out: R<Vec<Stmt>> = stmts.iter().map(|s| self.stmt(s)).collect();
+        let mut out = Vec::new();
+        let done = stmts.iter().try_for_each(|s| self.stmt(s, &mut out));
         self.reset(mark);
-        out
+        done.map(|()| out)
     }
 
-    pub(crate) fn stmt(&mut self, s: &'p ir::Stmt) -> R<Stmt> {
+    /// The statements `s` is: several where a condition binds names.
+    fn stmt(&mut self, s: &'p ir::Stmt, out: &mut Vec<Stmt>) -> R<()> {
         let span = s.span;
         let kind = match &s.kind {
             S::Let { name, mutable, ty, value } => {
@@ -53,7 +56,7 @@ impl<'p> Code<'_, 'p> {
                 };
                 StmtKind::Mutate { place: p, op, args }
             }
-            S::MemberCall { .. } | S::Match { .. } => return Err(self.unsupported(span, s.kind.form())),
+            S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
             S::Expr(e) => StmtKind::Expr(self.expr(e)?),
             S::Return(v) => StmtKind::Return(v.as_ref().map(|e| self.expr(e)).transpose()?),
             S::Assert(e) => StmtKind::Assert(self.expr(e)?),
@@ -68,6 +71,22 @@ impl<'p> Code<'_, 'p> {
                 let body = self.block(body);
                 self.reset(mark);
                 StmtKind::For { var: var.clone(), ty: item, iter, body: body? }
+            }
+            S::Match { scrutinee, arms } => {
+                let scrutinee = self.expr(scrutinee)?;
+                let arms = arms.iter().map(|a| {
+                    let mark = self.mark();
+                    let pat = self.pattern(&a.pattern, &scrutinee.ty, a.span)?;
+                    let body = self.block(&a.body)?;
+                    self.reset(mark);
+                    Ok(StmtArm { pat, body })
+                });
+                let arms = arms.collect::<R<_>>()?;
+                StmtKind::Match { scrutinee, arms }
+            }
+            S::While { cond, body } if binds(cond) => return self.looped(cond, body, span, out),
+            S::If { cond, then, els } if binds(cond) => {
+                return self.branch(cond, then, els.as_ref(), span, out);
             }
             S::While { cond, body } => {
                 let cond = self.expr(cond)?;
@@ -88,7 +107,8 @@ impl<'p> Code<'_, 'p> {
                 StmtKind::Expect { subject, expect }
             }
         };
-        Ok(Stmt::new(kind, span))
+        out.push(Stmt::new(kind, span));
+        Ok(())
     }
 
     pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {

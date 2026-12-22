@@ -16,7 +16,7 @@ use crate::interp::Interp;
 use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
-use spec_lang_types::ElseKind;
+use spec_lang_types::{ElseKind, Member};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -66,7 +66,7 @@ impl Interp<'_> {
                 .map(Value::Int)
                 .ok_or_else(|| runtime(e.span, "this parameter of the type has no value here")),
             ExprKind::Call { callee, targs, args } => self.eval_call(env, *callee, targs, args, e.span),
-            ExprKind::TryCall(x) => self.try_call(env, x, e.span),
+            ExprKind::TryCall(x) => self.try_call(env, x),
             ExprKind::CallValue { callee, args } => {
                 let f = self.eval(env, callee)?;
                 let mut vals = Vec::new();
@@ -76,7 +76,7 @@ impl Interp<'_> {
                 self.apply(&f, vals, e.span)
             }
             ExprKind::Method { recv, name, args } => {
-                let r = self.eval(env, recv)?;
+                let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
                     vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
@@ -85,10 +85,13 @@ impl Interp<'_> {
             }
             ExprKind::Prop { recv, name } => {
                 let r = self.eval(env, recv)?;
-                self.prop(r, name, e.span)
+                if let (Value::World(w), Some(Member::WorldState(s))) = (&r, self.typed.member(e)) {
+                    return self.state_of(w, *s, e.span);
+                }
+                self.prop(self.stands_for(recv, r), name, e.span)
             }
             ExprKind::Index { recv, key } => {
-                let r = self.eval(env, recv)?;
+                let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
                 let k = self.eval(env, key)?;
                 self.index(&r, &k, e.span)
             }
@@ -100,9 +103,9 @@ impl Interp<'_> {
                 }
                 self.with(r, vals, e.span)
             }
-            ExprKind::Is { value, pattern, binds } => {
+            ExprKind::Is { value, pattern, .. } => {
                 let v = self.eval(env, value)?;
-                self.is(env, &v, pattern, binds, e.span)
+                self.is(env, &v, pattern)
             }
             ExprKind::Unary(op, x) => {
                 let v = self.eval(env, x)?;
@@ -150,14 +153,17 @@ impl Interp<'_> {
                 Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
             }
             ExprKind::If { cond, then, els } => {
+                let mark = env.mark();
                 let holds = self.eval(env, cond)?;
                 self.went(cond.span, &holds);
                 self.decides("if", cond.span, &holds);
-                match holds {
+                let v = match holds {
                     Value::Bool(true) => self.eval(env, then),
                     Value::Bool(false) => self.eval(env, els),
                     v => Err(self.not_bool(&v, cond.span)),
-                }
+                };
+                env.truncate(mark);
+                v
             }
             ExprKind::Else { value, fallback, unwrap_option } => match self.eval(env, value) {
                 Ok(Value::Variant(t, tag, fields)) if t == self.prog.option_type => {

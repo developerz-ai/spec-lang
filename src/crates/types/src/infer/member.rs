@@ -8,8 +8,8 @@ use crate::Member;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, OpKind, Param, RuleId, StateId, TypeDef, TypeId,
-    nearest, slots_of,
+    Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, ModuleId, OpKind, Param, RuleId, StateId, TypeDef,
+    TypeId, nearest, slots_of,
 };
 use spec_lang_syntax::Span;
 
@@ -47,14 +47,18 @@ impl<'p> Body<'_, 'p> {
     pub(super) fn prop(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str) -> Type {
         let t = self.synth(recv);
         let t = self.known(&t);
+        let t = match t {
+            Type::World(m) if self.states_named(m, name).is_empty() => self.only_state(recv, t),
+            t => t,
+        };
         let found = match &t {
             Type::Never | Type::Error => return t,
             Type::Var(_) => return self.ambiguous(recv.span, format!("`.{name}`")),
             Type::Named(ty, args) => self.field(*ty, args, name, e.span),
-            Type::World(_) => match self.state_named(name) {
-                Some(&[s]) => Some((Member::WorldState(s), erase(self.p, &self.p.state(s).ty, &[]))),
-                Some(_) => return self.unsupported(e.span, format!("`.{name}`: several modules have such a state")),
-                None => None,
+            Type::World(m) => match self.states_named(*m, name)[..] {
+                [s] => Some((Member::WorldState(s), erase(self.p, &self.p.state(s).ty, &[]))),
+                [] => None,
+                _ => return self.unsupported(e.span, format!("`.{name}`: several modules have such a state")),
             },
             Type::Event(rules) => self.event_argument(rules, name, e.span),
             Type::Step(rules) => match name {
@@ -126,8 +130,22 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
-    fn state_named(&self, name: &str) -> Option<&[StateId]> {
-        self.it.states.get(name).map(Vec::as_slice)
+    /// The states `name` may be in a world seen from module `m`: that of `m`, else those of the program.
+    fn states_named(&self, m: ModuleId, name: &str) -> Vec<StateId> {
+        let all = self.it.states.get(name).map_or(&[][..], Vec::as_slice);
+        match all.iter().find(|s| self.p.state(**s).info.module == m) {
+            Some(own) => vec![*own],
+            None => all.to_vec(),
+        }
+    }
+
+    /// The type of `recv`, a `t`, for what a world does not have itself: a world seen from a module with one state
+    /// stands for that state (`it.before[k]`).
+    pub(super) fn only_state(&mut self, recv: &Expr, t: Type) -> Type {
+        let Type::World(m) = t else { return t };
+        let Some(s) = self.p.only_state(m) else { return t };
+        self.it.typed.only_state.insert(recv.id, s);
+        erase(self.p, &self.p.state(s).ty, &[])
     }
 
     // ---- members of the built-in types ----
@@ -163,6 +181,7 @@ impl<'p> Body<'_, 'p> {
     ) -> Type {
         let t = self.synth(recv);
         let t = self.known(&t);
+        let t = self.only_state(recv, t);
         let row = self.row(&t, name).and_then(|(head, sig)| Some((head, sig, sig.params.as_ref()?)));
         let (head, sig, params) = match row {
             Some((head, sig, params)) if sig.kind != OpKind::Rule && !NOT_BUILT.contains(&(head, name)) => {

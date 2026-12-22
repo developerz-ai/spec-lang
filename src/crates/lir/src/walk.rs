@@ -233,7 +233,11 @@ pub fn pat_values(p: &Pat) -> impl Iterator<Item = &Expr> {
         .flat_map(|s| match s {
             PatStep::Equals { value, .. } => [Some(value), None],
             PatStep::Within { lo, hi, .. } => [Some(lo), Some(hi)],
-            PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never | PatStep::Bind { .. } => [None, None],
+            PatStep::Tag { .. }
+            | PatStep::Event { .. }
+            | PatStep::Error { .. }
+            | PatStep::Never
+            | PatStep::Bind { .. } => [None, None],
         })
         .flatten()
 }
@@ -505,7 +509,7 @@ impl<'a> Free<'a> {
                     self.expr(hi);
                 }
                 PatStep::Bind { name, .. } => self.bound.push(name),
-                PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never => {}
+                PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Error { .. } | PatStep::Never => {}
             }
         }
     }

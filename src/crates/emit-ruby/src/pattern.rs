@@ -25,7 +25,7 @@ impl Fx<'_> {
                 PathStep::VariantField { ty, tag, index } => {
                     out.push_str(&format!(".{}", self.member(*ty, Some(*tag), *index)));
                 }
-                PathStep::Field { .. } => out = UNPRINTED.into(),
+                PathStep::Field { .. } | PathStep::ErrorData(_) => out = UNPRINTED.into(),
                 PathStep::TupleItem(i) => out.push_str(&format!("[{i}]")),
                 PathStep::EventArg { index, .. } => out.push_str(&format!(".args[{index}]")),
             }
@@ -89,6 +89,7 @@ impl Fx<'_> {
                     let v = self.expr(value)?;
                     conds.push(format!("{} == {}", self.access(subject, path), v.at(code::CMP)));
                 }
+                PatStep::Error { .. } => conds.push(UNPRINTED.into()),
                 PatStep::Within { lo, .. } => return Err(self.g.unsupported(lo.span, "a pattern that is a range")),
                 PatStep::Never => conds.push("false".into()),
                 PatStep::Bind { name, .. } if !entangled && !read.contains(name) => {}

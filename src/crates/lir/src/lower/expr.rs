@@ -1,5 +1,6 @@
 //! Expressions.
 
+use super::cond::binds;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
@@ -71,13 +72,21 @@ impl<'p> Code<'_, 'p> {
             K::Method { recv, name, args } => return self.method(e, recv, name, args),
             K::Prop { recv, name } => return self.prop(e, recv, name),
             K::Index { recv, key } => {
-                let op = if matches!(self.ty(recv)?, LTy::List(_)) { Prim::ListIndex } else { Prim::MapIndex };
-                ExprKind::Prim { op, args: vec![self.expr(recv)?, self.expr(key)?], fits: false }
+                let of = self.receiver(recv)?;
+                let op = if matches!(of.ty, LTy::List(_)) { Prim::ListIndex } else { Prim::MapIndex };
+                ExprKind::Prim { op, args: vec![of, self.expr(key)?], fits: false }
             }
             K::With { recv, fields } => self.with(recv, fields, span)?,
-            K::Is { binds, .. } if !binds.is_empty() => {
-                return Err(self.unsupported(span, "a pattern in `.is(...)` that binds names"));
+            // Nothing reads its names, unless its own pattern does.
+            K::Is { .. } if binds(e) => {
+                let answer = |b| Expr::new(ExprKind::Bool(b), LTy::Bool, span);
+                return self.held(e, &LTy::Bool, &answer(false), &mut |_| Ok(answer(true)));
             }
+            K::Binary(op @ (BinOp::And | BinOp::Implies), l, r) if binds(l) => {
+                let unmet = Expr::new(ExprKind::Bool(*op == BinOp::Implies), LTy::Bool, span);
+                return self.held(l, &LTy::Bool, &unmet, &mut |code| code.expr(r));
+            }
+            K::If { cond, then, els } if binds(cond) => return self.choice(e, cond, then, els),
             K::Is { value, pattern, .. } => {
                 let value = self.boxed(value)?;
                 let mark = self.mark();
@@ -122,6 +131,7 @@ impl<'p> Code<'_, 'p> {
                 }
                 ExprKind::Match { scrutinee, arms: out }
             }
+            K::TryCall(call) => ExprKind::TryCall(self.boxed(call)?),
             K::Block(b) => {
                 let ty = self.ty(e)?;
                 ExprKind::Block(self.value_block(b, ty)?)
@@ -132,7 +142,6 @@ impl<'p> Code<'_, 'p> {
             | K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
-            | K::TryCall(_)
             | K::Around { .. }
             | K::ArrayFill(_)
             | K::Old(_)

@@ -53,6 +53,21 @@ test cut = { assert last_digit(8) == 8; }
 }
 
 #[test]
+fn the_arms_of_a_match_that_returns() {
+    let text = "fn sign(n: Int) -> Int = {
+  match n {
+    0 => { return 0; }
+    1 => { return 1; }
+    _ => { }
+  }
+  return 9;
+}
+test some = { assert sign(0) == 0 and sign(5) == 9; }
+";
+    assert_eq!(missing(text, 1).0, ["arm 1 => { return 1; }: taken"]);
+}
+
+#[test]
 fn a_way_a_check_goes_is_not_missing() {
     let tests = "test low = { assert grade(1) == \"low\"; assert grade(0) == \"empty\"; assert grade(2) == \"some\"; }
 test cut = { assert last_digit(45) == 5; assert last_digit(3) == 0; }

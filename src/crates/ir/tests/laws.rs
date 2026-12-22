@@ -100,6 +100,31 @@ fn a_law_narrows_when_it_is_over_single_states_and_traces_every_rule_that_writes
 }
 
 #[test]
+fn a_world_that_stands_for_the_one_state_of_its_module_is_read_as_that_state() {
+    let shelf = "state on: Map[Int, Int]; rule put(k: Int) = { on[k] = k; } rule cut(k: Int) = { on.remove(k); }";
+    let lamp = "state lit: Bool = false; rule flip() = { lit = not lit; }";
+    let rows = [
+        ("put | cut", "w => w.values.all(v => v > 0)", true),
+        ("put | cut", "w => w.get(1) != Some(2) and w.on.size < 9", true),
+        ("put | cut", "w => w[1] == 1", true),
+        // `cut` writes it too.
+        ("put", "w => w.values.all(v => v > 0)", false),
+        ("put", "w => w[1] == 1", false),
+        // Whole, so `flip` counts.
+        ("put | cut", "w => w == w", false),
+    ];
+    for (trace, asks, want) in rows {
+        let laws = format!(
+            "{shelf} law narrows(t: Trace[{trace}]) = t.states.all({asks});
+            law other(t: Trace[put]) = t.steps.all(s => s.after[1] == 1);"
+        );
+        let p = program(&[("shelf", &laws), ("lamp", lamp)]);
+        let found = names(&p, narrowing(&p, law(&p, "shelf.other")));
+        assert_eq!(found == ["shelf.narrows"], want, "Trace[{trace}] = {asks}");
+    }
+}
+
+#[test]
 fn a_rule_writes_what_the_rules_it_calls_write() {
     let text = |trace: &str| {
         format!(

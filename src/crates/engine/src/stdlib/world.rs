@@ -5,9 +5,25 @@ use crate::eval::runtime;
 use crate::interp::Interp;
 use crate::value::{Event, Snapshot, Step, Trace, Value};
 use spec_lang_diag::Diag;
+use spec_lang_ir::{Expr, StateId};
 use spec_lang_syntax::Span;
 
 impl Interp<'_> {
+    /// The value of `s` in `w`.
+    pub(crate) fn state_of(&self, w: &Snapshot, s: StateId, span: Span) -> Halted<Value> {
+        w.world.states.get(s.index()).cloned().ok_or_else(|| runtime(span, "a world without this state"))
+    }
+
+    /// `v`, which `recv` gave; the one state of its module, where a world stands for that.
+    pub(crate) fn stands_for(&self, recv: &Expr, v: Value) -> Value {
+        let only = if let Value::World(w) = &v {
+            self.typed.only_state(recv).and_then(|s| w.world.states.get(s.index()).cloned())
+        } else {
+            None
+        };
+        only.unwrap_or(v)
+    }
+
     pub(super) fn world_prop(&self, w: &Snapshot, name: &str, span: Span) -> Halted<Option<Value>> {
         let ids: Vec<usize> =
             self.prog.states.iter().enumerate().filter(|(_, s)| s.info.name == name).map(|(i, _)| i).collect();

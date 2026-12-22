@@ -127,6 +127,7 @@ fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
 /// A body and its result: declared, or found from the body.
 fn body<'p>(
     t: &mut Code<'_, 'p>,
+    guards: &[&'p ir::Guard],
     body: &'p ir::Body,
     decl: &ir::DeclInfo,
     result: &'p Option<ir::Ty>,
@@ -134,7 +135,10 @@ fn body<'p>(
 ) -> R<(Body, LTy, Option<crate::ty::DTy>)> {
     let declared = result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
     let x = match body {
-        ir::Body::Define(e) => t.expr(e)?,
+        ir::Body::Define(e) => t.behind(guards, e, &|g| {
+            let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
+            Expr::new(kind, LTy::Never, g.span)
+        })?,
         // A hole with the name of the declaration.
         ir::Body::Declared => Expr::new(ExprKind::Hole(decl.name.clone()), LTy::Never, decl.span),
         ir::Body::Machine(e) => return Err(t.unsupported(e.span, "a `machine` body")),
@@ -161,7 +165,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let info = low.info(&d.info);
     let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
-    let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses)?;
+    let (body, result, result_check) = body(&mut t, &[], &d.body, &d.info, &d.result, &d.uses)?;
     // `refuse::func` lets through nothing that would fill the empty ones.
     Ok(Func {
         info,
@@ -187,11 +191,14 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
     let mut guards = Vec::new();
-    for g in &d.guards {
+    let written: Vec<&ir::Guard> = d.guards.iter().collect();
+    for (i, g) in d.guards.iter().enumerate() {
+        let unmet = |_: &ir::Guard| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span);
+        let cond = t.behind(&written[..i], &g.cond, &unmet)?;
         let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-        guards.push(Guard { cond: t.expr(&g.cond)?, error, kind: GuardKind::Guard, span: g.span, via: Via::default() });
+        guards.push(Guard { cond, error, kind: GuardKind::Guard, span: g.span, via: Via::default() });
     }
-    let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses)?;
+    let (body, result, result_check) = body(&mut t, &written, &d.body, &d.info, &d.result, &d.uses)?;
     let triggers = d.triggers.iter().map(crate::manifest_of::trigger).collect::<R<_>>()?;
     // `refuse::rule` lets through nothing that would fill the empty ones.
     Ok(Rule {

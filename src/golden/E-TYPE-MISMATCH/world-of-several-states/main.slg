@@ -1,0 +1,8 @@
+// A world stands for a state only where its module has one.
+state on: Map[Int, Int];
+state lit: Bool = false;
+rule put(k: Int) = { on[k] = k; lit = true; }
+law index(t: Trace[put]) = t.steps.all(it.after[1] == 1); //~ E-TYPE-MISMATCH
+law member(t: Trace[put]) = t.steps.all(it.after.values.all(v => v > 0)); //~ E-TYPE-MISMATCH
+law method(t: Trace[put]) = t.steps.all(it.after.get(1) == none); //~ E-TYPE-MISMATCH
+law named(t: Trace[put]) = t.steps.all(it.after.on.get(1) == none or it.after.lit);

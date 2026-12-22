@@ -100,15 +100,18 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
 | `let var for while return assert` | yes | f19-loops-var-return |
-| `return` in an arm of a statement `match` | refused | E-UNSUPPORTED/return-in-match |
+| `return` in an arm of a statement `match` | yes | types-match-return |
 | `+ - * ^ mod`, `band bor bxor shl shr` | yes | f04-int-edges, f05-int-mod, f06-bits |
 | an error with data in a guard: `else Full(cap)` | refused | E-GUARD-FORM/error-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
-| `try_call` | refused | E-NAME-UNKNOWN/core-try-call |
+| `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
+| the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |
+| a world that stands for the one state of its module: `s.before[k]` | yes | types-single-world |
 | lambdas: `it`, `x => ...`, a block | yes | f18-lambdas |
 | a pattern as a lambda's parameter | refused | E-UNSUPPORTED/lambda-pattern |
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
-| patterns: range, record, a `.is(...)` that binds a name | refused | E-UNSUPPORTED/pattern-range, E-UNSUPPORTED/pattern-record, E-UNSUPPORTED/is-binds |
+| a `.is(...)` that binds a name | yes | types-is-bindings |
+| patterns: range, record | refused | E-UNSUPPORTED/pattern-range, E-UNSUPPORTED/pattern-record |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
 | decimals, units, money, `±` | refused | E-UNSUPPORTED/number-decimal, E-UNSUPPORTED/number-unit, E-UNSUPPORTED/number-compound-unit, E-UNSUPPORTED/number-money, E-UNSUPPORTED/number-tolerance |

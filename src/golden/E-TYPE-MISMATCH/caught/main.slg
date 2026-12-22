@@ -1,0 +1,9 @@
+// What `try_call` gives, and what stands in `Err(..)`.
+type Short(by: Int);
+fn pay(n: Int) -> Int = if n < 9 then n else fail Short(by: n - 9);
+fn no_result(n: Int) -> Bool = pay(n).is(Ok(_)); //~ E-TYPE-MISMATCH
+fn of_the_value(n: Int) -> Bool = try_call(pay(n)).is(Ok("nine")); //~ E-TYPE-MISMATCH
+fn of_the_data(n: Int) -> Bool = try_call(pay(n)).is(Err(Short("one"))); //~ E-TYPE-MISMATCH
+fn a_number(n: Int) -> Bool = try_call(pay(n)).is(Err(3)); //~ E-TYPE-MISMATCH
+fn an_error_in_ok(n: Int) -> Bool = try_call(pay(n)).is(Ok(Some(_))); //~ E-TYPE-MISMATCH
+fn as_its_value(n: Int) -> Int = try_call(pay(n)); //~ E-TYPE-MISMATCH

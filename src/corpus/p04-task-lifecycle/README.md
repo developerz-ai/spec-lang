@@ -20,8 +20,7 @@ The design reads `now()` and is driven by `clock.advance`. The engine has neithe
 | `now()` | `E-NAME-UNKNOWN` no `now` in scope | the state `time` (model) |
 | `@uses(tasks.write, clock.read)` | accepted; `W-LINT-EFFECT-UNUSED`: `@uses` lists `clock.read`, but the body never has that effect | no `@uses`: the rules are private, their effects inferred |
 | `@on(every(1s))` on `expire` | `E-UNSUPPORTED` unsupported: the trigger `every(1s)` | dropped; `expire` is called directly |
-| `x.is(Running(box, until)) and now() < until` (a pattern that binds) | `E-UNSUPPORTED` unsupported: a pattern in `.is(...)` that binds names | `fn held`, `fn overdue`: a `match` that binds. `.is(Running(box, _))`, which only compares, is kept |
-| `tasks.entries`, `e.key`, `e.value` | `E-TYPE-MISMATCH` `Map(..) has no `entries``, at run time | `for k in tasks.keys` and `tasks[k]` |
+| `tasks.entries`, `e.key`, `e.value` | `E-UNSUPPORTED` unsupported: `.entries` | `for k in tasks.keys` and `tasks[k]` |
 | `Trace[... \| crash]` | `E-NAME-UNKNOWN` no `crash` in scope | `crash` dropped from every trace |
 | `t.within(LEASE + 1s, p)` in `a_dead_worker_lets_go` | `E-UNSUPPORTED` unsupported: `t.within`: liveness over traces | the law is dropped. Two safety laws stand where it was: `lease_is_bounded` (the state law the design says is missing: `until` is never more than `LEASE` ahead) and `expire_frees_the_overdue` (after an `expire` step no lease is overdue) |
 | `@given(clock.at(0s), tasks[t1] -> Task(), ...)` | `E-UNSUPPORTED` unsupported: the `@given` item `clock.at(0s)` (handlers are not implemented); the same for `tasks[t1] -> Task()` | `@given(tasks -> Map(t1 -> Task(), t2 -> Task()))`; `time` starts at 0 |

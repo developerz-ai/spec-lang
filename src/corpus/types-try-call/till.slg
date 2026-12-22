@@ -1,0 +1,85 @@
+// `try_call(f(x))` is `Ok` of what the call gives or `Err` of its failure. The failed call's writes are undone, the
+// caller's stay. A name that something fails with is that error in `Err(..)`; any other name binds whichever it is.
+
+type Short(by: Int);
+
+const UNLUCKY: Int = 7;
+
+state cash: Int = 10;
+state log: List[Text];
+
+fn small(n: Int) -> Int = if n <= 9 then n else fail Big;
+
+rule pay(n: Int) -> Int = {
+  cash = cash - n;
+  if cash < 0 { fail Short(by: -cash); }
+  if n == UNLUCKY { fail Unlucky; }
+  return cash;
+}
+
+fn said(n: Int) -> Text = match try_call(small(n)) {
+  Ok(m) => "{m} is small";
+  Err(Big) => "big";
+  Err(_) => "something else";
+}
+
+rule buy(n: Int) -> Bool = {
+  log.push("asks {n}");
+  let paid = try_call(pay(n));
+  match paid {
+    Ok(left) => { log.push("left {left}"); }
+    Err(Short(by)) => { log.push("short {by}"); }
+    Err(Unlucky) => { log.push("unlucky"); }
+    Err(e) => { log.push("failed"); }
+  }
+  return paid.is(Ok(_));
+}
+
+// What the call does not decide goes on failing: `else` handles that one.
+rule buy_small(n: Int) -> Int = pay(small(n) else fail TooMuch);
+
+fn short_of(n: Int, has: Int) -> Int = if n <= has then has - n else fail Short(by: n - has);
+
+fn missing(n: Int, has: Int) -> Int =
+  if try_call(short_of(n, has)).is(Err(Short(by))) then by else 0;
+
+test what_was_caught = {
+  assert said(8) == "8 is small" and said(12) == "big";
+  assert missing(9, has: 4) == 5 and missing(4, has: 4) == 0;
+}
+
+law never_below_zero(t: Trace[buy]) =
+  t.states.all(it.cash >= 0);
+
+law refused_is_undone(t: Trace[buy]) =
+  t.steps.all(s => s.reply.is(Ok(false)) implies s.after.cash == s.before.cash);
+
+law asked_is_kept(t: Trace[buy]) =
+  t.steps.all(s => s.after.log.size == s.before.log.size + 2);
+
+// A reply of a step is a `Result` too.
+law short_says_how_much(t: Trace[pay], n: Int) =
+  t.steps.all(s => s.reply.is(Err(Short(by))) implies by == s.event.n - s.before.cash);
+
+// False: seven is refused with enough in the till.
+law only_short_is_refused(t: Trace[pay]) =
+  t.steps.all(s => s.reply.is(Err(_)) implies s.reply.is(Err(Short(_))));
+
+test the_writes_of_the_failed_call_are_undone = {
+  buy(4) -> true;
+  buy(7) -> false;
+  buy(3) -> true;
+  buy(7) -> false;
+  assert cash == 3;
+  assert log == ["asks 4", "left 6", "asks 7", "short 1", "asks 3", "left 3", "asks 7", "short 4"];
+}
+
+test the_unlucky_one = {
+  buy(7) -> false;
+  assert cash == 10 and log == ["asks 7", "unlucky"];
+}
+
+test the_error_of_an_argument = {
+  buy_small(12) -> fail TooMuch;
+  buy_small(4) -> 6;
+}

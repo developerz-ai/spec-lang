@@ -52,7 +52,6 @@ fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
         call(Callee::Token),
         call(Callee::Word(Word::U8)),
         call(Callee::OnType(Word::U8, OnType::Wrap)),
-        ExprKind::TryCall(Box::new(one())),
         ExprKind::Around { x: Box::new(one()), by: Box::new(one()) },
         ExprKind::ArrayFill(Box::new(one())),
         ExprKind::Start { task: rule, args: Args::default() },
@@ -79,13 +78,9 @@ fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
         assert_ne!(pattern.form(), "a pattern");
         all.push(expr(is(pattern, &[])));
     }
-    all.push(expr(is(Pattern::Bind("x".into()), &["x"])));
 
     let device = Place { root: PlaceRoot::Device(DeviceId(0)), path: Vec::new(), span: HERE };
-    let statements = [
-        StmtKind::MemberCall { place: place(), name: "clear".into(), args: Vec::new() },
-        StmtKind::Match { scrutinee: one(), arms: Vec::new() },
-    ];
+    let statements = [StmtKind::MemberCall { place: place(), name: "clear".into(), args: Vec::new() }];
     statements.iter().for_each(|s| assert_ne!(s.form(), "a statement"));
     all.extend(statements.into_iter().chain([StmtKind::Assign { place: device, value: one() }]).map(block));
     all

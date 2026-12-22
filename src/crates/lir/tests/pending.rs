@@ -48,6 +48,7 @@ const FORMS: &[(&str, Form)] = forms![
     match_statements,
     array_places,
     record_patterns,
+    error_patterns,
     range_patterns,
     bit_prims,
     rounding,
@@ -197,7 +198,7 @@ fn a_node_is_named_by_its_form() {
 /// The evaluator answers a node it does not have at its place, and never with a value.
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
-    for e in nodes() {
+    for e in nodes().into_iter().filter(|e| !matches!(e.kind, ExprKind::TryCall(_))) {
         let what = pending::name(&e.kind);
         let lir = gives(node(e.kind, LTy::Int));
         let Ok(mut m) = Machine::new(&lir) else { panic!("no machine for {what}") };
@@ -273,6 +274,7 @@ fn a_statement_or_a_pattern_is_named_by_its_form() {
     assert_eq!(named(&is(PatStep::Equals { path: vec![field], value: *one() })), ["record_patterns"]);
     let within = PatStep::Within { path: Vec::new(), lo: *one(), hi: *one(), inclusive: true, by: Prim::IntLe };
     assert_eq!(named(&is(within)), ["range_patterns"]);
+    assert_eq!(named(&is(PatStep::Error { path: Vec::new(), name: "Late".into() })), ["error_patterns"]);
 }
 
 /// A program with a type, a state, a `fn`, a rule, a test, a law, a handler and an app, and nothing in it that waits

@@ -20,8 +20,16 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     pub(super) fn binary(&mut self, op: BinOp, l: &'p Expr, r: &'p Expr, span: Span) -> Type {
         if let BinOp::And | BinOp::Or | BinOp::Implies = op {
-            for side in [l, r] {
-                self.check(side, &Type::Bool, Why::Logic(symbol(op)));
+            let sides = |b: &mut Self| {
+                for side in [l, r] {
+                    b.check(side, &Type::Bool, Why::Logic(symbol(op)));
+                }
+            };
+            // What an `and` binds, whoever it decides for has too.
+            if op == BinOp::And {
+                sides(self)
+            } else {
+                self.scope(sides)
             }
             return Type::Bool;
         }

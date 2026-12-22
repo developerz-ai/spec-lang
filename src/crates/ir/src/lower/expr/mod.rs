@@ -15,10 +15,20 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
 impl Lowerer {
     pub(crate) fn lower_expr(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        let mark = cx.mark();
+        let out = self.lower_condition(cx, e);
+        cx.pop_to(mark);
+        out
+    }
+
+    /// An expression that decides what comes next. The names its `.is(..)` bind stay in scope: they have a value
+    /// wherever it holds, and the caller ends them behind what it decides.
+    pub(crate) fn lower_condition(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
         let span = e.span;
         let kind = match &e.kind {
             AK::Name(n) => return self.lower_name(cx, n, span),
@@ -31,7 +41,7 @@ impl Lowerer {
                 } else if args.iter().any(|a| a.name.is_some()) {
                     return Err(IrError::unsupported(span, "a group of named values"));
                 } else if args.len() == 1 && !trailing_comma {
-                    return self.lower_expr(cx, &args[0].value);
+                    return self.lower_condition(cx, &args[0].value);
                 } else {
                     ExprKind::Tuple(self.lower_positional(cx, args)?)
                 }
@@ -66,6 +76,17 @@ impl Lowerer {
                     return Err(IrError::unsupported(span, "`own`, `ref` and `mut` (machine altitude)"));
                 }
             },
+            AK::Binary(AB::And, l, r) => {
+                let l = Box::new(self.lower_condition(cx, l)?);
+                ExprKind::Binary(BinOp::And, l, Box::new(self.lower_condition(cx, r)?))
+            }
+            AK::Binary(AB::Implies, l, r) => {
+                let mark = cx.mark();
+                let l = Box::new(self.lower_condition(cx, l)?);
+                let r = self.lower_expr(cx, r);
+                cx.pop_to(mark);
+                ExprKind::Binary(BinOp::Implies, l, Box::new(r?))
+            }
             AK::Binary(op, l, r) => {
                 let bop = match op {
                     AB::Add => BinOp::Add,
@@ -79,9 +100,9 @@ impl Lowerer {
                     AB::Bxor => BinOp::Bxor,
                     AB::Shl => BinOp::Shl,
                     AB::Shr => BinOp::Shr,
-                    AB::And => BinOp::And,
                     AB::Or => BinOp::Or,
-                    AB::Implies => BinOp::Implies,
+                    // Above: names go from their left side to their right.
+                    AB::And | AB::Implies => return Err(IrError::unsupported(span, "this operator")),
                     AB::RangeIncl | AB::RangeExcl => {
                         let lo = Box::new(self.lower_expr(cx, l)?);
                         let hi = Box::new(self.lower_expr(cx, r)?);
@@ -135,17 +156,23 @@ impl Lowerer {
         let AK::Name(name) = &word.kind else {
             return Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`"));
         };
-        let ty = match self.scopes.lookup(cx.module, name) {
-            Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => Some(t),
-            _ => None,
-        };
-        let args = match ty {
-            Some(t) => {
-                self.resolve(cx, name, word.span).map_err(|why| self.unresolved(cx, name, word.span, why))?;
-                self.bind_args(cx, Callee::Record(t), args, x.span)?
-            }
+        let error = self.error_named(cx, name, word.span)?;
+        let args = match error.ty {
+            Some(t) => self.bind_args(cx, Callee::Record(t), args, x.span)?,
             None => Args::positional(self.lower_positional(cx, args)?),
         };
-        Ok(Failure { error: ErrorRef { name: name.clone(), ty, span: word.span }, args })
+        Ok(Failure { error, args })
+    }
+
+    /// The error called `name`: a record type of that name declares its data.
+    pub(crate) fn error_named(&self, cx: &Cx, name: &str, span: Span) -> R<ErrorRef> {
+        let ty = match self.scopes.lookup(cx.module, name) {
+            Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => {
+                self.resolve(cx, name, span).map_err(|why| self.unresolved(cx, name, span, why))?;
+                Some(t)
+            }
+            _ => None,
+        };
+        Ok(ErrorRef { name: name.to_string(), ty, span })
     }
 }

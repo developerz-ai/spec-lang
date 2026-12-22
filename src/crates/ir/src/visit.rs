@@ -127,9 +127,10 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
 fn walk_pattern<'a>(pat: &'a Pattern, f: &mut dyn FnMut(&'a Expr)) {
     match pat {
         Pattern::Value(e) => f(e),
-        Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
-            args.iter().for_each(|a| walk_pattern(&a.pattern, f))
-        }
+        Pattern::Variant { args, .. }
+        | Pattern::Record { args, .. }
+        | Pattern::Failure { args, .. }
+        | Pattern::Call { args, .. } => args.iter().for_each(|a| walk_pattern(&a.pattern, f)),
         Pattern::Tuple(ps, _) => ps.iter().for_each(|x| walk_pattern(x, f)),
         Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
     }

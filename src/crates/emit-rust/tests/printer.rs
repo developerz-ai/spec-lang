@@ -82,7 +82,8 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
     for p in programs {
         let lir = lowered(&p);
         if refused(&p) {
-            assert!(lir.is_err(), "{}: Rust takes it; delete the line in its `refused`", p.display());
+            let taken = lir.is_ok_and(|lir| PRINTER.tests(&lir, &TestsMode::default()).is_ok());
+            assert!(!taken, "{}: Rust takes it; delete the line in its `refused`", p.display());
             continue;
         }
         let Ok(lir) = lir else { panic_at(&p, lir.err()) };

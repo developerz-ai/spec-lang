@@ -585,6 +585,12 @@ pub enum Pattern {
         inclusive: bool,
         span: Span,
     },
+    /// `NotHeld` or `Taken(by)` in `Err(..)`: the error of that name, whatever its data where none is written.
+    Failure {
+        error: ErrorRef,
+        args: Vec<PatArg>,
+        span: Span,
+    },
     /// An event in a trace: `board.clear()`. Arguments not written match anything.
     Call {
         rule: RuleId,

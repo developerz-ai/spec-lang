@@ -131,6 +131,7 @@ fn path(p: &[PathStep]) -> Json {
         }
         PathStep::Field { ty, index } => node("field").set("type", ty.0).set("index", *index),
         PathStep::TupleItem(i) => node("tuple_item").set("index", *i),
+        PathStep::ErrorData(i) => node("error_data").set("index", *i),
         PathStep::EventArg { rule, index } => node("event_arg").set("rule", rule.0).set("index", *index),
     })
 }
@@ -139,6 +140,7 @@ fn pat(p: &Pat) -> Json {
     arr(&p.steps, |st| match st {
         PatStep::Tag { path: p, ty, tag } => node("tag").set("path", path(p)).set("type", ty.0).set("tag", *tag),
         PatStep::Event { path: p, rule } => node("event").set("path", path(p)).set("rule", rule.0),
+        PatStep::Error { path: p, name } => node("error").set("path", path(p)).set("name", name),
         PatStep::Equals { path: p, value } => node("equals").set("path", path(p)).set("value", expr(value)),
         PatStep::Within { path: p, lo, hi, inclusive, by } => node("within")
             .set("path", path(p))

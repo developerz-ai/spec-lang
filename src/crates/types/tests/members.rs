@@ -33,7 +33,10 @@ fn a_type_offers_what_it_has() {
     let p = program(PROGRAM);
     assert_eq!(offered(&p, "i"), ["name: Text", "seat: Seat"]);
     assert_eq!(offered(&p, "s"), ["at: Int", "by: Text"]);
-    assert_eq!(offered(&p, "x.before"), ["items: List[Item]"]);
+    // The state by its name, and what it has: the module has no other.
+    let world = offered(&p, "x.before");
+    assert!(world.contains(&"items: List[Item]".to_string()), "{world:?}");
+    assert!(world.contains(&"get(i: Int) -> Option[Item]".to_string()), "{world:?}");
     assert_eq!(offered(&p, "x.event"), ["name: Text"]);
     let map = offered(&p, "m");
     assert!(map.contains(&"get(k: Int) -> Option[Text]".to_string()), "{map:?}");

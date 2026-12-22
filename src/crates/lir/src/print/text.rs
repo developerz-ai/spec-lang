@@ -457,6 +457,7 @@ impl Printer<'_> {
                 PathStep::VariantField { ty, tag, index } => format!(".{}#{tag}.{index}", self.name(*ty)),
                 PathStep::Field { ty, index } => format!(".{}.{index}", self.name(*ty)),
                 PathStep::TupleItem(i) => format!(".{i}"),
+                PathStep::ErrorData(i) => format!(".data.{i}"),
                 PathStep::EventArg { rule, index } => format!(".{}.{index}", self.lir.rule(*rule).info.qualified),
             });
         }
@@ -480,6 +481,7 @@ impl Printer<'_> {
                 PatStep::Event { path, rule } => {
                     format!("{} is {}", self.path(path), self.lir.rule(*rule).info.qualified)
                 }
+                PatStep::Error { path, name } => format!("{} is {name}", self.path(path)),
                 PatStep::Equals { path, value } => format!("{} == {}", self.path(path), self.expr(value, d)),
                 PatStep::Within { path, lo, hi, inclusive, .. } => {
                     format!("{} in {}{}{}", self.path(path), self.expr(lo, d), dots(*inclusive), self.expr(hi, d))
