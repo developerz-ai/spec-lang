@@ -19,31 +19,31 @@ const DAY: Time = 1d;
   (25h) -> "25h",
   (-120s) -> "-2min",
 )
-fn text(t: Time) -> Text = "{t}";
+pub fn text(t: Time) -> Text = "{t}";
 
 @cases((90s, 30s) -> 2min, (1ns, -1ns) -> 0s, (1d, 1ns) -> 86_400_000_000_001ns)
-fn sum(a: Time, b: Time) -> Time = a + b;
+pub fn sum(a: Time, b: Time) -> Time = a + b;
 
 @cases((1min, 90s) -> 30s, (90s, 1min) -> 30s, (-1s, 1s) -> 2s, (7ns, 7ns) -> 0s)
-fn apart(a: Time, b: Time) -> Time = (a - b).abs();
+pub fn apart(a: Time, b: Time) -> Time = (a - b).abs();
 
 @cases((250ms, 4) -> 1s, (1h, -2) -> -2h, (7d, 0) -> 0s)
-fn often(t: Time, n: Int) -> Time = n * t;
+pub fn often(t: Time, n: Int) -> Time = n * t;
 
 @cases((-1s) -> 0s, (59min) -> 59min, (2h) -> 1h)
-fn wait(t: Time) -> Wait = t.clamp(0s, hi: 1h);
+pub fn wait(t: Time) -> Wait = t.clamp(0s, hi: 1h);
 
 @cases((1s, 999ms) -> 999ms, (-1s, 0s) -> -1s)
-fn sooner(a: Time, b: Time) -> Time = a.min(b);
+pub fn sooner(a: Time, b: Time) -> Time = a.min(b);
 
 // `floor` is a word of core in the call, and this state everywhere else.
 state floor: Int = 100;
 
 @cases((125s, 1min) -> 2, (-1s, 1min) -> -1, (1h, 1ms) -> 3_600_000)
-fn times(t: Time, unit: Time) -> Int = t.div(unit, floor);
+pub fn times(t: Time, unit: Time) -> Int = t.div(unit, floor);
 
 @cases((7, 2) -> (3, 4, 4, 3), (-7, 2) -> (-4, -3, -4, -3), (5, 2) -> (2, 3, 2, 2))
-fn quotients(a: Int, b: Int) -> (Int, Int, Int, Int) =
+pub fn quotients(a: Int, b: Int) -> (Int, Int, Int, Int) =
   (a.div(b, floor), a.div(b, ceil), a.div(b, half_even), a.div(b, trunc));
 
 test a_word_of_core_and_a_state = {
@@ -51,14 +51,14 @@ test a_word_of_core_and_a_state = {
 }
 
 @cases((0s) -> "now", (1min) -> "soon", (60s) -> "soon", (61s) -> "later", (-1ns) -> "past")
-fn when(t: Time) -> Text = match t {
+pub fn when(t: Time) -> Text = match t {
   0s => "now";
   1min => "soon";
   _ => if t < 0s then "past" else "later";
 }
 
 @cases((9h) -> true, (17h) -> false, (16.999h) -> true, (8h) -> false)
-fn open(t: Time) -> Bool = t in 9h..<17h;
+pub fn open(t: Time) -> Bool = t in 9h..<17h;
 
 state due: Time = 0s;
 state seen: Map[Time, Int];
