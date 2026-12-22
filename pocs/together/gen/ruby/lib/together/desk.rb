@@ -102,7 +102,7 @@ module Together
         end
       did = act(d, Together::Model::Act::Undo.new(no:))
       did.with(
-        desk: did.desk.with(done: Spec::Lists.take(d.done, Spec.int(d.done.size - 1)), undone: d.undone + [no])
+        desk: did.desk.with(done: Spec::Lists.take(d.done, d.done.size - 1), undone: d.undone + [no])
       )
     end
 
@@ -117,7 +117,7 @@ module Together
         end
       did = act(d, Together::Model::Act::Redo.new(no:))
       did.with(
-        desk: did.desk.with(done: d.done + [no], undone: Spec::Lists.take(d.undone, Spec.int(d.undone.size - 1)))
+        desk: did.desk.with(done: d.done + [no], undone: Spec::Lists.take(d.undone, d.undone.size - 1))
       )
     end
 

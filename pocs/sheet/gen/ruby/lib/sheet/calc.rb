@@ -106,7 +106,7 @@ module Sheet
       case subject
       when Spec::Some
         turned = subject.value
-        exact(Sheet::Number.raise_(turned, Spec.int(-b.top)))
+        exact(Sheet::Number.raise_(turned, -b.top))
       when Spec::NONE
         bad(Sheet::Formula::Code::NoNumber)
       end

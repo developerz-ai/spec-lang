@@ -2,38 +2,26 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleKind};
+use spec_lang_ir::EngineOp;
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::{
-    Form, contracts, conversions, data, data_field, devices, error_patterns, functions, generics, given_places,
-    installs, labels, liveness, machine_bodies, match_statements, memos, note_values, notes, passes, places,
-    range_patterns, replays, replicated, try_calls,
+    Form, contracts, conversions, data, data_field, devices, generics, given_places, installs, labels, liveness,
+    note_values, notes, passes, replays,
 };
-use spec_lang_lir::program::Budget;
 use spec_lang_lir::{Given, Info, Lir, walk};
 
 pub const PENDING: &[Form] = &[
     data,
-    functions,
-    try_calls,
     liveness,
+    contracts,
     conversions,
     passes,
-    match_statements,
-    error_patterns,
-    range_patterns,
     data_field,
     generics,
-    places,
     notes,
     labels,
-    contracts,
     replays,
-    memos,
-    budgets,
-    machine_bodies,
     devices,
-    replicated,
     given_places,
     given_calls,
     installs,
@@ -43,14 +31,6 @@ pub const PENDING: &[Form] = &[
 
 fn of(info: &Info, what: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(&info.qualified)
-}
-
-/// `@within` of anything but a task, and `@alloc`: costs that only a target knows.
-fn budgets(lir: &Lir) -> Vec<Diag> {
-    let costs = |b: &Budget, task: bool| b.no_alloc || b.within.is_some() && !task;
-    let fns = lir.fns.iter().filter(|f| costs(&f.budget, false)).map(|f| &f.info);
-    let rules = lir.rules.iter().filter(|r| costs(&r.budget, r.kind == RuleKind::Task)).map(|r| &r.info);
-    fns.chain(rules).map(|i| of(i, "a budget")).collect()
 }
 
 /// A call in `@given`, but for one that sets the clock or the seed.

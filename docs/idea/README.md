@@ -89,7 +89,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@within` `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
 | `@idempotent` on a `rule`; the engine runs it, the printers refuse it | yes | world-idempotent |
 | `@retry` | refused | E-UNSUPPORTED/note-retry |
-| `@access` on a `rule`, over `by`, the parameters, states and `fn`s; Rust and TypeScript print it, the other printers refuse it | yes | access-rules |
+| `@access` on a `rule`, over `by`, the parameters, states and `fn`s; Rust, TypeScript and Ruby print it, C++ refuses it | yes | access-rules |
 | `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@assume` `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | **Data** | | |

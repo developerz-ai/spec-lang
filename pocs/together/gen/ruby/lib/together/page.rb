@@ -86,17 +86,12 @@ module Together
     def self.splice(was, now, caret)
       Together::Shared::Count.check(caret, "argument `caret`")
       same = [[Spec.int(now.size - caret), 0].max, was.size].min
-      behind =
-        if Spec::Texts.drop(was, Spec.int(was.size - same)) == Spec::Texts.drop(now, Spec.int(now.size - same))
-          same
-        else
-          0
-        end
-      before = alike(was, now, [Spec.int(now.size - behind), Spec.int(was.size - behind)].min)
+      behind = Spec::Texts.drop(was, was.size - same) == Spec::Texts.drop(now, now.size - same) ? same : 0
+      before = alike(was, now, [now.size - behind, was.size - behind].min)
       Splice.new(
         at: before,
-        cut: Spec.int(Spec.int(was.size - behind) - before),
-        add: Spec::Texts.take(Spec::Texts.drop(now, before), Spec.int(Spec.int(now.size - behind) - before))
+        cut: Spec.int(was.size - behind - before),
+        add: Spec::Texts.take(Spec::Texts.drop(now, before), Spec.int(now.size - behind - before))
       )
     end
 
@@ -201,9 +196,7 @@ module Together
             line = pane(side).desk.text.line
             upto = Spec.try { Spec::Lists.position(line) { |it| it.key == k } }.or { Spec.fail!("NotThere") }
             taken_back = pane(side).desk.text.taken_back
-            Spec::Lists.take(line, Spec.int(upto + 1)).select do |it|
-              Together::Shared.is_shown(taken_back, it)
-            end.size
+            Spec::Lists.take(line, upto + 1).select { |it| Together::Shared.is_shown(taken_back, it) }.size
           end
         end,
         "the result"
@@ -251,7 +244,7 @@ module Together
       if last.by != p.by || last.gone != p.gone
         return done + [p]
       end
-      Spec::Lists.take(done, Spec.int(done.size - 1)) + [last.with(text: "#{last.text}#{p.text}")]
+      Spec::Lists.take(done, done.size - 1) + [last.with(text: "#{last.text}#{p.text}")]
     end
   end
 end

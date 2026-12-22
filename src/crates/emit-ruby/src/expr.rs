@@ -43,8 +43,8 @@ impl Fx<'_> {
                 code::call("Spec.effect", &all)
             }
             ExprKind::EffectRead { handler, name, .. } => code::call("Spec.effect", &self.effect_head(*handler, name)),
-            ExprKind::Prim { op, args, .. } => {
-                let given = self.prim(*op, args)?;
+            ExprKind::Prim { op, args, fits } => {
+                let given = if *fits { self.fitting(*op, args)? } else { self.prim(*op, args)? };
                 match e.ty {
                     LTy::Word(w) if may_leave(*op) => Text::atom(self.checked(&DTy::Word(w), given.s, op.name())?),
                     _ => given,
@@ -119,16 +119,7 @@ impl Fx<'_> {
                 }
                 code::call("Spec::Maps.of", &[code::list("", "[", &items, "]")])
             }
-            // Ruby has no Range of what does not always compare, as a Float does not.
-            ExprKind::Range { lo, hi, inclusive } if *lo.ty.bare() != LTy::Int => {
-                let ends = self.exprs(&[(**lo).clone(), (**hi).clone()])?;
-                code::call("Spec::Interval.new", &[ends, vec![inclusive.to_string()]].concat())
-            }
-            ExprKind::Range { lo, hi, inclusive } => {
-                let lo = self.expr(lo)?.at(ATOM);
-                let hi = self.expr(hi)?.at(ATOM);
-                Text::atom(format!("({lo}{}{hi})", if *inclusive { ".." } else { "..." }))
-            }
+            ExprKind::Range { lo, hi, inclusive } => self.range(lo, hi, *inclusive)?,
             ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
                 self.task_node(e)?
             }
@@ -144,14 +135,27 @@ impl Fx<'_> {
                     _ => given,
                 }
             }
-            ExprKind::TryCall(_)
-            | ExprKind::Emit { .. }
+            ExprKind::TryCall(x) => {
+                let tried = self.in_block(|fx| fx.value_lines(x))?;
+                code::block("Spec.outcome", &[], &tried)
+            }
+            ExprKind::Emit { .. }
             | ExprKind::Start { .. }
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),
         })
+    }
+
+    /// `lo..=hi` or `lo..<hi`. Ruby has no Range of what does not always compare, as a Float does not.
+    pub(crate) fn range(&mut self, lo: &Expr, hi: &Expr, inclusive: bool) -> R<Text> {
+        let named = *lo.ty.bare() != LTy::Int;
+        let (lo, hi) = (self.expr(lo)?, self.expr(hi)?);
+        if named {
+            return Ok(code::call("Spec::Interval.new", &[lo.s, hi.s, inclusive.to_string()]));
+        }
+        Ok(Text::atom(format!("({}{}{})", lo.at(ATOM), if inclusive { ".." } else { "..." }, hi.at(ATOM))))
     }
 
     /// The types of a refusal's data, where one of its values does not say its own.

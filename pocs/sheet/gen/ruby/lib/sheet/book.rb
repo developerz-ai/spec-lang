@@ -318,10 +318,10 @@ module Sheet
           end
         when Move::Back
           self.future = future + [Spec::Lists.last(past)]
-          self.past = Spec::Lists.remove(past, Spec.int(past.size - 1))
+          self.past = Spec::Lists.remove(past, past.size - 1)
         when Move::Again
           self.past = past + [step]
-          self.future = Spec::Lists.remove(future, Spec.int(future.size - 1))
+          self.future = Spec::Lists.remove(future, future.size - 1)
         end
         step.keys.each do |at|
           reads(Spec::Maps.get(cells, at)).to_a.each do |b|
@@ -382,8 +382,8 @@ module Sheet
         now = Spec::Maps.put(now, at, Spec::NONE)
       end
       Spec::Ranges.list((1..rows.size)).each do |row|
-        Spec::Ranges.list((1..Spec::Lists.at(rows, Spec.int(row - 1)).size)).each do |col|
-          value = Sheet::Content.read(Spec::Lists.at(Spec::Lists.at(rows, Spec.int(row - 1)), Spec.int(col - 1)))
+        Spec::Ranges.list((1..Spec::Lists.at(rows, row - 1).size)).each do |col|
+          value = Sheet::Content.read(Spec::Lists.at(Spec::Lists.at(rows, row - 1), col - 1))
           now = Spec::Maps.put(now, Sheet::Cell::Cell.new(row:, col:), value)
         end
       end

@@ -43,6 +43,8 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `re"[a-z]+"` | a number into `Spec::Patterns`, which walks the compiler's own table: Ruby's `Regexp` is another language |
 | record, sum | `Data.define` extended with `Spec::Record`; a module of variants (`Spec::Sum`): one frozen value, or a `Data` class when it has fields |
 | declared type | a `Spec::Type` value: `check` (E-CLAIM), and what generators and libraries read |
+| `@memo(size: n)` | `Spec.memo(self, :fib, 3)` behind the method: what the last calls gave, by their arguments |
+| `try_call(x)` | `Spec.outcome { x }`: `Spec::Ok` or `Spec::Err` |
 | a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
 | rule | a module method; in `Spec.rule do ... end` when a refusal could leave a write behind (`lir::facts`): the world and handler state are restored on any way out but a value |
 | a loop's turn, a call of a recursive `fn` or rule | `Spec.turn`: 20,000,000 of them end a check with `E-RUNTIME` |
@@ -61,8 +63,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 3887 |
-| its runtime, `prelude/` | 4215 |
+| this printer, `src/*.rs` | 3943 |
+| its runtime, `prelude/` | 4293 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |

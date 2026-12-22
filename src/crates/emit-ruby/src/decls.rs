@@ -6,6 +6,7 @@ use crate::expr::{keywords_from, lambda_text};
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
+use crate::stmt::assign;
 use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -34,7 +35,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         } else {
             format!(
                 "def self.{name}\n  return @{name} if defined?(@{name})\n\n{}\nend",
-                code::indent(&crate::stmt::assign(&format!("@{name}"), &value.s))
+                code::indent(&assign(&format!("@{name}"), &value.s))
             )
         };
         decls.push((c.info.span.lo, file.declared("const", &c.info, &body)));
@@ -49,8 +50,11 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     }
     for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m) {
         let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
-        let does = Prologue { params: &f.params, guards: &[], turn, atomic: false, task: false };
-        let text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
+        let does = Prologue { params: &f.params, guards: &f.guards, turn, atomic: false, task: false };
+        let mut text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
+        if let Some(size) = f.memo {
+            text.push_str(&format!("\nSpec.memo(self, :{}, {size})", g.names.method(&f.info)));
+        }
         decls.push((f.info.span.lo, file.declared("fn", &f.info, &text)));
     }
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m) {
@@ -170,6 +174,18 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
     lines.extend(argument_checks(&mut fx, info.span, params)?);
     lines.extend(self::guards(&mut fx, guards)?);
     let check = fx.result_type(result)?;
+    lines.extend(body_lines(&mut fx, info, params, body, check)?);
+    let name = g.names.method(info);
+    if atomic {
+        let atomic = format!("Spec.rule do\n{}\nend", code::indent_lines(&lines));
+        return Ok(def(name, &sig, &[atomic]));
+    }
+    Ok(def(name, &sig, &lines))
+}
+
+/// The body, its value last and checked.
+fn body_lines(fx: &mut Fx<'_>, info: &Info, params: &[Param], body: &Body, check: Option<String>) -> R<Vec<String>> {
+    let mut lines = Vec::new();
     match body {
         Body::Extern(x) => {
             let call = extern_call(info, params, x);
@@ -191,12 +207,7 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
             None => lines.extend(fx.value_lines(e)?),
         },
     }
-    let name = g.names.method(info);
-    if atomic {
-        let atomic = format!("Spec.rule do\n{}\nend", code::indent_lines(&lines));
-        return Ok(def(name, &sig, &[atomic]));
-    }
-    Ok(def(name, &sig, &lines))
+    Ok(lines)
 }
 
 /// A foreign body: the library's runtime runs it, by `library#symbol`.

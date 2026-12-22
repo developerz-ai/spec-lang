@@ -121,34 +121,28 @@ module Sheet
     end
 
     # fn add (sheet/number.slg:83)
-    def self.add(a, b)
-      ratio(Spec.int(Spec.int(a.top * b.under) + Spec.int(b.top * a.under)), Spec.int(a.under * b.under))
-    end
+    def self.add(a, b) = ratio(a.top * b.under + b.top * a.under, a.under * b.under)
 
     # fn opposite (sheet/number.slg:86)
-    def self.opposite(a) = a.with(top: Spec.int(-a.top))
+    def self.opposite(a) = a.with(top: -a.top)
 
     # fn subtract (sheet/number.slg:88)
     def self.subtract(a, b) = add(a, opposite(b))
 
     # fn multiply (sheet/number.slg:90)
-    def self.multiply(a, b) = ratio(Spec.int(a.top * b.top), Spec.int(a.under * b.under))
+    def self.multiply(a, b) = ratio(a.top * b.top, a.under * b.under)
 
     # fn divide (sheet/number.slg:93)
     # @why `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that
     def self.divide(a, b)
-      if b.top < 0
-        ratio(Spec.int(Spec.int(-a.top) * b.under), Spec.int(a.under * Spec.int(-b.top)))
-      else
-        ratio(Spec.int(a.top * b.under), Spec.int(a.under * b.top))
-      end
+      b.top < 0 ? ratio(-a.top * b.under, a.under * -b.top) : ratio(a.top * b.under, a.under * b.top)
     end
 
     # fn percent (sheet/number.slg:98)
     def self.percent(a) = divide(a, hundred)
 
     # fn less (sheet/number.slg:100)
-    def self.less(a, b) = Spec.int(a.top * b.under) < Spec.int(b.top * a.under)
+    def self.less(a, b) = a.top * b.under < b.top * a.under
 
     # fn raise (sheet/number.slg:102)
     # @why a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
@@ -204,12 +198,12 @@ module Sheet
       if a.under == 1
         return "#{a.top}"
       end
-      digits = rounded(Spec.int(Spec::Ints.abs(a.top) * Spec::Ints.pow(10, decimals_shown)), a.under)
+      digits = rounded(Spec::Ints.abs(a.top) * Spec::Ints.pow(10, decimals_shown), a.under)
       places = decimals_shown
       while places > 0 && digits % 10 == 0
         Spec.turn
         digits = quotient(digits, 10)
-        places = Spec.int(places - 1)
+        places = places - 1
       end
       written(a.top < 0 ? Spec.int(-digits) : digits, places)
     end
@@ -224,7 +218,7 @@ module Sheet
       end
       places = parts.size == 2 ? Spec::Lists.at(parts, 1).size : 0
       zeros = Spec.try { Spec::Lists.position(codes) { |it| it != 48 } }.or { codes.size }
-      if Spec.int(codes.size - zeros) > 18 || places > 18
+      if codes.size - zeros > 18 || places > 18
         return Spec::Type.option(Unsigned).check(Spec::NONE, "the result")
       end
       Spec::Type.option(Unsigned).check(
@@ -244,16 +238,16 @@ module Sheet
       bare = Spec::Texts.trim(typed)
       signed = bare.start_with?("-") || bare.start_with?("+")
       rest = signed ? Spec::Texts.drop(bare, 1) : bare
-      hundredths = rest.size > 0 && Spec::Texts.drop(rest, Spec.int(rest.size - 1)) == "%"
-      size = hundredths ? Spec.int(rest.size - 1) : rest.size
+      hundredths = rest.size > 0 && Spec::Texts.drop(rest, rest.size - 1) == "%"
+      size = hundredths ? rest.size - 1 : rest.size
       subject = unsigned(Spec::Texts.take(rest, size))
       case subject
       when Spec::NONE
         Spec::NONE
       when Spec::Some
         it_is = subject.value
-        digits = bare.start_with?("-") ? Spec.int(-it_is.digits) : it_is.digits
-        places = hundredths ? Spec.int(it_is.places + 2) : it_is.places
+        digits = bare.start_with?("-") ? -it_is.digits : it_is.digits
+        places = hundredths ? it_is.places + 2 : it_is.places
         places > 18 ? Spec::NONE : Spec::Some.new(Literal.new(digits:, places:))
       end
     end

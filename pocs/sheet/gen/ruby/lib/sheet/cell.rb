@@ -61,8 +61,8 @@ module Sheet
     # fn letters (sheet/cell.slg:25)
     def self.letters(col)
       ColNo.check(col, "argument `col`")
-      last = Spec.int(col - 1) % 26
-      before = Sheet::Number.quotient(Spec.int(Spec.int(col - 1) - last), 26)
+      last = (col - 1) % 26
+      before = Sheet::Number.quotient(col - 1 - last, 26)
       before == 0 ? letter(last) : "#{letter(Spec.int(before - 1))}#{letter(last)}"
     end
 
@@ -115,9 +115,7 @@ module Sheet
     end
 
     # fn size_of (sheet/cell.slg:90)
-    def self.size_of(b)
-      Spec.int(Spec.int(Spec.int(b.bottom - b.top) + 1) * Spec.int(Spec.int(b.right - b.left) + 1))
-    end
+    def self.size_of(b) = (b.bottom - b.top + 1) * (b.right - b.left + 1)
 
     # fn cells_of (sheet/cell.slg:92)
     # @why row by row, as a person reads

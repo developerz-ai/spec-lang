@@ -55,7 +55,27 @@ pub(crate) fn may_leave(op: Prim) -> bool {
     !cut && op.signature().ends_with("-> Int")
 }
 
+/// `+`, `-` and `*` as Ruby has them, of numbers without an end.
+fn arithmetic(op: Prim, a: &[Text]) -> Option<Text> {
+    Some(match (op, a) {
+        (Prim::IntAdd, [x, y]) => binary("+", ADD, x, y),
+        (Prim::IntSub, [x, y]) => binary("-", ADD, x, y),
+        (Prim::IntMul, [x, y]) => binary("*", MUL, x, y),
+        (Prim::IntNeg, [x]) => negative(x),
+        _ => return None,
+    })
+}
+
 impl Fx<'_> {
+    /// A primitive whose result the optimiser knows to be an `Int`: nothing asks whether it is.
+    pub(crate) fn fitting(&mut self, op: Prim, args: &[Expr]) -> R<Text> {
+        if !matches!(op, Prim::IntAdd | Prim::IntSub | Prim::IntMul | Prim::IntNeg) {
+            return self.prim(op, args);
+        }
+        let codes = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
+        arithmetic(op, &codes).ok_or_else(|| wrong(op))
+    }
+
     pub(crate) fn prim(&mut self, op: Prim, args: &[Expr]) -> R<Text> {
         if !takes_function(op) {
             let codes = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
@@ -100,17 +120,16 @@ impl Fx<'_> {
     /// Ruby does not find equal to itself.
     pub(crate) fn prim_of(&mut self, op: Prim, a: Vec<Text>, float: bool) -> R<Text> {
         use Prim::*;
+        if let Some(exact) = arithmetic(op, &a) {
+            let is_literal = op == IntNeg && a.first().is_some_and(|x| literal(x).is_some());
+            return Ok(if is_literal { exact } else { int(&exact) });
+        }
         Ok(match (op, a.as_slice()) {
             (Eq, [x, y]) if float => helper("Spec::Floats.eq?", &[x.clone(), y.clone()]),
             (Ne, [x, y]) if float => Text::new(format!("!Spec::Floats.eq?({}, {})", x.s, y.s), UNARY),
             (Eq, [x, y]) => Text::new(format!("{} == {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Ne, [x, y]) => Text::new(format!("{} != {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Not, [x]) => Text::new(format!("!{}", x.at(ATOM)), UNARY),
-            (IntAdd, [x, y]) => int(&binary("+", ADD, x, y)),
-            (IntSub, [x, y]) => int(&binary("-", ADD, x, y)),
-            (IntMul, [x, y]) => int(&binary("*", MUL, x, y)),
-            (IntNeg, [x]) if literal(x).is_some() => negative(x),
-            (IntNeg, [x]) => int(&negative(x)),
             // The least Int by -1 leaves the range; any other divisor but 0 stays in it.
             (IntMod, [x, y]) if literal(y).is_some_and(|n| n != 0 && n != -1) => binary("%", MUL, x, y),
             (IntMod, _) => helper("Spec::Ints.mod", &a),

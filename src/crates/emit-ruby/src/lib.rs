@@ -49,10 +49,6 @@ impl Printer for Ruby {
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
         drawn::refuse(lir)?;
-        if let Some(k) = &lir.kernel {
-            let what = "Ruby: an app in which something waits or falls due";
-            return Err(vec![Diag::unsupported(lir.state(k.now).info.span, what)]);
-        }
         let g = gen_::Gen::new(lir);
         app::project(&g, app)
     }

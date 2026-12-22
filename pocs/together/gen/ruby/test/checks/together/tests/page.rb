@@ -25,7 +25,7 @@ module Checks
           Together::Page.typed(
             s.side,
             "#{Spec::Texts.take(was, at)}#{s.add}#{Spec::Texts.drop(was, at)}",
-            Spec.int(at + s.add.size)
+            at + s.add.size
           )
         end
         Spec.assert(

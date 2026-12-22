@@ -161,6 +161,12 @@ impl Fx<'_> {
             | ExprKind::CallRule { .. }
             | ExprKind::CallLambda { .. }
             | ExprKind::Effect { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::TryCall(_)
             | ExprKind::Fail { .. }
             | ExprKind::Hole(_)
             | ExprKind::Else { .. } => self.value_lines(e),
@@ -168,7 +174,7 @@ impl Fx<'_> {
         }
     }
 
-    fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
+    pub(crate) fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
         self.scoped(|fx| {
             let mut lines = Vec::new();
             for (i, s) in b.stmts.iter().enumerate() {
@@ -221,9 +227,7 @@ impl Fx<'_> {
                 };
                 vec![if_text(&cond, &then, els.as_deref())]
             }
-            StmtKind::Match { .. } => {
-                return Err(self.g.unsupported(s.span, "a `match` whose arms are statements"));
-            }
+            StmtKind::Match { scrutinee, arms } => self.match_stmts(scrutinee, arms)?,
             StmtKind::Expect { subject, expect } => vec![self.expect(subject, expect)?],
         })
     }

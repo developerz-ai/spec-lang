@@ -61,6 +61,13 @@ module Spec
     raise CheckFailed, "an assert is false" unless held
   end
 
+  # `try_call(x)`: `Ok(value)` or `Err(failure)`. A rule that fails has undone its own writes.
+  def self.outcome
+    Ok.new(yield)
+  rescue Failure => e
+    Err.new(e)
+  end
+
   # `value else fallback` on an Option: the Option, or `none` when evaluating it fails.
   def self.try
     yield

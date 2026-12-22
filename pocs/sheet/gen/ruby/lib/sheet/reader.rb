@@ -45,7 +45,7 @@ module Sheet
       while i < cs.size
         Spec.turn
         if Spec::Lists.at(cs, i) != "\""
-          i = Spec.int(i + 1)
+          i = i + 1
         elsif Spec::Lists.get(cs, Spec.int(i + 1)) == Spec::Some.new("\"")
           i = Spec.int(i + 2)
         else
@@ -65,7 +65,7 @@ module Sheet
         c = Spec::Lists.at(cs, i)
         rest = Spec::Lists.drop(cs, i)
         if [" ", "\n", "\t", "\r"].include?(c)
-          i = Spec.int(i + 1)
+          i = i + 1
         elsif c == "\""
           size = closing(rest.drop(1))
           found = found + [Word::Quoted.new(is: Spec::Texts.replace(Spec::Lists.take(rest.drop(1), size).join, "\"\"", "\""))]

@@ -119,7 +119,7 @@ module Together
         Together::Model::Cell.new(
           key: Together::Model::Key.new(of: name, nth: i),
           char: Spec::Lists.at(letters, i),
-          after: i == 0 ? after : Spec::Some.new(Together::Model::Key.new(of: name, nth: Spec.int(i - 1))),
+          after: i == 0 ? after : Spec::Some.new(Together::Model::Key.new(of: name, nth: i - 1)),
           before:
         )
       end

@@ -57,7 +57,7 @@ module Together
           certain = its_right >= right
         end
         if certain
-          at = Spec.int(i + 1)
+          at = i + 1
         end
       end
       at

@@ -72,8 +72,8 @@ module Together
         Spec.guard("Enough") { sent.size < eNOUGH_ }
         d = desk_of(who)
         size = Together::Shared.shown(d.text).size
-        from = Spec::Ints.mod(at, Spec.int(size + 1))
-        did = Together::Desk.edit(d, from, [cut, Spec.int(size - from)].min, add)
+        from = Spec::Ints.mod(at, size + 1)
+        did = Together::Desk.edit(d, from, [cut, size - from].min, add)
         self.desks = Spec::Maps.put(desks, Seat.check(who, "a key of a write to together.room.desks"), did.desk)
         self.sent = sent + [did.change]
         nil

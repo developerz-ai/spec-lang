@@ -131,7 +131,7 @@ module Raft
     end
 
     # fn end (raft/model.slg:43)
-    def self.end_(log) = Place.new(term: Spec::Lists.last(log).term, index: Spec.int(log.size - 1))
+    def self.end_(log) = Place.new(term: Spec::Lists.last(log).term, index: log.size - 1)
 
     # fn up_to_date (raft/model.slg:45)
     # @why of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1)
@@ -174,7 +174,7 @@ module Raft
     def self.majority(of, yes)
       Spec::Type.set(ServerNo).check(of, "argument `of`")
       Spec::Type.set(ServerNo).check(yes, "argument `yes`")
-      Spec.int(Spec::Sets.of(of.to_a.select { |it| yes.include?(it) }).size * 2) > of.size
+      Spec::Sets.of(of.to_a.select { |it| yes.include?(it) }).size * 2 > of.size
     end
   end
 end

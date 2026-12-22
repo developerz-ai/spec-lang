@@ -42,7 +42,7 @@ module Raft
             Spec::Lists.at(one, i).term == Spec::Lists.at(two, i).term
           end
           same.size == 0 ||
-            Spec::Lists.take(one, Spec.int(Spec::Lists.last(same) + 1)) == Spec::Lists.take(two, Spec.int(Spec::Lists.last(same) + 1))
+            Spec::Lists.take(one, Spec::Lists.last(same) + 1) == Spec::Lists.take(two, Spec::Lists.last(same) + 1)
         end
       end
     end

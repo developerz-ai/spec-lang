@@ -54,7 +54,7 @@ end
 /// What Ruby complains about is a check too, with no name.
 fn run(folder: &str, lir: &Lir, seed: u64, traces: u32) -> Vec<(String, String)> {
     let files = PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{folder}: {ds:?}"));
-    let into = Path::new(env!("CARGO_TARGET_TMPDIR")).join("world").join(folder);
+    let into = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-ruby-world").join(folder);
     let _ = std::fs::remove_dir_all(&into);
     for file in files {
         let path = into.join(&file.path);
@@ -146,7 +146,7 @@ require "./test/checks"
 Spec::Testing::Scheduler.prepend(Module.new { def seed(number) = super.tap { warn number } })
 Spec::Testing::Runner.run(%w[--jobs 1 --seed 5 --traces 4])
 "##;
-    let into = Path::new(env!("CARGO_TARGET_TMPDIR")).join("world/clock-seeds");
+    let into = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-ruby-world/clock-seeds");
     let out = Command::new("ruby").current_dir(into).args(["-e", script]).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
     let seeds: Vec<u64> = said.lines().map(|l| l.parse().unwrap_or_else(|_| panic!("{said}"))).collect();

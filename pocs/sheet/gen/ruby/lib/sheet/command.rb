@@ -78,7 +78,7 @@ module Sheet
         Sheet::Book.open(Sheet::Csv.read(input))
         as_typed = words.size > 0 && Spec::Lists.last(words) == typed_word
         answers = []
-        (as_typed ? Spec::Lists.take(words, Spec.int(words.size - 1)) : words).each do |word|
+        (as_typed ? Spec::Lists.take(words, words.size - 1) : words).each do |word|
           subject = command(word)
           case subject
           when Command::Ask

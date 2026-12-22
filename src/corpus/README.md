@@ -98,11 +98,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record; no printer has it yet |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
-| `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none; TypeScript prints it, the other printers refuse it |
-| `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop; TypeScript prints it, the other printers refuse it |
-| `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_`; TypeScript prints both, the other printers refuse them |
+| `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
+| `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop |
+| `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_` |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
-| `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; TypeScript prints it, the other printers refuse it |
+| `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
 | `defaults-that-map` | 3 | a constant and a default that take a function of their own: read by another constant, last among the parameters, before others, in a field |
@@ -113,7 +113,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 13 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body |
-| `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row; Rust and TypeScript print it |
+| `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row; Rust, TypeScript and Ruby print it |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
 | `world-clock` | 22 (2 fail) | a world begins at `0s`; `now()` is one value in a whole rule; `clock.at` and `clock.advance`, also as an item of `@given`; a guard that nothing but the clock refuses, which a trace finds |
@@ -143,7 +143,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 |---|---|---|
 | `Id[Org]` | `E-UNSUPPORTED` unsupported: the type `Id[Org]` | p01 to p04 |
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
-| `@access(..)` on a rule | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | p01, p03 |
+| `@access(..)` on a rule | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
 | `flow` with `@edge` | `E-UNSUPPORTED` unsupported: kind `flow` | p03 |
 | `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
@@ -173,7 +173,7 @@ Found while writing the corpus. No program here pins them.
 
 ## Limits
 
-- **Two behaviours are not pinned:** an overflow past the engine's `Int` (`E-RUNTIME`; TypeScript and Ruby compute the value), and a compile-time refusal such as writing another module's state, which [`golden/`](../golden/README.md) pins for the engine.
+- **One behaviour is not pinned:** a compile-time refusal such as writing another module's state, which [`golden/`](../golden/README.md) pins for the engine.
 - **Properties and laws that pass say little about the generator.** Where a side reports no digest, the judge compares statuses alone, and a backend with another generator agrees wherever the claim is true for every value.
 - **No mutation run on the feature programs.** That their tests "would catch a wrong translation" rests on exact expected values and on rows chosen where host languages are known to differ, not on a measured kill rate. The ports' READMEs list the mutants tried on them, once, by hand.
 - **The ports are smaller than their designs**: the cut list above is what they lack, and a modelled clock or access check is not the form it stands for.

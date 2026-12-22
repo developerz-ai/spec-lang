@@ -134,7 +134,7 @@ module Todo
     # @why a count at a glance, without listing
     def self.stats
       open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
-      Spec.effect("cli.out", :line, "#{open} open, #{Spec.int(tasks.size - open)} done")
+      Spec.effect("cli.out", :line, "#{open} open, #{tasks.size - open} done")
       nil
     end
   end

@@ -113,7 +113,7 @@ module Hop
     def self.mover_shift(m, t) = Hop::Geom.minus(mover_box(m, t).lo, mover_box(m, Spec.int(t - 1)).lo)
 
     # fn axis (hop/physics.slg:59)
-    def self.axis(neg, pos) = Spec.int((pos ? 1 : 0) - (neg ? 1 : 0))
+    def self.axis(neg, pos) = (pos ? 1 : 0) - (neg ? 1 : 0)
 
     # fn walk_target (hop/physics.slg:61)
     # @why x runs right, z runs toward the camera, so forward is minus z
@@ -161,9 +161,9 @@ module Hop
         return Axis.new(pos: Spec.int(at.x + v), vel: v)
       end
       if v > 0
-        return Axis.new(pos: Spec.int(Spec::Lists.min(hits.map { |it| it.box.lo.x }) - body_half.x), vel: 0)
+        return Axis.new(pos: Spec::Lists.min(hits.map { |it| it.box.lo.x }) - body_half.x, vel: 0)
       end
-      Axis.new(pos: Spec.int(Spec::Lists.max(hits.map { |it| it.box.hi.x }) + body_half.x), vel: 0)
+      Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.x }) + body_half.x, vel: 0)
     end
 
     # fn slide_z (hop/physics.slg:99)
@@ -176,9 +176,9 @@ module Hop
         return Axis.new(pos: Spec.int(at.z + v), vel: v)
       end
       if v > 0
-        return Axis.new(pos: Spec.int(Spec::Lists.min(hits.map { |it| it.box.lo.z }) - body_half.z), vel: 0)
+        return Axis.new(pos: Spec::Lists.min(hits.map { |it| it.box.lo.z }) - body_half.z, vel: 0)
       end
-      Axis.new(pos: Spec.int(Spec::Lists.max(hits.map { |it| it.box.hi.z }) + body_half.z), vel: 0)
+      Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.z }) + body_half.z, vel: 0)
     end
 
     # fn fall (hop/physics.slg:107)
@@ -187,7 +187,7 @@ module Hop
       hits = solids.select { |s| Hop::Geom.overlaps(body(at.with(y: Spec.int(at.y + v))), s.box) }
       if hits.size > 0 && v > 0
         return (Fall.new(
-          y: Spec.int(Spec::Lists.min(hits.map { |it| it.box.lo.y }) - body_half.y),
+          y: Spec::Lists.min(hits.map { |it| it.box.lo.y }) - body_half.y,
           vel: 0,
           grounded: false,
           riding: Spec::NONE
@@ -219,7 +219,7 @@ module Hop
     # fn patrol (hop/physics.slg:130)
     # @why a crawler walks to the end of its beat and turns
     def self.patrol(c)
-      x = Spec.int(c.at.x + Spec.int(c.dir * c.speed))
+      x = c.at.x + c.dir * c.speed
       if x >= c.hi
         return c.with(at: c.at.with(x: c.hi), dir: -1)
       end
@@ -231,6 +231,6 @@ module Hop
 
     # fn stomps (hop/physics.slg:144)
     # @why from above and falling, on the upper half: a stomp; any other touch hurts
-    def self.stomps(feet, vy, c) = vy < 0 && feet >= Spec.int(c.at.y + stomp_line)
+    def self.stomps(feet, vy, c) = vy < 0 && feet >= c.at.y + stomp_line
   end
 end

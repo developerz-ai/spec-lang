@@ -22,7 +22,7 @@ module Checks
     # @why a line from anywhere is a message or is refused; it never stops a server
     def self.any_line_is_answered(m, at, cut, add)
       line = Raft::Wire.written(m)
-      changed = "#{Spec::Texts.take(line, at)}#{add}#{Spec::Texts.drop(line, Spec.int(at + cut))}"
+      changed = "#{Spec::Texts.take(line, at)}#{add}#{Spec::Texts.drop(line, at + cut)}"
       back =
         begin
           Raft::Wire.written(Raft::Wire.read(changed))

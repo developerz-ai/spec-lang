@@ -35,7 +35,7 @@ module Sheet
     # @why cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it
     def self.read(typed)
       pieces = Spec::Texts.split(typed, "\"")
-      last = Spec.int(pieces.size - 1)
+      last = pieces.size - 1
       done = []
       row = []
       open = ""
@@ -44,7 +44,7 @@ module Sheet
         piece = Spec::Lists.at(pieces, i)
         if i % 2 == 1
           if i == last
-            Spec.fail!("BadCsv", Spec.int(done.size + 1))
+            Spec.fail!("BadCsv", done.size + 1)
           end
           open = "#{open}#{piece}"
           quoted = true
@@ -55,21 +55,21 @@ module Sheet
             Spec::Texts.split(it, ",")
           end
           if quoted && Spec::Lists.first(Spec::Lists.first(lines)) != ""
-            Spec.fail!("BadCsv", Spec.int(done.size + 1))
+            Spec.fail!("BadCsv", done.size + 1)
           end
           fields = row + ["#{open}#{Spec::Lists.first(Spec::Lists.first(lines))}"] + Spec::Lists.first(lines).drop(1)
           if lines.size > 1
             done = done + [fields]
-            Spec::Lists.take(lines.drop(1), Spec.int(lines.size - 2)).each do |line|
+            Spec::Lists.take(lines.drop(1), lines.size - 2).each do |line|
               done = done + [line]
             end
             fields = Spec::Lists.last(lines)
           end
           quoted = quoted && lines.size == 1 && Spec::Lists.first(lines).size == 1
-          row = Spec::Lists.take(fields, Spec.int(fields.size - 1))
+          row = Spec::Lists.take(fields, fields.size - 1)
           open = Spec::Lists.last(fields)
           if i < last && open != ""
-            Spec.fail!("BadCsv", Spec.int(done.size + 1))
+            Spec.fail!("BadCsv", done.size + 1)
           end
         end
       end

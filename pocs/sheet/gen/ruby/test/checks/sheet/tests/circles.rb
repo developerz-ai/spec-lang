@@ -18,7 +18,7 @@ module Checks
         Spec.assert(
           Spec::Ranges.list((0...way.size)).all? do |i|
             (Spec.try { Spec::Maps.get(reads, Spec::Lists.at(way, i)) }.or { Spec::Sets::EMPTY }).include?(
-              Spec::Lists.at(way, Spec::Ints.mod(Spec.int(i + 1), way.size))
+              Spec::Lists.at(way, Spec::Ints.mod(i + 1, way.size))
             )
           end
         )

@@ -80,7 +80,7 @@ module Hop
       Spec.rule do
         Spec.guard("Over") { mode == Hop::Model::Mode::Playing }
         Spec.effect("cli.out", :line, "#{ticks} #{why}")
-        self.lives = Spec::Type.range(0, 3).check(Spec.int(lives - 1), "a write to hop.world.lives")
+        self.lives = Spec::Type.range(0, 3).check(lives - 1, "a write to hop.world.lives")
         self.player = Hop::Model::Player.new(at: stage.start)
         if lives == 0
           self.mode = Hop::Model::Mode::Lost
@@ -117,7 +117,7 @@ module Hop
         elsif !pad.jump && vy > Hop::Physics.hop_cut
           vy = Hop::Physics.hop_cut
         end
-        vy = [Spec.int(vy - Hop::Physics.gravity), Spec.int(0 - Hop::Physics.max_fall)].max
+        vy = [Spec.int(vy - Hop::Physics.gravity), 0 - Hop::Physics.max_fall].max
         sx = Hop::Physics.slide_x(at, Hop::Geom.approach(was.vel.x, target.x, accel), stage.solids)
         at = at.with(x: sx.pos)
         sz = Hop::Physics.slide_z(at, Hop::Geom.approach(was.vel.z, target.z, accel), stage.solids)
@@ -180,7 +180,7 @@ module Hop
     def self.a_fall_ends_near(t)
       t.states.all? do |w|
         w.player.at.y >= Hop::Physics.kill_y &&
-          Spec.int(Spec.int(Spec.int(3 * far(w.player.at)) + w.player.at.y) + Spec.int(45 * w.player.vel.y)) <= 24_576
+          Spec.int(Spec.int(Spec.int(3 * far(w.player.at)) + w.player.at.y) + 45 * w.player.vel.y) <= 24_576
       end
     end
 
@@ -192,8 +192,8 @@ module Hop
     def self.a_jump_starts_near(t)
       t.states.all? do |w|
         !may_jump(w.player) ||
-          far(w.player.at) <= Spec.int(6464 + Spec.int(24 * Spec.int(Hop::Physics.coyote_ticks - w.player.coyote))) &&
-            w.player.at.y <= Spec.int(512 + Spec.int(48 * Spec.int(Hop::Physics.coyote_ticks - w.player.coyote)))
+          far(w.player.at) <= 6464 + 24 * (Hop::Physics.coyote_ticks - w.player.coyote) &&
+            w.player.at.y <= 512 + 48 * (Hop::Physics.coyote_ticks - w.player.coyote)
       end
     end
 
@@ -228,7 +228,7 @@ module Hop
       t.states.all? do |w|
         Spec::Ints.abs(w.player.vel.x) <= Hop::Physics.run_speed &&
           Spec::Ints.abs(w.player.vel.z) <= Hop::Physics.run_speed &&
-          (Spec.int(0 - Hop::Physics.max_fall) <= (link = w.player.vel.y) && link <= Hop::Physics.jump_speed)
+          (0 - Hop::Physics.max_fall <= (link = w.player.vel.y) && link <= Hop::Physics.jump_speed)
       end
     end
 

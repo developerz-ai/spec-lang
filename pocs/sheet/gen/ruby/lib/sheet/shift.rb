@@ -33,7 +33,7 @@ module Sheet
           Spec::Tuple[from >= at ? Spec.int(from + 1) : from, to >= at ? Spec.int(to + 1) : to]
         ))
       end
-      first = from > at ? Spec.int(from - 1) : from
+      first = from > at ? from - 1 : from
       last = to >= at ? Spec.int(to - 1) : to
       first > last ? Spec::NONE : Spec::Some.new(Spec::Tuple[first, last])
     end

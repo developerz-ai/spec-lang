@@ -6,7 +6,6 @@ use crate::gen_::{Fx, R};
 use crate::stmt::assign;
 use spec_lang_emit::Text;
 use spec_lang_lir::node::*;
-use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, TypeDef, walk};
 use std::collections::BTreeSet;
 
@@ -26,7 +25,7 @@ impl Fx<'_> {
                     out.push_str(&format!(".{}", self.member(*ty, Some(*tag), *index)));
                 }
                 PathStep::Field { ty, index } => out.push_str(&format!(".{}", self.member(*ty, None, *index))),
-                PathStep::ErrorData(_) => out = UNPRINTED.into(),
+                PathStep::ErrorData(index) => out.push_str(&format!(".data[{index}]")),
                 PathStep::TupleItem(i) => out.push_str(&format!("[{i}]")),
                 PathStep::EventArg { index, .. } => out.push_str(&format!(".args[{index}]")),
             }
@@ -90,8 +89,14 @@ impl Fx<'_> {
                     let v = self.expr(value)?;
                     conds.push(format!("{} == {}", self.access(subject, path), v.at(code::CMP)));
                 }
-                PatStep::Error { .. } => conds.push(UNPRINTED.into()),
-                PatStep::Within { lo, .. } => return Err(self.g.unsupported(lo.span, "a pattern that is a range")),
+                PatStep::Error { path, name } => {
+                    conds.push(format!("{}.name == {}", self.access(subject, path), code::string(name)));
+                }
+                PatStep::Within { path, lo, hi, inclusive, by } => {
+                    let range = self.range(lo, hi, *inclusive)?;
+                    let item = Text::atom(self.access(subject, path));
+                    conds.push(self.prim_of(*by, vec![range, item], false)?.at(code::AND));
+                }
                 PatStep::Never => conds.push("false".into()),
                 PatStep::Bind { name, .. } if !entangled && !read.contains(name) => {}
                 PatStep::Bind { name, path, .. } => {
@@ -145,18 +150,18 @@ impl Fx<'_> {
     }
 
     /// Whether the arms name every variant of the scrutinee's sum, each by one test.
-    fn exhaustive(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
+    fn exhaustive(&self, scrutinee: &Expr, pats: &[&Pat]) -> bool {
         let count = match &scrutinee.ty {
-            LTy::Option(_) => 2,
+            LTy::Option(_) | LTy::Outcome(_) => 2,
             LTy::Named(t) => match &self.g.lir.ty(*t).def {
                 TypeDef::Sum { variants } => variants.len(),
                 _ => return false,
             },
             _ => return false,
         };
-        let mut tags: Vec<u32> = arms
+        let mut tags: Vec<u32> = pats
             .iter()
-            .filter_map(|a| match a.pat.steps.iter().find(|s| !matches!(s, PatStep::Bind { .. })) {
+            .filter_map(|p| match p.steps.iter().find(|s| !matches!(s, PatStep::Bind { .. })) {
                 Some(PatStep::Tag { path, tag, .. }) if path.is_empty() => Some(*tag),
                 _ => None,
             })
@@ -168,6 +173,35 @@ impl Fx<'_> {
 
     /// A `match`: the first arm whose pattern matches. `value` asks for the arm's value.
     pub(crate) fn match_lines(&mut self, scrutinee: &Expr, arms: &[Arm], value: bool) -> R<Vec<String>> {
+        let pats: Vec<&Pat> = arms.iter().map(|a| &a.pat).collect();
+        self.arms(
+            scrutinee,
+            &pats,
+            |i| walk::locals(&arms[i].value).read,
+            |fx, i| {
+                let mut body = if value { fx.value_lines(&arms[i].value)? } else { fx.effect_lines(&arms[i].value)? };
+                if value && body.is_empty() {
+                    body.push("nil".into());
+                }
+                Ok(body)
+            },
+        )
+    }
+
+    /// A `match` whose arms are statements.
+    pub(crate) fn match_stmts(&mut self, scrutinee: &Expr, arms: &[StmtArm]) -> R<Vec<String>> {
+        let pats: Vec<&Pat> = arms.iter().map(|a| &a.pat).collect();
+        self.arms(scrutinee, &pats, |i| walk::locals(&arms[i].body.stmts[..]).read, |fx, i| fx.stmts(&arms[i].body))
+    }
+
+    /// The arms of a `match` in order. `read` gives the names that arm `i` reads, `body` its lines.
+    fn arms(
+        &mut self,
+        scrutinee: &Expr,
+        pats: &[&Pat],
+        read: impl Fn(usize) -> BTreeSet<String>,
+        body: impl Fn(&mut Self, usize) -> R<Vec<String>>,
+    ) -> R<Vec<String>> {
         let (subject, held) = match &scrutinee.kind {
             ExprKind::Local(n) => (self.lookup(n, scrutinee.span)?, None),
             _ => {
@@ -175,33 +209,35 @@ impl Fx<'_> {
                 (self.fresh("subject"), Some(v))
             }
         };
-        let whens: Option<Vec<Option<String>>> = arms.iter().map(|a| self.when_of(&a.pat)).collect();
+        let whens: Option<Vec<Option<String>>> = pats.iter().map(|p| self.when_of(p)).collect();
         let none =
             format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{{}}}\")", self.show(subject.clone(), &scrutinee.ty));
         let mut branches: Vec<(Option<String>, Vec<String>)> = Vec::new();
-        let mut looked_at = false;
-        for (i, arm) in arms.iter().enumerate() {
+        let (mut looked_at, mut closed) = (false, false);
+        for (i, pat) in pats.iter().enumerate() {
             let (cond, body) = self.scoped(|fx| {
-                let t = fx.tests(&arm.pat, &subject, &walk::locals(&arm.value).read)?;
+                let t = fx.tests(pat, &subject, &read(i))?;
                 looked_at |= t.cond.is_some() || !t.binds.is_empty();
-                let mut body = t.binds;
-                body.extend(if value { fx.value_lines(&arm.value)? } else { fx.effect_lines(&arm.value)? });
-                if value && body.is_empty() {
-                    body.push("nil".into());
-                }
-                Ok((t.cond, body))
+                let mut lines = t.binds;
+                lines.extend(body(fx, i)?);
+                Ok((t.cond, lines))
             })?;
             let cond = match &whens {
                 Some(w) => w.get(i).cloned().flatten(),
                 None => cond,
             };
             let always = cond.is_none();
+            // Statements may do nothing for the rest: then there is no `else`.
+            if always && body.is_empty() && !branches.is_empty() {
+                closed = true;
+                break;
+            }
             branches.push((cond, body));
             if always {
                 break; // later arms are never reached
             }
         }
-        let closed = branches.last().is_some_and(|(c, _)| c.is_none()) || self.exhaustive(scrutinee, arms);
+        closed |= branches.last().is_some_and(|(c, _)| c.is_none()) || self.exhaustive(scrutinee, pats);
         if !closed {
             branches.push((None, vec![none]));
         }

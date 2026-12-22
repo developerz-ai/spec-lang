@@ -31,7 +31,7 @@ module Together
     # fn follows (together/laws.slg:23)
     def self.follows(log, c)
       mine = log.select { |it| it.name.by == c.name.by }
-      c.name.no == Spec.int(mine.size + 1) && match_act(log, mine, c.act)
+      c.name.no == mine.size + 1 && match_act(log, mine, c.act)
     end
 
     # fn match_act (together/laws.slg:28)
@@ -272,7 +272,7 @@ module Together
         s.reply.is_a?(Spec::Err) ||
           read(s.after.desks, s.event.arg("who")) == spliced(
             seen,
-            Spec::Ints.mod(s.event.arg("at"), Spec.int(seen.size + 1)),
+            Spec::Ints.mod(s.event.arg("at"), seen.size + 1),
             s.event.arg("cut"),
             s.event.arg("add")
           )
@@ -334,8 +334,8 @@ module Together
     def self.onward(line)
       Spec::Ranges.list((0...line.size)).all? do |i|
         !line.any? { |it| it.after == Spec::Some.new(Spec::Lists.at(line, i).key) } ||
-          Spec.int(i + 1) < line.size &&
-            Spec::Lists.at(line, Spec.int(i + 1)).after == Spec::Some.new(Spec::Lists.at(line, i).key)
+          i + 1 < line.size &&
+            Spec::Lists.at(line, i + 1).after == Spec::Some.new(Spec::Lists.at(line, i).key)
       end
     end
 
@@ -353,7 +353,7 @@ module Together
           Spec::Lists.at(line, j).before == Spec::Some.new(b.key)
         end
         fronts.size == 0 ||
-          Spec::Lists.last(fronts) == Spec.int(i - 1) ||
+          Spec::Lists.last(fronts) == i - 1 ||
           excused(line, Spec::Lists.at(line, Spec::Lists.last(fronts)), i)
       end
     end

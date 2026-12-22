@@ -153,7 +153,7 @@ module Raft
       Raft::Model::ServerNo.check(near, "argument `near`")
       Raft::Model::ServerNo.check(
         Spec.try do
-          Spec::Lists.find(Spec::Ranges.list((0..4)).map { |i| Spec.int(Spec.int(Spec.int(near - 1) + i) % 5 + 1) }) do |no|
+          Spec::Lists.find(Spec::Ranges.list((0..4)).map { |i| (near - 1 + i) % 5 + 1 }) do |no|
             Raft::Server.leads(Spec::Maps.at(servers, no))
           end
         end.or do

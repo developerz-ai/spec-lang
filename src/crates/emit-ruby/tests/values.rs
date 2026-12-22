@@ -25,7 +25,7 @@ fn printed(lir: &Lir) -> Vec<OutFile> {
 
 /// The program printed into a folder of its own.
 fn written(name: &str, lir: &Lir) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-ruby-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     for file in printed(lir) {
         let path = dir.join(&file.path);
@@ -84,6 +84,12 @@ fn numbers_with_a_name_are_computed_as_the_name_says() {
 fn a_declared_type_lets_its_values_through_and_no_other() {
     let (lir, expected) = values::declared().unwrap_or_else(|why| panic!("{why}"));
     holds("declared", &lir, &expected);
+}
+
+#[test]
+fn bodies_end_as_they_say() {
+    let (lir, expected) = values::bodies();
+    holds("bodies", &lir, &expected);
 }
 
 #[test]

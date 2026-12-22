@@ -91,7 +91,7 @@ module Sheet
     def self.told(so_far, before, after, undone, redone)
       if undone
         return (Told.new(
-          past: Spec::Lists.take(so_far.past, [Spec.int(so_far.past.size - 1), 0].max),
+          past: Spec::Lists.take(so_far.past, [so_far.past.size - 1, 0].max),
           future: so_far.future + [before],
           right: so_far.right && (so_far.past.size == 0 || Spec::Lists.last(so_far.past) == after)
         ))
@@ -99,7 +99,7 @@ module Sheet
       if redone
         return (Told.new(
           past: so_far.past + [before],
-          future: Spec::Lists.take(so_far.future, [Spec.int(so_far.future.size - 1), 0].max),
+          future: Spec::Lists.take(so_far.future, [so_far.future.size - 1, 0].max),
           right: so_far.right && (so_far.future.size == 0 || Spec::Lists.last(so_far.future) == after)
         ))
       end
@@ -141,8 +141,6 @@ module Sheet
                 Spec::Sets.of([to])
               )
             )
-          else
-
           end
         end
       end

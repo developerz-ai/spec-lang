@@ -33,14 +33,10 @@ module Hop
     end
 
     # fn plus (hop/geom.slg:14)
-    def self.plus(a, b)
-      Vec3.new(x: Spec.int(a.x + b.x), y: Spec.int(a.y + b.y), z: Spec.int(a.z + b.z))
-    end
+    def self.plus(a, b) = Vec3.new(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
 
     # fn minus (hop/geom.slg:17)
-    def self.minus(a, b)
-      Vec3.new(x: Spec.int(a.x - b.x), y: Spec.int(a.y - b.y), z: Spec.int(a.z - b.z))
-    end
+    def self.minus(a, b) = Vec3.new(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
 
     # fn scaled (hop/geom.slg:19)
     def self.scaled(v, k) = Vec3.new(x: Spec.int(v.x * k), y: Spec.int(v.y * k), z: Spec.int(v.z * k))
@@ -52,8 +48,8 @@ module Hop
     # @why a body is placed by the centre of its base: its feet
     def self.around_feet(feet, half)
       Box.new(
-        lo: Vec3.new(x: Spec.int(feet.x - half.x), y: feet.y, z: Spec.int(feet.z - half.z)),
-        hi: Vec3.new(x: Spec.int(feet.x + half.x), y: Spec.int(feet.y + half.y), z: Spec.int(feet.z + half.z))
+        lo: Vec3.new(x: feet.x - half.x, y: feet.y, z: feet.z - half.z),
+        hi: Vec3.new(x: feet.x + half.x, y: feet.y + half.y, z: feet.z + half.z)
       )
     end
 
