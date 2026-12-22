@@ -11,6 +11,8 @@ require_relative "testing/generate"
 require_relative "testing/numbers"
 require_relative "testing/suite"
 require_relative "testing/law"
+require_relative "testing/scheduler"
+require_relative "testing/choices"
 require_relative "testing/runner"
 
 module Spec

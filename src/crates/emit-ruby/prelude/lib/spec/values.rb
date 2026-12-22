@@ -252,8 +252,10 @@ module Spec
     def call_of?(qualified) = rule.name == qualified
   end
 
-  # One step of a trace: the call, its reply, the world before and after.
-  Step = Data.define(:event, :reply, :before, :after)
+  # One step of a trace: the call, its reply, the world before and after, the time. Without a clock it is always 0.
+  Step = Data.define(:event, :reply, :before, :after, :at) do
+    def initialize(at: 0, **) = super
+  end
 
   # A trace: its steps, and the start world followed by the world after each step.
   Trace = Data.define(:steps, :states)

@@ -13,12 +13,14 @@ module Spec
   # A parameter of a rule, a fn, a law, a test or a handler operation. `type` is its declared type; an optional
   # one has a default in the declaration.
   class Param
-    attr_reader :name
+    # `default` takes the arguments before it. Only a rule that is called without one has it here.
+    attr_reader :name, :default
 
-    def initialize(name, type, optional: false)
+    def initialize(name, type, optional: false, default: nil)
       @name = name
       @type_of = type
       @optional = optional
+      @default = default
     end
 
     def type = @type ||= @type_of.call
@@ -65,18 +67,28 @@ module Spec
   # trace it holds of is one it holds of every prefix of; `starts_under`, the laws whose `false` keeps a trace of it from
   # starting in a drawn world, itself among them when it is assumed there; `binds_stored` when a stored world must meet
   # it.
-  Law = Data.define(:name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body)
+  #
+  # Of a program with a Schedule also: `fires`, the timers that fire in its trace; `timed`, whether time passes there;
+  # `crash`, whether it names a crash.
+  Law = Data.define(
+    :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :fires, :timed, :crash
+  ) do
+    def initialize(fires: [], timed: false, crash: false, **) = super
+  end
 
-  # One state: its place in the world, declared type and initial value.
+  # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
   class State
     attr_reader :name, :member
 
-    def initialize(name, member, type, init)
+    def initialize(name, member, type, init, hidden: false)
       @name = name
       @member = member
       @type_of = type
       @init = init
+      @hidden = hidden
     end
+
+    def hidden? = @hidden
 
     def type = @type ||= @type_of.call
 
@@ -86,8 +98,9 @@ module Spec
   # A library's handler: a group of operations (`out.line`), and what tests run for each (its pretend).
   Handler = Data.define(:key, :index, :state, :ops)
 
-  # One operation: who may use it (:rule, :fn or :test), its parameters, its pretend arm (nil: none).
-  Operation = Data.define(:kind, :params, :arm)
+  # One operation: who may use it (:rule, :fn, :test or :task), its parameters, its pretend arm (nil: none), and what a
+  # call fails with whose answer was lost (nil: none is).
+  Operation = Data.define(:kind, :params, :arm, :fails)
 
   # A library's note or trigger with its arguments by parameter name: `bin("todo")`, `tick(60Hz)`.
   Note = Data.define(:library, :name, :args) do
@@ -107,6 +120,9 @@ module Spec
   class Program
     attr_reader :states, :rules, :fns, :laws, :handlers, :apps
 
+    # What waits and falls due (Spec::Schedule), nil in a program where nothing does.
+    attr_accessor :schedule
+
     def initialize
       @states = []
       @rules = {}
@@ -117,7 +133,7 @@ module Spec
       yield self
     end
 
-    def state(name, member, type, init) = @states << State.new(name, member, type, init)
+    def state(name, member, type, init, **) = @states << State.new(name, member, type, init, **)
 
     def rule(name, params, body, **) = @rules[name] = Rule.new(@rules.size, name, params, body, **)
 
@@ -136,7 +152,7 @@ module Spec
 
     def note(library, name, **args) = Note.new(library:, name:, args: args.transform_keys(&:to_s))
 
-    def operation(kind, params = [], &arm) = Operation.new(kind:, params:, arm:)
+    def operation(kind, params = [], fails: nil, &arm) = Operation.new(kind:, params:, arm:, fails:)
 
     # The world's class: one member per state, in declaration order.
     def world_class

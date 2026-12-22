@@ -101,13 +101,13 @@ module Spec
     end
   end
 
-  # A guard: false, or a failure while evaluating it, refuses with the guard's error.
-  def self.guard(error)
+  # A guard: false, or a failure while evaluating it, refuses with the guard's error and its data.
+  def self.guard(error, data = nil, types: [])
     held = begin
       yield
     rescue Failure
       false
     end
-    fail!(error) unless held
+    fail!(error, *data&.call, types:) unless held
   end
 end

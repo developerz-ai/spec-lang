@@ -52,6 +52,7 @@ module Spec
 
       # Raises what breaks the law on a trace, or what stopped the trace.
       def judge(index)
+        @index = index
         @rng = Rng.new(Rng.seed_for(@config.seed, @law.name, index))
         start = index.odd? ? lawful_start : nil
         walk = walk_from(start&.world)
@@ -112,7 +113,7 @@ module Spec
       # Every state drawn, or some of them as they are in the initial world.
       def draw_world(generator, initial, whole:)
         states = @program.states.zip(initial.deconstruct).map do |state, at_first|
-          !whole && generator.keeps? ? at_first : generator.draw(state.type)
+          state.hidden? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type)
         end
         @program.world_class.new(*states)
       end

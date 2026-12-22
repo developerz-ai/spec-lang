@@ -129,16 +129,24 @@ impl Fx<'_> {
                 let hi = self.expr(hi)?.at(ATOM);
                 Text::atom(format!("({lo}{}{hi})", if *inclusive { ".." } else { "..." }))
             }
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.task_node(e)?
+            }
+            ExprKind::Project { value, path } => {
+                let value = self.expr(value)?.at(ATOM);
+                Text::atom(self.access(&value, path))
+            }
+            ExprKind::Engine { op, args } => self.engine(e.span, *op, args)?,
+            ExprKind::Cast(x) => {
+                let given = self.expr(x)?;
+                match &e.ty {
+                    LTy::Word(w) if x.ty != e.ty => Text::atom(self.checked(&DTy::Word(*w), given.s, "a number")?),
+                    _ => given,
+                }
+            }
             ExprKind::TryCall(_)
-            | ExprKind::Project { .. }
-            | ExprKind::Cast(_)
             | ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Step { .. }
-            | ExprKind::Look { .. }
-            | ExprKind::All { .. }
-            | ExprKind::Race { .. }
-            | ExprKind::Engine { .. }
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
@@ -147,7 +155,7 @@ impl Fx<'_> {
     }
 
     /// The types of a refusal's data, where one of its values does not say its own.
-    fn types_of(&self, data: &[Expr]) -> Option<String> {
+    pub(crate) fn types_of(&self, data: &[Expr]) -> Option<String> {
         let types: Vec<Option<String>> = data.iter().map(|x| self.shown_as(&x.ty)).collect();
         let named = |t: Option<String>| t.unwrap_or_else(|| "nil".into());
         types
@@ -308,6 +316,9 @@ impl Fx<'_> {
     }
 
     fn call_rule(&mut self, e: &Expr, r: RuleId, args: &[Option<Expr>]) -> R<Text> {
+        if self.outside_rules {
+            return self.call_outside(r, args);
+        }
         let d = self.g.lir.rule(r);
         let args = self.args(e.span, &d.params, args)?;
         Ok(self.call_named(&d.info, &args))

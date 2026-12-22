@@ -65,6 +65,11 @@ pub(crate) struct Fx<'a> {
     /// that captures one must copy it.
     scopes: Scopes<bool>,
     pub(crate) whiles: u32,
+    /// A call of a rule is one from outside every rule, which the machine performs: in a test and in the body of a task,
+    /// when the program has a kernel.
+    pub(crate) outside_rules: bool,
+    /// The body of a task.
+    pub(crate) in_task: bool,
     /// Parameters the prologue already checked, with the type they met.
     pub(crate) proved: Vec<(String, spec_lang_lir::DTy)>,
 }
@@ -80,6 +85,8 @@ impl<'a> Fx<'a> {
             result_check: None,
             scopes: Scopes::new(""),
             whiles: 0,
+            outside_rules: false,
+            in_task: false,
             proved: Vec::new(),
         }
     }

@@ -83,6 +83,9 @@ module Spec
     SetState = Data.define(:state, :value)
     After = Data.define(:test)
 
+    # A `@given` item that sets the clock or the seed.
+    Does = Data.define(:call)
+
     # What a `@cases` row expects: a value, or a refusal by name and, when there is any, by data.
     Gives = Data.define(:value) do
       def meets?(got) = !got.is_a?(Failure) && Testing.same?(got, value.call)
@@ -120,6 +123,8 @@ module Spec
       def set(state, &value) = SetState.new(state:, value:)
 
       def after(test) = After.new(test:)
+
+      def does(&call) = Does.new(call:)
 
       def argument(name, type, default: nil) = Argument.new(name:, type_of: type, default:)
 
@@ -164,10 +169,11 @@ module Spec
       end
 
       def law(name, mentions)
-        add(name, :law) { LawRun.new(self, @program.laws.find { |law| law.name == name }, mentions).outcome }
+        run = @program.schedule ? ScheduledRun : LawRun
+        add(name, :law) { run.new(self, @program.laws.find { |law| law.name == name }, mentions).outcome }
       end
 
-      def machine = Machine.new(@program, turns: TURNS)
+      def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)
 
       private
 
@@ -193,7 +199,11 @@ module Spec
       def run_test(test, digest)
         at = given(test)
         Spec.on(at) do
-          values = guarded { bind(test, yield) }
+          values = guarded do
+            args = yield
+            draw_from(at, test, args) if @program.schedule
+            bind(test, args)
+          end
           digest.values(test.params, values)
           Testing.digest = digest
           reply = guarded { Testing.attempt { test.body.call(*values) } }
@@ -202,6 +212,14 @@ module Spec
         end
       ensure
         Testing.digest = nil
+      end
+
+      # The chance of this run, and the order in which things come that wait together.
+      def draw_from(at, test, args)
+        shown = test.params.zip(args).map { |param, arg| arg.equal?(ABSENT) ? "_" : Spec.show(arg, param.type) }
+        run = "#{test.name}(#{shown.join(", ")})"
+        at.seed(Rng.seed_for(@config.seed, "#{run}#world", 0))
+        at.order = Rng.new(Rng.seed_for(@config.seed, "#{run}#order", 0))
       end
 
       def bind(test, args)
@@ -242,7 +260,8 @@ module Spec
         test.given.each do |item|
           case item
           when SetState then set_state(at, item)
-          else at.world = parent_world(test, item.test)
+          when Does then Spec.on(at, &item.call)
+          else go_on(at, parent_world(test, item.test))
           end
         end
         at
@@ -257,6 +276,11 @@ module Spec
         value = Spec.on(at) { item.value.call }
         state.type.check(value, "this `@given` value")
         at.world = at.world.with(state.member => value)
+        at.placed(state) if @program.schedule
+      end
+
+      def go_on(at, world)
+        @program.schedule ? at.go_on(world) : at.world = world
       end
 
       def parent_world(test, parent)

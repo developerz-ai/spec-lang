@@ -18,4 +18,5 @@ workspace = true
 
 [dev-dependencies]
 spec-lang-check.workspace = true
+spec-lang-wire.workspace = true
 spec-lang-world.workspace = true

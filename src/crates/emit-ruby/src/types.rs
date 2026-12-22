@@ -31,8 +31,8 @@ impl Fx<'_> {
             | DTy::Bytes
             | DTy::Data
             | DTy::Func(..)
-            | DTy::Trace(_)
-            | DTy::Unchecked(_) => false,
+            | DTy::Unchecked(_)
+            | DTy::Trace(_) => false,
             DTy::Range { .. }
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
@@ -78,7 +78,9 @@ impl Fx<'_> {
             }
             DTy::Len { of, lo, hi } => format!("Spec::Type.sized({}, {lo}, {hi})", self.dty(of)?),
             DTy::Regex => "Spec::Type::REGEX".into(),
-            DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
+            // What the kernel keeps: nobody checks, shows or draws it.
+            DTy::Unchecked(_) => "Spec::Type::PLAIN".into(),
+            DTy::Data | DTy::Func(..) => UNPRINTED.into(),
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),

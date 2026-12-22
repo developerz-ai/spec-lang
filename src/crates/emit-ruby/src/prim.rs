@@ -181,6 +181,7 @@ impl Fx<'_> {
             (StepReply, [x]) => method(x, "reply"),
             (StepBefore, [x]) => method(x, "before"),
             (StepAfter, [x]) => method(x, "after"),
+            (StepAt, [x]) => method(x, "at"),
             (IntDivRound, _) => helper("Spec::Rounding.div", &a),
             (IntWrap, _) => helper("Spec::Words.wrap", &a),
             (IntWrapMul, _) => helper("Spec::Words.wrap_mul", &a),

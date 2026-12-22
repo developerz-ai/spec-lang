@@ -2,14 +2,15 @@
 //! each under a comment that names the declaration and its line.
 
 use crate::code;
-use crate::expr::keywords_from;
+use crate::expr::{keywords_from, lambda_text};
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
-use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
+use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef};
+use spec_lang_syntax::Span;
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
 pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
@@ -48,15 +49,16 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     }
     for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m) {
         let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
-        let does = Prologue { params: &f.params, guards: &[], turn, atomic: false };
+        let does = Prologue { params: &f.params, guards: &[], turn, atomic: false, task: false };
         let text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
         decls.push((f.info.span.lo, file.declared("fn", &f.info, &text)));
     }
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m) {
         let id = RuleId(crate::id32(i));
-        let atomic = facts.commit(id) == Commit::Undo;
-        let does =
-            Prologue { params: &r.params, guards: &r.guards, turn: facts.is_recursive(Callee::Rule(id)), atomic };
+        let task = r.kind == RuleKind::Task;
+        let atomic = !task && facts.commit(id) == Commit::Undo;
+        let turn = facts.is_recursive(Callee::Rule(id));
+        let does = Prologue { params: &r.params, guards: &r.guards, turn, atomic, task };
         let text = callable(g, &r.info, &does, &r.body, r.result_check.as_ref())?;
         decls.push((r.info.span.lo, file.declared("rule", &r.info, &text)));
     }
@@ -119,29 +121,52 @@ struct Prologue<'a> {
     /// It can call itself, so a call of it is one turn of the evaluation budget.
     turn: bool,
     atomic: bool,
+    /// The body of a task: what its steps committed stays, whatever becomes of it.
+    task: bool,
+}
+
+/// `check` of every argument that its declared type may refuse.
+pub(crate) fn argument_checks(fx: &mut Fx<'_>, at: Span, params: &[Param]) -> R<Vec<String>> {
+    let mut lines = Vec::new();
+    for p in params {
+        if fx.strict(&p.check) {
+            let local = fx.lookup(&p.name, at)?;
+            lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
+            fx.proved.push((p.name.clone(), p.check.clone()));
+        }
+    }
+    Ok(lines)
+}
+
+/// `Spec.guard("Low") { 7 < n }`, with the data of its error when it has any.
+pub(crate) fn guards<'g>(fx: &mut Fx<'_>, guards: impl IntoIterator<Item = &'g Guard>) -> R<Vec<String>> {
+    let mut lines = Vec::new();
+    for guard in guards {
+        let cond = fx.scoped(|fx| fx.value_lines(&guard.cond))?;
+        let mut args = vec![code::string(&guard.error.name)];
+        if !guard.error.args.is_empty() {
+            let data = code::list("", "[", &fx.exprs(&guard.error.args)?, "]");
+            args.push(lambda_text(&[], &[data]));
+            args.extend(fx.types_of(&guard.error.args).map(|types| format!("types: {types}")));
+        }
+        lines.push(code::block(&code::call("Spec.guard", &args).s, &[], &cond).s);
+    }
+    Ok(lines)
 }
 
 /// A `fn` or a rule: every argument against its declared type, a rule's guards in order, the body, the result against
 /// its type.
 fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: Option<&DTy>) -> R<String> {
-    let Prologue { params, guards, turn, atomic } = *does;
+    let Prologue { params, guards, turn, atomic, task } = *does;
     let mut fx = Fx::method(g, info.module);
     let sig = signature(&mut fx, params)?;
+    (fx.in_task, fx.outside_rules) = (task, task);
     let mut lines = Vec::new();
     if turn {
         lines.push("Spec.turn".into());
     }
-    for p in params {
-        if fx.strict(&p.check) {
-            let local = fx.lookup(&p.name, info.span)?;
-            lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
-            fx.proved.push((p.name.clone(), p.check.clone()));
-        }
-    }
-    for guard in guards {
-        let cond = fx.scoped(|fx| fx.value_lines(&guard.cond))?;
-        lines.push(code::block(&format!("Spec.guard({})", code::string(&guard.error.name)), &[], &cond).s);
-    }
+    lines.extend(argument_checks(&mut fx, info.span, params)?);
+    lines.extend(self::guards(&mut fx, guards)?);
     let check = fx.result_type(result)?;
     match body {
         Body::Extern(x) => {

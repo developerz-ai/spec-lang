@@ -15,6 +15,7 @@ use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
     let mut fx = Fx::outside(g);
     // Inside `module Checks`, a module of the program named like one of the checks' modules would hide.
+    fx.outside_rules = g.lir.kernel.is_some();
     fx.rooted = g.lir.modules.iter().any(|m| g.names.module(m.id).first().is_some_and(|c| g.names.is_checks(c)));
     fx
 }
@@ -77,7 +78,11 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
                     let value = f.scoped(|f| f.value_lines(value))?;
                     code::block(&head, &[], &value).s
                 }
-                Given::Do(_) | Given::Install { .. } => UNPRINTED.into(),
+                Given::Do(call) => {
+                    let call = f.scoped(|f| f.value_lines(call))?;
+                    code::block("SUITE.does", &[], &call).s
+                }
+                Given::Install { .. } => UNPRINTED.into(),
             });
         }
         args.push(format!("given: {}", code::list("", "[", &given, "]")));

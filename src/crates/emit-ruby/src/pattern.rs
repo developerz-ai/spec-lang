@@ -18,14 +18,15 @@ struct Tests {
 
 impl Fx<'_> {
     /// The value at `path` of the scrutinee.
-    fn access(&self, subject: &str, path: &[PathStep]) -> String {
+    pub(crate) fn access(&self, subject: &str, path: &[PathStep]) -> String {
         let mut out = subject.to_string();
         for step in path {
             match step {
                 PathStep::VariantField { ty, tag, index } => {
                     out.push_str(&format!(".{}", self.member(*ty, Some(*tag), *index)));
                 }
-                PathStep::Field { .. } | PathStep::ErrorData(_) => out = UNPRINTED.into(),
+                PathStep::Field { ty, index } => out.push_str(&format!(".{}", self.member(*ty, None, *index))),
+                PathStep::ErrorData(_) => out = UNPRINTED.into(),
                 PathStep::TupleItem(i) => out.push_str(&format!("[{i}]")),
                 PathStep::EventArg { index, .. } => out.push_str(&format!(".args[{index}]")),
             }

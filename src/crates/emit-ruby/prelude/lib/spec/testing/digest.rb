@@ -44,7 +44,11 @@ module Spec
       # Parameters and their arguments, states and their values.
       def values(params, values) = params.zip(values) { |param, value| line("#{param.name} = #{Spec.show(value, param.type)}") }
 
-      def world(program, world) = values(program.states, world.deconstruct)
+      # Every state that the program sees.
+      def world(program, world)
+        states = program.states.reject(&:hidden?)
+        values(states, states.map { |state| world.public_send(state.member) })
+      end
 
       def to_s = format("%08x%08x", @high, @low)
     end

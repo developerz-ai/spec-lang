@@ -50,10 +50,17 @@ const FAMILIES: &[Family] = &[
     (file!("array.rb"), &["Spec::Arrays"]),
     (file!("interval.rb"), &["Spec::Interval", "Spec::Intervals"]),
     (file!("regex.rb"), &["Spec::Patterns", "Spec::Type::REGEX"]),
+    (file!("schedule.rb"), &["Spec::Schedule"]),
 ];
 
 /// A file of the tests' runtime that goes with some families, and those.
-const TESTING: &[Family] = &[(file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"])];
+const TESTING: &[Family] = &[
+    (file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"]),
+    // The tests of a program in which something waits run on a machine of their own.
+    (file!("testing/passes.rb"), &["schedule.rb"]),
+    (file!("testing/scheduler.rb"), &["schedule.rb"]),
+    (file!("testing/choices.rb"), &["schedule.rb"]),
+];
 
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.
 pub(crate) fn add(project: &mut Project) {
