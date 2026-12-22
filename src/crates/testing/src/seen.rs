@@ -1,5 +1,6 @@
 //! What is worth keeping of a run: what its report says that the program and the settings do not.
 
+use crate::pending::Pending;
 use crate::plan::Check;
 use crate::report::{Calls, CheckResult, Evidence, Traces};
 use spec_lang_engine::watch::Took;
@@ -16,13 +17,16 @@ pub struct Seen {
     unmet: Vec<u32>,
     vacuous: bool,
     took: Took,
+    /// The started tasks a test left waiting.
+    pending: Vec<Pending>,
 }
 
 impl Seen {
     pub fn of(result: &CheckResult) -> Seen {
         let traces = if let Evidence::Traces(traces) = &result.evidence { traces.clone() } else { Traces::default() };
-        let (unmet, vacuous, took) = (result.unmet.clone(), result.vacuous, result.took);
-        Seen { traces, digest: result.digest, unmet, vacuous, took }
+        let (unmet, pending) = (result.unmet.clone(), result.pending.clone());
+        let (vacuous, took) = (result.vacuous, result.took);
+        Seen { traces, digest: result.digest, unmet, vacuous, pending, took }
     }
 
     pub fn evidence(&self, prog: &Program, check: Check, config: &Config) -> Evidence {
@@ -39,6 +43,7 @@ impl Seen {
             unmet,
             vacuous: self.vacuous,
             took: self.took,
+            pending: self.pending.clone(),
             ..CheckResult::passed(prog, check, self.evidence(prog, check, config))
         })
     }
@@ -54,7 +59,7 @@ impl Seen {
         let unmet: Vec<Json> = self.unmet.iter().map(|i| Json::from(*i)).collect();
         let took = vec![self.took.steps, self.took.longest];
         let seen = Object::new().set("traces", counted).set("unmet", unmet).set("vacuous", self.vacuous);
-        let seen = seen.set("took", took);
+        let seen = seen.set("pending", self.pending.iter().map(pending_json).collect::<Json>()).set("took", took);
         seen.set_opt("digest", self.digest.map(|d| d.to_string()))
     }
 
@@ -81,9 +86,26 @@ impl Seen {
         };
         let unmet = json.get("unmet")?.as_arr()?.iter().map(|i| i.as_int()?.try_into().ok());
         let vacuous = json.get("vacuous")?.as_bool()?;
+        let pending = json.get("pending")?.as_arr()?.iter().map(read_pending).collect::<Option<_>>()?;
         let took = json.get("took")?.as_arr()?;
         let took = |i: usize| took.get(i)?.as_int()?.try_into().ok();
         let took = Took { steps: took(0)?, longest: took(1)? };
-        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous, took })
+        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous, pending, took })
     }
+}
+
+fn pending_json(one: &Pending) -> Object {
+    let Pending { task, step, tries, due, end } = one;
+    Object::new().set("task", task).set("step", *step).set("tries", *tries).set("due", *due).set("end", *end)
+}
+
+fn read_pending(json: &Json) -> Option<Pending> {
+    let number = |what| json.get(what)?.as_int();
+    Some(Pending {
+        task: json.get("task")?.as_str()?.to_string(),
+        step: number("step")?.try_into().ok()?,
+        tries: number("tries")?.try_into().ok()?,
+        due: number("due")?,
+        end: number("end")?,
+    })
 }

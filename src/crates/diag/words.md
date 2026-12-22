@@ -474,6 +474,184 @@ test a_sale_is_heard = {
 }
 ```
 
+## `clock` `now` `every`
+
+> `now()` is time since the world began
+
+```slg
+state rang: List[Time];
+
+@on(every(10min))
+rule ring() = {
+  rang.push(now());
+}
+
+test twice_in_twenty_minutes = {
+  clock.advance(20min);
+  assert rang == [10min, 20min];
+}
+```
+
+## `random`
+
+> effects, seeded and replayable in tests
+
+```slg
+state rolled: 1..=6 = 1;
+
+rule roll() = {
+  rolled = random.int(1..=6);
+}
+
+test a_seed_is_one_story = {
+  random.seed(7);
+  roll();
+  let first = rolled;
+  random.seed(7);
+  roll();
+  assert rolled == first;
+}
+```
+
+## `@idempotent`
+
+> same key and payload replays the first reply; same key, different payload is `fail KeyReused`
+
+```slg
+state stamps: Int = 0;
+
+@idempotent(order)
+rule stamp(order: Int) -> Int = {
+  stamps = stamps + 1;
+  return stamps;
+}
+
+test twice_is_once = {
+  stamp(7) -> 1;
+  stamp(7) -> 1;
+  assert stamps == 1;
+}
+```
+
+## `task` `start` `tasks`
+
+> steps over many commits: each rule it calls commits alone; may call out and use the reply; resumes after a crash
+
+```slg
+state sent: List[Text];
+
+rule send(what: Text) = {
+  sent.push(what);
+}
+
+task greet() = {
+  send("hello");
+  send("goodbye");
+}
+
+test each_step_commits = {
+  greet.start();
+  tasks.drain();
+  assert sent == ["hello", "goodbye"];
+}
+```
+
+## `@retry` `backoff` `exhausted`
+
+> delivery policy; `exhausted` runs when the last try fails
+
+```slg
+state given_up: Bool = false;
+
+rule knock() = {
+  fail Nobody;
+}
+
+rule give_up() = {
+  given_up = true;
+}
+
+@retry(3, backoff: 5s, exhausted: give_up)
+task visit() = {
+  knock();
+}
+
+test the_third_try_is_the_last = {
+  visit.start();
+  clock.advance(9s);
+  assert not given_up;
+  clock.advance(1s);
+  assert given_up;
+}
+```
+
+## `@within`
+
+> `over: stop` or `over: refuse` acts on overrun
+
+```slg
+state steps: Int = 0;
+
+rule step() = {
+  steps = steps + 1;
+}
+
+@within(5s, over: refuse)
+task walk() = {
+  step();
+  step();
+}
+
+test in_time = {
+  walk();
+  assert steps == 2;
+}
+```
+
+## `race` `timeout`
+
+> no async or await; only a `task` waits
+
+```slg
+task ask(price: Int) -> Int = {
+  return price;
+}
+
+task both() -> Int = {
+  let prices = all(near: ask(3), far: ask(4));
+  return prices.near + prices.far;
+}
+
+task soon() -> Int = {
+  return race(ask(3), timeout(5s));
+}
+
+test all_waits_for_each_and_race_for_one = {
+  both() -> 7;
+  soon() -> 3;
+}
+```
+
+## `crash`
+
+> After a crash, finished steps of the attempt are not run again
+
+```slg
+state steps: Int = 0;
+
+rule step() = {
+  steps = steps + 1;
+}
+
+task walk() = {
+  step();
+  step();
+}
+
+law a_crash_undoes_nothing(t: Trace[walk | crash]) =
+  t.steps.all(s => s.event.is(crash()) implies s.after.steps == s.before.steps);
+```
+
 ## `flow` `@edge` `via`
 
 > a state machine every writer of that place must obey

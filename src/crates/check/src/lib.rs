@@ -2,9 +2,10 @@
 //!
 //! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
 //!   covers the effects its body has, called rules and fns included; what is
-//!   computed outside a world reads none; whoever may be called from outside says by whom; every move that is written out has an edge; every default, constant, state
-//!   initial value and argument of a note is of its declared type; every statement does something. What passes is a
-//!   [`Checked`], the only program that runs or is lowered.
+//!   computed outside a world reads none; whoever may be called from outside says by whom; every move that is written out
+//!   has an edge; every default, constant, state initial value and argument of a note is of its declared type; what
+//!   `@retry` does again is safe to do again; every statement does something. What passes is a [`Checked`], the only
+//!   program that runs or is lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -22,6 +23,7 @@ mod flows;
 mod lint;
 mod neighbours;
 mod note_args;
+mod repeat;
 mod unread;
 
 use spec_lang_diag::Diag;
@@ -38,6 +40,7 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     errors.extend(access::check_access(&prog));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(closed::check_closed(&prog, &fns));
+    errors.extend(repeat::check_repeat(&prog, &typed, &rules));
     errors.extend(dropped::check_dropped(&prog, &typed, &fns, &rules, &errors));
     let program = Checked { prog, typed };
     if errors.is_empty() {

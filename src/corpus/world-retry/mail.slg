@@ -1,0 +1,220 @@
+// world-retry pins: `@retry`. A run that fails begins again with its first step after a wait, as often as its clause
+// for that failure says; then it is dead, and the rule it names runs once. A key has one run through all its tries.
+
+state is_down: Bool = false;
+state tries: List[Time];
+state arrived: Set[Int];
+state given_up: List[Text];
+state tidied: List[Time];
+
+@why("whether the other side answers")
+@uses(is_down.write)
+pub rule switch(down: Bool) = {
+  is_down = down;
+}
+
+rule note_a_try() = {
+  tries.push(now());
+}
+
+@guard(not is_down else Down, n < 9 else TooLarge)
+rule post(n: Int) = {
+  arrived.insert(n);
+}
+
+rule give_up(n: Int) = {
+  given_up.push("{n} at {now()}");
+}
+
+@assume("a line for each try is what `tries` is for")
+@retry(4, on: Down, backoff: 10s, exhausted: give_up)
+task mail(n: 0..=9) = {
+  note_a_try();
+  post(n);
+}
+
+test nothing_to_try_again = {
+  mail.start(1);
+  assert tries == [0s] and arrived == Set(1) and tasks.dead == [];
+}
+
+test it_waits_and_begins_again = {
+  switch(true);
+  mail.start(1);
+  assert tries == [0s];
+  clock.advance(10s - 1ns);
+  assert tries == [0s];
+  clock.advance(1ns);
+  assert tries == [0s, 10s];
+  switch(false);
+  clock.advance(1h);
+  // The third try is well, so there is no fourth.
+  assert tries == [0s, 10s, 20s] and arrived == Set(1);
+  assert given_up == [] and tasks.dead == [];
+}
+
+test after_the_last_try = {
+  switch(true);
+  mail.start(1);
+  clock.advance(1h);
+  // Four tries with the first one, and then the rule: once, at the time of the last.
+  assert tries == [0s, 10s, 20s, 30s] and given_up == ["1 at 30s"];
+  assert tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at}")
+    == ["mail.mail #0 4 Down 30s"];
+}
+
+test another_failure_ends_it = {
+  mail.start(9);
+  clock.advance(1h);
+  assert tries == [0s] and given_up == ["9 at 0s"];
+  assert tasks.dead.map(it.error) == ["TooLarge"];
+}
+
+test a_call_in_a_test_is_one_try = {
+  switch(true);
+  mail(1) -> fail Down;
+  clock.advance(1h);
+  assert tries == [0s] and given_up == [] and tasks.dead == [];
+}
+
+// ---- how long it waits ----
+
+@assume("a line for each try is what `tries` is for")
+@retry(6, backoff: exponential)
+task knock() = {
+  note_a_try();
+  post(9);
+}
+
+test it_doubles = {
+  knock.start();
+  tasks.drain();
+  // 1s, 2s, 4s, 8s and 16s between them.
+  assert tries == [0s, 1s, 3s, 7s, 15s, 31s];
+  now() -> 31s;
+}
+
+@assume("a line for each try is what `tries` is for")
+@retry(3)
+task hurry() = {
+  note_a_try();
+  post(9);
+}
+
+test without_a_wait = {
+  clock.at(5s);
+  hurry.start();
+  assert tries == [5s, 5s, 5s];
+}
+
+@assume("a line for each try is what `tries` is for")
+@retry(2, on: Down, backoff: 1s, exhausted: give_up)
+@retry(3, backoff: 1min)
+task two_clauses(n: 0..=9) = {
+  note_a_try();
+  post(n);
+}
+
+test each_failure_has_its_clause = {
+  two_clauses.start(9);
+  tasks.drain();
+  assert tries == [0s, 1min, 2min] and given_up == ["9 at 2min"];
+  switch(true);
+  two_clauses.start(1);
+  tasks.drain();
+  assert tries.drop(3) == [2min, 2min + 1s] and given_up.size == 2;
+}
+
+// ---- `tasks.drain` ----
+
+@on(every(12s))
+rule tidy() = {
+  tidied.push(now());
+}
+
+test a_drain_fires_no_timer = {
+  switch(true);
+  mail.start(1);
+  tasks.drain();
+  now() -> 30s;
+  assert given_up == ["1 at 30s"] and tidied == [];
+  // 12s and 24s were passed and are gone.
+  clock.advance(6s);
+  assert tidied == [36s];
+}
+
+test a_drain_passes_the_next_time_of_a_timer_that_rang = {
+  clock.advance(12s);
+  switch(true);
+  mail.start(1);
+  tasks.drain();
+  now() -> 42s;
+  // 24s and 36s are gone.
+  clock.advance(6s);
+  assert tidied == [12s, 48s];
+}
+
+test a_drain_goes_from_one_to_the_next = {
+  switch(true);
+  mail.start(1);
+  clock.at(4s);
+  mail.start(2);
+  tasks.drain();
+  assert tries == [0s, 4s, 10s, 14s, 20s, 24s, 30s, 34s];
+  assert given_up == ["1 at 30s", "2 at 34s"];
+}
+
+// ---- a key and its tries ----
+
+@idempotent(n)
+@assume("a line for each try is what `tries` is for")
+@retry(2, on: Down, backoff: 10s)
+task keyed(n: 0..=9) -> Int = {
+  note_a_try();
+  post(n);
+  return n * 10;
+}
+
+test a_second_start_joins_the_run_that_waits = {
+  switch(true);
+  keyed.start(1);
+  clock.advance(5s);
+  keyed.start(1);
+  clock.advance(1h);
+  assert tries == [0s, 10s];
+}
+
+test a_dead_key_may_begin_again = {
+  switch(true);
+  keyed.start(1);
+  tasks.drain();
+  assert tasks.dead.map(it.key) == ["1"] and tasks.dead.map(it.attempt) == [2];
+  keyed.start(1);
+  tasks.drain();
+  // It is dead once, and its attempts go on being counted.
+  assert tasks.dead.map(it.attempt) == [4];
+  switch(false);
+  keyed(1) -> 10;
+  assert tasks.dead == [];
+  keyed.start(1);
+  assert tries.size == 5;
+}
+
+// ---- laws ----
+
+law it_gives_up_after_four_tries(t: Trace[mail | switch], n: 0..=8) =
+  t.steps.all(s => s.event.is(give_up(n)) implies s.before.tries.size >= 4);
+
+@why("there are ten keys, so the eleventh try is the second one of some key")
+law it_waits_in_between(t: Trace[keyed | switch]) =
+  t.steps.all(s =>
+    s.event.is(note_a_try()) and s.before.tries.size >= t.states.first.tries.size + 10 implies
+    s.at >= 10s);
+
+// False: the other side may be down for as long as it takes.
+law nobody_gives_up(t: Trace[mail | switch], n: 0..=8) =
+  t.steps.all(s => not s.event.is(give_up(n)));
+
+// False: a second start of one task is a second run, and both arrive.
+law it_arrives_at_the_first_try(t: Trace[mail | switch]) =
+  t.steps.all(s => s.event.is(post(_)) implies s.reply.is(Ok(_)));

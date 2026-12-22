@@ -178,7 +178,7 @@ law it_beats_once(t: Trace[beat]) =
 law nobody_rings(t: Trace[ring]) =
   t.steps.all(s => not s.event.is(ring()));
 
-// False: in a trace a guest comes between two things that fall due together.
+// False: a guest comes behind `open_up`, before `shut` or, when that one came first, after both.
 law nobody_enters(t: Trace[enter | open_up | shut]) =
   t.states.all(w => w.guests == 0);
 

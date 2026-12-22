@@ -5,7 +5,7 @@ use super::render::{lines, step_line};
 use super::{Law, Others};
 use crate::scenario::Ctx;
 use crate::trace::{Choice, Clock, Part, TraceRun};
-use spec_lang_engine::display::{call, call_in, show_in};
+use spec_lang_engine::display::{call, made, made_in, show_in};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::laws::{self, asks_each, is_local};
 use spec_lang_ir::visit::walk_expr;
@@ -30,7 +30,7 @@ pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others
     body.push("// the trace starts here".to_string());
     let steps = home.lines(&run.after, &run.steps);
     // A test settles after each call, so the pasted one goes further than the run it shows.
-    let waits = run.worlds.last().map_or(0, |w| w.flight.queue.len());
+    let waits = run.worlds.last().map_or(0, |w| w.flight.ready());
     let is_said = |(choice, made, clock): (&Choice, std::ops::Range<usize>, &Clock)| {
         (choice.call().is_some() || made.is_empty()) && clock.ties.is_empty()
     };
@@ -99,10 +99,10 @@ impl Home<'_> {
     /// A call with the names of the module, and in a comment one that has none there or that no call of a test is.
     fn step(&self, what: &str, event: &Event, reply: &Value) -> String {
         let line = |call: String| step_line(&call, reply, |v| show_in(self.p, v, self.module));
-        match call_in(self.p, event, self.module) {
+        match made_in(self.p, event, self.module) {
             Some(call) if what.is_empty() => line(call),
             None if what.is_empty() => {
-                format!("// {} has no name in this module: {}", self.rule(event), line(call(self.p, event)))
+                format!("// {} has no name in this module: {}", self.rule(event), line(made(self.p, event)))
             }
             _ => format!("{what}{}", line(call(self.p, event))),
         }

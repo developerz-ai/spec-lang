@@ -13,6 +13,7 @@ pub(crate) type R<T> = Result<T, IrError>;
 pub(crate) enum BodyKind {
     Fn,
     Rule,
+    Task,
     Test,
     Law,
     /// A `where` claim on `self`.

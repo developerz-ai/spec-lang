@@ -455,7 +455,8 @@ impl Runs {
         let leave = |x: &spec_lang_ir::Exhausted| -> Vec<Stmt> {
             let given: Vec<Named> =
                 (0..).zip(&self.args).map(|(i, (_, t)): (u32, _)| named(&format!("given{i}"), t.clone())).collect();
-            let passed = x.args.iter().filter_map(|i| given.get(*i as usize)).map(|p| at.local(p)).collect();
+            // One that takes its default is refused before (`super::steps`).
+            let passed = x.args.iter().flatten().filter_map(|i| given.get(*i as usize)).map(|p| at.local(p)).collect();
             let call = shared.queue.leave(at, x.rule, passed).into_iter().collect();
             with_args(at, &given, args.clone(), call)
         };

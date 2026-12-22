@@ -5,10 +5,10 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::cx::{Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::pattern::no_item_names;
-use crate::lower::scope::Binding;
+use crate::lower::scope::{Binding, LookupError};
 use crate::num::Word;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -37,6 +37,11 @@ impl Lowerer {
                 Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
                 Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
                     return self.bound_call(cx, self.core_variant(k), args, span);
+                }
+                Err(LookupError::Unknown) => {
+                    if let Some(wait) = self.lower_wait(cx, n, args, span)? {
+                        return Ok(wait);
+                    }
                 }
                 _ => {}
             }
@@ -184,10 +189,8 @@ impl Lowerer {
     }
 
     pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
-        if let Callee::Rule(_) = c
-            && !matches!(cx.body, BodyKind::Rule | BodyKind::Test)
-        {
-            return Err(IrError::error("E-EFFECT-KIND", span, "a rule is called only from a rule or a test"));
+        if let Callee::Rule(r) = c {
+            self.may_call(cx.body, r, span)?;
         }
         let args = self.bind_args(cx, c, args, span)?;
         Ok(Expr::new(ExprKind::Call { callee: c, targs: Vec::new(), args }, span))

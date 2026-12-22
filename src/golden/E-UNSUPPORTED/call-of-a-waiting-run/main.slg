@@ -1,0 +1,23 @@
+// The run of this key sleeps until its next try. Whether the call wakes it, or makes a second one, is not decided.
+state tried: Set[Int];
+
+rule note(v: Int) = {
+  tried.insert(v);
+}
+
+rule refuse() = {
+  fail Busy;
+}
+
+@idempotent(v)
+@retry(2, backoff: 5s)
+task work(v: Int) = { //~ E-UNSUPPORTED
+  note(v);
+  refuse();
+}
+
+test it_waits = {
+  work.start(1);
+  assert tried == Set(1);
+  work(1);
+}

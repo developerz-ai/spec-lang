@@ -68,6 +68,10 @@ impl<'p> Body<'_, 'p> {
                 "states" => Some((Member::Trace, Type::list(Type::World(self.decl.module)))),
                 _ => None,
             },
+            Type::Group(parts) => {
+                let at = parts.iter().position(|(n, _)| n == name);
+                at.map(|i| (Member::GroupItem(index(i)), parts[i].1.clone()))
+            }
             _ => self.core_prop(e, recv, &t, name),
         };
         match found {

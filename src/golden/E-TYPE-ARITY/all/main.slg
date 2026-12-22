@@ -1,0 +1,9 @@
+state n: Int = 0;
+rule set(v: Int) -> Int = { n = v; return v; }
+
+task one() = { all(set(1)); } //~ E-TYPE-ARITY
+task none_at_all() = { all(); } //~ E-TYPE-ARITY
+task some_named() = { all(a: set(1), set(2)); } //~ E-TYPE-ARITY
+task same_name() = { all(a: set(1), a: set(2)); } //~ E-TYPE-ARITY
+task named_race() = { race(a: set(1), b: set(2)); } //~ E-TYPE-ARITY
+task one_runs() = { race(set(1)); } //~ E-TYPE-ARITY

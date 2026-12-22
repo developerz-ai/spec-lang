@@ -12,6 +12,7 @@ mod note;
 mod params;
 mod parts;
 mod rule;
+mod task;
 mod test;
 mod type_;
 
@@ -104,6 +105,7 @@ impl Lowerer {
             "state" => self.declare_state(info),
             "fn" => self.declare_fn(info, generics),
             "rule" => self.declare_rule(info),
+            "task" => self.declare_task(info),
             "test" => self.declare_test(info),
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
@@ -118,7 +120,7 @@ impl Lowerer {
                     return None;
                 }
             },
-            "task" | "kind" => {
+            "kind" => {
                 self.err(no_kind(decl));
                 return None;
             }

@@ -92,6 +92,8 @@ A parameter whose claims no draw meets is no vacuous check but a red one, `E-GEN
 
 A branch on a value that only an example names is a warning too, `E-SPECIAL`. All of this is found by running, so it can be wrong: more runs may meet the premise, and the value may matter.
 
+A test may end while a task it started waits for its next try. When it neither calls `tasks.drain()` nor reads `tasks`, the warning `E-PENDING` names the task, the step that started it and when the next try comes, and offers `tasks.drain();`; the check has the same as data under `pending`. It changes neither the verdict nor the digest. A timer is no started task, and a law's trace ends where it ends. Only the engine says it: the LIR takes no program with a `task` yet, and the printed tests report no warnings.
+
 ### What no check came to
 
 `test --coverage` lists the ways through the program's own `fn`s and rules, and through the laws that were asked, that no run of any check went:
@@ -660,6 +662,10 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 48. **Which writes are moves.** Every statement that writes is looked at by itself. One to the field of the flow is a move, also to the variant it holds; one around it, of a record or a map, moves each record whose variant differs after it; one that appears or goes has not moved. The move is of the innermost rule whose body has the write (`crates/engine/src/machine/flow.rs`), as the LIR means it ([README](crates/lir/README.md#flows)).
 49. **When `by:` of an edge is asked.** Chosen: before the guards where the parameters name the place and the body certainly writes it, else at the write, of the record and the world as they were before it. A subject that fails says no. A move that is not legal is no question of who: `IllegalMove`, asked of nobody.
 50. **What the check stage says of a move.** Chosen: `E-FLOW-MOVE` for a variant that is written out and that no edge of the rule leads to, from whatever the field holds, and for a rule that writes the field and has no edge. What only the run knows is asked then.
+51. **What a second try may do.** `@retry` does every step again. Chosen: `E-OPEN` for a rule that is a step and, without `@idempotent`, emits, starts, adds to what is there, writes under the clock or a drawn number, or reads a state that a step of the task writes; also for a start of a task without a key (`crates/check/src/repeat.rs`). `@assume("why")` on the task answers it, and every report lists that. What a step is called with is not looked at: `book(Id.fresh())` is another row in each try.
+52. **What a test sees of a run.** Chosen: a call of a task is one try, and its failure is the reply; a run that was started fails for nobody, and `tasks.dead` has it. A test may end while a run waits for its next try, with the warning `E-PENDING` when it does not ask about its tasks; one that starts from it goes on with that run.
+53. **`@within` of a task.** Counted for each try, from its first turn, and asked before each new step; `over: stop` ends a task without a result. The default, which only reports, is refused until a report says it (`crates/ir/src/lower/decl/task.rs`).
+54. **The numbers of runs.** A run without a key is called `#n` in `tasks.dead`, by the number of its start among all starts, those of calls in a test included.
 
 ## Limits
 

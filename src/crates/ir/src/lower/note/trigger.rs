@@ -14,26 +14,32 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
 
 pub(super) const SPECS: &[NoteSpec] = &[
-    NoteSpec { name: "on", takes: Takes::one("a trigger"), on: &["rule", "task"], means_on: &["rule"], repeats: true },
+    NoteSpec {
+        name: "on",
+        takes: Takes::one("a trigger"),
+        on: &["rule", "task"],
+        means_on: &["rule", "task"],
+        repeats: true,
+    },
     NoteSpec {
         name: "retry",
         takes: Takes::Args { first: Some("how often"), named: &["backoff", "on", "exhausted"] },
         on: &["rule", "task"],
-        means_on: &[],
+        means_on: &["task"],
         repeats: true,
     },
     NoteSpec {
         name: "idempotent",
         takes: Takes::one("a key"),
         on: &["rule", "task"],
-        means_on: &["rule"],
+        means_on: &["rule", "task"],
         repeats: false,
     },
     NoteSpec {
         name: "within",
         takes: Takes::Args { first: Some("a time"), named: &["per", "over"] },
         on: &["fn", "rule", "task"],
-        means_on: &[],
+        means_on: &["task"],
         repeats: false,
     },
 ];

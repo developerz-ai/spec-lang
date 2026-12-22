@@ -7,6 +7,8 @@ use spec_lang_engine::machine::policy::{Policy, Timers};
 use spec_lang_engine::{Env, Halt, Interp};
 use spec_lang_ir::{RuleId, load_sources};
 use spec_lang_types::Checked;
+use spec_lang_world::Rng;
+use spec_lang_world::choice::Picks;
 
 const S: i128 = 1_000_000_000;
 
@@ -66,6 +68,13 @@ fn at_one_time_a_test_goes_by_the_order_of_the_source() {
     let mut it = Interp::new(&p).unwrap();
     it.advance(4 * S).unwrap();
     assert_eq!(state(&it, "log"), r#"["second 2s", "first 4s", "second 4s"]"#);
+    // Also where a seed decides the order of all else.
+    for seed in 0..8 {
+        let mut it = Interp::new(&p).unwrap();
+        it.machine.picks = Picks::Drawn(Rng::new(seed));
+        it.advance(4 * S).unwrap();
+        assert_eq!(state(&it, "log"), r#"["second 2s", "first 4s", "second 4s"]"#);
+    }
     // Of one rule, its triggers as they stand.
     let p = program("state n: Int = 0; @on(every(2s)) @on(every(1s)) rule up() = { n = n + 1; }");
     let mut it = Interp::new(&p).unwrap();
@@ -194,6 +203,22 @@ fn a_timer_that_only_makes_others_run_is_a_step() {
     it.advance(S).unwrap();
     let rings = it.machine.log.take().unwrap().iter().filter(|r| r.event.rule() == ring).count();
     assert_eq!(rings, 2);
+}
+
+/// A start makes a run, unless one lives under its key or is done.
+#[test]
+fn a_timer_that_starts_a_run_is_a_step_and_one_that_joins_it_is_none() {
+    let p = program(
+        "state n: Int = 0;
+        rule up() = { n = n + 1; }
+        @idempotent(k) task once(k: Int) = { up(); }
+        @on(every(1s)) rule starts() = { once.start(1); }",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    as_in_a_trace(&mut it);
+    it.advance(3 * S).unwrap();
+    let ran = it.machine.log.take().unwrap().iter().map(|r| r.event.rule()).collect::<Vec<_>>();
+    assert_eq!(ran.iter().filter(|r| **r == Some(rule(&p, "starts"))).count(), 1);
 }
 
 #[test]

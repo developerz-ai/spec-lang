@@ -5,6 +5,7 @@ mod coverage;
 mod find;
 mod mutants;
 mod on;
+mod pending;
 mod special;
 mod trial;
 mod vacuous;
@@ -15,6 +16,7 @@ pub use coverage::with_coverage;
 pub use find::{Answer, NoAnswer, Search, find};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
+use pending::{pending, pending_json};
 use special::special;
 pub(crate) use trial::{ALLOWED, Trial, is_red, like};
 use vacuous::vacuous;
@@ -99,11 +101,12 @@ impl Suite {
     }
 
     /// Say what a run alone does not: the edits that mend what is red, and as warnings the premises nobody met and the
-    /// branches only an example needs. `project` is the one the program is of, its unwritten edits made.
+    /// branches only an example needs, and the tasks a test leaves waiting. `project` is the one the program is of, its unwritten edits made.
     pub fn explain(&mut self, project: &Project, tested: &mut Tested, config: Config, store: &Store) {
         repair(project, &self.loaded, &mut tested.report.checks, Among::All, config, store);
         self.warnings.extend(special(project, &self.loaded, tested, config, store));
         self.warnings.extend(vacuous(&self.loaded, tested));
+        self.warnings.extend(pending(&self.loaded, tested));
     }
 
     /// How many checks of the program are not in the report.
@@ -145,6 +148,7 @@ impl Suite {
                 .set_opt("traces", laws.get(&c.name).and_then(|l| traces(p, narrowing.by(*l), *l, &c.evidence)))
                 .set_opt("diagnostic", found)
                 .set_opt("earlier", c.earlier.then_some(true))
+                .set_opt("pending", pending_json(p, c))
                 .set_opt("digest", c.digest.map(|d| d.to_string()));
             checks.push(check);
         }
@@ -161,6 +165,8 @@ impl Suite {
             .set("failed", report.count(Status::Fail))
             .set("blocked", report.count(Status::Blocked))
             .set_opt("notChosen", Some(self.not_chosen(tested)).filter(|n| *n > 0));
+        let assumed: Vec<Object> =
+            p.assumed().map(|(decl, reason)| Object::new().set("decl", decl).set("reason", reason)).collect();
         let left_out: Vec<String> = self.loaded.not_read.iter().map(|dir| dir.display().to_string()).collect();
         let result = Object::new()
             .set("stage", Stage::Test.as_str())
@@ -168,6 +174,7 @@ impl Suite {
             .set("counts", counts)
             .set("checks", checks.into_iter().collect::<Json>())
             .set("cost", Object::new().set("ran", tested.cost.ran).set("cached", tested.cost.cached))
+            .set_opt("assumed", Some(assumed).filter(|a| !a.is_empty()))
             .set_opt("cache", tested.cache.json())
             .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()));
         Reply::about(&self.loaded, "test", self.green(tested), result, diagnostics)

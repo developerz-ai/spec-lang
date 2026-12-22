@@ -180,6 +180,7 @@ mod tests {
             unmet: Vec::new(),
             vacuous: false,
             took: Took::default(),
+            pending: Vec::new(),
             micros: 0,
         }
     }

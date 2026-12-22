@@ -1,0 +1,58 @@
+// `@retry` does every step again. What the second time does something else is asked, once for each rule.
+event placed(order: Int);
+state log: List[Text];
+state paid: Set[Int];
+state total: Int = 0;
+state amounts: Map[Int, Int];
+
+rule pay(order: Int) = { paid.insert(order); amounts[order] = 3; }
+rule note(order: Int) = { log.push("note {order}"); }
+rule add() = { total = total + 1; }
+rule tell(order: Int) = { placed.emit(order); }
+rule sum() -> Int = total;
+fn is_paid(order: Int) -> Bool = order in paid;
+
+@idempotent(order)
+rule count(order: Int) = { total = total + 1; }
+
+@guard(not is_paid(order) else Paid)
+rule pay_first(order: Int) = { paid.insert(order); }
+
+rule deep(order: Int) = { pay(order); note(order); }
+
+task mail(order: Int) = { pay(order); }
+
+@idempotent(order)
+task keyed(order: Int) = { pay(order); }
+
+@retry(3)
+task work(order: Int) = {
+  pay(order);
+  count(order);
+  sum();
+  mail(order);
+  keyed.start(order);
+  note(order); //~ E-OPEN
+  add(); //~ E-OPEN
+  tell(order); //~ E-OPEN
+  pay_first(order); //~ E-OPEN
+  deep(order); //~ E-OPEN
+  mail.start(order); //~ E-OPEN
+  note(order + 1);
+}
+
+task inner(order: Int) = {
+  add(); //~ E-OPEN
+}
+
+@retry(2)
+task outer(order: Int) = { inner(order); }
+
+@assume("a note for each try is what we want to read")
+@retry(3)
+task admitted(order: Int) = { note(order); }
+
+@retry(1)
+task once(order: Int) = { note(order); }
+
+task never_again(order: Int) = { note(order); }

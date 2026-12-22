@@ -128,7 +128,7 @@ impl Shrinker<'_, '_, '_> {
                     Next::Again(n @ 1..) => changed |= self.shrink_place(part, i, n, Next::Again),
                     Next::Due(n @ 1..) => changed |= self.shrink_place(part, i, n, Next::Due),
                     Next::Advance(by) => changed |= self.shrink_advance(part, i, by),
-                    Next::Ready(0) | Next::Again(0) | Next::Due(0) => {}
+                    Next::Ready(0) | Next::Again(0) | Next::Due(0) | Next::Crash => {}
                 }
                 i += 1;
             }

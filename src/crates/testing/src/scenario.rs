@@ -1,6 +1,7 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
 use crate::given::{Stated, twice};
+use crate::pending::{Pending, Starts, pending};
 use crate::plan::Table;
 use crate::reach::Known;
 use crate::watched::{Together, Watched};
@@ -86,6 +87,15 @@ pub(crate) struct Ran {
     pub(crate) steps: u64,
     /// All that it took, that world too.
     whole: u64,
+    /// The started tasks that still wait at its end, when the test does not ask about them.
+    pub(crate) pending: Vec<Pending>,
+}
+
+impl Ran {
+    /// A run that did not begin.
+    fn none(run: Run) -> Ran {
+        Ran { run, record: None, steps: 0, whole: 0, pending: Vec::new() }
+    }
 }
 
 /// What the runs of one worker share: the initial world, and the end worlds
@@ -376,7 +386,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value>>) -> Ran {
         match self.given(t) {
             Ok(mut it) => self.run_from(&mut it, t, args),
-            Err(run) => Ran { run, record: None, steps: 0, whole: 0 },
+            Err(run) => Ran::none(run),
         }
     }
 
@@ -390,7 +400,8 @@ impl<'p> Ctx<'p> {
         if self.draws && !args.is_empty() && !self.has_parent(t) {
             it.seed(self.world_seed(t, &args));
         }
-        let run = self.run_body(it, t, args).noted(|d| self.refused_unseen(it, d));
+        let mut starts = Starts { before: it.world.flight.drawn.starts, after: Vec::new() };
+        let run = self.run_body(it, t, args, &mut starts).noted(|d| self.refused_unseen(it, d));
         let steps = left - it.steps_left();
         let mut record = it.record.take();
         if let Some(record) = &mut record {
@@ -398,12 +409,17 @@ impl<'p> Ctx<'p> {
                 record.value(&self.prog.qualified(&state.info), &show(self.prog, v));
             }
         }
-        Ran { run, record, steps, whole: it.steps_taken() }
+        let pending = match run {
+            Run::Pass { .. } | Run::Refused(..) => pending(self.prog, t, &starts, &it.world),
+            Run::Fail(_) | Run::Blocked(_) => Vec::new(),
+        };
+        Ran { run, record, steps, whole: it.steps_taken(), pending }
     }
 
     /// What waits runs in an order that the seed and the arguments decide, so the same run is the same story.
     fn order(&self, t: TestId, args: &[Option<Value>]) -> Picks {
-        if self.prog.events.is_empty() {
+        let one_at_a_time = self.prog.rules.iter().all(|r| r.kind == RuleKind::Rule);
+        if self.prog.events.is_empty() && one_at_a_time {
             return Picks::First;
         }
         Picks::Drawn(Rng::new(self.seed_of(t, args, "order")))
@@ -433,7 +449,7 @@ impl<'p> Ctx<'p> {
         })
     }
 
-    fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Run {
+    fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>, starts: &mut Starts) -> Run {
         let test = self.prog.test(t);
         let decl = self.prog.qualified(&test.info);
         let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>| {
@@ -473,6 +489,7 @@ impl<'p> Ctx<'p> {
                 }
                 Err(h) => return stopped(it, h, s.span, Some(format!("body.stmt[{i}]"))),
             }
+            starts.after.push(it.world.flight.drawn.starts);
         }
         match it.check_result(&env, &test.info, &test.result, &value) {
             Ok(()) => Run::Pass { world: it.world.clone(), value },
@@ -504,7 +521,7 @@ pub(crate) fn run_case(
     case: &Case,
     decl: &str,
     at: String,
-) -> Result<Option<Record>, Diag> {
+) -> Result<(Option<Record>, Vec<Pending>), Diag> {
     let prog = ctx.prog;
     let stopped = |h| halt_diag(prog, h, Some(case.span)).in_decl(decl).with_at(at.clone());
     // On a test the arguments are read in its `@given` world, so there is none before that world is built.
@@ -513,6 +530,7 @@ pub(crate) fn run_case(
     };
     let mut it = ctx.interp()?;
     let mut record = ctx.cfg.digests.then(Record::default);
+    let mut pending = Vec::new();
     let got = match of {
         Table::Fn(f) => {
             let args = args(&mut it)?;
@@ -529,9 +547,9 @@ pub(crate) fn run_case(
                     let args = args(&mut it)?;
                     ctx.run_from(&mut it, t, args)
                 }
-                Err(run) => Ran { run, record: None, steps: 0, whole: 0 },
+                Err(run) => Ran::none(run),
             };
-            record = ran.record;
+            (record, pending) = (ran.record, ran.pending);
             match ran.run {
                 Run::Pass { value, .. } => Ok(value),
                 Run::Refused(f, _) => Err(f),
@@ -560,7 +578,7 @@ pub(crate) fn run_case(
         if let Some(record) = &mut record {
             record.line(&shown());
         }
-        return Ok(record);
+        return Ok((record, pending));
     }
     let got = shown();
     Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}"))

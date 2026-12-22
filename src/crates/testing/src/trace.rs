@@ -8,6 +8,7 @@ use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::machine::policy::{Policy, Timers};
+use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
 use spec_lang_ir::laws::{called, start_rules};
 use spec_lang_ir::*;
@@ -31,6 +32,8 @@ pub enum Next {
     Again(u32),
     /// The n-th of the things that are due next happens, at its time, and nothing it causes.
     Due(u32),
+    /// The process stops and starts again: what a run has written down stays.
+    Crash,
     /// The clock moves by so many nanoseconds, and what falls due happens on the way with all it causes.
     Advance(i128),
 }
@@ -44,7 +47,7 @@ impl Choice {
     pub fn call(&self) -> Option<&Rc<Event>> {
         match &self.next {
             Next::Call(e) => Some(e),
-            Next::Ready(_) | Next::Again(_) | Next::Due(_) | Next::Advance(_) => None,
+            Next::Ready(_) | Next::Again(_) | Next::Due(_) | Next::Crash | Next::Advance(_) => None,
         }
     }
 }
@@ -203,11 +206,13 @@ impl TraceRun {
     }
 
     /// Take what happened so far as what led to the start, which is where `it` is. A delivery made before it does not
-    /// come again after it: no step of the trace caused that one.
+    /// come again after it: no step of the trace caused that one. From here on the outside may fail.
     fn starts(&mut self, it: &mut Interp<'_>) {
         let flight = Rc::make_mut(&mut it.world.flight);
         flight.again.clear();
         flight.queue.clear();
+        flight.runs.retain(|_, run| !matches!(run.state, RunState::Live));
+        it.machine.policy.outside = true;
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];
@@ -230,6 +235,7 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
         Next::Ready(n) => ran(it.run_ready(*n as usize)),
         Next::Again(n) => ran(it.run_again(*n as usize)),
         Next::Due(n) => ran(it.run_due(*n as usize)),
+        Next::Crash => ran(it.crash().map(|()| true)),
         Next::Advance(by) => ran(it.advance(*by).map(|()| true)),
     }
 }
@@ -245,13 +251,16 @@ pub(crate) struct Moves {
     timers: Vec<RuleId>,
     /// Time passes.
     timed: bool,
+    /// The process may stop: the law traces `crash`.
+    crash: bool,
 }
 
 impl Moves {
     pub(crate) fn of(prog: &Program, set: &TraceSet) -> Self {
         let timers = prog.timers().into_iter().map(|(r, ..)| r).filter(|r| set.rules.contains(r)).collect();
         let (calls, prefix) = (called(prog, set), start_rules(prog, set));
-        Moves { calls, prefix, timers, timed: prog.is_timed(set) }
+        let crash = set.rules.contains(&prog.core.ids.crash);
+        Moves { calls, prefix, timers, timed: prog.is_timed(set), crash }
     }
 }
 
@@ -266,8 +275,16 @@ fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Option<World>, seed: u64) ->
         it.seed(seed);
     }
     it.machine.log = Some(Vec::new());
-    it.machine.policy =
-        Policy { timers: Timers::Only(moves.timers.clone()), again: true, ties: true, most_due: Some(MOST_DUE) };
+    it.machine.policy = Policy {
+        timers: Timers::Only(moves.timers.clone()),
+        again: true,
+        // On the way to the start every call to the outside is answered.
+        outside: false,
+        crash: moves.crash,
+        steps: true,
+        ties: true,
+        most_due: Some(MOST_DUE),
+    };
     Ok(it)
 }
 
@@ -295,7 +312,7 @@ fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Res
         ready: count(it.waiting()),
         timed: moves.timed,
         again: count(it.repeatable()),
-        ..View::default()
+        crash: moves.crash,
     };
     let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
     Ok(match kind {
@@ -303,8 +320,7 @@ fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Res
         Kind::Ready(n) => Some(Next::Ready(n)),
         Kind::Again(n) => Some(Next::Again(n)),
         Kind::Advance => Some(passes(ctx, it, rng)?),
-        // No trace names `crash` yet, so `view` does not allow it.
-        Kind::Crash => None,
+        Kind::Crash => Some(Next::Crash),
     })
 }
 

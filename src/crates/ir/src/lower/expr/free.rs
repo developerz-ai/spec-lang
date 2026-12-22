@@ -43,6 +43,7 @@ impl Lowerer {
         let AK::Field(of, op) = &callee.kind else { return Ok(None) };
         match self.binding_of(cx, of) {
             Some(Ok(Binding::Decl(DeclRef::Event(e)))) => self.lower_emit(cx, e, op, args, span).map(Some),
+            Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => self.lower_start(cx, r, op, args, span).map(Some),
             _ => Ok(None),
         }
     }

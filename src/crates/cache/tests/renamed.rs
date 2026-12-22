@@ -89,8 +89,8 @@ fn a_new_name_runs_nothing_again() {
         let fresh = ran(&new, &moves, FEW, &Store::Off);
         for (known, fresh) in known.report.checks.iter().zip(&fresh.report.checks) {
             assert_eq!(
-                (&known.name, known.status, &known.evidence, &known.unmet, known.vacuous),
-                (&fresh.name, fresh.status, &fresh.evidence, &fresh.unmet, fresh.vacuous),
+                (&known.name, known.status, &known.evidence, &known.unmet, known.vacuous, &known.pending),
+                (&fresh.name, fresh.status, &fresh.evidence, &fresh.unmet, fresh.vacuous, &fresh.pending),
                 "{name}"
             );
         }
@@ -149,6 +149,30 @@ law says(t: Trace[Move]) = {body};
     assert_eq!(law("world", is_state, "t.states.all(w => \"{w}\".contains(\"tank.level:\"))"), (Status::Fail, 1));
     assert_eq!(law("handed", is_rule, "t.steps.all(s => not text(s.event).contains(\"new\"))"), (Status::Fail, 1));
     assert_eq!(law("silent", is_rule, "t.states.all(w => w.level > -99)"), (Status::Pass, 0));
+}
+
+/// A test says which tasks it leaves waiting, by their names.
+#[test]
+fn the_name_of_a_task_that_waits_counts() {
+    let text = "state n: Int = 0;
+rule no() = { fail Busy; }
+@assume(\"it only fails\") @retry(3, backoff: 5s) task work() = { no(); }
+test leaves_it = { work.start(); assert n == 0; }
+test asks = { work.start(); assert tasks.dead == []; }
+";
+    let libs = LibPath::default();
+    let p = load_sources_with(vec![("m".into(), "m.slg".into(), text.into())], &libs);
+    let p = p.unwrap_or_else(|e| panic!("{}", e.render()));
+    let (new, moves) = renamed(&p, &libs, |d| matches!(d, DeclRef::Rule(_)));
+    let store = store("waits");
+    let left = |t: &Tested| t.report.checks.iter().map(|c| c.pending.clone()).collect::<Vec<_>>();
+    let before = left(&ran(&checked(p), &Moves::default(), FEW, &store));
+    assert_eq!((before[0][0].task.as_str(), before[1].len()), ("m.work", 0));
+    let (after, fresh) = (ran(&new, &moves, FEW, &store), ran(&new, &moves, FEW, &Store::Off));
+    assert_eq!((left(&after)[0][0].task.as_str(), left(&after)), ("m.work_new", left(&fresh)));
+    // Nothing has changed since, so all of it is kept, what waits too.
+    let again = ran(&new, &moves, FEW, &store);
+    assert_eq!((again.cost.ran, left(&again)), (0, left(&fresh)));
 }
 
 /// `w.level` is looked up in the world by its name. When two states change their names, a law that says the same as

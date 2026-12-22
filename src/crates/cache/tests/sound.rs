@@ -71,14 +71,14 @@ fn said(tested: &Tested, digests: bool) -> Vec<String> {
     checks.map(|c| format!("{} {} {:?} {} {}", c.name, c.label, c.status, seen(c), digest(c.digest))).collect()
 }
 
-/// What was tried, the steps it took, and what was waited for in vain. How often a check that failed was run hangs on where its counterexample
+/// What was tried, the steps it took, what was waited for in vain and the tasks left waiting. How often a check that failed was run hangs on where its counterexample
 /// is from.
 fn seen(c: &CheckResult) -> String {
     let calls = if let Evidence::Traces(traces) = &c.evidence { &traces.calls[..] } else { &[] };
     if c.status == Status::Fail {
         return String::new();
     }
-    format!("{} {calls:?} {:?} {} {:?}", c.evidence, c.unmet, c.vacuous, c.took)
+    format!("{} {calls:?} {:?} {} {:?} {:?}", c.evidence, c.unmet, c.vacuous, c.pending, c.took)
 }
 
 /// Whether a check is broken by a case of an earlier run, which a fresh one need not draw.

@@ -20,11 +20,14 @@ use std::path::{Path, PathBuf};
 const EVERY: u64 = 97;
 
 /// Mutants that a check notices and `diff` shows nothing of: decl, what is written instead, and why.
-const UNSEEN: &[(&str, &str, &str)] = &[(
-    "hall.bell.ring_out",
-    "",
-    "it shows only while the pretend `Broken` answers, and `diff` asks with those that answer unasked",
-)];
+const UNSEEN: &[(&str, &str, &str)] = &[
+    (
+        "hall.bell.ring_out",
+        "",
+        "it shows only while the pretend `Broken` answers, and `diff` asks with those that answer unasked",
+    ),
+    ("timers.picky", "true", "its guard refuses at 40s, and the clock of a drawn world stands at 0s"),
+];
 
 /// Why `diff` compares nothing of a declaration, whatever its text: then it says so, and promises nothing.
 const NOT_COMPARED: [&str; 2] = ["it has type parameters", "its body is `foreign`"];

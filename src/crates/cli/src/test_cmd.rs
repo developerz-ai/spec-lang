@@ -224,7 +224,7 @@ impl<'a> Asked<'a> {
         }
         let status = if tested.report.green() { "ok" } else { "failure" };
         tell(&render::stage("test", status, &tested.report.settings()));
-        tell(&render::counts(tested));
+        tell(&render::counts(tested, &suite.loaded.program.prog));
         if let Some(seeds) = &self.seeds {
             let last = tested.report.config.seed;
             let how = if tested.report.green() { "green under each" } else { "red under the last" };

@@ -1,0 +1,135 @@
+//! `all` and `race`: one step of a task that has several bodies, of which one at a time goes on.
+
+use super::task::lost;
+use crate::error::{Halt, Halted};
+use crate::eval::Env;
+use crate::interp::Interp;
+use crate::value::{Failure, Value};
+use crate::world::StepPath;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{Branch, Expr, Over};
+use spec_lang_syntax::Span;
+use std::rc::Rc;
+
+/// How far a body may go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum May {
+    /// To its end.
+    Go,
+    /// Up to the step after the next one that is new.
+    One,
+    /// Up to the first step that is new.
+    Look,
+}
+
+/// How a branch stands: what it gave, its failure, or `None` while it needs a new step.
+type Stands = Option<Result<Value, Rc<Failure>>>;
+
+impl Interp<'_> {
+    /// A step that no journal holds is to be done. A run that is past its time (`@within`) does none any more.
+    pub(super) fn new_step(&mut self) -> Halted<()> {
+        if self.task_frame()?.may == May::Look {
+            return Err(Halt::Paused);
+        }
+        let (task, now) = (self.task_frame()?.run.task, self.world.now);
+        let began = self.run_now()?.began.unwrap_or(now);
+        if let Some(within) = self.prog.rule(task).budget.within.as_ref()
+            && within.over != Over::Report
+            && now - began > within.limit
+        {
+            self.machine.over = Some(within.over);
+            return Err(Halt::Paused);
+        }
+        let frame = self.task_frame()?;
+        if frame.may == May::One {
+            frame.may = May::Look;
+        }
+        Ok(())
+    }
+
+    /// `all(a: f(x), b: g(y))`: what each gives, or the failure of the first in the source that failed.
+    pub(crate) fn all(&mut self, env: &mut Env, branches: &[Branch], _span: Span) -> Halted<Value> {
+        self.wait_for(env, branches, |stands, _| {
+            if let Some(f) = stands.iter().flatten().find_map(|s| s.as_ref().err()) {
+                return Some(Err(f.clone()));
+            }
+            let values: Option<Vec<Value>> = stands.iter().map(|s| s.as_ref()?.as_ref().ok().cloned()).collect();
+            let names = || branches.iter().map(|b| b.name.clone()).collect::<Option<Vec<String>>>();
+            values.map(|vs| {
+                Ok(match names() {
+                    Some(names) => Value::Group(Rc::new(names.into_iter().zip(vs).collect())),
+                    None => Value::Tuple(Rc::new(vs)),
+                })
+            })
+        })
+    }
+
+    /// `race(f(x), timeout(30s))`: what the first that ends well gives. When all failed, the failure of the first in the
+    /// source; when the time is over before, `Timeout`.
+    pub(crate) fn race(
+        &mut self,
+        env: &mut Env,
+        branches: &[Branch],
+        timeout: Option<&Expr>,
+        span: Span,
+    ) -> Halted<Value> {
+        let limit = match timeout.map(|d| self.eval(env, d)).transpose()? {
+            None => None,
+            Some(Value::Time(d)) if d >= 0 => Some(d),
+            Some(_) => return Err(Diag::error("E-CLAIM", span, "a `timeout` of less than nothing").into()),
+        };
+        self.wait_for(env, branches, |stands, waited| {
+            if let Some(v) = stands.iter().flatten().find_map(|s| s.as_ref().ok()) {
+                return Some(Ok(v.clone()));
+            }
+            if stands.iter().all(Option::is_some) {
+                return stands.iter().flatten().next().cloned();
+            }
+            let over = limit.is_some_and(|limit| waited >= limit);
+            over.then(|| Err(Rc::new(Failure { name: "Timeout".into(), ty: None, data: Vec::new() })))
+        })
+    }
+
+    /// Each branch goes as far as it gets without a new step. While `ends` says that this decides nothing, one of those
+    /// that need one makes it. `ends` is told how long the step waits already.
+    fn wait_for(
+        &mut self,
+        env: &mut Env,
+        branches: &[Branch],
+        ends: impl Fn(&[Stands], i128) -> Stands,
+    ) -> Halted<Value> {
+        let path = self.next_step()?;
+        if let Some(gave) = self.done(&path)? {
+            return gave;
+        }
+        let now = self.world.now;
+        let began = *Rc::make_mut(&mut self.run_now()?.journal).began.entry(path.clone()).or_insert(now);
+        loop {
+            let mut stands = Vec::with_capacity(branches.len());
+            for (b, branch) in (0..).zip(branches) {
+                stands.push(self.in_branch(env, &path, b, May::Look, branch)?);
+            }
+            if let Some(end) = ends(&stands, now - began) {
+                let gave = end.map_err(Halt::Fail);
+                self.write_down(path, &gave)?;
+                return gave;
+            }
+            self.new_step()?;
+            let open: Vec<u32> = (0..).zip(&stands).filter(|(_, s)| s.is_none()).map(|(b, _)| b).collect();
+            let which = self.machine.picks.pick(u32::try_from(open.len()).unwrap_or(u32::MAX));
+            let b = open.get(which as usize).copied().ok_or_else(lost)?;
+            let branch = branches.get(b as usize).ok_or_else(lost)?;
+            self.in_branch(env, &path, b, May::One, branch)?;
+        }
+    }
+
+    fn in_branch(&mut self, env: &Env, path: &StepPath, b: u32, may: May, branch: &Branch) -> Halted<Stands> {
+        let mut env = env.clone();
+        match self.branch(path, b, may, |it| it.eval(&mut env, &branch.value))?.0 {
+            Ok(v) => Ok(Some(Ok(v))),
+            Err(Halt::Fail(f)) => Ok(Some(Err(f))),
+            Err(Halt::Paused) => Ok(None),
+            Err(h) => Err(h),
+        }
+    }
+}

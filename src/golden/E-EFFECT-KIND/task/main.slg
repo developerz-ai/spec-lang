@@ -1,0 +1,10 @@
+// Only a task waits.
+state n: Int = 0;
+rule set(v: Int) -> Int = { n = v; return v; }
+task work(v: Int) -> Int = set(v);
+
+rule waits(v: Int) = { work(v); } //~ E-EFFECT-KIND
+rule waits_for_both() = { all(set(1), set(2)); } //~ E-EFFECT-KIND
+rule starts(v: Int) = { work.start(v); }
+fn starts_too(v: Int) = work.start(v); //~ E-EFFECT-KIND
+fn first() -> Int = race(1, 2); //~ E-EFFECT-KIND

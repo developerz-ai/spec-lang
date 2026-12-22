@@ -3,7 +3,7 @@
 use crate::ENGINE;
 use spec_lang_ident::{DeclEntry, Hash, Index};
 use spec_lang_ir::visit::{exprs_of, named_types, walk_expr};
-use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, Ty, TypeDef};
+use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, RuleKind, Ty, TypeDef};
 use spec_lang_testing::{Check, Config, Reads, Table};
 use spec_lang_wire::{Sha256, sha256};
 use std::cell::OnceCell;
@@ -76,7 +76,7 @@ impl<'a> Keys<'a> {
         let sees = Sees::of(p, index, check, &reached, config);
         for at in reached {
             let d = &index.decls[at];
-            let named = sees.name(d.r);
+            let named = sees.name(p, d.r);
             // Its own rows are what it checks. Those of another declaration do nothing here.
             let of = if d.r == check.decl() {
                 entry(d, named, &d.body)
@@ -114,6 +114,8 @@ struct Sees {
     worlds: bool,
     /// The text of a step has the name of the rule or flow that made it.
     steps: bool,
+    /// A test names the tasks it leaves waiting.
+    tasks: bool,
 }
 
 impl Sees {
@@ -136,14 +138,16 @@ impl Sees {
             // What a test's body does is not among its expressions.
             Check::Row(..) | Check::Test(_) | Check::Property(_) => worlds,
         };
-        Sees { worlds: worlds || config.digests, steps: steps || config.digests }
+        let tasks = matches!(check, Check::Test(_) | Check::Property(_) | Check::Row(Table::Test(_), _));
+        Sees { worlds: worlds || config.digests, steps: steps || config.digests, tasks }
     }
 
-    fn name(self, d: DeclRef) -> bool {
+    fn name(self, p: &Program, d: DeclRef) -> bool {
         match d {
             DeclRef::Fn(_) | DeclRef::Const(_) => false,
             DeclRef::State(_) => self.worlds,
-            DeclRef::Rule(_) | DeclRef::Flow(_) => self.steps,
+            DeclRef::Rule(r) => self.steps || (self.tasks && p.rule(r).kind == RuleKind::Task),
+            DeclRef::Flow(_) => self.steps,
             // The text of a value has the name of its type, and the seed of a test comes from its own.
             DeclRef::Type(_)
             | DeclRef::Test(_)

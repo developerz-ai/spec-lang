@@ -24,7 +24,11 @@ fn holds(text: &str) {
 
 /// The trace that breaks the law, and the test it is shown as.
 fn breaks(text: &str) -> (BrokenTrace, String) {
-    let j = judged(text, Config::default());
+    breaks_in(text, Config::default())
+}
+
+fn breaks_in(text: &str, config: Config) -> (BrokenTrace, String) {
+    let j = judged(text, config);
     assert_eq!(j.check.status, Status::Fail, "{text}");
     let Counterexample::Trace(t) = j.found.unwrap().case else { panic!("a law gives a trace") };
     (t, j.check.diag.unwrap().counterexample.unwrap().test)
@@ -40,9 +44,14 @@ state guests: Int = 0;
 
 #[test]
 fn a_call_comes_between_two_things_that_are_due_together() {
-    let (t, test) =
-        breaks(&format!("{DOOR} law law_(t: Trace[enter | open_up | shut]) = t.states.all(w => w.guests == 0);"));
-    assert!(matches!(t.steps[..], [.., Choice { next: Next::Call(_), .. }]), "{:?}", t.steps);
+    // Behind both of them a guest may come too: only the steps around the call say that it came between.
+    let text = format!(
+        "{DOOR} law law_(t: Trace[enter | open_up | shut]) = (1..<t.steps.size - 1).all(i =>
+            not (t.steps[i].event.is(enter()) and t.steps[i - 1].at == t.steps[i + 1].at
+                and not t.steps[i - 1].event.is(enter()) and not t.steps[i + 1].event.is(enter())));"
+    );
+    let (t, test) = breaks_in(&text, Config { steps: 8, ..Config::default() });
+    assert!(matches!(t.steps[..], [.., Choice { next: Next::Call(_), .. }, _]), "{:?}", t.steps);
     assert!(test.contains("clock.advance(1d);"), "{test}");
     assert!(test.contains("due together at 1d: `open_up` first, then `shut`"), "{test}");
 }
@@ -135,4 +144,16 @@ fn the_verdict_and_the_trace_do_not_hang_on_the_number_of_threads() {
     let one = of(1);
     assert_eq!([one[0].0, one[1].0], [Status::Fail, Status::Pass]);
     assert_eq!(one, of(8));
+}
+
+/// What a constant of the program costs is not what the law costs that only draws lengths of time near it.
+#[test]
+fn a_law_does_not_pay_for_the_lengths_it_draws_near() {
+    let took = |length: &str| {
+        let text = "state n: Int = 0; @on(every(1s)) rule up() = { n = if n < 3 then n + 1 else 3; }";
+        judged(&format!("const LONG: Time = {length}; {text} law law_(t: Trace[up]) = true;"), Config::default())
+            .check
+            .took
+    };
+    assert_eq!(took("5050s"), took("(1..=100).sum() * 1s"));
 }

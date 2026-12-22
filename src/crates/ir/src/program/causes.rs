@@ -1,6 +1,6 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
-use super::{Program, Timer};
+use super::{Backoff, Program, RuleKind, Timer};
 use crate::expr::{Callee, Effect, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
@@ -11,17 +11,69 @@ use crate::visit::{exprs_of, walk_expr};
 use std::collections::BTreeSet;
 
 impl Program {
-    /// The rules of a trace and those they cause, to the last: who listens to an event that one of them emits. In the
-    /// order of the ids. A rule that is only called inside another is no step of its own, and is not among them.
+    /// The rules and tasks of a trace and those they cause, to the last: who listens to an event that one of them emits,
+    /// a task that one of them starts, the rules that are steps of a task, and the one it leaves behind when it fails for
+    /// good. In the order of the ids. A rule that is only called inside another is no step of its own, and is not among
+    /// them.
     pub fn caused_by(&self, set: &TraceSet) -> Vec<RuleId> {
         let mut caused: BTreeSet<RuleId> = set.rules.iter().copied().collect();
         let mut todo: Vec<RuleId> = set.rules.clone();
         while let Some(r) = todo.pop() {
             let events = self.emitted_by(r);
             let heard = events.iter().flat_map(|e| self.event(*e).listeners.iter().map(|l| l.rule));
-            todo.extend(heard.filter(|r| caused.insert(*r)));
+            let of = self.rule(r);
+            let steps = if of.kind == RuleKind::Task { self.steps_of(r) } else { BTreeSet::new() };
+            let left = of.retry.iter().filter_map(|x| x.exhausted.as_ref()).map(|x| x.rule);
+            let next = heard.chain(self.started_by(r)).chain(steps).chain(left);
+            todo.extend(next.filter(|r| caused.insert(*r)));
         }
         caused.into_iter().collect()
+    }
+
+    /// The rules that the task `r` calls, itself or in a task that it calls: each is a commit of its own.
+    fn steps_of(&self, r: RuleId) -> BTreeSet<RuleId> {
+        let mut out = BTreeSet::new();
+        let (mut seen, mut todo) = (BTreeSet::from([r]), vec![r]);
+        while let Some(r) = todo.pop() {
+            for x in self.called_in(r) {
+                match self.rule(x).kind {
+                    RuleKind::Rule => drop(out.insert(x)),
+                    RuleKind::Task if seen.insert(x) => todo.push(x),
+                    RuleKind::Task => {}
+                }
+            }
+        }
+        out
+    }
+
+    /// The tasks that a commit of the rule `r` may start, or the task `r` itself.
+    fn started_by(&self, r: RuleId) -> BTreeSet<RuleId> {
+        let mut out = BTreeSet::new();
+        let (mut seen, mut todo) = (BTreeSet::from([r]), vec![r]);
+        while let Some(r) = todo.pop() {
+            for e in exprs_of(self, DeclRef::Rule(r)) {
+                walk_expr(self, e, &mut |x| {
+                    if let ExprKind::Start { task, .. } = &x.kind {
+                        out.insert(*task);
+                    }
+                });
+            }
+            todo.extend(self.called_in(r).into_iter().filter(|x| seen.insert(*x)));
+        }
+        out
+    }
+
+    /// The rules and tasks that `r` calls by name.
+    fn called_in(&self, r: RuleId) -> BTreeSet<RuleId> {
+        let mut out = BTreeSet::new();
+        for e in exprs_of(self, DeclRef::Rule(r)) {
+            walk_expr(self, e, &mut |x| {
+                if let ExprKind::Call { callee: Callee::Rule(r), .. } = &x.kind {
+                    out.insert(*r);
+                }
+            });
+        }
+        out
     }
 
     /// The events a commit of `r` may emit: its own, and those of the rules it calls.
@@ -52,10 +104,11 @@ impl Program {
         all
     }
 
-    /// Whether time passes in a trace of `set`: a timer calls a rule of it, or something that runs in it reads the clock.
+    /// Whether time passes in a trace of `set`: a timer calls a rule of it, a task runs in it, or something that runs in
+    /// it reads the clock.
     pub fn is_timed(&self, set: &TraceSet) -> bool {
         let by_timer = self.timers().iter().any(|(r, ..)| set.rules.contains(r));
-        by_timer || self.caused_by(set).into_iter().any(|r| self.reads_clock(r))
+        by_timer || self.caused_by(set).into_iter().any(|r| self.rule(r).kind == RuleKind::Task || self.reads_clock(r))
     }
 
     /// Whether `r`, or anything it reaches, reads the time.
@@ -92,6 +145,13 @@ impl Program {
                         out.extend(n.whole());
                     }
                 });
+            }
+            if let DeclRef::Rule(r) = d {
+                let r = self.rule(r);
+                out.extend(r.budget.within.iter().map(|w| w.limit));
+                out.extend(
+                    r.retry.iter().filter_map(|x| if let Backoff::Fixed(d) = x.backoff { Some(d) } else { None }),
+                );
             }
         }
         out

@@ -1,0 +1,6 @@
+state n: Int = 0;
+rule set(v: Int) -> Int = { n = v; return v; }
+task work(v: Int) -> Int = set(v);
+
+rule starts() = { work.begin(1); } //~ E-NAME-UNKNOWN
+rule starts_a_rule() = { set.start(1); } //~ E-NAME-UNKNOWN

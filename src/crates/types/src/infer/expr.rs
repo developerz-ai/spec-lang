@@ -8,8 +8,8 @@ use crate::ty::{Type, erase, holds_float};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
-    Arm, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, NONE_TAG, Pattern,
-    Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
+    Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, NONE_TAG,
+    Pattern, Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -111,6 +111,8 @@ impl<'p> Body<'_, 'p> {
             }
             K::Match { scrutinee, arms } => self.matched(scrutinee, arms, goal),
             K::Block(b) => self.value_block(b, goal),
+            K::All { branches } => self.all(branches),
+            K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
             K::Around { x, by } => {
                 let t = self.number(x, Why::Bound);
                 self.spread(&t, x, by)
@@ -124,8 +126,6 @@ impl<'p> Body<'_, 'p> {
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::All { .. }
-            | K::Race { .. }
             | K::Liveness { .. }
             | K::Borrow { .. }
             | K::Take { .. }
@@ -135,6 +135,21 @@ impl<'p> Body<'_, 'p> {
             | K::DeviceWrites(_)
             | K::LiveValues { .. } => self.unsupported(e.span, e.kind.form()),
         }
+    }
+
+    /// `all(f(x), g(y))` gives a tuple, `all(a: f(x), b: g(y))` one whose parts are read by their names.
+    fn all(&mut self, branches: &'p [Branch]) -> Type {
+        let parts: Vec<Type> = branches.iter().map(|b| self.synth(&b.value)).collect();
+        let names: Option<Vec<String>> = branches.iter().map(|b| b.name.clone()).collect();
+        names.map_or(Type::Tuple(parts.clone()), |names| Type::Group(names.into_iter().zip(parts).collect()))
+    }
+
+    /// `race(f(x), g(y), timeout(5s))`: every branch gives a value of one type.
+    fn race(&mut self, branches: &'p [Branch], timeout: Option<&'p Expr>, goal: Goal<'_, 'p>) -> Type {
+        if let Some(d) = timeout {
+            self.check(d, &Type::Time, Why::Argument { name: "d", of: "timeout" });
+        }
+        branches.iter().fold(Type::Never, |so_far, b| self.branch(so_far, &b.value, goal))
     }
 
     /// One more part that gives the value of a form: `goal`, or what the parts before it gave.

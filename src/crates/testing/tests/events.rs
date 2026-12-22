@@ -54,7 +54,7 @@ fn shape(t: &BrokenTrace) -> Vec<String> {
         Next::Call(_) => "C".to_string(),
         Next::Ready(n) => n.to_string(),
         Next::Again(n) => format!("again {n}"),
-        Next::Due(_) | Next::Advance(_) => panic!("no time passes here"),
+        Next::Due(_) | Next::Advance(_) | Next::Crash => panic!("no time passes here"),
     };
     t.steps.iter().map(one).collect()
 }

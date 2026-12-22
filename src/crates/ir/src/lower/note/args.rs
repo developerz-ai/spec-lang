@@ -146,9 +146,14 @@ pub(crate) fn dotted(e: &ast::Expr) -> Option<String> {
     }
 }
 
+/// Every note named `name`, in written order.
+pub(crate) fn notes_named<'a>(notes: &'a [ast::Note], name: &str) -> impl Iterator<Item = &'a ast::Note> {
+    notes.iter().filter(move |n| n.path.dotted() == name)
+}
+
 /// The clauses of every note named `name`, in written order.
 pub(crate) fn clauses<'a>(notes: &'a [ast::Note], name: &str) -> impl Iterator<Item = &'a ast::Expr> {
-    notes.iter().filter(move |n| n.path.dotted() == name).flat_map(|n| n.args.iter().flatten()).map(|a| &a.value)
+    notes_named(notes, name).flat_map(|n| n.args.iter().flatten()).map(|a| &a.value)
 }
 
 /// The text of the note `name`, and where the note stands.

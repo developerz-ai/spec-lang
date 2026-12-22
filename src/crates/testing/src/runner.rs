@@ -133,7 +133,7 @@ impl<'p> Runner<'p> {
     }
 
     fn judged(&self, check: Check, ended: Ended, traces: Traces, start: &Stopwatch) -> Judged {
-        let Ended { status, diag, found, digest } = ended;
+        let Ended { status, diag, found, digest, pending } = ended;
         let evidence = match diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
             Some(d) => Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string())),
             None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),
@@ -150,7 +150,8 @@ impl<'p> Runner<'p> {
             (Vec::new(), false)
         };
         let passed = CheckResult::passed(self.prog, check, evidence);
-        Judged { check: CheckResult { status, diag, digest, unmet, vacuous, micros, ..passed }, found, came }
+        let check = CheckResult { status, diag, digest, unmet, vacuous, pending, micros, ..passed };
+        Judged { check, found, came }
     }
 
     fn end(&mut self, check: Check, traces: &mut Traces) -> Ended {
@@ -162,13 +163,13 @@ impl<'p> Runner<'p> {
             Check::Row(table, i) => {
                 let decl = self.prog.qualified(self.prog.info(check.decl()));
                 match run_case(ctx, table, &table.rows(self.prog)[i], &decl, at_row(i)) {
-                    Ok(record) => Ended::pass(record.as_ref().map(Digest::from)),
+                    Ok((record, pending)) => Ended::pass(record.as_ref().map(Digest::from)).leaving(pending),
                     Err(d) => Ended::stopped(d),
                 }
             }
             Check::Test(t) | Check::Property(t) => {
-                let Ran { run, record, .. } = ctx.end_of(t);
-                let pass = || Ended::pass(record.as_ref().map(Digest::from));
+                let Ran { run, record, pending, .. } = ctx.end_of(t);
+                let pass = || Ended::pass(record.as_ref().map(Digest::from)).leaving(pending);
                 run.failure().map_or_else(pass, Ended::stopped)
             }
             Check::Law(l) => run_law(ctx, l, traces),

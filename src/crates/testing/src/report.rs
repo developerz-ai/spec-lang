@@ -1,5 +1,6 @@
 //! Results, and how a person reads them.
 
+use crate::pending::Pending;
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
@@ -192,6 +193,9 @@ pub struct CheckResult {
     /// The evaluation steps of a check that was run or passed before; with `jobs` above 1 a test that it starts from can
     /// count more than once.
     pub took: Took,
+    /// The started tasks that still waited when a test ended, and that it does not ask about. Of a property those of the
+    /// first run that left any.
+    pub pending: Vec<Pending>,
     pub micros: u128,
 }
 
@@ -213,6 +217,7 @@ impl CheckResult {
             unmet: Vec::new(),
             vacuous: false,
             took: Took::default(),
+            pending: Vec::new(),
             micros: 0,
         }
     }

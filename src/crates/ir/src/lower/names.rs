@@ -77,10 +77,10 @@ impl Lowerer {
         }
     }
 
-    /// `now`: a function or a constant that core offers. It loses to every other name.
+    /// `now`: a function, a rule or a constant that core offers. It loses to every other name.
     pub(crate) fn core_decl(&self, name: &str) -> Option<DeclRef> {
         let Some(Binding::Decl(d)) = self.scopes.member(CORE, name) else { return None };
-        let offered = matches!(d, DeclRef::Fn(_) | DeclRef::Const(_));
+        let offered = matches!(d, DeclRef::Fn(_) | DeclRef::Const(_) | DeclRef::Rule(_));
         (offered && self.prog.info(d).is_pub).then_some(d)
     }
 

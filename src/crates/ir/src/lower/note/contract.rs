@@ -31,7 +31,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "guard",
         takes: Takes::Clauses("condition else Error"),
         on: &["rule", "task"],
-        means_on: &["rule"],
+        means_on: &["rule", "task"],
         repeats: true,
     },
     NoteSpec {
@@ -45,7 +45,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "uses",
         takes: Takes::AnyClauses("place.read"),
         on: &["fn", "rule", "task", "handler", "operation"],
-        means_on: &["fn", "rule", "handler", "operation"],
+        means_on: &["fn", "rule", "task", "handler", "operation"],
         repeats: false,
     },
 ];

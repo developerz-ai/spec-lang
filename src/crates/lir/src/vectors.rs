@@ -456,7 +456,7 @@ impl<'j> Reader<'j> {
                 let rule = self.named_rule(rule.as_str()?)?;
                 let own = self.param_names(task)?;
                 let place = |p: &str| own.iter().position(|n| *n == p).map(id32);
-                let args = self.param_names(rule)?.into_iter().map(place).collect::<Option<_>>()?;
+                let args = self.param_names(rule)?.into_iter().map(|p| place(p).map(Some)).collect::<Option<_>>()?;
                 Some(Exhausted { rule, args, span: nowhere() })
             }
         };

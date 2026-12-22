@@ -62,11 +62,12 @@ impl Lowerer {
             return Err(IrError::error("E-NAME-KIND", span, msg));
         }
         let wrong = match o.kind {
-            OpKind::Rule if cx.body != BodyKind::Rule => Some("an effect: only a rule sends it"),
+            OpKind::Rule if !matches!(cx.body, BodyKind::Rule | BodyKind::Task) => {
+                Some("an effect: only a rule or a task sends it")
+            }
             OpKind::Test if cx.body != BodyKind::Test => Some("a test handler: only tests read it"),
-            // No body of a task is built: `kind_of` refuses the declaration.
-            OpKind::Task => Some("a call that waits for its reply: only a task makes it"),
-            OpKind::Rule | OpKind::Fn | OpKind::Test => None,
+            OpKind::Task if cx.body != BodyKind::Task => Some("a call that waits for its reply: only a task makes it"),
+            OpKind::Rule | OpKind::Fn | OpKind::Test | OpKind::Task => None,
         };
         if let Some(what) = wrong {
             return Err(IrError::error("E-EFFECT-KIND", span, format!("`{written}` is {what}")));

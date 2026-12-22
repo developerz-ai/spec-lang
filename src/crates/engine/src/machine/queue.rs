@@ -5,15 +5,22 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::{Interp, Outcome};
 use crate::value::{Event, Value};
-use crate::world::{Cause, Item};
+use crate::world::{Cause, Item, RunKey, RunState};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{Args, EventId, RuleId};
+use spec_lang_ir::{Args, EventId, RuleId, RuleKind};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// What may follow one call before the engine takes it for a circle.
 const MOST: u32 = 100_000;
+
+/// Something that may run now.
+enum Ready {
+    /// By its place in the queue.
+    Item(usize),
+    Run(RunKey),
+}
 
 impl Interp<'_> {
     /// `placed.emit(order)`: its listeners run once this rule has committed. The queue is a part of the world, so a rule
@@ -33,16 +40,12 @@ impl Interp<'_> {
         Ok(Value::Unit)
     }
 
-    /// `ship.start(order)`: the task runs once this rule has committed.
-    pub(crate) fn start(&mut self, _env: &mut Env, _task: RuleId, _args: &Args, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`start`"))
-    }
-
-    /// The places in the queue of what may run now: the first of each lane, in the order they were asked for.
-    fn ready(&self) -> Vec<usize> {
+    /// What may run now: the first of each lane, in the order they were asked for, then the runs that do not sleep.
+    fn ready(&self) -> Vec<Ready> {
         let mut lanes = BTreeSet::new();
         let queue = self.world.flight.queue.iter().enumerate();
-        queue.filter(|(_, item)| lanes.insert(item.lane())).map(|(i, _)| i).collect()
+        let first = queue.filter(|(_, item)| lanes.insert(item.lane())).map(|(i, _)| Ready::Item(i));
+        first.chain(self.awake().into_iter().map(Ready::Run)).collect()
     }
 
     /// How many things may run now.
@@ -50,9 +53,10 @@ impl Interp<'_> {
         self.ready().len()
     }
 
-    /// Every delivery that waits.
+    /// How much has begun and not ended: every delivery that waits, and every run.
     pub(super) fn under_way(&self) -> usize {
-        self.world.flight.queue.len()
+        let flight = &self.world.flight;
+        flight.queue.len() + flight.runs.values().filter(|r| matches!(r.state, RunState::Live)).count()
     }
 
     /// How many deliveries that were made may come once more.
@@ -62,12 +66,16 @@ impl Interp<'_> {
 
     /// Run the `n`-th thing that waits. `false`: there are not that many.
     pub fn run_ready(&mut self, n: usize) -> Halted<bool> {
-        let Some(at) = self.ready().get(n).copied() else { return Ok(false) };
+        let at = match self.ready().into_iter().nth(n) {
+            None => return Ok(false),
+            Some(Ready::Run(key)) => return self.turn(&key).map(|()| true),
+            Some(Ready::Item(at)) => at,
+        };
         let flight = Rc::make_mut(&mut self.world.flight);
         let item = flight.queue.remove(at);
         // What a lane has delivered never comes again after its next one.
         flight.again.retain(|i| i.lane() != item.lane());
-        if self.machine.policy.again {
+        if self.machine.policy.again && matches!(item.cause, Cause::Event(_)) {
             flight.again.push(item.clone());
         }
         self.deliver(&item)?;
@@ -84,7 +92,7 @@ impl Interp<'_> {
         Ok(true)
     }
 
-    /// The listener's own commit. When it refuses, the delivery was made all the same: only a task tries again.
+    /// The listener's own commit; of a task, its start. When it refuses, the delivery was made all the same.
     fn deliver(&mut self, item: &Item) -> Halted<()> {
         let args = self.args_of(item);
         self.call_by_itself(item.to, args)
@@ -93,7 +101,11 @@ impl Interp<'_> {
     /// A call that nobody waits for: a refusal is remembered, for a test that fails to tell.
     pub(super) fn call_by_itself(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<()> {
         let event = Event::call(r, args.iter().map_while(Option::clone).collect());
-        match self.outcome_of(r, args) {
+        let gave = match self.prog.rule(r).kind {
+            RuleKind::Rule => self.outcome_of(r, args),
+            RuleKind::Task => self.begun(r, args),
+        };
+        match gave {
             Ok(Outcome::Ok(_)) => {}
             Ok(Outcome::Refused(f)) => self.machine.refused.push((event, f)),
             Err(h) => return Err(self.while_running(h, &event)),
@@ -109,7 +121,7 @@ impl Interp<'_> {
                 let of = self.prog.event(*e).listeners.iter().find(|l| l.rule == item.to);
                 of.iter().flat_map(|l| &l.args).map(|i| given(*i)).collect()
             }
-            Cause::Start | Cause::Exhausted(_) => item.args.iter().cloned().map(Some).collect(),
+            Cause::Exhausted(which) => which.iter().map(|i| given(*i)).collect(),
         }
     }
 
@@ -128,7 +140,7 @@ impl Interp<'_> {
     }
 
     /// `h` with a note of what ran.
-    fn while_running(&self, h: Halt, event: &Event) -> Halt {
+    pub(super) fn while_running(&self, h: Halt, event: &Event) -> Halt {
         let note =
             |d: Box<Diag>| Box::new(d.with_note(format!("while running {}", crate::display::call(self.prog, event))));
         match h {

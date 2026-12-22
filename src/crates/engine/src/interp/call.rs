@@ -84,14 +84,14 @@ impl Interp<'_> {
     }
 
     /// A call has its arguments, and nothing of it has run.
-    pub(super) fn made(&self, to: DeclRef, env: &Env) {
+    pub(crate) fn made(&self, to: DeclRef, env: &Env) {
         if let Some(watch) = &self.watch {
             watch.called(to, || env.values(), &self.world);
         }
     }
 
     /// What the body of `decl` gives, in whichever form it is written.
-    pub(super) fn body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
+    pub(crate) fn body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
         self.went(decl.name_span, &Value::Bool(true));
         self.enters(decl, env);
         let gave = self.run_body(env, decl, body);

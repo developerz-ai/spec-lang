@@ -222,3 +222,21 @@ fn the_answer_does_not_depend_on_the_threads() {
     let with = |jobs| diff(&old, &new, &[], Config { traces: 60, jobs, ..Config::default() }).unwrap();
     assert_eq!(with(1), with(7));
 }
+
+/// A task is called as a test calls it: its reply is there, and so is what its steps wrote.
+#[test]
+fn a_task_is_called_to_its_end() {
+    let of_task = |body: &str| {
+        format!(
+            "state n: Int = 0;
+rule up(k: 0..=9) -> Int = {{ n = n + k; return n; }}
+task add(k: 0..=9) -> Int = {{ let a = up(k); {body} }}
+test adds = {{ add(4) -> 4; }}
+"
+        )
+    };
+    let d = between("task", &of_task("return a;"), &of_task("return a + 1;"));
+    assert_eq!(lines(of(&d, "m.add")), ["add(0): 0 -> 1"]);
+    let d = between("task-step", &of_task("return a;"), &of_task("up(1); return a;"));
+    assert!(!lines(of(&d, "m.add")).is_empty(), "what a step wrote is not the same: {d:#?}");
+}

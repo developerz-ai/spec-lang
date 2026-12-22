@@ -16,13 +16,13 @@ mod reason;
 mod trigger;
 mod vocabulary;
 
-pub(crate) use args::{NoteScope, clauses, dotted, num_of};
+pub(crate) use args::{NoteScope, clauses, dotted, notes_named, num_of};
 
 use super::Lowerer;
 use super::cx::R;
 use crate::error::IrError;
 use crate::ids::{DeclRef, ModuleId};
-use crate::program::{Meaning, NoteUse};
+use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast;
@@ -65,6 +65,7 @@ fn core_note(name: &str) -> Option<&'static NoteSpec> {
 #[derive(Default)]
 struct Notes {
     why: Option<(String, Span)>,
+    assume: Option<(String, Span)>,
     /// Those of libraries and programs, but no trigger.
     words: Vec<NoteUse>,
 }
@@ -74,7 +75,7 @@ impl Lowerer {
     /// takes. Gives `d` what they say of it.
     pub(crate) fn read_notes(&mut self, d: DeclRef, kind: &str, decl: &ast::Decl) -> R<()> {
         let module = self.decl_module(d);
-        let Notes { why, words } = self.notes(NoteScope { module, decl: Some(decl) }, kind, &decl.notes)?;
+        let Notes { why, assume, words } = self.notes(NoteScope { module, decl: Some(decl) }, kind, &decl.notes)?;
         if let DeclRef::App(a) = d {
             self.prog.apps[a.index()].notes = words;
         } else {
@@ -82,6 +83,7 @@ impl Lowerer {
         }
         let info = self.prog.info_mut(d);
         (info.why, info.why_span) = why.unzip();
+        info.assume = assume.map(|(reason, span)| Assume { reason, span });
         Ok(())
     }
 
@@ -91,7 +93,7 @@ impl Lowerer {
     }
 
     fn notes(&mut self, at: NoteScope<'_>, kind: &str, notes: &[ast::Note]) -> R<Notes> {
-        let mut out = Notes { why: text_of(notes, "why")?, words: Vec::new() };
+        let mut out = Notes { why: text_of(notes, "why")?, assume: text_of(notes, "assume")?, words: Vec::new() };
         let mut seen: Vec<String> = Vec::new();
         for n in notes {
             let name = n.path.dotted();

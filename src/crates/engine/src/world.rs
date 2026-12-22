@@ -3,7 +3,7 @@
 use crate::value::{Failure, Value};
 use spec_lang_ir::{EventId, RuleId, TypeId};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// Two worlds are equal, and ordered, by `states`, `live` and `devices`: what is under way and the time are how they
@@ -66,7 +66,7 @@ pub struct Flight {
     /// Since when each place of a flow has its variant.
     pub entered: BTreeMap<FlowPlace, i128>,
     /// The runs that failed their last try, in the order they ended.
-    pub dead: Vec<RunKey>,
+    pub dead: Vec<Dead>,
     pub drawn: Drawn,
 }
 
@@ -78,19 +78,26 @@ pub struct Drawn {
     pub entropy: u64,
     /// `Id.fresh()`.
     pub ids: u64,
-    /// Starts of tasks without a key.
+    /// Runs of tasks.
     pub starts: u64,
 }
 
-/// A delivery or a start that waits.
+/// A delivery, or a call that a run left behind, which waits.
 #[derive(Clone, Debug)]
 pub struct Item {
     /// The commit that asked for it.
     pub commit: u64,
     pub to: RuleId,
-    /// Of the event, in the order of its parameters.
+    /// Of the event, in the order of its parameters; of the task, when a run of it asked.
     pub args: Rc<Vec<Value>>,
     pub cause: Cause,
+}
+
+impl Flight {
+    /// How much a test runs before its next step: every delivery that waits, and every run that does not sleep.
+    pub fn ready(&self) -> usize {
+        self.queue.len() + self.runs.values().filter(|r| r.is_awake()).count()
+    }
 }
 
 impl Item {
@@ -104,10 +111,8 @@ impl Item {
 pub enum Cause {
     /// A listener of this event.
     Event(EventId),
-    /// `task.start(..)`.
-    Start,
-    /// The rule a task names for a run that failed its last try.
-    Exhausted(RunKey),
+    /// The rule a task names for a run that failed its last try: which argument each of its parameters takes.
+    Exhausted(Vec<Option<u32>>),
 }
 
 /// A run of a task.
@@ -121,6 +126,7 @@ pub struct RunKey {
 pub enum RunId {
     /// By the task's `@idempotent` key: a second start with it is the same run.
     Keyed(Value),
+    /// By the number of the start.
     Fresh(u64),
 }
 
@@ -129,13 +135,28 @@ pub struct Run {
     /// Its place among the starts.
     pub seq: u64,
     pub args: Rc<Vec<Value>>,
-    /// Which try this is, from 1.
+    /// Which attempt of its key this is, from 1.
     pub attempt: u32,
-    pub began: i128,
-    /// When it may go on.
-    pub due: i128,
+    /// Which of its own.
+    pub tries: u32,
+    /// When this attempt began: at its first turn.
+    pub began: Option<i128>,
+    /// Until when it sleeps.
+    pub due: Option<i128>,
     pub journal: Rc<Journal>,
     pub state: RunState,
+}
+
+impl Run {
+    pub fn new(seq: u64, args: Rc<Vec<Value>>, attempt: u32) -> Run {
+        let journal = Rc::default();
+        Run { seq, args, attempt, tries: 1, began: None, due: None, journal, state: RunState::Live }
+    }
+
+    /// It may make its next step now.
+    pub fn is_awake(&self) -> bool {
+        matches!(self.state, RunState::Live) && self.due.is_none()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -145,8 +166,17 @@ pub enum RunState {
     Done(Value),
 }
 
-/// The steps that are done. A run that starts over takes their results from here.
-pub type Journal = BTreeMap<StepPath, Entry>;
+/// What an attempt has done. Its body, evaluated again, takes it from here.
+#[derive(Clone, Debug, Default)]
+pub struct Journal {
+    pub steps: BTreeMap<StepPath, Entry>,
+    /// The states that a body read itself, each by its number among those.
+    pub looks: BTreeMap<StepPath, Value>,
+    /// When each `all` and `race` was reached.
+    pub began: BTreeMap<StepPath, i128>,
+    /// The bodies whose guards have said yes: they are asked once.
+    pub admitted: BTreeSet<StepPath>,
+}
 
 #[derive(Clone, Debug)]
 pub enum Entry {
@@ -154,9 +184,18 @@ pub enum Entry {
     Failed(Rc<Failure>),
 }
 
-/// The number of a step, then branch and number inside each `all` and `race` around it.
+/// The number of a step, or before it branch and number of each step around it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StepPath(pub Vec<u32>);
+
+/// A started run that failed its last try.
+#[derive(Clone, Debug)]
+pub struct Dead {
+    pub run: RunKey,
+    pub attempt: u32,
+    pub error: Rc<Failure>,
+    pub at: i128,
+}
 
 /// The first call of an `@idempotent` rule with a key.
 #[derive(Clone, Debug, PartialEq, Eq)]

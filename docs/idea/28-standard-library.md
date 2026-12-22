@@ -251,6 +251,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
 | `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |
+| `tasks.dead: List[Dead]` | test | the runs that ended in failure, in the order they ended, each `Dead(task, key, attempt, error, at)`; a run is in it once, and leaves it when it ends well under its key |
 
 `@given(place -> value)` replaces that place. Handlers apply left to right.
 

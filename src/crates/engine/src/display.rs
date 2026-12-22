@@ -3,7 +3,7 @@
 
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{DeclRef, ModuleId, Program, RuleDecl, Ty, TyText, TypeDef, TypeId, dim_text};
+use spec_lang_ir::{DeclRef, ModuleId, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -161,20 +161,30 @@ fn tuple_end(n: usize) -> &'static str {
 
 /// `board.done(2)`: a rule call, its module's last word before it, named arguments after the first.
 pub fn call(p: &Program, e: &crate::value::Event) -> String {
-    let named = |r: &RuleDecl| {
-        let module = p.module(r.info.module).name.rsplit('.').next().unwrap_or("");
-        format!("{module}.{}", r.info.name)
-    };
-    called(&Names { p, from: None }, e, named)
+    called(&Names { p, from: None }, e, |r| by_module(p, r))
 }
 
-/// The same as the module `from` writes it; `None` where the rule has no name there.
-pub fn call_in(p: &Program, e: &crate::value::Event, from: ModuleId) -> Option<String> {
+/// The same as a test makes it: `mail.deliver.start(2)`, for a trace does not wait for a task.
+pub fn made(p: &Program, e: &crate::value::Event) -> String {
+    called(&Names { p, from: None }, e, |r| by_module(p, r) + begins(r))
+}
+
+/// [`made`] as the module `from` writes it; `None` where the rule has no name there.
+pub fn made_in(p: &Program, e: &crate::value::Event, from: ModuleId) -> Option<String> {
     let name = match e.source {
         Source::Rule(r) => p.name_in(from, DeclRef::Rule(r))?,
         Source::Deadline { .. } => return None,
     };
-    Some(called(&Names { p, from: Some(from) }, e, |_| name.clone()))
+    Some(called(&Names { p, from: Some(from) }, e, |r| format!("{name}{}", begins(r))))
+}
+
+fn begins(r: &RuleDecl) -> &'static str {
+    if r.kind == RuleKind::Task { ".start" } else { "" }
+}
+
+fn by_module(p: &Program, r: &RuleDecl) -> String {
+    let module = p.module(r.info.module).name.rsplit('.').next().unwrap_or("");
+    format!("{module}.{}", r.info.name)
 }
 
 fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> String) -> String {

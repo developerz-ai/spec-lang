@@ -202,7 +202,7 @@ fn effects_unused<'p>(
 
 /// A law that reads states by name checks nothing about a rule that has no say in them: it writes none, causes nobody
 /// to and writes nothing that a rule which does reads, as a guard may. A law that asks for the steps of a rule by name
-/// is about that rule too.
+/// is about that rule too, and a crash stops every one.
 fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Diag>) {
     for d in p.own() {
         let DeclRef::Law(l) = d else { continue };
@@ -233,7 +233,9 @@ fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Di
             .iter()
             .filter(|r| {
                 let caused = p.caused_by(&TraceSet { rules: vec![**r], writers: Vec::new() });
-                caused.iter().all(|c| effects[c.index()].writes.is_disjoint(&matter)) && !named(**r)
+                caused.iter().all(|c| effects[c.index()].writes.is_disjoint(&matter))
+                    && !named(**r)
+                    && **r != p.core.ids.crash
             })
             .map(|r| p.rule(*r).info.name.as_str())
             .collect();

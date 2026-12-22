@@ -3,6 +3,7 @@
 use super::Interp;
 use crate::error::Halted;
 use crate::eval::Env;
+use crate::machine::Frame;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
@@ -21,9 +22,27 @@ impl Interp<'_> {
         let name = prog.effect_name(e);
         let params = prog.effect_op(e).and_then(|op| op.params.as_deref()).unwrap_or(&[]);
         let args = self.effect_args(&name, params, args, span)?;
-        if let Some(op) = prog.effect_op(e).and_then(|op| op.native) {
-            return self.native(op, args, span);
+        if let Frame::Task(_) = self.machine.frame {
+            return self.step_of_task(|it| it.perform(e, args, span));
         }
+        self.perform(e, args, span)
+    }
+
+    /// [`Self::run_effect`] once its arguments are known: an operation of core, one that waits for a reply, or another.
+    fn perform(&mut self, e: Effect, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
+        match self.prog.effect_op(e) {
+            Some(HandlerOp { native: Some(op), .. }) => self.native(*op, args, span),
+            Some(HandlerOp { kind: OpKind::Task, fails, .. }) => {
+                self.outside(fails.as_deref(), |it| it.pretend(e, args.clone(), span))
+            }
+            _ => self.pretend(e, args, span),
+        }
+    }
+
+    /// The arm of the handler's pretend.
+    fn pretend(&mut self, e: Effect, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
+        let prog = self.prog;
+        let name = prog.effect_name(e);
         let (Some(installed), Some(op)) = (self.machine.installed.get(&e.handler), prog.effect_op(e)) else {
             return Err(nobody_answers(prog, e.handler, &name, span).into());
         };

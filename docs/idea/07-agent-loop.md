@@ -69,6 +69,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `B-FOREIGN` | a check reached a `foreign` body: blocked, not failed | the backend that would run it |
 | `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies |
 | `E-SPECIAL` | a branch matches only a test's literal | perturbed inputs |
+| `E-PENDING` | a test ends before a task it started, and does not ask about it | the task, the step that started it, when its next try comes |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |
 | `E-STALE` | something read has changed | rebased edit, if it rechecks |
 | `E-WEAKER` | `land`: weaker, newly assumed or unanswered, without its owner | who may sign ([08](08-approval-and-anti-cheating.md)) |

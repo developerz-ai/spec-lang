@@ -173,6 +173,20 @@ fn a_task_that_stops_has_no_result_and_its_budget_is_per_attempt() {
     }
 }
 
+#[test]
+fn a_rule_left_behind_is_told_all_it_asks_for() {
+    let told = |forget: bool| {
+        let (mut lir, ticks) = vectors::unexpanded(&world("retry", |s| s)).unwrap();
+        let retries = lir.rules.iter_mut().filter_map(|r| r.task.as_mut()).flat_map(|t| &mut t.retry);
+        let args = retries.filter_map(|r| r.exhausted.as_mut()).flat_map(|x| &mut x.args);
+        args.for_each(|a| *a = a.filter(|_| !forget));
+        expand(&mut lir, ticks).map_err(|ds| ds.into_iter().map(|d| d.message).collect::<Vec<_>>())
+    };
+    assert!(told(false).is_ok());
+    let refused = told(true).unwrap_err();
+    assert!(refused.iter().all(|d| d.contains("takes its default")), "{refused:?}");
+}
+
 /// No source says `over: report` until a report does, so no program of `vectors/world` has it.
 #[test]
 fn a_task_over_its_budget_that_only_reports_goes_on() {

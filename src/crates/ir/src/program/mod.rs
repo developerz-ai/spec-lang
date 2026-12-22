@@ -208,6 +208,12 @@ impl Program {
         self.modules.iter().skip(1).flat_map(|m| m.decls.iter().copied())
     }
 
+    /// What the program takes as true without showing it, `@assume("reason")`, each with the declaration that does.
+    pub fn assumed(&self) -> impl Iterator<Item = (String, &str)> {
+        let infos = self.own().map(|d| self.info(d));
+        infos.filter_map(|info| Some((self.qualified(info), info.assume.as_ref()?.reason.as_str())))
+    }
+
     /// The state of a module that has one: a world seen from there stands for it (`s.before[k]`).
     pub fn only_state(&self, m: ModuleId) -> Option<StateId> {
         let mut own =

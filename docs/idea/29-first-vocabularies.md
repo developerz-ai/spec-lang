@@ -111,7 +111,7 @@ test second_hold_explains_itself = {
 
 ## `jobs`
 
-Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`, `@idempotent` and `tasks.drain()` ([28](28-standard-library.md)). This adds schedules, retention, limits, and what a test needs to see.
+Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`, `@idempotent`, `tasks.drain()` and `tasks.dead` ([28](28-standard-library.md)). This adds schedules, retention, limits, and what a test needs to see. A test may end while started tasks are pending; if it never asks about them, a warning names them.
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
@@ -119,7 +119,6 @@ Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`,
 | `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt |
 | `@retain(d, by: field)` on an entity or a `Map` state | a private `rule purge(n)` and an `@on(every(...)) task` that calls it until nothing is due | batches of 500; period `d / 10`, clamped to 1h..=1d | nothing younger than `d` is removed; everything older goes within one period |
 | `@queue(name)`, `@concurrency(n, per: key)`, `@rate(n, per: d)` on a task | the worker pool; a run over a limit waits | queue `default`, unlimited | never more than `n` at once per key; a waiting run is never dropped |
-| the read `tasks.dead`, in a test | the runs that ended in failure, in the order they ended | a test that ends with started tasks still pending fails | a run is in it once, and never after a later success with its key |
 
 Derived: the queue rows, the step journal, the dead-letter list, operator commands to retry or cancel a run, and the crash test at every step boundary.
 

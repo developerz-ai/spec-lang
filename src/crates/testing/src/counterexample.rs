@@ -2,6 +2,7 @@
 //! values, for a tool that shows the case where a report prints it.
 
 use crate::found::Found;
+use crate::pending::Pending;
 use crate::report::{CheckResult, Status};
 use crate::trace::{Choice, TraceRun};
 use spec_lang_diag::Diag;
@@ -58,16 +59,22 @@ pub(crate) struct Ended {
     pub(crate) found: Option<Found>,
     /// What a check that passed saw, when digests were asked for.
     pub(crate) digest: Option<Digest>,
+    /// The started tasks a test that passed left waiting without a word.
+    pub(crate) pending: Vec<Pending>,
 }
 
 impl Ended {
     pub(crate) fn pass(digest: Option<Digest>) -> Self {
-        Ended { status: Status::Pass, diag: None, found: None, digest }
+        Ended { status: Status::Pass, diag: None, found: None, digest, pending: Vec::new() }
+    }
+
+    pub(crate) fn leaving(self, pending: Vec<Pending>) -> Self {
+        Ended { pending, ..self }
     }
 
     /// Failed or blocked, as the diagnostic says.
     pub(crate) fn stopped(d: Diag) -> Self {
-        Ended { status: Status::of(&d), diag: Some(d), found: None, digest: None }
+        Ended { status: Status::of(&d), diag: Some(d), found: None, digest: None, pending: Vec::new() }
     }
 
     pub(crate) fn broken_by(d: Diag, found: Found) -> Self {

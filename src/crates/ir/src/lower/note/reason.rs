@@ -14,6 +14,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
             "state",
             "fn",
             "rule",
+            "task",
             "event",
             "test",
             "law",
@@ -24,5 +25,6 @@ pub(super) const SPECS: &[NoteSpec] = &[
         ],
         repeats: false,
     },
-    NoteSpec { name: "assume", takes: Takes::Text, on: &["*"], means_on: &[], repeats: false },
+    // Of a task: that its steps are safe to do again.
+    NoteSpec { name: "assume", takes: Takes::Text, on: &["*"], means_on: &["task"], repeats: false },
 ];

@@ -14,6 +14,7 @@
 //! | `random` | fresh identities, tokens and numbers |
 //! | `replay` | `@idempotent` |
 //! | `task` | tasks |
+//! | `wait` | `all` and `race` |
 
 mod access;
 pub mod clock;
@@ -27,18 +28,20 @@ mod queue;
 mod random;
 mod replay;
 mod task;
+mod wait;
 
 use crate::value::{Event, Failure, Value};
-use crate::world::{FlowPlace, RunKey, StepPath, World};
+use crate::world::{FlowPlace, World};
 use clock::Tie;
 use faults::Faults;
 use policy::Policy;
 use preempt::Preempt;
-use spec_lang_ir::{FlowId, HandlerId, OK_TAG, PretendId, RuleId};
+use spec_lang_ir::{FlowId, HandlerId, OK_TAG, Over, PretendId, RuleId};
 use spec_lang_syntax::Span;
 use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+pub use task::TaskFrame;
 
 /// What an interpreter knows of the run beside its world: none of it is committed or rolled back.
 #[derive(Clone, Debug, Default)]
@@ -57,6 +60,8 @@ pub struct Machine {
     pub refused: Vec<(Event, Rc<Failure>)>,
     /// What was due together in a trace, for the text of a counterexample.
     pub ties: Vec<Tie>,
+    /// What `@within` says of the attempt under way, once it is past its time.
+    pub(crate) over: Option<Over>,
     /// The last call that was refused, and by what: the failure says it only to who may know.
     pub(crate) refusal: Option<Refusal>,
     /// The arguments of the call under way, once its defaults are known.
@@ -110,15 +115,6 @@ pub enum Frame {
     Task(Box<TaskFrame>),
     /// A law, a claim, a clause of `@access` or `@guard`, a `fn` called from outside.
     Read,
-}
-
-/// Where in a run of a task evaluation is.
-#[derive(Clone, Debug)]
-pub struct TaskFrame {
-    pub key: RunKey,
-    pub path: StepPath,
-    /// A step was done for the first time: the next new one is a later choice.
-    pub fresh: bool,
 }
 
 /// One line of [`Machine::log`].

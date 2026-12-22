@@ -1,0 +1,69 @@
+// A test may end while what it started waits for its next try. Unless it asks about its tasks, that is said.
+
+state sent: List[Int];
+
+rule note(n: Int) = {
+  sent.push(n);
+}
+
+rule refuse() = {
+  fail Busy;
+}
+
+@assume("each try is a letter of its own")
+@retry(3, backoff: 5s)
+task deliver(n: 0..=9) = {
+  note(n);
+  refuse();
+}
+
+rule order(n: 0..=9) = {
+  deliver.start(n);
+}
+
+test it_waits = {
+  deliver.start(1); //~ E-PENDING
+  assert sent == [1];
+}
+
+test two_wait_and_a_rule_started_one = {
+  note(9);
+  order(2); //~ E-PENDING
+  clock.advance(1s);
+  deliver.start(3); //~ E-PENDING
+  assert sent == [9, 2, 3];
+}
+
+test each_run_leaves_one(n: 0..=3) = {
+  order(n); //~ E-PENDING
+  assert sent == [n];
+}
+
+test it_goes_on_to_its_end = {
+  deliver.start(1);
+  tasks.drain();
+  assert sent == [1, 1, 1];
+}
+
+test it_gave_up_in_time = {
+  deliver.start(1);
+  clock.advance(10s);
+  assert sent == [1, 1, 1];
+}
+
+test it_asks = {
+  deliver.start(1);
+  assert tasks.dead == [];
+}
+
+test a_call_is_one_try = {
+  deliver(1) -> fail Busy;
+}
+
+@given(it_waits)
+test what_its_parent_started_is_the_parents_to_say = {
+  note(5);
+  assert sent == [1, 5];
+}
+
+law a_trace_ends_where_it_ends(t: Trace[order]) = t.steps.all(s => s.after.sent.size >= s.before.sent.size);

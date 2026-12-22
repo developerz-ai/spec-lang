@@ -62,7 +62,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
-| `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
+| `task`: its steps, `start`, `all`, `race` with `timeout`; the engine runs it, the printers refuse it | yes | world-task-steps, world-all-race |
+| a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
+| a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
 | `flow` with `@edge`, `via:` and `by:`; the engine runs it, the printers refuse it | yes | access-flow-edges |
 | `after:` on an `@edge`; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/edge-after, E-UNSUPPORTED/flow-in-a-list |
@@ -87,12 +89,15 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@fails` | refused | E-UNSUPPORTED/note-fails |
-| `@within` `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
-| `@idempotent` on a `rule`; the engine runs it, the printers refuse it | yes | world-idempotent |
-| `@retry` | refused | E-UNSUPPORTED/note-retry |
+| `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |
+| `@within` that only reports, or on a `rule` or `fn`; `@alloc` | refused | E-UNSUPPORTED/within-reports, E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
+| `@idempotent`; the engine runs it, the printers refuse it | yes | world-idempotent, world-retry |
+| `@retry` on a `task`; the engine runs it, the printers refuse it | yes | world-retry |
+| `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
+| `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s; Rust, TypeScript and Ruby print it, C++ refuses it | yes | access-rules |
 | `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
-| `@assume` `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
+| `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
@@ -140,7 +145,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
 | time that passes in a trace, `at` of a step; the engine runs it, the printers refuse it | yes | world-clock, world-timers |
-| `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
+| `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
+| `t.eventually`, `t.within` | refused | E-UNSUPPORTED/liveness |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |

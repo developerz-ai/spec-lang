@@ -6,7 +6,7 @@ use crate::scenario::Ctx;
 use crate::trace::{Next, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::{call, show};
+use spec_lang_engine::display::{call, made, show};
 use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
@@ -35,7 +35,7 @@ pub(super) fn lines(
     let (mut lines, mut at) = (Vec::new(), Vec::new());
     for (choice, made, clock) in part.turns() {
         let what = match &choice.next {
-            Next::Call(_) => "",
+            Next::Call(_) | Next::Crash => "",
             Next::Ready(_) | Next::Advance(_) => "// then runs ",
             Next::Again(_) => "// once more runs ",
             Next::Due(_) => "// falls due ",
@@ -44,9 +44,19 @@ pub(super) fn lines(
             lines.push(format!("clock.advance({});", show(prog, &Value::Time(clock.by))));
         }
         lines.extend(clock.ties.iter().map(|tie| together(prog, tie)));
-        for (e, r) in steps.get(made).unwrap_or_default() {
+        let made = steps.get(made).unwrap_or_default();
+        if let Next::Call(e) = &choice.next
+            && e.rule().is_some_and(|r| prog.rule(r).kind == RuleKind::Task)
+        {
+            // What a test starts gives nothing. A refusal is a step, and so is a reply that was kept.
+            at.extend(made.iter().map(|_| lines.len()));
+            let refused = made.iter().find(|(_, r)| matches!(r, Value::Variant(_, ERR_TAG, _)));
+            lines.push(step(what, e, refused.map_or(&Value::Unit, |(_, r)| r)));
+            continue;
+        }
+        for (e, r) in made {
             at.push(lines.len());
-            lines.push(step(what, e, r));
+            lines.push(if matches!(choice.next, Next::Crash) { "crash();".to_string() } else { step(what, e, r) });
         }
     }
     (lines, at)
@@ -78,7 +88,10 @@ pub(super) fn counterexample(
     let states = |w: &World| -> Vec<(String, String)> {
         prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
     };
-    let step = |what: &str, e: &Event, r: &Value| format!("{what}{}", step_line(&call(prog, e), r, |v| show(prog, v)));
+    let step = |what: &str, e: &Event, r: &Value| {
+        let call = if what.is_empty() { made(prog, e) } else { call(prog, e) };
+        format!("{what}{}", step_line(&call, r, |v| show(prog, v)))
+    };
     let (prefix, _) = lines(prog, &run.before, &run.prefix, step);
     let (trace, stands) = lines(prog, &run.after, &run.steps, step);
     let size = run.prefix.len() + run.steps.len();

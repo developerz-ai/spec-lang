@@ -14,6 +14,7 @@ mod stmt;
 use crate::display::{interpolate, show};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
+use crate::machine::Frame;
 use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Num;
@@ -70,6 +71,7 @@ impl Interp<'_> {
                 env.get(n).cloned().ok_or_else(|| runtime(e.span, format!("`{n}` has no value here")))
             }
             ExprKind::Const(c) => self.constant(*c),
+            ExprKind::State(s) if matches!(self.machine.frame, Frame::Task(_)) => self.look(*s, e.span),
             ExprKind::State(s) => self.state(*s, e.span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
             ExprKind::Generic(i) => env

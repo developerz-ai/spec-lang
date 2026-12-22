@@ -58,12 +58,13 @@ impl Narrowing {
 
 /// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
 /// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
-/// blocks), one that an event of the program or the time calls, and one that `set` does not trace and only rules call:
-/// what it is called with, and when, is theirs to say.
+/// blocks), one that an event of the program or the time calls, a task, whose steps would come later, and one that `set`
+/// does not trace and only rules call: what it is called with, and when, is theirs to say.
 pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
     let (heard, timed, inner) = (heard(p, &p.emitted()), by_time(p), inner(p));
-    let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r);
-    let starts = |r: &RuleId| called(r) && (set.rules.contains(r) || !inner.contains(r));
+    let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r) && *r != p.core.ids.crash;
+    let starts =
+        |r: &RuleId| p.rule(*r).kind == RuleKind::Rule && called(r) && (set.rules.contains(r) || !inner.contains(r));
     beside(p, &p.caused_by(set)).filter(|r| starts(r) && !reaches_foreign(p, *r)).collect()
 }
 
@@ -83,11 +84,12 @@ fn inner(p: &Program) -> BTreeSet<RuleId> {
 }
 
 /// The traced rules that a trace calls: not one that listens to an event which the trace emits, which runs when the
-/// event does, with what it carries; and not one that a timer calls.
+/// event does, with what it carries; not one that a timer calls, and not `crash`, which is no call.
 pub fn called(p: &Program, set: &TraceSet) -> Vec<RuleId> {
     let emitted = p.caused_by(set).into_iter().flat_map(|r| p.emitted_by(r)).collect();
     let (heard, timed) = (heard(p, &emitted), by_time(p));
-    set.rules.iter().copied().filter(|r| !heard.contains(r) && !timed.contains(r)).collect()
+    let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r) && *r != p.core.ids.crash;
+    set.rules.iter().copied().filter(called).collect()
 }
 
 /// The rules that a timer calls.

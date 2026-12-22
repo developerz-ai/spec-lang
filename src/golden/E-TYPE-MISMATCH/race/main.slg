@@ -1,0 +1,14 @@
+state n: Int = 0;
+rule set(v: Int) -> Int = { n = v; return v; }
+rule say(v: Int) -> Text = { n = v; return "{v}"; }
+
+task two_types() = { race(set(1), say(2)); } //~ E-TYPE-MISMATCH
+task no_time() = { race(set(1), timeout(5)); } //~ E-TYPE-MISMATCH
+task both() -> Text = {
+  let r = all(a: set(1), b: say(2));
+  return r.a; //~ E-TYPE-MISMATCH
+}
+task no_such_branch() -> Int = {
+  let r = all(a: set(1), b: set(2));
+  return r.c; //~ E-TYPE-MISMATCH
+}

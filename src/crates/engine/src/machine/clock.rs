@@ -6,22 +6,35 @@ use super::policy::Timers;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
+use crate::world::RunKey;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{EngineOp, RuleId, Timer};
+use spec_lang_ir::{EngineOp, RuleId, RuleKind, Timer};
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 /// Something that happens by itself, and when.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Due {
     pub at: i128,
     pub what: Waits,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Waits {
-    /// The rule of a timer, by its place among the triggers of the rule.
+    /// The rule of a timer, by its place among the triggers of the rule; of a task, its start.
     Timer(RuleId, u32),
+    /// A run whose backoff is over: it may go on.
+    Run(RunKey),
+}
+
+impl Waits {
+    /// The rule or the task it is about.
+    pub fn rule(&self) -> RuleId {
+        match self {
+            Waits::Timer(rule, _) => *rule,
+            Waits::Run(run) => run.task,
+        }
+    }
 }
 
 /// Several things were due together, and one of them came first: in a trace any may ([`super::policy::Policy::ties`]).
@@ -91,6 +104,21 @@ impl<'p> Interp<'p> {
         self.first_of(&timers)
     }
 
+    /// `tasks.drain()`: everything that runs goes on to its end, and the clock moves to where the next one wakes. The
+    /// timers that it jumps over are gone.
+    pub(super) fn drain(&mut self) -> Halted<()> {
+        self.settle()?;
+        loop {
+            let due = self.first_of(&[])?;
+            if !self.fall_due(&due, 0)? {
+                break;
+            }
+            self.settle()?;
+        }
+        self.forget_timers();
+        Ok(())
+    }
+
     /// The `n`-th of [`Self::due`] happens, and nothing it causes. `false`: there are not that many.
     pub fn run_due(&mut self, n: usize) -> Halted<bool> {
         let due = self.due()?;
@@ -120,6 +148,20 @@ impl<'p> Interp<'p> {
                 first.push(Due { at, what: Waits::Timer(*rule, *i) });
             }
         }
+        let asleep = self.world.flight.runs.iter().filter_map(|(key, run)| Some((run.due?, run.seq, key)));
+        let least = asleep.clone().map(|(at, ..)| at).chain(first.first().map(|d| d.at)).min();
+        first.retain(|d| Some(d.at) == least);
+        let mut woken: Vec<(u64, Due)> = asleep
+            .filter(|(at, ..)| Some(*at) == least)
+            .map(|(at, seq, key)| (seq, Due { at, what: Waits::Run(key.clone()) }))
+            .collect();
+        woken.sort_by_key(|(seq, _)| *seq);
+        first.extend(woken.into_iter().map(|(_, due)| due));
+        // Of one task its timers come before its runs: the order is kept where the place is one.
+        first.sort_by_key(|d| {
+            let info = &self.prog.rule(d.what.rule()).info;
+            (info.module, info.span.lo)
+        });
         Ok(first)
     }
 
@@ -145,14 +187,22 @@ impl<'p> Interp<'p> {
     /// The `n`-th of what is due happens now, or at its time when that is still ahead. A rule that refuses is not called
     /// again before the timer is due next. `false`: there are not that many.
     fn fall_due(&mut self, all: &[Due], n: usize) -> Halted<bool> {
-        let Some(due) = all.get(n).copied() else { return Ok(false) };
+        let Some(due) = all.get(n) else { return Ok(false) };
         self.world.now = self.world.now.max(due.at);
-        let Waits::Timer(rule, i) = due.what;
         if self.machine.policy.ties && all.len() > 1 {
             let others = all.iter().enumerate().filter(|(i, _)| *i != n);
-            let others = others.map(|(_, Due { what: Waits::Timer(rule, _), .. })| *rule).collect();
-            self.machine.ties.push(Tie { at: due.at, first: rule, others });
+            let others = others.map(|(_, due)| due.what.rule()).collect();
+            self.machine.ties.push(Tie { at: due.at, first: due.what.rule(), others });
         }
+        let (rule, i) = match &due.what {
+            Waits::Timer(rule, i) => (*rule, *i),
+            Waits::Run(key) => {
+                if let Some(run) = Rc::make_mut(&mut self.world.flight).runs.get_mut(key) {
+                    run.due = None;
+                }
+                return Ok(true);
+            }
+        };
         if let Some((_, _, timer)) = self.prog.timers().into_iter().find(|(r, j, _)| (*r, *j) == (rule, i)) {
             self.set_timer(rule, i, timer, due.at)?;
         }
@@ -161,7 +211,8 @@ impl<'p> Interp<'p> {
         self.call_by_itself(rule, vec![None; self.prog.rule(rule).params.len()])?;
         // A timer that finds nothing to do is no step: five minutes of `every(1s)` would be 300 of nothing. One whose rule
         // changes no state and makes something else run has done something.
-        if self.under_way() == under_way
+        if self.prog.rule(rule).kind == RuleKind::Rule
+            && self.under_way() == under_way
             && let (Some(noted), Some(log)) = (noted, &mut self.machine.log)
             && log.len() > noted
             && log.last().is_some_and(StepRecord::is_nothing)

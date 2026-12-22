@@ -5,6 +5,7 @@ use crate::counterexample::{Counterexample, Ended};
 use crate::found::{Found, Since};
 use crate::generate::{Draw, value};
 use crate::law::claim;
+use crate::pending::{FirstPending, Pending};
 use crate::reach::Around;
 use crate::report::Status;
 use crate::scenario::Ctx;
@@ -34,6 +35,7 @@ pub(crate) enum Subject {
 struct Ran {
     failure: Option<Diag>,
     record: Option<Record>,
+    pending: Vec<Pending>,
     /// The evaluation steps it took.
     steps: u64,
 }
@@ -62,7 +64,7 @@ impl Subject {
         match self {
             Subject::Test(t) => {
                 let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
-                Ran { failure: ran.run.failure(), record: ran.record, steps: ran.steps }
+                Ran { failure: ran.run.failure(), record: ran.record, pending: ran.pending, steps: ran.steps }
             }
             Subject::Law(l) => law_of(ctx, l, &args),
         }
@@ -74,7 +76,7 @@ fn law_of(ctx: &Ctx<'_>, l: LawId, args: &[Value]) -> Ran {
     let law = ctx.prog.law(l);
     let mut it = match ctx.interp() {
         Ok(it) => it,
-        Err(d) => return Ran { failure: Some(d), record: None, steps: 0 },
+        Err(d) => return Ran { failure: Some(d), record: None, pending: Vec::new(), steps: 0 },
     };
     let (mut env, mut record) = (Env::default(), Record::default());
     for (p, v) in law.params.iter().zip(args) {
@@ -86,7 +88,7 @@ fn law_of(ctx: &Ctx<'_>, l: LawId, args: &[Value]) -> Ran {
     let left = it.steps_left();
     let how = claim(ctx, law, &mut it, &mut env);
     let failure = how.map(|how| how.of_values(law).in_decl(&ctx.prog.qualified(&law.info)));
-    Ran { failure, record: ctx.cfg.digests.then_some(record), steps: left - it.steps_left() }
+    Ran { failure, record: ctx.cfg.digests.then_some(record), pending: Vec::new(), steps: left - it.steps_left() }
 }
 
 pub(crate) fn run_property(ctx: &mut Ctx<'_>, subject: Subject) -> Ended {
@@ -96,21 +98,21 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, subject: Subject) -> Ended {
     let mentions = mentions(ctx.prog, subject.decl());
     ctx.study(&mentions);
     let one = |ctx: &mut Ctx<'_>, run| {
-        let (failure, record) = match args_of(ctx, subject, &decl, run) {
-            Err(d) => (Some(d), None),
+        let (failure, record, pending) = match args_of(ctx, subject, &decl, run) {
+            Err(d) => (Some(d), None, Vec::new()),
             Ok(args) => {
                 let ran = subject.with(ctx, args);
-                (ran.failure, ran.record)
+                (ran.failure, ran.record, ran.pending)
             }
         };
-        RunResult { tally: 0, failure, record }
+        RunResult { tally: FirstPending(pending), failure, record }
     };
     let together = ctx.together();
     let start = || Ctx::watching(program, cfg, &together).studied(&mentions);
     let runs = if subject.is_drawn(ctx.prog) { cfg.runs } else { 1 };
     let merged = decide(runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     let Some((run, d)) = merged.first else {
-        return Ended::pass(merged.digest);
+        return Ended::pass(merged.digest).leaving(merged.tally.0);
     };
     // Without arguments that fail there is nothing to shrink.
     if Status::of(&d) != Status::Fail || d.code == "E-GEN" || !subject.is_drawn(ctx.prog) {

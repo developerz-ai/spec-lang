@@ -300,10 +300,11 @@ pub enum Backoff {
     Exponential,
 }
 
-/// The rule that runs as its own commit after the last try. `args[i]`: the task's parameter given to its parameter `i`.
+/// The rule that runs as its own commit after the last try. `args[i]`: the task's parameter given to its parameter `i`,
+/// `None` where that takes its default.
 #[derive(Clone, Debug)]
 pub struct Exhausted {
     pub rule: RuleId,
-    pub args: Vec<u32>,
+    pub args: Vec<Option<u32>>,
     pub span: Span,
 }

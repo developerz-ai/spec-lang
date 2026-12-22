@@ -28,7 +28,9 @@ impl Lowerer {
     }
 
     pub(super) fn rule_body(&mut self, r: RuleId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let mut cx = self.params_cx(m, BodyKind::Rule, &decl.params);
+        let kind = self.prog.rule(r).kind;
+        let body = if kind == RuleKind::Task { BodyKind::Task } else { BodyKind::Rule };
+        let mut cx = self.params_cx(m, body, &decl.params);
         let mut access = Vec::new();
         for clause in clauses(&decl.notes, "access") {
             let at = format!("access[{}]", access.len());
@@ -46,6 +48,8 @@ impl Lowerer {
         }
         let uses = self.uses_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
+        let retry = self.retries_of(r, m, decl)?;
+        let within = self.within_of(m, decl)?;
         for t in &triggers {
             if let Trigger::Event { event, span } = t {
                 self.listen(r, *event, *span)?;
@@ -54,8 +58,9 @@ impl Lowerer {
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => {
-                let v = body_value(decl)
-                    .ok_or_else(|| IrError::unsupported(decl.span, "a `rule` without a define body"))?;
+                let v = body_value(decl).ok_or_else(|| {
+                    IrError::unsupported(decl.span, format!("a `{}` without a define body", kind.as_str()))
+                })?;
                 let body = self.lower_value(&mut cx, v);
                 Body::Define(body.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })?)
             }
@@ -66,6 +71,8 @@ impl Lowerer {
         x.guards = guards;
         x.uses = uses;
         x.triggers = triggers;
+        x.retry = retry;
+        x.budget.within = within;
         x.body = body;
         Ok(())
     }

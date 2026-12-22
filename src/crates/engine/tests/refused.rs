@@ -40,10 +40,9 @@ fn block(kind: StmtKind) -> Expr {
 }
 
 /// Each expression that is refused. A test per form would say no more than its name here.
-fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
+fn expressions(state: StateId, ty: TypeId) -> Vec<Expr> {
     let half = Num { mant: 5, scale: 1, suffix: Suffix::None };
     let place = || Place { root: PlaceRoot::State(state), path: Vec::new(), span: HERE };
-    let branches = || vec![Branch { name: None, value: one(), span: HERE }];
     let kinds = [
         ExprKind::Num(half),
         ExprKind::Quant(Box::new(one()), num::Dim::default()),
@@ -52,9 +51,6 @@ fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),
         ExprKind::ArrayFill(Box::new(one())),
-        ExprKind::Start { task: rule, args: Args::default() },
-        ExprKind::All { branches: branches() },
-        ExprKind::Race { branches: branches(), timeout: None },
         ExprKind::Liveness { trace: "t".into(), here: None, within: None, pred: Box::new(one()) },
         ExprKind::Borrow { mutable: true, place: place() },
         ExprKind::Take { name: "x".into(), how: Take::Move },
@@ -86,9 +82,8 @@ fn a_form_nobody_runs_yet_is_refused_where_it_stands() {
     let prog = &checked.prog;
     let ty = prog.types.iter().rposition(|t| t.info.name == "T").unwrap();
     let state = prog.states.iter().rposition(|s| s.info.name == "n").unwrap();
-    let rule = prog.rules.iter().rposition(|r| r.info.name == "r").unwrap();
     let id = |i: usize| u32::try_from(i).unwrap();
-    for e in expressions(StateId(id(state)), TypeId(id(ty)), RuleId(id(rule))) {
+    for e in expressions(StateId(id(state)), TypeId(id(ty))) {
         let mut interp = Interp::new(&checked).unwrap_or_else(|_| panic!("a world"));
         match interp.eval_closed(&e) {
             Err(Halt::Fatal(d)) => {

@@ -1,0 +1,12 @@
+state n: Int = 0;
+rule set(v: Int) = { n = v; if v > 9 { fail Large; } }
+@guard(v > 0 else Small)
+rule deep(v: Int) = { set(v); }
+
+@guard(v > 1 else Few)
+@retry(3, on: Large)
+@retry(4, on: Small)
+@retry(5, on: Few)
+@retry(6, on: Missing)
+@retry(2, on: Lrage) //~ E-NOTE-ARG
+task work(v: Int) = { deep(v); }

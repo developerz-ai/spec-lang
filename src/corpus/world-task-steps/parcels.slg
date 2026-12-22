@@ -1,0 +1,227 @@
+// world-task-steps pins: what a task is. Each step of it is a commit of its own, a start waits for the commit it
+// stands in, a key has one run, and between two steps anything else may happen.
+
+event packed(order: Int, size: Int);
+
+state log: List[Text];
+state shelf: Map[Int, Int];
+state at_the_door: Int = 0;
+state asked: Int = 0;
+
+@why("puts `n` of an item on the shelf")
+@uses(shelf.write)
+pub rule fill(item: 1..=2, n: 1..=9) = {
+  shelf[item] = (shelf[item] else 0) + n;
+}
+
+@why("takes one: how many are left")
+@uses(shelf.write, log.write)
+@guard(0 < (shelf[item] else 0) else SoldOut)
+pub rule take(item: 1..=2) -> Int = {
+  shelf[item] = shelf[item] - 1;
+  log.push("take {item}");
+  return shelf[item];
+}
+
+rule pack(order: Int, size: Int) = {
+  log.push("pack {order}: {size}");
+  packed.emit(order, size: size);
+}
+
+@why("two items in one parcel: the second may be sold out when the first is taken")
+@uses(shelf.write, log.write, packed.emit)
+pub task ship(order: Int, first: 1..=2, second: 1..=2) -> Int = {
+  let a = take(first);
+  let b = take(second);
+  pack(order, size: 2);
+  return a + b;
+}
+
+@why("the same as one commit: both are taken or none")
+@uses(shelf.write, log.write, packed.emit)
+pub rule ship_at_once(order: Int, first: 1..=2, second: 1..=2) -> Int = {
+  let a = take(first);
+  let b = take(second);
+  pack(order, size: 2);
+  return a + b;
+}
+
+test every_step_is_a_commit = {
+  fill(1, n: 5);
+  fill(2, n: 1);
+  ship(7, first: 1, second: 2) -> 4;
+  assert log == ["take 1", "take 2", "pack 7: 2", "tell 7: 2"];
+  // The second item is sold out. The first is gone from the shelf all the same.
+  ship(8, first: 1, second: 2) -> fail SoldOut;
+  assert log.drop(4) == ["take 1"];
+  assert shelf[1] == 3;
+  // As one commit nothing happened.
+  ship_at_once(9, first: 1, second: 2) -> fail SoldOut;
+  assert log.size == 5 and shelf[1] == 3;
+}
+
+// ---- starts ----
+
+rule ask_for(n: Int) = {
+  ship.start(n, first: 1, second: 1);
+  log.push("asked {n}");
+}
+
+rule ask_and_fail(n: Int) = {
+  ship.start(n, first: 1, second: 1);
+  fail Never;
+}
+
+test a_start_waits_for_the_commit = {
+  fill(1, n: 9);
+  ask_for(5);
+  assert log == ["asked 5", "take 1", "take 1", "pack 5: 2", "tell 5: 2"];
+  ask_and_fail(6) -> fail Never;
+  assert log.size == 5 and shelf[1] == 7;
+}
+
+@why("nobody waits for a run, so its failure is nobody's: `tasks.dead` has it")
+test a_run_that_fails_is_a_dead_letter = {
+  fill(1, n: 1);
+  ship.start(5, first: 1, second: 1);
+  assert log == ["take 1"];
+  assert tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error}")
+    == ["parcels.ship #0 1 SoldOut"];
+  // A call in a test is no run that could be found dead.
+  ship(6, first: 1, second: 1) -> fail SoldOut;
+  assert tasks.dead.size == 1;
+}
+
+// ---- a listener that is a task ----
+
+@on(packed)
+@idempotent(order)
+task tell(order: Int, size: Int) = {
+  say(order, size: size);
+}
+
+rule say(order: Int, size: Int) = {
+  log.push("tell {order}: {size}");
+}
+
+test a_task_listens = {
+  pack(1, size: 1);
+  assert log == ["pack 1: 1", "tell 1: 1"];
+  // Its key is the order: another size is another payload, which the run of order 1 does not take.
+  pack(1, size: 2);
+  assert log.drop(2) == ["pack 1: 2"];
+  pack(1, size: 1);
+  assert log.drop(3) == ["pack 1: 1"];
+}
+
+// ---- keys ----
+
+@idempotent(order)
+@guard(0 < order else NoSuchOrder)
+task book(order: Int, first: 1..=2) -> Int = {
+  let left = take(first);
+  return order * 10 + left;
+}
+
+test a_key_has_one_run = {
+  fill(1, n: 3);
+  book(4, first: 1) -> 42;
+  // The reply of a run that ended well stays, though one item less is there now.
+  take(1) -> 1;
+  book(4, first: 1) -> 42;
+  book.start(4, first: 1);
+  assert shelf[1] == 1;
+  book(4, first: 2) -> fail KeyReused;
+  book.start(4, first: 2) -> fail KeyReused;
+  book(5, first: 1) -> 50;
+}
+
+test a_run_that_failed_may_be_done_again = {
+  book(4, first: 1) -> fail SoldOut;
+  fill(1, n: 1);
+  book(4, first: 2) -> fail KeyReused;
+  book(4, first: 1) -> 40;
+  book(0, first: 1) -> fail NoSuchOrder;
+}
+
+// ---- a body between its steps ----
+
+rule count_one() = {
+  asked = asked + 1;
+}
+
+@why("reads what its own steps have written")
+task sell_out(item: 1..=2) -> Int = {
+  var sold = 0;
+  while 0 < (shelf[item] else 0) {
+    take(item);
+    sold = sold + 1;
+  }
+  return sold;
+}
+
+@why("goes on after a step that failed")
+task take_or(item: 1..=2, other: 1..=2) -> Int = {
+  let left = take(item) else 100;
+  count_one();
+  return left + take(other);
+}
+
+@why("a task that a task calls: its steps are steps of this one")
+task twice(item: 1..=2) -> Int = {
+  let before = sell_out(item);
+  fill(item, n: 2);
+  return before * 10 + sell_out(item);
+}
+
+test a_body_reads_what_its_steps_wrote = {
+  fill(1, n: 3);
+  sell_out(1) -> 3;
+  sell_out(1) -> 0;
+  fill(1, n: 4);
+  twice(1) -> 42;
+  assert log.size == 9;
+}
+
+test a_failed_step_may_be_caught = {
+  fill(2, n: 3);
+  take_or(1, other: 2) -> 102;
+  take_or(2, other: 1) -> fail SoldOut;
+  assert asked == 2 and shelf[2] == 1;
+}
+
+// ---- what comes between two steps ----
+
+rule come() = {
+  at_the_door = at_the_door + 1;
+}
+
+rule go() = {
+  at_the_door = at_the_door - 1;
+}
+
+task visit() = {
+  come();
+  go();
+}
+
+test nobody_is_left = {
+  visit();
+  visit.start();
+  assert at_the_door == 0;
+}
+
+@why("holds in every test above, and not when a second one comes between `come` and `go`")
+law one_at_a_time(t: Trace[visit]) =
+  t.states.all(it.at_the_door <= t.states.first.at_the_door + 1);
+
+law nobody_goes_twice(t: Trace[visit]) =
+  t.states.all(it.at_the_door >= t.states.first.at_the_door);
+
+@why("false: another one may take the last item after the first step has run")
+law a_parcel_once_begun_is_sent(t: Trace[ship | fill]) =
+  t.steps.all(s => s.event.is(ship(_, first: 1, second: 2)) implies s.reply.is(Ok(_)));
+
+@why("one key, one run: nobody is told twice")
+law told_once(t: Trace[pack], order: 1..=3) =
+  t.steps.filter(it.event.is(say(order, _))).size <= 1;

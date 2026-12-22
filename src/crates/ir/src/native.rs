@@ -87,7 +87,8 @@ impl EngineOp {
     pub fn is_performed(self) -> bool {
         use EngineOp::*;
         let clock = matches!(self, ClockNow | ClockAt | ClockAdvance);
-        clock || matches!(self, RandomInt | RandomSeed | StoreConflict)
+        let faults = matches!(self, StoreConflict | NetDrop | NetDuplicate | Crash);
+        clock || faults || matches!(self, RandomInt | RandomSeed | TasksDrain | TasksDead)
     }
 }
 

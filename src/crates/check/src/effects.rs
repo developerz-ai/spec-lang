@@ -123,10 +123,7 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         ExprKind::Emit { event, .. } => {
             e.emits.insert(*event);
         }
-        ExprKind::Start { .. }
-        | ExprKind::All { .. }
-        | ExprKind::Race { .. }
-        | ExprKind::Borrow { .. }
+        ExprKind::Borrow { .. }
         | ExprKind::Take { .. }
         | ExprKind::Mint { .. }
         | ExprKind::Atomic { .. }
@@ -169,6 +166,11 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         | ExprKind::Match { .. }
         | ExprKind::Block(_)
         | ExprKind::Old(_)
+        // What a task does is done in commits of its own, after this one: `@uses` of the task says it.
+        | ExprKind::Start { .. }
+        // Their branches are looked at as any other part.
+        | ExprKind::All { .. }
+        | ExprKind::Race { .. }
         | ExprKind::Liveness { .. }
         | ExprKind::LiveValues { .. } => {}
     }
@@ -212,6 +214,8 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
             let mut e = body(p, &r.body, &r.uses);
             e.join_calls(direct(p, &checked(&r.params, &r.guards, &r.pre, &r.post)));
             e.join_calls(direct(p, &r.idempotent.iter().collect::<Vec<_>>()));
+            // What a task leaves behind when it fails for good is its doing.
+            e.rules.extend(r.retry.iter().filter_map(|x| x.exhausted.as_ref()).map(|x| x.rule));
             e
         })
         .collect();
