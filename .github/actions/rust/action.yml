@@ -19,15 +19,21 @@ runs:
     - id: pin
       shell: bash
       run: sed -nE 's/^channel = "(.*)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
-    # rustup takes about 8 seconds to download and unpack it, the cache about 3.
+    # rustup takes about 8 seconds to download and unpack it, the cache about 3. Saved here and not at the end of the job:
+    # a composite action no longer knows the outputs of its steps there, so the path would be another one.
     - id: installed
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.rustup/toolchains/${{ steps.pin.outputs.channel }}-x86_64-unknown-linux-gnu
         key: rust-${{ hashFiles('rust-toolchain.toml') }}
     - if: steps.installed.outputs.cache-hit != 'true'
       shell: bash
       run: rustup toolchain install
+    - if: steps.installed.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.rustup/toolchains/${{ steps.pin.outputs.channel }}-x86_64-unknown-linux-gnu
+        key: rust-${{ hashFiles('rust-toolchain.toml') }}
 
     - id: key
       if: inputs.target != ''

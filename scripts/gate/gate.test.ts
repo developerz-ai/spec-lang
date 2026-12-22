@@ -75,7 +75,7 @@ describe("a leg's inputs", () => {
 });
 
 describe("proofs of concept", () => {
-  it("every folder of pocs/ has a poc.json, its two legs, and the scripts they run", () => {
+  it("every folder of pocs/ has a poc.json, its legs, and the scripts they run", () => {
     const files = treeFiles();
     const folders = [...new Set(files.flatMap((f) => /^pocs\/([^/]+)\//.exec(f)?.[1] ?? []))];
     expect(folders.length).toBeGreaterThan(1);
@@ -99,6 +99,12 @@ describe("proofs of concept", () => {
     expect(() => readPoc(dir)).toThrow('"tools" is a list');
     write('{"tools": [], "apps": 1}');
     expect(() => readPoc(dir)).toThrow("not apps");
+  });
+
+  it("one with a gate in assets/ has a leg for it, which needs what draws them", () => {
+    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true }).find((l) => l.name === "x-assets");
+    expect([assets?.run, assets?.tools]).toEqual([["pocs/x/bin/check assets"], ["raylib"]]);
+    expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
   });
 });
 
@@ -165,6 +171,12 @@ describe("a leg in parts", () => {
     ]);
     expect(parts(leg({ shards: 1 })).map((l) => l.name)).toEqual(["a"]);
     expect(shardOf(whole)).toBeUndefined();
+  });
+
+  it("is chosen once, also when it has one part", () => {
+    const one = leg({ name: "one", shards: 1 });
+    expect(select(["one"], [one])).toEqual([one]);
+    for (const l of LEGS) expect(select([l.name])).toHaveLength(1);
   });
 
   it("is chosen whole by its name and its area, and one part by the part's", () => {

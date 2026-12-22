@@ -49,8 +49,9 @@ runs:
         ruby-version: "4.0"
     # The projects of a proof of concept install gems (scripts/lib/steps.sh): 16 seconds, or one from here.
     - name: gems of earlier runs
+      id: gems
       if: contains(inputs.name, '-apps') || contains(inputs.name, 'poc-template')
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           tmp/gems
@@ -62,6 +63,31 @@ runs:
       if: contains(inputs.tools, ',cpp,') || contains(inputs.tools, ',compiler,')
       shell: bash
       run: uv tool install --quiet clang-format==22.1.8 && clang-format --version
+
+    # The image's Clang is 18, which finds no std::expected in GCC's headers; 19 was the first that does. Ubuntu's archive
+    # has one build of 20, and these are its packages.
+    - name: clang, as downloaded before
+      id: clang
+      if: contains(inputs.tools, ',clang,')
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/clang
+        key: clang-20-ubuntu-24.04
+    - name: clang, downloaded
+      if: contains(inputs.tools, ',clang,') && steps.clang.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p tmp/clang-apt/partial tmp/clang
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends --download-only -o "Dir::Cache::Archives=$PWD/tmp/clang-apt" clang-20
+        cp tmp/clang-apt/*.deb tmp/clang/
+    - name: clang
+      if: contains(inputs.tools, ',clang,')
+      shell: bash
+      run: |
+        sudo dpkg --install tmp/clang/*.deb > /dev/null
+        sudo ln -sf clang++-20 /usr/bin/clang++
+        clang++ --version
 
     # The image has X and software GL; only building raylib needs their headers.
     - name: raylib, as built before
@@ -126,6 +152,14 @@ runs:
         path: tmp/gate/green
         key: ${{ steps.green.outputs.key }}
 
+    - name: keep the gems, also when a leg is red
+      if: "!cancelled() && steps.gems.outcome == 'success' && steps.gems.outputs.cache-hit != 'true'"
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          tmp/gems
+          pocs/*/out/ruby/vendor/bundle
+        key: ${{ steps.gems.outputs.cache-primary-key }}
     - name: what this job built, for the next run
       if: "!cancelled() && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
       shell: bash

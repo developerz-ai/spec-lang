@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+# The gate: bin/check [spec|assets|apps], all when none is named. The repository's bin/check and CI run these parts.
 #   spec   the program parses, checks and tests green, gen/ is what it builds to, the scripts lint and pass
+#   assets the models are what their recipes make, and load in raylib
 #   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, and the parity suite holds
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
 source ../../scripts/lib/poc.sh
+
+assets_need() { bin/raylib; }
 
 apps_need() {
   bin/raylib
@@ -14,7 +17,6 @@ apps_need() {
     # -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
     exec xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bin/check apps
   fi
-  step "assets: models and shaders rebuild byte for byte and load in raylib" assets/bin/check
 }
 
 parity() {

@@ -1,24 +1,28 @@
 # shellcheck shell=bash
 # What the scripts of a proof of concept share. pocs/<name>/bin/check sources it in the POC's folder and calls `gate "$@"`;
-# before that it may replace `apps_need` and `parity`, the two steps that differ from one POC to the next.
+# before that it may replace `apps_need`, `assets_need` and `parity`, the steps that differ from one POC to the next.
 # shellcheck source=scripts/lib/steps.sh
 source "$(dirname "${BASH_SOURCE[0]}")/steps.sh"
 
 # What the backends need before they build: a library, a display.
 apps_need() { :; }
 
+# What the gate in assets/ needs, for a POC that has one.
+assets_need() { :; }
+
 # The judge across the backends: the answers in vectors/, asked of every program poc.json names.
 parity() {
   step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
 }
 
-# gate [spec|apps]: one part of the gate, or both.
+# gate [spec|assets|apps]: one part of the gate, or all it has.
 gate() {
   case "${1:-all}" in
     spec) poc_spec ;;
+    assets) poc_assets ;;
     apps) poc_apps ;;
-    all) poc_spec; poc_apps ;;
-    *) echo "usage: bin/check [spec|apps]" >&2; return 2 ;;
+    all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
+    *) echo "usage: bin/check [spec|assets|apps]" >&2; return 2 ;;
   esac
 }
 
@@ -32,6 +36,11 @@ poc_spec() {
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
   together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test"
+}
+
+poc_assets() {
+  assets_need
+  step "assets: what the recipes make is what is committed, and it loads" assets/bin/check
 }
 
 poc_apps() {

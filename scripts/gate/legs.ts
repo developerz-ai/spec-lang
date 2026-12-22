@@ -12,6 +12,7 @@ export const TOOLS = [
   "target", // builds the crates of src/, so CI keeps what it built for the next run (target.ts)
   "ruby",
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
+  "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
 ] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -100,8 +101,8 @@ const PROGRAMS = ["src/{corpus,golden}/**", "libs/**", "pocs/{todo-app,platforme
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
 const POC_TOOLS = TOOLS.filter((t) => t !== "compiler" && t !== "target");
 
-/** The two legs of a proof of concept. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
-export function poc({ name, tools }: Poc): Leg[] {
+/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
+export function poc({ name, tools, assets }: Poc): Leg[] {
   const dir = `pocs/${name}`;
   const known = POC_TOOLS.filter((t) => tools.includes(t));
   const unknown = tools.filter((t) => !(known as string[]).includes(t));
@@ -125,6 +126,19 @@ export function poc({ name, tools }: Poc): Leg[] {
       run: [`${dir}/bin/check apps`],
       seconds: 80,
     },
+    ...(assets
+      ? [
+          {
+            name: `${name}-assets`,
+            area: "pocs" as const,
+            about: `${name}: its assets are what their recipes make, and load`,
+            inputs: [`${dir}/assets/**`, `${dir}/bin/**`, "scripts/lib/*.sh"],
+            tools: known.filter((t) => t === "raylib"),
+            run: [`${dir}/bin/check assets`],
+            seconds: 20,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -156,13 +170,24 @@ export const LEGS: Leg[] = [
   },
   // The programs these tests read are named, so a proof of concept that no test knows of asks nothing of them.
   // Two crates whose tests go through the texts of the whole repository.
-  tests("texts", ["syntax", "diag"], [...PROGRAMS, "README.md", "docs/**/*.md", "src/crates/**/*.{rs,md,slg}"], [], 40),
+  {
+    ...tests("texts", ["syntax", "diag"], [], [], 30),
+    inputs: [
+      "src/**",
+      "!src/bin/**",
+      "libs/**",
+      "docs/**/*.{md,slg}",
+      "README.md",
+      "pocs/{todo-app,platformer}/src/**",
+      "rust-toolchain.toml",
+    ],
+  },
   tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
-  tests("lir", ["lir"], PROGRAMS, [], 70),
+  tests("lir", ["lir"], PROGRAMS, [], 80),
   tests("proof", ["proof"], [], [], 25),
-  tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp"], 100),
-  tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 90),
+  tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 90),
+  tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 95),
   tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], PROGRAMS, ["ruby"], 95),
   {
     name: "parser-diff",
@@ -192,10 +217,10 @@ export const LEGS: Leg[] = [
     run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
     seconds: 1,
   },
-  corpus("rust", ["rust"], 55, 2),
-  corpus("ts", [], 40, 1),
-  corpus("ruby", ["ruby"], 40, 1),
-  corpus("cpp", ["cpp"], 112, 3),
+  corpus("rust", ["rust"], 50, 2),
+  corpus("ts", [], 27, 1),
+  corpus("ruby", ["ruby"], 35, 1),
+  corpus("cpp", ["cpp"], 75, 3),
   ...pocs().flatMap(poc),
   {
     name: "poc-template",
@@ -204,7 +229,7 @@ export const LEGS: Leg[] = [
     inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"],
     tools: ["compiler", "rust", "ruby", "cpp"],
     run: ["bin/new-poc --try"],
-    seconds: 40,
+    seconds: 45,
   },
   {
     name: "editors",
@@ -227,7 +252,7 @@ export const LEGS: Leg[] = [
     ],
     tools: ["rust", "target", "compiler"],
     run: ["play/bin/check"],
-    seconds: 21,
+    seconds: 37,
   },
 ];
 
@@ -247,7 +272,7 @@ export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(
 /** Legs named by a leg name, one part of it or an area; every leg, whole, when nothing is named. */
 export function select(wanted: string[], legs: Leg[] = LEGS): Leg[] {
   if (wanted.length === 0) return legs;
-  const named = [...legs, ...legs.filter((l) => l.shards !== undefined).flatMap(parts)];
+  const named = [...legs, ...legs.filter((l) => (l.shards ?? 1) > 1).flatMap(parts)];
   const unknown = wanted.filter((w) => !named.some((l) => l.name === w || l.area === w));
   if (unknown.length > 0) {
     const names = [...new Set(legs.map((l) => l.area)), ...legs.map((l) => l.name)];
