@@ -5,14 +5,14 @@ export type Run = { id: number; branch: string; sha: string; done: boolean; conc
 export type Job = { id: number; name: string; status: string; conclusion: string | null; since: number; url: string };
 
 /** How often GitHub is asked; the tests have no time to lose. */
-export const POLL_MS = Number(process.env.TRY_POLL_MS ?? 10_000);
+export const POLL_MS = Number(process.env.TRY_POLL_MS ?? 15_000);
 
 const WORKFLOW = "repos/{owner}/{repo}/actions/workflows/ci.yml";
 
 type Answer = { id: number; head_branch: string; head_sha: string; status: string; conclusion: string | null; html_url: string };
 
 /** What another try may mend: GitHub or the way to it, not the question. */
-const PASSING = /HTTP (5\d\d|429)|time(d )?out|connect|reset|EOF|TLS/i;
+const PASSING = /HTTP (5\d\d|429)|rate limit|time(d )?out|connect|reset|EOF|TLS/i;
 
 /** Reads an answer; a try lasts minutes and asks often, so one request that gets lost does not end it. */
 async function read<T>(path: string): Promise<T> {
@@ -20,24 +20,29 @@ async function read<T>(path: string): Promise<T> {
     try {
       return JSON.parse(gh("api", path)) as T;
     } catch (e) {
-      if (left === 0 || !PASSING.test((e as Error).message)) throw e;
-      await Bun.sleep(POLL_MS);
+      const { message } = e as Error;
+      if (left === 0 || !PASSING.test(message)) throw e;
+      // The questions of an hour are counted, for everybody who has this login: that lasts longer.
+      await Bun.sleep(/rate limit/i.test(message) ? 20 * POLL_MS : POLL_MS);
     }
   }
 }
 
+const asRun = (r: Answer): Run => ({
+  id: r.id,
+  branch: r.head_branch,
+  sha: r.head_sha,
+  done: r.status === "completed",
+  conclusion: r.conclusion ?? "",
+  url: r.html_url,
+});
+
 /** The newest runs of the workflow, of every branch. */
 export async function runs(): Promise<Run[]> {
-  const { workflow_runs } = await read<{ workflow_runs: Answer[] }>(`${WORKFLOW}/runs?per_page=50`);
-  return workflow_runs.map((r) => ({
-    id: r.id,
-    branch: r.head_branch,
-    sha: r.head_sha,
-    done: r.status === "completed",
-    conclusion: r.conclusion ?? "",
-    url: r.html_url,
-  }));
+  return (await read<{ workflow_runs: Answer[] }>(`${WORKFLOW}/runs?per_page=50`)).workflow_runs.map(asRun);
 }
+
+export const runOf = async (id: number): Promise<Run> => asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`));
 
 export async function jobs(run: number): Promise<Job[]> {
   type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
@@ -66,5 +71,3 @@ export function pullRef(branch: string): string {
   const number = gh("pr", "list", "--head", branch, "--json", "number", "--jq", ".[0].number // empty").trim();
   return number ? `refs/pull/${number}/merge` : "";
 }
-
-export const logOf = (job: number): string => gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);

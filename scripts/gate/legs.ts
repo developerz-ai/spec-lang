@@ -20,7 +20,7 @@ export type Tool = (typeof TOOLS)[number];
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "src" | "pocs" | "editors" | "play";
+  area: "docs" | "scripts" | "src" | "pocs" | "editors" | "play";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -156,20 +156,32 @@ export const LEGS: Leg[] = [
   {
     name: "docs",
     area: "docs",
-    about: "every slg fence parses; links, Limits, nothing private; shell and TypeScript lint and pass",
+    about: "every slg fence parses; links, Limits, nothing private",
     inputs: ["**"],
     tools: [],
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
-      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh scripts/poc/template/bin/*",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
     ],
+    landing: true,
+    seconds: 4,
+  },
+  {
+    name: "scripts",
+    area: "scripts",
+    about: "the scripts and commands: shell and TypeScript lint, types, tests",
+    // The tests hold the tables of the gate against the files that are there.
+    inputs: ["**"],
+    tools: [],
+    run: [
+      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh scripts/poc/template/bin/*",
+    ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
-    seconds: 15,
+    seconds: 25,
   },
   {
     name: "rust-lint",
@@ -233,10 +245,10 @@ export const LEGS: Leg[] = [
     landing: true,
     seconds: 1,
   },
-  corpus("rust", ["rust"], 50, 2),
-  corpus("ts", [], 27, 1),
-  corpus("ruby", ["ruby"], 35, 1),
-  corpus("cpp", ["cpp"], 75, 3),
+  corpus("rust", ["rust"], 80, 2),
+  corpus("ts", [], 90, 2),
+  corpus("ruby", ["ruby"], 100, 2),
+  corpus("cpp", ["cpp"], 90, 3),
   ...pocs().flatMap(poc),
   {
     name: "poc-template",
@@ -277,7 +289,7 @@ export const LEGS: Leg[] = [
 export class UsageError extends Error {}
 
 /** A leg that takes seconds: nothing is compiled for it. */
-export const isQuick = (leg: Leg): boolean => leg.seconds <= 15 && leg.tools.length === 0;
+export const isQuick = (leg: Leg): boolean => leg.seconds <= 5 && leg.tools.length === 0;
 
 /** The parts CI runs a leg in, each with a name and so a verdict of its own; the leg itself when it has one part. */
 export function parts(leg: Leg): Leg[] {
@@ -289,14 +301,18 @@ export function parts(leg: Leg): Leg[] {
 /** What a leg's commands get as SHARD: `2/3` for `<name>.2of3`, nothing for a whole leg. */
 export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(leg.name)?.slice(1).join("/");
 
-/** Legs named by a leg name, one part of it or an area; every leg, whole, when nothing is named. */
+/** Legs named by a leg name, one part of it, an area or how names begin (`corpus`); every leg, whole, when nothing is named. */
 export function select(wanted: string[], legs: Leg[] = LEGS): Leg[] {
   if (wanted.length === 0) return legs;
   const named = [...legs, ...legs.filter((l) => (l.shards ?? 1) > 1).flatMap(parts)];
-  const unknown = wanted.filter((w) => !named.some((l) => l.name === w || l.area === w));
+  const exact = (w: string) => named.some((l) => l.name === w || l.area === w);
+  const begins = wanted.filter((w) => !exact(w)).map((w) => `${w}-`);
+  const unknown = wanted.filter((w) => !exact(w) && !legs.some((l) => l.name.startsWith(`${w}-`)));
   if (unknown.length > 0) {
     const names = [...new Set(legs.map((l) => l.area)), ...legs.map((l) => l.name)];
     throw new UsageError(`no leg or area named ${unknown.join(", ")}: one of ${names.join(", ")}`);
   }
-  return named.filter((l) => wanted.includes(l.name) || (legs.includes(l) && wanted.includes(l.area)));
+  return named.filter(
+    (l) => wanted.includes(l.name) || (legs.includes(l) && (wanted.includes(l.area) || begins.some((b) => l.name.startsWith(b)))),
+  );
 }

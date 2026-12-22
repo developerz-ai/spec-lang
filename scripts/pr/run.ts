@@ -1,6 +1,6 @@
 // The pull request loop: push, wait, fix what is red, answer the review, push. Usage: bin/pr --help
 import { parseArgs } from "node:util";
-import { gh, pull, reply } from "./gh.ts";
+import { jobLog, pull, reply } from "./gh.ts";
 import { failure, next, type Pull, readable, verdict } from "./state.ts";
 
 const HELP = `Usage: bin/pr <command> [number]        (no number: the current branch's pull request)
@@ -35,16 +35,14 @@ async function wait(number: string | undefined, minutes: number): Promise<number
   }
 }
 
-function failures(p: Pull): number {
+async function failures(p: Pull): Promise<number> {
   // The last job only reports the others.
   const failed = p.checks.filter((c) => c.state === "fail" && c.name !== "check");
   for (const c of failed) {
     console.log(`✗ ${c.name}   here: bin/check ${c.name}   ${c.url}`);
     const job = /\/job\/(\d+)/.exec(c.url)?.[1];
     if (job === undefined) continue;
-    // The job's own log, which exists as soon as the job ends; `gh run view` waits for the whole run.
-    const log = gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
-    for (const l of failure(log)) console.log(`  ${l}`);
+    for (const l of failure(await jobLog(job))) console.log(`  ${l}`);
   }
   if (failed.length === 0) console.log("no failed leg");
   return failed.length > 0 ? 1 : 0;

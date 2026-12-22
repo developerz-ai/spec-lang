@@ -291,6 +291,8 @@ describe("select", () => {
   it("takes legs and areas, and names what it does not know", () => {
     expect(select(["docs", "rust-lint"]).map((l) => l.name)).toEqual(["docs", "rust-lint"]);
     expect(() => select(["nope"])).toThrow("no leg or area named nope");
+    expect(select(["corpus", "docs"]).map((l) => l.name)).toEqual(["docs", "corpus-rust", "corpus-ts", "corpus-ruby", "corpus-cpp"]);
+    expect(() => select(["corp"])).toThrow("no leg or area named corp");
   });
 });
 

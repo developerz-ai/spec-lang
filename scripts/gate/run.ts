@@ -141,7 +141,11 @@ async function main(): Promise<number> {
   const known = legs.filter((l) => !due.includes(l));
   if (known.length > 0) console.log(`✔ unchanged since green: ${known.map((l) => l.name).join(", ")}`);
   const red: Red[] = [];
+  const reds: Result[] = [];
+  let latest = "";
   const finish = (): number => {
+    // Whoever reads the end of the log, a person or bin/try, finds there what is red, not what was green after it.
+    if (values.verbose) for (const r of reds.filter((r) => r.leg.name !== latest)) console.log(report(r, false));
     if (values.result) writeFileSync(values.result, JSON.stringify({ red }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
@@ -162,9 +166,11 @@ async function main(): Promise<number> {
   const worker = async () => {
     for (let leg = queue.shift(); leg !== undefined; leg = queue.shift()) {
       progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
+      latest = leg.name;
       const r = await runLeg(leg, env, values.verbose);
       progress.end(leg.name, report(r, values.verbose));
       if (r.failed !== undefined) {
+        reds.push(r);
         red.push({ leg: leg.name, failed: failures(plain(r.log)), log: r.log });
         continue;
       }

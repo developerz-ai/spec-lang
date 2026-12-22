@@ -6,12 +6,17 @@ import { parseArgs } from "node:util";
 import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
+import { jobLog } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
 import { home, isCopy } from "../queue/home.ts";
-import { cancel, dispatch, jobs, logOf, POLL_MS, pullRef, type Run, runs } from "./github.ts";
+import { cancel, dispatch, jobs, POLL_MS, pullRef, type Run, runOf, runs } from "./github.ts";
 
-/** So many tries may run at once: the others stand in line. */
-const AT_ONCE = 2;
+/** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 25. */
+const MACHINES = 35;
+/** What a whole gate takes; also what a try counts as while GitHub has not said its jobs yet. */
+const WHOLE = 20;
+/** A leg is one job or a few, and the toolchain one before it. */
+const A_LEG = 3;
 
 const HELP = `Usage: bin/try [leg|area]... [--name N] [--onto BRANCH] [--commit C] [--repo DIR]
 
@@ -19,7 +24,8 @@ Runs bin/check on GitHub for the files as they stand: the legs named, or every l
 reads. The files are PUBLIC from then on: they are scanned for anything private or secret first, pushed as one commit to
 the branch try/<name>, and the branch is deleted at the end. In a copy of bin/take they are merged with what others have
 landed first, and the name is the copy's. A red job is shown at once, with the end of its log.
-At most ${AT_ONCE} tries run at a time, and none starts while jobs of a pull request wait for a machine; the others stand in line.
+Tries share ${MACHINES} machines and stand in line for them, so name the legs you need: a whole gate takes ${WHOLE}. None starts while
+jobs of a pull request wait for one.
 
   --name N       whose try it is; a new one of the same name ends the one before (default: the current branch)
   --onto BRANCH  a published branch the work stands on, whose green verdicts count (default: the current one, else main)
@@ -79,15 +85,21 @@ function scan(git: Git, published: string, commit: string): string[] {
     .flatMap((file) => privateIn(file, git.bytes(["cat-file", "blob", `${commit}:${file}`])));
 }
 
-/** Why no try may start now; nothing when one may. */
-async function why(own: string): Promise<string | undefined> {
-  const open = (await runs()).filter((r) => !r.done);
-  const tries = open.filter((r) => r.branch.startsWith("try/") && r.branch !== own);
-  if (tries.length >= AT_ONCE) return `${tries.map((r) => r.branch).join(" and ")} run`;
-  for (const r of open.filter((r) => !r.branch.startsWith("try/"))) {
-    const waits = (await jobs(r.id)).some((j) => j.status === "queued" && Date.now() - j.since > PATIENCE_MS);
-    if (waits) return `jobs of ${r.branch} wait for a machine`;
+/** Why no try that takes so many machines may start now; nothing when one may. */
+async function why(own: string, machines: number): Promise<string | undefined> {
+  const tries: string[] = [];
+  let taken = 0;
+  for (const r of (await runs()).filter((r) => !r.done && r.branch !== own)) {
+    const all = await jobs(r.id);
+    const open = all.filter((j) => j.status !== "completed");
+    if (r.branch.startsWith("try/")) {
+      tries.push(r.branch);
+      // The first job says which others there are.
+      taken += all.some((j) => j.name === "scope" && j.status === "completed") ? open.length : WHOLE;
+    } else if (open.some((j) => j.status === "queued" && Date.now() - j.since > PATIENCE_MS))
+      return `jobs of ${r.branch} wait for a machine`;
   }
+  if (tries.length > 0 && taken + machines > MACHINES) return `${tries.join(", ")} ${tries.length > 1 ? "have" : "has"} the machines`;
 }
 
 async function found(sha: string): Promise<Run> {
@@ -102,14 +114,14 @@ async function found(sha: string): Promise<Run> {
 async function watch(run: Run): Promise<number> {
   const seen = new Set<number>();
   for (;;) {
-    const now = (await runs()).find((r) => r.id === run.id);
     const all = await jobs(run.id);
+    const now = all.some((j) => j.status !== "completed") ? undefined : await runOf(run.id);
     for (const job of all.filter((j) => j.status === "completed" && !seen.has(j.id))) {
       seen.add(job.id);
       // The last job only reports the others.
       if (["success", "skipped", "cancelled"].includes(job.conclusion ?? "") || job.name === "check") continue;
       console.log(`✗ ${job.name}   here: bin/check ${job.name}   ${job.url}`);
-      for (const line of failure(logOf(job.id)).slice(-TAIL)) console.log(`  ${line}`);
+      for (const line of failure(await jobLog(job.id, POLL_MS / 5)).slice(-TAIL)) console.log(`  ${line}`);
     }
     if (now?.done) {
       const red = all.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out").map((j) => j.name);
@@ -190,7 +202,8 @@ async function main(): Promise<number> {
       console.log("in line"),
     );
     try {
-      for (let told = "", reason = await why(branch); reason; reason = await why(branch)) {
+      const machines = legs.length > 0 ? Math.min(WHOLE, legs.length * A_LEG) : WHOLE;
+      for (let told = "", reason = await why(branch, machines); reason; reason = await why(branch, machines)) {
         if (reason !== told) console.log(`waiting: ${reason}`);
         told = reason;
         await Bun.sleep(POLL_MS);

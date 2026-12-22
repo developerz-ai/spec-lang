@@ -39,7 +39,7 @@ Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
-bin/check docs            # one area (docs, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
+bin/check docs            # one area (docs, scripts, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program

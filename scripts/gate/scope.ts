@@ -82,7 +82,7 @@ async function cachedKeys(verdicts: string): Promise<Set<string>> {
   return keys;
 }
 
-if (import.meta.main) {
+async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { all: { type: "boolean" }, verdicts: { type: "string", default: "" } },
@@ -103,4 +103,13 @@ if (import.meta.main) {
   console.log(`after=${JSON.stringify(s.after)}`);
   console.error(`unchanged since green: ${s.skipped.join(", ") || "none"}`);
   console.error(`to run, a job each: ${[...s.now, ...s.after].map((j) => j.name).join(", ") || "none"}`);
+}
+
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(`scope: ${(e as Error).message}`);
+    process.exit(1);
+  }
 }

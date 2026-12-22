@@ -9,6 +9,18 @@ export function gh(...args: string[]): string {
   return r.stdout.toString();
 }
 
+/** What a runner says last of every job. */
+const WHOLE = "Cleaning up orphan processes";
+
+/** The job's own log. For some seconds after a job has ended GitHub has only the beginning of it. */
+export async function jobLog(job: number | string, wait = 3000): Promise<string> {
+  for (let left = 10; ; left--) {
+    const log = gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
+    if (left === 0 || log.includes(WHOLE)) return log;
+    await Bun.sleep(wait);
+  }
+}
+
 const QUERY = `query($owner: String!, $name: String!, $number: Int!, $threads: String) {
   viewer { login }
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {

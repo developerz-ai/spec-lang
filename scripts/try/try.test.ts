@@ -30,18 +30,30 @@ else if (url.endsWith("/dispatches")) {
   const red = git("grep", "-l", "BAD", sha) !== undefined;
   runs.unshift({ id: 100 + runs.length, head_branch: ref, head_sha: sha, status: "in_progress", conclusion: null, html_url: "https://ci/" + runs.length, red, polls: 0 });
   save();
-} else if (url.includes("/runs?")) {
-  const own = runs.filter((r) => r.status !== "completed" && r.polls !== undefined);
-  for (const r of own) if (++r.polls > 2) Object.assign(r, { status: "completed", conclusion: r.red ? "failure" : "success" });
-  if (own.length > 0) save(); // the others are the test's to write
-  console.log(JSON.stringify({ workflow_runs: runs }));
-} else if (url.endsWith("/cancel")) { runs.find((r) => url.includes("/" + r.id + "/")).status = "completed"; save(); }
+} else if (url.includes("/runs?")) console.log(JSON.stringify({ workflow_runs: runs }));
+else if (url.endsWith("/cancel")) { runs.find((r) => url.includes("/" + r.id + "/")).status = "completed"; save(); }
 else if (url.includes("/jobs?")) {
   const r = runs.find((r) => url.includes("/" + r.id + "/"));
-  const job = (id, name, status, conclusion) => ({ id, name, status, conclusion, created_at: "2026-01-01T00:00:00Z", html_url: "https://ci/job/" + id });
-  const end = r.red ? "failure" : "success";
-  console.log(JSON.stringify({ jobs: r.queued ? [job(1, "a", "queued", null)] : [job(1, "docs", "completed", "success"), job(2, "rust-ir", "completed", end), job(3, "check", "completed", end)] }));
-} else if (url.endsWith("/logs")) console.log("2026-01-01T00:00:00Z ##[endgroup]\\n2026-01-01T00:00:00Z it is BAD\\n2026-01-01T00:00:00Z ##[error]exit 1");
+  const job = (id, name, conclusion, status = conclusion ? "completed" : "in_progress") => ({ id, name, status, conclusion, created_at: "2026-01-01T00:00:00Z", html_url: "https://ci/job/" + id });
+  const scope = job(0, "scope", "success");
+  let all;
+  if (r.queued) all = [scope, job(1, "a", null, "queued")];
+  else if (r.starting) all = [job(0, "scope", null)];
+  else if (r.takes) all = [scope, ...Array.from({ length: r.takes }, (_, i) => job(i + 1, "a" + i, null))];
+  else {
+    const end = ++r.polls > 2 ? (r.red ? "failure" : "success") : null; // one that bin/try started
+    if (end) Object.assign(r, { status: "completed", conclusion: end });
+    save();
+    all = [scope, job(1, "docs", "success"), job(2, "rust-ir", end), job(3, "check", end)];
+  }
+  console.log(JSON.stringify({ jobs: all }));
+} else if (url.endsWith("/logs")) {
+  const [seen, line] = [dir + "/log-seen", (text) => console.log("2026-01-01T00:00:00Z " + text)];
+  line("##[endgroup]");
+  line("never green here");
+  if (existsSync(seen)) for (const text of ["it is BAD", "##[error]exit 1", "Cleaning up orphan processes"]) line(text);
+  writeFileSync(seen, "");
+} else if (/[/]runs[/][0-9]+$/.test(url)) console.log(JSON.stringify(runs.find((r) => url.endsWith("/" + r.id))));
 else { console.error("gh: what is " + args.join(" ")); process.exit(1); }
 `;
 
@@ -105,7 +117,7 @@ describe("a try", () => {
     write("tmp", "ignored\n");
     const [head, status] = [git("rev-parse", "HEAD"), git("status", "--porcelain")];
     const { code, out } = await start("rust-ir", "docs", "--name", "ana").done;
-    expect(out).toContain("green: 3 jobs");
+    expect(out).toContain("green: 4 jobs");
     expect(code).toBe(0);
     expect(branches()).toEqual(["feat"]);
     expect([git("rev-parse", "HEAD"), git("status", "--porcelain")]).toEqual([head, status]);
@@ -119,7 +131,7 @@ describe("a try", () => {
     write("a.txt", "BAD\n");
     const { code, out } = await start().done;
     expect(code).toBe(1);
-    expect(out).toContain("✗ rust-ir   here: bin/check rust-ir   https://ci/job/2\n  it is BAD\n");
+    expect(out).toContain("✗ rust-ir   here: bin/check rust-ir   https://ci/job/2\n  never green here\n  it is BAD\n");
     expect(out).toContain("failure: rust-ir ");
     expect(branches()).toEqual(["feat"]);
   }, 30_000);
@@ -143,27 +155,40 @@ describe("a try", () => {
     expect([asked(), branches()]).toEqual(["", ["feat"]]);
   }, 30_000);
 
-  it("waits while two others run, or while jobs of a pull request wait for a machine", async () => {
-    const run = (id: number, head_branch: string, more = {}) => ({
-      id,
-      head_branch,
-      head_sha: "0",
-      status: "in_progress",
-      conclusion: null,
-      ...more,
-    });
-    others(run(1, "try/x"), run(2, "try/y"));
+  const run = (id: number, head_branch: string, more = {}) => ({
+    id,
+    head_branch,
+    head_sha: "0",
+    status: "in_progress",
+    conclusion: null,
+    ...more,
+  });
+
+  it("waits while other tries have the machines, or while jobs of a pull request wait for one", async () => {
+    others(run(1, "try/x", { takes: 12 }), run(2, "try/y", { starting: true }));
     const { done } = start("--name", "ana");
-    await until(() => asked().split("/runs?").length > 3);
-    expect(branches()).toEqual(["feat"]);
-    others(run(1, "try/x"), run(3, "feat", { queued: true }));
-    const before = asked().split("/runs?").length;
-    await until(() => asked().split("/runs?").length > before + 2);
-    expect(branches()).toEqual(["feat"]);
-    others(run(1, "try/x"), run(3, "feat", { status: "completed" }));
+    const gone = run(2, "try/y", { status: "completed", starting: true });
+    const more = async () => {
+      const before = asked().split("/runs?").length;
+      await until(() => asked().split("/runs?").length > before + 2);
+      expect(branches()).toEqual(["feat"]);
+    };
+    await more();
+    others(run(1, "try/x", { takes: 1 }), gone, run(3, "feat", { queued: true }));
+    await more();
+    others(run(1, "try/x", { takes: 15 }), gone, run(3, "feat", { takes: 40 }));
     const { code, out } = await done;
     expect(code).toBe(0);
-    expect(out).toContain("waiting: try/x and try/y run\nwaiting: jobs of feat wait for a machine\n");
+    expect(out).toContain("waiting: try/x, try/y have the machines\nwaiting: jobs of feat wait for a machine\n");
+  }, 60_000);
+
+  it("of a few legs starts beside a whole gate, and a second whole gate does not", async () => {
+    others(run(1, "try/x", { starting: true }), run(2, "try/y", { takes: 9 }));
+    expect((await start("docs", "rust-ir", "--name", "ana").done).out).not.toContain("waiting");
+    const whole = start("--name", "bo");
+    await until(() => asked().split("/runs?").length > 4);
+    others(run(1, "try/x", { status: "completed", starting: true }), run(2, "try/y", { takes: 9 }));
+    expect((await whole.done).out).toContain("waiting: try/x, try/y have the machines");
   }, 60_000);
 
   it("that is interrupted ends its run and takes its branch away, unless another try has it by then", async () => {
