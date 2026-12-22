@@ -122,7 +122,7 @@ impl<'a> Asked<'a> {
 
     /// Say how the program does, and give the exit code.
     fn answer(&self, project: Result<Project, Stopped>) -> u8 {
-        let read = project.and_then(|p| Ok((p.check(&Overlay::new())?, p)));
+        let read = project.and_then(|p| Ok((p.check_and_advise(&Overlay::new(), self.config)?, p)));
         let (mut suite, project) = match read {
             Ok((loaded, project)) => (Suite::of(loaded, self.deny_warnings), project),
             Err(stopped) => {

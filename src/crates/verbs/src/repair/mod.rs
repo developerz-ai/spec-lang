@@ -7,6 +7,7 @@
 mod asked;
 mod examples;
 mod local;
+mod member;
 mod red;
 mod search;
 mod spent;

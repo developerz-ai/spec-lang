@@ -177,6 +177,10 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 | 2 | `whole`: the declaration with the first of the `fixes` made |
 | 3 | `steps`: the run that fails, line by line: each call with what it was given and gave, in it what each statement bound, wrote or decided, 200 lines at most. Without a fix, a note with the smallest expression for which a constant makes the check pass: there, or in what it is made of, is the wrong value |
 | 4 | a note to stop and ask whoever says what the check is to hold, with the handle of the run |
+### A member that does not exist
+
+`xs.length()`, `t.strip()`: when this is the one mistake of a program, `test` and `edit` put each member of the type in its place, with the arguments as they stand and, where there are none, with and without the parentheses. What does not check is out. Of the rest those are offered with which the `@cases` rows and tests that reach the declaration pass: one is an edit, several are options, none is said to be none. Without such a check the types alone speak, and the message says that nothing says which. With a second mistake the edit goes by spelling. The checks have a million evaluation steps for each member, and a run a hundred thousand.
+
 ## What a call does: `run` and `repl`
 
 `spec-lang run <name> [<argument>]...` calls a rule or a `fn`, or asks for a state or a constant, in the interpreter: nothing is built. An argument is written as a shell has it: a text without quotes, a variant in any case; anything else as in the source. `spec-lang run <app> <command> ...` goes by the commands of a `cli` app. A single word that is no name is statements of a test: `'buy(Ana); buy(Bob) -> 1; cards'`.

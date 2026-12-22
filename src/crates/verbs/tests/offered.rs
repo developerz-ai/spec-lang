@@ -5,6 +5,7 @@
 
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_syntax::SourceMap;
+use spec_lang_testing::Config;
 use spec_lang_verbs::test::Suite;
 use spec_lang_verbs::{Overlay, Project};
 use std::collections::BTreeMap;
@@ -27,7 +28,7 @@ fn told(project: &Project, edits: &Overlay) -> Vec<Told> {
         };
         said.iter().map(one).collect()
     };
-    match project.check(edits) {
+    match project.check_and_advise(edits, Config { jobs: 1, ..Config::default() }) {
         Ok(loaded) => {
             let suite = Suite::of(loaded, false);
             all(&suite.warnings, &suite.loaded.program.prog.sources)

@@ -127,7 +127,7 @@ pub struct Accepted {
 pub fn accept(project: &Project, unwritten: &Overlay, request: &Request) -> Result<Accepted, Refused> {
     let proposal = propose(project, unwritten, request)?;
     let before = project.check(unwritten);
-    let after = project.check(&proposal.edits);
+    let after = project.check_and_advise(&proposal.edits, Config::default());
     let strange = after.as_ref().ok().and_then(|a| match &before {
         Ok(b) => strange(b, a, &proposal),
         Err(Stopped::Checking { loaded: b, .. }) => strange(b, a, &proposal),
