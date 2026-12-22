@@ -47,6 +47,8 @@ What the checks found in the first version of the source, before any backend exi
 | `Some(f(x)) else none` did not pass `tsc` | TypeScript printer | mended |
 | 33 places did not pass `clippy -D warnings` | Rust printer | mended |
 | adding to a set or a map sorted all of it again: 500 formulas took 6.3 s and then 1.1, one run each by its owner | Ruby runtime | mended |
+| a map was built again for each entry in its middle: 4,000 formulas took 24.0 s and then 8.6 | Ruby runtime | mended |
+| `clang-format` was started without a file when most layouts were kept from before and one large file was left | C++ printer | mended |
 | a list handed to a function was copied, at each level of the parser: 4,000 formulas took 0.34 s and then 0.19 | Rust printer | mended |
 | each run looked for `E-SPECIAL` by reading the whole program again for each candidate, 3 to 4 seconds | `spec-lang test` | mended |
 | a law stops drawing its starts when a rule of another module writes through one it traces | drawn worlds | open; the laws stand on top of all modules and name them all |
@@ -68,9 +70,10 @@ A table of 1,000 rows with 4,000 formulas: a product, a running total that makes
 | Rust | 0.00 | 0.19 | 0.90 | 45 MB |
 | C++ | 0.00 | 0.18 | 1.21 | 28 MB |
 | TypeScript | 0.00 | 3.03 | 12.41 | 132 MB |
-| Ruby | 0.09 | 24.00 | 25.25, with 10 edits | 125 MB |
+| Ruby, at first | 0.09 | 24.00 | 25.25, with 10 edits | 125 MB |
+| Ruby, with maps kept another way | 0.08 | 8.60 | 10.72, with 10 edits | 139 MB |
 
-Ruby builds a map again for each entry that comes into its middle, so its time grows faster than the table: 45% of the samples at 500 rows stood in that one line. Its owner is changing how a map is kept.
+The first Ruby built a map again for each entry that came into its middle: 45% of the samples at 500 rows stood in that one line. Its owner now keeps the keys in order beside the table. The second row of Ruby was measured the same way on the same day, after that change; the answer is the same byte for byte. Most of what is left is the reading of formulas, 58% by its owner's sample.
 
 ## Verdict
 
