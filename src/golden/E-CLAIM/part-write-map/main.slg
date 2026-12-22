@@ -9,7 +9,7 @@ rule wait(who: Int) = {
   queue.push(who); //~ E-CLAIM
 }
 
-test allowed = { hold(1, 7); hold(1, 8); wait(1); wait(2); assert held[1] == 8; }
-test too_many = { hold(1, 7); hold(2, 8); assert held.size == 2; }
-test no_such_seat = { hold(10, 7); assert held.size == 1; }
+test allowed = { hold(1, who: 7); hold(1, who: 8); wait(1); wait(2); assert held[1] == 8; }
+test too_many = { hold(1, who: 7); hold(2, who: 8); assert held.size == 2; }
+test no_such_seat = { hold(10, who: 7); assert held.size == 1; }
 test too_long = { wait(1); wait(2); wait(3); assert queue.size == 3; }

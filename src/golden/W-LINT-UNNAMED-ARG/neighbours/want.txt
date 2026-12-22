@@ -1,0 +1,29 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  3 warnings
+  warning[W-LINT-UNNAMED-ARG]: `by` and `owner` are both `User`, and neither has its name here
+    --> <dir>/main.slg:17:24-17:27  in main.asks
+     |
+  17 |   assert acts_for(ana, bob); //~ W-LINT-UNNAMED-ARG
+     |                        ^^^
+     = expected `owner: ..`, found no name
+     = edit: insert `owner: ` at 17:24
+  warning[W-LINT-UNNAMED-ARG]: `low` and `n` are both `Int`, and neither has its name here
+    --> <dir>/main.slg:19:21-19:25  in main.asks
+     |
+  19 |   assert between(1, (two), 3); //~ W-LINT-UNNAMED-ARG
+     |                     ^^^^
+     = expected `n: ..`, found no name
+     = edit: insert `n: ` at 19:21
+     = edit: insert `high: ` at 19:28
+  warning[W-LINT-UNNAMED-ARG]: `x` and `y` are both `Int`, and neither has its name here
+    --> <dir>/main.slg:22:23-22:26  in main.asks
+     |
+  22 |   assert far(Point(1, two)) == 3; //~ W-LINT-UNNAMED-ARG
+     |                       ^^^
+     = expected `y: ..`, found no name
+     = edit: insert `y: ` at 22:23
+test    ok       seed 0
+  main
+    pass    test     asks                  example
+1 check: 1 passed, 0 failed, 0 blocked

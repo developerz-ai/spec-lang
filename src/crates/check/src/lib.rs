@@ -7,7 +7,7 @@
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
-//!   never has.
+//!   never has, names a body binds and nobody reads, two arguments of one type without names.
 //!
 //! Name, note, guard-form, arity and state-ownership errors come from the IR
 //! loader itself; this crate adds what needs the whole program.
@@ -16,7 +16,9 @@ mod closed;
 mod defaults;
 pub mod effects;
 mod lint;
+mod neighbours;
 mod note_args;
+mod unread;
 
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};

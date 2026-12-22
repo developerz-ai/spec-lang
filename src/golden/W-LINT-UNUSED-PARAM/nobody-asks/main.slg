@@ -1,0 +1,19 @@
+// `by` is asked for and never asked about: anybody may publish.
+state live: Set[Int] = Set();
+
+rule publish(by: Int, id: Int) = { //~ W-LINT-UNUSED-PARAM
+  live.insert(id);
+}
+
+@guard(by == 1 else NotFound)
+rule retract(by: Int, id: Int) = {
+  live.remove(id);
+}
+
+fn page(from: Int, to: Int = from + 9, size: Int = 10) -> Int = to; //~ W-LINT-UNUSED-PARAM
+
+test comes_and_goes = {
+  publish(7, id: 4);
+  retract(1, id: 4);
+  assert live.size == 0 and page(1) == 10;
+}

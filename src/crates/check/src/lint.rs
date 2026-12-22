@@ -1,6 +1,8 @@
 //! Warnings: what is legal but probably not meant.
 
 use crate::effects::infer;
+use crate::neighbours::unnamed_neighbours;
+use crate::unread::unread;
 use spec_lang_diag::Diag;
 use spec_lang_ir::refs::{RefKind, Target, refs_of, world_reads};
 use spec_lang_ir::visit::walk_stmts_in_expr;
@@ -13,6 +15,8 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     why(p, &mut out);
     unused_uses(p, &mut out);
     unused_decls(p, &mut out);
+    unread(p, &mut out);
+    unnamed_neighbours(p, &mut out);
     lonely_events(p, &mut out);
     tests_without_expectations(p, &mut out);
     let (fn_effects, effects) = infer(p);

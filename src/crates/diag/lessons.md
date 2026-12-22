@@ -363,6 +363,22 @@ law only_reset_lowers(t: Trace[up | reset]) =
   t.steps.all(s => s.after.n >= s.before.n or s.event.is(reset()));
 ```
 
+## `W-LINT-UNNAMED-ARG`
+
+> Name arguments after the first unless the type makes order obvious.
+
+```slg
+type User(id: Int, name: Text);
+
+fn acts_for(by: User, owner: User) -> Bool = by == owner or by.id == 1;
+
+test asks = {
+  let ana = User(1, name: "ana");
+  let bob = User(2, name: "bob");
+  assert acts_for(ana, owner: bob);
+}
+```
+
 ## `W-LINT-WHY`
 
 > the reason; tracked to laws and tests, never itself "proven"

@@ -52,6 +52,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `W-LINT-WHY` | a `pub` rule without `@why` | card, Core notes: `@why` is the reason |
 | `W-LINT-UNUSED-USE` | a `use` whose name is never used | `34-hygiene.md`: nothing unused |
 | `W-LINT-UNUSED-DECL` | a non-`pub` `fn`, `type` or `const` nothing refers to, a `state` nothing reads, or an `event` no rule emits or, when it is not `pub`, nobody hears | `34-hygiene.md` |
+| `W-LINT-UNUSED-LOCAL` | a `let` or a `var` that nothing reads: what is only written is not read. Not the variable of a `for`, which may only count, and nothing in a body with a hole | `34-hygiene.md`: nothing unused |
+| `W-LINT-UNUSED-PARAM` | a parameter of a `fn` or a `rule` that neither its notes, nor a later default, nor its body reads. Not of a `foreign` body, nor of one with a hole | `34-hygiene.md`: nothing unused |
+| `W-LINT-UNNAMED-ARG` | two arguments side by side for parameters of one type, neither with its name: a swap would not show. Not in a record or a variant built of literals | card, Expressions: name arguments after the first |
 | `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
 | `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law; only `spec-lang test` says it | card, Tests |

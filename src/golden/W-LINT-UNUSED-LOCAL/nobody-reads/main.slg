@@ -1,0 +1,37 @@
+// A name that nothing reads is a value that nobody asked for. A loop that counts needs none of its numbers.
+type Desk(no: Int, free: Bool);
+
+fn first_free(ds: List[Desk]) -> Int = {
+  let free = ds.filter(it.free); //~ W-LINT-UNUSED-LOCAL
+  return ds.first.no;
+}
+
+fn turns(n: 0..=9) -> Int = {
+  var sum = 0;
+  for i in 1..=n {
+    sum = sum + 2;
+  }
+  return sum;
+}
+
+fn written(n: Int) -> Int = {
+  var last = 0; //~ W-LINT-UNUSED-LOCAL
+  var seen: List[Int] = []; //~ W-LINT-UNUSED-LOCAL
+  last = n;
+  seen.push(n);
+  return n;
+}
+
+fn told(n: Int) -> Text = {
+  let twice = n * 2;
+  return "{twice}";
+}
+
+test the_first_desk = {
+  assert first_free([Desk(3, free: true)]) == 3;
+}
+
+test nine_turns = {
+  let nine = 9; //~ W-LINT-UNUSED-LOCAL
+  assert turns(9) == 18 and written(4) == 4 and told(2) == "4";
+}
