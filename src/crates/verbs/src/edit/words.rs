@@ -11,7 +11,8 @@ pub(crate) struct Word {
     pub(crate) qualifier: Option<Span>,
     /// It stands behind a value, `w.tasks`: it is found on the value, not in the module.
     pub(crate) member: bool,
-    /// In a `@uses`, which calls another module by the last part of its name, whatever a `use` binds.
+    /// The place of a `@uses`, which calls another module by the last part of its name, whatever a `use` binds. A
+    /// handler in one goes by its bare name, as in a body.
     pub(crate) label: bool,
     /// Which `use` item it stands in.
     pub(crate) in_use: Option<usize>,
@@ -33,12 +34,13 @@ pub(crate) fn words(p: &Program, m: &Module) -> Vec<Word> {
             .filter(|(s, to)| matches!(to, NameTarget::Module(_)) && is_dot(*s))
             .map(|(s, _)| Span { hi: n.span.lo, ..s });
         let dotted = text.get(..n.span.lo as usize).is_some_and(|t| t.trim_end().ends_with('.'));
+        let handler = matches!(n.to, NameTarget::Decl(DeclRef::Handler(_)));
         out.push(Word {
             span: n.span,
             to: n.to,
             qualifier,
             member: dotted && qualifier.is_none(),
-            label: labels.iter().any(|l| within(*l, n.span)),
+            label: !handler && labels.iter().any(|l| within(*l, n.span)),
             in_use: tree.uses.iter().position(|u| within(u.span, n.span)),
         });
         before = Some((n.span, n.to));

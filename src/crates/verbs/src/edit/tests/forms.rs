@@ -411,6 +411,11 @@ handler Quiet() = {
 handler Late(by: Int) = {
   bell.ring() -> ();
 }
+
+@uses(bell.write)
+pub rule call() = {
+  bell.ring();
+}
 ";
     let project = project_of("words", &[("bell", bell)]);
     let went = |targets: &[&str]| {
@@ -424,7 +429,11 @@ handler Late(by: Int) = {
     assert_eq!(went(&["Quiet"]), Err(vec![stays.to_string()]));
     assert_eq!(went(&["bell.bell"]), Err(vec![stays.to_string()]));
     assert!(went(&["Late"]).is_ok_and(|text| text.contains("+handler Late(by: Int) = {")));
-    assert!(went(&["bell.bell", "Quiet"]).is_ok_and(|text| text.contains("+handler bell {")));
+    // Whoever stays or goes without the handler finds it by its name, in a `@uses` too.
+    let far = went(&["bell.bell", "Quiet"]).unwrap();
+    assert!(far.contains("+use shop.far.bell;") && far.contains("+handler bell {"), "{far}");
+    let far = went(&["call"]).unwrap();
+    assert!(far.contains("+use shop.bell.bell;\n+\n+@uses(bell.write)\n+pub rule call() = {"), "{far}");
 }
 
 #[test]
