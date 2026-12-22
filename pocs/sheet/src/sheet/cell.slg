@@ -1,0 +1,98 @@
+// sheet.cell: where things are: cells, the names people give them, blocks of them, and lines that come and go.
+
+use sheet.number.quotient;
+
+@why("ten thousand rows and the columns A to ZZ")
+pub type RowNo = 1..=10000;
+
+pub type ColNo = 1..=702;
+
+pub const last_row: RowNo = 10000;
+pub const last_col: ColNo = 702;
+
+@why("the row first, so that cells in order are read like a page, and like a CSV file")
+pub type Cell(row: RowNo, col: ColNo);
+
+@why("a rectangle of cells, both corners in it")
+pub type Block(top: RowNo, left: ColNo, bottom: RowNo, right: ColNo);
+
+pub type Line = Row(row: RowNo) | Col(col: ColNo);
+
+const alphabet: Text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+fn letter(n: Int) -> Text = alphabet.drop(n).take(1);
+
+@cases(1 -> "A", 26 -> "Z", 27 -> "AA", 52 -> "AZ", 53 -> "BA", 702 -> "ZZ")
+pub fn letters(col: ColNo) -> Text = {
+  let last = (col - 1) mod 26;
+  let before = quotient(col - 1 - last, b: 26);
+  return if before == 0 then letter(last) else "{letter(before - 1)}{letter(last)}";
+}
+
+@cases(
+  "a" -> Some(1),
+  "Z" -> Some(26),
+  "aB" -> Some(28),
+  "zz" -> Some(702),
+  "AAA" -> none,
+  "" -> none,
+  "A1" -> none,
+)
+pub fn col_named(typed: Text) -> Option[ColNo] = {
+  let codes = typed.lower().bytes;
+  if not (1 <= typed.size <= 2 and codes.all(97 <= it <= 122)) { return none; }
+  return Some(codes.fold(0, (n, code) => n * 26 + code - 96));
+}
+
+@cases(
+  "1" -> Some(1),
+  "10000" -> Some(10000),
+  "10001" -> none,
+  "0" -> none,
+  "01" -> none,
+  "" -> none,
+)
+pub fn row_named(typed: Text) -> Option[RowNo] = {
+  let codes = typed.bytes;
+  if not (1 <= typed.size <= 5 and codes.all(48 <= it <= 57)) or typed.starts_with("0") {
+    return none;
+  }
+  let no = codes.fold(0, (n, code) => n * 10 + code - 48);
+  return if no > last_row then none else Some(no);
+}
+
+@cases(Cell(1, col: 1) -> "A1", Cell(10, col: 28) -> "AB10")
+pub fn name(at: Cell) -> Text = "{letters(at.col)}{at.row}";
+
+@why("the letters end where the digits begin")
+@cases(
+  "A1" -> Some(Cell(1, col: 1)),
+  "ab10" -> Some(Cell(10, col: 28)),
+  "1A" -> none,
+  "A" -> none,
+  "A1B" -> none,
+  "SUM" -> none,
+  "" -> none,
+)
+pub fn named(typed: Text) -> Option[Cell] = {
+  let split = typed.bytes.position(48 <= it <= 57) else typed.size;
+  return match (row_named(typed.drop(split)), col_named(typed.take(split))) {
+    (Some(row), Some(col)) => Some(Cell(row, col: col));
+    _ => none;
+  }
+}
+
+pub fn just(at: Cell) -> Block = Block(at.row, left: at.col, bottom: at.row, right: at.col);
+
+pub fn holds(b: Block, at: Cell) -> Bool =
+  b.top <= at.row <= b.bottom and b.left <= at.col <= b.right;
+
+pub fn size_of(b: Block) -> Int = (b.bottom - b.top + 1) * (b.right - b.left + 1);
+
+@why("row by row, as a person reads")
+pub fn cells_of(b: Block) -> List[Cell] =
+  (b.top..=b.bottom).flat_map(row => (b.left..=b.right).map(col => Cell(row, col: col)));
+
+test a_name_is_read_as_its_cell(at: Cell) = {
+  assert named(name(at)) == Some(at);
+}

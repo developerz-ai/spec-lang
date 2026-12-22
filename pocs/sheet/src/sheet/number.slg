@@ -1,0 +1,226 @@
+// sheet.number: exact numbers. A number is a fraction in lowest terms, so nothing is rounded on the way and `0.1 + 0.2`
+// is `0.3`. One that needs more than eighteen digits above or below the line is no number of this sheet, and says so.
+
+@why("products of two of them stay far inside 128 bits, so no arithmetic here can overflow")
+type Top = -1_000_000_000_000_000_000..=1_000_000_000_000_000_000;
+
+type Under = 1..=1_000_000_000_000_000_000;
+
+const limit: Int = 1_000_000_000_000_000_000;
+
+pub type Number(top: Top, under: Under = 1);
+
+@why("a number as somebody writes it, in eighteen digits at most: `1.50` is 150 with two places, and is written back as `1.50`")
+pub type Literal(digits: -999_999_999_999_999_999..=999_999_999_999_999_999, places: 0..=18 = 0);
+
+pub type Unsigned = Literal where self.digits >= 0;
+
+pub const zero: Number = Number(0);
+pub const one: Number = Number(1);
+const hundred: Number = Number(100);
+
+@why("how many decimals a person is shown")
+const decimals_shown: Int = 10;
+
+@why("division bit by bit, as by hand: `a.div(b, floor)` is not in the language yet; `a >= 0`, `b >= 1`")
+@cases(
+  (0, 7) -> 0,
+  (6, 7) -> 0,
+  (7, 7) -> 1,
+  (100, 7) -> 14,
+  (1_000_000_000_000_000_000, 3) -> 333_333_333_333_333_333,
+  (1_000_000_000_000_000_000_000_000_000_000_000_000, 1_000_000_000_000_000_000)
+    -> 1_000_000_000_000_000_000,
+)
+pub fn quotient(a: Int, b: Int) -> Int = {
+  var part = b;
+  var bit = 1;
+  while part <= a - part {
+    part = part + part;
+    bit = bit + bit;
+  }
+  var rest = a;
+  var found = 0;
+  while bit > 0 {
+    if part <= rest {
+      rest = rest - part;
+      found = found + bit;
+    }
+    part = part shr 1;
+    bit = bit shr 1;
+  }
+  return found;
+}
+
+@cases((12, 18) -> 6, (0, 5) -> 5, (7, 1) -> 1)
+fn common(a: Int, b: Int) -> Int = {
+  var x = a;
+  var y = b;
+  while y != 0 {
+    let rest = x mod y;
+    x = y;
+    y = rest;
+  }
+  return x;
+}
+
+@why("lowest terms, and the sign above the line: equal numbers are then the same value")
+@cases(
+  (6, 4) -> Some(Number(3, under: 2)),
+  (-6, 3) -> Some(Number(-2)),
+  (0, 9) -> Some(Number(0)),
+  (1_000_000_000_000_000_001, 1) -> none,
+  (2_000_000_000_000_000_000, 2) -> Some(Number(1_000_000_000_000_000_000)),
+)
+pub fn ratio(top: Int, under: Int) -> Option[Number] = {
+  let shared = common(top.abs(), b: under);
+  let above = if shared == 1 then top.abs() else quotient(top.abs(), b: shared);
+  let below = if shared == 1 then under else quotient(under, b: shared);
+  if above > limit or below > limit { return none; }
+  return Some(Number(if top < 0 then -above else above, under: below));
+}
+
+pub fn add(a: Number, b: Number) -> Option[Number] =
+  ratio(a.top * b.under + b.top * a.under, under: a.under * b.under);
+
+pub fn opposite(a: Number) -> Number = a.with(top: -a.top);
+
+pub fn subtract(a: Number, b: Number) -> Option[Number] = add(a, b: opposite(b));
+
+pub fn multiply(a: Number, b: Number) -> Option[Number] =
+  ratio(a.top * b.top, under: a.under * b.under);
+
+@why("`b` is not zero: whoever divides asks first, because a sheet has an error of its own for that")
+pub fn divide(a: Number, b: Number) -> Option[Number] =
+  if b.top < 0 then ratio(-a.top * b.under, under: a.under * -b.top)
+  else ratio(a.top * b.under, under: a.under * b.top);
+
+pub fn percent(a: Number) -> Option[Number] = divide(a, b: hundred);
+
+pub fn less(a: Number, b: Number) -> Bool = a.top * b.under < b.top * a.under;
+
+@why("a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit")
+@cases(
+  (Number(2), 10) -> Some(Number(1024)),
+  (Number(2, under: 3), 3) -> Some(Number(8, under: 27)),
+  (Number(-1), 1_000_000_001) -> Some(Number(-1)),
+  (Number(1), 1_000_000_000) -> Some(Number(1)),
+  (Number(10), 19) -> none,
+  (Number(5), 0) -> Some(Number(1)),
+)
+pub fn raise(a: Number, times: Int) -> Option[Number] = {
+  if a.top.abs() <= 1 and a.under == 1 {
+    return Some(if times == 0 or (a == Number(-1) and times mod 2 == 0) then one else a);
+  }
+  var found = Some(one);
+  for i in 1..=times.min(64) {
+    let so_far = found else zero;
+    found = multiply(so_far, b: a);
+    if found == none { return none; }
+  }
+  return found;
+}
+
+@why("to so many decimals, a half away from zero; fewer than none counts tens and hundreds")
+@cases(
+  (Number(5, under: 2), 0) -> Some(Number(3)),
+  (Number(-5, under: 2), 0) -> Some(Number(-3)),
+  (Number(1, under: 3), 2) -> Some(Number(33, under: 100)),
+  (Number(6263, under: 10), -3) -> Some(Number(1000)),
+)
+pub fn round(a: Number, places: Int) -> Option[Number] = {
+  let up = 10 ^ places.max(0);
+  let down = 10 ^ (-places).max(0);
+  let whole = rounded(a.top.abs() * up, b: a.under * down) * down;
+  return ratio(if a.top < 0 then -whole else whole, under: up);
+}
+
+@why("the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`")
+fn rounded(a: Int, b: Int) -> Int = quotient(2 * a + b, b: 2 * b);
+
+@cases(
+  (150, 2) -> "1.50",
+  (-5, 1) -> "-0.5",
+  (7, 0) -> "7",
+  (0, 3) -> "0.000",
+)
+fn written(digits: Int, places: Int) -> Text = {
+  if places == 0 { return "{digits}"; }
+  let unit = 10 ^ places;
+  let size = digits.abs();
+  let sign = if digits < 0 then "-" else "";
+  let decimals = "{unit + size mod unit}".drop(1);
+  return "{sign}{quotient(size, b: unit)}.{decimals}";
+}
+
+pub fn spelled(a: Literal) -> Text = written(a.digits, places: a.places);
+
+pub fn worth(a: Literal) -> Number = ratio(a.digits, under: 10 ^ a.places) else zero;
+
+@why("as a person reads it: whole, or with at most ten decimals and none that say nothing")
+@cases(
+  Number(3, under: 2) -> "1.5",
+  Number(1, under: 3) -> "0.3333333333",
+  Number(-2, under: 3) -> "-0.6666666667",
+  Number(-7) -> "-7",
+  Number(1, under: 1_000_000_000_000) -> "0",
+)
+pub fn text(a: Number) -> Text = {
+  if a.under == 1 { return "{a.top}"; }
+  var digits = rounded(a.top.abs() * 10 ^ decimals_shown, b: a.under);
+  var places = decimals_shown;
+  while places > 0 and digits mod 10 == 0 {
+    digits = quotient(digits, b: 10);
+    places = places - 1;
+  }
+  return written(if a.top < 0 then -digits else digits, places: places);
+}
+
+@why("digits, with a point somewhere if there is one; zeros in front count for nothing")
+@cases(
+  "12" -> Some(Literal(12)),
+  "1.50" -> Some(Literal(150, places: 2)),
+  ".5" -> Some(Literal(5, places: 1)),
+  "1." -> Some(Literal(1)),
+  "007" -> Some(Literal(7)),
+  "0.000000000000000001" -> Some(Literal(1, places: 18)),
+  "." -> none,
+  "" -> none,
+  "1.2.3" -> none,
+  "1e3" -> none,
+  "1234567890123456789" -> none,
+)
+pub fn unsigned(typed: Text) -> Option[Unsigned] = {
+  let parts = typed.split(".");
+  let codes = parts.join("").bytes;
+  if parts.size > 2 or codes.size == 0 or not codes.all(48 <= it <= 57) { return none; }
+  let places = if parts.size == 2 then parts[1].size else 0;
+  let zeros = codes.position(it != 48) else codes.size;
+  if codes.size - zeros > 18 or places > 18 { return none; }
+  return Some(Literal(codes.fold(0, (sum, code) => sum * 10 + code - 48), places: places));
+}
+
+@why("a number typed into a cell or found in a text: a sign before it, a percent sign behind it")
+@cases(
+  "-3.5" -> Some(Literal(-35, places: 1)),
+  "+3" -> Some(Literal(3)),
+  " 12% " -> Some(Literal(12, places: 2)),
+  "-" -> none,
+  "--3" -> none,
+  "%" -> none,
+)
+pub fn read(typed: Text) -> Option[Literal] = {
+  let bare = typed.trim();
+  let signed = bare.starts_with("-") or bare.starts_with("+");
+  let rest = if signed then bare.drop(1) else bare;
+  let hundredths = rest.size > 0 and rest.drop(rest.size - 1) == "%";
+  let size = if hundredths then rest.size - 1 else rest.size;
+  return match unsigned(rest.take(size)) {
+    none => none;
+    Some(it_is) => {
+      let digits = if bare.starts_with("-") then -it_is.digits else it_is.digits;
+      let places = if hundredths then it_is.places + 2 else it_is.places;
+      return if places > 18 then none else Some(Literal(digits, places: places));
+    }
+  }
+}

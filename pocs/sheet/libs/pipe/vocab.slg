@@ -1,0 +1,20 @@
+// pipe: a program that stands in a pipe. All of standard input goes in at once, the words after the program's name with
+// it, and what the program writes comes out when it has ended well.
+
+@why("the rule that is the program: its parameters are the input and the words after the program's name")
+@allows(on)
+note piped();
+
+@why("the executable's name")
+@allows(app)
+note bin(name: Text);
+
+@why("standard output: a text as it is, with no line end added, sent after the rule commits")
+@uses(out.write)
+handler out {
+  @uses(out.write)
+  rule write(text: Text);
+
+  @why("everything written in this test")
+  test text -> Text;
+}

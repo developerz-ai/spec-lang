@@ -1,0 +1,8 @@
+{
+  "tools": ["ruby", "cpp"],
+  "programs": {
+    "bun": "gen/bun/dist/sheet",
+    "ruby": "gen/ruby/exe/sheet",
+    "cpp": "gen/cpp/build/sheet"
+  }
+}

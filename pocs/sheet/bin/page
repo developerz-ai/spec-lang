@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Serves the page over the printed TypeScript, and says where: bin/page [--port 3000]
+set -euo pipefail
+cd "$(dirname "$0")/../page"
+bun install --frozen-lockfile --silent
+exec bun ./index.html "$@"

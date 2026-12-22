@@ -1,0 +1,7 @@
+use pipe;
+use sheet.command;
+
+@why("the sheet in a pipe, as ruby")
+@target(ruby)
+@bin("sheet")
+app SheetRuby(rules: [command.run]);

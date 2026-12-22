@@ -1,0 +1,10 @@
+// sheet.tests.formulas: reading and writing formulas.
+
+use sheet.formula.Expr;
+use sheet.reader;
+use sheet.writer;
+
+@why("a formula written and read again is the same formula, whatever its shape")
+test written_and_read_again(e: Expr) = {
+  assert reader.read(writer.text(e)) == e;
+}

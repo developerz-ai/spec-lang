@@ -1,0 +1,177 @@
+# What formulas are worth, as the documents below say. The format is in scripts/poc/transcript.ts; a word that begins
+# with `=` asks what a formula is worth, and each answer is a line. Where well-known spreadsheets differ, the case says
+# which one this sheet follows.
+#
+# from: Microsoft, Calculation operators and precedence in Excel, https://support.microsoft.com/en-us/office/calculation-operators-and-precedence-in-excel-48be406d-4975-4d31-b2b8-7af9e0e2878a
+# from: Microsoft, the ROUND, COUNT, AVERAGE and MIN functions, https://support.microsoft.com/en-us/office/round-function-c018c5d8-40fb-4053-90b1-b3e7f61a213c and the pages beside it
+# from: OASIS, OpenDocument 1.3 part 4 (OpenFormula), https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part4-formula/OpenDocument-v1.3-os-part4-formula.html
+# from: LibreOffice Help, Handling of Empty Cells, https://help.libreoffice.org/latest/en-US/text/scalc/05/empty_cells.html
+# from: HyperFormula, Types of operators, https://handsontable.com/docs/hyperformula/guide/types-of-operators.html
+
+# OpenFormula 5.5, note 1: "Prefix '-' has a higher precedence than '^', '^' is left-associative". In mathematics, and in
+# most programming languages, both are the other way round: -4 and 2417851639229258349412352.
+# case: a minus in front binds tighter than a power, and powers group from the left
+$ ["=-2^2", "=0-2^2", "=2^3^4", "=2^-1"]
+> 4
+> -4
+> 4096
+> 0.5
+
+# OpenFormula 5.5, note 3, and the precedence table of Excel.
+# case: the usual order, from the left
+$ ["=2+3*4", "=(2+3)*4", "=10-4-3", "=100/10/5"]
+> 14
+> 20
+> 3
+> 2
+
+# Excel's table has % before ^ and *; OpenFormula 6.4.14: "Computes Left / 100", so 1-1% is not 1% off.
+# case: percent is a hundredth, and may be said twice
+$ ["=2*3%", "=50%^2", "=-5%", "=1-1%", "=200%%"]
+> 0.06
+> 0.25
+> -0.05
+> 0.99
+> 0.02
+
+# OpenFormula 6.4.15 and 6.4.16.
+# case: a minus wants a number, a plus says nothing
+$ ["=--5", "=-\"5\"", "=+\"a\"", "=+-+5"]
+> 5
+> -5
+> a
+> -5
+
+# Excel's table: & after + and before the comparisons, which come last and go from the left. OpenFormula 6.4.7: "If the
+# values differ in type, return FALSE".
+# case: joining comes after adding, comparing last
+$ ["=1&2+3", "=\"x\"&1=1&\"x\"", "=1+1=2", "=3=3=3"]
+> 15
+> FALSE
+> TRUE
+> FALSE
+
+# Excel's page gives ="1"+"2" and ="A"&TRUE. For a text that is no number OpenFormula 6.3.5 allows 0 or an error; Excel,
+# whose page gives #VALUE! for SQRT("8+1"), is followed.
+# case: a text that reads as a number is one where a number is wanted
+$ ["=\"1\"+\"2\"", "=\"abc\"+1", "=\"A\"&TRUE", "=TRUE+TRUE"]
+> 3
+> #VALUE!
+> ATRUE
+> 2
+
+# OpenFormula 6.4.7, and 6.4.9 for the order. Capitals count for nothing in Excel; the standard leaves it to a setting.
+# case: comparing changes no type
+$ ["=1=TRUE", "=\"10\"=10", "=\"abc\"=\"ABC\"", "=\"abc\"<\"ABD\""]
+> FALSE
+> FALSE
+> TRUE
+> TRUE
+
+# The standard leaves the order between types to the program (6.4.9). HyperFormula writes it down.
+# case: numbers before texts before truth values
+$ ["=\"string\"<FALSE", "=0<FALSE", "=1<TRUE", "=9<\"1\""]
+> TRUE
+> TRUE
+> TRUE
+> TRUE
+
+# LibreOffice's page: =B1=0 and =B1="" of an empty B1 are both TRUE, and =B1 shows 0. A2 is =A1 here: `=A2=""` is TRUE in
+# LibreOffice and FALSE in Excel, says the same page. Excel is followed: what a formula gives is a value.
+# case: an empty cell is 0 and no text at once, until a formula has read it
+< ,x
+< =A1,x
+$ ["=A1", "=A1=0", "=A1=\"\"", "=A2=0", "=A2=\"\""]
+> 0
+> TRUE
+> TRUE
+> TRUE
+> FALSE
+
+# OpenFormula 6.3.5 and 6.3.12: "If the cell is empty (blank), use 0", "consider it FALSE".
+# case: an empty cell where a number, a text or a choice is wanted
+$ ["=A1+1", "=A1&\"x\"", "=IF(A1,1,2)", "=1/A1", "=A1=FALSE", "=A1=B1"]
+> 1
+> x
+> 2
+> #DIV/0!
+> TRUE
+> TRUE
+
+# OpenFormula 6.4.5 and 6.4.6: 0^0 is outside what the standard asks for, and programs differ. Excel's #NUM! is followed.
+# case: what has no answer
+$ ["=1/0", "=0^0", "=0^-1", "=1/0+\"a\"", "=\"a\"+1/0"]
+> #DIV/0!
+> #NUM!
+> #DIV/0!
+> #DIV/0!
+> #DIV/0!
+
+# OpenFormula 6.3.7: of referenced cells "only includes the values of type Number or Error"; a value written into the
+# formula is converted.
+# case: a sum takes the numbers of cells, and what is written reads as one
+< 5,'7,TRUE,abc,,2.5
+$ ["=SUM(A1:F1)", "=SUM(A1,F1)", "=SUM(\"5\",15,TRUE)", "=SUM(B1)", "=SUM(E1:E1)", "=SUM(A1,1/0)"]
+> 7.5
+> 7.5
+> 21
+> 0
+> 0
+> #DIV/0!
+
+# Excel's COUNT page: "Arguments that are error values or text that cannot be translated into numbers are not counted";
+# "Logical values and text representations of numbers that you type directly into the list of arguments are counted".
+# case: COUNT counts numbers, and errors do not disturb it
+< 12,19,22.24,TRUE,=1/0
+$ ["=COUNT(A1:E1)", "=COUNT(A1:E1,2)", "=COUNT(\"5\",TRUE)", "=COUNT(\"abc\",1/0,1)"]
+> 3
+> 4
+> 2
+> 1
+
+# Excel's AVERAGE page: text, logical values and empty cells are ignored, "however, cells with the value zero are
+# included". OpenFormula 6.18.3: an error when there is no number.
+# case: AVERAGE leaves out what is no number, and has no answer without one
+< 5,'7,TRUE,,0
+$ ["=AVERAGE(A1:D1)", "=AVERAGE(A1:E1)", "=AVERAGE(B1:D1)"]
+> 5
+> 2.5
+> #DIV/0!
+
+# Excel's MIN page: "If the arguments contain no numbers, MIN returns 0".
+# case: MIN and MAX of no number are 0
+< '7,TRUE,,3
+$ ["=MIN(A1:C1)", "=MAX(A1:C1)", "=MIN(A1:D1)", "=MIN(3,\"1\",2)", "=MAX(3,\"abc\")"]
+> 0
+> 0
+> 3
+> 1
+> #VALUE!
+
+# The seven examples of Excel's ROUND page. -1.475 is exact here; as a binary fraction it is a little less than a half.
+# case: ROUND goes away from zero at a half, and left of the point as well
+$ ["=ROUND(2.15,1)", "=ROUND(2.149,1)", "=ROUND(-1.475,2)", "=ROUND(21.5,-1)", "=ROUND(626.3,-3)", "=ROUND(1.98,-1)", "=ROUND(-50.55,-2)"]
+> 2.2
+> 2.1
+> -1.48
+> 20
+> 1000
+> 0
+> -100
+
+# OpenFormula 6.15.4: "This function only evaluates IfTrue, or IfFalse, and never both"; without IfFalse it is FALSE.
+# case: IF works out one branch
+$ ["=IF(TRUE,1,1/0)", "=IF(0,1/0,2)", "=IF(1>2,3)", "=IF(1/0,1,2)"]
+> 1
+> 2
+> FALSE
+> #DIV/0!
+
+# By arithmetic with fractions. A program that keeps binary fractions rounds to say the same.
+# case: numbers are exact
+$ ["=0.1+0.2=0.3", "=0.1+0.2-0.3", "=1/3+1/3+1/3=1", "=1/3", "=1/3*3"]
+> TRUE
+> 0
+> TRUE
+> 0.3333333333
+> 1

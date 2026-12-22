@@ -1,0 +1,168 @@
+// sheet.formula: what a formula is: a small language of its own, as a tree. How it is read is in sheet.reader, how it
+// is written in sheet.writer, what it is worth in sheet.calc.
+
+use sheet.number.Unsigned;
+use sheet.cell.RowNo;
+use sheet.cell.ColNo;
+use sheet.cell.Cell;
+use sheet.cell.Block;
+use sheet.cell.named;
+
+@why("the errors every spreadsheet has, by the names everybody knows; a formula may hold one")
+pub type Code = DivZero | NoValue | NoRef | NoName | NoNumber | NotThere;
+
+pub const all_codes: List[Code] = [DivZero, NoValue, NoRef, NoName, NoNumber, NotThere];
+
+pub fn code_text(c: Code) -> Text = match c {
+  DivZero => "#DIV/0!";
+  NoValue => "#VALUE!";
+  NoRef => "#REF!";
+  NoName => "#NAME?";
+  NoNumber => "#NUM!";
+  NotThere => "#N/A";
+}
+
+pub type Reckoning = Power | Times | Over | Plus | Minus;
+pub type Comparing = Same | Differs | Less | AtMost | More | AtLeast;
+
+@why("reckoning wants numbers, joining texts, and comparing takes whatever there is")
+pub type Op = Reckon(by: Reckoning) | Join | Compare(by: Comparing);
+
+pub const all_ops: List[Op] = [
+  Reckon(Power), Reckon(Times), Reckon(Over), Reckon(Plus), Reckon(Minus), Join, Compare(Same),
+  Compare(Differs), Compare(Less), Compare(AtMost), Compare(More), Compare(AtLeast),
+];
+
+pub fn sign(op: Op) -> Text = match op {
+  Reckon(Power) => "^";
+  Reckon(Times) => "*";
+  Reckon(Over) => "/";
+  Reckon(Plus) => "+";
+  Reckon(Minus) => "-";
+  Join => "&";
+  Compare(Same) => "=";
+  Compare(Differs) => "<>";
+  Compare(Less) => "<";
+  Compare(AtMost) => "<=";
+  Compare(More) => ">";
+  Compare(AtLeast) => ">=";
+}
+
+@why("which sign takes its operands first; all of them group from the left, `^` too")
+pub fn strength(op: Op) -> Int = match op {
+  Reckon(Power) => 5;
+  Reckon(Times) => 4;
+  Reckon(Over) => 4;
+  Reckon(Plus) => 3;
+  Reckon(Minus) => 3;
+  Join => 2;
+  Compare(_) => 1;
+}
+
+pub const percent_strength: Int = 6;
+pub const negation_strength: Int = 7;
+
+pub type Func = Sum | Min | Max | Count | Average | Round | If;
+
+pub const all_funcs: List[Func] = [Sum, Min, Max, Count, Average, Round, If];
+
+pub fn func_text(f: Func) -> Text = match f {
+  Sum => "SUM";
+  Min => "MIN";
+  Max => "MAX";
+  Count => "COUNT";
+  Average => "AVERAGE";
+  Round => "ROUND";
+  If => "IF";
+}
+
+@cases("sum" -> Some(Sum), "Average" -> Some(Average), "SUMS" -> none)
+pub fn func_named(typed: Text) -> Option[Func] =
+  all_funcs.find(func_text(it).lower() == typed.lower());
+
+pub fn truth_named(typed: Text) -> Option[Bool] =
+  if typed.lower() == "true" then Some(true)
+  else if typed.lower() == "false" then Some(false)
+  else none;
+
+@why("the characters a name is made of, without the `$` that only a reference has")
+pub fn in_name(code: Int) -> Bool =
+  97 <= code <= 122 or 65 <= code <= 90 or 48 <= code <= 57 or code == 95 or code == 46;
+
+@why("a name nobody gave a meaning: neither a cell nor a truth value")
+@cases("tax" -> true, "A1" -> false, "TRUE" -> false, "1st" -> false, "" -> false, "é" -> false)
+pub fn is_name(typed: Text) -> Bool =
+  1 <= typed.size <= 100
+  and typed.bytes.all(in_name(it))
+  and not (48 <= typed.bytes[0] <= 57)
+  and not typed.starts_with(".")
+  and named(typed) == none
+  and truth_named(typed) == none;
+
+pub fn is_stranger(typed: Text) -> Bool = is_name(typed) and func_named(typed) == none;
+
+pub type Name = Text where is_name(self);
+pub type Stranger = Text where is_stranger(self);
+
+@why("a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept")
+pub type Ref(row: RowNo, col: ColNo, row_fixed: Bool = false, col_fixed: Bool = false);
+
+pub type Corners(from: Ref, to: Ref);
+
+pub fn in_order(c: Corners) -> Bool = c.from.row <= c.to.row and c.from.col <= c.to.col;
+
+pub type Area = Corners where in_order(self);
+
+pub type Expr =
+  Amount(is: Unsigned)
+  | Quote(text: Text)
+  | Truth(on: Bool)
+  | Fault(code: Code)
+  | At(cell: Ref)
+  | Many(area: Area)
+  | Negated(of: Expr)
+  | Percent(of: Expr)
+  | Two(op: Op, left: Expr, right: Expr)
+  | Call(func: Func, args: List[Expr])
+  | Unknown(name: Stranger, args: List[Expr])
+  | Named(name: Name);
+
+@why("the corners given in any order are the same block; each `$` stays with its line")
+@cases(
+  (Ref(2, col: 2, row_fixed: true), Ref(1, col: 1))
+    -> Corners(Ref(1, col: 1), to: Ref(2, col: 2, row_fixed: true)),
+  (Ref(1, col: 2, col_fixed: true), Ref(2, col: 1))
+    -> Corners(Ref(1, col: 1), to: Ref(2, col: 2, col_fixed: true)),
+)
+pub fn between(a: Ref, b: Ref) -> Area = {
+  let from = if a.row <= b.row then a else b;
+  let to = if a.row <= b.row then b else a;
+  if from.col <= to.col { return Corners(from, to: to); }
+  return Corners(
+    from.with(col: to.col, col_fixed: to.col_fixed),
+    to: to.with(col: from.col, col_fixed: from.col_fixed),
+  );
+}
+
+pub fn cell_of(r: Ref) -> Cell = Cell(r.row, col: r.col);
+
+pub fn just(r: Ref) -> Block = Block(r.row, left: r.col, bottom: r.row, right: r.col);
+
+pub fn block_of(a: Area) -> Block =
+  Block(a.from.row, left: a.from.col, bottom: a.to.row, right: a.to.col);
+
+@why("the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today")
+pub fn reads(e: Expr) -> List[Block] = match e {
+  At(r) => [just(r)];
+  Many(a) => [block_of(a)];
+  Negated(x) => reads(x);
+  Percent(x) => reads(x);
+  Two(_, a, b) => reads(a) + reads(b);
+  Call(_, xs) => xs.flat_map(reads(it));
+  Unknown(_, xs) => xs.flat_map(reads(it));
+  Amount(_) => [];
+  Quote(_) => [];
+  Truth(_) => [];
+  Fault(_) => [];
+  Named(_) => [];
+}

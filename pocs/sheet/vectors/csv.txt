@@ -1,0 +1,43 @@
+# Tables in and out. The format is in scripts/poc/transcript.ts, which ends each `>j` with a line feed; a record ends with CRLF.
+#
+# from: RFC 4180, section 2, https://www.rfc-editor.org/rfc/rfc4180: the examples of its rules, and rule 1 for the output
+
+# case: rule 1, a record is a line
+<j "aaa,bbb,ccc\r\nzzz,yyy,xxx\r\n"
+$ []
+>j "aaa,bbb,ccc\r"
+>j "zzz,yyy,xxx\r"
+
+# case: rule 2, the last line break may be missing
+<j "aaa,bbb,ccc\r\nzzz,yyy,xxx"
+$ []
+>j "aaa,bbb,ccc\r"
+>j "zzz,yyy,xxx\r"
+
+# case: rule 5, quote marks around a field are no part of it
+<j "\"aaa\",\"bbb\",\"ccc\"\r\nzzz,yyy,xxx"
+$ []
+>j "aaa,bbb,ccc\r"
+>j "zzz,yyy,xxx\r"
+
+# case: rule 5, a field without them holds none
+<j "a,b\r\nc,d\"e\r\n"
+$ []
+! error: BadCsv(2)
+? 1
+
+# case: rule 6, a line break inside a field
+<j "\"aaa\",\"b\r\nbb\",\"ccc\"\r\nzzz,yyy,xxx"
+$ []
+>j "aaa,\"b\r\nbb\",ccc\r"
+>j "zzz,yyy,xxx\r"
+
+# case: rule 7, a quote mark inside a field is written twice
+<j "\"aaa\",\"b\"\"bb\",\"ccc\""
+$ []
+>j "aaa,\"b\"\"bb\",ccc\r"
+
+# case: rule 4, spaces are part of a field
+<j "a , b\r\n"
+$ []
+>j "a , b\r"

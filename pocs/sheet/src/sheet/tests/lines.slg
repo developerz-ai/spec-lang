@@ -1,0 +1,18 @@
+// sheet.tests.lines: a line comes into a sheet with anything in it, and goes again.
+
+use sheet.book;
+use sheet.tests.corner;
+use sheet.tests.corner.Spot;
+use sheet.tests.corner.Typed;
+use sheet.tests.corner.Near;
+
+@why("a line that comes and goes again leaves everything as it was")
+test a_line_in_and_out_changes_nothing(what: Map[Spot, Typed], near: Near) = {
+  for s in what.keys { corner.play(s, what: what[s]); }
+  let kept = book.cells;
+  let worth = book.values;
+  corner.insert(near);
+  corner.delete(near);
+  assert book.cells == kept;
+  assert book.values == worth;
+}

@@ -1,0 +1,7 @@
+use pipe;
+use sheet.command;
+
+@why("the sheet in a pipe, as bun")
+@target(bun)
+@bin("sheet")
+app SheetBun(rules: [command.run]);

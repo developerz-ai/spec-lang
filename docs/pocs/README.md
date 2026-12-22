@@ -16,6 +16,7 @@
 | 10 | [chess](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged by numbers known outside: the ways there are to make n moves | not yet |
 | 11 | [together, four backends and a page](../../pocs/together/README.md) | a text that several people edit with no server: every order of messages is a trace, the laws of a published paper, five published algorithms asked the same questions, four languages at one text | yes, four |
 | 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
+| 13 | [sheet](../../pocs/sheet/README.md) | a spreadsheet: a small language of its own, a graph recalculated in the right order, undo; laws against a plain second definition | yes, three so far |
 
 Do them in order. Stop after any of them if its stop rule is met.
 
@@ -47,4 +48,4 @@ They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05
 
 ## Limits
 
-Eleven small programs show what is possible in small programs. Size, teams and years are not tested here.
+Thirteen small programs show what is possible in small programs. Size, teams and years are not tested here.

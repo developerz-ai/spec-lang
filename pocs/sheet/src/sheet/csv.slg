@@ -1,0 +1,75 @@
+// sheet.csv: tables as text and back, by RFC 4180. Lines are written with CRLF; a bare line feed is read as well.
+
+@why("the quote marks of this record, counted from 1, stand where the rules allow none, or one is never closed")
+pub type BadCsv(record: Int);
+
+@why("a field that would be read as something else without quote marks gets them")
+@cases(
+  "a b" -> "a b",
+  "a,b" -> "\"a,b\"",
+  "\"" -> "\"\"\"\"",
+  "a\nb" -> "\"a\nb\"",
+  "a\u{d}" -> "\"a\u{d}\"",
+  "" -> "",
+)
+fn field(t: Text) -> Text = {
+  if not ["\"", ",", "\n", "\u{d}"].any(it in t) { return t; }
+  let doubled = t.replace("\"", new: "\"\"");
+  return "\"{doubled}\"";
+}
+
+pub fn write(rows: List[List[Text]]) -> Text = rows.map(record(it)).join("");
+
+fn record(fields: List[Text]) -> Text = {
+  let line = fields.map(field(it)).join(",");
+  return "{line}\u{d}\n";
+}
+
+@why("cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it")
+@cases(
+  "a,b\u{d}\nc,d\u{d}\n" -> [["a", "b"], ["c", "d"]],
+  "a,b\nc,d" -> [["a", "b"], ["c", "d"]],
+  "\"a,\"\"b\"\"\nc\",d" -> [["a,\"b\"\nc", "d"]],
+  "\"\",\"x\"" -> [["", "x"]],
+  "\"\"" -> [[""]],
+  "\"\"\"\"" -> [["\""]],
+  " a , b " -> [[" a ", " b "]],
+  "a,\n\n,b" -> [["a", ""], [""], ["", "b"]],
+  "\n" -> [[""]],
+  "" -> [],
+  "a\"b\"" -> fail BadCsv(1),
+  "a\n\"b\"c" -> fail BadCsv(2),
+  "a\n\"b" -> fail BadCsv(2),
+)
+pub fn read(typed: Text) -> List[List[Text]] = {
+  let pieces = typed.split("\"");
+  let last = pieces.size - 1;
+  var done: List[List[Text]] = [];
+  var row: List[Text] = [];
+  var open = "";
+  var quoted = false;
+  for i in 0..=last {
+    let piece = pieces[i];
+    if i mod 2 == 1 {
+      if i == last { fail BadCsv(done.size + 1); }
+      open = "{open}{piece}";
+      quoted = true;
+    } else if piece == "" and 0 < i < last {
+      open = "{open}\"";
+    } else {
+      let lines = piece.replace("\u{d}\n", new: "\n").split("\n").map(it.split(","));
+      if quoted and lines.first.first != "" { fail BadCsv(done.size + 1); }
+      var fields = row + ["{open}{lines.first.first}"] + lines.first.drop(1);
+      if lines.size > 1 {
+        done.push(fields);
+        for line in lines.drop(1).take(lines.size - 2) { done.push(line); }
+        fields = lines.last;
+      }
+      quoted = quoted and lines.size == 1 and lines.first.size == 1;
+      row = fields.take(fields.size - 1);
+      open = fields.last;
+      if i < last and open != "" { fail BadCsv(done.size + 1); }
+    }
+  }
+  return if open == "" and row.size == 0 and not quoted then done else done + [row + [open]];
+}
