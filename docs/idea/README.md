@@ -126,8 +126,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang build |
-| `edit` `prove` `land` | refused | spec-lang edit, spec-lang prove, spec-lang land |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build |
+| `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
+| `init`; `mcp`: `view`, `edit`, `test` and `build` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
+| `prove` `land` | refused | spec-lang prove, spec-lang land |
 
 A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is found when a check reaches it, not before. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
