@@ -172,7 +172,7 @@ impl Fx<'_, '_> {
             }
             StmtKind::Match { .. } => self.cx.unsupported(s.span, "a `match` whose arms are statements"),
             StmtKind::Expect { subject, expect } => {
-                let sub = self.value(subject);
+                let sub = self.shown_value(subject);
                 let got = self.tmp();
                 out.push(format!("let {got} = rt::settle({})?;", crate::code::caught(&sub)));
                 match expect {
@@ -182,7 +182,7 @@ impl Fx<'_, '_> {
                         out.push(format!("rt::expect_value({got}, {})?;", w.text));
                     }
                     Expected::Fail { name, args } => {
-                        let items = args.iter().map(|a| self.value(a)).collect();
+                        let items = args.iter().map(|a| self.shown_value(a)).collect();
                         let (pre, items) = self.args(items, false);
                         out.extend(pre);
                         let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();

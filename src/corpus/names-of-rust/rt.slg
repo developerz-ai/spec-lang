@@ -1,0 +1,71 @@
+// Names that Rust, its prelude or a printed runtime owns, for types, variants, constants and functions; two constants and a
+// function that would have one name in capitals or beside a claim.
+
+pub type Machine(m: Int, m_: Int, type: Int, tmp1: Int);
+pub type Range = String | Vec(x: Int) | Opt;
+pub type Seats = Int where self > 0;
+pub type World(log: Seats);
+
+pub const max_seats: Int = 3;
+pub const maxSeats: Int = 4;
+
+pub fn seats_holds(n: Int) -> Int = n + 100;
+pub fn claim0(n: Int) -> Int = n + 200;
+
+pub fn new(m: Int, m_: Int) -> Int = {
+  let tmp1 = m + 1;
+  let tmp1_ = m_ + 2;
+  let result = tmp1 * 10 + tmp1_;
+  return result;
+}
+
+pub fn new_(rt: Int) -> Int = new(rt, rt) + max_seats + maxSeats;
+
+pub fn unused() -> Int = {
+  let t = 1;
+  let le = 2;
+  return 5;
+}
+
+pub fn blocks(up: Bool) -> Int = {
+  var total = 0;
+  if up {
+    let n = 1;
+    total = total + n;
+  }
+  if not up {
+    var n = 1;
+    n = n + 1;
+    total = total + n;
+  }
+  let n = 7;
+  return total + n;
+}
+
+pub fn chain(x: Int) -> Bool = 0 < x < 10;
+
+pub fn world(log: Int) -> World = World(log: log);
+
+test names() = {
+  new(1, 2) -> 24;
+  new_(1) -> 30;
+  seats_holds(1) -> 101;
+  claim0(1) -> 201;
+  unused() -> 5;
+  blocks(true) -> 8;
+  blocks(false) -> 9;
+  chain(3) -> true;
+  world(2).log -> 2;
+  Machine(m: 1, m_: 2, type: 3, tmp1: 4).m_ -> 2;
+  Vec(x: 1) -> Vec(x: 1);
+}
+
+pub type Outcome = Never(some: Int) | Check | World2 | Rng;
+pub fn R(rng: Int) -> Int = rng + 1;
+pub fn BTreeMap(Int2: Int) -> Set[Int] = Set(Int2);
+
+test host_names() = {
+  R(1) -> 2;
+  Never(some: 3) -> Never(some: 3);
+  BTreeMap(4).size -> 1;
+}

@@ -1,0 +1,37 @@
+//! Integers of a fixed width are Rust's own, `u8` to `i64`: `+ - *` of the language wrap, so they are `wrapping_add`
+//! and its like. Here is what Rust has under no name.
+
+use super::{Int, R, Show, stop};
+
+/// `u8(n)`: `n` fits, or the claim is broken.
+pub fn fit<W: TryFrom<Int>>(n: Int) -> R<W> {
+    W::try_from(n).map_err(|_| stop("E-CLAIM", format!("{n} does not fit in {}", std::any::type_name::<W>())))
+}
+
+/// The low bits of the exact `a^n`; a negative `n` stops `E-CLAIM`.
+pub fn pow(a: Int, n: Int) -> R<Int> {
+    if n < 0 {
+        return Err(stop("E-CLAIM", "`^` with a negative exponent"));
+    }
+    let (mut left, mut square, mut power) = (n, a, 1);
+    while left > 0 {
+        if left % 2 == 1 {
+            power = square.wrapping_mul(power);
+        }
+        square = square.wrapping_mul(square);
+        left /= 2;
+    }
+    Ok(power)
+}
+
+macro_rules! show {
+    ($($word:ident)+) => {
+        $(impl Show for $word {
+            fn show(&self) -> String {
+                format!("{self}{}", stringify!($word))
+            }
+        })+
+    };
+}
+
+show!(u8 u16 u32 u64 i8 i16 i32 i64);

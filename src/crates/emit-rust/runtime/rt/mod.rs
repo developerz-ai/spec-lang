@@ -21,6 +21,22 @@ pub mod text;
 pub mod trace;
 pub mod undo;
 
+// A program has those of these that it uses.
+pub mod bytes;
+pub mod date;
+pub mod decimal;
+pub mod exact;
+pub mod float;
+pub mod id;
+pub mod interval;
+pub mod pattern;
+pub mod rounding;
+pub mod time;
+pub mod token;
+pub mod url;
+pub mod wide;
+pub mod word;
+
 pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
 pub use show::Show;

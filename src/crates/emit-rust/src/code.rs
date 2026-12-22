@@ -98,13 +98,24 @@ pub struct Fx<'c, 'a> {
     /// Every local name of the body: a call of a same-module item by such a name is written `self::name`.
     pub locals: BTreeSet<String>,
     pub targets: Vec<Target>,
+    /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
+    pub spells_ints: bool,
     tmp: usize,
     label: usize,
 }
 
 impl<'c, 'a> Fx<'c, 'a> {
     pub fn new(cx: &'c mut Cx<'a>, module: Option<ModuleId>, has_m: bool) -> Self {
-        Fx { cx, module, has_m, locals: BTreeSet::new(), targets: vec![Target::Fn], tmp: 0, label: 0 }
+        Fx {
+            cx,
+            module,
+            has_m,
+            locals: BTreeSet::new(),
+            targets: vec![Target::Fn],
+            spells_ints: false,
+            tmp: 0,
+            label: 0,
+        }
     }
 
     pub fn tmp(&mut self) -> String {
@@ -174,8 +185,12 @@ impl<'c, 'a> Fx<'c, 'a> {
     }
 }
 
-/// `Ok(text)`, or the call itself when `text` is one call ending in `?` (`Ok(f(x)?)` is `f(x)`).
+/// `Ok(text)`, or the call itself when `text` is one call ending in `?` (`Ok(f(x)?)` is `f(x)`); of a failure or a hole,
+/// what it returns.
 pub fn ok(text: &str) -> String {
+    if let Some(outcome) = text.strip_prefix("return ") {
+        return outcome.to_string();
+    }
     if let Some(call) = text.strip_suffix(")?") {
         let mut depth = 0i32;
         let mut open = None;

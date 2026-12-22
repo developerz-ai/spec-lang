@@ -255,6 +255,33 @@ fn a_step_costs_what_its_writes_can_need() {
 }
 
 #[test]
+fn a_function_that_only_fails_returns_its_failure() {
+    let printed = module(&source("demo", "pub fn no(n: Int) -> Int = fail No;\n"), "demo");
+    let body = function(&printed, "no");
+    assert!(body.trim_end().ends_with("Err(rt::fail(\"No\", vec![]))") && !body.contains("return"), "{body}");
+}
+
+#[test]
+fn a_literal_that_nothing_types_is_shown_as_an_int() {
+    let shown = "pub fn pair() -> Text = \"{(2, [3])}\";\npub fn full(n: Int) -> Int = fail Full(5, n + 6);\n";
+    let printed = module(&source("demo", shown), "demo");
+    assert!(function(&printed, "pair").contains("(2_i128, vec![3_i128]).show()"), "{printed}");
+    let full = function(&printed, "full");
+    assert!(full.contains("5_i128.show(), rt::int::add(n, 6)?.show()"), "{full}");
+}
+
+#[test]
+fn a_program_has_no_file_for_values_it_does_not_use() {
+    let files = PRINTER.tests(&source("demo", STEPS), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let modules = text(&files, "src/rt/mod.rs").unwrap_or_else(|| panic!("no mod.rs"));
+    for file in ["time", "exact", "wide"] {
+        assert!(text(&files, &format!("src/rt/{file}.rs")).is_none(), "{file}.rs");
+        assert!(!modules.contains(&format!("pub mod {file};")), "{modules}");
+    }
+    assert!(!modules.contains("that it uses") && !modules.contains("\n\n\n"), "{modules}");
+}
+
+#[test]
 fn a_batch_shares_one_runtime_whatever_its_programs() {
     let (a, b) = (source("demo", STEPS), source("demo", "pub fn one() -> Int = 1;\n"));
     let shared = |programs: &[(&str, &Lir)]| {
@@ -266,7 +293,9 @@ fn a_batch_shares_one_runtime_whatever_its_programs() {
     };
     let both = shared(&[("a", &a), ("b", &b)]);
     assert_eq!(both, shared(&[("b", &b)]));
-    assert_eq!(both.iter().filter(|f| f.path.ends_with("budget.rs")).count(), 1);
+    for file in ["budget.rs", "exact.rs"] {
+        assert_eq!(both.iter().filter(|f| f.path.ends_with(file)).count(), 1, "{file}");
+    }
     for taken in ["rt", "bin", "target", "../a", ""] {
         assert!(PRINTER.batch(&[(taken, &b)]).is_err(), "{taken:?}");
     }

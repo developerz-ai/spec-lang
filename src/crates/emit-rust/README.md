@@ -16,7 +16,8 @@
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
 | `machine.rs` `undo.rs` `checks.rs` | the world, handlers and traces; what a write leaves to undo; every check as data |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
-| `runtime/rt/` | the prelude, copied verbatim into each project |
+| `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
+| `tests/values.rs` | the runtime's values against every line of [`values.tsv`](../lir/vectors/values.tsv) |
 | `tests/runtime.rs` | the prelude and the `cli` and `game` runtimes against a program written by hand |
 
 What every printer needs is not here: names, library runtimes, the app's model, marks and `provenance.json` are the crate [`emit`](../emit/README.md); effects, commits, starts and divergence are `lir::facts` and `lir::walk`.

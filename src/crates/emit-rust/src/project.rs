@@ -11,10 +11,10 @@ use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
 use spec_lang_ir::{FnId, ModuleId, RuleId};
 use spec_lang_lir::facts::Callee;
 use spec_lang_lir::{Lir, OutFile};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The runtime, the same bytes in every project: a module of one program's, a crate of a batch's.
-pub const RUNTIME: &[(&str, &str)] = &[
+/// The runtime that every program needs: a module of one program's, a crate of a batch's.
+const RUNTIME: &[(&str, &str)] = &[
     ("mod.rs", include_str!("../runtime/rt/mod.rs")),
     ("app.rs", include_str!("../runtime/rt/app.rs")),
     ("budget.rs", include_str!("../runtime/rt/budget.rs")),
@@ -34,6 +34,66 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("trace.rs", include_str!("../runtime/rt/trace.rs")),
     ("undo.rs", include_str!("../runtime/rt/undo.rs")),
 ];
+
+/// What only some programs use: a type of values each, and what their arithmetic leans on. `mod.rs` names every one.
+const FAMILIES: &[(&str, &str)] = &[
+    ("bytes", include_str!("../runtime/rt/bytes.rs")),
+    ("date", include_str!("../runtime/rt/date.rs")),
+    ("decimal", include_str!("../runtime/rt/decimal.rs")),
+    ("exact", include_str!("../runtime/rt/exact.rs")),
+    ("float", include_str!("../runtime/rt/float.rs")),
+    ("id", include_str!("../runtime/rt/id.rs")),
+    ("interval", include_str!("../runtime/rt/interval.rs")),
+    ("pattern", include_str!("../runtime/rt/pattern.rs")),
+    ("rounding", include_str!("../runtime/rt/rounding.rs")),
+    ("time", include_str!("../runtime/rt/time.rs")),
+    ("token", include_str!("../runtime/rt/token.rs")),
+    ("url", include_str!("../runtime/rt/url.rs")),
+    ("wide", include_str!("../runtime/rt/wide.rs")),
+    ("word", include_str!("../runtime/rt/word.rs")),
+];
+
+/// The families that files naming `rt::<family>::` need, those the families themselves lean on among them.
+fn families<'t>(files: impl Iterator<Item = &'t str>) -> BTreeSet<&'static str> {
+    let named = |text: &str, path: &str| {
+        let of = |(name, _): &&(&'static str, &str)| text.contains(&format!("{path}::{name}::"));
+        FAMILIES.iter().filter(of).map(|(name, _)| *name).collect::<Vec<_>>()
+    };
+    let mut open: Vec<&'static str> = files.flat_map(|text| named(text, "rt")).collect();
+    let mut out = BTreeSet::new();
+    while let Some(name) = open.pop() {
+        if out.insert(name) {
+            open.extend(FAMILIES.iter().filter(|(n, _)| *n == name).flat_map(|(_, text)| named(text, "super")));
+        }
+    }
+    out
+}
+
+/// The runtime with these families, each file by its path: `mod.rs` has no line for another.
+fn runtime(families: &BTreeSet<&str>) -> Vec<(String, String)> {
+    let absent = |line: &&str| {
+        let of = |(name, _): &(&str, &str)| *line == format!("pub mod {name};") && !families.contains(name);
+        FAMILIES.iter().any(of) || families.is_empty() && *line == USED
+    };
+    let kept = |path: &str, text: &str| match path {
+        "mod.rs" => {
+            let lines: String = text.lines().filter(|l| !absent(l)).map(|l| format!("{l}\n")).collect();
+            lines.replace("\n\n\n", "\n\n")
+        }
+        _ => text.to_string(),
+    };
+    let base = RUNTIME.iter().map(|(path, text)| ((*path).to_string(), kept(path, text)));
+    let more = FAMILIES.iter().filter(|(name, _)| families.contains(name));
+    base.chain(more.map(|(name, text)| (format!("{name}.rs"), (*text).to_string()))).collect()
+}
+
+/// The line of `mod.rs` before its families.
+const USED: &str = "// A program has those of these that it uses.";
+
+/// The runtime with every family, for programs that share it.
+pub fn whole_runtime() -> Vec<(String, String)> {
+    runtime(&FAMILIES.iter().map(|(name, _)| *name).collect())
+}
 
 /// Names a file may use, and where they come from. A module of the program has names of its own, which `ident` keeps
 /// apart from those it is given (`imported`).
@@ -126,6 +186,8 @@ fn broken(path: &str, why: impl std::fmt::Display) -> Diag {
 pub struct Printed {
     pub project: Project,
     lines: Vec<(String, Vec<Lines>)>,
+    /// Whether the runtime is among them: `src/rt/`, with the families that some file names.
+    own_runtime: bool,
 }
 
 impl Printed {
@@ -148,6 +210,10 @@ impl Printed {
 
     /// Every file, `provenance.json` among them.
     pub fn finish(mut self) -> Result<Vec<OutFile>, Vec<Diag>> {
+        if self.own_runtime {
+            let named = families(self.project.files().filter_map(|f| std::str::from_utf8(&f.bytes).ok()));
+            runtime(&named).into_iter().for_each(|(path, text)| self.project.text(format!("src/rt/{path}"), text));
+        }
         self.project.add(provenance::file(self.lines.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
         self.project.finish()
     }
@@ -258,9 +324,7 @@ pub fn program(
     if !errors.is_empty() {
         return Err(errors);
     }
-    if runtime == Runtime::Module {
-        RUNTIME.iter().for_each(|(path, text)| out.project.text(format!("src/rt/{path}"), *text));
-    }
+    out.own_runtime = runtime == Runtime::Module;
     Ok(out)
 }
 

@@ -481,6 +481,7 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 | File | Holds | Read by |
 |---|---|---|
 | `draws.tsv` | functions: a name, its arguments, its result. `word(seed, k)` the k-th of SplitMix64 · `seed_for(base, name, index)` · `between(seed, lo, hi)` · `one_of(seed, n)`, which is `pick` · `id(seed, n)` · `every(after, d)` · `tick(after, rate)` · `choice(seed, calls, ready, advance, again, crash)` · `duration(seed, lengths)` | the unit tests of every runtime |
+| `values.tsv` | every primitive on numbers and bytes that is not in `src/corpus`: its name, its arguments, what it gives, `fail NAME` or `stop CODE`; `show` and `print` (which is `"{x}"`), a type, a stored value, its text. `Int` in decimal, a fraction `n/d`, a `Float` the 16 hex digits of its bits, `Bytes` `0x..`, a `Text` as JSON, a list `[a,b]`. `eq` and `list.sort` take `Float`s. `python3 vectors/values.py` writes it, by definition on whole numbers of any size | the unit tests of every runtime |
 | `world/<paragraph>.slg` | a program and its tests, each step with the reply and the lines of `log` it must give; laws that say nothing, for their digest | the engine; every side once the lowering has the form |
 | `world/<paragraph>.json` | the same program as data, for a side that makes its LIR by hand | `lir` and the printers' tests |
 | `digests.tsv` | per check its digest at `--traces 1`, other options as they come; `fail <code>` where the check must stop | whoever runs either |

@@ -317,15 +317,15 @@ fn a_digest_is_of_the_lines_in_order() {
     assert_eq!(of(&|| digest::reply(&Ok(true))), 0x8c17_8da7_271c_b65d);
     assert_eq!(of(&|| digest::value("t", &"é😀".to_string())), 0xc324_6ce1_a0f6_3f07);
     let three = || {
-        digest::value("n", &2);
+        digest::value("n", &(2 as Int));
         digest::reply::<Int>(&Err(Failure { name: "Missing", data: Vec::new() }));
-        digest::value("board.next_no", &3);
+        digest::value("board.next_no", &(3 as Int));
     };
     assert_eq!(of(&three), 0xac78_1f2d_3272_f319);
     // `adds`: its one step, then its end world.
     let seen = || {
-        digest::reply(&Ok(2));
-        digest::value("m.n", &2);
+        digest::reply(&Ok(2 as Int));
+        digest::value("m.n", &(2 as Int));
     };
     assert_eq!(verdict("m.adds"), Verdict::Pass { digest: of(&seen) });
 }
@@ -356,8 +356,8 @@ fn a_row_says_what_the_test_gives() {
     assert_eq!(code(rt::row_value(Ok(2), 2)), Ok(()));
     assert_eq!(code(rt::row_value(Ok(2), 3)), Err("F-CASE"));
     assert_eq!(code(rt::row_value(refused(), 3)), Err("F-CASE"));
-    assert_eq!(code(rt::row_fail(refused(), "Full", vec![11.show()])), Ok(()));
-    assert_eq!(code(rt::row_fail(refused(), "Full", vec![12.show()])), Err("F-CASE"));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![(11 as Int).show()])), Ok(()));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![(12 as Int).show()])), Err("F-CASE"));
     assert_eq!(code(rt::row_fail(Ok(2), "Full", Vec::new())), Err("F-CASE"));
     // A step inside a test is red as the test is.
     assert_eq!(code(rt::expect_fail(Ok(2), "Full", Vec::new())), Err("F-TEST"));
@@ -366,5 +366,6 @@ fn a_row_says_what_the_test_gives() {
 
 #[test]
 fn a_tuple_of_one_is_not_its_item() {
-    assert_eq!(((2,).show(), (2, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
+    let two: Int = 2;
+    assert_eq!(((two,).show(), (two, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
 }

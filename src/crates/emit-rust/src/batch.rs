@@ -3,7 +3,7 @@
 
 use crate::cx::{Cx, Mode};
 use crate::pending::PENDING;
-use crate::project::{RUNTIME, Runtime, checks_main, program};
+use crate::project::{Runtime, checks_main, program, whole_runtime};
 use spec_lang_diag::Diag;
 use spec_lang_emit::Project;
 use spec_lang_lir::pending::refuse;
@@ -81,7 +81,7 @@ pub fn batch(programs: &[(&str, &Lir)]) -> Result<Vec<OutFile>, Vec<Diag>> {
     project.script("bin/build", BUILD);
     project.script("bin/test", TEST);
     project.text("rt/Cargo.toml", RT);
-    RUNTIME.iter().for_each(|(path, text)| project.text(format!("rt/{path}"), *text));
+    whole_runtime().into_iter().for_each(|(path, text)| project.text(format!("rt/{path}"), text));
     let mut errors = Vec::new();
     for (name, lir) in programs {
         match own(name, lir) {

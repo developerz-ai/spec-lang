@@ -46,11 +46,29 @@ impl Fx<'_, '_> {
         self.cx.names.path(self.module, of, name)
     }
 
+    /// A value to be shown: an `Int` literal in it that no declaration types says its type itself, else Rust takes it
+    /// for an `i32`, which shows as another type's.
+    pub fn shown_value(&mut self, e: &Expr) -> Code {
+        let around = std::mem::replace(&mut self.spells_ints, true);
+        let c = self.value(e);
+        self.spells_ints = around;
+        c
+    }
+
     pub fn expr(&mut self, e: &Expr) -> Code {
+        let around = self.spells_ints;
+        self.spells_ints &= is_made_of_parts(&e.kind);
+        let c = self.printed(e);
+        self.spells_ints = around;
+        c
+    }
+
+    fn printed(&mut self, e: &Expr) -> Code {
         let lir = self.cx.lir;
         match &e.kind {
             ExprKind::Unit => Code::lit("()"),
             ExprKind::Bool(b) => Code::lit(b.to_string()),
+            ExprKind::Int(n) if self.spells_ints && e.ty == LTy::Int => spelled_int(*n),
             ExprKind::Int(n) => int_lit(*n),
             ExprKind::Text(t) => Code::lit(format!("String::from({t:?})")),
             ExprKind::Interp(parts) => self.interp(parts),
@@ -228,7 +246,7 @@ impl Fx<'_, '_> {
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.else_(value, fallback, *unwrap),
             ExprKind::Fail { name, args, .. } => {
-                let items = args.iter().map(|a| self.value(a)).collect();
+                let items = args.iter().map(|a| self.shown_value(a)).collect();
                 let (pre, items) = self.args(items, false);
                 let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
                 let m = items.iter().any(|c| c.m);
@@ -331,7 +349,9 @@ impl Fx<'_, '_> {
                     ExprKind::Int(n) => fmt.push_str(&n.to_string()),
                     _ => {
                         fmt.push_str("{}");
+                        let around = std::mem::replace(&mut self.spells_ints, true);
                         let c = self.expr(x);
+                        self.spells_ints = around;
                         let c = if x.ty == LTy::Text {
                             c
                         } else {
@@ -614,6 +634,33 @@ pub fn tuple_text(items: Vec<String>) -> String {
         1 => format!("({},)", items[0]),
         _ => format!("({})", items.join(", ")),
     }
+}
+
+/// Whether the type of its value is that of its parts, and no declaration's.
+fn is_made_of_parts(kind: &ExprKind) -> bool {
+    match kind {
+        ExprKind::Prim { op, .. } => !op.name().starts_with("int."),
+        ExprKind::Int(_)
+        | ExprKind::Some(_)
+        | ExprKind::Tuple(_)
+        | ExprKind::List(_)
+        | ExprKind::SetOf(_)
+        | ExprKind::MapOf(_)
+        | ExprKind::If { .. }
+        | ExprKind::Else { .. }
+        | ExprKind::Match { .. }
+        | ExprKind::Block(_) => true,
+        _ => false,
+    }
+}
+
+/// `n` with its type.
+fn spelled_int(n: i128) -> Code {
+    let c = int_lit(n);
+    if c.text.ends_with(|d: char| d.is_ascii_digit()) && !c.text.contains('_') {
+        return Code { text: format!("{}_i128", c.text), ..c };
+    }
+    c
 }
 
 pub fn int_lit(n: i128) -> Code {

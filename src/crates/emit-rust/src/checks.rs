@@ -55,7 +55,7 @@ fn expectation(fx: &mut Fx<'_, '_>, result: &LTy, expect: &Expected) -> Vec<Stri
             lines.push("rt::row_value(got, want)".into());
         }
         Expected::Fail { name, args } => {
-            let items = args.iter().map(|a| fx.value(a)).collect();
+            let items = args.iter().map(|a| fx.shown_value(a)).collect();
             let (pre, items) = fx.args(items, false);
             lines.extend(pre);
             let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
