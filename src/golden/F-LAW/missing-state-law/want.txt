@@ -4,7 +4,7 @@ lint    ok       0 warnings
   main
     pass    test     adds                                    example
     FAIL    law      removed_is_gone (t: Trace[remove])      sampled(2 traces of up to 40 steps, 1 from lawful worlds)
-        failure[F-LAW]: law removed_is_gone is false after 1 call(s) from a random lawful world
+        failure[F-LAW]: law removed_is_gone is false after 1 call from a random lawful world
           --> <dir>/main.slg:11:3-11:92  in main.removed_is_gone
            |
         11 |   t.steps.all(s => s.reply.is(Ok(_)) implies s.after.tasks.size == s.before.tasks.size - 1); //~ F-LAW
@@ -15,11 +15,13 @@ lint    ok       0 warnings
                call 1   main.remove(52);   <- broke here
                as a test:
                  @given(
-                   main.tasks -> Map(52 -> Task(1, name: "")),
+                   tasks -> Map(52 -> Task(1, name: "")),
                  )
                  test removed_is_gone_counterexample = {
                    // the trace starts here
-                   main.remove(52);
+                   let before_tasks = tasks;
+                   remove(52);
+                   assert tasks.size == before_tasks.size - 1;
                  }
            = option: no rule can reach this world: say so with a state law that traces every rule that writes what it reads: insert this at 11:93:
                @why("...")

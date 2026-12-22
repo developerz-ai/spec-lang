@@ -3,12 +3,42 @@
 
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{Program, Ty, TyText, TypeDef, dim_text};
+use spec_lang_ir::{DeclRef, ModuleId, Program, RuleDecl, Ty, TyText, TypeDef, TypeId, dim_text};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
+    text(&Names { p, from: None }, v)
+}
+
+/// The same with the names that the module `from` has for them: `cards.Ana` where it says `use cards;`.
+pub fn show_in(p: &Program, v: &Value, from: ModuleId) -> String {
+    text(&Names { p, from: Some(from) }, v)
+}
+
+/// Whose names a text is written with; of no module, each name alone.
+struct Names<'p> {
+    p: &'p Program,
+    from: Option<ModuleId>,
+}
+
+impl Names<'_> {
+    fn ty(&self, t: TypeId) -> String {
+        let of = self.from.and_then(|from| self.p.name_in(from, DeclRef::Type(t)));
+        of.unwrap_or_else(|| self.p.ty(t).info.name.clone())
+    }
+
+    /// A variant stands where its type stands.
+    fn variant(&self, t: TypeId, name: &str) -> String {
+        match self.ty(t).rsplit_once('.') {
+            Some((module, _)) => format!("{module}.{name}"),
+            None => name.to_string(),
+        }
+    }
+}
+
+fn text(n: &Names<'_>, v: &Value) -> String {
     let mut s = String::new();
-    write(p, v, &mut s);
+    write(n, v, &mut s);
     s
 }
 
@@ -20,25 +50,26 @@ pub fn interpolate(p: &Program, v: &Value) -> String {
     }
 }
 
-fn list(p: &Program, items: impl Iterator<Item = String>, open: &str, close: &str, out: &mut String) {
-    let _ = p;
+fn list(items: impl Iterator<Item = String>, open: &str, close: &str, out: &mut String) {
     out.push_str(open);
     out.push_str(&items.collect::<Vec<_>>().join(", "));
     out.push_str(close);
 }
 
-fn write(p: &Program, v: &Value, out: &mut String) {
+fn write(n: &Names<'_>, v: &Value, out: &mut String) {
+    let p = n.p;
+    let show = |v: &Value| text(n, v);
     match v {
         Value::Unit => out.push_str("()"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Int(n) => out.push_str(&n.to_string()),
+        Value::Int(i) => out.push_str(&i.to_string()),
         Value::Text(t) => quote(t, out),
         Value::Time(nanos) => out.push_str(&time_text(*nanos)),
         Value::Float(x) => out.push_str(&x.to_string()),
         Value::Id(n) => out.push_str(&format!("Id({n})")),
         Value::Dec(x) => out.push_str(&x.value.text(x.scale)),
         Value::Qty(x, unit) => {
-            let number = show(p, x);
+            let number = show(x);
             // `1/3USD` would be a third of a dollar's inverse to a reader.
             match unit.currency().filter(|_| !number.contains('/')) {
                 Some(currency) => out.push_str(&format!("{number}{}", currency.code())),
@@ -49,21 +80,21 @@ fn write(p: &Program, v: &Value, out: &mut String) {
         Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Bytes(_) | Value::Regex(_) => {
             out.push_str(&format!("<{}>", literal(v)))
         }
-        Value::Group(xs) => list(p, xs.iter().map(|(n, x)| format!("{n}: {}", show(p, x))), "all(", ")", out),
-        Value::List(xs) | Value::Array(xs) => list(p, xs.iter().map(|x| show(p, x)), "[", "]", out),
-        Value::Set(xs) => list(p, xs.iter().map(|x| show(p, x)), "Set(", ")", out),
-        Value::Map(m) => list(p, m.iter().map(|(k, x)| format!("{} -> {}", show(p, k), show(p, x))), "Map(", ")", out),
-        Value::Tuple(xs) => list(p, xs.iter().map(|x| show(p, x)), "(", tuple_end(xs.len()), out),
+        Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
+        Value::List(xs) | Value::Array(xs) => list(xs.iter().map(show), "[", "]", out),
+        Value::Set(xs) => list(xs.iter().map(show), "Set(", ")", out),
+        Value::Map(m) => list(m.iter().map(|(k, x)| format!("{} -> {}", show(k), show(x))), "Map(", ")", out),
+        Value::Tuple(xs) => list(xs.iter().map(show), "(", tuple_end(xs.len()), out),
         Value::Record(t, fields) => {
             let names: Vec<String> = match &p.ty(*t).def {
                 TypeDef::Record(fs) => fs.iter().map(|f| f.name.clone()).collect(),
                 _ => Vec::new(),
             };
             let items = fields.iter().enumerate().map(|(i, x)| match (i, names.get(i)) {
-                (0, _) | (_, None) => show(p, x),
-                (_, Some(n)) => format!("{n}: {}", show(p, x)),
+                (0, _) | (_, None) => show(x),
+                (_, Some(name)) => format!("{name}: {}", show(x)),
             });
-            list(p, items, &format!("{}(", p.ty(*t).info.name), ")", out);
+            list(items, &format!("{}(", n.ty(*t)), ")", out);
         }
         Value::Variant(t, tag, fields) => {
             let (name, names): (String, Vec<String>) = match &p.ty(*t).def {
@@ -73,25 +104,25 @@ fn write(p: &Program, v: &Value, out: &mut String) {
                 },
                 _ => ("?".into(), Vec::new()),
             };
-            out.push_str(&name);
+            out.push_str(&n.variant(*t, &name));
             if !fields.is_empty() {
                 let items = fields.iter().enumerate().map(|(i, x)| match (i, names.get(i)) {
-                    (0, _) | (_, None) => show(p, x),
-                    (_, Some(n)) => format!("{n}: {}", show(p, x)),
+                    (0, _) | (_, None) => show(x),
+                    (_, Some(name)) => format!("{name}: {}", show(x)),
                 });
-                list(p, items, "(", ")", out);
+                list(items, "(", ")", out);
             }
         }
         Value::Range(r) => {
             let sign = if r.inclusive { "..=" } else { "..<" };
-            out.push_str(&format!("{}{sign}{}", show(p, &r.lo), show(p, &r.hi)));
+            out.push_str(&format!("{}{sign}{}", show(&r.lo), show(&r.hi)));
         }
         Value::Func(_) => out.push_str("<function>"),
         Value::Failure(f) => {
             out.push_str("fail ");
             out.push_str(&f.name);
             if !f.data.is_empty() {
-                list(p, f.data.iter().map(|x| show(p, x)), "(", ")", out);
+                list(f.data.iter().map(show), "(", ")", out);
             }
         }
         Value::Event(e) => out.push_str(&call(p, e)),
@@ -101,10 +132,10 @@ fn write(p: &Program, v: &Value, out: &mut String) {
                 .states
                 .iter()
                 .enumerate()
-                .map(|(i, x)| format!("{}: {}", p.qualified(&p.states[i].info), show(p, x)));
-            list(p, items, "World(", ")", out);
+                .map(|(i, x)| format!("{}: {}", p.qualified(&p.states[i].info), show(x)));
+            list(items, "World(", ")", out);
         }
-        Value::Step(s) => out.push_str(&format!("{} -> {}", show(p, &s.event), show(p, &s.reply))),
+        Value::Step(s) => out.push_str(&format!("{} -> {}", show(&s.event), show(&s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
     }
 }
@@ -128,27 +159,35 @@ fn tuple_end(n: usize) -> &'static str {
     if n == 1 { ",)" } else { ")" }
 }
 
-/// `board.done(2)`: a rule call as a test would write it, named arguments
-/// after the first.
+/// `board.done(2)`: a rule call, its module's last word before it, named arguments after the first.
 pub fn call(p: &Program, e: &crate::value::Event) -> String {
-    let r = match e.source {
-        Source::Rule(r) => p.rule(r),
-        Source::Deadline { flow, edge } => return format!("{}'s deadline {edge}", p.flow(flow).info.name),
+    let named = |r: &RuleDecl| {
+        let module = p.module(r.info.module).name.rsplit('.').next().unwrap_or("");
+        format!("{module}.{}", r.info.name)
     };
-    let module = p.module(r.info.module).name.rsplit('.').next().unwrap_or("").to_string();
-    let args: Vec<String> = e
-        .args
-        .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            if i == 0 {
-                show(p, a)
-            } else {
-                format!("{}: {}", r.params.get(i).map_or("?", |x| x.name.as_str()), show(p, a))
-            }
-        })
-        .collect();
-    format!("{module}.{}({})", r.info.name, args.join(", "))
+    called(&Names { p, from: None }, e, named)
+}
+
+/// The same as the module `from` writes it; `None` where the rule has no name there.
+pub fn call_in(p: &Program, e: &crate::value::Event, from: ModuleId) -> Option<String> {
+    let name = match e.source {
+        Source::Rule(r) => p.name_in(from, DeclRef::Rule(r))?,
+        Source::Deadline { .. } => return None,
+    };
+    Some(called(&Names { p, from: Some(from) }, e, |_| name.clone()))
+}
+
+fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> String) -> String {
+    let r = match e.source {
+        Source::Rule(r) => n.p.rule(r),
+        Source::Deadline { flow, edge } => return format!("{}'s deadline {edge}", n.p.flow(flow).info.name),
+    };
+    let arg = |(i, a): (usize, &Value)| match i {
+        0 => text(n, a),
+        _ => format!("{}: {}", r.params.get(i).map_or("?", |x| x.name.as_str()), text(n, a)),
+    };
+    let args: Vec<String> = e.args.iter().enumerate().map(arg).collect();
+    format!("{}({})", name(r), args.join(", "))
 }
 
 /// Text with escapes, in quotes.

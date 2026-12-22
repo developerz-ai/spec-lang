@@ -28,12 +28,13 @@ fn a_pasted_counterexample_draws_what_the_trace_drew() {
         let law = &report.checks[0];
         assert_eq!(law.status, Status::Fail, "some two throws are a pair");
         let shown = law.diag.clone().unwrap().counterexample.unwrap();
-        assert_eq!(shown.test.matches("m.throw()").count(), 2, "{}", shown.test);
-        let test = shown.test.replace("m.throw()", "throw()").replace("\n}", "\n  assert thrown[0] == thrown[1];\n}");
+        let test = shown.test;
+        assert_eq!(test.matches("throw();").count(), 2, "{test}");
         // Under another base seed too: what it draws is written in it.
         let again = run_all(&program(&format!("{DICE}{test}")), Config { seed: seed + 100, ..reached() });
         let pasted = again.checks.iter().find(|c| c.name.ends_with("_counterexample")).unwrap();
-        assert_eq!(pasted.status, Status::Pass, "seed {seed}: {test}\n{:?}", pasted.diag);
+        // It asserts what the law asks, which only two equal throws break.
+        assert_eq!(pasted.status, Status::Fail, "seed {seed}: {test}");
     }
 }
 

@@ -1,7 +1,7 @@
-//! A counterexample as text: the test to paste, the step it broke at, and what that step changed.
+//! A counterexample as text: the step it broke at, and what that step changed.
 
 use super::verdict::{Break, How};
-use super::{Law, Others};
+use super::{Law, Others, paste};
 use crate::scenario::Ctx;
 use crate::trace::{Next, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
@@ -13,21 +13,25 @@ use spec_lang_ir::*;
 use std::rc::Rc;
 
 /// A step as a test writes it: `call;`, `call -> v;` or `call -> fail E;`.
-fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
-    let c = call(ctx.prog, e);
+pub(super) fn step_line(call: &str, reply: &Value, show: impl Fn(&Value) -> String) -> String {
     let inner = match reply {
         Value::Variant(_, _, xs) => xs.first().cloned().unwrap_or(Value::Unit),
         other => other.clone(),
     };
     match inner {
-        Value::Unit => format!("{c};"),
-        v => format!("{c} -> {};", show(ctx.prog, &v)),
+        Value::Unit => format!("{call};"),
+        v => format!("{call} -> {};", show(&v)),
     }
 }
 
 /// The lines of a part, and at which of them each of its steps stands: a call as a test makes it, and in a comment what
-/// a test does not decide.
-fn lines(ctx: &Ctx<'_>, part: &Part, steps: &[(Rc<Event>, Value)]) -> (Vec<String>, Vec<usize>) {
+/// a test does not decide. `step` writes one, behind what is not empty when no call of the test makes it.
+pub(super) fn lines(
+    prog: &Program,
+    part: &Part,
+    steps: &[(Rc<Event>, Value)],
+    step: impl Fn(&str, &Event, &Value) -> String,
+) -> (Vec<String>, Vec<usize>) {
     let (mut lines, mut at) = (Vec::new(), Vec::new());
     for (choice, made, clock) in part.turns() {
         let what = match &choice.next {
@@ -37,12 +41,12 @@ fn lines(ctx: &Ctx<'_>, part: &Part, steps: &[(Rc<Event>, Value)]) -> (Vec<Strin
             Next::Due(_) => "// falls due ",
         };
         if clock.by != 0 {
-            lines.push(format!("clock.advance({});", show(ctx.prog, &Value::Time(clock.by))));
+            lines.push(format!("clock.advance({});", show(prog, &Value::Time(clock.by))));
         }
-        lines.extend(clock.ties.iter().map(|tie| together(ctx.prog, tie)));
+        lines.extend(clock.ties.iter().map(|tie| together(prog, tie)));
         for (e, r) in steps.get(made).unwrap_or_default() {
             at.push(lines.len());
-            lines.push(format!("{what}{}", step_line(ctx, e, r)));
+            lines.push(step(what, e, r));
         }
     }
     (lines, at)
@@ -54,6 +58,10 @@ fn together(prog: &Program, tie: &Tie) -> String {
     let others: Vec<String> = tie.others.iter().map(name).collect();
     let at = show(prog, &Value::Time(tie.at));
     format!("// due together at {at}: {} first, then {}", name(&tie.first), others.join(" and "))
+}
+
+fn calls(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "call" } else { "calls" })
 }
 
 /// What breaks the law, with the run that shows it. The run ends where the law breaks; it had `from` calls when it was
@@ -70,35 +78,17 @@ pub(super) fn counterexample(
     let states = |w: &World| -> Vec<(String, String)> {
         prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
     };
-    let (prefix, _) = lines(ctx, &run.before, &run.prefix);
-    let (trace, stands) = lines(ctx, &run.after, &run.steps);
-    let mut test = String::new();
-    if let Some(w) = &run.start {
-        let given: Vec<String> = states(w).iter().map(|(state, v)| format!("  {state} -> {v},")).collect();
-        test.push_str(&format!("@given(\n{}\n)\n", given.join("\n")));
-    }
-    test.push_str(&format!("test {name}_counterexample = {{\n"));
-    if ctx.draws {
-        // The test's own world would draw other numbers.
-        test.push_str(&format!("  random.seed({});\n", run.seed));
-    }
-    prefix.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
-    test.push_str("  // the trace starts here\n");
-    trace.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
-    // A test settles after each call, so the pasted one goes further than the run it shows.
-    let waits = run.worlds.last().map_or(0, |w| w.flight.queue.len());
-    if waits > 0 {
-        test.push_str(&format!("  // here {waits} more wait to run; a test runs them before its next step\n"));
-    }
-    test.push('}');
+    let step = |what: &str, e: &Event, r: &Value| format!("{what}{}", step_line(&call(prog, e), r, |v| show(prog, v)));
+    let (prefix, _) = lines(prog, &run.before, &run.prefix, step);
+    let (trace, stands) = lines(prog, &run.after, &run.steps, step);
     let size = run.prefix.len() + run.steps.len();
     let from_where = if run.start.is_some() { "from a random lawful world" } else { "from a reached world" };
     let mut d = match &broke.how {
         How::False => {
-            let what = format!("law {name} is false after {size} call(s) {from_where}");
+            let what = format!("law {name} is false after {} {from_where}", calls(size));
             Diag::new(Severity::Failure, "F-LAW", what).with_span(law.decl.body.span)
         }
-        How::Stopped(d) => d.clone().with_note(format!("law {name} has no answer after {size} call(s) {from_where}")),
+        How::Stopped(d) => d.clone().with_note(format!("law {name} has no answer after {} {from_where}", calls(size))),
     };
     if run.start.is_some() {
         d = d.with_note(
@@ -121,7 +111,7 @@ pub(super) fn counterexample(
         changed,
         with: others.iter().map(|(k, v)| (k.clone(), show(prog, v))).collect(),
         shrunk: (from, size),
-        test,
+        test: paste::test(ctx, law, run, others),
     });
     match (broke.at, &broke.how, &run.start) {
         (0, How::False, Some(_)) => {
@@ -133,25 +123,27 @@ pub(super) fn counterexample(
 
 /// The state entries a step changed: `board.tasks[2]: absent -> Task(...)`.
 fn diff(prog: &Program, before: &World, after: &World) -> Vec<String> {
-    let mut out = Vec::new();
-    for (i, (b, a)) in before.states.iter().zip(&after.states).enumerate() {
-        if b == a {
-            continue;
-        }
-        let name = prog.qualified(&prog.states[i].info);
-        match (b, a) {
-            (Value::Map(mb), Value::Map(ma)) => {
-                let keys: std::collections::BTreeSet<&Value> = mb.keys().chain(ma.keys()).collect();
-                for k in keys {
-                    let (x, y) = (mb.get(k), ma.get(k));
-                    if x != y {
-                        let s = |v: Option<&Value>| v.map_or("absent".to_string(), |v| show(prog, v));
-                        out.push(format!("{name}[{}]: {} -> {}", show(prog, k), s(x), s(y)));
-                    }
-                }
-            }
-            _ => out.push(format!("{name}: {} -> {}", show(prog, b), show(prog, a))),
-        }
-    }
-    out
+    changes(before, after, prog, |s| prog.qualified(&s.info))
+}
+
+/// The entries of the states that are not the same in two worlds, each state called what `name` calls it.
+pub(crate) fn changes(
+    before: &World,
+    after: &World,
+    prog: &Program,
+    name: impl Fn(&StateDecl) -> String,
+) -> Vec<String> {
+    let states = prog.states.iter().zip(before.states.iter().zip(&after.states));
+    states.flat_map(|(s, (b, a))| if b == a { Vec::new() } else { changed(prog, &name(s), b, a) }).collect()
+}
+
+/// What is not the same in two values of one place: each entry of a map, or the whole.
+pub(crate) fn changed(prog: &Program, name: &str, before: &Value, after: &Value) -> Vec<String> {
+    let (Value::Map(b), Value::Map(a)) = (before, after) else {
+        return vec![format!("{name}: {} -> {}", show(prog, before), show(prog, after))];
+    };
+    let entry = |v: Option<&Value>| v.map_or("absent".to_string(), |v| show(prog, v));
+    let keys: std::collections::BTreeSet<&Value> = b.keys().chain(a.keys()).collect();
+    let differ = keys.into_iter().map(|k| (k, b.get(k), a.get(k))).filter(|(_, x, y)| x != y);
+    differ.map(|(k, x, y)| format!("{name}[{}]: {} -> {}", show(prog, k), entry(x), entry(y))).collect()
 }

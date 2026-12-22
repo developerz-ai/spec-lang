@@ -1,0 +1,169 @@
+//! The test to paste: the run that breaks a law, written with the names of the law's own module, and at its end an
+//! `assert` of what the law asks of that step or state, so the test is red until the law holds of this run.
+
+use super::render::{lines, step_line};
+use super::{Law, Others};
+use crate::scenario::Ctx;
+use crate::trace::{Choice, Clock, Part, TraceRun};
+use spec_lang_engine::display::{call, call_in, show_in};
+use spec_lang_engine::{Event, Value, World};
+use spec_lang_ir::laws::{self, asks_each, is_local};
+use spec_lang_ir::visit::walk_expr;
+use spec_lang_ir::*;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+/// Its text. What a test there cannot say is a comment in it.
+pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others) -> String {
+    let (p, info) = (ctx.prog, &law.decl.info);
+    let home = Home { p, module: info.module };
+    let (mut given, mut body) = (Vec::new(), Vec::new());
+    if let Some(start) = &run.start {
+        let first = ctx.interp().map(|it| it.world).unwrap_or_default();
+        home.start(start, &first, &mut given, &mut body);
+    }
+    if ctx.draws {
+        // The test's own world would draw other numbers.
+        body.push(format!("random.seed({});", run.seed));
+    }
+    body.extend(home.lines(&run.before, &run.prefix));
+    body.push("// the trace starts here".to_string());
+    let steps = home.lines(&run.after, &run.steps);
+    // A test settles after each call, so the pasted one goes further than the run it shows.
+    let waits = run.worlds.last().map_or(0, |w| w.flight.queue.len());
+    let is_said = |(choice, made, clock): (&Choice, std::ops::Range<usize>, &Clock)| {
+        (choice.call().is_some() || made.is_empty()) && clock.ties.is_empty()
+    };
+    let by_calls = waits == 0 && run.after.turns().all(is_said);
+    let asks = asks_each(p, law.decl).map(|asked| home.asked(&asked).filter(|_| by_calls));
+    let last = steps.len().saturating_sub(1);
+    for (i, step) in steps.into_iter().enumerate() {
+        if let (Some(Some(asks)), true) = (&asks, i == last) {
+            body.extend(asks.before.iter().map(|(state, here)| format!("let before_{state} = {here};")));
+        }
+        body.push(step);
+    }
+    if waits > 0 {
+        body.push(format!("// here {waits} more wait to run; a test runs them before its next step"));
+    }
+    match asks {
+        Some(Some(asks)) => {
+            body.extend(others.iter().map(|(name, v)| format!("let {name} = {};", show_in(p, v, info.module))));
+            body.push(format!("assert {};", asks.claim));
+        }
+        Some(None) => body.push("// what the law asks here has no short form in a test: say it with `assert`".into()),
+        None => {}
+    }
+    let given = if given.is_empty() { String::new() } else { format!("@given(\n{}\n)\n", given.join("\n")) };
+    let body: String = body.iter().map(|line| format!("  {line}\n")).collect();
+    format!("{given}test {}_counterexample = {{\n{body}}}", info.name)
+}
+
+/// What a law asks, as a test can.
+struct Asks {
+    /// The states whose value before the last step it compares: their own name, and the one they have in the test.
+    before: BTreeMap<String, String>,
+    claim: String,
+}
+
+/// The module whose names a test is written with.
+struct Home<'p> {
+    p: &'p Program,
+    module: ModuleId,
+}
+
+impl Home<'_> {
+    /// The start world, as far as it is not the initial one: a line of `@given` for each state of the module.
+    fn start(&self, world: &World, initial: &World, given: &mut Vec<String>, body: &mut Vec<String>) {
+        for (i, (s, v)) in self.p.states.iter().zip(&world.states).enumerate() {
+            let v = match initial.states.get(i) {
+                Some(first) if first == v => continue,
+                _ => show_in(self.p, v, self.module),
+            };
+            if s.info.module == self.module {
+                given.push(format!("  {} -> {v},", s.info.name));
+            } else {
+                // Only a test of its own module starts from another value.
+                body.push(format!(
+                    "// it begins with {} = {v}: first the calls that lead there",
+                    self.p.qualified(&s.info)
+                ));
+            }
+        }
+    }
+
+    fn lines(&self, part: &Part, steps: &[(Rc<Event>, Value)]) -> Vec<String> {
+        lines(self.p, part, steps, |what, event, reply| self.step(what, event, reply)).0
+    }
+
+    /// A call with the names of the module, and in a comment one that has none there or that no call of a test is.
+    fn step(&self, what: &str, event: &Event, reply: &Value) -> String {
+        let line = |call: String| step_line(&call, reply, |v| show_in(self.p, v, self.module));
+        match call_in(self.p, event, self.module) {
+            Some(call) if what.is_empty() => line(call),
+            None if what.is_empty() => {
+                format!("// {} has no name in this module: {}", self.rule(event), line(call(self.p, event)))
+            }
+            _ => format!("{what}{}", line(call(self.p, event))),
+        }
+    }
+
+    fn rule(&self, event: &Event) -> String {
+        event.rule().map_or_else(String::new, |r| format!("`{}`", self.p.qualified(&self.p.rule(r).info)))
+    }
+
+    /// `w.held <= 3` as `held <= 3`, and `s.after.n == s.before.n` as `n == before_n`. Of `p implies q` only `q` when
+    /// `p` speaks of the call or its reply: the law is false here, so `p` holds.
+    fn asked(&self, asked: &[(laws::Part, &Lambda)]) -> Option<Asks> {
+        let [(part, asks)] = asked else { return None };
+        let ([param], LambdaBody::Expr(body)) = (&asks.params[..], &asks.body) else { return None };
+        let mut body = body;
+        loop {
+            match (self.claim(*part, param, body), &body.kind) {
+                (Some(asks), _) => return Some(asks),
+                (None, ExprKind::Binary(BinOp::Implies, _, then)) => body = &**then,
+                _ => return None,
+            }
+        }
+    }
+
+    fn claim(&self, part: laws::Part, param: &str, claim: &Expr) -> Option<Asks> {
+        let state = |name: &str| {
+            let at = self.p.states.iter().position(|s| s.info.name == name)?;
+            self.p.name_in(self.module, DeclRef::State(StateId(u32::try_from(at).ok()?)))
+        };
+        let (mut mentions, mut reads, mut before) = (0, Vec::new(), BTreeMap::new());
+        walk_expr(self.p, claim, &mut |e| {
+            mentions += usize::from(is_local(e, param));
+            let ExprKind::Prop { recv, name } = &e.kind else { return };
+            let world = match (&recv.kind, part) {
+                (_, laws::Part::States) if is_local(recv, param) => "after",
+                (ExprKind::Prop { recv, name }, laws::Part::Steps) if is_local(recv, param) => name.as_str(),
+                _ => return,
+            };
+            let Some(here) = state(name) else { return };
+            match world {
+                "after" => reads.push((e.span, here)),
+                "before" => {
+                    before.insert(name.clone(), here);
+                    reads.push((e.span, format!("before_{name}")));
+                }
+                _ => {}
+            }
+        });
+        let taken = |name: &String| {
+            self.p.module(self.module).decls.iter().any(|d| self.p.info(*d).name == format!("before_{name}"))
+        };
+        if reads.len() < mentions || before.keys().any(taken) {
+            return None;
+        }
+        let mut text = self.p.snippet(claim.span).to_string();
+        reads.sort_by_key(|(at, _)| std::cmp::Reverse(at.lo));
+        for (at, name) in reads {
+            text.replace_range((at.lo - claim.span.lo) as usize..(at.hi - claim.span.lo) as usize, &name);
+        }
+        // A comment would take the rest of the line with it.
+        let one_line = !text.contains("//");
+        one_line.then(|| Asks { before, claim: text.lines().map(str::trim).collect::<Vec<_>>().join(" ") })
+    }
+}

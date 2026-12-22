@@ -12,7 +12,7 @@ use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
 use std::borrow::Borrow;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Whether the reader of standard output went away.
@@ -34,6 +34,13 @@ pub fn tell(s: &str) {
 /// Say on standard error what went wrong, in colours on a terminal.
 pub fn complain(s: &str) {
     eprint!("{}", colour::on(&std::io::stderr(), s));
+}
+
+/// Begin a report that takes the place of the one before it: on a terminal the screen is empty then.
+pub fn anew() {
+    if std::io::stdout().is_terminal() && std::env::var("TERM").is_ok_and(|term| term != "dumb") {
+        emit("\x1b[H\x1b[2J\x1b[3J");
+    }
 }
 
 /// Whether to stop talking.

@@ -41,7 +41,7 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--coverage` | every check is run, and what of the program none of them came to is said: [below](#what-no-check-came-to) |
 | `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. Where the question has no value, as `t.states[9]` of a shorter trace, it is not true. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
 | `--replay c:<digits>` | no checks: the counterexample with that handle, on the program as it is. The exit code is 1 when it breaks its check still. A report gives the handle; the case is in the cache |
-| `--watch` | again at every change of the project's files, until it is stopped |
+| `--watch` | again at every change of the project's files, until it is stopped. The report has the checks that are not green and how many are; on a terminal it takes the place of the one before |
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |

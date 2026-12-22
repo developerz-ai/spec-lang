@@ -72,7 +72,10 @@ fn time_passes_where_something_reads_it() {
         let (_, test) = breaks(&format!(
             "{shop} {rule} law law_(t: Trace[sell]) = t.steps.all(s => s.after.sold > s.before.sold);"
         ));
-        assert!(test.contains("clock.advance(17h);\n  m.sell() -> fail Shut;"), "shrunk to the time itself: {test}");
+        assert!(
+            test.contains("clock.advance(17h);\n  let before_sold = sold;\n  sell() -> fail Shut;"),
+            "shrunk to the time: {test}"
+        );
     }
     // Before that nobody is refused, and nothing says otherwise.
     holds(&format!(

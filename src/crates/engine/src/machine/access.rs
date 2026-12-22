@@ -24,7 +24,9 @@ impl Interp<'_> {
         let Some(last) = self.machine.refusal.as_ref().filter(|r| std::ptr::eq(&*r.failure, f)) else { return d };
         let rule = self.prog.qualified(&self.prog.rule(last.rule).info);
         d.with_note(match last.by {
-            RefusedBy::Clause { note, at } => format!("`{rule}` refused it: `@{note}({})` does not hold", self.source(at)),
+            RefusedBy::Clause { note, at } => {
+                format!("`{rule}` refused it: `@{note}({})` does not hold", self.source(at))
+            }
         })
     }
 }

@@ -51,10 +51,14 @@ impl Lowerer {
     /// `e`, or that nobody is told who calls: `by` is written and means nothing.
     fn without_caller(&self, e: IrError) -> IrError {
         match e.span {
-            Some(at) if e.code == "E-NAME-UNKNOWN" && self.prog.snippet(at) == CALLER => {
-                IrError::error("E-ACCESS-ORPHAN", at, "this asks for the caller, and there is no parameter `by`")
-                    .with_note("the caller is the first parameter; whether a call is legal now, whoever makes it, is a `@guard`")
-            }
+            Some(at) if e.code == "E-NAME-UNKNOWN" && self.prog.snippet(at) == CALLER => IrError::error(
+                "E-ACCESS-ORPHAN",
+                at,
+                "this asks for the caller, and there is no parameter `by`",
+            )
+            .with_note(
+                "the caller is the first parameter; whether a call is legal now, whoever makes it, is a `@guard`",
+            ),
             _ => e,
         }
     }

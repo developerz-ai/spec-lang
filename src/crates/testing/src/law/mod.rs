@@ -2,7 +2,8 @@
 //! values, as a property is (`property.rs`).
 
 mod again;
-mod render;
+mod paste;
+pub(crate) mod render;
 mod says;
 mod shrink;
 mod start;

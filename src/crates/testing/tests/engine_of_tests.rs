@@ -28,7 +28,7 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
     assert_eq!(law.status, Status::Fail);
     let d = law.diag.as_ref().unwrap();
     assert_eq!(d.code, "F-LAW");
-    let shortest = "test stays_small_counterexample = {\n  m.up(5);\n  // the trace starts here\n}";
+    let shortest = "test stays_small_counterexample = {\n  up(5);\n  // the trace starts here\n  assert n < 5;\n}";
     assert_eq!(d.counterexample.as_ref().unwrap().test, shortest);
     assert!(d.notes.iter().any(|n| n.starts_with("trace 0 of 50, seed ")), "{:?}", d.notes);
 }
@@ -51,7 +51,7 @@ fn a_flag_that_plays_no_part_is_false_in_a_counterexample() {
     let r = run_all(&p, small());
     let d = r.checks[0].diag.as_ref().unwrap();
     let test = &d.counterexample.as_ref().unwrap().test;
-    assert!(test.contains("m.add(false, twice: true);"), "{test}");
+    assert!(test.contains("add(false, twice: true);"), "{test}");
 }
 
 #[test]

@@ -4,7 +4,7 @@ use crate::args::Args;
 use crate::ask;
 use crate::render::{self, emit, tell};
 use spec_lang_cache::{Store, Tested};
-use spec_lang_testing::{CheckResult, Config, Listing};
+use spec_lang_testing::{CheckResult, Config, Listing, Status};
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::test::{self, NoParity, Parity, Suite};
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
@@ -19,12 +19,15 @@ const LOOK: Duration = Duration::from_millis(250);
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let asked = Asked::of(args)?;
-    if !args.has("--watch") {
+    if !asked.watch {
         return Ok(asked.answer(Project::open(&asked.root)));
     }
     loop {
         let project = Project::open(&asked.root);
         let texts = project.as_ref().ok().map(Project::as_read);
+        if !asked.json {
+            render::anew();
+        }
         asked.answer(project);
         while Project::open(&asked.root).ok().as_ref().map(Project::as_read) == texts {
             if render::nobody_reads() {
@@ -56,6 +59,8 @@ struct Asked<'a> {
     json: bool,
     /// Say each check as soon as it has ended, before the reply. As text it is always so.
     stream: bool,
+    /// Again at every change: a report has only what is not green.
+    watch: bool,
 }
 
 impl<'a> Asked<'a> {
@@ -111,6 +116,7 @@ impl<'a> Asked<'a> {
             store,
             json: args.has("--json"),
             stream: args.has("--stream"),
+            watch: args.has("--watch"),
         })
     }
 
@@ -143,12 +149,15 @@ impl<'a> Asked<'a> {
             Ok(chosen) => chosen,
             Err(why) => return render::unanswered(&why, &suite.loaded, "test", self.json),
         };
-        if !self.json {
+        if !self.json && (!self.watch || !suite.warnings.is_empty()) {
             tell(&stages_of(&suite));
         }
         let list = Mutex::new(Listing::of(&suite.loaded.program.prog, &chosen));
         let say = |c: &CheckResult| {
             let sources = &suite.loaded.program.prog.sources;
+            if self.watch && c.status == Status::Pass {
+                return;
+            }
             if !self.json {
                 tell(&list.lock().unwrap_or_else(PoisonError::into_inner).line(c, sources));
             } else if self.stream {
@@ -208,6 +217,10 @@ impl<'a> Asked<'a> {
         let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
         if !mends.is_empty() {
             tell(&format!("mends\n{mends}"));
+        }
+        if self.watch {
+            tell(&format!("{}\n", tested.report.summary()));
+            return;
         }
         let status = if tested.report.green() { "ok" } else { "failure" };
         tell(&render::stage("test", status, &tested.report.settings()));

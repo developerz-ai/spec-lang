@@ -144,6 +144,29 @@ fn again_at_every_change() {
     test.wait().unwrap();
 }
 
+/// For whoever looks on: what is not green, and how many are.
+#[test]
+fn a_watch_leaves_out_what_passes() {
+    let place = Place::new("watch-text", "test a = { assert 1 == 2; }\ntest b = { assert 1 == 1; }");
+    let mut test = place.test(&["--watch"]).stdout(Stdio::piped()).spawn().unwrap();
+    let mut lines = BufReader::new(test.stdout.take().unwrap()).lines().map(Result::unwrap);
+    let mut round = || {
+        let mut said = String::new();
+        while !said.contains("blocked in") {
+            said += &(lines.next().unwrap() + "\n");
+        }
+        said
+    };
+    let first = round();
+    assert!(first.starts_with("  main\n    FAIL    test     a"), "{first}");
+    assert!(!first.contains("pass  ") && first.contains("2 checks: 1 passed, 1 failed"), "{first}");
+    place.write("test a = { assert 2 == 2; }\ntest b = { assert 1 == 1; }");
+    let second = round();
+    assert!(!second.contains("FAIL") && second.contains("2 checks: 2 passed"), "{second}");
+    test.kill().unwrap();
+    test.wait().unwrap();
+}
+
 /// Seats that count every member as an owner: too rare a mistake for one seed to be sure of.
 #[test]
 fn more_seeds_find_what_one_may_miss() {

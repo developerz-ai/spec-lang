@@ -357,6 +357,23 @@ impl Program {
     pub fn qualified(&self, info: &DeclInfo) -> String {
         format!("{}.{}", self.module(info.module).name, info.name)
     }
+
+    /// What a declaration is called in the text of the module `from`: its name at home, elsewhere what a `use` binds it
+    /// to. `None` where no `use` of that module reaches it, or nothing may: a name that is not `pub`, but for a test and
+    /// for a state, which tests and laws read. What a library or the core declares keeps its name.
+    pub fn name_in(&self, from: ModuleId, d: DeclRef) -> Option<String> {
+        let info = self.info(d);
+        let home = self.module(info.module);
+        if info.module == from || home.library.is_some() || home.ast.is_none() {
+            return Some(info.name.clone());
+        }
+        let seen = info.is_pub || matches!(d, DeclRef::State(_) | DeclRef::Test(_));
+        self.module(from).uses.iter().filter(|_| seen).find_map(|u| match u {
+            UseItem::Decl { decl, name, .. } if *decl == d => Some(name.clone()),
+            UseItem::Module { module, alias, .. } if *module == info.module => Some(format!("{alias}.{}", info.name)),
+            _ => None,
+        })
+    }
 }
 
 /// One `.slg` file. Declaration order carries no meaning but is kept for

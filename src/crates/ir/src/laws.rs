@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 /// True of `t.steps.all(..)`, `t.states.all(..)` and those joined by `and`, where what is asked of each step or state
 /// does not mention the trace: a prefix has fewer of them and the same ones. Any other law is judged on each prefix.
 pub fn whole_decides(p: &Program, l: LawId) -> bool {
-    asks_each(p, l).is_some()
+    asks_each(p, p.law(l)).is_some()
 }
 
 /// The laws whose `false` on a world keeps the traces of `l` from starting there, in the order they are asked.
@@ -134,15 +134,14 @@ fn traced_modules(p: &Program, l: LawId) -> BTreeSet<ModuleId> {
     shown.into_iter().map(|r| p.rule(r).info.module).collect()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
     Steps,
     States,
 }
 
 /// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace.
-fn asks_each(p: &Program, l: LawId) -> Option<Vec<(Part, &Lambda)>> {
-    let law = p.law(l);
+pub fn asks_each<'p>(p: &'p Program, law: &'p LawDecl) -> Option<Vec<(Part, &'p Lambda)>> {
     let trace = &law.params[law.trace()?.0].name;
     let mut asked = Vec::new();
     let mut parts = vec![&law.body];
@@ -172,17 +171,17 @@ fn asks_each(p: &Program, l: LawId) -> Option<Vec<(Part, &Lambda)>> {
 }
 
 /// Nothing shadows, so a name is one thing everywhere in a law.
-fn is_local(e: &Expr, name: &str) -> bool {
+pub fn is_local(e: &Expr, name: &str) -> bool {
     matches!(&e.kind, ExprKind::Local(n) if n == name)
 }
 
 fn speaks_of_states(p: &Program, l: LawId) -> bool {
-    asks_each(p, l).is_some_and(|asked| asked.iter().all(|(part, _)| *part == Part::States))
+    asks_each(p, p.law(l)).is_some_and(|asked| asked.iter().all(|(part, _)| *part == Part::States))
 }
 
 /// The states that a law over single states reads; `None` for another law.
 fn states_read(p: &Program, l: LawId) -> Option<BTreeSet<StateId>> {
-    let asked = asks_each(p, l)?;
+    let asked = asks_each(p, p.law(l))?;
     let mut out = BTreeSet::new();
     for (part, asks) in asked {
         if part != Part::States {

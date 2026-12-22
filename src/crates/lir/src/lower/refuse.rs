@@ -161,7 +161,10 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     none((*kind == ir::RuleKind::Task).then_some(info.name_span), "kind `task`")?;
     header(info, params, *result_own)?;
     contracts(pre, post)?;
-    none(access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span), "the data of a guard's error")?;
+    none(
+        access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span),
+        "the data of a guard's error",
+    )?;
     none(idempotent.as_ref().map(|e| e.span), "`@idempotent`")?;
     none(retry.first().map(|r| r.span), "`@retry`")?;
     none(entry_moves.first().map(|m| m.place.span), "a move of a `flow`")?;

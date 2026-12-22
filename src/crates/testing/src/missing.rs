@@ -81,16 +81,7 @@ fn trace_of(prog: &Program, law: &LawDecl, traced: &[RuleId], state: StateId) ->
         let (i, _) = law.trace()?;
         return Some(prog.snippet(law.params[i].span).to_string());
     }
-    let named = |r: &RuleId| {
-        let info = &prog.rule(*r).info;
-        let bound = prog.module(law.info.module).uses.iter().find_map(|u| match u {
-            UseItem::Decl { decl, name, .. } if *decl == DeclRef::Rule(*r) => Some(name.clone()),
-            UseItem::Module { module, alias, .. } if *module == info.module => Some(format!("{alias}.{}", info.name)),
-            _ => None,
-        });
-        if info.module == law.info.module { Some(info.name.clone()) } else { bound }
-    };
-    let names: Option<Vec<String>> = rules.iter().map(named).collect();
+    let names: Option<Vec<String>> = rules.iter().map(|r| prog.name_in(law.info.module, DeclRef::Rule(*r))).collect();
     names.map(|names| format!("t: Trace[{}]", names.join(" | ")))
 }
 
