@@ -1,0 +1,28 @@
+// Every command of the repository says in one line what it is, and answers --help without doing anything.
+import { describe, expect, it } from "bun:test";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { matching } from "./gate/inputs.ts";
+import { ROOT, treeFiles } from "./lib/files.ts";
+
+const files = matching(["bin/*", "src/bin/*", "pocs/*/bin/*", "editors/bin/*", "play/bin/*"], treeFiles());
+
+describe("every command", () => {
+  it("starts with one line that says what it is, for bin/help", () => {
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) {
+      const [, first = ""] = readFileSync(join(ROOT, file), "utf8").split("\n");
+      expect(`${file}: ${/^# [A-Z].{20,}/.test(first)}`).toBe(`${file}: true`);
+      expect(`${file}: ${(statSync(join(ROOT, file)).mode & 0o111) !== 0}`).toBe(`${file}: true`);
+    }
+  });
+
+  it("answers --help", async () => {
+    const answers = files.map(async (file) => {
+      const child = Bun.spawn([join(ROOT, file), "--help"], { cwd: ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const [out, code] = [await new Response(child.stdout).text(), await child.exited];
+      return `${file}: ${code} ${out.length > 40 ? "help" : JSON.stringify(out)}`;
+    });
+    expect(await Promise.all(answers)).toEqual(files.map((f) => `${f}: 0 help`));
+  }, 60_000);
+});

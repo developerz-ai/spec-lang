@@ -50,8 +50,12 @@ result_large_err = "allow"
 large_enum_variant = "allow"
 
 # Line tables are enough for a backtrace, and are most of what a debug build writes.
+# A panic names its file and line without debug info; for a backtrace that does, too, run once with
+# CARGO_PROFILE_DEV_DEBUG=line-tables-only. `lto` off: else a change of one function has every part of its crate optimised
+# again with what it takes from the others.
 [profile.dev]
-debug = "line-tables-only"
+debug = false
+lto = "off"
 
 # The tests run whole programs on the evaluators, thousands of traces each: unoptimised, running them costs more than
 # compiling these crates optimised. Debug assertions and overflow checks stay on.

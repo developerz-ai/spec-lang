@@ -18,7 +18,7 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | Honesty | no invented number; a measured one carries method and caveat; every doc ends with Limits |
 | Private stays private | no private repo, client, person, host or local path in any file; corpus cases stay generic |
 | One path | no shims, no parallel syntaxes; replace completely |
-| No worktrees | big work: a team in this checkout, disjoint file sets |
+| No worktrees | big work: a team in this checkout, disjoint file sets; more than four agents: [a copy each, and the queue](#many-agents) |
 
 ## Map
 | Path | Holds |
@@ -37,21 +37,37 @@ Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo
 
 ## Commands
 ```bash
-bin/setup                 # toolchains, script deps, every code area
+bin/setup                 # are the tools there, and what the scripts need; builds nothing
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
 bin/check docs            # one area (docs, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
-bin/watch bin/test engine # any command again on every save
+bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
+bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
 Skill `slg` · commands `/decision`, `/poc`, `/fix-ci` · agent `doc-reviewer`. Run `bin/check` before every commit.
 
 **The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name.
+
+## Many agents
+More than four agents writing into one checkout keep it red for each other. Each gets a copy and a name:
+
+```bash
+bin/take ana                    # in the repository: makes tmp/copies/ana/, which stands on the branch `queue`
+bin/land "fix(x): what and why" # in the copy: hands it in as it is and waits; lands as one commit, or says what is red
+bin/take                        # in the copy: merges what others have landed; conflicts are marked in the files and listed
+bin/land --status               # who is being checked, and who waits
+```
+
+- Land small and whole: a step with its tests and docs. Go on working in the copy while it waits; what you write then stays yours.
+- What waits together is checked in one run, with the legs that have `landing: true` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
+- Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
+- What git does not ignore is handed in: notes and logs go under `tmp/`.
 
 Conventions: the `gold-standards-in-ai` repo.

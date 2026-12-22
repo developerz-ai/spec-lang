@@ -3,6 +3,8 @@
 # before that it may replace `apps_need`, `assets_need` and `parity`, the steps that differ from one POC to the next.
 # shellcheck source=scripts/lib/steps.sh
 source "$(dirname "${BASH_SOURCE[0]}")/steps.sh"
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "${BASH_SOURCE[0]}")/help.sh"
 
 # What the backends need before they build: a library, a display.
 apps_need() { :; }
@@ -35,7 +37,7 @@ poc_spec() {
   step "generated code is current" bin/regen --check
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
-  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test"
+  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
 }
 
 poc_assets() {

@@ -133,7 +133,6 @@ runs:
         # Nothing is built twice in a row on a runner, and nobody steps through what it built.
         CARGO_INCREMENTAL: "0"
         NEXTEST_PROFILE: ci
-        CARGO_PROFILE_DEV_DEBUG: "false"
       run: read -ra legs <<< "$LEGS" && bin/check "${legs[@]}" --verbose
 
     - name: keep corpus results

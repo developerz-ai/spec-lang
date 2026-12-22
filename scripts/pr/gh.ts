@@ -3,7 +3,8 @@ import { ROOT } from "../lib/files.ts";
 import { type Check, type Pull, type Review, severity, type Thread } from "./state.ts";
 
 export function gh(...args: string[]): string {
-  const r = Bun.spawnSync(["gh", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+  // Without `env` Bun gives a child the environment it was started with, not what this process has set since: GH_REPO.
+  const r = Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${r.stderr.toString().trim()}`);
   return r.stdout.toString();
 }

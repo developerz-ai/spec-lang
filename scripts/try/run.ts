@@ -7,6 +7,7 @@ import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { failure } from "../pr/state.ts";
+import { home, isCopy } from "../queue/home.ts";
 import { cancel, dispatch, jobs, logOf, POLL_MS, pullRef, type Run, runs } from "./github.ts";
 
 /** So many tries may run at once: the others stand in line. */
@@ -16,7 +17,8 @@ const HELP = `Usage: bin/try [leg|area]... [--name N] [--onto BRANCH] [--commit 
 
 Runs bin/check on GitHub for the files as they stand: the legs named, or every leg that is not green yet for what it
 reads. The files are PUBLIC from then on: they are scanned for anything private or secret first, pushed as one commit to
-the branch try/<name>, and the branch is deleted at the end. A red job is shown at once, with the end of its log.
+the branch try/<name>, and the branch is deleted at the end. In a copy of bin/take they are merged with what others have
+landed first, and the name is the copy's. A red job is shown at once, with the end of its log.
 At most ${AT_ONCE} tries run at a time, and none starts while jobs of a pull request wait for a machine; the others stand in line.
 
   --name N       whose try it is; a new one of the same name ends the one before (default: the current branch)
@@ -127,19 +129,31 @@ async function main(): Promise<number> {
       name: { type: "string" },
       onto: { type: "string" },
       commit: { type: "string" },
-      repo: { type: "string", default: ROOT },
+      repo: { type: "string" },
     },
   });
   if (values.help) {
     console.log(HELP);
     return 0;
   }
-  const git = new Git(values.repo);
-  const [, repo] = /github\.com[:/](.+?)(?:\.git)?$/.exec(git.run("remote", "get-url", "origin")) ?? [];
-  if (repo) process.env.GH_REPO = repo;
+  let { repo, name, commit } = values;
+  if (repo === undefined && isCopy(ROOT)) {
+    const { queue, folder, copy = "" } = home(ROOT);
+    const { commit: merged, conflicts } = queue.merged(copy, ROOT);
+    if (conflicts.length > 0) {
+      console.error(`these files conflict with what landed since; bin/take marks the places:\n  ${conflicts.join("\n  ")}`);
+      return 1;
+    }
+    [repo, name, commit] = [folder, name ?? copy, merged];
+  }
+  const git = new Git(repo ?? ROOT);
+  // As it is written and as git rewrites it: gh runs in this folder, which may be no checkout of that repository.
+  const urls = [git.run("config", "remote.origin.url"), git.run("remote", "get-url", "origin")];
+  const [github] = urls.flatMap((url) => /github\.com[:/](.+?)(?:\.git)?$/.exec(url)?.[1] ?? []);
+  if (github) process.env.GH_REPO = github;
 
   const current = git.run("branch", "--show-current");
-  const ref = tryRef(values.name ?? current.replaceAll("/", "-"));
+  const ref = tryRef(name ?? current.replaceAll("/", "-"));
   const branch = ref.replace("refs/heads/", "");
   const publishedAt = (name: string) => (name ? git.run("ls-remote", "origin", `refs/heads/${name}`).split("\t")[0] : undefined);
   const onto = values.onto ?? (publishedAt(current) ? current : "main");
@@ -148,7 +162,7 @@ async function main(): Promise<number> {
   if (!git.ok("cat-file", "-e", `${published}^{commit}`)) git.run("fetch", "--quiet", "--no-write-fetch-head", "origin", published);
 
   // One commit on what is published already: no commit of this machine is published with it.
-  const tree = values.commit ? git.run("rev-parse", `${values.commit}^{tree}`) : git.standing();
+  const tree = commit ? git.run("rev-parse", `${commit}^{tree}`) : git.standing();
   const sha = git.run("commit-tree", tree, "-p", published, "-m", `${branch}: not landed, deleted when its run ends`);
   const hits = scan(git, published, sha);
   if (hits.length > 0) {

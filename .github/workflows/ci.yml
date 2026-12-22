@@ -4,6 +4,7 @@
 #   toolchain  builds the spec-lang binary once, only when its sources changed
 #   legs       the jobs that need no binary, at once; the others when it is there
 #   check      the one check to require: red when any of the above is
+#   tidy       takes away what earlier runs built
 name: ci
 
 on:
@@ -89,7 +90,6 @@ jobs:
       - run: bin/toolchain
         env:
           CARGO_INCREMENTAL: "0"
-          CARGO_PROFILE_DEV_DEBUG: "false"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/toolchain
@@ -174,3 +174,24 @@ jobs:
           expect now "$NOW" "$([[ $NOW_LEGS == '[]' ]] && echo no || echo yes)"
           expect after "$AFTER" "$([[ $AFTER_LEGS == '[]' ]] && echo no || echo yes)"
           exit "$fail"
+
+  # No verdict hangs on this one, and nothing waits for it.
+  tidy:
+    needs: [toolchain, now, after]
+    if: >-
+      !cancelled() && !startsWith(github.ref, 'refs/heads/try/') && !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # takes away what an earlier run built and this one has built anew
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun scripts/gate/tidy.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

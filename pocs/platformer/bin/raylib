@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build the pinned raylib into vendor/raylib (shared library, headers). Every backend links this one copy.
 set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 
 VERSION=5.5

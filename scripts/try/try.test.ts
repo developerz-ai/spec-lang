@@ -11,7 +11,7 @@ const all = mkdtempSync(join(tmpdir(), "try-test-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
 
 const GH = `#!/usr/bin/env bun
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 const [dir, args] = [process.env.FAKE, process.argv.slice(2)];
 const git = (...a) => { const r = Bun.spawnSync(["git", "--git-dir=" + dir + "/origin", ...a]); return r.exitCode === 0 ? r.stdout.toString().trim() : undefined; };
 const file = dir + "/runs.json";
@@ -19,6 +19,9 @@ const runs = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
 const save = () => { writeFileSync(file + process.pid, JSON.stringify(runs)); renameSync(file + process.pid, file); };
 const url = args.find((a) => a.startsWith("repos/")) ?? "";
 appendFileSync(dir + "/asked", args.join(" ") + "\\n");
+if (process.env.GH_REPO !== "ana/toy") { console.error("unable to expand placeholder in path: failed to run git"); process.exit(1); }
+const lost = dir + "/lost";
+if (existsSync(lost)) { rmSync(lost); console.error("gh: Bad Gateway (HTTP 502)"); process.exit(1); }
 if (args[0] === "pr") console.log("7");
 else if (url.endsWith("/dispatches")) {
   const ref = args.find((a) => a.startsWith("ref=")).slice(4);
@@ -85,7 +88,8 @@ beforeEach(() => {
   git("init", "-q", "-b", "feat");
   git("config", "user.name", "a");
   git("config", "user.email", "a@example.com");
-  git("remote", "add", "origin", join(dir, "origin"));
+  git("remote", "add", "origin", "https://github.com/ana/toy.git");
+  git("config", `url.${join(dir, "origin")}.insteadOf`, "https://github.com/ana/toy.git");
   write(".gitignore", "tmp\n");
   write("a.txt", "1\n");
   git("add", "-A");
@@ -117,6 +121,16 @@ describe("a try", () => {
     expect(code).toBe(1);
     expect(out).toContain("✗ rust-ir   here: bin/check rust-ir   https://ci/job/2\n  it is BAD\n");
     expect(out).toContain("failure: rust-ir ");
+    expect(branches()).toEqual(["feat"]);
+  }, 30_000);
+
+  it("goes on when a request is lost, and ends at once when the question is wrong", async () => {
+    writeFileSync(join(dir, "lost"), "");
+    expect((await start("--name", "ana").done).code).toBe(0);
+    git("config", "remote.origin.url", join(dir, "origin")); // no GitHub, so gh cannot know the repository
+    const before = asked().split("\n").length;
+    const { code, out } = await start("--name", "ana").done;
+    expect([code, out.includes("failed to run git"), asked().split("\n").length]).toEqual([1, true, before + 1]);
     expect(branches()).toEqual(["feat"]);
   }, 30_000);
 

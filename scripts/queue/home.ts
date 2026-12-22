@@ -1,0 +1,45 @@
+// Which repository, branch and copy a call of bin/take or bin/land is about, from the folder its script lies in.
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
+import { Git, withoutGit } from "./git.ts";
+import { Queue } from "./queue.ts";
+
+/** What a copy's own repository, which only serves tools that ask git for files, says of where it came from. */
+const HOME = "queue.home";
+
+/** Whether the folder is a copy that bin/take made. */
+export const isCopy = (folder: string): boolean => git(folder, "config", "--local", HOME) !== undefined;
+
+function git(folder: string, ...args: string[]): string | undefined {
+  const r = Bun.spawnSync(["git", ...args], { cwd: folder, env: withoutGit() });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+}
+
+export type Home = { queue: Queue; git: Git; folder: string; copy?: string };
+
+/** `root` is a copy or the repository itself. */
+export function home(root: string): Home {
+  const from = git(root, "config", "--local", HOME);
+  const folder = from ?? root;
+  const dir = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  if (dir === undefined) throw new Error(`${folder} is no git repository`);
+  const branch = git(folder, "config", "queue.branch") ?? "queue";
+  const g = new Git(dir);
+  if (!g.ask(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).ok) {
+    g.run(["branch", branch, git(folder, "rev-parse", "HEAD") ?? "HEAD"]);
+    console.log(`the queue lands on the new branch ${branch}, which starts at ${git(folder, "rev-parse", "--short", "HEAD")}`);
+  }
+  const checkedOut = g.run(["worktree", "list", "--porcelain"]).split("\n").includes(`branch refs/heads/${branch}`);
+  if (checkedOut) throw new Error(`${branch} is checked out, and a landing would move it under that checkout: git switch another branch`);
+  return { queue: new Queue(g, join(folder, "tmp/queue"), branch), git: g, folder, copy: from ? basename(root) : undefined };
+}
+
+/** Where the copy of that name is. */
+export const copyFolder = (folder: string, name: string): string => join(folder, "tmp/copies", name);
+
+/** Marks a new copy as one, and gives it a repository, because the gate and other tools ask git for the files. */
+export function mark(folder: string, of: string): void {
+  if (existsSync(join(folder, ".git"))) return;
+  if (git(folder, "init", "-q", ".") === undefined || git(folder, "config", "--local", HOME, of) === undefined)
+    throw new Error(`git init failed in ${folder}`);
+}

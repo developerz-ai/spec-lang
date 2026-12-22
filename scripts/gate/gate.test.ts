@@ -9,6 +9,7 @@ import { matching, Tree } from "./inputs.ts";
 import { COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { keep, reuse } from "./target.ts";
+import { type Cache, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "gate-"));
@@ -271,6 +272,18 @@ describe("a cache made elsewhere", () => {
       [main, pull, other, mine, "refs/heads/try/bo", "refs/heads/x"].filter((ref) => counts(key, ref, mine, pull));
     expect(from("green-a-1")).toEqual([main, pull, mine, "refs/heads/try/bo"]);
     expect(from("spec-lang-1")).toEqual([main, mine]);
+  });
+});
+
+describe("what earlier runs built", () => {
+  it("goes when the same job of the same branch has built anew, and nothing else does", () => {
+    const cache = (id: number, job: string, minute: number, ref = "a"): Cache => {
+      return { id, key: `${job}-${String(id).repeat(20).slice(0, 20)}`, ref, created_at: `2026-01-01T00:0${minute}:00Z` };
+    };
+    const all = [cache(1, "target-rust-ir", 2), cache(2, "target-rust-ir", 1), cache(3, "target-rust-ir", 3, "b")];
+    all.push(cache(4, "target-play", 1), cache(5, "green-rust-ir", 1), cache(6, "green-rust-ir", 2), cache(7, "target-rust-ir+rust-x", 1));
+    expect(superseded(all, "a").map((c) => c.id)).toEqual([2]);
+    expect(superseded(all, "b")).toEqual([]);
   });
 });
 

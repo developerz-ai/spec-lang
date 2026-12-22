@@ -28,6 +28,10 @@ export type Leg = {
   tools: Tool[];
   /** Shell commands, run in order from the repository root; the first failure ends the leg. */
   run: string[];
+  /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
+  fix?: string[];
+  /** The queue asks this leg before a landing (scripts/queue/); CI asks every leg. */
+  landing?: true;
   /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
   seconds: number;
   /** CI runs the leg in so many parts at once: `<name>.1of3`, whose commands get SHARD=1/3. */
@@ -40,7 +44,7 @@ export const COMMON_INPUTS = [
   "bin/{check,toolchain}",
   "scripts/lib/{files,pocs}.ts",
   ".github/workflows/ci.yml",
-  ".github/actions/**",
+  ".github/actions/{leg,rust}/**",
   ".bun-version",
 ];
 
@@ -91,6 +95,7 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
     inputs: [...testInputs(crates), ...reads],
     tools: ["rust", "target", ...tools],
     run: [`cd src && cargo nextest run --no-fail-fast ${packages(crates)}`],
+    landing: true,
     seconds,
   };
 }
@@ -115,6 +120,8 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       inputs: [...COMPILER_INPUTS, GRAMMAR, "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
       tools: ["compiler"],
       run: [`${dir}/bin/check spec`],
+      fix: [`${dir}/bin/regen`],
+      landing: true,
       seconds: 15,
     },
     {
@@ -151,12 +158,14 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
-      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test",
+      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000",
       "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh scripts/poc/template/bin/*",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
     ],
+    fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
+    landing: true,
     seconds: 15,
   },
   {
@@ -166,6 +175,8 @@ export const LEGS: Leg[] = [
     inputs: ["src/crates/**", "src/*.toml", "src/Cargo.lock", "rust-toolchain.toml"],
     tools: ["rust"],
     run: ["cd src && cargo fmt --all --check", "cd src && cargo clippy --workspace --all-targets -- -D warnings"],
+    fix: ["cd src && cargo fmt --all"],
+    landing: true,
     seconds: 11,
   },
   // The programs these tests read are named, so a proof of concept that no test knows of asks nothing of them.
@@ -215,6 +226,8 @@ export const LEGS: Leg[] = [
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
     run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
+    fix: ['"$(bin/toolchain)" fmt libs pocs/*/src src/corpus play/examples'],
+    landing: true,
     seconds: 1,
   },
   corpus("rust", ["rust"], 50, 2),
@@ -238,6 +251,7 @@ export const LEGS: Leg[] = [
     inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
     tools: [],
     run: ["editors/bin/check"],
+    landing: true,
     seconds: 14,
   },
   {
@@ -258,6 +272,9 @@ export const LEGS: Leg[] = [
 
 /** The command line asked for something that does not exist. */
 export class UsageError extends Error {}
+
+/** A leg that takes seconds: nothing is compiled for it. */
+export const isQuick = (leg: Leg): boolean => leg.seconds <= 15 && leg.tools.length === 0;
 
 /** The parts CI runs a leg in, each with a name and so a verdict of its own; the leg itself when it has one part. */
 export function parts(leg: Leg): Leg[] {

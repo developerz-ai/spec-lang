@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
 # Prints the path of a `spec-lang` binary built from src/ as it is now, building it when needed.
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../scripts/lib/help.sh"
 exec bun "$(dirname "$0")/../scripts/gate/toolchain.ts" "$@"

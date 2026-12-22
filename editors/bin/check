@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The gate of editors/: the grammars, the queries, the extension's files. Needs bun, uv and a C compiler.
 set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/steps.sh
 source ../scripts/lib/steps.sh
@@ -9,4 +11,4 @@ step "deps" bun install --frozen-lockfile --silent
 step "the fixtures parse" ../bin/slg-check fixtures
 step "lint" bunx biome check .
 step "types" bunx tsc -p .
-step "tests" bun test
+step "tests" bun test --timeout 60000 # ends a hang, judges no speed

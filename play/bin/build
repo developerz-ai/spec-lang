@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the playground: src/crates/play to WebAssembly, then one self-contained page, play/dist/index.html.
 set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 
 target=wasm32-unknown-unknown

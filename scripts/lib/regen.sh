@@ -1,5 +1,7 @@
 # shellcheck shell=bash
 # The generated backends of a POC: source it from the POC's bin/regen, in the POC's folder.
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "${BASH_SOURCE[0]}")/help.sh"
 
 # regen [--check] [backend]...
 # Prints gen/<backend> again with the compiler built from src/: every backend, or those named. src/apps/<backend>.slg holds

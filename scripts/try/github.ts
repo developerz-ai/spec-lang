@@ -11,13 +11,16 @@ const WORKFLOW = "repos/{owner}/{repo}/actions/workflows/ci.yml";
 
 type Answer = { id: number; head_branch: string; head_sha: string; status: string; conclusion: string | null; html_url: string };
 
-/** Reads an answer; a try lasts minutes and asks often, so one request that goes wrong does not end it. */
+/** What another try may mend: GitHub or the way to it, not the question. */
+const PASSING = /HTTP (5\d\d|429)|time(d )?out|connect|reset|EOF|TLS/i;
+
+/** Reads an answer; a try lasts minutes and asks often, so one request that gets lost does not end it. */
 async function read<T>(path: string): Promise<T> {
   for (let left = 3; ; left--) {
     try {
       return JSON.parse(gh("api", path)) as T;
     } catch (e) {
-      if (left === 0) throw e;
+      if (left === 0 || !PASSING.test((e as Error).message)) throw e;
       await Bun.sleep(POLL_MS);
     }
   }
@@ -50,7 +53,7 @@ export async function dispatch(ref: string, inputs: Record<string, string>): Pro
       gh("api", "--method", "POST", `${WORKFLOW}/dispatches`, "-f", `ref=${ref}`, ...fields);
       return;
     } catch (e) {
-      if (left === 0 || !/HTTP (404|422)/.test((e as Error).message)) throw e;
+      if (left === 0 || !/no ref found/i.test((e as Error).message)) throw e;
       await Bun.sleep(POLL_MS / 5);
     }
   }

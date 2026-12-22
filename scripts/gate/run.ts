@@ -3,23 +3,29 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
-import { again } from "./again.ts";
+import { inFront } from "../lib/front.ts";
+import { again, failures } from "./again.ts";
 import { reads, Tree } from "./inputs.ts";
-import { type Leg, select, shardOf, UsageError } from "./legs.ts";
+import { isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
-const HELP = `Usage: bin/check [leg|area]... [--list] [--force] [--jobs N] [--verbose]
+const HELP = `Usage: bin/check [leg|area]... [--fix] [--list] [--force] [--jobs N] [--verbose]
 
 The gate. Runs every leg, or the legs and areas (docs, src, pocs, editors, play) named, and skips a leg whose inputs
 have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
 the one command that repeats it. CI runs the same legs from the same table (scripts/gate/legs.ts).
 
+  --fix       first let the tools mend what they can of the legs that will run: layouts, printed code
   --list      every leg: what it proves, and whether and why it would run now
   --force     run the legs even when they are known green
+  --front     ahead of what else the machine does: in a systemd group with six times the weight of the others
   --jobs N    legs at once (default 2; each leg already uses every core)
   --verbose   stream each leg's output (one leg at a time) instead of keeping it in tmp/gate/logs/
+  --landing   the legs the queue asks before a landing (scripts/queue/), of those named
+  --quick     those that take seconds and build nothing, of those named
+  --result F  also write what is red to F, as JSON: {"red": [{"leg": .., "failed": [..], "log": ..}]}
 
 Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
 
@@ -31,6 +37,8 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
 /** `failed`: the command that ended a red leg. */
 type Result = { leg: Leg; failed?: string; ms: number; log: string };
+/** What a red leg is told to `--result`. */
+export type Red = { leg: string; failed: string[]; log: string };
 type Env = Record<string, string | undefined>;
 
 async function runLeg(leg: Leg, env: Env, verbose: boolean): Promise<Result> {
@@ -54,10 +62,25 @@ async function runLeg(leg: Leg, env: Env, verbose: boolean): Promise<Result> {
   return { leg, ms: performance.now() - started, log };
 }
 
+/** A log without the colours of the tools. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
+const plain = (log: string): string => readFileSync(log, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+
+/** Lets the tools mend what they can of the legs that would run. A tool that fails says so, and the leg says it again. */
+function mend(legs: Leg[]): void {
+  const tree = new Tree();
+  for (const l of legs.filter((l) => l.fix && !isGreen(l.name, tree.leg(l)))) {
+    for (const command of l.fix ?? []) {
+      const { exitCode, stdout, stderr } = Bun.spawnSync(["bash", "-c", `set -euo pipefail; ${command}`], { cwd: ROOT });
+      if (exitCode === 0) continue;
+      console.log(`✗ ${command}\n${`${stdout}${stderr}`.trimEnd().split("\n").slice(-12).join("\n")}`);
+    }
+  }
+}
+
 function report({ leg, failed, ms, log }: Result, verbose: boolean): string {
   if (failed === undefined) return `✔ ${bold(leg.name)} ${seconds(ms)}`;
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the colours of the tools
-  const text = readFileSync(log, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+  const text = plain(log);
   const tail = verbose ? [] : text.trimEnd().split("\n").slice(-TAIL);
   return [
     `✗ ${bold(leg.name)} ${seconds(ms)}`,
@@ -84,16 +107,27 @@ async function main(): Promise<number> {
       force: { type: "boolean" },
       verbose: { type: "boolean", default: false },
       jobs: { type: "string", default: "2" },
+      fix: { type: "boolean" },
+      front: { type: "boolean" },
+      landing: { type: "boolean" },
+      quick: { type: "boolean" },
+      result: { type: "string" },
     },
   });
   if (values.help) {
     console.log(HELP);
     return 0;
   }
+  if (values.front) {
+    const { command, without } = inFront([process.execPath, import.meta.path, ...process.argv.slice(2).filter((a) => a !== "--front")]);
+    if (without) console.log(without);
+    return await Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] }).exited;
+  }
   const jobs = Number(values.jobs);
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);
 
-  const legs = select(positionals);
+  const legs = select(positionals).filter((l) => (l.landing || !values.landing) && (isQuick(l) || !values.quick));
+  if (values.fix) mend(legs);
   const tree = new Tree();
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
   const hashOf = (l: Leg) => hashes.get(l) as string;
@@ -106,7 +140,13 @@ async function main(): Promise<number> {
 
   const known = legs.filter((l) => !due.includes(l));
   if (known.length > 0) console.log(`✔ unchanged since green: ${known.map((l) => l.name).join(", ")}`);
-  if (due.length === 0) return 0;
+  const red: Red[] = [];
+  const finish = (): number => {
+    if (values.result) writeFileSync(values.result, JSON.stringify({ red }));
+    if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
+    return red.length > 0 ? 1 : 0;
+  };
+  if (due.length === 0) return finish();
   const width = Math.max(...due.map((l) => l.name.length));
   for (const l of due) {
     const last = lastGreen(l.name);
@@ -119,14 +159,13 @@ async function main(): Promise<number> {
 
   const progress = new Progress(due.length, values.verbose);
   const queue = [...due];
-  const red: string[] = [];
   const worker = async () => {
     for (let leg = queue.shift(); leg !== undefined; leg = queue.shift()) {
       progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
       const r = await runLeg(leg, env, values.verbose);
       progress.end(leg.name, report(r, values.verbose));
       if (r.failed !== undefined) {
-        red.push(leg.name);
+        red.push({ leg: leg.name, failed: failures(plain(r.log)), log: r.log });
         continue;
       }
       // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
@@ -139,8 +178,7 @@ async function main(): Promise<number> {
   await Promise.all(Array.from({ length: values.verbose ? 1 : jobs }, worker));
   progress.stop();
 
-  if (red.length > 0) console.log(bold(`red: ${red.join(", ")}`));
-  return red.length > 0 ? 1 : 0;
+  return finish();
 }
 
 if (import.meta.main) {
