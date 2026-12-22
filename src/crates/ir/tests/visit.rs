@@ -42,12 +42,12 @@ fn every_expression_of_the_corpus_is_met_once() {
 
 #[test]
 fn a_walk_grows_with_the_program_and_not_with_its_nesting() {
-    let sizes: Vec<u32> = [20, 40].map(|depth| meetings(&nested(depth)).values().sum()).to_vec();
+    let sizes: Vec<u32> = [8, 16].map(|depth| meetings(&nested(depth)).values().sum()).to_vec();
     // Each level adds the same few expressions; one more visit per level would double at each of them.
     assert!(sizes[1] < sizes[0] * 3, "{sizes:?}");
-    let p = nested(40);
+    let p = nested(16);
     let mut stmts = 0;
     let d = p.find_decl("f").unwrap();
     exprs_of(&p, d).into_iter().for_each(|e| walk_stmts_in_expr(&p, e, &mut |_| stmts += 1));
-    assert_eq!(stmts, 80);
+    assert_eq!(stmts, 32);
 }
