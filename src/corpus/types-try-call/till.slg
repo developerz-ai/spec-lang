@@ -41,7 +41,7 @@ rule buy_small(n: Int) -> Int = pay(small(n) else fail TooMuch);
 fn short_of(n: Int, has: Int) -> Int = if n <= has then has - n else fail Short(by: n - has);
 
 fn missing(n: Int, has: Int) -> Int =
-  if try_call(short_of(n, has)).is(Err(Short(by))) then by else 0;
+  if try_call(short_of(n, has: has)).is(Err(Short(by))) then by else 0;
 
 test what_was_caught = {
   assert said(8) == "8 is small" and said(12) == "big";

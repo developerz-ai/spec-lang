@@ -22,8 +22,12 @@ export function replyOf(output: string): Reply | undefined {
   }
 }
 
-/** The diagnostics that keep a program from being green and that no check found: its errors, or warnings it denies. */
-export function stoppedBy({ result, diagnostics }: Reply): Diagnostic[] {
+/**
+ * The diagnostics that keep a program from being green and that no check found: its errors, or warnings it denies.
+ * `warns` are the codes of warnings it carries on purpose.
+ */
+export function stoppedBy({ result, diagnostics }: Reply, warns: ReadonlySet<string> = new Set()): Diagnostic[] {
   const found = new Set(result.checks?.map((c) => c.diagnostic));
-  return result.checks && !result.settings?.denyWarnings ? [] : diagnostics.filter((_, i) => !found.has(i));
+  if (result.checks && !result.settings?.denyWarnings) return [];
+  return diagnostics.filter((d, i) => !found.has(i) && !(d.severity === "warning" && warns.has(d.code)));
 }

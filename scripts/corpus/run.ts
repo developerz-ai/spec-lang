@@ -10,7 +10,7 @@ import { compilerWithout, PRINTERS, SERVERS } from "../gate/legs.ts";
 import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { keep } from "./files.ts";
-import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected } from "./judge.ts";
+import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
 import { type Program, part, programs } from "./programs.ts";
@@ -184,7 +184,14 @@ async function main(): Promise<number> {
         if (busy) return { checks: undefined, red: lastLines(err, 15) };
         const reply = replyOf(out);
         const checks: Checks = reply ? engineChecks(reply) : new Map();
-        const stopped = reply ? stoppedBy(reply).map((d) => `${d.severity}[${d.code}] ${d.message}`) : [];
+        const stopped = reply ? stoppedBy(reply, p.warns).map((d) => `${d.severity}[${d.code}] ${d.message}`) : [];
+        if (reply?.result.checks)
+          stopped.push(
+            ...warnsOfNothing(
+              p.warns,
+              reply.diagnostics.map((d) => d.code),
+            ),
+          );
         if (stopped.length === 0 && checks.size === 0) stopped.push("no check ran", ...lastLines(err || out, 15));
         return { checks, red: stopped.length > 0 ? stopped : unexpected(checks, p.expected) };
       }),

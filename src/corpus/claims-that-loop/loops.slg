@@ -7,7 +7,8 @@ fn root(n: Int) -> Int = {
   return i;
 }
 
-fn digits(n: Int, above: Int = 10) -> Int = if n < above then 1 else 1 + digits(n, above * 10);
+fn digits(n: Int, above: Int = 10) -> Int =
+  if n < above then 1 else 1 + digits(n, above: above * 10);
 
 type Square = Int where 0 <= self <= 10000 and root(self) * root(self) == self;
 

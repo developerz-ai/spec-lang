@@ -9,12 +9,14 @@ export type Program = {
   name: string;
   /** Its source directory, from the repository root. */
   path: string;
-  /** `spec-lang test`'s options for it: a corpus program has no warning. */
+  /** `spec-lang test`'s options for it: a corpus program has no warning but those it names. */
   flags: string[];
   /** Checks that must not be green. */
   expected: Expected;
   /** Sides that must refuse it, and the code they must give. */
   refused: Map<string, string>;
+  /** Codes of the warnings it carries on purpose. */
+  warns: Set<string>;
 };
 
 /** The lines of a small table that say something: not blank, not a `#` comment. */
@@ -47,10 +49,28 @@ export function parseRefused(text: string, sides: string[]): Map<string, string>
   return refused;
 }
 
+/** `warns`: `<code>`, one line per warning the program carries because of what it pins. */
+export function parseWarns(text: string): Set<string> {
+  const warns = new Set<string>();
+  for (const line of rows(text)) {
+    const code = line.trim();
+    if (!/^[EW](-[A-Z]+)+$/.test(code) || warns.has(code)) throw new Error(`warns: ${JSON.stringify(line)} is not <code>, once`);
+    warns.add(code);
+  }
+  return warns;
+}
+
 function read(name: string, path: string, flags: string[], sides: string[]): Program {
   const file = (f: string) => (existsSync(join(ROOT, path, f)) ? readFileSync(join(ROOT, path, f), "utf8") : "");
   try {
-    return { name, path, flags, expected: parseExpected(file("expected.tsv")), refused: parseRefused(file("refused"), sides) };
+    return {
+      name,
+      path,
+      flags,
+      expected: parseExpected(file("expected.tsv")),
+      refused: parseRefused(file("refused"), sides),
+      warns: parseWarns(file("warns")),
+    };
   } catch (e) {
     throw new Error(`${path}/${(e as Error).message}`);
   }

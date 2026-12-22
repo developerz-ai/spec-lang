@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { differences, engineChecks, refusalProblems, sideChecks, unexpected } from "./judge.ts";
-import { parseExpected } from "./programs.ts";
+import { differences, engineChecks, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { parseExpected, parseWarns } from "./programs.ts";
 import { type Check, type Reply, replyOf, stoppedBy } from "./reply.ts";
 
 /** The engine's answer with these checks, each with the code of what it found. */
@@ -81,7 +81,21 @@ describe("what a program says of itself", () => {
     });
     expect(stoppedBy(linted(true))).toEqual([warning]);
     expect(stoppedBy(linted(false))).toEqual([]);
+    expect(stoppedBy(linted(true), new Set(["W-LINT-USE"]))).toEqual([]);
+    expect(stoppedBy(linted(true), new Set(["W-LINT-OTHER"]))).toEqual([warning]);
     expect(stoppedBy({ ok: false, result: { stage: "check" }, diagnostics: [found] })).toEqual([found]);
+  });
+
+  it("a warning carried on purpose is named, and only while it is there", () => {
+    expect(parseWarns("# nothing reads what is only there to be evaluated\nW-LINT-UNUSED-LOCAL\n")).toEqual(
+      new Set(["W-LINT-UNUSED-LOCAL"]),
+    );
+    expect(() => parseWarns("unused")).toThrow("warns:");
+    expect(() => parseWarns("W-LINT-USE\nW-LINT-USE")).toThrow("once");
+    expect(warnsOfNothing(new Set(["W-LINT-USE"]), ["W-LINT-USE"])).toEqual([]);
+    expect(warnsOfNothing(new Set(["W-LINT-USE"]), ["F-CASE"])).toEqual([
+      "W-LINT-USE: warns names it, and the program does not warn of it",
+    ]);
   });
 
   it("a process that gave no reply has none", () => {

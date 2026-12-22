@@ -20,12 +20,13 @@ Two sides agree on a check when their statuses and their digests are equal; a pa
 
 ## What a program says about itself
 
-Two files beside its source, both optional, blank lines and `#` comments left out:
+Three files beside its source, all optional, blank lines and `#` comments left out:
 
 | File | A line | Says |
 |---|---|---|
 | `expected.tsv` | `<check>` TAB `fail` or `blocked` TAB `<code>` | the engine must end this check so, with this code. Every check it does not name must pass, or be blocked by `B-FOREIGN` |
 | `refused` | `<side> <code>` | this side (`lir` or a target) must refuse the program, with this one code; every other side must take it |
+| `warns` | `<code>` | the program carries this warning because of what it pins, as a value nobody reads where only its evaluation counts. Any other warning, and a line whose warning is gone, stops it |
 
 A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors.
 

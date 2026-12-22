@@ -110,3 +110,8 @@ export function refusalProblems(code: string, refusal: Refusal | undefined): str
 }
 
 export const lastLines = (text: string, n: number): string[] => text.trimEnd().split("\n").slice(-n);
+
+/** Codes in `warns` that the program does not warn of: what it pinned is gone, and so is the line. */
+export function warnsOfNothing(warns: ReadonlySet<string>, codes: string[]): string[] {
+  return [...warns].filter((code) => !codes.includes(code)).map((code) => `${code}: warns names it, and the program does not warn of it`);
+}
