@@ -90,7 +90,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
-| `entries`, `a.div(b, floor)`, `round` | refused | E-TYPE-MISMATCH/core-entries, E-NAME-UNKNOWN/core-div, E-TYPE-MISMATCH/core-round |
+| `entries`, `a.div(b, floor)`, `round` | refused | E-UNSUPPORTED/map-entries, E-NAME-UNKNOWN/core-div, E-TYPE-MISMATCH/core-round |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
 | `Time`, `now()`, `clock` | refused | E-NAME-UNKNOWN/type-time, E-NAME-UNKNOWN/core-now, E-NAME-UNKNOWN/core-clock |
