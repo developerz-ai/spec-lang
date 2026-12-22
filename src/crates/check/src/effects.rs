@@ -313,7 +313,7 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
     for (r, eff) in rules() {
         out.extend(asked(p, r, &closed));
         if r.info.is_pub || r.info.uses_span.is_some() {
-            out.extend(undeclared(p, &r.info, "rule", &r.uses, &eff.labels(p, r.info.module)));
+            out.extend(undeclared(p, &r.info, "rule", &r.uses, &unnamed(p, r, eff)));
         }
     }
     out
@@ -384,6 +384,17 @@ fn foreign_uses(p: &Program, info: &DeclInfo, foreign: bool, uses: &[String]) ->
         .with_decl(p.qualified(info))
         .with_expected(labels.into_iter().collect::<Vec<_>>().join(", "), other.clone()),
     )
+}
+
+/// The labels of what `r` does, but those of a state of which its note names entries: which ones it writes is
+/// [`crate::entries`]'s to say, and it may read them all.
+fn unnamed(p: &Program, r: &RuleDecl, effects: &Effects) -> BTreeSet<String> {
+    let mut labels = effects.labels(p, r.info.module);
+    for n in &r.entries {
+        labels.remove(&n.label);
+        labels.remove(&n.label.replace(".write", ".read"));
+    }
+    labels
 }
 
 /// The labels of `inferred` that `uses` does not cover, as one diagnostic.

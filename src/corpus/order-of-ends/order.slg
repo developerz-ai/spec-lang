@@ -6,13 +6,13 @@ fn add(a: Int, b: Int) -> Int = a + b;
 fn endless(n: Int) -> Int = 1 + endless(n + 1);
 
 @why("a new key is a plain write")
-@uses(m.write)
+@uses(m[k].write)
 pub rule put(k: Int, v: Int) = {
   m[k] = v;
 }
 
 @why("the value ends before anything is written")
-@uses(m.write)
+@uses(m[k].write)
 pub rule put_twice(k: Int) -> Int = {
   m[k] = head([]);
   return 1;

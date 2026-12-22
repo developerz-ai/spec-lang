@@ -17,7 +17,7 @@ state admins: Set[UserId];
 fn admin(by: UserId) -> Bool = by in admins;
 
 @why("a wrong token and a missing invite give the same answer")
-@uses(invites.write, members.write)
+@uses(invites[id].write, members[id].write)
 @guard(id in invites and invites[id].token == token else NotFound)
 @guard(invites[id].status == Pending else Gone)
 pub rule accept(by: UserId, id: InviteId, token: Text) = {
@@ -26,7 +26,7 @@ pub rule accept(by: UserId, id: InviteId, token: Text) = {
 }
 
 @why("an admin takes back an invite nobody has used")
-@uses(invites.write, admins.read)
+@uses(invites[id].write, admins.read)
 @guard(admin(by) else NotFound)
 @guard(invites[id].status == Pending else Gone)
 pub rule revoke(by: UserId, id: InviteId) = {
@@ -34,7 +34,7 @@ pub rule revoke(by: UserId, id: InviteId) = {
 }
 
 @why("a resent invite has a new link and a dead old link")
-@uses(invites.write, admins.read)
+@uses(invites[id].write, admins.read)
 @guard(admin(by) else NotFound)
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: UserId, id: InviteId, fresh: Text) = {

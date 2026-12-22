@@ -9,13 +9,13 @@ state at_the_door: Int = 0;
 state asked: Int = 0;
 
 @why("puts `n` of an item on the shelf")
-@uses(shelf.write)
+@uses(shelf[item].write)
 pub rule fill(item: 1..=2, n: 1..=9) = {
   shelf[item] = (shelf[item] else 0) + n;
 }
 
 @why("takes one: how many are left")
-@uses(shelf.write, log.write)
+@uses(shelf[item].write, log.write)
 @guard(0 < (shelf[item] else 0) else SoldOut)
 pub rule take(item: 1..=2) -> Int = {
   shelf[item] = shelf[item] - 1;
@@ -29,7 +29,7 @@ rule pack(order: Int, size: Int) = {
 }
 
 @why("two items in one parcel: the second may be sold out when the first is taken")
-@uses(shelf.write, log.write, packed.emit)
+@uses(shelf[first].write, shelf[second].write, log.write, packed.emit)
 pub task ship(order: Int, first: 1..=2, second: 1..=2) -> Int = {
   let a = take(first);
   let b = take(second);
@@ -38,7 +38,7 @@ pub task ship(order: Int, first: 1..=2, second: 1..=2) -> Int = {
 }
 
 @why("the same as one commit: both are taken or none")
-@uses(shelf.write, log.write, packed.emit)
+@uses(shelf[first].write, shelf[second].write, log.write, packed.emit)
 pub rule ship_at_once(order: Int, first: 1..=2, second: 1..=2) -> Int = {
   let a = take(first);
   let b = take(second);

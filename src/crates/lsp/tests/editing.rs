@@ -20,7 +20,7 @@ use todo.model.Title;
 state tasks: Map[Int, Task];
 
 @why(\"a number is given once\")
-@uses(tasks.write)
+@uses(tasks[no].write)
 @guard(not (no in tasks) else Taken)
 pub rule add(no: Int, title: Title) = {
   let task = Task(no, title: title);
@@ -186,7 +186,7 @@ fn a_hover_shows_a_declaration_and_what_leans_on_it() {
         get(&found, "contents/value").as_str().unwrap().to_string()
     };
     let rule = hover("pub rule a|dd");
-    assert!(rule.starts_with("```slg\n@why(\"a number is given once\")\n@uses(tasks.write)\n"), "{rule}");
+    assert!(rule.starts_with("```slg\n@why(\"a number is given once\")\n@uses(tasks[no].write)\n"), "{rule}");
     assert!(rule.ends_with("`todo.board.add`: 2 checks reach it, 2 declarations name it."), "{rule}");
     let local = "```slg\ntask: Task\n```\n\n```slg\nlet task = Task(no, title: title);\n```";
     assert_eq!((hover("= tas|k;").as_str(), hover("let ta|sk =").as_str()), (local, local));

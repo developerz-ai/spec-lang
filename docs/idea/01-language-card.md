@@ -57,7 +57,7 @@ Callers never change when the body does.
 | `@why("...")` | the reason; tracked to laws and tests, never itself "proven" |
 | `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post` |
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
-| `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub` |
+| `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards and `Missing` |
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets |
@@ -272,7 +272,7 @@ fn open(s: Seat, t: Time) -> Bool = match s {
 }
 
 @why("a buyer gets ten minutes to pay")
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(open(seats[n], now()) else Taken)
 pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   let until = now() + 10min;

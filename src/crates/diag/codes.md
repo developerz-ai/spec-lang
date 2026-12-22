@@ -39,7 +39,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-HOLE-TYPE` | a hole where no type is expected and none is written | `30` section 4 |
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
-| `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses` | `30` section 8 |
+| `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses`; a write goes to another entry than `@uses(s[k].write)` names, told at the write or at the call | `30` section 8 |
 | `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace; a clause of `@access`, or a subject of an `@edge`, that does more than read states and the time | `30` section 8, E-Kind |
 | `E-WORLD` | two items of a `@given` that leave one module, one place of a state or the clock different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
@@ -61,7 +61,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `W-LINT-UNUSED-LOCAL` | a `let` or a `var` that nothing reads: what is only written is not read. Not the variable of a `for`, which may only count, and nothing in a body with a hole | `34-hygiene.md`: nothing unused |
 | `W-LINT-UNUSED-PARAM` | a parameter of a `fn` or a `rule` that neither its notes, nor a later default, nor its body reads. Not of a `foreign` body, nor of one with a hole | `34-hygiene.md`: nothing unused |
 | `W-LINT-UNNAMED-ARG` | two arguments side by side for parameters of one type, neither with its name: a swap would not show. Not in a record or a variant built of literals | card, Expressions: name arguments after the first |
-| `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has | `30` section 8 |
+| `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has: also every entry of a state where each write is seen to go to one that can be named (the edit is that note), or an entry that no write goes to | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
 | `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law; only `spec-lang test` says it | card, Tests |
 | `W-LINT-LAW-INERT` | a law's trace names a rule that writes no state the law reads | `06-logic-and-tests.md`: a law checks what rules change |
@@ -74,7 +74,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `F-TEST` | a scenario step, `assert` or expectation did not hold; in a property, for a generated input (shrunk) | card, Tests: scenario, property |
 | `F-LAW` | a law was false on a generated trace or a prefix of one, the empty one included (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
 | `F-BLOCKED` | a test did not run: its `@given` parent failed, or it reached a `?hole`; unlike `B-FOREIGN`, it fails the run | `06-logic-and-tests.md` |
-| `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type | `30` section 5, O-Sub |
+| `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name | `30` section 5, O-Sub; section 8 |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |

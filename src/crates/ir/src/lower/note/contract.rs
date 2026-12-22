@@ -2,14 +2,17 @@
 
 use super::NoteSpec;
 use super::args::{Takes, clauses};
+use crate::entries::Named;
 use crate::error::IrError;
+use crate::expr::{Place, PlaceRoot, PlaceStep};
 use crate::ids::{DeclRef, HandlerId, ModuleId};
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
-use crate::lower::cx::R;
+use crate::lower::cx::{Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::program::Module;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 pub(super) const SPECS: &[NoteSpec] = &[
@@ -53,14 +56,21 @@ pub(super) const SPECS: &[NoteSpec] = &[
 impl Lowerer {
     /// `@uses(...)` as written. A label is an effect of a handler, which needs a `use` of a library or a module that
     /// offers the handler, or reads or writes a state, or emits an event.
-    pub(crate) fn uses_of(&self, m: ModuleId, notes: &[ast::Note]) -> R<Vec<String>> {
-        let mut uses = Vec::new();
+    pub(crate) fn uses_of(&mut self, m: ModuleId, cx: &mut Cx, notes: &[ast::Note]) -> R<(Vec<String>, Vec<Named>)> {
+        let (mut uses, mut entries) = (Vec::new(), Vec::new());
         for e in clauses(notes, "uses") {
             let label = self.prog.snippet(e.span).to_string();
             let AK::Field(subject, verb) = &e.kind else {
                 let what = format!("`{label}` is no effect: one is `place.read`, `place.write` or a handler's");
                 return Err(IrError::error("E-NOTE-ARG", e.span, what));
             };
+            if let Some((state, steps)) = entry(subject) {
+                let place = self.entry_place(m, cx, (state, &steps, verb), subject.span)?;
+                let whole = format!("{}.write", self.prog.snippet(state.span));
+                entries.push(Named { text: label.clone(), label: whole, place, span: e.span });
+                uses.push(label);
+                continue;
+            }
             let has = |h: &HandlerId| self.prog.handler(*h).labels.contains(&label);
             if let Some(h) = self.open_handlers().find(has) {
                 let info = &self.prog.handler(h).info;
@@ -74,12 +84,41 @@ impl Lowerer {
             }
             uses.push(label);
         }
-        Ok(uses)
+        Ok((uses, entries))
+    }
+
+    /// `seats[Seat(org, user: user)].write`: the state, the steps to what is named in it, and the verb.
+    fn entry_place(
+        &mut self,
+        m: ModuleId,
+        cx: &mut Cx,
+        (state, steps, verb): (&ast::Expr, &[&ast::Expr], &ast::Ident),
+        span: Span,
+    ) -> R<Place> {
+        let what = "an entry is written; what a rule reads is named by its state";
+        if verb.name != "write" {
+            return Err(IrError::error("E-NOTE-ARG", verb.span, what).with_expected("write", &verb.name));
+        }
+        let Some(DeclRef::State(s)) = self.place_label(m, state, verb)? else {
+            return Err(self.no_place(state));
+        };
+        let mut path = Vec::new();
+        for step in steps {
+            path.push(match &step.kind {
+                AK::Index(_, args) if args.len() == 1 && args[0].name.is_none() => {
+                    PlaceStep::Index(self.lower_expr(cx, &args[0].value)?)
+                }
+                AK::Field(_, name) => PlaceStep::Field(name.name.clone()),
+                _ => return Err(self.no_place(step)),
+            });
+        }
+        Ok(Place { root: PlaceRoot::State(s), path, span })
     }
 
     /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another, `placed.emit` of an event. A
     /// module goes by its last name; where several have it, which one a label means is not known.
-    fn place_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<()> {
+    /// Gives the one that is meant, where it is known.
+    fn place_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<Option<DeclRef>> {
         let (module, name, word) = match &subject.kind {
             AK::Name(n) => (None, n, subject.span),
             AK::Field(module, state) => (Some(&**module), &state.name, state.span),
@@ -106,7 +145,7 @@ impl Lowerer {
             _ => matches!(verb.name.as_str(), "read" | "write"),
         };
         if named.iter().any(|(_, d)| does(d)) {
-            return Ok(());
+            return Ok(if let [(_, decl)] = named[..] { Some(decl) } else { None });
         }
         let is_event = named.iter().all(|(_, d)| matches!(d, DeclRef::Event(_)));
         let (what, may) =
@@ -129,4 +168,21 @@ impl Lowerer {
             }
         }
     }
+}
+
+/// The state and the steps of a place inside one: `tasks[no].title` is `tasks`, `[no]`, `.title`. `None`: there is no
+/// key in it.
+fn entry(subject: &ast::Expr) -> Option<(&ast::Expr, Vec<&ast::Expr>)> {
+    let (mut at, mut steps, mut named) = (subject, Vec::new(), None);
+    while let AK::Index(of, _) | AK::Field(of, _) = &at.kind {
+        steps.push(at);
+        if let AK::Index(..) = at.kind {
+            named = Some((&**of, steps.len()));
+        }
+        at = of;
+    }
+    let (state, n) = named?;
+    steps.truncate(n);
+    steps.reverse();
+    Some((state, steps))
 }

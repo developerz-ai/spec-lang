@@ -210,7 +210,12 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
+E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim
+          where k' is not made of parameters, constants and states not yet written            E-EFFECT-UNDECLARED
+          k itself is made of those and of nothing else                                       E-NOTE-ARG
 ```
+
+An entry is named in [011](../decisions/011-writes-name-their-entries.md): which keys are seen to be the same, what a called rule writes, and when a wide note is a warning.
 
 **Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
 

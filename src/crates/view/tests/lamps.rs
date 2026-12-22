@@ -115,6 +115,19 @@ fn effects_list_the_pairs_whose_order_matters() {
     assert_eq!(both.states, ["street.lamps", "street.count"]);
 }
 
+/// A note that names an entry covers the writes of its state, and is shown as written.
+#[test]
+fn a_named_entry_is_an_effect_on_its_state() {
+    let text = "state cells: Map[Int, Int];\nstate n: Int = 0;\n\
+        @uses(cells[no].write, n.write) pub rule put(no: Int) = { cells[no] = 1; }\n";
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+    let p = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
+    let rows = spec_lang_view::effects::effects(&Facts::of(&p)).rows;
+    assert_eq!(rows[0].declared, ["cells[no].write", "n.write"]);
+    assert!(rows[0].undeclared.is_empty());
+    assert_eq!(rows[0].unused, ["n.write"]);
+}
+
 #[test]
 fn sequence_shows_guard_reads_only_for_a_refusal() {
     let p = program();

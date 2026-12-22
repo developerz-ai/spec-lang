@@ -243,7 +243,7 @@ fn read_of(p: &Program, m: ModuleId, asks: &Lambda) -> BTreeSet<StateId> {
 }
 
 /// The states a call of `r` writes, itself or through what it calls.
-fn writes(p: &Program, r: RuleId) -> BTreeSet<StateId> {
+pub(crate) fn writes(p: &Program, r: RuleId) -> BTreeSet<StateId> {
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::from([DeclRef::Rule(r)]);
     let mut todo = vec![DeclRef::Rule(r)];

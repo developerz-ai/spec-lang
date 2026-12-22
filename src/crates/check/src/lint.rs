@@ -1,6 +1,7 @@
 //! Warnings: what is legal but probably not meant.
 
 use crate::effects::infer;
+use crate::entries::lint_entries;
 use crate::neighbours::unnamed_neighbours;
 use crate::unread::unread;
 use spec_lang_diag::Diag;
@@ -21,8 +22,10 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     tests_without_expectations(p, &mut out);
     let (fn_effects, effects) = infer(p);
     let fns = p.fns.iter().map(|f| (&f.info, &f.uses)).zip(&fn_effects);
-    let rules = p.rules.iter().map(|r| (&r.info, &r.uses)).zip(&effects);
+    let labels: Vec<Vec<String>> = p.rules.iter().map(RuleDecl::labels).collect();
+    let rules = p.rules.iter().map(|r| &r.info).zip(&labels).zip(&effects);
     effects_unused(p, fns.chain(rules).filter(|((info, _), _)| !p.is_core(info)), &mut out);
+    out.extend(lint_entries(p));
     inert_laws(p, &effects, &mut out);
     out
 }

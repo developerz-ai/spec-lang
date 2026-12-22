@@ -37,7 +37,7 @@ rule give_up(n: Int) = {
 @why("sends a letter as often as it takes, three times at most, and notes that it did")
 @idempotent(n)
 @retry(3, on: Lost, exhausted: give_up)
-@uses(post.send, noted.write, begun.write, given_up.write)
+@uses(post.send, noted[n].write, begun[n].write, given_up.write)
 pub task deliver(n: 0..=5) -> Int = {
   begin(n);
   post.send(n);

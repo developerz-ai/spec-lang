@@ -91,7 +91,7 @@ error Taken(seat: Int, until: Time) = "seat {seat} is held until {until}";
 @fix("pass a seat between 1 and 200")
 error NoSuchSeat(seat: Int) = "there is no seat {seat}";
 
-@uses(held.write, clock.read)
+@uses(held[n].write, clock.read)
 @guard(1 <= n <= 200 else NoSuchSeat(n), (held[n] else 0s) <= now() else Taken(n, until: held[n]))
 rule hold(n: Int) -> Time = {
   held[n] = now() + 10min;
@@ -236,7 +236,7 @@ type Put(key: u64, value: Value);
 state log: Log[Put];
 state table: Map[u64, Value];
 
-@uses(log.write, table.write)
+@uses(log.write, table[key].write)
 pub rule put(key: u64, value: Value) = {
   log.push(Put(key, value: value));
   table[key] = value;

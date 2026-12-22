@@ -88,7 +88,7 @@ state viewers: Map[Id[Item], Set[Id[User]]];
 @why("one current opinion per person per item; unseen and absent look alike")
 @on(http.put("/items/{item}/rating"))
 @access(by in viewers[item])
-@uses(ratings.write, viewers.read, clock.read)
+@uses(ratings[Key(by, item: item)].write, viewers.read, clock.read)
 pub rule rate(by: Id[User], item: Id[Item], vote: Vote) = {
   ratings[Key(by, item: item)] = Rating(vote, at: now());
 }
@@ -127,7 +127,7 @@ state members: Set[Text];
 flow InviteLife(at: Invite.status);
 
 @access(true)
-@uses(invites.write, members.write)
+@uses(invites[id].write, members.write)
 @guard(invites[id].token == token else NotFound)
 @guard(invites[id].status == Pending else Gone)
 pub rule accept(id: Id[Invite], @secret token: Token) = {
@@ -136,12 +136,12 @@ pub rule accept(id: Id[Invite], @secret token: Token) = {
 }
 
 @access(admin(by))
-@uses(invites.write)
+@uses(invites[id].write)
 @guard(invites[id].status == Pending else Gone)
 pub rule revoke(by: Id[User], id: Id[Invite]) = { invites[id].status = Revoked; }
 
 @access(admin(by))
-@uses(invites.write, random.read, mail.send)
+@uses(invites[id].write, random.read, mail.send)
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: Id[User], id: Id[Invite]) = {
   invites[id].token = random.token();
@@ -226,7 +226,7 @@ state docs: Map[Id[Doc], Doc];
 fn clash(a: Layout, b: Layout) -> Bool = a.any(p => b.any(q => q.item == p.item));
 
 @access(docs[id].owner == by)
-@uses(docs.write)
+@uses(docs[id].write)
 @guard(docs[id].version == base else Conflict(docs[id]))
 @guard(not docs.values.any(it.owner == by and it.id != id and clash(it.layout, layout)) else Held)
 pub rule save(by: Id[User], id: Id[Doc], base: Int, layout: Layout) -> Doc = {

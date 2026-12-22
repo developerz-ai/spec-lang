@@ -75,7 +75,7 @@ pub rule draw(by: Int, request: Int) -> Int = {
 }
 
 @why("a client can leave")
-@uses(clients.write)
+@uses(clients[by].write)
 pub rule leave(by: Int) = {
   clients.remove(by);
 }

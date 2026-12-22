@@ -1,0 +1,26 @@
+// What a rule calls it writes, with the arguments put in: `give` writes the entry its caller names, `give_all` any.
+state balance: Map[Text, Int] = Map();
+
+@why("money arrives")
+@uses(balance[who].write)
+pub rule give(who: Text, n: Int) = {
+  balance[who] = (balance[who] else 0) + n;
+}
+
+@why("a gift to one")
+@uses(balance[to].write)
+pub rule gift(to: Text) = {
+  give(to, n: 1);
+}
+
+@why("a gift that says one and gives to two")
+@uses(balance[to].write)
+pub rule gift_too_many(to: Text) = {
+  give(to, n: 1);
+  give("bank", n: 1); //~ E-EFFECT-UNDECLARED
+}
+
+test gives = {
+  gift("ana");
+  assert balance == Map("ana" -> 1);
+}

@@ -46,7 +46,7 @@ impl Lowerer {
             // What it binds is in scope of the clauses behind it, and of the body.
             guards.push(self.guard_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
         }
-        let uses = self.uses_of(m, &decl.notes)?;
+        let (uses, entries) = self.uses_of(m, &mut cx, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
         let retry = self.retries_of(r, m, decl)?;
         let within = self.within_of(m, decl)?;
@@ -70,6 +70,7 @@ impl Lowerer {
         x.idempotent = idempotent;
         x.guards = guards;
         x.uses = uses;
+        x.entries = entries;
         x.triggers = triggers;
         x.retry = retry;
         x.budget.within = within;

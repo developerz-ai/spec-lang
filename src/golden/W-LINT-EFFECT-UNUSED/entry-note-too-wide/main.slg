@@ -1,0 +1,20 @@
+// Every write goes to the entry the parameter names, so the note lists an effect the rule never has.
+state tasks: Map[Int, Text] = Map();
+
+@why("a new title")
+@uses(tasks.write) //~ W-LINT-EFFECT-UNUSED
+pub rule rename(no: Int, title: Text) = {
+  tasks[no] = title;
+}
+
+@why("nothing is left")
+@uses(tasks.write)
+pub rule clear() = {
+  tasks = Map();
+}
+
+test renames = {
+  rename(1, title: "milk");
+  clear();
+  assert tasks.size == 0;
+}

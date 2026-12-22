@@ -56,8 +56,9 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Interp(out)
             }
             K::Local(n) => {
-                self.local(n, span)?;
-                ExprKind::Local(n.clone())
+                let n = self.stands_for.iter().find(|(of, _)| of == n).map_or(n, |(_, local)| local).clone();
+                self.local(&n, span)?;
+                ExprKind::Local(n)
             }
             K::Const(c) => ExprKind::Const(*c),
             K::State(s) => ExprKind::State(*s),
@@ -281,7 +282,11 @@ impl<'p> Code<'_, 'p> {
                 let of = self.low.closed(self.low.typed.inst(e));
                 ExprKind::CallFn { func: self.low.fn_instance(f, of), args: self.args(args)? }
             }
-            Callee::Rule(rule) => ExprKind::CallRule { rule, args: self.args(args)? },
+            Callee::Rule(rule) => {
+                let call = ExprKind::CallRule { rule, args: self.args(args)? };
+                let ty = self.low.result(ir::DeclRef::Rule(rule), prog.rule(rule).result.as_ref())?;
+                self.ask_call(rule, call, ty, span)?
+            }
             Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
             Callee::Variant(ty, tag) if ty == prog.option_type => match args {
                 [Some(x)] if tag == ir::SOME_TAG => ExprKind::Some(self.boxed(x)?),

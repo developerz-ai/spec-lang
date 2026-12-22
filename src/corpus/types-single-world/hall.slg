@@ -6,21 +6,21 @@ pub type Seat = Free | Held(by: Text) | Sold(buyer: Text);
 state seats: Map[SeatNo, Seat] = Map(1 -> Free, 2 -> Free, 3 -> Free);
 
 @why("whoever comes first has the seat")
-@uses(seats.write)
+@uses(seats[n].write)
 @guard(seats.get(n) == Some(Free) else Taken)
 pub rule hold(n: SeatNo, by: Text) = {
   seats[n] = Held(by);
 }
 
 @why("only who holds a seat buys it")
-@uses(seats.write)
+@uses(seats[n].write)
 @guard(seats.get(n) == Some(Held(by)) else NotYours)
 pub rule buy(n: SeatNo, by: Text) = {
   seats[n] = Sold(by);
 }
 
 @why("a seat that nobody wants is free again")
-@uses(seats.write)
+@uses(seats[n].write)
 @guard(seats.get(n) == Some(Held(by)) else NotYours)
 pub rule leave(n: SeatNo, by: Text) = {
   seats[n] = Free;

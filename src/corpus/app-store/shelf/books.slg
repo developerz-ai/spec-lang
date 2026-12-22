@@ -25,7 +25,7 @@ pub rule add(title: Text) = {
 
 @why("a book keeps its number on another place, so the place says no more what stands there")
 @on(cli("move"))
-@uses(titles.write, out.write)
+@uses(titles[from].write, titles[to].write, out.write)
 @guard(from in titles else NoBook)
 pub rule move(from: No, to: No) = {
   let book = titles[from];

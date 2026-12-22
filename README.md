@@ -49,7 +49,7 @@ One rule from the [todo POC](pocs/todo-app/README.md), and the Ruby that `spec-l
 ```slg
 @why("finishing is one step, and only open work can finish")
 @on(cli("done"))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask,
        tasks[no].status == Open else AlreadyDone)
 pub rule done(no: TaskNo) = {
@@ -119,7 +119,7 @@ type SeatNo = 1..=200;
 state seats: Map[SeatNo, Seat];
 
 @why("a buyer gets ten minutes to pay")
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(open(seats[n], now()) else Taken)
 pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   let until = now() + 10min;
@@ -213,7 +213,7 @@ fn total(m: Map[Id[Account], Account], of: Currency) -> Cents =
   m.values.filter(it.currency == of).sum(x => x.balance);
 
 @idempotent(request)
-@uses(accounts.write)
+@uses(accounts[from].write, accounts[to].write)
 @guard(from != to else SameAccount)
 @guard(accounts[from].currency == accounts[to].currency else CurrencyMismatch)
 @guard(accounts[from].balance >= amount else Insufficient)

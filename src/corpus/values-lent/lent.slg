@@ -119,7 +119,7 @@ fn few(xs: Few, last: Text = "end") -> Text = [xs.join(","), last].join(",");
 pub fn with_a_default(xs: List[Text]) -> Text = "{few(xs)} {few(xs, last: xs.last)}";
 
 @why("a row goes in under its name, and once more longer")
-@uses(kept.write, names.write)
+@uses(kept[row.name].write, names.write)
 pub rule keep(row: Row) = {
   kept[row.name] = row;
   kept[row.name].cells.push(row.cells.size);

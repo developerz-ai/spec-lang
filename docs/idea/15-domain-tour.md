@@ -30,7 +30,7 @@ flow OrderLife(at: Order.status);
 
 @on(http.post("/orders/pay"))
 @access(Order[id].owner == by)
-@uses(Order.write, paying.emit)
+@uses(Order[id].write, paying.emit)
 @guard(Order[id].status == Open else Closed)
 pub rule pay(by: Id[User], id: Id[Order]) = {
   Order[id].status = Paying;
@@ -75,7 +75,7 @@ fn merge(a: Run, b: Run) -> Run = a.with(points: crdt.union(a.points, b.points))
 
 @on(location.update(every: 5s))
 @permission(location, why: "draw your route")
-@uses(Run.write)
+@uses(Run[id].write)
 pub rule record(id: Id[Run], p: Point) = { Run[id].points.insert(p); }
 
 law merge_commutes(a: Run, b: Run) = merge(a, b).points == merge(b, a).points;

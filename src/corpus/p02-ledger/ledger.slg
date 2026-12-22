@@ -19,7 +19,7 @@ fn moved(x: AccountId, xs: List[Entry]) -> Int =
   xs.filter(it.to == x).sum(it.amount) - xs.filter(it.from == x).sum(it.amount);
 
 @why("an account starts with what is paid in, and that is written down once")
-@uses(accounts.write, opening.write)
+@uses(accounts[id].write, opening[id].write)
 @guard(not (id in accounts) else AlreadyOpen)
 rule open(id: AccountId, amount: Cents) = {
   accounts[id] = Account(amount);
@@ -27,7 +27,7 @@ rule open(id: AccountId, amount: Cents) = {
 }
 
 @why("money moves between two accounts or not at all")
-@uses(accounts.write, history.write)
+@uses(accounts[from].write, accounts[to].write, history.write)
 @guard(from in accounts and to in accounts else NoAccount)
 @guard(from != to else SameAccount)
 @guard(amount > 0 else NotPositive)

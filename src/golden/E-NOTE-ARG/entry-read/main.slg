@@ -1,0 +1,8 @@
+type Cell(n: Int);
+state cells: Map[Int, Cell] = Map();
+
+@why("a read has no entry")
+@uses(cells[no].read) //~ E-NOTE-ARG
+pub rule reads(no: Int) -> Int = {
+  return cells[no].n;
+}

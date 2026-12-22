@@ -1,0 +1,25 @@
+// Where the key came from a list the check cannot see whose it is, so it asks at the write.
+type Task(no: Int, done: Bool = false);
+state tasks: Map[Int, Task] = Map(1 -> Task(1), 2 -> Task(2));
+
+@why("one task is done")
+@uses(tasks[no].write)
+pub rule done(no: Int) = {
+  for t in tasks.values.filter(it.no == no) { tasks[t.no].done = true; }
+}
+
+@why("one task is done, and those before it by mistake")
+@uses(tasks[no].write)
+pub rule done_wrong(no: Int) = {
+  for t in tasks.values.filter(it.no <= no) { tasks[t.no].done = true; } //~ E-CLAIM
+}
+
+test one = {
+  done(2);
+  assert not tasks[1].done and tasks[2].done;
+}
+
+test too_many = {
+  done_wrong(2);
+  assert tasks.size == 2;
+} // tasks[1] is not the entry that `done_wrong` names

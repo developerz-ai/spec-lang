@@ -46,7 +46,7 @@ impl Interp<'_> {
         self.check_pre(&mut env, &d.info, &d.pre)?;
         d.guards.iter().try_for_each(|g| self.clause(&mut env, r, "guard", g))?;
         self.save_old(&mut env, &d.post)?;
-        let v = self.body(&mut env, &d.info, &d.body)?;
+        let v = self.named_body(&mut env, d)?;
         self.check_result(&env, &d.info, &d.result, &v)?;
         self.check_post(&mut env, &d.info, &d.post, &v)?;
         if let Some(call) = keyed {

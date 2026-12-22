@@ -1,0 +1,41 @@
+// world-task-entries pins: a task may name the entries that its steps write. Where the text does not tell which entry it
+// is, the run asks before each call. What the note names is read before the first step and stays that, however often the
+// body runs again while the state its key is read from moves.
+
+state cells: Map[Int, Int] = Map(1 -> 0, 2 -> 0);
+state next: Int = 1;
+
+@uses(cells[n].write)
+rule put(n: Int) = {
+  cells[n] = cells[n] + 1;
+}
+
+@uses(next.write)
+rule turn() = {
+  next = 3 - next;
+}
+
+@uses(cells[next].write, next.write)
+task twice(n: 1..=2) = {
+  var at = 1;
+  if n == 2 { at = 2; }
+  put(at);
+  turn();
+  put(at);
+}
+
+test the_key_is_the_one_before_the_first_step = {
+  twice.start(1);
+  assert cells == Map(1 -> 2, 2 -> 0) and next == 2;
+}
+
+test the_next_run_reads_it_anew = {
+  twice.start(1);
+  twice.start(2);
+  assert cells == Map(1 -> 2, 2 -> 2) and next == 1;
+}
+
+test a_call_for_another_entry_stops = {
+  twice.start(2);
+  assert next == 2;
+}

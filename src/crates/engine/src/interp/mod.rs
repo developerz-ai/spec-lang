@@ -11,6 +11,7 @@ mod start;
 
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
+use crate::eval::entries::Names;
 use crate::machine::Machine;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
@@ -61,6 +62,8 @@ pub struct Interp<'p> {
     pub(crate) stopped: usize,
     /// Who notes which way each choice goes; a fork tells the same one.
     pub watch: Option<Rc<Watch>>,
+    /// What the note of the rule that runs names, while it has to ask.
+    pub(crate) names: Option<Names<'p>>,
 }
 
 impl<'p> Interp<'p> {
@@ -80,6 +83,7 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             watch: self.watch.clone(),
+            names: None,
         }
     }
 

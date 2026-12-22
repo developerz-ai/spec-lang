@@ -5,7 +5,7 @@
 //
 // `use cli;` loads a library. It adds `@on(cli("buy"))`, which says that somebody types `buy`, and
 // `out.line(..)`, which prints. `pub` is what others may call, `@why` says why it is there, and `@uses`
-// what it does to the world.
+// what it does to the world: `cards[who].write` is the card of `who` and no other.
 //
 // `app` says which rules make a program and in which language it is printed:
 //
@@ -25,7 +25,7 @@ fn line(who: Person) -> Text = "{who} has {cards[who] else 0}";
 
 @why("every cup is a stamp")
 @on(cli("buy"))
-@uses(cards.write, out.write)
+@uses(cards[who].write, out.write)
 pub rule buy(who: Person) = {
   cards[who] = (cards[who] else 0) + 1;
   out.line(line(who));
@@ -33,7 +33,7 @@ pub rule buy(who: Person) = {
 
 @why("who has two cards may put them together")
 @on(cli("join"))
-@uses(cards.write, out.write)
+@uses(cards[to].write, cards[from].write, out.write)
 @guard(from != to else SameCard)
 @guard(from in cards and to in cards else NoCard)
 pub rule join(from: Person, to: Person) = {

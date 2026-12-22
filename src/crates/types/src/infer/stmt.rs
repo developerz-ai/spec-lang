@@ -259,7 +259,7 @@ impl<'p> Body<'_, 'p> {
     /// The type of a place that is written.
     pub(super) fn place(&mut self, place: &'p Place) -> Type {
         let errors = self.it.errors.len();
-        let t = self.place_type(place);
+        let t = self.place_type(place, false);
         if self.it.errors.len() > errors
             && let PlaceRoot::Local { name, .. } = &place.root
         {
@@ -268,7 +268,12 @@ impl<'p> Body<'_, 'p> {
         t
     }
 
-    fn place_type(&mut self, place: &'p Place) -> Type {
+    /// An entry that a note names. That of a set is one of its items, which no statement writes into.
+    pub(super) fn entry(&mut self, place: &'p Place) {
+        self.place_type(place, true);
+    }
+
+    fn place_type(&mut self, place: &'p Place, is_named: bool) -> Type {
         let p = self.p;
         let mut t = match &place.root {
             PlaceRoot::State(s) => erase(p, &p.state(*s).ty, &[]),
@@ -286,6 +291,10 @@ impl<'p> Body<'_, 'p> {
                 }
                 (PlaceStep::Index(k), Type::List(item)) => {
                     self.count(k, Why::Position);
+                    *item
+                }
+                (PlaceStep::Index(k), Type::Set(item)) if is_named => {
+                    self.check(k, &item, Why::Key);
                     *item
                 }
                 (PlaceStep::Index(k), Type::Error) => {

@@ -10,7 +10,7 @@ handler Lost() = { mail.send(to) -> fail Unreachable; }
 
 state greeted: Set[Text];
 
-@uses(mail.write, greeted.write)
+@uses(mail.write, greeted[name].write)
 rule greet(name: Text) = { mail.send(name); greeted.insert(name); }
 
 @given(Kept())

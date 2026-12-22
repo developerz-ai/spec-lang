@@ -203,7 +203,7 @@ error EnableTooSoon(id: Id[Endpoint], retry_at: Instant) =
   "endpoint {id} was re-enabled less than an hour ago";
 
 @why("an owner who fixed the receiver should not wait for support, and should not flap it")
-@uses(Endpoint.write, clock.read)
+@uses(Endpoint[id].write, clock.read)
 @access(administers(by, org) else Forbidden)
 @guard(id in Endpoint and Endpoint[id].org == org else NotFound(id))
 pub rule enable(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[Endpoint] = {

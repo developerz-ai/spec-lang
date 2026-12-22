@@ -76,9 +76,10 @@ pub fn effects(f: &Facts<'_>) -> Effects {
             g.edge(&d.id, "fx_out", "emits", "line");
         }
 
-        let declared = match d.r {
-            DeclRef::Rule(id) => f.p.rule(id).uses.clone(),
-            _ => Vec::new(),
+        // As written, and which state each entry it names is of.
+        let (declared, labels) = match d.r {
+            DeclRef::Rule(id) => (f.p.rule(id).uses.clone(), f.p.rule(id).labels()),
+            _ => (Vec::new(), Vec::new()),
         };
         // `@uses` names a state of the rule's own module by its bare name.
         let name = |s: usize| {
@@ -99,8 +100,11 @@ pub fn effects(f: &Facts<'_>) -> Effects {
             reads: t.reads.iter().map(|&s| f.decls[s].qname.clone()).collect(),
             writes: t.writes.iter().map(|&s| f.decls[s].qname.clone()).collect(),
             outside: if t.out { vec!["out.line".to_string()] } else { Vec::new() },
-            undeclared: found.iter().filter(|x| !declared.iter().any(|d| covers(d, x))).cloned().collect(),
-            unused: declared.iter().filter(|d| !found.iter().any(|x| covers(x, d))).cloned().collect(),
+            undeclared: found.iter().filter(|x| !labels.iter().any(|d| covers(d, x))).cloned().collect(),
+            unused: (declared.iter().zip(&labels))
+                .filter(|(_, d)| !found.iter().any(|x| covers(x, d)))
+                .map(|(written, _)| written.clone())
+                .collect(),
             declared,
         });
     }

@@ -30,27 +30,27 @@ pub rule start_at(h: Int) = {
 }
 
 @why("a desk stands on one floor, under its own number")
-@uses(floors.write)
+@uses(floors[floor].write)
 pub rule place(floor: Text, no: Int) = {
   if not (floor in floors) { floors[floor] = Map(); }
   floors[floor][no] = desk(1).with(no: no);
 }
 
 @why("a booking moves inside its desk, three steps into the state")
-@uses(floors.write)
+@uses(floors[floor].write)
 pub rule move(floor: Text, no: Int, lo: Int, hi: Int) = {
   floors[floor][no].booked = Raw(lo, hi: hi);
 }
 
 @why("the end of a booking may move alone")
-@uses(floors.write)
+@uses(floors[floor].write)
 pub rule end_at(floor: Text, no: Int, hi: Int) -> Int = {
   floors[floor][no].booked.hi = hi;
   return floors[floor][no].booked.hi;
 }
 
 @why("a desk has room for two notes")
-@uses(floors.write)
+@uses(floors[floor].write)
 pub rule note(floor: Text, no: Int, text: Text) = {
   floors[floor][no].notes.push(text);
 }
@@ -62,13 +62,13 @@ pub rule enqueue(p: Percent) = {
 }
 
 @why("a share is changed where it stands")
-@uses(queue.write)
+@uses(queue[at].write)
 pub rule reshare(at: Int, p: Int) = {
   queue[at] = p;
 }
 
 @why("two badges are out at most")
-@uses(badges.write)
+@uses(badges[n].write)
 pub rule badge(n: Int, back: Bool = false) = {
   if back { badges.remove(n); } else { badges.insert(n); }
 }
@@ -160,7 +160,7 @@ test a_key_is_of_its_type = {
 }
 
 @why("a desk of a known number under any key")
-@uses(floors.write)
+@uses(floors["attic"].write)
 rule put_desk(key: Int) -> Int = {
   floors["attic"] = Map();
   floors["attic"][key] = desk(1);

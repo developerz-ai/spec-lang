@@ -23,7 +23,7 @@ end
 rule add(title: Title, priority: Priority = Normal, tags: Set[Tag] = Set()) → TaskNo
   because: a number is never reused, so an old note that says 'task 3' never names a new task
   on command "add"
-  uses tasks.write, next_no.write, out.write
+  uses tasks[next_no].write, next_no.write, out.write
   let no ← next_no
   tasks[no] ← Task(no, title, priority: priority, tags: tags)
   next_no ← no + 1
@@ -48,7 +48,7 @@ end
 rule done(no: TaskNo)
   because: finishing is one step, and only open work can finish
   on command "done"
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   require tasks[no].status = Open else fail AlreadyDone
   tasks[no].status ← Done
@@ -58,7 +58,7 @@ end
 rule reopen(no: TaskNo)
   because: a mistaken done is undone, not re-added under a new number
   on command "reopen"
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   require tasks[no].status = Done else fail NotDone
   tasks[no].status ← Open
@@ -68,7 +68,7 @@ end
 rule rename(no: TaskNo, title: Title)
   because: a title changes without losing its number, status or tags
   on command "rename"
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   tasks[no].title ← title
   emit out.line(line(tasks[no]))
@@ -77,7 +77,7 @@ end
 rule remove(no: TaskNo)
   because: removing frees nothing: the number stays used
   on command "remove"
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   remove no from tasks
   emit out.line("removed {no}")

@@ -56,7 +56,7 @@ event reserved(order: Id[Order], item: Id[Item]);
 
 state free: Map[Id[Item], Int];
 
-@uses(free.write, reserved.emit)
+@uses(free[item].write, reserved.emit)
 @guard(item in free else NoItem, free[item] > 0 else SoldOut)
 pub rule reserve(order: Id[Order], item: Id[Item]) = {
   free[item] = free[item] - 1;

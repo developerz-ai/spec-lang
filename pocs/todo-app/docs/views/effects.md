@@ -54,12 +54,12 @@ flowchart LR
 
 | Rule | `@uses` | Reads | Writes | Outside | Not in `@uses` | In `@uses`, not found |
 |---|---|---|---|---|---|---|
-| `todo.board.add` | `tasks.write`, `next_no.write`, `out.write` | `todo.board.next_no` | `todo.board.tasks`, `todo.board.next_no` | `out.line` | - | - |
+| `todo.board.add` | `tasks[next_no].write`, `next_no.write`, `out.write` | `todo.board.next_no` | `todo.board.tasks`, `todo.board.next_no` | `out.line` | - | - |
 | `todo.board.list` | `tasks.read`, `out.write` | `todo.board.tasks` | - | `out.line` | - | - |
-| `todo.board.done` | `tasks.write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
-| `todo.board.reopen` | `tasks.write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
-| `todo.board.rename` | `tasks.write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
-| `todo.board.remove` | `tasks.write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
+| `todo.board.done` | `tasks[no].write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
+| `todo.board.reopen` | `tasks[no].write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
+| `todo.board.rename` | `tasks[no].write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
+| `todo.board.remove` | `tasks[no].write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
 | `todo.board.clear` | `tasks.write`, `out.write` | `todo.board.tasks` | `todo.board.tasks` | `out.line` | - | - |
 | `todo.board.stats` | `tasks.read`, `out.write` | `todo.board.tasks` | - | `out.line` | - | - |
 

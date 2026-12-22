@@ -27,7 +27,7 @@ fn size(t: Tree) -> Int = match t {
 fn count(r: Rose) -> Int = 1 + r.kids.map(count(it)).sum();
 
 @why("trees as keys and values of the world")
-@uses(roots.write)
+@uses(roots[t].write)
 pub rule plant(t: Tree, r: Rose) -> Int = {
   roots[t] = r;
   return roots.size;

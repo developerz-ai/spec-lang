@@ -10,7 +10,8 @@ use spec_lang_ir::*;
 use std::collections::BTreeSet;
 
 /// The notes of an interface that are taken as written. `@uses` is there as
-/// the set of its effects, and what a rule refuses as the set of its errors.
+/// the set of its effects, and what a rule refuses as the set of its errors; one that names entries is there as written
+/// too, with their keys.
 const NOTES: [&str; 7] = ["pre", "post", "fails", "access", "pii", "secret", "tenant"];
 
 /// The parts of the interface of `d`; `None` when it shows all it says, as a `type`, a `const` or a `law` does.
@@ -22,11 +23,11 @@ pub(crate) fn interface<'p>(
     d: DeclRef,
     inferred: Option<&Effects>,
 ) -> Option<Parts> {
-    let (uses, rule): (&[String], Option<&RuleDecl>) = match d {
-        DeclRef::Fn(f) => (&p.func(f).uses, None),
-        DeclRef::Rule(r) => (&p.rule(r).uses, Some(p.rule(r))),
+    let (uses, rule): (Vec<String>, Option<&RuleDecl>) = match d {
+        DeclRef::Fn(f) => (p.func(f).uses.clone(), None),
+        DeclRef::Rule(r) => (p.rule(r).labels(), Some(p.rule(r))),
         // Whoever names a state sees its type; what it starts with is its body.
-        DeclRef::State(_) => (&[], None),
+        DeclRef::State(_) => (Vec::new(), None),
         DeclRef::Type(_)
         | DeclRef::Const(_)
         | DeclRef::Test(_)
@@ -40,7 +41,9 @@ pub(crate) fn interface<'p>(
         | DeclRef::Kind(_)
         | DeclRef::Device(_) => return None,
     };
-    let mut out = ids.encode(&lexed.signature(cx, &NOTES), d);
+    let names_entries = rule.is_some_and(|r| !r.entries.is_empty());
+    let notes: Vec<&str> = NOTES.into_iter().chain(names_entries.then_some("uses")).collect();
+    let mut out = ids.encode(&lexed.signature(cx, &notes), d);
     let effects = if uses.is_empty() {
         inferred.map(|e| labels(p, ids, e)).unwrap_or_default()
     } else {

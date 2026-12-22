@@ -1,6 +1,7 @@
 //! The code of one declaration: its locals, and the types the program gave its expressions.
 
 use super::Lowerer;
+use super::entries::Names;
 use super::number::{decimal, with_unit};
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
@@ -29,11 +30,25 @@ pub(crate) struct Code<'l, 'p> {
     pub(crate) returns: Vec<LTy>,
     /// How many locals no source names.
     made: usize,
+    /// What the rule's note names, for the writes that ask.
+    pub(crate) names: Names<'p>,
+    /// The locals that hold the arguments of a call, by the parameters they are for: while something of the called
+    /// declaration is lowered in its caller.
+    pub(crate) stands_for: Vec<(String, String)>,
 }
 
 impl<'l, 'p> Code<'l, 'p> {
     pub(crate) fn new(low: &'l mut Lowerer<'p>, decl: String) -> Self {
-        Code { low, decl, scopes: Vec::new(), frames: Vec::new(), returns: Vec::new(), made: 0 }
+        Code {
+            low,
+            decl,
+            scopes: Vec::new(),
+            frames: Vec::new(),
+            returns: Vec::new(),
+            made: 0,
+            names: Names::default(),
+            stands_for: Vec::new(),
+        }
     }
 
     pub(crate) fn unsupported(&self, span: Span, what: impl std::fmt::Display) -> Diag {

@@ -177,16 +177,16 @@ entity Doc(
 @edge(Draft -> Archived, after: 365d)
 flow DocLife(at: Doc.status);
 
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(acts_for(by, Doc[id].owner))
 pub rule publish(by: Id[User], id: Id[Doc]) = { Doc[id].status = Published; }
 
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(acts_for(by, Doc[id].owner) or admin(by))
 pub rule archive(by: Id[User], id: Id[Doc]) = { Doc[id].status = Archived; }
 
 @why("handing out access is done in person, never by a key or an agent")
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(Doc[id].owner == by and person(by))
 @guard(member(to) else NoSuchUser)
 pub rule share(by: Id[User], id: Id[Doc], to: Id[User]) = { Doc[id].readers.insert(to); }

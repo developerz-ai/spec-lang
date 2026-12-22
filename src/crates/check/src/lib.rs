@@ -19,6 +19,7 @@ mod closed;
 mod defaults;
 mod dropped;
 pub mod effects;
+mod entries;
 mod flows;
 mod lint;
 mod neighbours;
@@ -39,6 +40,7 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     errors.extend(effects::check_uses(&prog, &fns, &rules));
     errors.extend(access::check_access(&prog));
     errors.extend(flows::check_flows(&prog, &fns));
+    errors.extend(entries::check_entries(&prog, &rules));
     errors.extend(closed::check_closed(&prog, &fns));
     errors.extend(repeat::check_repeat(&prog, &typed, &rules));
     errors.extend(dropped::check_dropped(&prog, &typed, &fns, &rules, &errors));

@@ -74,14 +74,14 @@ fn wires(l: Lamp) -> Int = match l {
 }
 
 @why("a rose grows where it is planted, in place of what stood there")
-@uses(garden.write)
+@uses(garden[at].write)
 @guard(blooms(r) <= 40 else TooBig)
 pub rule plant(at: 1..=4, r: Rose) = {
   garden[at] = r;
 }
 
 @why("a graft goes under the root and leaves the rest of the garden alone")
-@uses(garden.write)
+@uses(garden[at].write)
 @guard(
   at in garden else Bare,
   garden[at].kids.size < 3 else Full,

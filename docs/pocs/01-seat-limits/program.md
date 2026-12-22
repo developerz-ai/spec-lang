@@ -20,7 +20,7 @@ fn owns(by: Id[User], org: Id[Org]) -> Bool =
 
 @why("a plan sells a number of seats")
 @access(owns(by, org: org))
-@uses(seats.write, orgs.read)
+@uses(seats[Seat(org, user: user)].write, orgs.read)
 @guard(not (Seat(org, user: user) in seats) else AlreadyIn)
 @guard(taken(org) < orgs[org].limit else Full)
 pub rule add(by: Id[User], org: Id[Org], user: Id[User]) = {
@@ -29,7 +29,7 @@ pub rule add(by: Id[User], org: Id[Org], user: Id[User]) = {
 
 @why("an organisation nobody owns cannot be repaired by its members")
 @access(owns(by, org: org))
-@uses(seats.write)
+@uses(seats[Seat(org, user: user)].write)
 @guard(Seat(org, user: user) in seats else NotIn)
 @guard(seats[Seat(org, user: user)] == Member or owners(org) > 1 else LastOwner)
 pub rule remove(by: Id[User], org: Id[Org], user: Id[User]) = {
@@ -37,14 +37,14 @@ pub rule remove(by: Id[User], org: Id[Org], user: Id[User]) = {
 }
 
 @access(owns(by, org: org))
-@uses(seats.write)
+@uses(seats[Seat(org, user: user)].write)
 @guard(Seat(org, user: user) in seats else NotIn)
 pub rule promote(by: Id[User], org: Id[Org], user: Id[User]) = {
   seats[Seat(org, user: user)] = Owner;
 }
 
 @access(owns(by, org: org))
-@uses(orgs.write, seats.read)
+@uses(orgs[org].write, seats.read)
 @guard(taken(org) <= limit else TooMany)
 pub rule set_limit(by: Id[User], org: Id[Org], limit: 1..=500) = {
   orgs[org].limit = limit;

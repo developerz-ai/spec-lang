@@ -152,6 +152,8 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         body: _,
         post,
         uses: _,
+        entries: _,
+        asks: _,
         fails: _,
         triggers: _,
         retry,

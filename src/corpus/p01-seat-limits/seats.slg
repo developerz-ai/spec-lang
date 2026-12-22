@@ -20,7 +20,7 @@ fn owners(org: OrgId) -> Int = seats.keys.filter(k => k.org == org and seats[k] 
 fn owns(by: UserId, org: OrgId) -> Bool = seats.get(Seat(org, user: by)) == Some(Owner);
 
 @why("a plan sells a number of seats")
-@uses(seats.write, orgs.read)
+@uses(seats[Seat(org, user: user)].write, orgs.read)
 @guard(owns(by, org: org) else NotFound)
 @guard(not (Seat(org, user: user) in seats) else AlreadyIn)
 @guard(taken(org) < orgs[org].limit else Full)
@@ -29,7 +29,7 @@ pub rule add(by: UserId, org: OrgId, user: UserId) = {
 }
 
 @why("an organisation nobody owns cannot be repaired by its members")
-@uses(seats.write)
+@uses(seats[Seat(org, user: user)].write)
 @guard(owns(by, org: org) else NotFound)
 @guard(Seat(org, user: user) in seats else NotIn)
 @guard(seats[Seat(org, user: user)] == Member or owners(org) > 1 else LastOwner)
@@ -38,7 +38,7 @@ pub rule remove(by: UserId, org: OrgId, user: UserId) = {
 }
 
 @why("an owner shares the keys before leaving")
-@uses(seats.write)
+@uses(seats[Seat(org, user: user)].write)
 @guard(owns(by, org: org) else NotFound)
 @guard(Seat(org, user: user) in seats else NotIn)
 pub rule promote(by: UserId, org: OrgId, user: UserId) = {
@@ -46,7 +46,7 @@ pub rule promote(by: UserId, org: OrgId, user: UserId) = {
 }
 
 @why("a plan can shrink only to what is already in use")
-@uses(orgs.write, seats.read)
+@uses(orgs[org].write, seats.read)
 @guard(owns(by, org: org) else NotFound)
 @guard(taken(org) <= limit else TooMany)
 pub rule set_limit(by: UserId, org: OrgId, limit: 1..=500) = {

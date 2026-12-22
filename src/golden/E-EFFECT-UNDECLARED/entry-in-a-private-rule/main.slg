@@ -1,0 +1,25 @@
+// A called rule tells its caller what its parameters, or its note, tell. `done` has no note, so `finish` cannot promise one
+// entry; the edit is the note, and then the run asks. `closed` has it.
+type Task(no: Int, done: Bool = false);
+state tasks: Map[Int, Task] = Map(1 -> Task(1), 2 -> Task(2));
+
+rule done(n: Int) = {
+  for t in tasks.values.filter(it.no == n) { tasks[t.no].done = true; } //~ E-EFFECT-UNDECLARED
+}
+
+@why("one task is done")
+@uses(tasks[no].write)
+pub rule finish(no: Int) = {
+  done(no);
+}
+
+@uses(tasks[n].write)
+rule closed(n: Int) = {
+  for t in tasks.values.filter(it.no == n) { tasks[t.no].done = true; }
+}
+
+@why("one task is closed")
+@uses(tasks[no].write)
+pub rule close(no: Int) = {
+  closed(no);
+}

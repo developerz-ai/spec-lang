@@ -43,6 +43,7 @@ pub(crate) fn number(p: &mut Program) {
         r.entry_moves.iter_mut().for_each(|m| n.place(&mut m.place));
         n.contracts(&mut r.pre);
         n.guards(&mut r.guards);
+        r.entries.iter_mut().for_each(|e| n.place(&mut e.place));
         n.body(&mut r.body);
         n.contracts(&mut r.post);
     }

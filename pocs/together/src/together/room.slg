@@ -39,7 +39,7 @@ fn come(to: Seat) -> List[Change] = {
 }
 
 @why("what a person does shows at once, and the others hear of it when the network likes; past the end of the text the places start again, so that every call is an edit")
-@uses(desks.write, sent.write)
+@uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
 pub rule edit(who: Seat, at: Place, cut: Cut, add: Few) = {
   let d = desk_of(who);
@@ -51,7 +51,7 @@ pub rule edit(who: Seat, at: Place, cut: Cut, add: Few) = {
 }
 
 @why("one's own last step back, and nobody else's")
-@uses(desks.write, sent.write)
+@uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
 pub rule undo(who: Seat) = {
   let did = desk.undo(desk_of(who));
@@ -60,7 +60,7 @@ pub rule undo(who: Seat) = {
 }
 
 @why("and forward again")
-@uses(desks.write, sent.write)
+@uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
 pub rule redo(who: Seat) = {
   let did = desk.redo(desk_of(who));
@@ -69,7 +69,7 @@ pub rule redo(who: Seat) = {
 }
 
 @why("one change comes, any of those on their way")
-@uses(desks.write, sent.read)
+@uses(desks[to].write, sent.read)
 @guard(coming(to).size > 0 else NothingComes)
 pub rule bring(to: Seat, nth: Place) = {
   let some = coming(to);
@@ -77,7 +77,7 @@ pub rule bring(to: Seat, nth: Place) = {
 }
 
 @why("a change comes once more, to somebody who has it")
-@uses(desks.write, sent.read)
+@uses(desks[to].write, sent.read)
 @guard(come(to).size > 0 else NothingCame)
 pub rule bring_again(to: Seat, nth: Place) = {
   let some = come(to);
@@ -85,7 +85,7 @@ pub rule bring_again(to: Seat, nth: Place) = {
 }
 
 @why("a line that was cut is there again: all that was held back comes, and the last of it first")
-@uses(desks.write, sent.read)
+@uses(desks[to].write, sent.read)
 pub rule bring_all(to: Seat) = {
   desks[to] = coming(to).reversed().fold(desk_of(to), (d, c) => desk.hear(d, c: c));
 }

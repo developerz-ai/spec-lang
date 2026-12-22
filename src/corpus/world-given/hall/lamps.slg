@@ -3,7 +3,7 @@
 state lit: Set[Int];
 
 @why("a lamp is lit once")
-@uses(lit.write)
+@uses(lit[no].write)
 @guard(not (no in lit) else Lit)
 pub rule light(no: Int) = {
   lit.insert(no);

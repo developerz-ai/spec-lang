@@ -12,7 +12,7 @@ state accounts: Map[Int, Account];
 state calls: Int = 0;
 
 @why("an account is opened once")
-@uses(accounts.write, calls.write)
+@uses(accounts[id].write, calls.write)
 @guard(not (id in accounts) else Exists)
 @guard(owner.trim().size > 0 else NoOwner)
 pub rule open(id: Int, owner: Text) = {
@@ -21,7 +21,7 @@ pub rule open(id: Int, owner: Text) = {
 }
 
 @why("money leaves only an open, unfrozen account that has it")
-@uses(accounts.write, calls.write, out.write)
+@uses(accounts[id].write, calls.write, out.write)
 @guard(amount > 0 else NotPositive, id in accounts else NoAccount)
 @guard(not accounts[id].frozen else Frozen)
 @guard(accounts[id].balance >= amount else Insufficient)
@@ -33,7 +33,7 @@ pub rule withdraw(id: Int, amount: Int) -> Int = {
 }
 
 @why("a deposit is refused by the first broken clause, in the order written")
-@uses(accounts.write, calls.write)
+@uses(accounts[id].write, calls.write)
 @guard(amount > 0 else NotPositive)
 @guard(accounts[id].owner != "" else NoAccount)
 @guard(not accounts[id].frozen else Frozen)
@@ -44,7 +44,7 @@ pub rule deposit(id: Int, amount: Int) -> Int = {
 }
 
 @why("a frozen account keeps its money and refuses to move it")
-@uses(accounts.write)
+@uses(accounts[id].write)
 @guard(id in accounts else NoAccount, not accounts[id].frozen else AlreadyFrozen)
 pub rule freeze(id: Int) = {
   accounts[id].frozen = true;

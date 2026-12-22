@@ -4,7 +4,7 @@ state open: Set[Text];
 state moves: Int = 0;
 
 @why("each move of a door is counted")
-@uses(open.write, moves.write)
+@uses(open[name].write, moves.write)
 pub rule unlock(name: Text) = {
   open.insert(name);
   moves = moves + 1;

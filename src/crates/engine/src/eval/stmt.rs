@@ -60,6 +60,7 @@ impl Interp<'_> {
             StmtKind::Assign { place, value } => {
                 let v = self.eval(env, value)?;
                 let keys = self.keys(env, place)?;
+                self.ask_write(place, &keys, None)?;
                 let touched = self.touched(place, &keys);
                 self.assign(env, place, &keys, v)?;
                 touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;
@@ -67,6 +68,8 @@ impl Interp<'_> {
             StmtKind::Mutate { place, op, args } => {
                 let args = self.eval_all(env, args)?;
                 let keys = self.keys(env, place)?;
+                let last = if entries::is_keyed(self.prog, place, *op) { args.first() } else { None };
+                self.ask_write(place, &keys, last)?;
                 let touched = self.touched(place, &keys);
                 self.mutate(env, place, &keys, *op, args, s.span)?;
                 touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;

@@ -134,18 +134,15 @@ fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
 /// A body and its result: declared, or found from the body.
 fn body<'p>(
     t: &mut Code<'_, 'p>,
-    guards: &[&'p ir::Guard],
     body: &'p ir::Body,
     decl: &ir::DeclInfo,
     result: &'p Option<ir::Ty>,
     uses: &[String],
+    lower: impl FnOnce(&mut Code<'_, 'p>, &'p ir::Expr) -> R<Expr>,
 ) -> R<(Body, LTy, Option<crate::ty::DTy>)> {
     let declared = result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
     let x = match body {
-        ir::Body::Define(e) => t.behind(guards, e, &|g| {
-            let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-            Expr::new(kind, LTy::Never, g.span)
-        })?,
+        ir::Body::Define(e) => lower(t, e)?,
         // A hole with the name of the declaration.
         ir::Body::Declared => Expr::new(ExprKind::Hole(decl.name.clone()), LTy::Never, decl.span),
         ir::Body::Machine(e) => return Err(t.unsupported(e.span, "a `machine` body")),
@@ -175,7 +172,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let (params, (body, result, result_check)) = if template {
         (Vec::new(), (Body::Template, LTy::Unit, None))
     } else {
-        (params(&mut t, &d.params)?, body(&mut t, &[], &d.body, &d.info, &d.result, &d.uses)?)
+        (params(&mut t, &d.params)?, body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?)
     };
     // `refuse::func` lets through nothing that would fill the empty ones.
     Ok(Func {
@@ -212,7 +209,14 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
         let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
         guards.push(Guard { cond, error, kind, span: g.span, via: Via::default() });
     }
-    let (body, result, result_check) = body(&mut t, &written, &d.body, &d.info, &d.result, &d.uses)?;
+    let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| {
+        t.naming(d, |t| {
+            t.behind(&written, e, &|g| {
+                let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
+                Expr::new(kind, LTy::Never, g.span)
+            })
+        })
+    })?;
     let triggers = d.triggers.iter().map(crate::manifest_of::trigger).collect::<R<_>>()?;
     // `refuse::rule` lets through nothing that would fill the empty ones.
     Ok(Rule {

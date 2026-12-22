@@ -56,6 +56,7 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             watch: None,
+            names: None,
         }
     }
 

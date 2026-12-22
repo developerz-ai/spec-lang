@@ -1,0 +1,46 @@
+// A part, an item of a set, one of two ways, what a called rule hides: none is the entry that is named.
+type Cell(n: Int, tags: Set[Text] = Set());
+state cells: Map[Int, Cell] = Map();
+state other: Map[Int, Int] = Map();
+state open: Set[Int] = Set();
+state next: Int = 1;
+
+@why("a part, and then all of it")
+@uses(cells[no].tags.write)
+pub rule part(no: Int) = {
+  cells[no].tags.insert("a");
+  cells[no].n = 1;     //~ E-EFFECT-UNDECLARED
+  cells[no] = Cell(1); //~ E-EFFECT-UNDECLARED
+}
+
+@why("a set has entries too")
+@uses(open[no].write)
+pub rule opens(no: Int) = {
+  open.insert(no);
+  open.insert(no + 1);              //~ E-EFFECT-UNDECLARED
+  for k in open { open.remove(k); } //~ E-EFFECT-UNDECLARED
+}
+
+@why("one of two ways is another entry")
+@uses(cells[a].write)
+pub rule way(a: Int, b: Int, first: Bool) = {
+  cells[if first then a else b] = Cell(1); //~ E-EFFECT-UNDECLARED
+}
+
+rule all_of_it() = {
+  for c in cells.values { cells[c.n] = Cell(0); } //~ E-EFFECT-UNDECLARED
+}
+
+@why("what the called rule writes nobody sees")
+@uses(cells[no].write)
+pub rule hides(no: Int) = {
+  cells[no] = Cell(1);
+  all_of_it();
+}
+
+@why("comes back to itself")
+@uses(cells[no].write)
+pub rule again(no: Int) = {
+  cells[no] = Cell(1);
+  if no > 0 { again(no - 1); } //~ E-EFFECT-UNDECLARED
+}

@@ -45,6 +45,7 @@ use self::library::Role;
 pub use self::names::nearest;
 pub use self::note::core_notes;
 use crate::core::{Core, CoreIds, CoreTable};
+use crate::entries;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::library::LibPath;
@@ -98,6 +99,10 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     lw.run(files, found, &core);
     lw.prog.names = lw.names.into_inner().into_values().collect();
     crate::number::number(&mut lw.prog);
+    if lw.errors.is_empty() {
+        let asks: Vec<_> = (0..lw.prog.rules.len()).map(|i| entries::asks(&lw.prog, RuleId(next_id(i)))).collect();
+        lw.prog.rules.iter_mut().zip(asks).for_each(|(r, asks)| r.asks = asks);
+    }
     if lw.errors.is_empty() { Ok(lw.prog) } else { Err(LoadFailure { sources: lw.prog.sources, errors: lw.errors }) }
 }
 

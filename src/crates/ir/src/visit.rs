@@ -357,6 +357,7 @@ pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
             let r = p.rule(r);
             params(&r.params, &mut out);
             out.extend(r.triggers.iter().flat_map(Trigger::exprs));
+            out.extend(r.entries.iter().flat_map(|n| keys(&n.place)));
             out.extend(called(r));
         }
         DeclRef::Test(t) => {
@@ -395,7 +396,7 @@ pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
 }
 
 /// The keys a place goes through.
-fn keys(place: &Place) -> impl Iterator<Item = &Expr> {
+pub(crate) fn keys(place: &Place) -> impl Iterator<Item = &Expr> {
     place.path.iter().filter_map(|step| match step {
         PlaceStep::Index(k) => Some(k),
         PlaceStep::Field(_) => None,

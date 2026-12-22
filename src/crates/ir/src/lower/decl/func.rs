@@ -26,11 +26,12 @@ impl Lowerer {
     }
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let uses = self.uses_of(m, &decl.notes)?;
+        let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
+        // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
+        let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => {
-                let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
                 let v = body_value(decl).ok_or_else(|| {
                     IrError::unsupported(decl.span, "a `fn` without a define body (declared or machine)")
                 })?;

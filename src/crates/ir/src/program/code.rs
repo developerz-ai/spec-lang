@@ -1,6 +1,7 @@
 //! Functions and rules: what a declaration that runs is made of.
 
 use super::{Case, DeclInfo, EntryMove, NoteUse, Param};
+use crate::entries::{Ask, Named};
 use crate::expr::{ErrorRef, Expr, Failure};
 use crate::ids::{EventId, FnId, RuleId};
 use crate::native::Native;
@@ -155,8 +156,12 @@ pub struct RuleDecl {
     pub guards: Vec<Guard>,
     pub body: Body,
     pub post: Vec<Contract>,
-    /// `@uses(...)` as written (`tasks.write`).
+    /// `@uses(...)` as written (`tasks.write`, `tasks[no].write`).
     pub uses: Vec<String>,
+    /// Those of `uses` that name an entry.
+    pub entries: Vec<Named>,
+    /// The writes whose entry the text does not tell: a run asks whether `entries` names it.
+    pub asks: Vec<Ask>,
     /// `@fails(...)` as written.
     pub fails: Vec<ErrorRef>,
     /// `@on(...)`, in written order.
@@ -168,6 +173,12 @@ pub struct RuleDecl {
 }
 
 impl RuleDecl {
+    /// `uses` without the keys: `tasks.write`.
+    pub fn labels(&self) -> Vec<String> {
+        let label = |u: &String| self.entries.iter().find(|n| n.text == *u).map_or(u, |n| &n.label).clone();
+        self.uses.iter().map(label).collect()
+    }
+
     /// One without parameters or notes: what is declared before its signature is read.
     pub(crate) fn new(info: DeclInfo, kind: RuleKind) -> Self {
         RuleDecl {
@@ -184,6 +195,8 @@ impl RuleDecl {
             body: Body::Declared,
             post: Vec::new(),
             uses: Vec::new(),
+            entries: Vec::new(),
+            asks: Vec::new(),
             fails: Vec::new(),
             triggers: Vec::new(),
             retry: Vec::new(),

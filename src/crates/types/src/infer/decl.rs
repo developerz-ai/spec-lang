@@ -87,6 +87,7 @@ impl<'p> Infer<'p> {
                     b.place(&m.place);
                 });
                 b.guards(&r.guards);
+                r.entries.iter().for_each(|e| b.entry(&e.place));
                 let given = b.code(&r.body, r.result.as_ref());
                 self.inferred(d, r.result.as_ref(), given);
             }

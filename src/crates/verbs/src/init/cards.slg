@@ -3,14 +3,14 @@ pub type Person = Ana | Bob | Cleo;
 state cards: Map[Person, Int];
 
 @why("every cup is a stamp")
-@uses(cards.write)
+@uses(cards[who].write)
 pub rule buy(who: Person) -> Int = {
   cards[who] = (cards[who] else 0) + 1;
   return cards[who];
 }
 
 @why("who has two cards may put them together")
-@uses(cards.write)
+@uses(cards[to].write, cards[from].write)
 @guard(from != to else SameCard)
 @guard(from in cards and to in cards else NoCard)
 pub rule join(from: Person, to: Person) -> Int = {

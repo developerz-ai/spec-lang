@@ -26,6 +26,7 @@
 //! `unsupported`, never a silent drop.
 
 pub mod core;
+pub mod entries;
 pub mod error;
 pub mod expr;
 mod form;

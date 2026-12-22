@@ -3,6 +3,7 @@
 mod altitude;
 mod call;
 mod contract;
+pub(crate) mod entries;
 mod env;
 mod judge;
 mod number;

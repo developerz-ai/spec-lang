@@ -1,0 +1,26 @@
+// The note names one seat. A write that is seen to reach another one is refused where it stands.
+type Role = Owner | Member;
+type Seat(org: Int, user: Int);
+state seats: Map[Seat, Role] = Map();
+
+@why("an owner shares the keys")
+@uses(seats[Seat(org, user: user)].write)
+pub rule promote(org: Int, user: Int) = {
+  let seat = Seat(org, user: user);
+  seats[seat] = Owner;
+  seats[Seat(org, user: user + 1)] = Member; //~ E-EFFECT-UNDECLARED
+  for s in seats.keys { seats[s] = Owner; }  //~ E-EFFECT-UNDECLARED
+  seats = Map();                             //~ E-EFFECT-UNDECLARED
+}
+
+@why("one seat is free again")
+@uses(seats[Seat(org, user: user)].write)
+pub rule leave(org: Int, user: Int) = {
+  seats.remove(Seat(org, user: user));
+}
+
+test comes_and_goes = {
+  promote(1, user: 2);
+  leave(1, user: 2);
+  assert seats.size == 0;
+}

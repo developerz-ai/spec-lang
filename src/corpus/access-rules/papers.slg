@@ -28,7 +28,7 @@ fn acts_for(by: UserId, user: UserId) -> Bool = by == user or users[by].kind.is(
 @why("whoever is a member may write a paper of their own")
 @access(member(by))
 @guard(not (id in papers) else Taken)
-@uses(papers.write)
+@uses(papers[id].write)
 pub rule write(by: UserId, id: PaperId, title: Text) = {
   papers[id] = Paper(owner: by, title: title);
 }
@@ -36,7 +36,7 @@ pub rule write(by: UserId, id: PaperId, title: Text) = {
 @why("an agent does the small work of the one it acts for")
 @access(acts_for(by, user: papers[id].owner))
 @guard(not papers[id].locked else Locked, title != papers[id].title else Same)
-@uses(papers.write)
+@uses(papers[id].write)
 pub rule rename(by: UserId, id: PaperId, title: Text) = {
   papers[id].title = title;
 }
@@ -44,7 +44,7 @@ pub rule rename(by: UserId, id: PaperId, title: Text) = {
 @why("handing out a paper is done in person, never by an agent")
 @access(papers[id].owner == by, person(by) else InPerson)
 @guard(to in users else NoSuchUser)
-@uses(papers.write, users.read)
+@uses(papers[id].write, users.read)
 pub rule share(by: UserId, id: PaperId, to: UserId) = {
   papers[id].readers.insert(to);
 }
@@ -53,13 +53,13 @@ pub rule share(by: UserId, id: PaperId, to: UserId) = {
 @access(member(by))
 @access(admin(by) else Forbidden)
 @guard(id in papers else NoPaper)
-@uses(papers.write)
+@uses(papers[id].write)
 pub rule lock(by: UserId, id: PaperId) = {
   papers[id].locked = true;
 }
 
 @why("a paper goes with everything its owner may do to it")
-@uses(papers.write, users.read)
+@uses(papers[id].write, users.read)
 pub rule rename_and_share(by: UserId, id: PaperId, title: Text, to: UserId) = {
   rename(by, id: id, title: title);
   share(by, id: id, to: to);
@@ -84,7 +84,7 @@ rule rename_quietly(id: PaperId) -> Bool = {
 
 @why("an agent is told for whom it acts, and the name it finds is not one of the body")
 @access(users[by].kind.is(Agent(of)) and papers[id].owner == of)
-@uses(papers.write)
+@uses(papers[id].write)
 pub rule sign(by: UserId, id: PaperId) = {
   let of = "for {papers[id].owner}";
   papers[id].title = "{papers[id].title}, {of}";
@@ -92,7 +92,7 @@ pub rule sign(by: UserId, id: PaperId) = {
 
 @why("a member may be taken away, and with that all they may do")
 @access(admin(by))
-@uses(users.write)
+@uses(users[user].write)
 pub rule expel(by: UserId, user: UserId) = {
   users.remove(user);
 }

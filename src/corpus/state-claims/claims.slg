@@ -21,7 +21,7 @@ pub rule stretch(lo: Int) -> () = {
 }
 
 @why("a write to a claimed map")
-@uses(few.write)
+@uses(few[k].write)
 pub rule put(k: Int, v: Int) -> () = {
   few[k] = v;
 }

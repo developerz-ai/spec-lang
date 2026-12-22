@@ -12,7 +12,7 @@ const LEASE: Time = 5min;
 fn busy(box: Id[Box]) -> Bool =
   tasks.values.any(it.life.is(Running(box, _)));
 
-@uses(tasks.write, clock.read)
+@uses(tasks[id].write, clock.read)
 @guard(tasks[id].life == Queued else NotQueued)
 @guard(not busy(box) else Busy)
 @guard(tasks[id].tries < 3 else Spent)
@@ -21,14 +21,14 @@ rule claim(id: Id[Task], box: Id[Box]) = {
   tasks[id].life = Running(box, until: now() + LEASE);
 }
 
-@uses(tasks.write, clock.read)
+@uses(tasks[id].write, clock.read)
 @guard(tasks[id].life.is(Running(box, until)) and now() < until else NotYours)
 rule beat(id: Id[Task], box: Id[Box]) = {
   tasks[id].life = Running(box, until: now() + LEASE);
 }
 
 @why("work that outlived its lease may already be someone else's")
-@uses(tasks.write, clock.read)
+@uses(tasks[id].write, clock.read)
 @guard(tasks[id].life.is(Running(box, until)) and now() < until else NotYours)
 rule finish(id: Id[Task], box: Id[Box]) = {
   tasks[id].life = Done;

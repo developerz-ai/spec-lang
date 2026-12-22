@@ -1,0 +1,40 @@
+// One edit for the whole note, whatever it names: two states here, and an effect that stays. A name that no write goes to
+// is no effect either.
+state seats: Map[Int, Text] = Map();
+state paid: Map[Int, Int] = Map();
+state log: List[Int] = [];
+
+@why("a seat is bought")
+@uses(seats.write, log.write, paid.write) //~ W-LINT-EFFECT-UNUSED
+pub rule buy(no: Int, who: Text, n: Int) = {
+  seats[no] = who;
+  paid[no] = n;
+  log.push(no);
+}
+
+@why("a seat is free again")
+@uses(seats[no].write, paid[no + 1].write, paid[no].write) //~ W-LINT-EFFECT-UNUSED
+pub rule free(no: Int) = {
+  seats.remove(no);
+  paid.remove(no);
+}
+
+@why("any seat: which one the list says")
+@uses(seats.write)
+pub rule clear(from: List[Int]) = {
+  for no in from { seats.remove(no); }
+}
+
+@why("worked out from what is given, so it may be named and need not be")
+@uses(seats.write)
+pub rule next(no: Int) = {
+  seats[no + 1] = "x";
+}
+
+test sold = {
+  buy(1, who: "ana", n: 3);
+  next(1);
+  clear([2]);
+  free(1);
+  assert seats.size + paid.size == 0 and log == [1];
+}

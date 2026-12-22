@@ -11,7 +11,7 @@ state shipped: List[Text];
 state orders: Int = 0;
 
 @why("stock arrives in whole lots")
-@uses(stock.write, out.write)
+@uses(stock[item].write, out.write)
 @guard(qty > 0 else NotPositive)
 pub rule receive(item: Text, qty: Int) = {
   stock[item] = (stock[item] else 0) + qty;
@@ -46,7 +46,7 @@ pub rule split(item: Text, ways: Int) -> Int = {
 }
 
 @why("an audit that writes its mark first and then finds the fault leaves no mark")
-@uses(stock.write, orders.write, out.write)
+@uses(stock["audited"].write, orders.write, out.write)
 pub rule audit(limit: Int) = {
   orders = 0;
   stock["audited"] = 1;

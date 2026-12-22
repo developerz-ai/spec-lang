@@ -1,6 +1,6 @@
 # 011 Writes name their entries
 
-**Status:** accepted, 2026-12-22; not built. `@uses(seats[k].write)` parses, and the checker answers `E-NAME-UNKNOWN`.
+**Status:** accepted, 2026-12-22. The checker, the engine, the LIR evaluator and every printer that takes the LIR have it; passing `s[k]` to a `mut` parameter and a key made of `Id.fresh()` wait for the forms themselves, which no backend runs yet.
 
 **Decision.** The write effect of a state may name the entries it means, by the key they have:
 
@@ -18,13 +18,13 @@ This rule writes one seat. A line in it that writes another seat is an error, wh
 
 | Question | Answer |
 |---|---|
-| what a key may be | an expression over the parameters, constants and states, with no effect but reading. It is read in the world before the rule, as a guard is, so `tasks[next_no].write` is the entry the counter names |
+| what a key may be | an expression over the parameters, constants and states, with no effect but reading. It is read in the world before the rule, as a guard is, so `tasks[next_no].write` is the entry the counter names. A task reads it before its first step, and once for a try, however often its body runs again |
 | several | several effects: `@uses(accounts[from].write, accounts[to].write)` |
 | a part | `tasks[no].title.write` is one field. A name covers what is under it, so `tasks[no].write` covers every field |
 | an entry that is new | an id the rule makes: `@uses(bookings[Id.fresh()].write)`, the entry under a name bound to `Id.fresh()` in the body |
 | which verbs write an entry | `s[k] = v`, `s[k].f = v`, `s.remove(k)`, `s.insert(k)` of a set, and passing `s[k]` to a `mut` parameter: the entry `k` |
 | which write them all | `s = v`, so `s = Map()` too; there is no `clear`. In a list, `xs[i] = v` writes one place, and `push` and `remove` write the list |
-| a rule that calls a rule | writes what the called one writes, with the arguments put in for its parameters. The write is asked of every rule on the way. A rule that calls itself writes the whole state |
+| a rule that calls a rule | writes what the called one writes, with the arguments put in for its parameters. Where an argument does not tell the entry, the claim is asked at the call. A rule that calls itself writes the whole state |
 | private rules, listeners | inferred, nothing is written. A listener has its own commit and its own note |
 
 What a write is, is decided on the source alone:
@@ -33,8 +33,24 @@ What a write is, is decided on the source alone:
 |---|---|---|
 | is the named one, once every `let` is put in for its name | seen to be allowed | nothing, and nothing is left to check when it runs |
 | is made of parameters, constants and states not yet written, and is not a named one; or runs over the state itself (`for k in seats.keys`); or there is no key | seen to be another | `E-EFFECT-UNDECLARED` at the write, with two edits: the named key, or the wider note |
-| came from a list, a `var`, or a state that the rule, or one it called, has written already: in `m[n] = next()` the value comes first | not seen | a claim, asked at the write like the range of a field: `E-CLAIM` with the rule, the entry and the note |
+| came from a list, a `var`, a loop over the state's keys behind an `if` that looks at the key, or a state that the rule, or one it called, has written already: in `m[n] = next()` the value comes first | not seen | a claim, asked at the write like the range of a field: `E-CLAIM` with the rule, the entry and the note |
 | comes from a list the rule was given, one entry after another: `for k in keys { seats[k] = Owner; }` | without a name in the signature | the rule keeps `seats.write`, and a law says which entries it leaves alone |
+
+**A call asks before it runs**, of every entry that the called rule's note names, so no half of a rule happens before the claim is broken. The caller looks at the note and not at the body: an entry that the called rule may write counts, whether or not it then does.
+
+```slg
+@why("one task is done")
+@uses(tasks[no].write)
+pub rule done(no: TaskNo) = { tasks[no].status = Done; }
+
+@why("a box is empty when its last task is done")
+@uses(tasks[last].write)
+pub rule finish(last: TaskNo) = {
+  for t in tasks.values.filter(it.no >= last) { done(t.no); }   // asked here: is `t.no` the task `last`?
+}
+```
+
+A private rule is seen through: what it writes under its parameters, its caller writes under the arguments. Where its own text does not tell the entry and it has no note, a caller that names entries is refused with `E-EFFECT-UNDECLARED` at that write, and the edit is the note: `@uses(tasks[n].write)` on the private rule, which then asks for itself. No note can say it when no parameter leads to the entry; then the caller has to keep `tasks.write`.
 
 **A note wider than its rule is a warning.** When every write of a rule is seen to go to entries that can be named, `seats.write` lists an effect the rule never has. That is `W-LINT-EFFECT-UNUSED`, and its edit is the narrower note. It is what makes the wide note worth reading: in a program without warnings, `seats.write` says that the parameters do not tell which seats. The narrower note is asked for only where each key is a parameter, a constant, a state, a field of one, or a record made of these; `orders[order + 1].write` is allowed and not asked for, and so is a field.
 
@@ -60,7 +76,7 @@ What a write is, is decided on the source alone:
 | noticed by the program's checks | 21 |
 | of these, only by a law written for this very mistake | 4, all of the todo app |
 | noticed by nobody | 3: `promote` of the seats, `accept` for the members and `resend` of the invites |
-| the note would refuse | 24, at the planted line, by the second row above: its key comes from `s.keys`. Read off the syntax tree by a script, since the check is not built |
+| the checker refuses with the narrow note | 24, at the planted line, by the second row above: its key comes from `s.keys`. The same 22 rules without the planted line pass |
 
 **Rejected.** *A law per module, as in the todo app*: that is what notices all four mistakes there, and none of the five ports has one. It is written by hand, far from the rule, and sampled. *Infer the entries and only show them*: a mistake would then be its own description. *A note of its own, `@modifies`*: a second way to say what a rule may write. *Sets of entries* (`tasks[it.box == box].write`): the rules that look for their entries keep the wide note and a law. *Reads as well*: a read changes nothing, and what a narrower read would find was not tried. *Compare the world after the rule with the one before*: it would name no line, and a write of the same value would pass although two rules may meet there.
 

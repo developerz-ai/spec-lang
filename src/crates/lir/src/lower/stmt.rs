@@ -47,15 +47,17 @@ impl<'p> Code<'_, 'p> {
             }
             S::Assign { place, value } => {
                 let v = self.expr(value)?;
-                StmtKind::Assign { place: self.place(place)?, value: v }
+                let write = StmtKind::Assign { place: self.place(place)?, value: v };
+                self.ask_write(place, false, write, out)
             }
-            S::Mutate { place, op, args } => {
+            S::Mutate { place, op: ir_op, args } => {
                 let args = self.exprs(args)?;
                 let p = self.place(place)?;
-                let Some(op) = mutation(&p.ty, *op) else {
-                    return Err(self.unsupported(span, format!("`{op:?}` of this value")));
+                let Some(op) = mutation(&p.ty, *ir_op) else {
+                    return Err(self.unsupported(span, format!("`{ir_op:?}` of this value")));
                 };
-                StmtKind::Mutate { place: p, op, args }
+                let is_keyed = ir::entries::is_keyed(self.low.prog, place, *ir_op);
+                self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args }, out)
             }
             S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
             S::Expr(e) => self.alone(e)?,

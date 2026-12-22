@@ -1,0 +1,215 @@
+// writes-name-entries pins: `@uses(cells[no].write)` lets a rule write that entry and what is in it, whichever way the
+// key comes: through a `let`, a condition, a default, a call, a state that is written meanwhile. Where the text does not
+// tell which entry it is, the run asks, before the write or before the call, and stops at one that is not named.
+
+type Role = Owner | Member;
+type Seat(org: Int, user: Int);
+type Cell(n: Int, tags: Set[Text] = Set(), rows: List[Int] = []);
+
+const HOME: Text = "home";
+state seats: Map[Seat, Role] = Map();
+state cells: Map[Int, Cell] = Map();
+state open: Set[Int] = Set();
+state next: Int = 1;
+state spots: Map[Text, Int] = Map();
+state slots: List[Int] = [0, 0, 0];
+state nested: Map[Int, Map[Int, Int]] = Map();
+
+@why("one of two seats, chosen in a condition")
+@uses(seats[Seat(org, user: a)].write, seats[Seat(org, user: b)].write)
+pub rule either(org: Int, a: Int, b: Int, first: Bool) = {
+  let who = if first then a else b;
+  seats[Seat(org, user: who)] = Owner;
+  for u in [a, b] { seats[Seat(org, user: u)] = Member; }
+}
+
+@why("a loop that looks for the one it names")
+@uses(seats[Seat(org, user: user)].write)
+pub rule found(org: Int, user: Int) = {
+  let mine = Seat(org, user: user);
+  for s in seats.keys {
+    if s == mine { seats[s] = Owner; }
+  }
+  for s in seats.keys.filter(it == mine) { seats[s] = Member; }
+}
+
+@why("the entry the counter names, after the counter moved")
+@uses(cells[next].write, next.write)
+pub rule add() = {
+  let no = next;
+  next = next + 1;
+  cells[no] = Cell(no);
+}
+
+@why("a part of one entry")
+@uses(cells[no].tags.write, open[no].write)
+pub rule tag(no: Int, word: Text) = {
+  cells[no].tags.insert(word);
+  cells[no].tags.remove("old");
+  open.insert(no);
+}
+
+@why("what is under a name is named")
+@uses(cells[no].write)
+pub rule fill(no: Int, n: Int) = {
+  cells[no].rows.push(n);
+  cells[no].rows[0] = n;
+  cells[no] = cells[no].with(n: n);
+}
+
+@why("a name of its own")
+@uses(spots[HOME].write)
+pub rule home() = {
+  spots[HOME] = 1;
+}
+
+@why("one place of a list")
+@uses(slots[i].write)
+pub rule slot(i: Int, n: Int) = {
+  slots[i] = n;
+  for k in 0..=2 {
+    if k == i { slots[k] = n; }
+  }
+}
+
+@why("two keys deep")
+@uses(nested[a][b].write)
+pub rule deep(a: Int, b: Int) = {
+  nested[a][b] = 1;
+}
+
+@why("starts a row")
+@uses(nested[a].write)
+pub rule row(a: Int) = {
+  nested[a] = Map();
+}
+
+rule mark(no: Int, n: Int = 7) = {
+  cells[no] = Cell(n);
+}
+
+@why("through a private rule and its default")
+@uses(cells[no].write)
+pub rule marks(no: Int) = {
+  mark(no);
+  mark(no, n: 8);
+}
+
+@why("gives to a cell")
+@uses(cells[to].write)
+pub rule give(to: Int, n: Int) = {
+  cells[to] = Cell(n);
+}
+
+@why("asks at the call, where the key came from a list")
+@uses(cells[no].write)
+pub rule gives(no: Int) = {
+  for c in cells.keys.filter(it == no) { give(c, n: 9); }
+}
+
+test the_text_tells = {
+  either(1, a: 1, b: 2, first: true);
+  found(1, user: 2);
+  assert seats.size == 2;
+  add();
+  tag(1, word: "x");
+  assert cells[1].tags == Set("x") and open == Set(1);
+  fill(1, n: 4);
+  assert cells[1].n == 4 and cells[1].rows == [4];
+}
+
+test so_it_does_here = {
+  home();
+  slot(2, n: 5);
+  assert slots == [0, 0, 5];
+  row(1);
+  deep(1, b: 2);
+  assert nested == Map(1 -> Map(2 -> 1)) and spots == Map(HOME -> 1);
+  marks(3);
+  assert cells[3].n == 8;
+  gives(3);
+  assert cells[3].n == 9;
+}
+
+// What the run has to ask, and answers with yes.
+@why("each cell with this number, by what is written in it")
+@uses(cells[no].write)
+pub rule reset(no: Int) = {
+  for c in cells.values.filter(it.n == no) { cells[c.n] = Cell(c.n, tags: Set("reset")); }
+}
+
+@why("the cell the counter named before it moved")
+@uses(cells[next].write, next.write)
+pub rule skip() = {
+  var at = next;
+  next = next + 1;
+  at = next - 1;
+  cells[at] = Cell(at);
+}
+
+// The same, with no.
+@why("one number off")
+@uses(cells[no].write)
+pub rule resets(no: Int) = {
+  for c in cells.values.filter(it.n >= no) { cells[c.n] = Cell(0); }
+}
+
+@why("the counter has moved")
+@uses(cells[next].write, next.write)
+pub rule skips() = {
+  next = next + 1;
+  cells[next] = Cell(0);
+}
+
+@why("gives to a cell that the note does not name")
+@uses(cells[no].write)
+pub rule gives_on(no: Int) = {
+  for c in cells.keys {
+    if c >= no { give(c, n: 9); }
+  }
+}
+
+@why("the item of a set")
+@uses(open[no].write)
+pub rule shuts(no: Int) = {
+  for k in open {
+    if k >= no { open.remove(k); }
+  }
+}
+
+@given(cells -> Map(1 -> Cell(1), 2 -> Cell(2)))
+test the_run_says_yes = {
+  reset(1);
+  assert cells[1].tags == Set("reset") and cells[2].tags.size == 0;
+  skip();
+  assert next == 2 and cells[1] == Cell(1);
+}
+
+@given(cells -> Map(1 -> Cell(1), 2 -> Cell(2)))
+test a_write_to_another_entry_stops = {
+  resets(1);
+  assert cells.size == 2;
+}
+
+test a_key_is_read_before_the_rule = {
+  skips();
+  assert next == 2;
+}
+
+@given(cells -> Map(1 -> Cell(1), 2 -> Cell(2)))
+test a_call_for_another_entry_stops = {
+  gives_on(1);
+  assert cells.size == 2;
+}
+
+@given(open -> Set(1, 2))
+test an_item_of_a_set_is_an_entry = {
+  shuts(1);
+  assert open.size == 0;
+}
+
+@given(open -> Set(1, 2))
+test and_the_named_one_goes = {
+  shuts(2);
+  assert open == Set(1);
+}

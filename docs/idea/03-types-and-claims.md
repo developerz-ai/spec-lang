@@ -101,7 +101,7 @@ const a2: Id[Account] = Id(2);
 const ana: Id[User] = Id(1);
 
 @why("money moves; it is never created or destroyed")
-@uses(accounts.write)
+@uses(accounts[from].write, accounts[to].write)
 @access(accounts[from].owner == by)
 @guard(to in accounts else NotFound, from != to else SameAccount)
 @guard(n > 0USD else NotPositive, accounts[from].balance >= n else Insufficient)
@@ -149,7 +149,7 @@ type Page = VirtAddr where self mod 4KiB == 0;
 type Perm = PermBits where not (self.write and self.exec);
 state spaces: Map[Asid, Space];
 
-@uses(spaces.write, cpu.tlb, irq.off)
+@uses(spaces[s].write, cpu.tlb, irq.off)
 @fails(OutOfMemory)
 @guard(not spaces[s].maps(va) else AlreadyMapped)
 @post(

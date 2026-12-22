@@ -24,7 +24,7 @@ fn open(s: Seat, t: Time) -> Bool = match s {
 }
 
 @why("a buyer gets ten minutes to pay")
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(open(seats[n], now()) else Taken)
 pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   let until = now() + 10min;
@@ -32,7 +32,7 @@ pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   return until;
 }
 
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(seats[n].is(Held(by, until)) and now() < until else NotHeld)
 pub rule buy(by: Id[User], n: SeatNo) = { seats[n] = Sold(by); }
 
@@ -77,7 +77,7 @@ entity Task(
   done: Bool = false,
 );
 
-@uses(Task.write)
+@uses(Task[id].write)
 @access(Task[id].owner == by)
 @post(result.done)
 pub rule complete(by: Id[User], id: Id[Task]) -> Task = {
@@ -531,7 +531,7 @@ fn tx_of(r: Record) -> TxId = match r {
 
 fn recover(disk: List[Record]) -> List[Record] = disk.filter(r => Commit(tx_of(r)) in disk);
 
-@uses(wal.write, cache.write, writers.write)
+@uses(wal.write, cache[id].write, writers[id].write)
 @guard(cache[id].has_room(key, value) else PageFull)
 @post(cache[id].lsn == result, cache[id].get(key) == Some(value))
 pub rule put(tx: TxId, id: PageId, key: Bytes, value: Bytes) -> Lsn = {
@@ -554,7 +554,7 @@ pub rule commit(tx: TxId) -> Lsn = {
   return lsn;
 }
 
-@uses(cache.write, writers.write, wal.read, acked.read, disk.write)
+@uses(cache[id].write, writers[id].write, wal.read, acked.read, disk.write)
 @guard(cache[id].lsn.int <= wal.durable else WalFirst, (writers[id] else Set()).all(it in acked) else Pinned)
 pub rule evict(id: PageId) = machine {
   disk.pwrite(cache[id].encode(), at: id.int * 8KiB);

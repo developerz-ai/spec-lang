@@ -16,7 +16,7 @@ fn moved(x: Id[Account], xs: List[Entry]) -> Int =
 
 @why("the same request, sent again, is the same transfer")
 @idempotent(request)
-@uses(accounts.write, history.write)
+@uses(accounts[from].write, accounts[to].write, history.write)
 @guard(from in accounts and to in accounts else NoAccount)
 @guard(from != to else SameAccount)
 @guard(amount > 0 else NotPositive)

@@ -9,7 +9,7 @@ use crate::names::NameTarget;
 use crate::program::*;
 use crate::shape::open;
 use crate::ty::{Brand, TraceSet, Ty, TyArg};
-use crate::visit::walk_expr;
+use crate::visit::{keys, walk_expr};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How one declaration refers to another.
@@ -189,6 +189,7 @@ impl Collector<'_> {
                 self.contracts(&rule.pre);
                 self.guards(&rule.guards);
                 self.phase = Phase::Body;
+                rule.entries.iter().flat_map(|n| keys(&n.place)).for_each(|e| self.expr(e));
                 rule.body.expr().into_iter().for_each(|e| self.expr(e));
                 self.contracts(&rule.post);
                 rule.fails.iter().for_each(|e| self.error(e));

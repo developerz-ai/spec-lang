@@ -5,6 +5,7 @@ mod checks;
 mod code;
 mod cond;
 mod decls;
+mod entries;
 mod expr;
 mod handlers;
 mod instance;

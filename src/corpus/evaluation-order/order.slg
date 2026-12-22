@@ -26,7 +26,7 @@ fn unused(xs: List[Int]) -> Int = {
 }
 
 @why("the value, then the key, then what each must be")
-@uses(m.write)
+@uses(m[k].write)
 pub rule put(k: Int, xs: List[Int]) -> Int = {
   m[k] = head(xs);
   return 1;

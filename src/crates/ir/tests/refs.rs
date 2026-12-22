@@ -85,6 +85,19 @@ fn a_write_is_a_reference() {
     assert_eq!(decl_refs(&p)[&up], states.into());
 }
 
+/// The run reads the key of an entry that a note names, so a rule leans on what stands in it.
+#[test]
+fn a_key_in_a_note_is_a_reference() {
+    let p = module(
+        "const HOME: Int = 7;\nstate next: Int = 0;\nstate m: Map[Int, Int];\n\
+         @uses(m[HOME].write, m[next + 1].write)\nrule put(n: Int) = { m[n] = 1; }\n",
+    );
+    let put = p.find_decl("put").unwrap();
+    let found = ["HOME", "next"].map(|s| p.find_decl(s).unwrap());
+    assert!(found.iter().all(|d| decl_refs(&p)[&put].contains(d)));
+    assert!(refs_of(&p, put).iter().any(|r| r.kind == RefKind::Reads && r.to == Target::Decl(found[1])));
+}
+
 #[test]
 fn a_world_of_a_trace_is_read_by_the_name_of_a_state() {
     let p = module(
