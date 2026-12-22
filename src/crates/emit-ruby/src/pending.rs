@@ -37,7 +37,6 @@ pub const PENDING: &[Form] = &[
     given_places,
     given_calls,
     installs,
-    laws,
     operations,
     note_values,
 ];
@@ -62,10 +61,6 @@ fn given_calls(lir: &Lir) -> Vec<Diag> {
     };
     let tests = lir.tests.iter().filter(|t| !t.given.iter().all(sets));
     tests.map(|t| of(&t.info, "a call in `@given`")).collect()
-}
-
-fn laws(lir: &Lir) -> Vec<Diag> {
-    lir.laws.iter().filter(|l| l.trace.is_none()).map(|l| of(&l.info, "a law of one world")).collect()
 }
 
 /// An operation that takes any argument, or that the kernel performs.
