@@ -2,7 +2,7 @@
 
 ## Result
 
-**Done, with one gate red for reasons outside this folder.** One source of Raft, checked against the five guarantees of the paper's figure 3, printed as four programs that elect a leader and agree on a log over pipes. `spec-lang test src --deny warnings` passes all 55 checks. At default settings the laws alone find eleven of thirteen planted mistakes on at least one of five seeds, and six of them on every one. On no seed do they find the other two, the paper's figure 8 and the mistake of 2015: those need a start in the middle of their story.
+**Done.** One source of Raft, checked against the five guarantees of the paper's figure 3, printed as four programs that elect a leader and agree on a log over pipes. `spec-lang test src --deny warnings` passes all 55 checks. At default settings the laws alone find eleven of thirteen planted mistakes on at least one of five seeds, and six of them on every one. On no seed do they find the other two, the paper's figure 8 and the mistake of 2015: those need a start in the middle of their story.
 
 ## Spec errors
 
@@ -14,11 +14,11 @@ Places where the source, the card or the toolchain was wrong or silent.
 | 2 | the toolchain's `E-VACUOUS` | with one move a step, drawn evenly, no trace of 1000 committed an entry: Leader Completeness held because nothing was ever complete | fixed in the program: a client's request finds a leader (§5.1), a leader speaks at once, and up to three messages arrive after each move |
 | 3 | `--mutate` | 14 of 106 small changes of `server.slg` were noticed by nothing: figure 3 says nothing of a clause that only helps the cluster to go on | fixed: `raft.tests.turns` has an example for each clause |
 | 4 | the vectors | two answers worked out by hand were wrong, the same in all four programs: `nextIndex` starts after the leader's last entry (figure 2), for a server that joins later too | fixed in the vectors, from the paper |
-| 5 | a trace start | a private rule that only other rules call is a step of a "reached" start, with arguments nobody gives it. Every law failed on a turn no server can take | open, decided: such a rule will build no start. Here one public rule stands over pure functions |
+| 5 | a trace start | a private rule that only other rules call is a step of a "reached" start, with arguments nobody gives it. Every law failed on a turn no server can take | fixed in the toolchain: such a rule builds no start unless the law traces it. Here one public rule stands over pure functions |
 | 6 | the card | a trace "starts from `@given`", says rule 2; `@given` on a law is `E-NOTE-PLACE` | open, decided: it will be allowed. Here `cluster.seen` holds the last world as text and a law says they agree, so that no drawn world is a start |
-| 7 | C++ and the lowered form | a `fold` into a `Set` was lowered to a wrong type | open in the toolchain; the source uses a loop |
-| 8 | the four stores | Ruby keeps the states of the app's modules, the others every state of the program | open, decided: the modules whose rules the app can reach |
-| 9 | clippy | the printed Rust does not pass its own gate's lints, 20 places | open in the toolchain. The checks and the answers of the printed Rust are right |
+| 7 | C++ and the lowered form | a `fold` into a `Set` was lowered to a wrong type | fixed in the toolchain; the source uses a loop |
+| 8 | the four stores | Ruby keeps the states of the app's modules, the others every state of the program | fixed in the toolchain: an app stores the states of the modules whose rules it can reach. One session leaves the same bytes in all four stores |
+| 9 | clippy | the printed Rust does not pass its own gate's lints, 20 places | fixed in the toolchain |
 
 ## The mistakes
 
