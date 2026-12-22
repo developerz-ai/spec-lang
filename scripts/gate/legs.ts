@@ -182,7 +182,7 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh scripts/poc/template/bin/*",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/*",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,

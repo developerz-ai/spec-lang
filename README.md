@@ -18,11 +18,22 @@
 ## Try it
 
 ```bash
+cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli   # Rust 1.100 or newer
+spec-lang init coffee --app cli && cd coffee
+spec-lang test                 # examples and tests pass, and no trace of calls breaks the law
+spec-lang run cards.buy ana    # what a call answers and changes, without building anything
+spec-lang build                # print the app; the line it says starts it
+spec-lang explain              # the language in ten lessons, and every message explained
+```
+
+`init` says which line to take out next. The test still passes and the code reads fine; the law breaks, because random calls found what nobody asked: what if somebody joins a card with itself? [`docs/learn`](docs/learn/README.md) leads there in ten short steps.
+
+The same in a browser, with laws that break while you type:
+
+```bash
 play/bin/build                 # the interpreter as WebAssembly, in one page
 xdg-open play/dist/index.html  # no server, no network
 ```
-
-Three tests pass and the code reads fine. The law still breaks, because random calls found what nobody asked: what if Bob pays Bob?
 
 <p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with every step and the balance before and after"></p>
 
