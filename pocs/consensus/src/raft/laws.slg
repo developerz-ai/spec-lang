@@ -1,0 +1,52 @@
+// raft.laws: figure 3 of the paper, word for word, each a law over every history of the cluster.
+
+use raft.model.Role;
+use raft.cluster.World;
+use raft.cluster.happens;
+
+@why("Election Safety: at most one leader can be elected in a given term. §5.2")
+law election_safety(t: Trace[happens]) =
+  t.states.all(w => one_leader_a_term(w.world));
+
+pub fn one_leader_a_term(w: World) -> Bool = w.elected.values.all(it.size <= 1);
+
+@why("Leader Append-Only: a leader never overwrites or deletes entries in its log; it only appends new entries. §5.3")
+law leader_append_only(t: Trace[happens]) =
+  t.steps.all(s => leaders_only_append(s.before.world, now: s.after.world));
+
+pub fn leaders_only_append(was: World, now: World) -> Bool = was.servers.keys.all(n => {
+  let one = was.servers[n];
+  let two = now.servers[n];
+  return one.role.is(Leader(_, _))
+      and two.role.is(Leader(_, _))
+      and one.kept.term == two.kept.term implies
+    two.kept.log.take(one.kept.log.size) == one.kept.log;
+});
+
+@why("Log Matching: if two logs contain an entry with the same index and term, then the logs are identical in all entries up through the given index. §5.3")
+law log_matching(t: Trace[happens]) =
+  t.states.all(w => logs_match(w.world));
+
+pub fn logs_match(w: World) -> Bool = {
+  let logs = w.servers.values.map(s => s.kept.log);
+  return logs.all(one => logs.all(two => {
+    let same = (0..<one.size.min(two.size)).filter(i => one[i].term == two[i].term);
+    return same.size == 0 or one.take(same.last + 1) == two.take(same.last + 1);
+  }));
+}
+
+@why("Leader Completeness: if a log entry is committed in a given term, then that entry will be present in the logs of the leaders for all higher-numbered terms. §5.4")
+law leader_completeness(t: Trace[happens]) =
+  t.states.all(w => leaders_are_complete(w.world));
+
+pub fn leaders_are_complete(w: World) -> Bool = w.servers.values
+  .filter(s => s.role.is(Leader(_, _)))
+  .all(s =>
+    w.applied.all(a => s.kept.term > a.in implies s.kept.log.get(a.index) == Some(a.entry)));
+
+@why("State Machine Safety: if a server has applied a log entry at a given index to its state machine, no other server will ever apply a different log entry for the same index. §5.4.3")
+law state_machine_safety(t: Trace[happens]) =
+  t.states.all(w => machines_agree(w.world));
+
+pub fn machines_agree(w: World) -> Bool =
+  w.applied.all(a => w.applied.all(b => a.index == b.index implies a.entry == b.entry));

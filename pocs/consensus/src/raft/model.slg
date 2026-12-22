@@ -1,0 +1,81 @@
+// raft.model: what a server keeps, what servers say to each other, and what a log says of itself. No state, no effects.
+// Every § is a section of the paper (Ongaro and Ousterhout, "In Search of an Understandable Consensus Algorithm",
+// extended version); §§ of Ongaro's dissertation are written D§.
+
+pub type ServerNo = 1..=5;
+
+@why("time is divided into terms, numbered by consecutive integers; each begins with an election (§5.1)")
+pub type Term = Int where self >= 0;
+
+pub type Index = Int where self >= 0;
+pub type Value = 0..=9;
+
+@why("the servers that count; somebody always does")
+pub type Members = Set[ServerNo] where self.size > 0;
+
+@why("a cluster's configuration is an entry of the log like any other (D§4.1)")
+pub type What = Put(value: Value) | Cluster(of: Members);
+
+pub type Entry(term: Term, what: What);
+
+pub type Place(term: Term, index: Index);
+
+@why("what is on stable storage before a server answers anybody (figure 2, persistent state)")
+pub type Kept(term: Term = 0, vote: Option[ServerNo] = none, log: List[Entry]);
+
+pub type Role =
+  Follower
+  | Candidate(votes: Set[ServerNo])
+  | Leader(next: Map[ServerNo, Index], held: Map[ServerNo, Index]);
+
+@why("all but `kept` is gone when a server stops (figure 2, volatile state)")
+pub type Server(kept: Kept, role: Role = Follower, commit: Index = 0);
+
+@why("the two calls of §5.1 and their answers; an answer to `Append` says how far the log is now known to agree")
+pub type Says =
+  AskVote(last: Place)
+  | Vote(yes: Bool)
+  | Append(after: Place, entries: List[Entry], commit: Index)
+  | Appended(upto: Option[Index]);
+
+pub type Message(from: ServerNo, to: ServerNo, term: Term, says: Says);
+
+pub fn end(log: List[Entry]) -> Place = Place(log.last.term, index: log.size - 1);
+
+@why("of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1)")
+@cases(
+  (Place(2, index: 1), Place(1, index: 5)) -> true,
+  (Place(1, index: 5), Place(2, index: 1)) -> false,
+  (Place(2, index: 3), Place(2, index: 3)) -> true,
+  (Place(2, index: 2), Place(2, index: 3)) -> false,
+)
+pub fn up_to_date(theirs: Place, mine: Place) -> Bool =
+  theirs.term > mine.term or theirs.term == mine.term and theirs.index >= mine.index;
+
+@why("two logs that agree on one entry agree on all before it, so this is all a follower asks (§5.3)")
+pub fn agrees(log: List[Entry], at: Place) -> Bool = match log.get(at.index) {
+  Some(e) => e.term == at.term;
+  none => false;
+}
+
+@why("the latest configuration in the log counts, committed or not (D§4.1)")
+pub fn members(log: List[Entry]) -> Set[ServerNo] = {
+  var latest: Set[ServerNo] = Set();
+  for e in log {
+    match e.what {
+      Cluster(of) => { latest = of; }
+      Put(_) => {}
+    }
+  }
+  return latest;
+}
+
+@why("any two majorities of one configuration share a server")
+@cases(
+  (Set(1, 2, 3), Set(1, 2)) -> true,
+  (Set(1, 2, 3), Set(1, 4, 5)) -> false,
+  (Set(1, 2, 3, 4), Set(1, 2)) -> false,
+  (Set(), Set(1)) -> false,
+)
+pub fn majority(of: Set[ServerNo], yes: Set[ServerNo]) -> Bool =
+  of.filter(it in yes).size * 2 > of.size;

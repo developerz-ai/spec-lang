@@ -1,0 +1,41 @@
+// raft.tests.lines: one server as whoever runs it sees it: what happens to it goes in, lines come out.
+
+use raft.node;
+
+test a_server_leads_and_agrees = {
+  node.start(2);
+  node.ask(7) -> fail NotLeader;
+  node.time_out();
+  assert out.text == "2 1 1 ask 0 0\n2 3 1 ask 0 0\n";
+  node.hear("3 2 1 yes");
+  node.ask(7);
+  node.hear("3 2 1 upto 1");
+  node.show();
+  assert out.text.contains("leader 1 1 0=1,2,3 1:7\n");
+}
+
+@given(a_server_leads_and_agrees)
+test it_changes_the_cluster_once_at_a_time = {
+  node.change(4);
+  node.change(5) -> fail TooSoon;
+  node.show();
+  assert out.text.contains("2 4 1 append 0 0 1 1:7 1=1,2,3,4\n");
+  assert out.text.contains("leader 1 1 0=1,2,3 1:7 1=1,2,3,4\n");
+}
+
+@why("what it knows of the others and of what is committed is gone; its term, its vote and its log are not")
+@given(a_server_leads_and_agrees)
+test it_comes_back_with_what_it_stored = {
+  node.start(2);
+  node.show();
+  node.beat();
+  node.hear("1 2 1 ask 1 1");
+  assert out.text == "follower 1 0 0=1,2,3 1:7\n2 1 1 no\n";
+}
+
+@given(a_server_leads_and_agrees)
+test only_a_message_to_it_is_heard = {
+  node.hear("3 1 1 upto 1") -> fail NotForMe;
+  node.hear("hello") -> fail NotForMe;
+  assert out.text == "";
+}

@@ -1,0 +1,97 @@
+// raft.tests.histories: the stories the paper and its author tell, as moves. The numbers of the servers are theirs.
+
+use raft.model.ServerNo;
+use raft.model.Term;
+use raft.model.members;
+use raft.cluster.Move;
+use raft.cluster.World;
+use raft.cluster.START;
+use raft.cluster.after;
+use raft.cluster.founded;
+use raft.server;
+
+fn play(w: World, moves: List[Move]) -> World =
+  moves.fold(w, (now, move) => after(now, move: move));
+
+@why("all that is under way between two servers arrives, and all they answer to it")
+fn talk(w: World, a: ServerNo, b: ServerNo) -> World = {
+  var now = w;
+  var next = between(now, a: a, b: b);
+  while next.size > 0 {
+    now = after(now, move: Deliver(next[0], keep: false));
+    next = between(now, a: a, b: b);
+  }
+  return now;
+}
+
+fn between(w: World, a: ServerNo, b: ServerNo) -> List[Int] = (0..<w.net.size).filter(i =>
+  w.net[i].from == a and w.net[i].to == b or w.net[i].from == b and w.net[i].to == a);
+
+@why("the server stands for election until it does so in this term, and these vote; whoever led before is cut off")
+fn led_by(w: World, no: ServerNo, term: Term, votes: List[ServerNo]) -> World = {
+  var now = w.with(net: []);
+  while now.servers[no].kept.term < term { now = after(now.with(net: []), move: TimeOut(no)); }
+  return votes.fold(now, (all, n) => talk(all, a: no, b: n));
+}
+
+fn terms(w: World, no: ServerNo) -> List[Term] = w.servers[no].kept.log.map(e => e.term);
+
+test a_majority_makes_a_leader = {
+  let asked = after(START, move: TimeOut(1));
+  assert asked.net.map(m => m.to) == [2, 3] and not server.leads(asked.servers[1]);
+  let won = talk(asked, a: 1, b: 2);
+  assert server.leads(won.servers[1]) and won.elected == Map(1 -> Set(1));
+  let agreed = talk(after(won, move: Ask(1, value: 7)), a: 1, b: 2);
+  assert agreed.servers[1].commit == 1 and agreed.servers[2].commit == 0;
+  let known = talk(after(agreed, move: Beat(1)), a: 1, b: 2);
+  assert known.servers[2].commit == 1 and known.servers[3].kept.log.size == 1;
+}
+
+@why("figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another")
+fn figure_8_b() -> World = {
+  let one = led_by(founded(Set(1, 2, 3, 4, 5)), no: 1, term: 1, votes: [2, 3, 4, 5]);
+  let all = [2, 3, 4, 5].fold(after(one, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));
+  let a =
+    talk(after(led_by(all, no: 1, term: 2, votes: [3, 4]), move: Ask(1, value: 2)), a: 1, b: 2);
+  return after(led_by(a, no: 5, term: 3, votes: [3, 4]), move: Ask(5, value: 3));
+}
+
+@why("figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority")
+fn figure_8_c() -> World = {
+  let again =
+    led_by(play(figure_8_b(), moves: [Restart(1), Restart(5)]), no: 1, term: 4, votes: [2, 3]);
+  return [2, 3].fold(after(again, move: Beat(1)), (w, n) => talk(w, a: 1, b: n));
+}
+
+test an_older_entry_on_a_majority_is_not_committed = {
+  let c = figure_8_c();
+  assert server.leads(c.servers[1]) and [1, 2, 3].all(n => terms(c, no: n) == [0, 1, 2]);
+  assert terms(c, no: 4) == [0, 1] and terms(c, no: 5) == [0, 1, 3];
+  // It stopped, so it does not even know that the first entry is committed until one of its own is.
+  assert c.servers[1].commit == 0;
+  let d = led_by(c, no: 5, term: 5, votes: [2, 3, 4]);
+  assert server.leads(d.servers[5]) and [1, 2, 3, 4, 5].all(n => d.servers[n].commit <= 1);
+  let over = [1, 2, 3, 4].fold(after(d, move: Beat(5)), (w, n) => talk(w, a: 5, b: n));
+  assert [1, 2, 3, 4, 5].all(n => terms(over, no: n) == [0, 1, 3]);
+}
+
+test an_entry_of_its_own_term_commits_the_older_one = {
+  let e = [2, 3].fold(after(figure_8_c(), move: Ask(1, value: 4)), (w, n) => talk(w, a: 1, b: n));
+  assert e.servers[1].commit == 3 and terms(e, no: 3) == [0, 1, 2, 4];
+  let tried = led_by(e, no: 5, term: 5, votes: [2, 3, 4]);
+  assert not server.leads(tried.servers[5]);
+}
+
+@why("the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5")
+test a_new_leader_waits_before_it_changes_the_cluster = {
+  let c = led_by(founded(Set(1, 2, 3, 4)), no: 1, term: 1, votes: [2, 3]);
+  let settled = [2, 3, 4].fold(after(c, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));
+  let d = talk(after(settled, move: Change(1, who: 5)), a: 1, b: 5);
+  assert members(d.servers[5].kept.log) == Set(1, 2, 3, 4, 5) and d.servers[1].commit == 1;
+  let two = led_by(d, no: 2, term: 2, votes: [3, 4]);
+  assert server.leads(two.servers[2]);
+  assert after(two, move: Change(2, who: 1)) == two;
+  let safe = talk(talk(after(two, move: Ask(2, value: 2)), a: 2, b: 3), a: 2, b: 4);
+  let e = after(safe, move: Change(2, who: 1));
+  assert members(e.servers[2].kept.log) == Set(2, 3, 4);
+}

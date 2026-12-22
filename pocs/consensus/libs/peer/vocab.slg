@@ -1,0 +1,6 @@
+// peer: a program that stays and is spoken to, one line at a time, by whoever holds its two ends: a socket, a pipe, a
+// test. Its commands, its name and its store are `cli`'s; what differs is that it does not end.
+
+@why("it answers lines until its input ends")
+@allows(app)
+note serves;
