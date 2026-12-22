@@ -42,8 +42,8 @@ module Spec
         of.reject(value) || (within?(value) ? nil : "#{Spec.show(value, of)} is not in #{Spec.show(lo, of)}#{inclusive ? "..=" : "..<"}#{Spec.show(hi, of)}")
       end
 
-      # The greatest value of whole numbers.
-      def last = inclusive ? hi : hi - 1
+      # The greatest value.
+      def last = inclusive ? hi : hi.is_a?(Float) ? hi.prev_float : hi - 1
 
       # Not `Range#cover?`: a NaN is greater than every other Float.
       def within?(value)

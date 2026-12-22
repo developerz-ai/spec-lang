@@ -131,6 +131,11 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
     })
 }
 
+/// `5r`, `-1/8r`.
+fn rational(num: i128, den: i128) -> String {
+    if den == 1 { format!("{num}r") } else { format!("{num}/{den}r") }
+}
+
 /// What a property or a law is written with: `SUITE.mentions([1, 90], ["west"], times: [0]) { [[NO, LIMIT]] }`.
 fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
     let mut f = fx(g);
@@ -144,9 +149,13 @@ fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
             consts.push(code::list("", "[", &[f.dty(declared)?, value], "]"));
         }
     }
-    let times: Vec<String> = m.times.iter().map(i128::to_string).collect();
-    let times = if times.is_empty() { String::new() } else { format!(", times: [{}]", times.join(", ")) };
-    let head = format!("SUITE.mentions([{}], [{}]{times})", ints.join(", "), texts.join(", "));
+    // Only what there is: most programs have none of either.
+    let more = |name: &str, all: Vec<String>| {
+        if all.is_empty() { String::new() } else { format!(", {name}: [{}]", all.join(", ")) }
+    };
+    let times = more("times", m.times.iter().map(i128::to_string).collect());
+    let decimals = more("decimals", m.decimals.iter().map(|d| rational(d.num(), d.den())).collect());
+    let head = format!("SUITE.mentions([{}], [{}]{times}{decimals})", ints.join(", "), texts.join(", "));
     if consts.is_empty() {
         return Ok(head);
     }

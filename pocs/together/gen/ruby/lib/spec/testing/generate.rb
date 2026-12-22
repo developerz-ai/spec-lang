@@ -98,10 +98,11 @@ module Spec
       def fresh(type)
         case type.kind
         when :record then inside(type) { type.new(*type.field_types.map { |field| draw(field) }) }
-        when :range then in_range(type.lo, type.last)
+        when :range then in_range(type.lo, type.last) { near(:ints) }
         when :int then int
         when :time then time
-        when :between then in_range(type.lo, type.last, :times)
+        when :between then type.of.kind == :time ? in_range(type.lo, type.last) { near(:times) } : number(type)
+        when :word, :decimal, :exact, :float, :measured then number(type)
         when :bool then @rng.chance(1, 2)
         when :text then text
         when :alias then draw(type.of)
@@ -167,8 +168,8 @@ module Spec
         inside(type) { chosen.new(*chosen.field_types.map { |field| draw(field) }) }
       end
 
-      # A number the program mentions, one of the world, or one drawn a moment ago; nil without any. Of `ints` or of
-      # `times`: the two never lean on each other.
+      # A number the program mentions, one of the world, or one drawn a moment ago; nil without any. The kinds, such as
+      # `ints` and `times`, never lean on each other.
       def known(kind)
         first = [0, 0, 1, 2][@rng.below(4)]
         numbers = [@mentions, @there, @drawn].map(&kind).rotate(first).find { |from| !from.empty? }
@@ -176,7 +177,7 @@ module Spec
       end
 
       # A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-      def near(kind)
+      def near(kind, step = 1)
         number = known(kind)
         return nil if number.nil?
 
@@ -185,10 +186,10 @@ module Spec
           when 0 then number - known(kind)
           when 1 then number * @rng.between(2, 50)
           when 2..4 then number
-          when 5 then number - 1
-          else number + 1
+          when 5 then number - step
+          else number + step
           end
-        Ints.fits?(number) ? number : nil
+        Ints.fits?(number.numerator) && Ints.fits?(number.denominator) ? number : nil
       end
 
       # A small number, one of any magnitude, one where a machine word breaks, one near a known one.
@@ -231,13 +232,13 @@ module Spec
         @rng.between(top, (2 * top) - 1)
       end
 
-      # A number of the range: an end, one beside an end, one near a known one, one of any distance from the end closest
-      # to zero, or any.
-      def in_range(from, to, kind = :ints)
+      # A number of the range: an end, one beside an end, one near a known one, which the block gives, one of any
+      # distance from the end closest to zero, or any.
+      def in_range(from, to)
         number =
           case @rng.below(16)
           when 0..2 then @rng.pick([from, to, from + 1, to - 1])
-          when 3..6 then near(kind)
+          when 3..6 then yield
           when 7..9
             away = of_bits((to - from).bit_length.clamp(1, 126))
             to <= 0 ? to - away : [from, 0].max + away

@@ -135,7 +135,9 @@ module Spec
       def scenario(name) = add(name, :test) { outcome { end_of(name).last } }
 
       # What a property or a law is written with; the block gives [type, value] for each constant.
-      def mentions(ints, texts, times: [], &consts) = Mentions.new(ints:, texts:, times:, consts: consts || NO_DATA)
+      def mentions(ints, texts, times: [], decimals: [], &consts)
+        Mentions.new(ints:, texts:, times:, decimals:, consts: consts || NO_DATA)
+      end
 
       # A test with parameters: `runs` runs with generated arguments.
       def property(name, mentions) = add(name, :property) { outcome { property_digest(@tests.fetch(name), mentions) } }

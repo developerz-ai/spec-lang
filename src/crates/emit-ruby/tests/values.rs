@@ -4,7 +4,7 @@
 #![allow(clippy::panic, clippy::unwrap_used)]
 
 use spec_lang_emit_ruby::PRINTER;
-use spec_lang_ir::num::{F64, Word};
+use spec_lang_ir::num::{Currency, Dim, DimAtom, F64, Ratio, Word};
 use spec_lang_ir::{FnId, LawId, Mentions, RuleId, TestId, TypeId};
 use spec_lang_lir::build::{self, func, int, node, param, prim, text};
 use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Part, Stmt, StmtKind};
@@ -14,7 +14,7 @@ use spec_lang_lir::program::{
 use spec_lang_lir::{DTy, Info, LTy, Lir, OutFile, Param, Prim, Printer, TestsMode, values};
 use spec_lang_world::Automaton;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const VECTORS: &str = include_str!("../../lir/vectors/values.tsv");
@@ -23,8 +23,8 @@ fn printed(lir: &Lir) -> Vec<OutFile> {
     PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("does not print: {ds:?}"))
 }
 
-/// What a script prints that reads each line `bin/test` gives as `check`.
-fn ran(name: &str, lir: &Lir, options: &str, script: &str) -> String {
+/// The program printed into a folder of its own.
+fn written(name: &str, lir: &Lir) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&dir);
     for file in printed(lir) {
@@ -32,6 +32,12 @@ fn ran(name: &str, lir: &Lir, options: &str, script: &str) -> String {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, &file.bytes).unwrap();
     }
+    dir
+}
+
+/// What a script prints that reads each line `bin/test` gives as `check`.
+fn ran(name: &str, lir: &Lir, options: &str, script: &str) -> String {
+    let dir = written(name, lir);
     let read =
         format!(r#"IO.popen(["ruby", "-w", File.join(__dir__, "bin/test"), *%w[{options}]]).each_line do |line|"#);
     let script = format!("require \"json\"\n{read}\n  check = JSON.parse(line)\n  {script}\nend\n");
@@ -317,6 +323,82 @@ fn a_seed_draws_the_lengths_of_time_that_it_draws_everywhere() {
     let digests = include_str!("../../../corpus/draws-of-time/digests.tsv");
     let wanted = digests.lines().find_map(|l| l.strip_prefix("draws.lengths\t"));
     assert_eq!(Some(ran("lengths", &lir, "", r#"puts check["digest"]"#).trim()), wanted);
+}
+
+/// The first runs of `src/corpus/draws-of-numbers`, whose draws are worked out there by a program of its own: of each
+/// property the parameters before the first `Decimal` without a scale, which no declared type of the LIR is.
+#[test]
+fn a_seed_draws_the_numbers_that_it_draws_everywhere() {
+    let named = |at: u32| DTy::Named(TypeId(at));
+    let decimal = |scale: u32| DTy::Decimal { scale };
+    let money = |scale: u32, currency: &str| {
+        let unit = DimAtom::Cur(Currency::named(currency).unwrap());
+        DTy::Qty(boxed(decimal(scale)), Dim::product([(unit, 1)]).unwrap())
+    };
+    let usd = || money(2, "USD");
+    let floats = |lo: f64, hi: f64, inclusive: bool| DTy::FloatRange {
+        of: boxed(DTy::Float),
+        lo: F64::new(lo),
+        hi: F64::new(hi),
+        inclusive,
+    };
+    let count = DTy::Range { lo: 1, hi: 99, inclusive: true };
+    // The first two types are `Option` and `Result`. What stands beside a declared type is not looked at here.
+    let (price, share, angle, line) = (named(2), named(3), named(4), named(5));
+    let field = |(name, check): (&str, DTy)| Field {
+        name: name.into(),
+        ty: LTy::Int,
+        check,
+        default: None,
+        labels: Vec::new(),
+    };
+    let types = || {
+        let fields = [("price", usd()), ("rate", decimal(4)), ("share", named(3)), ("count", count.clone())].map(field);
+        let price = DTy::Between { of: boxed(usd()), lo: 0, hi: 50_000, inclusive: true };
+        [
+            ("Price", TypeDef::Alias { of: price }),
+            ("Share", TypeDef::Alias { of: floats(0.0, 1.0, true) }),
+            ("Angle", TypeDef::Alias { of: floats(-180.0, 180.0, false) }),
+            ("Line", TypeDef::Record { fields: fields.into() }),
+        ]
+    };
+    let words = [Word::U8, Word::I8, Word::U32, Word::I64, Word::U64].map(DTy::Word);
+    let map = DTy::Map(boxed(decimal(2)), boxed(usd()));
+    let listing = include_str!("../../../corpus/draws-of-numbers/lines.txt");
+    let draws = |name: &str, checks: Vec<DTy>, ints: &[i128], decimals: &[i128]| {
+        let names = ["a", "b", "c", "d", "e", "n"];
+        let names = if name == "lines_of_an_order" { &["a", "b", "xs", "m"][..] } else { &names[..] };
+        let count = checks.len();
+        let params = names.iter().zip(checks).map(|(name, check)| param(name, LTy::Int, check)).collect();
+        let decimals = decimals.iter().map(|n| Ratio::new(*n, 1).unwrap()).collect();
+        let mentions = Mentions { ints: ints.to_vec(), decimals, ..Mentions::default() };
+        let mut lir = property(&format!("draws.{name}"), params, mentions);
+        let declared = |(name, def)| TypeDecl { info: build::info(name), builtin: false, recursive: false, def };
+        lir.types.extend(types().map(declared));
+        let drawn = drawn(name, &lir, 4);
+        for (run, drawn) in drawn.chunks(count).enumerate() {
+            let head = format!("# draws.{name}, run {run}");
+            let listed: Vec<&str> = listing.lines().skip_while(|l| *l != head).skip(1).take(count).collect();
+            assert_eq!(drawn, listed, "{head}");
+        }
+        assert_eq!(drawn.len(), 4 * count, "{name}");
+    };
+    draws("amounts", vec![usd(), usd(), price, money(0, "JPY"), money(3, "BHD")], &[], &[0, 500]);
+    draws("decimals", vec![decimal(2), decimal(2), decimal(0), decimal(6)], &[], &[]);
+    draws("floats", vec![DTy::Float, DTy::Float, share.clone(), angle, share], &[], &[-180, 0, 1, 180]);
+    draws("lines_of_an_order", vec![line.clone(), line.clone(), DTy::List(boxed(line)), map], &[1, 99], &[0, 1]);
+    draws("words", [&words[..], &[DTy::Int]].concat(), &[-100, 9, 100, 200, 70_000], &[]);
+}
+
+/// The lines that go into the digests of the first runs of the program's properties.
+fn drawn(name: &str, lir: &Lir, runs: usize) -> Vec<String> {
+    let script = format!(
+        r#"require "./test/checks"
+Spec::Testing::Digest.prepend(Module.new {{ def line(text) = super.tap {{ warn text }} }})
+Spec::Testing::Runner.run(%w[--jobs 1 --runs {runs}])"#
+    );
+    let out = Command::new("ruby").current_dir(written(name, lir)).args(["-e", &script]).output().unwrap();
+    String::from_utf8_lossy(&out.stderr).lines().map(String::from).collect()
 }
 
 /// A program of one property that asks nothing of what it draws.

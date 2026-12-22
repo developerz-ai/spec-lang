@@ -17,8 +17,16 @@ module Spec
   end
 
   class Type
-    def self.decimal(scale)
-      made([:decimal, scale]) { Scalar.new(:decimal, "a Decimal[#{scale}]", Integer) { |value| Decimals.text(value, scale) } }
+    # A decimal with so many digits.
+    class Fixed < Scalar
+      attr_reader :scale
+
+      def initialize(scale)
+        super(:decimal, "a Decimal[#{scale}]", Integer) { |value| Decimals.text(value, scale) }
+        @scale = scale
+      end
     end
+
+    def self.decimal(scale) = made([:decimal, scale]) { Fixed.new(scale) }
   end
 end

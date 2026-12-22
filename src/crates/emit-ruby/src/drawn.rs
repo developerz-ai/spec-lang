@@ -42,20 +42,14 @@ fn checks(params: &[Param]) -> Vec<&DTy> {
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Decimal { .. } => Some("Decimal"),
-        DTy::Word(w) => Some(w.name()),
         DTy::Id(_) => Some("Id"),
         DTy::Date => Some("Date"),
         DTy::Url => Some("Url"),
         DTy::Token => Some("Token"),
         DTy::Regex => Some("Regex"),
-        DTy::Float => Some("Float"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Len { .. } => Some("value of a given size"),
-        DTy::Between { of, .. } if **of == DTy::Time => None,
-        DTy::Between { .. } | DTy::FloatRange { .. } => Some("value of a range"),
-        DTy::Qty(..) => Some("number with a unit"),
         DTy::Func(..) => Some("function"),
         DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),

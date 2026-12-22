@@ -80,7 +80,8 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 ## Limits
 
 - No program reaches the values beyond `Int` and `Text` yet, for `spec-lang` lowers none: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
-- A `Time` is drawn, and judged by one digest of `src/corpus/draws-of-time`. A property or a law that draws another of them is refused by name (`src/drawn.rs`), and so is an app that stores one of them, a `Time` too, or takes one from the command line.
+- A `Time`, a decimal, a `Float` and a machine word are drawn, with a range or a unit too: judged by one digest of `src/corpus/draws-of-time` and by the first four runs in `src/corpus/draws-of-numbers`, for no program lowers to them yet. A property or a law that draws another of them is refused by name (`src/drawn.rs`).
+- An app that stores one of them, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.

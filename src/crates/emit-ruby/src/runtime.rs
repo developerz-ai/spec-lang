@@ -10,7 +10,7 @@ macro_rules! file {
     };
 }
 
-/// Requires every file; a project gets the lines of those it has.
+/// Requires every file; a project gets the lines of those it has. `testing.rb` does so for the tests.
 const INDEX: &str = include_str!("../prelude/lib/spec.rb");
 
 const BASE: &[(&str, &str)] = &[
@@ -52,6 +52,9 @@ const FAMILIES: &[Family] = &[
     (file!("regex.rb"), &["Spec::Patterns", "Spec::Type::REGEX"]),
 ];
 
+/// A file of the tests' runtime that goes with some families, and those.
+const TESTING: &[Family] = &[(file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"])];
+
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.
 pub(crate) fn add(project: &mut Project) {
     let mut needed = BTreeSet::new();
@@ -63,11 +66,26 @@ pub(crate) fn add(project: &mut Project) {
             }
         }
     }
-    let has = |file: &str| FAMILIES.iter().all(|((family, _), _)| *family != file) || needed.contains(file);
-    let index = INDEX.lines().filter(|line| required(line).is_none_or(&has)).flat_map(|line| [line, "\n"]);
-    project.text("lib/spec.rb", index.collect::<String>());
-    let families = FAMILIES.iter().map(|(file, _)| file).filter(|(file, _)| needed.contains(file));
-    BASE.iter().chain(families).for_each(|(file, text)| project.text(format!("lib/spec/{file}"), *text));
+    for ((file, _), families) in TESTING {
+        if families.iter().any(|family| needed.contains(family)) {
+            needed.insert(file);
+        }
+    }
+    let has = |file: &str| not_everywhere().all(|(name, _)| *name != file) || needed.contains(file);
+    let of_those = |text: &'static str| {
+        let lines = text.lines().filter(|line| required(line).is_none_or(&has));
+        lines.flat_map(|line| [line, "\n"]).collect::<String>()
+    };
+    project.text("lib/spec.rb", of_those(INDEX));
+    for (file, text) in BASE.iter().chain(not_everywhere().filter(|(file, _)| needed.contains(file))) {
+        let text = if *file == "testing.rb" { of_those(text) } else { (*text).to_string() };
+        project.text(format!("lib/spec/{file}"), text);
+    }
+}
+
+/// The files that not every project has.
+fn not_everywhere() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    FAMILIES.iter().chain(TESTING).map(|(file, _)| file)
 }
 
 /// The family and what its file requires.
@@ -82,8 +100,7 @@ fn need(file: &str, needed: &mut BTreeSet<&'static str>) {
 fn required(line: &'static str) -> Option<&'static str> {
     let path = line.strip_prefix("require_relative \"")?.strip_suffix('"')?;
     let path = path.strip_prefix("spec/").unwrap_or(path);
-    let all = BASE.iter().chain(FAMILIES.iter().map(|(file, _)| file)).map(|(file, _)| *file);
-    all.into_iter().find(|file| file.strip_suffix(".rb") == Some(path))
+    BASE.iter().chain(not_everywhere()).map(|(file, _)| *file).find(|file| file.strip_suffix(".rb") == Some(path))
 }
 
 /// Whether the text has the name whole: `Spec::Type.id` is no part of `Spec::Type.identity`.
@@ -118,6 +135,21 @@ mod tests {
         assert_eq!(families_for("Spec::Type.identity"), Vec::<&str>::new());
         assert_eq!(families_for("Spec::Words.wrap(a, 8, false)"), ["scalar.rb", "word.rb"]);
         assert_eq!(families_for("Spec.exact(a + b)"), ["scalar.rb", "rounding.rb", "decimal.rb", "exact.rb"]);
+    }
+
+    #[test]
+    fn the_draws_of_numbers_go_with_the_numbers() {
+        for (text, drawn) in
+            [("Spec::Type::FLOAT", true), ("Spec::Type.word(\"u8\")", true), ("Spec::Type::TIME", false)]
+        {
+            let mut project = Project::new();
+            project.text("lib/m.rb", text);
+            add(&mut project);
+            let file = |path: &str| project.files().find(|f| f.path == path);
+            assert_eq!(file("lib/spec/testing/numbers.rb").is_some(), drawn, "{text}");
+            let index = file("lib/spec/testing.rb").map(|f| String::from_utf8_lossy(&f.bytes).into_owned());
+            assert_eq!(index.unwrap_or_default().contains("\"testing/numbers\""), drawn, "{text}");
+        }
     }
 
     /// The table says what the files say: each name is declared in its file, and every file is in the index.
