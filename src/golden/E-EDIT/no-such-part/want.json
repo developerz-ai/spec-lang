@@ -1,0 +1,20 @@
+{
+  "verb": "edit",
+  "ok": false,
+  "program": null,
+  "result": {"written": false},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "E-EDIT",
+      "family": "E-EDIT",
+      "message": "no part `guard[1]` in it",
+      "span": null,
+      "decl": "main.more",
+      "at": "guard[1]",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["@why `@why(\"more is what counting is for\")`", "@guard `@guard(count < 9 else Full)`", "guard[0] `count < 9 else Full`", "body `{ count = count + 1; }`", "body.stmt[0] `count = count + 1;`"]
+    }
+  ]
+}

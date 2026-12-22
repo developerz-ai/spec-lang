@@ -1,0 +1,15 @@
+type Level = 0..=10;
+state level: Level = 0;
+
+@why("a level above the top is no level")
+@guard(level < 10 else Top)
+rule up() -> Level = {
+  level = level + 1;
+  return level;
+}
+
+@given(level -> 9)
+test stops_at_the_top = {
+  up() -> 10;
+  up() -> fail Top;
+}

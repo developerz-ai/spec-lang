@@ -6,13 +6,15 @@
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep, StmtKind};
 use spec_lang_lir::{Body, DTy, LTy, Lir, Prim, TypeDef};
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> spec_lang_ir::Program {
+fn program(src: &str) -> Checked {
     let text = format!("use cli;\n{src}");
-    spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|f| panic!("{}", f.render()))
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text)]);
+    Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()
 }
 
-fn lir(src: &str) -> (spec_lang_ir::Program, Lir) {
+fn lir(src: &str) -> (Checked, Lir) {
     let p = program(src);
     let l = spec_lang_lir::lower(&p).unwrap_or_else(|ds| panic!("{ds:?}"));
     (p, l)

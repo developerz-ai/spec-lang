@@ -11,6 +11,7 @@ use crate::reply::{Diagnostics, Reply};
 use spec_lang_diag::Diag;
 use spec_lang_ir::AppDecl;
 use spec_lang_lir::{Lir, OutFile, Printer, lower};
+use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::path::{Path, PathBuf};
 
@@ -87,14 +88,14 @@ pub enum What {
 }
 
 /// Print every app, each into a directory of its name under `out`; or the one app `wanted`, into `out` itself.
-/// `loaded` has passed the check stage, as for [`tests`]. The error is that there is no such app.
-pub fn apps(loaded: &Loaded, wanted: Option<&str>, out: &Path) -> Result<Built, String> {
-    let p = &loaded.program;
+/// The error is that there is no such app.
+pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Result<Built, String> {
+    let p = &loaded.program.prog;
     let apps: Vec<&AppDecl> = p.apps.iter().filter(|a| wanted.is_none_or(|n| n == a.info.name)).collect();
     if apps.is_empty() {
         return Err(wanted.map_or("the program has no app".into(), |n| format!("the program has no app {n}")));
     }
-    let lir = match lower(p) {
+    let lir = match lower(&loaded.program) {
         Ok(lir) => lir,
         Err(errors) => return Ok(Built { errors, ..Built::default() }),
     };
@@ -119,7 +120,7 @@ fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec
 }
 
 /// Print the program's checks for one language.
-pub fn tests(loaded: &Loaded, target: Target, out: &Path) -> Built {
+pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path) -> Built {
     let mut built = Built::default();
     let files = lower(&loaded.program).and_then(|lir| target.printer.tests(&lir));
     built.add(What::Tests(target.name), out.to_path_buf(), files);
@@ -134,7 +135,7 @@ impl Built {
         }
     }
 
-    pub fn reply(&self, loaded: &Loaded) -> Reply {
+    pub fn reply(&self, loaded: &Loaded<Checked>) -> Reply {
         let output = |o: &Output| {
             let what = match &o.what {
                 What::App(name) => Object::new().set("app", name),
@@ -143,7 +144,7 @@ impl Built {
             what.set("dir", o.dir.display().to_string()).set("files", o.written.files).set("changed", o.written.changed)
         };
         let result = Object::new().set("outputs", self.outputs.iter().map(output).collect::<Json>());
-        let diagnostics = Diagnostics::of(&self.errors, &loaded.program.sources);
+        let diagnostics = Diagnostics::of(&self.errors, &loaded.program.prog.sources);
         Reply::about(loaded, "build", self.errors.is_empty(), result, diagnostics)
     }
 }

@@ -1,0 +1,129 @@
+//! The type of every expression, and what follows from it.
+//!
+//! [`infer`] is the first step of the check stage; `spec_lang_check::check` makes the [`Checked`] that the interpreter,
+//! the tests and the LIR take. An expression is known by its number ([`spec_lang_ir::ExprId`]), so what is learned of it
+//! is in tables here and never in the IR.
+//!
+//! **Limits.** [`infer`] types nothing yet: each question to [`Typed`] is answered `None`, and who asks keeps the
+//! answer it has without.
+
+mod oblige;
+mod ty;
+
+pub use oblige::{Fact, Goal, ObKind, Obligation};
+pub use ty::{Type, TypeArg};
+
+use spec_lang_diag::Diag;
+use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Program, RuleId, StateId, TypeId};
+use std::borrow::Borrow;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Types every declaration. It does not stop at an error: a node without a type is [`Type::Error`].
+pub fn infer(_prog: &Program) -> (Typed, Vec<Diag>) {
+    (Typed::default(), Vec::new())
+}
+
+/// What typing learned, by expression.
+#[derive(Debug, Default)]
+pub struct Typed {
+    types: Vec<Type>,
+    members: BTreeMap<ExprId, Member>,
+    elses: BTreeMap<ExprId, ElseKind>,
+    insts: BTreeMap<ExprId, Vec<TypeArg>>,
+    only_state: BTreeMap<ExprId, StateId>,
+    /// The result of each declaration that writes none.
+    pub results: BTreeMap<DeclRef, Type>,
+    /// What each `fn`, rule and task can fail with.
+    pub fails: BTreeMap<DeclRef, BTreeSet<ErrorName>>,
+    pub obligations: Vec<Obligation>,
+}
+
+impl Typed {
+    pub fn ty(&self, e: &Expr) -> Option<&Type> {
+        self.types.get(e.id.index())
+    }
+
+    pub fn member(&self, e: &Expr) -> Option<&Member> {
+        self.members.get(&e.id)
+    }
+
+    pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {
+        self.elses.get(&e.id).copied()
+    }
+
+    /// The type arguments of a call of a generic declaration.
+    pub fn inst(&self, e: &Expr) -> &[TypeArg] {
+        self.insts.get(&e.id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The state `it.before[n]` reads: the one its module has.
+    pub fn only_state(&self, e: &Expr) -> Option<StateId> {
+        self.only_state.get(&e.id).copied()
+    }
+}
+
+/// An error a body can fail with: a declared one, or a name.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ErrorName {
+    Type(TypeId),
+    Name(String),
+}
+
+/// What the name after a dot is, by the type before it.
+#[derive(Clone, Debug)]
+pub enum Member {
+    Field {
+        ty: TypeId,
+        index: u32,
+    },
+    /// A field of a sum: its place in each variant, `None` where a variant has none.
+    VariantField {
+        ty: TypeId,
+        by_tag: Vec<Option<u32>>,
+    },
+    /// A member of a declared type: `b.clear(i)`.
+    Decl(DeclRef),
+    /// A row of [`spec_lang_ir::CoreTable`].
+    Core(CoreHead),
+    GroupItem(u32),
+    WorldState(StateId),
+    /// A parameter of the rule an event is of: its place in each rule.
+    EventArg {
+        by_rule: Vec<(RuleId, Option<u32>)>,
+    },
+    /// `steps states event reply at before after eventually within`.
+    Trace,
+}
+
+/// What `x else y` does with `x`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ElseKind {
+    /// Any failure of it gives `y`.
+    Handle,
+    /// `none` gives `y`, and the result is what is inside.
+    Unwrap,
+    /// `none` gives `y`, an `Option` too.
+    FirstSome,
+}
+
+/// A program and its types: what the interpreter, the tests and the LIR take. `spec_lang_check::check` makes one, of a
+/// program that passes the whole stage.
+#[derive(Debug)]
+pub struct Checked {
+    pub prog: Program,
+    pub typed: Typed,
+}
+
+impl Borrow<Program> for Checked {
+    fn borrow(&self) -> &Program {
+        &self.prog
+    }
+}
+
+impl Checked {
+    /// `prog` with its types, none of the other rules of the check stage applied: for the test of a later one.
+    pub fn typed(prog: Program) -> Result<Checked, Vec<Diag>> {
+        let (typed, errors) = infer(&prog);
+        if errors.is_empty() { Ok(Checked { prog, typed }) } else { Err(errors) }
+    }
+}

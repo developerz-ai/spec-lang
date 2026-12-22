@@ -6,12 +6,13 @@
 
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Evidence, Status, run_all};
+use spec_lang_types::Checked;
 
 fn law(src: &str) -> CheckResult {
-    let prog =
-        load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    let loaded = load_sources(vec![("m".into(), "m.slg".into(), src.into())]);
+    let program = Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap();
     let cfg = Config { traces: 200, steps: 6, ..Config::default() };
-    run_all(&prog, cfg).checks.into_iter().find(|c| c.decl == "m.keyed").unwrap()
+    run_all(&program, cfg).checks.into_iter().find(|c| c.decl == "m.keyed").unwrap()
 }
 
 /// A key `keyed` draws can miss a bad row that the draw of the start world's check missed too.

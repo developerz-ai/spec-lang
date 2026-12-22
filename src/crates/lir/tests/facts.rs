@@ -7,6 +7,7 @@ use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, any_order};
 use spec_lang_lir::manifest::{Note, NoteValue};
 use spec_lang_lir::node::{Expected, Expr, ExprKind, Stmt, StmtKind};
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Lir, walk};
+use spec_lang_types::Checked;
 
 struct Program {
     lir: Lir,
@@ -24,7 +25,7 @@ fn modules(all: &[(&str, &str)]) -> Program {
 
 fn lowered(loaded: Result<spec_lang_ir::Program, spec_lang_ir::LoadFailure>) -> Program {
     let p = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
-    let lir = spec_lang_lir::lower(&p).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap_or_else(|ds| panic!("{ds:?}"));
     let facts = Facts::of(&lir);
     Program { lir, facts }
 }
@@ -164,7 +165,7 @@ fn a_note_whose_text_is_not_a_constant_is_refused() {
         let src = format!("use cli;\nrule show() = {{ }}\n@target(rust)\n@bin(\"{text}\")\napp A(rules: [show]);");
         let p = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), src)])
             .unwrap_or_else(|f| panic!("{}", f.render()));
-        let refused = spec_lang_lir::lower(&p).unwrap_err();
+        let refused = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap_err();
         assert_eq!((refused.len(), refused[0].code), (1, "E-UNSUPPORTED"), "{text}");
         assert!(refused[0].message.contains(why), "{text}: {}", refused[0].message);
         assert!(refused[0].span.is_some(), "{text}");

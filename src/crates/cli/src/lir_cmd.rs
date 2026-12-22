@@ -25,7 +25,7 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     };
     let lir = match spec_lang_lir::lower(&program) {
         Ok(lir) => lir,
-        Err(errors) => return Ok(refused(&errors, &program.sources, json)),
+        Err(errors) => return Ok(refused(&errors, &program.prog.sources, json)),
     };
     if !eval {
         emit(&if json {
@@ -42,11 +42,11 @@ pub fn run(args: &[String]) -> Result<u8, String> {
             let line = Object::new()
                 .set("check", &r.name)
                 .set("status", r.status.as_str())
-                .set("diagnostic", r.diag.as_ref().map(|d| d.json(&program.sources)))
+                .set("diagnostic", r.diag.as_ref().map(|d| d.json(&program.prog.sources)))
                 .set_opt("digest", r.digest.map(|d| d.to_string()));
             emit(&format!("{line}\n"));
         } else {
-            let why: String = r.diag.iter().map(|d| d.human(&program.sources)).collect();
+            let why: String = r.diag.iter().map(|d| d.human(&program.prog.sources)).collect();
             emit(&format!("{:<8} {}\n", r.status.as_str(), r.name));
             why.lines().for_each(|line| emit(&format!("         {line}\n")));
         }

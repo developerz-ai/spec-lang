@@ -38,7 +38,7 @@ fn run(args: &[&str], dir: &Path) -> (Output, String) {
 #[test]
 fn test_is_green_with_the_foreign_check_blocked() {
     let dir = project("test");
-    let (out, text) = run(&["test", "--deny", "warnings"], &dir);
+    let (out, text) = run(&["test", "--no-cache", "--deny", "warnings"], &dir);
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert!(text.contains("2 checks: 1 passed, 0 failed, 1 blocked"), "{text}");
     assert!(text.contains("assumed (foreign c \"raylib#IsKeyDown\": runs only on a backend)"), "{text}");

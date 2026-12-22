@@ -1,19 +1,24 @@
 //! A program on disk: its texts, its libraries and its lock file. Loading it
 //! has one path, and so has changing it.
 
+use crate::members;
+use spec_lang_check::CheckFailure;
 use spec_lang_diag::Diag;
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{LibPath, LoadFailure, Program, Texts, load_texts, read_project};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::SourceMap;
+use spec_lang_types::Checked;
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Seek, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Edits that are not on disk: a file's whole new text by its path from the project's directory, `None` where the
-/// file is gone.
+/// file is gone. The lock file is one of them when a declaration gets another name.
 pub type Overlay = BTreeMap<PathBuf, Option<String>>;
 
 /// The project as it was read.
@@ -26,23 +31,26 @@ pub struct Project {
     lock: Lock,
 }
 
-/// A program, every name in it resolved.
+/// A program, every name in it resolved; [`Checked`] when it has passed the check stage.
 #[derive(Debug)]
-pub struct Loaded {
-    pub program: Program,
+pub struct Loaded<P = Program> {
+    pub program: P,
+    /// The program lowers, so the states read from worlds are among its names.
+    pub(crate) names_states: bool,
     moves: Moves,
+    index: OnceLock<Index>,
 }
 
-impl Loaded {
-    /// What its declarations are called, and their hashes. Each call makes it anew.
-    pub fn index(&self) -> Index {
-        Index::of(&self.program, &self.moves)
+impl<P: Borrow<Program>> Loaded<P> {
+    /// What its declarations are called, and their hashes. The first call makes it.
+    pub fn index(&self) -> &Index {
+        self.index.get_or_init(|| Index::of(self.program.borrow(), &self.moves))
     }
 
     /// How many files it is, those of its libraries included.
     pub fn files(&self) -> usize {
         // The core library and a library of words alone have none.
-        self.program.modules.iter().filter(|m| !m.path.is_empty()).count()
+        self.program.borrow().modules.iter().filter(|m| !m.path.is_empty()).count()
     }
 }
 
@@ -101,6 +109,13 @@ impl Stopped {
         }
     }
 
+    /// To say more about them.
+    pub(crate) fn errors_mut(&mut self) -> &mut [Diag] {
+        match self {
+            Stopped::Loading { errors, .. } | Stopped::Checking { errors, .. } => errors,
+        }
+    }
+
     /// The texts the errors point into.
     pub fn sources(&self) -> &SourceMap {
         match self {
@@ -118,13 +133,16 @@ impl Project {
 
     /// Read a project: a directory, or one `.slg` file.
     pub fn open(root: &Path) -> Result<Project, Stopped> {
-        let texts = read_project(root).map_err(Stopped::loading)?;
         let file = root.is_file().then(|| root.parent()).flatten();
         let dir = file.unwrap_or(root).to_path_buf();
+        // Nobody commits while the files are read. Where files cannot be locked, nobody commits at all.
+        let held = File::open(dir.join(Lock::FILE)).ok();
+        held.iter().for_each(|f| drop(f.lock_shared()));
+        let texts = read_project(root).map_err(Stopped::loading)?;
         let path = dir.join(Lock::FILE);
-        let lock = match fs::read_to_string(&path) {
-            Ok(text) => Lock::read(&text).map_err(|why| Stopped::at(&path, why))?,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Lock::default(),
+        let lock = match on_disk(&path) {
+            Ok(Some(text)) => Lock::read(&text).map_err(|why| Stopped::at(&path, why))?,
+            Ok(None) => Lock::default(),
             Err(e) => return Err(Stopped::at(&path, e)),
         };
         Ok(Project { dir, libs: LibPath::for_project(root), texts, lock })
@@ -132,15 +150,57 @@ impl Project {
 
     /// The program with `edits`.
     pub fn load(&self, edits: &Overlay) -> Result<Loaded, Stopped> {
-        let program = load_texts(&self.dir, &edited(&self.texts, edits), &self.libs).map_err(Stopped::loading)?;
-        Ok(Loaded { program, moves: Moves::new(self.lock.moves.clone()) })
+        let mut program = load_texts(&self.dir, &self.texts(edits), &self.libs).map_err(Stopped::loading)?;
+        let names_states = members::name_states(&mut program);
+        let lock = self.lock(edits).map_err(|why| Stopped::at(&self.dir.join(Lock::FILE), why))?;
+        Ok(Loaded { program, names_states, moves: Moves::new(lock.moves), index: OnceLock::new() })
+    }
+
+    /// The texts with `edits`.
+    pub(crate) fn texts(&self, edits: &Overlay) -> Texts {
+        let mut texts = self.texts.clone();
+        for (path, text) in edits.iter().filter(|(path, _)| !is_lock(path)) {
+            match text {
+                Some(text) => texts.insert(path.clone(), text.clone()),
+                None => texts.remove(path),
+            };
+        }
+        texts
+    }
+
+    /// The lock file with `edits`.
+    pub(crate) fn lock(&self, edits: &Overlay) -> Result<Lock, String> {
+        match edits.get(Path::new(Lock::FILE)) {
+            Some(text) => text.as_deref().map_or(Ok(Lock::default()), Lock::read),
+            None => Ok(self.lock.clone()),
+        }
+    }
+
+    /// What a file was when it was read; `None` for one that was not there.
+    pub(crate) fn on_disk(&self, path: &Path) -> Option<&String> {
+        self.texts.get(path)
+    }
+
+    /// What a file of the project was when it was read, the lock file too.
+    pub(crate) fn disk(&self, path: &Path) -> Option<String> {
+        if is_lock(path) { Some(self.lock.to_string()) } else { self.on_disk(path).cloned() }
+    }
+
+    /// The path in the project of a file by the name a [`SourceMap`] shows it under.
+    pub(crate) fn path_of(&self, shown: &str) -> Option<PathBuf> {
+        Path::new(shown).strip_prefix(&self.dir).ok().map(Path::to_path_buf)
     }
 
     /// [`Project::load`], and the program passes the check stage.
-    pub fn check(&self, edits: &Overlay) -> Result<Loaded, Stopped> {
-        let loaded = self.load(edits)?;
-        let errors = spec_lang_check::check(&loaded.program);
-        if errors.is_empty() { Ok(loaded) } else { Err(Stopped::Checking { loaded, errors }) }
+    pub fn check(&self, edits: &Overlay) -> Result<Loaded<Checked>, Stopped> {
+        let Loaded { program, names_states, moves, index } = self.load(edits)?;
+        match spec_lang_check::check(program) {
+            Ok(program) => Ok(Loaded { program, names_states, moves, index }),
+            Err(failure) => {
+                let CheckFailure { prog: program, errors } = *failure;
+                Err(Stopped::Checking { loaded: Loaded { program, names_states, moves, index }, errors })
+            }
+        }
     }
 
     /// Write `edits`, all or none; other processes that commit wait meanwhile. A path that leaves the project and a
@@ -150,27 +210,36 @@ impl Project {
         if let Some(path) = edits.keys().find(|p| !p.components().all(|c| matches!(c, Component::Normal(_)))) {
             return Err(at(path, &"not a path inside the project"));
         }
-        let _held = self.hold().map_err(|e| at(Path::new(Lock::FILE), &e))?;
+        let lock = self.lock(edits).map_err(|why| at(Path::new(Lock::FILE), &why))?;
+        let held = self.hold().map_err(|e| at(Path::new(Lock::FILE), &e))?;
         let mut before = Vec::new();
         for path in edits.keys() {
             let now = on_disk(&self.dir.join(path)).map_err(|e| at(path, &e))?;
-            if now.as_ref().map(|text| text.replace("\r\n", "\n")).as_ref() != self.texts.get(path) {
+            let is_as_read = if is_lock(path) {
+                now.as_deref().map(Lock::read) == Some(Ok(self.lock.clone()))
+            } else {
+                now.as_ref().map(|text| text.replace("\r\n", "\n")).as_ref() == self.texts.get(path)
+            };
+            if !is_as_read {
                 return Err(at(path, &"changed on disk since it was read"));
             }
             before.push(now);
         }
+        let write = |path: &Path, text: Option<&str>| match text {
+            Some(text) if is_lock(path) => rewrite(&held, text),
+            text => put(&self.dir.join(path), text),
+        };
         for (i, (path, text)) in edits.iter().enumerate() {
-            if let Err(e) = put(&self.dir.join(path), text.as_deref()) {
+            if let Err(e) = write(path, text.as_deref()) {
                 let written = edits.keys().zip(&before).take(i);
                 let lost = written.filter_map(|(path, text)| {
-                    put(&self.dir.join(path), text.as_deref())
-                        .err()
-                        .map(|e| format!("{} is not put back: {e}", path.display()))
+                    write(path, text.as_deref()).err().map(|e| format!("{} is not put back: {e}", path.display()))
                 });
                 return Err(lost.fold(at(path, &e), Diag::with_note));
             }
         }
-        self.texts = edited(&self.texts, edits);
+        self.texts = self.texts(edits);
+        self.lock = lock;
         Ok(())
     }
 
@@ -185,21 +254,25 @@ impl Project {
             fs::remove_file(&whole)?;
             made.or_else(|e| if e.kind() == io::ErrorKind::AlreadyExists { Ok(()) } else { Err(e) })?;
         }
-        let file = File::open(&path)?;
+        let file = File::options().read(true).write(true).open(&path)?;
         file.lock()?;
         Ok(file)
     }
 }
 
-fn edited(texts: &Texts, edits: &Overlay) -> Texts {
-    let mut texts = texts.clone();
-    for (path, text) in edits {
-        match text {
-            Some(text) => texts.insert(path.clone(), text.clone()),
-            None => texts.remove(path),
-        };
-    }
-    texts
+fn is_lock(path: &Path) -> bool {
+    path == Path::new(Lock::FILE)
+}
+
+/// The module a file is, `todo.board` for `todo/board.slg`.
+pub(crate) fn module_of(path: &Path) -> String {
+    let names = path.with_extension("");
+    names.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join(".")
+}
+
+/// The file of a module.
+pub(crate) fn file_of(module: &str) -> PathBuf {
+    PathBuf::from(format!("{}.slg", module.replace('.', "/")))
 }
 
 /// The text of a file as it is; `None` when there is none.
@@ -209,6 +282,13 @@ fn on_disk(path: &Path) -> io::Result<Option<String>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+/// Give the held lock file another text, in its place. Whoever reads it holds it first.
+fn rewrite(mut held: &File, text: &str) -> io::Result<()> {
+    held.seek(io::SeekFrom::Start(0))?;
+    held.write_all(text.as_bytes())?;
+    held.set_len(text.len() as u64)
 }
 
 /// Make the file hold `text`, or be gone. Whoever reads it sees the old text or the new one, whole.

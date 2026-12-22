@@ -1,0 +1,16 @@
+// Some runs of each property fail and the others reach a foreign body, or a hole. What failed is said, whichever came
+// first: in the first of each pair the first run fails, in its twin the first run is blocked.
+fn native(x: Int) -> Int = foreign c "f";
+fn later(x: Int) -> Int = ?later;
+test fails_low(n: 0..=99) = {
+  assert (if n < 50 then n else native(n)) < 0; //~ F-TEST
+}
+test fails_high(n: 0..=99) = {
+  assert (if n < 50 then native(n) else n) < 0; //~ F-TEST
+}
+test fails_beside_a_hole(n: 0..=99) = {
+  assert (if n < 50 then n else later(n)) < 0; //~ F-TEST
+}
+test fails_after_a_hole(n: 0..=99) = {
+  assert (if n < 50 then later(n) else n) < 0; //~ F-TEST
+}

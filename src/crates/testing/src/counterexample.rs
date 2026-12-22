@@ -1,17 +1,18 @@
 //! How one check ended, and what broke a generated one: shrunk, and as
 //! values, for a tool that shows the case where a report prints it.
 
+use crate::found::Found;
 use crate::report::{CheckResult, Status};
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_world::Digest;
 use std::rc::Rc;
 
-/// A check, and the counterexample that broke it.
+/// A check, and what broke it.
 #[derive(Clone, Debug)]
 pub struct Judged {
     pub check: CheckResult,
-    pub counterexample: Option<Counterexample>,
+    pub found: Option<Found>,
 }
 
 /// The smallest case found that breaks a property or a law.
@@ -42,21 +43,22 @@ pub struct BrokenTrace {
 pub(crate) struct Ended {
     pub(crate) status: Status,
     pub(crate) diag: Option<Diag>,
-    pub(crate) counterexample: Option<Counterexample>,
+    pub(crate) found: Option<Found>,
     /// What a check that passed saw, when digests were asked for.
     pub(crate) digest: Option<Digest>,
 }
 
 impl Ended {
     pub(crate) fn pass(digest: Option<Digest>) -> Self {
-        Ended { status: Status::Pass, diag: None, counterexample: None, digest }
+        Ended { status: Status::Pass, diag: None, found: None, digest }
     }
 
-    pub(crate) fn stopped(status: Status, d: Diag) -> Self {
-        Ended { status, diag: Some(d), counterexample: None, digest: None }
+    /// Failed or blocked, as the diagnostic says.
+    pub(crate) fn stopped(d: Diag) -> Self {
+        Ended { status: Status::of(&d), diag: Some(d), found: None, digest: None }
     }
 
-    pub(crate) fn broken_by(d: Diag, c: Counterexample) -> Self {
-        Ended { status: Status::Fail, diag: Some(d), counterexample: Some(c), digest: None }
+    pub(crate) fn broken_by(d: Diag, found: Found) -> Self {
+        Ended { found: Some(found), ..Ended::stopped(d) }
     }
 }

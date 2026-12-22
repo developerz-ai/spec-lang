@@ -6,11 +6,12 @@
 use spec_lang_emit_ts::PRINTER;
 use spec_lang_ir::{LoadFailure, Program};
 use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_types::Checked;
 use std::path::Path;
 
 fn lower(loaded: Result<Program, LoadFailure>) -> Lir {
     let program = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
-    spec_lang_lir::lower(&program)
+    spec_lang_lir::lower(&Checked::typed(program).expect("it has types"))
         .unwrap_or_else(|ds| panic!("{:?}", ds.iter().map(|d| &d.message).collect::<Vec<_>>()))
 }
 

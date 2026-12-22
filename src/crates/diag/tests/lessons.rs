@@ -95,12 +95,19 @@ fn the_form_of_a_lesson_is_correct() {
                 continue;
             }
         };
-        let mut found = spec_lang_check::check(&prog);
-        found.extend(spec_lang_check::lint(&prog).into_iter().filter(|d| codes.contains(&d.code)));
-        let report = spec_lang_testing::run_all(&prog, spec_lang_testing::Config::default());
+        let program = match spec_lang_check::check(prog) {
+            Ok(program) => program,
+            Err(f) => {
+                wrong.extend(f.errors.iter().map(|d| format!("{codes:?}:\n{}", d.human(&f.prog.sources))));
+                continue;
+            }
+        };
+        let mut found = spec_lang_check::lint(&program.prog);
+        found.retain(|d| codes.contains(&d.code));
+        let report = spec_lang_testing::run_all(&program, spec_lang_testing::Config::default());
         assert!(!report.checks.is_empty(), "{codes:?}: a form shows that it works by a check");
         found.extend(report.checks.into_iter().filter_map(|c| c.diag));
-        wrong.extend(found.iter().map(|d| format!("{codes:?}:\n{}", d.human(&prog.sources))));
+        wrong.extend(found.iter().map(|d| format!("{codes:?}:\n{}", d.human(&program.prog.sources))));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

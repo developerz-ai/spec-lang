@@ -15,11 +15,8 @@ fn root() -> PathBuf {
 
 fn lowered(path: &Path) -> Result<Lir, String> {
     let prog = spec_lang_ir::load_project(path).map_err(|f| f.render())?;
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        return Err(format!("{errors:?}"));
-    }
-    spec_lang_lir::lower(&prog).map_err(|ds| format!("{ds:?}"))
+    let program = spec_lang_check::check(prog).map_err(|f| format!("{:?}", f.errors))?;
+    spec_lang_lir::lower(&program).map_err(|ds| format!("{ds:?}"))
 }
 
 fn programs() -> Vec<PathBuf> {
@@ -37,9 +34,8 @@ fn sources(modules: Vec<(String, String, String)>, libs: &LibPath) -> Lir {
         Ok(prog) => prog,
         Err(f) => panic!("{}", f.render()),
     };
-    let errors = spec_lang_check::check(&prog);
-    assert!(errors.is_empty(), "{errors:?}");
-    match spec_lang_lir::lower(&prog) {
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{:?}", f.errors));
+    match spec_lang_lir::lower(&program) {
         Ok(lir) => lir,
         Err(ds) => panic!("{ds:?}"),
     }

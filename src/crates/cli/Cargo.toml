@@ -18,6 +18,7 @@ spec-lang-testing.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-lir.workspace = true
 spec-lang-world.workspace = true
+spec-lang-cache.workspace = true
 spec-lang-verbs.workspace = true
 
 [dev-dependencies]

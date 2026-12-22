@@ -8,15 +8,22 @@ use spec_lang_engine::display::{call, show};
 use spec_lang_engine::{Env, Event, Flow, Halt, Halted, Interp, Step, Trace, Value};
 use spec_lang_ir::*;
 use spec_lang_testing::{BrokenTrace, Counterexample, Runner};
+use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::rc::Rc;
 
 /// `{from, start, steps, with, why?}`: how `decl` runs, on the case that
 /// broke it when there is one. `None` when there is nothing to step through:
 /// a table row, a law that holds, a `@given` world that cannot be built.
-pub fn of(p: &Program, runner: &mut Runner<'_>, decl: DeclRef, broken: Option<&Counterexample>) -> Option<Object> {
+pub fn of(
+    program: &Checked,
+    runner: &mut Runner<'_>,
+    decl: DeclRef,
+    broken: Option<&Counterexample>,
+) -> Option<Object> {
+    let p = &program.prog;
     match (decl, broken) {
-        (DeclRef::Law(l), Some(Counterexample::Trace(t))) => trace(p, p.law(l), t),
+        (DeclRef::Law(l), Some(Counterexample::Trace(t))) => trace(program, p.law(l), t),
         (DeclRef::Test(t), Some(Counterexample::Args(args))) => test(runner.given(t)?, t, args),
         (DeclRef::Test(t), None) if p.test(t).params.is_empty() => test(runner.given(t)?, t, &[]),
         _ => None,
@@ -85,8 +92,9 @@ fn named(p: &Program, values: &[(String, Value)]) -> Json {
 }
 
 /// The counterexample of a law, from the world it starts in to the step that breaks it.
-fn trace(p: &Program, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
-    let mut it = Interp::new(p).ok()?;
+fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
+    let p = &program.prog;
+    let mut it = Interp::new(program).ok()?;
     if let Some(w) = &t.start {
         it.world = w.clone();
     }

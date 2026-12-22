@@ -17,8 +17,7 @@ fn repo() -> PathBuf {
 
 fn lowered(program: Result<spec_lang_ir::Program, spec_lang_ir::LoadFailure>) -> Lir {
     let program = program.unwrap_or_else(|f| panic!("{}", f.render()));
-    let errors = spec_lang_check::check(&program);
-    assert!(errors.is_empty(), "{errors:?}");
+    let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
     spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
 }
 

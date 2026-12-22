@@ -2,8 +2,10 @@
 
 use crate::{Loaded, Stopped};
 use spec_lang_diag::Diag;
+use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_wire::{Json, Object};
+use std::borrow::Borrow;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,13 +32,38 @@ impl Reply {
     }
 
     /// An answer about a program that loaded.
-    pub fn about(loaded: &Loaded, verb: &'static str, ok: bool, result: Object, diagnostics: Diagnostics) -> Reply {
+    pub fn about(
+        loaded: &Loaded<impl Borrow<Program>>,
+        verb: &'static str,
+        ok: bool,
+        result: Object,
+        diagnostics: Diagnostics,
+    ) -> Reply {
         Reply { verb, ok, program: Some(loaded.index().program().to_string()), result, diagnostics }
     }
 
+    /// The same with one more thing said, or another value for one.
+    pub(crate) fn with(self, key: &str, value: impl Into<Json>) -> Reply {
+        Reply { result: self.result.set(key, value), ..self }
+    }
+
     /// The verb's question has no answer in this program, and `why`.
-    pub fn unanswered(loaded: &Loaded, verb: &'static str, why: &str) -> Reply {
+    pub fn unanswered(loaded: &Loaded<impl Borrow<Program>>, verb: &'static str, why: &str) -> Reply {
         Reply::about(loaded, verb, false, Object::new().set("why", why), Diagnostics::default())
+    }
+}
+
+impl Reply {
+    /// The verb had its answer, and the files could not take it.
+    pub fn lost(verb: &'static str, why: &Diag) -> Reply {
+        let result = Object::new().set("written", false);
+        Reply {
+            verb,
+            ok: false,
+            program: None,
+            result,
+            diagnostics: Diagnostics::of(std::slice::from_ref(why), &SourceMap::new()),
+        }
     }
 }
 
@@ -66,6 +93,16 @@ impl Diagnostics {
             out.push(d, sources);
         }
         out
+    }
+
+    /// Take out the lessons somebody has, and note those they get now.
+    pub(crate) fn teach_once(&mut self, taught: &mut BTreeSet<String>) {
+        for d in &mut self.said {
+            let code = d.get("code").and_then(Json::as_str).unwrap_or_default().to_string();
+            if d.get("lesson").is_some() && !taught.insert(code) {
+                *d = d.iter().filter(|(key, _)| *key != "lesson").map(|(key, v)| (key, v.clone())).collect();
+            }
+        }
     }
 
     /// Add one, and give its place in the list.

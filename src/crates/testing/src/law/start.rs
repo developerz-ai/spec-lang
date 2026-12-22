@@ -26,8 +26,7 @@ pub(super) fn lawful_world(ctx: &Ctx<'_>, rng: &mut Rng) -> Result<Option<World>
             states.push(value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?);
         }
         let w = World { states };
-        let run = TraceRun { start: Some(w.clone()), prefix: Vec::new(), steps: Vec::new(), worlds: vec![w.clone()] };
-        if is_lawful(ctx, &run, rng)? {
+        if is_lawful(ctx, &TraceRun::at(w.clone()), rng)? {
             return Ok(Some(w));
         }
     }

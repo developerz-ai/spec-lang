@@ -1,28 +1,30 @@
 //! Property tests: parameters generated from their types, failures shrunk.
 
 use crate::counterexample::{Counterexample, Ended};
+use crate::found::{Found, Since};
 use crate::generate::{Draw, Pools, value};
 use crate::report::Status;
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
 use spec_lang_diag::Diag;
-use spec_lang_engine::Value;
 use spec_lang_engine::display::show;
+use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::*;
-use spec_lang_world::parallel::{RunResult, first_failure};
-use spec_lang_world::{Rng, seed_for};
+use spec_lang_world::parallel::{RunResult, decide};
+use spec_lang_world::{Rng, Weight, seed_for};
 
-/// Reruns allowed while shrinking one failure.
+/// Reruns allowed while shrinking one failure, and the evaluation steps they may take together: a run that has no end
+/// is not worth 300 more.
 const SHRINK_BUDGET: u32 = 300;
+const SHRINK_STEPS: u64 = 5_000_000;
 
 pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
-    let prog = ctx.prog;
-    let test = prog.test(t);
-    let decl = prog.qualified(&test.info);
+    let program = ctx.program;
+    let decl = ctx.prog.qualified(&ctx.prog.test(t).info);
     let cfg = ctx.cfg;
     let one = |ctx: &mut Ctx<'_>, run| {
         let (failure, record) = match args_of(ctx, t, &decl, run) {
-            Err(d) => (Some((Status::Fail, d)), None),
+            Err(d) => (Some(d), None),
             Ok(args) => {
                 let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
                 (ran.run.failure(), ran.record)
@@ -30,26 +32,53 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, t: TestId) -> Ended {
         };
         RunResult { tally: 0, failure, record }
     };
-    let merged = first_failure(cfg.runs, cfg.jobs, || Ctx::new(prog, cfg), one);
-    let Some((run, (status, d))) = merged.first else {
+    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(program, cfg), one);
+    let Some((run, d)) = merged.first else {
         return Ended::pass(merged.digest);
     };
-    if status != Status::Fail || d.code == "E-GEN" {
-        return Ended::stopped(status, d);
+    // Without arguments that fail there is nothing to shrink.
+    if Status::of(&d) != Status::Fail || d.code == "E-GEN" {
+        return Ended::stopped(d);
     }
     // Generate that run's arguments again here and shrink them.
     let args = match args_of(ctx, t, &decl, run) {
         Ok(a) => a,
-        Err(d) => return Ended::stopped(Status::Fail, d),
+        Err(d) => return Ended::stopped(d),
     };
-    let (args, d) = shrink(ctx, t, args, d);
-    let shown: Vec<String> =
-        test.params.iter().zip(&args).map(|(p, v)| format!("{}: {}", p.name, show(prog, v))).collect();
     let seed = seed_for(cfg.seed, &decl, u64::from(run));
-    let d = d
-        .with_note(format!("counterexample: {}({})", test.info.name, shown.join(", ")))
-        .with_note(format!("run {run} of {}, seed {seed} (base seed {})", cfg.runs, cfg.seed));
-    Ended::broken_by(d, Counterexample::Args(args))
+    let how = format!("run {run} of {}, seed {seed} (base seed {})", cfg.runs, cfg.seed);
+    let (args, d) = shrink(ctx, t, args, d);
+    broken(ctx, t, args, d, how)
+}
+
+/// What `found` shows of the property; `None` when it holds there, or takes no such arguments.
+pub(crate) fn again(ctx: &mut Ctx<'_>, t: TestId, found: Found, since: Since) -> Option<Ended> {
+    let Counterexample::Args(args) = found.case else { return None };
+    let params = &ctx.prog.test(t).params;
+    let mut it = ctx.interp().ok()?;
+    let fits = args.len() == params.len() && args.iter().zip(params).all(|(v, p)| conforms(&mut it, v, &p.ty));
+    if !fits {
+        return None;
+    }
+    let failure = ctx.run_test(t, args.iter().cloned().map(Some).collect()).run.failure();
+    let d = failure.filter(|d| Status::of(d) == Status::Fail)?;
+    let (args, d) = match since {
+        Since::Nothing => (args, d),
+        Since::Edits => shrink(ctx, t, args, d),
+    };
+    Some(broken(ctx, t, args, d, found.how))
+}
+
+fn broken(ctx: &Ctx<'_>, t: TestId, args: Vec<Value>, d: Diag, how: String) -> Ended {
+    let test = ctx.prog.test(t);
+    let shown = test.params.iter().zip(&args).map(|(p, v)| format!("{}: {}", p.name, show(ctx.prog, v)));
+    let shown = shown.collect::<Vec<_>>().join(", ");
+    let d = d.with_note(format!("counterexample: {}({shown})", test.info.name)).with_note(&how);
+    Ended::broken_by(d, Found { case: Counterexample::Args(args), how, from: 0 })
+}
+
+fn conforms(it: &mut Interp<'_>, v: &Value, ty: &Ty) -> bool {
+    matches!(it.conform(v, ty), Ok(None))
 }
 
 /// The arguments of run number `run`: a pure function of the seed, the
@@ -67,23 +96,24 @@ fn args_of(ctx: &Ctx<'_>, t: TestId, decl: &str, run: u32) -> Result<Vec<Value>,
 }
 
 fn shrink(ctx: &mut Ctx<'_>, t: TestId, mut args: Vec<Value>, mut d: Diag) -> (Vec<Value>, Diag) {
-    let mut budget = SHRINK_BUDGET;
+    let (mut budget, mut steps) = (SHRINK_BUDGET, SHRINK_STEPS);
     let tys: Vec<Ty> = ctx.prog.test(t).params.iter().map(|p| p.ty.clone()).collect();
     'outer: loop {
         for i in 0..args.len() {
             for c in candidates(&args[i]) {
-                if budget == 0 {
+                if budget == 0 || steps == 0 {
                     break 'outer;
                 }
                 budget -= 1;
                 let Ok(mut it) = ctx.interp() else { break 'outer };
-                if !matches!(it.conform(&c, &tys[i]), Ok(None)) {
+                if !conforms(&mut it, &c, &tys[i]) {
                     continue;
                 }
                 let mut next = args.clone();
                 next[i] = c;
-                if let Some((Status::Fail, nd)) =
-                    ctx.run_test(t, next.iter().cloned().map(Some).collect()).run.failure()
+                let ran = ctx.run_test(t, next.iter().cloned().map(Some).collect());
+                steps = steps.saturating_sub(ran.steps);
+                if let Some(nd) = ran.run.failure()
                     && nd.code == d.code
                 {
                     args = next;

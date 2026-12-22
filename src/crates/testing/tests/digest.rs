@@ -3,15 +3,17 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
 use spec_lang_testing::{Config, Runner, Status, plan, run_all};
+use spec_lang_types::Checked;
 use spec_lang_world::{Digest, Record};
 use std::collections::BTreeMap;
 
 const PROGRAM: &str = include_str!("digest.slg");
 
-fn program() -> Program {
-    load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).unwrap_or_else(|f| panic!("{}", f.render()))
+fn program() -> Checked {
+    let loaded = load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]);
+    Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()
 }
 
 /// Few and fixed runs, so that every line can be written down.
@@ -26,7 +28,7 @@ fn of(lines: &[&str]) -> Option<Digest> {
 }
 
 /// The digest of every check that passes; no other check has one.
-fn digests(p: &Program, cfg: Config) -> BTreeMap<String, Option<Digest>> {
+fn digests(p: &Checked, cfg: Config) -> BTreeMap<String, Option<Digest>> {
     let checks = run_all(p, cfg).checks;
     assert!(checks.iter().all(|c| c.status == Status::Pass || c.digest.is_none()));
     let passed = checks.into_iter().filter(|c| c.status == Status::Pass);
@@ -71,9 +73,9 @@ fn a_digest_is_kept_only_when_asked_for_and_does_not_depend_on_threads() {
 fn a_check_that_did_not_pass_leaves_nothing_to_the_next() {
     let p = program();
     let alone = digests(&p, config());
-    let stopped = ["m.refused", "m.blocked", "m.wrong", "m.shrunk"].map(|d| p.find_decl(d).unwrap());
+    let stopped = ["m.refused", "m.blocked", "m.wrong", "m.shrunk"].map(|d| p.prog.find_decl(d).unwrap());
     let mut runner = Runner::new(&p, config());
-    for d in plan(&p).into_iter().filter(|d| !stopped.contains(d)) {
+    for d in plan(&p.prog).into_iter().filter(|d| !stopped.contains(d)) {
         for s in stopped {
             assert!(runner.run(s).iter().all(|c| c.check.status != Status::Pass && c.check.digest.is_none()));
         }

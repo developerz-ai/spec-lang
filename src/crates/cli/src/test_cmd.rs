@@ -2,17 +2,20 @@
 
 use crate::args::{Args, SAMPLING};
 use crate::render::{self, emit};
+use spec_lang_cache::Store;
 use spec_lang_verbs::test::Suite;
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
 
 pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &["--json", "--digests"], &[&SAMPLING[..], &["--deny"]].concat())?;
+    let args = Args::read(args, &["--json", "--digests", "--no-cache"], &[&SAMPLING[..], &["--deny"]].concat())?;
     let config = args.config()?;
     let deny_warnings = match args.value("--deny") {
         None => false,
         Some("warnings") => true,
         Some(other) => return Err(format!("--deny takes `warnings`, found {other:?}")),
     };
+    // Whoever asks for digests compares runs.
+    let store = if args.has("--no-cache") || config.digests { Store::Off } else { Store::of_user() };
     let (project, _) = args.project(0)?;
     let json = args.has("--json");
     let suite = match Project::open(&project).and_then(|p| p.check(&Overlay::new())) {
@@ -29,15 +32,15 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     if !json {
         emit(&stages_of(&suite));
     }
-    let report = suite.run(config);
+    let tested = suite.run(config, &store);
     if json {
-        render::reply(suite.reply(&report));
+        render::reply(suite.reply(&tested));
     } else {
-        let status = if report.green() { "ok" } else { "failure" };
-        emit(&render::stage("test", status, &report.settings()));
-        emit(&render::report(&report, &suite.loaded.program.sources));
+        let status = if tested.report.green() { "ok" } else { "failure" };
+        emit(&render::stage("test", status, &tested.report.settings()));
+        emit(&render::report(&tested, &suite.loaded.program.prog.sources));
     }
-    Ok(u8::from(!suite.green(&report)))
+    Ok(u8::from(!suite.green(&tested)))
 }
 
 /// The stages up to the one with errors.
@@ -62,7 +65,7 @@ fn stages_of(suite: &Suite) -> String {
         render::stage("parse", "ok", &format!("{} files", suite.loaded.files())),
         render::stage("check", "ok", "names, notes, guards, arity, state ownership, effects, defaults"),
         render::stage("lint", linted, &format!("{} warnings", suite.warnings.len())),
-        render::indented(&render::diags(&suite.warnings, &suite.loaded.program.sources)),
+        render::indented(&render::diags(&suite.warnings, &suite.loaded.program.prog.sources)),
     ]
     .concat()
 }

@@ -13,5 +13,8 @@ spec-lang-diag.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-lir.workspace = true
 
+[dev-dependencies]
+spec-lang-types.workspace = true
+
 [lints]
 workspace = true

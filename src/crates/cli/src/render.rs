@@ -1,11 +1,13 @@
 //! Writing the answers of the verbs: as a person reads them, or one JSON object on one line.
 
+use spec_lang_cache::{State, Tested};
 use spec_lang_diag::Diag;
+use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
-use spec_lang_testing::Report;
 use spec_lang_verbs::build::{Output, What};
 use spec_lang_verbs::view::Card;
 use spec_lang_verbs::{Loaded, Reply, Stopped};
+use std::borrow::Borrow;
 use std::io::Write;
 
 /// Write to standard output; a reader that went away (`| head`) is not an error.
@@ -28,7 +30,7 @@ pub fn stopped(stopped: &Stopped, verb: &'static str, json: bool) -> u8 {
 }
 
 /// Say why the program has no answer for `verb`, and give the exit code.
-pub fn unanswered(why: &str, loaded: &Loaded, verb: &'static str, json: bool) -> u8 {
+pub fn unanswered(why: &str, loaded: &Loaded<impl Borrow<Program>>, verb: &'static str, json: bool) -> u8 {
     if json {
         reply(Reply::unanswered(loaded, verb, why));
     } else {
@@ -50,13 +52,25 @@ pub fn indented(text: &str) -> String {
     text.lines().map(|l| format!("  {l}\n")).collect()
 }
 
-pub fn report(r: &Report, sources: &SourceMap) -> String {
-    format!("{}{}\n", r.human(sources), r.summary())
+/// The checks, the counts, and what was not run or went wrong with the cache.
+pub fn report(t: &Tested, sources: &SourceMap) -> String {
+    let mut out = format!("{}{}\n", t.report.human(sources), t.report.summary());
+    if t.cost.cached > 0 {
+        out += &format!("{} run; {} unchanged since they passed\n", t.cost.ran, t.cost.cached);
+    }
+    let State { homeless, trouble } = &t.cache;
+    if let Some(why) = homeless {
+        out += &format!("no result is kept: {why}\n");
+    }
+    if trouble.damaged > 0 {
+        out += &format!("{} damaged results are gone\n", trouble.damaged);
+    }
+    out + &trouble.unwritten.iter().map(|why| format!("no result is kept: {why}\n")).collect::<String>()
 }
 
 pub fn card(c: &Card) -> String {
     let list = |names: &[String]| if names.is_empty() { "-".into() } else { names.join(", ") };
-    let mut out = format!("{}  {}{}  {}\n", c.decl, c.kind, if c.is_pub { ", pub" } else { "" }, c.at);
+    let mut out = format!("{}  {}{}  {}  {}\n", c.decl, c.kind, if c.is_pub { ", pub" } else { "" }, c.at, c.handle);
     if let Some(why) = &c.why {
         out += &format!("why: {why}\n");
     }

@@ -16,7 +16,7 @@ fn a_pub_rule_lists_every_effect_of_its_body() {
     let p = program(
         "state n: Int = 0;\nstate log: List[Int];\n@why(\"x\")\n@uses(n.write)\npub rule r() = { n = n + 1; log.push(n); }",
     );
-    let errors = spec_lang_check::check(&p);
+    let errors = spec_lang_check::check(p).unwrap_err().errors;
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].code, "E-EFFECT-UNDECLARED");
     assert_eq!(errors[0].expected.as_deref(), Some("@uses(log.write, n.write)"));
@@ -26,7 +26,7 @@ fn a_pub_rule_lists_every_effect_of_its_body() {
 #[test]
 fn defaults_are_of_their_types() {
     let p = program("type Small = Int where self < 3;\nfn f(x: Small = 5) -> Int = x;");
-    let errors = spec_lang_check::check(&p);
+    let errors = spec_lang_check::check(p).unwrap_err().errors;
     assert_eq!(errors[0].code, "E-TYPE-MISMATCH");
 }
 

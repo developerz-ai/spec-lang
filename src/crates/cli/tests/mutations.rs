@@ -161,8 +161,8 @@ impl Mutant {
 /// about the tests.
 fn caught_by(sources: Vec<Source>) -> Vec<String> {
     let prog = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
-    assert_eq!(spec_lang_check::check(&prog), Vec::new());
-    run_all(&prog, Config { jobs: 1, ..Config::default() })
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{:?}", f.errors));
+    run_all(&program, Config { jobs: 1, ..Config::default() })
         .checks
         .iter()
         .filter(|c| c.status != Status::Pass)

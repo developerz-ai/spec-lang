@@ -31,6 +31,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-cache"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-check",
+ "spec-lang-ident",
+ "spec-lang-ir",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-wire",
+ "spec-lang-world",
+]
+
+[[package]]
 name = "spec-lang-check"
 version = "0.1.0"
 dependencies = [
@@ -38,6 +52,7 @@ dependencies = [
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "spec-lang-world",
 ]
 
@@ -45,6 +60,7 @@ dependencies = [
 name = "spec-lang-cli"
 version = "0.1.0"
 dependencies = [
+ "spec-lang-cache",
  "spec-lang-check",
  "spec-lang-diag",
  "spec-lang-ir",
@@ -75,6 +91,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "spec-lang-wire",
 ]
 
@@ -126,6 +143,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "unicode-width",
 ]
 
@@ -136,6 +154,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "spec-lang-world",
 ]
 
@@ -174,6 +193,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-types",
  "spec-lang-wire",
  "spec-lang-world",
 ]
@@ -188,6 +208,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-types",
  "spec-lang-wire",
  "spec-lang-world",
 ]
@@ -208,13 +229,25 @@ dependencies = [
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-wire",
  "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-types"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-syntax",
 ]
 
 [[package]]
 name = "spec-lang-verbs"
 version = "0.1.0"
 dependencies = [
+ "spec-lang-cache",
  "spec-lang-check",
  "spec-lang-diag",
  "spec-lang-emit-cpp",
@@ -227,6 +260,7 @@ dependencies = [
  "spec-lang-lir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-types",
  "spec-lang-view",
  "spec-lang-wire",
  "spec-lang-world",

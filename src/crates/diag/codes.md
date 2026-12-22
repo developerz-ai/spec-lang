@@ -69,6 +69,13 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 |---|---|---|
 | `B-FOREIGN` | a check reached a `foreign` body, which only a backend runs; the check is `blocked`, its evidence `assumed (foreign <lang> "<symbol>": runs only on a backend)`, and the run stays green | card, Altitude is the form of the body: foreign evidence starts at assumed |
 
+## Edit (a request that `spec-lang edit` does not carry out)
+
+| Code | Means | Enforces |
+|---|---|---|
+| `E-EDIT` | an edit that cannot be made: its target or place is not there, its text is of another kind, the new name is no name, two edits change one text | 07 Six verbs |
+| `E-STALE` | a declaration changed since the author read it; the reply has it as it is | 07 Six verbs |
+
 ## Reserved
 
 Codes the design gives and no stage reports. The owner is the area whose work reports it first: that change moves the row up to its stage, with what the code enforces, and adds a case under `src/golden/`. A reserved code in the Rust sources fails `every_code_is_registered`.
@@ -117,5 +124,4 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-LEDGER` | a ledger that cannot be read, or is stale under `--check` | prove |
 | `E-PROVE-AUDIT` | the encoding of a rule disagrees with a run of it | prove |
 | `E-PROVE-UNSOUND` | a proven claim that a run refutes: a defect of the toolchain | prove |
-| `E-STALE` | an edit based on a text that has changed | verbs |
 | `E-WEAKER` | a guarantee that got weaker without an approval | verbs |

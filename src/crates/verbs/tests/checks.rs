@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use spec_lang_cache::Store;
 use spec_lang_testing::{Config, plan};
 use spec_lang_verbs::test::Suite;
 use spec_lang_verbs::view::{Answer, Question, answer};
@@ -23,11 +24,10 @@ fn a_check_has_one_name_and_one_kind_run_or_not() {
     let mut total = 0;
     for dir in programs() {
         let suite = Suite::of(Project::open(&dir).unwrap().check(&Overlay::new()).unwrap(), false);
-        let report = suite.run(config);
-        let p = &suite.loaded.program;
+        let report = suite.run(config, &Store::Off).report;
+        let p = &suite.loaded.program.prog;
         let listed: Vec<_> = plan(p).into_iter().flat_map(|d| checks::of(p, d)).collect();
-        let names = checks::names(&report.checks);
-        let ran: Vec<_> = names.into_iter().zip(&report.checks).map(|(name, c)| (name, c.kind)).collect();
+        let ran: Vec<_> = report.checks.iter().map(|c| (c.name.clone(), c.kind)).collect();
         assert_eq!(listed.iter().map(|c| (c.name.clone(), c.kind)).collect::<Vec<_>>(), ran, "{}", dir.display());
         for (c, ran) in listed.iter().zip(&report.checks) {
             assert_eq!(c.row.as_ref().unwrap_or(&ran.label), &ran.label, "{}", c.name);

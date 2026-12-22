@@ -101,6 +101,10 @@ fn keyword_prefixes_split_after_an_operand() {
     let Tail::Body(crate::ast::Body::Value(crate::ast::Value::Expr(e))) = &f.decls[0].tail else { panic!("expr body") };
     let ExprKind::Else(_, r) = &e.kind else { panic!("else") };
     assert_eq!(r.as_name(), Some("b"));
+    // These want a word's end, which a text is: `in"x"` is no text with the prefix `in`.
+    ok("fn f(k: Text) -> Bool = k in\"xy\" and\"b\" in k;");
+    ok("test t = { for c in\"xy\" { } }");
+    assert!(parse_file(FileId(0), "f x = a inside;").is_err());
 }
 
 #[test]

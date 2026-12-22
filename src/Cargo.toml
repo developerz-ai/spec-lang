@@ -15,11 +15,13 @@ spec-lang-syntax = { path = "crates/syntax" }
 spec-lang-world = { path = "crates/world" }
 spec-lang-diag = { path = "crates/diag" }
 spec-lang-ir = { path = "crates/ir" }
+spec-lang-types = { path = "crates/types" }
 spec-lang-engine = { path = "crates/engine" }
 spec-lang-testing = { path = "crates/testing" }
 spec-lang-check = { path = "crates/check" }
 spec-lang-ident = { path = "crates/ident" }
 spec-lang-ledger = { path = "crates/ledger" }
+spec-lang-cache = { path = "crates/cache" }
 spec-lang-lir = { path = "crates/lir" }
 spec-lang-view = { path = "crates/view" }
 spec-lang-emit = { path = "crates/emit" }
@@ -57,6 +59,8 @@ opt-level = 2
 [profile.dev.package.spec-lang-world]
 opt-level = 2
 [profile.dev.package.spec-lang-ir]
+opt-level = 2
+[profile.dev.package.spec-lang-types]
 opt-level = 2
 [profile.dev.package.spec-lang-check]
 opt-level = 2

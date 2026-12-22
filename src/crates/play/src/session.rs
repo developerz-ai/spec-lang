@@ -8,6 +8,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Program, load_sources_with};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Config, Judged, Runner, plan};
+use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 
 /// One file of a program: its path (`todo/board.slg`, which names the module) and its text.
@@ -16,7 +17,7 @@ pub type Source = (String, String);
 /// A program without errors, and the declarations that check it.
 #[derive(Debug)]
 pub struct Session {
-    prog: Program,
+    program: Checked,
     plan: Vec<DeclRef>,
 }
 
@@ -32,15 +33,16 @@ pub fn open(sources: &[Source]) -> (Option<Session>, Json) {
             return (None, opened(stage, &map, &errors, Json::Arr(Vec::new())));
         }
     };
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        return (None, opened("check", &prog.sources, &errors, Json::Arr(Vec::new())));
-    }
-    let warnings = spec_lang_check::lint(&prog);
-    let plan = plan(&prog);
-    let units = arr(&plan, |d| unit(&prog, *d));
+    let program = match spec_lang_check::check(prog) {
+        Ok(program) => program,
+        Err(f) => return (None, opened("check", &f.prog.sources, &f.errors, Json::Arr(Vec::new()))),
+    };
+    let prog = &program.prog;
+    let warnings = spec_lang_check::lint(prog);
+    let plan = plan(prog);
+    let units = arr(&plan, |d| unit(prog, *d));
     let json = opened("ready", &prog.sources, &warnings, units);
-    (Some(Session { prog, plan }), json)
+    (Some(Session { program, plan }), json)
 }
 
 /// The program of these files, or its errors with the texts they point into.
@@ -87,20 +89,23 @@ impl Session {
         let Some(&decl) = self.plan.get(unit) else { return Json::Null };
         let cfg = config();
         let cfg = Config { traces: traces.unwrap_or(cfg.traces), ..cfg };
-        let mut runner = Runner::new(&self.prog, cfg);
+        let mut runner = Runner::new(&self.program, cfg);
         let judged = runner.run(decl);
         let replay = judged
             .iter()
             .find(|j| j.check.diag.is_some())
-            .and_then(|j| replay::of(&self.prog, &mut runner, decl, j.counterexample.as_ref()));
-        Object::new().set("checks", arr(&judged, |j| check(&self.prog.sources, j))).set_opt("replay", replay).into()
+            .and_then(|j| replay::of(&self.program, &mut runner, decl, j.found.as_ref().map(|f| &f.case)));
+        Object::new()
+            .set("checks", arr(&judged, |j| check(&self.program.prog.sources, j)))
+            .set_opt("replay", replay)
+            .into()
     }
 
     /// Step through a test that takes no arguments, whether it holds or not.
     pub fn replay(&self, unit: usize) -> Json {
         let Some(&decl) = self.plan.get(unit) else { return Json::Null };
-        let mut runner = Runner::new(&self.prog, config());
-        replay::of(&self.prog, &mut runner, decl, None).into()
+        let mut runner = Runner::new(&self.program, config());
+        replay::of(&self.program, &mut runner, decl, None).into()
     }
 }
 

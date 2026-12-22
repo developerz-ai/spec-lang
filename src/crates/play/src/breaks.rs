@@ -51,7 +51,7 @@ fn still_a_program(p: &Program, sources: &[Source], b: &Break) -> bool {
             text.replace_range(b.span.lo as usize..b.span.hi as usize, b.text);
         }
     }
-    load(&edited).is_ok_and(|p| spec_lang_check::check(&p).is_empty())
+    load(&edited).is_ok_and(|p| spec_lang_check::check(p).is_ok())
 }
 
 /// The program's own rules, not those of a library.

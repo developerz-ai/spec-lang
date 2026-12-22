@@ -157,15 +157,18 @@ impl Case {
         if self.dir.join("libs").is_dir() { self.dir.join("src") } else { self.dir.clone() }
     }
 
-    /// `spec-lang test` on the program, on one worker. A panic, a signal, a usage error and a hang are errors.
+    /// `spec-lang test` on the program, on one worker, or what `spec-lang edit` says to the case's `edit.json`. A
+    /// panic, a signal, a usage error and a hang are errors.
     fn test(&self, flags: &[&str]) -> Result<Verdict, String> {
+        let request = std::fs::File::open(self.dir.join("edit.json")).ok();
+        let verb: &[&str] = if request.is_some() { &["edit", "-", "--dry-run"] } else { &["test"] };
         let mut child = Command::new(env!("CARGO_BIN_EXE_spec-lang"))
-            .arg("test")
+            .args(verb)
             .arg(self.program())
-            .args(["--jobs", "1"])
+            .args(["--no-cache", "--jobs", "1"])
             .args(flags)
             .env_remove("SPEC_LANG_LIBS")
-            .stdin(Stdio::null())
+            .stdin(request.map_or(Stdio::null(), Stdio::from))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()

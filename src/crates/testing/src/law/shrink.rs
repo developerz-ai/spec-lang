@@ -36,8 +36,7 @@ fn shrink_start(
                 }
                 let mut w = world.clone();
                 w.states[i] = c;
-                let alone =
-                    TraceRun { start: Some(w.clone()), prefix: Vec::new(), steps: Vec::new(), worlds: vec![w.clone()] };
+                let alone = TraceRun::at(w.clone());
                 let allowed = matches!(is_lawful(ctx, &alone, &mut Rng::new(0)), Ok(true));
                 if !allowed || !holds_at_start(ctx, law, &alone, others) {
                     continue;

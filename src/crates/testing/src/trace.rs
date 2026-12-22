@@ -11,7 +11,7 @@ use spec_lang_world::Rng;
 use std::rc::Rc;
 
 /// One executed trace.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct TraceRun {
     /// A start world drawn from the types and laws, when the trace did not
     /// start from the initial world.
@@ -22,9 +22,16 @@ pub(crate) struct TraceRun {
     pub(crate) steps: Vec<(Rc<Event>, Value)>,
     /// The start world, then the world after each step.
     pub(crate) worlds: Vec<World>,
+    /// Why the call after the last step has no reply. The steps before it are a trace all the same.
+    pub(crate) stopped: Option<Diag>,
 }
 
 impl TraceRun {
+    /// A trace without steps, from `w`.
+    pub(crate) fn at(w: World) -> Self {
+        TraceRun { start: Some(w.clone()), worlds: vec![w], ..TraceRun::default() }
+    }
+
     /// `t` as the law sees it, cut after `n` steps.
     pub(crate) fn value(&self, n: usize) -> Value {
         let mut steps = Vec::new();
@@ -82,7 +89,7 @@ fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[Rule
 }
 
 /// Generate and run one trace: from `start` if given, else from the initial
-/// world and up to `prefix` random calls.
+/// world and up to `prefix` random calls. It is an error when it has no start.
 pub(crate) fn generate(
     ctx: &Ctx<'_>,
     rng: &mut Rng,
@@ -91,7 +98,7 @@ pub(crate) fn generate(
     start: Option<World>,
 ) -> Result<TraceRun, Diag> {
     let mut it = ctx.interp()?;
-    let mut run = TraceRun { start: start.clone(), prefix: Vec::new(), steps: Vec::new(), worlds: Vec::new() };
+    let mut run = TraceRun { start: start.clone(), ..TraceRun::default() };
     let n_prefix = match start {
         Some(w) => {
             it.world = w;
@@ -99,6 +106,8 @@ pub(crate) fn generate(
         }
         None => rng.below(u64::from(ctx.cfg.prefix) + 1),
     };
+    // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
+    let n_prefix = if prefix.is_empty() { 0 } else { n_prefix };
     for _ in 0..n_prefix {
         let e = random_event(ctx, &mut it, rng, prefix)?;
         let r = call(ctx, &mut it, &e)?;
@@ -107,8 +116,13 @@ pub(crate) fn generate(
     run.worlds.push(it.world.clone());
     for _ in 0..ctx.cfg.steps {
         let e = random_event(ctx, &mut it, rng, traced)?;
-        let r = call(ctx, &mut it, &e)?;
-        run.steps.push((e, r));
+        match call(ctx, &mut it, &e) {
+            Ok(r) => run.steps.push((e, r)),
+            Err(d) => {
+                run.stopped = Some(d);
+                break;
+            }
+        }
         run.worlds.push(it.world.clone());
     }
     Ok(run)
@@ -125,7 +139,7 @@ pub(crate) fn replay(
     if let Some(w) = start {
         it.world = w.clone();
     }
-    let mut run = TraceRun { start: start.clone(), prefix: Vec::new(), steps: Vec::new(), worlds: Vec::new() };
+    let mut run = TraceRun { start: start.clone(), ..TraceRun::default() };
     for e in prefix {
         let r = call(ctx, &mut it, e)?;
         run.prefix.push((e.clone(), r));

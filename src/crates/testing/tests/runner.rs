@@ -4,8 +4,9 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_engine::{Interp, Outcome, Value};
-use spec_lang_ir::{DeclRef, Program, load_sources};
+use spec_lang_ir::{DeclRef, load_sources};
 use spec_lang_testing::{Config, Counterexample, Runner, plan, run_all};
+use spec_lang_types::Checked;
 
 const PURSE: &str = "
 type Key = 1..=4;
@@ -25,22 +26,23 @@ test start = { assert purse.size == 1; }
 test small(n: 0..=99) = { assert n < 10; }
 ";
 
-fn purse() -> Program {
-    load_sources(vec![("m".into(), "m.slg".into(), PURSE.into())]).unwrap_or_else(|f| panic!("{}", f.render()))
+fn purse() -> Checked {
+    let loaded = load_sources(vec![("m".into(), "m.slg".into(), PURSE.into())]);
+    Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()
 }
 
 /// The counterexample of the one broken check of `name`.
-fn broken(p: &Program, name: &str) -> Counterexample {
+fn broken(p: &Checked, name: &str) -> Counterexample {
     let mut runner = Runner::new(p, Config::default());
-    let d = p.find_decl(name).unwrap();
-    runner.run(d).pop().unwrap().counterexample.unwrap_or_else(|| panic!("{name} holds"))
+    let d = p.prog.find_decl(name).unwrap();
+    runner.run(d).pop().unwrap().found.unwrap_or_else(|| panic!("{name} holds")).case
 }
 
 #[test]
 fn one_declaration_at_a_time_gives_the_same_report() {
     let p = purse();
     let all: Vec<_> = run_all(&p, Config::default()).checks;
-    let order = plan(&p);
+    let order = plan(&p.prog);
     assert_eq!(order.len(), 4);
     let mut runner = Runner::new(&p, Config::default());
     // Last first: no result leans on the ones before it.
@@ -87,7 +89,7 @@ fn a_broken_property_gives_its_smallest_arguments() {
 #[test]
 fn the_given_world_of_a_test_can_be_entered() {
     let p = purse();
-    let Ok(DeclRef::Test(start)) = p.find_decl("start") else { panic!("start is a test") };
+    let Ok(DeclRef::Test(start)) = p.prog.find_decl("start") else { panic!("start is a test") };
     let mut runner = Runner::new(&p, Config::default());
     let it = runner.given(start).unwrap();
     assert_eq!(it.world.states[0], Value::Map(std::rc::Rc::new([(Value::Int(1), Value::Int(7))].into())));

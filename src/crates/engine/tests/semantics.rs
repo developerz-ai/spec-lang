@@ -3,25 +3,26 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_engine::{Halt, Interp, Outcome, Value};
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     let text = format!("use cli;\n{src}");
     match load_sources(vec![("m".into(), "m.slg".into(), text)]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }
 
-fn rule(p: &Program, name: &str) -> spec_lang_ir::RuleId {
-    spec_lang_ir::RuleId(p.rules.iter().position(|r| r.info.name == name).unwrap() as u32)
+fn rule(p: &Checked, name: &str) -> spec_lang_ir::RuleId {
+    spec_lang_ir::RuleId(p.prog.rules.iter().position(|r| r.info.name == name).unwrap() as u32)
 }
 
-fn func(p: &Program, name: &str) -> spec_lang_ir::FnId {
-    spec_lang_ir::FnId(p.fns.iter().position(|r| r.info.name == name).unwrap() as u32)
+fn func(p: &Checked, name: &str) -> spec_lang_ir::FnId {
+    spec_lang_ir::FnId(p.prog.fns.iter().position(|r| r.info.name == name).unwrap() as u32)
 }
 
-fn call(p: &Program, it: &mut Interp<'_>, name: &str, args: Vec<Value>) -> Result<Value, Halt> {
+fn call(p: &Checked, it: &mut Interp<'_>, name: &str, args: Vec<Value>) -> Result<Value, Halt> {
     it.call_fn(func(p, name), &[], args.into_iter().map(Some).collect())
 }
 
@@ -170,14 +171,14 @@ fn a_tuple_of_one_is_not_its_item() {
 fn the_empty_group_is_a_pattern_of_its_one_value() {
     let p = program("fn f(o: Option[()]) -> Int = match o { Some(()) => 1; none => 2; }");
     let mut it = Interp::new(&p).unwrap();
-    let some = Value::Variant(p.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
+    let some = Value::Variant(p.prog.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
     assert_eq!(call(&p, &mut it, "f", vec![some]).unwrap(), Value::Int(1));
 }
 
 #[test]
 fn a_rule_set_holds_each_rule_once() {
     let p = program("rule a() = { }\nrule b() = { }\nlaw l(t: Trace[b | a | b | a]) = t.steps.size >= 0;");
-    let (_, traced) = p.laws[0].trace().unwrap();
+    let (_, traced) = p.prog.laws[0].trace().unwrap();
     assert_eq!(traced.rules, [rule(&p, "b"), rule(&p, "a")]);
 }
 
@@ -200,7 +201,7 @@ fn a_write_keeps_every_type_around_it() {
     assert!(broken(step("move", 1, 6)));
     assert!(broken(step("put", 3, 0)));
     assert!(matches!(step("move", 3, 0).unwrap(), Outcome::Refused(f) if f.name == "Missing"));
-    let world = spec_lang_engine::display::show(&p, &it.world.states[0]);
+    let world = spec_lang_engine::display::show(&p.prog, &it.world.states[0]);
     assert_eq!(world, "Map(1 -> Raw(5, hi: 5), 2 -> Raw(0, hi: 5))");
 }
 

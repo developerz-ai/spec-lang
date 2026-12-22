@@ -12,6 +12,7 @@ spec-lang-syntax.workspace = true
 spec-lang-world.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-ir.workspace = true
+spec-lang-types.workspace = true
 
 [dev-dependencies]
 spec-lang-check.workspace = true

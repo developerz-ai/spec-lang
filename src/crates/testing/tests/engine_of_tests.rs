@@ -2,12 +2,13 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
 use spec_lang_testing::{Config, Kind, Status, run_all};
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     match load_sources(vec![("m".into(), "m.slg".into(), src.to_string())]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }

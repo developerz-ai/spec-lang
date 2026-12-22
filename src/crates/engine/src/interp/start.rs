@@ -7,15 +7,18 @@ use crate::value::Value;
 use crate::world::World;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use spec_lang_world::stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 impl<'p> Interp<'p> {
     /// An interpreter at the initial world: every state at its initial value.
-    pub fn new(prog: &'p Program) -> Halted<Self> {
+    pub fn new(program: &'p Checked) -> Halted<Self> {
+        let prog = &program.prog;
         let mut it = Interp {
             prog,
+            typed: &program.typed,
             world: World { states: Vec::new() },
             handlers: Vec::new(),
             consts: vec![None; prog.consts.len()],

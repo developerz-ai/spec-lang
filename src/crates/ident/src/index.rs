@@ -91,7 +91,12 @@ impl Index {
     }
 
     pub fn get(&self, d: DeclRef) -> Option<&DeclEntry> {
-        self.decls.get(*self.by_ref.get(&d)?)
+        self.decls.get(self.place(d)?)
+    }
+
+    /// Where a declaration is in [`Index::decls`].
+    pub fn place(&self, d: DeclRef) -> Option<usize> {
+        self.by_ref.get(&d).copied()
     }
 
     /// By its whole name today.

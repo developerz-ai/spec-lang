@@ -52,6 +52,7 @@ pub use load::{
     LoadFailure, Texts, load_file, load_project, load_project_with, load_sources, load_sources_with, load_texts,
     read_project,
 };
+pub use lower::nearest;
 pub use lower::text::{escape, note_text};
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};

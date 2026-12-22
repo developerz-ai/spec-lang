@@ -1,5 +1,5 @@
 //! `spec-lang`: the command line. It reads arguments and writes answers; the
-//! verbs `test`, `view` and `build` are in `spec-lang-verbs`, and `parse`,
+//! verbs `test`, `view`, `edit` and `build` are in `spec-lang-verbs`, and `parse`,
 //! `fmt` and `lir` are tools of the toolchain itself.
 //!
 //! Exit codes: 0 all green, 1 a refused program or a failed check, 2 usage
@@ -7,7 +7,9 @@
 
 mod args;
 mod build_cmd;
+mod edit_cmd;
 mod fmt_cmd;
+mod init_cmd;
 mod lir_cmd;
 mod parse_cmd;
 mod render;
@@ -23,6 +25,7 @@ const USAGE: &str = "usage: spec-lang <command> [<project>] [args]
 A project is a directory, or one .slg file. Without one: the nearest directory upward that holds a spec-lang.lock,
 else the current directory.
 
+  init [<dir>]                     make a directory a project: a lock file, a small green program, a guide for agents
   test [<project>]                 run every @cases, test and law
     --seed <n>                     base seed (default 0)
     --runs <n>                     runs per property test (default 100)
@@ -30,14 +33,25 @@ else the current directory.
     --steps <n>                    steps per trace (default 40)
     --jobs <n>                     worker threads (default: every core); output does not depend on it
     --deny warnings                lint warnings fail the run
+    --no-cache                     run every check and keep no result; without it a check that passed runs again only
+                                   when something it reads has changed
     --digests                      with --json: each passing check has a hash of what it saw (scripts/corpus/README.md)
   view [<project>] <decl>          a declaration: source, what it names, what names it, every check that reaches it
   view [<project>] --as pseudo [<module>]
   view [<project>] --as diagram --kind <kind> [--format mermaid|plantuml|json|markdown] [<subject>]
+  edit [<project>] <what> [--base <handle>] [--reads <name>=<handle>]... [--dry-run]
+                                   change a program by name; written only when the result checks (src/README.md, Editing)
+    --replace <decl> [--at <part>] --with <text>
+    --add <module or decl> [--at <row> | --before <part> | --after <part>] --with <text>
+    --create <module> --with <text>
+    --remove <module or decl> [--at <part>]
+    --move <decl> --to <module>    or, beside its like: --move <decl> [--at <part>] --before | --after <part>
+    --rename <decl> [--at <variant or local>] --to <name>
+  edit [<project>] -               several edits, all or none: {\"edits\": [{\"op\": \"replace\", \"target\": .., \"with\": ..}, ..]}
   build [<project>] [--app <name>] --out <dir>   check, then print each app with the printer its @target names
   build [<project>] --target <t> --tests --out <dir>   print the program's checks for one target; <dir>/bin/test runs them
 
-  With --json, test, view and build answer with one JSON object on one line (src/README.md, The reply).
+  With --json, test, view, edit and build answer with one JSON object on one line (src/README.md, The reply).
 
   build --batch [<name>=]<project>... --target <t>|all... --out <dir>   the checks of many programs for many targets
   parse <path>...                  check the form of .slg files and ```slg fences in .md files
@@ -58,8 +72,10 @@ fn run(argv: &[String]) -> u8 {
         return 2;
     };
     let code = match command.as_str() {
+        "init" => init_cmd::run(args),
         "test" => test_cmd::run(args),
         "view" => view_cmd::run(args),
+        "edit" => edit_cmd::run(args),
         "build" => build_cmd::run(args),
         "lir" => lir_cmd::run(args),
         "parse" => parse_cmd::run(args),

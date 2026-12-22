@@ -24,8 +24,7 @@ fn programs() -> Vec<(String, Lir)> {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let lowered = |name: &str| {
         let program = spec_lang_ir::load_project(&corpus.join(name)).unwrap_or_else(|f| panic!("{}", f.render()));
-        let errors = spec_lang_check::check(&program);
-        assert!(errors.is_empty(), "{errors:?}");
+        let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
         spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
     };
     PROGRAMS.iter().map(|name| (name.to_string(), lowered(name))).collect()

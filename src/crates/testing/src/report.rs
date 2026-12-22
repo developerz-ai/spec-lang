@@ -1,8 +1,10 @@
 //! Results, and how a person reads them.
 
+use crate::plan::Check;
 use spec_lang_diag::Diag;
+use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
-use spec_lang_world::{Config, Digest};
+use spec_lang_world::{Config, Digest, Weight};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -31,6 +33,14 @@ pub enum Status {
 }
 
 impl Status {
+    /// Of a check that this diagnostic ended.
+    pub(crate) fn of(d: &Diag) -> Status {
+        match Weight::of(d.code) {
+            Weight::Failed => Status::Fail,
+            Weight::Hole | Weight::Foreign => Status::Blocked,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Status::Pass => "pass",
@@ -56,6 +66,17 @@ pub enum Evidence {
     Assumed(String),
 }
 
+impl Evidence {
+    /// What a check of this kind shows when it holds; `lawful` counts the traces from a random world.
+    pub(crate) fn of(kind: Kind, c: &Config, lawful: u32) -> Evidence {
+        match kind {
+            Kind::Case | Kind::Test => Evidence::Example,
+            Kind::Property => Evidence::Sampled(c.runs),
+            Kind::Law => Evidence::Traces { traces: c.traces, steps: c.steps, lawful },
+        }
+    }
+}
+
 impl std::fmt::Display for Evidence {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -74,6 +95,8 @@ impl std::fmt::Display for Evidence {
 pub struct CheckResult {
     pub module: String,
     pub kind: Kind,
+    /// [`Check::name`].
+    pub name: String,
     /// Declaration path: `todo.board.add`, `todo.laws.numbers_below_next`.
     pub decl: String,
     /// What was checked, in source terms: `"milk" -> true`.
@@ -87,6 +110,23 @@ pub struct CheckResult {
 }
 
 impl CheckResult {
+    /// That `check` holds, as `evidence` shows.
+    pub(crate) fn passed(prog: &Program, check: Check, evidence: Evidence) -> Self {
+        let info = prog.info(check.decl());
+        CheckResult {
+            module: prog.module(info.module).name.clone(),
+            kind: check.kind(),
+            name: check.name(prog),
+            decl: prog.qualified(info),
+            label: check.label(prog),
+            status: Status::Pass,
+            evidence,
+            diag: None,
+            digest: None,
+            micros: 0,
+        }
+    }
+
     pub fn blocked_by_foreign(&self) -> bool {
         self.status == Status::Blocked && self.diag.as_ref().is_some_and(|d| d.code == "B-FOREIGN")
     }

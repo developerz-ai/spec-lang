@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> Result<u8, String> {
         render::reply(built.reply(&loaded));
     } else {
         built.outputs.iter().for_each(|o| emit(&render::output(o)));
-        eprint!("{}", render::diags(&built.errors, &loaded.program.sources));
+        eprint!("{}", render::diags(&built.errors, &loaded.program.prog.sources));
     }
     Ok(u8::from(!built.errors.is_empty()))
 }

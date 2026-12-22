@@ -11,6 +11,7 @@ use crate::value::{Failure, Value};
 use crate::world::World;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
+use spec_lang_types::Typed;
 use spec_lang_world::{Record, stack};
 use std::rc::Rc;
 
@@ -29,6 +30,7 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct Interp<'p> {
     pub prog: &'p Program,
+    pub typed: &'p Typed,
     pub world: World,
     /// The state of each library handler's pretend (`pretend.slg`), by
     /// handler id; empty for a handler without one. Committed and rolled
@@ -49,6 +51,7 @@ impl<'p> Interp<'p> {
     pub fn fork(&self) -> Self {
         Interp {
             prog: self.prog,
+            typed: self.typed,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
             consts: self.consts.clone(),

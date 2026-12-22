@@ -7,9 +7,13 @@
 pub mod batch;
 pub mod build;
 pub mod checks;
+pub mod edit;
 mod files;
+pub mod init;
+mod members;
 mod project;
 mod reply;
+pub mod session;
 pub mod test;
 pub mod view;
 

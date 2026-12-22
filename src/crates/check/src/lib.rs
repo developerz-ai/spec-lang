@@ -1,9 +1,9 @@
 //! Stages 2 and 3 of `spec-lang test`, after name resolution in the IR:
 //!
-//! * [`check`] (errors): every `pub` rule writes `@uses`, and what it lists
+//! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
 //!   covers the effects its body has, called rules and fns included; what is
 //!   computed outside a world reads none; every default, constant and state
-//!   initial value is of its declared type.
+//!   initial value is of its declared type. What passes is a [`Checked`], the only program that runs or is lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -19,18 +19,28 @@ mod lint;
 
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
+use spec_lang_types::{Checked, infer};
 use spec_lang_world::stack::with_stack;
 
-/// Errors of the check stage, in declaration order. A program whose effects
-/// are wrong is not evaluated: its constants may lean on a world.
-pub fn check(prog: &Program) -> Vec<Diag> {
-    let (fns, rules) = effects::infer(prog);
-    let mut out = effects::check_uses(prog, &fns, &rules);
-    out.extend(closed::check_closed(prog, &fns));
-    if out.is_empty() {
-        out = with_stack(|| defaults::check_defaults(prog));
+/// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
+/// is not evaluated: its constants may lean on a world.
+pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
+    let (typed, mut errors) = infer(&prog);
+    let (fns, rules) = effects::infer(&prog);
+    errors.extend(effects::check_uses(&prog, &fns, &rules));
+    errors.extend(closed::check_closed(&prog, &fns));
+    let program = Checked { prog, typed };
+    if errors.is_empty() {
+        errors = with_stack(|| defaults::check_defaults(&program));
     }
-    out
+    if errors.is_empty() { Ok(program) } else { Err(Box::new(CheckFailure { prog: program.prog, errors })) }
+}
+
+/// A program with errors. It is still there to be shown.
+#[derive(Debug)]
+pub struct CheckFailure {
+    pub prog: Program,
+    pub errors: Vec<Diag>,
 }
 
 /// Warnings of the lint stage, in declaration order.

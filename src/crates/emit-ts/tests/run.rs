@@ -4,6 +4,7 @@
 
 use spec_lang_emit_ts::PRINTER;
 use spec_lang_lir::Printer;
+use spec_lang_types::Checked;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -26,7 +27,7 @@ fn project(test: &str, source: &str) -> PathBuf {
 fn project_of(test: &str, modules: &[(&str, &str)]) -> PathBuf {
     let sources = modules.iter().map(|(m, s)| (m.to_string(), format!("{m}.slg"), s.to_string())).collect();
     let program = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
-    let lir = spec_lang_lir::lower(&program).expect("it lowers");
+    let lir = spec_lang_lir::lower(&Checked::typed(program).expect("it has types")).expect("it lowers");
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-ts-{test}"));
     for f in PRINTER.tests(&lir).expect("it prints") {
         let path = dir.join(&f.path);

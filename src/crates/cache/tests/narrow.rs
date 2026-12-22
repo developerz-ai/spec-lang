@@ -1,0 +1,145 @@
+//! What runs again after an edit, and what does not.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_cache::{Cache, Store, run};
+use spec_lang_ident::{Index, Moves};
+use spec_lang_ir::{LibPath, load_sources, load_texts, read_project};
+use spec_lang_testing::{Check, Config, Status, checks};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const FEW: Config = Config { seed: 0, runs: 3, traces: 2, steps: 5, prefix: 2, jobs: 1, digests: false };
+
+/// A directory with nothing in it.
+fn fresh(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("narrow-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// The todo program in a cache of its own, where it has run once.
+struct Todo {
+    dir: PathBuf,
+    libs: LibPath,
+    store: Store,
+}
+
+impl Todo {
+    fn new(name: &str) -> Todo {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app/src");
+        let todo = Todo { libs: LibPath::for_project(&dir), dir, store: Store::On(Cache::at(&fresh(name))) };
+        assert_eq!(todo.reruns(&[], FEW).len(), 35);
+        assert_eq!(todo.reruns(&[], FEW), NONE);
+        todo
+    }
+
+    /// The checks that run once `edits` are made: file, text, its replacement.
+    fn reruns(&self, edits: &[(&str, &str, &str)], config: Config) -> BTreeSet<String> {
+        let mut texts = read_project(&self.dir).unwrap();
+        for (file, from, to) in edits {
+            let text = texts.get_mut(Path::new(file)).unwrap();
+            assert!(text.contains(from), "{file} has no {from:?}");
+            *text = text.replace(from, to);
+        }
+        let p = load_texts(&self.dir, &texts, &self.libs).unwrap_or_else(|e| panic!("{}", e.render()));
+        let p = spec_lang_check::check(p).unwrap();
+        let index = Index::of(&p.prog, &Moves::default());
+        let one = |c: Check| run(&p, &index, &[c], config, &self.store).cost.ran == 1;
+        checks(&p.prog).into_iter().filter(|c| one(*c)).map(|c| c.name(&p.prog)).collect()
+    }
+}
+
+const NONE: BTreeSet<String> = BTreeSet::new();
+const BOARD: &str = "todo/board.slg";
+
+fn named(names: &BTreeSet<String>) -> Vec<&str> {
+    names.iter().map(String::as_str).collect()
+}
+
+#[test]
+fn what_says_the_same_runs_nothing() {
+    let todo = Todo::new("same");
+    assert_eq!(todo.reruns(&[(BOARD, "  let no = next_no;", "  // The next one.\n  let no   = next_no;")], FEW), NONE);
+    assert_eq!(
+        todo.reruns(
+            &[(BOARD, "let shown", "let seen"), (BOARD, "shown.", "seen."), (BOARD, "in shown", "in seen")],
+            FEW
+        ),
+        NONE
+    );
+    assert_eq!(todo.reruns(&[(BOARD, "a count at a glance", "how many there are")], FEW), NONE);
+}
+
+#[test]
+fn an_edit_runs_what_reaches_it() {
+    let todo = Todo::new("edit");
+    let laws = |all: &BTreeSet<String>| all.iter().filter(|c| c.starts_with("todo.laws.")).count();
+    // A start world is built by calls of any rule beside the traced ones, so every law reads `stats`.
+    let stats = todo.reruns(&[(BOARD, "{open} open,", "{open} open and")], FEW);
+    let tests: Vec<&str> = named(&stats).into_iter().filter(|c| !c.starts_with("todo.laws.")).collect();
+    assert_eq!(tests, ["todo.tests.scenarios.clear_removes_only_done", "todo.tests.scenarios.empty_board_says_so"]);
+    assert_eq!(laws(&stats), 7);
+    // A row is a check of its declaration, and nothing to anybody else.
+    let row = todo.reruns(&[("todo/render.slg", "Set() -> \"\"", "Set() -> \"\", Set(\"a\") -> \" #a\"")], FEW);
+    assert_eq!(
+        named(&row),
+        ["todo.render.tag_text case[0]", "todo.render.tag_text case[1]", "todo.render.tag_text case[2]"]
+    );
+    // A test is read by those that start from it.
+    let given = todo.reruns(&[(BOARD, "title: \"plain\"", "title: \"simple\"")], FEW);
+    assert_eq!((given.len(), laws(&given)), (7, 0), "{given:?}");
+}
+
+#[test]
+fn a_new_declaration_runs_what_draws_on_its_kind() {
+    let todo = Todo::new("new");
+    let add = |text: &str| todo.reruns(&[(BOARD, "state next_no", &format!("{text}\nstate next_no"))], FEW);
+    assert_eq!(add("fn unused(n: Int) -> Int = n;"), NONE);
+    assert_eq!(named(&add("test one = { assert 1 == 1; }")), ["todo.board.one"]);
+    // Every law draws a world of every state and holds it against every law.
+    let laws = add("law positive(t: Trace[clear]) = t.states.all(w => w.next_no > 0);");
+    assert_eq!((laws.len(), laws.iter().filter(|c| c.starts_with("todo.laws.")).count()), (8, 7), "{laws:?}");
+    assert_eq!(add("state more: Int = 0;").len(), 7);
+}
+
+/// A setting counts where it is used.
+#[test]
+fn another_seed_runs_what_is_drawn() {
+    let todo = Todo::new("seed");
+    let drawn = todo.reruns(&[], Config { seed: 1, ..FEW });
+    assert_eq!(drawn.len(), 8, "seven laws and a property: {drawn:?}");
+    assert_eq!(
+        named(&todo.reruns(&[], Config { runs: 4, ..FEW })),
+        ["todo.tests.scenarios.unknown_numbers_are_refused"]
+    );
+    assert_eq!(todo.reruns(&[], Config { steps: 6, ..FEW }).len(), 7);
+    assert_eq!(todo.reruns(&[], Config { jobs: 3, ..FEW }), NONE);
+}
+
+/// A declaration that got another name says the same, but a program can print the name.
+#[test]
+fn a_renamed_type_is_printed_by_its_new_name() {
+    let store = Store::On(Cache::at(&fresh("renamed")));
+    let ran = |name: &str| {
+        let text = format!("type {name}(n: Int);\ntest printed = {{ assert \"{{{name}(1)}}\" == \"Old(1)\"; }}");
+        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let p = spec_lang_check::check(p).unwrap();
+        let mut moves = Moves::default();
+        moves.moved("m.Old", &format!("m.{name}"));
+        let tested = run(&p, &Index::of(&p.prog, &moves), &checks(&p.prog), FEW, &store);
+        (tested.cost.ran, tested.report.checks[0].status)
+    };
+    assert_eq!([ran("Old"), ran("Old"), ran("New")], [(1, Status::Pass), (0, Status::Pass), (1, Status::Fail)]);
+}
+
+/// The libraries are read from memory here: one that changed is another one under the same name.
+#[test]
+fn another_library_runs_everything() {
+    let mut todo = Todo::new("library");
+    let cli = todo.libs.find("cli").unwrap();
+    let pretend = cli.join("pretend.slg");
+    let text = std::fs::read_to_string(&pretend).unwrap();
+    todo.libs.files.insert(pretend, format!("{text}\n// Another one."));
+    assert_eq!(todo.reruns(&[], FEW).len(), 35);
+}

@@ -20,9 +20,8 @@ fn programs() -> PathBuf {
 
 fn lower(project: &Path) -> Lir {
     let prog = spec_lang_ir::load_project(project).unwrap_or_else(|f| panic!("{}", f.render()));
-    let errors = spec_lang_check::check(&prog);
-    assert!(errors.is_empty(), "{project:?} does not check");
-    spec_lang_lir::lower(&prog).unwrap_or_else(|ds| panic!("{project:?} does not lower: {ds:?}"))
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{project:?} does not check: {:?}", f.errors));
+    spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{project:?} does not lower: {ds:?}"))
 }
 
 fn write(dir: &Path, files: &[OutFile]) {

@@ -6,9 +6,9 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::Program;
 use spec_lang_lir::eval;
 use spec_lang_testing::{Config, Kind, Report, Status, run_all};
+use spec_lang_types::Checked;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -64,10 +64,12 @@ fn expected(program: &Path) -> BTreeSet<String> {
 }
 
 /// The LIR's checks of the same run, or why it does not take the program.
-fn lir(prog: &Program, cfg: Config) -> Result<Statuses, Vec<Diag>> {
+fn lir(program: &Checked, cfg: Config) -> Result<Statuses, Vec<Diag>> {
     let Config { seed, runs, traces, steps, prefix, jobs, digests } = cfg;
-    let checks =
-        eval::run_all(&spec_lang_lir::lower(prog)?, eval::Config { seed, runs, traces, steps, prefix, jobs, digests });
+    let checks = eval::run_all(
+        &spec_lang_lir::lower(program)?,
+        eval::Config { seed, runs, traces, steps, prefix, jobs, digests },
+    );
     Ok(checks.into_iter().map(|c| (c.name, c.status.as_str())).collect())
 }
 
@@ -88,9 +90,10 @@ fn every_corpus_program_agrees_with_the_engine() {
     assert!(programs.len() >= 39, "found only {} programs", programs.len());
     for dir in programs {
         let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
-        let engine = run_all(&prog, Config::default());
-        assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&prog.sources));
-        assert_eq!(lir(&prog, Config::default()), Ok(statuses(&engine)), "{}", dir.display());
+        let program = Checked::typed(prog).unwrap();
+        let engine = run_all(&program, Config::default());
+        assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&program.prog.sources));
+        assert_eq!(lir(&program, Config::default()), Ok(statuses(&engine)), "{}", dir.display());
     }
 }
 
@@ -100,12 +103,10 @@ fn every_golden_program_that_runs_agrees_with_the_engine() {
     for dir in directories(&source("golden")).iter().flat_map(|code| directories(code)) {
         // The rest is refused before a check runs, which `cli/tests/golden.rs` pins.
         let Ok(prog) = spec_lang_ir::load_project(&dir) else { continue };
-        if !spec_lang_check::check(&prog).is_empty() {
-            continue;
-        }
-        let engine = run_all(&prog, Config::default());
+        let Ok(program) = spec_lang_check::check(prog) else { continue };
+        let engine = run_all(&program, Config::default());
         failed += engine.count(Status::Fail);
-        match lir(&prog, Config::default()) {
+        match lir(&program, Config::default()) {
             Ok(lir) => assert_eq!(lir, statuses(&engine), "{}", dir.display()),
             Err(refusals) => assert!(!engine.green(), "{}: refused only by the LIR: {refusals:?}", dir.display()),
         }

@@ -2,7 +2,9 @@
 
 use crate::Loaded;
 use crate::checks::{self, Check};
+use crate::edit::written;
 use crate::reply::{Diagnostics, Reply};
+use spec_lang_ident::Handle;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::{DeclRef, Foreign, Program};
 use spec_lang_view::{Inputs, diagram, pseudo};
@@ -41,6 +43,8 @@ pub struct Card {
     pub is_pub: bool,
     /// `todo/board.slg:47:10`.
     pub at: String,
+    /// Of the source to the letter, `w:41f0...`: what an edit of it is based on.
+    pub handle: Handle,
     pub why: Option<String>,
     pub source: String,
     /// The body is another language's, `c "raylib#X"`.
@@ -85,6 +89,7 @@ impl Card {
             .set("kind", self.kind)
             .set("pub", self.is_pub)
             .set("at", &self.at)
+            .set("handle", self.handle.to_string())
             .set_opt("why", self.why.as_ref())
             .set("source", &self.source)
             .set_opt("foreign", self.foreign.as_ref())
@@ -109,6 +114,7 @@ fn card(p: &Program, name: &str) -> Result<Card, String> {
         kind: p.kind_of(d),
         is_pub: info.is_pub,
         at: p.location(info.span).to_string(),
+        handle: written(p.snippet(info.span)),
         why: info.why.clone(),
         source: p.snippet(info.span).to_string(),
         foreign: foreign_of(p, d).map(|f| format!("{} \"{}\"", f.lang, f.symbol)),

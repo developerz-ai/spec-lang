@@ -246,6 +246,11 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Keyword `kw` and a word's end after it, where no name can stand: `in`, and the start of `in"x"`.
+    fn at_kw_end(&self, kw: &str) -> bool {
+        self.at_kw_prefix(kw) && matches!(self.text_of(self.tok()).as_bytes().get(kw.len()), None | Some(b'"'))
+    }
+
     fn at_kw_prefix(&self, kw: &str) -> bool {
         let t = self.tok();
         matches!(t.kind, TokenKind::Word | TokenKind::Text) && self.text_of(t).starts_with(kw)

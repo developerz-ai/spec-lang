@@ -11,7 +11,8 @@ use std::process::Command;
 fn ask(verb: &str, project: &str, args: &[&str]) -> (Json, i32) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut command = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
-    let out = command.arg(verb).arg(repo.join(project)).args(args).arg("--json").output().unwrap();
+    let no_cache: &[&str] = if ["test", "edit"].contains(&verb) { &["--no-cache"] } else { &[] };
+    let out = command.arg(verb).arg(repo.join(project)).args(args).args(no_cache).arg("--json").output().unwrap();
     let (said, noise) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
     assert_eq!((said.matches('\n').count(), said.ends_with('\n'), noise.as_str()), (1, true, ""), "{verb}: {said}");
     (Json::parse(&said).unwrap(), out.status.code().unwrap())
@@ -47,17 +48,32 @@ fn every_verb_answers_in_one_form() {
     let dir = dir.to_str().unwrap();
     /// Verb, project and arguments; whether all is well; the keys of the result.
     type Asked<'a> = (&'a str, &'a str, &'a [&'a str], bool, &'a [&'a str]);
-    let asked: [Asked<'_>; 14] = [
-        ("test", TODO, &["--runs", "1", "--traces", "1"], true, &["stage", "settings", "counts", "checks"]),
-        ("test", "src/golden/F-CASE/refusal", &[], false, &["stage", "settings", "counts", "checks"]),
+    let asked: [Asked<'_>; 17] = [
+        ("test", TODO, &["--runs", "1", "--traces", "1"], true, &["stage", "settings", "counts", "checks", "cost"]),
+        ("test", "src/golden/F-CASE/refusal", &[], false, &["stage", "settings", "counts", "checks", "cost"]),
         ("test", PARSE, &[], false, &["stage"]),
         ("test", LOAD, &[], false, &["stage"]),
         ("test", CHECK, &[], false, &["stage"]),
-        ("view", TODO, &["board.tasks"], true, &["decl", "kind", "pub", "at", "source", "names", "namedBy", "checks"]),
+        (
+            "view",
+            TODO,
+            &["board.tasks"],
+            true,
+            &["decl", "kind", "pub", "at", "handle", "source", "names", "namedBy", "checks"],
+        ),
         ("view", TODO, &["--as", "pseudo"], true, &["text"]),
         ("view", TODO, &["--as", "diagram", "--kind", "calls", "--format", "json"], true, &["text"]),
         ("view", TODO, &["nowhere"], false, &["why"]),
         ("view", LOAD, &["f"], false, &["stage"]),
+        (
+            "edit",
+            TODO,
+            &["--dry-run", "--rename", "board.done", "--to", "finish"],
+            true,
+            &["written", "changed", "moved", "follow", "checks"],
+        ),
+        ("edit", TODO, &["--dry-run", "--remove", "board.tasks"], false, &["written", "stage", "changed", "removed"]),
+        ("edit", TODO, &["--dry-run", "--remove", "board.none"], false, &["written"]),
         ("build", TODO, &["--app", "TodoRuby", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--target", "ruby", "--tests", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--app", "Nowhere", "--out", dir], false, &["why"]),
@@ -75,7 +91,8 @@ fn every_verb_answers_in_one_form() {
         assert_eq!(keys(reply.get("result").unwrap()), result, "{what}");
         // The program has a handle as soon as every name in it resolves.
         let handle = reply.get("program").and_then(Json::as_str);
-        assert_eq!(handle.is_some_and(|h| h.starts_with("g:")), project != PARSE && project != LOAD, "{what}");
+        let is_program = project != PARSE && project != LOAD && !(verb == "edit" && !ok);
+        assert_eq!(handle.is_some_and(|h| h.starts_with("g:")), is_program, "{what}");
     }
 }
 

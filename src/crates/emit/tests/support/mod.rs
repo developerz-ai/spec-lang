@@ -3,6 +3,7 @@
 use spec_lang_ir::LibPath;
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::{Lir, Manifest};
+use spec_lang_types::Checked;
 use std::path::PathBuf;
 
 pub struct Program {
@@ -40,7 +41,7 @@ pub fn program(libs: PathBuf, modules: &[(&str, &str)]) -> Program {
         .collect();
     let p = spec_lang_ir::load_sources_with(sources, &LibPath { dirs: vec![libs], ..LibPath::default() })
         .unwrap_or_else(|f| panic!("{}", f.render()));
-    let lir = spec_lang_lir::lower(&p).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap_or_else(|ds| panic!("{ds:?}"));
     let facts = Facts::of(&lir);
     Program { lir, facts }
 }

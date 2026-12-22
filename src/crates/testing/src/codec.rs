@@ -1,0 +1,106 @@
+//! Values as JSON and back: a counterexample outlives the program it was found in.
+//!
+//! What a value is of is written by name, a type by its path and a field by its own, so a program that has changed
+//! since reads the value it has a place for and refuses the rest. Nothing is guessed.
+
+use spec_lang_engine::Value;
+use spec_lang_ir::*;
+use spec_lang_wire::{Json, Object};
+use std::rc::Rc;
+
+/// `None` for what no parameter, state or argument holds: a function, a step, a world.
+///
+/// | Value | JSON |
+/// |---|---|
+/// | `()` `true` `7` `"a"` | `null` `true` `7` `"a"` |
+/// | list, tuple, set, range | `{"list": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
+/// | map | `{"map": [[key, value], ..]}` |
+/// | record | `{"type": "todo.model.Task", "fields": {"no": 1}}` |
+/// | variant | the same with `"variant": "Held"`, its type `Option` or `Result` for the language's own |
+pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
+    let all = |xs: &mut dyn Iterator<Item = &Value>| xs.map(|x| encode(p, x)).collect::<Option<Vec<Json>>>();
+    let one = |key: &str, value: Json| Some(Object::new().set(key, value).into());
+    let fields = |of: &[Field], xs: &[Value]| {
+        let each = of.iter().zip(xs).map(|(f, x)| Some((f.name.as_str(), encode(p, x)?)));
+        each.collect::<Option<Object>>().filter(|_| of.len() == xs.len())
+    };
+    match v {
+        Value::Unit => Some(Json::Null),
+        Value::Bool(b) => Some((*b).into()),
+        Value::Int(n) => Some((*n).into()),
+        Value::Text(t) => Some((&**t).into()),
+        Value::List(xs) => one("list", all(&mut xs.iter())?.into()),
+        Value::Tuple(xs) => one("tuple", all(&mut xs.iter())?.into()),
+        Value::Set(xs) => one("set", all(&mut xs.iter())?.into()),
+        Value::Range(lo, hi, inclusive) => {
+            one("range", vec![Json::from(*lo), (*hi).into(), (*inclusive).into()].into())
+        }
+        Value::Map(m) => {
+            let pair = |(k, v)| Some(Json::from(vec![encode(p, k)?, encode(p, v)?]));
+            one("map", m.iter().map(pair).collect::<Option<Vec<Json>>>()?.into())
+        }
+        Value::Record(t, xs) => {
+            let TypeDef::Record(of) = &p.ty(*t).def else { return None };
+            Some(Object::new().set("type", type_name(p, *t)).set("fields", fields(of, xs)?).into())
+        }
+        Value::Variant(t, tag, xs) => {
+            let TypeDef::Sum(of) = &p.ty(*t).def else { return None };
+            let of = of.get(*tag as usize)?;
+            let named = Object::new().set("type", type_name(p, *t)).set("variant", &of.name);
+            Some(named.set("fields", fields(&of.fields, xs)?).into())
+        }
+        Value::Func(_) | Value::Failure(_) | Value::Event(_) | Value::World(_) | Value::Step(_) | Value::Trace(_) => {
+            None
+        }
+    }
+}
+
+/// `None` when the program has no such value. Whether it is of the type that is wanted is the reader's to ask.
+pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
+    let all = |j: &Json| j.as_arr()?.iter().map(|x| decode(p, x)).collect::<Option<Vec<Value>>>();
+    let fields = |of: &[Field], j: &Json| {
+        let written = j.as_obj()?;
+        let each = of.iter().map(|f| decode(p, written.get(&f.name)?)).collect::<Option<Vec<Value>>>()?;
+        (written.iter().count() == of.len()).then(|| Rc::new(each))
+    };
+    match j {
+        Json::Null => return Some(Value::Unit),
+        Json::Bool(b) => return Some(Value::Bool(*b)),
+        Json::Int(n) => return Some(Value::Int(*n)),
+        Json::Str(t) => return Some(Value::text(t)),
+        Json::Num(_) | Json::Arr(_) | Json::Obj(_) => {}
+    }
+    if let Some(xs) = j.get("list") {
+        return Some(Value::list(all(xs)?));
+    }
+    if let Some(xs) = j.get("tuple") {
+        return Some(Value::Tuple(Rc::new(all(xs)?)));
+    }
+    if let Some(xs) = j.get("set") {
+        return Some(Value::Set(Rc::new(all(xs)?.into_iter().collect())));
+    }
+    if let Some([lo, hi, inclusive]) = j.get("range").and_then(Json::as_arr) {
+        return Some(Value::Range(lo.as_int()?, hi.as_int()?, inclusive.as_bool()?));
+    }
+    if let Some(pairs) = j.get("map") {
+        let pair = |x: &Json| if let [k, v] = x.as_arr()? { Some((decode(p, k)?, decode(p, v)?)) } else { None };
+        return Some(Value::Map(Rc::new(pairs.as_arr()?.iter().map(pair).collect::<Option<_>>()?)));
+    }
+    let t = type_named(p, j.get("type")?.as_str()?)?;
+    match (&p.ty(t).def, j.get("variant")) {
+        (TypeDef::Record(of), None) => Some(Value::Record(t, fields(of, j.get("fields")?)?)),
+        (TypeDef::Sum(of), Some(name)) => {
+            let tag = of.iter().position(|v| Some(v.name.as_str()) == name.as_str())?;
+            Some(Value::Variant(t, u32::try_from(tag).ok()?, fields(&of[tag].fields, j.get("fields")?)?))
+        }
+        _ => None,
+    }
+}
+
+fn type_name(p: &Program, t: TypeId) -> String {
+    p.qualified(&p.ty(t).info)
+}
+
+fn type_named(p: &Program, name: &str) -> Option<TypeId> {
+    (0u32..).zip(&p.types).find(|(_, t)| p.qualified(&t.info) == name).map(|(i, _)| TypeId(i))
+}

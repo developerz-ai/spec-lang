@@ -207,21 +207,18 @@ impl Parser<'_> {
                     ("and", level::AND, Binary(BinOp::And)),
                     ("in", level::COMPARE, Compare(CmpOp::In)),
                 ];
-                if let Some(&(_, level, op)) = whole.iter().find(|(kw, ..)| self.is_kw(kw)) {
-                    (level, op)
-                } else {
-                    let prefixes = [
-                        ("where", level::WHERE, BinOp::Where),
-                        ("band", level::BITS, BinOp::Band),
-                        ("bor", level::BITS, BinOp::Bor),
-                        ("bxor", level::BITS, BinOp::Bxor),
-                        ("shl", level::BITS, BinOp::Shl),
-                        ("shr", level::BITS, BinOp::Shr),
-                        ("mod", level::PRODUCT, BinOp::Mod),
-                    ];
-                    let &(kw, level, op) = prefixes.iter().find(|(kw, ..)| self.at_kw_prefix(kw))?;
-                    return (allowed(level) && self.eat_kw_prefix(kw)).then_some((level, Binary(op)));
-                }
+                let prefixes = [
+                    ("where", level::WHERE, Binary(BinOp::Where)),
+                    ("band", level::BITS, Binary(BinOp::Band)),
+                    ("bor", level::BITS, Binary(BinOp::Bor)),
+                    ("bxor", level::BITS, Binary(BinOp::Bxor)),
+                    ("shl", level::BITS, Binary(BinOp::Shl)),
+                    ("shr", level::BITS, Binary(BinOp::Shr)),
+                    ("mod", level::PRODUCT, Binary(BinOp::Mod)),
+                ];
+                let whole = whole.into_iter().find(|(kw, ..)| self.at_kw_end(kw));
+                let (kw, level, op) = whole.or_else(|| prefixes.into_iter().find(|(kw, ..)| self.at_kw_prefix(kw)))?;
+                return (allowed(level) && self.eat_kw_prefix(kw)).then_some((level, op));
             }
             _ => return None,
         };

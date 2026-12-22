@@ -15,9 +15,11 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 24] = [
+    let wrong: [(&[&str], &str); 35] = [
         (&[], "usage: spec-lang <command>"),
         (&["no-such-command"], "usage: spec-lang <command>"),
+        (&["init", "a", "b"], "unexpected argument \"b\""),
+        (&["init", "--fast"], "unknown flag --fast"),
         (&["test", "a", "b"], "unexpected argument \"b\""),
         (&["test", "a", "--fast"], "unknown flag --fast"),
         (&["test", "a", "--seed"], "--seed needs a value"),
@@ -32,6 +34,15 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["view", "a/b", "--as", "diagram", "--kind", "pie"], "unknown diagram kind `pie`"),
         (&["view", "a/b", "c", "--kind", "calls"], "--kind goes with --as diagram"),
         (&["view", "a/b", "--as", "prose"], "--as takes `pseudo` or `diagram`"),
+        (&["edit", "a"], "say one thing to do: --replace"),
+        (&["edit", "a", "--fast"], "unknown flag --fast"),
+        (&["edit", "a", "--remove", "x", "--rename", "y", "--to", "z"], "say one thing to do"),
+        (&["edit", "a", "--remove", "x", "--with", "y"], "--remove takes no --with"),
+        (&["edit", "a", "--replace", "x"], "`replace` needs `with`"),
+        (&["edit", "a", "--remove", "x", "--reads", "y"], "--reads takes name=handle"),
+        (&["edit", "a", "-", "--remove", "x"], "the edits come from flags or from standard input"),
+        (&["edit", "a", "-"], "standard input: "),
+        (&["edit", "a", "b", "--remove", "x"], "unexpected argument \"b\""),
         (&["build", "a", "--out", "o", "--fast"], "unknown flag --fast"),
         (&["build", "a"], "--out names the directory"),
         (&["build", "a", "--out", "--json"], "--out needs a value"),
@@ -75,7 +86,10 @@ fn a_command_that_names_no_project_finds_it_by_its_lock_file() {
         let bin =
             Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(["view", name]).current_dir(dir.join("shop")).output();
         let out = bin.unwrap();
-        (out.status.code(), String::from_utf8(out.stdout).unwrap().lines().next().unwrap_or("").to_string())
+        let said = String::from_utf8(out.stdout).unwrap();
+        // Without the handle at the end.
+        let line = said.lines().next().and_then(|line| line.rsplit_once("  ")).map_or("", |(line, _)| line);
+        (out.status.code(), line.to_string())
     };
     assert_eq!(view("two"), (Some(0), "stock.two  fn  ./stock.slg:1:1".into()));
     assert_eq!(view("one"), (Some(1), String::new()), "the lock file says what the project is");

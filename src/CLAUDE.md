@@ -27,6 +27,7 @@ target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md   # eve
 target/release/spec-lang fmt [--check] <path>...   # the one layout; never over golden/, it moves the //~ marks
 target/release/spec-lang test ../pocs/todo-app/src [--json] [--seed N] [--deny warnings]
 target/release/spec-lang view ../pocs/todo-app/src board.done [--json]
+target/release/spec-lang edit <project> --rename board.tasks --to items [--dry-run] [--json]   # README, Editing
 target/release/spec-lang build ../pocs/todo-app/src --out <dir> [--app <name>]
 bin/lark-diff <seed> <count>                      # parser against Lark on mutated inputs (needs uv)
 ```
@@ -45,8 +46,10 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | rule atomicity, claims | `crates/engine/src/interp/rule.rs`, `conform.rs`; a write to a place: `eval/place.rs` |
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
 | a lint | `crates/check/src/lint.rs` |
+| the type of an expression, what a member names | `crates/types/src/` |
 | a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
 | the family of a code, the lesson it teaches | `crates/diag/families.md`, `crates/diag/lessons.md` |
 | what a word means, what refers to what | `crates/ir/src/names.rs`, `crates/ir/src/refs.rs` |
-| a verb (`test`, `view`, `build`), or the reply of `--json` | `crates/verbs/src/`; the command line only is `crates/cli/src/` |
+| what an edit can say, where a part of a declaration is | `crates/verbs/src/edit/`: `request.rs`, `part.rs` |
+| a verb (`test`, `view`, `edit`, `build`), or the reply of `--json` | `crates/verbs/src/`; the command line only is `crates/cli/src/` |
 | what a declaration is after a rename or an edit | `crates/ident/src/` |

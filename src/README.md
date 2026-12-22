@@ -80,7 +80,7 @@ Human output is rustc-style with the source line and carets. `spec-lang view <de
 
 ### The reply
 
-With `--json`, `test`, `view` and `build` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -104,12 +104,44 @@ With `--json`, `test`, `view` and `build` answer with one JSON object on one lin
 |---|---|
 | any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
 | `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests` |
-| `view <decl>` | `decl`, `kind`, `pub`, `at`, `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
+| `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
+| `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `view`, `build`, asked for what the program does not have | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
+
+### Editing
+
+`spec-lang edit` changes a program by the names of what it changes, never by lines. All edits of a request are made together or none is; the result is laid out as `fmt` does; the reply has what changed, the errors, and the outcome of every check whose inputs are different now.
+
+```bash
+spec-lang edit --rename board.tasks --to items
+spec-lang edit --replace board.done --at 'guard[1]' --with 'tasks[no].status == Open else AlreadyDone'
+echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once is enough\")"}]}' | spec-lang edit -
+```
+
+| `op` | Takes | Does |
+|---|---|---|
+| `replace` | `target`, `at`?, `with` | a declaration, or the part `at`, becomes the text. Without `at`, a text of notes replaces the notes of those names, and other declarations in the text go beside it |
+| `add` | `target`, `at`, `before` or `after`?, `with` | into a module a declaration; into a declaration a note, a statement at the top of its body, or something at the end of the row `at` or beside a part |
+| `create` | `target`, `with` | a module |
+| `remove` | `target`, `at`? | a module, a declaration or a part, with the comments about it |
+| `move` | `target`, `to`, or `at`? with `before` or `after` | a declaration into another module, created when it is not there, and every `use` and every word for it follows; or a part beside its like |
+| `rename` | `target`, `at`?, `to` | a declaration, or with `at` the variant, field, parameter or local it binds: every word that means it, in bodies, notes, tests and `w.tasks` of a trace |
+
+| Rule | Means |
+|---|---|
+| A target is a name | `todo.board.done`, or an end of it that no other declaration has |
+| A place is a part | `@why`, `guard[0]`, `case[2]`, `given[0]`, `param[title]`, `body`, `body.stmt[1]`, `body.arm[0]`, `body.stmt[1].then.stmt[0]`; or the part's own words, when no other part has them. A place that is not there gets the list of those that are |
+| One time | targets and places are those of the program as it was read; the texts are for the program as it will be. Renames and moves are made first |
+| `base`, `reads` | the handles of what the author went by: `base` of the target, `reads` of others by name. When one is another now, the edit is `E-STALE` and the reply has the text as it is |
+| Nothing by accident | a new name that some word would then mean by mistake is refused, and so is an edit after which a declaration it does not name says something else |
+| What is written | a result that passes the check stage, red checks or not, since the check may be what is wrong. With an error, or with `--dry-run`, no byte is |
+| Identity | a rename or a move is recorded in `spec-lang.lock`, so the declaration stays the one it was |
+
+`crates/verbs/src/edit/tests/random.rs` makes random requests on every program of the corpus and the two POCs, bare and with comments all over them, and compares the texts before and after word by word: an accepted request parses, checks, is laid out and changes nothing but what it names.
 
 ## Architecture
 
@@ -130,7 +162,7 @@ With `--json`, `test`, `view` and `build` answer with one JSON object on one lin
 | `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program, what each word of the text means (`names`), what each declaration refers to (`refs`); **the public API emitters and views read** |
 | `check` | effects inferred against `@uses`; defaults; lint |
 | `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
-| `ledger` | `spec-lang.lock`: the first name of each declaration that has another today. No command writes it |
+| `ledger` | `spec-lang.lock`: the first name of each declaration that has another today. `edit` writes it |
 | `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
@@ -139,7 +171,7 @@ With `--json`, `test`, `view` and `build` answer with one JSON object on one lin
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
-| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits; no command calls it |
+| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
 
 `ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`). A project's hidden entries and its directories `out`, `node_modules` and `target` are not read.

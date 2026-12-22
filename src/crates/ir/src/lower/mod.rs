@@ -31,6 +31,7 @@ mod ty;
 mod uses;
 
 use self::core::CoreSource;
+pub use self::names::nearest;
 use crate::core::{Core, CoreIds, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;

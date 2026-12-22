@@ -10,9 +10,9 @@
 use crate::build::Target;
 use crate::{Overlay, Project, files};
 use spec_lang_diag::Diag;
-use spec_lang_ir::Program;
 use spec_lang_lir::{Lir, OutFile, lower};
 use spec_lang_syntax::SourceMap;
+use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
 use std::collections::{BTreeMap, BTreeSet};
@@ -82,14 +82,14 @@ impl Refused {
     }
 }
 
-type Lowered = Result<(Program, Lir), Refused>;
+type Lowered = Result<(Checked, Lir), Refused>;
 
 fn lowered(path: &str) -> Lowered {
     let loaded = Project::open(Path::new(path)).and_then(|p| p.check(&Overlay::new()));
     let program = loaded.map_err(|s| Refused::of(s.errors(), s.sources()))?.program;
     match lower(&program) {
         Ok(lir) => Ok((program, lir)),
-        Err(ds) => Err(Refused::of(&ds, &program.sources)),
+        Err(ds) => Err(Refused::of(&ds, &program.prog.sources)),
     }
 }
 
@@ -102,7 +102,7 @@ pub fn run(plan: &Plan, out: &Path, mut say: impl FnMut(Object)) -> Result<bool,
         let jobs: Vec<(&String, &Lowered)> = plan.programs.iter().map(|(n, _)| n).zip(&programs).collect();
         let printed = parallel(&jobs, |(name, lowered)| match lowered {
             Err(r) => Err(r.clone()),
-            Ok((p, lir)) => printer.batch(&[(name.as_str(), lir)]).map_err(|ds| Refused::of(&ds, &p.sources)),
+            Ok((p, lir)) => printer.batch(&[(name.as_str(), lir)]).map_err(|ds| Refused::of(&ds, &p.prog.sources)),
         });
         let project = merged(&jobs, &printed).map_err(|why| format!("{target}: {why}"))?;
         let unwritten = |ds: Vec<Diag>| ds.into_iter().map(|d| d.message).collect::<Vec<_>>().join("\n");

@@ -62,7 +62,8 @@ impl Parser<'_> {
         }
         if self.eat_kw("for") {
             let var = self.expect_name()?;
-            if !(self.eat_kw("in") || self.eat_punct(Punct::Elem)) {
+            let is_in = self.at_kw_end("in") && self.eat_kw_prefix("in");
+            if !(is_in || self.eat_punct(Punct::Elem)) {
                 return Err(self.expected("`in`"));
             }
             let iter = self.expr()?;

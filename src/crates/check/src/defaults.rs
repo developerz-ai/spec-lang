@@ -4,10 +4,12 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{show, show_ty};
 use spec_lang_engine::{Halt, Interp};
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 
-pub(crate) fn check_defaults(p: &Program) -> Vec<Diag> {
+pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
+    let p = &program.prog;
     let mut out = Vec::new();
-    let mut it = match Interp::new(p) {
+    let mut it = match Interp::new(program) {
         Ok(it) => it,
         // No default can be evaluated either.
         Err(h) => return halt(h, None).into_iter().collect(),

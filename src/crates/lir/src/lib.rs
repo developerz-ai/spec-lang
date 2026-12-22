@@ -28,7 +28,7 @@ pub mod target;
 pub mod ty;
 pub mod walk;
 
-pub use lower::lower;
+pub use lower::{lower, lower_unchecked};
 pub use manifest::Manifest;
 pub use prim::Prim;
 pub use program::*;

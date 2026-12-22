@@ -13,8 +13,8 @@ use super::value::{Event, Step, Trace, Value};
 use crate::program::{Law, Lir};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{LawId, RuleId};
-use spec_lang_world::parallel::{RunResult, first_failure};
-use spec_lang_world::{Record, Rng, seed_for};
+use spec_lang_world::parallel::{RunResult, decide};
+use spec_lang_world::{Record, Rng, Weight, seed_for};
 use std::rc::Rc;
 
 /// Tries to draw one lawful start world.
@@ -27,6 +27,8 @@ struct TraceRun<'l> {
     steps: Vec<(Rc<Event<'l>>, Value<'l>)>,
     /// The start world, then the world after each step.
     worlds: Vec<Vec<Value<'l>>>,
+    /// Why the call after the last step has no reply. The steps before it are a trace all the same.
+    stopped: Option<Diag>,
 }
 
 impl<'l> TraceRun<'l> {
@@ -94,11 +96,12 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
         };
         let record = cfg.digests.then(|| recorded(lir, law, &run, &others));
         let failure = match verdict(ctx, law, &run, run.steps.len(), &others) {
-            Verdict::Holds => None,
+            // Of a trace that stopped nothing more is known.
+            Verdict::Holds => run.stopped,
             Verdict::Broken(d) => Some(d),
             // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
             Verdict::False if run.lawful_start && !matches!(verdict(ctx, law, &run, 0, &others), Verdict::Holds) => {
-                None
+                run.stopped
             }
             Verdict::False => Some(
                 Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on trace {i}", law.info.name))
@@ -111,10 +114,10 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
         };
         RunResult { tally: 0, failure, record }
     };
-    let merged = first_failure(cfg.traces, cfg.jobs, || Ctx::new(lir, cfg), one);
+    let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(lir, cfg), one);
     match merged.first {
         None => passed(merged.digest),
-        Some((_, d)) => stopped(Status::Fail, d),
+        Some((_, d)) => stopped(Status::of(&d), d),
     }
 }
 
@@ -154,7 +157,7 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, rng: &mut Rng) -> Result<Option<Vec<Value<'l>
         for s in &lir.states {
             states.push(value(&mut m, &mut Draw::new(rng, &pools), &s.check).map_err(|e| e.into_diag(s.info.span))?);
         }
-        let run = TraceRun { lawful_start: true, steps: Vec::new(), worlds: vec![states.clone()] };
+        let run = TraceRun { lawful_start: true, steps: Vec::new(), worlds: vec![states.clone()], stopped: None };
         if is_lawful(ctx, &run, rng)? {
             return Ok(Some(states));
         }
@@ -234,15 +237,22 @@ fn generate<'l>(
         }
         None => rng.below(u64::from(ctx.cfg.prefix) + 1),
     };
+    // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
+    let n_prefix = if prefix.is_empty() { 0 } else { n_prefix };
     for _ in 0..n_prefix {
         let e = random_event(ctx, &mut m, rng, prefix)?;
         call(ctx, &mut m, &e)?;
     }
-    let mut run = TraceRun { lawful_start, steps: Vec::new(), worlds: vec![m.world.clone()] };
+    let mut run = TraceRun { lawful_start, steps: Vec::new(), worlds: vec![m.world.clone()], stopped: None };
     for _ in 0..ctx.cfg.steps {
         let e = random_event(ctx, &mut m, rng, traced)?;
-        let r = call(ctx, &mut m, &e)?;
-        run.steps.push((e, r));
+        match call(ctx, &mut m, &e) {
+            Ok(r) => run.steps.push((e, r)),
+            Err(d) => {
+                run.stopped = Some(d);
+                break;
+            }
+        }
         run.worlds.push(m.world.clone());
     }
     Ok(run)

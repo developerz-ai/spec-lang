@@ -10,9 +10,9 @@ use crate::node::Expected;
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::TestId;
-use spec_lang_world::parallel::{RunResult, first_failure};
+use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
-use spec_lang_world::{Config, Digest, Record, Rng, seed_for};
+use spec_lang_world::{Config, Digest, Record, Rng, Weight, seed_for};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -24,6 +24,11 @@ pub enum Status {
 }
 
 impl Status {
+    /// What a check that ended with `d` is.
+    pub(crate) fn of(d: &Diag) -> Status {
+        if Weight::of(d.code) == Weight::Failed { Status::Fail } else { Status::Blocked }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Status::Pass => "pass",
@@ -374,26 +379,26 @@ fn run_case<'l>(
 }
 
 /// A property: `runs` runs, each with arguments drawn from seed
-/// `seed_for(seed, decl, run)`; the first run that does not pass decides.
+/// `seed_for(seed, decl, run)`; the heaviest run that does not pass decides, then the lowest.
 fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
     let lir = ctx.lir;
     let cfg = ctx.cfg;
     let decl = &lir.test(t).info.qualified;
     let one = |ctx: &mut Ctx<'_>, run| {
         let (failure, record) = match args_of(ctx, t, decl, run) {
-            Err(d) => (Some((Status::Fail, d)), None),
+            Err(d) => (Some(d), None),
             Ok(args) => {
                 let ran = ctx.run_test(t, args.into_iter().map(Some).collect());
                 let note = || format!("run {run}, seed {}", seed_for(cfg.seed, decl, u64::from(run)));
-                (ran.run.failure().map(|(s, d)| (s, d.with_note(note()))), ran.record)
+                (ran.run.failure().map(|(_, d)| d.with_note(note())), ran.record)
             }
         };
         RunResult { tally: 0, failure, record }
     };
-    let merged = first_failure(cfg.runs, cfg.jobs, || Ctx::new(lir, cfg), one);
+    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(lir, cfg), one);
     match merged.first {
         None => passed(merged.digest),
-        Some((_, (s, d))) => stopped(s, d),
+        Some((_, d)) => stopped(Status::of(&d), d),
     }
 }
 
@@ -414,6 +419,7 @@ fn args_of<'l>(ctx: &Ctx<'l>, t: TestId, decl: &str, run: u32) -> Result<Vec<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_lang_types::Checked;
 
     const PROGRAM: &str = include_str!("../../../testing/tests/digest.slg");
 
@@ -421,7 +427,7 @@ mod tests {
     #[test]
     fn a_run_that_stops_leaves_no_record_on_its_machine() {
         let prog = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).unwrap();
-        let lir = crate::lower(&prog).unwrap();
+        let lir = crate::lower(&Checked::typed(prog).unwrap()).unwrap();
         let test =
             |name: &str| TestId(u32::try_from(lir.tests.iter().position(|t| t.info.name == name).unwrap()).unwrap());
         let mut wanted = Record::default();

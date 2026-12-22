@@ -3,13 +3,14 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Evidence, Report, Status, run_all};
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     let text = format!("use game;\nfn native(a: Int) -> Bool = foreign c \"lib#native\";\n{src}");
     match load_sources(vec![("m".into(), "m.slg".into(), text)]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }

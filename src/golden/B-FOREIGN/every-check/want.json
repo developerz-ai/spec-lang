@@ -1,7 +1,7 @@
 {
   "verb": "test",
   "ok": true,
-  "program": "g:bddb2c20d472",
+  "program": "g:0cfc134a78e3",
   "result": {
     "stage": "test",
     "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},
@@ -14,7 +14,8 @@
       {"check": "main.mirrors", "kind": "property", "decl": "main.mirrors", "label": "(a: Int)", "status": "blocked", "evidence": "assumed (foreign c \"neg\": runs only on a backend)", "diagnostic": 3},
       {"check": "main.is_a_bit", "kind": "law", "decl": "main.is_a_bit", "label": "(t: Trace[cut])", "status": "blocked", "evidence": "assumed (foreign c \"bit\": runs only on a backend)", "diagnostic": 4},
       {"check": "main.clears", "kind": "test", "decl": "main.clears", "label": "", "status": "pass", "evidence": "example"}
-    ]
+    ],
+    "cost": {"ran": 7, "cached": 0}
   },
   "diagnostics": [
     {

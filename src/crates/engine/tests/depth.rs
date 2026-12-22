@@ -4,12 +4,18 @@
 
 use spec_lang_engine::{Halt, Interp, Value};
 use spec_lang_ir::{FnId, load_sources};
+use spec_lang_types::Checked;
 use spec_lang_world::stack::{MAX_DEPTH, with_stack};
+
+fn program(src: &str) -> Checked {
+    let loaded = load_sources(vec![("m".into(), "m.slg".into(), src.into())]);
+    Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()
+}
 
 /// `count(n)`, which calls itself `n` times: its value, or the message it stopped with.
 fn count(n: i128) -> Result<i128, String> {
     let src = "fn count(n: Int) -> Int = if n == 0 then 0 else count(n - 1) + 1;";
-    let p = load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    let p = program(src);
     match Interp::new(&p).unwrap().call_fn(FnId(0), &[], vec![Some(Value::Int(n))]) {
         Ok(Value::Int(n)) => Ok(n),
         Err(Halt::Fatal(d)) if d.code == "E-RUNTIME" => Err(d.message),
@@ -35,7 +41,7 @@ fn a_thread_with_a_small_stack_stops_sooner() {
 fn a_deep_value_stops_like_a_deep_call() {
     let src = "type Nat = Zero | Next(of: Nat);\n\
         fn nat(n: Int) -> Nat = { var x = Zero; for i in 1..=n { x = Next(x); } return x; }";
-    let p = load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    let p = program(src);
     let nat = |n: i128| Interp::new(&p).unwrap().call_fn(FnId(0), &[], vec![Some(Value::Int(n))]);
     assert!(nat(20).is_ok());
     let Err(Halt::Fatal(d)) = nat(1_000) else { panic!("it has a value") };

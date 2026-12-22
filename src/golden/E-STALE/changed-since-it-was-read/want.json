@@ -1,0 +1,24 @@
+{
+  "verb": "edit",
+  "ok": false,
+  "program": null,
+  "result": {
+    "written": false,
+    "current": [
+      {"decl": "main.twice", "handle": "w:56fc6be1865b", "text": "@cases(2 -> 4)\nfn twice(n: Int) -> Int = n * 2;"}
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "E-STALE",
+      "family": "E-STALE",
+      "message": "`main.twice` changed since it was read as `w:0123456789ab`",
+      "span": null,
+      "decl": "main.twice",
+      "edits": [],
+      "alternatives": [],
+      "notes": []
+    }
+  ]
+}

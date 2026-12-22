@@ -11,7 +11,7 @@ fn report(program: &str, jobs: &str) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_spec-lang"))
         .arg("test")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(program))
-        .args(["--jobs", jobs])
+        .args(["--no-cache", "--jobs", jobs])
         .output()
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();

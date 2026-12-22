@@ -19,11 +19,17 @@ use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::{ConstId, FnId, RuleId, Ty, TypeDef as IrTypeDef};
+use spec_lang_types::Checked;
 use std::borrow::Cow;
 pub(crate) use typer::{R, Typer};
 
 /// Lower a whole program. Every error found is returned, deduplicated.
-pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
+pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
+    lower_unchecked(&program.prog)
+}
+
+/// [`lower`] for whoever asks what a name means and prints nothing: the program may break rules of the check stage.
+pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
     let mut errors = refuse::program(prog);
     if !errors.is_empty() {
         return Err(errors);

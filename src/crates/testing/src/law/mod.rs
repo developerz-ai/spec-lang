@@ -6,7 +6,7 @@ mod start;
 mod verdict;
 
 use crate::counterexample::{BrokenTrace, Counterexample, Ended};
-use crate::report::Status;
+use crate::found::Found;
 use crate::scenario::Ctx;
 use crate::trace::{TraceRun, generate, prefix_rules};
 use render::{broke_at, counterexample};
@@ -15,20 +15,20 @@ use spec_lang_diag::Diag;
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Event, Value};
 use spec_lang_ir::*;
-use spec_lang_world::parallel::{RunResult, first_failure};
-use spec_lang_world::{Record, Rng, seed_for};
+use spec_lang_world::parallel::{RunResult, decide};
+use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{lawful_world, other_params};
 use std::rc::Rc;
 use verdict::{Verdict, holds_at_start, verdict};
 
 /// Check a law; `lawful` counts the traces that were judged from a lawful random world.
 pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
-    let prog = ctx.prog;
+    let (program, prog) = (ctx.program, ctx.prog);
     let law = prog.law(l);
     let decl = prog.qualified(&law.info);
     let Some((ti, TraceSet { rules: traced, .. })) = law.trace() else {
         let d = Diag::error("E-TYPE-MISMATCH", law.info.span, "a law needs a Trace parameter").with_decl(decl);
-        return Ended::stopped(Status::Fail, d);
+        return Ended::stopped(d);
     };
     let prefix = prefix_rules(prog, traced);
     let cfg = ctx.cfg;
@@ -38,27 +38,29 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
             Err(d) => return RunResult { tally: 0, failure: Some(LawFailure::Broken(d)), record: None },
         };
         let record = ctx.cfg.digests.then(|| t.record(ctx));
+        let broken = |d: Diag| Some(LawFailure::Broken(d.in_decl(&decl).with_note(t.at())));
         let failure = match verdict(ctx, law, &t.run, t.run.steps.len(), &t.others) {
-            Verdict::Holds => None,
-            Verdict::Broken(d) => Some(LawFailure::Broken(d.in_decl(&decl).with_note(t.at()))),
+            // Of a trace that stopped nothing more is known.
+            Verdict::Holds => t.run.stopped.clone().and_then(broken),
+            Verdict::Broken(d) => broken(d),
             // The start was drawn before the law's other parameters. Where they refute it, no rule was judged.
             Verdict::False if t.run.start.is_some() && !holds_at_start(ctx, law, &t.run, &t.others) => {
-                return RunResult { tally: 0, failure: None, record };
+                return RunResult { tally: 0, failure: t.run.stopped.clone().and_then(broken), record };
             }
             Verdict::False => Some(LawFailure::False),
         };
         RunResult { tally: u32::from(t.run.start.is_some()), failure, record }
     };
-    let merged = first_failure(cfg.traces, cfg.jobs, || Ctx::new(prog, cfg), one);
+    let merged = decide(cfg.traces, cfg.jobs, LawFailure::weight, || Ctx::new(program, cfg), one);
     *lawful = merged.tally;
     match merged.first {
         None => Ended::pass(merged.digest),
-        Some((_, LawFailure::Broken(d))) => Ended::stopped(Status::Fail, d),
+        Some((_, LawFailure::Broken(d))) => Ended::stopped(d),
         Some((i, LawFailure::False)) => {
             // Run that trace again here, where its values can live, and shrink it.
             let t = match one_trace(ctx, law, &decl, ti, traced, &prefix, i) {
                 Ok(t) => t,
-                Err(d) => return Ended::stopped(Status::Fail, d),
+                Err(d) => return Ended::stopped(d),
             };
             let total = t.run.prefix.len() + t.run.steps.len();
             let run = shrink(ctx, law, t.run, &t.others);
@@ -67,9 +69,8 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
             if let Some(w) = &run.start {
                 d = crate::missing::offer(ctx, law, w, d);
             }
-            let d = d
-                .in_decl(&decl)
-                .with_note(format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed));
+            let how = format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed);
+            let d = d.in_decl(&decl).with_note(&how);
             let calls = |xs: Vec<(Rc<Event>, Value)>| xs.into_iter().map(|(e, _)| e).collect();
             let trace = BrokenTrace {
                 start: run.start,
@@ -78,7 +79,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
                 others: t.others,
                 broke_at,
             };
-            Ended::broken_by(d, Counterexample::Trace(trace))
+            Ended::broken_by(d, Found { case: Counterexample::Trace(trace), how, from: total })
         }
     }
 }
@@ -88,6 +89,15 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
 enum LawFailure {
     Broken(Diag),
     False,
+}
+
+impl LawFailure {
+    fn weight(&self) -> Weight {
+        match self {
+            LawFailure::Broken(d) => Weight::of(d.code),
+            LawFailure::False => Weight::Failed,
+        }
+    }
 }
 
 /// One generated trace and the law's other parameters.

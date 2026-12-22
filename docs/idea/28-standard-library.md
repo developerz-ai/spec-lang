@@ -138,6 +138,7 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `contains(x: Text) -> Bool` | - | substring; `x in t` |
 | `replace(old: Text, new: Text) -> Text` | - | every match, left to right; `old` not empty |
 | `take(n: Int) -> Text` | - | first code points; `drop` likewise |
+| `matches(r: Regex) -> Bool` | - | the whole text is one match of the pattern |
 
 Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`.
 
