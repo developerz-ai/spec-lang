@@ -69,18 +69,22 @@ impl<'a> Gen<'a> {
         };
         while g.find_fn_ctx() {}
         g.plain_consts = g.find_plain_consts();
-        while g.unmake_plain_const() {}
+        while g.unmake_plain_consts() {}
         g
     }
 
     /// A constant that needs a lambda, or one that is no value in a header, is none either; whether there was one.
-    fn unmake_plain_const(&mut self) -> bool {
-        let found = self.lir.consts.iter().zip(&self.plain_consts).position(|(c, plain)| {
-            let mut stands = self.stands_outside(&c.value);
-            walk::exprs(&c.value, &mut |x| stands &= !matches!(x.kind, ExprKind::Const(c) if !self.const_is_plain(c)));
-            *plain && !stands
-        });
-        found.map(|i| self.plain_consts[i] = false).is_some()
+    fn unmake_plain_consts(&mut self) -> bool {
+        let stands = |value: &Expr| {
+            let mut stands = self.stands_outside(value);
+            walk::exprs(value, &mut |x| stands &= !matches!(x.kind, ExprKind::Const(c) if !self.const_is_plain(c)));
+            stands
+        };
+        let consts = self.lir.consts.iter().zip(&self.plain_consts);
+        let left: Vec<bool> = consts.map(|(c, plain)| *plain && stands(&c.value)).collect();
+        let found = left != self.plain_consts;
+        self.plain_consts = left;
+        found
     }
 
     /// Whether `e` can be written outside every body: a lambda there may not say `[&]`, whatever it reads.

@@ -116,11 +116,11 @@ fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
 /// How much text is worth a formatter of its own: starting one costs little next to formatting this much.
 const SHARE: usize = 64 * 1024;
 
-/// The paths in as many groups as the machine has use for, each with about the same amount of text.
+/// The paths in as many groups as the machine has use for, each with about the same amount of text, and none empty.
 fn shares<'u>(units: &[&'u Unit]) -> Vec<Vec<&'u str>> {
     let size: usize = units.iter().map(|u| u.text.len()).sum();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut shares = vec![(0, Vec::new()); size.div_ceil(SHARE).clamp(1, cores)];
+    let mut shares = vec![(0, Vec::new()); size.div_ceil(SHARE).min(cores).min(units.len())];
     let mut largest_first: Vec<&Unit> = units.to_vec();
     largest_first.sort_by_key(|u| std::cmp::Reverse(u.text.len()));
     for u in largest_first {
@@ -359,4 +359,20 @@ pub fn batch_shared() -> Project {
     project.add(script("bin/build", BATCH_BUILD));
     project.add(script("bin/test", BATCH_TEST));
     project
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without a path `clang-format -i` refuses to run.
+    #[test]
+    fn no_formatter_starts_without_a_file() {
+        let unit = |path: &str, size| Unit { path: path.into(), text: "x".repeat(size) };
+        let (long, short) = (unit("long.cpp", 4 * SHARE), unit("short.cpp", 1));
+        assert_eq!(shares(&[&long]), [["long.cpp"]]);
+        assert_eq!(shares(&[&short, &long]).concat().len(), 2);
+        assert!(shares(&[&short, &long]).iter().all(|paths| !paths.is_empty()));
+        assert!(shares(&[]).is_empty());
+    }
 }
