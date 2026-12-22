@@ -1,8 +1,6 @@
 # together: one text, many people, no server
 
 > **What it proves.** The mistakes of such a text show only in an order of messages that no one thought of. Here every order is one trace, and the laws are asked of all that are drawn. One program in [`src/`](src/) becomes Rust, TypeScript, Ruby and C++; a program of each edits the same text through nothing but lines of text, and all end with the same bytes. The same questions, asked of five published algorithms, find a history that breaks four of them.
->
-> **Not yet green:** `bin/check apps`, for one clippy lint in printed Rust, finding 4 of [`findings.md`](findings.md). `bin/check spec` is green.
 
 ![Two editors with the wire between them cut: each side shows its own text, who typed what, and the changes that wait](web/page.png)
 
@@ -121,8 +119,7 @@ The histories that were printed (appendices A.1.8 and A.1.9, figures 7 and 10) a
 
 ## Limits
 
-- `bin/check apps` is red, for the reason at the top.
-- A person keeps to one program: the file in which Ruby keeps a desk is not read by the other three, nor theirs by Ruby (finding 2).
+- A person keeps to one program: the file in which Ruby keeps a desk is not read by the other three, nor theirs by Ruby ([finding 2](findings.md#spec-errors)).
 - Sampling, not proof: 200 histories of up to seven changes by three people. What needs more people or a longer way round can be missed, and one known mistake is.
 - The text never forgets. Erased characters stay for ever, and nobody notices when everybody has heard of them. The paper has the same limit and names ways round it.
 - Undo takes back one edit, and in the page every key is one. A person expects a word.

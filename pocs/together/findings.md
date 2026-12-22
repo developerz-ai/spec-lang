@@ -3,7 +3,7 @@
 ## Result
 
 - **Green:** `bin/check spec`: 82 checks, 14 of them laws over a network that delays, repeats and reorders; `gen/` is what the source prints; the scripts and the five rivals.
-- **Red:** `bin/check apps`, for what is left of finding 4 in printed Rust. Printed TypeScript, Ruby and C++ pass their whole gates. All four give the known answers of 16 histories.
+- **Green:** `bin/check apps`: each printed program passes its own gate, and all four give the known answers of `vectors/`.
 - **Mixed company:** in all four seatings everybody reads what each program reads when it plays the story alone.
 
 ## Spec errors
@@ -14,8 +14,8 @@ What the docs or the toolchain got wrong, found by this program. Each was sent t
 |---|---|---|---|
 | 1 | printed Rust, `cli` store | a `Text` with a line break is written raw into the JSON store, and the program can never read that store again | fixed |
 | 2 | `cli` store | Ruby keeps the states of the modules whose rules the app reaches, the other three those of the whole program: neither reads the other's file | decided for Ruby's reading, not landed |
-| 3 | printed C++ | `xs.fold(Set(), (s, x) => s + Set(x))` does not compile | reported; the laws use a loop |
-| 4 | printed Rust | five clippy lints that `-D warnings` turns into errors, and a list constant in capitals prints as a function in capitals | four lints and the constant fixed; `x else []` still prints a `match` that clippy refuses |
+| 3 | printed C++ | `xs.fold(Set(), (s, x) => s + Set(x))` did not compile | fixed |
+| 4 | printed Rust | five clippy lints that `-D warnings` turns into errors, and a list constant in capitals prints as a function in capitals | fixed; the constant is still lower case here |
 | 5 | printed TypeScript, runtime of the tests | `test/support/seen.ts` and `generate.ts` failed the linter of every printed project | fixed |
 | 6 | `spec-lang --help` | did not name `--find`, `--in`, `--replay` and `--coverage`, which `src/README.md` has | fixed |
 | 7 | `test --mutate` | a run could take a million steps and no more, so where honest work takes more, every change that got that far was undecided; and asked a second time it gave another answer, for what the cache answers took no steps | fixed |
@@ -46,13 +46,13 @@ Method: 8 cores, shared with many other builds, so processor seconds and not wal
 
 (*) Taken before the last change of `shared.slg`, which made its functions take less.
 
-The gate was meant to stay under a minute on an idle machine. Whether it does is not measured, for the machine was never idle; the checks alone take 21 to 70 processor seconds on each side in the table.
-
-The apps' gates on a hosted machine of GitHub: TypeScript 28 s, C++ 37 s, by the clock.
+The gate on a hosted machine of GitHub, by the clock, one run: `spec` 10 s, `apps` 70 s, of which C++ 36, Rust 27, TypeScript 19 and Ruby 17, side by side, then the vectors 12 s. It was meant to stay under a minute and does not there.
 
 ## Verdict
 
-Open until `bin/check apps` is green.
+**The form fits.** A network that delays, repeats and reorders is a list and three rules, and then "in every order of messages" is what a trace means. The definition of a published paper went in as three laws, and the question put to the program could be put to four others, which found the known fault in each.
+
+**What it did not give.** The 200 traces of a law pass over the fault of Yjs when it is planted here; it took 1,000, in the smaller world of `rivals/`, to come by it, and the paper to know that it was there. A law says nothing about what never happens, and it took planted mistakes to see that one was missing. Five of the eight finds above showed only because the program is printed four times.
 
 ## Limits
 
