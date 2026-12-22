@@ -6,15 +6,18 @@ mod app;
 mod checks;
 mod code;
 mod decls;
+mod drawn;
 mod expr;
 mod file;
 mod gen_;
 mod names;
 mod pattern;
+mod patterns;
 mod pending;
 mod prim;
 mod program;
 mod project;
+mod runtime;
 mod stmt;
 mod types;
 
@@ -37,12 +40,14 @@ impl Printer for Ruby {
 
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
+        drawn::refuse(lir)?;
         let g = gen_::Gen::new(lir);
-        project::base(&g).map_err(|d| vec![d])?.finish()
+        project::finish(project::base(&g).map_err(|d| vec![d])?)
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
+        drawn::refuse(lir)?;
         let g = gen_::Gen::new(lir);
         app::project(&g, app)
     }

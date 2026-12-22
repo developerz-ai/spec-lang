@@ -175,7 +175,8 @@ impl Fx<'_> {
             }
         };
         let whens: Option<Vec<Option<String>>> = arms.iter().map(|a| self.when_of(&a.pat)).collect();
-        let none = format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{Spec.show({subject})}}\")");
+        let none =
+            format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{{}}}\")", self.show(subject.clone(), &scrutinee.ty));
         let mut branches: Vec<(Option<String>, Vec<String>)> = Vec::new();
         let mut looked_at = false;
         for (i, arm) in arms.iter().enumerate() {

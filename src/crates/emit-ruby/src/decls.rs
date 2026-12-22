@@ -4,7 +4,7 @@
 use crate::code;
 use crate::expr::keywords_from;
 use crate::file::{ModuleFile, Printed};
-use crate::gen_::{Fx, Gen, R};
+use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
 use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
@@ -18,7 +18,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
     for (i, t) in lir.types.iter().enumerate() {
-        if t.info.module == m && !t.builtin {
+        if t.info.module == m && m != CORE {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
         }

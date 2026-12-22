@@ -121,6 +121,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-world",
 ]
 
 [[package]]

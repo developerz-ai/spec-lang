@@ -1,6 +1,6 @@
 # emit-ruby: the Ruby printer
 
-> **State `As of 2026-12-21`.** A printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)), `spec_lang_lir::Printer` for `@target(ruby)`. On the 56 programs of `src/bin/corpus`, 1383 checks, its printed checks end as the engine's do and saw the same values, check by check. The two POC apps build with it: `pocs/todo-app/gen/ruby` (parity 68 of 68) and `pocs/platformer/gen/ruby` (parity 46 of 46, the four `shot` lines alike with `out/ruby`). It names no program and no library.
+> **State `As of 2026-12-22`.** A printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)), `spec_lang_lir::Printer` for `@target(ruby)`. On every program of `src/bin/corpus` that lowers, its printed checks end as the engine's do and saw the same values, check by check. The two POC apps build with it: `pocs/todo-app/gen/ruby` (parity 68 of 68) and `pocs/platformer/gen/ruby` (parity 46 of 46, the four `shot` lines alike with `out/ruby`). It names no program and no library.
 
 ```bash
 spec-lang build <project> --target ruby --tests --out <dir>   # then <dir>/bin/test: one JSON line per check
@@ -15,7 +15,8 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | `lib/program.rb` | the program as data (`PROGRAM`): every state, rule, `fn`, law, handler with its pretend arms, and each app's manifest |
 | `test/checks/<module path>.rb`, `test/checks.rb`, `bin/test` | every test, `@cases` row, property and law, under the names `spec-lang test` gives |
 | `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
-| `lib/spec.rb`, `lib/spec/` | the runtime, `prelude/` here, the same in every project |
+| `lib/spec.rb`, `lib/spec/` | the runtime, `prelude/` here; a file for a family of values (`time.rb`, `float.rb`: the table in `src/runtime.rs`) only where the program names something of it |
+| `lib/patterns.rb` | the table of each pattern over text, when the program has one |
 | app only: `lib/libs/<library>/`, `test/libs/<library>/` | copied from `libs/<library>/real/ruby/` for each library the app uses |
 | app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run` |
 
@@ -31,6 +32,14 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `Text`, `Bool`, `()` | a UTF-8 `String`, `true`/`false`, `nil` |
 | `List`, `Set`, `Map`, tuple | `Array`; `::Set` and `Hash` built in ascending value order; `Spec::Tuple` |
 | `Option[T]` | `Spec::Some` or `Spec::NONE`, never `nil` |
+| a machine word, `Decimal`, `Time`, `Date`, `Id`, and any of them with a unit | the `Integer` the LIR stores; `Url` and `Token` a `String`. The value does not say what it is, so the printer hands its type to whatever shows it: `Spec.show(value, type)`. It does so only for such types |
+| `+%`, low bits | `Spec::Words`; a word that comes from an `Int` any other way is checked: E-CLAIM |
+| an unrounded number | `Rational`, reduced, both parts held to 128 bits by `Spec.exact` |
+| `Float` | `Float`. `Spec.float` makes every NaN the one object `Float::NAN` and `-0.0` zero; the value order puts NaN last, and `Spec::Testing.same?` finds it equal to itself |
+| `Bytes` | a frozen binary `String` |
+| `Array[T, n]` | an `Array`; an index outside it stops with E-CLAIM |
+| a range of what is not stored as an `Int` | `Spec::Interval`, by the value order; else a `Range` |
+| `re"[a-z]+"` | a number into `Spec::Patterns`, which walks the compiler's own table: Ruby's `Regexp` is another language |
 | record, sum | `Data.define` extended with `Spec::Record`; a module of variants (`Spec::Sum`): one frozen value, or a `Data` class when it has fields |
 | declared type | a `Spec::Type` value: `check` (E-CLAIM), and what generators and libraries read |
 | a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
@@ -48,15 +57,15 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 2933 |
-| its runtime, `prelude/` | 2175 |
+| this printer, `src/*.rs` | 3541 |
+| its runtime, `prelude/` | 3163 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
-| `libs/raylib/real/ruby` | 431, 79 |
+| `libs/raylib/real/ruby` | 431, 85 |
 
 `spec-lang build` of the platformer app: below 0.1 s. Median per run of the parity suites, generated against hand-written program, side by side in one suite run: 165 ms against 257 ms for the todo app, 138 ms against 120 ms for the platformer. Other work ran beside them, so only their order of size means something.
 
-Judging 54 programs costs 117 CPU seconds in Ruby, 61 of them the platformer (`src/bin/corpus --force --times`).
+Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`src/bin/corpus --target ruby --times`, one run at a load of about 170).
 
 ## Open choices
 
@@ -70,6 +79,8 @@ Judging 54 programs costs 117 CPU seconds in Ruby, 61 of them the platformer (`s
 
 ## Limits
 
+- No program reaches the values beyond `Int` and `Text` yet, for `spec-lang` lowers none: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
+- A `Time` is drawn, and judged by one digest of `src/corpus/draws-of-time`. A property or a law that draws another of them is refused by name (`src/drawn.rs`), and so is an app that stores one of them, a `Time` too, or takes one from the command line.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.

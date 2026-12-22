@@ -16,6 +16,10 @@ module Spec
       MOST = [40, 8, 3, 2].freeze
       # The most characters of a text drawn for its length.
       LONGEST = 1000
+      # A length of time is some of one of these: from a nanosecond to a day.
+      UNITS = [
+        1, 1_000, 1_000_000, 1_000_000_000, 60_000_000_000, 3_600_000_000_000, 86_400_000_000_000
+      ].freeze
       # Where a machine word or a double breaks.
       EDGES = [7, 8, 15, 16, 31, 32, 53, 63, 64].map { |bits| 1 << bits }.freeze
       WORD = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ".chars.freeze
@@ -96,6 +100,8 @@ module Spec
         when :record then inside(type) { type.new(*type.field_types.map { |field| draw(field) }) }
         when :range then in_range(type.lo, type.last)
         when :int then int
+        when :time then time
+        when :between then in_range(type.lo, type.last, :times)
         when :bool then @rng.chance(1, 2)
         when :text then text
         when :alias then draw(type.of)
@@ -161,21 +167,22 @@ module Spec
         inside(type) { chosen.new(*chosen.field_types.map { |field| draw(field) }) }
       end
 
-      # A number the program mentions, one of the world, or one drawn a moment ago; nil without any.
-      def known
+      # A number the program mentions, one of the world, or one drawn a moment ago; nil without any. Of `ints` or of
+      # `times`: the two never lean on each other.
+      def known(kind)
         first = [0, 0, 1, 2][@rng.below(4)]
-        ints = [@mentions.ints, @there.ints, @drawn.ints].rotate(first).find { |from| !from.empty? }
-        ints && @rng.pick(ints)
+        numbers = [@mentions, @there, @drawn].map(&kind).rotate(first).find { |from| !from.empty? }
+        numbers && @rng.pick(numbers)
       end
 
       # A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-      def near
-        number = known
+      def near(kind)
+        number = known(kind)
         return nil if number.nil?
 
         number =
           case @rng.below(8)
-          when 0 then number - known
+          when 0 then number - known(kind)
           when 1 then number * @rng.between(2, 50)
           when 2..4 then number
           when 5 then number - 1
@@ -194,9 +201,23 @@ module Spec
         when 10
           edge = @rng.pick(EDGES) + @rng.between(-1, 1)
           @rng.chance(1, 3) ? -edge : edge
-        else near || magnitude
+        else near(:ints) || magnitude
         end
       end
+
+      # In nanoseconds: none, near a known length, a few of one unit, before the beginning, or of any magnitude.
+      def time
+        case @rng.below(16)
+        when 0..1 then 0
+        when 2..8 then near(:times) || few
+        when 9..13 then few
+        when 14 then -few
+        else magnitude
+        end
+      end
+
+      # One to sixty of one unit of time.
+      def few = @rng.pick(UNITS) * @rng.between(1, 60)
 
       # Of a length in bits drawn first; one in four is negative.
       def magnitude
@@ -212,11 +233,11 @@ module Spec
 
       # A number of the range: an end, one beside an end, one near a known one, one of any distance from the end closest
       # to zero, or any.
-      def in_range(from, to)
+      def in_range(from, to, kind = :ints)
         number =
           case @rng.below(16)
           when 0..2 then @rng.pick([from, to, from + 1, to - 1])
-          when 3..6 then near
+          when 3..6 then near(kind)
           when 7..9
             away = of_bits((to - from).bit_length.clamp(1, 126))
             to <= 0 ? to - away : [from, 0].max + away

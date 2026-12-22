@@ -35,6 +35,8 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             let notes: Vec<String> = r.triggers.iter().map(note).collect();
             args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));
         }
+        // How a trace shows the reply, where the value does not say it.
+        args.extend(fx.shown_as(&r.result).map(|t| format!("result: {}", thunk(&t))));
         args.extend(why(&r.info));
         let writes: Vec<String> =
             g.facts.rules[i].writes.iter().map(|s| lir.state(*s).info.qualified.clone()).collect();

@@ -6,14 +6,14 @@
 module Spec
   module Testing
     # What a check and all it reaches is written with. `consts` gives [type, value] for each constant with a written type.
-    Mentions = Data.define(:ints, :texts, :consts)
+    Mentions = Data.define(:ints, :texts, :times, :consts)
 
     # Whether a value of the type may be drawn again: a number, a text, a record, a sum with data, under any name and
     # claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
-      when :int, :range, :text, :where, :record then true
-      when :alias then repeats?(type.of)
+      when :int, :range, :time, :text, :where, :record then true
+      when :alias, :between then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false
       end
@@ -22,8 +22,8 @@ module Spec
     # Values by the type they stand at, in the order they were seen: those of a world, of the call that led to it, of
     # the constants a check reaches, or those drawn a moment ago.
     class Seen
-      # `ints` stand at `Int` or at a range, `texts` at `Text`.
-      attr_reader :ints, :texts
+      # `ints` stand at `Int` or at a range, `times` at `Time` or a range of it, `texts` at `Text`.
+      attr_reader :ints, :times, :texts
 
       # The value of each [type, value], then what it holds, in order.
       def self.all(places) = new.tap { |seen| places.each { |type, value| seen.within(type, value) } }
@@ -33,6 +33,7 @@ module Spec
 
       def initialize
         @ints = []
+        @times = []
         @texts = []
         @typed = {}.compare_by_identity
       end
@@ -45,6 +46,8 @@ module Spec
       def add(type, value)
         case type.kind
         when :int, :range then @ints << value
+        when :time then @times << value
+        when :between then @times << value if type.of.kind == :time
         when :text then @texts << value
         end
         (@typed[type] ||= []) << value

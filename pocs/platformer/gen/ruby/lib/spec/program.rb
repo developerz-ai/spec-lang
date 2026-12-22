@@ -48,6 +48,10 @@ module Spec
     # The declared result type, or nil for `()`.
     def result = @result&.call
 
+    def param_names = @param_names ||= params.map(&:name)
+
+    def param_types = @param_types ||= params.map(&:type)
+
     # `board.add`: the last part of its module, then its name, as a trace shows a call.
     def short = @short ||= name.split(".").last(2).join(".")
 
@@ -137,8 +141,8 @@ module Spec
     # The world's class: one member per state, in declaration order.
     def world_class
       @world_class ||= begin
-        names = states.map(&:name)
-        Data.define(*states.map(&:member)) { define_singleton_method(:state_names) { names } }
+        all = states
+        Data.define(*states.map(&:member)) { define_singleton_method(:states) { all } }
       end
     end
 

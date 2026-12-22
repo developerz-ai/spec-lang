@@ -93,6 +93,7 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
         CheckWhat::Law(l) => code::call("SUITE.law", &[name, mentions(g, &g.lir.law(*l).mentions)?]).s,
         CheckWhat::Case { target, args, expect } => {
             let mut f = fx(g);
+            let ty;
             let (head, run) = match target {
                 CaseTarget::Test(t) => {
                     let mut values = Vec::new();
@@ -103,12 +104,14 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
                         });
                     }
                     let test = code::string(&g.lir.test(*t).info.qualified);
+                    ty = g.lir.test(*t).result.clone();
                     ("SUITE.case_of", vec![name, test, thunk(&code::list("", "[", &values, "]"))])
                 }
                 CaseTarget::Fn(func) => {
                     let d = g.lir.func(*func);
                     let args = f.args(d.info.span, &d.params, args)?;
                     let call = f.call_named(&d.info, &args).s;
+                    ty = d.result.clone();
                     ("SUITE.case", vec![name, thunk(&call)])
                 }
             };
@@ -122,12 +125,13 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
                     }
                 }
             };
-            code::call(head, &[run, vec![expected]].concat()).s
+            let shown = f.shown_as(&ty).map(|t| format!("type: {t}"));
+            code::call(head, &[run, vec![expected], shown.into_iter().collect()].concat()).s
         }
     })
 }
 
-/// What a property or a law is written with: `SUITE.mentions([1, 90], ["west"]) { [[NO, LIMIT]] }`.
+/// What a property or a law is written with: `SUITE.mentions([1, 90], ["west"], times: [0]) { [[NO, LIMIT]] }`.
 fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
     let mut f = fx(g);
     let ints: Vec<String> = m.ints.iter().map(i128::to_string).collect();
@@ -140,7 +144,9 @@ fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
             consts.push(code::list("", "[", &[f.dty(declared)?, value], "]"));
         }
     }
-    let head = format!("SUITE.mentions([{}], [{}])", ints.join(", "), texts.join(", "));
+    let times: Vec<String> = m.times.iter().map(i128::to_string).collect();
+    let times = if times.is_empty() { String::new() } else { format!(", times: [{}]", times.join(", ")) };
+    let head = format!("SUITE.mentions([{}], [{}]{times})", ints.join(", "), texts.join(", "));
     if consts.is_empty() {
         return Ok(head);
     }

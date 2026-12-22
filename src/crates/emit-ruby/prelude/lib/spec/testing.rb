@@ -27,31 +27,35 @@ module Spec
     end
 
     # `subject -> value;`: the step's value must equal the expected one, evaluated after it.
-    def self.gives(subject)
-      got = outcome(subject)
+    # `type` is the value's, where the value does not say it.
+    def self.gives(subject, type: nil)
+      got = outcome(subject, type)
       wanted = yield
-      return if !got.is_a?(Failure) && got == wanted
+      return if !got.is_a?(Failure) && same?(got, wanted)
 
-      raise CheckFailed, "the step gave #{Spec.show(got)}, expected #{Spec.show(wanted)}"
+      raise CheckFailed, "the step gave #{Spec.show(got, type)}, expected #{Spec.show(wanted, type)}"
     end
 
     # `subject -> fail Name;`: the step must be refused by that name, and with that data when data is given.
-    def self.fails(name, subject)
-      got = outcome(subject)
+    def self.fails(name, subject, type: nil)
+      got = outcome(subject, type)
       data = block_given? ? yield : []
       return if refused?(got, name, data)
 
-      raise CheckFailed, "the step gave #{Spec.show(got)}, expected #{Spec.show(Failure.new(name, data))}"
+      raise CheckFailed, "the step gave #{Spec.show(got, type)}, expected #{Spec.show(Failure.new(name, data))}"
     end
+
+    # The one NaN is one object, which Ruby's `==` does not find equal to itself.
+    def self.same?(got, wanted) = got.equal?(wanted) || got == wanted
 
     def self.refused?(got, name, data)
       got.is_a?(Failure) && got.name == name && (data.empty? || got.data == data)
     end
 
     # A step's value, or the Failure that refused it.
-    def self.outcome(subject)
+    def self.outcome(subject, type)
       got = attempt(&subject)
-      digest.reply(got)
+      digest.reply(got, type)
       got
     end
 

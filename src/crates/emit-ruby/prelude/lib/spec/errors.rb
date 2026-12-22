@@ -7,11 +7,13 @@ module Spec
   # A language failure: `fail Name(data)`, `Missing`, `DivByZero`, `Uneven`. Handled by `else`, by a rule's
   # refusal and by a test's `-> fail Name`. As a value it is what a refused trace step replies.
   class Failure < StandardError
-    attr_reader :name, :data
+    # `types` are the types of `data`, where a value does not say its own.
+    attr_reader :name, :data, :types
 
-    def initialize(name, data = [])
+    def initialize(name, data = [], types = [])
       @name = name
       @data = data
+      @types = types
       super(name)
     end
 
@@ -45,7 +47,7 @@ module Spec
   # A test step or an assert that did not hold (F-TEST).
   class CheckFailed < StandardError; end
 
-  def self.fail!(name, *data) = raise(Failure.new(name, data))
+  def self.fail!(name, *data, types: []) = raise(Failure.new(name, data, types))
 
   def self.missing! = raise(Failure.new("Missing"))
 

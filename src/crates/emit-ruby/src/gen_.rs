@@ -10,6 +10,9 @@ use spec_lang_lir::facts::Facts;
 use spec_lang_lir::{Info, Lir};
 use spec_lang_syntax::Span;
 
+/// The module of core's own types.
+pub(crate) const CORE: ModuleId = ModuleId(0);
+
 pub(crate) type R<T> = Result<T, Diag>;
 
 #[derive(Debug)]
@@ -109,7 +112,9 @@ impl<'a> Fx<'a> {
     }
 
     pub(crate) fn type_ref(&self, t: TypeId) -> String {
-        self.const_path(&self.g.type_path(t))
+        let info = &self.g.lir.ty(t).info;
+        // Core's own types are the runtime's, by name.
+        if info.module == CORE { format!("Spec::{}", info.name) } else { self.const_path(&self.g.type_path(t)) }
     }
 
     pub(crate) fn variant_ref(&self, t: TypeId, tag: u32) -> String {
@@ -120,9 +125,7 @@ impl<'a> Fx<'a> {
         if t == lir.result_type {
             return if tag == spec_lang_ir::OK_TAG { "Spec::Ok".into() } else { "Spec::Err".into() };
         }
-        let mut path = self.g.type_path(t);
-        path.push(self.g.names.variant_const(t, tag).to_string());
-        self.const_path(&path)
+        format!("{}::{}", self.type_ref(t), self.g.names.variant_const(t, tag))
     }
 
     /// The method of a declaration, as this text calls it. `args` says whether parentheses follow.

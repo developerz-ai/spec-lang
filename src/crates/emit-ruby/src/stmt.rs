@@ -229,19 +229,22 @@ impl Fx<'_> {
     }
 
     fn expect(&mut self, subject: &Expr, expect: &Expected) -> R<String> {
+        let ty = &subject.ty;
         let subject = wrap(self.scoped(|fx| fx.value_lines(subject))?);
         let subject = if code::multi(&subject) {
             format!("lambda do\n{}\nend", code::indent(&subject.s))
         } else {
             format!("-> {{ {} }}", subject.s)
         };
+        // A step's value goes into the digest as it is shown.
+        let shown = self.shown_as(ty).map_or(String::new(), |t| format!(", type: {t}"));
         Ok(match expect {
             Expected::Value(v) => {
                 let v = self.scoped(|fx| fx.value_lines(v))?;
-                code::block(&format!("Spec::Testing.gives({subject})"), &[], &v).s
+                code::block(&format!("Spec::Testing.gives({subject}{shown})"), &[], &v).s
             }
             Expected::Fail { name, args } => {
-                let head = format!("Spec::Testing.fails({}, {subject})", code::string(name));
+                let head = format!("Spec::Testing.fails({}, {subject}{shown})", code::string(name));
                 if args.is_empty() {
                     head
                 } else {
@@ -285,8 +288,7 @@ impl Fx<'_> {
             steps.push(match step {
                 PlaceStep::Field { ty, index } => format!(":{}", self.member(*ty, None, *index)),
                 PlaceStep::MapKey(k) => self.held(k, hold, "key", lines)?,
-                PlaceStep::ListIndex(k) => self.held(k, hold, "index", lines)?,
-                PlaceStep::ArrayIndex(k) => return Err(self.g.unsupported(k.span, "a write inside an array")),
+                PlaceStep::ListIndex(k) | PlaceStep::ArrayIndex(k) => self.held(k, hold, "index", lines)?,
             });
         }
         Ok(steps)
@@ -351,7 +353,7 @@ impl Fx<'_> {
         let current =
             if deep { code::call("Spec.dig", &[read.clone(), path.clone()]) } else { Text::atom(read.clone()) };
         codes.insert(0, current);
-        let mut new = self.prim_of(op, codes)?.s;
+        let mut new = self.prim_of(op, codes, false)?.s;
         // Taking an item out of a collection leaves every other item as it was: nothing new to check.
         let removal = !deep
             && matches!(op, Prim::MapRemove | Prim::SetRemove | Prim::ListRemove)
@@ -396,7 +398,8 @@ fn path_text(path: &[PlaceStep], steps: &[String]) -> String {
         .map(|(step, text)| match step {
             PlaceStep::Field { .. } => text.clone(),
             PlaceStep::MapKey(_) => format!("Spec.key({text})"),
-            PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => format!("Spec.index({text})"),
+            PlaceStep::ListIndex(_) => format!("Spec.index({text})"),
+            PlaceStep::ArrayIndex(_) => format!("Spec::Arrays.index({text})"),
         })
         .collect();
     format!("[{}]", typed.join(", "))

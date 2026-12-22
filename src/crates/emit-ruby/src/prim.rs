@@ -5,8 +5,8 @@ use crate::code::{self, ADD, ATOM, CMP, EQ, MUL, UNARY};
 use crate::gen_::{Fx, R};
 use spec_lang_diag::Diag;
 use spec_lang_emit::Text;
-use spec_lang_lir::Prim;
 use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::{LTy, Prim};
 
 fn binary(op: &str, prec: u8, a: &Text, b: &Text) -> Text {
     Text::new(format!("{} {op} {}", a.at(prec), b.at(prec + 1)), prec)
@@ -49,11 +49,17 @@ fn takes_function(op: Prim) -> bool {
     )
 }
 
+/// Whether what the primitive gives of words may be no word: an `Int` that nothing cuts to one.
+pub(crate) fn may_leave(op: Prim) -> bool {
+    let cut = matches!(op, Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow);
+    !cut && op.signature().ends_with("-> Int")
+}
+
 impl Fx<'_> {
     pub(crate) fn prim(&mut self, op: Prim, args: &[Expr]) -> R<Text> {
         if !takes_function(op) {
             let codes = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
-            return self.prim_of(op, codes);
+            return self.prim_of(op, codes, args.first().is_some_and(|a| is_float(&a.ty)));
         }
         use Prim::*;
         let recv = match args.first() {
@@ -90,10 +96,13 @@ impl Fx<'_> {
         })
     }
 
-    /// A primitive over arguments already printed, in the primitive's order.
-    pub(crate) fn prim_of(&mut self, op: Prim, a: Vec<Text>) -> R<Text> {
+    /// A primitive over arguments already printed, in the primitive's order. `float`: the first is a Float, whose NaN
+    /// Ruby does not find equal to itself.
+    pub(crate) fn prim_of(&mut self, op: Prim, a: Vec<Text>, float: bool) -> R<Text> {
         use Prim::*;
         Ok(match (op, a.as_slice()) {
+            (Eq, [x, y]) if float => helper("Spec::Floats.eq?", &[x.clone(), y.clone()]),
+            (Ne, [x, y]) if float => Text::new(format!("!Spec::Floats.eq?({}, {})", x.s, y.s), UNARY),
             (Eq, [x, y]) => Text::new(format!("{} == {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Ne, [x, y]) => Text::new(format!("{} != {}", x.at(EQ + 1), y.at(EQ + 1)), EQ),
             (Not, [x]) => Text::new(format!("!{}", x.at(ATOM)), UNARY),
@@ -172,14 +181,83 @@ impl Fx<'_> {
             (StepReply, [x]) => method(x, "reply"),
             (StepBefore, [x]) => method(x, "before"),
             (StepAfter, [x]) => method(x, "after"),
+            (IntDivRound, _) => helper("Spec::Rounding.div", &a),
+            (IntWrap, _) => helper("Spec::Words.wrap", &a),
+            (IntWrapMul, _) => helper("Spec::Words.wrap_mul", &a),
+            (IntWrapPow, _) => helper("Spec::Words.wrap_pow", &a),
+            (IntTrailingZeros, _) => helper("Spec::Words.trailing_zeros", &a),
+            (IntLeadingZeros, _) => helper("Spec::Words.leading_zeros", &a),
+            (IntCountOnes, _) => helper("Spec::Words.count_ones", &a),
+            (ExactOf, _) => helper("Spec::Exacts.of", &a),
+            (ExactAdd, [x, y]) => exact(&binary("+", ADD, x, y)),
+            (ExactSub, [x, y]) => exact(&binary("-", ADD, x, y)),
+            (ExactMul, [x, y]) => exact(&binary("*", MUL, x, y)),
+            (ExactDiv, _) => helper("Spec::Exacts.div", &a),
+            (ExactPow, _) => helper("Spec::Exacts.pow", &a),
+            (ExactNeg, [x]) => exact(&negative(x)),
+            (ExactAbs, [x]) => exact(&method(x, "abs")),
+            (ExactMin, [x, y]) => Text::atom(format!("[{}, {}].min", x.s, y.s)),
+            (ExactMax, [x, y]) => Text::atom(format!("[{}, {}].max", x.s, y.s)),
+            (ExactLt | BytesLt, [x, y]) => compare("<", x, y),
+            (ExactLe | BytesLe, [x, y]) => compare("<=", x, y),
+            (ExactGt | BytesGt, [x, y]) => compare(">", x, y),
+            (ExactGe | BytesGe, [x, y]) => compare(">=", x, y),
+            (ExactRound, _) => helper("Spec::Exacts.round", &a),
+            (ExactSum, _) => helper("Spec::Exacts.sum", &a),
+            (FloatRatio, _) => helper("Spec::Floats.ratio", &a),
+            (FloatAdd, [x, y]) => number(&binary("+", ADD, x, y)),
+            (FloatSub, [x, y]) => number(&binary("-", ADD, x, y)),
+            (FloatMul, [x, y]) => number(&binary("*", MUL, x, y)),
+            (FloatDiv, [x, y]) => number(&binary("/", MUL, x, y)),
+            (FloatPow, _) => helper("Spec::Floats.pow", &a),
+            (FloatNeg, [x]) => number(&negative(x)),
+            (FloatAbs, [x]) => number(&method(x, "abs")),
+            (FloatSqrt, _) => helper("Spec::Floats.sqrt", &a),
+            (FloatMin, _) => helper("Spec::Floats.min", &a),
+            (FloatMax, _) => helper("Spec::Floats.max", &a),
+            (FloatLt, _) => compare("<", &helper("Spec.compare_floats", &a), &Text::atom("0")),
+            (FloatLe, _) => compare("<=", &helper("Spec.compare_floats", &a), &Text::atom("0")),
+            (FloatGt, _) => compare(">", &helper("Spec.compare_floats", &a), &Text::atom("0")),
+            (FloatGe, _) => compare(">=", &helper("Spec.compare_floats", &a), &Text::atom("0")),
+            (FloatRound, _) => helper("Spec::Floats.round", &a),
+            (FloatSum, _) => helper("Spec::Floats.sum", &a),
+            (TextMatches, [x, y]) => helper("Spec::Patterns.match?", &[x.clone(), y.clone()]),
+            (BytesSize, [x]) => method(x, "bytesize"),
+            (BytesIndex, _) => helper("Spec::Bytes.at", &a),
+            (BytesTake, _) => helper("Spec::Bytes.take", &a),
+            (BytesDrop, _) => helper("Spec::Bytes.drop", &a),
+            (BytesConcat, [x, y]) => binary("+", ADD, x, y),
+            (BytesText, _) => helper("Spec::Bytes.text", &a),
+            (BytesList, [x]) => method(x, "bytes"),
+            (BytesOfList, _) => helper("Spec::Bytes.of_list", &a),
+            (BytesOfInt, _) => helper("Spec::Bytes.of_int", &a),
+            (BytesInt, _) => helper("Spec::Bytes.int", &a),
+            (ArrayIndex, _) => helper("Spec::Arrays.at", &a),
+            (ArrayFill, _) => helper("Spec::Arrays.fill", &a),
+            (RangeHasOf, _) => helper("Spec::Intervals.has?", &a),
             _ => return Err(wrong(op)),
         })
     }
 }
 
+/// A result of exact arithmetic: it stops there when a part of it leaves 128 bits.
+fn exact(result: &Text) -> Text {
+    code::call("Spec.exact", std::slice::from_ref(&result.s))
+}
+
+/// A result of Float arithmetic, with the language's one NaN and one zero.
+fn number(result: &Text) -> Text {
+    code::call("Spec.float", std::slice::from_ref(&result.s))
+}
+
 /// A result the program computes: it stops there when it leaves 128 bits, before anything that comes after it.
 fn int(result: &Text) -> Text {
     code::call("Spec.int", std::slice::from_ref(&result.s))
+}
+
+/// Whether Ruby stores a Float for it.
+pub(crate) fn is_float(t: &LTy) -> bool {
+    *t.bare() == LTy::Float
 }
 
 fn negative(x: &Text) -> Text {

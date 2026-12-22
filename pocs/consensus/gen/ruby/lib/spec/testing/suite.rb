@@ -85,7 +85,7 @@ module Spec
 
     # What a `@cases` row expects: a value, or a refusal by name and, when there is any, by data.
     Gives = Data.define(:value) do
-      def meets?(got) = !got.is_a?(Failure) && got == value.call
+      def meets?(got) = !got.is_a?(Failure) && Testing.same?(got, value.call)
     end
     Refuses = Data.define(:name, :data) do
       def meets?(got) = Testing.refused?(got, name, data.call)
@@ -135,28 +135,29 @@ module Spec
       def scenario(name) = add(name, :test) { outcome { end_of(name).last } }
 
       # What a property or a law is written with; the block gives [type, value] for each constant.
-      def mentions(ints, texts, &consts) = Mentions.new(ints:, texts:, consts: consts || NO_DATA)
+      def mentions(ints, texts, times: [], &consts) = Mentions.new(ints:, texts:, times:, consts: consts || NO_DATA)
 
       # A test with parameters: `runs` runs with generated arguments.
       def property(name, mentions) = add(name, :property) { outcome { property_digest(@tests.fetch(name), mentions) } }
 
       # A `@cases` row on a fn: one call on a fresh machine.
-      def case(name, call, expected)
+      # `type` is the type of what it gives, where a value does not say it.
+      def case(name, call, expected, type: nil)
         row(name) do |digest|
           Spec.on(machine) do
             got = Testing.attempt(&call)
-            digest.reply(got)
-            expect(got, expected)
+            digest.reply(got, type)
+            expect(got, expected, type)
           end
         end
       end
 
       # A `@cases` row on a test: one run of it with the row's arguments, read in its `@given` world.
-      def case_of(name, test, args, expected)
+      def case_of(name, test, args, expected, type: nil)
         row(name) do |digest|
           run = run_test(@tests.fetch(test), digest, &args)
-          digest.reply(run.reply)
-          Spec.on(run.machine) { expect(run.reply, expected) }
+          digest.reply(run.reply, type)
+          Spec.on(run.machine) { expect(run.reply, expected, type) }
         end
       end
 
@@ -174,8 +175,8 @@ module Spec
         add(name, :case) { outcome { Digest.new.tap { |digest| yield digest } } }
       end
 
-      def expect(got, expected)
-        raise CheckFailed, "the case gave #{Spec.show(got)}" unless expected.meets?(got)
+      def expect(got, expected, type)
+        raise CheckFailed, "the case gave #{Spec.show(got, type)}" unless expected.meets?(got)
       end
 
       # The block gives the Digest of what a passing check saw.

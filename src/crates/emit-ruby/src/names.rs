@@ -55,7 +55,7 @@ const METHODS: &[&str] = &[
 const OF_VARIANTS: &[&str] = &["spec_fields", "spec_sum", "spec_tag", "variant_name"];
 
 /// The runtime's own files under `lib/`.
-const FILES: &[&str] = &["app", "libs", "program", "spec"];
+const FILES: &[&str] = &["app", "libs", "patterns", "program", "spec"];
 
 /// Constants a printed file reads: Ruby's and the runtime's. No module and no type of the program may hide one.
 const CONSTANTS: &[&str] = &[

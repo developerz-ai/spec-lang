@@ -41,6 +41,9 @@ module Spec
 
     def conforms?(value) = reject(value).nil?
 
+    # As a Spec::Type: a value with fields knows their types.
+    def shown = nil
+
     # The type's own values can hold values of the type.
     def recursive? = @recursive
 

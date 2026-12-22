@@ -34,12 +34,17 @@ module Spec
   def self.compare_other(a, b)
     case a
     when Data then compare_data(a, b)
+    when Float then compare_floats(a, b)
+    when Rational then a <=> b
     when Sum::Constant then a.spec_tag <=> b.spec_tag
     when ::Range then compare_items([a.begin, a.end, a.exclude_end? ? 0 : 1], [b.begin, b.end, b.exclude_end? ? 0 : 1])
     when Failure then compare_items([a.name, a.data], [b.name, b.data])
     else Spec.stop!("E-TYPE-MISMATCH", "#{show(a)} has no order")
     end
   end
+
+  # The one NaN is equal to itself and after every other Float.
+  def self.compare_floats(a, b) = a <=> b || (a.nan? ? 1 : 0) <=> (b.nan? ? 1 : 0)
 
   def self.compare_data(a, b)
     case a

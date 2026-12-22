@@ -38,7 +38,7 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
     project.text(".gitignore", "/.bundle/\n/vendor/\n");
     project.script("bin/build", build(&exe, !packages.is_empty(), &generated));
     project.script("bin/check", check(!packages.is_empty(), &generated));
-    project.finish()
+    project::finish(project)
 }
 
 fn problem(message: String) -> Diag {
