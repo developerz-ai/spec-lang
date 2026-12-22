@@ -1,0 +1,66 @@
+// world-events pins (module shop.orders): what an event is to the rule that emits it. Its listeners run after that rule
+// has committed, each in its own commit; a rule that fails emitted nothing; one rule's events reach a listener in the
+// order it emitted them. This module does not know who listens.
+
+event placed(order: Int, item: Text);
+
+@why("every order that was handled, and how often: a test counts deliveries here")
+pub event counted(what: Text = "one", by: Int = 1);
+
+state orders: Map[Int, Text];
+state confirmed: Set[Int];
+state counts: Map[Text, Int];
+
+@why("emits before it writes: a listener still sees all of its work")
+@uses(orders.write, placed.emit)
+@guard(order > 0 else NoOrder)
+pub rule place(order: Int, item: Text) = {
+  placed.emit(order, item: item);
+  if order in orders { fail Exists; }
+  orders[order] = item;
+}
+
+@why("many events of one commit")
+@uses(orders.write, placed.emit)
+pub rule place_all(from: Int, items: List[Text]) = {
+  var order = from;
+  for item in items {
+    place(order, item: item);
+    order = order + 1;
+  }
+}
+
+@why("the failure of the last call takes back what the calls before it emitted")
+@uses(orders.write, placed.emit)
+pub rule place_and_fail(order: Int) = {
+  place(order, item: "gone");
+  fail TooLate;
+}
+
+@why("a handled failure takes back what was emitted inside it, and only that")
+@uses(orders.write, placed.emit)
+pub rule place_or_next(order: Int, item: Text) = {
+  place(order, item: item) else place(order + 1, item: item);
+}
+
+@why("another module calls back by a rule, since it uses this one")
+@uses(orders.read, confirmed.write)
+@guard(order in orders else NoOrder)
+pub rule confirm(order: Int) = {
+  confirmed.insert(order);
+}
+
+@why("an event's parameters have defaults, as a rule's do")
+@uses(counted.emit)
+pub rule count_three() = {
+  counted.emit();
+  counted.emit("ten", by: 10);
+  counted.emit(by: 5);
+}
+
+@why("`pub`, so that a law elsewhere can name its steps")
+@on(counted)
+@uses(counts.write)
+pub rule add(what: Text, by: Int) = {
+  counts[what] = (counts[what] else 0) + by;
+}

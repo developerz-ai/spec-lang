@@ -26,8 +26,8 @@ pub fn reads(prog: &Program, check: Check, config: &Config) -> BTreeSet<DeclRef>
         // traced ones have led there.
         roots.extend(declared().filter(|d| matches!(d, DeclRef::State(_))));
         roots.extend(narrowing(prog, l).into_iter().map(DeclRef::Law));
-        let traced = prog.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-        roots.extend(beside(prog, traced).map(DeclRef::Rule));
+        let traced = prog.law(l).trace().map(|(_, set)| prog.caused_by(set)).unwrap_or_default();
+        roots.extend(beside(prog, &traced).map(DeclRef::Rule));
     }
     roots
 }

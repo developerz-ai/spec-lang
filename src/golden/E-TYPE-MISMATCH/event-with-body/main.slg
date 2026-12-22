@@ -1,0 +1,2 @@
+event said(n: Int) = { } //~ E-TYPE-MISMATCH
+event heard(n: Int) -> Int; //~ E-TYPE-MISMATCH

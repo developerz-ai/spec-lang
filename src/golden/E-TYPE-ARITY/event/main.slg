@@ -1,0 +1,5 @@
+event said(n: Int);
+rule say() = { said.emit(); } //~ E-TYPE-ARITY
+rule shout() = { said.emit(1, 2); } //~ E-TYPE-ARITY
+@on(said)
+rule hear(n: Int) = { }

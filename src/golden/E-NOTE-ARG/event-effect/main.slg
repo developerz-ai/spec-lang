@@ -1,0 +1,10 @@
+event said(word: Text);
+state n: Int = 0;
+@uses(said.write) //~ E-NOTE-ARG
+rule wrong() = { said.emit("a"); }
+@uses(n.emit) //~ E-NOTE-ARG
+rule wrong_too() = { n = 1; }
+@uses(said.emit, n.write)
+rule right() = { said.emit("a"); n = 1; }
+@on(said)
+rule hear(word: Text) = { }

@@ -13,6 +13,7 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     why(p, &mut out);
     unused_uses(p, &mut out);
     unused_decls(p, &mut out);
+    lonely_events(p, &mut out);
     tests_without_expectations(p, &mut out);
     let (fn_effects, effects) = infer(p);
     let fns = p.fns.iter().map(|f| (&f.info, &f.uses)).zip(&fn_effects);
@@ -125,6 +126,24 @@ fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
     }
 }
 
+/// An event that no rule emits: whoever listens never runs. Or that nobody hears, though no other program could: only a
+/// `pub` one is for those who come later.
+fn lonely_events(p: &Program, out: &mut Vec<Diag>) {
+    let emitted = p.emitted();
+    for d in p.own() {
+        let DeclRef::Event(id) = d else { continue };
+        let e = p.event(id);
+        let listener = e.listeners.first().map(|l| p.qualified(&p.rule(l.rule).info));
+        let what = match (emitted.contains(&id), listener) {
+            (false, Some(rule)) => format!("no rule emits `{}`, so `{rule}` never runs", e.info.name),
+            (false, None) if !e.info.is_pub => format!("no rule emits `{}`", e.info.name),
+            (true, None) if !e.info.is_pub => format!("nobody listens to `{}`", e.info.name),
+            _ => continue,
+        };
+        out.push(Diag::warning("W-LINT-UNUSED-DECL", e.info.name_span, what).with_decl(p.qualified(&e.info)));
+    }
+}
+
 fn tests_without_expectations(p: &Program, out: &mut Vec<Diag>) {
     let parents: BTreeSet<TestId> = p
         .tests
@@ -177,8 +196,8 @@ fn effects_unused<'p>(
     }
 }
 
-/// A law that reads states by name, over a rule that writes none of them,
-/// checks nothing about that rule.
+/// A law that reads states by name, over a rule that writes none of them and
+/// causes nobody to, checks nothing about that rule.
 fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Diag>) {
     for d in p.own() {
         let DeclRef::Law(l) = d else { continue };
@@ -191,7 +210,10 @@ fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Di
         let inert: Vec<&str> = set
             .rules
             .iter()
-            .filter(|r| effects[r.index()].writes.is_disjoint(&reads))
+            .filter(|r| {
+                let caused = p.caused_by(&TraceSet { rules: vec![**r], writers: Vec::new() });
+                caused.iter().all(|c| effects[c.index()].writes.is_disjoint(&reads))
+            })
             .map(|r| p.rule(*r).info.name.as_str())
             .collect();
         if !inert.is_empty() {

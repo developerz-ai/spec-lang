@@ -84,6 +84,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `verbs-premises` | 5 | premises of `implies` that are seldom true and are met, so `E-VACUOUS` is not said |
 | `rule-sets-anywhere` | 3 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
+| `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 
@@ -110,7 +111,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `@access(..)` on a rule | `E-UNSUPPORTED` unsupported: the note `@access` on a `rule` | p01, p03 |
 | `@idempotent(request)` | `E-UNSUPPORTED` unsupported: the note `@idempotent` on a `rule` | p02 |
 | `flow` with `@edge` | `E-UNSUPPORTED` unsupported: kind `flow` | p03 |
-| `event`, `accepted.emit(..)` | `E-UNSUPPORTED` unsupported: kind `event`; `E-NAME-UNKNOWN` no `accepted` in scope | p03 |
+| `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
 | `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | p03 |
 | `Time` | `E-NAME-UNKNOWN` no `Time` in scope | p04 |

@@ -58,9 +58,10 @@ fn rules(p: &Program) -> impl Iterator<Item = RuleId> {
     (0..p.rules.len()).map(|i| RuleId(next_id(i)))
 }
 
+/// The modules whose rules make steps in the traces of the law, those that another step causes included.
 fn traced_modules(p: &Program, l: LawId) -> BTreeSet<ModuleId> {
-    let rules = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-    rules.iter().map(|r| p.rule(*r).info.module).collect()
+    let shown = p.law(l).trace().map(|(_, set)| p.caused_by(set)).unwrap_or_default();
+    shown.into_iter().map(|r| p.rule(r).info.module).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

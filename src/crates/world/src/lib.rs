@@ -8,6 +8,7 @@
 //! | [`automaton`] | a pattern over text, compiled |
 //! | [`rng`] | SplitMix64, and the seed of a numbered run |
 //! | [`draw`] | an `Int` and a `Text` |
+//! | [`choice`] | what happens next in a trace |
 //! | [`config`] | how much is sampled |
 //! | [`digest`] | what a passing check saw, as one hash |
 //! | [`outcome`] | what a check is when its runs ended differently |
@@ -16,6 +17,7 @@
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
 
 pub mod automaton;
+pub mod choice;
 pub mod config;
 pub mod digest;
 pub mod draw;

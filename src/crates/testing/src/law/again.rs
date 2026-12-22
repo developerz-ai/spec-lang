@@ -7,11 +7,10 @@ use crate::counterexample::{BrokenTrace, Counterexample, Ended};
 use crate::found::{Found, Since};
 use crate::report::Traces;
 use crate::scenario::Ctx;
-use crate::trace::replay;
-use spec_lang_engine::{Event, Interp, Value};
+use crate::trace::{Choice, replay};
+use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, Weight};
-use std::rc::Rc;
 
 /// What `found` shows of the law, and the one trace it was judged on. `None` when the law holds of it, or when it is
 /// no trace of this law any more: a rule that is not traced, a value of another type, a start the laws rule out.
@@ -38,14 +37,14 @@ fn fits(ctx: &Ctx<'_>, law: &Law<'_>, t: &BrokenTrace) -> Option<bool> {
     let p = ctx.prog;
     let mut it = ctx.interp().ok()?;
     let mut conform = |vs: &[&Value], tys: &[&Ty]| conforms(&mut it, vs, tys);
-    let mut calls = |events: &[Rc<Event>], rules: &[RuleId]| {
-        events.iter().all(|e| {
+    let mut calls = |choices: &[Choice], rules: &[RuleId]| {
+        choices.iter().filter_map(Choice::call).all(|e| {
             let Some(rule) = e.rule().filter(|r| rules.contains(r)) else { return false };
             let tys: Vec<&Ty> = p.rule(rule).params.iter().map(|q| &q.ty).collect();
             conform(&e.args.iter().collect::<Vec<_>>(), &tys)
         })
     };
-    let called = calls(&t.prefix, &law.prefix) && calls(&t.steps, law.traced);
+    let called = calls(&t.prefix, &law.prefix) && calls(&t.steps, &law.calls);
     let others: Vec<&Value> = t.others.iter().map(|(_, v)| v).collect();
     let asked: Vec<&Ty> = law.decl.params.iter().map(|q| &q.ty).filter(|ty| !matches!(ty, Ty::Trace(_))).collect();
     let starts = match &t.start {

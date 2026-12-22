@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `access` | `@access` |
 //! | `clock` | the time, and what falls due |
+//! | `commit` | a rule that was called from outside |
 //! | [`faults`] | what a test makes go wrong |
 //! | `flow` | which moves a flow allows |
 //! | `live` | `eventually` and `within` |
@@ -16,6 +17,7 @@
 
 mod access;
 mod clock;
+mod commit;
 pub mod faults;
 mod flow;
 mod live;
@@ -26,13 +28,15 @@ mod random;
 mod replay;
 mod task;
 
-use crate::value::{Event, Value};
+use crate::value::{Event, Failure, Value};
 use crate::world::{RunKey, StepPath, World};
 use faults::Faults;
 use policy::Policy;
 use preempt::Preempt;
 use spec_lang_ir::{FlowId, HandlerId, PretendId, RuleId};
+use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// What an interpreter knows of the run beside its world: none of it is committed or rolled back.
 #[derive(Clone, Debug, Default)]
@@ -42,9 +46,15 @@ pub struct Machine {
     pub faults: Faults,
     pub frame: Frame,
     pub policy: Policy,
+    /// Which of several things that wait runs first.
+    pub picks: Picks,
     pub preempt: Option<Preempt>,
     /// Every commit, refusal and deadline, when somebody listens.
     pub log: Option<Vec<StepRecord>>,
+    /// The deliveries whose listener refused. Nobody waits for its reply, so a test that fails says so.
+    pub refused: Vec<(Event, Rc<Failure>)>,
+    /// The arguments of the call under way, once its defaults are known.
+    pub(crate) bound: Option<Vec<Value>>,
     /// The edges of flows that were taken, by their place in the flow.
     pub edges: BTreeSet<(FlowId, u32)>,
 }

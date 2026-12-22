@@ -53,7 +53,10 @@ impl Eq for World {}
 pub struct Flight {
     /// Commits so far of rules that were called from outside.
     pub commits: u64,
+    /// In the order they were asked for.
     pub queue: Vec<Item>,
+    /// The last delivery of each lane, while it may come once more ([`crate::machine::policy::Policy::again`]).
+    pub again: Vec<Item>,
     pub runs: BTreeMap<RunKey, Run>,
     /// First replies of `@idempotent` rules, by rule and key.
     pub replies: BTreeMap<(RuleId, Value), Stored>,
@@ -82,8 +85,16 @@ pub struct Item {
     /// The commit that asked for it.
     pub commit: u64,
     pub to: RuleId,
+    /// Of the event, in the order of its parameters.
     pub args: Rc<Vec<Value>>,
     pub cause: Cause,
+}
+
+impl Item {
+    /// What one commit asked of one listener stays in its order: that is a lane. Lanes overtake each other.
+    pub fn lane(&self) -> (u64, RuleId) {
+        (self.commit, self.to)
+    }
 }
 
 #[derive(Clone, Debug)]

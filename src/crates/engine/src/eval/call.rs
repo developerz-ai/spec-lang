@@ -28,7 +28,7 @@ impl Interp<'_> {
         }
         match callee {
             Callee::Fn(f) => self.call_fn(f, &targs, vals),
-            Callee::Rule(r) => self.call_rule(r, vals),
+            Callee::Rule(r) => self.rule_called(r, vals),
             Callee::Record(t) => {
                 let TypeDef::Record(fields) = &self.prog.ty(t).def else {
                     return Err(runtime(span, "not a record type"));

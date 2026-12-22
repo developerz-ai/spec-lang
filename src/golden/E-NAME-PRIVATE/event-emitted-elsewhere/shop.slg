@@ -1,0 +1,3 @@
+event paid(order: Int);
+pub event told(order: Int);
+rule pay(order: Int) = { paid.emit(order); }

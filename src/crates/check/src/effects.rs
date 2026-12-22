@@ -23,6 +23,8 @@ pub struct Effects {
     /// World effects (`out.write`, `screen.write`): from library operations
     /// and `foreign` declarations.
     pub world: BTreeSet<String>,
+    /// Events announced: `published.emit`.
+    pub emits: BTreeSet<EventId>,
     pub rules: BTreeSet<RuleId>,
     pub fns: BTreeSet<FnId>,
     /// The forms of the body itself whose effects nobody knows yet, and where.
@@ -31,26 +33,29 @@ pub struct Effects {
 
 impl Effects {
     fn join(&mut self, o: &Effects) -> bool {
-        let before = (self.reads.len(), self.writes.len(), self.world.len());
+        let size = |e: &Effects| (e.reads.len(), e.writes.len(), e.world.len(), e.emits.len());
+        let before = size(self);
         self.reads.extend(&o.reads);
         self.writes.extend(&o.writes);
         self.world.extend(o.world.iter().cloned());
-        before != (self.reads.len(), self.writes.len(), self.world.len())
+        self.emits.extend(&o.emits);
+        before != size(self)
     }
 
     /// The labels, as `@uses` would write them from module `m`.
     pub fn labels(&self, p: &Program, m: ModuleId) -> BTreeSet<String> {
-        let name = |s: &StateId| {
-            let st = p.state(*s);
-            if st.info.module == m {
-                st.info.name.clone()
+        let named = |info: &DeclInfo| {
+            if info.module == m {
+                info.name.clone()
             } else {
-                let module = p.module(st.info.module).name.rsplit('.').next().unwrap_or("").to_string();
-                format!("{module}.{}", st.info.name)
+                let module = p.module(info.module).name.rsplit('.').next().unwrap_or("").to_string();
+                format!("{module}.{}", info.name)
             }
         };
+        let name = |s: &StateId| named(&p.state(*s).info);
         let mut out: BTreeSet<String> = self.writes.iter().map(|s| format!("{}.write", name(s))).collect();
         out.extend(self.reads.iter().filter(|s| !self.writes.contains(s)).map(|s| format!("{}.read", name(s))));
+        out.extend(self.emits.iter().map(|e| format!("{}.emit", named(&p.event(*e).info))));
         out.extend(self.world.iter().cloned());
         out
     }
@@ -114,8 +119,10 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         ExprKind::EffectRead(op) => {
             e.world.extend(p.effect_op(*op).into_iter().flat_map(|o| o.uses.iter().cloned()));
         }
-        ExprKind::Emit { .. }
-        | ExprKind::Start { .. }
+        ExprKind::Emit { event, .. } => {
+            e.emits.insert(*event);
+        }
+        ExprKind::Start { .. }
         | ExprKind::All { .. }
         | ExprKind::Race { .. }
         | ExprKind::Borrow { .. }

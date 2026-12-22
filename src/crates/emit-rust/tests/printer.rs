@@ -81,6 +81,10 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
     assert!(programs.len() >= 40, "{} programs", programs.len());
     for p in programs {
         let lir = lowered(&p);
+        if refused(&p) {
+            assert!(lir.is_err(), "{}: Rust takes it; delete the line in its `refused`", p.display());
+            continue;
+        }
         let Ok(lir) = lir else { panic_at(&p, lir.err()) };
         let first = PRINTER.tests(&lir, &TestsMode::default());
         let Ok(files) = first else { panic_at(&p, first.err().map(|d| format!("{d:?}"))) };
@@ -91,6 +95,11 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
         }
         assert!(files.iter().any(|f| f.path == "bin/test" && f.executable));
     }
+}
+
+/// Whether the program says that Rust refuses it (`scripts/corpus/README.md`).
+fn refused(p: &Path) -> bool {
+    std::fs::read_to_string(p.join("refused")).is_ok_and(|text| text.lines().any(|l| l.starts_with("rust ")))
 }
 
 fn panic_at(p: &Path, why: Option<String>) -> ! {

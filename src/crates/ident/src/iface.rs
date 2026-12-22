@@ -53,15 +53,16 @@ pub(crate) fn interface<'p>(
     Some(out)
 }
 
-/// The labels of a body's effects, each state by its identity. A write covers a read.
+/// The labels of a body's effects, each state and event by its identity. A write covers a read.
 fn labels(ids: &Identities<'_>, e: &Effects) -> BTreeSet<String> {
     let of = |s: &StateId, verb: &str| format!("{}.{verb}", ids.id(DeclRef::State(*s)));
     let writes = e.writes.iter().map(|s| of(s, "write"));
     let reads = e.reads.difference(&e.writes).map(|s| of(s, "read"));
-    writes.chain(reads).chain(e.world.iter().cloned()).collect()
+    let emits = e.emits.iter().map(|e| format!("{}.emit", ids.id(DeclRef::Event(*e))));
+    writes.chain(reads).chain(emits).chain(e.world.iter().cloned()).collect()
 }
 
-/// A label of `@uses` in module `m`, its state by its identity when it names one.
+/// A label of `@uses` in module `m`, its state or event by its identity when it names one.
 fn written(p: &Program, ids: &Identities<'_>, m: ModuleId, label: &str) -> String {
     let found = label.rsplit_once('.').and_then(|(_, verb)| {
         let states = (0..p.states.len()).filter_map(|i| u32::try_from(i).ok()).map(StateId);
@@ -69,7 +70,9 @@ fn written(p: &Program, ids: &Identities<'_>, m: ModuleId, label: &str) -> Strin
             "write" => Effects { writes: [s].into(), ..Effects::default() },
             _ => Effects { reads: [s].into(), ..Effects::default() },
         };
-        let mut named = states.map(effect).filter(|e| e.labels(p, m).contains(label));
+        let events = (0..p.events.len()).filter_map(|i| u32::try_from(i).ok()).map(EventId);
+        let emits = events.map(|e| Effects { emits: [e].into(), ..Effects::default() });
+        let mut named = states.map(effect).chain(emits).filter(|e| e.labels(p, m).contains(label));
         named.next().and_then(|e| labels(ids, &e).pop_first())
     });
     found.unwrap_or_else(|| label.to_string())

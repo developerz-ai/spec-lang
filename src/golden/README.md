@@ -6,6 +6,7 @@ Programs `spec-lang test` must refuse, warn about or block, edits `spec-lang edi
 <CODE>/<name>/main.slg      one program; more .slg files when it needs more modules
 <CODE>/<name>/want.txt      optional: the whole report
 <CODE>/<name>/want.json     optional: the whole `--json` reply, laid out over lines
+<CODE>/<name>/refused       optional: `lir <code>` when the engine runs the program and the LIR must refuse it
 <CODE>/<name>/edit.json     instead of a test run: the request `spec-lang edit -` gets; the program itself is well
 <CODE>/<name>/src/, libs/   instead of main.slg, when the program needs a library of its own
 ```

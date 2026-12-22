@@ -64,7 +64,8 @@ fn a_broken_law_gives_the_trace_that_breaks_it() {
     let Counterexample::Trace(t) = broken(&p, "kept") else { panic!("a law gives a trace") };
     assert_eq!((t.steps.len(), t.broke_at, t.others.len()), (1, 1, 0));
     // The one way to break it is a move to the same purse.
-    assert_eq!(t.steps[0].args[0], t.steps[0].args[1]);
+    let args = &t.steps[0].call().unwrap().args;
+    assert_eq!(args[0], args[1]);
     let mut it = Interp::new(&p).unwrap();
     if let Some(w) = t.start {
         it.world = w;
@@ -75,6 +76,7 @@ fn a_broken_law_gives_the_trace_that_breaks_it() {
     };
     let before = total(&it);
     for e in t.prefix.iter().chain(&t.steps) {
+        let e = e.call().unwrap();
         assert!(matches!(it.step(e.rule().unwrap(), e.args.clone()).unwrap(), Outcome::Ok(_)));
     }
     assert_eq!(total(&it), before + 1);

@@ -2,7 +2,7 @@
 //! green asks this too.
 
 use crate::runner::Runner;
-use crate::trace::{generate, prefix_rules};
+use crate::trace::{called, generate, prefix_rules};
 use spec_lang_engine::Value;
 use spec_lang_ir::{LawId, OK_TAG, RuleId};
 use spec_lang_world::{Rng, seed_for};
@@ -17,9 +17,9 @@ impl Runner<'_> {
         let ctx = self.ctx();
         let law = ctx.prog.law(l);
         let Some((_, traced)) = law.trace() else { return BTreeSet::new() };
-        let prefix = prefix_rules(ctx.prog, &traced.rules);
+        let (calls, prefix) = (called(ctx.prog, traced), prefix_rules(ctx.prog, traced));
         let name = ctx.prog.qualified(&law.info);
-        let run = |i| generate(ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &traced.rules, &prefix, None).ok();
+        let run = |i| generate(ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &calls, &prefix, None).ok();
         let steps = (0..TRACES).filter_map(run).flat_map(|t| t.steps);
         steps.filter(|(_, reply)| matches!(reply, Value::Variant(_, OK_TAG, _))).filter_map(|(e, _)| e.rule()).collect()
     }

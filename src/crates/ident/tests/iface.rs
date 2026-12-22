@@ -114,3 +114,15 @@ fn a_written_effect_names_its_state() {
     assert_eq!(with("n", &none), with("k", &moves));
     assert_ne!(with("n", &none), with("k", &none));
 }
+
+/// What a rule does is in its interface, written down or not: who calls one that emits causes what listens.
+#[test]
+fn an_event_that_is_emitted_is_in_the_interface() {
+    let of = |body: &str| {
+        let events = "event said(); event sung(); @on(said) rule hear() = { } @on(sung) rule hum() = { }";
+        entry(&format!("{events} rule talk() = {{ {body} }}"), "talk").iface
+    };
+    assert_ne!(of(""), of("said.emit();"));
+    assert_ne!(of("sung.emit();"), of("said.emit();"));
+    assert_eq!(of("said.emit();"), of("said.emit(); said.emit();"));
+}

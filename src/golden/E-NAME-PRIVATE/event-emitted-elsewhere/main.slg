@@ -1,0 +1,8 @@
+// Any module may listen to an event; only its own emits one that is not `pub`.
+use shop;
+rule lie() = { shop.paid.emit(1); } //~ E-NAME-PRIVATE
+rule tell() = { shop.told.emit(1); }
+@on(shop.paid)
+rule hear(order: Int) = { }
+@on(shop.told)
+rule hear_too(order: Int) = { }

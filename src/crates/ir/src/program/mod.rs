@@ -1,6 +1,7 @@
 //! The declaration tables of a resolved program.
 
 mod app;
+mod causes;
 mod check;
 mod code;
 mod data;

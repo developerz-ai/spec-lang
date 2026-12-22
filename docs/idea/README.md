@@ -60,7 +60,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
-| `event` | refused | E-UNSUPPORTED/kind-event |
+| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; on the engine, a `build` refuses it | yes | world-events |
 | `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
 | `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
@@ -75,6 +75,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
+| `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | refused | E-UNSUPPORTED/trigger-every, E-UNSUPPORTED/trigger-tick |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |

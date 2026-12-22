@@ -47,6 +47,11 @@ impl Lowerer {
         }
         let uses = self.uses_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
+        for t in &triggers {
+            if let Trigger::Event { event, span } = t {
+                self.listen(r, *event, *span)?;
+            }
+        }
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => {

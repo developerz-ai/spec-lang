@@ -3,9 +3,10 @@
 use super::NoteSpec;
 use super::args::{NoteScope, Takes, clauses, dotted};
 use crate::error::IrError;
-use crate::ids::{DeclRef, ModuleId, NoteId};
+use crate::ids::{DeclRef, EventId, ModuleId, NoteId};
 use crate::lower::Lowerer;
-use crate::lower::cx::R;
+use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::program::{Meaning, Trigger};
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -30,7 +31,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
 ];
 
 impl Lowerer {
-    /// Every `@on(trigger)` of `decl`: a trigger of the words its module may use.
+    /// Every `@on(trigger)` of `decl`: an event, or a trigger of the words its module may use.
     pub(crate) fn triggers_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
         let mut out = Vec::new();
         for on in clauses(&decl.notes, "on") {
@@ -38,7 +39,23 @@ impl Lowerer {
                 AK::Call(word, args) => (word, args),
                 _ => (on, &[]),
             };
-            let Some(note) = self.trigger_named(m, word)? else {
+            let note = self.trigger_named(m, word)?;
+            if let Some(event) = self.event_of(m, word)? {
+                let name = self.prog.snippet(word.span);
+                if let Some(note) = note {
+                    let library = self.prog.declared_by(&self.prog.note(note).info);
+                    let what =
+                        format!("`{name}` is an event and a trigger of the library `{library}`: rename the event");
+                    return Err(IrError::error("E-NAME-AMBIG", word.span, what));
+                }
+                if matches!(on.kind, AK::Call(..)) {
+                    let what = format!("an event is named alone: `@on({name})`");
+                    return Err(IrError::error("E-NOTE-ARG", on.span, what).with_edit(on.span, name));
+                }
+                out.push(Trigger::Event { event, span: on.span });
+                continue;
+            }
+            let Some(note) = note else {
                 let hint = self.note_hint(&dotted(word).unwrap_or_default());
                 let what = format!("the trigger `{}`{hint}", self.prog.snippet(on.span));
                 return Err(IrError::unsupported(on.span, what));
@@ -51,6 +68,14 @@ impl Lowerer {
             out.push(Trigger::Word { word, timer: None });
         }
         Ok(out)
+    }
+
+    /// The event `word` names: one of this module, one bound by `use`, or `module.event`.
+    fn event_of(&self, m: ModuleId, word: &ast::Expr) -> R<Option<EventId>> {
+        match self.binding_of(&Cx::new(m, BodyKind::Value), word).transpose()? {
+            Some(Binding::Decl(DeclRef::Event(e))) => Ok(Some(e)),
+            _ => Ok(None),
+        }
     }
 
     /// `cli`, or `http.post`: a trigger that a handler declares.

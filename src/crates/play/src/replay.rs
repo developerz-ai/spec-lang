@@ -101,11 +101,13 @@ fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
     let start = world(&it);
     let mut shown = Vec::new();
     let mut seen = Trace::default();
-    for e in &t.prefix {
-        shown.push(event(&mut it, e, true)?.0);
+    // What a call causes is not shown yet: a trace that has some is told and not replayed.
+    for c in &t.prefix {
+        shown.push(event(&mut it, c.call()?, true)?.0);
     }
     seen.states.push(it.world_value(0));
-    for (index, e) in (0u32..).zip(t.steps.iter().take(t.broke_at)) {
+    for (index, c) in (0u32..).zip(t.steps.iter().take(t.broke_at)) {
+        let e = c.call()?;
         let before = it.world_value(index);
         let (step, reply) = event(&mut it, e, false)?;
         shown.push(step);

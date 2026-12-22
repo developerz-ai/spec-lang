@@ -52,7 +52,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
 
 impl Lowerer {
     /// `@uses(...)` as written. A label is an effect of a handler, which needs a `use` of a library or a module that
-    /// offers the handler, or reads or writes a state.
+    /// offers the handler, or reads or writes a state, or emits an event.
     pub(crate) fn uses_of(&self, m: ModuleId, notes: &[ast::Note]) -> R<Vec<String>> {
         let mut uses = Vec::new();
         for e in clauses(notes, "uses") {
@@ -70,16 +70,16 @@ impl Lowerer {
                 };
                 self.record(subject.span, NameTarget::Decl(DeclRef::Handler(visible)));
             } else if !self.prog.module(CORE).words.handlers.iter().any(has) {
-                self.state_label(m, subject, verb)?;
+                self.place_label(m, subject, verb)?;
             }
             uses.push(label);
         }
         Ok(uses)
     }
 
-    /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another. A module goes by its last
-    /// name; where several have it, which one a label means is not known.
-    fn state_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<()> {
+    /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another, `placed.emit` of an event. A
+    /// module goes by its last name; where several have it, which one a label means is not known.
+    fn place_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<()> {
         let (module, name, word) = match &subject.kind {
             AK::Name(n) => (None, n, subject.span),
             AK::Field(module, state) => (Some(&**module), &state.name, state.span),
@@ -89,23 +89,30 @@ impl Lowerer {
             None => x.id == m,
             Some(e) => x.id != m && e.as_name() == x.name.rsplit('.').next(),
         };
-        let states = self.prog.modules.iter().filter(meant).filter_map(|x| match self.scopes.member(x.id, name) {
-            Some(Binding::Decl(d @ DeclRef::State(_))) => Some((x.id, d)),
+        let named = self.prog.modules.iter().filter(meant).filter_map(|x| match self.scopes.member(x.id, name) {
+            Some(Binding::Decl(d @ (DeclRef::State(_) | DeclRef::Event(_)))) => Some((x.id, d)),
             _ => None,
         });
-        let states: Vec<(ModuleId, DeclRef)> = states.collect();
-        if states.is_empty() {
+        let named: Vec<(ModuleId, DeclRef)> = named.collect();
+        if named.is_empty() {
             return Err(self.no_place(subject));
         }
-        if let [(owner, state)] = states[..] {
+        if let [(owner, decl)] = named[..] {
             module.into_iter().for_each(|e| self.record(e.span, NameTarget::Module(owner)));
-            self.record(word, NameTarget::Decl(state));
+            self.record(word, NameTarget::Decl(decl));
         }
-        if !matches!(verb.name.as_str(), "read" | "write") {
-            let what = format!("a state is read or written, not `{}`", verb.name);
-            return Err(IrError::error("E-NOTE-ARG", verb.span, what).with_expected("read or write", &verb.name));
+        let does = |d: &DeclRef| match d {
+            DeclRef::Event(_) => verb.name == "emit",
+            _ => matches!(verb.name.as_str(), "read" | "write"),
+        };
+        if named.iter().any(|(_, d)| does(d)) {
+            return Ok(());
         }
-        Ok(())
+        let is_event = named.iter().all(|(_, d)| matches!(d, DeclRef::Event(_)));
+        let (what, may) =
+            if is_event { ("an event is emitted", "emit") } else { ("a state is read or written", "read or write") };
+        let what = format!("{what}, not `{}`", verb.name);
+        Err(IrError::error("E-NOTE-ARG", verb.span, what).with_expected(may, &verb.name))
     }
 
     /// Nothing that `subject` names has effects, or not the one that is asked for.

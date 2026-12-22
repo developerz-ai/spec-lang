@@ -118,6 +118,47 @@ fn a_rule_writes_what_the_rules_it_calls_write() {
     }
 }
 
+/// A rule that an event calls takes part in the trace of the one that emits it, and still counts by its own name.
+#[test]
+fn a_writer_that_another_rule_causes_counts_as_a_writer() {
+    let text = |trace: &str| {
+        format!(
+            "event said();
+            state n: Int = 0;
+            rule say() = {{ said.emit(); }}
+            rule shout() = {{ said.emit(); }}
+            @on(said) rule hear() = {{ n = 1; }}
+            rule aside() = {{ }}
+            law one(t: Trace[{trace}]) = t.states.all(it.n <= 1);
+            law other(t: Trace[aside]) = t.steps.all(it.after.n == it.before.n);"
+        )
+    };
+    // `shout` causes `hear` too, but what is assumed of a start is what every writer keeps, and `hear` is the writer.
+    for (trace, want) in [("hear", 1), ("say | hear", 1), ("say", 0), ("say | shout", 0)] {
+        let p = program(&[("m", &text(trace))]);
+        assert_eq!(narrowing(&p, law(&p, "m.other")).len(), want, "Trace[{trace}]");
+    }
+}
+
+#[test]
+fn the_rules_an_event_calls_are_caused_by_who_emits_it() {
+    let p = program(&[(
+        "m",
+        "event first(); event second(); event unheard();
+        state n: Int = 0;
+        rule start() = { middle(); }
+        rule middle() = { first.emit(); }
+        @on(first) rule one() = { second.emit(); }
+        @on(second) rule two() = { n = 2; }
+        rule alone() = { unheard.emit(); }
+        law l(t: Trace[start]) = t.states.all(it.n >= 0);",
+    )]);
+    let (_, set) = p.law(law(&p, "m.l")).trace().unwrap();
+    let caused: Vec<&str> = p.caused_by(set).iter().map(|r| p.rule(*r).info.name.as_str()).collect();
+    assert_eq!(caused, ["start", "one", "two"], "`middle` joins the commit of `start`");
+    assert_eq!(p.emitted().len(), 3);
+}
+
 #[test]
 fn a_law_is_assumed_of_its_own_traces_whatever_else_writes_what_it_reads() {
     let p = program(&[(

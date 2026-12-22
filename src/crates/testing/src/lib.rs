@@ -41,3 +41,4 @@ pub use runner::{Runner, run_all};
 pub use seen::Seen;
 pub use spec_lang_engine::watch::Allowance;
 pub use spec_lang_world::Config;
+pub use trace::Choice;

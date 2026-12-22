@@ -442,7 +442,7 @@ fn cases<'a>(cases: &'a [Case], out: &mut Vec<&'a Expr>) {
     }
 }
 
-/// Whether a call of `r` can reach a `foreign` fn or rule through what it checks and its body.
+/// Whether a call of `r` can reach a `foreign` fn or rule: through what it checks, its body, or what those cause.
 pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
     let mut seen = vec![Callee::Rule(r)];
     let mut todo = vec![Callee::Rule(r)];
@@ -468,13 +468,18 @@ pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
         for e in exprs {
             walk_expr(prog, e, &mut |x| {
                 let called = match &x.kind {
-                    ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } => *c,
-                    ExprKind::Start { task, .. } => Callee::Rule(*task),
+                    ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } => vec![*c],
+                    ExprKind::Start { task, .. } => vec![Callee::Rule(*task)],
+                    ExprKind::Emit { event, .. } => {
+                        prog.event(*event).listeners.iter().map(|l| Callee::Rule(l.rule)).collect()
+                    }
                     _ => return,
                 };
-                if !seen.contains(&called) {
-                    seen.push(called);
-                    todo.push(called);
+                for c in called {
+                    if !seen.contains(&c) {
+                        seen.push(c);
+                        todo.push(c);
+                    }
                 }
             });
         }

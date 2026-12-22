@@ -1,0 +1,103 @@
+// The tests of world-events. Every value is worked out by hand from the rules above.
+
+use shop.orders;
+use shop.orders.place;
+use shop.stock;
+
+test a_listener_runs_after_the_commit = {
+  place(1, item: "tea") -> ();
+  // `reserve` read the order that `place` wrote after it emitted.
+  stock.seen -> ["shop tea tea"];
+  stock.free -> 2;
+  orders.confirmed -> Set(1);
+}
+
+@given(a_listener_runs_after_the_commit)
+test what_a_step_caused_is_done_before_the_next = {
+  place(2, item: "jam");
+  assert 2 in orders.confirmed;
+  place(3, item: "rye");
+  assert stock.free == 0 and orders.confirmed == Set(1, 2, 3);
+}
+
+test one_rule_emits_in_order = {
+  orders.place_all(1, items: ["a", "b", "c"]);
+  stock.seen -> ["shop a a", "shop b b", "shop c c"];
+  // `note` heard them in order too, whatever ran between: all three orders were there from the first on.
+  stock.audit.filter(entry_order(it) > 0) -> [(1, 3), (2, 3), (3, 3)];
+}
+
+fn entry_order(x: (Int, Int)) -> Int = match x {
+  (order, _) => order;
+}
+
+test a_refused_rule_emitted_nothing = {
+  place(0, item: "tea") -> fail NoOrder;
+  place(1, item: "tea");
+  place(1, item: "jam") -> fail Exists;
+  orders.place_and_fail(2) -> fail TooLate;
+  stock.seen -> ["shop tea tea"];
+  stock.audit.size -> 2;
+  assert orders.orders == Map(1 -> "tea");
+}
+
+test a_handled_failure_takes_back_its_own_events = {
+  place(1, item: "tea");
+  orders.place_or_next(1, item: "jam");
+  stock.seen -> ["shop tea tea", "shop jam jam"];
+  assert orders.confirmed == Set(1, 2);
+}
+
+test a_failure_in_the_middle_takes_back_all = {
+  place(2, item: "tea");
+  orders.place_all(1, items: ["a", "b", "c"]) -> fail Exists;
+  stock.seen -> ["shop tea tea"];
+  assert orders.orders.size == 1;
+}
+
+test a_listener_that_refuses_stops_nobody = {
+  // `note` refuses order 13; `reserve` keeps its own commit.
+  place(13, item: "tea") -> ();
+  stock.seen -> ["shop tea tea"];
+  stock.audit -> [(-13, 2)];
+  // `reserve` refuses the fourth; `note` keeps its own.
+  orders.place_all(1, items: ["a", "b", "c"]);
+  stock.free -> 0;
+  stock.seen.size -> 3;
+  assert orders.orders.size == 4 and orders.confirmed.size == 3;
+  assert stock.audit.filter(entry_order(it) > 0) == [(1, 4), (2, 4), (3, 4)];
+}
+
+test defaults_of_an_event = {
+  orders.count_three();
+  assert orders.counts == Map("one" -> 6, "ten" -> 10);
+}
+
+@cases(0 -> 3, 1 -> 2, 2 -> 1, 3 -> 0, 4 -> 0)
+test rows_deliver_too(n: 0..=9) -> Int = {
+  for i in 1..=n { place(i, item: "x"); }
+  return stock.free;
+}
+
+test in_any_number(n: 0..=9) = {
+  for i in 1..=n { place(i, item: "x"); }
+  assert stock.free == (3 - n).max(0);
+  assert stock.seen.size == n.min(3) and orders.confirmed.size == n.min(3);
+  assert stock.audit.filter(entry_order(it) > 0).size == n;
+}
+
+law only_orders_are_confirmed(t: Trace[place]) =
+  t.states.all(s => s.confirmed.all(it in s.orders));
+
+law a_delivery_changes_no_order(t: Trace[place]) =
+  t.steps.all(s => s.before.orders == s.after.orders or s.event.is(place(_)));
+
+// `counts` changes by a listener of an event whose three emissions add up: no rule of the trace is seen between them
+// with a sum that no order of deliveries gives.
+law counted_in_order(t: Trace[orders.count_three]) =
+  t.steps.all(s => s.event.is(orders.add("ten", by: _)) implies "one" in s.before.counts);
+
+// False: what a rule causes happens after it, and other calls may come between.
+law reserved_at_once(t: Trace[place]) =
+  t.steps.all(s => s.event.is(place(_)) and s.reply.is(Ok(_)) and s.before.free > 0 implies
+    s.after.free < s.before.free);

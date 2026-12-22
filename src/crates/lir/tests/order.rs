@@ -3,6 +3,9 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/refused.rs"]
+mod refused;
+
 use spec_lang_ir::{LibPath, Texts, load_texts, read_project};
 use spec_lang_lir::{eval, lower};
 use spec_lang_syntax::{FileId, parse_all};
@@ -74,7 +77,10 @@ fn says_the_same(dir: &Path) -> bool {
     let reversed = reordered(&texts, |n| (0..n).rev().collect());
     let program = checked(dir, &reversed);
     assert_eq!(engine(&program), as_written, "{} in reverse", dir.display());
-    assert_eq!(lir(dir, &program), as_written, "the LIR of {} in reverse", dir.display());
+    // What it refuses it says nothing of; `agree.rs` holds it to that.
+    if refused::by_the_lir(dir).is_none() {
+        assert_eq!(lir(dir, &program), as_written, "the LIR of {} in reverse", dir.display());
+    }
     for seed in 0..3 {
         let mut rng = Rng::new(seed);
         let shuffled = reordered(&texts, |n| shuffled(n, &mut rng));

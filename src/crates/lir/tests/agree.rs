@@ -5,6 +5,9 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/refused.rs"]
+mod refused;
+
 use spec_lang_diag::Diag;
 use spec_lang_lir::eval;
 use spec_lang_testing::{Config, Kind, Report, Status, run_all};
@@ -63,6 +66,18 @@ fn expected(program: &Path) -> BTreeSet<String> {
     text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(str::to_string).collect()
 }
 
+/// The LIR says what the engine does, or refuses the program where that says it must, with that code and no other.
+fn agrees(dir: &Path, program: &Checked, engine: &Report) {
+    let lir = lir(program, Config::default());
+    match refused::by_the_lir(dir) {
+        None => assert_eq!(lir, Ok(statuses(engine)), "{}", dir.display()),
+        Some(code) => {
+            let refusals = lir.expect_err(&format!("{}: the LIR takes it; delete its `refused`", dir.display()));
+            assert!(refusals.iter().all(|d| d.code == code), "{}: {refusals:?}", dir.display());
+        }
+    }
+}
+
 /// The LIR's checks of the same run, or why it does not take the program.
 fn lir(program: &Checked, cfg: Config) -> Result<Statuses, Vec<Diag>> {
     let Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests } = cfg;
@@ -93,7 +108,7 @@ fn every_corpus_program_agrees_with_the_engine() {
         let program = Checked::typed(prog).unwrap();
         let engine = run_all(&program, Config::default());
         assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&program.prog.sources));
-        assert_eq!(lir(&program, Config::default()), Ok(statuses(&engine)), "{}", dir.display());
+        agrees(&dir, &program, &engine);
     }
 }
 
@@ -106,9 +121,9 @@ fn every_golden_program_that_runs_agrees_with_the_engine() {
         let Ok(program) = spec_lang_check::check(prog) else { continue };
         let engine = run_all(&program, Config::default());
         failed += engine.count(Status::Fail);
-        match lir(&program, Config::default()) {
-            Ok(lir) => assert_eq!(lir, statuses(&engine), "{}", dir.display()),
-            Err(refusals) => assert!(!engine.green(), "{}: refused only by the LIR: {refusals:?}", dir.display()),
+        // One that is red on the engine may be refused by the LIR without a word about it.
+        if engine.green() || lir(&program, Config::default()).is_ok() {
+            agrees(&dir, &program, &engine);
         }
     }
     assert!(failed > 10, "only {failed} failing checks: is src/golden there?");

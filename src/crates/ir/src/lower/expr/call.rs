@@ -43,6 +43,9 @@ impl Lowerer {
         {
             return self.bound_call(cx, Callee::Effect(effect), args, span);
         }
+        if let Some(call) = self.world_call(cx, callee, args, span)? {
+            return Ok(call);
+        }
         if let Some(b) = self.binding_of(cx, callee) {
             let c = match b? {
                 Binding::Decl(DeclRef::Fn(f)) => Callee::Fn(f),

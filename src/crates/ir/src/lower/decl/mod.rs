@@ -3,6 +3,7 @@
 
 mod app;
 mod data;
+mod event;
 mod func;
 mod handler;
 mod law;
@@ -94,6 +95,7 @@ impl Lowerer {
             "test" => self.declare_test(info),
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
+            "event" => self.declare_event(info),
             "note" => DeclRef::Note(self.declare_note(info)),
             "handler" if matches!(decl.tail, Tail::Body(_)) => DeclRef::Pretend(self.declare_pretend(info)),
             "handler" => match self.declare_handler(info, decl) {
@@ -103,7 +105,7 @@ impl Lowerer {
                     return None;
                 }
             },
-            "task" | "event" | "flow" | "kind" => {
+            "task" | "flow" | "kind" => {
                 self.err(no_kind(decl));
                 return None;
             }
@@ -163,7 +165,8 @@ impl Lowerer {
             DeclRef::Note(n) => self.note_signature(n, m, decl),
             DeclRef::Handler(h) => self.handler_signature(h, m, decl),
             DeclRef::Pretend(h) => self.pretend_signature(h, m, decl),
-            DeclRef::Event(_) | DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Event(e) => self.event_signature(e, m, decl),
+            DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 
@@ -206,10 +209,10 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_body(t, m, decl),
             DeclRef::Law(l) => self.law_body(l, m, decl),
             DeclRef::App(a) => self.app_target(a, decl),
-            DeclRef::Note(_) => Ok(()),
+            DeclRef::Event(_) | DeclRef::Note(_) => Ok(()),
             DeclRef::Handler(h) => self.handler_body(h, decl),
             DeclRef::Pretend(h) => self.pretend_body(h, m, decl),
-            DeclRef::Event(_) | DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 }

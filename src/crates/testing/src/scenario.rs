@@ -3,11 +3,12 @@
 use crate::plan::Table;
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{self, show};
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
-use spec_lang_world::{Config, Record};
+use spec_lang_world::choice::Picks;
+use spec_lang_world::{Config, Record, Rng, seed_for};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -27,6 +28,16 @@ pub(crate) enum Run {
 }
 
 impl Run {
+    /// Its diagnostic, if it has one, as `note` gives it back.
+    fn noted(self, note: impl FnOnce(Diag) -> Diag) -> Run {
+        match self {
+            Run::Pass { .. } => self,
+            Run::Refused(f, d) => Run::Refused(f, note(d)),
+            Run::Fail(d) => Run::Fail(note(d)),
+            Run::Blocked(d) => Run::Blocked(note(d)),
+        }
+    }
+
     /// Why it did not pass, for whoever expects no refusal.
     pub(crate) fn failure(self) -> Option<Diag> {
         match self {
@@ -217,7 +228,9 @@ impl<'p> Ctx<'p> {
     fn run_from(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Ran {
         it.record = self.cfg.digests.then(Record::default);
         let left = it.steps_left();
-        let run = self.run_body(it, t, args);
+        it.machine.picks = self.order(t, &args);
+        it.machine.refused.clear();
+        let run = self.run_body(it, t, args).noted(|d| self.refused_unseen(it, d));
         let steps = left - it.steps_left();
         let mut record = it.record.take();
         if let Some(record) = &mut record {
@@ -226,6 +239,25 @@ impl<'p> Ctx<'p> {
             }
         }
         Ran { run, record, steps }
+    }
+
+    /// What waits runs in an order that the seed and the arguments decide, so the same run is the same story.
+    fn order(&self, t: TestId, args: &[Option<Value>]) -> Picks {
+        if self.prog.events.is_empty() {
+            return Picks::First;
+        }
+        let given = args.iter().map(|a| a.as_ref().map_or("_".to_string(), |v| show(self.prog, v)));
+        let given = given.collect::<Vec<_>>().join(", ");
+        let name = format!("{}({given})#order", self.prog.qualified(&self.prog.test(t).info));
+        Picks::Drawn(Rng::new(seed_for(self.cfg.seed, &name, 0)))
+    }
+
+    /// `d` of a run that failed, with the deliveries that were refused in it: no step of the test shows them.
+    fn refused_unseen(&self, it: &Interp<'_>, d: Diag) -> Diag {
+        it.machine.refused.iter().fold(d, |d, (e, f)| {
+            let f = show(self.prog, &Value::Failure(f.clone()));
+            d.with_note(format!("refused in this run, after a step: {} -> {f}", display::call(self.prog, e)))
+        })
     }
 
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>) -> Run {

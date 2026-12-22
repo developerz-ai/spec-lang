@@ -1,21 +1,131 @@
-//! Events, and what waits to run: a listener or a task starts after the rule that asked for it committed (card, Rules
-//! and effects).
+//! Events, and what waits to run: a listener or a task starts after the rule that asked for it committed (card, How it
+//! runs).
 
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
-use crate::interp::Interp;
-use crate::value::Value;
+use crate::interp::{Interp, Outcome};
+use crate::value::{Event, Value};
+use crate::world::{Cause, Item};
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{Args, EventId, RuleId};
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+/// What may follow one call before the engine takes it for a circle.
+const MOST: u32 = 100_000;
 
 impl Interp<'_> {
-    /// `placed.emit(order)`: its listeners run once this rule has committed.
-    pub(crate) fn emit(&mut self, _env: &mut Env, _event: EventId, _args: &Args, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`emit`"))
+    /// `placed.emit(order)`: its listeners run once this rule has committed. The queue is a part of the world, so a rule
+    /// that fails takes back what it asked for.
+    pub(crate) fn emit(&mut self, env: &mut Env, event: EventId, args: &Args, _span: Span) -> Halted<Value> {
+        let e = self.prog.event(event);
+        let given = args.iter().map(|a| a.as_ref().map(|a| self.eval(env, a)).transpose()).collect::<Halted<_>>()?;
+        let args = Rc::new(self.bind(&e.info, &e.params, given)?.values());
+        if e.listeners.is_empty() {
+            return Ok(Value::Unit);
+        }
+        let flight = Rc::make_mut(&mut self.world.flight);
+        let commit = flight.commits;
+        let to =
+            |l: &spec_lang_ir::Listener| Item { commit, to: l.rule, args: args.clone(), cause: Cause::Event(event) };
+        flight.queue.extend(e.listeners.iter().map(to));
+        Ok(Value::Unit)
     }
 
     /// `ship.start(order)`: the task runs once this rule has committed.
     pub(crate) fn start(&mut self, _env: &mut Env, _task: RuleId, _args: &Args, span: Span) -> Halted<Value> {
         Err(Halt::unsupported(span, "`start`"))
+    }
+
+    /// The places in the queue of what may run now: the first of each lane, in the order they were asked for.
+    fn ready(&self) -> Vec<usize> {
+        let mut lanes = BTreeSet::new();
+        let queue = self.world.flight.queue.iter().enumerate();
+        queue.filter(|(_, item)| lanes.insert(item.lane())).map(|(i, _)| i).collect()
+    }
+
+    /// How many things may run now.
+    pub fn waiting(&self) -> usize {
+        self.ready().len()
+    }
+
+    /// How many deliveries that were made may come once more.
+    pub fn repeatable(&self) -> usize {
+        self.world.flight.again.len()
+    }
+
+    /// Run the `n`-th thing that waits. `false`: there are not that many.
+    pub fn run_ready(&mut self, n: usize) -> Halted<bool> {
+        let Some(at) = self.ready().get(n).copied() else { return Ok(false) };
+        let flight = Rc::make_mut(&mut self.world.flight);
+        let item = flight.queue.remove(at);
+        // What a lane has delivered never comes again after its next one.
+        flight.again.retain(|i| i.lane() != item.lane());
+        if self.machine.policy.again {
+            flight.again.push(item.clone());
+        }
+        self.deliver(&item)?;
+        Ok(true)
+    }
+
+    /// Make the `n`-th delivery that may come once more. `false`: there are not that many.
+    pub fn run_again(&mut self, n: usize) -> Halted<bool> {
+        if n >= self.repeatable() {
+            return Ok(false);
+        }
+        let item = Rc::make_mut(&mut self.world.flight).again.remove(n);
+        self.deliver(&item)?;
+        Ok(true)
+    }
+
+    /// The listener's own commit. When it refuses, the delivery was made all the same: only a task tries again.
+    fn deliver(&mut self, item: &Item) -> Halted<()> {
+        let args = self.args_of(item);
+        let event = Event::call(item.to, args.iter().map_while(Option::clone).collect());
+        match self.outcome_of(item.to, args) {
+            Ok(Outcome::Ok(_)) => {}
+            Ok(Outcome::Refused(f)) => self.machine.refused.push((event, f)),
+            Err(h) => return Err(self.while_running(h, &event)),
+        }
+        Ok(())
+    }
+
+    /// What the listener's parameters are, `None` where it takes its default.
+    fn args_of(&self, item: &Item) -> Vec<Option<Value>> {
+        let given = |i: Option<u32>| i.and_then(|i| item.args.get(i as usize).cloned());
+        match &item.cause {
+            Cause::Event(e) => {
+                let of = self.prog.event(*e).listeners.iter().find(|l| l.rule == item.to);
+                of.iter().flat_map(|l| &l.args).map(|i| given(*i)).collect()
+            }
+            Cause::Start | Cause::Exhausted(_) => item.args.iter().cloned().map(Some).collect(),
+        }
+    }
+
+    /// Run everything that waits, and what that causes, until nothing does. Time does not move.
+    pub(crate) fn settle(&mut self) -> Halted<()> {
+        for _ in 0..MOST {
+            let n = u32::try_from(self.waiting()).unwrap_or(u32::MAX);
+            if n == 0 {
+                return Ok(());
+            }
+            let which = self.machine.picks.pick(n);
+            self.run_ready(which as usize)?;
+        }
+        let what = format!("{MOST} deliveries followed one call: an event that causes itself?");
+        Err(Diag::new(Severity::Error, "E-RUNTIME", what).into())
+    }
+
+    /// `h` with a note of what ran.
+    fn while_running(&self, h: Halt, event: &Event) -> Halt {
+        let note =
+            |d: Box<Diag>| Box::new(d.with_note(format!("while running {}", crate::display::call(self.prog, event))));
+        match h {
+            Halt::Fatal(d) => Halt::Fatal(note(d)),
+            Halt::Check(d) => Halt::Check(note(d)),
+            Halt::Blocked(d) => Halt::Blocked(note(d)),
+            h => h,
+        }
     }
 }

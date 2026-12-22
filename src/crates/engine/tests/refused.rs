@@ -55,7 +55,6 @@ fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
         ExprKind::TryCall(Box::new(one())),
         ExprKind::Around { x: Box::new(one()), by: Box::new(one()) },
         ExprKind::ArrayFill(Box::new(one())),
-        ExprKind::Emit { event: EventId(0), args: Args::default() },
         ExprKind::Start { task: rule, args: Args::default() },
         ExprKind::All { branches: branches() },
         ExprKind::Race { branches: branches(), timeout: None },

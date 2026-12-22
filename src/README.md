@@ -411,6 +411,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 31. **What nobody exercised.** Chosen: `bodies`, `guards` with their edges, and `branches`, of the program's own `fn`s and rules; the edges of flows, `assumptions` and `refusals` of [06](../docs/idea/06-logic-and-tests.md) are not listed. A way that a drawn value went counts as gone, and `derivedOnly` names the refusals no example came to.
 32. **Where `--find` starts.** Chosen: at worlds that calls have reached. A drawn world would answer "how can this come about" with itself.
 33. **When a mend is one.** Chosen: the check passes and nothing fails that passed before. An edit is never offered for what it says, only for what the checks say of it, and `effect` stays `unknown`.
+34. **Who may emit and who may listen.** [26](../docs/idea/26-program-structure.md) listens to another module's event that is not `pub`. Chosen: any module listens to any event; only a `pub` event is emitted outside its module (`E-NAME-PRIVATE`), and only a `rule` emits (`E-EFFECT-KIND`; `crates/ir/src/lower/decl/event.rs`).
+35. **When a test has settled.** Chosen: after each call a test makes, everything it caused has run before the next step, the order of what may overtake drawn from the seed, the test's name and its arguments. A listener's refusal does not fail the test; a test that fails names it (`crates/engine/src/machine/`). More than 100,000 deliveries after one call are `E-RUNTIME`.
+36. **What a trace does with events.** Chosen: deliveries are steps of the trace, late, again and overtaken; a rule that listens to an event the trace emits is not called by itself; nothing is under way where a trace starts (`crates/testing/src/trace.rs`). A counterexample shows deliveries as comments, since no test decides their order.
 
 ## Limits
 

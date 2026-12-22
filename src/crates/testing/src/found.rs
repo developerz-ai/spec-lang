@@ -3,6 +3,7 @@
 use crate::codec::{decode, encode};
 use crate::counterexample::{BrokenTrace, Counterexample};
 use crate::plan::Check;
+use crate::trace::Choice;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
 use spec_lang_wire::{Json, Object};
@@ -34,8 +35,10 @@ impl Found {
         let json = match &self.case {
             Counterexample::Args(args) => json.set("args", all(args)?),
             Counterexample::Trace(t) => {
-                let calls = |es: &[Rc<Event>]| {
-                    let call = |e: &Rc<Event>| {
+                // What a call causes has no JSON yet, so a trace that shows it is looked for again.
+                let calls = |es: &[Choice]| {
+                    let call = |c: &Choice| {
+                        let e = c.call()?;
                         let rule = p.qualified(&p.rule(e.rule()?).info);
                         Some(Object::new().set("rule", rule).set("args", all(&e.args)?).into())
                     };
@@ -68,7 +71,7 @@ impl Found {
                 let call = |j: &Json| {
                     let name = j.get("rule")?.as_str()?;
                     let rule = (0..).map(RuleId).zip(&p.rules).find(|(_, r)| p.qualified(&r.info) == name)?.0;
-                    Some(Rc::new(Event::call(rule, all(j.get("args")?)?)))
+                    Some(Choice::Call(Rc::new(Event::call(rule, all(j.get("args")?)?))))
                 };
                 let calls = |j: &Json| j.as_arr()?.iter().map(call).collect::<Option<Vec<_>>>();
                 let start = match json.get("start") {

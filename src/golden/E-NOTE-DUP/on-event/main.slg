@@ -1,0 +1,5 @@
+event said(n: Int);
+rule say() = { said.emit(1); }
+@on(said)
+@on(said) //~ E-NOTE-DUP
+rule hear(n: Int) = { }

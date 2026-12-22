@@ -7,7 +7,7 @@
 //! a sample of reached traces visited. Sampling, not proof: the offer says so.
 
 use crate::scenario::Ctx;
-use crate::trace::{generate, prefix_rules};
+use crate::trace::{called, generate, prefix_rules};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::laws::writers;
@@ -59,13 +59,13 @@ fn key_fields(prog: &Program) -> Vec<Candidate> {
 }
 
 /// Worlds visited by reached traces of the same rules.
-fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &[RuleId]) -> Vec<World> {
-    let prefix = prefix_rules(ctx.prog, traced);
+fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &TraceSet) -> Vec<World> {
+    let (calls, prefix) = (called(ctx.prog, traced), prefix_rules(ctx.prog, traced));
     let name = format!("{}#missing", ctx.prog.qualified(&law.info));
     let mut out = Vec::new();
     for i in 0..SAMPLE {
         let mut rng = Rng::new(seed_for(ctx.cfg.seed, &name, i));
-        if let Ok(run) = generate(ctx, &mut rng, traced, &prefix, None) {
+        if let Ok(run) = generate(ctx, &mut rng, &calls, &prefix, None) {
             out.extend(run.worlds);
         }
     }
@@ -99,14 +99,14 @@ fn trace_of(prog: &Program, law: &LawDecl, traced: &[RuleId], state: StateId) ->
 pub(crate) fn offer(ctx: &Ctx<'_>, law: LawId, start: &World, d: Diag) -> Diag {
     let prog = ctx.prog;
     let law = prog.law(law);
-    let Some((_, TraceSet { rules: traced, .. })) = law.trace() else { return d };
-    let worlds = reached_worlds(ctx, law, traced);
+    let Some((_, set)) = law.trace() else { return d };
+    let worlds = reached_worlds(ctx, law, set);
     let fit = key_fields(prog).into_iter().find(|c| !(c.holds)(start) && worlds.iter().all(|w| (c.holds)(w)));
     let end = Span::new(law.info.span.file, law.info.span.hi, law.info.span.hi);
     let bug = "a rule is wrong: change it so the law holds from this world too";
     match fit {
         Some(c) => {
-            let trace = trace_of(prog, law, traced, c.state);
+            let trace = trace_of(prog, law, &set.rules, c.state);
             let edit = trace.map(|trace| Edit {
                 span: end,
                 text: format!("\n\n@why(\"...\")\nlaw {}({trace}) =\n  {};", c.name, c.body),

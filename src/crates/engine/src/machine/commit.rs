@@ -1,0 +1,71 @@
+//! A rule that nobody called from inside another: all it did stays, or nothing, and then whoever waits for it may run.
+
+use super::{Frame, StepRecord};
+use crate::error::{Halt, Halted};
+use crate::interp::{Interp, Outcome};
+use crate::value::{Event, Value};
+use crate::world::World;
+use spec_lang_ir::{ERR_TAG, OK_TAG, RuleId};
+use std::rc::Rc;
+
+impl Interp<'_> {
+    /// `r(args)` in a body. A rule's call joins its commit; a test's is a commit of its own, and all it caused has
+    /// happened before the test goes on.
+    pub(crate) fn rule_called(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+        match self.machine.frame {
+            Frame::Rule(_) | Frame::Read => self.call_rule(r, args),
+            Frame::Outside => {
+                let reply = self.commit(r, args)?;
+                self.settle()?;
+                Ok(reply)
+            }
+            Frame::Task(_) => Err(Halt::unplaced("a rule called by a task")),
+        }
+    }
+
+    /// One step of a trace: the call and nothing it causes.
+    pub fn step(&mut self, r: RuleId, args: Vec<Value>) -> Halted<Outcome> {
+        self.outcome_of(r, args.into_iter().map(Some).collect())
+    }
+
+    /// [`Self::commit`], with a refusal as an answer.
+    pub(super) fn outcome_of(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Outcome> {
+        match self.commit(r, args) {
+            Ok(v) => Ok(Outcome::Ok(v)),
+            Err(Halt::Fail(f)) => Ok(Outcome::Refused(f)),
+            Err(h) => Err(h),
+        }
+    }
+
+    fn commit(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+        let given: Vec<Value> = args.iter().map_while(Option::clone).collect();
+        let before = self.machine.log.is_some().then(|| self.world.clone());
+        let frame = std::mem::replace(&mut self.machine.frame, Frame::Rule(r));
+        self.machine.bound = None;
+        let result = self.call_rule(r, args);
+        self.machine.frame = frame;
+        if self.world.flight.queue.last().is_some_and(|i| i.commit == self.world.flight.commits) {
+            Rc::make_mut(&mut self.world.flight).commits += 1;
+        }
+        if let Some(before) = before {
+            let args = self.machine.bound.take().unwrap_or(given);
+            self.note_step(Event::call(r, args), &result, before);
+        }
+        result
+    }
+
+    /// Note a commit or a refusal for whoever listens. A run that stopped is neither.
+    fn note_step(&mut self, event: Event, result: &Halted<Value>, before: World) {
+        let (tag, v) = match result {
+            Ok(v) => (OK_TAG, v.clone()),
+            Err(Halt::Fail(f)) => (ERR_TAG, Value::Failure(f.clone())),
+            Err(_) => return,
+        };
+        let reply = Value::Variant(self.prog.result_type, tag, Rc::new(vec![v]));
+        let (at, after) = (self.world.now, self.world.clone());
+        self.machine.log.iter_mut().for_each(|log| {
+            let (event, reply, before, after) = (event.clone(), reply.clone(), before.clone(), after.clone());
+            log.push(StepRecord { event, reply, at, before, after });
+        });
+    }
+}

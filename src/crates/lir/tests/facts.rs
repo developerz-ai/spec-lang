@@ -2,6 +2,9 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/refused.rs"]
+mod refused;
+
 use spec_lang_ir::{FnId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, any_order};
 use spec_lang_lir::manifest::{Note, NoteValue};
@@ -508,7 +511,8 @@ fn every_statement_is_walked_lambdas_and_value_blocks_too() {
 fn every_refusal_the_corpus_expects_is_a_fact() {
     let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let mut seen = 0;
-    for dir in std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
+    let programs = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir());
+    for dir in programs.filter(|p| refused::by_the_lir(p).is_none()) {
         let p = lowered(spec_lang_ir::load_project(&dir));
         let mut says = |of: &Effects, name: &str, decl: &str| {
             assert!(of.fails.contains(name), "{}: `{decl}` can fail {name}: {:?}", dir.display(), of.fails);

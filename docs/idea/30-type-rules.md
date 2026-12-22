@@ -262,7 +262,8 @@ Laws never change behaviour: a law false after a commit is a refutation reported
 Ev-Emit      e.emit(v) inside a rule appends to E; nothing is visible before R-Commit
 Ev-Deliver   an item (listener, v) of Q runs the listener as its own R-step, then leaves Q,
              also when the listener refuses: only @retry, on a task, tries again
-Ev-Again     a delivered item may be delivered once more (at least once)
+Ev-Again     a delivered item may be delivered once more (at least once), until the next item of its
+             commit has reached the same listener
 Ev-Order     items of one commit reach one listener in emission order; nothing else is promised
 Tm-Advance   clock.advance(d): target = now + d. While an `every`, `tick`, flow deadline or retry
              backoff is due at or before target: the earliest, then source order; now = its due

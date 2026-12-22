@@ -58,7 +58,8 @@ fn the_graph_is_what_the_words_say() {
             // A rule set is gone from the IR of a trace, and an effect of `@uses` is not in the IR of a body.
             for to in named.difference(&graph) {
                 let set = matches!(to, DeclRef::Type(t) if matches!(p.ty(*t).def, TypeDef::Rules(_)));
-                assert!(set || matches!(to, DeclRef::State(_)), "{name}: {} is not in the graph", p.info(*to).name);
+                let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_));
+                assert!(set || effect, "{name}: {} is not in the graph", p.info(*to).name);
             }
             refs += graph.len();
         }

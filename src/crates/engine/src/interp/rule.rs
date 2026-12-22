@@ -1,6 +1,6 @@
 //! Calling a rule: atomic, with its guards before its body.
 
-use super::{Interp, Outcome};
+use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::value::Value;
@@ -12,6 +12,7 @@ impl Interp<'_> {
     /// every handler's pretend state (the lines it sent) as they were at this
     /// call, so a caller that handles the failure goes on without them; a
     /// success inside a rule joins the caller, whose own failure undoes both.
+    /// Who calls from outside a rule commits ([`Self::rule_called`]).
     pub fn call_rule(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let (world, handlers) = (self.world.clone(), self.handlers.clone());
         let result = self.rule_body(r, args);
@@ -22,19 +23,11 @@ impl Interp<'_> {
         result
     }
 
-    /// [`Self::call_rule`] from outside, with every argument given.
-    pub fn step(&mut self, r: RuleId, args: Vec<Value>) -> Halted<Outcome> {
-        match self.call_rule(r, args.into_iter().map(Some).collect()) {
-            Ok(v) => Ok(Outcome::Ok(v)),
-            Err(Halt::Fail(f)) => Ok(Outcome::Refused(f)),
-            Err(h) => Err(h),
-        }
-    }
-
     /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it.
     fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
+        self.machine.bound.get_or_insert_with(|| env.values());
         self.access(&mut env, &d.access)?;
         if let Some(reply) = self.replay(&mut env, d)? {
             return Ok(reply);

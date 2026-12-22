@@ -3,11 +3,11 @@
 
 use crate::found::Found;
 use crate::report::{CheckResult, Status};
+use crate::trace::Choice;
 use spec_lang_diag::Diag;
 use spec_lang_engine::watch::Came;
-use spec_lang_engine::{Event, Value, World};
+use spec_lang_engine::{Value, World};
 use spec_lang_world::Digest;
-use std::rc::Rc;
 
 /// A check, and what broke it.
 #[derive(Clone, Debug)]
@@ -32,10 +32,10 @@ pub enum Counterexample {
 pub struct BrokenTrace {
     /// The random lawful world it starts from; `None`: the initial world.
     pub start: Option<World>,
-    /// Calls that lead to the start of the trace. The law does not see them.
-    pub prefix: Vec<Rc<Event>>,
-    /// The calls of the trace.
-    pub steps: Vec<Rc<Event>>,
+    /// What leads to the start of the trace. The law does not see it.
+    pub prefix: Vec<Choice>,
+    /// What makes the trace: its calls, and when what they cause runs.
+    pub steps: Vec<Choice>,
     /// The law's other parameters.
     pub others: Vec<(String, Value)>,
     /// The fewest steps after which the law is false; 0: at the start.

@@ -3,7 +3,7 @@
 use super::verdict::{Break, How};
 use super::{Law, Others};
 use crate::scenario::Ctx;
-use crate::trace::TraceRun;
+use crate::trace::{Choice, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, show};
@@ -24,6 +24,20 @@ fn step_line(ctx: &Ctx<'_>, e: &Event, reply: &Value) -> String {
     }
 }
 
+/// A line for each step: a call as a test makes it, and in a comment what a test does not decide.
+fn lines(ctx: &Ctx<'_>, part: &Part, steps: &[(Rc<Event>, Value)]) -> Vec<String> {
+    let line = |(choice, made): (&Choice, _)| {
+        let what = match choice {
+            Choice::Call(_) => "",
+            Choice::Ready(_) => "// then runs ",
+            Choice::Again(_) => "// once more runs ",
+        };
+        let made: &[(Rc<Event>, Value)] = steps.get(made).unwrap_or_default();
+        made.iter().map(|(e, r)| format!("{what}{}", step_line(ctx, e, r))).collect::<Vec<_>>()
+    };
+    part.turns().flat_map(line).collect()
+}
+
 /// What breaks the law, with the run that shows it. The run ends where the law breaks; it had `from` calls when it was
 /// found.
 pub(super) fn counterexample(
@@ -38,9 +52,7 @@ pub(super) fn counterexample(
     let states = |w: &World| -> Vec<(String, String)> {
         prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
     };
-    let lines =
-        |calls: &[(Rc<Event>, Value)]| -> Vec<String> { calls.iter().map(|(e, r)| step_line(ctx, e, r)).collect() };
-    let (prefix, trace) = (lines(&run.prefix), lines(&run.steps));
+    let (prefix, trace) = (lines(ctx, &run.before, &run.prefix), lines(ctx, &run.after, &run.steps));
     let mut test = String::new();
     if let Some(w) = &run.start {
         let given: Vec<String> = states(w).iter().map(|(state, v)| format!("  {state} -> {v},")).collect();
@@ -50,6 +62,11 @@ pub(super) fn counterexample(
     prefix.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
     test.push_str("  // the trace starts here\n");
     trace.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
+    // A test settles after each call, so the pasted one goes further than the run it shows.
+    let waits = run.worlds.last().map_or(0, |w| w.flight.queue.len());
+    if waits > 0 {
+        test.push_str(&format!("  // here {waits} more wait to run; a test runs them before its next step\n"));
+    }
     test.push('}');
     let size = prefix.len() + trace.len();
     let from_where = if run.start.is_some() { "from a random lawful world" } else { "from a reached world" };
