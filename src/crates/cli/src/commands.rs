@@ -3,7 +3,7 @@
 use crate::args::{Args, SAMPLING};
 use crate::{
     build_cmd, completions_cmd, diff_cmd, doctor_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd,
-    mcp_cmd, parse_cmd, repl_cmd, run_cmd, test_cmd, view_cmd,
+    mcp_cmd, parse_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -85,6 +85,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: diff_cmd::run,
             },
             Command {
+                name: "story",
+                help: include_str!("help/story.txt"),
+                switches: &["--json", "--markdown"],
+                options: &[&SAMPLING],
+                run: story_cmd::run,
+            },
+            Command {
                 name: "fmt",
                 help: include_str!("help/fmt.txt"),
                 switches: &["--check"],
@@ -155,7 +162,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
 ];
 
 /// What other tools call it, and what it is called here.
-const ALSO: [(&str, &str); 25] = [
+const ALSO: &[(&str, &str)] = &[
     ("new", "init"),
     ("create", "init"),
     ("check", "test"),
@@ -171,6 +178,7 @@ const ALSO: [(&str, &str); 25] = [
     ("eval", "run"),
     ("try", "run"),
     ("shell", "repl"),
+    ("tell", "story"),
     ("format", "fmt"),
     ("compile", "build"),
     ("generate", "build"),

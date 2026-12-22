@@ -9,6 +9,7 @@ use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
 use spec_lang_verbs::session::{Asked, Session};
+use spec_lang_verbs::story::{self, stories};
 use spec_lang_verbs::test::{Suite, declarations};
 use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
 use spec_lang_verbs::{Diagnostics, Project, Reply};
@@ -146,6 +147,16 @@ impl Tools {
                     }
                 }
             }
+            "story" => match project.check(&unwritten) {
+                Err(stopped) => stopped.reply("story"),
+                Ok(loaded) => match args.texts("only") {
+                    none if none.is_empty() => return Err("say whose checks to tell: `only`".into()),
+                    only => match stories(&loaded, &only, args.config()) {
+                        Err(why) => Reply::unanswered(&loaded, "story", &why),
+                        Ok(told) => story::reply(&loaded, &told),
+                    },
+                },
+            },
             _ => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("build"),
                 Ok(loaded) => {
@@ -166,7 +177,7 @@ impl Tools {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff", "story"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
 }
 
 /// Arguments of the right types.

@@ -250,7 +250,7 @@ export const LEGS: Leg[] = [
     ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 95),
     landing: ["src/crates/{cache,ident,verbs}/**"],
   },
-  tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], PROGRAMS, ["ruby"], 95),
+  tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], [...PROGRAMS, "src/README.md"], ["ruby"], 95),
   {
     name: "parser-diff",
     area: "src",

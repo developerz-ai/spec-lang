@@ -1,0 +1,132 @@
+//! A run that breaks a law as given, when and then: every value as it was, and what each step changed.
+
+use super::english::{English, words};
+use super::{Line, Word};
+use spec_lang_engine::display::show;
+use spec_lang_engine::{Value, World};
+use spec_lang_ir::*;
+use spec_lang_testing::{Retold, RetoldStep};
+use spec_lang_view::sequence::{Trace, TraceReply, TraceStep};
+use std::collections::BTreeSet;
+
+pub(super) struct Told {
+    pub(super) lines: Vec<Line>,
+    pub(super) trace: Trace,
+}
+
+/// What a trace that starts at a drawn world finds as every program begins goes without saying.
+pub(super) fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
+    let e = English::of(p);
+    let info = &p.law(law).info;
+    let mut lines = Vec::new();
+    let mut say = |word, text: String| lines.push(Line { depth: 0, word, text, step: None });
+    for step in &run.before {
+        if step.passed != 0 {
+            say(Word::Given, e.passed(step.passed));
+        }
+        say(Word::Given, e.event(&step.event));
+    }
+    let start = run.worlds.first();
+    let given: Vec<(StateId, &Value)> = states(p)
+        .zip(start.into_iter().flat_map(|w| &w.states))
+        .filter(|(s, v)| run.before.is_empty() && run.initial.states.get(s.index()) != Some(*v))
+        .collect();
+    for (s, v) in &given {
+        match v {
+            Value::Map(entries) if !entries.is_empty() => {
+                entries.iter().for_each(|(k, v)| say(Word::Given, e.is_now(&e.entry(*s, &e.value(k)), "is", v)));
+            }
+            v => say(Word::Given, e.is_now(&words(&p.state(*s).info.name), "is", v)),
+        }
+    }
+    for (name, v) in others {
+        say(Word::Where, format!("{} is {}", words(name), e.value(v)));
+    }
+    let mut steps = Vec::new();
+    for (step, world) in run.steps.iter().zip(run.worlds.windows(2)) {
+        if step.passed != 0 {
+            say(Word::When, e.passed(step.passed));
+        }
+        say(Word::When, if step.caused { e.by_itself(&step.event) } else { e.event(&step.event) });
+        let mut then = Vec::new();
+        match reply(&step.reply) {
+            Value::Unit => {}
+            Value::Failure(f) => then.push(e.failure(f)),
+            v => then.push(format!("it gives {}", e.value(v))),
+        }
+        let changes = changes(e, &world[0], &world[1]);
+        if then.is_empty() && changes.is_empty() {
+            then.push("nothing changes".into());
+        }
+        then.into_iter().chain(changes).for_each(|text| say(Word::Then, text));
+        steps.push(drawn(p, step, &world[0], &world[1]));
+    }
+    let qualified = |(s, v): &(StateId, &Value)| (p.state(*s).info.name.clone(), show(p, v));
+    let trace = Trace {
+        title: p.qualified(info),
+        actor: "trace".into(),
+        given: given.iter().map(qualified).collect(),
+        steps,
+        verdict: Some(format!("{} is false here", info.name)),
+    };
+    Told { lines, trace }
+}
+
+fn states(p: &Program) -> impl Iterator<Item = StateId> {
+    (0..p.states.len()).filter_map(|i| u32::try_from(i).ok()).map(StateId)
+}
+
+/// What a step gave: the value, or the failure.
+fn reply(reply: &Value) -> &Value {
+    match reply {
+        Value::Variant(_, _, xs) => xs.first().unwrap_or(&Value::Unit),
+        v => v,
+    }
+}
+
+/// What is another in the second world: of maps the entries.
+fn changes(e: English<'_>, before: &World, after: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    for (s, (a, b)) in states(e.p).zip(before.states.iter().zip(&after.states)).filter(|(_, (a, b))| a != b) {
+        if let (Value::Map(a), Value::Map(b)) = (a, b) {
+            for (k, v) in b.iter().filter(|(k, v)| a.get(k) != Some(v)) {
+                out.push(e.is_now(&e.entry(s, &e.value(k)), "is now", v));
+            }
+            out.extend(a.keys().filter(|k| !b.contains_key(k)).map(|k| format!("{} is gone", e.entry(s, &e.value(k)))));
+        } else {
+            let name = words(&e.p.state(s).info.name);
+            out.push(format!("{name} is now {}, it was {}", e.value(b), e.value(a)));
+        }
+    }
+    out
+}
+
+/// The step as the diagram draws it, its values as source.
+fn drawn(p: &Program, step: &RetoldStep, before: &World, after: &World) -> TraceStep {
+    let rule = step.event.rule().map(|r| p.rule(r));
+    let module = rule.map(|r| p.module(r.info.module).name.clone()).unwrap_or_default();
+    let call = spec_lang_engine::display::call(p, &step.event);
+    let of = |v: Option<&Value>| v.map_or("nothing".to_string(), |v| show(p, v));
+    let mut writes = Vec::new();
+    for (s, (a, b)) in states(p).zip(before.states.iter().zip(&after.states)).filter(|(_, (a, b))| a != b) {
+        let mut change = |text: String| writes.push((p.state(s).info.name.clone(), text));
+        if let (Value::Map(a), Value::Map(b)) = (a, b) {
+            let keys: BTreeSet<&Value> = a.keys().chain(b.keys()).filter(|k| a.get(k) != b.get(k)).collect();
+            keys.into_iter().for_each(|k| change(format!("{}: {} -> {}", show(p, k), of(a.get(k)), of(b.get(k)))));
+        } else {
+            change(format!("{} -> {}", show(p, a), show(p, b)));
+        }
+    }
+    TraceStep {
+        module,
+        call: call.split_once('.').map_or(call.clone(), |(_, call)| call.to_string()),
+        reply: match reply(&step.reply) {
+            Value::Unit => TraceReply::Ok,
+            Value::Failure(f) => TraceReply::Fail(f.name.clone()),
+            v => TraceReply::Value(show(p, v)),
+        },
+        reads: Vec::new(),
+        writes,
+        out: Vec::new(),
+    }
+}

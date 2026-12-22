@@ -4,6 +4,7 @@
 mod again;
 mod paste;
 pub(crate) mod render;
+mod retold;
 mod says;
 mod shrink;
 mod start;
@@ -15,6 +16,7 @@ use crate::report::{Calls, Traces};
 use crate::scenario::Ctx;
 use crate::trace::{Moves, TraceRun, generate};
 pub(crate) use again::again;
+pub use retold::{Retold, RetoldStep, retold};
 pub(crate) use says::{says, says_of_values};
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};

@@ -12,6 +12,7 @@
 | `edit` | change source; returns type errors, affected tests, counterexamples and questions in the same response |
 | `test` | run, replay, explore seeds, mutate |
 | `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
+| `story` | a check as given, when, then in plain words and as a sequence diagram, for whoever approves and does not read code; of a law that breaks, the run that breaks it |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
 | `land` | guarantee diff, authority check, attestation ([08](08-approval-and-anti-cheating.md)) |

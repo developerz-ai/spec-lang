@@ -64,6 +64,7 @@ changed
 whole programs: 200 traces of up to 40 calls on both, seed 0
 ";
     assert!(out.ends_with(shown), "{out}");
+    assert!(include_str!("../../../README.md").contains(shown), "the example of the documentation");
     // Committed, the same is between two commits.
     commit(&dir);
     let (_, out, _) = diff(&dir.join("shop"), &["HEAD~1", "HEAD"]);

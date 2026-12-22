@@ -145,12 +145,13 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang story |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON | yes | spec-lang diff |
-| `init`; `mcp`: `view`, `edit`, `test`, `build` and `diff` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
 | `explain`: ten lessons, each word with a program, each code with a wrong one and a right one; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
+| `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
+| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff` and `story` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 

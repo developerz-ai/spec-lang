@@ -43,6 +43,7 @@ mod watched;
 pub use counterexample::{BrokenTrace, Counterexample, Judged};
 pub use coverage::{Coverage, Uncovered, What, covered};
 pub use found::{Found, Since};
+pub use law::{Retold, RetoldStep, retold};
 pub use look::{Looked, look};
 pub use plan::{Check, Table, checks, checks_of, plan};
 pub use premises::{Premise, Waits};

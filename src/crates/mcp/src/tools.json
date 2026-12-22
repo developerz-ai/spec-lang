@@ -115,5 +115,24 @@
       }
     },
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "story",
+    "title": "Tell a check in plain words",
+    "description": "A check as given, when and then, for a person who approves and does not read code: made of the program's names and `@why` texts, with a sequence diagram in Mermaid. Of a law or a property that breaks, the smallest run that breaks it. What has no plain words is quoted as it is written, so nothing is made up; show it unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["only"],
+      "properties": {
+        "only": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "checks, or declarations and modules for the checks that reach them"},
+        "session": {"type": "string", "description": "tell it of what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "of a property, 100 when absent"},
+        "traces": {"type": "integer", "minimum": 1, "description": "of a law, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "the most calls of a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
   }
 ]

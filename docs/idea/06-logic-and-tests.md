@@ -189,7 +189,7 @@ law joined_by_invite(t: Trace[invite | accept | crash]) =
 
 | Taken | Rule here |
 |---|---|
-| Cucumber: the readable story | the English is **rendered** from the calls, never parsed |
+| Cucumber: the readable story | the English is **rendered** from the calls, never parsed: `spec-lang story` ([07](07-agent-loop.md)) |
 | RSpec: nested context | `@given(test)` starts from that test's end state, replayed, never shared. A cycle is an error |
 | RSpec: one fact per expectation | each `->` is reported by itself |
 | property testing: shrinking | on the trace: drop steps, then faults, then values |

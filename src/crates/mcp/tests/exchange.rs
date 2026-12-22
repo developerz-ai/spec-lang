@@ -95,7 +95,7 @@ fn a_client_that_says_its_version_each_time() {
         assert!(get(cacheable, "result/ttlMs").as_int().is_some());
     }
     let tools: Vec<&str> = get(&said[1], "result/tools").as_arr().unwrap().iter().map(|t| text(t, "name")).collect();
-    assert_eq!(tools, ["view", "edit", "test", "build", "diff"]);
+    assert_eq!(tools, ["view", "edit", "test", "build", "diff", "story"]);
     let view = get(&said[2], "result/structuredContent");
     assert_eq!(text(view, "result/source"), "rule more() = {\n  count = count + 1;\n}");
     assert!(text(view, "result/handle").starts_with("w:"));
@@ -133,7 +133,7 @@ fn a_client_that_shakes_hands() {
     assert_eq!(get(&said[1], "error/code"), &Json::from(-32602), "it says no version and has not begun");
     // The one it speaks: the client goes on or goes away.
     assert_eq!((text(&said[2], "id"), text(&said[2], "result/protocolVersion")), ("a", "2025-11-25"));
-    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 5);
+    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 6);
     assert_eq!(get(&said[4], "result/structuredContent/ok"), &Json::from(true));
     assert!(get(&said[4], "result").get("resultType").is_none());
     assert_eq!(get(&said[5], "error/code"), &Json::from(-32601));
@@ -193,6 +193,15 @@ fn a_session_shows_what_its_edits_do_before_they_are_written() {
     assert_eq!((text(differs, "what"), text(differs, "old"), text(differs, "new")), ("count", "1", "2"));
 }
 
+#[test]
+fn a_check_is_told_to_whoever_asks_the_model() {
+    let said = exchange(&project("story", COUNT), &[call(1, "story", r#"{"only":["one"]}"#)]);
+    let story = get(&said[0], "result/structuredContent/result/stories/0");
+    assert_eq!((text(story, "check"), text(story, "ends")), ("m.one", "It holds."));
+    assert_eq!((text(story, "lines/0/text"), text(story, "lines/1/text")), ("somebody does \"more\"", "count is 1"));
+    assert!(text(story, "diagram").starts_with("sequenceDiagram\n"));
+}
+
 /// A model reads these, so each says what to do instead.
 #[test]
 fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
@@ -213,6 +222,8 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
         ("view", r#"{"handle":"o:12"}"#, "no text `o:12` here"),
         ("diff", r#"{"old":"no/such/thing"}"#, "`no/such/thing` is no path, and as a commit: "),
         ("diff", r#"{"old":"m.slg","only":["nothing"]}"#, "nothing"),
+        ("story", r#"{"only":[]}"#, "say whose checks to tell: `only`"),
+        ("story", r#"{"only":["nothing"]}"#, "`nothing` names nothing in this program"),
         ("build", r#"{"out":"../elsewhere"}"#, "`out` is a directory below the project"),
         ("build", r#"{"out":"/tmp"}"#, "`out` is a directory below the project"),
         ("build", r#"{}"#, "the program has no app"),
