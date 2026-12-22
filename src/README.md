@@ -393,7 +393,7 @@ The test fails if a mutant's fate changes, so the two survivors stay listed unti
 
 ## Agreement with the reference parser
 
-- Every `slg` fence in `docs/` and `README.md` and every `.slg` of the POCs, the corpus and `libs/` parses (`crates/cli/tests/parse_docs.rs`), as with `scripts/slg/check.py`.
+- Every `slg` fence in `docs/` and `README.md` and every `.slg` of the POCs, the corpus and `libs/` parses (leg `parser-diff` of the gate), as with `scripts/slg/check.py`.
 - `src/bin/lark-diff` mutates those texts and compares which mutants each parser rejects. After the last parser change: 8 seeds × 5,000 mutants plus 1 × 3,000, identical rejected sets every time. Earlier runs found three disagreements, each now reproduced (see `crates/syntax/src/parser/mod.rs`): `pub` is a keyword right after any path; statement keywords are keywords right after a value; lexing restarts after a split keyword (`else100%`). Caveat: random token edits, not a proof of equal languages.
 - The lexer uses Python `re` character classes for `\w`, `\d` and `\s`, generated from CPython 3.15.2 (Unicode 17.0.0) into `crates/syntax/src/unicode_tables.rs`. A reference checker on another Python can differ on letters new to Unicode.
 

@@ -22,16 +22,20 @@ together() {
       wait -n || true
       running=$((running - 1))
     fi
-    { bash -c "set -euo pipefail; ${!i}" >"$logs/$i" 2>&1 && touch "$logs/$i.ok"; } &
+    {
+      SECONDS=0
+      bash -c "set -euo pipefail; ${!i}" >"$logs/$i" 2>&1 && touch "$logs/$i.ok"
+      echo "${SECONDS}s" >"$logs/$i.took"
+    } &
     running=$((running + 1))
   done
   wait
   for i in $(seq 1 $#); do
     if [ -e "$logs/$i.ok" ]; then
-      echo "  ✔ ${!i}"
+      echo "  ✔ ${!i} $(<"$logs/$i.took")"
     else
       failed=1
-      echo "  ✗ ${!i}"
+      echo "  ✗ ${!i} $(<"$logs/$i.took")"
       sed 's/^/    /' "$logs/$i"
     fi
   done

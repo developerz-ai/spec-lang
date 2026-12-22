@@ -1,5 +1,5 @@
 // The programs the judge runs, and what a program of the corpus says about itself in the files next to its source.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import type { Expected } from "./judge.ts";
@@ -76,4 +76,25 @@ export function programs(sides: string[]): Program[] {
     ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, strict, sides)),
     ...pocs.map((name) => read(name, `pocs/${name}/src`, [], sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+/** Bytes of a program's source: what the sides' work on it goes by, near enough. */
+function size(p: Program): number {
+  const files = readdirSync(join(ROOT, p.path), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".slg"));
+  return files.reduce((n, f) => n + statSync(join(ROOT, p.path, f)).size, 0);
+}
+
+/**
+ * Part `i` of `n`, from 1, in the order given. The parts are about as large as each other, every program is in exactly
+ * one, and which one follows from the sources alone: the runners of CI, each with a part, do not talk to each other.
+ */
+export function part(all: Program[], i: number, n: number): Program[] {
+  const parts = Array.from({ length: n }, () => ({ bytes: 0, programs: new Set<Program>() }));
+  const sized = all.map((program) => ({ program, bytes: size(program) })).sort((a, b) => b.bytes - a.bytes);
+  for (const { program, bytes } of sized) {
+    const smallest = parts.reduce((least, p) => (p.bytes < least.bytes ? p : least));
+    smallest.programs.add(program);
+    smallest.bytes += bytes;
+  }
+  return all.filter((p) => parts[i - 1]?.programs.has(p));
 }

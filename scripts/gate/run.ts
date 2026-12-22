@@ -3,17 +3,20 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
-import { Tree } from "./inputs.ts";
-import { LEGS, type Leg, select, UsageError } from "./legs.ts";
+import { again } from "./again.ts";
+import { reads, Tree } from "./inputs.ts";
+import { type Leg, select, shardOf, UsageError } from "./legs.ts";
+import { Progress } from "./progress.ts";
 import { toolchain } from "./toolchain.ts";
-import { isGreen, markGreen } from "./verdicts.ts";
+import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
 const HELP = `Usage: bin/check [leg|area]... [--list] [--force] [--jobs N] [--verbose]
 
-The gate. Runs every leg, or the legs and areas (docs, src, pocs) named, and skips a leg whose inputs have not
-changed since it was last green. CI runs the same legs from the same table (scripts/gate/legs.ts).
+The gate. Runs every leg, or the legs and areas (docs, src, pocs, editors, play) named, and skips a leg whose inputs
+have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
+the one command that repeats it. CI runs the same legs from the same table (scripts/gate/legs.ts).
 
-  --list      every leg: what it proves, and whether it would run now
+  --list      every leg: what it proves, and whether and why it would run now
   --force     run the legs even when they are known green
   --jobs N    legs at once (default 2; each leg already uses every core)
   --verbose   stream each leg's output (one leg at a time) instead of keeping it in tmp/gate/logs/
@@ -26,9 +29,11 @@ const TAIL = 60;
 const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
-type Result = { leg: Leg; ok: boolean; ms: number; log: string };
+/** `failed`: the command that ended a red leg. */
+type Result = { leg: Leg; failed?: string; ms: number; log: string };
+type Env = Record<string, string | undefined>;
 
-async function runLeg(leg: Leg, env: Record<string, string | undefined>, verbose: boolean): Promise<Result> {
+async function runLeg(leg: Leg, env: Env, verbose: boolean): Promise<Result> {
   const started = performance.now();
   const log = join(LOGS, `${leg.name}.log`);
   writeFileSync(log, "");
@@ -38,29 +43,36 @@ async function runLeg(leg: Leg, env: Record<string, string | undefined>, verbose
       if (verbose) process.stdout.write(chunk);
     }
   };
-  let ok = true;
+  const own = { ...env, SHARD: shardOf(leg) };
   for (const command of leg.run) {
     appendFileSync(log, `$ ${command}\n`);
     if (verbose) console.log(bold(`$ ${command}`));
-    const child = Bun.spawn(["bash", "-c", `set -euo pipefail; ${command}`], { cwd: ROOT, env, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn(["bash", "-c", `set -euo pipefail; ${command}`], { cwd: ROOT, env: own, stdout: "pipe", stderr: "pipe" });
     await Promise.all([keep(child.stdout), keep(child.stderr)]);
-    ok = (await child.exited) === 0;
-    if (!ok) break;
+    if ((await child.exited) !== 0) return { leg, failed: command, ms: performance.now() - started, log };
   }
-  return { leg, ok, ms: performance.now() - started, log };
+  return { leg, ms: performance.now() - started, log };
 }
 
-function report(r: Result, verbose: boolean): void {
-  console.log(`${r.ok ? "✔" : "✗"} ${bold(r.leg.name)} ${seconds(r.ms)}`);
-  if (r.ok || verbose) return;
-  const lines = readFileSync(r.log, "utf8").trimEnd().split("\n");
-  console.log(
-    lines
-      .slice(-TAIL)
-      .map((l) => `  ${l}`)
-      .join("\n"),
-  );
-  console.log(`  log: ${relative(process.cwd(), r.log)}   again: bin/check ${r.leg.name}`);
+function report({ leg, failed, ms, log }: Result, verbose: boolean): string {
+  if (failed === undefined) return `✔ ${bold(leg.name)} ${seconds(ms)}`;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the colours of the tools
+  const text = readFileSync(log, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+  const tail = verbose ? [] : text.trimEnd().split("\n").slice(-TAIL);
+  return [
+    `✗ ${bold(leg.name)} ${seconds(ms)}`,
+    ...tail.map((l) => `  ${l}`),
+    `  log: ${relative(process.cwd(), log)}`,
+    `  again: ${bold(again(leg.name, failed, text))}`,
+  ].join("\n");
+}
+
+function list(legs: Leg[], due: Set<Leg>, reason: (leg: Leg) => string): void {
+  const width = Math.max(...legs.map((l) => l.name.length));
+  for (const l of legs) {
+    console.log(`${due.has(l) ? "run  " : "green"}  ${l.name.padEnd(width)}  ${l.about}`);
+    if (due.has(l)) console.log(`${" ".repeat(width + 9)}because: ${reason(l)}`);
+  }
 }
 
 async function main(): Promise<number> {
@@ -70,7 +82,7 @@ async function main(): Promise<number> {
       help: { type: "boolean", short: "h" },
       list: { type: "boolean" },
       force: { type: "boolean" },
-      verbose: { type: "boolean" },
+      verbose: { type: "boolean", default: false },
       jobs: { type: "string", default: "2" },
     },
   });
@@ -83,39 +95,50 @@ async function main(): Promise<number> {
 
   const legs = select(positionals);
   const tree = new Tree();
-  const hashes = new Map(legs.map((l) => [l.name, tree.leg(l)]));
-  const hashOf = (l: Leg) => hashes.get(l.name) as string;
+  const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
+  const hashOf = (l: Leg) => hashes.get(l) as string;
+  const due = legs.filter((l) => values.force || !isGreen(l.name, hashOf(l)));
+  const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.hashes(reads(l))));
   if (values.list) {
-    const width = Math.max(...LEGS.map((l) => l.name.length));
-    for (const l of legs) console.log(`${isGreen(l.name, hashOf(l)) ? "green" : "run  "}  ${l.name.padEnd(width)}  ${l.about}`);
+    list(legs, new Set(due), reason);
     return 0;
   }
 
-  const due = values.force ? legs : legs.filter((l) => !isGreen(l.name, hashOf(l)));
   const known = legs.filter((l) => !due.includes(l));
   if (known.length > 0) console.log(`✔ unchanged since green: ${known.map((l) => l.name).join(", ")}`);
   if (due.length === 0) return 0;
+  const width = Math.max(...due.map((l) => l.name.length));
+  for (const l of due) {
+    const last = lastGreen(l.name);
+    console.log(`▸ ${l.name.padEnd(width)}  ${last ? `${seconds(last.ms)} last time, for ` : ""}${reason(l)}`);
+  }
 
   mkdirSync(LOGS, { recursive: true });
-  const env: Record<string, string | undefined> = { ...process.env };
+  const env: Env = { ...process.env };
   if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
 
+  const progress = new Progress(due.length, values.verbose);
   const queue = [...due];
-  const results: Result[] = [];
+  const red: string[] = [];
   const worker = async () => {
     for (let leg = queue.shift(); leg !== undefined; leg = queue.shift()) {
-      const r = await runLeg(leg, env, values.verbose === true);
-      results.push(r);
-      report(r, values.verbose === true);
-      if (!r.ok) continue;
+      progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
+      const r = await runLeg(leg, env, values.verbose);
+      progress.end(leg.name, report(r, values.verbose));
+      if (r.failed !== undefined) {
+        red.push(leg.name);
+        continue;
+      }
       // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
-      if (new Tree().leg(leg) === hashOf(leg)) markGreen(leg.name, hashOf(leg));
-      else console.log(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
+      if (new Tree().leg(leg) === hashOf(leg)) {
+        markGreen(leg.name, hashOf(leg));
+        noteGreen(leg.name, { files: tree.hashes(reads(leg)), ms: r.ms });
+      } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
     }
   };
   await Promise.all(Array.from({ length: values.verbose ? 1 : jobs }, worker));
+  progress.stop();
 
-  const red = results.filter((r) => !r.ok).map((r) => r.leg.name);
   if (red.length > 0) console.log(bold(`red: ${red.join(", ")}`));
   return red.length > 0 ? 1 : 0;
 }

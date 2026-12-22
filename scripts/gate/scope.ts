@@ -1,31 +1,55 @@
-// CI's first job: which legs this commit has to run, and whether a toolchain has to be built for them.
+// CI's first job: which legs this commit has to run, in which jobs, and whether a toolchain has to be built for them.
 // It reads the same table and the same hashes as bin/check, and asks the Actions cache which of them are already green.
 // Prints lines for $GITHUB_OUTPUT. Usage: bun scripts/gate/scope.ts [--all]
 //
 // It fails closed: when the cache cannot be read, nothing counts as green and every leg runs.
 import { Tree } from "./inputs.ts";
-import { LEGS, type Leg } from "./legs.ts";
-import { greenKey } from "./verdicts.ts";
+import { LEGS, type Leg, parts } from "./legs.ts";
+import { greenKey, keptIn } from "./verdicts.ts";
 
-export type Scope = { compiler: string; build: boolean; now: Entry[]; after: Entry[]; skipped: string[] };
-/** One matrix entry: the leg, the key that will record its verdict, and its tools as `,a,b,` for `contains`. */
-export type Entry = { name: string; key: string; tools: string };
+export type Scope = { compiler: string; build: boolean; now: Job[]; after: Job[]; skipped: string[] };
+/** One matrix entry: legs that one runner runs one after the other (`a b`), and all their tools as `,x,y,` for `contains`. */
+export type Job = { name: string; tools: string };
+
+/**
+ * Setting a runner up takes about 15 seconds, and only so many run at once: short legs share one, up to this many
+ * seconds together. Legs that waited for the toolchain are nearer to the end, so they get less.
+ */
+const TOGETHER = { now: 60, after: 40 };
 
 export const compilerKey = (hash: string): string => `spec-lang-${hash}`;
 
+/** Short legs in one job, the longest first into the first job with room for them; a leg that fills one is alone. */
+export function pack(legs: Leg[], seconds: number): Job[] {
+  const jobs: { legs: Leg[]; left: number }[] = [];
+  for (const leg of legs.toSorted((a, b) => b.seconds - a.seconds)) {
+    const job = jobs.find((j) => j.left >= leg.seconds);
+    if (job) {
+      job.legs.push(leg);
+      job.left -= leg.seconds;
+    } else jobs.push({ legs: [leg], left: seconds - leg.seconds });
+  }
+  return jobs.map(({ legs }) => ({
+    name: legs.map((l) => l.name).join(" "),
+    tools: `,${[...new Set(legs.flatMap((l) => l.tools))].join(",")},`,
+  }));
+}
+
 /** `cached` holds the cache keys this run may read. */
 export function scope(tree: Pick<Tree, "leg" | "compiler">, cached: Set<string>, legs: Leg[] = LEGS): Scope {
-  const entries = legs.map((leg) => ({ leg, key: greenKey(leg.name, tree.leg(leg)) }));
-  const due = entries.filter((e) => !cached.has(e.key));
-  const entry = (e: { leg: Leg; key: string }): Entry => ({ name: e.leg.name, key: e.key, tools: `,${e.leg.tools.join(",")},` });
-  const needsCompiler = due.filter((e) => e.leg.tools.includes("compiler"));
+  const green = new Set([...cached].flatMap(keptIn));
+  const isGreen = (leg: Leg) => green.has(greenKey(leg.name, tree.leg(leg)));
+  // Green whole is green in every part.
+  const [known, open] = [legs.filter(isGreen), legs.filter((l) => !isGreen(l)).flatMap(parts)];
+  const due = open.filter((l) => !isGreen(l));
+  const [after, now] = [due.filter((l) => l.tools.includes("compiler")), due.filter((l) => !l.tools.includes("compiler"))];
   const compiler = compilerKey(tree.compiler());
   return {
     compiler,
-    build: needsCompiler.length > 0 && !cached.has(compiler),
-    now: due.filter((e) => !e.leg.tools.includes("compiler")).map(entry),
-    after: needsCompiler.map(entry),
-    skipped: entries.filter((e) => cached.has(e.key)).map((e) => e.leg.name),
+    build: after.length > 0 && !cached.has(compiler),
+    now: pack(now, TOGETHER.now),
+    after: pack(after, TOGETHER.after),
+    skipped: [...known, ...open.filter(isGreen)].map((l) => l.name),
   };
 }
 
@@ -66,5 +90,5 @@ if (import.meta.main) {
   console.log(`now=${JSON.stringify(s.now)}`);
   console.log(`after=${JSON.stringify(s.after)}`);
   console.error(`unchanged since green: ${s.skipped.join(", ") || "none"}`);
-  console.error(`to run: ${[...s.now, ...s.after].map((e) => e.name).join(", ") || "none"}`);
+  console.error(`to run, a job each: ${[...s.now, ...s.after].map((j) => j.name).join(", ") || "none"}`);
 }

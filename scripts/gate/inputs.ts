@@ -19,6 +19,9 @@ export function matching(globs: string[], files: string[]): string[] {
   return files.filter((f) => include.some((g) => g.match(f)) && !exclude.some((g) => g.match(f)));
 }
 
+/** The globs of everything that may decide a leg. */
+export const reads = (leg: Leg): string[] => [...leg.inputs, ...COMMON_INPUTS];
+
 /** Hashes files once per run of the gate, however many legs read them. */
 export class Tree {
   private readonly contents = new Map<string, string>();
@@ -38,6 +41,11 @@ export class Tree {
     return hash;
   }
 
+  /** The hash of every file, or of those the globs name. */
+  hashes(globs = ["**"]): Record<string, string> {
+    return Object.fromEntries(matching(globs, this.files).map((f) => [f, this.content(f)]));
+  }
+
   hash(globs: string[], salt: string[] = []): string {
     const h = new Bun.CryptoHasher("sha256");
     for (const s of salt) h.update(`${s}\0`);
@@ -46,7 +54,7 @@ export class Tree {
   }
 
   leg(leg: Leg): string {
-    return this.hash([...leg.inputs, ...COMMON_INPUTS], [leg.name, ...leg.run]);
+    return this.hash(reads(leg), [leg.name, ...leg.run]);
   }
 
   compiler(): string {

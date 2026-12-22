@@ -1,16 +1,14 @@
-# One leg of the gate (scripts/gate/legs.ts): installs what the leg says it needs, runs `bin/check <leg>`, and records
-# a green verdict under the hash of the leg's inputs, so the next commit that leaves them alone skips it.
+# A job of the gate: one leg of scripts/gate/legs.ts, or a few short ones. It installs what the legs say they need, runs
+# `bin/check <leg>...`, and records the green verdicts under the hash of each leg's inputs, so that the next commit that
+# leaves those alone skips them.
 name: leg
-description: Run one leg of bin/check
+description: Run legs of bin/check
 inputs:
   name:
-    description: The leg's name
-    required: true
-  key:
-    description: The cache key that records its green verdict
+    description: The legs, with a space between them
     required: true
   tools:
-    description: The leg's tools, as `,rust,ruby,`
+    description: The legs' tools, as `,rust,ruby,`
     required: true
   compiler:
     description: The cache key of the spec-lang binary
@@ -35,29 +33,13 @@ runs:
         fail-on-cache-miss: true
 
     - name: rust, the version rust-toolchain.toml pins
+      id: rust
       if: contains(inputs.tools, ',rust,')
-      shell: bash
-      run: rustup toolchain install
-    # A POC is found by its folder, here too.
-    - name: the Rust projects a cache holds
-      id: cargo
-      if: contains(inputs.tools, ',rust,')
-      shell: bash
-      run: |
-        {
-          echo "workspaces<<EOF"
-          echo src
-          for manifest in pocs/*/{out,gen}/rust/Cargo.toml; do [ ! -e "$manifest" ] || dirname "$manifest"; done
-          echo EOF
-        } >> "$GITHUB_OUTPUT"
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: contains(inputs.tools, ',rust,')
+      uses: ./.github/actions/rust
       with:
-        shared-key: ${{ inputs.name }}
-        save-if: ${{ github.ref == 'refs/heads/main' }} # a pull request reads main's
-        workspaces: ${{ steps.cargo.outputs.workspaces }}
+        target: ${{ contains(inputs.tools, ',target,') && inputs.name || '' }}
     - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
-      if: inputs.name == 'rust-test'
+      if: contains(inputs.tools, ',target,')
       with:
         tool: nextest@0.9.152
 
@@ -65,6 +47,15 @@ runs:
       if: contains(inputs.tools, ',ruby,')
       with:
         ruby-version: "4.0"
+    # The projects of a proof of concept install gems (scripts/lib/steps.sh): 16 seconds, or one from here.
+    - name: gems of earlier runs
+      if: contains(inputs.name, '-apps') || contains(inputs.name, 'poc-template')
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          tmp/gems
+          pocs/*/out/ruby/vendor/bundle
+        key: gems-${{ inputs.name }}-${{ hashFiles('pocs/*/*/ruby/Gemfile.lock', 'scripts/poc/template/gen/ruby/Gemfile.lock') }}
 
     # The C++ printer formats with clang-format, so its version decides printed bytes: pinned.
     - name: clang-format
@@ -72,41 +63,78 @@ runs:
       shell: bash
       run: uv tool install --quiet clang-format==22.1.8 && clang-format --version
 
-    - name: raylib, X and software GL
+    # The image has X and software GL; only building raylib needs their headers.
+    - name: raylib, as built before
+      id: raylib
       if: contains(inputs.tools, ',raylib,')
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: pocs/platformer/vendor/raylib
+        key: raylib-${{ hashFiles('pocs/platformer/bin/raylib') }}
+    - name: what building raylib needs
+      if: contains(inputs.tools, ',raylib,') && steps.raylib.outputs.cache-hit != 'true'
       shell: bash
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri xvfb
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: contains(inputs.tools, ',raylib,')
-      with:
-        path: pocs/platformer/vendor/raylib
-        key: raylib-${{ hashFiles('pocs/platformer/bin/raylib') }}
 
-    # What each printed program answered, by the hash of its files (scripts/corpus/run.ts).
+    # What each printed program answered, by the hash of its files (scripts/corpus/run.ts). Which legs share the job
+    # differs from run to run, so the entry has the name of the corpus leg alone.
+    - id: corpus
+      shell: bash
+      env:
+        LEGS: ${{ inputs.name }}
+      run: echo "leg=$(tr ' ' '\n' <<< "$LEGS" | sed -n '/^corpus-/p' | paste -sd+)" >> "$GITHUB_OUTPUT"
     - name: corpus results of earlier commits
-      if: startsWith(inputs.name, 'corpus-')
+      if: steps.corpus.outputs.leg != '' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/corpus/results
-        key: ${{ inputs.name }}-results-${{ github.sha }}
-        restore-keys: ${{ inputs.name }}-results-
+        key: ${{ steps.corpus.outputs.leg }}-results-${{ github.sha }}
+        restore-keys: ${{ steps.corpus.outputs.leg }}-results-
 
     - name: bin/check ${{ inputs.name }}
       shell: bash
       env:
-        LEG: ${{ inputs.name }}
-      run: bin/check "$LEG" --verbose
+        LEGS: ${{ inputs.name }}
+        BUNDLE_PATH: ${{ github.workspace }}/tmp/gems
+        # Nothing is built twice in a row on a runner, and nobody steps through what it built.
+        CARGO_INCREMENTAL: "0"
+        NEXTEST_PROFILE: ci
+        CARGO_PROFILE_DEV_DEBUG: "false"
+      run: read -ra legs <<< "$LEGS" && bin/check "${legs[@]}" --verbose
 
     - name: keep corpus results
-      if: always() && startsWith(inputs.name, 'corpus-')
+      if: always() && steps.corpus.outputs.leg != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/corpus/results
-        key: ${{ inputs.name }}-results-${{ github.sha }}
-    - name: record green
+        key: ${{ steps.corpus.outputs.leg }}-results-${{ github.sha }}
+    # Every leg that is green, also when another one of the job is red.
+    - name: the green verdicts of this job
+      id: green
+      if: always()
+      shell: bash
+      run: |
+        mkdir -p tmp/gate/green
+        names=$(cd tmp/gate/green && ls | sed 's/^green-//' | paste -sd+)
+        echo "key=${names:+green-$names}" >> "$GITHUB_OUTPUT"
+    - name: record them
+      if: always() && steps.green.outputs.key != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/gate/green
-        key: ${{ inputs.key }}
+        key: ${{ steps.green.outputs.key }}
+
+    - name: what this job built, for the next run
+      if: "!cancelled() && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+      shell: bash
+      run: bun scripts/gate/target.ts keep
+    - if: "!cancelled() && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          src/target
+          !src/target/tmp
+        key: ${{ steps.rust.outputs.key }}

@@ -1,8 +1,8 @@
 # The gate, on GitHub: the legs of scripts/gate/legs.ts, the same ones bin/check runs on a laptop.
 #
-#   scope      hashes what each leg reads and drops the legs already green for that hash
+#   scope      hashes what each leg reads, drops the legs already green for that hash, and packs the others into jobs
 #   toolchain  builds the spec-lang binary once, only when its sources changed
-#   legs       the legs that need no binary, at once; the others when it is there
+#   legs       the jobs that need no binary, at once; the others when it is there
 #   check      the one check to require: red when any of the above is
 name: ci
 
@@ -62,37 +62,48 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - run: rustup toolchain install # the version rust-toolchain.toml pins
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: rust
+        uses: ./.github/actions/rust
         with:
-          shared-key: toolchain
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: src
+          target: toolchain
       - run: bin/toolchain
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "false"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/toolchain
           key: ${{ needs.scope.outputs.compiler }}
+      # The legs wait for the whole job, but it is short: what is built here is for the next run.
+      - if: steps.rust.outputs.hit != 'true'
+        run: bun scripts/gate/target.ts keep
+      - if: steps.rust.outputs.hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src/target
+            !src/target/tmp
+          key: ${{ steps.rust.outputs.key }}
 
   now:
     needs: scope
     if: needs.scope.outputs.now != '[]'
-    name: ${{ matrix.leg.name }}
+    name: ${{ matrix.job.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        leg: ${{ fromJSON(needs.scope.outputs.now) }}
+        job: ${{ fromJSON(needs.scope.outputs.now) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/leg
         with:
-          name: ${{ matrix.leg.name }}
-          key: ${{ matrix.leg.key }}
-          tools: ${{ matrix.leg.tools }}
+          name: ${{ matrix.job.name }}
+          tools: ${{ matrix.job.tools }}
           compiler: ${{ needs.scope.outputs.compiler }}
 
   after:
@@ -100,22 +111,21 @@ jobs:
     if: >-
       !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.after != '[]'
       && (needs.toolchain.result == 'success' || needs.toolchain.result == 'skipped')
-    name: ${{ matrix.leg.name }}
+    name: ${{ matrix.job.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        leg: ${{ fromJSON(needs.scope.outputs.after) }}
+        job: ${{ fromJSON(needs.scope.outputs.after) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/leg
         with:
-          name: ${{ matrix.leg.name }}
-          key: ${{ matrix.leg.key }}
-          tools: ${{ matrix.leg.tools }}
+          name: ${{ matrix.job.name }}
+          tools: ${{ matrix.job.tools }}
           compiler: ${{ needs.scope.outputs.compiler }}
 
   check:

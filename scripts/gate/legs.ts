@@ -3,11 +3,13 @@
 // so the two cannot drift. A leg is skipped when nothing it reads changed since it was last green (verdicts.ts).
 // A proof of concept is found by its folder: pocs/<name>/poc.json names its tools, and nothing here names it.
 import { type Poc, pocs } from "../lib/pocs.ts";
+import { packages, testInputs } from "./crates.ts";
 
 /** What a leg needs installed beyond bun and uv. CI's leg action installs exactly these. */
 export const TOOLS = [
   "compiler", // a built `spec-lang` binary (toolchain.ts); the leg gets its path in SPEC_LANG
   "rust",
+  "target", // builds the crates of src/, so CI keeps what it built for the next run (target.ts)
   "ruby",
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
@@ -25,11 +27,16 @@ export type Leg = {
   tools: Tool[];
   /** Shell commands, run in order from the repository root; the first failure ends the leg. */
   run: string[];
+  /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
+  seconds: number;
+  /** CI runs the leg in so many parts at once: `<name>.1of3`, whose commands get SHARD=1/3. */
+  shards?: number;
 };
 
 /** Changing how the gate runs is a change to every leg. */
 export const COMMON_INPUTS = [
   "scripts/gate/**",
+  "bin/{check,toolchain}",
   "scripts/lib/{files,pocs}.ts",
   ".github/workflows/ci.yml",
   ".github/actions/**",
@@ -49,23 +56,56 @@ export const COMPILER_INPUTS = [
 
 const GRAMMAR = "docs/idea/25-grammar.md";
 
-function corpus(target: string, tools: Tool[]): Leg {
+export const PRINTERS = { rust: "emit-rust", ts: "emit-ts", ruby: "emit-ruby", cpp: "emit-cpp" };
+
+/**
+ * The compiler for a leg that asks nothing of some crates: the binary is the whole toolchain, but what it answers there
+ * does not come from them.
+ */
+export const compilerWithout = (crates: string[]): string[] => [...COMPILER_INPUTS, ...crates.map((c) => `!src/crates/${c}/**`)];
+
+/** Crates that only serve what the others say, to an editor and to a model. */
+export const SERVERS = ["lsp", "mcp"];
+
+function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, shards: number): Leg {
+  const others = Object.values(PRINTERS).filter((crate) => crate !== PRINTERS[target]);
   return {
     name: `corpus-${target}`,
     area: "src",
     about: `every corpus program and POC: ${target} output agrees with the engine, check by check`,
-    inputs: [...COMPILER_INPUTS, "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
+    inputs: [...compilerWithout([...others, ...SERVERS]), "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
     tools: ["compiler", ...tools],
-    run: [`src/bin/corpus --target ${target}`],
+    run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"}`],
+    seconds,
+    shards,
   };
 }
+
+/** The tests of some crates. `reads`: what they open beyond the sources they are built from. */
+function tests(part: string, crates: string[], reads: string[], tools: Tool[], seconds: number): Leg {
+  return {
+    name: `rust-${part}`,
+    area: "src",
+    about: `the tests of ${crates.join(", ")}`,
+    inputs: [...testInputs(crates), ...reads],
+    tools: ["rust", "target", ...tools],
+    run: [`cd src && cargo nextest run --no-fail-fast ${packages(crates)}`],
+    seconds,
+  };
+}
+
+/** The programs that the tests of the crates read. */
+const PROGRAMS = ["src/{corpus,golden}/**", "libs/**", "pocs/{todo-app,platformer}/src/**"];
+
+/** What a poc.json may name: the gates of a printed program ask nothing of src/. */
+const POC_TOOLS = TOOLS.filter((t) => t !== "compiler" && t !== "target");
 
 /** The two legs of a proof of concept. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
 export function poc({ name, tools }: Poc): Leg[] {
   const dir = `pocs/${name}`;
-  const known = tools.filter((t): t is Tool => (TOOLS as readonly string[]).includes(t) && t !== "compiler");
+  const known = POC_TOOLS.filter((t) => tools.includes(t));
   const unknown = tools.filter((t) => !(known as string[]).includes(t));
-  if (unknown.length > 0) throw new Error(`${dir}/poc.json: no tool ${unknown.join(", ")}: one of ${TOOLS.slice(1).join(", ")}`);
+  if (unknown.length > 0) throw new Error(`${dir}/poc.json: no tool ${unknown.join(", ")}: one of ${POC_TOOLS.join(", ")}`);
   return [
     {
       name: `${name}-spec`,
@@ -74,6 +114,7 @@ export function poc({ name, tools }: Poc): Leg[] {
       inputs: [...COMPILER_INPUTS, GRAMMAR, "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
       tools: ["compiler"],
       run: [`${dir}/bin/check spec`],
+      seconds: 15,
     },
     {
       name: `${name}-apps`,
@@ -82,6 +123,7 @@ export function poc({ name, tools }: Poc): Leg[] {
       inputs: [`${dir}/**`, `!${dir}/docs/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/*.sh", "scripts/poc/*.ts"],
       tools: known,
       run: [`${dir}/bin/check apps`],
+      seconds: 80,
     },
   ];
 }
@@ -101,6 +143,7 @@ export const LEGS: Leg[] = [
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
     ],
+    seconds: 15,
   },
   {
     name: "rust-lint",
@@ -109,19 +152,22 @@ export const LEGS: Leg[] = [
     inputs: ["src/crates/**", "src/*.toml", "src/Cargo.lock", "rust-toolchain.toml"],
     tools: ["rust"],
     run: ["cd src && cargo fmt --all --check", "cd src && cargo clippy --workspace --all-targets -- -D warnings"],
+    seconds: 11,
   },
-  {
-    name: "rust-test",
-    area: "src",
-    about: "every test of the toolchain's crates",
-    inputs: ["src/**", "rust-toolchain.toml", "libs/**", "docs/**", "pocs/*/src/**", "README.md"],
-    tools: ["rust", "ruby", "cpp"],
-    run: ["cd src && cargo nextest run --workspace --no-fail-fast"],
-  },
+  // The programs these tests read are named, so a proof of concept that no test knows of asks nothing of them.
+  // Two crates whose tests go through the texts of the whole repository.
+  tests("texts", ["syntax", "diag"], [...PROGRAMS, "README.md", "docs/**/*.md", "src/crates/**/*.{rs,md,slg}"], [], 40),
+  tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
+  tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
+  tests("lir", ["lir"], PROGRAMS, [], 70),
+  tests("proof", ["proof"], [], [], 25),
+  tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp"], 100),
+  tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 90),
+  tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], PROGRAMS, ["ruby"], 95),
   {
     name: "parser-diff",
     area: "src",
-    about: "the parser and the reference grammar reject the same 2,000 mutated programs",
+    about: "every slg fence and .slg file parses, and parser and reference grammar reject the same 2,000 mutated ones",
     // The binary is the whole toolchain; what it answers here comes from these crates alone.
     inputs: [
       "src/crates/{syntax,diag,cli}/src/**",
@@ -133,21 +179,23 @@ export const LEGS: Leg[] = [
       "README.md",
     ],
     tools: ["compiler"],
-    run: ["src/bin/lark-diff"],
+    run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus pocs/*/src', "src/bin/lark-diff"],
+    seconds: 10,
   },
   {
     name: "slg-fmt",
     area: "src",
     about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
-    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,src/corpus,play/examples,pocs/*/src}/**/*.slg"],
+    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,src/corpus,play/examples,pocs/*/src}/**/*.{slg,md}"],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
     run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
+    seconds: 1,
   },
-  corpus("rust", ["rust"]),
-  corpus("ts", []),
-  corpus("ruby", ["ruby"]),
-  corpus("cpp", ["cpp"]),
+  corpus("rust", ["rust"], 55, 2),
+  corpus("ts", [], 40, 1),
+  corpus("ruby", ["ruby"], 40, 1),
+  corpus("cpp", ["cpp"], 112, 3),
   ...pocs().flatMap(poc),
   {
     name: "poc-template",
@@ -156,6 +204,7 @@ export const LEGS: Leg[] = [
     inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"],
     tools: ["compiler", "rust", "ruby", "cpp"],
     run: ["bin/new-poc --try"],
+    seconds: 40,
   },
   {
     name: "editors",
@@ -164,27 +213,45 @@ export const LEGS: Leg[] = [
     inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
     tools: [],
     run: ["editors/bin/check"],
+    seconds: 14,
   },
   {
     name: "play",
     area: "play",
     about: "the playground builds to WebAssembly, and every example ends there as in the native binary, check by check",
-    inputs: [...COMPILER_INPUTS, "play/**", "pocs/todo-app/src/**", "scripts/lib/*.sh"],
-    tools: ["rust", "compiler"],
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "mutate", "view"]),
+      "play/**",
+      "pocs/todo-app/src/**",
+      "scripts/lib/*.sh",
+    ],
+    tools: ["rust", "target", "compiler"],
     run: ["play/bin/check"],
+    seconds: 21,
   },
 ];
 
 /** The command line asked for something that does not exist. */
 export class UsageError extends Error {}
 
-/** Legs named by a leg name or an area; every leg when nothing is named. */
+/** The parts CI runs a leg in, each with a name and so a verdict of its own; the leg itself when it has one part. */
+export function parts(leg: Leg): Leg[] {
+  const { shards = 1, ...rest } = leg;
+  if (shards === 1) return [rest];
+  return Array.from({ length: shards }, (_, i) => ({ ...rest, name: `${leg.name}.${i + 1}of${shards}`, seconds: leg.seconds / shards }));
+}
+
+/** What a leg's commands get as SHARD: `2/3` for `<name>.2of3`, nothing for a whole leg. */
+export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(leg.name)?.slice(1).join("/");
+
+/** Legs named by a leg name, one part of it or an area; every leg, whole, when nothing is named. */
 export function select(wanted: string[], legs: Leg[] = LEGS): Leg[] {
   if (wanted.length === 0) return legs;
-  const unknown = wanted.filter((w) => !legs.some((l) => l.name === w || l.area === w));
+  const named = [...legs, ...legs.filter((l) => l.shards !== undefined).flatMap(parts)];
+  const unknown = wanted.filter((w) => !named.some((l) => l.name === w || l.area === w));
   if (unknown.length > 0) {
     const names = [...new Set(legs.map((l) => l.area)), ...legs.map((l) => l.name)];
     throw new UsageError(`no leg or area named ${unknown.join(", ")}: one of ${names.join(", ")}`);
   }
-  return legs.filter((l) => wanted.includes(l.name) || wanted.includes(l.area));
+  return named.filter((l) => wanted.includes(l.name) || (legs.includes(l) && wanted.includes(l.area)));
 }

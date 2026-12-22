@@ -6,24 +6,26 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
-import { toolchain } from "../gate/toolchain.ts";
+import { compilerWithout, PRINTERS, SERVERS } from "../gate/legs.ts";
+import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { keep } from "./files.ts";
 import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected } from "./judge.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
-import { type Program, programs } from "./programs.ts";
+import { type Program, part, programs } from "./programs.ts";
 import { replyOf, stoppedBy } from "./reply.ts";
 import { against, type Engine, judgeTarget, type Side, TARGETS, toolchainOf, unjudged } from "./target.ts";
 import { Times } from "./times.ts";
 
-const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--table] [--times] [--force] [--jobs N]
+const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--shard I/N] [--table] [--times] [--force] [--jobs N]
 
 Runs every check of every program on the engine, the LIR evaluator and each target's printed code, and compares them.
 A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or a POC by its folder in
 pocs/; none named: all of them.
 
   --target T   judge only this printer (repeatable; default: all)
+  --shard I/N  part I, from 1, of N parts of about the same work: every program is in one of them
   --table      one row per program, also when everything agrees
   --times      CPU seconds per side: printing, building, running, and the longest runs
   --force      ask every side again, also where the answer is already known
@@ -122,6 +124,7 @@ async function main(): Promise<number> {
       table: { type: "boolean" },
       times: { type: "boolean" },
       force: { type: "boolean", default: false },
+      shard: { type: "string", default: "1/1" },
       jobs: { type: "string", default: String(availableParallelism()) },
     },
   });
@@ -131,7 +134,9 @@ async function main(): Promise<number> {
   }
   const all = programs(["lir", ...Object.keys(TARGETS)]);
   const jobs = Number(values.jobs);
+  const [i = 0, n = 0] = /^\d+\/\d+$/.test(values.shard) ? values.shard.split("/").map(Number) : [];
   const wrong = [
+    ...(i >= 1 && i <= n ? [] : [`--shard ${values.shard}`]),
     ...positionals.filter((n) => !all.some((p) => p.name === n)).map((n) => `no program ${n}`),
     ...values.target.filter((t) => !(t in TARGETS)).map((t) => `no target ${t}`),
     ...(Number.isInteger(jobs) && jobs >= 1 ? [] : [`--jobs ${values.jobs}`]),
@@ -140,14 +145,19 @@ async function main(): Promise<number> {
     console.error(`src/bin/corpus: ${wrong.join("; ")}`);
     return 2;
   }
-  const wanted = positionals.length > 0 ? all.filter((p) => positionals.includes(p.name)) : all;
+  const named = positionals.length > 0 ? all.filter((p) => positionals.includes(p.name)) : all;
+  const wanted = part(named, i, n);
   const targets = [...new Set(values.target)];
   const { force } = values;
 
   const tree = new Tree();
   const spec = toolchain(tree);
-  // What the engine and the LIR evaluator answer depends on the binary, the program and the libraries it can load.
-  const compiler = process.env.SPEC_LANG ? new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex") : tree.compiler();
+  // What the engine and the LIR evaluator answer depends on the program, the libraries it can load and the binary: of one
+  // built from this tree on the crates they are made of, which no printer is; of any other on every byte.
+  const compiler =
+    spec === binaryPath(tree.compiler())
+      ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...SERVERS]))
+      : new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex");
   const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...p.flags]);
 
   const times = new Times();

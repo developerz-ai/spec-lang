@@ -22,7 +22,10 @@ export function toolchain(tree: Tree): string {
   const path = binaryPath(key);
   if (existsSync(path)) return path;
 
-  const build = Bun.spawnSync(["cargo", "build", "--release", "--quiet", "-p", "spec-lang-cli"], {
+  console.error("building spec-lang from src/ ...");
+  // The profile the tests are built with, so that a laptop builds the crates once for both. Its evaluators are optimised
+  // (src/Cargo.toml): a release build answers 1.1 times as fast and takes 1.7 times the processor time to build.
+  const build = Bun.spawnSync(["cargo", "build", "--quiet", "-p", "spec-lang-cli"], {
     cwd: join(ROOT, "src"),
     stdout: "inherit",
     stderr: "inherit",
@@ -33,7 +36,7 @@ export function toolchain(tree: Tree): string {
   const targetDir = process.env.CARGO_TARGET_DIR ?? join(ROOT, "src/target");
   mkdirSync(join(STORE, key), { recursive: true });
   const partial = `${path}.${process.pid}`;
-  copyFileSync(join(targetDir, "release/spec-lang"), partial);
+  copyFileSync(join(targetDir, "debug/spec-lang"), partial);
   renameSync(partial, path);
   prune(key);
   return path;

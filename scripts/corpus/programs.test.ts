@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { parseExpected, parseRefused, programs } from "./programs.ts";
+import { parseExpected, parseRefused, part, programs } from "./programs.ts";
 
 describe("expected.tsv", () => {
   it("names a check, how it ends and why", () => {
@@ -33,5 +33,13 @@ describe("the programs", () => {
     expect(names).toContain("libs-text");
     expect(names).toContain("todo-app");
     expect(names).toEqual([...names].sort());
+  });
+
+  it("are split in parts that hold each of them once and are about as large as each other", () => {
+    const all = programs(["lir", "rust", "ts", "ruby", "cpp"]);
+    const three = [1, 2, 3].map((i) => part(all, i, 3).map((p) => p.name));
+    expect(three.flat().sort()).toEqual(all.map((p) => p.name).sort());
+    for (const names of three) expect(names.length).toBeGreaterThan(all.length / 6);
+    expect(part(all, 1, 1)).toEqual(all);
   });
 });

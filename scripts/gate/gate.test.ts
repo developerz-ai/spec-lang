@@ -1,18 +1,37 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
+import { below, CRATES } from "./crates.ts";
 import { matching, Tree, treeFiles } from "./inputs.ts";
-import { COMPILER_INPUTS, LEGS, type Leg, poc, select } from "./legs.ts";
-import { compilerKey, scope } from "./scope.ts";
-import { greenKey, isGreen, markGreen } from "./verdicts.ts";
+import { COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
+import { compilerKey, type Job, pack, scope } from "./scope.ts";
+import { keep, reuse } from "./target.ts";
+import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "gate-"));
 afterAll(() => rmSync(dir, { recursive: true }));
 
-const leg = (over: Partial<Leg>): Leg => ({ name: "a", area: "src", about: "", inputs: ["src/**"], tools: [], run: ["true"], ...over });
+const leg = (over: Partial<Leg>): Leg => ({
+  name: "a",
+  area: "src",
+  about: "",
+  inputs: ["src/**"],
+  tools: [],
+  run: ["true"],
+  seconds: 10,
+  ...over,
+});
+
+/** What a Rust source takes in by a literal path: text it includes, a module that lies elsewhere. Its own tests may be left out. */
+function embedded(file: string, tests: boolean): string[] {
+  const text = readFileSync(join(ROOT, file), "utf8");
+  const code = tests ? text : (text.split("#[cfg(test)]")[0] as string);
+  const literal = [...code.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g), ...code.matchAll(/#\[path = "([^"]+)"\]/g)];
+  return literal.map(([, path = ""]) => normalize(join(dirname(file), path)));
+}
 
 describe("a leg's inputs", () => {
   it("a glob names files, and `!` takes some out again", () => {
@@ -41,15 +60,9 @@ describe("a leg's inputs", () => {
   it("the compiler's key covers every file its sources embed", () => {
     const files = treeFiles();
     const key = new Set(matching(COMPILER_INPUTS, files));
-    const embedded = files
-      .filter((f) => /^src\/crates\/[^/]+\/src\/.*(?<!\/tests)\.rs$/.test(f))
-      .flatMap((f) => {
-        const [code = ""] = readFileSync(join(ROOT, f), "utf8").split("#[cfg(test)]");
-        const literal = code.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g);
-        return [...literal].map(([, path = ""]) => normalize(join(dirname(f), path)));
-      });
-    expect(embedded.length).toBeGreaterThan(50);
-    expect(embedded.filter((f) => !key.has(f))).toEqual([]);
+    const taken = files.filter((f) => /^src\/crates\/[^/]+\/src\/.*(?<!\/tests)\.rs$/.test(f)).flatMap((f) => embedded(f, false));
+    expect(taken.length).toBeGreaterThan(50);
+    expect(taken.filter((f) => !key.has(f))).toEqual([]);
   });
 
   it("every glob of every leg names something", () => {
@@ -99,12 +112,13 @@ describe("verdicts", () => {
 
 describe("what CI runs", () => {
   const tree = { leg: (l: Leg) => `h-${l.name}`, compiler: () => "c" };
-  const legs = [leg({ name: "lint" }), leg({ name: "corpus", tools: ["compiler", "ruby"] })];
+  const legs = [leg({ name: "lint" }), leg({ name: "corpus", tools: ["compiler", "ruby"], shards: 2 })];
+  const names = (jobs: Job[]) => jobs.map((j) => j.name);
 
   it("everything when nothing is known, and the toolchain with it", () => {
     const s = scope(tree, new Set(), legs);
-    expect(s.now).toEqual([{ name: "lint", key: "green-lint-h-lint", tools: ",," }]);
-    expect(s.after.map((e) => e.tools)).toEqual([",compiler,ruby,"]);
+    expect(s.now).toEqual([{ name: "lint", tools: ",," }]);
+    expect(s.after).toEqual([{ name: "corpus.1of2 corpus.2of2", tools: ",compiler,ruby," }]);
     expect(s.build).toBe(true);
   });
 
@@ -114,6 +128,122 @@ describe("what CI runs", () => {
     expect(s.build).toBe(false);
     expect(s.after).toEqual([]);
     expect(s.skipped).toEqual(["corpus"]);
+  });
+
+  it("knows a verdict by the job that recorded it: several legs in one entry, one part of a leg", () => {
+    const entry = `${greenKey("lint", "h-lint")}+corpus.1of2-h-corpus.1of2`;
+    const s = scope(tree, new Set([entry]), legs);
+    expect(s.now).toEqual([]);
+    expect(names(s.after)).toEqual(["corpus.2of2"]);
+    expect(s.skipped).toEqual(["lint", "corpus.1of2"]);
+    expect(keptIn("spec-lang-1+2")).toEqual([]);
+  });
+
+  it("short legs share a job as long as there is room", () => {
+    const of = (seconds: number[]) => seconds.map((n) => leg({ name: `s${n}`, seconds: n, tools: n > 50 ? ["rust"] : [] }));
+    expect(names(pack(of([10, 70, 40, 20, 5]), 60))).toEqual(["s70", "s40 s20", "s10 s5"]);
+    expect(pack(of([51, 5]), 60)).toEqual([{ name: "s51 s5", tools: ",rust," }]);
+  });
+
+  it("an entry that records a whole job is no longer than a cache key may be", () => {
+    const { now, after } = scope(tree, new Set());
+    for (const { name } of [...now, ...after]) {
+      const key = keptIn(greenKey(name.replaceAll(" ", `-${"0".repeat(20)}+`), "0".repeat(20))).join("+");
+      expect(key.length).toBeLessThan(512);
+    }
+  });
+});
+
+describe("a leg in parts", () => {
+  const whole = leg({ name: "corpus-x", shards: 3, seconds: 90 });
+
+  it("has a name, a share of the time and a SHARD for each", () => {
+    expect(parts(whole).map((l) => [l.name, l.seconds, shardOf(l)])).toEqual([
+      ["corpus-x.1of3", 30, "1/3"],
+      ["corpus-x.2of3", 30, "2/3"],
+      ["corpus-x.3of3", 30, "3/3"],
+    ]);
+    expect(parts(leg({ shards: 1 })).map((l) => l.name)).toEqual(["a"]);
+    expect(shardOf(whole)).toBeUndefined();
+  });
+
+  it("is chosen whole by its name and its area, and one part by the part's", () => {
+    const legs = [whole, leg({ name: "b" })];
+    expect(select(["corpus-x"], legs)).toEqual([whole]);
+    expect(select(["src"], legs).map((l) => l.name)).toEqual(["corpus-x", "b"]);
+    expect(select(["corpus-x.2of3"], legs).map((l) => l.name)).toEqual(["corpus-x.2of3"]);
+    expect(() => select(["corpus-x.4of3"], legs)).toThrow("no leg or area named corpus-x.4of3");
+  });
+
+  it("asks each command that has parts for its own", () => {
+    for (const l of LEGS) expect(`${l.name} ${l.run.join(" ").includes("$SHARD")}`).toBe(`${l.name} ${l.shards !== undefined}`);
+  });
+});
+
+/** The crates whose tests a leg runs. */
+const testedBy = (l: Leg): string[] => l.run.filter((r) => r.includes("nextest")).flatMap((r) => r.match(/(?<=-p spec-lang-)\S+/g) ?? []);
+
+describe("the crates", () => {
+  it("are tested by one leg each", () => {
+    expect(LEGS.flatMap(testedBy).sort()).toEqual(CRATES);
+  });
+
+  it("know what they are built from, of their tests too", () => {
+    expect([...below(["ident"])].sort()).toEqual(["check", "diag", "engine", "ident", "ir", "syntax", "types", "wire", "world"]);
+    expect([...below(["ledger"])].sort()).toEqual(["ledger", "wire"]);
+    expect([...below(["wire"])]).toEqual(["wire"]);
+    expect([...below(["wire"], true)].sort()).toEqual(["wire", "world"]);
+  });
+
+  it("whose tests a leg runs name every file that the sources embed", () => {
+    const files = treeFiles();
+    for (const l of LEGS) {
+      const tested = testedBy(l);
+      const compiled = below(tested, true);
+      const crate = (f: string) => /^src\/crates\/([^/]+)\/.*\.rs$/.exec(f)?.[1] ?? "";
+      const inputs = new Set(matching(l.inputs, files));
+      const sources = tested.length === 0 ? [] : files.filter((f) => inputs.has(f) && compiled.has(crate(f)));
+      const outside = sources.flatMap((f) =>
+        embedded(f, tested.includes(crate(f))).flatMap((e) => (inputs.has(e) ? [] : [`${l.name}: ${f} embeds ${e}`])),
+      );
+      expect(outside).toEqual([]);
+    }
+  });
+});
+
+describe("what cargo built in an earlier run", () => {
+  const root = join(dir, "target");
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const now = new Date();
+  const checkout = (files: string[], at: Date) => {
+    const folders = files.flatMap((f) => [dirname(f), dirname(dirname(f))]).filter((d) => d !== ".");
+    for (const path of [...files, ...folders]) utimesSync(join(root, path), at, at);
+    return new Tree(files, root);
+  };
+  const dated = (paths: string[], at: Date) => paths.filter((p) => statSync(join(root, p)).mtimeMs === at.getTime());
+
+  it("stays good for the files with the same content, and for the folders with the same files", () => {
+    const [first, second] = [new Date("2020-01-01"), new Date("2020-01-02")];
+    const files = ["src/a/one.rs", "src/a/two.rs", "src/b/one.rs", "src/c/one.rs"];
+    for (const f of ["src/target/x", ...files]) write(f, f);
+    expect(reuse(checkout(files, first), root)).toBe(0); // nothing was kept
+    keep(new Tree(files, root), root);
+
+    write("src/a/one.rs", "changed");
+    write("src/b/new.rs", "new");
+    const later = ["src/a/one.rs", "src/a/two.rs", "src/b/new.rs", "src/b/one.rs"]; // and src/c went away
+    reuse(checkout(later, second), root);
+    const all = ["src", "src/a", "src/b", ...later];
+    expect(dated(all, first)).toEqual(["src/a", "src/a/two.rs", "src/b/one.rs"]);
+    expect(dated(all, second)).toEqual(["src", "src/b", "src/a/one.rs", "src/b/new.rs"]);
+
+    // Whether the second run built anything or not, a file has the date of its content.
+    keep(new Tree(later, root), root);
+    reuse(checkout(later, now), root);
+    expect(dated(all, second)).toEqual(["src", "src/b", "src/a/one.rs", "src/b/new.rs"]);
   });
 });
 
