@@ -20,6 +20,12 @@ module Spec
     # A decimal with `scale` digits.
     def of(number, scale) = Spec.exact(Rational(number, 10**scale))
 
+    # The exact value of a Float; NaN and the infinities fail NotFinite.
+    def of_float(x)
+      Spec.fail!("NotFinite") unless x.finite?
+      Spec.exact(x.to_r)
+    end
+
     def div(a, b)
       Spec.fail!("DivByZero") if b.zero?
       Spec.exact(a / b)
@@ -32,6 +38,11 @@ module Spec
 
       Ints.beyond! if b >= Ints::BITS
       Spec.exact(a**b)
+    end
+
+    def clamp(number, lo, hi)
+      Spec.stop!("E-TYPE-MISMATCH", "a clamp from #{text(lo)} to #{text(hi)}, which is below it") if lo > hi
+      number.clamp(lo, hi)
     end
 
     # A decimal with `scale` digits.

@@ -20,6 +20,11 @@ module Spec
 
     def max(a, b) = Spec.compare_floats(b, a).positive? ? b : a
 
+    def clamp(x, lo, hi)
+      Spec.stop!("E-TYPE-MISMATCH", "a clamp from #{text(lo)} to #{text(hi)}, which is below it") if Spec.compare_floats(lo, hi).positive?
+      min(max(x, lo), hi)
+    end
+
     # The Float nearest to the exact a / b, ties to even; by 0 an infinity or NaN, by the sign of a.
     def ratio(a, b)
       return Spec.float((a <=> 0).to_f / b) if a.zero? || b.zero?

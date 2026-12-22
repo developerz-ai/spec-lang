@@ -64,8 +64,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 3982 |
-| its runtime, `prelude/` | 4438 |
+| this printer, `src/*.rs` | 3983 |
+| its runtime, `prelude/` | 4473 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |

@@ -23,6 +23,15 @@ module Spec
       wrap(a.pow(b, 1 << bits), bits, signed)
     end
 
+    def wrap_shl(number, by, bits, signed) = wrap(number << shift(by, bits), bits, signed)
+
+    def wrap_shr(number, by, bits) = number >> shift(by, bits)
+
+    def shift(by, bits)
+      Spec.stop!("E-CLAIM", "a shift of #{bits} bits by #{by}") unless by.between?(0, bits - 1)
+      by
+    end
+
     def trailing_zeros(number, bits)
       low = number[0, bits]
       low.zero? ? bits : (low & -low).bit_length - 1

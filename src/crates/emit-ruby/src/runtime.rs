@@ -41,7 +41,7 @@ const FAMILIES: &[Family] = &[
     (file!("scalar.rb"), &["Spec::Type.between", "Spec::Type.sized", "Spec::Type.outcome", "Spec::Type.interval"]),
     (file!("rounding.rb"), &["Spec::Rounding"]),
     (file!("word.rb"), &["Spec::Words", "Spec::Type.word"]),
-    (file!("decimal.rb"), &["Spec::Type.decimal"]),
+    (file!("decimal.rb"), &["Spec::Type.decimal", "Spec::Decimals"]),
     (file!("exact.rb"), &["Spec::Exacts", "Spec.exact", "Spec::Type::EXACT"]),
     (file!("float.rb"), &["Spec::Floats", "Spec.float", "Spec::Type::FLOAT"]),
     (file!("bytes.rb"), &["Spec::Bytes", "Spec::Type::BYTES"]),
