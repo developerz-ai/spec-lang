@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { matching, Tree, treeFiles } from "./inputs.ts";
-import { LEGS, type Leg, select } from "./legs.ts";
+import { COMPILER_INPUTS, LEGS, type Leg, select } from "./legs.ts";
 import { compilerKey, scope } from "./scope.ts";
 import { greenKey, isGreen, markGreen } from "./verdicts.ts";
 
@@ -35,6 +35,20 @@ describe("a leg's inputs", () => {
     expect(hash(["src/b.rs"])).not.toBe(first);
     write("src/a.rs", "2");
     expect(hash(["docs/a.md", "src/a.rs"])).not.toBe(first);
+  });
+
+  it("the compiler's key covers every file its sources embed", () => {
+    const files = treeFiles();
+    const key = new Set(matching(COMPILER_INPUTS, files));
+    const embedded = files
+      .filter((f) => /^src\/crates\/[^/]+\/src\/.*(?<!\/tests)\.rs$/.test(f))
+      .flatMap((f) => {
+        const [code = ""] = readFileSync(join(ROOT, f), "utf8").split("#[cfg(test)]");
+        const literal = code.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g);
+        return [...literal].map(([, path = ""]) => normalize(join(dirname(f), path)));
+      });
+    expect(embedded.length).toBeGreaterThan(50);
+    expect(embedded.filter((f) => !key.has(f))).toEqual([]);
   });
 
   it("every glob of every leg names something", () => {
