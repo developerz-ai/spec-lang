@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_ir::laws::{binds_stored, narrowing, whole_decides};
+use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
 use spec_lang_ir::*;
 
 fn program(modules: &[(&str, &str)]) -> Program {
@@ -240,4 +240,32 @@ fn a_stored_world_must_meet_what_every_reached_world_meets() {
         .map(|(_, l)| l.info.name.as_str())
         .collect();
     assert_eq!(bound, ["kept"]);
+}
+
+#[test]
+fn a_rule_that_only_rules_call_builds_no_start() {
+    let rows = [
+        // The program calls `add(1)` and nothing else, so no start has another sum.
+        ("rule add(k: Int) = { n = n + k; } pub rule up() = { add(1); }", "up", vec!["up"]),
+        ("rule add(k: Int) = { n = n + k; } pub rule up() = { add(1); }", "up | add", vec!["add", "up"]),
+        ("rule add(k: Int) = { n = n + k; } rule up() = { add(1); }", "up", vec!["up"]),
+        // Nobody calls it, or only itself.
+        ("rule add(k: Int) = { n = n + k; } pub rule up() = { n = n + 1; }", "up", vec!["add", "up"]),
+        ("rule add(k: 0..=9) = { if k > 0 { add(k - 1); } } pub rule up() = { n = n + 1; }", "up", vec!["add", "up"]),
+        // A caller outside has it too.
+        (
+            "@why(\"adds\") @uses(n.write) pub rule add(k: Int) = { n = n + k; } rule up() = { add(1); }",
+            "up",
+            vec!["add", "up"],
+        ),
+        ("@on(cli(\"add\")) rule add(k: Int) = { n = n + k; } pub rule up() = { add(1); }", "up", vec!["add", "up"]),
+    ];
+    for (rules, traced, want) in rows {
+        let text = format!("use cli; state n: Int = 0; {rules} law l(t: Trace[{traced}]) = t.states.all(it.n >= 0);");
+        let p = program(&[("m", &text)]);
+        let (_, set) = p.law(law(&p, "m.l")).trace().unwrap();
+        let mut got: Vec<&str> = start_rules(&p, set).iter().map(|r| p.rule(*r).info.name.as_str()).collect();
+        got.sort_unstable();
+        assert_eq!(got, want, "{rules} with {traced}");
+    }
 }

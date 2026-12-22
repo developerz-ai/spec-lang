@@ -16,9 +16,9 @@
  ],
  "durations": [0, 1, 2000000000, 4000000000],
  "laws": [
-  {"name": "w1", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "mentions": [0, 1, 3]},
-  {"name": "w2", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "mentions": [0, 1, 3]},
-  {"name": "w3", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "mentions": [0, 1, 3]}
+  {"name": "w1", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "starts": ["put"], "mentions": [0, 1, 3]},
+  {"name": "w2", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "starts": ["put"], "mentions": [0, 1, 3]},
+  {"name": "w3", "trace": ["put", "job", "early", "late"], "says": "counts", "timed": true, "starts": ["put"], "mentions": [0, 1, 3]}
  ],
  "tests": [
   {"name": "a_timer_before_a_run_that_sleeps", "given": [], "steps": [{"do": ["advance", 3000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000"]}, {"do": ["advance", 1000000000], "gives": null, "log": ["early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"]}]},

@@ -10,7 +10,7 @@ import re
 
 from model import Rng, choice, duration, fresh_id, next_every, next_tick, seed_for
 from programs import PROGRAMS
-from runs import STEPS, Tests, atoms, digest, lengths, mentioned, show, show_rows, timed, trace_zero, uses_rows
+from runs import STEPS, Tests, atoms, digest, lengths, mentioned, reads_clock, said, show, show_rows, starts, timed, trace_zero, uses_rows
 
 HERE = pathlib.Path(__file__).parent
 WRITES = {"log", "put", "move", "drop", "emit"}
@@ -154,10 +154,35 @@ class Source:
             notes.append(f"@retry({', '.join(more + ([f'exhausted: {r['exhausted']}'] if r.get('exhausted') else []))})")
         if "within" in d:
             notes.append(f"@within({d['within'][0]}ns, over: {d['within'][1]})")
+        if d.get("pub"):
+            notes.append(f"@uses({', '.join(sorted(self.effects(d['name'], set())))})")
         params = ", ".join(f"{n}: {lo}..={hi}" + "".join(f" = {expr(e)}" for e in more) for n, (lo, hi), *more in d["params"])
         lines = self.body(d["body"], {}, "  ")
         returns = " -> Int" if any(op[0] == "return" for op in d["body"]) else ""
-        return "\n".join(notes + [f"{d['kind']} {d['name']}({params}){returns} = {{"] + lines + ["}"])
+        return "\n".join(notes + [f"{'pub ' if d.get('pub') else ''}{d['kind']} {d['name']}({params}){returns} = {{"] + lines + ["}"])
+
+    def effects(self, name, seen):
+        """The labels of what a declaration and all it calls do, for its `@uses`."""
+        d, found = self.decls[name], set()
+        if name in seen:
+            return found
+        seen.add(name)
+        words = {x for x in atoms([d[k] for k in ("body", "access", "guards", "key") if k in d]) if isinstance(x, str)}
+        if {"put", "move", "drop"} & words:
+            found.add("rows.write")
+        elif {"is", "has"} & words:
+            found.add("rows.read")
+        if "log" in words:
+            found.add("log.write")
+        elif {"seen", "look"} & words:
+            found.add("log.read")
+        found |= {"clock.read"} if reads_clock({k: v for k, v in d.items() if k != "on"}) else set()
+        found |= {"random.read"} if {"id", "int", "under", "token"} & words else set()
+        found |= {"wire.call"} if {"send", "ask", "sure", "jot"} & words else set()
+        found |= {f"{e}.emit" for e in said(self.prog, name, ["emit"])}
+        for other in said(self.prog, name, ["call"]):
+            found |= self.effects(other, seen)
+        return found - {f"{s}.read" for s in ("rows", "log") if f"{s}.write" in found}
 
     def write(self, checks):
         prog = self.prog
@@ -289,7 +314,10 @@ def as_json(prog, checks):
     """The program, each test with what its steps give."""
     out = {k: v for k, v in prog.items() if k not in ("tests", "laws")}
     out["durations"] = lengths(prog)
-    out["laws"] = [{**law, "timed": timed(prog, law), "mentions": mentioned(prog, law)} for law in prog.get("laws", [])]
+    out["laws"] = [
+        {**law, "timed": timed(prog, law), "starts": starts(prog, law), "mentions": mentioned(prog, law)}
+        for law in prog.get("laws", [])
+    ]
     out["tests"] = []
     for t in prog["tests"]:
         steps = []

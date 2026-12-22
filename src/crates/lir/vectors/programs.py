@@ -70,6 +70,22 @@ STILL = {
     "laws": laws(["no_time_passes"], ["add"], "still"),
 }
 
+STARTS = {
+    "name": "starts",
+    "about": "What leads to a start: not a private rule that only rules call, unless the law traces it.",
+    "decls": [
+        rule("write", [("n", R9)], [["log", "write {n}"]]),
+        rule("add", [("n", R9)], [["log", "add {n}"], ["do", ["call", "write", [7]]]]),
+        rule("up", [], [["do", ["call", "add", [1]]]], pub=True),
+        rule("open", [("n", R9)], [["log", "open {n}"]], pub=True),
+        rule("both", [], [["do", ["call", "open", [2]]], ["do", ["call", "add", [3]]]], pub=True),
+        rule("lone", [("n", R9)], [["log", "lone {n}"]]),
+    ],
+    "tests": [test("one_calls_the_next", call("up"), call("both"), call("lone", 4))],
+    "laws": laws(["s1", "s2", "s3", "s4"], ["up"])
+    + laws(["traced_1", "traced_2", "traced_3", "traced_4"], ["up", "add"]),
+}
+
 OFTEN = {
     "name": "often",
     "about": "In a trace an advance ends when 100 things have fallen due in it, in a test it does not.",
@@ -517,7 +533,7 @@ BLOCKS = {
     "name": "blocks",
     "about": "`all` and `race`: branches step in a drawn order; the lowest index of those that failed, or passed, counts.",
     "decls": [
-        rule("one", [("n", ANY)], [["log", "one {n}"], ["return", ["add", "n", 10]]]),
+        rule("one", [("n", ANY)], [["log", "one {n}"], ["return", ["add", "n", 10]]], pub=True),
         rule("bad", [("n", ANY)], [["log", "never"], ["if", ["eq", "n", 1], [["fail", "First"]], []],
                                  ["if", ["lt", "n", 0], [], [["fail", "Second"]]], ["return", "n"]]),
         task("long", [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "one", [["add", "n", 1]]]],
@@ -568,7 +584,7 @@ BUDGET = {
     "name": "budget",
     "about": "`@within` of a task: asked before each new step, of the time since the attempt began.",
     "decls": [
-        rule("one", [("n", ANY)], [["log", "one {n} {now}"]]),
+        rule("one", [("n", ANY)], [["log", "one {n} {now}"]], pub=True),
         *[task(name, [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]],
                                    ["do", ["call", "one", ["n"]]]], within=[S, over])
           for name, over in (("stops", "stop"), ("refuses", "refuse"))],
@@ -577,4 +593,4 @@ BUDGET = {
     "laws": laws(["w1", "w2", "w3", "w4"], ["stops", "refuses"]),
 }
 
-PROGRAMS = [CLOCK, STILL, OFTEN, TIMERS, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]
+PROGRAMS = [CLOCK, STILL, STARTS, OFTEN, TIMERS, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]

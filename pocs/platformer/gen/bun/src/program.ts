@@ -698,7 +698,7 @@ export const hopLawsTheStageIsALevelLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStartRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -719,7 +719,7 @@ export const hopLawsTakenOnlyGrowsLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -740,7 +740,7 @@ export const hopLawsLivesNeverRiseLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -761,7 +761,7 @@ export const hopLawsOverIsFinalLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -782,7 +782,7 @@ export const hopLawsOneTickPerStepLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -845,7 +845,7 @@ export const hopWorldCrawlersKeepTheirBeatLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",
@@ -929,7 +929,7 @@ export const hopWorldTakenAreRealGemsLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
   wholeDecides: true,
   startsUnder: [
     "hop.laws.the_stage_is_a_level",

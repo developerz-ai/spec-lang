@@ -178,6 +178,8 @@ class Wild:
             on.append(r.choice([["every", r.randint(1, 12) * SECOND], ["tick", r.choice([1, 2, 3])]]))
         d = {"kind": kind, "name": f"d{n}", "params": [[p, list(ANY)] for p in names]}
         d["body"] = self.rule(names) if kind == "rule" else self.task(names)
+        if kind == "rule" and r.random() < 0.3:
+            d["pub"] = True
         if on:
             d["on"] = on
         elif d["body"][-1][0] != "fail" and r.random() < 0.4:

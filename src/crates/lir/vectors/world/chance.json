@@ -10,8 +10,8 @@
  ],
  "durations": [0],
  "laws": [
-  {"name": "w1", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "timed": false, "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
-  {"name": "w2", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "timed": false, "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]}
+  {"name": "w1", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "w2", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]}
  ],
  "tests": [
   {"name": "each_is_its_own", "given": [], "steps": [{"do": ["call", "new", []], "gives": ["ok", null], "log": ["id Id(5644215119) Id(7284746654)"]}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id Id(4630310893) Id(6270842428)"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 1 -5 4"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 5 -1 4"]}, {"do": ["call", "secret", []], "gives": ["ok", null], "log": ["token c94993c9a779e91c1a178c027d678dcd"]}, {"do": ["call", "secret", []], "gives": ["ok", null], "log": ["token fd7dcd3d57c1d2a46f2cffefcc3451a4"]}]},

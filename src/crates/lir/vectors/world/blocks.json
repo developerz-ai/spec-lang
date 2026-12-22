@@ -2,7 +2,7 @@
  "name": "blocks",
  "about": "`all` and `race`: branches step in a drawn order; the lowest index of those that failed, or passed, counts.",
  "decls": [
-  {"kind": "rule", "name": "one", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "one {n}"], ["return", ["add", "n", 10]]]},
+  {"kind": "rule", "name": "one", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "one {n}"], ["return", ["add", "n", 10]]], "pub": true},
   {"kind": "rule", "name": "bad", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "never"], ["if", ["eq", "n", 1], [["fail", "First"]], []], ["if", ["lt", "n", 0], [], [["fail", "Second"]]], ["return", "n"]]},
   {"kind": "task", "name": "long", "params": [["n", [0, 9]]], "body": [["do", ["call", "one", ["n"]]], ["do", ["call", "one", [["add", "n", 1]]]], ["return", "n"]]},
   {"kind": "task", "name": "fails_late", "params": [["n", [0, 9]]], "body": [["do", ["call", "one", ["n"]]], ["fail", "LongOne"]]},
@@ -28,14 +28,14 @@
  ],
  "durations": [0, 5000000000],
  "laws": [
-  {"name": "w1", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w2", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w3", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w4", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w5", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w6", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "c1", "trace": ["both", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]},
-  {"name": "c2", "trace": ["both", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]}
+  {"name": "w1", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w2", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w3", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w4", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w5", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w6", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "c1", "trace": ["both", "crash"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 9, 10, 1000000000000000000]},
+  {"name": "c2", "trace": ["both", "crash"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 5, 9, 10, 1000000000000000000]}
  ],
  "tests": [
   {"name": "runs_both", "given": [], "steps": [{"do": ["call", "both", [1]], "gives": ["ok", null], "log": ["one 5", "one 1", "one 2", "got 1 15"]}, {"do": ["call", "both", [3]], "gives": ["ok", null], "log": ["one 5", "one 3", "one 4", "got 3 15"]}]},

@@ -3,7 +3,8 @@
 
 state log: List[Text];
 
-rule one(n: 0..=1000000000000000000) = {
+@uses(clock.read, log.write)
+pub rule one(n: 0..=1000000000000000000) = {
   log.push("one {n} {now().div(1ns, floor)}");
 }
 

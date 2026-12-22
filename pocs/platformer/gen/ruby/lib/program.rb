@@ -468,7 +468,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.the_stage_is_a_level(t) },
     trace: 0,
     traced: %w[hop.world.start],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -488,7 +488,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.taken_only_grows(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -508,7 +508,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.lives_never_rise(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -528,7 +528,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.over_is_final(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -548,7 +548,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::Laws.one_tick_per_step(t) },
     trace: 0,
     traced: %w[hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -608,7 +608,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::World.crawlers_keep_their_beat(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level
@@ -688,7 +688,7 @@ PROGRAM = Spec::Program.new do |p|
     ->(t) { Hop::World.taken_are_real_gems(t) },
     trace: 0,
     traced: %w[hop.world.start hop.world.step],
-    start: %w[hop.world.start hop.world.lose hop.world.step],
+    start: %w[hop.world.start hop.world.step],
     whole_decides: true,
     starts_under: %w[
       hop.laws.the_stage_is_a_level

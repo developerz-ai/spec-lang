@@ -1,0 +1,26 @@
+{
+ "name": "starts",
+ "about": "What leads to a start: not a private rule that only rules call, unless the law traces it.",
+ "decls": [
+  {"kind": "rule", "name": "write", "params": [["n", [0, 9]]], "body": [["log", "write {n}"]]},
+  {"kind": "rule", "name": "add", "params": [["n", [0, 9]]], "body": [["log", "add {n}"], ["do", ["call", "write", [7]]]]},
+  {"kind": "rule", "name": "up", "params": [], "body": [["do", ["call", "add", [1]]]], "pub": true},
+  {"kind": "rule", "name": "open", "params": [["n", [0, 9]]], "body": [["log", "open {n}"]], "pub": true},
+  {"kind": "rule", "name": "both", "params": [], "body": [["do", ["call", "open", [2]]], ["do", ["call", "add", [3]]]], "pub": true},
+  {"kind": "rule", "name": "lone", "params": [["n", [0, 9]]], "body": [["log", "lone {n}"]]}
+ ],
+ "durations": [0],
+ "laws": [
+  {"name": "s1", "trace": ["up"], "says": "counts", "timed": false, "starts": ["up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "s2", "trace": ["up"], "says": "counts", "timed": false, "starts": ["up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "s3", "trace": ["up"], "says": "counts", "timed": false, "starts": ["up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "s4", "trace": ["up"], "says": "counts", "timed": false, "starts": ["up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "traced_1", "trace": ["up", "add"], "says": "counts", "timed": false, "starts": ["add", "up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "traced_2", "trace": ["up", "add"], "says": "counts", "timed": false, "starts": ["add", "up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "traced_3", "trace": ["up", "add"], "says": "counts", "timed": false, "starts": ["add", "up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]},
+  {"name": "traced_4", "trace": ["up", "add"], "says": "counts", "timed": false, "starts": ["add", "up", "open", "both", "lone"], "mentions": [0, 1, 2, 3, 7, 9]}
+ ],
+ "tests": [
+  {"name": "one_calls_the_next", "given": [], "steps": [{"do": ["call", "up", []], "gives": ["ok", null], "log": ["add 1", "write 7"]}, {"do": ["call", "both", []], "gives": ["ok", null], "log": ["open 2", "add 3", "write 7"]}, {"do": ["call", "lone", [4]], "gives": ["ok", null], "log": ["lone 4"]}]}
+ ]
+}

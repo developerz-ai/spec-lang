@@ -1447,7 +1447,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_start},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1493,7 +1493,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1537,7 +1537,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1583,7 +1583,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1629,7 +1629,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1777,7 +1777,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,
@@ -1973,7 +1973,7 @@ void run(const rt::test::Config& config) {
     }};
   },
        {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       {program::rule::hop_world_start, program::rule::hop_world_step},
        true,
        {0, 5, 6, 7, 8, 9, 10, 11},
        false,

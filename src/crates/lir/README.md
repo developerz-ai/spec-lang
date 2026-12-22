@@ -451,7 +451,7 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
 
 A trace is a list of choices from a start. Everything is drawn from the trace's own stream (`Rng(seed_for(seed, "<law>", i))`, "Tests as data").
 
-**The start.** A drawn world begins at time 0, with an empty queue and no run: each place of a flow took its variant then, each timer is due at its first time after 0. One that calls have led to is made by `below(prefix + 1)` calls of `Law.start_rules` with drawn arguments, each followed by at most 100 of what is `ready`, `pick(ready)` each time. (`start_rules` holds no task, no rule of a timer and none that listens to an event the program emits: those run when their time or their event comes.) There, whatever is still under way is forgotten: the queue, the runs that live, the deliveries that could come again. No fault hits those calls.
+**The start.** A drawn world begins at time 0, with an empty queue and no run: each place of a flow took its variant then, each timer is due at its first time after 0. One that calls have led to is made by `below(prefix + 1)` calls of `Law.start_rules` with drawn arguments, each followed by at most 100 of what is `ready`, `pick(ready)` each time. (`start_rules` holds no task, no rule of a timer and none that listens to an event the program emits: those run when their time or their event comes. [Which it holds](#a-law-over-a-trace)) There, whatever is still under way is forgotten: the queue, the runs that live, the deliveries that could come again. No fault hits those calls.
 
 **A choice**, at most `steps` of them, is one kind of those that are possible, by weight, in this order:
 
@@ -579,7 +579,9 @@ With each set the law must hold of **every prefix** of the trace, the one withou
 
 A trace that started from a drawn world, of a law that is itself in `starts_under` and false there without a step with any of the sets, is dropped whole: whatever else came of it, it is neither a failure nor one of the traces counted. A trace that stopped, and that the law holds of so far, ends as what stopped it.
 
-`starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
+**The start rules** are the rules of the modules that own the traced rules and those they cause, in the order of the program, but one that can reach a `foreign` body, one that an event of the program or a timer calls, and one that the law does not trace and only rules call: it is not `pub`, has no trigger, no app names it, and another rule or task calls it or names it in `exhausted:`. What such a rule is called with is its callers' to say, so a start that a call of its own built would be a world the program never reaches. A private rule that nobody calls does build starts.
+
+`start_rules`, `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
 **Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py` and `draws-of-numbers/amounts.py`, is written from this section alone and gives the digests every side has to reach.
 
@@ -768,6 +770,6 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
 - A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
-- "The world" is judged against `vectors/model.py`, not against the engine, and no source lowers to it yet: on the 236 checks of `vectors/world`, and as of 2026-12-22 on 2,088 checks of 116 programs that `wild.py` drew (`3200 3400 2`: two seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
+- "The world" is judged against `vectors/model.py`, not against the engine, and no source lowers to it yet: on the 245 checks of `vectors/world`, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
 - The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

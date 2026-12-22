@@ -862,6 +862,8 @@ impl<'j> Reader<'j> {
             let traced = traced.collect::<Option<Vec<_>>>()?;
             let caused = self.caused(&traced);
             let timed = l.get("timed")?.as_bool()?;
+            let starts = all(l.get("starts")?.as_arr()?, Json::as_str)?;
+            let start_rules = starts.into_iter().map(|n| self.named_rule(n)).collect::<Option<_>>()?;
             let ints = all(l.get("mentions")?.as_arr()?, Json::as_int)?;
             let body = self.law_body(l.get("says")?.as_str()?, &caused)?;
             let edges = self.lir.flows.iter().flat_map(|f| (0..).zip(&f.edges)).filter(|(_, x)| x.after.is_some());
@@ -872,7 +874,7 @@ impl<'j> Reader<'j> {
                 trace: Some(0),
                 traced,
                 fires: Vec::new(),
-                start_rules: (0..id32(self.lir.rules.len())).map(RuleId).collect(),
+                start_rules,
                 whole_decides: true,
                 starts_under: Vec::new(),
                 binds_stored: false,

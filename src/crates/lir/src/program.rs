@@ -680,9 +680,9 @@ pub struct Law {
     pub traced: Vec<RuleId>,
     /// Of the rules the law names, those of timers: the only ones that fire in its trace. Made by `expand`.
     pub fires: Vec<RuleId>,
-    /// The rules that may build a reached start world: every rule of the
-    /// traced rules' modules that cannot reach a foreign body. After `expand`, no task, no rule of a timer and none that
-    /// listens to an event the program emits.
+    /// The rules that may build a reached start world: those of the traced rules' modules that a caller of the program
+    /// reaches (`spec_lang_ir::laws::start_rules`). After `expand`, no task, no rule of a timer and none that listens to
+    /// an event the program emits.
     pub start_rules: Vec<RuleId>,
     /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other law is judged on each prefix.
     pub whole_decides: bool,

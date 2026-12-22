@@ -3,7 +3,8 @@
 
 state log: List[Text];
 
-rule one(n: 0..=1000000000000000000) -> Int = {
+@uses(log.write)
+pub rule one(n: 0..=1000000000000000000) -> Int = {
   log.push("one {n}");
   return n + 10;
 }

@@ -1348,7 +1348,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.the_stage_is_a_level",
         traced: &[10],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
@@ -1440,7 +1440,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.taken_only_grows",
         traced: &[12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
@@ -1532,7 +1532,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.lives_never_rise",
         traced: &[12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
@@ -1624,7 +1624,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.over_is_final",
         traced: &[12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
@@ -1716,7 +1716,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.one_tick_per_step",
         traced: &[12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
@@ -1995,7 +1995,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.world.crawlers_keep_their_beat",
         traced: &[10, 12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
@@ -2363,7 +2363,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.world.taken_are_real_gems",
         traced: &[10, 12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
         whole_decides: true,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,

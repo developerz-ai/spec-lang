@@ -147,8 +147,7 @@ def trace_zero(prog, law, seed=0):
     rng = Rng(seed_for(seed, path, 0))
     w = World(prog, seed_for(seed, f"{path}#world", 0))
     w.whole = False
-    not_first = timers(prog) | listeners(prog, [d["name"] for d in prog["decls"]])
-    rules = [d["name"] for d in prog["decls"] if d["kind"] == "rule" and d["name"] not in not_first]
+    rules = starts(prog, law)
     not_called = timers(prog) | listeners(prog, caused(prog, set(law["trace"]) - {"crash"}))
     calls = [name for name in law["trace"] if name not in not_called]
     led, ints = rng.below(PREFIX + 1), mentioned(prog, law)
@@ -283,13 +282,27 @@ def answer(rng, crash):
     return "reply" if n < 5 else ["lose reply", "lose request", "crash" if crash else "reply"][n - 5]
 
 
+def starts(prog, law):
+    """The rules whose calls lead to the start of a trace. Not a timer's, not one that hears an event of the program, and
+    one that only rules and tasks call only where the law traces it."""
+    others = timers(prog) | listeners(prog, [d["name"] for d in prog["decls"]]) | inner(prog) - set(law["trace"])
+    return [d["name"] for d in prog["decls"] if d["kind"] == "rule" and d["name"] not in others]
+
+
+def inner(prog):
+    """The rules that are not `pub`, have no trigger, and that another rule or task calls, or names in `exhausted:`."""
+    called = set()
+    for d in prog["decls"]:
+        left = {c["exhausted"] for c in d.get("retry", []) if c.get("exhausted")}
+        called |= (said(prog, d["name"], ["call"]) | left) - {d["name"]}
+    return {d["name"] for d in prog["decls"] if d["name"] in called and not d.get("pub") and not d.get("on")}
+
+
 def mentioned(prog, law):
     """The whole numbers written in a law, a 1 when it counts, and in all it reaches: its start rules, what its trace
     causes, what these call. Not a length of time, and not how often a task tries again."""
     decls = {d["name"]: d for d in prog["decls"]}
-    not_first = timers(prog) | listeners(prog, decls)
-    todo = caused(prog, set(law["trace"]) - {"crash"})
-    todo |= {n for n, d in decls.items() if d["kind"] == "rule" and n not in not_first}
+    todo = caused(prog, set(law["trace"]) - {"crash"}) | set(starts(prog, law))
     reached, found = set(), {1} if law["says"] == "counts" else set()
     while todo:
         d = decls[todo.pop()]

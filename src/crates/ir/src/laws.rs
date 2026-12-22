@@ -58,11 +58,28 @@ impl Narrowing {
 
 /// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
 /// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
-/// blocks), and one that an event of the program or the time calls.
+/// blocks), one that an event of the program or the time calls, and one that `set` does not trace and only rules call:
+/// what it is called with, and when, is theirs to say.
 pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
-    let (heard, timed) = (heard(p, &p.emitted()), by_time(p));
+    let (heard, timed, inner) = (heard(p, &p.emitted()), by_time(p), inner(p));
     let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r);
-    beside(p, &p.caused_by(set)).filter(|r| called(r) && !reaches_foreign(p, *r)).collect()
+    let starts = |r: &RuleId| called(r) && (set.rules.contains(r) || !inner.contains(r));
+    beside(p, &p.caused_by(set)).filter(|r| starts(r) && !reaches_foreign(p, *r)).collect()
+}
+
+/// The rules that no caller of the program reaches by themselves: not `pub`, without a trigger, named by no app, and
+/// called by another rule or task. One that nobody calls is not among them: a test asks about it, or it is still to be
+/// used.
+fn inner(p: &Program) -> BTreeSet<RuleId> {
+    let of = |caller: RuleId| {
+        let calls = refs_of(p, DeclRef::Rule(caller)).into_iter().filter(|r| r.kind == RefKind::Calls);
+        calls
+            .filter_map(move |r| if let Target::Decl(DeclRef::Rule(to)) = r.to { Some(to) } else { None })
+            .filter(move |to| *to != caller)
+    };
+    let is_closed = |r: &RuleId| !p.rule(*r).info.is_pub && p.rule(*r).triggers.is_empty();
+    let shown: BTreeSet<DeclRef> = p.apps.iter().flat_map(|a| a.named()).collect();
+    rules(p).flat_map(of).filter(|r| is_closed(r) && !shown.contains(&DeclRef::Rule(*r))).collect()
 }
 
 /// The traced rules that a trace calls: not one that listens to an event which the trace emits, which runs when the

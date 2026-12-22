@@ -1,0 +1,58 @@
+// What leads to a start: not a private rule that only rules call, unless the law traces it.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule write(n: 0..=9) = {
+  log.push("write {n}");
+}
+
+rule add(n: 0..=9) = {
+  log.push("add {n}");
+  write(7);
+}
+
+@uses(log.write)
+pub rule up() = {
+  add(1);
+}
+
+@uses(log.write)
+pub rule open(n: 0..=9) = {
+  log.push("open {n}");
+}
+
+@uses(log.write)
+pub rule both() = {
+  open(2);
+  add(3);
+}
+
+rule lone(n: 0..=9) = {
+  log.push("lone {n}");
+}
+
+test one_calls_the_next = {
+  up() -> ();
+  log.drop(0) -> ["add 1", "write 7"];
+  both() -> ();
+  log.drop(2) -> ["open 2", "add 3", "write 7"];
+  lone(4) -> ();
+  log.drop(5) -> ["lone 4"];
+}
+
+law s1(t: Trace[up]) = t.states.size == t.steps.size + 1;
+
+law s2(t: Trace[up]) = t.states.size == t.steps.size + 1;
+
+law s3(t: Trace[up]) = t.states.size == t.steps.size + 1;
+
+law s4(t: Trace[up]) = t.states.size == t.steps.size + 1;
+
+law traced_1(t: Trace[up | add]) = t.states.size == t.steps.size + 1;
+
+law traced_2(t: Trace[up | add]) = t.states.size == t.steps.size + 1;
+
+law traced_3(t: Trace[up | add]) = t.states.size == t.steps.size + 1;
+
+law traced_4(t: Trace[up | add]) = t.states.size == t.steps.size + 1;
