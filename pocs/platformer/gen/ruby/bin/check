@@ -27,9 +27,10 @@ if grep -q -e '"status": "fail"' -e 'warning:' "$log" || ! grep -q '"status"' "$
 fi
 echo "$(grep -c '"status": "pass"' "$log") checks pass, $(grep -c '"status": "blocked"' "$log" || true) blocked"
 
-# The runtimes' own tests. Those that draw need a window: a virtual X server when one can be started.
+# The runtimes' own tests. Those that draw need a window: a virtual X server when one can be started, and
+# -noreset, or it starts anew when its last client leaves and a window opened just then finds none.
 xvfb=()
-if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a); fi
+if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); fi
 "${xvfb[@]}" bundle exec ruby -w -Ilib -Itest -e 'Dir["test/**/*_test.rb"].sort.each { |file| require File.expand_path(file) }' 2>&1 | tee "$log"
 if grep -q 'warning:' "$log"; then
   echo "the tests ran with warnings" >&2
