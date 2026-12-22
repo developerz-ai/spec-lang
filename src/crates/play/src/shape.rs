@@ -23,7 +23,9 @@ pub fn place(map: &SourceMap, span: Span) -> Option<Object> {
 /// A diagnostic. Its one mechanical fix and its alternatives are one list:
 /// each says what it does and holds the edits that do it, none when the
 /// answer is for the author to write.
+/// Of a counterexample it has the search alone: the page replays the calls itself.
 pub fn diagnostic(map: &SourceMap, d: &Diag) -> Object {
+    let shrunk = d.counterexample.as_ref().map(|c| Object::new().set("shrunk", vec![c.shrunk.0, c.shrunk.1]));
     let edits = |edits: &[Edit]| arr(edits, |e| Object::new().set("place", place(map, e.span)).set("text", &e.text));
     let fix = |does: &str, list: &[Edit]| Object::new().set("does", does).set("edits", edits(list));
     let mut fixes = Vec::new();
@@ -40,7 +42,7 @@ pub fn diagnostic(map: &SourceMap, d: &Diag) -> Object {
         .set_opt("at", d.at.as_ref())
         .set_opt("expected", d.expected.as_ref())
         .set_opt("found", d.found.as_ref())
-        .set_opt("counterexample", d.counterexample.as_ref().map(|c| c.json()))
+        .set_opt("counterexample", shrunk)
         .set("fixes", fixes)
         .set("notes", &d.notes)
 }
