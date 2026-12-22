@@ -211,8 +211,12 @@ impl<'t> Parser<'t> {
         let keyword = self.next().text;
         let name = self.primary()?;
         let ty = self.annotation()?;
-        self.expect("=")?;
-        let value = self.expr()?;
+        let value = if keyword == "let" && self.is(";") {
+            None
+        } else {
+            self.expect("=")?;
+            Some(self.expr()?)
+        };
         self.expect(";")?;
         Ok(Stmt::Let { export, keyword, name, ty, value })
     }

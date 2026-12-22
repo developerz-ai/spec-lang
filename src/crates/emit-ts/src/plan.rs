@@ -12,11 +12,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// First parts of a module's path that the project has files or directories for, in `src/` or in `test/`.
 const TAKEN_PATHS: &[&str] =
-    &["runtime", "lib", "machine", "program", "main", "app", "support", "pretend", "checks", "run"];
+    &[PATTERNS, "runtime", "lib", "machine", "program", "main", "app", "support", "pretend", "checks", "run"];
 
 /// Names the files of a module and of its tests use for themselves: imports, and the world a function is given. Nothing
 /// a program declares gets one, and no local.
-pub const OWN: &[&str] = &["rt", "check", "w", "_w", "World", "WorldValue", "worldType"];
+const OWN: &[&str] = &["rt", "check", "w", "_w", "World", "WorldValue", "worldType"];
+
+/// The file of a program's patterns, and what the others import it as. Only a program that has some gives up the name.
+pub const PATTERNS: &str = "patterns";
+
+/// [`OWN`], and what else the files of this program need.
+pub fn reserved(lir: &Lir) -> impl Iterator<Item = &'static str> {
+    OWN.iter().copied().chain((!lir.patterns.is_empty()).then_some(PATTERNS))
+}
 
 /// Those of the files around the modules, which read a module through its alias.
 const AROUND: &[&str] = &["a", "_a", "r", "v", "fx", "program", "states", "pretend", "suite", "checks", "tests", "app"];
@@ -48,6 +56,8 @@ pub struct Plan<'l> {
     declared: BTreeMap<&'l str, String>,
     /// By qualified name: the data beside a `foreign` declaration's function.
     foreign: BTreeMap<&'l str, String>,
+    /// By qualified name: where the results of a `fn` with `@memo` are kept.
+    kept: BTreeMap<&'l str, String>,
     /// The claims some write asks on their own, which are values of their module's file.
     claims: BTreeMap<ClaimId, String>,
     states: Vec<String>,
@@ -70,6 +80,7 @@ impl<'l> Plan<'l> {
             modules: Vec::new(),
             declared: BTreeMap::new(),
             foreign: BTreeMap::new(),
+            kept: BTreeMap::new(),
             claims: BTreeMap::new(),
             states: state_names(lir, "", |n| member(camel(n), WORLD_MEMBERS)),
             fields: lir.types.iter().map(|t| fields_of(&t.def)).collect(),
@@ -112,7 +123,7 @@ impl<'l> Plan<'l> {
         let values: Vec<&Info> = fns.chain(rules).chain(consts).chain(laws).filter(own).collect();
 
         let mut file = Unique::new("");
-        OWN.iter().for_each(|n| file.reserve(*n));
+        reserved(lir).for_each(|n| file.reserve(n));
         let mut names = BTreeSet::new();
         for (infos, spell) in [(types, pascal as fn(&str) -> String), (values, camel)] {
             for (info, name) in infos.iter().zip(distinct(infos.iter().copied(), "", spell)) {
@@ -133,6 +144,10 @@ impl<'l> Plan<'l> {
                     .insert(&info.qualified, more(format!("{}Foreign", self.declared[info.qualified.as_str()])));
             }
         }
+        for f in lir.fns.iter().filter(|f| f.info.module == m && f.memo.is_some()) {
+            let info = &f.info;
+            self.kept.insert(&info.qualified, more(format!("{}Kept", self.declared[info.qualified.as_str()])));
+        }
         for c in asked.iter().filter(|c| lir.claim(**c).module == m) {
             self.claims.insert(*c, more(claim_word(lir, *c)));
         }
@@ -143,7 +158,7 @@ impl<'l> Plan<'l> {
     /// value of the files around the modules may have.
     fn name_aliases(&mut self) -> Unique {
         let mut taken = Unique::new("");
-        OWN.iter().chain(AROUND).for_each(|n| taken.reserve(*n));
+        reserved(self.lir).chain(AROUND.iter().copied()).for_each(|n| taken.reserve(n));
         self.modules.iter().flat_map(|m| &m.names).for_each(|n| taken.reserve(n));
         for (m, file) in self.lir.modules.iter().zip(&mut self.modules) {
             let parts: Vec<&str> = m.name.split('.').collect();
@@ -160,7 +175,7 @@ impl<'l> Plan<'l> {
     fn name_tests(&mut self) {
         for m in &self.lir.modules {
             let mut file = Unique::new("");
-            OWN.iter().for_each(|n| file.reserve(*n));
+            reserved(self.lir).for_each(|n| file.reserve(n));
             self.modules.iter().for_each(|m| file.reserve(&m.alias));
             let tests: Vec<&Info> = self.lir.tests.iter().map(|t| &t.info).filter(|i| i.module == m.id).collect();
             for (info, name) in tests.iter().zip(distinct(tests.iter().copied(), "", camel)) {
@@ -193,6 +208,11 @@ impl<'l> Plan<'l> {
 
     pub fn foreign(&self, info: &Info) -> &str {
         self.foreign.get(info.qualified.as_str()).map_or("", String::as_str)
+    }
+
+    /// Where the results of a `fn` with `@memo` are kept.
+    pub fn kept(&self, info: &Info) -> Option<&str> {
+        self.kept.get(info.qualified.as_str()).map(String::as_str)
     }
 
     /// The claim's own value, when some write asks it apart from its type.

@@ -10,6 +10,7 @@ use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_emit::names::Unique;
 use spec_lang_ir::HandlerId;
+use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::program::{Handler, HandlerOp, Param, PretendArm};
 use spec_lang_lir::walk;
 
@@ -93,7 +94,7 @@ impl Out<'_, '_> {
                 code.line(format!("{stop}(\"E-UNSUPPORTED\", {});", string_literal(&why)));
             }
         }
-        let body = code.finish().join("\n");
+        let body = code.finish().0.join("\n");
         self.file.line(format!("{name}({}): {result} {{\n{body}\n}}", params.join(", ")));
     }
 }
@@ -111,13 +112,13 @@ impl Code<'_, '_, '_> {
                 changed.extend(written.then(|| format!("this.{} = {local};", k.field)));
             }
         }
-        let value = self.expr(&arm.body).s;
-        if changed.is_empty() {
-            self.line(format!("return {value};"));
-        } else {
-            let reply = self.hold("reply", &value, None);
-            self.line(changed.join("\n"));
-            self.line(format!("return {reply};"));
-        }
+        self.opened(&arm.body, |c, reply| {
+            let mut value = reply.map_or_else(|| "null".into(), |e| c.expr(e).s);
+            if !changed.is_empty() && reply.is_some_and(|e| !matches!(e.kind, ExprKind::Unit | ExprKind::Local(_))) {
+                value = c.hold("reply", &value, None);
+            }
+            changed.into_iter().for_each(|line| c.line(line));
+            c.line(format!("return {value};"));
+        });
     }
 }

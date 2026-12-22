@@ -69,8 +69,11 @@ export interface Program<W extends rt.Machine, V> {
   readonly mentions: Readonly<Record<string, Mentions<W>>>;
 }
 
-/** A state set to a value, by its qualified name, or the end world of another test. */
-export type Given<W> = { readonly state: string; readonly value: (w: W) => unknown } | { readonly test: string };
+/** A state set to a value, by its qualified name; the end world of another test; or a change of the world so far. */
+export type Given<W> =
+  | { readonly state: string; readonly value: (w: W) => unknown }
+  | { readonly test: string }
+  | { readonly change: (w: W) => unknown };
 
 export interface TestParam<W> {
   readonly name: string;
@@ -297,6 +300,8 @@ export class Runner<W extends rt.Machine, V> {
         this.running.pop();
         if ("halt" in end) throw new ParentFailed(g.test, end.halt);
         this.enter(w, end.world);
+      } else if ("change" in g) {
+        g.change(w);
       } else {
         const state = this.program.states.find((s) => s.name === g.state);
         state?.set(w, rt.check(state.type, g.value(w), "this `@given` value"));

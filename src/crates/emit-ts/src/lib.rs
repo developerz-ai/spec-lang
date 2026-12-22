@@ -14,6 +14,7 @@ mod machine;
 mod module;
 mod names;
 mod out;
+mod patterns;
 mod pending;
 mod plan;
 mod pretend;
@@ -66,6 +67,7 @@ fn program(plan: &Plan<'_>) -> Result<Vec<Printed>, Vec<Diag>> {
         printed.push(module::module_file(plan, m));
         printed.extend(checks::test_file(plan, m));
     }
+    printed.extend(patterns::patterns_file(plan));
     printed.push(machine::machine_file(plan));
     printed.push(program::program_file(plan));
     printed.push(pretend::pretend_file(plan));

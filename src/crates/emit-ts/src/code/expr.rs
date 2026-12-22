@@ -8,13 +8,14 @@ use spec_lang_ir::{ConstId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind, Part};
 use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::program::TypeDef;
-use spec_lang_lir::{LTy, Lir};
+use spec_lang_lir::{LTy, Lir, Prim};
 
 impl Code<'_, '_, '_> {
     pub fn expr(&mut self, e: &Expr) -> Text {
         match &e.kind {
             ExprKind::Unit => Text::atom("null"),
             ExprKind::Bool(b) => Text::atom(b.to_string()),
+            ExprKind::Int(n) if e.ty == LTy::Regex => Text::new(self.out.pattern(*n), prec::CALL),
             ExprKind::Int(n) => number(int_literal(*n, &e.ty)),
             ExprKind::Float(x) => number(float_literal(*x)),
             ExprKind::Bytes(b) => {
@@ -46,6 +47,9 @@ impl Code<'_, '_, '_> {
             }
             ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
             ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
+            ExprKind::Prim { op: Prim::Not, args, .. } => {
+                args.first().map_or_else(|| Text::atom(UNPRINTED), |x| self.negation(x))
+            }
             ExprKind::Prim { op, args, fits } => self.plain(*op, *fits, args).unwrap_or_else(|| {
                 let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
                 self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
@@ -100,9 +104,12 @@ impl Code<'_, '_, '_> {
                 args.insert(0, self.out.type_value(&lo.ty));
                 self.runtime("rangeOf", &args)
             }
-            ExprKind::TryCall(_)
-            | ExprKind::Project { .. }
-            | ExprKind::Cast(_)
+            ExprKind::TryCall(call) => {
+                let call = self.thunk(call);
+                self.runtime("tryCall", &[call])
+            }
+            ExprKind::Project { value, path } => self.project(value, path, &e.ty),
+            ExprKind::Cast(_)
             | ExprKind::Emit { .. }
             | ExprKind::Start { .. }
             | ExprKind::Step { .. }
@@ -121,7 +128,7 @@ impl Code<'_, '_, '_> {
     }
 
     /// A call of the runtime's function `name`.
-    pub(super) fn runtime(&mut self, name: &str, args: &[String]) -> Text {
+    pub fn runtime(&mut self, name: &str, args: &[String]) -> Text {
         Text::new(format!("{}({})", self.out.rt(name), args.join(", ")), prec::CALL)
     }
 

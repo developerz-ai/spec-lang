@@ -11,6 +11,7 @@ import { lock } from "./lock.ts";
 import { type Pool, shards } from "./pool.ts";
 import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
 import type { Program } from "./programs.ts";
+import { type Complaints, READERS, readerKey } from "./strict.ts";
 import type { Times } from "./times.ts";
 
 /** Every printer, with the commands whose versions decide what its output does. */
@@ -88,7 +89,7 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
   const own = new Map(programs.map((p) => [p.name, [] as string[]]));
   const shared: string[] = [];
   for (const f of filesUnder(project)) (own.get(f.slice(0, f.indexOf("/"))) ?? shared).push(f);
-  const common = filesHash(project, shared, versions);
+  const common = filesHash(project, shared, versions + readerKey(target));
   return { hash: new Map([...own].map(([name, files]) => [name, filesHash(project, files, common)])), refusals, shared, own };
 }
 
@@ -109,6 +110,30 @@ async function build(run: Run, target: string, project: string, names: string[])
     failed.set(name, ran.ended === "clock" ? unjudged(target, said) : side);
   }
   return failed;
+}
+
+/** What a strict reader of the language says of those of `names` that built, beside what the build said. */
+async function read(run: Run, target: string, project: string, names: string[], broken: Map<string, Side>): Promise<void> {
+  const reader = READERS[target];
+  if (reader === undefined) return;
+  const built = names.filter((n) => !broken.has(n));
+  let late: Ran | undefined;
+  const ask = (command: string[], cwd: string): Promise<Ran> =>
+    run.pool.run(Number.POSITIVE_INFINITY, async () => {
+      const ran = await capture(command, BUILD_LIMITS, {}, cwd);
+      run.times.add(target, "build", ran.cost);
+      if (ran.ended === "clock") late = ran;
+      return ran;
+    });
+  // A tool that the busy machine stopped has said nothing, whatever the reader made of that.
+  const said = await reader(project, built, ask).catch((e: unknown): Complaints => {
+    if (late === undefined) throw e;
+    return new Map();
+  });
+  if (late !== undefined) for (const name of built) broken.set(name, unjudged(target, lastLines(late.err, 5)));
+  else
+    for (const [name, lines] of said)
+      broken.set(name, { name: target, problems: ["is not taken by a strict reader", ...lines], outcome: "ran" });
 }
 
 /** Run one program's checks, a long one in shards; gives its output, or the side of one that did not answer. */
@@ -160,12 +185,9 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     if (due.length === 0) return sides;
 
     sync(join(printed, target), [...shared, ...due.flatMap((p) => own.get(p.name) ?? [])], project);
-    const broken = await build(
-      run,
-      target,
-      project,
-      due.map((p) => p.name),
-    );
+    const names = due.map((p) => p.name);
+    const broken = await build(run, target, project, names);
+    await read(run, target, project, names, broken);
     await Promise.all(
       due.map(async (p) => {
         const unbuilt = broken.get(p.name);

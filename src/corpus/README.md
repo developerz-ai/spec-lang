@@ -85,9 +85,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
-| `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop; no printer has it yet |
+| `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop; TypeScript prints it, the other printers refuse it |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
-| `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; no printer has it yet |
+| `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; TypeScript prints it, the other printers refuse it |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 5 | premises of `implies` that are seldom true and are met, so `E-VACUOUS` is not said |

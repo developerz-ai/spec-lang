@@ -23,17 +23,17 @@ impl Code<'_, '_, '_> {
     /// `value else fallback`.
     pub(super) fn otherwise(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Text {
         let fails = self.out.plan.facts.expr(value).can_fail();
-        let given = self.expr(value);
         if !fails && !unwrap {
-            return given;
+            return self.expr(value);
         }
-        let fallback = format!("() => {}", super::guarded(&self.expr(fallback).at(prec::ARROW)));
-        let tried = format!("() => {}", super::guarded(&given.at(prec::ARROW)));
-        match (unwrap, fails) {
-            (true, false) => self.runtime("someOr", &[given.s, fallback]),
-            (true, true) => self.runtime("someOrElse", &[tried, fallback]),
-            (false, _) => self.runtime("orElse", &[tried, fallback]),
-        }
+        let given = if fails { self.thunk(value) } else { self.expr(value).s };
+        let fallback = self.thunk(fallback);
+        let call = match (unwrap, fails) {
+            (true, false) => "someOr",
+            (true, true) => "someOrElse",
+            (false, _) => "orElse",
+        };
+        self.runtime(call, &[given, fallback])
     }
 
     pub(super) fn is(&mut self, value: &Expr, pat: &Pat) -> Text {
@@ -110,7 +110,7 @@ impl Code<'_, '_, '_> {
 
     /// Whether what the arms bind can be read from the subject's path for as long as an arm runs: no arm writes the
     /// subject, and none makes a function that would read a binding after something else wrote it.
-    fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
+    pub(super) fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
         let Some(root) = root_of(scrutinee) else { return false };
         let facts = &self.out.plan.facts;
         let fixed = match &root.kind {

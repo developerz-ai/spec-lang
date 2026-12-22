@@ -12,6 +12,7 @@ const INDEX: &str = include_str!("../runtime/src/runtime/index.ts");
 
 const FILES: &[(&str, &str)] = &[
     ("array.ts", include_str!("../runtime/src/runtime/array.ts")),
+    ("attempt.ts", include_str!("../runtime/src/runtime/attempt.ts")),
     ("bounds.ts", include_str!("../runtime/src/runtime/bounds.ts")),
     ("bytes.ts", include_str!("../runtime/src/runtime/bytes.ts")),
     ("collections.ts", include_str!("../runtime/src/runtime/collections.ts")),
@@ -21,6 +22,7 @@ const FILES: &[(&str, &str)] = &[
     ("float.ts", include_str!("../runtime/src/runtime/float.ts")),
     ("identity.ts", include_str!("../runtime/src/runtime/identity.ts")),
     ("int.ts", include_str!("../runtime/src/runtime/int.ts")),
+    ("memo.ts", include_str!("../runtime/src/runtime/memo.ts")),
     ("pattern.ts", include_str!("../runtime/src/runtime/pattern.ts")),
     ("program.ts", include_str!("../runtime/src/runtime/program.ts")),
     ("rounding.ts", include_str!("../runtime/src/runtime/rounding.ts")),

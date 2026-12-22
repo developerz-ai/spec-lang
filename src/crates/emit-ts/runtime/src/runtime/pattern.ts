@@ -9,36 +9,36 @@ export class Pattern {
     /** As written between the quotes. */
     readonly text: string,
     /** First and last code point and class of each range, ascending: a character outside of them is in no match. */
-    private readonly classes: readonly (readonly [number, number, number])[],
+    readonly classes: readonly (readonly [number, number, number])[],
     /** The next state, by state, by class. It starts in state 0. */
-    private readonly next: readonly (readonly number[])[],
+    readonly next: readonly (readonly number[])[],
     /** The states a text may end in. */
-    private readonly ends: readonly number[],
+    readonly ends: readonly number[],
   ) {}
+}
 
-  /** Whether the whole of `text` is one of the pattern's. */
-  matches(text: string): boolean {
-    let state = 0;
-    for (const char of text) {
-      const next = this.next[state]?.[this.classOf(char.codePointAt(0) ?? 0)];
-      if (next === undefined) return false;
-      state = next;
-    }
-    return this.ends.includes(state);
+/** Whether the whole of `text` is one of the pattern's. */
+export function matches(text: string, pattern: Pattern): boolean {
+  let state = 0;
+  for (const char of text) {
+    const next = pattern.next[state]?.[classOf(pattern, char.codePointAt(0) ?? 0)];
+    if (next === undefined) return false;
+    state = next;
   }
+  return pattern.ends.includes(state);
+}
 
-  /** The class of a code point, -1 for one in no range. */
-  private classOf(point: number): number {
-    let [lo, hi] = [0, this.classes.length];
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const [first, last, found] = this.classes[mid] as readonly [number, number, number];
-      if (point < first) hi = mid;
-      else if (point > last) lo = mid + 1;
-      else return found;
-    }
-    return -1;
+/** The class of a code point, -1 for one in no range. */
+function classOf(pattern: Pattern, point: number): number {
+  let [lo, hi] = [0, pattern.classes.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const [first, last, found] = pattern.classes[mid] as readonly [number, number, number];
+    if (point < first) hi = mid;
+    else if (point > last) lo = mid + 1;
+    else return found;
   }
+  return -1;
 }
 
 export class PatternType extends Type<Pattern> {

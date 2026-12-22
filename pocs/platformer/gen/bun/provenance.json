@@ -434,5 +434,5 @@
 {"file":"test/hop/world.ts","start":65,"end":68,"level":"decl","kind":"test","decl":"hop.world.rising_beside_the_crawler","origin":"hop/world.slg:316"},
 {"file":"test/hop/world.ts","start":70,"end":73,"level":"decl","kind":"test","decl":"hop.world.under_the_mover","origin":"hop/world.slg:325"},
 {"file":"test/hop/world.ts","start":75,"end":78,"level":"decl","kind":"test","decl":"hop.world.falling_fast_onto_the_floor","origin":"hop/world.slg:329"},
-{"file":"test/pretend.ts","start":12,"end":12,"level":"stmt","kind":"statement","decl":"","origin":"cli/pretend.slg:6"}
+{"file":"test/pretend.ts","start":11,"end":11,"level":"stmt","kind":"statement","decl":"","origin":"cli/pretend.slg:6"}
 ]}

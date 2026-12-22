@@ -68,11 +68,11 @@ function why(ended: Ended, w: Watch): string {
 }
 
 /** Run a command to its end, or until it reaches a limit. */
-export async function capture(command: string[], limits: Limits = RUN_LIMITS, env: Record<string, string> = {}): Promise<Ran> {
+export async function capture(command: string[], limits: Limits = RUN_LIMITS, env: Record<string, string> = {}, cwd = ROOT): Promise<Ran> {
   const began = now();
   // Its own process group, so that a limit counts and ends the workers and the shells a runner starts as well.
   const child = Bun.spawn(command, {
-    cwd: ROOT,
+    cwd,
     env: { ...process.env, ...env },
     stdin: "ignore",
     stdout: "pipe",

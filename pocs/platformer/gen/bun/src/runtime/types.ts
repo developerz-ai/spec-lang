@@ -641,6 +641,11 @@ export function noMatch(): never {
   return stop("E-RUNTIME", "no arm matches");
 }
 
+/** The end of a body that every path has left before. */
+export function unreachable(): never {
+  return stop("E-RUNTIME", "the end of a body that has a value");
+}
+
 /** A constant: computed once, on first use. */
 export function lazy<T>(make: () => T): () => T {
   let done = false;

@@ -205,7 +205,8 @@ export class Draw<W> {
     const n = this.known();
     if (n === undefined) return undefined;
     const way = this.rng.below(8);
-    const near = way === 0 ? n - (this.known() ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
+    const near =
+      way === 0 ? n - (this.known() ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
     return BigInt.asIntN(128, near) === near ? near : undefined;
   }
 

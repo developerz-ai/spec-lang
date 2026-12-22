@@ -1,7 +1,7 @@
 //! The program's checks as a test suite: each `test` a function in `test/<module>.ts`, and `test/checks.ts`, every
 //! check in the order and with the names `spec-lang test` uses.
 
-use crate::code::{Code, prec};
+use crate::code::{Code, Sink, prec};
 use crate::decl::{Body, Function};
 use crate::file::Printed;
 use crate::names::string_literal;
@@ -34,6 +34,7 @@ pub fn test_file(plan: &Plan<'_>, m: ModuleId) -> Option<Result<Printed, Vec<Dia
                 fills: false,
                 world: true,
                 guards: &[],
+                kept: None,
                 commit: Commit::ReadOnly,
                 result: &t.result,
                 result_check: t.result_check.as_ref(),
@@ -183,13 +184,24 @@ impl Out<'_, '_> {
                 format!("{{ test: {} }}", string_literal(&self.plan.lir.test(*parent).info.qualified))
             }
             Given::Place { place, value } => {
-                let Some(state) = place.whole_state() else { return UNPRINTED.into() };
+                let Some(state) = place.whole_state() else {
+                    return self.change(|code| code.assign(place, value, value.span));
+                };
                 let value = self.of_world(|code| code.expr(value).at(prec::ARROW));
                 let name = string_literal(&self.plan.lir.state(state).info.qualified);
                 format!("{{ state: {name}, value: {value} }}")
             }
-            Given::Do(_) | Given::Install { .. } => UNPRINTED.into(),
+            Given::Do(call) => self.change(|code| code.tail(call, Sink::Discard)),
+            Given::Install { .. } => UNPRINTED.into(),
         }
+    }
+
+    /// Statements that change the world.
+    fn change(&mut self, f: impl FnOnce(&mut Code<'_, '_, '_>)) -> String {
+        let mut code = Code::new(self, true);
+        f(&mut code);
+        let world = if code.world_used { "w" } else { "" };
+        format!("{{ change: ({world}) => {{\n{}\n}} }}", code.finish().0.join("\n"))
     }
 
     /// `r.fnCase(boardSplitFn, () => [7n, 2n], { gives: () => [3n, 1n] })`.

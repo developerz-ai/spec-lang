@@ -64,7 +64,11 @@ What a passing check saw, so that two sides agree on values and not only on verd
 
 `--shard <i>/<n>` runs the checks whose index `k`, counted from 0 in reported order, has `k % n == i`, in one process on one core; anything but `0 <= i < n` is a usage error, exit 2. `--seed --runs --traces --steps --prefix` are `spec-lang test`'s.
 
-A batch project holds each program under `<name>/`; every other file is shared and its bytes do not depend on which programs are there (`Printer::batch`, `src/crates/lir/src/target.rs`). A result is kept under the hash of the program's files, the shared files and the target's toolchain, so a program is built again only when one of those changes.
+A batch project holds each program under `<name>/`; every other file is shared and its bytes do not depend on which programs are there (`Printer::batch`, `src/crates/lir/src/target.rs`). A result is kept under the hash of the program's files, the shared files, the target's toolchain and how the target is read (`strict.ts`), so a program is built again only when one of those changes.
+
+## What a strict reader says
+
+A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
 
 ## Time
 

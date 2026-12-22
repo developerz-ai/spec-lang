@@ -76,14 +76,7 @@ export function isTitle(t: string): boolean {
 /** fn is_tag (todo/model.slg:21): a tag is typed in a shell without quotes, and never reads as a flag */
 export function isTag(t: string): boolean {
   return (
-    (() => {
-      const left: bigint = 1n;
-      const right: bigint = rt.textSize(t);
-      if (!(left <= right)) return false;
-      const right2: bigint = 32n;
-      if (!(right <= right2)) return false;
-      return true;
-    })() &&
+    ((value: bigint) => 1n <= value && value <= 32n)(rt.textSize(t)) &&
     rt
       .byteList(rt.utf8(t))
       .every((it: bigint) => (97n <= it && it <= 122n) || (48n <= it && it <= 57n) || it === 45n) &&

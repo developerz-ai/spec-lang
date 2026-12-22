@@ -42,7 +42,6 @@ impl Code<'_, '_, '_> {
                 let sides = [written.first().copied(), written.get(1).copied()];
                 return self.equal(op, [arg(0), arg(1)], sides, ty(0));
             }
-            Prim::Not => return Text::new(format!("!{}", arg(0).at(prec::UNARY)), prec::UNARY),
             Prim::IntNeg if written.first().is_some_and(|e| matches!(e.kind, ExprKind::Int(n) if n > 0)) => {
                 return Text::new(format!("-{}", arg(0).s), prec::UNARY);
             }
@@ -76,6 +75,7 @@ impl Code<'_, '_, '_> {
                 let bytes = self.runtime("utf8", &[arg(0).s]);
                 return self.runtime("byteList", &[bytes.s]);
             }
+            Prim::TextMatches => Runtime("matches"),
             Prim::TextTrim => Runtime("trim"),
             Prim::TextLower => Method("toLowerCase"),
             Prim::TextStartsWith => Method("startsWith"),

@@ -1,6 +1,6 @@
 # emit-ts: the TypeScript printer
 
-> **Status `As of 2026-12-22`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target ts` agrees on every program that has an LIR; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
+> **Status `As of 2026-12-22`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target ts` agrees on every program that has an LIR, and TypeScript and Biome take what is printed without a warning; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
 
 ```bash
 spec-lang build <project> --target ts --tests --out <dir>   # then <dir>/bin/test: one JSON line per check
@@ -14,6 +14,7 @@ src/bin/corpus --target ts                                  # what the printed c
 | File | From |
 |---|---|
 | `src/<module>.ts` | one spec-lang module: its types, constants, `fn`s, rules and laws, each with its `.slg` line |
+| `src/patterns.ts` | only where the program has a `re".."`: each as the table the compiler made of it |
 | `src/machine.ts` | the world: every state, the effect handlers, save and restore |
 | `src/program.ts` | the program as data (`rt.Program`): rules, functions, laws, foreign calls |
 | `src/app.ts`, `src/main.ts` | an app's manifest as data (`rt.App`), and the entry point |
@@ -28,9 +29,10 @@ src/bin/corpus --target ts                                  # what the printed c
 |---|---|
 | `plan.rs` | names, import aliases, properties: what is decided once, before a file is printed |
 | `names.rs` `types.rs` | TypeScript's words and literals; `LTy` as a TypeScript type, `LTy` and `DTy` as runtime types |
+| `patterns.rs` | the program's patterns |
 | `file.rs` `out.rs` | one file being printed: its imports, its lines, where they come from |
 | `runtime.rs` | which files of the runtime a project gets: the ones that declare a name another file reads as `rt.name` |
-| `code/` | the body of one function: `stmt` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place`, one concern each; `known`, what TypeScript has narrowed |
+| `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place`, one concern each; `known`, what TypeScript has narrowed |
 | `pending.rs` `drawn.rs` | the forms of the LIR this printer refuses by name; the types its checks' runner cannot draw a value of |
 | `decl.rs` `module.rs` `machine.rs` `program.rs` `pretend.rs` `checks.rs` `app.rs` `project.rs` | a function; one kind of file each |
 | `layout/` | the text read back and laid out as `biome format` does |
@@ -47,6 +49,8 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | `Float` | `number`. `+`, `-`, `*` and `Math.sqrt` are the native ones; order is `rt.float`'s, one NaN after every number, native next to a literal |
 | a decimal nobody rounded | `rt.Exact`: an immutable reduced fraction, `price.times(rate).round(2, "half_even")` |
 | `Bytes` | `Uint8Array`, which nothing writes to |
+| `Regex` | a `rt.Pattern` of `src/patterns.ts`; `rt.matches(t, patterns.re0)` reads a text once |
+| what `try_call` gives | `rt.Attempt<T>`, told apart by `kind`: `Ok` with a `value`, `Err` with an `error` |
 | a range of anything but `Int` | `rt.RangeOf<T>`, which knows its type's order |
 | record, sum, `Option` | a plain object; a union told apart by `kind`. Variants that share a field share its property |
 | `List`, tuple | a `readonly` array |
@@ -54,6 +58,7 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
 | `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |
 | rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
+| `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
 
@@ -68,6 +73,8 @@ TypeScript refuses a comparison whose answer it has worked out (`l.kind === "Red
 ## Numbers against vectors
 
 `tests/values.rs` makes a program by hand from each line of `lir/vectors/values.tsv`, which a Python script works out from the definitions: the primitive on literals, on parameters, and the text of a value. The printed functions must give what the line says.
+
+`tests/bodies.rs` does the same for the statements, patterns, calls and start worlds that no source lowers to yet; what each gives is worked out by hand.
 
 ## The checks' runner
 
@@ -102,7 +109,7 @@ The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 an
 
 ## Limits
 
-- Judged on the corpus and the POCs, no proof. The judge does not run `tsc` or `biome` on what is printed; the POCs' gates do, for two programs.
+- Judged on the corpus and the POCs, no proof.
 - A `List` is an array, so `push` copies it: a loop that builds a list of n items takes n² steps.
 - The layout is Biome's for the forms of `sample.ts`. Of 4,500 random functions in that subset, `biome format` 2.3.8 would change 4, all long operands before a field or a call inside a template or a sum.
 - Biome 2.3.8 says of a few `number` literals, `5.684341886080802e-14` among them, that they lose precision. They read back exactly.

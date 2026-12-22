@@ -26,13 +26,13 @@ pub enum Stmt<'t> {
         what: Import<'t>,
         from: &'t str,
     },
-    /// `const` or `let`; `name` may be a pattern: `{ a, b }`.
+    /// `const` or `let`; `name` may be a pattern: `{ a, b }`. Only a `let` may go without a value.
     Let {
         export: bool,
         keyword: &'t str,
         name: Expr<'t>,
         ty: Option<Type<'t>>,
-        value: Expr<'t>,
+        value: Option<Expr<'t>>,
     },
     Return(Option<Expr<'t>>),
     Expr(Expr<'t>),

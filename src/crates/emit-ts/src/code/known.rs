@@ -8,6 +8,7 @@
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
+use spec_lang_ir::TypeId;
 use spec_lang_lir::node::{Expr, ExprKind, Logic, Pat, PatStep};
 use spec_lang_lir::{LTy, Prim};
 
@@ -21,7 +22,7 @@ pub(super) struct Known {
 
 impl Code<'_, '_, '_> {
     /// What `f` prints runs where `cond` was true, or false.
-    pub(super) fn under<T>(&mut self, cond: &Expr, holds: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+    pub fn under<T>(&mut self, cond: &Expr, holds: bool, f: impl FnOnce(&mut Self) -> T) -> T {
         self.apart(|c| {
             c.assume(cond, holds);
             f(c)
@@ -122,6 +123,12 @@ impl Code<'_, '_, '_> {
     /// Whether TypeScript may know that `subject` is not `value`.
     fn is_excluded(&self, subject: &str, value: &str) -> bool {
         self.known.iter().any(|k| k.subject == subject && k.is != (k.value == value))
+    }
+
+    /// Whether TypeScript knows that `subject` is of that variant, so that a field of it alone can be read.
+    pub(super) fn is_of_kind(&self, subject: &str, ty: TypeId, tag: u32) -> bool {
+        let kind = string_literal(super::expr::variant_name(self.out.plan.lir, ty, tag));
+        self.known.iter().any(|k| k.is && k.value == kind && k.subject.strip_suffix(".kind") == Some(subject))
     }
 
     /// Whether anything is known of `subject` or a part of it.

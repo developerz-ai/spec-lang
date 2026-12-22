@@ -31,7 +31,9 @@ impl Out<'_, '_> {
             LTy::Exact => self.rt_type("Exact"),
             LTy::Float => "number".into(),
             LTy::Bytes => "Uint8Array".into(),
-            LTy::Regex | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
+            LTy::Outcome(of) => self.generic("Attempt", &[of]),
+            LTy::Regex => self.rt_type("Pattern"),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.named_text(*id),
             LTy::Option(x) => self.generic("Option", &[x]),
             LTy::List(x) => readonly_array(&self.type_text(x)),
@@ -69,7 +71,8 @@ impl Out<'_, '_> {
             DTy::Text | DTy::Url | DTy::Token => "string".into(),
             DTy::Float => "number".into(),
             DTy::Bytes => "Uint8Array".into(),
-            DTy::Regex | DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
+            DTy::Regex => self.rt_type("Pattern"),
+            DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Where(of, _)
             | DTy::Qty(of, _)
             | DTy::Between { of, .. }
@@ -136,7 +139,9 @@ impl Out<'_, '_> {
                 let of = self.type_value(of);
                 self.measured(&of, unit)
             }
-            LTy::Regex | LTy::Data | LTy::Outcome(_) => UNPRINTED.into(),
+            LTy::Outcome(of) => format!("{}({})", self.rt("attempt"), self.type_value(of)),
+            LTy::Regex => self.rt("pattern"),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.named_value(*id),
             LTy::Option(x) => format!("{}({})", self.rt("option"), self.type_value(x)),
             LTy::List(x) => format!("{}({})", self.rt("list"), self.type_value(x)),
@@ -178,7 +183,8 @@ impl Out<'_, '_> {
                 let of = self.declared_value(of);
                 self.measured(&of, unit)
             }
-            DTy::Regex | DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
+            DTy::Regex => self.rt("pattern"),
+            DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Between { of, lo, hi, inclusive } => {
                 let ends = [lo, hi].map(|n| int_literal(*n, if **of == DTy::Time { &LTy::Time } else { &LTy::Int }));
                 format!("{}({}, {}, {inclusive})", self.rt("between"), self.declared_value(of), ends.join(", "))

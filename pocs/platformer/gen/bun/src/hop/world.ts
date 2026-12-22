@@ -99,7 +99,7 @@ export function start(w: World, level: bigint): null {
 /** rule lose (hop/world.slg:44): a hit or a fall costs a life and sends the hero back to the start; the last one ends the game */
 export function lose(w: World, why: string): null {
   return rt.atomic(w, () => {
-    if (!(w.mode.kind === "Playing")) rt.fail("Over");
+    if (w.mode.kind !== "Playing") rt.fail("Over");
     w.fx.out.line(`${w.ticks} ${why}`);
     w.lives = rt.check(rt.inRange(0n, 3n, true), rt.sub(w.lives, 1n));
     w.player = model.Player.make([w.stage.start]);
@@ -114,7 +114,7 @@ export function lose(w: World, why: string): null {
 /** rule step (hop/world.slg:56): one tick of play: carry, steer, jump, fall, then everything the hero touches */
 export function step(w: World, pad: model.Pad): null {
   return rt.atomic(w, () => {
-    if (!(w.mode.kind === "Playing")) rt.fail("Over");
+    if (w.mode.kind !== "Playing") rt.fail("Over");
     const t = rt.add(w.ticks, 1n);
     w.ticks = t;
     const was = w.player;

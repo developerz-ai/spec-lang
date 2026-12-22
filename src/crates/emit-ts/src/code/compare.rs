@@ -10,20 +10,53 @@ use spec_lang_lir::{LTy, Prim};
 
 impl Code<'_, '_, '_> {
     pub(super) fn compare(&mut self, first: &Expr, links: &[(Prim, Expr)]) -> Text {
-        let last = links.len().saturating_sub(1);
-        let read_again = links.iter().take(last).all(|(_, x)| is_read(x) || is_literal(x));
-        if !read_again || !self.in_order(first, links) {
+        // Two links read a side between them.
+        let twice = |i: usize, x: &Expr| i + 1 < links.len() && !is_read(x) && !is_literal(x);
+        let any = links.iter().enumerate().any(|(i, (_, x))| twice(i, x));
+        if !self.in_order(first, links) || any && !self.is_eager(first, links, twice) {
             return self.compare_held(first, links);
         }
-        let mut left = first;
-        let mut parts = Vec::new();
-        for (op, right) in links {
-            let sides = if op.is_containment() { [right, left] } else { [left, right] };
-            let texts = sides.map(|x| self.operand(*op, x));
-            parts.push(self.prim(*op, &texts, &sides, &LTy::Bool));
+        // `((value: bigint) => 1n <= value && value <= 32n)(rt.textSize(t))`
+        let (mut params, mut values, mut parts) = (Vec::new(), Vec::new(), Vec::new());
+        self.locals.push();
+        let mut left: (&Expr, Option<Text>) = (first, None);
+        for (i, (op, x)) in links.iter().enumerate() {
+            let mut name = None;
+            if twice(i, x) {
+                values.push(self.expr(x).s);
+                let value = self.locals.fresh("value");
+                params.push(format!("{value}: {}", self.out.type_text(&x.ty)));
+                name = Some(Text::atom(value));
+            }
+            let right = (x, name);
+            let sides = if op.is_containment() { [&right, &left] } else { [&left, &right] };
+            let texts = sides.map(|(x, name)| name.clone().unwrap_or_else(|| self.operand(*op, x)));
+            parts.push(self.prim(*op, &texts, &sides.map(|(x, _)| *x), &LTy::Bool));
             left = right;
         }
-        super::all_of(parts)
+        self.locals.pop();
+        let chain = super::all_of(parts);
+        if params.is_empty() {
+            return chain;
+        }
+        let holds = chain.at(prec::ARROW);
+        Text::new(format!("(({}) => {holds})({})", params.join(", "), values.join(", ")), prec::CALL)
+    }
+
+    /// Whether nobody can tell that the sides `held` says are evaluated before all others, and though the chain was
+    /// false before their turn.
+    fn is_eager(&self, first: &Expr, links: &[(Prim, Expr)], held: impl Fn(usize, &Expr) -> bool) -> bool {
+        let effects = |x: &Expr| self.out.plan.facts.expr(x);
+        let mut before = vec![effects(first)];
+        for (i, (_, x)) in links.iter().enumerate() {
+            let does = effects(x);
+            if !held(i, x) {
+                before.push(does);
+            } else if i > 0 && !(does.is_total() && !does.changes()) || !before.iter().all(|b| b.commutes(&does)) {
+                return false;
+            }
+        }
+        true
     }
 
     /// Whether JavaScript evaluates the sides in the program's order: `x in c` prints as `c.has(x)`.
@@ -50,6 +83,28 @@ impl Code<'_, '_, '_> {
             }
             c.line("return true;");
         })
+    }
+
+    /// `not e`: the opposite of an equality is the other one.
+    pub fn negation(&mut self, e: &Expr) -> Text {
+        let equality = match &e.kind {
+            ExprKind::Prim { op, args, .. } => args.as_slice().split_first().map(|(a, rest)| (*op, a, rest.first())),
+            ExprKind::Compare { first, links } => match links.as_slice() {
+                [(op, x)] => Some((*op, &**first, Some(x))),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((op @ (Prim::Eq | Prim::Ne), a, Some(b))) = equality {
+            let opposite = if op == Prim::Eq { Prim::Ne } else { Prim::Eq };
+            let texts = [a, b].map(|x| self.operand(opposite, x));
+            return self.prim(opposite, &texts, &[a, b], &LTy::Bool);
+        }
+        let text = self.expr(e);
+        match text.s.strip_prefix('!') {
+            Some(said) if text.prec == prec::UNARY => Text::new(said, prec::UNARY),
+            _ => Text::new(format!("!{}", text.at(prec::UNARY)), prec::UNARY),
+        }
     }
 
     /// An argument of a primitive; a variant without data that `==` compares is only its kind.

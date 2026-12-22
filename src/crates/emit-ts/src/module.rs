@@ -132,18 +132,42 @@ impl<'l> Out<'_, 'l> {
     fn func(&mut self, f: &'l Func, world: bool) {
         self.declaration("fn", &f.info, |out| {
             let body = out.body(&f.body, &f.info, &f.params, &f.result);
+            let kept = out.kept(f);
             out.function(&Function {
                 info: &f.info,
                 params: &f.params,
                 fills: true,
                 world,
-                guards: &[],
+                guards: &f.guards,
+                kept,
                 commit: Commit::ReadOnly,
                 result: &f.result,
                 result_check: f.result_check.as_ref(),
                 body,
             });
         });
+    }
+
+    /// Where the results of a `fn` with `@memo` are kept, which this declares.
+    fn kept(&mut self, f: &Func) -> Option<String> {
+        let plan = self.plan;
+        let (size, name) = (f.memo?, plan.kept(&f.info)?);
+        // Results are kept by the text of the arguments, and a function has none of its own.
+        if f.params.iter().any(|p| !p.ty.comparable()) {
+            self.unsupported(f.info.span, "`@memo` on a `fn` that takes a function");
+        }
+        let args: Vec<String> = f.params.iter().map(|p| self.type_text(&p.ty)).collect();
+        let types: Vec<String> = f.params.iter().map(|p| self.type_value(&p.ty)).collect();
+        let result = self.type_text(&f.result);
+        let make = self.rt("memo");
+        let tuple = self.rt("tuple");
+        self.file.line(format!(
+            "const {name} = {make}<readonly [{}], {result}>({size}, () => {tuple}({}));",
+            args.join(", "),
+            types.join(", ")
+        ));
+        self.file.blank();
+        Some(name.to_string())
     }
 
     fn rule(&mut self, r: &'l Rule, commit: Commit) {
@@ -155,6 +179,7 @@ impl<'l> Out<'_, 'l> {
                 fills: true,
                 world: true,
                 guards: &r.guards,
+                kept: None,
                 commit,
                 result: &r.result,
                 result_check: r.result_check.as_ref(),
@@ -172,6 +197,7 @@ impl<'l> Out<'_, 'l> {
                 fills: false,
                 world,
                 guards: &[],
+                kept: None,
                 commit: Commit::ReadOnly,
                 result: &LTy::Bool,
                 result_check: None,

@@ -56,8 +56,9 @@ export class Seen {
         this.within(type.keys, k);
         this.within(type.values, x);
       }
-    } else if (type instanceof rt.TupleType) type.items.forEach((t, i) => this.within(t, (v as readonly unknown[])[i]));
-    else if (type instanceof rt.RecordType) this.fields(type.fields, v);
+    } else if (type instanceof rt.TupleType) {
+      for (const [i, t] of type.items.entries()) this.within(t, (v as readonly unknown[])[i]);
+    } else if (type instanceof rt.RecordType) this.fields(type.fields, v);
     else if (type instanceof rt.SumType && !type.builtin) {
       this.fields(type.variantOf(v as { readonly kind: string })?.fields ?? [], v);
     }

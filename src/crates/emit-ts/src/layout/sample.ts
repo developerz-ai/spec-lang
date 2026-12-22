@@ -83,6 +83,7 @@ const made = new rt.SumType<Colour>("props.Colour", (aFunction) => aFunction.tha
 const indexed =
   table[0].a + rows[aLongNameOfAnIndex + anotherLongNameOfAnIndex * aThirdLongNameOfAnIndex - theFourth1][1];
 let assigned = 0n;
+let later: ReadonlyMap<string, bigint>;
 let union: "first variant" | "second variant" | "third variant" | "fourth variant" | "fifth variant" | "sixth" =
   "sixth";
 

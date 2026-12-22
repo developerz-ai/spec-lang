@@ -132,6 +132,46 @@ fn both(up: Bool) -> Int = {
     assert!(both.contains("let x: bigint = 2n;"), "{both}");
 }
 
+/// A value that takes statements has them before it: only where none can stand is a function called for them.
+#[test]
+fn a_value_reads_as_it_would_be_written_by_hand() {
+    let (m, _) = module(
+        r"
+fn even(n: Int) -> Option[Int] = if n mod 2 == 0 then Some(n) else none;
+fn chosen(n: Int) -> Int = {
+  let h = match even(n) { Some(x) => x; none => 0; }
+  return h + n;
+}
+fn short(t: Text) -> Bool = 1 <= t.size <= 8;
+fn next(a: Int, b: Int) -> Bool = a < b + 1 < b * 2;
+fn apart(a: Int, b: Int) -> Bool = not (a == b);
+fn late(a: Int, b: Int) -> Bool = a < b < b * 2 < 8;
+",
+    );
+    let chosen = "\
+let h: bigint;
+const subject = even(n);
+if (subject.kind === \"Some\") {
+const x = subject.value;
+h = x;
+} else if (subject.kind === \"none\") {
+h = 0n;
+} else {
+rt.noMatch();
+}
+return rt.add(h, n);";
+    assert_eq!(body(&m, "chosen"), chosen);
+    assert_eq!(body(&m, "short"), "return ((value: bigint) => 1n <= value && value <= 8n)(rt.textSize(t));");
+    let next = "return ((value: bigint) => a < value && value < rt.mul(b, 2n))(rt.add(b, 1n));";
+    assert_eq!(body(&m, "next"), next);
+    assert_eq!(body(&m, "apart"), "return a !== b;");
+    // `b * 2` may overflow, and is not evaluated when `a < b` is false.
+    assert!(
+        body(&m, "late").contains("if (!(left < right)) return false;\nconst right2: bigint = rt.mul(b, 2n);"),
+        "{m}"
+    );
+}
+
 #[test]
 fn nothing_is_printed_after_a_statement_that_never_ends() {
     let (m, _) = module(
