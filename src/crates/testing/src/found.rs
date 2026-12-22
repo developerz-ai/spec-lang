@@ -51,6 +51,8 @@ impl Found {
                     Some(w) => json.set("start", named(&mut states(p).zip(&w.states))?),
                     None => json,
                 };
+                // Only a program that draws has a use for it.
+                let json = if p.draws() { json.set("seed", t.seed) } else { json };
                 json.set("prefix", calls(&t.prefix)?)
                     .set("steps", calls(&t.steps)?)
                     .set("with", named(&mut t.others.iter().map(|(name, v)| (name.clone(), v)))?)
@@ -87,8 +89,13 @@ impl Found {
                 let with = json.get("with")?.as_obj()?;
                 let params = p.law(l).params.iter().enumerate().filter(|(i, _)| *i != traced);
                 let others = params.map(|(_, q)| Some((q.name.clone(), decode(p, with.get(&q.name)?)?)));
+                let seed = match json.get("seed") {
+                    Some(written) => u64::try_from(written.as_int()?).ok()?,
+                    None => 0,
+                };
                 Counterexample::Trace(BrokenTrace {
                     start,
+                    seed,
                     prefix: calls(json.get("prefix")?)?,
                     steps: calls(json.get("steps")?)?,
                     others: others.collect::<Option<_>>()?,

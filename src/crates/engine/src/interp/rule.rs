@@ -29,7 +29,8 @@ impl Interp<'_> {
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.machine.bound.get_or_insert_with(|| env.values());
         self.access(&mut env, &d.access)?;
-        if let Some(reply) = self.replay(&mut env, d)? {
+        let keyed = self.keyed(&mut env, r, d)?;
+        if let Some(reply) = keyed.as_ref().map_or(Ok(None), |call| self.replay(call))? {
             return Ok(reply);
         }
         self.entry_moves(&mut env, &d.entry_moves)?;
@@ -42,7 +43,9 @@ impl Interp<'_> {
         };
         self.check_result(&env, &d.info, &d.result, &v)?;
         self.check_post(&mut env, &d.info, &d.post, &v)?;
-        self.keep_reply(&mut env, d, &v)?;
+        if let Some(call) = keyed {
+            self.keep_reply(call, &v);
+        }
         Ok(v)
     }
 

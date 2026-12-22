@@ -1,0 +1,21 @@
+// world-given pins (module hall.lamps): one of two modules that know nothing of each other.
+
+state lit: Set[Int];
+
+@why("a lamp is lit once")
+@uses(lit.write)
+@guard(not (no in lit) else Lit)
+pub rule light(no: Int) = {
+  lit.insert(no);
+}
+
+@why("dark again")
+@uses(lit.write)
+pub rule darken() = {
+  lit = Set();
+}
+
+@why("answers, changes no state, and keeps its answer")
+@idempotent(asked)
+@uses(lit.read)
+pub rule how_many(asked: Int) -> Int = lit.size;

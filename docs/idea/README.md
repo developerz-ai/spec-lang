@@ -60,7 +60,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
-| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; on the engine, a `build` refuses it | yes | world-events |
+| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
 | `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
 | `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
@@ -74,6 +74,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
+| `@given` several tests, or a test after a state; the engine runs it, the printers refuse it | yes | world-given |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | refused | E-UNSUPPORTED/trigger-every, E-UNSUPPORTED/trigger-tick |
@@ -81,7 +82,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@fails` | refused | E-UNSUPPORTED/note-fails |
 | `@within` `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
-| `@retry` `@idempotent` | refused | E-UNSUPPORTED/note-retry, E-UNSUPPORTED/note-idempotent |
+| `@idempotent` on a `rule`; the engine runs it, the printers refuse it | yes | world-idempotent |
+| `@retry` | refused | E-UNSUPPORTED/note-retry |
 | `@access` | refused | E-UNSUPPORTED/note-access |
 | `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@assume` `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
@@ -93,8 +95,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `entries`, `a.div(b, floor)`, `round` | refused | E-UNSUPPORTED/map-entries, E-NAME-UNKNOWN/core-div, E-TYPE-MISMATCH/core-round |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
-| `Time`, `now()`, `clock` | refused | E-NAME-UNKNOWN/type-time, E-NAME-UNKNOWN/core-now, E-NAME-UNKNOWN/core-clock |
-| `random` | refused | E-NAME-UNKNOWN/core-random |
+| `Time`, `now()`, `clock` | refused | E-NAME-UNKNOWN/type-time, E-NAME-UNKNOWN/core-now, E-UNSUPPORTED/core-clock |
+| `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
+| `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Bytes` `Float` `Decimal` `Money` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-float, E-NAME-UNKNOWN/type-decimal, E-NAME-UNKNOWN/type-money, E-NAME-UNKNOWN/type-token |
 | `u8 ... i64`, `Replicated[T, how]`, function types | refused | E-NAME-UNKNOWN/type-sized-int, E-NAME-UNKNOWN/type-replicated, E-UNSUPPORTED/type-function |
 | **Expressions** | | |

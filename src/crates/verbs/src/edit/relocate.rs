@@ -7,7 +7,7 @@ use super::words::{Word, declared, replaced, words};
 use super::{Files, is_name};
 use crate::Loaded;
 use crate::project::file_of;
-use spec_lang_ir::{DeclRef, Module, ModuleId, NameTarget, Program, UseItem};
+use spec_lang_ir::{DeclRef, HandlerId, Module, ModuleId, NameTarget, PretendId, Program, UseItem};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +32,7 @@ pub(crate) fn relocate(loaded: &Loaded, tree: &Tree, all: &[At], to: &str) -> Re
         mover.moved.insert(entry.r);
         in_order.insert(at, entry.r);
     }
+    mover.keeps_who_answers()?;
     let mut files = Files::new();
     let mut texts: BTreeMap<usize, String> = BTreeMap::new();
     for (i, f) in tree.files.iter().enumerate() {
@@ -89,6 +90,41 @@ struct Mover<'p> {
 }
 
 impl Mover<'_> {
+    /// Tests run the one pretend beside its handler that has to be told nothing, so where the two stand says who
+    /// answers. An error when that is another one, or none, after the move.
+    fn keeps_who_answers(&self) -> Result<(), String> {
+        let module = |d: DeclRef| match self.moved.contains(&d) {
+            true => self.to,
+            false => self.p.module(self.p.info(d).module).name.as_str(),
+        };
+        for (h, handler) in (0..).map(HandlerId).zip(&self.p.handlers) {
+            let home = module(DeclRef::Handler(h));
+            let ready = (0..)
+                .map(PretendId)
+                .zip(&self.p.pretends)
+                .filter(|(id, x)| x.handler == h && x.is_ready() && module(DeclRef::Pretend(*id)) == home);
+            let ready: Vec<PretendId> = ready.map(|(id, _)| id).collect();
+            let answers = if let [one] = ready[..] { Some(one) } else { None };
+            if answers == handler.pretend {
+                continue;
+            }
+            let name = |x: PretendId| self.p.qualified(&self.p.pretend(x).info);
+            return Err(match (handler.pretend, answers) {
+                (Some(x), _) => format!(
+                    "tests run `{}` for `{}` because it stands beside it: they go together",
+                    name(x),
+                    self.p.qualified(&handler.info)
+                ),
+                (None, x) => format!(
+                    "tests would run {} for `{}`, which nothing answers for now",
+                    x.map_or("nothing".to_string(), |x| format!("`{}`", name(x))),
+                    self.p.qualified(&handler.info)
+                ),
+            });
+        }
+        Ok(())
+    }
+
     /// Whether a word stands in a declaration that goes.
     fn inside(&self, s: Span) -> bool {
         self.moved

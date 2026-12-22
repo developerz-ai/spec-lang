@@ -1,8 +1,9 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
 use super::Program;
-use crate::expr::{Callee, ExprKind};
+use crate::expr::{Callee, Effect, ExprKind};
 use crate::ids::*;
+use crate::native::EngineOp;
 use crate::ty::TraceSet;
 use crate::visit::{exprs_of, walk_expr};
 use std::collections::BTreeSet;
@@ -37,6 +38,22 @@ impl Program {
             }
         }
         out
+    }
+
+    /// Whether the program asks for a number or an identity of its own: `random.int(..)`, `Id.fresh()`.
+    pub fn draws(&self) -> bool {
+        let is_draw = |e: Effect| {
+            let op = self.effect_op(e).and_then(|o| o.native);
+            matches!(op, Some(EngineOp::RandomInt | EngineOp::RandomToken | EngineOp::IdFresh))
+        };
+        let mut found = false;
+        for e in self.own().flat_map(|d| exprs_of(self, d)) {
+            walk_expr(self, e, &mut |x| match &x.kind {
+                ExprKind::Call { callee: Callee::Effect(e), .. } | ExprKind::EffectRead(e) => found |= is_draw(*e),
+                _ => {}
+            });
+        }
+        found
     }
 
     /// The events that some rule of the program emits.

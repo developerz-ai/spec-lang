@@ -15,6 +15,12 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let mut given = Vec::new();
+    // The engine puts such worlds together; no backend does. A pretend is installed before all of them, wherever it is.
+    let mut worlds = d.given.iter().filter(|g| !matches!(g, ir::Given::Install { .. })).skip(1);
+    let after = worlds.find_map(|g| if let ir::Given::Test { span, .. } = g { Some(*span) } else { None });
+    if let Some(span) = after {
+        return Err(Diag::unsupported(span, "a test after another item of a `@given`"));
+    }
     for g in &d.given {
         given.push(match g {
             ir::Given::Place { place, value, .. } => {

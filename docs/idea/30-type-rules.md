@@ -305,7 +305,9 @@ Between steps a task body must be deterministic, which is why clock and random r
 **Tests.**
 
 ```text
-Ts-Given    build W0: @given items left to right; a test name contributes its final world; handlers install
+Ts-Given    build W0: @given items left to right; a test name contributes, of its final world, every module
+            it changed; a state may follow a test and replace a part of it; any other two items that give
+            one module differently are E-WORLD; handlers install
 Ts-Row      a @cases row on a test is one run: W0, the row's arguments, the body. `args -> v` holds when
             every step holds and the body's return equals v; `args -> fail E`, when E ends the body
 Ts-When     call;              perform the step, then run Q to quiescence in seeded order (time does not move)

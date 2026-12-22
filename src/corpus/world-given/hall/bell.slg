@@ -1,0 +1,28 @@
+// world-given pins (module hall.bell): a handler of the program and two pretends for it.
+
+@uses(bell.write)
+handler bell {
+  @uses(bell.write)
+  rule strike(times: Int);
+}
+
+handler Loud() = {
+  bell.strike(times) -> ();
+}
+
+handler Broken(after: Int) = {
+  bell.strike(times) -> hold(times, after: after);
+}
+
+fn hold(times: Int, after: Int) = {
+  if times > after { fail Cracked; }
+}
+
+state strikes: Int = 0;
+
+@why("counts what was heard")
+@uses(strikes.write, bell.write)
+pub rule ring_out(times: Int) = {
+  bell.strike(times);
+  strikes = strikes + times;
+}

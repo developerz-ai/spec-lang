@@ -3,6 +3,7 @@
 use super::NoteSpec;
 use super::args::{NoteScope, Takes, clauses, dotted};
 use crate::error::IrError;
+use crate::expr::Expr;
 use crate::ids::{DeclRef, EventId, ModuleId, NoteId};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
@@ -20,7 +21,13 @@ pub(super) const SPECS: &[NoteSpec] = &[
         means_on: &[],
         repeats: true,
     },
-    NoteSpec { name: "idempotent", takes: Takes::one("a key"), on: &["rule", "task"], means_on: &[], repeats: false },
+    NoteSpec {
+        name: "idempotent",
+        takes: Takes::one("a key"),
+        on: &["rule", "task"],
+        means_on: &["rule"],
+        repeats: false,
+    },
     NoteSpec {
         name: "within",
         takes: Takes::Args { first: Some("a time"), named: &["per", "over"] },
@@ -31,6 +38,12 @@ pub(super) const SPECS: &[NoteSpec] = &[
 ];
 
 impl Lowerer {
+    /// `@idempotent(key)`: the key, over the parameters of the rule.
+    pub(crate) fn idempotent_of(&mut self, cx: &mut Cx, decl: &ast::Decl) -> R<Option<Expr>> {
+        let Some(key) = clauses(&decl.notes, "idempotent").next() else { return Ok(None) };
+        self.lower_expr(cx, key).map(Some).map_err(|e| e.with_at("idempotent"))
+    }
+
     /// Every `@on(trigger)` of `decl`: an event, or a trigger of the words its module may use.
     pub(crate) fn triggers_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
         let mut out = Vec::new();

@@ -194,6 +194,8 @@ If a parent fails, its children report `blocked by ana_accepts`: one cause, one 
 
 A `@given` world that breaks a law or flow is an error (`E-WORLD`). It sets its own module's state only; another module's world is one of that module's tests, named in `@given(stock.ten_left)`.
 
+The items of one `@given` are put together, left to right. A test gives every module it left other than it began; a state stands on top of a test before it. Two items that leave one module different are `E-WORLD`: neither is overruled without a word.
+
 The approval rendering of the two scenarios:
 
 ```text

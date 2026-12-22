@@ -134,6 +134,7 @@ fn shown(
     }
     let d = d.in_decl(&ctx.prog.qualified(&law.decl.info)).with_note(how.clone());
     let trace = BrokenTrace {
+        seed: run.seed,
         start: run.start,
         prefix: run.before.choices().to_vec(),
         steps: run.after.choices().to_vec(),
@@ -242,7 +243,8 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
             Err(laws) => refused_by = laws,
         }
     }
-    let run = generate(ctx, &mut rng, &law.calls, &law.prefix, start)
+    let world = seed_for(ctx.cfg.seed, &format!("{decl}#world"), u64::from(i));
+    let run = generate(ctx, &mut rng, &law.calls, &law.prefix, start, world)
         .map_err(|d| d.in_decl(&decl).with_note(format!("trace {i}, seed {seed}")))?;
     let sets = match broke_with {
         Some(others) => vec![others],

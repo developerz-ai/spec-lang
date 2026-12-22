@@ -73,7 +73,11 @@ impl Lowerer {
 
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
-        let info = DeclInfo { is_pub: decl.is_pub, ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span) };
+        let info = DeclInfo {
+            is_pub: decl.is_pub,
+            uses_span: decl.notes.iter().find(|n| n.path.dotted() == "uses").map(|n| n.span),
+            ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span)
+        };
         if let Tail::Children(_) = decl.tail
             && !matches!(kind.as_str(), "note" | "handler" | "kind")
         {

@@ -1,0 +1,11 @@
+// Each parent leaves the module another way, so neither world is the one that is meant.
+state n: Int = 0;
+rule up(by: Int) = { n = n + by; }
+test one = { up(1); assert n == 1; }
+test two = { up(2); assert n == 2; }
+@given(one, two) //~ E-WORLD
+test both = { assert n == 2; }
+@given(n -> 5, one) //~ E-WORLD
+test a_state_before_a_test = { assert n == 1; }
+@given(one, n -> 5)
+test a_state_on_top_of_a_test = { assert n == 5; }

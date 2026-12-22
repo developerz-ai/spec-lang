@@ -20,7 +20,7 @@ pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Opti
     if !fits(ctx, &law, &t)? {
         return None;
     }
-    let run = replay(ctx, &t.start, &t.prefix, &t.steps).ok()?;
+    let run = replay(ctx, &t.start, t.seed, &t.prefix, &t.steps).ok()?;
     let broke = judge(ctx, &law, &run.trace(), &t.others)?;
     if broke.how.weight() != Weight::Failed || never_allowed(&law, &run, &broke) {
         return None;

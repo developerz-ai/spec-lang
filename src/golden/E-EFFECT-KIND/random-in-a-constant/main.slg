@@ -1,0 +1,5 @@
+state n: Int = 0;
+const lucky = random.int(1..=6); //~ E-EFFECT-KIND
+rule up() = { n = lucky; }
+test t = { up(); assert n == lucky; }
+law same(tr: Trace[up]) = tr.states.all(s => s.n <= random.int(1..=6)); //~ E-EFFECT-KIND

@@ -65,6 +65,11 @@ impl<'p> Infer<'p> {
                 let r = p.rule(r);
                 let mut b = self.body(&r.info);
                 b.params(&r.params);
+                b.part(Part::Key, |b| {
+                    r.idempotent.iter().for_each(|key| {
+                        b.synth(key);
+                    });
+                });
                 b.guards(&r.guards);
                 let given = b.code(&r.body, r.result.as_ref());
                 self.inferred(d, r.result.as_ref(), given);

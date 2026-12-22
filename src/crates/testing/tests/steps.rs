@@ -69,3 +69,16 @@ fn a_long_run_says_how_much_is_left_out() {
     // The call, `var`, 501 questions, 500 answers and the reply.
     assert_eq!((run.lines().count(), run.lines().last()), (201, Some("... 804 more lines")));
 }
+
+/// The numbers it draws are those that broke the law, not others.
+#[test]
+fn a_run_told_again_draws_what_it_drew() {
+    let dice = "state thrown: List[Int];
+rule throw() = { thrown.push(random.int(1..=6)); }
+law no_pairs(t: Trace[throw]) = t.states.all(w => w.thrown.size != 2 or w.thrown[0] != w.thrown[1]);
+";
+    let told = run(dice, "m.no_pairs");
+    let (_, both) = told.rsplit_once("now [").unwrap();
+    let (first, second) = both.split_once(']').unwrap().0.split_once(", ").unwrap();
+    assert_eq!(first, second, "{told}");
+}

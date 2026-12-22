@@ -11,6 +11,7 @@
 //! | [`choice`] | what happens next in a trace |
 //! | [`config`] | how much is sampled |
 //! | [`digest`] | what a passing check saw, as one hash |
+//! | [`fresh`] | the identities a program makes |
 //! | [`outcome`] | what a check is when its runs ended differently |
 //! | [`parallel`] | numbered runs over threads, merged by number |
 //! | [`stack`] | the thread an evaluation runs on, and how deep it may nest |
@@ -21,6 +22,7 @@ pub mod choice;
 pub mod config;
 pub mod digest;
 pub mod draw;
+pub mod fresh;
 pub mod outcome;
 pub mod parallel;
 pub mod rng;

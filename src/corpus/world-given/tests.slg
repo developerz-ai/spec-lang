@@ -1,0 +1,118 @@
+// world-given pins: a `@given` with several items. Each test it names gives the modules it left other than they began, so
+// two tests about different modules start a third together; states stand on top of a test before them. Two items that
+// leave one module different are `E-WORLD` (src/golden/E-WORLD).
+
+use hall.bell;
+use hall.doors;
+use hall.lamps;
+
+test two_lamps = {
+  lamps.light(1);
+  lamps.light(2);
+  assert lamps.lit == Set(1, 2);
+}
+
+test front_door = {
+  doors.unlock("front");
+  assert doors.open == Set("front") and doors.moves == 1;
+}
+
+@given(two_lamps, front_door)
+test both_parents_are_there = {
+  assert lamps.lit == Set(1, 2) and doors.open == Set("front") and doors.moves == 1;
+  lamps.light(1) -> fail Lit;
+  doors.unlock("back");
+  assert doors.moves == 2;
+}
+
+@given(front_door, two_lamps)
+test in_either_order = {
+  assert lamps.lit == Set(1, 2) and doors.open == Set("front") and doors.moves == 1;
+}
+
+// Both parents left `hall.doors` as `front_door` did, one of them by starting there.
+@given(both_parents_are_there)
+test the_family_goes_on = {
+  assert doors.open == Set("back", "front") and lamps.lit.size == 2;
+}
+
+@given(front_door)
+test a_lamp_by_the_open_door = {
+  lamps.light(7);
+  assert doors.moves == 1;
+}
+
+@given(a_lamp_by_the_open_door, front_door)
+test parents_that_agree = {
+  assert lamps.lit == Set(7) and doors.moves == 1;
+}
+
+// A module that a test left as it began is not given by it, whatever happened on the way.
+test lit_and_dark = {
+  lamps.light(9);
+  lamps.darken();
+  assert lamps.lit == Set();
+}
+
+@given(two_lamps, lit_and_dark)
+test only_what_a_parent_changed = {
+  assert lamps.lit == Set(1, 2);
+}
+
+test rang = {
+  doors.ring(1);
+  assert doors.rings == 1;
+}
+
+// The second parent's kept replies come with its module, so the visit is a known one.
+@given(two_lamps, rang)
+test a_reply_is_kept_through_the_second_parent = {
+  doors.ring(1);
+  assert doors.rings == 1 and lamps.lit.size == 2;
+  doors.ring(2);
+  assert doors.rings == 2;
+}
+
+@given(bell.Loud())
+test heard = {
+  bell.ring_out(5);
+  assert bell.strikes == 5;
+}
+
+@given(bell.Broken(after: 3))
+test cracked = {
+  bell.ring_out(5) -> fail Cracked;
+  assert bell.strikes == 0;
+}
+
+// What answers comes from the parent that said so, wherever it stands.
+@given(two_lamps, cracked)
+test the_second_parents_bell = {
+  bell.ring_out(3);
+  bell.ring_out(4) -> fail Cracked;
+  assert bell.strikes == 3;
+}
+
+@given(cracked, two_lamps)
+test the_first_parents_bell = {
+  bell.ring_out(4) -> fail Cracked;
+}
+
+// Two that differ need a word from the test itself.
+@given(heard, cracked, bell.Broken(after: 1))
+test its_own_bell = {
+  bell.ring_out(2) -> fail Cracked;
+  bell.ring_out(1);
+  assert bell.strikes == 6;
+}
+
+test asked_in_the_dark = {
+  lamps.how_many(1) -> 0;
+}
+
+// The first parent changed no state, and what it was answered is still known.
+@given(asked_in_the_dark, two_lamps)
+test an_old_answer_stays = {
+  lamps.how_many(1) -> 0;
+  lamps.how_many(2) -> 2;
+}

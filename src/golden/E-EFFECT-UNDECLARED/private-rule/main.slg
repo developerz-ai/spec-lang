@@ -1,0 +1,9 @@
+// A rule that is not `pub` need not say what it does. What it says is held to all the same.
+state n: Int = 0;
+state m: Int = 0;
+rule says_nothing() = { n = n + 1; m = m + 1; }
+@uses(n.write)
+rule says_less() = { n = n + 1; m = m + 1; } //~ E-EFFECT-UNDECLARED
+@uses()
+rule says_none() = { n = n + 1; } //~ E-EFFECT-UNDECLARED
+test t = { says_nothing(); says_less(); says_none(); assert n == 3 and m == 2; }

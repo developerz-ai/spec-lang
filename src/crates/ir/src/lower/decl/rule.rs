@@ -28,6 +28,7 @@ impl Lowerer {
 
     pub(super) fn rule_body(&mut self, r: RuleId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let mut cx = self.params_cx(m, BodyKind::Rule, &decl.params);
+        let idempotent = self.idempotent_of(&mut cx, decl)?;
         let mut guards = Vec::new();
         for clause in clauses(&decl.notes, "guard") {
             let at = format!("guard[{}]", guards.len());
@@ -63,6 +64,7 @@ impl Lowerer {
             }
         };
         let x = &mut self.prog.rules[r.index()];
+        x.idempotent = idempotent;
         x.guards = guards;
         x.uses = uses;
         x.triggers = triggers;

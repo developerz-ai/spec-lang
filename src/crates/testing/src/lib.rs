@@ -17,6 +17,7 @@ pub mod counterexample;
 mod coverage;
 mod found;
 mod generate;
+mod given;
 mod law;
 mod missing;
 mod plan;

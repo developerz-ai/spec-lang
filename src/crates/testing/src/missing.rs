@@ -65,7 +65,7 @@ fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &TraceSet) -> Vec<World>
     let mut out = Vec::new();
     for i in 0..SAMPLE {
         let mut rng = Rng::new(seed_for(ctx.cfg.seed, &name, i));
-        if let Ok(run) = generate(ctx, &mut rng, &calls, &prefix, None) {
+        if let Ok(run) = generate(ctx, &mut rng, &calls, &prefix, None, i) {
             out.extend(run.worlds);
         }
     }

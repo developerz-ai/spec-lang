@@ -91,6 +91,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `verbs-premises` | 5 | premises of `implies` that are seldom true and are met, so `E-VACUOUS` is not said |
 | `rule-sets-anywhere` | 3 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
+| `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
+| `world-idempotent` | 12 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body |
+| `world-random` | 13 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended` |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
@@ -116,18 +119,18 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `Id[Org]` | `E-UNSUPPORTED` unsupported: the type `Id[Org]` | p01 to p04 |
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
 | `@access(..)` on a rule | `E-UNSUPPORTED` unsupported: the note `@access` on a `rule` | p01, p03 |
-| `@idempotent(request)` | `E-UNSUPPORTED` unsupported: the note `@idempotent` on a `rule` | p02 |
+| `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
 | `flow` with `@edge` | `E-UNSUPPORTED` unsupported: kind `flow` | p03 |
 | `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
-| `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | p03 |
+| `random.token()` | `E-UNSUPPORTED` unsupported: `random.token` | p03 |
 | `Time` | `E-NAME-UNKNOWN` no `Time` in scope | p04 |
 | `5min`, `7d`, `40s`, `1s` | `E-UNSUPPORTED` unsupported: the number `5min`: only whole numbers without a unit | p03, p04, p05 |
 | `now()` | `E-NAME-UNKNOWN` no `now` in scope | p04 |
 | `@on(every(1s))` | `E-UNSUPPORTED` unsupported: the trigger `every(1s)` | p04 |
 | `@on(tick(1Hz))` in a module without `use game` | `E-UNSUPPORTED` unsupported: the trigger `tick(1Hz)` | p05 |
 | `@given(clock.at(0s))` | `E-UNSUPPORTED` unsupported: the `@given` item `clock.at(0s)` (handlers are not implemented) | p03, p04, p05 |
-| `clock.advance(..)` | `E-NAME-UNKNOWN` no `clock` in scope | p03, p04, p05 |
+| `clock.advance(..)` | `E-UNSUPPORTED` unsupported: `clock.advance` | p03, p04, p05 |
 | `@given(m[k] -> v)` | `E-UNSUPPORTED` unsupported: the `@given` item `orgs[1] -> Org(limit: 3)` | p01 to p04 |
 | `crash` in `Trace[..]` | `E-NAME-UNKNOWN` no `crash` in scope | p03, p04 |
 | `t.within(d, p)` | `E-UNSUPPORTED` unsupported: `t.within`: liveness over traces, when the law runs | p04, p05 |
@@ -139,7 +142,7 @@ Found while writing the corpus. No program here pins them.
 
 1. **`Ok(v)` is a pattern, not a value.** `assert Ok(1) == Ok(1);` is `E-UNSUPPORTED`. So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
 2. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
-3. **Missing forms that are not `E-UNSUPPORTED`.** `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
+3. **Missing forms that are not `E-UNSUPPORTED`.** `a.div(b, floor)`, `now()`, `Id(1)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
 4. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
 5. **A text literal cannot hold `"` inside `{...}`.** `"{xs.join(",")}"` is a parse error: the grammar's `TEXT` token ends at the inner quote. This is the grammar, not the engine; the workaround is a `let`.
 

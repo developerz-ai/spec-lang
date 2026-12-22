@@ -40,7 +40,7 @@ struct Shrinker<'a, 'c, 'p> {
 impl Shrinker<'_, '_, '_> {
     /// Runs these calls and keeps the run, up to where it breaks the law, when it does so the same way.
     fn keep(&mut self, start: &Option<World>, prefix: &Choices, steps: &Choices) -> bool {
-        let Ok(run) = replay(self.ctx, start, prefix, steps) else { return false };
+        let Ok(run) = replay(self.ctx, start, self.best.seed, prefix, steps) else { return false };
         let Some(found) = judge(self.ctx, self.law, &run.trace(), self.others) else { return false };
         if !found.how.is_like(&self.broke.how) || never_allowed(self.law, &run, &found) {
             return false;

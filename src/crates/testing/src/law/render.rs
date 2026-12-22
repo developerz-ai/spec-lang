@@ -59,6 +59,10 @@ pub(super) fn counterexample(
         test.push_str(&format!("@given(\n{}\n)\n", given.join("\n")));
     }
     test.push_str(&format!("test {name}_counterexample = {{\n"));
+    if ctx.draws {
+        // The test's own world would draw other numbers.
+        test.push_str(&format!("  random.seed({});\n", run.seed));
+    }
     prefix.iter().for_each(|call| test.push_str(&format!("  {call}\n")));
     test.push_str("  // the trace starts here\n");
     trace.iter().for_each(|call| test.push_str(&format!("  {call}\n")));

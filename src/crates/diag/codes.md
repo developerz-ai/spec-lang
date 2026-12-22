@@ -35,8 +35,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-HOLE-TYPE` | a hole where no type is expected and none is written | `30` section 4 |
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
-| `E-EFFECT-UNDECLARED` | a `pub` rule's body has an effect its `@uses` does not list; a `fn` with `@uses` has one it does not list; a `pub fn` has a world effect (`keys.read`) and no `@uses` | `30` section 8 |
+| `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses` | `30` section 8 |
 | `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace | `30` section 8, E-Kind |
+| `E-WORLD` | two items of a `@given` that leave one module different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
 | `E-GUARD-FORM` | a `@guard` clause is not `condition else Error` | card, Core notes: `@guard(p else Err)` |
 | `E-UNSUPPORTED` | a form this toolchain does not implement yet; never a silent wrong answer | `src/README.md`, Limits |
@@ -98,7 +99,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
 | `E-UNIT-MISMATCH` | two units, currencies or widths that do not agree | numbers |
 | `E-UNIT-ROUND` | a literal that is not a whole number of its type's smallest unit | numbers |
-| `E-WORLD` | a `@given` world a law forbids; names the law and the nearest legal world | world |
 | `E-FLOW-EDGE` | an `@edge` that names no variant, no rule that writes the place, or a bad subject | access |
 | `E-FLOW-MOVE` | a rule writes a move no edge allows it | access |
 | `E-ACCESS-MISSING` | a rule or query reachable from outside that says nothing about its caller | access |

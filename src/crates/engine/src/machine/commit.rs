@@ -8,6 +8,9 @@ use crate::world::World;
 use spec_lang_ir::{ERR_TAG, OK_TAG, RuleId};
 use std::rc::Rc;
 
+/// How often a commit may lose before the store gives up on it: the card's "retry bound".
+const CONFLICT_BOUND: u32 = 5;
+
 impl Interp<'_> {
     /// `r(args)` in a body. A rule's call joins its commit; a test's is a commit of its own, and all it caused has
     /// happened before the test goes on.
@@ -42,7 +45,7 @@ impl Interp<'_> {
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let frame = std::mem::replace(&mut self.machine.frame, Frame::Rule(r));
         self.machine.bound = None;
-        let result = self.call_rule(r, args);
+        let result = self.ordered(r, args);
         self.machine.frame = frame;
         if self.world.flight.queue.last().is_some_and(|i| i.commit == self.world.flight.commits) {
             Rc::make_mut(&mut self.world.flight).commits += 1;
@@ -52,6 +55,24 @@ impl Interp<'_> {
             self.note_step(Event::call(r, args), &result, before);
         }
         result
+    }
+
+    /// The call, run again from its arguments each time its commit loses to another one (`store.conflict`). A call that
+    /// is refused commits nothing, so it loses nothing.
+    fn ordered(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+        for _ in 0..CONFLICT_BOUND {
+            if self.machine.faults.conflict == 0 {
+                return self.call_rule(r, args);
+            }
+            let (world, handlers) = (self.world.clone(), self.handlers.clone());
+            let reply = self.call_rule(r, args.clone())?;
+            if self.machine.faults.conflict == 0 {
+                return Ok(reply);
+            }
+            self.machine.faults.conflict -= 1;
+            (self.world, self.handlers) = (world, handlers);
+        }
+        Err(Halt::fail("Contended"))
     }
 
     /// `Ok(v)` or `Err(e)`; `None` of a run that stopped.

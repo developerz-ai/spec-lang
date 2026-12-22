@@ -136,7 +136,10 @@ impl<'p> Code<'_, 'p> {
                 let ty = self.ty(e)?;
                 ExprKind::Block(self.value_block(b, ty)?)
             }
-            K::EffectRead(x) => ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) },
+            K::EffectRead(x) => {
+                self.in_the_lir(*x, span)?;
+                ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) }
+            }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
             K::Num(_)
             | K::Quant(..)
@@ -231,6 +234,15 @@ impl<'p> Code<'_, 'p> {
         args.iter().map(|a| a.as_ref().map(|x| self.expr(x)).transpose()).collect()
     }
 
+    /// The handlers of core are not in the LIR.
+    fn in_the_lir(&self, x: ir::Effect, span: Span) -> R<()> {
+        let prog = self.low.prog;
+        if prog.is_core(&prog.handler(x.handler).info) {
+            return Err(self.unsupported(span, format!("`{}`", prog.effect_name(x))));
+        }
+        Ok(())
+    }
+
     fn call(&mut self, callee: Callee, args: &'p [Option<ir::Expr>], span: Span) -> R<ExprKind> {
         let prog = self.low.prog;
         Ok(match callee {
@@ -246,6 +258,7 @@ impl<'p> Code<'_, 'p> {
             }
             Callee::Variant(ty, tag) => ExprKind::Construct { ty, tag: Some(tag), args: self.args(args)? },
             Callee::Effect(x) => {
+                self.in_the_lir(x, span)?;
                 let Some(args) = self.args(args)?.into_iter().collect::<Option<Vec<Expr>>>() else {
                     return Err(self.unsupported(span, "an effect that takes a default"));
                 };

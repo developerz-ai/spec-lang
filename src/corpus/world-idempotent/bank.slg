@@ -1,0 +1,158 @@
+// world-idempotent pins: the first reply under a key is kept, with the arguments it was asked with. The same call again
+// gets that reply and changes nothing, whatever the guards would say by then; other arguments under the key are
+// `KeyReused`. A refusal is not kept, and neither is the reply of a call that a failing caller took back.
+
+event paid(request: Int, amount: Int);
+
+state balance: Int = 0;
+state heard: List[Int];
+state next: Int = 1;
+state tickets: List[Int];
+
+@why("a request that is sent again is paid once")
+@idempotent(request)
+@guard(amount > 0 else Nothing, balance < 100 else Full)
+@uses(balance.write, paid.emit)
+pub rule pay(request: Int, amount: Int, by: Text = "web") -> Int = {
+  balance = balance + amount;
+  paid.emit(request, amount: amount);
+  return balance;
+}
+
+@why("one line for each payment that was made")
+@on(paid)
+rule hear(request: Int) = {
+  heard.push(request);
+}
+
+@why("pays, and then thinks better of it")
+@uses(balance.write, paid.emit)
+pub rule pay_and_fail(request: Int) = {
+  pay(request, amount: 5);
+  fail Regret;
+}
+
+@why("the same request twice in one commit is one payment")
+@uses(balance.write, paid.emit)
+pub rule pay_twice(request: Int) -> Int = {
+  let first = pay(request, amount: 5);
+  let second = pay(request, amount: 5);
+  assert first == second;
+  return balance;
+}
+
+@why("the key is what it was when the call began, not what the body made of it")
+@idempotent(next)
+@uses(next.write, tickets.write)
+pub rule ticket() -> Int = {
+  tickets.push(next);
+  next = next + 1;
+  return next - 1;
+}
+
+@why("a key of two parts")
+@idempotent((shop, no))
+@uses(balance.write)
+pub rule refund(shop: Text, no: Int) = {
+  balance = balance - 1;
+}
+
+@why("another rule has keys of its own")
+@idempotent(request)
+@uses(balance.write)
+pub rule fee(request: Int) = {
+  balance = balance + 1;
+}
+
+test the_first_reply_is_kept = {
+  pay(1, amount: 30) -> 30;
+  pay(2, amount: 30) -> 60;
+  // Not 90, and not 60: what it answered then.
+  pay(1, amount: 30) -> 30;
+  balance -> 60;
+  heard -> [1, 2];
+}
+
+test other_arguments_are_another_request = {
+  pay(1, amount: 30) -> 30;
+  pay(1, amount: 31) -> fail KeyReused;
+  // A default counts as what it stands for, and so does who asks.
+  pay(1, amount: 30, by: "web") -> 30;
+  pay(1, amount: 30, by: "app") -> fail KeyReused;
+  balance -> 30;
+}
+
+test it_answers_though_the_guards_would_not = {
+  pay(1, amount: 100) -> 100;
+  pay(2, amount: 1) -> fail Full;
+  pay(1, amount: 100) -> 100;
+  // Decided before the guards, also when the answer is no.
+  pay(1, amount: 0) -> fail KeyReused;
+}
+
+test a_refusal_is_not_kept = {
+  pay(1, amount: 0) -> fail Nothing;
+  pay(1, amount: 7) -> 7;
+  pay(1, amount: 0) -> fail KeyReused;
+}
+
+test a_caller_that_fails_takes_the_reply_back = {
+  pay_and_fail(1) -> fail Regret;
+  balance -> 0;
+  heard -> [];
+  // Nobody has paid under 1 yet: any amount will do.
+  pay(1, amount: 8) -> 8;
+}
+
+test twice_in_one_commit = {
+  pay_twice(1) -> 5;
+  heard -> [1];
+}
+
+test the_key_is_from_before_the_body = {
+  // Each call finds another `next`, so none is a repeat.
+  ticket() -> 1;
+  ticket() -> 2;
+  ticket() -> 3;
+  tickets -> [1, 2, 3];
+}
+
+test each_rule_has_its_own_keys = {
+  pay(1, amount: 10);
+  fee(1);
+  fee(1);
+  refund("a", no: 1);
+  refund("a", no: 1);
+  refund("a", no: 2);
+  refund("b", no: 1);
+  // 10, one fee, three refunds.
+  balance -> 8;
+}
+
+@given(the_first_reply_is_kept)
+test a_child_knows_the_keys_of_its_parent = {
+  pay(2, amount: 30) -> 60;
+  pay(2, amount: 1) -> fail KeyReused;
+  balance -> 60;
+}
+
+test in_any_number(amounts: List[1..=9]) = {
+  var sum = 0;
+  var no = 0;
+  for a in amounts.take(9) {
+    no = no + 1;
+    sum = sum + a;
+    pay(no, amount: a);
+    pay(no, amount: a);
+  }
+  assert balance == sum and heard.size == no;
+}
+
+law a_no_changes_nothing(t: Trace[pay | pay_twice]) =
+  t.steps.all(s => s.event.is(pay(_, amount: _, by: _)) and s.reply.is(Err(_)) implies
+    s.after == s.before);
+
+// False: a trace asks with a key and arguments it has used before, and the reply is an old one.
+law every_yes_pays(t: Trace[pay_twice]) =
+  t.steps.all(s => s.event.is(pay_twice(_)) and s.reply.is(Ok(_)) implies
+    s.after.balance > s.before.balance);

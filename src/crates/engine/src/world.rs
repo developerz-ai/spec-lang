@@ -156,7 +156,7 @@ pub enum Entry {
 pub struct StepPath(pub Vec<u32>);
 
 /// The first call of an `@idempotent` rule with a key.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stored {
     pub args: Rc<Vec<Value>>,
     pub reply: Value,

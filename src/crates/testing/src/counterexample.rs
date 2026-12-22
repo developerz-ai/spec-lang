@@ -32,6 +32,8 @@ pub enum Counterexample {
 pub struct BrokenTrace {
     /// The random lawful world it starts from; `None`: the initial world.
     pub start: Option<World>,
+    /// What its world draws from.
+    pub seed: u64,
     /// What leads to the start of the trace. The law does not see it.
     pub prefix: Vec<Choice>,
     /// What makes the trace: its calls, and when what they cause runs.

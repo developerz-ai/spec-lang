@@ -75,6 +75,8 @@ pub(crate) struct TraceRun {
     /// A start world drawn from the types and laws, when the trace did not
     /// start from the initial world.
     pub(crate) start: Option<World>,
+    /// What its world draws from.
+    pub(crate) seed: u64,
     /// The steps that built the start world (not part of `t`).
     pub(crate) prefix: Vec<(Rc<Event>, Value)>,
     /// The choices that made them.
@@ -182,10 +184,13 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
 }
 
 /// An interpreter that keeps what happens, step by step, and lets a delivery come twice.
-fn traced<'p>(ctx: &Ctx<'p>, start: &Option<World>) -> Result<Interp<'p>, Diag> {
+fn traced<'p>(ctx: &Ctx<'p>, start: &Option<World>, seed: u64) -> Result<Interp<'p>, Diag> {
     let mut it = ctx.interp()?;
     if let Some(w) = start {
         it.world = w.clone();
+    }
+    if ctx.draws {
+        it.seed(seed);
     }
     it.machine.log = Some(Vec::new());
     it.machine.policy.again = true;
@@ -231,9 +236,10 @@ pub(crate) fn generate(
     calls: &[RuleId],
     prefix: &[RuleId],
     start: Option<World>,
+    seed: u64,
 ) -> Result<TraceRun, Diag> {
-    let mut it = traced(ctx, &start)?;
-    let mut run = TraceRun { start, ..TraceRun::default() };
+    let mut it = traced(ctx, &start, seed)?;
+    let mut run = TraceRun { start, seed, ..TraceRun::default() };
     let n_prefix = if run.start.is_some() { 0 } else { rng.below(u64::from(ctx.cfg.prefix) + 1) };
     // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
     let n_prefix = if prefix.is_empty() { 0 } else { n_prefix };
@@ -257,11 +263,12 @@ pub(crate) fn generate(
 pub(crate) fn replay(
     ctx: &Ctx<'_>,
     start: &Option<World>,
+    seed: u64,
     prefix: &[Choice],
     choices: &[Choice],
 ) -> Result<TraceRun, Diag> {
-    let mut it = traced(ctx, start)?;
-    let mut run = TraceRun { start: start.clone(), ..TraceRun::default() };
+    let mut it = traced(ctx, start, seed)?;
+    let mut run = TraceRun { start: start.clone(), seed, ..TraceRun::default() };
     for c in prefix {
         run.step(ctx, &mut it, c.clone())?;
     }

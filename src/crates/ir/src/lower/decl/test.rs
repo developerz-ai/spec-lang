@@ -98,15 +98,7 @@ impl Lowerer {
                 _ => Err(IrError::unsupported(a.span, format!("the `@given` item `{}`", self.prog.snippet(a.span)))),
             },
             _ => match self.binding_of(&cx, a) {
-                Some(Ok(Binding::Decl(DeclRef::Test(test)))) => {
-                    match before.iter().find(|g| matches!(g, Given::Test { .. })) {
-                        Some(_) => Err(IrError::unsupported(
-                            a.span,
-                            "a second test in `@given`: a world that two tests end in",
-                        )),
-                        None => Ok(Given::Test { test, span: a.span }),
-                    }
-                }
+                Some(Ok(Binding::Decl(DeclRef::Test(test)))) => Ok(Given::Test { test, span: a.span }),
                 Some(Err(d)) => Err(d),
                 _ => Err(IrError::unsupported(
                     a.span,

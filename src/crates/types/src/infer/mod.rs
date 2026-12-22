@@ -130,6 +130,8 @@ impl<'p> Infer<'p> {
 #[derive(Clone, Copy, Debug)]
 enum Part<'p> {
     Param(&'p str),
+    /// Of `@idempotent`.
+    Key,
     Guard(usize),
     Case(usize),
     Given(usize),
@@ -288,6 +290,7 @@ impl<'i, 'p> Body<'i, 'p> {
 fn at(parts: &[Part<'_>]) -> String {
     let one = |part: &Part<'_>| match part {
         Part::Param(name) => format!("param[{name}]"),
+        Part::Key => "idempotent".into(),
         Part::Guard(i) => format!("guard[{i}]"),
         Part::Case(i) => format!("case[{i}]"),
         Part::Given(i) => format!("given[{i}]"),

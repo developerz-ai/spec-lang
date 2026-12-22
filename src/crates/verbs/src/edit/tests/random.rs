@@ -283,14 +283,6 @@ impl Before {
         rng.pick(&all).map(|n| n.to_string())
     }
 
-    /// The whole name of a target.
-    fn named(&self, e: &Edit) -> Option<String> {
-        match self.tree.find(&e.target).ok()? {
-            Found::Decl(at) => Some(self.tree.name(&at)),
-            Found::Module(_) => None,
-        }
-    }
-
     fn compare(
         &self,
         project: &Project,
@@ -317,37 +309,49 @@ impl Before {
         self.uses(request, &new, after)
     }
 
-    /// Every declaration has the words it had, but those the request names.
+    /// Every declaration has the words it had, but those the request names. One inside another goes where that goes, and
+    /// its words are words of both.
     fn declarations(&self, request: &Request, now: &BTreeMap<String, String>) -> Result<(), String> {
+        let named: Vec<(At, &Edit)> = request
+            .edits
+            .iter()
+            .filter_map(|e| match self.tree.find(&e.target).ok()? {
+                Found::Decl(at) => Some((at, e)),
+                Found::Module(_) => None,
+            })
+            .collect();
+        let inside = |a: &At, b: &At| a.file == b.file && a.path.starts_with(&b.path);
         let mut left = now.clone();
         for (at, name) in self.tree.decls() {
-            let own: Vec<&Edit> = request.edits.iter().filter(|e| self.named(e).as_ref() == Some(&name)).collect();
-            if own.iter().any(|e| matches!(e.change, Change::Remove { at: None })) {
+            let above: Vec<&(At, &Edit)> = named.iter().filter(|(a, _)| inside(&at, a)).collect();
+            if above.iter().any(|(_, e)| matches!(e.change, Change::Remove { at: None })) {
                 if left.contains_key(&name) {
                     return Err(format!("{name} is not removed"));
                 }
                 continue;
             }
-            let new_name = own.iter().fold(name.clone(), |n, e| match &e.change {
-                Change::Rename { at: None, to } => format!("{}.{to}", n.rsplit_once('.').unwrap().0),
-                Change::Move { to } => format!("{to}.{}", n.rsplit_once('.').unwrap().1),
-                _ => n,
+            let new_name = above.iter().fold(name.clone(), |n, (a, e)| {
+                let segments: Vec<&str> = n.split('.').collect();
+                let (own, below) = segments.split_at(segments.len() - (at.path.len() - a.path.len()));
+                let (last, before) = own.split_last().unwrap();
+                let own = match &e.change {
+                    Change::Rename { at: None, to } => format!("{}.{to}", before.join(".")),
+                    Change::Move { to } => format!("{to}.{last}"),
+                    _ => own.join("."),
+                };
+                std::iter::once(own.as_str()).chain(below.iter().copied()).collect::<Vec<_>>().join(".")
             });
             let text = left.remove(&new_name).ok_or_else(|| format!("{name} is not there as {new_name}"))?;
-            let reworded: Vec<&&Edit> = own
-                .iter()
-                .filter(|e| {
-                    !matches!(e.change, Change::Rename { .. } | Change::Move { .. } | Change::Shift { at: None, .. })
-                })
-                .collect();
+            let touching: Vec<&(At, &Edit)> = named.iter().filter(|(a, _)| inside(&at, a) || inside(a, &at)).collect();
+            let only_shifted = |(a, e): &&(At, &Edit)| *a == at && matches!(e.change, Change::Shift { at: None, .. });
             let structural = |e: &Edit| matches!(e.change, Change::Rename { .. } | Change::Move { .. });
-            if reworded.is_empty() && !request.edits.iter().any(structural) && text != self.text(&at) {
+            if touching.iter().all(only_shifted) && !request.edits.iter().any(structural) && text != self.text(&at) {
                 return Err(format!("{name} is another text:\n{}\n---\n{text}", self.text(&at)));
             }
             let (more, less) = difference(words(self.text(&at)), words(&text));
             let (mut may_gain, mut may_lose) = self.structural(request);
-            for e in reworded {
-                self.part_words(&at, &e.change, &mut may_gain, &mut may_lose);
+            for (a, e) in touching {
+                self.part_words(a, &e.change, &mut may_gain, &mut may_lose);
             }
             if !covers(&may_gain, &more) || !covers(&may_lose, &less) {
                 return Err(format!("{name} gained {more:?} and lost {less:?}:\n{}\n---\n{text}", self.text(&at)));
@@ -398,7 +402,7 @@ impl Before {
         };
         let parts = self.parts(at);
         match change {
-            Change::Replace { at: None, .. } => add(lose, self.text(at)),
+            Change::Replace { at: None, .. } | Change::Remove { at: None } => add(lose, self.text(at)),
             Change::Replace { at: Some(part), .. } | Change::Remove { at: Some(part) } => {
                 let part = parts.iter().find(|p| p.name == *part).unwrap();
                 add(lose, self.tree.files[at.file].slice(part.span));

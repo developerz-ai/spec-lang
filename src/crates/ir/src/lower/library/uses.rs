@@ -53,6 +53,9 @@ impl Lowerer {
         let written = format!("{h}.{}", op.name);
         let i = self.operation(hid, op).map_err(|e| e.with_span(span))?;
         let o = &handler.ops[i];
+        if !self.core && o.native.is_some_and(|op| !op.is_performed()) {
+            return Err(IrError::unsupported(span, format!("`{written}`")));
+        }
         if o.params.is_some() != called {
             let msg =
                 if called { format!("`{written}` is read, not called") } else { format!("write `{written}(...)`") };
@@ -159,7 +162,14 @@ impl Lowerer {
         if let Some(Binding::Decl(DeclRef::Handler(h))) = one(m) {
             return Ok(Some(h));
         }
-        self.one_handler(name, span, self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.offered()))
+        let offered = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.offered());
+        Ok(self.one_handler(name, span, offered)?.or_else(|| self.core_handler(name)))
+    }
+
+    /// Core's own, which loses to one that the program or a library declares.
+    fn core_handler(&self, name: &str) -> Option<HandlerId> {
+        let mut core = self.prog.module(CORE).words.handlers.iter().copied();
+        core.find(|h| self.prog.handler(*h).info.name == name)
     }
 
     /// Every handler but those of core, which no program may name yet.

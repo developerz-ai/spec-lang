@@ -70,6 +70,13 @@ pub struct Pretend {
     pub arms: Vec<Option<PretendArm>>,
 }
 
+impl Pretend {
+    /// Whether it needs to be told nothing.
+    pub fn is_ready(&self) -> bool {
+        self.config.iter().all(|c| c.default.is_some())
+    }
+}
+
 #[derive(Debug)]
 pub struct PretendArm {
     pub params: Vec<String>,

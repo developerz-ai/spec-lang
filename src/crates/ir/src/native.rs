@@ -82,6 +82,13 @@ ops! {
     }
 }
 
+impl EngineOp {
+    /// Whether the interpreter performs it. A program that names another is refused where it does.
+    pub fn is_performed(self) -> bool {
+        matches!(self, EngineOp::RandomInt | EngineOp::RandomSeed | EngineOp::StoreConflict)
+    }
+}
+
 impl Native {
     /// Whether `foreign <lang>` names a stage of the toolchain.
     pub fn is_stage(lang: &str) -> bool {

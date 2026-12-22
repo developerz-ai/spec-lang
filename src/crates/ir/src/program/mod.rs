@@ -332,7 +332,7 @@ impl Program {
     pub fn ready_pretends(&self, h: HandlerId) -> Vec<PretendId> {
         let home = self.handler(h).info.module;
         let all = (0..).map(PretendId).zip(&self.pretends).filter(|(_, p)| p.handler == h && p.info.module == home);
-        all.filter(|(_, p)| p.config.iter().all(|c| c.default.is_some())).map(|(id, _)| id).collect()
+        all.filter(|(_, p)| p.is_ready()).map(|(id, _)| id).collect()
     }
 
     /// The pretend the engine runs for a handler when no test names one: the only one that could.
@@ -444,6 +444,8 @@ pub struct DeclInfo {
     pub why: Option<String>,
     /// Where that note stands.
     pub why_span: Option<Span>,
+    /// Where `@uses(...)` stands. One that lists nothing still says something: that there is nothing.
+    pub uses_span: Option<Span>,
     /// `@assume("reason")`.
     pub assume: Option<Assume>,
     /// `@pii @secret @tenant(x)` on the declaration.
@@ -469,6 +471,7 @@ impl DeclInfo {
             is_pub: false,
             why: None,
             why_span: None,
+            uses_span: None,
             assume: None,
             labels: Vec::new(),
             place: None,

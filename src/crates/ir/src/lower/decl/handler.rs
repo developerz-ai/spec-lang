@@ -74,6 +74,14 @@ impl Lowerer {
     pub(super) fn handler_signature(&mut self, h: HandlerId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let children: &[ast::Decl] = if let Tail::Children(c) = &decl.tail { c } else { &[] };
         let labels = self.labels_of(&decl.notes);
+        // `bell` of its own `@uses(bell.write)` is this handler, as in the `@uses` of a rule.
+        for e in std::iter::once(decl).chain(children).flat_map(|d| clauses(&d.notes, "uses")) {
+            if let AK::Field(of, _) = &e.kind
+                && of.as_name() == Some(decl.name.name.as_str())
+            {
+                self.record(of.span, NameTarget::Decl(DeclRef::Handler(h)));
+            }
+        }
         for (i, c) in children.iter().filter(|c| c.kind.dotted() != "note").enumerate() {
             let generics = self.generics_of(c)?;
             if let Some(g) = generics.first().filter(|_| !self.core) {

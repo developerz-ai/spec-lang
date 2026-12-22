@@ -42,7 +42,7 @@ pub(crate) fn interface<'p>(
     };
     let mut out = ids.encode(&lexed.signature(cx, &NOTES), d);
     let effects = if uses.is_empty() {
-        inferred.map(|e| labels(ids, e)).unwrap_or_default()
+        inferred.map(|e| labels(p, ids, e)).unwrap_or_default()
     } else {
         uses.iter().map(|label| written(p, ids, p.info(d).module, label)).collect()
     };
@@ -54,16 +54,30 @@ pub(crate) fn interface<'p>(
     Some(out)
 }
 
-/// The labels of a body's effects, each state and event by its identity. A write covers a read.
-fn labels(ids: &Identities<'_>, e: &Effects) -> BTreeSet<String> {
+/// The labels of a body's effects, each state, event and handler by its identity. A write covers a read.
+fn labels(p: &Program, ids: &Identities<'_>, e: &Effects) -> BTreeSet<String> {
     let of = |s: &StateId, verb: &str| format!("{}.{verb}", ids.id(DeclRef::State(*s)));
     let writes = e.writes.iter().map(|s| of(s, "write"));
     let reads = e.reads.difference(&e.writes).map(|s| of(s, "read"));
     let emits = e.emits.iter().map(|e| format!("{}.emit", ids.id(DeclRef::Event(*e))));
-    writes.chain(reads).chain(emits).chain(e.world.iter().cloned()).collect()
+    writes.chain(reads).chain(emits).chain(e.world.iter().map(|l| world(p, ids, l))).collect()
 }
 
-/// A label of `@uses` in module `m`, its state or event by its identity when it names one.
+/// An effect of a handler. One that the program declares goes by its identity; a library's word is part of its hash.
+fn world(p: &Program, ids: &Identities<'_>, label: &str) -> String {
+    let Some((name, verb)) = label.rsplit_once('.') else { return label.to_string() };
+    let own = p.modules.iter().filter(|m| m.library.is_none()).flat_map(|m| &m.decls);
+    let mut of = own.filter(|d| match d {
+        DeclRef::Handler(h) => {
+            let h = p.handler(*h);
+            !p.is_core(&h.info) && h.info.name == name && h.labels.iter().any(|l| l == label)
+        }
+        _ => false,
+    });
+    of.next().map_or_else(|| label.to_string(), |h| format!("{}.{verb}", ids.id(*h)))
+}
+
+/// A label of `@uses` in module `m`, its place by its identity when it names one.
 fn written(p: &Program, ids: &Identities<'_>, m: ModuleId, label: &str) -> String {
     let found = label.rsplit_once('.').and_then(|(_, verb)| {
         let states = (0..p.states.len()).filter_map(|i| u32::try_from(i).ok()).map(StateId);
@@ -74,7 +88,7 @@ fn written(p: &Program, ids: &Identities<'_>, m: ModuleId, label: &str) -> Strin
         let events = (0..p.events.len()).filter_map(|i| u32::try_from(i).ok()).map(EventId);
         let emits = events.map(|e| Effects { emits: [e].into(), ..Effects::default() });
         let mut named = states.map(effect).chain(emits).filter(|e| e.labels(p, m).contains(label));
-        named.next().and_then(|e| labels(ids, &e).pop_first())
+        named.next().and_then(|e| labels(p, ids, &e).pop_first())
     });
-    found.unwrap_or_else(|| label.to_string())
+    found.unwrap_or_else(|| world(p, ids, label))
 }

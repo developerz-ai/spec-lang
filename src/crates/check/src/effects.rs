@@ -236,10 +236,10 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
     (fns, rules)
 }
 
-/// `E-EFFECT-UNDECLARED` for every `pub` rule whose body does more than its
-/// `@uses` says, or that has no `@uses`; for every `fn` with `@uses` whose
-/// body does more, and every `pub fn` with a world effect and no `@uses`.
-/// `E-EFFECT-KIND` for a `fn` that writes the world. `E-UNSUPPORTED` for a
+/// `E-EFFECT-UNDECLARED` for everything whose body does more than its written
+/// `@uses` says, also when that lists nothing; for every `pub` rule without
+/// one, and every `pub fn` with a world effect and without one.
+/// `E-EFFECT-KIND` for a `fn` that writes, or says it does. `E-UNSUPPORTED` for a
 /// `foreign` declaration whose `@uses` names more than world effects, and for a form whose effects are not known.
 pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
@@ -264,8 +264,14 @@ pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec
             );
             continue;
         }
+        let writes = f.uses.iter().find(|u| u.ends_with(".write")).filter(|_| f.body.foreign().is_none());
+        if let (Some(at), Some(w)) = (f.info.uses_span, writes) {
+            let what = format!("a fn writes nothing, so it cannot have the effect `{w}`");
+            out.push(Diag::error("E-EFFECT-KIND", at, what).with_decl(p.qualified(&f.info)));
+            continue;
+        }
         let inferred = eff.labels(p, f.info.module);
-        let required: BTreeSet<String> = if !f.uses.is_empty() {
+        let required: BTreeSet<String> = if f.info.uses_span.is_some() {
             inferred
         } else if f.info.is_pub {
             eff.world.clone()
@@ -275,7 +281,7 @@ pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec
         out.extend(undeclared(p, &f.info, "fn", &f.uses, &required));
     }
     for (r, eff) in rules() {
-        if r.info.is_pub {
+        if r.info.is_pub || r.info.uses_span.is_some() {
             out.extend(undeclared(p, &r.info, "rule", &r.uses, &eff.labels(p, r.info.module)));
         }
     }
@@ -317,7 +323,7 @@ fn undeclared(p: &Program, info: &DeclInfo, kind: &str, uses: &[String], inferre
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let msg = if uses.is_empty() {
+    let msg = if info.uses_span.is_none() {
         format!("a pub {kind} writes its effects in `@uses`")
     } else {
         format!(
@@ -328,7 +334,10 @@ fn undeclared(p: &Program, info: &DeclInfo, kind: &str, uses: &[String], inferre
     Some(
         Diag::error("E-EFFECT-UNDECLARED", info.name_span, msg)
             .with_decl(p.qualified(info))
-            .with_expected(format!("@uses({})", all.join(", ")), format!("@uses({})", uses.join(", ")))
+            .with_expected(
+                format!("@uses({})", all.join(", ")),
+                if info.uses_span.is_none() { "no `@uses`".to_string() } else { format!("@uses({})", uses.join(", ")) },
+            )
             .with_note(format!("add `@uses({})`", all.join(", "))),
     )
 }

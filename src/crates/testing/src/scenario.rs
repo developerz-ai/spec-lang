@@ -1,16 +1,19 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
+use crate::given::{Stated, twice};
 use crate::plan::Table;
 use crate::reach::Known;
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, show};
+use spec_lang_engine::machine::Installed;
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 /// How one run of a test ended.
@@ -70,6 +73,8 @@ pub(crate) struct Ctx<'p> {
     end_worlds: HashMap<TestId, Ran>,
     running: Vec<TestId>,
     pub(crate) watched: Watched,
+    /// Whether the program draws numbers of its own, so that a run needs a seed for them.
+    pub(crate) draws: bool,
 }
 
 impl<'p> Ctx<'p> {
@@ -84,7 +89,8 @@ impl<'p> Ctx<'p> {
         let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
         base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
-        Ctx { program, prog, cfg, base, shapes, known: Ok(Rc::default()), end_worlds, running, watched }
+        let (known, draws) = (Ok(Rc::default()), prog.draws());
+        Ctx { program, prog, cfg, base, shapes, known, end_worlds, running, watched, draws }
     }
 
     /// The same, its draws leaning on what a check mentions.
@@ -139,7 +145,11 @@ impl<'p> Ctx<'p> {
     pub(crate) fn given(&mut self, t: TestId) -> Result<Interp<'p>, Run> {
         let decl = self.prog.qualified(&self.prog.test(t).info);
         let mut it = self.interp().map_err(Run::Fail)?;
-        self.installs(&mut it, t, &mut BTreeSet::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
+        self.installs(&mut it, t, &mut Vec::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
+        if self.draws {
+            it.seed(self.world_seed(t, &[]));
+        }
+        let mut stated = Stated::default();
         for (i, g) in self.prog.test(t).given.iter().enumerate() {
             let at = format!("given[{i}]");
             let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
@@ -156,7 +166,10 @@ impl<'p> Ctx<'p> {
                     })?;
                     let ty = &self.prog.state(*state).ty;
                     match it.conform(&v, ty) {
-                        Ok(None) => it.world.states[state.index()] = v,
+                        Ok(None) => {
+                            stated.place(self.prog, *state, *span);
+                            it.world.states[state.index()] = v;
+                        }
                         Ok(Some(reason)) => {
                             return Err(Run::Fail(
                                 Diag::error(
@@ -192,7 +205,11 @@ impl<'p> Ctx<'p> {
                     self.running.pop();
                     let name = self.prog.qualified(&self.prog.test(*test).info);
                     match parent {
-                        Run::Pass { world, .. } => it.world = world,
+                        Run::Pass { world, .. } => {
+                            let began = self.interp().map_err(Run::Fail)?.world;
+                            let joined = stated.test(self.prog, &mut it.world, world, &began, *span);
+                            joined.map_err(|d| Run::Fail(d.with_decl(decl.clone())))?;
+                        }
                         Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
                             let mut d = Diag::new(
                                 Severity::Blocked,
@@ -225,24 +242,47 @@ impl<'p> Ctx<'p> {
         Ok(it)
     }
 
-    /// The pretends of a test: those of the test it starts from, then its own in their place, each at its starting state.
-    /// An error comes with its place in the `@given` of `t`.
-    fn installs(&self, it: &mut Interp<'p>, t: TestId, met: &mut BTreeSet<TestId>) -> Result<(), (Diag, String)> {
-        met.insert(t);
+    /// The pretends of a test: those of the tests it starts from, then its own in their place, each at its starting state.
+    /// Two of those tests that ran one handler differently leave the choice to the test. An error comes with its place
+    /// in the `@given` of `t`; `path` leads from the test that runs to `t`.
+    fn installs(&self, it: &mut Interp<'p>, t: TestId, path: &mut Vec<TestId>) -> Result<(), (Diag, String)> {
         let given = || self.prog.test(t).given.iter().enumerate().map(|(i, g)| (format!("given[{i}]"), g));
+        let its_own = |h: HandlerId| {
+            given()
+                .any(|(_, g)| matches!(g, Given::Install { pretend, .. } if self.prog.pretend(*pretend).handler == h))
+        };
+        let by_default = it.machine.installed.clone();
+        let mut inherited: BTreeMap<HandlerId, (Installed, Span, String)> = BTreeMap::new();
+        path.push(t);
         for (at, g) in given() {
-            if let Given::Test { test, .. } = g
-                && !met.contains(test)
-            {
-                self.installs(it, *test, met).map_err(|(d, _)| (d, at))?;
+            let Given::Test { test, span } = g else { continue };
+            if path.contains(test) {
+                continue;
             }
+            it.machine.installed.clone_from(&by_default);
+            self.installs(it, *test, path).map_err(|(d, _)| (d, at.clone()))?;
+            for (h, x) in it.machine.installed.iter().filter(|(h, x)| by_default.get(h) != Some(x)) {
+                if let Some((_, first, _)) = inherited.get(h).filter(|(first, ..)| first != x && !its_own(*h)) {
+                    let what = format!("run another pretend for `{}`", self.prog.handler(*h).info.name);
+                    let d = twice(self.prog, &what, *first, *span);
+                    return Err((d.with_note("name the one this test runs in its own `@given`"), at));
+                }
+                inherited.insert(*h, (x.clone(), *span, at.clone()));
+            }
+        }
+        path.pop();
+        it.machine.installed = by_default;
+        let failed = |h, span| halt_diag(self.prog, h, Some(span));
+        for (x, span, at) in inherited.into_values() {
+            let config = x.config.into_iter().map(Some).collect();
+            it.install(x.pretend, config).map_err(|h| (failed(h, span), at))?;
         }
         for (at, g) in given() {
             if let Given::Install { pretend, args, span } = g {
                 let args =
                     args.iter().map(|a| a.as_ref().map(|e| it.eval_closed(e)).transpose()).collect::<Result<_, _>>();
                 let done = args.and_then(|args| it.install(*pretend, args));
-                done.map_err(|h| (halt_diag(self.prog, h, Some(*span)), at))?;
+                done.map_err(|h| (failed(h, *span), at))?;
             }
         }
         Ok(())
@@ -262,6 +302,10 @@ impl<'p> Ctx<'p> {
         let left = it.steps_left();
         it.machine.picks = self.order(t, &args);
         it.machine.refused.clear();
+        // A parent's world goes on drawing where it was.
+        if self.draws && !args.is_empty() && !self.has_parent(t) {
+            it.seed(self.world_seed(t, &args));
+        }
         let run = self.run_body(it, t, args).noted(|d| self.refused_unseen(it, d));
         let steps = left - it.steps_left();
         let mut record = it.record.take();
@@ -278,10 +322,23 @@ impl<'p> Ctx<'p> {
         if self.prog.events.is_empty() {
             return Picks::First;
         }
+        Picks::Drawn(Rng::new(self.seed_of(t, args, "order")))
+    }
+
+    /// What the world of a run draws from.
+    fn world_seed(&self, t: TestId, args: &[Option<Value>]) -> u64 {
+        self.seed_of(t, args, "world")
+    }
+
+    fn seed_of(&self, t: TestId, args: &[Option<Value>], what: &str) -> u64 {
         let given = args.iter().map(|a| a.as_ref().map_or("_".to_string(), |v| show(self.prog, v)));
         let given = given.collect::<Vec<_>>().join(", ");
-        let name = format!("{}({given})#order", self.prog.qualified(&self.prog.test(t).info));
-        Picks::Drawn(Rng::new(seed_for(self.cfg.seed, &name, 0)))
+        let name = format!("{}({given})#{what}", self.prog.qualified(&self.prog.test(t).info));
+        seed_for(self.cfg.seed, &name, 0)
+    }
+
+    fn has_parent(&self, t: TestId) -> bool {
+        self.prog.test(t).given.iter().any(|g| matches!(g, Given::Test { .. }))
     }
 
     /// `d` of a run that failed, with the deliveries that were refused in it: no step of the test shows them.

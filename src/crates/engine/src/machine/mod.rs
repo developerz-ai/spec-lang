@@ -67,7 +67,7 @@ impl Machine {
 }
 
 /// `@given(Pretend(config))`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
     pub pretend: PretendId,
     pub config: Vec<Value>,
