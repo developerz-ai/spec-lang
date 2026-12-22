@@ -151,7 +151,8 @@ def trace_zero(prog, law, seed=0):
     rules = [d["name"] for d in prog["decls"] if d["kind"] == "rule" and d["name"] not in not_first]
     not_called = timed | listeners(prog, caused(prog, [name for name in law["trace"] if name != "crash"]))
     calls = [name for name in law["trace"] if name not in not_called]
-    for _ in range(rng.below(PREFIX + 1) if rules else 0):
+    led = rng.below(PREFIX + 1)
+    for _ in range(led if rules else 0):
         call(w, draw_call(rng, prog, rules))
         for _ in range(SETTLED):
             ready = w.ready()
@@ -185,8 +186,10 @@ def trace_zero(prog, law, seed=0):
             w.steps.append(("crash", [], ("ok", None)))
         else:
             due = w.due()
-            exactly = due and rng.below(2) == 0
-            w.advance(max(0, due[0][0] - w.now) if exactly else max(1, duration(rng, law["durations"])), rng.one_of)
+            if due and rng.below(2) == 0:
+                w.first_due(due, rng.one_of)
+            else:
+                w.advance(max(1, duration(rng, law["durations"])), rng.one_of)
     steps = [f"{show_call(prog, name, args)} -> {show_reply(end)}" for name, args, end in w.steps]
     return steps + world_lines(prog, w)
 

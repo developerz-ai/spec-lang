@@ -104,7 +104,8 @@ class Source:
             elif what == "drop":
                 out.append(f"rows.remove({expr(args[0], names)});")
             elif what == "let":
-                out.append(f"let {args[0]} = {self.call(args[1], names)};")
+                of = ": Id[Thing]" if args[1][0] == "id" else ""
+                out.append(f"let {args[0]}{of} = {self.call(args[1], names)};")
             elif what == "do":
                 out.append(f"{self.call(args[0], names)};")
             elif what == "all":

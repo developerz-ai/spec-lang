@@ -62,6 +62,11 @@ def seed_for(base, name, index):
     return Rng(fnv(name) ^ turned ^ ((index * GOLDEN) & M64)).word()
 
 
+class Id(int):
+    def __str__(self):
+        return f"Id({int(self)})"
+
+
 def fresh_id(seed, n):
     return 2**32 + (((n ^ (seed % 2**32)) * 0x9E3779B1) % 2**32)
 
@@ -455,7 +460,7 @@ class World:
 
     def fresh(self):
         self.ids += 1
-        return fresh_id(self.seed, self.ids - 1)
+        return Id(fresh_id(self.seed, self.ids - 1))
 
     def random_int(self, lo, hi):
         if hi < lo:
@@ -727,10 +732,16 @@ class World:
             due = self.due()
             if not due or due[0][0] > target:
                 break
-            self.now = max(self.now, due[0][0])
-            due[0][3]()
+            self.first_due(due, pick)
             self.settle(pick)
         self.at(target)
+
+    def first_due(self, due, pick):
+        """A test has one story, a trace has both."""
+        tied = [d for d in due if d[0] == due[0][0]]
+        at, _, _, act = tied[0 if self.steps is None else pick(len(tied))]
+        self.now = max(self.now, at)
+        act()
 
     def at(self, t):
         if t < 0:

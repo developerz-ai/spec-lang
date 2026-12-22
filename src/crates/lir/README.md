@@ -351,7 +351,7 @@ One call from outside is one commit, however many rules it calls. `store.conflic
 - `every(d)`: at every multiple of `d`: `(t div d + 1) * d` after `t`. `tick(r)`: the k-th time is `floor(k * 10^9 / r)`, so it never drifts; after `t`, `k = ceil((t + 1) * r / 10^9)`.
 - A timer whose rule refuses is not tried again before its next time.
 
-Source order at a tie is the card's rule, and the one place where the order of declarations means something, against [26](../../../docs/idea/26-program-structure.md). `vectors/world/ties.slg` holds every tie; no program of `src/corpus` may hang on one.
+**A tie** goes by source order in a test, which has one story: the card's rule, and the one place where the order of declarations means something. A trace has both stories: of `n` things due at the same least time it takes number `pick(n)`, in source order, each time it looks. `vectors/world/ties.slg` holds every tie.
 
 ### Chance
 
@@ -439,7 +439,7 @@ They hit operations of kind `Task` that say what a lost call fails with (`fails`
 
 A trace is a list of choices from a start. Everything is drawn from the trace's own stream (`Rng(seed_for(seed, "<law>", i))`, "Tests as data").
 
-**The start.** A drawn world has an empty queue and no run. One that calls have led to is made by `below(prefix + 1)` calls of `Law.start_rules` with drawn arguments, each followed by at most 100 of what is `ready`, `pick(ready)` each time. (`start_rules` holds no task, no rule of a timer and none that listens to an event the program emits: those run when their time or their event comes.) There, whatever is still under way is forgotten: the queue, the runs that live, the deliveries that could come again. No fault hits those calls.
+**The start.** A drawn world begins at time 0, with an empty queue and no run: each place of a flow took its variant then, each timer is due at its first time after 0. One that calls have led to is made by `below(prefix + 1)` calls of `Law.start_rules` with drawn arguments, each followed by at most 100 of what is `ready`, `pick(ready)` each time. (`start_rules` holds no task, no rule of a timer and none that listens to an event the program emits: those run when their time or their event comes.) There, whatever is still under way is forgotten: the queue, the runs that live, the deliveries that could come again. No fault hits those calls.
 
 **A choice**, at most `steps` of them, is one kind of those that are possible, by weight, in this order:
 
@@ -447,14 +447,14 @@ A trace is a list of choices from a start. Everything is drawn from the trace's 
 |---|---|---|---|
 | call | 4 | `Law.traced` has a rule or task that no timer calls and that listens to no event which a rule of `Law.caused` emits | picks one, draws its arguments, calls it from outside; a task is started |
 | ready | 4 | something is `ready` | number `pick(ready)` |
-| advance | 2 | `Law.timed` | `clock.advance(d)`, where only traced timers fire |
+| advance | 2 | `Law.timed` | one thing that is due, or `clock.advance(d)`; only traced timers fire |
 | again | 1 | a delivery may come once more | number `pick(..)` of them: the listener is called as the first time |
 | crash | 1 | `Law.crash` | loses every pass that stopped half way |
 
 One `below(sum of the weights)` chooses; where only a call is possible nothing is drawn, and where nothing is, the trace ends.
 
 - **Once more.** A delivery that was made may come once more until the next one of its lane is made; then it is forgotten. Calls that a run left behind do not come again.
-- **`d`.** With something due, `below(2) = 0` gives exactly the time until the first of it. Else at least 1 ns of a drawn length: `below(4)` says a length of `Lir.durations` (`pick`ed with `below`), that and 1 ns, that less 1 ns, or `between(0, 2 * the longest)`.
+- **Time.** With something due, `below(2) = 0` does one thing: of the `n` due at the least time, number `pick(n)` in source order, with `now = max(now, its time)`. Nothing settles after it, so a call can come between two things that were due together. Else, and with nothing due, it is `clock.advance(d)`, `d` at least 1 ns of a drawn length: `below(4)` says a length of `Lir.durations` (`pick`ed with `below`), that and 1 ns, that less 1 ns, or `between(0, 2 * the longest)`.
 - **Lost replies** need no name in the law. Each call to the outside draws `below(8)`: 0 to 4 it is answered, 5 its reply is lost, 6 its request, 7 it is cut off by a crash when `Law.crash`. An operation without `fails` is answered at 5 and 6.
 
 **The steps of `t`**, each with `at = now`:
@@ -472,7 +472,7 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `eventually` and `within` over a trace, and the fair end they need; the clock and the `since` of a drawn start, where a law is `timed`.
+Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `eventually` and `within` over a trace, and the fair end they need.
 
 ### Vectors
 

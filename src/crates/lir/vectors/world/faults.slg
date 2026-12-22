@@ -6,7 +6,7 @@ state log: List[Text];
 event made(n: Int);
 
 rule make(n: 0..=9) = {
-  let a = Id.fresh();
+  let a: Id[Thing] = Id.fresh();
   log.push("make {n} {a}");
   made.emit(n);
 }
@@ -35,9 +35,9 @@ test four_times_is_nothing = {
   store.conflict(4);
   log.size -> 0;
   make(1) -> ();
-  log.drop(0) -> ["make 1 5405086889", "listen 1"];
+  log.drop(0) -> ["make 1 Id(5405086889)", "listen 1"];
   make(2) -> ();
-  log.drop(2) -> ["make 2 7045618424", "listen 2"];
+  log.drop(2) -> ["make 2 Id(7045618424)", "listen 2"];
 }
 
 test the_fifth_is_contended = {
@@ -46,7 +46,7 @@ test the_fifth_is_contended = {
   make(1) -> fail Contended;
   log.size -> 0;
   make(2) -> ();
-  log.drop(0) -> ["make 2 6432909476", "listen 2"];
+  log.drop(0) -> ["make 2 Id(6432909476)", "listen 2"];
 }
 
 test a_refused_call_has_no_commit = {
@@ -64,7 +64,7 @@ test one_commit_for_all_it_calls = {
   inner(1) -> fail Contended;
   log.size -> 0;
   inner(2) -> ();
-  log.drop(0) -> ["inner 2", "make 2 6745268980", "listen 2"];
+  log.drop(0) -> ["inner 2", "make 2 Id(6745268980)", "listen 2"];
 }
 
 test a_delivery_commits_too = {
@@ -73,11 +73,11 @@ test a_delivery_commits_too = {
   make(1) -> fail Contended;
   log.size -> 0;
   make(2) -> ();
-  log.drop(0) -> ["make 2 5300094360", "listen 2"];
+  log.drop(0) -> ["make 2 Id(5300094360)", "listen 2"];
   store.conflict(1);
   log.size -> 2;
   make(3) -> ();
-  log.drop(2) -> ["make 3 7954530121", "listen 3"];
+  log.drop(2) -> ["make 3 Id(7954530121)", "listen 3"];
 }
 
 test an_empty_range_stops_the_check = {
