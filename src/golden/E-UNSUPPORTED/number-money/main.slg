@@ -1,1 +1,0 @@
-const price: Int = 19.99USD; //~ E-UNSUPPORTED

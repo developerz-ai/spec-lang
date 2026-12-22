@@ -1,0 +1,111 @@
+// num-words pins: `u8` to `u64` and `i8` to `i64`. Literals and what a place makes of a bare number, sums and products
+// that wrap, `div` and `mod` that do not, bits, shifts that keep the sign, the two ways from an Int, the way back, a word
+// as an index, a key, a claim and state, a checksum, and laws of what wraps.
+
+type Kind = u8 where self in [1, 2, 3];
+type Header(kind: Kind, size: u16, sum: u32 = 0);
+
+@cases((250, 10) -> 4, (0, 0) -> 0, (255, 255) -> 254)
+pub fn sum(a: u8, b: u8) -> u8 = a + b;
+
+@cases((127, 1) -> -128, (-128, -1) -> 127, (-3, 5) -> 2)
+pub fn signed_sum(a: i8, b: i8) -> i8 = a + b;
+
+@cases((0, 1) -> 4_294_967_295, (7, 7) -> 0)
+pub fn less(a: u32, b: u32) -> u32 = a - b;
+
+@cases((18_446_744_073_709_551_615) -> 1, (4_294_967_296) -> 0, (3) -> 9)
+pub fn square(a: u64) -> u64 = a * a;
+
+@cases((-7, 2) -> (-4, 1), (7, -2) -> (-4, -1), (6, 3) -> (2, 0))
+pub fn parts(a: i16, b: i16) -> (i16, i16) = (a.div(b, floor), a mod b);
+
+@cases((3) -> 243, (0) -> 0, (4) -> 0)
+pub fn fifth_power(a: u8) -> u8 = a ^ 5;
+
+@cases((200u8) -> "200u8", (0u8) -> "0u8")
+pub fn text(a: u8) -> Text = "{a}";
+
+@cases((300) -> 44, (-1) -> 255, (0) -> 0, (256) -> 0)
+pub fn low_byte(n: Int) -> u8 = u8.wrap(n);
+
+@cases((128) -> -128, (127) -> 127, (-129) -> 127)
+pub fn low_signed(n: Int) -> i8 = i8.wrap(n);
+
+@cases((0) -> (8, 8, 0), (1) -> (0, 7, 1), (0x50) -> (4, 1, 2), (255) -> (0, 0, 8))
+pub fn bits(a: u8) -> (Int, Int, Int) = (a.trailing_zeros(), a.leading_zeros(), a.count_ones());
+
+@cases((0xF0) -> 0x0F, (0) -> 255)
+pub fn flipped(a: u8) -> u8 = a.invert();
+
+@cases((-8) -> (-4, -16), (-1) -> (-1, -2), (100) -> (50, -56))
+pub fn moved(a: i8) -> (i8, i8) = (a shr 1, a shl 1);
+
+@cases((0x1234) -> 0x3412, (0x00FF) -> 0xFF00)
+pub fn swapped(a: u16) -> u16 = (a shl 8) bor (a shr 8);
+
+/// Fletcher's checksum of 16 bits, each half modulo 255.
+fn checksum(data: List[u8]) -> u16 = {
+  var low: u16 = 0;
+  var high: u16 = 0;
+  for b in data {
+    low = (low + u16(b.int)) mod 255;
+    high = (high + low) mod 255;
+  }
+  return (high shl 8) bor low;
+}
+
+test the_checksum_of_known_texts = {
+  assert checksum([0x61, 0x62, 0x63, 0x64, 0x65]) == 0xC8F0;
+  assert checksum([0x61, 0x62, 0x63, 0x64, 0x65, 0x66]) == 0x2057;
+  assert checksum([]) == 0;
+}
+
+test a_word_among_numbers = {
+  let i: u8 = 2;
+  assert ["a", "b", "c"][i] == "c";
+  assert i.int + 300 == 302;
+  assert 1 shl i == 4;
+  assert i in 1..=3 and i > 1 and i != 3;
+  assert [3u8, 200, 7].sort() == [3, 7, 200];
+  assert [3u8, 200, 7].max() == 200;
+  assert (-5i32).abs() == 5;
+}
+
+state seen: Map[u8, Int];
+state head: Header = Header(1, size: 0);
+
+rule count(b: u8) = {
+  seen[b] = (seen.get(b) else 0) + 1;
+}
+
+rule grow(by: u16, kind: Kind) = {
+  head = Header(kind, size: head.size + by, sum: head.sum + u32(by.int));
+}
+
+test counted = {
+  count(7);
+  count(7);
+  count(255);
+  assert seen == Map(7 -> 2, 255 -> 1);
+  grow(65_535, 3);
+  grow(2, 2);
+  assert head == Header(2, size: 1, sum: 65_537);
+}
+
+test what_wraps_comes_back(a: u32, b: u32, c: i64) = {
+  assert a + b - b == a;
+  assert (a - b) + (b - a) == 0;
+  assert a.invert() + a + 1 == 0;
+  assert -(-c) == c;
+  assert u32.wrap(a.int + b.int) == a + b;
+}
+
+test a_quotient_and_its_rest(a: i16, b: 1..=100) = {
+  let d = i16(b);
+  assert a.div(d, floor) * d + a mod d == a;
+  assert (a mod d).int in 0..<b;
+}
+
+law the_size_is_the_sum_cut_short(t: Trace[grow]) =
+  t.states.all(w => w.head.size == u16.wrap(w.head.sum.int));

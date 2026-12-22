@@ -17,9 +17,10 @@ mod world;
 use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
-use crate::value::Value;
+use crate::value::{Dec, Value};
 use seq::Seq;
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
@@ -55,6 +56,8 @@ impl Interp<'_> {
             Value::Set(xs) => set::set_prop(xs, name),
             Value::Map(m) => map::map_prop(m, name),
             Value::Range(_) => self.range_prop(&v, name, span)?,
+            Value::Int(n) if name == "decimal" => Some(Value::Dec(Dec { value: Ratio::from(*n), scale: None })),
+            Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
             v if v.is_measure() => self.measure_prop(v, name, span)?,
             Value::Bytes(_) | Value::Array(_) => self.array_prop(&v, name, span)?,
             Value::Group(items) => items.iter().find(|(n, _)| n == name).map(|(_, x)| x.clone()),
@@ -98,7 +101,7 @@ impl Interp<'_> {
             Value::Trace(_) if matches!(name, "eventually" | "within") => {
                 return Err(Diag::unsupported(span, format!("`t.{name}`: liveness over traces")).into());
             }
-            v if v.is_measure() => self.measure_method(v, name, args, span)?,
+            v if v.is_measure() => self.measure_method(v, name, args, call)?,
             Value::Bytes(_) | Value::Array(_) => self.array_method(&v, name, args, span)?,
             _ => None,
         };
@@ -117,6 +120,10 @@ impl Interp<'_> {
             Value::Range(_) => CoreHead::Range,
             Value::Int(_) => CoreHead::Int,
             Value::Time(_) => CoreHead::Time,
+            Value::Float(_) => CoreHead::Float,
+            Value::Dec(_) => CoreHead::Decimal,
+            Value::Qty(x, _) if matches!(**x, Value::Dec(_)) => CoreHead::Decimal,
+            Value::Qty(x, _) if matches!(**x, Value::Float(_)) => CoreHead::Float,
             _ => return Err(Halt::unsupported(span, format!("an argument by its name to `{name}`"))),
         };
         let params = self.prog.core.members.get(head, name).and_then(|sig| sig.params.as_deref()).unwrap_or_default();

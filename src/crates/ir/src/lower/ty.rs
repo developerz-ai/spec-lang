@@ -5,11 +5,14 @@ use super::cx::{BodyKind, Cx, R};
 use super::pattern::no_item_names;
 use super::scope::Binding;
 use crate::error::IrError;
-use crate::expr::UnOp;
+use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
-use crate::num::{Num, Ratio, Suffix};
-use crate::ty::{Claim, ClaimUse, RangeTy, TraceSet, Ty};
+use crate::num::{Currency, Num, Ratio, Suffix, Word};
+use crate::ty::{Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, dim_text};
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
+
+/// More digits after the point than this leave no room before it: `10^38` is the last power of ten in 128 bits.
+const MOST_DIGITS: u32 = 38;
 
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
@@ -26,6 +29,13 @@ impl Lowerer {
                 _ => self.named_ty(m, e),
             },
             AK::Field(..) => self.named_ty(m, e),
+            AK::Index(base, args) if base.as_name() == Some("Float") => self.float_ty(e, args),
+            AK::Index(base, _) if base.as_name() == Some("Int") => {
+                Err(IrError::unsupported(e.span, "a unit on an Int: a quantity is a Float"))
+            }
+            AK::Index(base, args) if matches!(base.as_name(), Some("Decimal" | "Money")) => {
+                self.decimal_ty(e, base, args)
+            }
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
                 if name == "Trace" {
@@ -89,17 +99,72 @@ impl Lowerer {
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
                 let bound = |x: &ast::Expr| {
-                    let what = "a range type bound that is not a whole number or a length of time";
-                    bound(x).ok_or_else(|| IrError::unsupported(x.span, what))
+                    let what = "a range type bound that is no literal of a number, a length of time or a quantity";
+                    self.bound(x)?.ok_or_else(|| IrError::unsupported(x.span, what))
                 };
                 let ((base, lo), (other, hi)) = (bound(lo)?, bound(hi)?);
-                if base != other {
-                    let what = "one bound of this range is a length of time, the other a number";
-                    return Err(IrError::error("E-TYPE-MISMATCH", e.span, what));
-                }
-                let (lo, hi) = (Ratio::from(lo), Ratio::from(hi));
+                let base = match (base, other) {
+                    (Ty::Float, Ty::Int) | (Ty::Int, Ty::Float) => Ty::Float,
+                    (base, other) if base == other => base,
+                    _ => {
+                        let what = "the bounds of this range are of two types";
+                        return Err(IrError::error("E-TYPE-MISMATCH", e.span, what));
+                    }
+                };
                 Ok(Ty::Range(Box::new(RangeTy { base, lo, hi, inclusive: *op == AB::RangeIncl })))
             }
+            _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+        }
+    }
+
+    /// A bound of a range type: a literal, possibly negated. `None` where it is anything else.
+    fn bound(&self, e: &ast::Expr) -> R<Option<(Ty, Ratio)>> {
+        Ok(match &e.kind {
+            AK::Num(s) => Num::parse(s).ok().as_ref().and_then(bound_of),
+            AK::Index(x, args) if args.len() == 1 => match self.lower_quantity(x, &args[0].value, e.span)? {
+                Some(ExprKind::Num(n)) => bound_of(&n),
+                _ => None,
+            },
+            AK::Unary(UnOp::Neg, x) => self.bound(x)?.and_then(|(base, n)| Some((base, Ratio::ZERO.sub(n).ok()?))),
+            _ => None,
+        })
+    }
+
+    /// `Float[m/s]`. A value counts in base units, so the type names no other: a `Float[km]` would hold metres.
+    fn float_ty(&mut self, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        let [arg] = args else {
+            return Err(IrError::error("E-TYPE-ARITY", e.span, "`Float[..]` takes one unit: `Float[m/s]`"));
+        };
+        let unit = self.unit(&arg.value)?;
+        if unit.factor != Ratio::ONE {
+            let base = dim_text(&unit.dim);
+            let what = format!("a quantity counts in base units, here `{base}`");
+            return Err(IrError::error("E-UNIT-MISMATCH", arg.value.span, what).with_edit(arg.value.span, base));
+        }
+        Ok(Ty::qty(Ty::Float, unit.dim))
+    }
+
+    /// `Decimal[2]`, `Money[USD]`.
+    fn decimal_ty(&mut self, e: &ast::Expr, base: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        let arg = match args {
+            [arg] if arg.name.is_none() => &arg.value,
+            _ => {
+                let what = "`Decimal[..]` takes how many digits it keeps, `Money[..]` a currency";
+                return Err(IrError::error("E-TYPE-ARITY", e.span, what));
+            }
+        };
+        match (base.as_name(), &arg.kind) {
+            (Some("Money"), AK::Name(code)) => match Currency::named(code) {
+                Some(currency) => Ok(Ty::qty(Ty::Decimal(Scale::Currency), currency.into())),
+                None => Err(IrError::error("E-NAME-UNKNOWN", arg.span, format!("no currency `{code}`"))),
+            },
+            (Some("Decimal"), AK::Num(n)) => match super::expr::parse_int(n).and_then(|n| u32::try_from(n).ok()) {
+                Some(n) if n <= MOST_DIGITS => Ok(Ty::Decimal(Scale::Digits(n))),
+                _ => {
+                    let what = format!("a Decimal keeps 0 to {MOST_DIGITS} digits after the point");
+                    Err(IrError::error("E-CLAIM", arg.span, what))
+                }
+            },
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
     }
@@ -114,6 +179,9 @@ impl Lowerer {
             Some(Err(d)) => Err(d),
             None => match e.as_name() {
                 Some("Time") => Ok(Ty::Time),
+                Some("Float") => Ok(Ty::Float),
+                Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
+                Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
                 Some(n) => Err(self.unknown_name(&cx, n, e.span)),
                 None => Err(IrError::unsupported(e.span, "this type")),
             },
@@ -121,17 +189,26 @@ impl Lowerer {
     }
 }
 
-/// A literal, possibly negated: a whole number, or a length of time in nanoseconds.
-fn bound(e: &ast::Expr) -> Option<(Ty, i128)> {
-    match &e.kind {
-        AK::Num(s) => match super::expr::parse_int(s) {
-            Some(n) => Some((Ty::Int, n)),
-            None => {
-                let n = Num::parse(s).ok().filter(|n| matches!(n.suffix, Suffix::Time(_)))?;
-                Some((Ty::Time, n.whole().ok()?))
-            }
-        },
-        AK::Unary(UnOp::Neg, x) => bound(x).map(|(base, n)| (base, -n)),
-        _ => None,
-    }
+/// A literal and the type it bounds: a whole number, a length of time in nanoseconds, an amount of money, a quantity in
+/// base units, or a number with a part of a whole, which bounds a `Float`.
+fn bound_of(n: &Num) -> Option<(Ty, Ratio)> {
+    let base = match &n.suffix {
+        Suffix::None if n.whole().is_ok() => Ty::Int,
+        Suffix::None | Suffix::Percent => Ty::Float,
+        Suffix::Time(_) => {
+            n.whole().ok()?;
+            Ty::Time
+        }
+        Suffix::Money(currency) => {
+            n.ratio().ok()?.exactly(currency.digits()).ok()?;
+            Ty::qty(Ty::Decimal(Scale::Currency), (*currency).into())
+        }
+        Suffix::Unit(unit) => Ty::qty(Ty::Float, unit.dim.clone()),
+        Suffix::Bytes(_) => {
+            n.whole().ok()?;
+            Ty::Int
+        }
+        Suffix::Word(_) => return None,
+    };
+    Some((base, n.ratio().ok()?))
 }

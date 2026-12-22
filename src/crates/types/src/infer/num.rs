@@ -1,34 +1,107 @@
 //! Numbers: what a literal is, and what the operators give.
 //!
-//! **Limits.** `Int` and `Time` are the numbers a program can write; every other one is refused before it gets here.
+//! A number without a suffix is what its place says ([`Literal`]): beside a `Float` it is one. A `Decimal` keeps its
+//! digits, and what `*` and `/` give is exact until it is rounded.
+//!
+//! A word has one width, and wraps: `u8` and `u16` meet only through `x.int`.
 
 use super::Body;
 use super::say::{Why, in_text, symbol};
+use crate::dim;
+use crate::solve::Literal;
 use crate::ty::Type;
 use spec_lang_diag::Diag;
-use spec_lang_ir::num::{Dim, Suffix};
-use spec_lang_ir::{BinOp, Expr, ExprKind};
+use spec_lang_ir::num::{ArithError, Dim, Num, Ratio, Suffix};
+use spec_lang_ir::{BinOp, DeclInfo, Expr, ExprKind, Scale, UnOp};
 use spec_lang_syntax::Span;
 
 impl<'p> Body<'_, 'p> {
-    /// `-x`, `+x`.
-    #[inline(never)]
-    pub(super) fn signed(&mut self, x: &'p Expr) -> Type {
-        self.number(x, Why::Operand(BinOp::Sub))
+    /// The type of `0.5`, `90s`, `19.99USD` or `70%`; `None` of one that no program writes yet.
+    pub(super) fn literal(&mut self, n: &'p Num, span: Span) -> Option<Type> {
+        let part = Literal::Fraction;
+        let t = match &n.suffix {
+            Suffix::Time(_) => return Some(Type::Time),
+            Suffix::None => self.it.solver.number(if n.whole().is_ok() { Literal::Whole } else { part }),
+            Suffix::Percent => self.it.solver.number(part),
+            // `0.005USD` is no price, but may stand beside an amount nobody has rounded.
+            Suffix::Money(currency) => {
+                let rest = n.ratio().and_then(|x| x.exactly(currency.digits()));
+                let kept = rest != Err(ArithError::Inexact);
+                Type::Decimal(if kept { Scale::Currency } else { Scale::Exact }, Dim::from(*currency))
+            }
+            Suffix::Unit(unit) => Type::Float(unit.dim.clone()),
+            Suffix::Word(word) => Type::Word(*word),
+            Suffix::Bytes(_) => return None,
+        };
+        if let Ok(value) = n.ratio() {
+            self.it.written.push(Written { value, ty: t.clone(), span, decl: self.decl });
+        }
+        Some(t)
     }
 
-    /// `x` where a number belongs: an `Int` or a `Time`, whichever it is.
+    /// `5`.
+    pub(super) fn whole_literal(&mut self, n: i128, span: Span) -> Type {
+        let t = self.it.solver.number(Literal::Whole);
+        self.it.written.push(Written { value: n.into(), ty: t.clone(), span, decl: self.decl });
+        t
+    }
+
+    /// `-x`, `+x`.
+    #[inline(never)]
+    pub(super) fn signed(&mut self, op: UnOp, x: &'p Expr) -> Type {
+        let t = self.number(x, Why::Operand(BinOp::Sub));
+        // `-128i8`: the number is the one with its sign.
+        if let (UnOp::Neg, ExprKind::Int(_) | ExprKind::Num(_)) = (op, &x.kind)
+            && let Some(last) = self.it.written.last_mut()
+            && let Ok(negative) = Ratio::ZERO.sub(last.value)
+        {
+            last.value = negative;
+        }
+        t
+    }
+
+    /// `x` where a number of items or of bits belongs: an `Int`, or a word of any width.
+    pub(super) fn count(&mut self, x: &'p Expr, why: Why<'p>) -> Type {
+        let t = self.synth(x);
+        match self.known(&t) {
+            Type::Word(word) => Type::Word(word),
+            found if self.unify(&t, &Type::int()) => found,
+            found => self.mismatch(x, &Type::int(), &found, why),
+        }
+    }
+
+    /// `x` where a number belongs, whichever it is.
     #[inline(never)]
     pub(super) fn number(&mut self, x: &'p Expr, why: Why<'p>) -> Type {
         let t = self.synth(x);
         let t = self.held(t);
+        if self.it.solver.is_open_number(&t) {
+            return t;
+        }
         match self.known(&t) {
             Type::Var(_) => {
                 self.unify(&t, &Type::int());
                 Type::int()
             }
-            t @ (Type::Int(_) | Type::Time | Type::Error) => t,
+            t if is_number(&t) || t == Type::Error => t,
             other => self.mismatch(x, &Type::int(), &other, why),
+        }
+    }
+
+    /// `x` beside an `a`, as in `a + x` and `a < x`: a value of the same type, or a decimal of the same unit with other
+    /// digits. Gives its own type.
+    #[inline(never)]
+    pub(super) fn beside(&mut self, x: &'p Expr, a: &Type, why: Why<'p>) -> Type {
+        let Type::Decimal(_, unit) = self.it.solver.shallow(a).clone() else { return self.check(x, a, why) };
+        let t = self.synth(x);
+        let t = self.held(t);
+        if self.unify(&t, a) {
+            return a.clone();
+        }
+        match self.known(&t) {
+            Type::Error => Type::Error,
+            Type::Decimal(scale, other) if other == unit => Type::Decimal(scale, other),
+            other => self.mismatch(x, a, &other, why),
         }
     }
 
@@ -50,45 +123,43 @@ impl<'p> Body<'_, 'p> {
         }
         let t = self.synth(l);
         let t = self.held(t);
-        let t = match self.known(&t) {
+        if self.it.solver.is_open_number(&t) {
+            return self.after_literal(op, l, &t, r, span);
+        }
+        match self.known(&t) {
             // Of the types with operators only `Int` has any but `+` and `-`.
             Type::Var(_) if !matches!(op, BinOp::Add | BinOp::Sub) => {
                 self.unify(&t, &Type::int());
-                self.check(r, &Type::int(), Why::Operand(op));
-                Type::int()
+                self.arithmetic(op, l, &Type::int(), r, span)
             }
             // `x => x + 1`: the other side may say it.
             Type::Var(_) => {
                 let other = self.synth(r);
                 let other = self.held(other);
                 self.unify(&t, &other);
+                if self.it.solver.is_open_number(&other) {
+                    return other;
+                }
                 match self.known(&other) {
-                    Type::Error => return Type::Error,
-                    Type::Var(_) => return self.ambiguous(l.span, format!("`{}`", symbol(op))),
-                    other => other,
+                    Type::Error => Type::Error,
+                    Type::Var(_) => self.ambiguous(l.span, format!("`{}`", symbol(op))),
+                    other if applies(op, &other) => other,
+                    other => self.no_operator(op, l, &other),
                 }
             }
             Type::Error => {
                 self.synth(r);
-                return Type::Error;
+                Type::Error
             }
-            known if op == BinOp::Add && known == Type::Text => {
+            Type::Text if op == BinOp::Add => {
                 self.synth(r);
                 self.blame(l);
-                return self.joined(l, r, span);
+                self.joined(l, r, span)
             }
-            Type::Int(_) if op == BinOp::Mul => return self.scaled(l, r),
-            Type::Time if op == BinOp::Mul => {
-                if self.check(r, &Type::int(), Why::Operand(op)) == Type::Error {
-                    self.blame(l);
-                    return Type::Error;
-                }
-                return Type::Time;
-            }
-            Type::Time if op == BinOp::Div => return self.time_by(l, r, span),
+            known if is_number(&known) => self.arithmetic(op, l, &known, r, span),
             known if !applies(op, &known) => {
                 self.synth(r);
-                return self.no_operator(op, l, &known);
+                self.no_operator(op, l, &known)
             }
             known => {
                 if self.check(r, &known, Why::Operand(op)) == Type::Error {
@@ -97,45 +168,138 @@ impl<'p> Body<'_, 'p> {
                 }
                 known
             }
-        };
-        if !applies(op, &t) {
-            return self.no_operator(op, l, &t);
         }
-        if op == BinOp::Div {
-            return self.which_quotient(span);
-        }
-        t
     }
 
-    /// `n * x`: what an `Int` times a number is.
+    /// `2 op r`: `t`, the type of the literal `l`, may be what `r` is.
     #[inline(never)]
-    fn scaled(&mut self, l: &'p Expr, r: &'p Expr) -> Type {
-        let t = self.number(r, Why::Operand(BinOp::Mul));
-        if t == Type::Error {
-            self.blame(l);
+    fn after_literal(&mut self, op: BinOp, l: &'p Expr, t: &Type, r: &'p Expr, span: Span) -> Type {
+        if matches!(op, BinOp::Pow | BinOp::Shl | BinOp::Shr) {
+            let known = self.known(t);
+            return self.arithmetic(op, l, &known, r, span);
         }
-        t
-    }
-
-    /// `t / u`: how many times one `Time` goes into another. By an `Int` it has a rest.
-    #[inline(never)]
-    fn time_by(&mut self, l: &'p Expr, r: &'p Expr, span: Span) -> Type {
-        match self.number(r, Why::Operand(BinOp::Div)) {
-            Type::Time => Type::Float(Dim::NONE),
-            Type::Error => {
-                self.blame(l);
-                Type::Error
+        let other = self.synth(r);
+        let other = self.held(other);
+        let both = self.it.solver.is_open_number(&other);
+        match op {
+            BinOp::Add | BinOp::Sub if both => {
+                self.unify(t, &other);
+                t.clone()
             }
+            // What they give has more digits than they have: it is no `Decimal[2]`, even where both could be.
+            _ if both && self.either_has_a_part(t, &other) => {
+                let exact = self.it.solver.number(Literal::Exact);
+                self.unify(t, &other);
+                self.unify(t, &exact);
+                exact
+            }
+            BinOp::Mul | BinOp::Div => {
+                let right = self.known(&other);
+                match right {
+                    Type::Float(_) => self.unify(t, &Type::Float(Dim::NONE)),
+                    Type::Word(_) => self.unify(t, &right),
+                    _ => true,
+                };
+                let left = self.known(t);
+                self.combined(op, l, &left, r, &right, span)
+            }
+            _ => match self.known(&other) {
+                Type::Error => Type::Error,
+                Type::Var(_) => {
+                    self.unify(t, &other);
+                    t.clone()
+                }
+                right if self.unify(t, &right) => {
+                    if applies(op, &right) {
+                        right
+                    } else {
+                        self.no_operator(op, r, &right)
+                    }
+                }
+                right if is_number(&right) => {
+                    let left = self.known(t);
+                    self.mismatch(l, &right, &left, Why::Operand(op))
+                }
+                right => {
+                    let left = self.known(t);
+                    self.mismatch(r, &left, &right, Why::Operand(op))
+                }
+            },
+        }
+    }
+
+    fn either_has_a_part(&mut self, a: &Type, b: &Type) -> bool {
+        let int = Type::int();
+        !self.it.solver.could(a, &int) || !self.it.solver.could(b, &int)
+    }
+
+    /// `l op r`, `l` being the number `a`.
+    #[inline(never)]
+    fn arithmetic(&mut self, op: BinOp, l: &'p Expr, a: &Type, r: &'p Expr, span: Span) -> Type {
+        let why = Why::Operand(op);
+        let b = match op {
+            BinOp::Add | BinOp::Sub => self.beside(r, a, why),
+            BinOp::Mul | BinOp::Div => {
+                let t = self.number(r, why);
+                match a {
+                    Type::Float(_) => self.unify(&t, &Type::Float(Dim::NONE)),
+                    Type::Word(_) => self.unify(&t, a),
+                    _ => true,
+                };
+                t
+            }
+            BinOp::Pow => self.check(r, &Type::int(), why),
+            BinOp::Shl | BinOp::Shr if applies(op, a) => {
+                return if self.count(r, Why::Shift) == Type::Error { Type::Error } else { a.clone() };
+            }
+            _ if applies(op, a) => self.check(r, a, why),
             _ => {
-                self.wrong(
-                    Diag::error("E-OPEN", span, "a Time by an Int is an open choice: say how to round")
-                        .with_alternative("rounds down", Vec::new())
-                        .with_alternative("truncates toward zero", Vec::new())
-                        .with_note("write `t.div(n * 1ns, floor) * 1ns`, or another rounding"),
-                );
-                Type::Time
+                self.synth(r);
+                return self.no_operator(op, l, a);
             }
+        };
+        let b = self.known(&b);
+        self.combined(op, l, a, r, &b, span)
+    }
+
+    /// What `l op r` gives, of an `a` and a `b`.
+    #[inline(never)]
+    fn combined(&mut self, op: BinOp, l: &'p Expr, a: &Type, r: &'p Expr, b: &Type, span: Span) -> Type {
+        if *b == Type::Error {
+            self.blame(l);
+            return Type::Error;
         }
+        let given = match op {
+            BinOp::Mul => dim::product(a, b),
+            BinOp::Div if matches!((a, b), (Type::Int(_) | Type::Time, Type::Int(_))) || matches!(a, Type::Word(_)) => {
+                return self.which_quotient(a, span);
+            }
+            BinOp::Div => dim::quotient(a, b),
+            BinOp::Pow => match dim::power(a, whole(r)) {
+                Some(t) => Some(t),
+                None => return self.no_operator(op, l, a),
+            },
+            _ => dim::sum(a, b),
+        };
+        given.unwrap_or_else(|| self.not_together(op, a, r, b))
+    }
+
+    /// `l op r` of two numbers that `op` does not take together.
+    #[inline(never)]
+    fn not_together(&mut self, op: BinOp, a: &Type, r: &'p Expr, b: &Type) -> Type {
+        self.blame(r);
+        let takes = match (op, a) {
+            (BinOp::Mul, Type::Time) => "Int".to_string(),
+            (BinOp::Mul, Type::Decimal(..)) => "an Int, a Decimal or a rate".to_string(),
+            (BinOp::Mul, Type::Int(_)) => "a number or a Time".to_string(),
+            (_, Type::Float(_)) => "a Float or a Time".to_string(),
+            (_, Type::Decimal(_, unit)) if !unit.is_none() => format!("an Int, a Decimal or {}", self.text(a)),
+            (_, Type::Decimal(..)) => "an Int or a Decimal".to_string(),
+            _ => self.text(a),
+        };
+        let (a, b) = (self.text(a), self.text(b));
+        let what = format!("`{}` does not take {a} and {b} together", symbol(op));
+        self.wrong(Diag::error("E-TYPE-MISMATCH", r.span, what).with_expected(takes, b))
     }
 
     #[inline(never)]
@@ -144,12 +308,47 @@ impl<'p> Body<'_, 'p> {
         let text = self.text(t);
         let numbers = Diag::error("E-TYPE-MISMATCH", l.span, format!("`{}` does not apply to {text}", symbol(op)));
         let takes = match op {
-            BinOp::Add => "an Int, a Time, a List or a Set",
-            BinOp::Sub => "an Int, a Time or a Set",
-            BinOp::Mul | BinOp::Div => "an Int or a Time",
+            BinOp::Add => "a number, a Time, a List or a Set",
+            BinOp::Sub => "a number, a Time or a Set",
+            BinOp::Mul | BinOp::Div => "a number or a Time",
             _ => "an Int",
         };
         self.wrong(numbers.with_expected(takes, text))
+    }
+
+    /// `e` is a `found` where a `want` belongs, both numbers of one kind: what stands between them is a unit, or
+    /// digits that somebody has to round away.
+    pub(super) fn differ(&self, e: &Expr, want: &Type, found: &Type) -> Option<Diag> {
+        let (want, found) = (self.it.solver.known(want), self.it.solver.known(found));
+        let (u, v) = match (&want, &found) {
+            (Type::Int(u), Type::Int(v))
+            | (Type::Float(u), Type::Float(v))
+            | (Type::Decimal(_, u), Type::Decimal(_, v)) => (u, v),
+            _ => return None,
+        };
+        let texts = |d: Diag| d.with_expected(want.text(self.p), found.text(self.p));
+        if u != v {
+            return Some(texts(Diag::error("E-UNIT-MISMATCH", e.span, "these two do not have one unit")));
+        }
+        let (Type::Decimal(s, _), Type::Decimal(t, _)) = (&want, &found) else { return None };
+        let keeps = s.digits(u)?;
+        if t.digits(v).is_some_and(|n| n <= keeps) {
+            return None;
+        }
+        let src = self.p.snippet(e.span);
+        if let ExprKind::Num(_) = e.kind {
+            let what = format!("`{src}` is no {}: that has {keeps} digits after the point", want.text(self.p));
+            return Some(Diag::error("E-UNIT-ROUND", e.span, what));
+        }
+        let whole = match &e.kind {
+            ExprKind::Binary(..) | ExprKind::Unary(..) | ExprKind::Else { .. } | ExprKind::If { .. } => {
+                format!("({src})")
+            }
+            _ => src.to_string(),
+        };
+        let what = format!("this may have more than {keeps} digits after the point, and nobody says how to round");
+        let edit = format!("{whole}.round(half_even)");
+        Some(texts(Diag::error("E-UNIT-ROUND", e.span, what)).with_edit(e.span, edit))
     }
 
     /// `a + b` of two texts. A literal goes into the new text as it is written.
@@ -172,31 +371,85 @@ impl<'p> Body<'_, 'p> {
         self.wrong(d)
     }
 
-    /// `a / b` of two `Int`: the quotient has a rest, and only the author knows where it goes.
+    /// `a / b` where the quotient is whole: it has a rest, and only the author knows where it goes.
     #[inline(never)]
-    fn which_quotient(&mut self, span: Span) -> Type {
+    fn which_quotient(&mut self, a: &Type, span: Span) -> Type {
+        let (what, write) = match a {
+            Type::Time => ("a Time by an Int", "write `t.div(n * 1ns, floor) * 1ns`, or another rounding"),
+            Type::Word(_) => ("`/` on a machine word", "write `a.div(b, floor)` or `a.div(b, trunc)`"),
+            _ => ("`/` on Int", "write `a.div(b, floor)` or `a.div(b, trunc)`"),
+        };
         self.wrong(
-            Diag::error("E-OPEN", span, "`/` on Int is an open choice: say how to round")
+            Diag::error("E-OPEN", span, format!("{what} is an open choice: say how to round"))
                 .with_alternative("rounds down", Vec::new())
                 .with_alternative("truncates toward zero", Vec::new())
-                .with_note("write `a.div(b, floor)` or `a.div(b, trunc)`"),
+                .with_note(write),
         );
-        Type::int()
+        a.clone()
     }
 }
 
-/// What a literal with a suffix is; `None` of one that no program writes yet.
-pub(super) fn literal(suffix: &Suffix) -> Option<Type> {
-    matches!(suffix, Suffix::Time(_)).then_some(Type::Time)
+/// A number as written, and what its place made of it.
+pub(super) struct Written<'p> {
+    pub value: Ratio,
+    pub ty: Type,
+    pub span: Span,
+    pub decl: &'p DeclInfo,
+}
+
+impl Written<'_> {
+    /// What is wrong when a value of its type cannot be this number: no digit is dropped unasked.
+    pub(super) fn mistake(&self, p: &spec_lang_ir::Program) -> Option<Diag> {
+        let src = p.snippet(self.span);
+        let (code, what) = match &self.ty {
+            Type::Decimal(scale, unit) => {
+                let keeps = scale.digits(unit)?;
+                match self.value.exactly(keeps) {
+                    Ok(_) => return None,
+                    Err(ArithError::Inexact) => (
+                        "E-UNIT-ROUND",
+                        format!("`{src}` is no {}: that has {keeps} digits after the point", self.ty.text(p)),
+                    ),
+                    Err(_) => {
+                        return Some(Diag::unsupported(
+                            self.span,
+                            format!("the number `{src}`: more than 128 bits hold"),
+                        ));
+                    }
+                }
+            }
+            Type::Word(word) => {
+                let word = *word;
+                let (least, most) = (word.min(), word.max());
+                if (Ratio::from(least)..=Ratio::from(most)).contains(&self.value) {
+                    return None;
+                }
+                ("E-CLAIM", format!("{} is no {}: those go from {least} to {most}", self.value.text(None), word.name()))
+            }
+            _ => return None,
+        };
+        Some(Diag::error(code, self.span, what).with_decl(p.qualified(self.decl)))
+    }
+}
+
+/// `2`, where an exponent has to be known: a unit takes part in it.
+fn whole(e: &Expr) -> Option<i128> {
+    if let ExprKind::Int(n) = e.kind { Some(n) } else { None }
+}
+
+pub(super) fn is_number(t: &Type) -> bool {
+    matches!(t, Type::Int(_) | Type::Word(_) | Type::Decimal(..) | Type::Float(_) | Type::Time)
 }
 
 /// Whether `op` takes two values of `t`.
 fn applies(op: BinOp, t: &Type) -> bool {
-    match t {
-        Type::Int(_) | Type::Error => true,
-        Type::Time => matches!(op, BinOp::Add | BinOp::Sub),
-        Type::List(_) => op == BinOp::Add,
-        Type::Set(_) => matches!(op, BinOp::Add | BinOp::Sub),
+    match (op, t) {
+        (_, Type::Error) => true,
+        (BinOp::Add, Type::List(_)) => true,
+        (BinOp::Add | BinOp::Sub, Type::Set(_)) => true,
+        (BinOp::Add | BinOp::Sub, t) => is_number(t),
+        (_, Type::Int(unit)) => unit.is_none(),
+        (_, Type::Word(_)) => true,
         _ => false,
     }
 }

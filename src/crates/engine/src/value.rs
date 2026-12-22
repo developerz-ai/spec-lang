@@ -172,6 +172,21 @@ pub struct Tail {
 }
 
 impl Value {
+    /// Whether at most `levels` values are nested in one another here, this one among them.
+    pub fn nests_within(&self, levels: u32) -> bool {
+        let Some(left) = levels.checked_sub(1) else { return false };
+        let all = |xs: &[Value]| xs.iter().all(|x| x.nests_within(left));
+        match self {
+            Value::List(xs) | Value::Array(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
+                all(xs)
+            }
+            Value::Set(xs) => xs.iter().all(|x| x.nests_within(left)),
+            Value::Map(m) => m.iter().all(|(k, x)| k.nests_within(left) && x.nests_within(left)),
+            Value::Group(xs) => xs.iter().all(|(_, x)| x.nests_within(left)),
+            _ => true,
+        }
+    }
+
     pub fn text(s: &str) -> Value {
         Value::Text(Rc::from(s))
     }

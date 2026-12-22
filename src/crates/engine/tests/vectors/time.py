@@ -1,7 +1,7 @@
-"""What expressions over `Time` are, for `engine/tests/time.rs`: worked out with Python's integers and fractions from
+"""What expressions over `Time` are, for `engine/tests/numbers.rs`: worked out with Python's integers and fractions from
 `docs/idea/28-standard-library.md`, sharing no code with the engine. Run `python3 time.py > time.tsv`.
 
-A line is an expression and the text of its value, or the code and the first words of the error."""
+A line is an expression, the type of its place, which none needs, and the text of its value, or the code and the first words of the error."""
 from decimal import Decimal
 from fractions import Fraction
 from itertools import product
@@ -108,4 +108,4 @@ rows += [
     ("7.div(2, sideways)", "E-NAME-UNKNOWN"),
 ]
 for expression, wanted in rows:
-    print(f"{expression}\t{wanted}")
+    print(f"{expression}\t\t{wanted}")

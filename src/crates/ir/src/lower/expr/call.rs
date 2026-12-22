@@ -8,6 +8,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::scope::Binding;
+use crate::num::Word;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -60,11 +61,27 @@ impl Lowerer {
             if n == "try_call" {
                 return self.lower_try_call(cx, args, span);
             }
-            return Err(self.unknown_name(cx, n, callee.span));
+            return match Word::named(n) {
+                Some(word) => self.of_word(cx, Callee::Word(word), args, span),
+                None => Err(self.unknown_name(cx, n, callee.span)),
+            };
         }
         let AK::Field(recv, name) = &callee.kind else {
             return Err(IrError::unsupported(span, "calling the value of an expression"));
         };
+        if let Some(word) = recv.as_name().and_then(Word::named)
+            && self.binding_of(cx, recv).is_none()
+        {
+            return match name.name.as_str() {
+                "wrap" => self.of_word(cx, Callee::OnType(word, OnType::Wrap), args, span),
+                "of_bytes" => Err(IrError::unsupported(span, format!("`{}.of_bytes(..)`", word.name()))),
+                other => {
+                    let what = format!("the type {} has no `{other}`", word.name());
+                    let note = format!("it has `{}.wrap(n)`", word.name());
+                    Err(IrError::error("E-TYPE-MISMATCH", name.span, what).with_note(note))
+                }
+            };
+        }
         match name.name.as_str() {
             "is" => self.lower_is(cx, recv, args, span),
             "with" => {
@@ -104,6 +121,15 @@ impl Lowerer {
                 Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
             }
         }
+    }
+
+    /// `u8(n)`, `u8.wrap(n)`.
+    fn of_word(&mut self, cx: &mut Cx, callee: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let args = self.lower_positional(cx, args)?;
+        if args.len() != 1 {
+            return Err(IrError::error("E-TYPE-ARITY", span, "a conversion takes one Int"));
+        }
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args: Args::positional(args) }, span))
     }
 
     /// The argument `at` of a member `name`, when it is a word that core gives a meaning there: `floor`.

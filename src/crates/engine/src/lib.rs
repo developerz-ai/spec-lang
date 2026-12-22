@@ -27,5 +27,5 @@ pub mod world;
 pub use error::{Halt, Halted};
 pub use eval::{Env, Flow};
 pub use interp::{Interp, Outcome};
-pub use value::{Closure, Event, Failure, RangeValue, Snapshot, Source, Step, Tail, Trace, Value};
+pub use value::{Closure, Dec, Event, Failure, RangeValue, Snapshot, Source, Step, Tail, Trace, Value};
 pub use world::World;

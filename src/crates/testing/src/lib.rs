@@ -20,6 +20,7 @@ mod generate;
 mod given;
 mod law;
 mod missing;
+mod numbers;
 mod plan;
 mod premises;
 mod property;

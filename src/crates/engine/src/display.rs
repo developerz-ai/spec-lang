@@ -3,7 +3,7 @@
 
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{Program, Ty, TyText, TypeDef};
+use spec_lang_ir::{Program, Ty, TyText, TypeDef, dim_text};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -36,14 +36,19 @@ fn write(p: &Program, v: &Value, out: &mut String) {
         Value::Time(nanos) => out.push_str(&time_text(*nanos)),
         Value::Float(x) => out.push_str(&x.to_string()),
         Value::Id(n) => out.push_str(&format!("Id({n})")),
-        Value::Word(..)
-        | Value::Dec(_)
-        | Value::Qty(..)
-        | Value::Date(_)
-        | Value::Url(_)
-        | Value::Token(_)
-        | Value::Bytes(_)
-        | Value::Regex(_) => out.push_str(&format!("<{}>", literal(v))),
+        Value::Dec(x) => out.push_str(&x.value.text(x.scale)),
+        Value::Qty(x, unit) => {
+            let number = show(p, x);
+            // `1/3USD` would be a third of a dollar's inverse to a reader.
+            match unit.currency().filter(|_| !number.contains('/')) {
+                Some(currency) => out.push_str(&format!("{number}{}", currency.code())),
+                None => out.push_str(&format!("{number}[{}]", dim_text(unit))),
+            }
+        }
+        Value::Word(w, n) => out.push_str(&format!("{n}{}", w.name())),
+        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Bytes(_) | Value::Regex(_) => {
+            out.push_str(&format!("<{}>", literal(v)))
+        }
         Value::Group(xs) => list(p, xs.iter().map(|(n, x)| format!("{n}: {}", show(p, x))), "all(", ")", out),
         Value::List(xs) | Value::Array(xs) => list(p, xs.iter().map(|x| show(p, x)), "[", "]", out),
         Value::Set(xs) => list(p, xs.iter().map(|x| show(p, x)), "Set(", ")", out),
@@ -109,7 +114,6 @@ fn write(p: &Program, v: &Value, out: &mut String) {
 fn literal(v: &Value) -> &'static str {
     match v {
         Value::Word(w, _) => w.name(),
-        Value::Dec(_) => "Decimal",
         Value::Date(_) => "Date",
         Value::Url(_) => "Url",
         Value::Token(_) => "Token",

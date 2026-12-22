@@ -1,0 +1,5 @@
+fn total(a: Money[USD], b: Money[EUR]) -> Money[USD] = a + b; //~ E-UNIT-MISMATCH
+fn cheaper(a: Money[USD], b: Money[EUR]) -> Bool = a < b; //~ E-UNIT-MISMATCH
+fn paid() -> Money[USD] = 5EUR; //~ E-UNIT-MISMATCH
+fn at(rate: Float) -> Bool = rate * 1s < 1min / 2min; //~ E-UNIT-MISMATCH
+const tax: Money[USD] = 0.19; //~ E-UNIT-MISMATCH

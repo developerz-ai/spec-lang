@@ -1,0 +1,3398 @@
+const f0: Float = 0.0;
+const f1: Float = 1.0;
+const f2: Float = -1.5;
+const f3: Float = 0.1;
+const f4: Float = 0.2;
+const f5: Float = 2.5;
+const f6: Float = -0.5;
+const f7: Float = 1e300;
+const f8: Float = 5e-324;
+const f9: Float = 123456.789;
+const f10: Float = 1e21;
+const f11: Float = 0.000001;
+const f12: Float = 0.0000001;
+const f13: Float = 9007199254740993.0;
+const f14: Float = 1.7976931348623157e308;
+const f15: Float = 1.0 / 0.0;
+const f16: Float = -1.0 / 0.0;
+const f17: Float = 0.0 / 0.0;
+f0 + f0		0.0
+f0 - f0		0.0
+f0 * f0		0.0
+f0 / f0		nan
+f0 < f0		false
+f0 <= f0		true
+f0 == f0		true
+f0.min(f0)		0.0
+f0.max(f0)		0.0
+f0 + f1		1.0
+f0 - f1		-1.0
+f0 * f1		0.0
+f0 / f1		0.0
+f0 < f1		true
+f0 <= f1		true
+f0 == f1		false
+f0.min(f1)		0.0
+f0.max(f1)		1.0
+f0 + f2		-1.5
+f0 - f2		1.5
+f0 * f2		0.0
+f0 / f2		0.0
+f0 < f2		false
+f0 <= f2		false
+f0 == f2		false
+f0.min(f2)		-1.5
+f0.max(f2)		0.0
+f0 + f3		0.1
+f0 - f3		-0.1
+f0 * f3		0.0
+f0 / f3		0.0
+f0 < f3		true
+f0 <= f3		true
+f0 == f3		false
+f0.min(f3)		0.0
+f0.max(f3)		0.1
+f0 + f4		0.2
+f0 - f4		-0.2
+f0 * f4		0.0
+f0 / f4		0.0
+f0 < f4		true
+f0 <= f4		true
+f0 == f4		false
+f0.min(f4)		0.0
+f0.max(f4)		0.2
+f0 + f5		2.5
+f0 - f5		-2.5
+f0 * f5		0.0
+f0 / f5		0.0
+f0 < f5		true
+f0 <= f5		true
+f0 == f5		false
+f0.min(f5)		0.0
+f0.max(f5)		2.5
+f0 + f6		-0.5
+f0 - f6		0.5
+f0 * f6		0.0
+f0 / f6		0.0
+f0 < f6		false
+f0 <= f6		false
+f0 == f6		false
+f0.min(f6)		-0.5
+f0.max(f6)		0.0
+f0 + f7		1e300
+f0 - f7		-1e300
+f0 * f7		0.0
+f0 / f7		0.0
+f0 < f7		true
+f0 <= f7		true
+f0 == f7		false
+f0.min(f7)		0.0
+f0.max(f7)		1e300
+f0 + f8		5e-324
+f0 - f8		-5e-324
+f0 * f8		0.0
+f0 / f8		0.0
+f0 < f8		true
+f0 <= f8		true
+f0 == f8		false
+f0.min(f8)		0.0
+f0.max(f8)		5e-324
+f0 + f9		123456.789
+f0 - f9		-123456.789
+f0 * f9		0.0
+f0 / f9		0.0
+f0 < f9		true
+f0 <= f9		true
+f0 == f9		false
+f0.min(f9)		0.0
+f0.max(f9)		123456.789
+f0 + f10		1e21
+f0 - f10		-1e21
+f0 * f10		0.0
+f0 / f10		0.0
+f0 < f10		true
+f0 <= f10		true
+f0 == f10		false
+f0.min(f10)		0.0
+f0.max(f10)		1e21
+f0 + f11		0.000001
+f0 - f11		-0.000001
+f0 * f11		0.0
+f0 / f11		0.0
+f0 < f11		true
+f0 <= f11		true
+f0 == f11		false
+f0.min(f11)		0.0
+f0.max(f11)		0.000001
+f0 + f12		1e-7
+f0 - f12		-1e-7
+f0 * f12		0.0
+f0 / f12		0.0
+f0 < f12		true
+f0 <= f12		true
+f0 == f12		false
+f0.min(f12)		0.0
+f0.max(f12)		1e-7
+f0 + f13		9007199254740992.0
+f0 - f13		-9007199254740992.0
+f0 * f13		0.0
+f0 / f13		0.0
+f0 < f13		true
+f0 <= f13		true
+f0 == f13		false
+f0.min(f13)		0.0
+f0.max(f13)		9007199254740992.0
+f0 + f14		1.7976931348623157e308
+f0 - f14		-1.7976931348623157e308
+f0 * f14		0.0
+f0 / f14		0.0
+f0 < f14		true
+f0 <= f14		true
+f0 == f14		false
+f0.min(f14)		0.0
+f0.max(f14)		1.7976931348623157e308
+f0 + f15		inf
+f0 - f15		-inf
+f0 * f15		nan
+f0 / f15		0.0
+f0 < f15		true
+f0 <= f15		true
+f0 == f15		false
+f0.min(f15)		0.0
+f0.max(f15)		inf
+f0 + f16		-inf
+f0 - f16		inf
+f0 * f16		nan
+f0 / f16		0.0
+f0 < f16		false
+f0 <= f16		false
+f0 == f16		false
+f0.min(f16)		-inf
+f0.max(f16)		0.0
+f0 + f17		nan
+f0 - f17		nan
+f0 * f17		nan
+f0 / f17		nan
+f0 < f17		true
+f0 <= f17		true
+f0 == f17		false
+f0.min(f17)		0.0
+f0.max(f17)		nan
+f1 + f0		1.0
+f1 - f0		1.0
+f1 * f0		0.0
+f1 / f0		inf
+f1 < f0		false
+f1 <= f0		false
+f1 == f0		false
+f1.min(f0)		0.0
+f1.max(f0)		1.0
+f1 + f1		2.0
+f1 - f1		0.0
+f1 * f1		1.0
+f1 / f1		1.0
+f1 < f1		false
+f1 <= f1		true
+f1 == f1		true
+f1.min(f1)		1.0
+f1.max(f1)		1.0
+f1 + f2		-0.5
+f1 - f2		2.5
+f1 * f2		-1.5
+f1 / f2		-0.6666666666666666
+f1 < f2		false
+f1 <= f2		false
+f1 == f2		false
+f1.min(f2)		-1.5
+f1.max(f2)		1.0
+f1 + f3		1.1
+f1 - f3		0.9
+f1 * f3		0.1
+f1 / f3		10.0
+f1 < f3		false
+f1 <= f3		false
+f1 == f3		false
+f1.min(f3)		0.1
+f1.max(f3)		1.0
+f1 + f4		1.2
+f1 - f4		0.8
+f1 * f4		0.2
+f1 / f4		5.0
+f1 < f4		false
+f1 <= f4		false
+f1 == f4		false
+f1.min(f4)		0.2
+f1.max(f4)		1.0
+f1 + f5		3.5
+f1 - f5		-1.5
+f1 * f5		2.5
+f1 / f5		0.4
+f1 < f5		true
+f1 <= f5		true
+f1 == f5		false
+f1.min(f5)		1.0
+f1.max(f5)		2.5
+f1 + f6		0.5
+f1 - f6		1.5
+f1 * f6		-0.5
+f1 / f6		-2.0
+f1 < f6		false
+f1 <= f6		false
+f1 == f6		false
+f1.min(f6)		-0.5
+f1.max(f6)		1.0
+f1 + f7		1e300
+f1 - f7		-1e300
+f1 * f7		1e300
+f1 / f7		1e-300
+f1 < f7		true
+f1 <= f7		true
+f1 == f7		false
+f1.min(f7)		1.0
+f1.max(f7)		1e300
+f1 + f8		1.0
+f1 - f8		1.0
+f1 * f8		5e-324
+f1 / f8		inf
+f1 < f8		false
+f1 <= f8		false
+f1 == f8		false
+f1.min(f8)		5e-324
+f1.max(f8)		1.0
+f1 + f9		123457.789
+f1 - f9		-123455.789
+f1 * f9		123456.789
+f1 / f9		0.00000810000007371
+f1 < f9		true
+f1 <= f9		true
+f1 == f9		false
+f1.min(f9)		1.0
+f1.max(f9)		123456.789
+f1 + f10		1e21
+f1 - f10		-1e21
+f1 * f10		1e21
+f1 / f10		1e-21
+f1 < f10		true
+f1 <= f10		true
+f1 == f10		false
+f1.min(f10)		1.0
+f1.max(f10)		1e21
+f1 + f11		1.000001
+f1 - f11		0.999999
+f1 * f11		0.000001
+f1 / f11		1000000.0
+f1 < f11		false
+f1 <= f11		false
+f1 == f11		false
+f1.min(f11)		0.000001
+f1.max(f11)		1.0
+f1 + f12		1.0000001
+f1 - f12		0.9999999
+f1 * f12		1e-7
+f1 / f12		10000000.0
+f1 < f12		false
+f1 <= f12		false
+f1 == f12		false
+f1.min(f12)		1e-7
+f1.max(f12)		1.0
+f1 + f13		9007199254740992.0
+f1 - f13		-9007199254740991.0
+f1 * f13		9007199254740992.0
+f1 / f13		1.1102230246251565e-16
+f1 < f13		true
+f1 <= f13		true
+f1 == f13		false
+f1.min(f13)		1.0
+f1.max(f13)		9007199254740992.0
+f1 + f14		1.7976931348623157e308
+f1 - f14		-1.7976931348623157e308
+f1 * f14		1.7976931348623157e308
+f1 / f14		5.562684646268003e-309
+f1 < f14		true
+f1 <= f14		true
+f1 == f14		false
+f1.min(f14)		1.0
+f1.max(f14)		1.7976931348623157e308
+f1 + f15		inf
+f1 - f15		-inf
+f1 * f15		inf
+f1 / f15		0.0
+f1 < f15		true
+f1 <= f15		true
+f1 == f15		false
+f1.min(f15)		1.0
+f1.max(f15)		inf
+f1 + f16		-inf
+f1 - f16		inf
+f1 * f16		-inf
+f1 / f16		0.0
+f1 < f16		false
+f1 <= f16		false
+f1 == f16		false
+f1.min(f16)		-inf
+f1.max(f16)		1.0
+f1 + f17		nan
+f1 - f17		nan
+f1 * f17		nan
+f1 / f17		nan
+f1 < f17		true
+f1 <= f17		true
+f1 == f17		false
+f1.min(f17)		1.0
+f1.max(f17)		nan
+f2 + f0		-1.5
+f2 - f0		-1.5
+f2 * f0		0.0
+f2 / f0		-inf
+f2 < f0		true
+f2 <= f0		true
+f2 == f0		false
+f2.min(f0)		-1.5
+f2.max(f0)		0.0
+f2 + f1		-0.5
+f2 - f1		-2.5
+f2 * f1		-1.5
+f2 / f1		-1.5
+f2 < f1		true
+f2 <= f1		true
+f2 == f1		false
+f2.min(f1)		-1.5
+f2.max(f1)		1.0
+f2 + f2		-3.0
+f2 - f2		0.0
+f2 * f2		2.25
+f2 / f2		1.0
+f2 < f2		false
+f2 <= f2		true
+f2 == f2		true
+f2.min(f2)		-1.5
+f2.max(f2)		-1.5
+f2 + f3		-1.4
+f2 - f3		-1.6
+f2 * f3		-0.15000000000000002
+f2 / f3		-15.0
+f2 < f3		true
+f2 <= f3		true
+f2 == f3		false
+f2.min(f3)		-1.5
+f2.max(f3)		0.1
+f2 + f4		-1.3
+f2 - f4		-1.7
+f2 * f4		-0.30000000000000004
+f2 / f4		-7.5
+f2 < f4		true
+f2 <= f4		true
+f2 == f4		false
+f2.min(f4)		-1.5
+f2.max(f4)		0.2
+f2 + f5		1.0
+f2 - f5		-4.0
+f2 * f5		-3.75
+f2 / f5		-0.6
+f2 < f5		true
+f2 <= f5		true
+f2 == f5		false
+f2.min(f5)		-1.5
+f2.max(f5)		2.5
+f2 + f6		-2.0
+f2 - f6		-1.0
+f2 * f6		0.75
+f2 / f6		3.0
+f2 < f6		true
+f2 <= f6		true
+f2 == f6		false
+f2.min(f6)		-1.5
+f2.max(f6)		-0.5
+f2 + f7		1e300
+f2 - f7		-1e300
+f2 * f7		-1.5e300
+f2 / f7		-1.4999999999999998e-300
+f2 < f7		true
+f2 <= f7		true
+f2 == f7		false
+f2.min(f7)		-1.5
+f2.max(f7)		1e300
+f2 + f8		-1.5
+f2 - f8		-1.5
+f2 * f8		-1e-323
+f2 / f8		-inf
+f2 < f8		true
+f2 <= f8		true
+f2 == f8		false
+f2.min(f8)		-1.5
+f2.max(f8)		5e-324
+f2 + f9		123455.289
+f2 - f9		-123458.289
+f2 * f9		-185185.1835
+f2 / f9		-0.000012150000110565
+f2 < f9		true
+f2 <= f9		true
+f2 == f9		false
+f2.min(f9)		-1.5
+f2.max(f9)		123456.789
+f2 + f10		1e21
+f2 - f10		-1e21
+f2 * f10		-1.5e21
+f2 / f10		-1.5e-21
+f2 < f10		true
+f2 <= f10		true
+f2 == f10		false
+f2.min(f10)		-1.5
+f2.max(f10)		1e21
+f2 + f11		-1.499999
+f2 - f11		-1.500001
+f2 * f11		-0.0000015
+f2 / f11		-1500000.0
+f2 < f11		true
+f2 <= f11		true
+f2 == f11		false
+f2.min(f11)		-1.5
+f2.max(f11)		0.000001
+f2 + f12		-1.4999999
+f2 - f12		-1.5000001
+f2 * f12		-1.5e-7
+f2 / f12		-15000000.0
+f2 < f12		true
+f2 <= f12		true
+f2 == f12		false
+f2.min(f12)		-1.5
+f2.max(f12)		1e-7
+f2 + f13		9007199254740990.0
+f2 - f13		-9007199254740994.0
+f2 * f13		-13510798882111488.0
+f2 / f13		-1.6653345369377348e-16
+f2 < f13		true
+f2 <= f13		true
+f2 == f13		false
+f2.min(f13)		-1.5
+f2.max(f13)		9007199254740992.0
+f2 + f14		1.7976931348623157e308
+f2 - f14		-1.7976931348623157e308
+f2 * f14		-inf
+f2 / f14		-8.344026969402005e-309
+f2 < f14		true
+f2 <= f14		true
+f2 == f14		false
+f2.min(f14)		-1.5
+f2.max(f14)		1.7976931348623157e308
+f2 + f15		inf
+f2 - f15		-inf
+f2 * f15		-inf
+f2 / f15		0.0
+f2 < f15		true
+f2 <= f15		true
+f2 == f15		false
+f2.min(f15)		-1.5
+f2.max(f15)		inf
+f2 + f16		-inf
+f2 - f16		inf
+f2 * f16		inf
+f2 / f16		0.0
+f2 < f16		false
+f2 <= f16		false
+f2 == f16		false
+f2.min(f16)		-inf
+f2.max(f16)		-1.5
+f2 + f17		nan
+f2 - f17		nan
+f2 * f17		nan
+f2 / f17		nan
+f2 < f17		true
+f2 <= f17		true
+f2 == f17		false
+f2.min(f17)		-1.5
+f2.max(f17)		nan
+f3 + f0		0.1
+f3 - f0		0.1
+f3 * f0		0.0
+f3 / f0		inf
+f3 < f0		false
+f3 <= f0		false
+f3 == f0		false
+f3.min(f0)		0.0
+f3.max(f0)		0.1
+f3 + f1		1.1
+f3 - f1		-0.9
+f3 * f1		0.1
+f3 / f1		0.1
+f3 < f1		true
+f3 <= f1		true
+f3 == f1		false
+f3.min(f1)		0.1
+f3.max(f1)		1.0
+f3 + f2		-1.4
+f3 - f2		1.6
+f3 * f2		-0.15000000000000002
+f3 / f2		-0.06666666666666667
+f3 < f2		false
+f3 <= f2		false
+f3 == f2		false
+f3.min(f2)		-1.5
+f3.max(f2)		0.1
+f3 + f3		0.2
+f3 - f3		0.0
+f3 * f3		0.010000000000000002
+f3 / f3		1.0
+f3 < f3		false
+f3 <= f3		true
+f3 == f3		true
+f3.min(f3)		0.1
+f3.max(f3)		0.1
+f3 + f4		0.30000000000000004
+f3 - f4		-0.1
+f3 * f4		0.020000000000000004
+f3 / f4		0.5
+f3 < f4		true
+f3 <= f4		true
+f3 == f4		false
+f3.min(f4)		0.1
+f3.max(f4)		0.2
+f3 + f5		2.6
+f3 - f5		-2.4
+f3 * f5		0.25
+f3 / f5		0.04
+f3 < f5		true
+f3 <= f5		true
+f3 == f5		false
+f3.min(f5)		0.1
+f3.max(f5)		2.5
+f3 + f6		-0.4
+f3 - f6		0.6
+f3 * f6		-0.05
+f3 / f6		-0.2
+f3 < f6		false
+f3 <= f6		false
+f3 == f6		false
+f3.min(f6)		-0.5
+f3.max(f6)		0.1
+f3 + f7		1e300
+f3 - f7		-1e300
+f3 * f7		1e299
+f3 / f7		1e-301
+f3 < f7		true
+f3 <= f7		true
+f3 == f7		false
+f3.min(f7)		0.1
+f3.max(f7)		1e300
+f3 + f8		0.1
+f3 - f8		0.1
+f3 * f8		0.0
+f3 / f8		inf
+f3 < f8		false
+f3 <= f8		false
+f3 == f8		false
+f3.min(f8)		5e-324
+f3.max(f8)		0.1
+f3 + f9		123456.88900000001
+f3 - f9		-123456.689
+f3 * f9		12345.6789
+f3 / f9		8.100000073710001e-7
+f3 < f9		true
+f3 <= f9		true
+f3 == f9		false
+f3.min(f9)		0.1
+f3.max(f9)		123456.789
+f3 + f10		1e21
+f3 - f10		-1e21
+f3 * f10		100000000000000000000.0
+f3 / f10		1e-22
+f3 < f10		true
+f3 <= f10		true
+f3 == f10		false
+f3.min(f10)		0.1
+f3.max(f10)		1e21
+f3 + f11		0.100001
+f3 - f11		0.099999
+f3 * f11		1e-7
+f3 / f11		100000.00000000001
+f3 < f11		false
+f3 <= f11		false
+f3 == f11		false
+f3.min(f11)		0.000001
+f3.max(f11)		0.1
+f3 + f12		0.10000010000000001
+f3 - f12		0.0999999
+f3 * f12		1e-8
+f3 / f12		1000000.0000000001
+f3 < f12		false
+f3 <= f12		false
+f3 == f12		false
+f3.min(f12)		1e-7
+f3.max(f12)		0.1
+f3 + f13		9007199254740992.0
+f3 - f13		-9007199254740992.0
+f3 * f13		900719925474099.2
+f3 / f13		1.1102230246251566e-17
+f3 < f13		true
+f3 <= f13		true
+f3 == f13		false
+f3.min(f13)		0.1
+f3.max(f13)		9007199254740992.0
+f3 + f14		1.7976931348623157e308
+f3 - f14		-1.7976931348623157e308
+f3 * f14		1.7976931348623158e307
+f3 / f14		5.562684646268e-310
+f3 < f14		true
+f3 <= f14		true
+f3 == f14		false
+f3.min(f14)		0.1
+f3.max(f14)		1.7976931348623157e308
+f3 + f15		inf
+f3 - f15		-inf
+f3 * f15		inf
+f3 / f15		0.0
+f3 < f15		true
+f3 <= f15		true
+f3 == f15		false
+f3.min(f15)		0.1
+f3.max(f15)		inf
+f3 + f16		-inf
+f3 - f16		inf
+f3 * f16		-inf
+f3 / f16		0.0
+f3 < f16		false
+f3 <= f16		false
+f3 == f16		false
+f3.min(f16)		-inf
+f3.max(f16)		0.1
+f3 + f17		nan
+f3 - f17		nan
+f3 * f17		nan
+f3 / f17		nan
+f3 < f17		true
+f3 <= f17		true
+f3 == f17		false
+f3.min(f17)		0.1
+f3.max(f17)		nan
+f4 + f0		0.2
+f4 - f0		0.2
+f4 * f0		0.0
+f4 / f0		inf
+f4 < f0		false
+f4 <= f0		false
+f4 == f0		false
+f4.min(f0)		0.0
+f4.max(f0)		0.2
+f4 + f1		1.2
+f4 - f1		-0.8
+f4 * f1		0.2
+f4 / f1		0.2
+f4 < f1		true
+f4 <= f1		true
+f4 == f1		false
+f4.min(f1)		0.2
+f4.max(f1)		1.0
+f4 + f2		-1.3
+f4 - f2		1.7
+f4 * f2		-0.30000000000000004
+f4 / f2		-0.13333333333333333
+f4 < f2		false
+f4 <= f2		false
+f4 == f2		false
+f4.min(f2)		-1.5
+f4.max(f2)		0.2
+f4 + f3		0.30000000000000004
+f4 - f3		0.1
+f4 * f3		0.020000000000000004
+f4 / f3		2.0
+f4 < f3		false
+f4 <= f3		false
+f4 == f3		false
+f4.min(f3)		0.1
+f4.max(f3)		0.2
+f4 + f4		0.4
+f4 - f4		0.0
+f4 * f4		0.04000000000000001
+f4 / f4		1.0
+f4 < f4		false
+f4 <= f4		true
+f4 == f4		true
+f4.min(f4)		0.2
+f4.max(f4)		0.2
+f4 + f5		2.7
+f4 - f5		-2.3
+f4 * f5		0.5
+f4 / f5		0.08
+f4 < f5		true
+f4 <= f5		true
+f4 == f5		false
+f4.min(f5)		0.2
+f4.max(f5)		2.5
+f4 + f6		-0.3
+f4 - f6		0.7
+f4 * f6		-0.1
+f4 / f6		-0.4
+f4 < f6		false
+f4 <= f6		false
+f4 == f6		false
+f4.min(f6)		-0.5
+f4.max(f6)		0.2
+f4 + f7		1e300
+f4 - f7		-1e300
+f4 * f7		2e299
+f4 / f7		2e-301
+f4 < f7		true
+f4 <= f7		true
+f4 == f7		false
+f4.min(f7)		0.2
+f4.max(f7)		1e300
+f4 + f8		0.2
+f4 - f8		0.2
+f4 * f8		0.0
+f4 / f8		inf
+f4 < f8		false
+f4 <= f8		false
+f4 == f8		false
+f4.min(f8)		5e-324
+f4.max(f8)		0.2
+f4 + f9		123456.989
+f4 - f9		-123456.589
+f4 * f9		24691.3578
+f4 / f9		0.0000016200000147420002
+f4 < f9		true
+f4 <= f9		true
+f4 == f9		false
+f4.min(f9)		0.2
+f4.max(f9)		123456.789
+f4 + f10		1e21
+f4 - f10		-1e21
+f4 * f10		200000000000000000000.0
+f4 / f10		2e-22
+f4 < f10		true
+f4 <= f10		true
+f4 == f10		false
+f4.min(f10)		0.2
+f4.max(f10)		1e21
+f4 + f11		0.200001
+f4 - f11		0.199999
+f4 * f11		2e-7
+f4 / f11		200000.00000000003
+f4 < f11		false
+f4 <= f11		false
+f4 == f11		false
+f4.min(f11)		0.000001
+f4.max(f11)		0.2
+f4 + f12		0.20000010000000001
+f4 - f12		0.1999999
+f4 * f12		2e-8
+f4 / f12		2000000.0000000002
+f4 < f12		false
+f4 <= f12		false
+f4 == f12		false
+f4.min(f12)		1e-7
+f4.max(f12)		0.2
+f4 + f13		9007199254740992.0
+f4 - f13		-9007199254740992.0
+f4 * f13		1801439850948198.5
+f4 / f13		2.2204460492503132e-17
+f4 < f13		true
+f4 <= f13		true
+f4 == f13		false
+f4.min(f13)		0.2
+f4.max(f13)		9007199254740992.0
+f4 + f14		1.7976931348623157e308
+f4 - f14		-1.7976931348623157e308
+f4 * f14		3.5953862697246315e307
+f4 / f14		1.1125369292536e-309
+f4 < f14		true
+f4 <= f14		true
+f4 == f14		false
+f4.min(f14)		0.2
+f4.max(f14)		1.7976931348623157e308
+f4 + f15		inf
+f4 - f15		-inf
+f4 * f15		inf
+f4 / f15		0.0
+f4 < f15		true
+f4 <= f15		true
+f4 == f15		false
+f4.min(f15)		0.2
+f4.max(f15)		inf
+f4 + f16		-inf
+f4 - f16		inf
+f4 * f16		-inf
+f4 / f16		0.0
+f4 < f16		false
+f4 <= f16		false
+f4 == f16		false
+f4.min(f16)		-inf
+f4.max(f16)		0.2
+f4 + f17		nan
+f4 - f17		nan
+f4 * f17		nan
+f4 / f17		nan
+f4 < f17		true
+f4 <= f17		true
+f4 == f17		false
+f4.min(f17)		0.2
+f4.max(f17)		nan
+f5 + f0		2.5
+f5 - f0		2.5
+f5 * f0		0.0
+f5 / f0		inf
+f5 < f0		false
+f5 <= f0		false
+f5 == f0		false
+f5.min(f0)		0.0
+f5.max(f0)		2.5
+f5 + f1		3.5
+f5 - f1		1.5
+f5 * f1		2.5
+f5 / f1		2.5
+f5 < f1		false
+f5 <= f1		false
+f5 == f1		false
+f5.min(f1)		1.0
+f5.max(f1)		2.5
+f5 + f2		1.0
+f5 - f2		4.0
+f5 * f2		-3.75
+f5 / f2		-1.6666666666666667
+f5 < f2		false
+f5 <= f2		false
+f5 == f2		false
+f5.min(f2)		-1.5
+f5.max(f2)		2.5
+f5 + f3		2.6
+f5 - f3		2.4
+f5 * f3		0.25
+f5 / f3		25.0
+f5 < f3		false
+f5 <= f3		false
+f5 == f3		false
+f5.min(f3)		0.1
+f5.max(f3)		2.5
+f5 + f4		2.7
+f5 - f4		2.3
+f5 * f4		0.5
+f5 / f4		12.5
+f5 < f4		false
+f5 <= f4		false
+f5 == f4		false
+f5.min(f4)		0.2
+f5.max(f4)		2.5
+f5 + f5		5.0
+f5 - f5		0.0
+f5 * f5		6.25
+f5 / f5		1.0
+f5 < f5		false
+f5 <= f5		true
+f5 == f5		true
+f5.min(f5)		2.5
+f5.max(f5)		2.5
+f5 + f6		2.0
+f5 - f6		3.0
+f5 * f6		-1.25
+f5 / f6		-5.0
+f5 < f6		false
+f5 <= f6		false
+f5 == f6		false
+f5.min(f6)		-0.5
+f5.max(f6)		2.5
+f5 + f7		1e300
+f5 - f7		-1e300
+f5 * f7		2.5e300
+f5 / f7		2.5e-300
+f5 < f7		true
+f5 <= f7		true
+f5 == f7		false
+f5.min(f7)		2.5
+f5.max(f7)		1e300
+f5 + f8		2.5
+f5 - f8		2.5
+f5 * f8		1e-323
+f5 / f8		inf
+f5 < f8		false
+f5 <= f8		false
+f5 == f8		false
+f5.min(f8)		5e-324
+f5.max(f8)		2.5
+f5 + f9		123459.289
+f5 - f9		-123454.289
+f5 * f9		308641.97250000003
+f5 / f9		0.000020250000184275
+f5 < f9		true
+f5 <= f9		true
+f5 == f9		false
+f5.min(f9)		2.5
+f5.max(f9)		123456.789
+f5 + f10		1e21
+f5 - f10		-1e21
+f5 * f10		2.5e21
+f5 / f10		2.5e-21
+f5 < f10		true
+f5 <= f10		true
+f5 == f10		false
+f5.min(f10)		2.5
+f5.max(f10)		1e21
+f5 + f11		2.500001
+f5 - f11		2.499999
+f5 * f11		0.0000024999999999999998
+f5 / f11		2500000.0
+f5 < f11		false
+f5 <= f11		false
+f5 == f11		false
+f5.min(f11)		0.000001
+f5.max(f11)		2.5
+f5 + f12		2.5000001
+f5 - f12		2.4999999
+f5 * f12		2.5e-7
+f5 / f12		25000000.0
+f5 < f12		false
+f5 <= f12		false
+f5 == f12		false
+f5.min(f12)		1e-7
+f5.max(f12)		2.5
+f5 + f13		9007199254740994.0
+f5 - f13		-9007199254740990.0
+f5 * f13		22517998136852480.0
+f5 / f13		2.7755575615628914e-16
+f5 < f13		true
+f5 <= f13		true
+f5 == f13		false
+f5.min(f13)		2.5
+f5.max(f13)		9007199254740992.0
+f5 + f14		1.7976931348623157e308
+f5 - f14		-1.7976931348623157e308
+f5 * f14		inf
+f5 / f14		1.390671161567001e-308
+f5 < f14		true
+f5 <= f14		true
+f5 == f14		false
+f5.min(f14)		2.5
+f5.max(f14)		1.7976931348623157e308
+f5 + f15		inf
+f5 - f15		-inf
+f5 * f15		inf
+f5 / f15		0.0
+f5 < f15		true
+f5 <= f15		true
+f5 == f15		false
+f5.min(f15)		2.5
+f5.max(f15)		inf
+f5 + f16		-inf
+f5 - f16		inf
+f5 * f16		-inf
+f5 / f16		0.0
+f5 < f16		false
+f5 <= f16		false
+f5 == f16		false
+f5.min(f16)		-inf
+f5.max(f16)		2.5
+f5 + f17		nan
+f5 - f17		nan
+f5 * f17		nan
+f5 / f17		nan
+f5 < f17		true
+f5 <= f17		true
+f5 == f17		false
+f5.min(f17)		2.5
+f5.max(f17)		nan
+f6 + f0		-0.5
+f6 - f0		-0.5
+f6 * f0		0.0
+f6 / f0		-inf
+f6 < f0		true
+f6 <= f0		true
+f6 == f0		false
+f6.min(f0)		-0.5
+f6.max(f0)		0.0
+f6 + f1		0.5
+f6 - f1		-1.5
+f6 * f1		-0.5
+f6 / f1		-0.5
+f6 < f1		true
+f6 <= f1		true
+f6 == f1		false
+f6.min(f1)		-0.5
+f6.max(f1)		1.0
+f6 + f2		-2.0
+f6 - f2		1.0
+f6 * f2		0.75
+f6 / f2		0.3333333333333333
+f6 < f2		false
+f6 <= f2		false
+f6 == f2		false
+f6.min(f2)		-1.5
+f6.max(f2)		-0.5
+f6 + f3		-0.4
+f6 - f3		-0.6
+f6 * f3		-0.05
+f6 / f3		-5.0
+f6 < f3		true
+f6 <= f3		true
+f6 == f3		false
+f6.min(f3)		-0.5
+f6.max(f3)		0.1
+f6 + f4		-0.3
+f6 - f4		-0.7
+f6 * f4		-0.1
+f6 / f4		-2.5
+f6 < f4		true
+f6 <= f4		true
+f6 == f4		false
+f6.min(f4)		-0.5
+f6.max(f4)		0.2
+f6 + f5		2.0
+f6 - f5		-3.0
+f6 * f5		-1.25
+f6 / f5		-0.2
+f6 < f5		true
+f6 <= f5		true
+f6 == f5		false
+f6.min(f5)		-0.5
+f6.max(f5)		2.5
+f6 + f6		-1.0
+f6 - f6		0.0
+f6 * f6		0.25
+f6 / f6		1.0
+f6 < f6		false
+f6 <= f6		true
+f6 == f6		true
+f6.min(f6)		-0.5
+f6.max(f6)		-0.5
+f6 + f7		1e300
+f6 - f7		-1e300
+f6 * f7		-5e299
+f6 / f7		-5e-301
+f6 < f7		true
+f6 <= f7		true
+f6 == f7		false
+f6.min(f7)		-0.5
+f6.max(f7)		1e300
+f6 + f8		-0.5
+f6 - f8		-0.5
+f6 * f8		0.0
+f6 / f8		-inf
+f6 < f8		true
+f6 <= f8		true
+f6 == f8		false
+f6.min(f8)		-0.5
+f6.max(f8)		5e-324
+f6 + f9		123456.289
+f6 - f9		-123457.289
+f6 * f9		-61728.3945
+f6 / f9		-0.000004050000036855
+f6 < f9		true
+f6 <= f9		true
+f6 == f9		false
+f6.min(f9)		-0.5
+f6.max(f9)		123456.789
+f6 + f10		1e21
+f6 - f10		-1e21
+f6 * f10		-500000000000000000000.0
+f6 / f10		-5e-22
+f6 < f10		true
+f6 <= f10		true
+f6 == f10		false
+f6.min(f10)		-0.5
+f6.max(f10)		1e21
+f6 + f11		-0.499999
+f6 - f11		-0.500001
+f6 * f11		-5e-7
+f6 / f11		-500000.0
+f6 < f11		true
+f6 <= f11		true
+f6 == f11		false
+f6.min(f11)		-0.5
+f6.max(f11)		0.000001
+f6 + f12		-0.4999999
+f6 - f12		-0.5000001
+f6 * f12		-5e-8
+f6 / f12		-5000000.0
+f6 < f12		true
+f6 <= f12		true
+f6 == f12		false
+f6.min(f12)		-0.5
+f6.max(f12)		1e-7
+f6 + f13		9007199254740992.0
+f6 - f13		-9007199254740992.0
+f6 * f13		-4503599627370496.0
+f6 / f13		-5.551115123125783e-17
+f6 < f13		true
+f6 <= f13		true
+f6 == f13		false
+f6.min(f13)		-0.5
+f6.max(f13)		9007199254740992.0
+f6 + f14		1.7976931348623157e308
+f6 - f14		-1.7976931348623157e308
+f6 * f14		-8.988465674311579e307
+f6 / f14		-2.781342323134e-309
+f6 < f14		true
+f6 <= f14		true
+f6 == f14		false
+f6.min(f14)		-0.5
+f6.max(f14)		1.7976931348623157e308
+f6 + f15		inf
+f6 - f15		-inf
+f6 * f15		-inf
+f6 / f15		0.0
+f6 < f15		true
+f6 <= f15		true
+f6 == f15		false
+f6.min(f15)		-0.5
+f6.max(f15)		inf
+f6 + f16		-inf
+f6 - f16		inf
+f6 * f16		inf
+f6 / f16		0.0
+f6 < f16		false
+f6 <= f16		false
+f6 == f16		false
+f6.min(f16)		-inf
+f6.max(f16)		-0.5
+f6 + f17		nan
+f6 - f17		nan
+f6 * f17		nan
+f6 / f17		nan
+f6 < f17		true
+f6 <= f17		true
+f6 == f17		false
+f6.min(f17)		-0.5
+f6.max(f17)		nan
+f7 + f0		1e300
+f7 - f0		1e300
+f7 * f0		0.0
+f7 / f0		inf
+f7 < f0		false
+f7 <= f0		false
+f7 == f0		false
+f7.min(f0)		0.0
+f7.max(f0)		1e300
+f7 + f1		1e300
+f7 - f1		1e300
+f7 * f1		1e300
+f7 / f1		1e300
+f7 < f1		false
+f7 <= f1		false
+f7 == f1		false
+f7.min(f1)		1.0
+f7.max(f1)		1e300
+f7 + f2		1e300
+f7 - f2		1e300
+f7 * f2		-1.5e300
+f7 / f2		-6.666666666666667e299
+f7 < f2		false
+f7 <= f2		false
+f7 == f2		false
+f7.min(f2)		-1.5
+f7.max(f2)		1e300
+f7 + f3		1e300
+f7 - f3		1e300
+f7 * f3		1e299
+f7 / f3		1e301
+f7 < f3		false
+f7 <= f3		false
+f7 == f3		false
+f7.min(f3)		0.1
+f7.max(f3)		1e300
+f7 + f4		1e300
+f7 - f4		1e300
+f7 * f4		2e299
+f7 / f4		5e300
+f7 < f4		false
+f7 <= f4		false
+f7 == f4		false
+f7.min(f4)		0.2
+f7.max(f4)		1e300
+f7 + f5		1e300
+f7 - f5		1e300
+f7 * f5		2.5e300
+f7 / f5		4e299
+f7 < f5		false
+f7 <= f5		false
+f7 == f5		false
+f7.min(f5)		2.5
+f7.max(f5)		1e300
+f7 + f6		1e300
+f7 - f6		1e300
+f7 * f6		-5e299
+f7 / f6		-2e300
+f7 < f6		false
+f7 <= f6		false
+f7 == f6		false
+f7.min(f6)		-0.5
+f7.max(f6)		1e300
+f7 + f7		2e300
+f7 - f7		0.0
+f7 * f7		inf
+f7 / f7		1.0
+f7 < f7		false
+f7 <= f7		true
+f7 == f7		true
+f7.min(f7)		1e300
+f7.max(f7)		1e300
+f7 + f8		1e300
+f7 - f8		1e300
+f7 * f8		4.940656458412466e-24
+f7 / f8		inf
+f7 < f8		false
+f7 <= f8		false
+f7 == f8		false
+f7.min(f8)		5e-324
+f7.max(f8)		1e300
+f7 + f9		1e300
+f7 - f9		1e300
+f7 * f9		1.2345678900000002e305
+f7 / f9		8.100000073710001e294
+f7 < f9		false
+f7 <= f9		false
+f7 == f9		false
+f7.min(f9)		123456.789
+f7.max(f9)		1e300
+f7 + f10		1e300
+f7 - f10		1e300
+f7 * f10		inf
+f7 / f10		1e279
+f7 < f10		false
+f7 <= f10		false
+f7 == f10		false
+f7.min(f10)		1e21
+f7.max(f10)		1e300
+f7 + f11		1e300
+f7 - f11		1e300
+f7 * f11		1e294
+f7 / f11		1.0000000000000002e306
+f7 < f11		false
+f7 <= f11		false
+f7 == f11		false
+f7.min(f11)		0.000001
+f7.max(f11)		1e300
+f7 + f12		1e300
+f7 - f12		1e300
+f7 * f12		1e293
+f7 / f12		1.0000000000000001e307
+f7 < f12		false
+f7 <= f12		false
+f7 == f12		false
+f7.min(f12)		1e-7
+f7.max(f12)		1e300
+f7 + f13		1e300
+f7 - f13		1e300
+f7 * f13		inf
+f7 / f13		1.1102230246251566e284
+f7 < f13		false
+f7 <= f13		false
+f7 == f13		false
+f7.min(f13)		9007199254740992.0
+f7.max(f13)		1e300
+f7 + f14		inf
+f7 - f14		-1.7976931248623157e308
+f7 * f14		inf
+f7 / f14		5.5626846462680046e-9
+f7 < f14		true
+f7 <= f14		true
+f7 == f14		false
+f7.min(f14)		1e300
+f7.max(f14)		1.7976931348623157e308
+f7 + f15		inf
+f7 - f15		-inf
+f7 * f15		inf
+f7 / f15		0.0
+f7 < f15		true
+f7 <= f15		true
+f7 == f15		false
+f7.min(f15)		1e300
+f7.max(f15)		inf
+f7 + f16		-inf
+f7 - f16		inf
+f7 * f16		-inf
+f7 / f16		0.0
+f7 < f16		false
+f7 <= f16		false
+f7 == f16		false
+f7.min(f16)		-inf
+f7.max(f16)		1e300
+f7 + f17		nan
+f7 - f17		nan
+f7 * f17		nan
+f7 / f17		nan
+f7 < f17		true
+f7 <= f17		true
+f7 == f17		false
+f7.min(f17)		1e300
+f7.max(f17)		nan
+f8 + f0		5e-324
+f8 - f0		5e-324
+f8 * f0		0.0
+f8 / f0		inf
+f8 < f0		false
+f8 <= f0		false
+f8 == f0		false
+f8.min(f0)		0.0
+f8.max(f0)		5e-324
+f8 + f1		1.0
+f8 - f1		-1.0
+f8 * f1		5e-324
+f8 / f1		5e-324
+f8 < f1		true
+f8 <= f1		true
+f8 == f1		false
+f8.min(f1)		5e-324
+f8.max(f1)		1.0
+f8 + f2		-1.5
+f8 - f2		1.5
+f8 * f2		-1e-323
+f8 / f2		-5e-324
+f8 < f2		false
+f8 <= f2		false
+f8 == f2		false
+f8.min(f2)		-1.5
+f8.max(f2)		5e-324
+f8 + f3		0.1
+f8 - f3		-0.1
+f8 * f3		0.0
+f8 / f3		5e-323
+f8 < f3		true
+f8 <= f3		true
+f8 == f3		false
+f8.min(f3)		5e-324
+f8.max(f3)		0.1
+f8 + f4		0.2
+f8 - f4		-0.2
+f8 * f4		0.0
+f8 / f4		2.5e-323
+f8 < f4		true
+f8 <= f4		true
+f8 == f4		false
+f8.min(f4)		5e-324
+f8.max(f4)		0.2
+f8 + f5		2.5
+f8 - f5		-2.5
+f8 * f5		1e-323
+f8 / f5		0.0
+f8 < f5		true
+f8 <= f5		true
+f8 == f5		false
+f8.min(f5)		5e-324
+f8.max(f5)		2.5
+f8 + f6		-0.5
+f8 - f6		0.5
+f8 * f6		0.0
+f8 / f6		-1e-323
+f8 < f6		false
+f8 <= f6		false
+f8 == f6		false
+f8.min(f6)		-0.5
+f8.max(f6)		5e-324
+f8 + f7		1e300
+f8 - f7		-1e300
+f8 * f7		4.940656458412466e-24
+f8 / f7		0.0
+f8 < f7		true
+f8 <= f7		true
+f8 == f7		false
+f8.min(f7)		5e-324
+f8.max(f7)		1e300
+f8 + f8		1e-323
+f8 - f8		0.0
+f8 * f8		0.0
+f8 / f8		1.0
+f8 < f8		false
+f8 <= f8		true
+f8 == f8		true
+f8.min(f8)		5e-324
+f8.max(f8)		5e-324
+f8 + f9		123456.789
+f8 - f9		-123456.789
+f8 * f9		6.0996e-319
+f8 / f9		0.0
+f8 < f9		true
+f8 <= f9		true
+f8 == f9		false
+f8.min(f9)		5e-324
+f8.max(f9)		123456.789
+f8 + f10		1e21
+f8 - f10		-1e21
+f8 * f10		4.9406564584124654e-303
+f8 / f10		0.0
+f8 < f10		true
+f8 <= f10		true
+f8 == f10		false
+f8.min(f10)		5e-324
+f8.max(f10)		1e21
+f8 + f11		0.000001
+f8 - f11		-0.000001
+f8 * f11		0.0
+f8 / f11		4.940656e-318
+f8 < f11		true
+f8 <= f11		true
+f8 == f11		false
+f8.min(f11)		5e-324
+f8.max(f11)		0.000001
+f8 + f12		1e-7
+f8 - f12		-1e-7
+f8 * f12		0.0
+f8 / f12		4.9406565e-317
+f8 < f12		true
+f8 <= f12		true
+f8 == f12		false
+f8.min(f12)		5e-324
+f8.max(f12)		1e-7
+f8 + f13		9007199254740992.0
+f8 - f13		-9007199254740992.0
+f8 * f13		4.450147717014403e-308
+f8 / f13		0.0
+f8 < f13		true
+f8 <= f13		true
+f8 == f13		false
+f8.min(f13)		5e-324
+f8.max(f13)		9007199254740992.0
+f8 + f14		1.7976931348623157e308
+f8 - f14		-1.7976931348623157e308
+f8 * f14		8.881784197001251e-16
+f8 / f14		0.0
+f8 < f14		true
+f8 <= f14		true
+f8 == f14		false
+f8.min(f14)		5e-324
+f8.max(f14)		1.7976931348623157e308
+f8 + f15		inf
+f8 - f15		-inf
+f8 * f15		inf
+f8 / f15		0.0
+f8 < f15		true
+f8 <= f15		true
+f8 == f15		false
+f8.min(f15)		5e-324
+f8.max(f15)		inf
+f8 + f16		-inf
+f8 - f16		inf
+f8 * f16		-inf
+f8 / f16		0.0
+f8 < f16		false
+f8 <= f16		false
+f8 == f16		false
+f8.min(f16)		-inf
+f8.max(f16)		5e-324
+f8 + f17		nan
+f8 - f17		nan
+f8 * f17		nan
+f8 / f17		nan
+f8 < f17		true
+f8 <= f17		true
+f8 == f17		false
+f8.min(f17)		5e-324
+f8.max(f17)		nan
+f9 + f0		123456.789
+f9 - f0		123456.789
+f9 * f0		0.0
+f9 / f0		inf
+f9 < f0		false
+f9 <= f0		false
+f9 == f0		false
+f9.min(f0)		0.0
+f9.max(f0)		123456.789
+f9 + f1		123457.789
+f9 - f1		123455.789
+f9 * f1		123456.789
+f9 / f1		123456.789
+f9 < f1		false
+f9 <= f1		false
+f9 == f1		false
+f9.min(f1)		1.0
+f9.max(f1)		123456.789
+f9 + f2		123455.289
+f9 - f2		123458.289
+f9 * f2		-185185.1835
+f9 / f2		-82304.526
+f9 < f2		false
+f9 <= f2		false
+f9 == f2		false
+f9.min(f2)		-1.5
+f9.max(f2)		123456.789
+f9 + f3		123456.88900000001
+f9 - f3		123456.689
+f9 * f3		12345.6789
+f9 / f3		1234567.89
+f9 < f3		false
+f9 <= f3		false
+f9 == f3		false
+f9.min(f3)		0.1
+f9.max(f3)		123456.789
+f9 + f4		123456.989
+f9 - f4		123456.589
+f9 * f4		24691.3578
+f9 / f4		617283.945
+f9 < f4		false
+f9 <= f4		false
+f9 == f4		false
+f9.min(f4)		0.2
+f9.max(f4)		123456.789
+f9 + f5		123459.289
+f9 - f5		123454.289
+f9 * f5		308641.97250000003
+f9 / f5		49382.7156
+f9 < f5		false
+f9 <= f5		false
+f9 == f5		false
+f9.min(f5)		2.5
+f9.max(f5)		123456.789
+f9 + f6		123456.289
+f9 - f6		123457.289
+f9 * f6		-61728.3945
+f9 / f6		-246913.578
+f9 < f6		false
+f9 <= f6		false
+f9 == f6		false
+f9.min(f6)		-0.5
+f9.max(f6)		123456.789
+f9 + f7		1e300
+f9 - f7		-1e300
+f9 * f7		1.2345678900000002e305
+f9 / f7		1.23456789e-295
+f9 < f7		true
+f9 <= f7		true
+f9 == f7		false
+f9.min(f7)		123456.789
+f9.max(f7)		1e300
+f9 + f8		123456.789
+f9 - f8		123456.789
+f9 * f8		6.0996e-319
+f9 / f8		inf
+f9 < f8		false
+f9 <= f8		false
+f9 == f8		false
+f9.min(f8)		5e-324
+f9.max(f8)		123456.789
+f9 + f9		246913.578
+f9 - f9		0.0
+f9 * f9		15241578750.190521
+f9 / f9		1.0
+f9 < f9		false
+f9 <= f9		true
+f9 == f9		true
+f9.min(f9)		123456.789
+f9.max(f9)		123456.789
+f9 + f10		1.0000000000000001e21
+f9 - f10		-999999999999999900000.0
+f9 * f10		1.23456789e26
+f9 / f10		1.23456789e-16
+f9 < f10		true
+f9 <= f10		true
+f9 == f10		false
+f9.min(f10)		123456.789
+f9.max(f10)		1e21
+f9 + f11		123456.789001
+f9 - f11		123456.78899900001
+f9 * f11		0.123456789
+f9 / f11		123456789000.00002
+f9 < f11		false
+f9 <= f11		false
+f9 == f11		false
+f9.min(f11)		0.000001
+f9.max(f11)		123456.789
+f9 + f12		123456.7890001
+f9 - f12		123456.7889999
+f9 * f12		0.0123456789
+f9 / f12		1234567890000.0
+f9 < f12		false
+f9 <= f12		false
+f9 == f12		false
+f9.min(f12)		1e-7
+f9.max(f12)		123456.789
+f9 + f13		9007199254864448.0
+f9 - f13		-9007199254617535.0
+f9 * f13		1.111999897873516e21
+f9 / f13		1.3706456969408976e-11
+f9 < f13		true
+f9 <= f13		true
+f9 == f13		false
+f9.min(f13)		123456.789
+f9.max(f13)		9007199254740992.0
+f9 + f14		1.7976931348623157e308
+f9 - f14		-1.7976931348623157e308
+f9 * f14		inf
+f9 / f14		6.8675118464784865e-304
+f9 < f14		true
+f9 <= f14		true
+f9 == f14		false
+f9.min(f14)		123456.789
+f9.max(f14)		1.7976931348623157e308
+f9 + f15		inf
+f9 - f15		-inf
+f9 * f15		inf
+f9 / f15		0.0
+f9 < f15		true
+f9 <= f15		true
+f9 == f15		false
+f9.min(f15)		123456.789
+f9.max(f15)		inf
+f9 + f16		-inf
+f9 - f16		inf
+f9 * f16		-inf
+f9 / f16		0.0
+f9 < f16		false
+f9 <= f16		false
+f9 == f16		false
+f9.min(f16)		-inf
+f9.max(f16)		123456.789
+f9 + f17		nan
+f9 - f17		nan
+f9 * f17		nan
+f9 / f17		nan
+f9 < f17		true
+f9 <= f17		true
+f9 == f17		false
+f9.min(f17)		123456.789
+f9.max(f17)		nan
+f10 + f0		1e21
+f10 - f0		1e21
+f10 * f0		0.0
+f10 / f0		inf
+f10 < f0		false
+f10 <= f0		false
+f10 == f0		false
+f10.min(f0)		0.0
+f10.max(f0)		1e21
+f10 + f1		1e21
+f10 - f1		1e21
+f10 * f1		1e21
+f10 / f1		1e21
+f10 < f1		false
+f10 <= f1		false
+f10 == f1		false
+f10.min(f1)		1.0
+f10.max(f1)		1e21
+f10 + f2		1e21
+f10 - f2		1e21
+f10 * f2		-1.5e21
+f10 / f2		-666666666666666600000.0
+f10 < f2		false
+f10 <= f2		false
+f10 == f2		false
+f10.min(f2)		-1.5
+f10.max(f2)		1e21
+f10 + f3		1e21
+f10 - f3		1e21
+f10 * f3		100000000000000000000.0
+f10 / f3		1e22
+f10 < f3		false
+f10 <= f3		false
+f10 == f3		false
+f10.min(f3)		0.1
+f10.max(f3)		1e21
+f10 + f4		1e21
+f10 - f4		1e21
+f10 * f4		200000000000000000000.0
+f10 / f4		5e21
+f10 < f4		false
+f10 <= f4		false
+f10 == f4		false
+f10.min(f4)		0.2
+f10.max(f4)		1e21
+f10 + f5		1e21
+f10 - f5		1e21
+f10 * f5		2.5e21
+f10 / f5		400000000000000000000.0
+f10 < f5		false
+f10 <= f5		false
+f10 == f5		false
+f10.min(f5)		2.5
+f10.max(f5)		1e21
+f10 + f6		1e21
+f10 - f6		1e21
+f10 * f6		-500000000000000000000.0
+f10 / f6		-2e21
+f10 < f6		false
+f10 <= f6		false
+f10 == f6		false
+f10.min(f6)		-0.5
+f10.max(f6)		1e21
+f10 + f7		1e300
+f10 - f7		-1e300
+f10 * f7		inf
+f10 / f7		9.999999999999999e-280
+f10 < f7		true
+f10 <= f7		true
+f10 == f7		false
+f10.min(f7)		1e21
+f10.max(f7)		1e300
+f10 + f8		1e21
+f10 - f8		1e21
+f10 * f8		4.9406564584124654e-303
+f10 / f8		inf
+f10 < f8		false
+f10 <= f8		false
+f10 == f8		false
+f10.min(f8)		5e-324
+f10.max(f8)		1e21
+f10 + f9		1.0000000000000001e21
+f10 - f9		999999999999999900000.0
+f10 * f9		1.23456789e26
+f10 / f9		8100000073710000.0
+f10 < f9		false
+f10 <= f9		false
+f10 == f9		false
+f10.min(f9)		123456.789
+f10.max(f9)		1e21
+f10 + f10		2e21
+f10 - f10		0.0
+f10 * f10		1e42
+f10 / f10		1.0
+f10 < f10		false
+f10 <= f10		true
+f10 == f10		true
+f10.min(f10)		1e21
+f10.max(f10)		1e21
+f10 + f11		1e21
+f10 - f11		1e21
+f10 * f11		1000000000000000.0
+f10 / f11		1e27
+f10 < f11		false
+f10 <= f11		false
+f10 == f11		false
+f10.min(f11)		0.000001
+f10.max(f11)		1e21
+f10 + f12		1e21
+f10 - f12		1e21
+f10 * f12		100000000000000.0
+f10 / f12		1e28
+f10 < f12		false
+f10 <= f12		false
+f10 == f12		false
+f10.min(f12)		1e-7
+f10.max(f12)		1e21
+f10 + f13		1.0000090071992547e21
+f10 - f13		999990992800745300000.0
+f10 * f13		9.007199254740992e36
+f10 / f13		111022.30246251565
+f10 < f13		false
+f10 <= f13		false
+f10 == f13		false
+f10.min(f13)		9007199254740992.0
+f10.max(f13)		1e21
+f10 + f14		1.7976931348623157e308
+f10 - f14		-1.7976931348623157e308
+f10 * f14		inf
+f10 / f14		5.562684646268004e-288
+f10 < f14		true
+f10 <= f14		true
+f10 == f14		false
+f10.min(f14)		1e21
+f10.max(f14)		1.7976931348623157e308
+f10 + f15		inf
+f10 - f15		-inf
+f10 * f15		inf
+f10 / f15		0.0
+f10 < f15		true
+f10 <= f15		true
+f10 == f15		false
+f10.min(f15)		1e21
+f10.max(f15)		inf
+f10 + f16		-inf
+f10 - f16		inf
+f10 * f16		-inf
+f10 / f16		0.0
+f10 < f16		false
+f10 <= f16		false
+f10 == f16		false
+f10.min(f16)		-inf
+f10.max(f16)		1e21
+f10 + f17		nan
+f10 - f17		nan
+f10 * f17		nan
+f10 / f17		nan
+f10 < f17		true
+f10 <= f17		true
+f10 == f17		false
+f10.min(f17)		1e21
+f10.max(f17)		nan
+f11 + f0		0.000001
+f11 - f0		0.000001
+f11 * f0		0.0
+f11 / f0		inf
+f11 < f0		false
+f11 <= f0		false
+f11 == f0		false
+f11.min(f0)		0.0
+f11.max(f0)		0.000001
+f11 + f1		1.000001
+f11 - f1		-0.999999
+f11 * f1		0.000001
+f11 / f1		0.000001
+f11 < f1		true
+f11 <= f1		true
+f11 == f1		false
+f11.min(f1)		0.000001
+f11.max(f1)		1.0
+f11 + f2		-1.499999
+f11 - f2		1.500001
+f11 * f2		-0.0000015
+f11 / f2		-6.666666666666666e-7
+f11 < f2		false
+f11 <= f2		false
+f11 == f2		false
+f11.min(f2)		-1.5
+f11.max(f2)		0.000001
+f11 + f3		0.100001
+f11 - f3		-0.099999
+f11 * f3		1e-7
+f11 / f3		0.000009999999999999999
+f11 < f3		true
+f11 <= f3		true
+f11 == f3		false
+f11.min(f3)		0.000001
+f11.max(f3)		0.1
+f11 + f4		0.200001
+f11 - f4		-0.199999
+f11 * f4		2e-7
+f11 / f4		0.0000049999999999999996
+f11 < f4		true
+f11 <= f4		true
+f11 == f4		false
+f11.min(f4)		0.000001
+f11.max(f4)		0.2
+f11 + f5		2.500001
+f11 - f5		-2.499999
+f11 * f5		0.0000024999999999999998
+f11 / f5		4e-7
+f11 < f5		true
+f11 <= f5		true
+f11 == f5		false
+f11.min(f5)		0.000001
+f11.max(f5)		2.5
+f11 + f6		-0.499999
+f11 - f6		0.500001
+f11 * f6		-5e-7
+f11 / f6		-0.000002
+f11 < f6		false
+f11 <= f6		false
+f11 == f6		false
+f11.min(f6)		-0.5
+f11.max(f6)		0.000001
+f11 + f7		1e300
+f11 - f7		-1e300
+f11 * f7		1e294
+f11 / f7		9.999999999999999e-307
+f11 < f7		true
+f11 <= f7		true
+f11 == f7		false
+f11.min(f7)		0.000001
+f11.max(f7)		1e300
+f11 + f8		0.000001
+f11 - f8		0.000001
+f11 * f8		0.0
+f11 / f8		inf
+f11 < f8		false
+f11 <= f8		false
+f11 == f8		false
+f11.min(f8)		5e-324
+f11.max(f8)		0.000001
+f11 + f9		123456.789001
+f11 - f9		-123456.78899900001
+f11 * f9		0.123456789
+f11 / f9		8.10000007371e-12
+f11 < f9		true
+f11 <= f9		true
+f11 == f9		false
+f11.min(f9)		0.000001
+f11.max(f9)		123456.789
+f11 + f10		1e21
+f11 - f10		-1e21
+f11 * f10		1000000000000000.0
+f11 / f10		1e-27
+f11 < f10		true
+f11 <= f10		true
+f11 == f10		false
+f11.min(f10)		0.000001
+f11.max(f10)		1e21
+f11 + f11		0.000002
+f11 - f11		0.0
+f11 * f11		1e-12
+f11 / f11		1.0
+f11 < f11		false
+f11 <= f11		true
+f11 == f11		true
+f11.min(f11)		0.000001
+f11.max(f11)		0.000001
+f11 + f12		0.0000011
+f11 - f12		9e-7
+f11 * f12		9.999999999999999e-14
+f11 / f12		10.0
+f11 < f12		false
+f11 <= f12		false
+f11 == f12		false
+f11.min(f12)		1e-7
+f11.max(f12)		0.000001
+f11 + f13		9007199254740992.0
+f11 - f13		-9007199254740992.0
+f11 * f13		9007199254.740992
+f11 / f13		1.1102230246251565e-22
+f11 < f13		true
+f11 <= f13		true
+f11 == f13		false
+f11.min(f13)		0.000001
+f11.max(f13)		9007199254740992.0
+f11 + f14		1.7976931348623157e308
+f11 - f14		-1.7976931348623157e308
+f11 * f14		1.7976931348623154e302
+f11 / f14		5.562684647e-315
+f11 < f14		true
+f11 <= f14		true
+f11 == f14		false
+f11.min(f14)		0.000001
+f11.max(f14)		1.7976931348623157e308
+f11 + f15		inf
+f11 - f15		-inf
+f11 * f15		inf
+f11 / f15		0.0
+f11 < f15		true
+f11 <= f15		true
+f11 == f15		false
+f11.min(f15)		0.000001
+f11.max(f15)		inf
+f11 + f16		-inf
+f11 - f16		inf
+f11 * f16		-inf
+f11 / f16		0.0
+f11 < f16		false
+f11 <= f16		false
+f11 == f16		false
+f11.min(f16)		-inf
+f11.max(f16)		0.000001
+f11 + f17		nan
+f11 - f17		nan
+f11 * f17		nan
+f11 / f17		nan
+f11 < f17		true
+f11 <= f17		true
+f11 == f17		false
+f11.min(f17)		0.000001
+f11.max(f17)		nan
+f12 + f0		1e-7
+f12 - f0		1e-7
+f12 * f0		0.0
+f12 / f0		inf
+f12 < f0		false
+f12 <= f0		false
+f12 == f0		false
+f12.min(f0)		0.0
+f12.max(f0)		1e-7
+f12 + f1		1.0000001
+f12 - f1		-0.9999999
+f12 * f1		1e-7
+f12 / f1		1e-7
+f12 < f1		true
+f12 <= f1		true
+f12 == f1		false
+f12.min(f1)		1e-7
+f12.max(f1)		1.0
+f12 + f2		-1.4999999
+f12 - f2		1.5000001
+f12 * f2		-1.5e-7
+f12 / f2		-6.666666666666667e-8
+f12 < f2		false
+f12 <= f2		false
+f12 == f2		false
+f12.min(f2)		-1.5
+f12.max(f2)		1e-7
+f12 + f3		0.10000010000000001
+f12 - f3		-0.0999999
+f12 * f3		1e-8
+f12 / f3		0.000001
+f12 < f3		true
+f12 <= f3		true
+f12 == f3		false
+f12.min(f3)		1e-7
+f12.max(f3)		0.1
+f12 + f4		0.20000010000000001
+f12 - f4		-0.1999999
+f12 * f4		2e-8
+f12 / f4		5e-7
+f12 < f4		true
+f12 <= f4		true
+f12 == f4		false
+f12.min(f4)		1e-7
+f12.max(f4)		0.2
+f12 + f5		2.5000001
+f12 - f5		-2.4999999
+f12 * f5		2.5e-7
+f12 / f5		4e-8
+f12 < f5		true
+f12 <= f5		true
+f12 == f5		false
+f12.min(f5)		1e-7
+f12.max(f5)		2.5
+f12 + f6		-0.4999999
+f12 - f6		0.5000001
+f12 * f6		-5e-8
+f12 / f6		-2e-7
+f12 < f6		false
+f12 <= f6		false
+f12 == f6		false
+f12.min(f6)		-0.5
+f12.max(f6)		1e-7
+f12 + f7		1e300
+f12 - f7		-1e300
+f12 * f7		1e293
+f12 / f7		1e-307
+f12 < f7		true
+f12 <= f7		true
+f12 == f7		false
+f12.min(f7)		1e-7
+f12.max(f7)		1e300
+f12 + f8		1e-7
+f12 - f8		1e-7
+f12 * f8		0.0
+f12 / f8		inf
+f12 < f8		false
+f12 <= f8		false
+f12 == f8		false
+f12.min(f8)		5e-324
+f12.max(f8)		1e-7
+f12 + f9		123456.7890001
+f12 - f9		-123456.7889999
+f12 * f9		0.0123456789
+f12 / f9		8.10000007371e-13
+f12 < f9		true
+f12 <= f9		true
+f12 == f9		false
+f12.min(f9)		1e-7
+f12.max(f9)		123456.789
+f12 + f10		1e21
+f12 - f10		-1e21
+f12 * f10		100000000000000.0
+f12 / f10		1e-28
+f12 < f10		true
+f12 <= f10		true
+f12 == f10		false
+f12.min(f10)		1e-7
+f12.max(f10)		1e21
+f12 + f11		0.0000011
+f12 - f11		-9e-7
+f12 * f11		9.999999999999999e-14
+f12 / f11		0.1
+f12 < f11		true
+f12 <= f11		true
+f12 == f11		false
+f12.min(f11)		1e-7
+f12.max(f11)		0.000001
+f12 + f12		2e-7
+f12 - f12		0.0
+f12 * f12		9.999999999999998e-15
+f12 / f12		1.0
+f12 < f12		false
+f12 <= f12		true
+f12 == f12		true
+f12.min(f12)		1e-7
+f12.max(f12)		1e-7
+f12 + f13		9007199254740992.0
+f12 - f13		-9007199254740992.0
+f12 * f13		900719925.4740992
+f12 / f13		1.1102230246251565e-23
+f12 < f13		true
+f12 <= f13		true
+f12 == f13		false
+f12.min(f13)		1e-7
+f12.max(f13)		9007199254740992.0
+f12 + f14		1.7976931348623157e308
+f12 - f14		-1.7976931348623157e308
+f12 * f14		1.7976931348623156e301
+f12 / f14		5.56268466e-316
+f12 < f14		true
+f12 <= f14		true
+f12 == f14		false
+f12.min(f14)		1e-7
+f12.max(f14)		1.7976931348623157e308
+f12 + f15		inf
+f12 - f15		-inf
+f12 * f15		inf
+f12 / f15		0.0
+f12 < f15		true
+f12 <= f15		true
+f12 == f15		false
+f12.min(f15)		1e-7
+f12.max(f15)		inf
+f12 + f16		-inf
+f12 - f16		inf
+f12 * f16		-inf
+f12 / f16		0.0
+f12 < f16		false
+f12 <= f16		false
+f12 == f16		false
+f12.min(f16)		-inf
+f12.max(f16)		1e-7
+f12 + f17		nan
+f12 - f17		nan
+f12 * f17		nan
+f12 / f17		nan
+f12 < f17		true
+f12 <= f17		true
+f12 == f17		false
+f12.min(f17)		1e-7
+f12.max(f17)		nan
+f13 + f0		9007199254740992.0
+f13 - f0		9007199254740992.0
+f13 * f0		0.0
+f13 / f0		inf
+f13 < f0		false
+f13 <= f0		false
+f13 == f0		false
+f13.min(f0)		0.0
+f13.max(f0)		9007199254740992.0
+f13 + f1		9007199254740992.0
+f13 - f1		9007199254740991.0
+f13 * f1		9007199254740992.0
+f13 / f1		9007199254740992.0
+f13 < f1		false
+f13 <= f1		false
+f13 == f1		false
+f13.min(f1)		1.0
+f13.max(f1)		9007199254740992.0
+f13 + f2		9007199254740990.0
+f13 - f2		9007199254740994.0
+f13 * f2		-13510798882111488.0
+f13 / f2		-6004799503160661.0
+f13 < f2		false
+f13 <= f2		false
+f13 == f2		false
+f13.min(f2)		-1.5
+f13.max(f2)		9007199254740992.0
+f13 + f3		9007199254740992.0
+f13 - f3		9007199254740992.0
+f13 * f3		900719925474099.2
+f13 / f3		90071992547409920.0
+f13 < f3		false
+f13 <= f3		false
+f13 == f3		false
+f13.min(f3)		0.1
+f13.max(f3)		9007199254740992.0
+f13 + f4		9007199254740992.0
+f13 - f4		9007199254740992.0
+f13 * f4		1801439850948198.5
+f13 / f4		45035996273704960.0
+f13 < f4		false
+f13 <= f4		false
+f13 == f4		false
+f13.min(f4)		0.2
+f13.max(f4)		9007199254740992.0
+f13 + f5		9007199254740994.0
+f13 - f5		9007199254740990.0
+f13 * f5		22517998136852480.0
+f13 / f5		3602879701896397.0
+f13 < f5		false
+f13 <= f5		false
+f13 == f5		false
+f13.min(f5)		2.5
+f13.max(f5)		9007199254740992.0
+f13 + f6		9007199254740992.0
+f13 - f6		9007199254740992.0
+f13 * f6		-4503599627370496.0
+f13 / f6		-18014398509481984.0
+f13 < f6		false
+f13 <= f6		false
+f13 == f6		false
+f13.min(f6)		-0.5
+f13.max(f6)		9007199254740992.0
+f13 + f7		1e300
+f13 - f7		-1e300
+f13 * f7		inf
+f13 / f7		9.007199254740992e-285
+f13 < f7		true
+f13 <= f7		true
+f13 == f7		false
+f13.min(f7)		9007199254740992.0
+f13.max(f7)		1e300
+f13 + f8		9007199254740992.0
+f13 - f8		9007199254740992.0
+f13 * f8		4.450147717014403e-308
+f13 / f8		inf
+f13 < f8		false
+f13 <= f8		false
+f13 == f8		false
+f13.min(f8)		5e-324
+f13.max(f8)		9007199254740992.0
+f13 + f9		9007199254864448.0
+f13 - f9		9007199254617535.0
+f13 * f9		1.111999897873516e21
+f13 / f9		72958314627.3227
+f13 < f9		false
+f13 <= f9		false
+f13 == f9		false
+f13.min(f9)		123456.789
+f13.max(f9)		9007199254740992.0
+f13 + f10		1.0000090071992547e21
+f13 - f10		-999990992800745300000.0
+f13 * f10		9.007199254740992e36
+f13 / f10		0.000009007199254740991
+f13 < f10		true
+f13 <= f10		true
+f13 == f10		false
+f13.min(f10)		9007199254740992.0
+f13.max(f10)		1e21
+f13 + f11		9007199254740992.0
+f13 - f11		9007199254740992.0
+f13 * f11		9007199254.740992
+f13 / f11		9.007199254740992e21
+f13 < f11		false
+f13 <= f11		false
+f13 == f11		false
+f13.min(f11)		0.000001
+f13.max(f11)		9007199254740992.0
+f13 + f12		9007199254740992.0
+f13 - f12		9007199254740992.0
+f13 * f12		900719925.4740992
+f13 / f12		9.007199254740992e22
+f13 < f12		false
+f13 <= f12		false
+f13 == f12		false
+f13.min(f12)		1e-7
+f13.max(f12)		9007199254740992.0
+f13 + f13		18014398509481984.0
+f13 - f13		0.0
+f13 * f13		8.112963841460668e31
+f13 / f13		1.0
+f13 < f13		false
+f13 <= f13		true
+f13 == f13		true
+f13.min(f13)		9007199254740992.0
+f13.max(f13)		9007199254740992.0
+f13 + f14		1.7976931348623157e308
+f13 - f14		-1.7976931348623157e308
+f13 * f14		inf
+f13 / f14		5.010420900022433e-293
+f13 < f14		true
+f13 <= f14		true
+f13 == f14		false
+f13.min(f14)		9007199254740992.0
+f13.max(f14)		1.7976931348623157e308
+f13 + f15		inf
+f13 - f15		-inf
+f13 * f15		inf
+f13 / f15		0.0
+f13 < f15		true
+f13 <= f15		true
+f13 == f15		false
+f13.min(f15)		9007199254740992.0
+f13.max(f15)		inf
+f13 + f16		-inf
+f13 - f16		inf
+f13 * f16		-inf
+f13 / f16		0.0
+f13 < f16		false
+f13 <= f16		false
+f13 == f16		false
+f13.min(f16)		-inf
+f13.max(f16)		9007199254740992.0
+f13 + f17		nan
+f13 - f17		nan
+f13 * f17		nan
+f13 / f17		nan
+f13 < f17		true
+f13 <= f17		true
+f13 == f17		false
+f13.min(f17)		9007199254740992.0
+f13.max(f17)		nan
+f14 + f0		1.7976931348623157e308
+f14 - f0		1.7976931348623157e308
+f14 * f0		0.0
+f14 / f0		inf
+f14 < f0		false
+f14 <= f0		false
+f14 == f0		false
+f14.min(f0)		0.0
+f14.max(f0)		1.7976931348623157e308
+f14 + f1		1.7976931348623157e308
+f14 - f1		1.7976931348623157e308
+f14 * f1		1.7976931348623157e308
+f14 / f1		1.7976931348623157e308
+f14 < f1		false
+f14 <= f1		false
+f14 == f1		false
+f14.min(f1)		1.0
+f14.max(f1)		1.7976931348623157e308
+f14 + f2		1.7976931348623157e308
+f14 - f2		1.7976931348623157e308
+f14 * f2		-inf
+f14 / f2		-1.1984620899082105e308
+f14 < f2		false
+f14 <= f2		false
+f14 == f2		false
+f14.min(f2)		-1.5
+f14.max(f2)		1.7976931348623157e308
+f14 + f3		1.7976931348623157e308
+f14 - f3		1.7976931348623157e308
+f14 * f3		1.7976931348623158e307
+f14 / f3		inf
+f14 < f3		false
+f14 <= f3		false
+f14 == f3		false
+f14.min(f3)		0.1
+f14.max(f3)		1.7976931348623157e308
+f14 + f4		1.7976931348623157e308
+f14 - f4		1.7976931348623157e308
+f14 * f4		3.5953862697246315e307
+f14 / f4		inf
+f14 < f4		false
+f14 <= f4		false
+f14 == f4		false
+f14.min(f4)		0.2
+f14.max(f4)		1.7976931348623157e308
+f14 + f5		1.7976931348623157e308
+f14 - f5		1.7976931348623157e308
+f14 * f5		inf
+f14 / f5		7.190772539449263e307
+f14 < f5		false
+f14 <= f5		false
+f14 == f5		false
+f14.min(f5)		2.5
+f14.max(f5)		1.7976931348623157e308
+f14 + f6		1.7976931348623157e308
+f14 - f6		1.7976931348623157e308
+f14 * f6		-8.988465674311579e307
+f14 / f6		-inf
+f14 < f6		false
+f14 <= f6		false
+f14 == f6		false
+f14.min(f6)		-0.5
+f14.max(f6)		1.7976931348623157e308
+f14 + f7		inf
+f14 - f7		1.7976931248623157e308
+f14 * f7		inf
+f14 / f7		179769313.48623157
+f14 < f7		false
+f14 <= f7		false
+f14 == f7		false
+f14.min(f7)		1e300
+f14.max(f7)		1.7976931348623157e308
+f14 + f8		1.7976931348623157e308
+f14 - f8		1.7976931348623157e308
+f14 * f8		8.881784197001251e-16
+f14 / f8		inf
+f14 < f8		false
+f14 <= f8		false
+f14 == f8		false
+f14.min(f8)		5e-324
+f14.max(f8)		1.7976931348623157e308
+f14 + f9		1.7976931348623157e308
+f14 - f9		1.7976931348623157e308
+f14 * f9		inf
+f14 / f9		1.456131452489272e303
+f14 < f9		false
+f14 <= f9		false
+f14 == f9		false
+f14.min(f9)		123456.789
+f14.max(f9)		1.7976931348623157e308
+f14 + f10		1.7976931348623157e308
+f14 - f10		1.7976931348623157e308
+f14 * f10		inf
+f14 / f10		1.7976931348623157e287
+f14 < f10		false
+f14 <= f10		false
+f14 == f10		false
+f14.min(f10)		1e21
+f14.max(f10)		1.7976931348623157e308
+f14 + f11		1.7976931348623157e308
+f14 - f11		1.7976931348623157e308
+f14 * f11		1.7976931348623154e302
+f14 / f11		inf
+f14 < f11		false
+f14 <= f11		false
+f14 == f11		false
+f14.min(f11)		0.000001
+f14.max(f11)		1.7976931348623157e308
+f14 + f12		1.7976931348623157e308
+f14 - f12		1.7976931348623157e308
+f14 * f12		1.7976931348623156e301
+f14 / f12		inf
+f14 < f12		false
+f14 <= f12		false
+f14 == f12		false
+f14.min(f12)		1e-7
+f14.max(f12)		1.7976931348623157e308
+f14 + f13		1.7976931348623157e308
+f14 - f13		1.7976931348623157e308
+f14 * f13		inf
+f14 / f13		1.9958403095347196e292
+f14 < f13		false
+f14 <= f13		false
+f14 == f13		false
+f14.min(f13)		9007199254740992.0
+f14.max(f13)		1.7976931348623157e308
+f14 + f14		inf
+f14 - f14		0.0
+f14 * f14		inf
+f14 / f14		1.0
+f14 < f14		false
+f14 <= f14		true
+f14 == f14		true
+f14.min(f14)		1.7976931348623157e308
+f14.max(f14)		1.7976931348623157e308
+f14 + f15		inf
+f14 - f15		-inf
+f14 * f15		inf
+f14 / f15		0.0
+f14 < f15		true
+f14 <= f15		true
+f14 == f15		false
+f14.min(f15)		1.7976931348623157e308
+f14.max(f15)		inf
+f14 + f16		-inf
+f14 - f16		inf
+f14 * f16		-inf
+f14 / f16		0.0
+f14 < f16		false
+f14 <= f16		false
+f14 == f16		false
+f14.min(f16)		-inf
+f14.max(f16)		1.7976931348623157e308
+f14 + f17		nan
+f14 - f17		nan
+f14 * f17		nan
+f14 / f17		nan
+f14 < f17		true
+f14 <= f17		true
+f14 == f17		false
+f14.min(f17)		1.7976931348623157e308
+f14.max(f17)		nan
+f15 + f0		inf
+f15 - f0		inf
+f15 * f0		nan
+f15 / f0		inf
+f15 < f0		false
+f15 <= f0		false
+f15 == f0		false
+f15.min(f0)		0.0
+f15.max(f0)		inf
+f15 + f1		inf
+f15 - f1		inf
+f15 * f1		inf
+f15 / f1		inf
+f15 < f1		false
+f15 <= f1		false
+f15 == f1		false
+f15.min(f1)		1.0
+f15.max(f1)		inf
+f15 + f2		inf
+f15 - f2		inf
+f15 * f2		-inf
+f15 / f2		-inf
+f15 < f2		false
+f15 <= f2		false
+f15 == f2		false
+f15.min(f2)		-1.5
+f15.max(f2)		inf
+f15 + f3		inf
+f15 - f3		inf
+f15 * f3		inf
+f15 / f3		inf
+f15 < f3		false
+f15 <= f3		false
+f15 == f3		false
+f15.min(f3)		0.1
+f15.max(f3)		inf
+f15 + f4		inf
+f15 - f4		inf
+f15 * f4		inf
+f15 / f4		inf
+f15 < f4		false
+f15 <= f4		false
+f15 == f4		false
+f15.min(f4)		0.2
+f15.max(f4)		inf
+f15 + f5		inf
+f15 - f5		inf
+f15 * f5		inf
+f15 / f5		inf
+f15 < f5		false
+f15 <= f5		false
+f15 == f5		false
+f15.min(f5)		2.5
+f15.max(f5)		inf
+f15 + f6		inf
+f15 - f6		inf
+f15 * f6		-inf
+f15 / f6		-inf
+f15 < f6		false
+f15 <= f6		false
+f15 == f6		false
+f15.min(f6)		-0.5
+f15.max(f6)		inf
+f15 + f7		inf
+f15 - f7		inf
+f15 * f7		inf
+f15 / f7		inf
+f15 < f7		false
+f15 <= f7		false
+f15 == f7		false
+f15.min(f7)		1e300
+f15.max(f7)		inf
+f15 + f8		inf
+f15 - f8		inf
+f15 * f8		inf
+f15 / f8		inf
+f15 < f8		false
+f15 <= f8		false
+f15 == f8		false
+f15.min(f8)		5e-324
+f15.max(f8)		inf
+f15 + f9		inf
+f15 - f9		inf
+f15 * f9		inf
+f15 / f9		inf
+f15 < f9		false
+f15 <= f9		false
+f15 == f9		false
+f15.min(f9)		123456.789
+f15.max(f9)		inf
+f15 + f10		inf
+f15 - f10		inf
+f15 * f10		inf
+f15 / f10		inf
+f15 < f10		false
+f15 <= f10		false
+f15 == f10		false
+f15.min(f10)		1e21
+f15.max(f10)		inf
+f15 + f11		inf
+f15 - f11		inf
+f15 * f11		inf
+f15 / f11		inf
+f15 < f11		false
+f15 <= f11		false
+f15 == f11		false
+f15.min(f11)		0.000001
+f15.max(f11)		inf
+f15 + f12		inf
+f15 - f12		inf
+f15 * f12		inf
+f15 / f12		inf
+f15 < f12		false
+f15 <= f12		false
+f15 == f12		false
+f15.min(f12)		1e-7
+f15.max(f12)		inf
+f15 + f13		inf
+f15 - f13		inf
+f15 * f13		inf
+f15 / f13		inf
+f15 < f13		false
+f15 <= f13		false
+f15 == f13		false
+f15.min(f13)		9007199254740992.0
+f15.max(f13)		inf
+f15 + f14		inf
+f15 - f14		inf
+f15 * f14		inf
+f15 / f14		inf
+f15 < f14		false
+f15 <= f14		false
+f15 == f14		false
+f15.min(f14)		1.7976931348623157e308
+f15.max(f14)		inf
+f15 + f15		inf
+f15 - f15		nan
+f15 * f15		inf
+f15 / f15		nan
+f15 < f15		false
+f15 <= f15		true
+f15 == f15		true
+f15.min(f15)		inf
+f15.max(f15)		inf
+f15 + f16		nan
+f15 - f16		inf
+f15 * f16		-inf
+f15 / f16		nan
+f15 < f16		false
+f15 <= f16		false
+f15 == f16		false
+f15.min(f16)		-inf
+f15.max(f16)		inf
+f15 + f17		nan
+f15 - f17		nan
+f15 * f17		nan
+f15 / f17		nan
+f15 < f17		true
+f15 <= f17		true
+f15 == f17		false
+f15.min(f17)		inf
+f15.max(f17)		nan
+f16 + f0		-inf
+f16 - f0		-inf
+f16 * f0		nan
+f16 / f0		-inf
+f16 < f0		true
+f16 <= f0		true
+f16 == f0		false
+f16.min(f0)		-inf
+f16.max(f0)		0.0
+f16 + f1		-inf
+f16 - f1		-inf
+f16 * f1		-inf
+f16 / f1		-inf
+f16 < f1		true
+f16 <= f1		true
+f16 == f1		false
+f16.min(f1)		-inf
+f16.max(f1)		1.0
+f16 + f2		-inf
+f16 - f2		-inf
+f16 * f2		inf
+f16 / f2		inf
+f16 < f2		true
+f16 <= f2		true
+f16 == f2		false
+f16.min(f2)		-inf
+f16.max(f2)		-1.5
+f16 + f3		-inf
+f16 - f3		-inf
+f16 * f3		-inf
+f16 / f3		-inf
+f16 < f3		true
+f16 <= f3		true
+f16 == f3		false
+f16.min(f3)		-inf
+f16.max(f3)		0.1
+f16 + f4		-inf
+f16 - f4		-inf
+f16 * f4		-inf
+f16 / f4		-inf
+f16 < f4		true
+f16 <= f4		true
+f16 == f4		false
+f16.min(f4)		-inf
+f16.max(f4)		0.2
+f16 + f5		-inf
+f16 - f5		-inf
+f16 * f5		-inf
+f16 / f5		-inf
+f16 < f5		true
+f16 <= f5		true
+f16 == f5		false
+f16.min(f5)		-inf
+f16.max(f5)		2.5
+f16 + f6		-inf
+f16 - f6		-inf
+f16 * f6		inf
+f16 / f6		inf
+f16 < f6		true
+f16 <= f6		true
+f16 == f6		false
+f16.min(f6)		-inf
+f16.max(f6)		-0.5
+f16 + f7		-inf
+f16 - f7		-inf
+f16 * f7		-inf
+f16 / f7		-inf
+f16 < f7		true
+f16 <= f7		true
+f16 == f7		false
+f16.min(f7)		-inf
+f16.max(f7)		1e300
+f16 + f8		-inf
+f16 - f8		-inf
+f16 * f8		-inf
+f16 / f8		-inf
+f16 < f8		true
+f16 <= f8		true
+f16 == f8		false
+f16.min(f8)		-inf
+f16.max(f8)		5e-324
+f16 + f9		-inf
+f16 - f9		-inf
+f16 * f9		-inf
+f16 / f9		-inf
+f16 < f9		true
+f16 <= f9		true
+f16 == f9		false
+f16.min(f9)		-inf
+f16.max(f9)		123456.789
+f16 + f10		-inf
+f16 - f10		-inf
+f16 * f10		-inf
+f16 / f10		-inf
+f16 < f10		true
+f16 <= f10		true
+f16 == f10		false
+f16.min(f10)		-inf
+f16.max(f10)		1e21
+f16 + f11		-inf
+f16 - f11		-inf
+f16 * f11		-inf
+f16 / f11		-inf
+f16 < f11		true
+f16 <= f11		true
+f16 == f11		false
+f16.min(f11)		-inf
+f16.max(f11)		0.000001
+f16 + f12		-inf
+f16 - f12		-inf
+f16 * f12		-inf
+f16 / f12		-inf
+f16 < f12		true
+f16 <= f12		true
+f16 == f12		false
+f16.min(f12)		-inf
+f16.max(f12)		1e-7
+f16 + f13		-inf
+f16 - f13		-inf
+f16 * f13		-inf
+f16 / f13		-inf
+f16 < f13		true
+f16 <= f13		true
+f16 == f13		false
+f16.min(f13)		-inf
+f16.max(f13)		9007199254740992.0
+f16 + f14		-inf
+f16 - f14		-inf
+f16 * f14		-inf
+f16 / f14		-inf
+f16 < f14		true
+f16 <= f14		true
+f16 == f14		false
+f16.min(f14)		-inf
+f16.max(f14)		1.7976931348623157e308
+f16 + f15		nan
+f16 - f15		-inf
+f16 * f15		-inf
+f16 / f15		nan
+f16 < f15		true
+f16 <= f15		true
+f16 == f15		false
+f16.min(f15)		-inf
+f16.max(f15)		inf
+f16 + f16		-inf
+f16 - f16		nan
+f16 * f16		inf
+f16 / f16		nan
+f16 < f16		false
+f16 <= f16		true
+f16 == f16		true
+f16.min(f16)		-inf
+f16.max(f16)		-inf
+f16 + f17		nan
+f16 - f17		nan
+f16 * f17		nan
+f16 / f17		nan
+f16 < f17		true
+f16 <= f17		true
+f16 == f17		false
+f16.min(f17)		-inf
+f16.max(f17)		nan
+f17 + f0		nan
+f17 - f0		nan
+f17 * f0		nan
+f17 / f0		nan
+f17 < f0		false
+f17 <= f0		false
+f17 == f0		false
+f17.min(f0)		0.0
+f17.max(f0)		nan
+f17 + f1		nan
+f17 - f1		nan
+f17 * f1		nan
+f17 / f1		nan
+f17 < f1		false
+f17 <= f1		false
+f17 == f1		false
+f17.min(f1)		1.0
+f17.max(f1)		nan
+f17 + f2		nan
+f17 - f2		nan
+f17 * f2		nan
+f17 / f2		nan
+f17 < f2		false
+f17 <= f2		false
+f17 == f2		false
+f17.min(f2)		-1.5
+f17.max(f2)		nan
+f17 + f3		nan
+f17 - f3		nan
+f17 * f3		nan
+f17 / f3		nan
+f17 < f3		false
+f17 <= f3		false
+f17 == f3		false
+f17.min(f3)		0.1
+f17.max(f3)		nan
+f17 + f4		nan
+f17 - f4		nan
+f17 * f4		nan
+f17 / f4		nan
+f17 < f4		false
+f17 <= f4		false
+f17 == f4		false
+f17.min(f4)		0.2
+f17.max(f4)		nan
+f17 + f5		nan
+f17 - f5		nan
+f17 * f5		nan
+f17 / f5		nan
+f17 < f5		false
+f17 <= f5		false
+f17 == f5		false
+f17.min(f5)		2.5
+f17.max(f5)		nan
+f17 + f6		nan
+f17 - f6		nan
+f17 * f6		nan
+f17 / f6		nan
+f17 < f6		false
+f17 <= f6		false
+f17 == f6		false
+f17.min(f6)		-0.5
+f17.max(f6)		nan
+f17 + f7		nan
+f17 - f7		nan
+f17 * f7		nan
+f17 / f7		nan
+f17 < f7		false
+f17 <= f7		false
+f17 == f7		false
+f17.min(f7)		1e300
+f17.max(f7)		nan
+f17 + f8		nan
+f17 - f8		nan
+f17 * f8		nan
+f17 / f8		nan
+f17 < f8		false
+f17 <= f8		false
+f17 == f8		false
+f17.min(f8)		5e-324
+f17.max(f8)		nan
+f17 + f9		nan
+f17 - f9		nan
+f17 * f9		nan
+f17 / f9		nan
+f17 < f9		false
+f17 <= f9		false
+f17 == f9		false
+f17.min(f9)		123456.789
+f17.max(f9)		nan
+f17 + f10		nan
+f17 - f10		nan
+f17 * f10		nan
+f17 / f10		nan
+f17 < f10		false
+f17 <= f10		false
+f17 == f10		false
+f17.min(f10)		1e21
+f17.max(f10)		nan
+f17 + f11		nan
+f17 - f11		nan
+f17 * f11		nan
+f17 / f11		nan
+f17 < f11		false
+f17 <= f11		false
+f17 == f11		false
+f17.min(f11)		0.000001
+f17.max(f11)		nan
+f17 + f12		nan
+f17 - f12		nan
+f17 * f12		nan
+f17 / f12		nan
+f17 < f12		false
+f17 <= f12		false
+f17 == f12		false
+f17.min(f12)		1e-7
+f17.max(f12)		nan
+f17 + f13		nan
+f17 - f13		nan
+f17 * f13		nan
+f17 / f13		nan
+f17 < f13		false
+f17 <= f13		false
+f17 == f13		false
+f17.min(f13)		9007199254740992.0
+f17.max(f13)		nan
+f17 + f14		nan
+f17 - f14		nan
+f17 * f14		nan
+f17 / f14		nan
+f17 < f14		false
+f17 <= f14		false
+f17 == f14		false
+f17.min(f14)		1.7976931348623157e308
+f17.max(f14)		nan
+f17 + f15		nan
+f17 - f15		nan
+f17 * f15		nan
+f17 / f15		nan
+f17 < f15		false
+f17 <= f15		false
+f17 == f15		false
+f17.min(f15)		inf
+f17.max(f15)		nan
+f17 + f16		nan
+f17 - f16		nan
+f17 * f16		nan
+f17 / f16		nan
+f17 < f16		false
+f17 <= f16		false
+f17 == f16		false
+f17.min(f16)		-inf
+f17.max(f16)		nan
+f17 + f17		nan
+f17 - f17		nan
+f17 * f17		nan
+f17 / f17		nan
+f17 < f17		false
+f17 <= f17		true
+f17 == f17		true
+f17.min(f17)		nan
+f17.max(f17)		nan
+f0		0.0
+-f0		0.0
+f0.abs()		0.0
+f0.sqrt()		0.0
+f0 * 3		0.0
+3 * f0		0.0
+1 - f0		1.0
+f0 / 4		0.0
+f0 < 1		true
+f0 in 0..=1		true
+f0 in -0.5..<2.5		true
+f0 * 250ms		0.0[s]
+f0 / 1min		0.0[1/s]
+f0 ^ 0		1.0
+f0 ^ 1		0.0
+f0 ^ 2		0.0
+f0 ^ 3		0.0
+f0 ^ (-1)		E-CLAIM
+f0.round(floor)		0
+f0.round(ceil)		0
+f0.round(trunc)		0
+f0.round(away)		0
+f0.round(half_even)		0
+f0.round(half_away)		0
+f1		1.0
+-f1		-1.0
+f1.abs()		1.0
+f1.sqrt()		1.0
+f1 * 3		3.0
+3 * f1		3.0
+1 - f1		0.0
+f1 / 4		0.25
+f1 < 1		false
+f1 in 0..=1		true
+f1 in -0.5..<2.5		true
+f1 * 250ms		0.25[s]
+f1 / 1min		0.016666666666666666[1/s]
+f1 ^ 0		1.0
+f1 ^ 1		1.0
+f1 ^ 2		1.0
+f1 ^ 3		1.0
+f1 ^ (-1)		E-CLAIM
+f1.round(floor)		1
+f1.round(ceil)		1
+f1.round(trunc)		1
+f1.round(away)		1
+f1.round(half_even)		1
+f1.round(half_away)		1
+f2		-1.5
+-f2		1.5
+f2.abs()		1.5
+f2.sqrt()		nan
+f2 * 3		-4.5
+3 * f2		-4.5
+1 - f2		2.5
+f2 / 4		-0.375
+f2 < 1		true
+f2 in 0..=1		false
+f2 in -0.5..<2.5		false
+f2 * 250ms		-0.375[s]
+f2 / 1min		-0.025[1/s]
+f2 ^ 0		1.0
+f2 ^ 1		-1.5
+f2 ^ 2		2.25
+f2 ^ 3		-3.375
+f2 ^ (-1)		E-CLAIM
+f2.round(floor)		-2
+f2.round(ceil)		-1
+f2.round(trunc)		-1
+f2.round(away)		-2
+f2.round(half_even)		-2
+f2.round(half_away)		-2
+f3		0.1
+-f3		-0.1
+f3.abs()		0.1
+f3.sqrt()		0.31622776601683794
+f3 * 3		0.30000000000000004
+3 * f3		0.30000000000000004
+1 - f3		0.9
+f3 / 4		0.025
+f3 < 1		true
+f3 in 0..=1		true
+f3 in -0.5..<2.5		true
+f3 * 250ms		0.025[s]
+f3 / 1min		0.0016666666666666668[1/s]
+f3 ^ 0		1.0
+f3 ^ 1		0.1
+f3 ^ 2		0.010000000000000002
+f3 ^ 3		0.0010000000000000002
+f3 ^ (-1)		E-CLAIM
+f3.round(floor)		0
+f3.round(ceil)		1
+f3.round(trunc)		0
+f3.round(away)		1
+f3.round(half_even)		0
+f3.round(half_away)		0
+f4		0.2
+-f4		-0.2
+f4.abs()		0.2
+f4.sqrt()		0.4472135954999579
+f4 * 3		0.6000000000000001
+3 * f4		0.6000000000000001
+1 - f4		0.8
+f4 / 4		0.05
+f4 < 1		true
+f4 in 0..=1		true
+f4 in -0.5..<2.5		true
+f4 * 250ms		0.05[s]
+f4 / 1min		0.0033333333333333335[1/s]
+f4 ^ 0		1.0
+f4 ^ 1		0.2
+f4 ^ 2		0.04000000000000001
+f4 ^ 3		0.008000000000000002
+f4 ^ (-1)		E-CLAIM
+f4.round(floor)		0
+f4.round(ceil)		1
+f4.round(trunc)		0
+f4.round(away)		1
+f4.round(half_even)		0
+f4.round(half_away)		0
+f5		2.5
+-f5		-2.5
+f5.abs()		2.5
+f5.sqrt()		1.5811388300841898
+f5 * 3		7.5
+3 * f5		7.5
+1 - f5		-1.5
+f5 / 4		0.625
+f5 < 1		false
+f5 in 0..=1		false
+f5 in -0.5..<2.5		false
+f5 * 250ms		0.625[s]
+f5 / 1min		0.041666666666666664[1/s]
+f5 ^ 0		1.0
+f5 ^ 1		2.5
+f5 ^ 2		6.25
+f5 ^ 3		15.625
+f5 ^ (-1)		E-CLAIM
+f5.round(floor)		2
+f5.round(ceil)		3
+f5.round(trunc)		2
+f5.round(away)		3
+f5.round(half_even)		2
+f5.round(half_away)		3
+f6		-0.5
+-f6		0.5
+f6.abs()		0.5
+f6.sqrt()		nan
+f6 * 3		-1.5
+3 * f6		-1.5
+1 - f6		1.5
+f6 / 4		-0.125
+f6 < 1		true
+f6 in 0..=1		false
+f6 in -0.5..<2.5		true
+f6 * 250ms		-0.125[s]
+f6 / 1min		-0.008333333333333333[1/s]
+f6 ^ 0		1.0
+f6 ^ 1		-0.5
+f6 ^ 2		0.25
+f6 ^ 3		-0.125
+f6 ^ (-1)		E-CLAIM
+f6.round(floor)		-1
+f6.round(ceil)		0
+f6.round(trunc)		0
+f6.round(away)		-1
+f6.round(half_even)		0
+f6.round(half_away)		-1
+f7		1e300
+-f7		-1e300
+f7.abs()		1e300
+f7.sqrt()		1e150
+f7 * 3		3e300
+3 * f7		3e300
+1 - f7		-1e300
+f7 / 4		2.5e299
+f7 < 1		false
+f7 in 0..=1		false
+f7 in -0.5..<2.5		false
+f7 * 250ms		2.5e299[s]
+f7 / 1min		1.6666666666666668e298[1/s]
+f7 ^ 0		1.0
+f7 ^ 1		1e300
+f7 ^ 2		inf
+f7 ^ 3		inf
+f7 ^ (-1)		E-CLAIM
+f7.round(floor)		E-RUNTIME
+f7.round(ceil)		E-RUNTIME
+f7.round(trunc)		E-RUNTIME
+f7.round(away)		E-RUNTIME
+f7.round(half_even)		E-RUNTIME
+f7.round(half_away)		E-RUNTIME
+f8		5e-324
+-f8		-5e-324
+f8.abs()		5e-324
+f8.sqrt()		2.2227587494850775e-162
+f8 * 3		1.5e-323
+3 * f8		1.5e-323
+1 - f8		1.0
+f8 / 4		0.0
+f8 < 1		true
+f8 in 0..=1		true
+f8 in -0.5..<2.5		true
+f8 * 250ms		0.0[s]
+f8 / 1min		0.0[1/s]
+f8 ^ 0		1.0
+f8 ^ 1		5e-324
+f8 ^ 2		0.0
+f8 ^ 3		0.0
+f8 ^ (-1)		E-CLAIM
+f8.round(floor)		0
+f8.round(ceil)		1
+f8.round(trunc)		0
+f8.round(away)		1
+f8.round(half_even)		0
+f8.round(half_away)		0
+f9		123456.789
+-f9		-123456.789
+f9.abs()		123456.789
+f9.sqrt()		351.3641828644462
+f9 * 3		370370.367
+3 * f9		370370.367
+1 - f9		-123455.789
+f9 / 4		30864.19725
+f9 < 1		false
+f9 in 0..=1		false
+f9 in -0.5..<2.5		false
+f9 * 250ms		30864.19725[s]
+f9 / 1min		2057.61315[1/s]
+f9 ^ 0		1.0
+f9 ^ 1		123456.789
+f9 ^ 2		15241578750.190521
+f9 ^ 3		1881676371789155.0
+f9 ^ (-1)		E-CLAIM
+f9.round(floor)		123456
+f9.round(ceil)		123457
+f9.round(trunc)		123456
+f9.round(away)		123457
+f9.round(half_even)		123457
+f9.round(half_away)		123457
+f10		1e21
+-f10		-1e21
+f10.abs()		1e21
+f10.sqrt()		31622776601.683792
+f10 * 3		3e21
+3 * f10		3e21
+1 - f10		-1e21
+f10 / 4		250000000000000000000.0
+f10 < 1		false
+f10 in 0..=1		false
+f10 in -0.5..<2.5		false
+f10 * 250ms		250000000000000000000.0[s]
+f10 / 1min		16666666666666666000.0[1/s]
+f10 ^ 0		1.0
+f10 ^ 1		1e21
+f10 ^ 2		1e42
+f10 ^ 3		1e63
+f10 ^ (-1)		E-CLAIM
+f10.round(floor)		1000000000000000000000
+f10.round(ceil)		1000000000000000000000
+f10.round(trunc)		1000000000000000000000
+f10.round(away)		1000000000000000000000
+f10.round(half_even)		1000000000000000000000
+f10.round(half_away)		1000000000000000000000
+f11		0.000001
+-f11		-0.000001
+f11.abs()		0.000001
+f11.sqrt()		0.001
+f11 * 3		0.000003
+3 * f11		0.000003
+1 - f11		0.999999
+f11 / 4		2.5e-7
+f11 < 1		true
+f11 in 0..=1		true
+f11 in -0.5..<2.5		true
+f11 * 250ms		2.5e-7[s]
+f11 / 1min		1.6666666666666667e-8[1/s]
+f11 ^ 0		1.0
+f11 ^ 1		0.000001
+f11 ^ 2		1e-12
+f11 ^ 3		9.999999999999999e-19
+f11 ^ (-1)		E-CLAIM
+f11.round(floor)		0
+f11.round(ceil)		1
+f11.round(trunc)		0
+f11.round(away)		1
+f11.round(half_even)		0
+f11.round(half_away)		0
+f12		1e-7
+-f12		-1e-7
+f12.abs()		1e-7
+f12.sqrt()		0.00031622776601683794
+f12 * 3		3e-7
+3 * f12		3e-7
+1 - f12		0.9999999
+f12 / 4		2.5e-8
+f12 < 1		true
+f12 in 0..=1		true
+f12 in -0.5..<2.5		true
+f12 * 250ms		2.5e-8[s]
+f12 / 1min		1.6666666666666665e-9[1/s]
+f12 ^ 0		1.0
+f12 ^ 1		1e-7
+f12 ^ 2		9.999999999999998e-15
+f12 ^ 3		9.999999999999997e-22
+f12 ^ (-1)		E-CLAIM
+f12.round(floor)		0
+f12.round(ceil)		1
+f12.round(trunc)		0
+f12.round(away)		1
+f12.round(half_even)		0
+f12.round(half_away)		0
+f13		9007199254740992.0
+-f13		-9007199254740992.0
+f13.abs()		9007199254740992.0
+f13.sqrt()		94906265.62425156
+f13 * 3		27021597764222976.0
+3 * f13		27021597764222976.0
+1 - f13		-9007199254740991.0
+f13 / 4		2251799813685248.0
+f13 < 1		false
+f13 in 0..=1		false
+f13 in -0.5..<2.5		false
+f13 * 250ms		2251799813685248.0[s]
+f13 / 1min		150119987579016.53[1/s]
+f13 ^ 0		1.0
+f13 ^ 1		9007199254740992.0
+f13 ^ 2		8.112963841460668e31
+f13 ^ 3		7.307508186654515e47
+f13 ^ (-1)		E-CLAIM
+f13.round(floor)		9007199254740992
+f13.round(ceil)		9007199254740992
+f13.round(trunc)		9007199254740992
+f13.round(away)		9007199254740992
+f13.round(half_even)		9007199254740992
+f13.round(half_away)		9007199254740992
+f14		1.7976931348623157e308
+-f14		-1.7976931348623157e308
+f14.abs()		1.7976931348623157e308
+f14.sqrt()		1.3407807929942596e154
+f14 * 3		inf
+3 * f14		inf
+1 - f14		-1.7976931348623157e308
+f14 / 4		4.4942328371557893e307
+f14 < 1		false
+f14 in 0..=1		false
+f14 in -0.5..<2.5		false
+f14 * 250ms		4.4942328371557893e307[s]
+f14 / 1min		2.9961552247705265e306[1/s]
+f14 ^ 0		1.0
+f14 ^ 1		1.7976931348623157e308
+f14 ^ 2		inf
+f14 ^ 3		inf
+f14 ^ (-1)		E-CLAIM
+f14.round(floor)		E-RUNTIME
+f14.round(ceil)		E-RUNTIME
+f14.round(trunc)		E-RUNTIME
+f14.round(away)		E-RUNTIME
+f14.round(half_even)		E-RUNTIME
+f14.round(half_away)		E-RUNTIME
+f15		inf
+-f15		-inf
+f15.abs()		inf
+f15.sqrt()		inf
+f15 * 3		inf
+3 * f15		inf
+1 - f15		-inf
+f15 / 4		inf
+f15 < 1		false
+f15 in 0..=1		false
+f15 in -0.5..<2.5		false
+f15 * 250ms		inf[s]
+f15 / 1min		inf[1/s]
+f15 ^ 0		1.0
+f15 ^ 1		inf
+f15 ^ 2		inf
+f15 ^ 3		inf
+f15 ^ (-1)		E-CLAIM
+f15.round(floor)		NotFinite
+f15.round(ceil)		NotFinite
+f15.round(trunc)		NotFinite
+f15.round(away)		NotFinite
+f15.round(half_even)		NotFinite
+f15.round(half_away)		NotFinite
+f16		-inf
+-f16		inf
+f16.abs()		inf
+f16.sqrt()		nan
+f16 * 3		-inf
+3 * f16		-inf
+1 - f16		inf
+f16 / 4		-inf
+f16 < 1		true
+f16 in 0..=1		false
+f16 in -0.5..<2.5		false
+f16 * 250ms		-inf[s]
+f16 / 1min		-inf[1/s]
+f16 ^ 0		1.0
+f16 ^ 1		-inf
+f16 ^ 2		inf
+f16 ^ 3		-inf
+f16 ^ (-1)		E-CLAIM
+f16.round(floor)		NotFinite
+f16.round(ceil)		NotFinite
+f16.round(trunc)		NotFinite
+f16.round(away)		NotFinite
+f16.round(half_even)		NotFinite
+f16.round(half_away)		NotFinite
+f17		nan
+-f17		nan
+f17.abs()		nan
+f17.sqrt()		nan
+f17 * 3		nan
+3 * f17		nan
+1 - f17		nan
+f17 / 4		nan
+f17 < 1		false
+f17 in 0..=1		false
+f17 in -0.5..<2.5		false
+f17 * 250ms		nan[s]
+f17 / 1min		nan[1/s]
+f17 ^ 0		1.0
+f17 ^ 1		nan
+f17 ^ 2		nan
+f17 ^ 3		nan
+f17 ^ (-1)		E-CLAIM
+f17.round(floor)		NotFinite
+f17.round(ceil)		NotFinite
+f17.round(trunc)		NotFinite
+f17.round(away)		NotFinite
+f17.round(half_even)		NotFinite
+f17.round(half_away)		NotFinite
+[f3, f4, f3, f4, f3, f4, f3].sum()		1.0
+[f7, f3, -f7].sum()		0.0
+[f3].filter(it > 1).sum()		0.0
+(1..=10).sum(n => n.float / 10)		5.5
+[f17, f5, f16, f0].sort()		[-inf, 0.0, 2.5, nan]
+[f17, f5].max()		nan
+7.float		7.0
+9007199254740993.float		9007199254740992.0
+1.float / 3		0.3333333333333333
+0.1 + 0.2	Float	0.30000000000000004
+0.1 + 0.2 == 0.3		true
+f3 + f4 == 0.3		false
+0.1 * 3	Float	0.30000000000000004
+1 / 3	Float	E-OPEN
+1.0 / 3	Float	0.3333333333333333
+70%	Float	0.7
+5	Float	5.0
+[1, 0.5]	List[Float]	[1.0, 0.5]
+Some(2)	Option[Float]	Some(2.0)
+"{f3} {f10}"		"0.1 1e21"
+f3 + 1USD		E-TYPE-MISMATCH
+f3 * 2.decimal		E-TYPE-MISMATCH
+f3 * 1USD		E-TYPE-MISMATCH
+1USD * f3		E-TYPE-MISMATCH
+1USD / f3		E-TYPE-MISMATCH
+f3 + 2.decimal		E-TYPE-MISMATCH
+f3 + 1s		E-TYPE-MISMATCH
+f3 mod 2		E-TYPE-MISMATCH
+f3 * 1s + f3		E-UNIT-MISMATCH
+7.sqrt()		E-TYPE-MISMATCH
+2.5e0	Float	2.5
+1e400	Float	E-RUNTIME

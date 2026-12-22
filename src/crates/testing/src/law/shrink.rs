@@ -163,6 +163,6 @@ impl Shrinker<'_, '_, '_> {
 
     /// Whether the value is one of the type.
     fn is_of(&self, v: &Value, ty: &Ty) -> bool {
-        self.ctx.interp().is_ok_and(|mut it| matches!(it.conform(v, ty), Ok(None)))
+        self.ctx.interp().is_ok_and(|mut it| matches!(it.conform_whole(v, ty), Ok(None)))
     }
 }

@@ -4,7 +4,7 @@
 use crate::expr::*;
 use crate::ids::{ConstId, DeclRef, ExprId};
 use crate::laws::start_rules;
-use crate::num::{Num, Suffix};
+use crate::num::{Num, Ratio, Suffix};
 use crate::program::*;
 use crate::refs::{Phase, Target, refs_of, world_reads};
 use crate::ty::Ty;
@@ -19,6 +19,9 @@ pub struct Mentions {
     pub ints: Vec<i128>,
     /// Lengths of time, in nanoseconds.
     pub times: Vec<i128>,
+    /// Every other number, a quantity in base units: `0.5`, `70%`, `19.99USD`, `36[km/h]`, which is 10. None is past
+    /// 128 bits.
+    pub decimals: Vec<Ratio>,
     /// By code point; the empty text is not one, and none is longer than [`LONGEST`].
     pub texts: Vec<String>,
 }
@@ -30,7 +33,8 @@ const LONGEST: usize = 24;
 /// those its trace causes. The rows of a `@cases` are examples of a declaration, not part of it: they do not count, and
 /// neither does what only they reach.
 pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
-    let mut found = Found { p, ints: BTreeSet::new(), times: BTreeSet::new(), texts: BTreeSet::new() };
+    let mut found =
+        Found { p, ints: BTreeSet::new(), times: BTreeSet::new(), decimals: BTreeSet::new(), texts: BTreeSet::new() };
     let mut todo = vec![d];
     if let DeclRef::Law(l) = d
         && let Some((_, set)) = p.law(l).trace()
@@ -58,6 +62,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
         consts: consts.collect(),
         ints: found.ints.into_iter().collect(),
         times: found.times.into_iter().collect(),
+        decimals: found.decimals.into_iter().collect(),
         texts: found.texts.into_iter().collect(),
     }
 }
@@ -66,6 +71,7 @@ struct Found<'p> {
     p: &'p Program,
     ints: BTreeSet<i128>,
     times: BTreeSet<i128>,
+    decimals: BTreeSet<Ratio>,
     texts: BTreeSet<String>,
 }
 
@@ -88,13 +94,11 @@ impl Found<'_> {
     }
 
     fn ty(&mut self, t: &Ty) {
-        if let Ty::Range(r) = t
-            && let Ok((lo, hi)) = r.whole()
-        {
-            match r.base {
-                Ty::Int => self.ints.extend([lo, hi]),
-                Ty::Time => self.times.extend([lo, hi]),
-                _ => {}
+        if let Ty::Range(r) = t {
+            match (&r.base, r.whole()) {
+                (Ty::Int, Ok((lo, hi))) => self.ints.extend([lo, hi]),
+                (Ty::Time, Ok((lo, hi))) => self.times.extend([lo, hi]),
+                _ => self.decimals.extend([r.lo, r.hi]),
             }
         }
         t.inside().into_iter().for_each(|t| self.ty(t));
@@ -120,10 +124,10 @@ impl Found<'_> {
     fn one(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Int(n) => _ = self.ints.insert(*n),
-            ExprKind::Num(n) => self.times.extend(nanos(n)),
+            ExprKind::Num(n) => self.number(n, false),
             ExprKind::Unary(UnOp::Neg, x) => match &x.kind {
                 ExprKind::Int(n) => _ = self.ints.insert(-n),
-                ExprKind::Num(n) => self.times.extend(nanos(n).map(|n| -n)),
+                ExprKind::Num(n) => self.number(n, true),
                 _ => {}
             },
             ExprKind::Text(t) => self.text(t),
@@ -138,13 +142,26 @@ impl Found<'_> {
         }
     }
 
+    fn number(&mut self, n: &Num, negative: bool) {
+        let signed = |x: Ratio| if negative { Ratio::ZERO.sub(x).ok() } else { Some(x) };
+        match n.suffix {
+            Suffix::Time(_) => self.times.extend(n.whole().ok().map(|n| if negative { -n } else { n })),
+            Suffix::None | Suffix::Percent | Suffix::Money(_) | Suffix::Unit(_) => {
+                self.decimals.extend(n.ratio().ok().and_then(signed));
+            }
+            Suffix::Word(_) => self.ints.extend(n.whole().ok().map(|n| if negative { -n } else { n })),
+            // Lowered to its number of bytes.
+            Suffix::Bytes(_) => {}
+        }
+    }
+
     fn pattern(&mut self, p: &Pattern) {
         match p {
             Pattern::Range { lo, hi, .. } => {
                 for end in [lo, hi] {
-                    match nanos(end) {
-                        Some(n) => _ = self.times.insert(n),
-                        None => self.ints.extend(end.whole()),
+                    match end.whole() {
+                        Ok(n) if end.suffix == Suffix::None => _ = self.ints.insert(n),
+                        _ => self.number(end, false),
                     }
                 }
             }
@@ -165,11 +182,6 @@ impl Found<'_> {
             self.texts.insert(t.to_string());
         }
     }
-}
-
-/// The nanoseconds of a length of time.
-fn nanos(n: &Num) -> Option<i128> {
-    n.whole().ok().filter(|_| matches!(n.suffix, Suffix::Time(_)))
 }
 
 fn row(c: &Case) -> impl Iterator<Item = &Expr> {

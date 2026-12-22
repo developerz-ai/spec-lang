@@ -28,6 +28,7 @@ impl<'p> Interp<'p> {
             constants: Constants::none_of(prog.consts.len()),
             fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
+            shapes: Rc::new(Shapes::of(prog)),
             record: None,
             watch: None,
         };

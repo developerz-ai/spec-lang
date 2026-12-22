@@ -50,6 +50,13 @@ impl From<ArithError> for NumError {
     }
 }
 
+/// A whole number without a suffix.
+impl From<i128> for Num {
+    fn from(mant: i128) -> Num {
+        Num { mant, scale: 0, suffix: Suffix::None }
+    }
+}
+
 impl Num {
     /// Reads one `NUM` of the grammar (`docs/idea/25-grammar.md`), and nothing beside it.
     pub fn parse(text: &str) -> Result<Num, NumError> {
@@ -110,6 +117,9 @@ impl Num {
     pub fn float(&self) -> Result<F64, ArithError> {
         let x = match &self.suffix {
             Suffix::None => F64::decimal(self.mant, self.scale),
+            Suffix::Unit(unit) if unit.factor == Ratio::ONE && unit.offset.is_none() => {
+                F64::decimal(self.mant, self.scale)
+            }
             _ => {
                 let value = self.ratio()?;
                 F64::ratio(value.num(), value.den())

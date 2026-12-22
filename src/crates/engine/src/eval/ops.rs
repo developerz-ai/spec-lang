@@ -174,7 +174,7 @@ impl Interp<'_> {
     pub(crate) fn index(&mut self, c: &Value, k: &Value, span: Span) -> Halted<Value> {
         match (c, k) {
             (Value::Map(m), _) => m.get(k).cloned().ok_or_else(Halt::missing),
-            (Value::List(xs), Value::Int(i)) => {
+            (Value::List(xs), Value::Int(i) | Value::Word(_, i)) => {
                 usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned().ok_or_else(Halt::missing)
             }
             (Value::Text(_), _) => {

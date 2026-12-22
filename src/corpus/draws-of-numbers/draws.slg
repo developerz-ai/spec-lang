@@ -1,0 +1,63 @@
+// draws-of-numbers pins: what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and
+// machine words, value by value, as draws-of-a-seed does of the rest. No check here can fail; what they see is their
+// digest, and `digests.tsv` has it from a program that shares no code with any side (`amounts.py`).
+
+type Price = 0USD..=500USD;
+type Share = 0.0..=1.0;
+type Angle = -180.0..<180.0;
+type Line(price: Money[USD], rate: Decimal[4], share: Share, count: 1..=99);
+
+const fee: Money[USD] = 2.50USD;
+const vat: Decimal[4] = 0.19;
+
+state balance: Money[USD] = 0USD;
+state rate: Decimal = 1.0;
+state load: Float = 0.5;
+state lines: List[Line] = [];
+
+rule charge(by: Money[USD], at: Decimal, to: Float, line: Line) = {
+  balance = by;
+  rate = at;
+  load = to;
+  lines = lines + [line];
+}
+
+test amounts(a: Money[USD], b: Money[USD], c: Price, d: Money[JPY], e: Money[BHD]) = {
+  assert a == a;
+}
+
+test decimals(
+  a: Decimal[2],
+  b: Decimal[2],
+  c: Decimal[0],
+  d: Decimal[6],
+  e: Decimal,
+  f: Decimal,
+) = {
+  assert a == a;
+}
+
+test floats(a: Float, b: Float, c: Share, d: Angle, e: Share) = {
+  assert a == a;
+}
+
+test lines_of_an_order(a: Line, b: Line, xs: List[Line], m: Map[Decimal[2], Money[USD]]) = {
+  assert a == a;
+}
+
+test near_a_limit(a: Money[USD], r: Decimal[4], e: Decimal, x: Float, n: Int) = {
+  assert a == 99.99USD or r == vat or a == a;
+  assert e == -0.125 or a == fee or e == e;
+  assert x == 36.6 or n == 4711 or x == x;
+}
+
+test words(a: u8, b: i8, c: u32, d: i64, e: u64, n: Int) = {
+  assert a == 200u8 or b == -100 or c == 70_000 or n == 9 or a == a;
+}
+
+law of_what_is_charged(t: Trace[charge], other: Money[USD], share: Share, e: Decimal, x: Float) =
+  t.states.all(w => w.balance == w.balance
+    and w.rate == w.rate
+    and w.load == w.load
+    and w.lines == w.lines)
+  or other == 12.34USD;

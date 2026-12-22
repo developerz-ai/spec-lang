@@ -57,10 +57,15 @@ fn holds_nothing(e: &Expr) -> bool {
     }
 }
 
-/// Values no two of which are of one type, each with whether it is a `t`.
+/// Values no two of which are of one type, each with whether it is a `t`: a `7` may be any number without a unit.
 fn values(t: &Type) -> [(&'static str, bool); 5] {
+    let number = match t {
+        Type::Int(_) | Type::Word(_) => true,
+        Type::Decimal(_, unit) | Type::Float(unit) => unit.is_none(),
+        _ => false,
+    };
     [
-        ("7", matches!(t, Type::Int(_))),
+        ("7", number),
         ("\"zz\"", *t == Type::Text),
         ("true", *t == Type::Bool),
         ("(1, true)", matches!(t, Type::Tuple(_))),

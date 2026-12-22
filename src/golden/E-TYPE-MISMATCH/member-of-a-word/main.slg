@@ -1,0 +1,1 @@
+fn wrapped(a: Int) -> u8 = u8.wraps(a); //~ E-TYPE-MISMATCH

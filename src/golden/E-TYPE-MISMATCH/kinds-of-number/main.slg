@@ -1,0 +1,9 @@
+const half: Int = 0.5; //~ E-TYPE-MISMATCH
+const many: Int = 1e9;
+const price: Int = 19.99USD; //~ E-TYPE-MISMATCH
+const wait: Money[USD] = 5s; //~ E-TYPE-MISMATCH
+fn area(a: Money[USD], b: Money[USD]) -> Money[USD] = a * b; //~ E-TYPE-MISMATCH
+fn scaled(a: Money[USD], by: Float) -> Money[USD] = a * by; //~ E-TYPE-MISMATCH
+fn mixed(a: Float, b: Decimal[2]) -> Float = a + b; //~ E-TYPE-MISMATCH
+fn one_more(a: Money[USD]) -> Money[USD] = a + 1; //~ E-TYPE-MISMATCH
+fn finer(a: Decimal[1]) -> Decimal[2] = a; //~ E-TYPE-MISMATCH

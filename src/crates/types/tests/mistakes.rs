@@ -72,6 +72,13 @@ fn each_is_said_at_the_smallest_place_that_is_wrong() {
         ("fn f(t: Time) -> Int = t.div(3, floor);", "3", "Time", "Int"),
         ("fn f(n: Int) -> Int = n.div(3ms, floor);", "3ms", "Int", "Time"),
         ("fn f(ts: List[Time]) -> Int = ts.sum();", "ts.sum()", "Int", "Time"),
+        // Decimals, money and floats.
+        ("fn f(x: Float) -> Float = x + 2.decimal;", "2.decimal", "Float", "Decimal"),
+        ("fn f(a: Money[USD], x: Float) -> Decimal = a * x;", "x", "an Int, a Decimal or a rate", "Float"),
+        ("fn f(a: Money[USD]) -> Decimal = a * a;", "a", "an Int, a Decimal or a rate", "Money[USD]"),
+        ("fn f(a: Money[USD]) -> Bool = a in 0USD..=5;", "5", "Money[USD]", "Int"),
+        ("fn f(x: Float) -> Float = x mod 2;", "x", "an Int", "Float"),
+        ("fn f(xs: List[Float]) -> Decimal = xs.sum();", "xs.sum()", "Decimal", "Float"),
     ];
     for (line, at, expected, found) in cases {
         let (p, d) = mistake(line);
@@ -92,6 +99,14 @@ fn an_edit_repairs_what_it_is_about() {
         ("fn f(n: Int) -> List[Int] = 0..<n;", "(0..<n).list"),
         ("fn f(n: Int) -> Option[Int] = n;", "Some(n)"),
         ("fn f(xs: List[Int], n: Int) -> List[Int] = xs + n;", "[n]"),
+        ("fn f(n: Int) -> Float = n;", "n.float"),
+        ("fn f(n: Int, x: Float) -> Float = x * 2 + (n - 1);", "(n - 1).float"),
+        ("fn f(n: Int) -> Decimal = n;", "n.decimal"),
+        ("fn f(n: Int) -> Decimal[2] = n;", "n.decimal.round(half_even)"),
+        ("fn f(x: Float) -> Int = x;", "x.round(half_even)"),
+        ("fn f(x: Decimal[1]) -> Decimal[2] = x;", "x.round(half_even)"),
+        ("fn f(x: Decimal[1]) -> Decimal[2] = x * 1.5;", "(x * 1.5).round(half_even)"),
+        ("fn f(a: Money[USD]) -> Money[USD] = a / 3;", "(a / 3).round(half_even)"),
         ("fn f(xs: List[Int]) -> Int = xs.sizee;", "size"),
         ("fn f(xs: List[Int]) -> Int = xs.length;", "size"),
         ("fn f(i: Item) -> Int = i.prize;", "price"),

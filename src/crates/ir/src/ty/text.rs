@@ -2,7 +2,7 @@
 
 use super::{Brand, Level, RangeTy, Scale, Size, SizeOp, Ty, TyArg};
 use crate::ids::DeclRef;
-use crate::num::{Dim, DimAtom, Ratio, Rounding};
+use crate::num::{Dim, DimAtom, Ratio, Rounding, time_text};
 use crate::program::Program;
 
 /// Writes types; the reader chooses how a declaration is called and how a claim is quoted.
@@ -106,10 +106,18 @@ fn param(i: u32) -> String {
     format!("_{i}")
 }
 
+/// The bounds as literals of the type they bound.
 fn range(r: &RangeTy) -> String {
-    let bound = |x: Ratio| {
-        let unit = if r.base == Ty::Time { "ns" } else { "" };
-        if x.den() == 1 { format!("{}{unit}", x.num()) } else { format!("({}{unit} / {})", x.num(), x.den()) }
+    let float = |x: Ratio| if x.den() == 1 { format!("{}.0", x.num()) } else { x.text(None) };
+    let bound = |x: Ratio| match &r.base {
+        Ty::Time if x.den() == 1 => time_text(x.num()),
+        Ty::Float => float(x),
+        Ty::Qty(base, unit) => match (&**base, unit.currency()) {
+            (Ty::Decimal(scale), Some(currency)) => format!("{}{}", x.text(scale.digits(unit)), currency.code()),
+            (Ty::Float, _) => format!("{}[{}]", float(x), dim_text(unit)),
+            _ => format!("{}[{}]", x.text(None), dim_text(unit)),
+        },
+        _ => x.text(None),
     };
     format!("{}{}{}", bound(r.lo), if r.inclusive { "..=" } else { "..<" }, bound(r.hi))
 }

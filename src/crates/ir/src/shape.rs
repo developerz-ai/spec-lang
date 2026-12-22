@@ -59,7 +59,12 @@ impl Shapes {
     pub fn holds_recursive(&self, ty: &Ty) -> bool {
         let mut named = Vec::new();
         named_types(ty, &mut named);
-        named.iter().any(|t| self.holds.get(t.index()).copied().unwrap_or(false))
+        named.iter().any(|t| self.nests(*t))
+    }
+
+    /// The same of a value of `t`: whether nothing says how deep it goes.
+    pub fn nests(&self, t: TypeId) -> bool {
+        self.holds.get(t.index()).copied().unwrap_or(false)
     }
 
     /// Whether a round found a smaller value of some type.

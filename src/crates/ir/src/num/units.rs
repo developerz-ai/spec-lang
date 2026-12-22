@@ -225,7 +225,7 @@ fn exponent(e: &Expr) -> Result<i32, NumError> {
     }
 }
 
-/// The nearest symbol is the only one that differs in case alone, or else the only one a single edit away. Between
+/// The nearest symbol is the only one that differs in case alone, or else the only unit a single edit away. Between
 /// two there is no guess: `KB` is as near to `KiB` as to `B`.
 fn unknown(symbol: &str, known: impl Iterator<Item = String>) -> NumError {
     let known: Vec<String> = known.collect();
@@ -233,7 +233,13 @@ fn unknown(symbol: &str, known: impl Iterator<Item = String>) -> NumError {
         let mut found = known.iter().filter(|k| near(k));
         found.next().filter(|_| found.next().is_none()).cloned()
     };
-    let nearest = only(&|k| k.eq_ignore_ascii_case(symbol)).or_else(|| only(&|k| one_edit(k, symbol)));
+    let other_case = only(&|k| k.eq_ignore_ascii_case(symbol));
+    let one_edit = only(&|k| one_edit(k, symbol) && Currency::named(k).is_none());
+    let nearest = match other_case {
+        // `kgs` is as near to the currency `KGS` as to `kg`.
+        Some(currency) if one_edit.is_some() && Currency::named(&currency).is_some() => None,
+        other_case => other_case.or(one_edit),
+    };
     NumError::UnknownSuffix { suffix: symbol.to_string(), nearest }
 }
 

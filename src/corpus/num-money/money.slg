@@ -1,0 +1,139 @@
+// num-money pins: `Money` and `Decimal`. Digits and text by currency, sums, multiples, a product and a quotient that keep
+// every digit until somebody rounds them, the six roundings, a split without a cent lost, percents, whole times, order, a
+// price as a range, as a pattern, as a key and as state, and a ledger whose law no rounding breaks.
+
+type Price = 0USD..=500USD;
+
+const VAT: Decimal[2] = 0.19;
+
+@cases(
+  (19.9USD) -> "19.90USD",
+  (0USD) -> "0.00USD",
+  (-0.05USD) -> "-0.05USD",
+  (1_234.5USD) -> "1234.50USD",
+)
+pub fn dollars(a: Money[USD]) -> Text = "{a}";
+
+@cases((500JPY) -> "500JPY", (-1JPY) -> "-1JPY")
+pub fn yen(a: Money[JPY]) -> Text = "{a}";
+
+@cases((1.2BHD) -> "1.200BHD")
+pub fn dinars(a: Money[BHD]) -> Text = "{a}";
+
+@cases((19.99USD, 3) -> 59.97USD, (0.01USD, 100) -> 1USD, (5USD, 0) -> 0USD, (2.50USD, -2) -> -5USD)
+pub fn line(price: Money[USD], n: Int) -> Money[USD] = price * n;
+
+@cases((100USD) -> 19USD, (0.50USD) -> 0.10USD, (1.50USD) -> 0.28USD, (-0.50USD) -> -0.10USD)
+fn tax(net: Money[USD]) -> Money[USD] = (net * VAT).round(half_even);
+
+@cases((1.50USD) -> 0.29USD, (-1.50USD) -> -0.29USD, (0.50USD) -> 0.10USD)
+pub fn tax_away(net: Money[USD]) -> Money[USD] = (net * VAT).round(half_away);
+
+@cases(
+  (2.5) -> [2, 3, 2, 3, 2, 3],
+  (-2.5) -> [-3, -2, -2, -3, -2, -3],
+  (2.4) -> [2, 3, 2, 3, 2, 2],
+  (-2.6) -> [-3, -2, -2, -3, -3, -3],
+  (3.0) -> [3, 3, 3, 3, 3, 3],
+)
+pub fn six_ways(x: Decimal[1]) -> List[Decimal[0]] = [
+  x.round(floor), x.round(ceil), x.round(trunc), x.round(away), x.round(half_even),
+  x.round(half_away),
+];
+
+@cases((80USD, 15%) -> 68USD, (0.99USD, 50%) -> 0.50USD, (10USD, 0%) -> 10USD)
+pub fn reduced(price: Money[USD], off: Decimal[2]) -> Money[USD] =
+  (price * (1 - off)).round(half_even);
+
+@cases(
+  (10USD, 3) -> [3.34USD, 3.33USD, 3.33USD],
+  (0.02USD, 3) -> [0.01USD, 0.01USD, 0USD],
+  (-0.10USD, 3) -> [-0.04USD, -0.03USD, -0.03USD],
+  (5USD, 1) -> [5USD],
+)
+pub fn shares(whole: Money[USD], n: 1..=20) -> List[Money[USD]] = whole.split(n);
+
+@cases((1USD, 3USD) -> 0.3333, (2USD, 3USD) -> 0.6667, (-1USD, 8USD) -> -0.1250)
+pub fn rate(a: Money[USD], b: Money[USD]) -> Decimal[4] = (a / b).round(half_even);
+
+@cases((10USD, 3USD) -> 3, (-10USD, 3USD) -> -4, (0.30USD, 0.10USD) -> 3)
+pub fn whole_times(a: Money[USD], b: Money[USD]) -> Int = a.div(b, floor);
+
+@cases((-1USD) -> 0USD, (499.99USD) -> 499.99USD, (500.01USD) -> 500USD)
+pub fn in_the_shop(a: Money[USD]) -> Price = a.clamp(0USD, hi: 500USD);
+
+@cases(
+  (0USD) -> "free",
+  (0.99USD) -> "a dollar",
+  (1USD) -> "a dollar",
+  (1.01USD) -> "1.01USD",
+  (-1USD) -> "owed",
+)
+pub fn said(a: Money[USD]) -> Text = match a {
+  0USD => "free";
+  _ => if a < 0USD then "owed" else if a in 0.01USD..=1USD then "a dollar" else "{a}";
+}
+
+test nothing_is_lost_before_it_is_rounded = {
+  assert 1USD / 3 * 3 == 1USD;
+  assert 7.decimal / 2 == 3.5;
+  assert 0.1 + 0.2 == 0.3;
+  assert 1USD / 3 > 0.33USD and 1USD / 3 < 0.34USD;
+  assert 1.10 == 1.1;
+}
+
+test nothing_goes_into_no_parts = {
+  shares_of(1USD, n: 0) -> fail DivByZero;
+  shares_of(1USD, n: 4) -> 0.25USD;
+}
+
+rule shares_of(whole: Money[USD], n: Int) -> Money[USD] = (whole / n).round(half_even);
+
+test in_order = {
+  assert [3USD, -1USD, 0.5USD].sort() == [-1USD, 0.5USD, 3USD];
+  assert [3USD, -1USD, 0.5USD].sum() == 2.50USD;
+  assert [3USD, 0.5USD].min() == 0.5USD;
+  assert [1.5, 2.25].sum() == 3.75;
+  assert VAT == 19%;
+}
+
+state till: Money[USD] = 100USD;
+state drawer: Map[Text, Money[USD]];
+state sold: Map[Decimal[1], Int];
+
+@guard(amount <= till else TooMuch)
+rule pay(who: Text, amount: Price) = {
+  till = till - amount;
+  drawer[who] = (drawer.get(who) else 0USD) + amount;
+}
+
+@guard(amount <= till else TooMuch)
+rule share_out(amount: Price, n: 1..=5) = {
+  let parts = amount.split(n);
+  for i in 0..<n { pay("{i}", parts[i]); }
+}
+
+rule sell(size: Decimal[1]) = {
+  sold[size] = (sold.get(size) else 0) + 1;
+}
+
+test a_till_pays = {
+  share_out(10USD, n: 3);
+  assert till == 90USD;
+  assert drawer == Map("0" -> 3.34USD, "1" -> 3.33USD, "2" -> 3.33USD);
+  pay("0", 90.01USD) -> fail TooMuch;
+  sell(1.5);
+  sell(1.50);
+  assert sold == Map(1.5 -> 2);
+}
+
+test a_split_adds_up(a: Money[USD], n: 1..=30) = {
+  assert a.split(n).sum() == a;
+}
+
+test a_rounding_is_near(a: Money[USD]) = {
+  assert (tax(a) - a * VAT).abs() <= 0.005USD;
+}
+
+law no_cent_is_lost(t: Trace[share_out]) =
+  t.states.all(w => w.till + w.drawer.values.sum() == 100USD);

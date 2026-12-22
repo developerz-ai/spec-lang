@@ -15,12 +15,14 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::Num;
 use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
-use spec_lang_types::{ElseKind, Member};
+use spec_lang_types::{ElseKind, Member, Type};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub use env::Env;
+pub(crate) use number::{decimal, exact, fitting, with_unit};
 pub use stmt::Flow;
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
@@ -37,8 +39,11 @@ impl Interp<'_> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
-            ExprKind::Int(n) => Ok(Value::Int(*n)),
-            ExprKind::Num(n) => self.number(n, e.span),
+            ExprKind::Int(n) => match self.typed.ty(e) {
+                None | Some(Type::Int(_)) => Ok(Value::Int(*n)),
+                Some(_) => self.number(e, &Num::from(*n)),
+            },
+            ExprKind::Num(n) => self.number(e, n),
             ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
             ExprKind::Lit(l) => self.literal(l, e.span),

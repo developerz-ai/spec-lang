@@ -5,7 +5,7 @@ use super::Body;
 use super::say::Why;
 use crate::ty::{Type, erase};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Callee, DeclRef, EventDecl, Expr, Field, Param, Pretend, Program, Ty, TypeDef};
+use spec_lang_ir::{Callee, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TypeDef};
 use spec_lang_syntax::Span;
 
 /// What takes an argument: a parameter, or a field.
@@ -44,7 +44,13 @@ impl<'p> Body<'_, 'p> {
                 self.args(args, params(&op.name, op.params.as_deref().unwrap_or_default()), span);
                 op.result.as_ref().map_or(Type::Unit, |t| erase(p, t, &[]))
             }
-            Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => self.unsupported(span, callee.form()),
+            Callee::Word(word) | Callee::OnType(word, OnType::Wrap) => {
+                for x in args.iter().flatten() {
+                    self.check(x, &Type::int(), Why::Converted(word));
+                }
+                Type::Word(word)
+            }
+            Callee::Id | Callee::Token | Callee::OnType(..) => self.unsupported(span, callee.form()),
         }
     }
 

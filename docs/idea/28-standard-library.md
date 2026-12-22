@@ -108,7 +108,12 @@ Byte sizes `B KiB MiB GiB` scale a whole number by a power of two and carry no u
 | Signature | Fails | Means |
 |---|---|---|
 | `round(mode: Rounding) -> Int` | `NotFinite` | dimensionless only: `(x / 1m).round(floor)` |
+| `sqrt() -> Self` | - | **new**; NaN below zero; of a `Float[m²]` a `Float[m]` |
 | `abs() -> Self` | - | `min max clamp` as for `Int` |
+
+Its text is the fewest digits that read back as the same number, with a point, and with an exponent below 1e-6 and from 1e21 on: `0.1`, `2.0`, `1e-7`, `1.5e21`, `inf`, `-inf`, `nan`.
+
+A quantity, `Float[m/s]`, counts in base units, whatever the unit of its literal: `36[km/h]` is `10.0[m/s]`. The base units are `m kg s A K mol cd rad` and the currencies, and a type names no others.
 
 NaN equals itself and orders after every number, and `-0.0 == 0.0`. Not IEEE: it keeps `==` structural and `sort` total, and a backend pays where a NaN is possible. `Float` is not a `Map` key or `Set` element. `sin`, `exp` and the rest are in a vocabulary.
 
@@ -192,7 +197,7 @@ Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`.
 | `size: Int` | - | `Int` ranges; zero when reversed |
 | `list: List[Int]` | - | **new**; `Int` ranges |
 
-`Int` ranges also have `map filter all any sum fold` and `for`. Any ordered type has `x in a..=b`. `x ± e` is `x - e ..= x + e`; a percent `e` beside a value that is not a percent is relative.
+`Int` ranges also have `map filter all any sum fold` and `for`. Any ordered type has `x in a..=b`. `x ± e` is `x - e ..= x + e`; a percent `e` beside a value that is not a percent is a share of its size: `-4 ± 10%` is `-4.4..=-3.6`.
 
 ## Patterns
 

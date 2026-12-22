@@ -2,10 +2,12 @@
 //! keeping the values the claim accepts; a type whose claim rejects every
 //! try is an `E-GEN` error, never a silent skip.
 
+use crate::numbers::{Nanos, Number, Numbers, Steps, Whole, is_number, of_units};
 use crate::reach::{Around, Known, There};
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::show_ty;
-use spec_lang_engine::{Halt, Interp, Value};
+use spec_lang_engine::{Dec, Halt, Interp, Value};
+use spec_lang_ir::num::{Dim, F64, Ratio, Rounding};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, draw};
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,16 +68,8 @@ pub(crate) struct Draw<'a> {
 #[derive(Default)]
 struct Drawn {
     values: BTreeMap<Ty, Vec<Value>>,
-    ints: Vec<i128>,
-    times: Vec<i128>,
+    numbers: Numbers,
     texts: Vec<Rc<str>>,
-}
-
-/// Numbers that are never mixed: a whole number says nothing of how long something takes.
-#[derive(Clone, Copy)]
-enum Count {
-    Int,
-    Time,
 }
 
 impl<'a> Draw<'a> {
@@ -112,9 +106,8 @@ impl<'a> Draw<'a> {
     /// Keeps `v` for the draws after it.
     fn keep(&mut self, ty: &Ty, v: &Value) {
         match (ty, v) {
-            (Ty::Int | Ty::Range(_), Value::Int(n)) => self.drawn.ints.push(*n),
-            (Ty::Time | Ty::Range(_), Value::Time(n)) => self.drawn.times.push(*n),
             (Ty::Text, Value::Text(t)) => self.drawn.texts.push(t.clone()),
+            _ if is_number(ty) => self.drawn.numbers.add(v),
             _ => {}
         }
         match self.drawn.values.get_mut(ty) {
@@ -124,16 +117,13 @@ impl<'a> Draw<'a> {
     }
 
     /// A number the program mentions, one of the world, or one drawn a moment ago.
-    fn known(&mut self, p: &Program, of: Count) -> Option<i128> {
+    fn number<N: Number>(&mut self, p: &Program) -> Option<N> {
         let first = [0, 0, 1, 2][usize::try_from(self.rng.below(4)).unwrap_or(0)];
         for from in (first..3).chain(0..first) {
-            let numbers = match (from, of) {
-                (0, Count::Int) => &self.known.mentions.ints,
-                (0, Count::Time) => &self.known.mentions.times,
-                (1, Count::Int) => self.there.ints(p),
-                (1, Count::Time) => self.there.times(p),
-                (_, Count::Int) => &self.drawn.ints,
-                (_, Count::Time) => &self.drawn.times,
+            let numbers = match from {
+                0 => N::among(&self.known.numbers),
+                1 => N::among(self.there.numbers(p)),
+                _ => N::among(&self.drawn.numbers),
             };
             if !numbers.is_empty() {
                 return self.rng.pick(numbers).copied();
@@ -143,22 +133,22 @@ impl<'a> Draw<'a> {
     }
 
     /// A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-    fn near(&mut self, p: &Program, of: Count) -> Option<i128> {
-        let n = self.known(p, of)?;
+    fn near<N: Steps>(&mut self, p: &Program, step: N) -> Option<N> {
+        let n: N = self.number(p)?;
         match self.rng.below(8) {
-            0 => n.checked_sub(self.known(p, of)?),
-            1 => n.checked_mul(self.rng.between(2, 50)),
+            0 => n.less(self.number(p)?),
+            1 => n.times(self.rng.between(2, 50)),
             2..5 => Some(n),
-            5 => n.checked_sub(1),
-            _ => n.checked_add(1),
+            5 => n.less(step),
+            _ => n.more(step),
         }
     }
 
     fn int(&mut self, p: &Program) -> i128 {
         match draw::int(self.rng) {
             draw::Drawn::Value(n) => n,
-            draw::Drawn::Near => match self.near(p, Count::Int) {
-                Some(n) => n,
+            draw::Drawn::Near => match self.near(p, Whole(1)) {
+                Some(Whole(n)) => n,
                 None => draw::magnitude(self.rng),
             },
         }
@@ -167,17 +157,81 @@ impl<'a> Draw<'a> {
     fn time(&mut self, p: &Program) -> i128 {
         match draw::time(self.rng) {
             draw::Drawn::Value(n) => n,
-            draw::Drawn::Near => match self.near(p, Count::Time) {
-                Some(n) => n,
+            draw::Drawn::Near => match self.near(p, Nanos(1)) {
+                Some(Nanos(n)) => n,
                 None => draw::few(self.rng),
             },
         }
     }
 
-    fn range(&mut self, p: &Program, of: Count, lo: i128, hi: i128) -> i128 {
+    /// A decimal with `digits` after the point.
+    fn decimal(&mut self, p: &Program, digits: u32) -> Option<Ratio> {
+        let units = match draw::units(self.rng, digits) {
+            draw::Drawn::Value(n) => n,
+            draw::Drawn::Near => match self.near_units(p, digits) {
+                Some(n) => n,
+                None => draw::few_units(self.rng, digits),
+            },
+        };
+        of_units(units, digits)
+    }
+
+    /// Near a known amount, cut to `digits`: in units of the last one.
+    fn near_units(&mut self, p: &Program, digits: u32) -> Option<i128> {
+        let step = of_units(1, digits)?;
+        self.near(p, step)?.round(digits, Rounding::Floor).ok()
+    }
+
+    /// A decimal nobody has rounded.
+    fn fraction(&mut self, p: &Program) -> Option<Ratio> {
+        let (n, of) = match draw::fraction(self.rng) {
+            draw::Drawn::Value(x) => x,
+            draw::Drawn::Near => match self.near(p, Ratio::new(1, 100).ok()?) {
+                Some(x) => return Some(x),
+                None => draw::few_parts(self.rng),
+            },
+        };
+        Ratio::new(n, of).ok()
+    }
+
+    fn float(&mut self, p: &Program) -> F64 {
+        match draw::float(self.rng) {
+            draw::Drawn::Value(x) => F64::new(x),
+            draw::Drawn::Near => match self.near_float(p) {
+                Some(x) => x,
+                None => F64::new(draw::part(self.rng)),
+            },
+        }
+    }
+
+    /// As [`Draw::near`]; what stands beside a float is the next one there is.
+    fn near_float(&mut self, p: &Program) -> Option<F64> {
+        let x: F64 = self.number(p)?;
+        Some(F64::new(match self.rng.below(8) {
+            0 => x.get() - self.number::<F64>(p)?.get(),
+            1 => x.get() * self.rng.between(2, 50) as f64,
+            2..5 => x.get(),
+            5 => x.get().next_down(),
+            6 => x.get().next_up(),
+            _ => x.get() + 1.0,
+        }))
+    }
+
+    fn float_range(&mut self, p: &Program, r: &RangeTy) -> F64 {
+        let [lo, hi] = [r.lo, r.hi].map(|x| F64::ratio(x.num(), x.den()).get());
+        let hi = if r.inclusive { hi } else { hi.next_down() };
+        let x = match draw::float_range(self.rng, lo, hi) {
+            draw::Drawn::Value(x) => Some(x),
+            draw::Drawn::Near => self.near_float(p).map(F64::get),
+        };
+        F64::new(x.filter(|x| (lo..=hi).contains(x)).unwrap_or_else(|| draw::inside(self.rng, lo, hi)))
+    }
+
+    /// A number of `lo..=hi`; `near` draws one near what is known.
+    fn range(&mut self, lo: i128, hi: i128, near: impl FnOnce(&mut Self) -> Option<i128>) -> i128 {
         let n = match draw::range(self.rng, lo, hi) {
             draw::Drawn::Value(n) => Some(n),
-            draw::Drawn::Near => self.near(p, of),
+            draw::Drawn::Near => near(self),
         };
         n.filter(|n| (lo..=hi).contains(n)).unwrap_or_else(|| self.rng.between(lo, hi))
     }
@@ -268,7 +322,8 @@ fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
 /// Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Int | Ty::Time | Ty::Text | Ty::Range(_) | Ty::Where(..) => true,
+        Ty::Text | Ty::Where(..) => true,
+        _ if is_number(ty) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),
             TypeDef::Record(_) => true,
@@ -292,19 +347,61 @@ fn other_field(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, v: Value) -> R
     Ok(Value::Record(*t, Rc::new(parts)))
 }
 
+fn quantity(x: F64, unit: &Dim) -> Value {
+    Value::Qty(Rc::new(Value::Float(x)), Rc::new(unit.clone()))
+}
+
+/// A decimal of `scale` and `unit`, inside `range` where there is one.
+fn decimal(draw: &mut Draw<'_>, p: &Program, scale: Scale, unit: &Dim, range: Option<&RangeTy>) -> Option<Value> {
+    let digits = scale.digits(unit);
+    let value = match (digits, range) {
+        (None, _) => draw.fraction(p)?,
+        (Some(digits), None) => draw.decimal(p, digits)?,
+        (Some(digits), Some(r)) => {
+            let (lo, hi) = (r.lo.exactly(digits).ok()?, r.hi.exactly(digits).ok()?);
+            let hi = if r.inclusive { hi } else { hi.checked_sub(1)? };
+            of_units(draw.range(lo, hi, |draw| draw.near_units(p, digits)), digits)?
+        }
+    };
+    let number = Value::Dec(Dec { value, scale: digits });
+    Some(if unit.is_none() { number } else { Value::Qty(Rc::new(number), Rc::new(unit.clone())) })
+}
+
 fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
     let prog = it.prog;
     let empty = |it: &Interp<'_>| it.empty_of(ty).unwrap_or(Value::Unit);
+    let undrawn = || GenError::Undrawn(show_ty(prog, ty));
     Ok(match ty {
         Ty::Unit => Value::Unit,
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
         Ty::Int => Value::Int(draw.int(prog)),
         Ty::Text => Value::text(&draw.text(prog)),
         Ty::Time => Value::Time(draw.time(prog)),
+        Ty::Float => Value::Float(draw.float(prog)),
+        Ty::Word(w) => {
+            let w = *w;
+            Value::Word(w, draw.range(w.min(), w.max(), |draw| draw.near(prog, Whole(1)).map(|Whole(n)| n)))
+        }
+        Ty::Decimal(scale) => decimal(draw, prog, *scale, &Dim::NONE, None).ok_or_else(undrawn)?,
+        Ty::Qty(of, unit) => match **of {
+            Ty::Decimal(scale) => decimal(draw, prog, scale, unit, None).ok_or_else(undrawn)?,
+            Ty::Float => quantity(draw.float(prog), unit),
+            _ => return Err(undrawn()),
+        },
         Ty::Range(r) => match (&r.base, r.whole().map(|(lo, hi)| (lo, if r.inclusive { hi } else { hi - 1 }))) {
-            (Ty::Int, Ok((lo, hi))) => Value::Int(draw.range(prog, Count::Int, lo, hi)),
-            (Ty::Time, Ok((lo, hi))) => Value::Time(draw.range(prog, Count::Time, lo, hi)),
-            _ => return Err(GenError::Undrawn(show_ty(prog, ty))),
+            (Ty::Int, Ok((lo, hi))) => {
+                Value::Int(draw.range(lo, hi, |draw| draw.near(prog, Whole(1)).map(|Whole(n)| n)))
+            }
+            (Ty::Time, Ok((lo, hi))) => {
+                Value::Time(draw.range(lo, hi, |draw| draw.near(prog, Nanos(1)).map(|Nanos(n)| n)))
+            }
+            (Ty::Float, _) => Value::Float(draw.float_range(prog, r)),
+            (Ty::Qty(of, unit), _) => match **of {
+                Ty::Decimal(scale) => decimal(draw, prog, scale, unit, Some(r)).ok_or_else(undrawn)?,
+                Ty::Float => quantity(draw.float_range(prog, r), unit),
+                _ => return Err(undrawn()),
+            },
+            _ => return Err(undrawn()),
         },
         Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) if draw.at_the_end(ty) => empty(it),
         Ty::Option(inner) => {
@@ -341,10 +438,6 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         | Ty::Date
         | Ty::Token
         | Ty::Data
-        | Ty::Float
-        | Ty::Word(_)
-        | Ty::Decimal(_)
-        | Ty::Qty(..)
         | Ty::Param(_)
         | Ty::Id(_)
         | Ty::Len(..)

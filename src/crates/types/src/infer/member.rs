@@ -5,23 +5,19 @@ use super::Body;
 use super::expr::Goal;
 use super::say::Why;
 use crate::Member;
+use crate::dim;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
-    Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, ModuleId, OpKind, Param, RuleId, StateId, TypeDef,
-    TypeId, nearest, slots_of,
+    Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, ModuleId, OpKind, Param, RuleId, Scale, StateId, Ty,
+    TypeDef, TypeId, nearest, slots_of,
 };
 use spec_lang_syntax::Span;
 
 /// Rows that nothing computes yet: a call of one is refused, not run into.
-pub(crate) const NOT_BUILT: &[(CoreHead, &str)] = &[
-    (CoreHead::Int, "decimal"),
-    (CoreHead::Int, "float"),
-    (CoreHead::Text, "matches"),
-    (CoreHead::Map, "entries"),
-    (CoreHead::Map, "filter"),
-    (CoreHead::Map, "sort"),
-];
+pub(crate) const NOT_BUILT: &[(CoreHead, &str)] =
+    &[(CoreHead::Text, "matches"), (CoreHead::Map, "entries"), (CoreHead::Map, "filter"), (CoreHead::Map, "sort")];
 
 /// What other languages call a member, and what this one does (`docs/idea/28-standard-library.md`, The trial's
 /// questions).
@@ -212,7 +208,40 @@ impl<'p> Body<'_, 'p> {
             self.bounds(e, recv, name, sig, args, &types);
         }
         // What it gives leans on what it is given.
-        if self.it.errors.len() > errors { Type::Error } else { erase(self.p, &sig.result, &types) }
+        match &t {
+            _ if self.it.errors.len() > errors => Type::Error,
+            Type::Decimal(scale, unit) if name == "round" => self.rounded(e, *scale, unit, goal),
+            Type::Float(unit) if name == "sqrt" => match dim::root(unit) {
+                Some(root) => Type::Float(root),
+                None => {
+                    let what = format!("the square root of a {} has no unit", self.text(&t));
+                    self.wrong(Diag::error("E-UNIT-MISMATCH", recv.span, what))
+                }
+            },
+            Type::Float(unit) if name == "round" && !unit.is_none() => {
+                let what = format!("a {} counts in base units: say in which it is to be whole", self.text(&t));
+                let note = "divide by one of them: `(x / 1m).round(half_even)`";
+                self.wrong(Diag::error("E-UNIT-MISMATCH", recv.span, what).with_note(note))
+            }
+            _ => erase(self.p, &sig.result, &types),
+        }
+    }
+
+    /// `x.round(half_even)`: as many digits as its place keeps, else those of the currency, else those `x` has.
+    #[inline(never)]
+    fn rounded(&mut self, e: &'p Expr, scale: Scale, unit: &Dim, goal: Goal<'_, 'p>) -> Type {
+        let wanted = goal.and_then(|(want, _)| match self.it.solver.shallow(want) {
+            Type::Decimal(wanted, other) if other == unit && *wanted != Scale::Exact => Some(*wanted),
+            _ => None,
+        });
+        let own = if unit.currency().is_some() { Scale::Currency } else { scale };
+        match wanted.unwrap_or(own) {
+            Scale::Exact => self.wrong(
+                Diag::error("E-TYPE-AMBIG", e.span, "how many digits to keep is not known here")
+                    .with_note("write the type where it goes: `let x: Decimal[2] = y.round(half_even);`"),
+            ),
+            keeps => Type::Decimal(keeps, unit.clone()),
+        }
     }
 
     /// A call of what `t` does not have, or has in another form.
@@ -318,13 +347,14 @@ impl<'p> Body<'_, 'p> {
                 (Bound::Number, Type::Var(_)) => {
                     self.unify(t, &Type::int());
                 }
-                (Bound::Number, Type::Int(_) | Type::Time | Type::Error) => {}
+                (Bound::Number, Type::Int(_) | Type::Decimal(..) | Type::Float(_) | Type::Time | Type::Error) => {}
                 (Bound::Number, other) => {
                     let text = self.text(&other);
                     self.blame(recv);
                     let d = Diag::error("E-TYPE-MISMATCH", from, format!("`{name}` adds numbers"));
-                    self.wrong(d.with_expected("Int or Time", text));
+                    self.wrong(d.with_expected("a number or a Time", text));
                 }
+                (Bound::Key, _) if matches!(sig.result, Ty::Map(..) | Ty::Set(_)) => self.keyed(t, from),
                 (Bound::Key, _) => self.ordered(t, from, &format!("what `{name}` puts in order")),
                 (Bound::Type | Bound::Dim | Bound::Currency | Bound::Int, _) => {}
             }

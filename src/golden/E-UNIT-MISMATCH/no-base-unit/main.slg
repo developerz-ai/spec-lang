@@ -1,0 +1,1 @@
+const far: Float[km] = 3km; //~ E-UNIT-MISMATCH

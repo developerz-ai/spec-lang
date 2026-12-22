@@ -125,7 +125,7 @@ fn a_name_that_stands_twice_in_a_pattern_is_bound_once_and_then_compared() {
 
 #[test]
 fn unsupported_forms_are_errors_with_a_place() {
-    let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = 3kg;\n".into())]).unwrap_err();
+    let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = b\"3kg\";\n".into())]).unwrap_err();
     assert_eq!(f.errors[0].code, "E-UNSUPPORTED");
     assert!(f.errors[0].human(&f.sources).contains("m.slg:1:11"));
 }

@@ -1,24 +1,113 @@
 //! What is not known yet about the types of a declaration, and how two types become one.
 
 use crate::ty::{Type, TypeArg};
+use spec_lang_ir::Scale;
+use spec_lang_ir::num::Dim;
+
+/// A number written without a suffix, whose place has not said yet what it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Literal {
+    /// `5`: an `Int`, a machine word, a `Decimal` or a `Float`; the first when nobody says.
+    Whole,
+    /// `0.5`, `70%`: a `Decimal` or a `Float`; an exact `Decimal` when nobody says.
+    Fraction,
+    /// `0.5 * 3`: as one, but no `Decimal` that keeps its digits.
+    Exact,
+}
+
+impl Literal {
+    fn may_be(self, t: &Type) -> bool {
+        match t {
+            Type::Error => true,
+            Type::Decimal(scale, unit) => unit.is_none() && (self != Literal::Exact || *scale == Scale::Exact),
+            Type::Float(unit) => unit.is_none(),
+            Type::Int(unit) => self == Literal::Whole && unit.is_none(),
+            Type::Word(_) => self == Literal::Whole,
+            _ => false,
+        }
+    }
+
+    fn unsaid(self) -> Type {
+        match self {
+            Literal::Whole => Type::int(),
+            Literal::Fraction | Literal::Exact => Type::Decimal(Scale::Exact, Dim::NONE),
+        }
+    }
+}
+
+/// What is known of a [`Type::Var`].
+#[derive(Clone, Debug)]
+enum Var {
+    Open,
+    Number(Literal),
+    Found(Type),
+}
 
 /// The unknowns ([`Type::Var`]) of every declaration typed so far. None is shared between two declarations.
 #[derive(Debug, Default)]
 pub(crate) struct Solver {
-    /// By number, what each was found to be.
-    vars: Vec<Option<Type>>,
-    /// Those that were solved, in order, so that an attempt that fails leaves nothing behind.
-    solved: Vec<u32>,
+    /// By number.
+    vars: Vec<Var>,
+    /// What each that was learned of was before, in order, so that an attempt that fails leaves nothing behind.
+    before: Vec<(u32, Var)>,
 }
 
 impl Solver {
     pub(crate) fn fresh(&mut self) -> Type {
-        self.vars.push(None);
+        self.var(Var::Open)
+    }
+
+    /// The type of a number without a suffix, as far as it says it itself.
+    pub(crate) fn number(&mut self, literal: Literal) -> Type {
+        self.var(Var::Number(literal))
+    }
+
+    fn var(&mut self, is: Var) -> Type {
+        self.vars.push(is);
         Type::Var(u32::try_from(self.vars.len() - 1).unwrap_or(u32::MAX))
     }
 
     fn of(&self, v: u32) -> Option<&Type> {
-        self.vars.get(v as usize)?.as_ref()
+        if let Some(Var::Found(t)) = self.vars.get(v as usize) { Some(t) } else { None }
+    }
+
+    fn literal(&self, v: u32) -> Option<Literal> {
+        if let Some(Var::Number(literal)) = self.vars.get(v as usize) { Some(*literal) } else { None }
+    }
+
+    /// Whether `t` is a number whose place has not said yet what it is.
+    pub(crate) fn is_open_number(&self, t: &Type) -> bool {
+        matches!(self.shallow(t), Type::Var(v) if self.literal(*v).is_some())
+    }
+
+    /// `t`, or what was found of it, for whoever goes on from what it is: a number that could still be several things is
+    /// from here on what it is when nobody says.
+    pub(crate) fn settled(&mut self, t: &Type) -> Type {
+        let t = self.shallow(t).clone();
+        let Type::Var(v) = t else { return t };
+        match self.literal(v) {
+            Some(literal) => {
+                self.learn(v, Var::Found(literal.unsaid()));
+                literal.unsaid()
+            }
+            None => t,
+        }
+    }
+
+    /// `t`, each number in it that could still be several things being what it is when nobody says: whoever uses a
+    /// declaration has no say in what it gives.
+    pub(crate) fn settle(&mut self, t: Type) -> Type {
+        self.settled(&t);
+        for part in self.shallow(&t).clone().inside() {
+            self.settle(part.clone());
+        }
+        t
+    }
+
+    /// `t` when its declaration is read: an open number is what it is when nobody says, and what nobody asked about is
+    /// `()`, as the items of an empty list that is only counted.
+    pub(crate) fn closed(&self, t: &Type) -> Type {
+        self.deep(t, &|v| self.literal(v).map_or(Type::Unit, Literal::unsaid))
     }
 
     /// `t`, or what the unknown `t` was found to be. What is inside it is as it was.
@@ -61,12 +150,12 @@ impl Solver {
 
     /// `t` with what is known of it, for a message.
     pub(crate) fn known(&self, t: &Type) -> Type {
-        self.deep(t, &Type::Var)
+        self.deep(t, &|v| self.literal(v).map_or(Type::Var(v), Literal::unsaid))
     }
 
     /// Whether `a` and `b` could be one type. Nothing is learned.
     pub(crate) fn could(&mut self, a: &Type, b: &Type) -> bool {
-        let mark = self.solved.len();
+        let mark = self.before.len();
         let could = self.make_one(a, b);
         self.forget(mark);
         could
@@ -74,7 +163,7 @@ impl Solver {
 
     /// Makes `a` and `b` one type. When they cannot be, says so and has learned nothing.
     pub(crate) fn unify(&mut self, a: &Type, b: &Type) -> bool {
-        let mark = self.solved.len();
+        let mark = self.before.len();
         let one = self.make_one(a, b);
         if !one {
             self.forget(mark);
@@ -83,9 +172,13 @@ impl Solver {
     }
 
     fn forget(&mut self, mark: usize) {
-        for v in self.solved.drain(mark..) {
-            self.vars[v as usize] = None;
+        for (v, before) in self.before.drain(mark..).rev() {
+            self.vars[v as usize] = before;
         }
+    }
+
+    fn learn(&mut self, v: u32, is: Var) {
+        self.before.push((v, std::mem::replace(&mut self.vars[v as usize], is)));
     }
 
     fn make_one(&mut self, a: &Type, b: &Type) -> bool {
@@ -129,13 +222,19 @@ impl Solver {
 
     /// `v`, not known so far, is `t`. No type holds itself.
     fn solve(&mut self, v: u32, t: &Type) -> bool {
-        match self.shallow(t) {
-            Type::Var(w) if *w == v => return true,
-            t if self.holds(t, v) => return false,
+        match (self.shallow(t), self.literal(v)) {
+            (Type::Var(w), _) if *w == v => return true,
+            // Of two numbers the one with a part of a whole says more.
+            (Type::Var(w), Some(literal)) => {
+                let w = *w;
+                let both = self.literal(w).map_or(literal, |other| other.max(literal));
+                self.learn(w, Var::Number(both));
+            }
+            (t, Some(literal)) if !literal.may_be(t) => return false,
+            (t, None) if self.holds(t, v) => return false,
             _ => {}
         }
-        self.vars[v as usize] = Some(t.clone());
-        self.solved.push(v);
+        self.learn(v, Var::Found(t.clone()));
         true
     }
 
@@ -150,6 +249,7 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_lang_ir::num::Word;
 
     #[test]
     fn two_types_become_one_or_nothing_is_learned() {
@@ -173,6 +273,46 @@ mod tests {
         assert!(!s.unify(&a, &Type::list(Type::option(a.clone()))));
         assert!(!s.unify(&Type::func(vec![a.clone()], Type::Unit), &a));
         assert!(s.unify(&a, &a));
+    }
+
+    #[test]
+    fn a_number_is_what_its_place_says() {
+        let mut s = Solver::default();
+        let exact = Type::Decimal(Scale::Exact, Dim::NONE);
+        let float = Type::Float(Dim::NONE);
+        for (literal, unsaid, not) in [
+            (Literal::Whole, Type::int(), vec![Type::Text, Type::Time]),
+            (Literal::Fraction, exact, vec![Type::Text, Type::int(), Type::Word(Word::U8)]),
+        ] {
+            let (open, said, asked) = (s.number(literal), s.number(literal), s.number(literal));
+            assert!(not.iter().all(|t| !s.unify(&said, t) && !s.unify(t, &said)), "{literal:?}");
+            assert!(s.unify(&said, &float) && !s.unify(&said, &Type::int()), "{literal:?}");
+            assert_eq!((s.closed(&said), s.closed(&open)), (float.clone(), unsaid.clone()));
+            assert!(s.is_open_number(&open), "to close is to look");
+            assert_eq!(s.settled(&asked), unsaid);
+            assert!(!s.unify(&asked, &float), "{literal:?}: somebody went on from what it is");
+        }
+        let list = s.number(Literal::Whole);
+        let settled = s.settle(Type::list(Type::option(list.clone())));
+        assert_eq!((s.known(&settled), s.is_open_number(&list)), (Type::list(Type::option(Type::int())), false));
+        let nobody = s.fresh();
+        assert_eq!(s.closed(&nobody), Type::Unit);
+    }
+
+    #[test]
+    fn of_two_numbers_the_one_with_a_part_says_more_and_an_attempt_that_fails_leaves_both() {
+        for whole_first in [true, false] {
+            let mut s = Solver::default();
+            let (whole, part, any) = (s.number(Literal::Whole), s.number(Literal::Fraction), s.fresh());
+            let pair = |a: &Type, b: &Type| Type::Tuple(vec![a.clone(), b.clone()]);
+            assert!(!s.unify(&pair(&whole, &Type::Unit), &pair(&part, &Type::Text)));
+            assert!(s.could(&whole, &Type::int()), "nothing was learned");
+            assert!(if whole_first { s.unify(&whole, &part) } else { s.unify(&part, &whole) });
+            assert!(!s.could(&whole, &Type::int()) && !s.could(&part, &Type::int()));
+            assert!(s.unify(&any, &whole) && s.is_open_number(&any) && !s.could(&any, &Type::Text));
+            assert!(s.unify(&any, &Type::Float(Dim::NONE)));
+            assert_eq!(s.known(&part), Type::Float(Dim::NONE));
+        }
     }
 
     #[test]

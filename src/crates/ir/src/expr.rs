@@ -8,7 +8,7 @@
 //! [`ExprKind::Method`] (`xs.filter(...)`) are looked up on the value.
 
 use crate::ids::*;
-use crate::num::{Dim, Num, Word};
+use crate::num::{Dim, Num, Suffix, Word};
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 pub use spec_lang_syntax::ast::{CmpOp, UnOp};
@@ -26,6 +26,13 @@ impl Expr {
     pub fn new(kind: ExprKind, span: Span) -> Self {
         Expr { id: ExprId::NONE, kind, span }
     }
+}
+
+/// Whether the `by` of `x ± by` is a share of the size of `x`: a percent beside what is none. `70% ± 2%` is from 68 % to
+/// 72 %.
+pub fn relative(x: &Expr, by: &Expr) -> bool {
+    let percent = |e: &Expr| matches!(&e.kind, ExprKind::Num(n) if n.suffix == Suffix::Percent);
+    percent(by) && !percent(x)
 }
 
 /// Binary operators that evaluate both sides, plus the three that short-circuit.
@@ -143,7 +150,7 @@ pub enum ExprKind {
         hi: Box<Expr>,
         inclusive: bool,
     },
-    /// `x ± by`: a range.
+    /// `x ± by`: a range, from `x - by` to `x + by`; [`relative`] says when `by` is a share of `x`.
     Around {
         x: Box<Expr>,
         by: Box<Expr>,

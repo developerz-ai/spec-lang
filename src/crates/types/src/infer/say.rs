@@ -3,20 +3,33 @@
 use super::Body;
 use crate::ty::Type;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{BinOp, Expr, ExprKind, Pattern};
+use spec_lang_ir::num::Word;
+use spec_lang_ir::{BinOp, Expr, ExprKind, Pattern, Scale, dim_text};
 use spec_lang_syntax::Span;
 
 /// Why a place wants the type it wants.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Why<'p> {
     /// For the parameter `name` of `of`.
-    Argument { name: &'p str, of: &'p str },
+    Argument {
+        name: &'p str,
+        of: &'p str,
+    },
     /// For the field `name` of `of`, a type or a variant.
-    Field { name: &'p str, of: &'p str },
+    Field {
+        name: &'p str,
+        of: &'p str,
+    },
     /// For the parameter `name` of the note `of`.
-    Noted { name: &'p str, of: &'p str },
+    Noted {
+        name: &'p str,
+        of: &'p str,
+    },
     /// The parameter `name` of a listener, which the event `by` fills.
-    Told { name: &'p str, by: &'p str },
+    Told {
+        name: &'p str,
+        by: &'p str,
+    },
     /// `if`, `while`, a claim, a law: what is a `Bool`.
     Truth(&'static str),
     /// A side of `and`, `or`, `implies`, `not`.
@@ -30,6 +43,9 @@ pub(super) enum Why<'p> {
     /// `m[k]`, or a key of a place.
     Key,
     /// `xs[i]`.
+    /// `u8(n)`.
+    Converted(Word),
+    Shift,
     Position,
     /// The items of one collection.
     Item,
@@ -66,6 +82,8 @@ impl Why<'_> {
             Why::Compared => "only values of one type compare".into(),
             Why::Member => "`in` looks for a value of the type of the items, in a Map of the keys".into(),
             Why::Key => "a key of this map has another type".into(),
+            Why::Converted(word) => format!("`{}(..)` is made of an Int: `x.int` is one", word.name()),
+            Why::Shift => "a shift goes by a number of bits, an Int".into(),
             Why::Position => "a place in a list is an Int, from 0".into(),
             Why::Item => "the items of one collection are of one type".into(),
             Why::Branch => "every branch gives one type".into(),
@@ -76,7 +94,7 @@ impl Why<'_> {
             Why::Place => "a write keeps the type of its place".into(),
             Why::Expected => "the call gives another type, never this".into(),
             Why::Pattern => "this pattern is of another type than the value, so it never matches".into(),
-            Why::Bound => "the bounds of a range are Ints".into(),
+            Why::Bound => "the bounds of a range are of one type".into(),
         }
     }
 }
@@ -105,6 +123,9 @@ impl<'p> Body<'_, 'p> {
     /// `e` is a `found` where a `want` belongs.
     #[inline(never)]
     pub(super) fn mismatch(&mut self, e: &'p Expr, want: &Type, found: &Type, why: Why<'p>) -> Type {
+        if let Some(d) = self.differ(e, want, found) {
+            return self.wrong(d);
+        }
         self.blame(e);
         let mut d = self.not_of(e.span, want, found, why);
         if let Some(text) = self.repaired(e, want, found) {
@@ -137,7 +158,7 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// The text that makes a `want` of `e`, when one change of its form does.
-    fn repaired(&self, e: &Expr, want: &Type, found: &Type) -> Option<String> {
+    fn repaired(&mut self, e: &Expr, want: &Type, found: &Type) -> Option<String> {
         let src = self.p.snippet(e.span);
         let (want, found) = (self.known(want), self.known(found));
         match (&want, &found) {
@@ -147,6 +168,27 @@ impl<'p> Body<'_, 'p> {
             },
             (Type::Text, Type::Int(_) | Type::Bool) => in_text(src).map(|x| format!("\"{x}\"")),
             (Type::Option(inside), _) if self.could_be(inside, &found) => Some(format!("Some({src})")),
+            (Type::Float(u), Type::Int(v)) if u.is_none() && v.is_none() => Some(format!("{}.float", receiver(e, src))),
+            (Type::Decimal(s, u), Type::Int(v)) if u.is_none() && v.is_none() => {
+                let round = if *s == Scale::Exact { "" } else { ".round(half_even)" };
+                Some(format!("{}.decimal{round}", receiver(e, src)))
+            }
+            (Type::Int(u), Type::Word(_)) if u.is_none() => Some(format!("{}.int", receiver(e, src))),
+            (Type::Word(w), Type::Int(v)) if v.is_none() => Some(format!("{}({src})", w.name())),
+            (Type::Word(w), Type::Word(_)) => Some(format!("{}({}.int)", w.name(), receiver(e, src))),
+            // `x > 0` of an `x` with a unit.
+            (Type::Float(u), Type::Int(v) | Type::Decimal(_, v))
+                if v.is_none() && matches!(e.kind, ExprKind::Int(_) | ExprKind::Num(_)) =>
+            {
+                Some(format!("{src}[{}]", dim_text(u)))
+            }
+            (Type::Int(u), Type::Float(v)) if u.is_none() && v.is_none() => {
+                Some(format!("{}.round(half_even)", receiver(e, src)))
+            }
+            // Of fewer digits than wanted: [`Body::differ`] has the others.
+            (Type::Decimal(_, u), Type::Decimal(_, v)) if u == v => {
+                Some(format!("{}.round(half_even)", receiver(e, src)))
+            }
             (Type::List(a), Type::Set(b)) if self.could_be(a, b) => Some(format!("{}.list", receiver(e, src))),
             (Type::List(a), Type::RangeOf(b)) if self.could_be(a, b) => Some(format!("{}.list", receiver(e, src))),
             (Type::List(item), _) if self.could_be(item, &found) => Some(format!("[{src}]")),

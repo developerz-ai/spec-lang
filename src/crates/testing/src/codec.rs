@@ -3,7 +3,9 @@
 //! What a value is of is written by name, a type by its path and a field by its own, so a program that has changed
 //! since reads the value it has a place for and refuses the rest. Nothing is guessed.
 
-use spec_lang_engine::{RangeValue, Value};
+use crate::numbers::of_units;
+use spec_lang_engine::{Dec, RangeValue, Value};
+use spec_lang_ir::num::{Dim, DimAtom, F64, Num, Ratio, Suffix, Word};
 use spec_lang_ir::*;
 use spec_lang_wire::{Json, Object};
 use std::rc::Rc;
@@ -14,6 +16,10 @@ use std::rc::Rc;
 /// |---|---|
 /// | `()` `true` `7` `"a"` | `null` `true` `7` `"a"` |
 /// | `90s` | `{"time": 90000000000}`, nanoseconds |
+/// | `1.50` `1/3` | `{"decimal": "1.50"}`, all its digits; `{"fraction": [1, 3]}`, a decimal without a scale |
+/// | `200u8` | `{"word": "u8", "value": 200}` |
+/// | `19.90USD` `9.81[m/s^2]` | what its number is, with `"unit": {"USD": 1}`, `{"m": 1, "s": -2}` |
+/// | `0.1` as a `Float` | `{"float": "0.1"}`, the shortest digits that read back |
 /// | list, tuple, set, range | `{"list": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
 /// | map | `{"map": [[key, value], ..]}` |
 /// | record | `{"type": "todo.model.Task", "fields": {"no": 1}}` |
@@ -31,6 +37,17 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Int(n) => Some((*n).into()),
         Value::Text(t) => Some((&**t).into()),
         Value::Time(n) => one("time", (*n).into()),
+        Value::Float(x) => one("float", x.to_string().into()),
+        Value::Word(w, n) => Some(Object::default().set("word", w.name()).set("value", *n).into()),
+        Value::Dec(Dec { value, scale: None }) => {
+            one("fraction", vec![Json::from(value.num()), Json::from(value.den())].into())
+        }
+        Value::Dec(Dec { value, scale }) => one("decimal", value.text(*scale).into()),
+        Value::Qty(x, unit) => {
+            let Json::Obj(number) = encode(p, x)? else { return None };
+            let power = |(atom, power): (DimAtom, i32)| Some((atom.symbol()?, i128::from(power)));
+            Some(number.set("unit", unit.powers().map(power).collect::<Option<Object>>()?).into())
+        }
         Value::List(xs) => one("list", all(&mut xs.iter())?.into()),
         Value::Tuple(xs) => one("tuple", all(&mut xs.iter())?.into()),
         Value::Set(xs) => one("set", all(&mut xs.iter())?.into()),
@@ -57,11 +74,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         | Value::Step(_)
         | Value::Trace(_) => None,
         // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
-        Value::Word(..)
-        | Value::Float(_)
-        | Value::Dec(_)
-        | Value::Qty(..)
-        | Value::Id(_)
+        Value::Id(_)
         | Value::Date(_)
         | Value::Url(_)
         | Value::Token(_)
@@ -89,6 +102,21 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     if let Some(n) = j.get("time") {
         return n.as_int().map(Value::Time);
     }
+    if let Some(word) = j.get("word") {
+        let (word, n) = (Word::named(word.as_str()?)?, j.get("value")?.as_int()?);
+        return (word.min()..=word.max()).contains(&n).then_some(Value::Word(word, n));
+    }
+    if let Some(number) = number(j) {
+        return match j.get("unit") {
+            Some(unit) => {
+                let power =
+                    |(symbol, n): (&str, &Json)| Some((DimAtom::named(symbol)?, i32::try_from(n.as_int()?).ok()?));
+                let powers: Option<Vec<_>> = unit.as_obj()?.iter().map(power).collect();
+                Some(Value::Qty(Rc::new(number), Rc::new(Dim::product(powers?).ok()?)))
+            }
+            None => Some(number),
+        };
+    }
     if let Some(xs) = j.get("list") {
         return Some(Value::list(all(xs)?));
     }
@@ -115,6 +143,21 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+fn number(j: &Json) -> Option<Value> {
+    if let Some(text) = j.get("float") {
+        return F64::parse(text.as_str()?).map(Value::Float);
+    }
+    if let Some([num, den]) = j.get("fraction").and_then(Json::as_arr) {
+        return Some(Value::Dec(Dec { value: Ratio::new(num.as_int()?, den.as_int()?).ok()?, scale: None }));
+    }
+    let text = j.get("decimal")?.as_str()?;
+    let size = text.strip_prefix('-').unwrap_or(text);
+    let Num { mant, scale, suffix: Suffix::None } = Num::parse(size).ok()? else { return None };
+    let digits = u32::try_from(scale).ok()?;
+    let units = if size == text { mant } else { -mant };
+    Some(Value::Dec(Dec { value: of_units(units, digits)?, scale: Some(digits) }))
 }
 
 fn type_name(p: &Program, t: TypeId) -> String {

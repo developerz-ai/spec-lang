@@ -1,0 +1,2 @@
+fn share(part: Decimal, whole: Decimal) -> Text = "{(part / whole).round(half_even)}"; //~ E-TYPE-AMBIG
+fn percent(part: Decimal, whole: Decimal) -> Decimal[2] = (part / whole).round(half_even);

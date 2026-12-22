@@ -8,7 +8,7 @@ mod log;
 mod rule;
 mod start;
 
-use crate::error::Halted;
+use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::Machine;
 use crate::value::{Failure, Snapshot, Value};
@@ -47,7 +47,9 @@ pub struct Interp<'p> {
     constants: Constants,
     fuel: Fuel,
     /// Evaluations that may still nest in this one, on this thread's stack.
-    depth_left: u32,
+    pub(crate) depth_left: u32,
+    /// Which types can nest without an end.
+    pub(crate) shapes: Rc<Shapes>,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
@@ -67,6 +69,7 @@ impl<'p> Interp<'p> {
             constants: self.constants.clone(),
             fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
+            shapes: self.shapes.clone(),
             record: None,
             watch: self.watch.clone(),
         }
@@ -109,14 +112,18 @@ impl<'p> Interp<'p> {
         f: impl FnOnce(&mut Self) -> Halted<T>,
     ) -> Halted<T> {
         if self.depth_left == 0 {
-            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
-            return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
+            return Err(self.too_deep(span));
         }
         self.depth_left -= 1;
         self.constants.goes_to(self.depth_left);
         let r = f(self);
         self.depth_left += 1;
         r
+    }
+
+    pub(crate) fn too_deep(&self, span: Option<spec_lang_syntax::Span>) -> Halt {
+        let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+        span.map_or(d.clone(), |s| d.with_span(s)).into()
     }
 
     pub(crate) fn state(&self, s: StateId, span: spec_lang_syntax::Span) -> Halted<Value> {

@@ -29,6 +29,7 @@ pub(crate) use member::{NOT_BUILT, arguments, head};
 use crate::solve::Solver;
 use crate::ty::{Type, TypeArg, erase};
 use crate::{ElseKind, Member, Typed};
+use num::Written;
 use say::Why;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
@@ -50,6 +51,7 @@ pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
         errors: Vec::new(),
         states,
         blamed: BTreeSet::new(),
+        written: Vec::new(),
         errors_named: None,
     };
     it.declarations();
@@ -66,19 +68,20 @@ struct Infer<'p> {
     states: BTreeMap<&'p str, Vec<StateId>>,
     /// Declarations whose result nobody wrote and somebody found wrong: that is said once.
     blamed: BTreeSet<DeclRef>,
+    /// Every number a literal is, and what its place made of it.
+    written: Vec<Written<'p>>,
     /// The names of errors, once somebody asked.
     errors_named: Option<BTreeSet<String>>,
 }
 
 impl<'p> Infer<'p> {
-    /// Every unknown is what it was found to be. One nobody asked about is `()`: the items of an empty list that is
-    /// only counted.
+    /// Every unknown is what it was found to be.
     fn finish(self) -> (Typed, Vec<Diag>) {
-        let Infer { solver, mut typed, mut errors, .. } = self;
-        let known = |t: &Type| solver.deep(t, &|_| Type::Unit);
+        let Infer { p, solver, mut typed, mut errors, written, .. } = self;
         for t in typed.types.iter_mut().chain(typed.results.values_mut()) {
-            *t = known(t);
+            *t = solver.closed(t);
         }
+        errors.extend(written.into_iter().filter_map(|n| Written { ty: solver.closed(&n.ty), ..n }.mistake(p)));
         errors.sort_by_key(|d| d.span.map(|s| (s.file, s.lo)));
         (typed, errors)
     }
@@ -187,9 +190,9 @@ impl<'i, 'p> Body<'i, 'p> {
         self.it.solver.unify(a, b)
     }
 
-    /// What is known of `t` at its top.
-    fn known(&self, t: &Type) -> Type {
-        self.it.solver.shallow(t).clone()
+    /// What is known of `t` at its top. A number that could still be several things is one of them from here on.
+    fn known(&mut self, t: &Type) -> Type {
+        self.it.solver.settled(t)
     }
 
     fn text(&self, t: &Type) -> String {

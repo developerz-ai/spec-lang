@@ -1,5 +1,6 @@
 //! The values a draw may take again because they are there already: in the world, and in the call that led to it.
 
+use crate::numbers::{Numbers, is_number};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
 use std::cell::RefCell;
@@ -9,6 +10,8 @@ use std::rc::Rc;
 #[derive(Debug, Default)]
 pub(crate) struct Known {
     pub(crate) mentions: Mentions,
+    /// The numbers among them.
+    pub(crate) numbers: Numbers,
     consts: Vec<(Ty, Value)>,
     /// What was asked for once.
     asked: RefCell<Vec<(Ty, Rc<Vec<Value>>)>>,
@@ -16,7 +19,7 @@ pub(crate) struct Known {
 
 impl Known {
     pub(crate) fn new(mentions: Mentions, consts: Vec<(Ty, Value)>) -> Self {
-        Known { mentions, consts, asked: RefCell::default() }
+        Known { numbers: Numbers::mentioned(&mentions), mentions, consts, asked: RefCell::default() }
     }
 
     /// The values of the constants that stand at exactly the type `ty`.
@@ -73,23 +76,11 @@ impl<'w> Around<'w> {
         out
     }
 
-    /// The whole numbers.
-    fn ints(&self, p: &Program) -> Vec<i128> {
-        let mut out = Vec::new();
+    fn numbers(&self, p: &Program) -> Numbers {
+        let mut out = Numbers::default();
         self.each(p, &mut |t, v| {
-            if let (Ty::Int | Ty::Range(_), Value::Int(n)) = (t, v) {
-                out.push(*n);
-            }
-        });
-        out
-    }
-
-    /// The lengths of time, in nanoseconds.
-    fn times(&self, p: &Program) -> Vec<i128> {
-        let mut out = Vec::new();
-        self.each(p, &mut |t, v| {
-            if let (Ty::Time | Ty::Range(_), Value::Time(n)) = (t, v) {
-                out.push(*n);
+            if is_number(t) {
+                out.add(v);
             }
         });
         out
@@ -111,14 +102,13 @@ impl<'w> Around<'w> {
 pub(crate) struct There<'w> {
     around: Around<'w>,
     values: Vec<(Ty, Vec<&'w Value>)>,
-    ints: Option<Vec<i128>>,
-    times: Option<Vec<i128>>,
+    numbers: Option<Numbers>,
     texts: Option<Vec<&'w str>>,
 }
 
 impl<'w> There<'w> {
     pub(crate) fn new(around: Around<'w>) -> Self {
-        There { around, values: Vec::new(), ints: None, times: None, texts: None }
+        There { around, values: Vec::new(), numbers: None, texts: None }
     }
 
     /// [`Around::of`].
@@ -130,14 +120,9 @@ impl<'w> There<'w> {
         &self.values[at].1
     }
 
-    /// [`Around::ints`].
-    pub(crate) fn ints(&mut self, p: &Program) -> &[i128] {
-        self.ints.get_or_insert_with(|| self.around.ints(p))
-    }
-
-    /// [`Around::times`].
-    pub(crate) fn times(&mut self, p: &Program) -> &[i128] {
-        self.times.get_or_insert_with(|| self.around.times(p))
+    /// [`Around::numbers`].
+    pub(crate) fn numbers(&mut self, p: &Program) -> &Numbers {
+        self.numbers.get_or_insert_with(|| self.around.numbers(p))
     }
 
     /// [`Around::texts`].
@@ -183,6 +168,7 @@ fn parts<'v>(p: &Program, fields: &[Field], args: &[TyArg], xs: &'v [Value], f: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::numbers::{Number, Whole};
     use spec_lang_engine::display::show;
 
     /// The state `m.s` of a program at its initial world, and every value in it with its type.
@@ -211,8 +197,9 @@ mod tests {
         assert_eq!(shown(&named("Row")).len(), 2);
         // A value stands at each type on the way: `No` is a range, and only the items of the list stand at `Int`.
         assert_eq!(shown(&Ty::Int), ["1", "1"]);
-        assert_eq!(around.ints(p), [5, 6, 7, 8, 9, 1, 1]);
+        let ints = |around: Around<'_>| Whole::among(&around.numbers(p)).iter().map(|Whole(n)| *n).collect::<Vec<_>>();
+        assert_eq!(ints(around), [5, 6, 7, 8, 9, 1, 1]);
         assert_eq!(around.texts(p), ["b", "a"]);
-        assert!(Around::default().ints(p).is_empty());
+        assert!(ints(Around::default()).is_empty());
     }
 }

@@ -1,0 +1,6 @@
+const most: u8 = 255;
+const past: u8 = 256; //~ E-CLAIM
+const below: u32 = -1; //~ E-CLAIM
+const least: i8 = -128;
+const under: i8 = -129; //~ E-CLAIM
+const named: u16 = 70000u16; //~ E-CLAIM

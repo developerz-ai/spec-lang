@@ -1,0 +1,451 @@
+const q0: Float[m] = 3.0[m];
+const q1: Float[m] = 0.1[m];
+const q2: Float[kg] = 2.5[kg];
+const q3: Float[m/s^2] = 9.81[m/s^2];
+const q4: Float[m/s] = -4.0[m/s];
+const q5: Float = 0.7;
+1m		1.0[m]
+1km		1000.0[m]
+1cm		0.01[m]
+1mm		0.001[m]
+1kg		1.0[kg]
+1g		0.001[kg]
+1mg		0.000001[kg]
+1Hz		1.0[1/s]
+1kHz		1000.0[1/s]
+1MHz		1000000.0[1/s]
+1N		1.0[m*kg/s^2]
+1J		1.0[m^2*kg/s^2]
+1kJ		1000.0[m^2*kg/s^2]
+1W		1.0[m^2*kg/s^3]
+1kW		1000.0[m^2*kg/s^3]
+1mV		0.001[m^2*kg/s^3/A]
+1A		1.0[A]
+1K		1.0[K]
+1rad		1.0[rad]
+1kPa		1000.0[kg/m/s^2]
+2.5m		2.5[m]
+2.5km		2500.0[m]
+2.5cm		0.025[m]
+2.5mm		0.0025[m]
+2.5kg		2.5[kg]
+2.5g		0.0025[kg]
+2.5mg		0.0000025[kg]
+2.5Hz		2.5[1/s]
+2.5kHz		2500.0[1/s]
+2.5MHz		2500000.0[1/s]
+2.5N		2.5[m*kg/s^2]
+2.5J		2.5[m^2*kg/s^2]
+2.5kJ		2500.0[m^2*kg/s^2]
+2.5W		2.5[m^2*kg/s^3]
+2.5kW		2500.0[m^2*kg/s^3]
+2.5mV		0.0025[m^2*kg/s^3/A]
+2.5A		2.5[A]
+2.5K		2.5[K]
+2.5rad		2.5[rad]
+2.5kPa		2500.0[kg/m/s^2]
+0.1m		0.1[m]
+0.1km		100.0[m]
+0.1cm		0.001[m]
+0.1mm		0.0001[m]
+0.1kg		0.1[kg]
+0.1g		0.0001[kg]
+0.1mg		1e-7[kg]
+0.1Hz		0.1[1/s]
+0.1kHz		100.0[1/s]
+0.1MHz		100000.0[1/s]
+0.1N		0.1[m*kg/s^2]
+0.1J		0.1[m^2*kg/s^2]
+0.1kJ		100.0[m^2*kg/s^2]
+0.1W		0.1[m^2*kg/s^3]
+0.1kW		100.0[m^2*kg/s^3]
+0.1mV		0.0001[m^2*kg/s^3/A]
+0.1A		0.1[A]
+0.1K		0.1[K]
+0.1rad		0.1[rad]
+0.1kPa		100.0[kg/m/s^2]
+36m		36.0[m]
+36km		36000.0[m]
+36cm		0.36[m]
+36mm		0.036[m]
+36kg		36.0[kg]
+36g		0.036[kg]
+36mg		0.000036[kg]
+36Hz		36.0[1/s]
+36kHz		36000.0[1/s]
+36MHz		36000000.0[1/s]
+36N		36.0[m*kg/s^2]
+36J		36.0[m^2*kg/s^2]
+36kJ		36000.0[m^2*kg/s^2]
+36W		36.0[m^2*kg/s^3]
+36kW		36000.0[m^2*kg/s^3]
+36mV		0.036[m^2*kg/s^3/A]
+36A		36.0[A]
+36K		36.0[K]
+36rad		36.0[rad]
+36kPa		36000.0[kg/m/s^2]
+1e3m		1000.0[m]
+1e3km		1000000.0[m]
+1e3cm		10.0[m]
+1e3mm		1.0[m]
+1e3kg		1000.0[kg]
+1e3g		1.0[kg]
+1e3mg		0.001[kg]
+1e3Hz		1000.0[1/s]
+1e3kHz		1000000.0[1/s]
+1e3MHz		1000000000.0[1/s]
+1e3N		1000.0[m*kg/s^2]
+1e3J		1000.0[m^2*kg/s^2]
+1e3kJ		1000000.0[m^2*kg/s^2]
+1e3W		1000.0[m^2*kg/s^3]
+1e3kW		1000000.0[m^2*kg/s^3]
+1e3mV		1.0[m^2*kg/s^3/A]
+1e3A		1000.0[A]
+1e3K		1000.0[K]
+1e3rad		1000.0[rad]
+1e3kPa		1000000.0[kg/m/s^2]
+36[km/h]		10.0[m/s]
+9.81[m/s^2]		9.81[m/s^2]
+9.81[m/s²]		9.81[m/s^2]
+1[kg*m/s^2]		1.0[m*kg/s^2]
+100[m/min]		1.6666666666666667[m/s]
+0.06[1/rad]		0.06[1/rad]
+3[J/g]		3000.0[m^2/s^2]
+5[s]		5.0[s]
+7[ms]		0.007[s]
+1.08[USD/EUR]		1.08[USD/EUR]
+2[N/N]		2.0
+4[1/(m*s)]		4.0[1/m/s]
+80°C		353.15[K]
+0°C		273.15[K]
+36.6°C		309.75[K]
+4KiB	Int	4096
+4KiB		4096
+1B	Int	1
+1B		1
+3MiB	Int	3145728
+3MiB		3145728
+2GiB	Int	2147483648
+2GiB		2147483648
+0.3KiB		E-UNIT-ROUND
+1.5KiB		E-UNIT-ROUND
+1.0B		E-UNIT-ROUND
+q0 + q0		6.0[m]
+q0 - q0		0.0[m]
+q0 * q0		9.0[m^2]
+q0 / q0		1.0
+q0 < q0		false
+q0.min(q0)		3.0[m]
+q0 + q1		3.1[m]
+q0 - q1		2.9[m]
+q0 * q1		0.30000000000000004[m^2]
+q0 / q1		30.0
+q0 < q1		false
+q0.min(q1)		0.1[m]
+q0 + q2		E-UNIT-MISMATCH
+q0 - q2		E-UNIT-MISMATCH
+q0 * q2		7.5[m*kg]
+q0 / q2		1.2[m/kg]
+q0 < q2		E-UNIT-MISMATCH
+q0 + q3		E-UNIT-MISMATCH
+q0 - q3		E-UNIT-MISMATCH
+q0 * q3		29.43[m^2/s^2]
+q0 / q3		0.3058103975535168[s^2]
+q0 < q3		E-UNIT-MISMATCH
+q0 + q4		E-UNIT-MISMATCH
+q0 - q4		E-UNIT-MISMATCH
+q0 * q4		-12.0[m^2/s]
+q0 / q4		-0.75[s]
+q0 < q4		E-UNIT-MISMATCH
+q0 + q5		E-UNIT-MISMATCH
+q0 - q5		E-UNIT-MISMATCH
+q0 * q5		2.0999999999999996[m]
+q0 / q5		4.285714285714286[m]
+q0 < q5		E-UNIT-MISMATCH
+q1 + q0		3.1[m]
+q1 - q0		-2.9[m]
+q1 * q0		0.30000000000000004[m^2]
+q1 / q0		0.03333333333333333
+q1 < q0		true
+q1.min(q0)		0.1[m]
+q1 + q1		0.2[m]
+q1 - q1		0.0[m]
+q1 * q1		0.010000000000000002[m^2]
+q1 / q1		1.0
+q1 < q1		false
+q1.min(q1)		0.1[m]
+q1 + q2		E-UNIT-MISMATCH
+q1 - q2		E-UNIT-MISMATCH
+q1 * q2		0.25[m*kg]
+q1 / q2		0.04[m/kg]
+q1 < q2		E-UNIT-MISMATCH
+q1 + q3		E-UNIT-MISMATCH
+q1 - q3		E-UNIT-MISMATCH
+q1 * q3		0.9810000000000001[m^2/s^2]
+q1 / q3		0.010193679918450561[s^2]
+q1 < q3		E-UNIT-MISMATCH
+q1 + q4		E-UNIT-MISMATCH
+q1 - q4		E-UNIT-MISMATCH
+q1 * q4		-0.4[m^2/s]
+q1 / q4		-0.025[s]
+q1 < q4		E-UNIT-MISMATCH
+q1 + q5		E-UNIT-MISMATCH
+q1 - q5		E-UNIT-MISMATCH
+q1 * q5		0.06999999999999999[m]
+q1 / q5		0.14285714285714288[m]
+q1 < q5		E-UNIT-MISMATCH
+q2 + q0		E-UNIT-MISMATCH
+q2 - q0		E-UNIT-MISMATCH
+q2 * q0		7.5[m*kg]
+q2 / q0		0.8333333333333334[kg/m]
+q2 < q0		E-UNIT-MISMATCH
+q2 + q1		E-UNIT-MISMATCH
+q2 - q1		E-UNIT-MISMATCH
+q2 * q1		0.25[m*kg]
+q2 / q1		25.0[kg/m]
+q2 < q1		E-UNIT-MISMATCH
+q2 + q2		5.0[kg]
+q2 - q2		0.0[kg]
+q2 * q2		6.25[kg^2]
+q2 / q2		1.0
+q2 < q2		false
+q2.min(q2)		2.5[kg]
+q2 + q3		E-UNIT-MISMATCH
+q2 - q3		E-UNIT-MISMATCH
+q2 * q3		24.525000000000002[m*kg/s^2]
+q2 / q3		0.254841997961264[kg*s^2/m]
+q2 < q3		E-UNIT-MISMATCH
+q2 + q4		E-UNIT-MISMATCH
+q2 - q4		E-UNIT-MISMATCH
+q2 * q4		-10.0[m*kg/s]
+q2 / q4		-0.625[kg*s/m]
+q2 < q4		E-UNIT-MISMATCH
+q2 + q5		E-UNIT-MISMATCH
+q2 - q5		E-UNIT-MISMATCH
+q2 * q5		1.75[kg]
+q2 / q5		3.5714285714285716[kg]
+q2 < q5		E-UNIT-MISMATCH
+q3 + q0		E-UNIT-MISMATCH
+q3 - q0		E-UNIT-MISMATCH
+q3 * q0		29.43[m^2/s^2]
+q3 / q0		3.27[1/s^2]
+q3 < q0		E-UNIT-MISMATCH
+q3 + q1		E-UNIT-MISMATCH
+q3 - q1		E-UNIT-MISMATCH
+q3 * q1		0.9810000000000001[m^2/s^2]
+q3 / q1		98.1[1/s^2]
+q3 < q1		E-UNIT-MISMATCH
+q3 + q2		E-UNIT-MISMATCH
+q3 - q2		E-UNIT-MISMATCH
+q3 * q2		24.525000000000002[m*kg/s^2]
+q3 / q2		3.9240000000000004[m/kg/s^2]
+q3 < q2		E-UNIT-MISMATCH
+q3 + q3		19.62[m/s^2]
+q3 - q3		0.0[m/s^2]
+q3 * q3		96.23610000000001[m^2/s^4]
+q3 / q3		1.0
+q3 < q3		false
+q3.min(q3)		9.81[m/s^2]
+q3 + q4		E-UNIT-MISMATCH
+q3 - q4		E-UNIT-MISMATCH
+q3 * q4		-39.24[m^2/s^3]
+q3 / q4		-2.4525[1/s]
+q3 < q4		E-UNIT-MISMATCH
+q3 + q5		E-UNIT-MISMATCH
+q3 - q5		E-UNIT-MISMATCH
+q3 * q5		6.867[m/s^2]
+q3 / q5		14.014285714285716[m/s^2]
+q3 < q5		E-UNIT-MISMATCH
+q4 + q0		E-UNIT-MISMATCH
+q4 - q0		E-UNIT-MISMATCH
+q4 * q0		-12.0[m^2/s]
+q4 / q0		-1.3333333333333333[1/s]
+q4 < q0		E-UNIT-MISMATCH
+q4 + q1		E-UNIT-MISMATCH
+q4 - q1		E-UNIT-MISMATCH
+q4 * q1		-0.4[m^2/s]
+q4 / q1		-40.0[1/s]
+q4 < q1		E-UNIT-MISMATCH
+q4 + q2		E-UNIT-MISMATCH
+q4 - q2		E-UNIT-MISMATCH
+q4 * q2		-10.0[m*kg/s]
+q4 / q2		-1.6[m/kg/s]
+q4 < q2		E-UNIT-MISMATCH
+q4 + q3		E-UNIT-MISMATCH
+q4 - q3		E-UNIT-MISMATCH
+q4 * q3		-39.24[m^2/s^3]
+q4 / q3		-0.4077471967380224[s]
+q4 < q3		E-UNIT-MISMATCH
+q4 + q4		-8.0[m/s]
+q4 - q4		0.0[m/s]
+q4 * q4		16.0[m^2/s^2]
+q4 / q4		1.0
+q4 < q4		false
+q4.min(q4)		-4.0[m/s]
+q4 + q5		E-UNIT-MISMATCH
+q4 - q5		E-UNIT-MISMATCH
+q4 * q5		-2.8[m/s]
+q4 / q5		-5.714285714285714[m/s]
+q4 < q5		E-UNIT-MISMATCH
+q5 + q0		E-UNIT-MISMATCH
+q5 - q0		E-UNIT-MISMATCH
+q5 * q0		2.0999999999999996[m]
+q5 / q0		0.2333333333333333[1/m]
+q5 < q0		E-UNIT-MISMATCH
+q5 + q1		E-UNIT-MISMATCH
+q5 - q1		E-UNIT-MISMATCH
+q5 * q1		0.06999999999999999[m]
+q5 / q1		6.999999999999999[1/m]
+q5 < q1		E-UNIT-MISMATCH
+q5 + q2		E-UNIT-MISMATCH
+q5 - q2		E-UNIT-MISMATCH
+q5 * q2		1.75[kg]
+q5 / q2		0.27999999999999997[1/kg]
+q5 < q2		E-UNIT-MISMATCH
+q5 + q3		E-UNIT-MISMATCH
+q5 - q3		E-UNIT-MISMATCH
+q5 * q3		6.867[m/s^2]
+q5 / q3		0.07135575942915391[s^2/m]
+q5 < q3		E-UNIT-MISMATCH
+q5 + q4		E-UNIT-MISMATCH
+q5 - q4		E-UNIT-MISMATCH
+q5 * q4		-2.8[m/s]
+q5 / q4		-0.175[s/m]
+q5 < q4		E-UNIT-MISMATCH
+q5 + q5		1.4
+q5 - q5		0.0
+q5 * q5		0.48999999999999994
+q5 / q5		1.0
+q5 < q5		false
+q5.min(q5)		0.7
+-q0		-3.0[m]
+q0.abs()		3.0[m]
+q0 ^ 2		9.0[m^2]
+q0²		9.0[m^2]
+(q0 * q0).sqrt()		3.0[m]
+q0.sqrt()		E-UNIT-MISMATCH
+q0 * 2		6.0[m]
+2 * q0		6.0[m]
+q0 / 4		0.75[m]
+1 / q0		0.3333333333333333[1/m]
+q0 * 500ms		1.5[m*s]
+q0 / 2min		0.025[m/s]
+q0 > 0		E-TYPE-MISMATCH
+[q0, q0, q0].sum()		9.0[m]
+q0.round(floor)		E-UNIT-MISMATCH
+-q1		-0.1[m]
+q1.abs()		0.1[m]
+q1 ^ 2		0.010000000000000002[m^2]
+q1²		0.010000000000000002[m^2]
+(q1 * q1).sqrt()		0.1[m]
+q1.sqrt()		E-UNIT-MISMATCH
+q1 * 2		0.2[m]
+2 * q1		0.2[m]
+q1 / 4		0.025[m]
+1 / q1		10.0[1/m]
+q1 * 500ms		0.05[m*s]
+q1 / 2min		0.0008333333333333334[m/s]
+q1 > 0		E-TYPE-MISMATCH
+[q1, q1, q1].sum()		0.30000000000000004[m]
+q1.round(floor)		E-UNIT-MISMATCH
+-q2		-2.5[kg]
+q2.abs()		2.5[kg]
+q2 ^ 2		6.25[kg^2]
+q2²		6.25[kg^2]
+(q2 * q2).sqrt()		2.5[kg]
+q2.sqrt()		E-UNIT-MISMATCH
+q2 * 2		5.0[kg]
+2 * q2		5.0[kg]
+q2 / 4		0.625[kg]
+1 / q2		0.4[1/kg]
+q2 * 500ms		1.25[kg*s]
+q2 / 2min		0.020833333333333332[kg/s]
+q2 > 0		E-TYPE-MISMATCH
+[q2, q2, q2].sum()		7.5[kg]
+q2.round(floor)		E-UNIT-MISMATCH
+-q3		-9.81[m/s^2]
+q3.abs()		9.81[m/s^2]
+q3 ^ 2		96.23610000000001[m^2/s^4]
+q3²		96.23610000000001[m^2/s^4]
+(q3 * q3).sqrt()		9.81[m/s^2]
+q3.sqrt()		E-UNIT-MISMATCH
+q3 * 2		19.62[m/s^2]
+2 * q3		19.62[m/s^2]
+q3 / 4		2.4525[m/s^2]
+1 / q3		0.1019367991845056[s^2/m]
+q3 * 500ms		4.905[m/s]
+q3 / 2min		0.08175[m/s^3]
+q3 > 0		E-TYPE-MISMATCH
+[q3, q3, q3].sum()		29.43[m/s^2]
+q3.round(floor)		E-UNIT-MISMATCH
+-q4		4.0[m/s]
+q4.abs()		4.0[m/s]
+q4 ^ 2		16.0[m^2/s^2]
+q4²		16.0[m^2/s^2]
+(q4 * q4).sqrt()		4.0[m/s]
+q4.sqrt()		E-UNIT-MISMATCH
+q4 * 2		-8.0[m/s]
+2 * q4		-8.0[m/s]
+q4 / 4		-1.0[m/s]
+1 / q4		-0.25[s/m]
+q4 * 500ms		-2.0[m]
+q4 / 2min		-0.03333333333333333[m/s^2]
+q4 > 0		E-TYPE-MISMATCH
+[q4, q4, q4].sum()		-12.0[m/s]
+q4.round(floor)		E-UNIT-MISMATCH
+-q5		-0.7
+q5.abs()		0.7
+q5 ^ 2		0.48999999999999994
+q5²		0.48999999999999994
+(q5 * q5).sqrt()		0.7
+q5.sqrt()		0.8366600265340756
+q5 * 2		1.4
+2 * q5		1.4
+q5 / 4		0.175
+1 / q5		1.4285714285714286
+q5 * 500ms		0.35[s]
+q5 / 2min		0.005833333333333333[1/s]
+q5 > 0		true
+[q5, q5, q5].sum()		2.0999999999999996
+q5.round(floor)		0
+(q0 / 1cm).round(half_even)		300
+(q0 / 10ms).abs()		300.0[m/s]
+(100.00EUR * 1.08[USD/EUR]).round(half_even)	Money[USD]	108.00USD
+(100.00EUR * 0.9259[USD/EUR]).round(half_even)	Money[USD]	92.59USD
+(100.00EUR * 3.0[USD/EUR]).round(half_even)	Money[USD]	300.00USD
+(0.01EUR * 1.08[USD/EUR]).round(half_even)	Money[USD]	0.01USD
+(0.01EUR * 0.9259[USD/EUR]).round(half_even)	Money[USD]	0.01USD
+(0.01EUR * 3.0[USD/EUR]).round(half_even)	Money[USD]	0.03USD
+(-19.99EUR * 1.08[USD/EUR]).round(half_even)	Money[USD]	-21.59USD
+(-19.99EUR * 0.9259[USD/EUR]).round(half_even)	Money[USD]	-18.51USD
+(-19.99EUR * 3.0[USD/EUR]).round(half_even)	Money[USD]	-59.97USD
+(1EUR * (1.0[USD/EUR] / (q5 - q5))).round(half_even)	Money[USD]	NotFinite
+1EUR * 2[EUR/USD]		E-TYPE-MISMATCH
+5m ± 0.1m		4.9[m]..=5.1[m]
+5m ± 2%		4.9[m]..=5.1[m]
+q4 ± 10%		-4.4[m/s]..=-3.6[m/s]
+7 ± 2		5..=9
+90s ± 30s		1min..=2min
+100USD ± 1.50USD		98.50USD..=101.50USD
+100USD ± 2%		98USD..=102USD
+70% ± 2%		0.68..=0.72
+0.5 ± 10%		0.45..=0.55
+5.05m in 5m ± 0.1m		true
+5.2m in 5m ± 0.1m		false
+q4 in q4 ± 1%		true
+99USD in 100USD ± 1%		true
+98.99USD in 100USD ± 1%		false
+7 in 5 ± 1		false
+6 in 5 ± 1		true
+7 ± 10%		E-TYPE-MISMATCH
+90s ± 10%		E-TYPE-MISMATCH
+5m in 5m ± 1s		E-TYPE-MISMATCH
+q0 in 1m..=2m		false
+3kgs		E-NAME-UNKNOWN
+3[furlong]		E-NAME-UNKNOWN
+3m[m]		E-UNIT-MISMATCH
+3[m+s]		E-UNIT-MISMATCH
+3kg	Float[km]	E-UNIT-MISMATCH
+3kg	Float[kg]	3.0[kg]
+3kg	Int	E-TYPE-MISMATCH
+3kg	Float	E-UNIT-MISMATCH

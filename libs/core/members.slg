@@ -60,6 +60,8 @@ type Float {
   @fails(NotFinite)
   fn round(mode: Rounding) -> Int;
 
+  fn sqrt() -> Self;
+
   fn abs() -> Self;
   fn min(b: Self) -> Self;
   fn max(b: Self) -> Self;

@@ -267,7 +267,7 @@ impl<'p> Body<'_, 'p> {
                     *item
                 }
                 (PlaceStep::Index(k), Type::List(item)) => {
-                    self.check(k, &Type::int(), Why::Position);
+                    self.count(k, Why::Position);
                     *item
                 }
                 (PlaceStep::Index(k), Type::Error) => {

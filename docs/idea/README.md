@@ -94,15 +94,18 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
-| `a.div(b, floor)`, of whole numbers and of lengths of time | yes | num-time |
-| `entries`, `round` | refused | E-UNSUPPORTED/map-entries, E-TYPE-MISMATCH/core-round |
+| `a.div(b, floor)`, of whole numbers, lengths of time and money | yes | num-time, num-money |
+| `entries` | refused | E-UNSUPPORTED/map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
 | `now()`, `clock` | refused | E-NAME-UNKNOWN/core-now, E-UNSUPPORTED/core-clock |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
-| `Bytes` `Float` `Decimal` `Money` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-float, E-NAME-UNKNOWN/type-decimal, E-NAME-UNKNOWN/type-money, E-NAME-UNKNOWN/type-token |
-| `u8 ... i64`, `Replicated[T, how]`, function types | refused | E-NAME-UNKNOWN/type-sized-int, E-NAME-UNKNOWN/type-replicated, E-UNSUPPORTED/type-function |
+| `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
+| `Float`, `sqrt` | yes | num-float |
+| `Bytes` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-token |
+| `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
+| `Replicated[T, how]`, function types | refused | E-NAME-UNKNOWN/type-replicated, E-UNSUPPORTED/type-function |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
 | `let var for while return assert` | yes | f19-loops-var-return |
@@ -121,7 +124,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h` | yes | num-time |
-| decimals, units, money, `±` | refused | E-UNSUPPORTED/number-decimal, E-UNSUPPORTED/number-unit, E-UNSUPPORTED/number-compound-unit, E-UNSUPPORTED/number-money, E-UNSUPPORTED/number-tolerance |
+| `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
+| `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |
 | **Modules** | | |

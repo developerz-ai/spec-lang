@@ -36,7 +36,25 @@ fn a_thread_with_a_small_stack_stops_sooner() {
     assert!(count(9_000).unwrap_err().contains("nested 150 deep"));
 }
 
-/// Checking a value against its type recurses as a call does.
+/// A claim holds of a record for good once it was asked: 3,000 links are 3,000 answers, not 4,500,000, for which no
+/// budget of steps is enough.
+#[test]
+fn a_chain_costs_what_its_links_do() {
+    let src = "type Link(no: Int where self * 2 + 1 > self - 1 and self mod 7 < 7, next: Option[Link]);\n\
+        fn chain(n: Int) -> Int = {\n\
+          var x: Option[Link] = none; for i in 0..<n { x = Some(Link(i, x)); } return if x == none then 0 else n; }";
+    let p = program(src);
+    let chain = || {
+        let mut it = Interp::new(&p).unwrap();
+        let before = it.steps_left();
+        assert_eq!(it.call_fn(FnId(0), &[], vec![Some(Value::Int(3_000))]).unwrap(), Value::Int(3_000));
+        before - it.steps_left()
+    };
+    let steps = with_stack(chain);
+    assert!(steps < 200_000, "{steps} steps");
+}
+
+/// A value that nests too deep stops as a call does.
 #[test]
 fn a_deep_value_stops_like_a_deep_call() {
     let src = "type Nat = Zero | Next(of: Nat);\n\

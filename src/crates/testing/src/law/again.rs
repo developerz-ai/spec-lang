@@ -59,5 +59,5 @@ fn fits(ctx: &Ctx<'_>, law: &Law<'_>, t: &BrokenTrace) -> Option<bool> {
 }
 
 fn conforms(it: &mut Interp<'_>, vs: &[&Value], tys: &[&Ty]) -> bool {
-    vs.len() == tys.len() && vs.iter().zip(tys).all(|(v, ty)| matches!(it.conform(v, ty), Ok(None)))
+    vs.len() == tys.len() && vs.iter().zip(tys).all(|(v, ty)| matches!(it.conform_whole(v, ty), Ok(None)))
 }

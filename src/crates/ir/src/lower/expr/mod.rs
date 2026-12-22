@@ -65,6 +65,9 @@ impl Lowerer {
                 if arg.name.is_some() {
                     return Err(IrError::unsupported(span, "a named index"));
                 }
+                if let Some(quantity) = self.lower_quantity(recv, &arg.value, span)? {
+                    return Ok(Expr::new(quantity, span));
+                }
                 ExprKind::Index {
                     recv: Box::new(self.lower_expr(cx, recv)?),
                     key: Box::new(self.lower_expr(cx, &arg.value)?),
@@ -112,7 +115,11 @@ impl Lowerer {
                         return Err(IrError::unsupported(span, "`|` in an expression (it forms sums and rule sets)"));
                     }
                     AB::Where => return Err(IrError::unsupported(span, "`where` outside a type")),
-                    AB::PlusMinus => return Err(IrError::unsupported(span, "`±`")),
+                    AB::PlusMinus => {
+                        let x = Box::new(self.lower_expr(cx, l)?);
+                        let by = Box::new(self.lower_expr(cx, r)?);
+                        return Ok(Expr::new(ExprKind::Around { x, by }, span));
+                    }
                 };
                 ExprKind::Binary(bop, Box::new(self.lower_expr(cx, l)?), Box::new(self.lower_expr(cx, r)?))
             }

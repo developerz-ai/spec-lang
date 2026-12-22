@@ -2,7 +2,8 @@
 //! equal when a value of one can stand for the other (`docs/idea/03-types-and-claims.md`).
 
 use spec_lang_ir::num::{Dim, DimAtom, Word};
-use spec_lang_ir::{Brand, ModuleId, Program, RuleId, Scale, Size, TraceSet, Ty, TyArg, TypeDef, TypeId};
+use spec_lang_ir::{Brand, Field, ModuleId, Program, RuleId, Scale, Size, TraceSet, Ty, TyArg, TypeDef, TypeId};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
@@ -135,6 +136,23 @@ impl TypeArg {
             TypeArg::Dim(_) | TypeArg::Size(_) => None,
         }
     }
+}
+
+/// Whether a value of `t` has a Float in it. `seen`: the types it was asked of already.
+pub(crate) fn holds_float(p: &Program, t: &Type, seen: &mut BTreeSet<TypeId>) -> bool {
+    if let Type::Named(id, args) = t
+        && seen.insert(*id)
+    {
+        let fields: Vec<&Field> = match &p.ty(*id).def {
+            TypeDef::Record(fields) => fields.iter().collect(),
+            TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).collect(),
+            _ => Vec::new(),
+        };
+        if fields.iter().any(|f| holds_float(p, &erase(p, &f.ty, args), seen)) {
+            return true;
+        }
+    }
+    matches!(t, Type::Float(_)) || t.inside().into_iter().any(|t| holds_float(p, t, seen))
 }
 
 /// `t` without its claims. `args` stand for the generic parameters of the declaration that writes it; one that has

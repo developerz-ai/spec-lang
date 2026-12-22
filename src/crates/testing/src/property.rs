@@ -83,7 +83,7 @@ fn broken(ctx: &Ctx<'_>, t: TestId, args: Vec<Value>, d: Diag, how: String) -> E
 }
 
 fn conforms(it: &mut Interp<'_>, v: &Value, ty: &Ty) -> bool {
-    matches!(it.conform(v, ty), Ok(None))
+    matches!(it.conform_whole(v, ty), Ok(None))
 }
 
 /// The arguments of run number `run`: a pure function of the seed, the

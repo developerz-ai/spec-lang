@@ -574,7 +574,7 @@ A trace that started from a drawn world, of a law that is itself in `starts_unde
 
 `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
-**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, and `draws-of-time/times.py` with it, are written from this section alone and give the digests every side has to reach.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py` and `draws-of-numbers/amounts.py`, is written from this section alone and gives the digests every side has to reach.
 
 The numbers of a seed are SplitMix64. `seed_for` is FNV-1a of the check's path, xor the base seed rotated left by 17, xor the run number times `0x9E3779B97F4A7C15`, then one step. `below(n)` is the next number modulo `n`, and draws nothing for 0; `between(lo, hi)` takes two numbers, the high half first, modulo the count, and draws nothing when `hi <= lo`; `chance(a, b)` is `below(b) < a`; `pick` is the item at `below(length)`, and nothing, drawing nothing, of an empty list.
 
@@ -582,7 +582,7 @@ What a draw knows:
 
 | | Holds |
 |---|---|
-| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it and in all it reaches, for a law its start rules and what its trace causes too, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers and the lengths of time in nanoseconds (the ends of ranges as they are written, one after `-` with its sign and without) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
+| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it and in all it reaches, for a law its start rules and what its trace causes too, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers, the lengths of time in nanoseconds, every other number as an exact fraction in base units (the ends of ranges as they are written, one after `-` with its sign and without; none past 128 bits) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
 | the values in reach | those of the world the draw is for, a state after the other in the order of the program, each value before what it holds, an entry's key before its value; where a call led to that world, its arguments before them; a deadline and a crash add none |
 | the values drawn | since the arguments of this call, this start world, this run or this set of parameters began: of a type that repeats, those that met it, in the order they were done |
 
@@ -593,7 +593,7 @@ What a draw knows:
 | the states of a start world | the initial world |
 | one set of a law's other parameters | one world of the trace, by `below` their number, and the call that led there |
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. `Int`, `Time`, `Text`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, `Text`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
@@ -631,16 +631,55 @@ A size above the most is the most.
 | 14 | a few, negative |
 | 15 | a magnitude, as of an `Int` |
 
-| `below(16)` | A range from `lo` to its last number `hi`, of a `Time` in nanoseconds |
+| `below(16)` | A `Decimal[s]` or a `Money`, in units of its last digit |
+|---|---|
+| 0, 1 | 0 |
+| 2 to 8 | near a known amount; without one a few |
+| 9 to 12 | a few: `between(1, 100)`, times `10^min(s, 30)` by `chance(1, 2)` |
+| 13 | a few, negative |
+| 14, 15 | a magnitude, as of an `Int` |
+
+| `below(16)` | A `Decimal` without a scale |
+|---|---|
+| 0, 1 | 0 |
+| 2 to 8 | near a known amount; without one a few |
+| 9 to 11 | a few: `between(1, 100) / 10^below(4)` |
+| 12 | a few, negative |
+| 13, 14 | `between(-20, 20) / between(1, 12)` |
+| 15 | a magnitude, as of an `Int`, `/ 10^below(4)` |
+
+| `below(16)` | A `Float`, with a unit or without; `/` and what is a whole number are of `Float`s |
+|---|---|
+| 0 | 0.0 |
+| 1 | one of NaN, `inf`, `-inf`, `5e-324`, `1.7976931348623157e308`, `9007199254740992.0` by `pick` |
+| 2, 3 | `between(-10, 10)` |
+| 4 to 8 | near a known `Float`; without one a part |
+| 9 to 12 | a part: `between(-1000, 1000) / 10^below(4)` |
+| 13 | `between(-1000, 1000) / 2^below(11)` |
+| 14, 15 | `between(2^52, 2^53 - 1) * 2^between(-80, 20)`, negative by `chance(1, 2)` |
+
+| `below(16)` | A range from `lo` to its last number `hi`, of a `Time` in nanoseconds, of a `Money` in units of its last digit |
 |---|---|
 | 0 to 2 | `pick` of `lo`, `hi`, `lo + 1`, `hi - 1` |
 | 3 to 6 | near a known number |
 | 7 to 9 | `between(2^k, 2^(k+1) - 1)` with `k` `below` the length of `hi - lo` in bits, from 1 to 126: that far below `hi` when `hi <= 0`, else that far above the greater of `lo` and 0 |
 | 10 to 15 | `between(lo, hi)` |
 
-What falls outside the range, or is no number, is `between(lo, hi)` instead.
+What falls outside the range, or is no number, is `between(lo, hi)` instead. A `Word` is drawn as the range from its least number to its greatest.
 
-**Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int` and range. For a `Time` and a range of them the lengths of time are known instead, in nanoseconds: the two never lean on each other. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
+| `below(16)` | A range of `Float`s from `lo` to its last one `hi` |
+|---|---|
+| 0 to 2 | `pick` of `lo`, `hi`, the `Float` after `lo`, the one before `hi` |
+| 3 to 6 | near a known `Float` |
+| 7 to 15 | inside: `lo + (hi - lo) * (between(0, 1000) / 1000)`, each step a `Float`, and no more than `hi` |
+
+What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Float` before `hi`.
+
+**Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int`, `Word` and range. For a `Time` and a range of them the lengths of time are known instead, in nanoseconds: the two never lean on each other. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
+
+**Near a known amount.** For decimals and money the mentioned fractions are known and after them the mentioned whole numbers; in reach and drawn are those of the types `Decimal`, `Decimal[s]`, `Money` and range of `Money`, whatever their scale and currency. The same two draws choose, and the third is the same but for its step: one less and one more is a unit of the last digit, of a `Decimal` without a scale a hundredth. The answer is cut to its digits, downwards.
+
+**Near a known `Float`.** The mentioned are the same, each as the nearest `Float`; in reach and drawn are the finite ones of the types `Float` and range of `Float`, whatever their unit. The same two draws choose, then `below(8)`: 0 that one minus another, 1 times `between(2, 50)`, 2 to 4 itself, 5 the `Float` before it, 6 the one after it, 7 plus 1.0.
 
 | `below(16)` | A `Text` |
 |---|---|

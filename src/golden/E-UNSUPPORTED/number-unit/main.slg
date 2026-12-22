@@ -1,4 +1,0 @@
-const load: Int = 3kg;  //~ E-UNSUPPORTED
-const size: Int = 4KiB; //~ E-UNSUPPORTED
-const share: Int = 70%; //~ E-UNSUPPORTED
-const byte: Int = 5u8;  //~ E-UNSUPPORTED

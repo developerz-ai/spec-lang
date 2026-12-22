@@ -62,6 +62,92 @@ pub fn few(rng: &mut Rng) -> i128 {
     unit * rng.between(1, 60)
 }
 
+/// A decimal with `digits` after the point, in units of the last one.
+pub fn units(rng: &mut Rng, digits: u32) -> Drawn<i128> {
+    Drawn::Value(match rng.below(16) {
+        0..2 => 0,
+        2..9 => return Drawn::Near,
+        9..13 => few_units(rng, digits),
+        13 => -few_units(rng, digits),
+        _ => magnitude(rng),
+    })
+}
+
+/// One to a hundred of the last digit, or of a whole.
+pub fn few_units(rng: &mut Rng, digits: u32) -> i128 {
+    let n = rng.between(1, 100);
+    if rng.chance(1, 2) { n * 10i128.pow(digits.min(30)) } else { n }
+}
+
+/// A decimal nobody has rounded: a numerator, and a denominator above zero.
+pub fn fraction(rng: &mut Rng) -> Drawn<(i128, i128)> {
+    Drawn::Value(match rng.below(16) {
+        0..2 => (0, 1),
+        2..9 => return Drawn::Near,
+        9..12 => few_parts(rng),
+        12 => {
+            let (n, of) = few_parts(rng);
+            (-n, of)
+        }
+        13..15 => (rng.between(-20, 20), rng.between(1, 12)),
+        _ => (magnitude(rng), tens(rng)),
+    })
+}
+
+/// One to a hundred, with up to three digits after the point.
+pub fn few_parts(rng: &mut Rng) -> (i128, i128) {
+    (rng.between(1, 100), tens(rng))
+}
+
+/// 1, 10, 100 or 1000.
+fn tens(rng: &mut Rng) -> i128 {
+    [1, 10, 100, 1000][usize::try_from(rng.below(4)).unwrap_or(0)]
+}
+
+/// What has rules of its own among floats, and the first whole number whose neighbour is none.
+const ODD: [f64; 6] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 5e-324, f64::MAX, 9_007_199_254_740_992.0];
+
+/// A float: whole, with a few digits, halved a few times, of any magnitude, or [`ODD`].
+pub fn float(rng: &mut Rng) -> Drawn<f64> {
+    Drawn::Value(match rng.below(16) {
+        0 => 0.0,
+        1 => rng.pick(&ODD).copied().unwrap_or(0.0),
+        2..4 => rng.between(-10, 10) as f64,
+        4..9 => return Drawn::Near,
+        9..13 => part(rng),
+        13 => {
+            let n = rng.between(-1000, 1000) as f64;
+            n / (1u64 << rng.below(11)) as f64
+        }
+        _ => {
+            let digits = rng.between(1 << 52, (1 << 53) - 1) as f64;
+            let size = digits * 2f64.powi(i32::try_from(rng.between(-80, 20)).unwrap_or(0));
+            if rng.chance(1, 2) { -size } else { size }
+        }
+    })
+}
+
+/// A float with up to three digits after the point.
+pub fn part(rng: &mut Rng) -> f64 {
+    let n = rng.between(-1000, 1000) as f64;
+    n / tens(rng) as f64
+}
+
+/// A float that may be from `lo` to `hi`; outside it says nothing, and one [`inside`] is drawn.
+pub fn float_range(rng: &mut Rng, lo: f64, hi: f64) -> Drawn<f64> {
+    Drawn::Value(match rng.below(16) {
+        0..3 => rng.pick(&[lo, hi, lo.next_up(), hi.next_down()]).copied().unwrap_or(lo),
+        3..7 => return Drawn::Near,
+        _ => inside(rng, lo, hi),
+    })
+}
+
+/// One of 1001 floats from `lo` to `hi`.
+pub fn inside(rng: &mut Rng, lo: f64, hi: f64) -> f64 {
+    let share = rng.between(0, 1000) as f64 / 1000.0;
+    (lo + (hi - lo) * share).min(hi)
+}
+
 /// Of a length in bits drawn first: as likely between 256 and 511 as between 2^40 and 2^41 - 1. One in four is
 /// negative.
 pub fn magnitude(rng: &mut Rng) -> i128 {

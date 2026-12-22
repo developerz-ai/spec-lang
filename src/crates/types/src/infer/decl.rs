@@ -105,7 +105,7 @@ impl<'p> Infer<'p> {
     /// `d` gives a `given`. Whoever used it before it was typed was told an unknown, which this solves.
     fn inferred(&mut self, d: DeclRef, written: Option<&Ty>, given: Type) {
         if written.is_none() {
-            let given = if given == Type::Never { Type::Unit } else { given };
+            let given = if given == Type::Never { Type::Unit } else { self.solver.settle(given) };
             let used = self.result(d, None, &[]);
             if !self.solver.unify(&used, &given) {
                 let info = self.p.info(d);
@@ -241,8 +241,9 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
-    /// A type the declaration writes: each claim in it is a `Bool` about `self`.
+    /// A type the declaration writes: each claim in it is a `Bool` about `self`, each key in it can be one.
     pub(super) fn written(&mut self, t: &'p Ty) {
+        self.keys_in(t);
         let mut claims = Vec::new();
         claims_in(t, &mut claims);
         for c in claims {
@@ -252,6 +253,13 @@ impl<'p> Body<'_, 'p> {
             self.check(&claim.expr, &Type::Bool, Why::Truth("a claim"));
             self.locals = locals;
         }
+    }
+
+    fn keys_in(&mut self, t: &'p Ty) {
+        if let Ty::Map(key, _) | Ty::Set(key) = t {
+            self.keyed(&erase(self.p, key, &[]), self.decl.name_span);
+        }
+        t.inside().into_iter().for_each(|t| self.keys_in(t));
     }
 
     /// An expression with the type written on it, if there is one: gives the type it has.

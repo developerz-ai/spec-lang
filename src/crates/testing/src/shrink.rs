@@ -1,7 +1,8 @@
 //! Smaller values to try after a failure: the first that still fails wins,
 //! and shrinking repeats from it.
 
-use spec_lang_engine::Value;
+use spec_lang_engine::{Dec, Value};
+use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_world::draw::UNITS;
 use std::rc::Rc;
 
@@ -9,14 +10,17 @@ use std::rc::Rc;
 /// that still meet the type.
 pub(crate) fn candidates(v: &Value) -> Vec<Value> {
     match v {
-        Value::Int(n) => {
-            let mut c = vec![0, 1, n / 2, n - n.signum()];
-            if *n < 0 {
-                c.push(-n);
-            }
-            c.into_iter().filter(|x| x.abs() < n.abs() || (x.abs() == n.abs() && *x > *n)).map(Value::Int).collect()
+        Value::Int(n) => ints(*n).into_iter().map(Value::Int).collect(),
+        Value::Word(w, n) => {
+            let w = *w;
+            ints(*n).into_iter().filter(|x| *x <= w.max()).map(|x| Value::Word(w, x)).collect()
         }
         Value::Time(n) => times(*n).into_iter().map(Value::Time).collect(),
+        Value::Dec(x) => {
+            decimals(x.value, x.scale).into_iter().map(|value| Value::Dec(Dec { value, scale: x.scale })).collect()
+        }
+        Value::Float(x) => floats(x.get()).into_iter().map(|x| Value::Float(F64::new(x))).collect(),
+        Value::Qty(x, unit) => candidates(x).into_iter().map(|x| Value::Qty(Rc::new(x), unit.clone())).collect(),
         Value::Text(t) => {
             let chars: Vec<char> = t.chars().collect();
             let mut c = Vec::new();
@@ -86,10 +90,6 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
         // As small as they get, or not shrunk.
         Value::Unit
         | Value::Bool(_)
-        | Value::Word(..)
-        | Value::Float(_)
-        | Value::Dec(_)
-        | Value::Qty(..)
         | Value::Id(_)
         | Value::Date(_)
         | Value::Url(_)
@@ -107,6 +107,51 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
         | Value::Step(_)
         | Value::Trace(_) => Vec::new(),
     }
+}
+
+/// Whole numbers nearer to zero than `n`, and `n` without its sign.
+fn ints(n: i128) -> Vec<i128> {
+    let mut c = vec![0, 1, n / 2, n - n.signum()];
+    if n < 0 {
+        c.push(-n);
+    }
+    c.into_iter().filter(|x| x.abs() < n.abs() || (x.abs() == n.abs() && *x > n)).collect()
+}
+
+/// Decimals nearer to zero than `x` that read better: 0, 1, `x` without its digits after the point, half of that, one
+/// less; and, of what has a sign, the same without it.
+fn decimals(x: Ratio, scale: Option<u32>) -> Vec<Ratio> {
+    let size = |x: Ratio| if x < Ratio::ZERO { Ratio::ZERO.sub(x).ok() } else { Some(x) };
+    let whole = x.round(0, Rounding::Trunc).unwrap_or(0);
+    let mut tries = [0, 1, whole, whole / 2, whole - whole.signum()].map(Ratio::from).to_vec();
+    // One digit less, down to the last but one.
+    let digits = scale.unwrap_or(3);
+    tries.extend((1..digits).filter_map(|n| x.rounded(n, Rounding::Trunc).ok()));
+    let mut out: Vec<Ratio> = Vec::new();
+    for y in tries.into_iter().chain(size(x)) {
+        let smaller = size(y) < size(x) || size(y) == size(x) && y > x;
+        if smaller && !out.contains(&y) {
+            out.push(y);
+        }
+    }
+    out
+}
+
+/// The same of floats; one that is not finite is as small as it gets.
+fn floats(x: f64) -> Vec<f64> {
+    if !x.is_finite() {
+        return Vec::new();
+    }
+    let whole = x.trunc();
+    let tries = [0.0, 1.0, whole, (whole / 2.0).trunc(), whole - whole.signum(), (x * 10.0).trunc() / 10.0, x.abs()];
+    let mut out: Vec<f64> = Vec::new();
+    for y in tries {
+        let smaller = y.abs() < x.abs() || y.abs() == x.abs() && y > x;
+        if smaller && !out.contains(&y) {
+            out.push(y);
+        }
+    }
+    out
 }
 
 /// Shorter lengths of time than `n` nanoseconds that read better: none, `n` cut to a whole number of each unit, half of

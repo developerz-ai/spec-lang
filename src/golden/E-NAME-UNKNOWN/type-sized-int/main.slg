@@ -1,1 +1,0 @@
-state byte: u8 = 0; //~ E-NAME-UNKNOWN

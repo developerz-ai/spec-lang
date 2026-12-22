@@ -28,14 +28,14 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// The type a pattern is of by its form alone; a name says none.
-    fn asks(&mut self, p: &Pattern) -> Option<Type> {
+    fn asks(&mut self, p: &'p Pattern) -> Option<Type> {
         Some(match p {
             Pattern::Variant { ty, .. } if *ty == self.p.option_type => Type::option(self.fresh()),
             Pattern::Variant { ty, .. } if *ty != self.p.result_type => Type::Named(*ty, Vec::new()),
             Pattern::Tuple(items, _) => Type::Tuple(items.iter().map(|_| self.fresh()).collect()),
             Pattern::Value(x) => match &x.kind {
                 ExprKind::Int(_) => Type::int(),
-                ExprKind::Num(n) => return super::num::literal(&n.suffix),
+                ExprKind::Num(n) => return self.literal(n, x.span),
                 ExprKind::Text(_) => Type::Text,
                 ExprKind::Bool(_) => Type::Bool,
                 _ => return None,

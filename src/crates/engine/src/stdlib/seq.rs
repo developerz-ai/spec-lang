@@ -3,9 +3,11 @@
 use super::{Args, wrong_args};
 use crate::display::show;
 use crate::error::{Halt, Halted};
+use crate::eval::with_unit;
 use crate::interp::Interp;
-use crate::value::Value;
+use crate::value::{Dec, Value};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::{BinOp, Expr};
 use spec_lang_syntax::Span;
 use spec_lang_types::Type;
@@ -51,6 +53,10 @@ impl Interp<'_> {
         };
         let mut total = match self.typed.ty(call) {
             Some(Type::Time) => Value::Time(0),
+            Some(Type::Float(unit)) => return self.sum_of_floats(v, f, unit, span),
+            Some(Type::Decimal(scale, unit)) => {
+                with_unit(Value::Dec(Dec { value: Ratio::ZERO, scale: scale.digits(unit) }), unit)
+            }
             _ => Value::Int(0),
         };
         for x in self.items(v.clone(), span)? {
@@ -58,19 +64,28 @@ impl Interp<'_> {
                 Some(f) => self.apply(f, vec![x], span)?,
                 None => x,
             };
-            total = match (&total, &x) {
-                (Value::Int(_), Value::Int(_)) | (Value::Time(_), Value::Time(_)) => {
-                    self.arith(BinOp::Add, total, x, span)?
-                }
-                _ => {
-                    let found = show(self.prog, &x);
-                    return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds numbers of one type")
-                        .with_expected(show(self.prog, &total), found)
-                        .into());
-                }
-            };
+            total = self.arith(BinOp::Add, total, x, span)?;
         }
         Ok(total)
+    }
+
+    /// Of floats the order of the additions shows: it is one fixed tree.
+    fn sum_of_floats(&mut self, v: &Value, f: Option<&Value>, unit: &Dim, span: Span) -> Halted<Value> {
+        let mut floats = Vec::new();
+        for x in self.items(v.clone(), span)? {
+            let x = match f {
+                Some(f) => self.apply(f, vec![x], span)?,
+                None => x,
+            };
+            let number = if let Value::Qty(x, _) = &x { x } else { &x };
+            let Value::Float(x) = number else {
+                return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds numbers of one type")
+                    .with_expected("a Float", show(self.prog, &x))
+                    .into());
+            };
+            floats.push(*x);
+        }
+        Ok(with_unit(Value::Float(F64::sum(&floats)), unit))
     }
 
     pub(crate) fn seq_method(

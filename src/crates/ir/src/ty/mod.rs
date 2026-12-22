@@ -16,7 +16,7 @@ pub use text::{TyText, dim_text};
 
 use crate::expr::Expr;
 use crate::ids::{ClaimId, ModuleId, RuleId, StateId, TypeId};
-use crate::num::{ArithError, Dim, Ratio, Word};
+use crate::num::{ArithError, Currency, Dim, Ratio, Word};
 use spec_lang_syntax::Span;
 use std::borrow::Cow;
 
@@ -116,6 +116,17 @@ pub enum Scale {
     Currency,
     /// `Decimal`: any value, an exact fraction.
     Exact,
+}
+
+impl Scale {
+    /// How many digits after the point a decimal with this `unit` keeps; `None` of an exact one.
+    pub fn digits(self, unit: &Dim) -> Option<u32> {
+        match self {
+            Scale::Digits(n) => Some(n),
+            Scale::Currency => unit.currency().map(Currency::digits),
+            Scale::Exact => None,
+        }
+    }
 }
 
 /// What reads of a replicated state may miss.

@@ -3,11 +3,13 @@
 use super::Body;
 use super::say::Why;
 use crate::ElseKind;
-use crate::ty::{Type, erase};
+use crate::dim;
+use crate::ty::{Type, erase, holds_float};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
     Arm, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, NONE_TAG, Pattern,
-    Program, SOME_TAG, Ty, TypeDef, TypeId, UnOp, nearest,
+    Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -57,7 +59,7 @@ impl<'p> Body<'_, 'p> {
         match &e.kind {
             K::Unit => Type::Unit,
             K::Bool(_) => Type::Bool,
-            K::Int(_) => Type::int(),
+            K::Int(n) => self.whole_literal(*n, e.span),
             K::Text(_) => Type::Text,
             K::Interp(parts) => self.interpolated(parts),
             K::Local(name) => match self.local(name) {
@@ -110,14 +112,17 @@ impl<'p> Body<'_, 'p> {
             }
             K::Match { scrutinee, arms } => self.matched(scrutinee, arms, goal),
             K::Block(b) => self.value_block(b, goal),
-            K::Num(n) => match super::num::literal(&n.suffix) {
+            K::Around { x, by } => {
+                let t = self.number(x, Why::Bound);
+                self.spread(&t, x, by)
+            }
+            K::Num(n) => match self.literal(n, e.span) {
                 Some(t) => t,
                 None => self.unsupported(e.span, e.kind.form()),
             },
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
-            | K::Around { .. }
             | K::ArrayFill(_)
             | K::Old(_)
             | K::All { .. }
@@ -200,8 +205,9 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn range(&mut self, lo: &'p Expr, hi: &'p Expr) -> Type {
         let t = self.number(lo, Why::Bound);
-        self.check(hi, &t, Why::Bound);
-        Type::RangeOf(Box::new(t))
+        let above = self.beside(hi, &t, Why::Bound);
+        let (t, above) = (self.known(&t), self.known(&above));
+        Type::RangeOf(Box::new(dim::sum(&t, &above).unwrap_or(t)))
     }
 
     #[inline(never)]
@@ -220,7 +226,7 @@ impl<'p> Body<'_, 'p> {
             _ => None,
         });
         let item = self.items(items, wanted);
-        self.ordered(&item, span, "the items of a Set");
+        self.keyed(&item, span);
         Type::Set(Box::new(item))
     }
 
@@ -293,11 +299,21 @@ impl<'p> Body<'_, 'p> {
                 self.wrong(Diag::error("E-TYPE-ARITY", key.span, text));
             }
         }
-        self.ordered(&k, span, "the keys of a Map");
+        self.keyed(&k, span);
         Type::Map(Box::new(k), Box::new(v))
     }
 
-    /// Keys of a Map and items of a Set have an order.
+    /// A key of a Map or an item of a Set: found again by `==`, so nothing that rounds.
+    pub(super) fn keyed(&mut self, t: &Type, span: Span) {
+        self.ordered(t, span, "the keys of a Map and the items of a Set");
+        if holds_float(self.p, &self.it.solver.known(t), &mut BTreeSet::new()) {
+            let d = Diag::error("E-TYPE-MISMATCH", span, "a Float is no key of a Map and no item of a Set");
+            self.wrong(
+                d.with_note("two ways to compute one number can end a rounding apart: key by an Int or a Decimal"),
+            );
+        }
+    }
+
     pub(super) fn ordered(&mut self, t: &Type, span: Span, what: &str) {
         if self.it.solver.known(t).holds_function() {
             self.wrong(Diag::error("E-TYPE-MISMATCH", span, format!("{what} have an order, and a function has none")));
@@ -314,7 +330,7 @@ impl<'p> Body<'_, 'p> {
                 *v
             }
             Type::List(item) => {
-                self.check(key, &Type::int(), Why::Position);
+                self.count(key, Why::Position);
                 *item
             }
             other => {
@@ -494,7 +510,7 @@ impl<'p> Body<'_, 'p> {
                 self.check(x, &Type::Bool, Why::Logic("not"));
                 Type::Bool
             }
-            UnOp::Neg | UnOp::Pos => self.signed(x),
+            UnOp::Neg | UnOp::Pos => self.signed(op, x),
             UnOp::Own | UnOp::Ref | UnOp::Mut => self.unsupported(span, "`own`, `ref` and `mut` (machine altitude)"),
         }
     }
@@ -535,13 +551,17 @@ impl<'p> Body<'_, 'p> {
     /// `left op right`, `left` being a `t`: gives the type of `right`.
     fn linked(&mut self, op: CmpOp, left: &'p Expr, t: Type, right: &'p Expr) -> Type {
         let t = self.held(t);
-        if self.check(right, &t, Why::Compared) == Type::Error {
+        let next = self.beside(right, &t, Why::Compared);
+        if next == Type::Error {
             self.blame(left);
             return Type::Error;
         }
         if matches!(op, CmpOp::Eq | CmpOp::Ne) {
             self.comparable(&t, left.span);
-            return t;
+            return next;
+        }
+        if self.it.solver.is_open_number(&t) {
+            return next;
         }
         match self.known(&t) {
             Type::Int(_)
@@ -551,7 +571,7 @@ impl<'p> Body<'_, 'p> {
             | Type::Time
             | Type::Date
             | Type::Text
-            | Type::Error => t,
+            | Type::Error => next,
             Type::Var(_) => self.ambiguous(left.span, "`<`"),
             other => {
                 let text = self.text(&other);
@@ -570,8 +590,66 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// `left in lo..=hi`: as `lo <= left` and `left <= hi`, so a number without a suffix is what `left` is.
+    #[inline(never)]
+    fn between(&mut self, left: &'p Expr, known: Option<Type>, lo: &'p Expr, hi: &'p Expr, range: &'p Expr) -> Type {
+        let t = known.unwrap_or_else(|| self.synth(left));
+        let t = self.held(t);
+        for bound in [lo, hi] {
+            if self.beside(bound, &t, Why::Bound) == Type::Error {
+                self.blame(left);
+            }
+        }
+        let t = Type::RangeOf(Box::new(self.known(&t)));
+        self.it.set(range, &t);
+        t
+    }
+
+    /// `left in x ± by`: the same of `x`, and of `by` where it is no share.
+    #[inline(never)]
+    fn near(&mut self, left: &'p Expr, known: Option<Type>, x: &'p Expr, by: &'p Expr, range: &'p Expr) -> Type {
+        let t = known.unwrap_or_else(|| self.synth(left));
+        let t = self.held(t);
+        if self.beside(x, &t, Why::Bound) == Type::Error {
+            self.blame(left);
+        }
+        let t = self.spread(&t, x, by);
+        self.it.set(range, &t);
+        t
+    }
+
+    /// `x ± by` around an `x` that is a `t`.
+    fn spread(&mut self, t: &Type, x: &'p Expr, by: &'p Expr) -> Type {
+        let t = self.known(t);
+        if !relative(x, by) {
+            let by = self.beside(by, &t, Why::Bound);
+            let by = self.known(&by);
+            return Type::RangeOf(Box::new(dim::sum(&t, &by).unwrap_or(t)));
+        }
+        let share = self.synth(by);
+        let ends = match &t {
+            Type::Float(_) => {
+                self.unify(&share, &Type::Float(Dim::NONE));
+                t
+            }
+            Type::Decimal(_, unit) => Type::Decimal(Scale::Exact, unit.clone()),
+            Type::Error => t,
+            other => {
+                let d =
+                    Diag::error("E-TYPE-MISMATCH", by.span, "a share of this is no whole one: write how far it goes");
+                return self.wrong(d.with_expected(self.text(other), "a percent"));
+            }
+        };
+        Type::RangeOf(Box::new(ends))
+    }
+
     /// `left in right`: gives the type of `right`.
     fn contained(&mut self, left: &'p Expr, known: Option<Type>, right: &'p Expr) -> Type {
+        match &right.kind {
+            K::Range { lo, hi, .. } => return self.between(left, known, lo, hi, right),
+            K::Around { x, by } => return self.near(left, known, x, by, right),
+            _ => {}
+        }
         let t = self.synth(right);
         let item = match self.known(&t) {
             Type::List(item) | Type::Set(item) | Type::Map(item, _) | Type::RangeOf(item) => *item,
