@@ -178,7 +178,7 @@ fn the_empty_group_is_a_pattern_of_its_one_value() {
 fn a_rule_set_holds_each_rule_once() {
     let p = program("rule a() = { }\nrule b() = { }\nlaw l(t: Trace[b | a | b | a]) = t.steps.size >= 0;");
     let (_, traced) = p.laws[0].trace().unwrap();
-    assert_eq!(traced, [rule(&p, "b"), rule(&p, "a")]);
+    assert_eq!(traced.rules, [rule(&p, "b"), rule(&p, "a")]);
 }
 
 #[test]

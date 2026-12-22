@@ -1,7 +1,7 @@
 //! Lowering statements, blocks, values and places.
 
 use super::Lowerer;
-use super::cx::{Body, Cx, R};
+use super::cx::{BodyKind, Cx, R};
 use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
@@ -137,7 +137,7 @@ impl Lowerer {
 
     fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, s: &ast::Stmt) -> R<Stmt> {
         if let AK::Arrow(subject, expected) = &e.kind {
-            if cx.body != Body::Test {
+            if cx.body != BodyKind::Test {
                 return Err(IrError::unsupported(e.span, "a `call -> value;` step outside a test"));
             }
             let subject = self.lower_expr(cx, subject)?;
@@ -217,7 +217,7 @@ impl Lowerer {
 
     fn state_place(&self, cx: &Cx, st: crate::ids::StateId, e: &ast::Expr) -> R<Place> {
         let owner = self.prog.state(st).info.module;
-        if cx.body != Body::Rule || owner != cx.module {
+        if cx.body != BodyKind::Rule || owner != cx.module {
             let name = self.prog.qualified(&self.prog.state(st).info);
             return Err(IrError::error(
                 "E-STATE-FOREIGN",

@@ -97,7 +97,7 @@ fn len(s: &str) -> u32 {
 
 fn statements(p: &Program) -> Vec<Break> {
     let of = |r: &RuleDecl| -> Vec<Break> {
-        let ExprKind::Block(body) = &r.body.kind else { return Vec::new() };
+        let Some(ExprKind::Block(body)) = r.body.expr().map(|e| &e.kind) else { return Vec::new() };
         let writes = |s: &&Stmt| matches!(s.kind, StmtKind::Assign { .. } | StmtKind::Mutate { .. });
         let gone = |s: &Stmt| Break {
             decl: p.qualified(&r.info),
@@ -114,12 +114,14 @@ fn operators(p: &Program) -> Vec<Break> {
     let mut out = Vec::new();
     for r in rules(p) {
         let decl = p.qualified(&r.info);
-        for e in r.guards.iter().map(|g| &g.cond).chain([&r.body]) {
+        for e in r.guards.iter().map(|g| &g.cond).chain(r.body.expr()) {
             operators_in(p, &decl, e, &mut out);
         }
     }
     for f in p.fns.iter().filter(|f| p.module(f.info.module).library.is_none()) {
-        operators_in(p, &p.qualified(&f.info), &f.body, &mut out);
+        if let Some(body) = f.body.expr() {
+            operators_in(p, &p.qualified(&f.info), body, &mut out);
+        }
     }
     out
 }

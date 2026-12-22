@@ -25,7 +25,7 @@ id! {
     StateId,
     /// A `fn`.
     FnId,
-    /// A `rule`.
+    /// A `rule` or a `task`: [`crate::RuleDecl::kind`] says which.
     RuleId,
     /// A `test`.
     TestId,
@@ -35,11 +35,34 @@ id! {
     AppId,
     /// A lambda expression; the table lets values refer to code by id.
     LambdaId,
-    /// A handler of a loaded library ([`crate::library::Handler`]).
+    /// A `handler h { operations }`: a library's, the core's or a program's own.
     HandlerId,
+    /// An `event`.
+    EventId,
+    /// A `flow`.
+    FlowId,
+    /// A `handler H(state) = { arms }`: what a test runs for a handler.
+    PretendId,
+    /// A `note`: a library's, the core's or a program's own.
+    NoteId,
+    /// A `kind`.
+    KindId,
+    /// An `@mmio` layout: one device of the world.
+    DeviceId,
+    /// One use of a kind, or of a note with a template ([`crate::Expansion`]).
+    ExpansionId,
+    /// A `where` claim, an index into [`crate::Program::claims`].
+    ClaimId,
+    /// An expression, an index into what is learned about each one.
+    ExprId,
 }
 
-/// Any top-level declaration.
+impl ExprId {
+    /// Before numbering. Never in a finished program.
+    pub const NONE: ExprId = ExprId(u32::MAX);
+}
+
+/// Any declaration. A task is a `Rule`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DeclRef {
     Type(TypeId),
@@ -50,6 +73,36 @@ pub enum DeclRef {
     Test(TestId),
     Law(LawId),
     App(AppId),
+    Event(EventId),
+    Flow(FlowId),
+    Handler(HandlerId),
+    Pretend(PretendId),
+    Note(NoteId),
+    Kind(KindId),
+    Device(DeviceId),
+}
+
+impl DeclRef {
+    /// The kind a source declares it with, but for a task, which only its declaration tells from a rule
+    /// ([`crate::Program::kind_of`]).
+    pub(crate) fn kind(self) -> &'static str {
+        match self {
+            DeclRef::Type(_) => "type",
+            DeclRef::Const(_) => "const",
+            DeclRef::State(_) => "state",
+            DeclRef::Fn(_) => "fn",
+            DeclRef::Rule(_) => "rule",
+            DeclRef::Test(_) => "test",
+            DeclRef::Law(_) => "law",
+            DeclRef::App(_) => "app",
+            DeclRef::Event(_) => "event",
+            DeclRef::Flow(_) => "flow",
+            DeclRef::Handler(_) | DeclRef::Pretend(_) => "handler",
+            DeclRef::Note(_) => "note",
+            DeclRef::Kind(_) => "kind",
+            DeclRef::Device(_) => "layout",
+        }
+    }
 }
 
 /// Convert a table length to an id index.

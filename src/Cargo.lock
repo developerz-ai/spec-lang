@@ -47,16 +47,11 @@ version = "0.1.0"
 dependencies = [
  "spec-lang-check",
  "spec-lang-diag",
- "spec-lang-emit-cpp",
- "spec-lang-emit-ruby",
- "spec-lang-emit-rust",
- "spec-lang-emit-ts",
- "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
  "spec-lang-testing",
- "spec-lang-view",
+ "spec-lang-verbs",
  "spec-lang-wire",
  "spec-lang-world",
 ]
@@ -164,6 +159,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-ledger"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-wire",
+]
+
+[[package]]
 name = "spec-lang-lir"
 version = "0.1.0"
 dependencies = [
@@ -206,6 +208,27 @@ dependencies = [
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-verbs"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-emit-cpp",
+ "spec-lang-emit-ruby",
+ "spec-lang-emit-rust",
+ "spec-lang-emit-ts",
+ "spec-lang-ident",
+ "spec-lang-ir",
+ "spec-lang-ledger",
+ "spec-lang-lir",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-view",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 

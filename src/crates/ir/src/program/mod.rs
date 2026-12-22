@@ -4,17 +4,31 @@ mod app;
 mod check;
 mod code;
 mod data;
+mod device;
+mod event;
+mod flow;
+mod handler;
+mod kind;
+mod note;
 
 pub use app::*;
 pub use check::*;
 pub use code::*;
 pub use data::*;
+pub use device::*;
+pub use event::*;
+pub use flow::*;
+pub use handler::*;
+pub use kind::*;
+pub use note::*;
 
 use crate::expr::Lambda;
 use crate::ids::*;
-use crate::library::{Handler, HandlerOp, Library};
+use crate::library::Library;
 use crate::names::NameUse;
+use crate::ty::Claim;
 use spec_lang_syntax::{FileId, Location, SourceMap, Span, ast};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// A whole resolved program. Every table is indexed by its id type; every
@@ -23,17 +37,33 @@ use std::sync::Arc;
 pub struct Program {
     /// Every file read; spans index into it.
     pub sources: SourceMap,
-    /// `modules[0]` is the built-in `core` module (no file).
+    /// `modules[0]` is the built-in `core` module (no file). Then the project's, then those of libraries; the ones that
+    /// have only words ([`Module::is_words_only`]) are the last.
     pub modules: Vec<Module>,
     pub types: Vec<TypeDecl>,
     pub consts: Vec<ConstDecl>,
     pub states: Vec<StateDecl>,
     pub fns: Vec<FnDecl>,
+    /// Rules and tasks.
     pub rules: Vec<RuleDecl>,
     pub tests: Vec<TestDecl>,
     pub laws: Vec<LawDecl>,
     pub apps: Vec<AppDecl>,
+    pub events: Vec<EventDecl>,
+    pub flows: Vec<FlowDecl>,
+    /// The program's own, then those of its libraries. Two libraries may offer one.
+    pub handlers: Vec<Handler>,
+    pub pretends: Vec<Pretend>,
+    pub notes: Vec<NoteSig>,
+    pub kinds: Vec<KindSig>,
+    pub devices: Vec<DeviceDecl>,
+    /// Every `where` claim, in the order it was read.
+    pub claims: Vec<Claim>,
     pub lambdas: Vec<Lambda>,
+    /// Every use of a word that stands for declarations.
+    pub expansions: Vec<Expansion>,
+    /// The functions, rules, laws and tests written inside a type: `(Bitmap, "clear")`.
+    pub members: BTreeMap<(TypeId, String), DeclRef>,
     /// The built-in `Option[T] = Some(value: T) | none`: tag 0 is `Some`, tag 1 `none`.
     pub option_type: TypeId,
     /// The built-in `Result[T] = Ok(value: T) | Err(error)`: tag 0 is `Ok`, tag 1 `Err`.
@@ -41,10 +71,10 @@ pub struct Program {
     pub result_type: TypeId,
     /// Every library a `use` loaded, in load order ([`crate::library`]).
     pub libraries: Vec<Library>,
-    /// Every handler of a loaded library, shared by the libraries that offer it.
-    pub handlers: Vec<Handler>,
     /// What each name in the text means, by file, then by offset; a word has one entry at most.
     pub names: Vec<NameUse>,
+    /// Expressions are numbered `0..expr_count` ([`crate::Expr::id`]).
+    pub expr_count: u32,
 }
 
 /// The tag of `Some` in [`Program::option_type`].
@@ -84,6 +114,30 @@ impl Program {
     pub fn app(&self, id: AppId) -> &AppDecl {
         &self.apps[id.index()]
     }
+    pub fn event(&self, id: EventId) -> &EventDecl {
+        &self.events[id.index()]
+    }
+    pub fn flow(&self, id: FlowId) -> &FlowDecl {
+        &self.flows[id.index()]
+    }
+    pub fn handler(&self, id: HandlerId) -> &Handler {
+        &self.handlers[id.index()]
+    }
+    pub fn pretend(&self, id: PretendId) -> &Pretend {
+        &self.pretends[id.index()]
+    }
+    pub fn note(&self, id: NoteId) -> &NoteSig {
+        &self.notes[id.index()]
+    }
+    pub fn kind(&self, id: KindId) -> &KindSig {
+        &self.kinds[id.index()]
+    }
+    pub fn device(&self, id: DeviceId) -> &DeviceDecl {
+        &self.devices[id.index()]
+    }
+    pub fn claim(&self, id: ClaimId) -> &Claim {
+        &self.claims[id.index()]
+    }
     pub fn lambda(&self, id: LambdaId) -> &Lambda {
         &self.lambdas[id.index()]
     }
@@ -99,6 +153,21 @@ impl Program {
             DeclRef::Test(i) => &self.test(i).info,
             DeclRef::Law(i) => &self.law(i).info,
             DeclRef::App(i) => &self.app(i).info,
+            DeclRef::Event(i) => &self.event(i).info,
+            DeclRef::Flow(i) => &self.flow(i).info,
+            DeclRef::Handler(i) => &self.handler(i).info,
+            DeclRef::Pretend(i) => &self.pretend(i).info,
+            DeclRef::Note(i) => &self.note(i).info,
+            DeclRef::Kind(i) => &self.kind(i).info,
+            DeclRef::Device(i) => &self.device(i).info,
+        }
+    }
+
+    /// The kind a source declares it with: `rule`, `task`, `layout`.
+    pub fn kind_of(&self, d: DeclRef) -> &'static str {
+        match d {
+            DeclRef::Rule(r) => self.rule(r).kind.as_str(),
+            d => d.kind(),
         }
     }
 
@@ -146,13 +215,9 @@ impl Program {
         self.sources.slice(span)
     }
 
-    /// A module by its dotted name.
+    /// A module with declarations, by its dotted name.
     pub fn find_module(&self, name: &str) -> Option<&Module> {
-        self.modules.iter().find(|m| m.name == name)
-    }
-
-    pub fn handler(&self, id: HandlerId) -> &Handler {
-        &self.handlers[id.index()]
+        self.modules.iter().find(|m| m.name == name && !m.is_words_only())
     }
 
     /// The operation an effect call or read names.
@@ -163,12 +228,45 @@ impl Program {
     /// `out.line`: an effect as written in source.
     pub fn effect_name(&self, e: crate::expr::Effect) -> String {
         let h = self.handler(e.handler);
-        format!("{}.{}", h.name, self.effect_op(e).map(|o| o.name.as_str()).unwrap_or("?"))
+        format!("{}.{}", h.info.name, self.effect_op(e).map(|o| o.name.as_str()).unwrap_or("?"))
     }
 
     /// A loaded library by name.
     pub fn library(&self, name: &str) -> Option<&Library> {
         self.libraries.iter().find(|l| l.name == name)
+    }
+
+    /// The words a library gives a module that uses it.
+    pub fn words(&self, library: &Library) -> &Words {
+        &self.module(library.module).words
+    }
+
+    /// The note or trigger `name` of a library.
+    pub fn library_note(&self, library: &Library, name: &str) -> Option<NoteId> {
+        self.words(library).notes.iter().copied().find(|n| self.note(*n).info.name == name)
+    }
+
+    /// The handlers a module that uses a library may call: its own, then those it offers from others.
+    pub fn library_handlers(&self, library: &Library) -> impl Iterator<Item = HandlerId> {
+        let words = self.words(library);
+        words.handlers.iter().chain(&words.offers).copied()
+    }
+
+    /// Whether `d` is a word a library adds to the language, which no module has among its declarations.
+    pub fn is_word(&self, d: DeclRef) -> bool {
+        let word = matches!(d, DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_) | DeclRef::Kind(_));
+        word && self.module(self.info(d).module).library.is_some()
+    }
+
+    /// Who declares a word: a library by its name, a program's own module by its.
+    pub fn declared_by(&self, word: &DeclInfo) -> &str {
+        let m = self.module(word.module);
+        m.library.as_deref().unwrap_or(&m.name)
+    }
+
+    /// The pretend the engine runs for a handler when no test installs another.
+    pub fn pretend_of(&self, h: HandlerId) -> Option<&Pretend> {
+        self.handler(h).pretend.map(|p| self.pretend(p))
     }
 
     /// Every effect label a loaded library's handler adds (`screen.write`):
@@ -196,10 +294,45 @@ pub struct Module {
     /// Libraries named by `use` ([`crate::library`]).
     pub vocabularies: Vec<String>,
     pub decls: Vec<DeclRef>,
-    /// The library whose `contract.slg` this module is; `None` for the project's own.
+    /// The library this module is; `None` for the project's own.
     pub library: Option<String>,
-    /// The file as parsed; `None` for `core`.
+    /// The kinds, notes, handlers and app shape it declares. They are not among its `decls`.
+    pub words: Words,
+    /// The file as parsed: a library's is its `contract.slg`. `None` for `core` and for a library without one.
     pub ast: Option<Arc<ast::File>>,
+}
+
+impl Module {
+    /// One with nothing in it yet.
+    pub(crate) fn new(id: ModuleId, name: String, path: String, ast: Option<Arc<ast::File>>) -> Self {
+        Module {
+            id,
+            name,
+            path,
+            uses: Vec::new(),
+            vocabularies: Vec::new(),
+            decls: Vec::new(),
+            library: None,
+            words: Words::default(),
+            ast,
+        }
+    }
+
+    /// A library that has words and no ordinary declaration: nothing prints or draws it.
+    pub fn is_words_only(&self) -> bool {
+        self.library.is_some() && self.ast.is_none()
+    }
+}
+
+/// What a module adds to the language of those who use it.
+#[derive(Clone, Debug, Default)]
+pub struct Words {
+    pub kinds: Vec<KindId>,
+    pub notes: Vec<NoteId>,
+    pub handlers: Vec<HandlerId>,
+    /// Handlers of other libraries it offers: `use cli.out;`.
+    pub offers: Vec<HandlerId>,
+    pub app: Option<AppShape>,
 }
 
 /// What one `use` bound.
@@ -214,9 +347,10 @@ pub enum UseItem {
 }
 
 /// What every declaration has.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct DeclInfo {
     pub module: ModuleId,
+    /// Dotted inside its module where it has an owner or a role: `Bitmap.clear`, `Taken.status`.
     pub name: String,
     /// The whole declaration, notes included.
     pub span: Span,
@@ -227,4 +361,59 @@ pub struct DeclInfo {
     pub why: Option<String>,
     /// Where that note stands.
     pub why_span: Option<Span>,
+    /// `@assume("reason")`.
+    pub assume: Option<Assume>,
+    /// `@pii @secret @tenant(x)` on the declaration.
+    pub labels: Vec<Label>,
+    /// `@place(client)`.
+    pub place: Option<Placed>,
+    /// The type it is written inside.
+    pub owner: Option<TypeId>,
+    /// The use of a kind or a note it came from.
+    pub origin: Option<Origin>,
+    /// The library notes on it that are data or native, in written order.
+    pub words: Vec<NoteUse>,
+}
+
+impl DeclInfo {
+    /// A declaration named `name`, without notes.
+    pub(crate) fn new(module: ModuleId, name: impl Into<String>, span: Span, name_span: Span) -> Self {
+        DeclInfo {
+            module,
+            name: name.into(),
+            span,
+            name_span,
+            is_pub: false,
+            why: None,
+            why_span: None,
+            assume: None,
+            labels: Vec::new(),
+            place: None,
+            owner: None,
+            origin: None,
+            words: Vec::new(),
+        }
+    }
+}
+
+/// Where in an [`Expansion`] a declaration is.
+#[derive(Clone, Debug)]
+pub struct Origin {
+    pub expansion: ExpansionId,
+    /// `status`; empty for the declaration named as the use, `this`.
+    pub role: String,
+}
+
+/// `@assume("reason")`: what the declaration claims is taken as true.
+#[derive(Clone, Debug)]
+pub struct Assume {
+    pub reason: String,
+    pub span: Span,
+}
+
+/// `@place(client)`: where the declaration runs or is kept.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    pub name: String,
+    pub span: Span,
 }

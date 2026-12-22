@@ -14,17 +14,14 @@ path = "src/main.rs"
 spec-lang-wire.workspace = true
 spec-lang-syntax.workspace = true
 spec-lang-ir.workspace = true
-spec-lang-engine.workspace = true
 spec-lang-testing.workspace = true
-spec-lang-check.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-lir.workspace = true
-spec-lang-view.workspace = true
 spec-lang-world.workspace = true
-spec-lang-emit-rust.workspace = true
-spec-lang-emit-ts.workspace = true
-spec-lang-emit-ruby.workspace = true
-spec-lang-emit-cpp.workspace = true
+spec-lang-verbs.workspace = true
+
+[dev-dependencies]
+spec-lang-check.workspace = true
 
 [lints]
 workspace = true

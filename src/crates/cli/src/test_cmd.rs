@@ -1,83 +1,68 @@
-//! `spec-lang test`: parse, check, lint, test; each stage reported apart.
-//! A stage with errors stops the pipeline; warnings do not.
+//! `spec-lang test`: parse, check, lint, test. A stage with errors is the last one; warnings are not errors.
 
-use crate::args::{TestArgs, parse_test_args};
-use crate::output::Out;
-use spec_lang_diag::Diag;
-use spec_lang_ir::LoadFailure;
-use spec_lang_testing::{Config, run_all};
-use std::path::Path;
+use crate::args::{Args, SAMPLING};
+use crate::render::{self, emit};
+use spec_lang_verbs::test::Suite;
+use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
 
-pub fn run(args: &[String]) -> u8 {
-    let a = match parse_test_args(args) {
-        Ok(a) => a,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return 2;
+pub fn run(args: &[String]) -> Result<u8, String> {
+    let args = Args::read(args, &["--json", "--digests"], &[&SAMPLING[..], &["--deny"]].concat())?;
+    let config = args.config()?;
+    let deny_warnings = match args.value("--deny") {
+        None => false,
+        Some("warnings") => true,
+        Some(other) => return Err(format!("--deny takes `warnings`, found {other:?}")),
+    };
+    let (project, _) = args.project(0)?;
+    let json = args.has("--json");
+    let suite = match Project::open(&project).and_then(|p| p.check(&Overlay::new())) {
+        Ok(loaded) => Suite::of(loaded, deny_warnings),
+        Err(stopped) => {
+            if json {
+                render::reply(stopped.reply("test"));
+            } else {
+                emit(&stages_to(&stopped));
+            }
+            return Ok(1);
         }
     };
-    let mut out = Out::new(a.json);
-    match pipeline(&a, &mut out) {
-        Ok(green) => u8::from(!green),
-        Err(()) => 1,
+    if !json {
+        emit(&stages_of(&suite));
     }
-}
-
-fn pipeline(a: &TestArgs, out: &mut Out) -> Result<bool, ()> {
-    let prog = match spec_lang_ir::load_project(Path::new(&a.project)) {
-        Ok(p) => p,
-        Err(f) => {
-            return {
-                load_failed(&f, out);
-                Err(())
-            };
-        }
-    };
-    let files = prog.modules.len() - 1;
-    out.stage("parse", "ok", &format!("{files} files"));
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        out.stage("check", "error", &format!("{} errors", errors.len()));
-        out.diags("check", &errors, &prog.sources);
-        return Err(());
-    }
-    out.stage("check", "ok", "names, notes, guards, arity, state ownership, effects, defaults");
-    let warnings = spec_lang_check::lint(&prog);
-    let lint_status = if warnings.is_empty() {
-        "ok"
-    } else if a.deny_warnings {
-        "error"
+    let report = suite.run(config);
+    if json {
+        render::reply(suite.reply(&report));
     } else {
-        "warning"
-    };
-    out.stage("lint", lint_status, &format!("{} warnings", warnings.len()));
-    out.diags("lint", &warnings, &prog.sources);
-    let cfg = Config {
-        seed: a.seed,
-        runs: a.runs,
-        traces: a.traces,
-        steps: a.steps,
-        jobs: a.jobs,
-        digests: a.digests,
-        ..Config::default()
-    };
-    let report = run_all(&prog, cfg);
-    let status = if report.green() { "ok" } else { "failure" };
-    out.stage("test", status, &report.settings());
-    out.report(&report, &prog.sources);
-    Ok(report.green() && (warnings.is_empty() || !a.deny_warnings))
+        let status = if report.green() { "ok" } else { "failure" };
+        emit(&render::stage("test", status, &report.settings()));
+        emit(&render::report(&report, &suite.loaded.program.sources));
+    }
+    Ok(u8::from(!suite.green(&report)))
 }
 
-/// The loader's errors: syntax ones are the parse stage, the rest the check stage.
-fn load_failed(f: &LoadFailure, out: &mut Out) {
-    let (parse, check): (Vec<Diag>, Vec<Diag>) =
-        f.errors.iter().cloned().partition(|d| d.code.starts_with("E-PARSE") || d.code == "E-LOAD");
-    if !parse.is_empty() {
-        out.stage("parse", "error", &format!("{} errors", parse.len()));
-        out.diags("parse", &parse, &f.sources);
-        return;
-    }
-    out.stage("parse", "ok", "");
-    out.stage("check", "error", &format!("{} errors", check.len()));
-    out.diags("check", &check, &f.sources);
+/// The stages up to the one with errors.
+fn stages_to(stopped: &Stopped) -> String {
+    let parsed = match stopped {
+        _ if stopped.stage() == Stage::Parse => String::new(),
+        Stopped::Loading { .. } => render::stage("parse", "ok", ""),
+        Stopped::Checking { loaded, .. } => render::stage("parse", "ok", &format!("{} files", loaded.files())),
+    };
+    let failed = render::stage(stopped.stage().as_str(), "error", &format!("{} errors", stopped.errors().len()));
+    parsed + &failed + &render::indented(&render::diags(stopped.errors(), stopped.sources()))
+}
+
+/// The stages before the tests.
+fn stages_of(suite: &Suite) -> String {
+    let linted = match &suite.warnings[..] {
+        [] => "ok",
+        _ if suite.denied() => "error",
+        _ => "warning",
+    };
+    [
+        render::stage("parse", "ok", &format!("{} files", suite.loaded.files())),
+        render::stage("check", "ok", "names, notes, guards, arity, state ownership, effects, defaults"),
+        render::stage("lint", linted, &format!("{} warnings", suite.warnings.len())),
+        render::indented(&render::diags(&suite.warnings, &suite.loaded.program.sources)),
+    ]
+    .concat()
 }

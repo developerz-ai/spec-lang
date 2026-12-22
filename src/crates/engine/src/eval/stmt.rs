@@ -43,13 +43,13 @@ impl Interp<'_> {
         match &s.kind {
             StmtKind::Let { name, ty, value, .. } => {
                 let v = self.eval(env, value)?;
-                if let Some(ty) = ty
-                    && let Some(reason) = self.conform(&v, ty)?
+                if let Some(ty) = ty.as_ref().map(|t| env.ty(t))
+                    && let Some(reason) = self.conform(&v, &ty)?
                 {
                     return Err(Diag::error(
                         "E-CLAIM",
                         s.span,
-                        format!("`{name}` is not a {}: {reason}", show_ty(self.prog, ty)),
+                        format!("`{name}` is not a {}: {reason}", show_ty(self.prog, &ty)),
                     )
                     .into());
                 }
@@ -178,7 +178,7 @@ impl Interp<'_> {
         }
         let wanted = match expect {
             Expect::Value(e) => Ok(self.eval(env, e)?),
-            Expect::Fail(f) => Err(Rc::new(Failure { name: f.name.clone(), data: self.eval_all(env, &f.args)? })),
+            Expect::Fail(f) => Err(self.failure(env, f)?),
         };
         let ok = match (&got, &wanted) {
             (Ok(a), Ok(b)) => a == b,

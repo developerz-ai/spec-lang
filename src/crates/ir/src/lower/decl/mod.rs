@@ -56,13 +56,10 @@ impl Lowerer {
             }
         };
         let info = DeclInfo {
-            module: m,
-            name: decl.name.name.clone(),
-            span: decl.span,
-            name_span: decl.name.span,
             is_pub: decl.is_pub,
             why,
             why_span,
+            ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span)
         };
         if let Tail::Children(_) = decl.tail {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
@@ -84,7 +81,7 @@ impl Lowerer {
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
             "task" | "event" | "flow" | "note" | "kind" | "handler" => {
-                self.err(IrError::unsupported(decl.kind.span, format!("kind `{kind}`")));
+                self.err(no_kind(decl));
                 return None;
             }
             _ => {
@@ -136,6 +133,13 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_signature(t, m, decl),
             DeclRef::Law(l) => self.law_signature(l, m, decl),
             DeclRef::App(a) => self.app_signature(a, m, decl),
+            DeclRef::Event(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Pretend(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 
@@ -160,6 +164,18 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_body(t, m, decl),
             DeclRef::Law(l) => self.law_body(l, m, decl),
             DeclRef::App(a) => self.app_notes(a, decl),
+            DeclRef::Event(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Pretend(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
+}
+
+/// A kind of the language that is not built.
+fn no_kind(decl: &ast::Decl) -> IrError {
+    IrError::unsupported(decl.kind.span, format!("kind `{}`", decl.kind.dotted()))
 }

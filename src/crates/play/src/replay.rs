@@ -200,7 +200,7 @@ fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Object>) 
 fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Object> {
     let p = it.prog;
     let rule = p.rule(r);
-    let ExprKind::Block(body) = &rule.body.kind else { return Vec::new() };
+    let Some(ExprKind::Block(body)) = rule.body.expr().map(|e| &e.kind) else { return Vec::new() };
     let mut copy = it.fork();
     let Ok(mut env) = copy.bind(&rule.info, &rule.params, args) else { return Vec::new() };
     let mut out = Vec::new();

@@ -3,7 +3,7 @@
 
 use super::range;
 use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Suspect};
-use crate::{Alternative, Diag, Edit, Lesson};
+use crate::{Alternative, Diag, Edit, Lesson, family};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
 
@@ -13,7 +13,7 @@ impl Diag {
         Object::new()
             .set("severity", self.severity.as_str())
             .set("code", self.code)
-            .set_opt("family", self.family)
+            .set("family", family(self.code))
             .set("message", &self.message)
             .set("span", self.span.and_then(|s| span(map, s)))
             .set_opt("decl", self.decl.as_ref())

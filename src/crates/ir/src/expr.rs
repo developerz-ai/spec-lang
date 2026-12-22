@@ -7,20 +7,23 @@
 //! access on a value: [`ExprKind::Prop`] (`x.size`, `t.status`) and
 //! [`ExprKind::Method`] (`xs.filter(...)`) are looked up on the value.
 
-use crate::ids::{HandlerId, LambdaId, ModuleId, RuleId, StateId, TypeId};
+use crate::ids::{ExprId, HandlerId, LambdaId, ModuleId, RuleId, StateId, TypeId};
 use crate::ty::Ty;
 use spec_lang_syntax::Span;
 pub use spec_lang_syntax::ast::{CmpOp, UnOp};
 
-#[derive(Clone, Debug, PartialEq)]
+/// Not comparable: two spellings of one claim are two expressions.
+#[derive(Clone, Debug)]
 pub struct Expr {
+    /// [`ExprId::NONE`] until the program is whole.
+    pub id: ExprId,
     pub kind: ExprKind,
     pub span: Span,
 }
 
 impl Expr {
     pub fn new(kind: ExprKind, span: Span) -> Self {
-        Expr { kind, span }
+        Expr { id: ExprId::NONE, kind, span }
     }
 }
 
@@ -45,7 +48,7 @@ pub enum BinOp {
     Implies,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum ExprKind {
     Unit,
     Bool(bool),
@@ -147,7 +150,7 @@ pub enum ExprKind {
 }
 
 /// A part of an interpolated text.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum InterpPart {
     Lit(String),
     Expr(Expr),
@@ -176,32 +179,43 @@ pub struct Effect {
 }
 
 /// An argument of a dynamic call.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Arg {
     pub name: Option<String>,
     pub value: Expr,
 }
 
-/// `fail Name` or `fail Name(data...)`. An error name declares itself.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Failure {
+/// An error by name.
+#[derive(Clone, Debug)]
+pub struct ErrorRef {
     pub name: String,
-    pub args: Vec<Expr>,
+    /// The record type of that name, whose fields are the error's data. `None`: the name declares itself, and its data
+    /// is what is written.
+    pub ty: Option<TypeId>,
+    pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// `fail Taken` or `fail Taken(n, until: t)`. With a type, the arguments are in field order and `None` takes the
+/// field's default.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub error: ErrorRef,
+    pub args: Vec<Option<Expr>>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
     pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Stmt {
     pub kind: StmtKind,
     pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum StmtKind {
     Let {
         name: String,
@@ -253,21 +267,21 @@ pub enum MutOp {
 }
 
 /// What a test step or a case expects.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Expect {
     Value(Expr),
     Fail(Failure),
 }
 
 /// A place a statement writes: a state or a `var`, then fields and indexes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Place {
     pub root: PlaceRoot,
     pub path: Vec<PlaceStep>,
     pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum PlaceRoot {
     State(StateId),
     /// A `var`, and the type written on it: every write keeps it.
@@ -277,14 +291,14 @@ pub enum PlaceRoot {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum PlaceStep {
     Field(String),
     Index(Expr),
 }
 
 /// `x => body`, `(a, b) => body`, or an argument that mentions `it`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Lambda {
     pub params: Vec<String>,
     pub body: LambdaBody,
@@ -292,13 +306,13 @@ pub struct Lambda {
     pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum LambdaBody {
     Expr(Expr),
     Block(Block),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Arm {
     pub pattern: Pattern,
     pub value: Expr,
@@ -306,7 +320,7 @@ pub struct Arm {
 }
 
 /// Patterns of `match` and `.is(...)`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Pattern {
     /// `_`.
     Wild,
@@ -328,7 +342,7 @@ pub enum Pattern {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PatArg {
     pub name: Option<String>,
     pub pattern: Pattern,

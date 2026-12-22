@@ -1,6 +1,8 @@
 //! Expression evaluation.
 
+mod altitude;
 mod call;
+mod contract;
 mod env;
 mod ops;
 mod pattern;
@@ -12,7 +14,7 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Closure, Failure, Value};
 use spec_lang_diag::Diag;
-use spec_lang_ir::*;
+use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, SOME_TAG};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -132,8 +134,8 @@ impl Interp<'_> {
                 Ok(Value::Map(Rc::new(m)))
             }
             ExprKind::Lambda(id) => {
-                let captured = env.vars.clone();
-                Ok(Value::Func(Rc::new(Closure { lambda: *id, captured })))
+                let (captured, targs) = (env.vars.clone(), env.targs.clone());
+                Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
             }
             ExprKind::If { cond, then, els } => match self.eval(env, cond)? {
                 Value::Bool(true) => self.eval(env, then),
@@ -152,10 +154,7 @@ impl Interp<'_> {
                 Err(Halt::Fail(_)) => self.eval(env, fallback),
                 Err(h) => Err(h),
             },
-            ExprKind::Fail(f) => {
-                let data = self.eval_all(env, &f.args)?;
-                Err(Halt::Fail(Rc::new(Failure { name: f.name.clone(), data })))
-            }
+            ExprKind::Fail(f) => Err(Halt::Fail(self.failure(env, f)?)),
             ExprKind::Match { scrutinee, arms } => {
                 let v = self.eval(env, scrutinee)?;
                 for arm in arms {
@@ -176,6 +175,18 @@ impl Interp<'_> {
             ExprKind::EffectRead(x) => self.run_effect(*x, Vec::new(), e.span),
             ExprKind::Hole(h) => Err(Halt::hole(h, e.span)),
         }
+    }
+
+    /// The failure `f` makes: its error, and the data it holds.
+    pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
+        let mut data = Vec::with_capacity(f.args.len());
+        for a in &f.args {
+            match a {
+                Some(x) => data.push(self.eval(env, x)?),
+                None => return Err(Halt::unsupported(f.error.span, "an error's field that takes its default")),
+            }
+        }
+        Ok(Rc::new(Failure { name: f.error.name.clone(), data }))
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {
@@ -210,7 +221,7 @@ impl Interp<'_> {
                 format!("the function takes {} argument(s), given {}", lambda.params.len(), args.len()),
             ));
         }
-        let mut env = Env { vars: c.captured.clone() };
+        let mut env = Env { targs: c.targs.clone(), vars: c.captured.clone() };
         for (p, a) in lambda.params.iter().zip(args) {
             env.push(p, a);
         }

@@ -4,7 +4,7 @@
 //! variant then fields, lists and tuples item by item.
 
 use crate::world::World;
-use spec_lang_ir::{LambdaId, RuleId, TypeId};
+use spec_lang_ir::{LambdaId, RuleId, TyArg, TypeId};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -38,6 +38,8 @@ pub enum Value {
 pub struct Closure {
     pub lambda: LambdaId,
     pub captured: Vec<(Rc<str>, Value)>,
+    /// The type arguments of the body it was made in.
+    pub targs: Vec<TyArg>,
 }
 
 /// A failure: its error name and data.

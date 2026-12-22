@@ -31,6 +31,16 @@ impl Halt {
         Halt::fail("Missing")
     }
 
+    /// A form the engine does not run.
+    pub fn unsupported(span: spec_lang_syntax::Span, form: impl std::fmt::Display) -> Halt {
+        Diag::unsupported(span, form).into()
+    }
+
+    /// A type the engine has no values of; whoever asked for one adds the place.
+    pub fn unsupported_type(ty: &str) -> Halt {
+        Diag::new(spec_lang_diag::Severity::Error, "E-UNSUPPORTED", format!("unsupported: the type `{ty}`")).into()
+    }
+
     /// A `?hole` was reached.
     pub fn hole(name: &str, span: spec_lang_syntax::Span) -> Halt {
         Halt::Blocked(Box::new(

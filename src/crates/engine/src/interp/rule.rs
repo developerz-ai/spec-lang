@@ -2,6 +2,7 @@
 
 use super::{Interp, Outcome};
 use crate::error::{Halt, Halted};
+use crate::eval::Env;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
@@ -30,27 +31,33 @@ impl Interp<'_> {
         }
     }
 
+    /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it.
     fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
-        for g in &d.guards {
-            match self.eval(&mut env, &g.cond) {
-                Ok(Value::Bool(true)) => {}
-                Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => return Err(Halt::fail(&g.error)),
-                Ok(other) => {
-                    return Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "a guard condition is a Bool")
-                        .with_decl(self.prog.qualified(&d.info))
-                        .with_expected("Bool", crate::display::show(self.prog, &other))
-                        .into());
-                }
-                Err(h) => return Err(h),
-            }
+        self.access(&mut env, &d.access)?;
+        if let Some(reply) = self.replay(&mut env, d)? {
+            return Ok(reply);
         }
-        if let Some(f) = &d.foreign {
-            return Err(Halt::foreign(&self.prog.qualified(&d.info), f));
-        }
-        let v = self.eval(&mut env, &d.body)?;
-        self.check_result(&d.info, &d.result, &v)?;
+        self.check_pre(&mut env, &d.info, &d.pre)?;
+        d.guards.iter().try_for_each(|g| self.guard(&mut env, &d.info, g))?;
+        self.save_old(&mut env, &d.post)?;
+        let v = self.body(&mut env, &d.info, &d.body)?;
+        self.check_result(&env, &d.info, &d.result, &v)?;
+        self.check_post(&mut env, &d.info, &d.post, &v)?;
         Ok(v)
+    }
+
+    /// A condition that is false, or fails, refuses the call with the error its clause names.
+    fn guard(&mut self, env: &mut Env, decl: &DeclInfo, g: &Guard) -> Halted<()> {
+        match self.eval(env, &g.cond) {
+            Ok(Value::Bool(true)) => Ok(()),
+            Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => Err(Halt::Fail(self.failure(env, &g.error)?)),
+            Ok(other) => Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "a guard condition is a Bool")
+                .with_decl(self.prog.qualified(decl))
+                .with_expected("Bool", crate::display::show(self.prog, &other))
+                .into()),
+            Err(h) => Err(h),
+        }
     }
 }

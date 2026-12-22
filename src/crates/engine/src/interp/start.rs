@@ -58,7 +58,7 @@ impl<'p> Interp<'p> {
         it.world.states = states;
         for h in &prog.handlers {
             let mut state = Vec::new();
-            for p in h.pretend.iter().flat_map(|p| &p.state) {
+            for p in h.pretend.into_iter().flat_map(|p| &prog.pretend(p).state) {
                 let v = match &p.default {
                     Some(e) => it.eval(&mut Env::default(), e)?,
                     None => it.empty_of(&p.ty).unwrap_or(Value::Unit),
@@ -77,12 +77,34 @@ impl<'p> Interp<'p> {
             Ty::Set(_) => Some(Value::Set(Rc::new(BTreeSet::new()))),
             Ty::List(_) => Some(Value::list(Vec::new())),
             Ty::Option(_) => Some(Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new()))),
-            Ty::Where(b, _) => self.empty_of(b),
-            Ty::Named(t) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.empty_of(a),
-                _ => None,
+            Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Replicated(t, _) | Ty::Atomic(t) => self.empty_of(t),
+            Ty::Named(t, args) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(a) => self.empty_of(&a.subst(args)),
+                TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => None,
             },
-            _ => None,
+            Ty::Unit
+            | Ty::Bool
+            | Ty::Int
+            | Ty::Text
+            | Ty::Bytes
+            | Ty::Time
+            | Ty::Regex
+            | Ty::Url
+            | Ty::Date
+            | Ty::Token
+            | Ty::Data
+            | Ty::Float
+            | Ty::Word(_)
+            | Ty::Decimal(_)
+            | Ty::Qty(..)
+            | Ty::Param(_)
+            | Ty::Id(_)
+            | Ty::Tuple(_)
+            | Ty::Range(_)
+            | Ty::RangeOf(_)
+            | Ty::Func(..)
+            | Ty::Trace(_)
+            | Ty::Array(..) => None,
         }
     }
 }

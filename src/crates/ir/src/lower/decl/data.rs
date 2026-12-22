@@ -4,7 +4,7 @@ use super::params::body_value;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast;
@@ -26,12 +26,12 @@ impl Lowerer {
     pub(super) fn const_body(&mut self, c: ConstId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let v =
             body_value(decl).ok_or_else(|| IrError::error("E-TYPE-MISMATCH", decl.span, "a const needs a value"))?;
-        self.prog.consts[c.index()].value = self.lower_value(&mut Cx::new(m, Body::Value), v)?;
+        self.prog.consts[c.index()].value = self.lower_value(&mut Cx::new(m, BodyKind::Value), v)?;
         Ok(())
     }
 
     pub(super) fn declare_state(&mut self, info: DeclInfo) -> DeclRef {
-        self.prog.states.push(StateDecl { info, ty: Ty::Unit, init: None });
+        self.prog.states.push(StateDecl { info, ty: Ty::Unit, init: None, access: Vec::new() });
         DeclRef::State(StateId(next_id(self.prog.states.len() - 1)))
     }
 
@@ -48,7 +48,7 @@ impl Lowerer {
 
     pub(super) fn state_body(&mut self, s: StateId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         if let Some(v) = body_value(decl) {
-            self.prog.states[s.index()].init = Some(self.lower_value(&mut Cx::new(m, Body::Value), v)?);
+            self.prog.states[s.index()].init = Some(self.lower_value(&mut Cx::new(m, BodyKind::Value), v)?);
         }
         Ok(())
     }

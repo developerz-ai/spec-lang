@@ -30,7 +30,7 @@ fn key_fields(prog: &Program) -> Vec<Candidate> {
     let mut out = Vec::new();
     for (i, s) in prog.states.iter().enumerate() {
         let Ty::Map(k, v) = &s.ty else { continue };
-        let Ty::Named(t) = &**v else { continue };
+        let Ty::Named(t, _) = &**v else { continue };
         let TypeDef::Record(fields) = &prog.ty(*t).def else { continue };
         for (fi, f) in fields.iter().enumerate() {
             if f.ty != **k {
@@ -71,7 +71,7 @@ fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &[RuleId]) -> Vec<World>
 /// the start world out, or the two answers when none fits.
 pub(crate) fn offer(ctx: &Ctx<'_>, law: &LawDecl, start: &World, d: Diag) -> Diag {
     let prog = ctx.prog;
-    let Some((ti, traced)) = law.trace() else { return d };
+    let Some((ti, TraceSet { rules: traced, .. })) = law.trace() else { return d };
     let trace_param = prog.snippet(law.params[ti].span).to_string();
     let worlds = reached_worlds(ctx, law, traced);
     let fit = key_fields(prog).into_iter().find(|c| !(c.holds)(start) && worlds.iter().all(|w| (c.holds)(w)));

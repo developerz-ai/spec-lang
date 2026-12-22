@@ -1,18 +1,18 @@
-//! `spec-lang build --batch [<name>=]<project>... --target <t>|all... --out <dir>`: the checks of every program,
-//! for every target, in one process. Each program is loaded and lowered once; `<dir>/<target>/` is that target's
-//! batch project ([`Printer::batch`]). One JSON line per target and program, in the order they were named:
+//! The checks of many programs, for many targets, in one process. Each program is loaded and lowered once;
+//! `<out>/<target>/` is that target's batch project ([`spec_lang_lir::Printer::batch`]). A program one target refuses
+//! is still printed for the others. One line per target and program, in the order they were named:
 //!
 //! ```text
 //! {"target": "rust", "program": "f02-sums", "status": "printed", "files": 31}
 //! {"target": "ruby", "program": "m01-ring", "status": "refused", "codes": ["E-PLAN-REFUSED"], "why": "..."}
 //! ```
-//! A program one target refuses is still printed for the others. Exit 1 when any was refused.
 
-use super::{PRINTERS, files, human, load, printer_for, target_names};
-use crate::output::emit;
+use crate::build::Target;
+use crate::{Overlay, Project, files};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, lower};
+use spec_lang_syntax::SourceMap;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,28 +20,29 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// What to print: programs by name, and targets by the name the output directory gets.
+/// What to print: programs by name, and targets, each under the name its directory gets.
+#[derive(Debug)]
 pub struct Plan {
     programs: Vec<(String, String)>,
-    targets: Vec<(&'static str, &'static dyn Printer)>,
+    targets: Vec<Target>,
 }
 
-pub fn plan(projects: &[String], targets: &[String]) -> Result<Plan, String> {
+/// The plan of `[<name>=]<project>...` and `<target>|all...`, or what is wrong with them.
+pub fn plan(projects: &[String], targets: &[&str]) -> Result<Plan, String> {
     let programs: Vec<(String, String)> = projects.iter().map(|p| named(p)).collect::<Result<_, _>>()?;
     let names: BTreeSet<&String> = programs.iter().map(|(n, _)| n).collect();
     if programs.is_empty() || names.len() != programs.len() {
         return Err("--batch takes one or more projects, each under a name of its own".into());
     }
-    let mut chosen: Vec<(&'static str, &'static dyn Printer)> = Vec::new();
+    let mut chosen: Vec<Target> = Vec::new();
     for t in targets {
-        let found: Vec<&'static dyn Printer> = match t.as_str() {
-            "all" => PRINTERS.to_vec(),
-            t => vec![printer_for(t).ok_or(format!("no printer for target {t:?}: all, or one of {}", target_names()))?],
+        let found = match *t {
+            "all" => Target::all().collect(),
+            t => vec![Target::named(t).map_err(|names| format!("no printer for target {t:?}: all, or {names}"))?],
         };
-        for p in found {
-            let Some(name) = p.targets().first().copied() else { continue };
-            if chosen.iter().all(|(n, _)| *n != name) {
-                chosen.push((name, p));
+        for target in found.into_iter().map(Target::first_name) {
+            if chosen.iter().all(|c| c.name != target.name) {
+                chosen.push(target);
             }
         }
     }
@@ -75,47 +76,43 @@ struct Refused {
 }
 
 impl Refused {
-    fn of(diags: &[Diag], prog: &Program) -> Self {
-        Refused { codes: diags.iter().map(|d| d.code).collect(), why: human(diags, prog) }
+    fn of(diags: &[Diag], sources: &SourceMap) -> Self {
+        let why = diags.iter().map(|d| d.human(sources)).collect();
+        Refused { codes: diags.iter().map(|d| d.code).collect(), why }
     }
 }
 
 type Lowered = Result<(Program, Lir), Refused>;
 
 fn lowered(path: &str) -> Lowered {
-    let prog = load(path).map_err(|why| Refused { codes: BTreeSet::new(), why })?;
-    match spec_lang_lir::lower(&prog) {
-        Ok(lir) => Ok((prog, lir)),
-        Err(ds) => Err(Refused::of(&ds, &prog)),
+    let loaded = Project::open(Path::new(path)).and_then(|p| p.check(&Overlay::new()));
+    let program = loaded.map_err(|s| Refused::of(s.errors(), s.sources()))?.program;
+    match lower(&program) {
+        Ok(lir) => Ok((program, lir)),
+        Err(ds) => Err(Refused::of(&ds, &program.sources)),
     }
 }
 
-pub fn run(plan: &Plan, out: &Path) -> u8 {
+/// Print the plan into `out`, giving each line to `say` as soon as its target is written. `true` when nothing was
+/// refused; the error is that a target could not be written.
+pub fn run(plan: &Plan, out: &Path, mut say: impl FnMut(Object)) -> Result<bool, String> {
     let programs: Vec<Lowered> = parallel(&plan.programs, |(_, path)| lowered(path));
-    let mut refused = false;
-    for (target, printer) in &plan.targets {
+    let mut all = true;
+    for Target { name: target, printer } in &plan.targets {
         let jobs: Vec<(&String, &Lowered)> = plan.programs.iter().map(|(n, _)| n).zip(&programs).collect();
         let printed = parallel(&jobs, |(name, lowered)| match lowered {
             Err(r) => Err(r.clone()),
-            Ok((prog, lir)) => printer.batch(&[(name.as_str(), lir)]).map_err(|ds| Refused::of(&ds, prog)),
+            Ok((p, lir)) => printer.batch(&[(name.as_str(), lir)]).map_err(|ds| Refused::of(&ds, &p.sources)),
         });
-        let project = match merged(&jobs, &printed) {
-            Ok(files) => files,
-            Err(why) => {
-                eprintln!("error: {target}: {why}");
-                return 1;
-            }
-        };
-        if let Err(ds) = files::write(&out.join(target), &project) {
-            ds.iter().for_each(|d| eprintln!("error: {}", d.message));
-            return 1;
-        }
+        let project = merged(&jobs, &printed).map_err(|why| format!("{target}: {why}"))?;
+        let unwritten = |ds: Vec<Diag>| ds.into_iter().map(|d| d.message).collect::<Vec<_>>().join("\n");
+        files::write(&out.join(target), &project).map_err(unwritten)?;
         for ((name, _), result) in jobs.iter().zip(&printed) {
-            refused |= result.is_err();
-            emit(&format!("{}\n", line(target, name, result)));
+            all &= result.is_ok();
+            say(line(target, name, result));
         }
     }
-    u8::from(refused)
+    Ok(all)
 }
 
 /// The programs' files as one project. A shared file is the same whichever program it was printed with.
@@ -186,14 +183,13 @@ mod tests {
         assert_eq!(named("src/corpus/f02-sums"), Ok(("f02-sums".into(), "src/corpus/f02-sums".into())));
         assert_eq!(named("todo-app=pocs/todo-app/src"), Ok(("todo-app".into(), "pocs/todo-app/src".into())));
         assert!(named("a/b=pocs").is_err());
-        assert!(plan(&words(&["a/x", "b/x"]), &words(&["ruby"])).is_err(), "two programs called x");
+        assert!(plan(&words(&["a/x", "b/x"]), &["ruby"]).is_err(), "two programs called x");
     }
 
     #[test]
     fn a_target_is_taken_once_under_its_first_name() {
-        let names = |ts: &[&str]| {
-            plan(&words(&["p"]), &words(ts)).map(|p| p.targets.iter().map(|(n, _)| *n).collect::<Vec<_>>())
-        };
+        let names =
+            |ts: &[&str]| plan(&words(&["p"]), ts).map(|p| p.targets.iter().map(|t| t.name).collect::<Vec<_>>());
         assert_eq!(names(&["bun", "ts"]), Ok(vec!["ts"]));
         assert_eq!(names(&["ruby", "all"]), Ok(vec!["ruby", "rust", "ts", "cpp"]));
         assert!(names(&[]).is_err());

@@ -1,196 +1,45 @@
-//! `spec-lang view`: where something is and what checks it.
-//!
-//! ```text
-//! spec-lang view <project> <decl> [--json]        one declaration: source, notes, callers, what it names,
-//!                                                 and every case, test and law that reaches it, with its result
-//! spec-lang view <project> --as pseudo [<module>] pseudocode (crate `view`)
-//! spec-lang view <project> --as diagram --kind <kind> [--format <f>] [<subject>]   diagrams (crate `view`)
-//! ```
+//! `spec-lang view`: one declaration and what checks it, or the program as pseudocode or a diagram.
 
-use crate::output::emit;
-use spec_lang_ir::refs::decl_refs;
-use spec_lang_ir::{DeclRef, Program};
-use spec_lang_testing::{Config, run_all};
-use spec_lang_wire::{Json, Object};
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use crate::args::Args;
+use crate::render::{self, emit};
+use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
+use spec_lang_verbs::{Overlay, Project};
 
-pub fn run(args: &[String]) -> u8 {
-    let (Some(project), rest) = (args.first(), args.get(1..).unwrap_or(&[])) else {
-        eprintln!("usage: spec-lang view <project> <decl> [--json] | --as pseudo|diagram ...");
-        return 2;
+pub fn run(args: &[String]) -> Result<u8, String> {
+    let args = Args::read(args, &["--json"], &["--as", "--kind", "--format"])?;
+    let (project, words) = args.project(1)?;
+    let question = question(&args, words.first().copied())?;
+    let json = args.has("--json");
+    let loaded = match Project::open(&project).and_then(|p| p.load(&Overlay::new())) {
+        Ok(loaded) => loaded,
+        Err(stopped) => return Ok(render::stopped(&stopped, "view", json)),
     };
-    let prog = match spec_lang_ir::load_project(Path::new(project)) {
-        Ok(p) => p,
-        Err(f) => {
-            eprintln!("{}", f.render());
-            return 1;
-        }
-    };
-    match rest {
-        [flag, how, more @ ..] if flag == "--as" => projection(&prog, how, more),
-        [decl] => card(&prog, decl, false),
-        [decl, json] | [json, decl] if json == "--json" => card(&prog, decl, true),
-        _ => {
-            eprintln!("usage: spec-lang view <project> <decl> [--json] | --as pseudo|diagram ...");
-            2
-        }
+    match answer(&loaded, &question) {
+        Ok(answer) if json => render::reply(answer.reply(&loaded)),
+        Ok(Answer::Card(card)) => emit(&render::card(&card)),
+        Ok(Answer::Text(text)) => emit(&format!("{}\n", text.strip_suffix('\n').unwrap_or(&text))),
+        Err(why) => return Ok(render::unanswered(&why, &loaded, "view", json)),
     }
+    Ok(0)
 }
 
-fn projection(prog: &Program, how: &str, args: &[String]) -> u8 {
-    let result = match how {
-        "pseudo" => spec_lang_view::pseudo(prog, args.first().map(String::as_str)),
-        "diagram" => {
-            let mut kind = None;
-            let mut format = "markdown".to_string();
-            let mut subject = None;
-            let mut it = args.iter();
-            while let Some(a) = it.next() {
-                match a.as_str() {
-                    "--kind" => kind = it.next().cloned(),
-                    "--format" => format = it.next().cloned().unwrap_or_default(),
-                    s => subject = Some(s.to_string()),
-                }
-            }
-            let Some(kind) = kind else {
-                eprintln!("error: --as diagram needs --kind <kind>");
-                return 2;
-            };
-            spec_lang_view::DiagramKind::parse(&kind).and_then(|k| {
-                spec_lang_view::Format::parse(&format).and_then(|f| {
-                    spec_lang_view::diagram(prog, k, subject.as_deref(), f, spec_lang_view::Inputs::default())
-                })
-            })
-        }
-        other => {
-            eprintln!("error: unknown projection {other:?}: pseudo or diagram");
-            return 2;
-        }
-    };
-    match result {
-        Ok(text) => {
-            emit(&text);
-            if !text.ends_with('\n') {
-                emit("\n");
-            }
-            0
-        }
-        Err(e) => {
-            eprintln!("error: {e}");
-            1
-        }
+fn question(args: &Args<'_>, subject: Option<&str>) -> Result<Question, String> {
+    let how = args.value("--as");
+    if how != Some("diagram")
+        && let Some(flag) = ["--kind", "--format"].into_iter().find(|f| args.has(f))
+    {
+        return Err(format!("{flag} goes with --as diagram"));
     }
-}
-
-/// Every declaration that reaches `target` through what it names, itself included.
-fn reaching(refs: &BTreeMap<DeclRef, BTreeSet<DeclRef>>, target: DeclRef) -> BTreeSet<DeclRef> {
-    let mut found = BTreeSet::from([target]);
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (from, to) in refs {
-            if !found.contains(from) && to.iter().any(|t| found.contains(t)) {
-                found.insert(*from);
-                changed = true;
-            }
+    let subject = subject.map(str::to_string);
+    match how {
+        None => subject.map(Question::Decl).ok_or_else(|| "missing <decl>".into()),
+        Some("pseudo") => Ok(Question::Pseudo { module: subject }),
+        Some("diagram") => {
+            let kind = args.value("--kind").ok_or("--as diagram needs --kind <kind>")?;
+            let kind = DiagramKind::parse(kind).map_err(|e| e.to_string())?;
+            let format = args.value("--format").map_or(Ok(Format::Markdown), Format::parse);
+            Ok(Question::Diagram { kind, format: format.map_err(|e| e.to_string())?, subject })
         }
-    }
-    found
-}
-
-fn card(prog: &Program, name: &str, json: bool) -> u8 {
-    let d = match prog.find_decl(name) {
-        Ok(d) => d,
-        Err(candidates) => {
-            eprintln!("error: `{name}` names {} declarations: {}", candidates.len(), candidates.join(", "));
-            return 1;
-        }
-    };
-    let info = prog.info(d);
-    let qualified = prog.qualified(info);
-    let refs = decl_refs(prog);
-    let names: Vec<String> = refs.get(&d).into_iter().flatten().map(|x| prog.qualified(prog.info(*x))).collect();
-    let callers: Vec<String> =
-        refs.iter().filter(|(_, to)| to.contains(&d)).map(|(from, _)| prog.qualified(prog.info(*from))).collect();
-    let reach: BTreeSet<String> = reaching(&refs, d).into_iter().map(|x| prog.qualified(prog.info(x))).collect();
-    let report = run_all(prog, Config::default());
-    let checks: Vec<&spec_lang_testing::CheckResult> =
-        report.checks.iter().filter(|c| reach.contains(&c.decl)).collect();
-    let loc = prog.location(info.span);
-    let kind = match d {
-        DeclRef::Type(_) => "type",
-        DeclRef::Const(_) => "const",
-        DeclRef::State(_) => "state",
-        DeclRef::Fn(_) => "fn",
-        DeclRef::Rule(_) => "rule",
-        DeclRef::Test(_) => "test",
-        DeclRef::Law(_) => "law",
-        DeclRef::App(_) => "app",
-    };
-    if json {
-        let check = |c: &&spec_lang_testing::CheckResult| {
-            Object::new()
-                .set("kind", c.kind.as_str())
-                .set("decl", &c.decl)
-                .set("label", &c.label)
-                .set("status", c.status.as_str().to_lowercase())
-                .set("evidence", c.evidence.to_string())
-        };
-        let j = Object::new()
-            .set("decl", &qualified)
-            .set("kind", kind)
-            .set("pub", info.is_pub)
-            .set("at", loc.to_string())
-            .set("why", info.why.as_ref())
-            .set("source", prog.snippet(info.span))
-            .set("foreign", foreign_of(prog, d).map(|f| f.to_string()))
-            .set("names", &names)
-            .set("named_by", &callers)
-            .set("checks", checks.iter().map(check).collect::<Json>());
-        emit(&format!("{j}\n"));
-    } else {
-        let mut out = format!("{qualified}  {kind}{}  {loc}\n", if info.is_pub { ", pub" } else { "" });
-        if let Some(w) = &info.why {
-            out.push_str(&format!("why: {w}\n"));
-        }
-        out.push('\n');
-        out.push_str(prog.snippet(info.span));
-        out.push_str("\n\n");
-        if let Some(f) = foreign_of(prog, d) {
-            out.push_str(&format!(
-                "foreign:  {} \"{}\": the interpreter blocks a check that reaches it\n",
-                f.lang, f.symbol
-            ));
-        }
-        out.push_str(&format!("names:    {}\n", if names.is_empty() { "-".into() } else { names.join(", ") }));
-        out.push_str(&format!("named by: {}\n", if callers.is_empty() { "-".into() } else { callers.join(", ") }));
-        out.push_str(&format!(
-            "checked by ({} of {} checks reach it; {}):\n",
-            checks.len(),
-            report.checks.len(),
-            report.settings()
-        ));
-        for c in &checks {
-            out.push_str(&format!(
-                "  {:<7} {:<8} {} {}  {}\n",
-                c.status.as_str(),
-                c.kind.as_str(),
-                c.decl,
-                c.label,
-                c.evidence
-            ));
-        }
-        emit(&out);
-    }
-    0
-}
-
-/// The `foreign` body of a `fn` or rule.
-fn foreign_of(prog: &Program, d: DeclRef) -> Option<&spec_lang_ir::Foreign> {
-    match d {
-        DeclRef::Fn(f) => prog.func(f).foreign.as_ref(),
-        DeclRef::Rule(r) => prog.rule(r).foreign.as_ref(),
-        _ => None,
+        Some(other) => Err(format!("--as takes `pseudo` or `diagram`, found {other:?}")),
     }
 }

@@ -2,9 +2,8 @@
 
 use crate::error::IrError;
 use crate::ids::*;
-use crate::library::{AppField, NoteUse};
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::program::*;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -25,7 +24,8 @@ impl Lowerer {
     /// Pass 5 for an app: `rules: [...]`, or the parameters of the shape of
     /// one of the module's libraries.
     pub(super) fn app_signature(&mut self, a: AppId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let shapes: Vec<_> = self.module_libraries(m).into_iter().filter_map(|l| l.app.clone()).collect();
+        let shapes: Vec<_> =
+            self.module_libraries(m).into_iter().filter_map(|l| self.prog.words(l).app.clone()).collect();
         match shapes.as_slice() {
             [] => self.rules_app(a, m, decl),
             [shape] => self.shaped_app(a, m, decl, shape),
@@ -40,7 +40,7 @@ impl Lowerer {
     }
 
     fn rules_app(&mut self, a: AppId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let cx = Cx::new(m, Body::Value);
+        let cx = Cx::new(m, BodyKind::Value);
         let mut rules = Vec::new();
         for p in decl.params.iter().flatten() {
             if p.name.name != "rules" {
@@ -65,8 +65,8 @@ impl Lowerer {
         Ok(())
     }
 
-    fn shaped_app(&mut self, a: AppId, m: ModuleId, decl: &ast::Decl, shape: &crate::library::AppShape) -> R<()> {
-        let mut cx = Cx::new(m, Body::Value);
+    fn shaped_app(&mut self, a: AppId, m: ModuleId, decl: &ast::Decl, shape: &AppShape) -> R<()> {
+        let mut cx = Cx::new(m, BodyKind::Value);
         let names: Vec<&str> = shape.params.iter().map(|p| p.name.as_str()).collect();
         let mut found: Vec<Option<AppField>> = vec![None; names.len()];
         for p in decl.params.iter().flatten() {
@@ -81,26 +81,28 @@ impl Lowerer {
             if found[i].is_some() {
                 return Err(IrError::error("E-TYPE-ARITY", p.span, format!("`{}` is given twice", p.name.name)));
             }
-            let kind = shape.params[i].kind.as_str();
+            let kinds = &shape.params[i].kinds;
+            let kind = kinds.join(" or ");
             let bad = || {
                 IrError::error("E-NAME-KIND", p.span, format!("`{}` names a {kind}", p.name.name))
-                    .with_expected(kind.to_string(), "something else")
+                    .with_expected(kind.clone(), "something else")
             };
             let Some(value) = &p.ty else { return Err(bad()) };
             let decl_ref = match self.binding_of(&cx, value) {
-                Some(Ok(Binding::Decl(d @ DeclRef::Rule(_)))) if kind == "rule" => d,
-                Some(Ok(Binding::Decl(d @ DeclRef::Fn(_)))) if kind == "fn" => d,
+                Some(Ok(Binding::Decl(d))) if kinds.iter().any(|k| k == self.prog.kind_of(d)) => d,
                 Some(Err(e)) => return Err(e),
                 // A name that resolves to nothing says so, with its suggestion.
                 None => match self.lower_expr(&mut cx, value) {
                     Err(e) if e.code == "E-NAME-UNKNOWN" => return Err(e),
-                    _ => return Err(bad().with_expected(kind.to_string(), self.prog.snippet(value.span).to_string())),
+                    _ => return Err(bad().with_expected(kind.clone(), self.prog.snippet(value.span).to_string())),
                 },
-                _ => return Err(bad().with_expected(kind.to_string(), self.prog.snippet(value.span).to_string())),
+                _ => return Err(bad().with_expected(kind.clone(), self.prog.snippet(value.span).to_string())),
             };
-            found[i] = Some(AppField { name: p.name.name.clone(), decl: decl_ref, span: p.span });
+            found[i] = Some(AppField { name: p.name.name.clone(), decls: vec![decl_ref], span: p.span });
         }
-        let missing: Vec<&str> = names.iter().zip(&found).filter(|(_, f)| f.is_none()).map(|(n, _)| *n).collect();
+        let given = shape.params.iter().zip(&found);
+        let missing: Vec<&str> =
+            given.filter(|(p, f)| p.required && f.is_none()).map(|(p, _)| p.name.as_str()).collect();
         if !missing.is_empty() {
             return Err(IrError::error(
                 "E-TYPE-ARITY",
@@ -129,8 +131,8 @@ impl Lowerer {
                     }
                     _ => return Err(IrError::error("E-NOTE-ARG", n.span, "`@target(name)` takes one backend name")),
                 }
-            } else if let Some(sig) = self.library_note(m, &name, n.path.span)? {
-                notes.push(self.note_use(&sig, args, n.span)?);
+            } else if let Some(note) = self.library_note(m, &name, n.path.span)? {
+                notes.push(self.note_use(note, args, n.span)?);
             }
         }
         self.prog.apps[a.index()].notes = notes;
@@ -141,14 +143,12 @@ impl Lowerer {
     pub(crate) fn check_app_triggers(&mut self) {
         let mut errors = Vec::new();
         for app in &self.prog.apps {
-            let Some(shape) = app.shape.as_deref().and_then(|l| self.prog.library(l)).and_then(|l| l.app.as_ref())
-            else {
-                continue;
-            };
+            let library = app.shape.as_deref().and_then(|l| self.prog.library(l));
+            let Some(shape) = library.and_then(|l| self.prog.words(l).app.as_ref()) else { continue };
             for p in &shape.params {
                 let (Some(t), Some(DeclRef::Rule(r))) = (&p.trigger, app.field(&p.name)) else { continue };
                 let rule = self.prog.rule(r);
-                if rule.triggers.iter().any(|x| x.name == *t && x.library == shape.library) {
+                if rule.triggers.iter().filter_map(Trigger::word).any(|x| x.name == *t && x.library == shape.library) {
                     continue;
                 }
                 errors.push(

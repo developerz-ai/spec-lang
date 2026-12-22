@@ -12,7 +12,7 @@ pub struct Source {
 }
 
 /// Every `.slg` file and `slg` fence under `paths`, in sorted path order.
-pub fn collect(paths: &[String]) -> Result<Vec<Source>, String> {
+pub fn collect(paths: &[&str]) -> Result<Vec<Source>, String> {
     let mut files = Vec::new();
     for p in paths {
         let path = Path::new(p);

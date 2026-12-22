@@ -60,6 +60,7 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     let mut lw = Lowerer::new(map, libs.clone());
     lw.run(files, found);
     lw.prog.names = lw.names.into_inner().into_values().collect();
+    crate::number::number(&mut lw.prog);
     if lw.errors.is_empty() { Ok(lw.prog) } else { Err(LoadFailure { sources: lw.prog.sources, errors: lw.errors }) }
 }
 
@@ -91,12 +92,22 @@ impl Lowerer {
             tests: Vec::new(),
             laws: Vec::new(),
             apps: Vec::new(),
+            events: Vec::new(),
+            flows: Vec::new(),
+            handlers: Vec::new(),
+            pretends: Vec::new(),
+            notes: Vec::new(),
+            kinds: Vec::new(),
+            devices: Vec::new(),
+            claims: Vec::new(),
             lambdas: Vec::new(),
+            expansions: Vec::new(),
+            members: BTreeMap::new(),
             option_type: TypeId(0),
             result_type: TypeId(1),
             libraries: Vec::new(),
-            handlers: Vec::new(),
             names: Vec::new(),
+            expr_count: 0,
         };
         decl::add_core(&mut prog);
         Lowerer {
@@ -116,19 +127,11 @@ impl Lowerer {
                 continue;
             }
             let id = ModuleId(next_id(self.prog.modules.len()));
-            self.prog.modules.push(Module {
-                id,
-                name,
-                path,
-                uses: Vec::new(),
-                vocabularies: Vec::new(),
-                decls: Vec::new(),
-                library: None,
-                ast: Some(Arc::new(file)),
-            });
+            self.prog.modules.push(Module::new(id, name, path, Some(Arc::new(file))));
         }
         self.scopes.ensure(self.prog.modules.len());
         self.register_libraries(libraries);
+        self.scopes.ensure(self.prog.modules.len());
         if !self.errors.is_empty() {
             return;
         }

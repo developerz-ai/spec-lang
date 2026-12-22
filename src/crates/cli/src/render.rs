@@ -1,0 +1,82 @@
+//! Writing the answers of the verbs: as a person reads them, or one JSON object on one line.
+
+use spec_lang_diag::Diag;
+use spec_lang_syntax::SourceMap;
+use spec_lang_testing::Report;
+use spec_lang_verbs::build::{Output, What};
+use spec_lang_verbs::view::Card;
+use spec_lang_verbs::{Loaded, Reply, Stopped};
+use std::io::Write;
+
+/// Write to standard output; a reader that went away (`| head`) is not an error.
+pub fn emit(s: &str) {
+    let _ = std::io::stdout().lock().write_all(s.as_bytes());
+}
+
+pub fn reply(reply: Reply) {
+    emit(&format!("{}\n", reply.json()));
+}
+
+/// Say what is wrong with a program `verb` cannot go on with, and give the exit code.
+pub fn stopped(stopped: &Stopped, verb: &'static str, json: bool) -> u8 {
+    if json {
+        reply(stopped.reply(verb));
+    } else {
+        eprint!("{}", diags(stopped.errors(), stopped.sources()));
+    }
+    1
+}
+
+/// Say why the program has no answer for `verb`, and give the exit code.
+pub fn unanswered(why: &str, loaded: &Loaded, verb: &'static str, json: bool) -> u8 {
+    if json {
+        reply(Reply::unanswered(loaded, verb, why));
+    } else {
+        eprintln!("error: {why}");
+    }
+    1
+}
+
+/// `check   ok       ...`: how a stage of `test` ended.
+pub fn stage(stage: &str, status: &str, detail: &str) -> String {
+    format!("{stage:<7} {status:<8} {detail}\n")
+}
+
+pub fn diags(diags: &[Diag], sources: &SourceMap) -> String {
+    diags.iter().map(|d| d.human(sources)).collect()
+}
+
+pub fn indented(text: &str) -> String {
+    text.lines().map(|l| format!("  {l}\n")).collect()
+}
+
+pub fn report(r: &Report, sources: &SourceMap) -> String {
+    format!("{}{}\n", r.human(sources), r.summary())
+}
+
+pub fn card(c: &Card) -> String {
+    let list = |names: &[String]| if names.is_empty() { "-".into() } else { names.join(", ") };
+    let mut out = format!("{}  {}{}  {}\n", c.decl, c.kind, if c.is_pub { ", pub" } else { "" }, c.at);
+    if let Some(why) = &c.why {
+        out += &format!("why: {why}\n");
+    }
+    out += &format!("\n{}\n\n", c.source);
+    if let Some(foreign) = &c.foreign {
+        out += &format!("foreign:  {foreign}: the interpreter blocks a check that reaches it\n");
+    }
+    out += &format!("names:    {}\nnamed by: {}\n", list(&c.names), list(&c.named_by));
+    out += &format!("checks:   {} of {} reach it; `spec-lang test` runs them\n", c.checks.len(), c.of);
+    for check in &c.checks {
+        let line = format!("  {:<8} {}  {}", check.kind.as_str(), check.name, check.row.as_deref().unwrap_or(""));
+        out += &format!("{}\n", line.trim_end());
+    }
+    out
+}
+
+pub fn output(o: &Output) -> String {
+    let what = match &o.what {
+        What::App(name) => name.clone(),
+        What::Tests(target) => format!("checks, {target}"),
+    };
+    format!("{what}  {} -> {}\n", o.written, o.dir.display())
+}

@@ -2,7 +2,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
-import type { Expected, Status } from "./judge.ts";
+import type { Expected } from "./judge.ts";
+import type { Status } from "./reply.ts";
 
 export type Program = {
   name: string;

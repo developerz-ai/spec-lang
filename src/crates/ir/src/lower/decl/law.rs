@@ -4,7 +4,7 @@ use super::params::body_value;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, R};
+use crate::lower::cx::{BodyKind, R};
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast;
@@ -32,7 +32,7 @@ impl Lowerer {
     }
 
     pub(super) fn law_body(&mut self, l: LawId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let mut cx = self.params_cx(m, Body::Law, &decl.params);
+        let mut cx = self.params_cx(m, BodyKind::Law, &decl.params);
         let v = body_value(decl).ok_or_else(|| IrError::error("E-TYPE-MISMATCH", decl.span, "a law needs a body"))?;
         self.prog.laws[l.index()].body = self.lower_value(&mut cx, v)?;
         Ok(())

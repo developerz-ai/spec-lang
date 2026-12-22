@@ -13,7 +13,7 @@
 use crate::facts::{Facts, stmt_exprs};
 use crate::text;
 use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, RuleId, StmtKind, TestId};
+use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, PlaceRoot, RuleId, StmtKind, TestId};
 use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
@@ -195,7 +195,9 @@ impl Builder {
         match reply {
             Reply::Any => self.message(&lane, &actor, "ok", Arrow::Reply),
             Reply::Expect(Expect::Value(v)) => self.message(&lane, &actor, &f.src(v.span), Arrow::Reply),
-            Reply::Expect(Expect::Fail(e)) => self.message(&lane, &actor, &format!("fail {}", e.name), Arrow::Refusal),
+            Reply::Expect(Expect::Fail(e)) => {
+                self.message(&lane, &actor, &format!("fail {}", e.error.name), Arrow::Refusal)
+            }
         }
     }
 
@@ -208,7 +210,7 @@ impl Builder {
                 }
             }
             ExprKind::EffectRead(e) => {
-                let name = f.p.handler(e.handler).name.clone();
+                let name = f.p.handler(e.handler).info.name.clone();
                 self.participant(&name, Role::Outside);
             }
             _ => {}
@@ -307,9 +309,11 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
     }
     for g in &t.given {
         match g {
-            Given::State { state, value, .. } => {
-                let name = f.short_of(DeclRef::State(*state));
-                let lane = b.participant(&name, Role::State);
+            Given::Place { place, value, .. } => {
+                let lane = match &place.root {
+                    PlaceRoot::State(s) => b.participant(&f.short_of(DeclRef::State(*s)), Role::State),
+                    PlaceRoot::Local { name, .. } => b.participant(name, Role::State),
+                };
                 b.note(&lane, &format!("given {}", f.src(value.span)));
             }
             Given::Test { test, .. } => {
@@ -324,8 +328,12 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                     seen.push(tid);
                     for g in &f.p.test(tid).given {
                         match g {
-                            Given::State { state, .. } => lanes.push(f.short_of(DeclRef::State(*state))),
+                            Given::Place { place, .. } => lanes.extend(match &place.root {
+                                PlaceRoot::State(s) => Some(f.short_of(DeclRef::State(*s))),
+                                PlaceRoot::Local { .. } => None,
+                            }),
                             Given::Test { test, .. } => todo.push(*test),
+                            Given::Do { .. } | Given::Install { .. } => {}
                         }
                     }
                 }
@@ -337,6 +345,7 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                     b.note_over(over, &text);
                 }
             }
+            Given::Do { span, .. } | Given::Install { span, .. } => b.note(&actor, &format!("given {}", f.src(*span))),
         }
     }
     if !t.cases.is_empty() {

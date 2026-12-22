@@ -126,10 +126,14 @@ impl Lowerer {
 
     /// `fail Name` or `fail Name(data)`.
     pub(crate) fn lower_failure(&mut self, cx: &mut Cx, x: &ast::Expr) -> R<Failure> {
+        let error = |name: &str, span| ErrorRef { name: name.to_string(), ty: None, span };
         match &x.kind {
-            AK::Name(n) => Ok(Failure { name: n.clone(), args: Vec::new() }),
+            AK::Name(n) => Ok(Failure { error: error(n, x.span), args: Vec::new() }),
             AK::Call(c, args) => match c.as_name() {
-                Some(n) => Ok(Failure { name: n.to_string(), args: self.lower_positional(cx, args)? }),
+                Some(n) => {
+                    let args = self.lower_positional(cx, args)?.into_iter().map(Some).collect();
+                    Ok(Failure { error: error(n, c.span), args })
+                }
                 None => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),
             },
             _ => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),

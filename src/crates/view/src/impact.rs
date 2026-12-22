@@ -77,7 +77,7 @@ pub fn impact(f: &Facts<'_>, target: usize, provenance: &[Provenance]) -> Impact
     let in_scope = |i: usize| i == target || all.contains(&i);
 
     let mut by_kind = Vec::new();
-    for kind in [Kind::Type, Kind::Const, Kind::State, Kind::Fn, Kind::Rule, Kind::Test, Kind::Law, Kind::App] {
+    for kind in Kind::ALL {
         let of: Vec<String> =
             all.iter().filter(|&&i| f.decls[i].kind == kind).map(|&i| f.decls[i].qname.clone()).collect();
         if !of.is_empty() {

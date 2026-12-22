@@ -6,7 +6,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, FN_TAKING, MUTATING, Named};
 use crate::lower::scope::Binding;
 use spec_lang_syntax::Span;
@@ -111,7 +111,7 @@ impl Lowerer {
 
     pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
         if let Callee::Rule(_) = c
-            && !matches!(cx.body, Body::Rule | Body::Test)
+            && !matches!(cx.body, BodyKind::Rule | BodyKind::Test)
         {
             return Err(IrError::error("E-EFFECT-KIND", span, "a rule is called only from a rule or a test"));
         }

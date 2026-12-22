@@ -2,9 +2,10 @@
 
 use super::params::prefix_at;
 use crate::error::IrError;
+use crate::expr::{Place, PlaceRoot};
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::note::note_args;
 use crate::lower::scope::Binding;
 use crate::program::*;
@@ -43,7 +44,7 @@ impl Lowerer {
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let cases = self.lower_cases(m, &sig, decl)?;
-        let mut cx = self.params_cx(m, Body::Test, &decl.params);
+        let mut cx = self.params_cx(m, BodyKind::Test, &decl.params);
         let body = match &decl.tail {
             Tail::Body(ast::Body::Value(ast::Value::Block(b))) => {
                 self.lower_block(&mut cx, b).map_err(|e| prefix_at(e, "body"))?
@@ -60,7 +61,7 @@ impl Lowerer {
     }
 
     fn lower_given(&mut self, m: ModuleId, a: &ast::Arg) -> R<Given> {
-        let cx = Cx::new(m, Body::Value);
+        let cx = Cx::new(m, BodyKind::Value);
         match &a.value.kind {
             AK::Arrow(place, value) => match self.binding_of(&cx, place) {
                 Some(Ok(Binding::Decl(DeclRef::State(state)))) => {
@@ -77,8 +78,9 @@ impl Lowerer {
                             owner.rsplit('.').next().unwrap_or("")
                         )));
                     }
-                    let value = self.lower_expr(&mut Cx::new(m, Body::Value), value)?;
-                    Ok(Given::State { state, value, span: a.span })
+                    let value = self.lower_expr(&mut Cx::new(m, BodyKind::Value), value)?;
+                    let place = Place { root: PlaceRoot::State(state), path: Vec::new(), span: place.span };
+                    Ok(Given::Place { place, value, span: a.span })
                 }
                 Some(Err(d)) => Err(d),
                 _ => Err(IrError::unsupported(a.span, format!("the `@given` item `{}`", self.prog.snippet(a.span)))),
@@ -104,7 +106,7 @@ impl Lowerer {
                 let AK::Arrow(input, expected) = &a.value.kind else {
                     return Err(IrError::error("E-NOTE-ARG", a.span, "a case is `arguments -> expected`").with_at(at));
                 };
-                let mut cx = Cx::new(m, Body::Value);
+                let mut cx = Cx::new(m, BodyKind::Value);
                 let one = ast::Arg { name: None, value: (**input).clone(), span: input.span };
                 let inputs: Vec<ast::Arg> = match &input.kind {
                     AK::Group { args, .. } if n_params != 1 || args.iter().any(|x| x.name.is_some()) => args.clone(),

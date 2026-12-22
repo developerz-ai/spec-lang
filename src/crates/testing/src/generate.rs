@@ -3,6 +3,7 @@
 //! try is an `E-GEN` error, never a silent skip.
 
 use spec_lang_diag::Diag;
+use spec_lang_engine::display::show_ty;
 use spec_lang_engine::{Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, draw};
@@ -60,6 +61,8 @@ impl Pools {
 pub(crate) enum GenError {
     Halt(Halt),
     Exhausted(String),
+    /// A type no values are drawn of.
+    Undrawn(String),
 }
 
 impl GenError {
@@ -67,6 +70,7 @@ impl GenError {
         match self {
             GenError::Exhausted(ty) => Diag::error("E-GEN", span, format!("no value of `{ty}` found in {TRIES} tries"))
                 .with_note("a tight claim needs a generator; until then this check cannot run"),
+            GenError::Undrawn(ty) => Diag::unsupported(span, format!("a value of the type `{ty}`")),
             GenError::Halt(Halt::Fatal(d) | Halt::Check(d)) => *d,
             GenError::Halt(Halt::Fail(f)) => {
                 Diag::error("E-GEN", span, format!("a claim failed with {} while generating", f.name))
@@ -124,7 +128,7 @@ pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result
             return Ok(v);
         }
     }
-    Err(GenError::Exhausted(spec_lang_engine::display::show_ty(it.prog, ty)))
+    Err(GenError::Exhausted(show_ty(it.prog, ty)))
 }
 
 fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
@@ -135,10 +139,13 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
         Ty::Int => Value::Int(draw::int(draw.rng)),
         Ty::Text => Value::text(&draw::text(draw.rng)),
-        Ty::Range { lo, hi, inclusive } => {
-            let (rng, hi) = (&mut *draw.rng, if *inclusive { *hi } else { hi - 1 });
-            Value::Int(if rng.chance(1, 5) { if rng.chance(1, 2) { *lo } else { hi } } else { rng.between(*lo, hi) })
-        }
+        Ty::Range(r) if r.base == Ty::Int => match r.whole() {
+            Ok((lo, hi)) => {
+                let (rng, hi) = (&mut *draw.rng, if r.inclusive { hi } else { hi - 1 });
+                Value::Int(if rng.chance(1, 5) { if rng.chance(1, 2) { lo } else { hi } } else { rng.between(lo, hi) })
+            }
+            Err(_) => return Err(GenError::Undrawn(show_ty(prog, ty))),
+        },
         Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) if draw.at_the_end(ty) => empty(it),
         Ty::Option(inner) => {
             if draw.rng.chance(1, 3) {
@@ -164,29 +171,52 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             Value::Map(Rc::new(m))
         }
         Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| value(it, draw, t)).collect::<Result<_, _>>()?)),
-        Ty::Where(b, _) => value(it, draw, b)?,
-        Ty::Named(t) => match &prog.ty(*t).def {
-            TypeDef::Alias(a) => value(it, draw, a)?,
-            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, fields)?)),
+        Ty::Where(t, _) | Ty::Atomic(t) | Ty::Replicated(t, _) => value(it, draw, t)?,
+        Ty::Named(t, args) => match &prog.ty(*t).def {
+            TypeDef::Alias(a) => value(it, draw, &a.subst(args))?,
+            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, args, fields)?)),
             TypeDef::Sum(vs) => {
                 let tags = draw.variants(*t, vs.len());
                 let tag = draw.rng.pick(&tags).copied().unwrap_or(0);
                 let fields = vs.get(tag as usize).map_or(&[][..], |v| &v.fields);
-                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, fields)?))
+                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, args, fields)?))
             }
             TypeDef::Rules(_) => return Err(GenError::Exhausted("a rule set".into())),
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
+        Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
+        Ty::Bytes
+        | Ty::Time
+        | Ty::Regex
+        | Ty::Url
+        | Ty::Date
+        | Ty::Token
+        | Ty::Data
+        | Ty::Float
+        | Ty::Word(_)
+        | Ty::Decimal(_)
+        | Ty::Qty(..)
+        | Ty::Param(_)
+        | Ty::Id(_)
+        | Ty::Range(_)
+        | Ty::Len(..)
+        | Ty::Array(..) => return Err(GenError::Undrawn(show_ty(prog, ty))),
     })
 }
 
 /// The fields of one value of `t`, in order.
-fn parts(it: &mut Interp<'_>, draw: &mut Draw<'_>, t: TypeId, fields: &[Field]) -> Result<Vec<Value>, GenError> {
+fn parts(
+    it: &mut Interp<'_>,
+    draw: &mut Draw<'_>,
+    t: TypeId,
+    args: &[TyArg],
+    fields: &[Field],
+) -> Result<Vec<Value>, GenError> {
     let around = draw.left;
     if draw.shapes.is_recursive(t) {
         draw.left = around.saturating_sub(1);
     }
-    let out = fields.iter().map(|f| value(it, draw, &f.ty)).collect();
+    let out = fields.iter().map(|f| value(it, draw, &f.ty.subst(args))).collect();
     draw.left = around;
     out
 }

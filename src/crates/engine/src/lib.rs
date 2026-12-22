@@ -16,6 +16,7 @@ pub mod display;
 mod error;
 mod eval;
 mod interp;
+mod machine;
 mod stdlib;
 pub mod value;
 pub mod world;

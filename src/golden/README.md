@@ -5,7 +5,7 @@ Programs `spec-lang test` must refuse, warn about or block, and what it must say
 ```text
 <CODE>/<name>/main.slg      one program; more .slg files when it needs more modules
 <CODE>/<name>/want.txt      optional: the whole report
-<CODE>/<name>/want.json     optional: the whole `--json` report
+<CODE>/<name>/want.json     optional: the whole `--json` reply, laid out over lines
 <CODE>/<name>/src/, libs/   instead of main.slg, when the program needs a library of its own
 ```
 

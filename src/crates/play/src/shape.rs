@@ -87,8 +87,8 @@ pub fn world(it: &Interp<'_>) -> Json {
     let states =
         p.states.iter().zip(&it.world.states).map(|(s, v)| cell(p, &p.module(s.info.module).name, &s.info.name, v));
     let outside = p.handlers.iter().zip(&it.handlers).flat_map(|(h, held)| {
-        let params = h.pretend.iter().flat_map(|x| &x.state);
-        params.zip(held).filter(|(_, v)| !is_empty(v)).map(|(x, v)| cell(p, &h.name, &x.name, v))
+        let params = h.pretend.into_iter().flat_map(|x| &p.pretend(x).state);
+        params.zip(held).filter(|(_, v)| !is_empty(v)).map(|(x, v)| cell(p, &h.info.name, &x.name, v))
     });
     states.chain(outside).collect()
 }

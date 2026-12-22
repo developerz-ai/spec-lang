@@ -12,7 +12,7 @@
 
 use crate::facts::{Facts, Kind};
 use crate::text;
-use spec_lang_ir::{DeclRef, Field, Param, Ty, TypeDef, TypeId};
+use spec_lang_ir::{DeclRef, Field, Param, Ty, TyArg, TypeDef, TypeId};
 use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
@@ -70,13 +70,14 @@ pub struct Relation {
 /// and the map key it is found by.
 fn targets(ty: &Ty, mult: &str, key: &str, f: &Facts<'_>, out: &mut Vec<(TypeId, String, String)>) {
     match ty {
-        Ty::Unit | Ty::Bool | Ty::Int | Ty::Text | Ty::Range { .. } | Ty::Trace(_) => {}
-        Ty::Named(id) => out.push((*id, mult.to_string(), key.to_string())),
+        Ty::Named(id, args) => {
+            out.push((*id, mult.to_string(), key.to_string()));
+            args.iter().filter_map(TyArg::ty).for_each(|t| targets(t, mult, key, f, out));
+        }
         Ty::Option(t) => targets(t, if mult == "1" { "0..1" } else { mult }, key, f, out),
-        Ty::List(t) | Ty::Set(t) => targets(t, "0..*", key, f, out),
+        Ty::List(t) | Ty::Set(t) | Ty::Array(t, _) => targets(t, "0..*", key, f, out),
         Ty::Map(k, v) => targets(v, "0..*", &format!(" [{}]", f.ty_text(k)), f, out),
-        Ty::Tuple(ts) => ts.iter().for_each(|t| targets(t, mult, key, f, out)),
-        Ty::Where(base, _) => targets(base, mult, key, f, out),
+        _ => ty.inside().into_iter().for_each(|t| targets(t, mult, key, f, out)),
     }
 }
 
@@ -85,7 +86,7 @@ fn claims<'a>(ty: &'a Ty, f: &Facts<'_>, out: &mut Vec<String>) -> &'a Ty {
     match ty {
         Ty::Where(base, claim) => {
             let inner = claims(base, f, out);
-            out.push(f.src(claim.expr.span));
+            out.push(f.src(f.p.claim(claim.id).expr.span));
             inner
         }
         t => t,
@@ -169,9 +170,9 @@ pub fn class_diagram(f: &Facts<'_>) -> ClassDiagram {
                     }
                 }
             }
-            TypeDef::Rules(rules) => {
+            TypeDef::Rules(set) => {
                 c.stereotype = "rule set".to_string();
-                c.attributes = rules.iter().map(|r| f.short_of(DeclRef::Rule(*r))).collect();
+                c.attributes = set.rules.iter().map(|r| f.short_of(DeclRef::Rule(*r))).collect();
             }
         }
         d.classes.push(c);

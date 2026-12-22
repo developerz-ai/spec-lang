@@ -8,13 +8,13 @@ A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir 
 
 ## What a side reports
 
-One JSON object per check, on its own line of standard output, in any order:
+One JSON object per check, on its own line of standard output, in any order; the engine's are the `result.checks` of its [reply](../../src/README.md#the-reply):
 
-| Field | Every side but the engine | The engine |
-|---|---|---|
-| name | `"check"`: the declaration's path; `<path> case[<i>]` for row `i`, from 0, of a `@cases` table | `"decl"`, `"kind"`; rows of one `@cases` table are numbered in the order they are reported |
-| `"status"` | `"pass"`, `"fail"`, `"blocked"` | the same |
-| `"digest"` | when the status is `pass`: 16 hex digits, below | the same |
+| Field | Is |
+|---|---|
+| `"check"` | the declaration's path; `<path> case[<i>]` for row `i`, from 0, of a `@cases` table |
+| `"status"` | `"pass"`, `"fail"`, `"blocked"` |
+| `"digest"` | when the status is `pass`: 16 hex digits, below |
 
 Two sides agree on a check when their statuses and their digests are equal; a passing check without a digest agrees with nothing. Other fields are ignored.
 

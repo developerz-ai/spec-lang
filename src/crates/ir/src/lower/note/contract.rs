@@ -31,14 +31,15 @@ impl Lowerer {
                     _ => None,
                 };
                 if let Some(h) = self.prog.handlers.iter().find(|h| h.labels.contains(&label)) {
-                    let Some(visible) = self.visible_handler(m, &h.name, a.span)? else {
+                    let Some(visible) = self.visible_handler(m, &h.info.name, a.span)? else {
+                        let library = self.prog.declared_by(&h.info);
                         return Err(IrError::error(
                             "E-NAME-UNKNOWN",
                             a.span,
-                            format!("`{label}` comes from the `{}` library: add `use {};`", h.library, h.library),
+                            format!("`{label}` comes from the `{library}` library: add `use {library};`"),
                         ));
                     };
-                    subject.into_iter().for_each(|s| self.record(s.span, NameTarget::Handler(visible)));
+                    subject.into_iter().for_each(|s| self.record(s.span, NameTarget::Decl(DeclRef::Handler(visible))));
                 } else {
                     subject.into_iter().for_each(|s| self.record_state(m, s));
                 }

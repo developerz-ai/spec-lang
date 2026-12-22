@@ -2,7 +2,7 @@
 //! parameter, and a `where` claim, which holds of a value in every world. A state or a world effect there is
 //! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`.
 
-use crate::effects::{Effects, direct, stated};
+use crate::effects::{Effects, body, direct};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
@@ -49,11 +49,20 @@ impl Closed<'_> {
             DeclRef::Rule(r) => defaults(&p.rule(r).params),
             DeclRef::Test(t) => defaults(&p.test(t).params),
             DeclRef::Law(l) => defaults(&p.law(l).params),
-            DeclRef::App(_) => Vec::new(),
+            DeclRef::Event(e) => defaults(&p.event(e).params),
+            DeclRef::Pretend(h) => {
+                defaults(&p.pretend(h).config).into_iter().chain(defaults(&p.pretend(h).state)).collect()
+            }
+            DeclRef::App(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => Vec::new(),
         };
         let mut claims = Vec::new();
         types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
-        out.extend(claims.into_iter().filter_map(|c| self.reads("a claim", &c.expr)));
+        out.extend(claims.into_iter().filter_map(|c| self.reads("a claim", &p.claim(c).expr)));
         out.into_iter().map(|x| x.with_decl(p.qualified(p.info(d)))).collect()
     }
 
@@ -101,10 +110,7 @@ impl Closed<'_> {
                 continue;
             }
             let decl = self.p.func(f);
-            let own = match &decl.foreign {
-                Some(_) => stated(self.p, &decl.uses),
-                None => direct(self.p, &[&decl.body]),
-            };
+            let own = body(self.p, &decl.body, &decl.uses);
             let mut path = vec![f];
             while let Some(Some(from)) = path.last().and_then(|f| came.get(f)) {
                 path.push(*from);

@@ -2,7 +2,7 @@
 //! pasted back into a test.
 
 use crate::value::Value;
-use spec_lang_ir::{Program, Ty, TypeDef};
+use spec_lang_ir::{Program, Ty, TyText, TypeDef};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -128,23 +128,5 @@ pub fn quote(t: &str, out: &mut String) {
 
 /// A type as written in source: `Set[Tag]`, `Text where ...`.
 pub fn show_ty(p: &Program, t: &Ty) -> String {
-    match t {
-        Ty::Unit => "()".into(),
-        Ty::Bool => "Bool".into(),
-        Ty::Int => "Int".into(),
-        Ty::Text => "Text".into(),
-        Ty::Named(id) => p.ty(*id).info.name.clone(),
-        Ty::Option(x) => format!("Option[{}]", show_ty(p, x)),
-        Ty::List(x) => format!("List[{}]", show_ty(p, x)),
-        Ty::Set(x) => format!("Set[{}]", show_ty(p, x)),
-        Ty::Map(k, v) => format!("Map[{}, {}]", show_ty(p, k), show_ty(p, v)),
-        Ty::Tuple(xs) => {
-            format!("({}{}", xs.iter().map(|x| show_ty(p, x)).collect::<Vec<_>>().join(", "), tuple_end(xs.len()))
-        }
-        Ty::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
-        Ty::Where(b, c) => format!("{} where {}", show_ty(p, b), p.snippet(c.expr.span)),
-        Ty::Trace(rs) => {
-            format!("Trace[{}]", rs.iter().map(|r| p.rule(*r).info.name.clone()).collect::<Vec<_>>().join(" | "))
-        }
-    }
+    TyText { p, name: &|d| p.info(d).name.clone(), claim: &str::to_string }.ty(t)
 }

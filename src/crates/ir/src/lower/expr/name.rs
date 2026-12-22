@@ -4,7 +4,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::scope::Binding;
 use crate::program::NONE_TAG;
@@ -31,7 +31,7 @@ impl Lowerer {
         let kind = match b {
             Binding::Decl(DeclRef::Const(c)) => ExprKind::Const(c),
             Binding::Decl(DeclRef::State(s)) => {
-                if cx.body == Body::Claim {
+                if cx.body == BodyKind::Claim {
                     return Err(IrError::error(
                         "E-EFFECT-KIND",
                         span,

@@ -1,10 +1,9 @@
 //! What declarations of several kinds share: fields, parameters, a result, a body.
 
 use crate::error::IrError;
-use crate::expr::*;
 use crate::ids::ModuleId;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, Tail};
@@ -18,17 +17,17 @@ impl Lowerer {
             };
             let ty = self.lower_ty(m, ty)?;
             let default = match &p.default {
-                Some(d) => Some(self.lower_expr(&mut Cx::new(m, Body::Value), d)?),
+                Some(d) => Some(self.lower_expr(&mut Cx::new(m, BodyKind::Value), d)?),
                 None => None,
             };
-            out.push(Field { name: new_field(&out, &p.name)?, ty, default, span: p.span });
+            out.push(Field { name: new_field(&out, &p.name)?, ty, default, labels: Vec::new(), span: p.span });
         }
         Ok(out)
     }
 
     pub(super) fn lower_params(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Param>> {
         let mut out = Vec::new();
-        let mut cx = Cx::new(m, Body::Value);
+        let mut cx = Cx::new(m, BodyKind::Value);
         for p in decl.params.iter().flatten() {
             if let Some(n) = p.notes.first() {
                 return Err(IrError::unsupported(n.span, "notes on parameters"));
@@ -46,7 +45,14 @@ impl Lowerer {
                 None => None,
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
-            out.push(Param { name: p.name.name.clone(), ty, default, span: p.span });
+            out.push(Param {
+                name: p.name.name.clone(),
+                mode: Mode::Val,
+                ty,
+                default,
+                labels: Vec::new(),
+                span: p.span,
+            });
         }
         Ok(out)
     }
@@ -61,7 +67,7 @@ impl Lowerer {
         }
     }
 
-    pub(super) fn params_cx(&self, m: ModuleId, body: Body, params: &Option<Vec<ast::Param>>) -> Cx {
+    pub(super) fn params_cx(&self, m: ModuleId, body: BodyKind, params: &Option<Vec<ast::Param>>) -> Cx {
         let mut cx = Cx::new(m, body);
         for p in params.iter().flatten() {
             self.push_local(&mut cx, &p.name.name, false, p.name.span);
@@ -77,12 +83,6 @@ impl Lowerer {
         }
         Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
     }
-}
-
-/// A foreign declaration's body: the hole `?foreign`, so a reader that does
-/// not know [`Foreign`] meets a hole, never a wrong value.
-pub(super) fn foreign_body(f: Foreign) -> (Expr, Option<Foreign>) {
-    (Expr::new(ExprKind::Hole("foreign".to_string()), f.span), Some(f))
 }
 
 /// The name of a field none of `fields` has.

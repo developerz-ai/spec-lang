@@ -1,9 +1,9 @@
 //! Walking expressions, every sub-expression once, lambda bodies included; and what a declaration writes.
 
 use crate::expr::*;
-use crate::ids::{DeclRef, RuleId};
-use crate::program::{Case, Given, Param, Program, TypeDef};
-use crate::ty::{Claim, Ty};
+use crate::ids::{ClaimId, DeclRef, RuleId, TypeId};
+use crate::program::*;
+use crate::ty::Ty;
 
 /// Call `f` on `e` and every expression inside it, pre-order. Lambda bodies
 /// are followed through the program's lambda table; types' claims are not.
@@ -79,7 +79,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             go(value);
             go(fallback);
         }
-        ExprKind::Fail(fl) => fl.args.iter().for_each(go),
+        ExprKind::Fail(fl) => fl.args.iter().flatten().for_each(go),
         ExprKind::Match { scrutinee, arms } => {
             go(scrutinee);
             for a in arms {
@@ -111,21 +111,14 @@ pub fn walk_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Expr))
 }
 
 pub fn walk_stmt<'a>(p: &'a Program, s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
-    let place = |pl: &'a Place, f: &mut dyn FnMut(&'a Expr)| {
-        for st in &pl.path {
-            if let PlaceStep::Index(k) = st {
-                f(k);
-            }
-        }
-    };
     match &s.kind {
         StmtKind::Let { value, .. } => walk_expr(p, value, f),
-        StmtKind::Assign { place: pl, value } => {
-            place(pl, &mut |x| walk_expr(p, x, f));
+        StmtKind::Assign { place, value } => {
+            keys(place).for_each(|x| walk_expr(p, x, f));
             walk_expr(p, value, f);
         }
-        StmtKind::Mutate { place: pl, args, .. } => {
-            place(pl, &mut |x| walk_expr(p, x, f));
+        StmtKind::Mutate { place, args, .. } => {
+            keys(place).for_each(|x| walk_expr(p, x, f));
             args.iter().for_each(|x| walk_expr(p, x, f));
         }
         StmtKind::Expr(e) | StmtKind::Assert(e) => walk_expr(p, e, f),
@@ -147,7 +140,7 @@ pub fn walk_stmt<'a>(p: &'a Program, s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
             walk_expr(p, subject, f);
             match expect {
                 Expect::Value(e) => walk_expr(p, e, f),
-                Expect::Fail(fl) => fl.args.iter().for_each(|x| walk_expr(p, x, f)),
+                Expect::Fail(fl) => fl.args.iter().flatten().for_each(|x| walk_expr(p, x, f)),
             }
         }
     }
@@ -203,35 +196,19 @@ fn stmts_shallow<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
     }
 }
 
-/// Every named type a type mentions, claims' expressions excluded.
-pub fn named_types(t: &Ty, out: &mut Vec<crate::ids::TypeId>) {
-    match t {
-        Ty::Named(id) => out.push(*id),
-        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => named_types(x, out),
-        Ty::Map(k, v) => {
-            named_types(k, out);
-            named_types(v, out);
-        }
-        Ty::Tuple(xs) => xs.iter().for_each(|x| named_types(x, out)),
-        Ty::Where(b, _) => named_types(b, out),
-        _ => {}
+/// Every declared type a type mentions, claims' expressions and brands excluded.
+pub fn named_types(t: &Ty, out: &mut Vec<TypeId>) {
+    if let Ty::Named(id, _) = t {
+        out.push(*id);
     }
+    t.inside().into_iter().for_each(|x| named_types(x, out));
 }
 
-/// Every claim written in a type; a named type's claims are its own.
-pub fn claims_in<'a>(t: &'a Ty, out: &mut Vec<&'a Claim>) {
-    match t {
-        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => claims_in(x, out),
-        Ty::Map(k, v) => {
-            claims_in(k, out);
-            claims_in(v, out);
-        }
-        Ty::Tuple(xs) => xs.iter().for_each(|x| claims_in(x, out)),
-        Ty::Where(b, c) => {
-            claims_in(b, out);
-            out.push(c);
-        }
-        _ => {}
+/// Every claim written in a type, those inside it first; a named type's claims are its own.
+pub fn claims_in(t: &Ty, out: &mut Vec<ClaimId>) {
+    t.inside().into_iter().for_each(|x| claims_in(x, out));
+    if let Ty::Where(_, claim) = t {
+        out.push(claim.id);
     }
 }
 
@@ -268,7 +245,22 @@ pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
             walk_stmts_in_block(p, &p.test(t).body, &mut |s| out.extend(let_type(s)));
         }
         DeclRef::Law(l) => out.extend(p.law(l).params.iter().map(|x| &x.ty)),
-        DeclRef::App(_) => {}
+        DeclRef::Event(e) => out.extend(p.event(e).params.iter().map(|x| &x.ty)),
+        DeclRef::Handler(h) => {
+            for op in &p.handler(h).ops {
+                out.extend(op.params.iter().flatten().map(|x| &x.ty).chain(&op.result));
+            }
+        }
+        DeclRef::Pretend(h) => {
+            let h = p.pretend(h);
+            out.extend(h.config.iter().chain(&h.state).map(|x| &x.ty));
+        }
+        DeclRef::Note(n) => out.extend(p.note(n).params.iter().filter_map(|x| x.ty.declared())),
+        DeclRef::Kind(k) => match &p.kind(k).body {
+            BodyRule::Of(ty) => out.push(ty),
+            BodyRule::None | BodyRule::Own => {}
+        },
+        DeclRef::App(_) | DeclRef::Flow(_) | DeclRef::Device(_) => {}
     }
     for e in exprs_of(p, d) {
         out.extend(let_types(p, e));
@@ -278,59 +270,133 @@ pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
 
 /// Every expression `d` holds, but the claims of its types and the steps of a test's body.
 pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
-    fn defaults(params: &[Param]) -> impl Iterator<Item = &Expr> {
-        params.iter().filter_map(|x| x.default.as_ref())
-    }
-    fn cases(cases: &[Case]) -> impl Iterator<Item = &Expr> {
-        cases.iter().flat_map(|c| {
-            let expected = match &c.expect {
-                Expect::Value(e) => std::slice::from_ref(e),
-                Expect::Fail(f) => f.args.as_slice(),
-            };
-            c.args.iter().flatten().chain(expected)
-        })
-    }
+    let info = p.info(d);
+    let mut out: Vec<&Expr> = info.labels.iter().filter_map(label).collect();
+    out.extend(info.words.iter().flat_map(NoteUse::exprs));
     match d {
         DeclRef::Type(t) => match &p.ty(t).def {
-            TypeDef::Record(fields) => fields.iter().filter_map(|f| f.default.as_ref()).collect(),
-            _ => Vec::new(),
+            TypeDef::Record(fields) => fields.iter().for_each(|f| field(f, &mut out)),
+            TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).for_each(|f| field(f, &mut out)),
+            TypeDef::Alias(_) | TypeDef::Rules(_) => {}
         },
-        DeclRef::Const(c) => vec![&p.constant(c).value],
-        DeclRef::State(s) => p.state(s).init.iter().collect(),
+        DeclRef::Const(c) => out.push(&p.constant(c).value),
+        DeclRef::State(s) => out.extend(&p.state(s).init),
         DeclRef::Fn(f) => {
             let f = p.func(f);
-            defaults(&f.params).chain([&f.body]).chain(cases(&f.cases)).collect()
+            params(&f.params, &mut out);
+            out.extend(f.access.iter().flat_map(guard));
+            out.extend(f.pre.iter().map(|c| &c.cond));
+            out.extend(f.body.expr());
+            out.extend(f.post.iter().map(|c| &c.cond));
+            cases(&f.cases, &mut out);
         }
         DeclRef::Rule(r) => {
             let r = p.rule(r);
-            defaults(&r.params).chain(r.guards.iter().map(|g| &g.cond)).chain([&r.body]).collect()
+            params(&r.params, &mut out);
+            out.extend(r.triggers.iter().flat_map(Trigger::exprs));
+            out.extend(called(r));
         }
         DeclRef::Test(t) => {
             let t = p.test(t);
-            let given = t.given.iter().filter_map(|g| match g {
-                Given::State { value, .. } => Some(value),
-                Given::Test { .. } => None,
-            });
-            defaults(&t.params).chain(given).chain(cases(&t.cases)).collect()
+            params(&t.params, &mut out);
+            for g in &t.given {
+                match g {
+                    Given::Place { place, value, .. } => {
+                        out.extend(keys(place));
+                        out.push(value);
+                    }
+                    Given::Test { .. } => {}
+                    Given::Do { call, .. } => out.push(call),
+                    Given::Install { args, .. } => out.extend(args.iter().flatten()),
+                }
+            }
+            cases(&t.cases, &mut out);
         }
-        DeclRef::Law(l) => defaults(&p.law(l).params).chain([&p.law(l).body]).collect(),
-        DeclRef::App(_) => Vec::new(),
+        DeclRef::Law(l) => {
+            params(&p.law(l).params, &mut out);
+            out.push(&p.law(l).body);
+        }
+        DeclRef::App(a) => out.extend(p.app(a).notes.iter().flat_map(NoteUse::exprs)),
+        DeclRef::Event(e) => params(&p.event(e).params, &mut out),
+        DeclRef::Handler(h) => p.handler(h).ops.iter().flat_map(|o| &o.params).for_each(|x| params(x, &mut out)),
+        DeclRef::Pretend(h) => {
+            let h = p.pretend(h);
+            params(&h.config, &mut out);
+            params(&h.state, &mut out);
+            out.extend(h.arms.iter().flatten().map(|a| &a.body));
+        }
+        DeclRef::Note(n) => out.extend(p.note(n).params.iter().flat_map(|x| &x.default).flat_map(NoteValue::exprs)),
+        DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => {}
+    }
+    out
+}
+
+/// The keys a place goes through.
+fn keys(place: &Place) -> impl Iterator<Item = &Expr> {
+    place.path.iter().filter_map(|step| match step {
+        PlaceStep::Index(k) => Some(k),
+        PlaceStep::Field(_) => None,
+    })
+}
+
+/// What a call of a rule evaluates, in its order: what it checks first, its body, what must hold after.
+fn called(r: &RuleDecl) -> impl Iterator<Item = &Expr> {
+    let moves = r.entry_moves.iter().flat_map(|m| keys(&m.place));
+    let first = r.access.iter().flat_map(guard).chain(&r.idempotent).chain(moves).chain(r.pre.iter().map(|c| &c.cond));
+    first.chain(r.guards.iter().flat_map(guard)).chain(r.body.expr()).chain(r.post.iter().map(|c| &c.cond))
+}
+
+fn guard(g: &Guard) -> impl Iterator<Item = &Expr> {
+    std::iter::once(&g.cond).chain(g.error.args.iter().flatten())
+}
+
+/// The expression a label holds.
+pub(crate) fn label(l: &Label) -> Option<&Expr> {
+    match l {
+        Label::Tenant(of) => of.as_ref(),
+        Label::Pii | Label::Secret | Label::Readers(_) => None,
     }
 }
 
-/// Whether a call of `r` can reach a `foreign` fn or rule through its guards
-/// and body.
+fn field<'a>(f: &'a Field, out: &mut Vec<&'a Expr>) {
+    out.extend(&f.default);
+    out.extend(f.labels.iter().filter_map(label));
+}
+
+fn params<'a>(params: &'a [Param], out: &mut Vec<&'a Expr>) {
+    for x in params {
+        out.extend(&x.default);
+        out.extend(x.labels.iter().filter_map(label));
+    }
+}
+
+fn cases<'a>(cases: &'a [Case], out: &mut Vec<&'a Expr>) {
+    for c in cases {
+        out.extend(c.args.iter().flatten());
+        match &c.expect {
+            Expect::Value(e) => out.push(e),
+            Expect::Fail(f) => out.extend(f.args.iter().flatten()),
+        }
+    }
+}
+
+/// Whether a call of `r` can reach a `foreign` fn or rule through what it checks and its body.
 pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
     let mut seen = vec![Callee::Rule(r)];
     let mut todo = vec![Callee::Rule(r)];
     while let Some(c) = todo.pop() {
-        let exprs: Vec<&Expr> = match c {
-            Callee::Fn(f) if prog.func(f).foreign.is_some() => return true,
-            Callee::Rule(x) if prog.rule(x).foreign.is_some() => return true,
-            Callee::Fn(f) => vec![&prog.func(f).body],
-            Callee::Rule(x) => prog.rule(x).guards.iter().map(|g| &g.cond).chain([&prog.rule(x).body]).collect(),
-            _ => continue,
+        let (body, exprs): (&Body, Vec<&Expr>) = match c {
+            Callee::Fn(f) => {
+                let f = prog.func(f);
+                let conditions = f.pre.iter().chain(&f.post).map(|c| &c.cond);
+                (&f.body, conditions.chain(f.body.expr()).collect())
+            }
+            Callee::Rule(r) => (&prog.rule(r).body, called(prog.rule(r)).collect()),
+            Callee::Record(_) | Callee::Variant(..) | Callee::Effect(_) => continue,
         };
+        if body.foreign().is_some() {
+            return true;
+        }
         for e in exprs {
             walk_expr(prog, e, &mut |x| {
                 if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind

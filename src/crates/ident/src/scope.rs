@@ -30,8 +30,9 @@ impl<'p> Scope<'p> {
         }
         for lib in m.vocabularies.iter().filter_map(|name| p.library(name)) {
             scope.add(&lib.name, Meaning::Library(&lib.name));
-            lib.notes.iter().for_each(|n| scope.add(&n.name, Meaning::Library(&n.library)));
-            lib.handlers.iter().map(|h| p.handler(*h)).for_each(|h| scope.add(&h.name, Meaning::Library(&h.library)));
+            let notes = p.words(lib).notes.iter().map(|n| &p.note(*n).info);
+            let words = notes.chain(p.library_handlers(lib).map(|h| &p.handler(h).info));
+            words.for_each(|w| scope.add(&w.name, Meaning::Library(p.declared_by(w))));
         }
         scope
     }

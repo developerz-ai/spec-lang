@@ -46,3 +46,7 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
 | a lint | `crates/check/src/lint.rs` |
 | a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
+| the family of a code, the lesson it teaches | `crates/diag/families.md`, `crates/diag/lessons.md` |
+| what a word means, what refers to what | `crates/ir/src/names.rs`, `crates/ir/src/refs.rs` |
+| a verb (`test`, `view`, `build`), or the reply of `--json` | `crates/verbs/src/`; the command line only is `crates/cli/src/` |
+| what a declaration is after a rename or an edit | `crates/ident/src/` |

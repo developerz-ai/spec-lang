@@ -3,8 +3,9 @@
 
 use crate::ids::TypeId;
 use crate::program::{Field, Program, TypeDef};
-use crate::ty::{Claim, Ty};
+use crate::ty::{ClaimUse, Ty, TyArg};
 use crate::visit::named_types;
+use std::borrow::Cow;
 
 /// The height of a value is its number of nested constructors: a number or a text has 0, `[]`, `none` and `Open` 1,
 /// `Node(Leaf, right: Leaf)` 2. The height of a type is that of its smallest values.
@@ -91,12 +92,37 @@ impl Shapes {
 
     fn ty(&self, t: &Ty) -> Option<u32> {
         match t {
-            Ty::Unit | Ty::Bool | Ty::Int | Ty::Text | Ty::Range { .. } | Ty::Trace(_) => Some(0),
+            Ty::Unit
+            | Ty::Bool
+            | Ty::Int
+            | Ty::Text
+            | Ty::Bytes
+            | Ty::Time
+            | Ty::Regex
+            | Ty::Url
+            | Ty::Date
+            | Ty::Token
+            | Ty::Data
+            | Ty::Float
+            | Ty::Word(_)
+            | Ty::Decimal(_)
+            | Ty::Qty(..)
+            | Ty::Id(_)
+            | Ty::Range(_)
+            | Ty::RangeOf(_)
+            | Ty::Func(..)
+            | Ty::Trace(_)
+            // What stands for it is judged where it is written, as an argument.
+            | Ty::Param(_) => Some(0),
             // The empty one.
             Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) => Some(1),
             Ty::Tuple(items) => self.around(items.iter()),
-            Ty::Where(base, _) => self.ty(base),
-            Ty::Named(id) => self.height(*id),
+            Ty::Array(item, _) => self.around([&**item].into_iter()),
+            Ty::Len(t, ..) | Ty::Where(t, _) | Ty::Replicated(t, _) | Ty::Atomic(t) => self.ty(t),
+            // As if every value of an instance held one of each argument.
+            Ty::Named(id, args) => {
+                args.iter().filter_map(TyArg::ty).try_fold(self.height(*id)?, |high, t| Some(high.max(self.ty(t)?)))
+            }
         }
     }
 }
@@ -127,31 +153,56 @@ fn reach(parts: &[Vec<TypeId>], from: usize) -> Vec<bool> {
     seen
 }
 
-/// Whether a value of the right shape can still fail to be a `ty`: a range or a claim is left to check. What a record
-/// or a sum holds is not looked at: its fields were checked when it was built, and at every write since.
+/// Whether a value of the right shape can still fail to be a `ty`: a range, a size or a claim is left to check. What a
+/// record or a sum holds is not looked at: its fields were checked when it was built, and at every write since.
 pub fn is_refined(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Range { .. } | Ty::Where(..) => true,
-        Ty::Option(t) | Ty::List(t) | Ty::Set(t) => is_refined(p, t),
-        Ty::Map(k, v) => is_refined(p, k) || is_refined(p, v),
-        Ty::Tuple(ts) => ts.iter().any(|t| is_refined(p, t)),
-        Ty::Named(id) => matches!(&p.ty(*id).def, TypeDef::Alias(a) if is_refined(p, a)),
-        Ty::Unit | Ty::Bool | Ty::Int | Ty::Text | Ty::Trace(_) => false,
+        Ty::Range(_) | Ty::Len(..) | Ty::Where(..) | Ty::Word(_) | Ty::Array(..) => true,
+        Ty::Named(id, args) => match &p.ty(*id).def {
+            TypeDef::Alias(a) => is_refined(p, &a.subst(args)),
+            TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => false,
+        },
+        _ => ty.inside().into_iter().any(|t| is_refined(p, t)),
     }
 }
 
 /// `ty` without its aliases and claims, and those claims, the innermost first.
-pub fn open<'a>(p: &'a Program, ty: &'a Ty) -> (&'a Ty, Vec<&'a Claim>) {
+pub fn open<'a>(p: &'a Program, ty: impl Into<Cow<'a, Ty>>) -> (Cow<'a, Ty>, Vec<ClaimUse>) {
+    let mut claims = Vec::new();
+    let mut at = ty.into();
+    loop {
+        let next = match at {
+            Cow::Borrowed(t) => under(p, t, &mut claims),
+            Cow::Owned(ref t) => under(p, t, &mut claims).map(|t| Cow::Owned(t.into_owned())),
+        };
+        match next {
+            Some(t) => at = t,
+            None => break,
+        }
+    }
+    claims.reverse();
+    (at, claims)
+}
+
+/// The type one alias or one claim is around.
+fn under<'a>(p: &'a Program, ty: &'a Ty, claims: &mut Vec<ClaimUse>) -> Option<Cow<'a, Ty>> {
     match ty {
         Ty::Where(base, claim) => {
-            let (inner, mut claims) = open(p, base);
-            claims.push(claim);
-            (inner, claims)
+            claims.push(claim.clone());
+            Some(Cow::Borrowed(base))
         }
-        Ty::Named(id) => match &p.ty(*id).def {
-            TypeDef::Alias(a) => open(p, a),
-            _ => (ty, Vec::new()),
+        Ty::Named(id, args) => match &p.ty(*id).def {
+            TypeDef::Alias(a) => Some(a.subst(args)),
+            TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => None,
         },
-        _ => (ty, Vec::new()),
+        _ => None,
+    }
+}
+
+/// A type inside `t`, borrowed from where `t` is written unless arguments made it.
+pub fn within<'a>(t: &Cow<'a, Ty>, part: impl Fn(&Ty) -> Option<&Ty>) -> Option<Cow<'a, Ty>> {
+    match t {
+        Cow::Borrowed(t) => part(t).map(Cow::Borrowed),
+        Cow::Owned(t) => part(t).cloned().map(Cow::Owned),
     }
 }

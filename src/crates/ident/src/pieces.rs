@@ -159,6 +159,10 @@ impl<'l, 'p> Reader<'l, 'p> {
         match self.cx.recorded(span.file, span.lo) {
             Some(NameTarget::Module(_)) if place.before_dot => return true,
             Some(NameTarget::Module(m)) => self.out.push(Piece::Module(*m)),
+            Some(NameTarget::Decl(d)) if p.is_word(*d) => {
+                self.push(text.to_string());
+                self.out.push(Piece::Library(p.declared_by(p.info(*d))));
+            }
             Some(NameTarget::Decl(d)) => self.out.push(Piece::Decl(*d)),
             Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
             Some(NameTarget::Local(bound)) => {
@@ -170,14 +174,8 @@ impl<'l, 'p> Reader<'l, 'p> {
                 let n = *self.locals.entry((bound.lo, bound.hi)).or_insert(next);
                 self.out.push(Piece::Local(n));
             }
-            Some(NameTarget::Handler(h)) => {
-                self.push(text.to_string());
-                self.out.push(Piece::Library(&p.handler(*h).library));
-            }
-            Some(NameTarget::Note { library }) => {
-                self.push(text.to_string());
-                self.out.push(Piece::Library(library));
-            }
+            // Its handler, the word before it, says which library.
+            Some(NameTarget::Op(_)) => self.push(text.to_string()),
             None => {
                 self.push(text.to_string());
                 // `x.name` and `name:` never name what a module declares.

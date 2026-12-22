@@ -13,12 +13,13 @@ fn module(text: &str) -> Program {
     load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()))
 }
 
-/// The declarations that the text of `d` names, its own name apart; a variant names its type.
+/// The declarations that the text of `d` names, its own name and the words of libraries apart; a variant names its
+/// type.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let span = p.info(d).span;
     let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
     let decls = within.filter_map(|n| match n.to {
-        NameTarget::Decl(to) => Some(to),
+        NameTarget::Decl(to) => (!p.is_word(to)).then_some(to),
         NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
         _ => None,
     });
@@ -31,7 +32,7 @@ fn rules_of(p: &Program, named: &BTreeSet<DeclRef>) -> BTreeSet<DeclRef> {
         DeclRef::Type(t) => Some(&p.ty(*t).def),
         _ => None,
     });
-    sets.filter_map(|def| if let TypeDef::Rules(rules) = def { Some(rules) } else { None })
+    sets.filter_map(|def| if let TypeDef::Rules(set) = def { Some(&set.rules) } else { None })
         .flatten()
         .map(|r| DeclRef::Rule(*r))
         .collect()

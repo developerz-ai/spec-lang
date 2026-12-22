@@ -1,82 +1,136 @@
-//! Option parsing for `spec-lang test`.
+//! Reading what follows a command: words, flags and their values, the same way for every command.
 
-/// Options of `spec-lang test`.
-#[derive(Debug)]
-pub struct TestArgs {
-    pub project: String,
-    pub seed: u64,
-    pub runs: u32,
-    pub traces: u32,
-    pub steps: u32,
-    /// Worker threads; results do not depend on it.
-    pub jobs: usize,
-    /// One JSON object per line instead of text.
-    pub json: bool,
-    /// With `json`: a passing check also has the digest of what it saw.
-    pub digests: bool,
-    /// Lint warnings fail the run.
-    pub deny_warnings: bool,
+use spec_lang_testing::Config;
+use spec_lang_verbs::Project;
+use std::path::{Path, PathBuf};
+
+/// The flags that say how much a run samples.
+pub const SAMPLING: [&str; 5] = ["--seed", "--runs", "--traces", "--steps", "--jobs"];
+
+#[derive(Debug, Default)]
+pub struct Args<'a> {
+    pub words: Vec<&'a str>,
+    flags: Vec<(&'a str, &'a str)>,
 }
 
-pub fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
-    let mut project = None;
-    let d = spec_lang_testing::Config::default();
-    let mut out = TestArgs {
-        project: String::new(),
-        seed: d.seed,
-        runs: d.runs,
-        traces: d.traces,
-        steps: d.steps,
-        jobs: d.jobs,
-        json: false,
-        digests: false,
-        deny_warnings: false,
-    };
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        let mut value = |name: &str| -> Result<u64, String> {
-            let v = it.next().ok_or_else(|| format!("{name} needs a value"))?;
-            v.parse::<u64>().map_err(|_| format!("{name}: not a number: {v}"))
-        };
-        match a.as_str() {
-            "--seed" => out.seed = value("--seed")?,
-            "--runs" => out.runs = narrow(value("--runs")?, "--runs")?,
-            "--traces" => out.traces = narrow(value("--traces")?, "--traces")?,
-            "--steps" => out.steps = narrow(value("--steps")?, "--steps")?,
-            "--jobs" => {
-                out.jobs = usize::try_from(value("--jobs")?).map_err(|_| "--jobs: too large".to_string())?.max(1)
+impl<'a> Args<'a> {
+    /// `switches` are the flags that stand alone, `options` those a value follows. Any other flag is an error.
+    pub fn read(args: &'a [String], switches: &[&str], options: &[&str]) -> Result<Args<'a>, String> {
+        let mut read = Args::default();
+        let mut rest = args.iter().map(String::as_str);
+        while let Some(arg) = rest.next() {
+            if !arg.starts_with('-') {
+                read.words.push(arg);
+            } else if switches.contains(&arg) {
+                read.flags.push((arg, ""));
+            } else if options.contains(&arg) {
+                let value = rest.next().filter(|v| !v.starts_with("--"));
+                read.flags.push((arg, value.ok_or_else(|| format!("{arg} needs a value"))?));
+            } else {
+                return Err(format!("unknown flag {arg}"));
             }
-            "--json" => out.json = true,
-            "--digests" => out.digests = true,
-            "--deny" => match it.next().map(String::as_str) {
-                Some("warnings") => out.deny_warnings = true,
-                other => return Err(format!("--deny takes `warnings`, found {other:?}")),
-            },
-            s if s.starts_with("--") => return Err(format!("unknown flag {s}")),
-            s if project.is_none() => project = Some(s.to_string()),
-            s => return Err(format!("unexpected argument {s:?}")),
+        }
+        Ok(read)
+    }
+
+    pub fn has(&self, flag: &str) -> bool {
+        self.flags.iter().any(|(f, _)| *f == flag)
+    }
+
+    /// Every value of a flag that may come several times.
+    pub fn values(&self, flag: &str) -> Vec<&'a str> {
+        self.flags.iter().filter(|(f, _)| *f == flag).map(|(_, v)| *v).collect()
+    }
+
+    /// The value of a flag; the last one counts.
+    pub fn value(&self, flag: &str) -> Option<&'a str> {
+        self.values(flag).pop()
+    }
+
+    fn number<N: TryFrom<u64>>(&self, flag: &str, default: N) -> Result<N, String> {
+        let Some(text) = self.value(flag) else { return Ok(default) };
+        let n: u64 = text.parse().map_err(|_| format!("{flag}: not a number: {text}"))?;
+        N::try_from(n).map_err(|_| format!("{flag}: too large: {text}"))
+    }
+
+    /// How much a run samples: the values of [`SAMPLING`], and the switch `--digests`.
+    pub fn config(&self) -> Result<Config, String> {
+        let digests = self.has("--digests");
+        if digests && !self.has("--json") {
+            return Err("--digests needs --json: no other output has them".into());
+        }
+        let d = Config::default();
+        Ok(Config {
+            seed: self.number("--seed", d.seed)?,
+            runs: self.number("--runs", d.runs)?,
+            traces: self.number("--traces", d.traces)?,
+            steps: self.number("--steps", d.steps)?,
+            prefix: d.prefix,
+            jobs: self.number("--jobs", d.jobs)?.max(1),
+            digests,
+        })
+    }
+
+    /// The project, and the words after it, of a command that takes up to `others` more. The first word is the
+    /// project when it says so, as a directory, a path or a `.slg` file, and when there is one word too many without
+    /// it. A command that names no project means [`Project::nearest`].
+    pub fn project(&self, others: usize) -> Result<(PathBuf, &[&'a str]), String> {
+        let is_project = |word: &str| word.contains('/') || word.ends_with(".slg") || Path::new(word).is_dir();
+        let (project, rest) = match self.words.split_first() {
+            Some((first, rest)) if self.words.len() > others || is_project(first) => (PathBuf::from(first), rest),
+            _ => (nearest()?, self.words.as_slice()),
+        };
+        match rest.get(others) {
+            Some(extra) => Err(format!("unexpected argument {extra:?}")),
+            None => Ok((project, rest)),
         }
     }
-    if out.digests && !out.json {
-        return Err("--digests needs --json: no other output has them".into());
-    }
-    out.project = project.ok_or("missing <project>")?;
-    Ok(out)
 }
 
-fn narrow(v: u64, name: &str) -> Result<u32, String> {
-    u32::try_from(v).map_err(|_| format!("{name}: too large"))
+fn nearest() -> Result<PathBuf, String> {
+    let here = std::env::current_dir().map_err(|e| format!("the current directory: {e}"))?;
+    let project = Project::nearest(&here);
+    Ok(if project == here { PathBuf::from(".") } else { project.to_path_buf() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_first_word_is_the_project_when_it_says_so_or_must_be() {
+        let project = |line: &str, others: usize| {
+            let line = words(line);
+            let args = Args::read(&line, &[], &[]).unwrap();
+            args.project(others).map(|(p, rest)| (p.display().to_string(), rest.join(" ")))
+        };
+        let is = |p: &str, rest: &str| Ok((p.to_string(), rest.to_string()));
+        assert_eq!(project("src board.done", 1), is("src", "board.done"));
+        assert_eq!(project("board.done", 1), is(".", "board.done"));
+        assert_eq!(project("src", 1), is("src", ""), "a directory of this crate");
+        assert_eq!(project("no/such", 1), is("no/such", ""));
+        assert_eq!(project("gone.slg", 1), is("gone.slg", ""));
+        assert_eq!(project("gone", 0), is("gone", ""));
+        assert_eq!(project("", 0), is(".", ""));
+        assert_eq!(project("a b", 0), Err("unexpected argument \"b\"".into()));
+        assert_eq!(project("src b c", 1), Err("unexpected argument \"c\"".into()));
+    }
+
+    #[test]
+    fn a_flag_is_no_value() {
+        let line = words("--out --json");
+        assert_eq!(Args::read(&line, &["--json"], &["--out"]).unwrap_err(), "--out needs a value");
+    }
+
     #[test]
     fn digests_are_asked_for_with_json_or_not_at_all() {
-        let parse = |line: &str| parse_test_args(&line.split(' ').map(str::to_string).collect::<Vec<_>>());
-        assert!(!parse("p --json").unwrap().digests);
-        assert!(parse("p --digests --json").unwrap().digests);
-        assert!(parse("p --digests").unwrap_err().contains("--json"));
+        let config = |line: &str| Args::read(&words(line), &["--json", "--digests"], &SAMPLING).unwrap().config();
+        assert!(!config("--json").unwrap().digests);
+        assert!(config("--digests --json").unwrap().digests);
+        assert!(config("--digests").unwrap_err().contains("--json"));
     }
 }

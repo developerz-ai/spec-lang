@@ -44,7 +44,8 @@ error[E-NAME-UNKNOWN]: no `totl` in scope
         format!(r#"{{"file":"m.slg","start":{{"line":2,"col":{from}}},"end":{{"line":2,"col":{to}}}}}"#)
     };
     let want = [
-        r#"{"severity":"error","code":"E-NAME-UNKNOWN","message":"no `totl` in scope","#.to_string(),
+        format!(r#"{{"severity":"error","code":"E-NAME-UNKNOWN","family":"{}","#, family("E-NAME-UNKNOWN")),
+        r#""message":"no `totl` in scope","#.to_string(),
         format!(r#""span":{},"decl":"m.add","at":"body.stmt[0]","#, place(30, 34)),
         r#""expected":"a name","found":"totl","#.to_string(),
         format!(r#""edits":[{{"at":{},"text":"total"}},{{"at":{},"text":""}}],"#, place(30, 34), place(35, 38)),

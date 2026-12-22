@@ -1,9 +1,9 @@
 //! What `spec-lang test` runs: cases, tests and laws.
 
 use super::{DeclInfo, Param};
-use crate::expr::{Block, Expect, Expr};
+use crate::expr::{Block, Expect, Expr, Place};
 use crate::ids::*;
-use crate::ty::Ty;
+use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::Span;
 
 /// One `@cases` row: arguments in parameter order (`None`: the default) and
@@ -31,25 +31,30 @@ pub struct TestDecl {
 /// One `@given` item, applied left to right.
 #[derive(Debug)]
 pub enum Given {
-    /// `state -> value`.
-    State { state: StateId, value: Expr, span: Span },
+    /// `seats[7] -> Free`. An empty path is the whole state.
+    Place { place: Place, value: Expr, span: Span },
     /// Another test's end world.
     Test { test: TestId, span: Span },
+    /// `clock.at(0s)`: a call of a test's operation.
+    Do { call: Expr, span: Span },
+    /// `FrozenClock(5s)`: this pretend runs for its handler, in the test and those that start from it.
+    Install { pretend: PretendId, args: Vec<Option<Expr>>, span: Span },
 }
 
 #[derive(Debug)]
 pub struct LawDecl {
     pub info: DeclInfo,
-    /// Every parameter; exactly one has type [`Ty::Trace`].
+    /// Every parameter; at most one has type [`Ty::Trace`]. Without one the law is checked on drawn values and one
+    /// world.
     pub params: Vec<Param>,
     pub body: Expr,
 }
 
 impl LawDecl {
     /// The trace parameter's index and the rules it names.
-    pub fn trace(&self) -> Option<(usize, &[RuleId])> {
+    pub fn trace(&self) -> Option<(usize, &TraceSet)> {
         self.params.iter().enumerate().find_map(|(i, p)| match &p.ty {
-            Ty::Trace(rules) => Some((i, rules.as_slice())),
+            Ty::Trace(set) => Some((i, set)),
             _ => None,
         })
     }

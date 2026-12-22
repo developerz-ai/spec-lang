@@ -27,7 +27,7 @@ use crate::state::{FlowEdge, state_machines};
 use crate::text::{Ids, html as h};
 use crate::{File, MERMAID_SRC};
 use spec_lang_ir::refs::Phase;
-use spec_lang_ir::{DeclRef, Given};
+use spec_lang_ir::{DeclRef, Given, PlaceRoot, Trigger};
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug)]
@@ -208,7 +208,11 @@ impl Site<'_, '_> {
             DeclRef::Rule(id) => {
                 let r = p.rule(id);
                 for t in &r.triggers {
-                    rows.push(("@on".to_string(), code(&t.to_string())));
+                    let text = match t {
+                        Trigger::Event { event, .. } => f.short_of(DeclRef::Event(*event)),
+                        Trigger::Word { word, .. } => word.to_string(),
+                    };
+                    rows.push(("@on".to_string(), code(&text)));
                 }
                 if !r.uses.is_empty() {
                     rows.push(("@uses".to_string(), code(&r.uses.join(", "))));
@@ -216,7 +220,7 @@ impl Site<'_, '_> {
                 for g in &r.guards {
                     rows.push((
                         "@guard".to_string(),
-                        format!("{} else <code>{}</code>", code(&f.src(g.cond.span)), h(&g.error)),
+                        format!("{} else <code>{}</code>", code(&f.src(g.cond.span)), h(&g.error.error.name)),
                     ));
                 }
             }
@@ -229,10 +233,16 @@ impl Site<'_, '_> {
                 let t = p.test(id);
                 for g in &t.given {
                     match g {
-                        Given::State { state, value, .. } => {
-                            let s =
-                                f.index_of(DeclRef::State(*state)).map(|s| self.decl_link(s, up)).unwrap_or_default();
-                            rows.push(("@given".to_string(), format!("{s} -> {}", code(&f.src(value.span)))));
+                        Given::Place { place, value, .. } => {
+                            let whole = match &place.root {
+                                PlaceRoot::State(s) if place.path.is_empty() => f.index_of(DeclRef::State(*s)),
+                                PlaceRoot::State(_) | PlaceRoot::Local { .. } => None,
+                            };
+                            let to = whole.map_or_else(|| code(&f.src(place.span)), |s| self.decl_link(s, up));
+                            rows.push(("@given".to_string(), format!("{to} -> {}", code(&f.src(value.span)))));
+                        }
+                        Given::Do { span, .. } | Given::Install { span, .. } => {
+                            rows.push(("@given".to_string(), code(&f.src(*span))));
                         }
                         Given::Test { test, .. } => {
                             let t = f.index_of(DeclRef::Test(*test)).map(|t| self.decl_link(t, up)).unwrap_or_default();
@@ -262,7 +272,17 @@ impl Site<'_, '_> {
                     rows.push((format!("@{}", n.name), code(&args.join(", "))));
                 }
             }
-            DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_) | DeclRef::Law(_) => {}
+            DeclRef::Type(_)
+            | DeclRef::Const(_)
+            | DeclRef::State(_)
+            | DeclRef::Law(_)
+            | DeclRef::Event(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Pretend(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => {}
         }
         if rows.is_empty() {
             return String::new();

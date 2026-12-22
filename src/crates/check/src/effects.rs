@@ -54,7 +54,7 @@ impl Effects {
 }
 
 /// A `foreign` body's effects: its `@uses` world effects, as written.
-pub(crate) fn stated(p: &Program, uses: &[String]) -> Effects {
+fn stated(p: &Program, uses: &[String]) -> Effects {
     let labels = p.world_labels();
     let world = uses.iter().filter(|u| labels.contains(*u)).cloned().collect();
     Effects { world, ..Effects::default() }
@@ -99,29 +99,40 @@ pub(crate) fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
     e
 }
 
+/// What a body does: a `foreign` one, and one the toolchain performs, what its `@uses` states.
+pub(crate) fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
+    match body {
+        Body::Foreign(_) | Body::Native(_) => stated(p, uses),
+        Body::Define(e) | Body::Machine(e) => direct(p, &[e]),
+        Body::Declared => Effects::default(),
+    }
+}
+
+/// What a call evaluates beside its body.
+fn checked<'a>(guards: &'a [Guard], pre: &'a [Contract], post: &'a [Contract]) -> Vec<&'a Expr> {
+    let guards = guards.iter().flat_map(|g| std::iter::once(&g.cond).chain(g.error.args.iter().flatten()));
+    guards.chain(pre.iter().chain(post).map(|c| &c.cond)).collect()
+}
+
 /// Effects of every fn and rule, closed over calls (a least fixed point).
 pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
     let mut fns: Vec<Effects> = p
         .fns
         .iter()
-        .map(|f| match &f.foreign {
-            Some(_) => stated(p, &f.uses),
-            None => direct(p, &[&f.body]),
+        .map(|f| {
+            let mut e = body(p, &f.body, &f.uses);
+            e.join_calls(direct(p, &checked(&f.access, &f.pre, &f.post)));
+            e
         })
         .collect();
     let mut rules: Vec<Effects> = p
         .rules
         .iter()
         .map(|r| {
-            let mut xs: Vec<&Expr> = r.guards.iter().map(|g| &g.cond).collect();
-            let mut e = match &r.foreign {
-                Some(_) => stated(p, &r.uses),
-                None => {
-                    xs.push(&r.body);
-                    Effects::default()
-                }
-            };
-            e.join_calls(direct(p, &xs));
+            let mut e = body(p, &r.body, &r.uses);
+            e.join_calls(direct(p, &checked(&r.guards, &r.pre, &r.post)));
+            e.join_calls(direct(p, &checked(&r.access, &[], &[])));
+            e.join_calls(direct(p, &r.idempotent.iter().collect::<Vec<_>>()));
             e
         })
         .collect();
@@ -159,10 +170,10 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     for f in &p.fns {
-        out.extend(foreign_uses(p, &f.info, f.foreign.is_some(), &f.uses));
+        out.extend(foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses));
     }
     for r in &p.rules {
-        out.extend(foreign_uses(p, &r.info, r.foreign.is_some(), &r.uses));
+        out.extend(foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses));
     }
     for (f, eff) in p.fns.iter().zip(fns) {
         if let Some(w) = eff.world.iter().find(|w| w.ends_with(".write")) {

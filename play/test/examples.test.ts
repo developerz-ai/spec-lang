@@ -43,8 +43,10 @@ async function native(files: Source[]): Promise<Said[]> {
       await Bun.write(join(dir, path), text);
     }
     const run = Bun.spawn([binary, "test", dir, "--json"], { stdout: "pipe", stderr: "inherit" });
-    const lines = (await new Response(run.stdout).text()).trim().split("\n");
-    return lines.map((line) => JSON.parse(line)).flatMap((x) => (x.stage === "test" && x.decl ? [said(x)] : []));
+    const { result, diagnostics } = JSON.parse(await new Response(run.stdout).text());
+    return result.checks.map((c: Omit<Check, "diagnostic"> & { diagnostic?: number }) =>
+      said({ ...c, diagnostic: c.diagnostic === undefined ? null : diagnostics[c.diagnostic] }),
+    );
   } finally {
     await rm(dir, { recursive: true });
   }

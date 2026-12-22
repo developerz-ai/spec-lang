@@ -61,9 +61,9 @@ impl Lowerer {
                 Some(_) => None,
                 None => self.library_note(m, &name, n.path.span)?,
             };
-            let places: Vec<&str> = match (core, &library) {
+            let places: Vec<&str> = match (core, library) {
                 (Some(spec), _) => spec.on.to_vec(),
-                (None, Some(sig)) => sig.allows.iter().map(String::as_str).collect(),
+                (None, Some(note)) => self.prog.note(note).allows.iter().map(String::as_str).collect(),
                 (None, None) => {
                     return Err(IrError::error(
                         "E-NOTE-UNKNOWN",
@@ -83,7 +83,11 @@ impl Lowerer {
             if !implemented {
                 return Err(IrError::unsupported(n.span, format!("the note `@{name}` on a `{kind}`")));
             }
-            if seen.contains(&name) && !core.is_some_and(|spec| spec.repeats) {
+            let repeats = match (core, library) {
+                (Some(spec), _) => spec.repeats,
+                (None, note) => note.is_some_and(|n| self.prog.note(n).repeats),
+            };
+            if seen.contains(&name) && !repeats {
                 return Err(IrError::error("E-NOTE-DUP", n.span, format!("`@{name}` appears twice")));
             }
             seen.push(name);

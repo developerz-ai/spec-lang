@@ -8,12 +8,12 @@ use spec_lang_ir::{DeclRef, NameTarget, Program};
 use std::collections::BTreeSet;
 use support::*;
 
-/// What the words of `d` name, but words of the core library.
+/// What the words of `d` name, but words of a library.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let span = p.info(d).span;
     let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
     let decls = within.filter_map(|n| match n.to {
-        NameTarget::Decl(to) => Some(to),
+        NameTarget::Decl(to) => (!p.is_word(to)).then_some(to),
         NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
         _ => None,
     });

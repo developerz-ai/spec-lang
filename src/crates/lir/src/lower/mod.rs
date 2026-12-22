@@ -9,6 +9,7 @@ mod expr;
 mod handlers;
 mod member;
 mod pattern;
+mod refuse;
 mod stmt;
 mod typer;
 mod zonk;
@@ -18,12 +19,16 @@ use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::{ConstId, FnId, RuleId, Ty, TypeDef as IrTypeDef};
+use std::borrow::Cow;
 pub(crate) use typer::{R, Typer};
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
+    let mut errors = refuse::program(prog);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
     let mut low = Lowerer::new(prog);
-    let mut errors = Vec::new();
     let mut types = Vec::new();
     for i in 0..prog.types.len() {
         match decls::lower_type(&mut low, ir::TypeId(id32(i))) {
@@ -110,6 +115,7 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         modules: prog
             .modules
             .iter()
+            .filter(|m| !m.is_words_only())
             .map(|m| Module {
                 id: m.id,
                 name: m.name.clone(),
@@ -130,7 +136,7 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         handlers,
         option_type: prog.option_type,
         result_type: prog.result_type,
-        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.dir.clone() }).collect(),
+        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.from.to_string() }).collect(),
         sources: copy_sources(&prog.sources),
     };
     let facts = crate::facts::Facts::of(&lir);
@@ -171,6 +177,8 @@ enum Slot {
 /// A claim found while building a declared type.
 #[derive(Debug)]
 pub(crate) struct ClaimSlot<'p> {
+    /// Which claim of the program it is. Here claims are numbered by first use.
+    pub(crate) of: ir::ClaimUse,
     pub(crate) src: &'p ir::Claim,
     pub(crate) self_ty: LTy,
 }
@@ -220,12 +228,12 @@ impl<'p> Lowerer<'p> {
         match t {
             Ty::Unit => LTy::Unit,
             Ty::Bool => LTy::Bool,
-            Ty::Int | Ty::Range { .. } => LTy::Int,
+            Ty::Int | Ty::Range(_) => LTy::Int,
             Ty::Text => LTy::Text,
-            Ty::Named(id) => match &self.prog.ty(*id).def {
+            Ty::Named(id, _) => match &self.prog.ty(*id).def {
                 IrTypeDef::Alias(a) => self.erase(a),
-                IrTypeDef::Rules(rs) => LTy::Event(rs.clone()),
-                _ => LTy::Named(*id),
+                IrTypeDef::Rules(set) => LTy::Event(set.rules.clone()),
+                IrTypeDef::Record(_) | IrTypeDef::Sum(_) => LTy::Named(*id),
             },
             Ty::Option(x) => LTy::option(self.erase(x)),
             Ty::List(x) => LTy::list(self.erase(x)),
@@ -233,56 +241,90 @@ impl<'p> Lowerer<'p> {
             Ty::Map(k, v) => LTy::map(self.erase(k), self.erase(v)),
             Ty::Tuple(ts) => LTy::Tuple(ts.iter().map(|x| self.erase(x)).collect()),
             Ty::Where(b, _) => self.erase(b),
-            Ty::Trace(rs) => LTy::Trace(rs.clone()),
+            Ty::Trace(set) => LTy::Trace(set.rules.clone()),
+            // `refuse::types` lets none of these through.
+            Ty::Bytes
+            | Ty::Time
+            | Ty::Regex
+            | Ty::Url
+            | Ty::Date
+            | Ty::Token
+            | Ty::Data
+            | Ty::Float
+            | Ty::Word(_)
+            | Ty::Decimal(_)
+            | Ty::Qty(..)
+            | Ty::Param(_)
+            | Ty::Id(_)
+            | Ty::RangeOf(_)
+            | Ty::Len(..)
+            | Ty::Func(..)
+            | Ty::Replicated(..)
+            | Ty::Atomic(_)
+            | Ty::Array(..) => LTy::Never,
         }
     }
 
     /// A declared type, its claims interned.
-    pub(crate) fn dty(&mut self, t: &'p Ty) -> DTy {
+    pub(crate) fn dty(&mut self, t: &Ty) -> DTy {
         match t {
             Ty::Unit => DTy::Unit,
             Ty::Bool => DTy::Bool,
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
-            Ty::Named(id) => DTy::Named(*id),
+            Ty::Named(id, _) => DTy::Named(*id),
             Ty::Option(x) => DTy::Option(Box::new(self.dty(x))),
             Ty::List(x) => DTy::List(Box::new(self.dty(x))),
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
-            Ty::Range { lo, hi, inclusive } => DTy::Range { lo: *lo, hi: *hi, inclusive: *inclusive },
+            Ty::Range(r) => {
+                let (lo, hi) = r.whole().unwrap_or_default();
+                DTy::Range { lo, hi, inclusive: r.inclusive }
+            }
             Ty::Where(b, c) => {
                 let base = self.dty(b);
-                DTy::Where(Box::new(base), self.claim(b, c))
+                DTy::Where(Box::new(base), self.claim(c))
             }
-            Ty::Trace(rs) => DTy::Trace(rs.clone()),
+            Ty::Trace(set) => DTy::Trace(set.rules.clone()),
+            // `refuse::types` lets none of these through.
+            Ty::Bytes
+            | Ty::Time
+            | Ty::Regex
+            | Ty::Url
+            | Ty::Date
+            | Ty::Token
+            | Ty::Data
+            | Ty::Float
+            | Ty::Word(_)
+            | Ty::Decimal(_)
+            | Ty::Qty(..)
+            | Ty::Param(_)
+            | Ty::Id(_)
+            | Ty::RangeOf(_)
+            | Ty::Len(..)
+            | Ty::Func(..)
+            | Ty::Replicated(..)
+            | Ty::Atomic(_)
+            | Ty::Array(..) => DTy::Unit,
         }
     }
 
-    /// The claim `c` on values of `base`, interned.
-    fn claim(&mut self, base: &'p Ty, c: &'p ir::Claim) -> ClaimId {
-        let i = self.claims.iter().position(|s| std::ptr::eq(s.src, c) || s.src == c).unwrap_or_else(|| {
-            let self_ty = self.erase(base);
-            self.claims.push(ClaimSlot { src: c, self_ty });
+    /// A claim of the program, interned: one of a generic declaration once for each instance.
+    fn claim(&mut self, of: &ir::ClaimUse) -> ClaimId {
+        let i = self.claims.iter().position(|s| s.of == *of).unwrap_or_else(|| {
+            let src = self.prog.claim(of.id);
+            let self_ty = self.erase(&src.self_ty.subst(&of.args));
+            self.claims.push(ClaimSlot { of: of.clone(), src, self_ty });
             self.claims.len() - 1
         });
         ClaimId(id32(i))
     }
 
     /// A declared type without its aliases and claims, and those claims, the innermost first.
-    pub(crate) fn open(&mut self, t: &'p Ty) -> (&'p Ty, Vec<ClaimId>) {
-        match t {
-            Ty::Where(b, c) => {
-                let (inner, mut claims) = self.open(b);
-                claims.push(self.claim(b, c));
-                (inner, claims)
-            }
-            Ty::Named(id) => match &self.prog.ty(*id).def {
-                IrTypeDef::Alias(a) => self.open(a),
-                _ => (t, Vec::new()),
-            },
-            _ => (t, Vec::new()),
-        }
+    pub(crate) fn open(&mut self, t: impl Into<Cow<'p, Ty>>) -> (Cow<'p, Ty>, Vec<ClaimId>) {
+        let (inner, claims) = ir::open(self.prog, t);
+        (inner, claims.iter().map(|c| self.claim(c)).collect())
     }
 
     /// A type as source writes it, for messages.

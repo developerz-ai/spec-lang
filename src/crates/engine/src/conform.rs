@@ -2,11 +2,12 @@
 //! value enters a type from outside: arguments, results, fields at
 //! construction, state writes and `@given` values.
 
-use crate::display::show;
+use crate::display::{show, show_ty};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::Value;
+use spec_lang_ir::num::Ratio;
 use spec_lang_ir::*;
 
 impl Interp<'_> {
@@ -26,11 +27,12 @@ impl Interp<'_> {
             (Ty::Bool, _) => no("a Bool"),
             (Ty::Int, _) => no("an Int"),
             (Ty::Text, _) => no("Text"),
-            (Ty::Range { lo, hi, inclusive }, Value::Int(n)) => {
-                let ok = *n >= *lo && if *inclusive { *n <= *hi } else { *n < *hi };
-                if ok { Ok(None) } else { no(&format!("in {lo}{}{hi}", if *inclusive { "..=" } else { "..<" })) }
+            (Ty::Range(r), Value::Int(n)) if r.base == Ty::Int => {
+                let n = Ratio::from(*n);
+                let ok = n >= r.lo && if r.inclusive { n <= r.hi } else { n < r.hi };
+                if ok { Ok(None) } else { no(&format!("in {}", show_ty(self.prog, ty))) }
             }
-            (Ty::Range { .. }, _) => no("an Int"),
+            (Ty::Range(r), _) if r.base == Ty::Int => no("an Int"),
             (Ty::Option(inner), Value::Variant(t, tag, fields)) if *t == self.prog.option_type => {
                 if *tag == SOME_TAG {
                     match fields.first() {
@@ -68,36 +70,70 @@ impl Interp<'_> {
                 }
                 self.claim(v, claim)
             }
-            (Ty::Named(t), _) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.conform(v, a),
+            (Ty::Named(t, args), _) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(a) => self.conform(v, &a.subst(args)),
                 TypeDef::Record(fields) => match v {
-                    Value::Record(u, vals) if u == t => self.fields_conform(fields, vals),
+                    Value::Record(u, vals) if u == t => self.fields_conform(fields, args, vals),
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
                 TypeDef::Sum(variants) => match v {
                     Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
                         // Option and Result carry the type of their payload in the use site, not here.
                         Some(var) if *t != self.prog.option_type && *t != self.prog.result_type => {
-                            self.fields_conform(&var.fields, vals)
+                            self.fields_conform(&var.fields, args, vals)
                         }
                         Some(_) => Ok(None),
                         None => no("a declared variant"),
                     },
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
-                TypeDef::Rules(rs) => match v {
-                    Value::Event(e) if rs.contains(&e.rule) => Ok(None),
+                TypeDef::Rules(set) => match v {
+                    Value::Event(e) if set.rules.contains(&e.rule) => Ok(None),
                     _ => no("a call of one of its rules"),
                 },
             },
             (Ty::Trace(_), Value::Trace(_)) => Ok(None),
             (Ty::Trace(_), _) => no("a Trace"),
+            (Ty::Func(..), Value::Func(_)) | (Ty::RangeOf(_), Value::Range(..)) => Ok(None),
+            (Ty::Func(..), _) => no("a function"),
+            (Ty::RangeOf(_), _) => no("a range"),
+            (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.conform(v, inner),
+            (
+                Ty::Bytes
+                | Ty::Time
+                | Ty::Regex
+                | Ty::Url
+                | Ty::Date
+                | Ty::Token
+                | Ty::Data
+                | Ty::Float
+                | Ty::Word(_)
+                | Ty::Decimal(_)
+                | Ty::Qty(..)
+                | Ty::Id(_)
+                | Ty::Range(_)
+                | Ty::Len(..)
+                | Ty::Array(..),
+                _,
+            ) => self.conform_value(v, ty),
+            (Ty::Param(_), _) => Err(self.untyped(ty)),
         }
     }
 
+    /// A number with a unit or a width, a sized text, an array: what is checked by the value and not by its shape.
+    fn conform_value(&mut self, _v: &Value, ty: &Ty) -> Halted<Option<String>> {
+        Err(self.untyped(ty))
+    }
+
+    /// The engine has no values of `ty`.
+    fn untyped(&self, ty: &Ty) -> Halt {
+        Halt::unsupported_type(&show_ty(self.prog, ty))
+    }
+
     /// Whether a claim holds of `v`: `Ok(None)` when it does.
-    pub(crate) fn claim(&mut self, v: &Value, claim: &Claim) -> Halted<Option<String>> {
-        let mut env = Env::default();
+    pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse) -> Halted<Option<String>> {
+        let claim = self.prog.claim(of.id);
+        let mut env = Env::of(&of.args);
         env.push("self", v.clone());
         match self.eval(&mut env, &claim.expr) {
             Ok(Value::Bool(true)) => Ok(None),
@@ -111,9 +147,9 @@ impl Interp<'_> {
     }
 
     /// Every field of a record or variant, claims included.
-    fn fields_conform(&mut self, fields: &[Field], vals: &[Value]) -> Halted<Option<String>> {
+    fn fields_conform(&mut self, fields: &[Field], args: &[TyArg], vals: &[Value]) -> Halted<Option<String>> {
         for (f, x) in fields.iter().zip(vals) {
-            if let Some(r) = self.conform(x, &f.ty)? {
+            if let Some(r) = self.conform(x, &f.ty.subst(args))? {
                 return Ok(Some(format!("field `{}`: {r}", f.name)));
             }
         }

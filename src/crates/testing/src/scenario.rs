@@ -3,7 +3,7 @@
 use crate::report::Status;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Failure, Flow, Halt, Interp, Value, World};
+use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_world::{Config, Record};
 use std::collections::HashMap;
@@ -84,8 +84,15 @@ impl<'p> Ctx<'p> {
         let mut it = self.interp().map_err(Run::Fail)?;
         for (i, g) in self.prog.test(t).given.iter().enumerate() {
             let at = format!("given[{i}]");
+            let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
             match g {
-                Given::State { state, value, span } => {
+                Given::Place { place, value, span } => {
+                    let PlaceRoot::State(state) = &place.root else {
+                        return Err(refused(place.span, "a place that is no state in `@given`"));
+                    };
+                    if !place.path.is_empty() {
+                        return Err(refused(place.span, "a place inside a state in `@given`"));
+                    }
                     let v = it.eval_closed(value).map_err(|h| {
                         Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
                     })?;
@@ -152,6 +159,8 @@ impl<'p> Ctx<'p> {
                         }
                     }
                 }
+                Given::Do { span, .. } => return Err(refused(*span, "a call in `@given`")),
+                Given::Install { span, .. } => return Err(refused(*span, "a handler in `@given`")),
             }
         }
         Ok(it)
@@ -218,7 +227,7 @@ impl<'p> Ctx<'p> {
                 Err(h) => return stopped(h, s.span, Some(format!("body.stmt[{i}]"))),
             }
         }
-        match it.check_result(&test.info, &test.result, &value) {
+        match it.check_result(&env, &test.info, &test.result, &value) {
             Ok(()) => Run::Pass { world: it.world.clone(), value },
             Err(h) => stopped(h, test.info.name_span, None),
         }
@@ -289,10 +298,10 @@ pub(crate) fn run_case(
             (show(prog, &want), same)
         }
         Expect::Fail(f) => {
-            let data = f.args.iter().map(|e| it.eval_closed(e)).collect::<Result<Vec<_>, _>>().map_err(stopped)?;
+            let want = it.failure(&mut Env::default(), f).map_err(stopped)?;
             // A row that writes no data asks for the name only.
-            let same = matches!(&got, Err(g) if g.name == f.name && (data.is_empty() || g.data == data));
-            (show(prog, &Value::Failure(Rc::new(Failure { name: f.name.clone(), data }))), same)
+            let same = matches!(&got, Err(g) if g.name == want.name && (want.data.is_empty() || g.data == want.data));
+            (show(prog, &Value::Failure(want)), same)
         }
     };
     let shown = || match &got {

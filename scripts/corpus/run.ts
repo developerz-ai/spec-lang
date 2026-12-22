@@ -9,20 +9,11 @@ import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { keep } from "./files.ts";
-import {
-  type Checks,
-  codesOf,
-  differences,
-  engineChecks,
-  lastLines,
-  refusalProblems,
-  sideChecks,
-  stagesInError,
-  unexpected,
-} from "./judge.ts";
+import { type Checks, codesOf, differences, engineChecks, lastLines, refusalProblems, sideChecks, unexpected } from "./judge.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
 import { type Program, programs } from "./programs.ts";
+import { replyOf, stoppedBy } from "./reply.ts";
 import { judgeTarget, type Side, TARGETS, toolchainOf } from "./target.ts";
 import { Times } from "./times.ts";
 
@@ -165,10 +156,11 @@ async function main(): Promise<number> {
         sourceKey(p),
         force,
         () => ask("engine", p, ["test", p.path, "--json", "--digests", ...p.flags]),
-        (r) => engineChecks(r.out).size > 0,
+        (r) => (replyOf(r.out)?.result.checks?.length ?? 0) > 0,
       ).then(({ out, err }) => {
-        const checks = engineChecks(out);
-        const stopped = stagesInError(out);
+        const reply = replyOf(out);
+        const checks: Checks = reply ? engineChecks(reply) : new Map();
+        const stopped = reply ? stoppedBy(reply).map((d) => `${d.severity}[${d.code}] ${d.message}`) : [];
         if (stopped.length === 0 && checks.size === 0) stopped.push("no check ran", ...lastLines(err || out, 15));
         return { checks, red: stopped.length > 0 ? stopped : unexpected(checks, p.expected) };
       }),

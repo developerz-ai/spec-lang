@@ -31,6 +31,21 @@ pub enum Base {
     Rad,
 }
 
+impl Base {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Base::M => "m",
+            Base::Kg => "kg",
+            Base::S => "s",
+            Base::A => "A",
+            Base::K => "K",
+            Base::Mol => "mol",
+            Base::Cd => "cd",
+            Base::Rad => "rad",
+        }
+    }
+}
+
 impl Dim {
     /// The product of these powers. An atom may come more than once.
     pub fn product(powers: impl IntoIterator<Item = (DimAtom, i32)>) -> Result<Dim, ArithError> {

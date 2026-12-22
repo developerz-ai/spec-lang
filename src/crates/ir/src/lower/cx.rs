@@ -10,7 +10,7 @@ pub(crate) type R<T> = Result<T, IrError>;
 
 /// What kind of body is being lowered: decides what it may write and call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Body {
+pub(crate) enum BodyKind {
     Fn,
     Rule,
     Test,
@@ -35,12 +35,12 @@ pub(super) struct Local {
 #[derive(Debug)]
 pub(crate) struct Cx {
     pub(crate) module: ModuleId,
-    pub(crate) body: Body,
+    pub(crate) body: BodyKind,
     pub(super) locals: Vec<Local>,
 }
 
 impl Cx {
-    pub(crate) fn new(module: ModuleId, body: Body) -> Self {
+    pub(crate) fn new(module: ModuleId, body: BodyKind) -> Self {
         Cx { module, body, locals: Vec::new() }
     }
 

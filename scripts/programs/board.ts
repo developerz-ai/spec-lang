@@ -3,6 +3,7 @@
 // Usage: bin/programs [name]... [--floor]
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
@@ -43,37 +44,20 @@ export type Result = {
   first?: string;
 };
 
-type Diagnostic = { severity: string; code: string; message: string; span?: { start: { line: number } } };
-type Line = Partial<Diagnostic> & {
-  stage: string;
-  status?: string;
-  decl?: string;
-  checks?: number;
-  passed?: number;
-  diagnostic?: Diagnostic | null;
-};
-
 /** What `spec-lang test --json` said: the last stage it reached, and what stopped it there. */
 export function read(output: string): Result {
-  const lines = output
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Line);
-  const summary = lines.find((l) => l.stage === "summary");
-  const checks = summary?.checks ?? 0;
-  const passed = summary?.passed ?? 0;
-  const failed = lines.find((l) => l.status === "error");
-  const problems = lines.flatMap((l) => {
-    if (l.severity === "error") return [l as Diagnostic];
-    return l.decl && l.status !== "pass" && l.diagnostic ? [l.diagnostic] : [];
-  });
+  const reply = replyOf(output);
+  if (!reply) return { stage: "crashed", passed: 0, checks: 0, codes: [] };
+  const { stage, checks = [], counts } = reply.result;
+  const problems = reply.diagnostics.filter((d) => d.severity !== "warning");
   const count = new Map<string, number>();
   for (const { code } of problems) count.set(code, (count.get(code) ?? 0) + 1);
   const [one] = problems;
+  const passed = counts?.passed ?? 0;
   return {
-    stage: failed?.stage ?? (summary ? (passed === checks ? "green" : "test") : "crashed"),
+    stage: stage === "test" && passed === checks.length ? "green" : stage,
     passed,
-    checks,
+    checks: checks.length,
     codes: [...count].sort(([, a], [, b]) => b - a),
     ...(one && { first: `${one.span ? `line ${one.span.start.line}: ` : ""}${one.message}` }),
   };

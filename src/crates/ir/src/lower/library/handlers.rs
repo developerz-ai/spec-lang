@@ -3,17 +3,16 @@
 use super::words::{form, labels_of, only_notes};
 use crate::expr::{Block, Expr, ExprKind};
 use crate::ids::*;
-use crate::library::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
-use crate::program::Param;
+use crate::lower::cx::{BodyKind, Cx, R};
+use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail, UnOp as AU};
 use std::collections::BTreeMap;
 
 impl Lowerer {
     /// `handler out { rule line(text: Text); test text -> Text; }`, or `handler screen;`.
-    pub(super) fn handler_decl(&mut self, library: &str, d: &ast::Decl) -> R<Handler> {
+    pub(super) fn handler_decl(&mut self, info: DeclInfo, d: &ast::Decl) -> R<Handler> {
         only_notes(d, &["why", "uses"])?;
         let labels = labels_of(d, &self.prog.sources);
         let children: &[ast::Decl] = match &d.tail {
@@ -46,7 +45,14 @@ impl Lowerer {
                     for p in ps {
                         let ty = p.ty.as_ref().ok_or_else(|| form(p.span, "an operation's parameter needs a type"))?;
                         let ty = self.lower_ty(ModuleId(0), ty)?;
-                        out.push(Param { name: p.name.name.clone(), ty, default: None, span: p.span });
+                        out.push(Param {
+                            name: p.name.name.clone(),
+                            mode: Mode::Val,
+                            ty,
+                            default: None,
+                            labels: Vec::new(),
+                            span: p.span,
+                        });
                     }
                     Some(out)
                 }
@@ -55,20 +61,24 @@ impl Lowerer {
                 Some(r) => Some(self.lower_ty(ModuleId(0), &r.ty)?),
                 None => None,
             };
-            ops.push(HandlerOp { name: c.name.name.clone(), kind, params, result, uses, span: c.name.span });
+            ops.push(HandlerOp {
+                name: c.name.name.clone(),
+                kind,
+                generics: Vec::new(),
+                params,
+                result,
+                uses,
+                fails: None,
+                open: false,
+                native: None,
+                span: c.name.span,
+            });
         }
-        Ok(Handler {
-            name: d.name.name.clone(),
-            library: library.to_string(),
-            labels,
-            ops,
-            pretend: None,
-            span: d.name.span,
-        })
+        Ok(Handler { info, labels, ops, triggers: Vec::new(), pretend: None })
     }
 
     /// `handler PretendOut(sent: mut List[Text] = []) = { out.line(text) -> sent.push(text); ... }`.
-    pub(super) fn pretends(&mut self, lib: &Library, file: &ast::File) -> R<()> {
+    pub(super) fn pretends(&mut self, m: ModuleId, file: &ast::File) -> R<()> {
         if let Some(u) = file.uses.first() {
             return Err(form(u.span, "a pretend uses nothing: it implements its own library's handlers"));
         }
@@ -80,7 +90,7 @@ impl Lowerer {
             let Tail::Body(ast::Body::Value(ast::Value::Block(block))) = &d.tail else {
                 return Err(form(d.span, "a pretend handler's body is `{ op -> reply; ... }`"));
             };
-            let mut cx = Cx::new(ModuleId(0), Body::Fn);
+            let mut cx = Cx::new(ModuleId(0), BodyKind::Fn);
             let mut state = Vec::new();
             for p in d.params.iter().flatten() {
                 let ty = match p.ty.as_ref().map(|t| &t.kind) {
@@ -90,10 +100,17 @@ impl Lowerer {
                     }
                 };
                 let start = p.default.as_ref().ok_or_else(|| form(p.span, "a pretend's state needs a start value"))?;
-                let default = Some(self.lower_expr(&mut Cx::new(ModuleId(0), Body::Value), start)?);
+                let default = Some(self.lower_expr(&mut Cx::new(ModuleId(0), BodyKind::Value), start)?);
                 self.bind_local(&mut cx, &p.name.name, true, p.name.span)?;
                 cx.type_last(&ty);
-                state.push(Param { name: p.name.name.clone(), ty, default, span: p.span });
+                state.push(Param {
+                    name: p.name.name.clone(),
+                    mode: Mode::Val,
+                    ty,
+                    default,
+                    labels: Vec::new(),
+                    span: p.span,
+                });
             }
             let mut target: Option<HandlerId> = None;
             let mut arms: BTreeMap<usize, PretendArm> = BTreeMap::new();
@@ -108,12 +125,8 @@ impl Lowerer {
                 let AK::Field(h, op) = &callee.kind else {
                     return Err(form(lhs.span, "a pretend arm names `handler.op`"));
                 };
-                let hid = h.as_name().and_then(|h| {
-                    lib.handlers
-                        .iter()
-                        .copied()
-                        .find(|id| self.prog.handler(*id).name == h && self.prog.handler(*id).library == lib.name)
-                });
+                let own = &self.prog.module(m).words.handlers;
+                let hid = own.iter().copied().find(|id| h.as_name() == Some(&self.prog.handler(*id).info.name));
                 let hid = hid.ok_or_else(|| form(h.span, "a pretend implements a handler of its own library"))?;
                 if target.is_some_and(|t| t != hid) {
                     return Err(form(h.span, "one pretend handler implements one handler"));
@@ -121,7 +134,7 @@ impl Lowerer {
                 target = Some(hid);
                 let handler = self.prog.handler(hid);
                 let i = handler.ops.iter().position(|o| o.name == op.name).ok_or_else(|| {
-                    form(op.span, format!("handler `{}` has no operation `{}`", handler.name, op.name))
+                    form(op.span, format!("handler `{}` has no operation `{}`", handler.info.name, op.name))
                 })?;
                 let (kind, arity) = (handler.ops[i].kind, handler.ops[i].params.as_ref().map(Vec::len));
                 let names: Vec<(String, Span)> = match params {
@@ -136,7 +149,7 @@ impl Lowerer {
                     return Err(form(lhs.span, format!("`{}` binds {} parameter(s)", op.name, arity.unwrap_or(0))));
                 }
                 let mark = cx.mark();
-                cx.body = if kind == OpKind::Rule { Body::Rule } else { Body::Fn };
+                cx.body = if kind == OpKind::Rule { BodyKind::Rule } else { BodyKind::Fn };
                 let body = names
                     .iter()
                     .try_for_each(|(n, word)| self.bind_local(&mut cx, n, false, *word))
@@ -148,8 +161,10 @@ impl Lowerer {
             let Some(hid) = target else { return Err(form(d.span, "a pretend handler with no arm")) };
             let n = self.prog.handler(hid).ops.len();
             let arms = (0..n).map(|i| arms.remove(&i)).collect();
-            let pretend = Pretend { name: d.name.name.clone(), state, arms, span: d.name.span };
-            if self.prog.handlers[hid.index()].pretend.replace(pretend).is_some() {
+            let info = DeclInfo::new(m, &d.name.name, d.span, d.name.span);
+            let id = PretendId(next_id(self.prog.pretends.len()));
+            self.prog.pretends.push(Pretend { info, handler: hid, config: Vec::new(), state, arms });
+            if self.prog.handlers[hid.index()].pretend.replace(id).is_some() {
                 return Err(form(d.name.span, "a handler has one pretend"));
             }
         }

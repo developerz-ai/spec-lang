@@ -7,7 +7,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
 use crate::shape::open;
-use crate::ty::Ty;
+use crate::ty::{Brand, TraceSet, Ty};
 use crate::visit::walk_expr;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,13 +20,13 @@ pub enum RefKind {
     Constructs,
     /// An outside effect is requested (`out.line`).
     Emits,
-    /// Named in a signature, a field, a claim or a type body.
+    /// Named in a signature, a field, a claim, a type body, a trigger or a flow.
     Uses,
     /// Named in a pattern of `match` or `.is(...)`.
     Matches,
     /// A law or test ranges over traces of this rule.
     Traces,
-    /// A test starts from this test's end world.
+    /// A test starts from this test's end world, or installs this handler.
     Given,
     /// A test's `@given` sets this state.
     Sets,
@@ -55,9 +55,9 @@ impl RefKind {
 /// Where in a declaration a reference is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Phase {
-    /// Parameters, result, fields, a `type` body, `@given`.
+    /// Parameters, result, fields, a `type` body, `@on`, `@given`.
     Signature,
-    /// A `@guard` clause: runs before the body, and is all a refused call runs.
+    /// A `@guard` or an `@access` clause, a `@pre` condition: runs before the body, and is all a refused call runs.
     Guard,
     Body,
     /// A `@cases` row: a test of the declaration, not part of what it does.
@@ -89,19 +89,21 @@ pub fn refs_of(p: &Program, d: DeclRef) -> Vec<Ref> {
 /// that from a field, and the IR has none for it: a field with the name of a state counts as one.
 pub fn world_reads(p: &Program, d: DeclRef) -> BTreeSet<StateId> {
     let (params, body) = match d {
-        DeclRef::Fn(f) => (&p.func(f).params, &p.func(f).body),
-        DeclRef::Law(l) => (&p.law(l).params, &p.law(l).body),
+        DeclRef::Fn(f) => (&p.func(f).params, p.func(f).body.expr()),
+        DeclRef::Law(l) => (&p.law(l).params, Some(&p.law(l).body)),
         _ => return BTreeSet::new(),
     };
-    if !params.iter().any(|x| matches!(open(p, &x.ty).0, Ty::Trace(_))) {
+    if !params.iter().any(|x| matches!(&*open(p, &x.ty).0, Ty::Trace(_))) {
         return BTreeSet::new();
     }
     let mut names = BTreeSet::new();
-    walk_expr(p, body, &mut |e| {
-        if let ExprKind::Prop { name, .. } = &e.kind {
-            names.insert(name.as_str());
-        }
-    });
+    if let Some(body) = body {
+        walk_expr(p, body, &mut |e| {
+            if let ExprKind::Prop { name, .. } = &e.kind {
+                names.insert(name.as_str());
+            }
+        });
+    }
     let states = p.states.iter().enumerate().filter(|(_, s)| names.contains(s.info.name.as_str()));
     states.map(|(i, _)| StateId(next_id(i))).collect()
 }
@@ -139,12 +141,14 @@ impl Collector<'_> {
 
     fn decl(&mut self, r: DeclRef) {
         let p = self.p;
+        self.labels(&p.info(r).labels);
+        self.words(&p.info(r).words);
         match r {
             DeclRef::Type(id) => match &p.ty(id).def {
                 TypeDef::Alias(ty) => self.ty(ty),
                 TypeDef::Record(fields) => self.fields(fields),
                 TypeDef::Sum(variants) => variants.iter().for_each(|v| self.fields(&v.fields)),
-                TypeDef::Rules(rules) => rules.iter().for_each(|r| self.to(RefKind::Traces, DeclRef::Rule(*r))),
+                TypeDef::Rules(set) => self.traces(set),
             },
             DeclRef::Const(id) => {
                 let c = p.constant(id);
@@ -155,6 +159,7 @@ impl Collector<'_> {
             DeclRef::State(id) => {
                 let s = p.state(id);
                 self.ty(&s.ty);
+                self.grants(&s.access);
                 self.phase = Phase::Body;
                 s.init.iter().for_each(|e| self.expr(e));
             }
@@ -162,29 +167,50 @@ impl Collector<'_> {
                 let f = p.func(id);
                 self.params(&f.params);
                 f.result.iter().for_each(|t| self.ty(t));
+                self.phase = Phase::Guard;
+                self.guards(&f.access);
+                self.contracts(&f.pre);
                 self.phase = Phase::Body;
-                self.expr(&f.body);
+                f.body.expr().into_iter().for_each(|e| self.expr(e));
+                self.contracts(&f.post);
+                f.fails.iter().for_each(|e| self.error(e));
                 self.cases(&f.cases);
             }
             DeclRef::Rule(id) => {
                 let rule = p.rule(id);
                 self.params(&rule.params);
                 rule.result.iter().for_each(|t| self.ty(t));
+                rule.triggers.iter().for_each(|t| self.trigger(t));
                 self.phase = Phase::Guard;
-                rule.guards.iter().for_each(|g| self.expr(&g.cond));
+                self.guards(&rule.access);
+                rule.idempotent.iter().for_each(|e| self.expr(e));
+                rule.entry_moves.iter().for_each(|m| self.to(RefKind::Uses, DeclRef::Flow(m.flow)));
+                self.contracts(&rule.pre);
+                self.guards(&rule.guards);
                 self.phase = Phase::Body;
-                self.expr(&rule.body);
+                rule.body.expr().into_iter().for_each(|e| self.expr(e));
+                self.contracts(&rule.post);
+                rule.fails.iter().for_each(|e| self.error(e));
+                rule.retry
+                    .iter()
+                    .filter_map(|r| r.exhausted.as_ref())
+                    .for_each(|x| self.to(RefKind::Calls, DeclRef::Rule(x.rule)));
             }
             DeclRef::Test(id) => {
                 let t = p.test(id);
                 self.params(&t.params);
                 for g in &t.given {
                     match g {
-                        Given::State { state, value, .. } => {
-                            self.to(RefKind::Sets, DeclRef::State(*state));
+                        Given::Place { place, value, .. } => {
+                            self.place(place, RefKind::Sets);
                             self.expr(value);
                         }
                         Given::Test { test, .. } => self.to(RefKind::Given, DeclRef::Test(*test)),
+                        Given::Do { call, .. } => self.expr(call),
+                        Given::Install { pretend, args, .. } => {
+                            self.to(RefKind::Given, DeclRef::Pretend(*pretend));
+                            args.iter().flatten().for_each(|a| self.expr(a));
+                        }
                     }
                 }
                 self.phase = Phase::Body;
@@ -197,8 +223,61 @@ impl Collector<'_> {
                 self.phase = Phase::Body;
                 self.expr(&l.body);
             }
-            DeclRef::App(id) => p.app(id).named().into_iter().for_each(|d| self.to(RefKind::Exposes, d)),
+            DeclRef::App(id) => {
+                p.app(id).named().into_iter().for_each(|d| self.to(RefKind::Exposes, d));
+                self.words(&p.app(id).notes);
+            }
+            DeclRef::Event(id) => self.params(&p.event(id).params),
+            DeclRef::Flow(id) => {
+                let f = p.flow(id);
+                self.to(RefKind::Uses, DeclRef::Type(f.record));
+                for e in &f.edges {
+                    e.via.iter().for_each(|r| self.to(RefKind::Uses, DeclRef::Rule(*r)));
+                    e.by.iter().for_each(|s| self.to(RefKind::Calls, DeclRef::Fn(s.f)));
+                }
+            }
+            DeclRef::Handler(id) => {
+                for op in &p.handler(id).ops {
+                    op.params.iter().for_each(|x| self.params(x));
+                    op.result.iter().for_each(|t| self.ty(t));
+                }
+            }
+            DeclRef::Pretend(id) => {
+                let h = p.pretend(id);
+                self.to(RefKind::Uses, DeclRef::Handler(h.handler));
+                self.params(&h.config);
+                self.params(&h.state);
+                self.phase = Phase::Body;
+                h.arms.iter().flatten().for_each(|a| self.expr(&a.body));
+            }
+            DeclRef::Note(id) => {
+                let n = p.note(id);
+                n.params.iter().filter_map(|x| x.ty.declared()).for_each(|t| self.ty(t));
+                match n.meaning {
+                    Meaning::Timer(next) => self.to(RefKind::Calls, DeclRef::Fn(next)),
+                    Meaning::Data | Meaning::Template | Meaning::Native(_) => {}
+                }
+            }
+            DeclRef::Kind(id) => match &p.kind(id).body {
+                BodyRule::Of(ty) => self.ty(ty),
+                BodyRule::None | BodyRule::Own => {}
+            },
+            DeclRef::Device(id) => self.to(RefKind::Uses, DeclRef::Type(p.device(id).ty)),
         }
+    }
+
+    fn words(&mut self, words: &[NoteUse]) {
+        words.iter().flat_map(NoteUse::exprs).for_each(|e| self.expr(e));
+    }
+
+    fn trigger(&mut self, t: &Trigger) {
+        match t {
+            Trigger::Event { event, .. } => self.to(RefKind::Uses, DeclRef::Event(*event)),
+            Trigger::Word { timer, .. } => {
+                timer.iter().for_each(|t| self.to(RefKind::Calls, DeclRef::Fn(t.next)));
+            }
+        }
+        t.exprs().for_each(|e| self.expr(e));
     }
 
     fn cases(&mut self, cases: &[Case]) {
@@ -213,6 +292,7 @@ impl Collector<'_> {
         for x in params {
             self.ty(&x.ty);
             x.default.iter().for_each(|e| self.expr(e));
+            self.labels(&x.labels);
         }
     }
 
@@ -220,31 +300,70 @@ impl Collector<'_> {
         for x in fields {
             self.ty(&x.ty);
             x.default.iter().for_each(|e| self.expr(e));
+            self.labels(&x.labels);
         }
+    }
+
+    fn labels(&mut self, labels: &[Label]) {
+        for l in labels {
+            match l {
+                Label::Pii | Label::Secret => {}
+                Label::Tenant(of) => of.iter().for_each(|e| self.expr(e)),
+                Label::Readers(grants) => self.grants(grants),
+            }
+        }
+    }
+
+    fn grants(&mut self, grants: &[RowGrant]) {
+        for g in grants {
+            match g.who {
+                Who::Field(_) => {}
+                Who::Subject(s) => self.to(RefKind::Calls, DeclRef::Fn(s.f)),
+            }
+        }
+    }
+
+    fn guards(&mut self, guards: &[Guard]) {
+        for g in guards {
+            self.expr(&g.cond);
+            self.failure(&g.error);
+        }
+    }
+
+    fn contracts(&mut self, contracts: &[Contract]) {
+        contracts.iter().for_each(|c| self.expr(&c.cond));
+    }
+
+    fn failure(&mut self, f: &Failure) {
+        self.error(&f.error);
+        f.args.iter().flatten().for_each(|a| self.expr(a));
+    }
+
+    fn error(&mut self, e: &ErrorRef) {
+        e.ty.iter().for_each(|t| self.to(RefKind::Constructs, DeclRef::Type(*t)));
     }
 
     fn ty(&mut self, ty: &Ty) {
         match ty {
-            Ty::Unit | Ty::Bool | Ty::Int | Ty::Text | Ty::Range { .. } => {}
-            Ty::Named(id) => self.to(RefKind::Uses, DeclRef::Type(*id)),
-            Ty::Option(t) | Ty::List(t) | Ty::Set(t) => self.ty(t),
-            Ty::Map(k, v) => {
-                self.ty(k);
-                self.ty(v);
-            }
-            Ty::Tuple(ts) => ts.iter().for_each(|t| self.ty(t)),
-            Ty::Where(base, claim) => {
-                self.ty(base);
-                self.expr(&claim.expr);
-            }
-            Ty::Trace(rules) => rules.iter().for_each(|r| self.to(RefKind::Traces, DeclRef::Rule(*r))),
+            Ty::Named(id, _) | Ty::Id(Brand::Type(id)) => self.to(RefKind::Uses, DeclRef::Type(*id)),
+            Ty::Trace(set) => self.traces(set),
+            _ => {}
         }
+        ty.inside().into_iter().for_each(|t| self.ty(t));
+        if let Ty::Where(_, claim) = ty {
+            self.expr(&self.p.claim(claim.id).expr);
+        }
+    }
+
+    fn traces(&mut self, set: &TraceSet) {
+        set.rules.iter().for_each(|r| self.to(RefKind::Traces, DeclRef::Rule(*r)));
+        set.writers.iter().for_each(|s| self.to(RefKind::Traces, DeclRef::State(*s)));
     }
 
     fn expect(&mut self, e: &Expect) {
         match e {
             Expect::Value(v) => self.expr(v),
-            Expect::Fail(f) => f.args.iter().for_each(|a| self.expr(a)),
+            Expect::Fail(f) => self.failure(f),
         }
     }
 
@@ -260,11 +379,11 @@ impl Collector<'_> {
             }
             StmtKind::Assign { place, value } => {
                 self.expr(value);
-                self.place(place);
+                self.place(place, RefKind::Writes);
             }
             StmtKind::Mutate { place, args, .. } => {
                 args.iter().for_each(|a| self.expr(a));
-                self.place(place);
+                self.place(place, RefKind::Writes);
             }
             StmtKind::Expr(e) | StmtKind::Assert(e) => self.expr(e),
             StmtKind::Return(e) => e.iter().for_each(|e| self.expr(e)),
@@ -288,14 +407,15 @@ impl Collector<'_> {
         }
     }
 
-    fn place(&mut self, place: &Place) {
+    /// A state is set or written, and the keys on the way are read.
+    fn place(&mut self, place: &Place, how: RefKind) {
         for step in &place.path {
             if let PlaceStep::Index(key) = step {
                 self.expr(key);
             }
         }
         if let PlaceRoot::State(s) = &place.root {
-            self.to(RefKind::Writes, DeclRef::State(*s));
+            self.to(how, DeclRef::State(*s));
         }
     }
 
@@ -406,7 +526,7 @@ impl Collector<'_> {
                 self.expr(value);
                 self.expr(fallback);
             }
-            ExprKind::Fail(f) => f.args.iter().for_each(|a| self.expr(a)),
+            ExprKind::Fail(f) => self.failure(f),
             ExprKind::Match { scrutinee, arms } => {
                 self.expr(scrutinee);
                 arms.iter().for_each(|a| self.arm(a));

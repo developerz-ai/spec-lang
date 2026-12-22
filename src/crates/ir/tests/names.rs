@@ -65,8 +65,7 @@ fn meaning(p: &Program, to: &NameTarget) -> String {
             let at = p.location(*bound);
             format!("local {}:{} `{}`", at.line, at.col, p.snippet(*bound))
         }
-        NameTarget::Handler(h) => format!("handler {}", p.handler(*h).name),
-        NameTarget::Note { library } => format!("note of {library}"),
+        NameTarget::Op(e) => format!("operation {}", p.effect_name(*e)),
     }
 }
 
@@ -121,10 +120,10 @@ fn every_way_to_name_something_is_recorded() {
 4 add = yard.board.add
 4 board = module yard.board
 4 clear = yard.board.clear
-5 knock = note of box
+5 knock = box.knock
 5 board = module yard.board
 5 tasks = yard.board.tasks
-5 ink = handler pen
+5 ink = box.pen
 5 draw = yard.app.draw
 6 last = local 6:7 `last`
 6 limits = yard.app.limits
@@ -135,7 +134,8 @@ fn every_way_to_name_something_is_recorded() {
 8 board = module yard.board
 8 add = yard.board.add
 8 last = local 6:7 `last`
-9 pen = handler pen
+9 pen = box.pen
+9 dot = operation pen.dot
 9 last = local 6:7 `last`
 11 limits = yard.app.limits
 11 k = local 11:11 `k`
@@ -158,7 +158,8 @@ fn every_way_to_name_something_is_recorded() {
 13 busy = yard.board.busy
 13 drawn = yard.app.drawn
 13 draw = yard.app.draw
-13 pen = handler pen
+13 pen = box.pen
+13 dots = operation pen.dots
 13 when = yard.app.when
 13 Done = Status.Done
 14 kept = yard.app.kept
@@ -168,7 +169,7 @@ fn every_way_to_name_something_is_recorded() {
 14 t = local 14:10 `t`
 14 board = module yard.board
 14 tasks = yard.board.tasks
-15 box = note of box
+15 box = box.box
 15 yard = yard.app.yard
 15 draw = yard.app.draw
 ";
@@ -230,6 +231,10 @@ fn a_word_is_the_name_of_what_it_means() {
         for n in &p.names {
             let word = p.snippet(n.span);
             let right = match &n.to {
+                NameTarget::Decl(DeclRef::Handler(h)) => {
+                    let handler = p.handler(*h);
+                    handler.info.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
+                }
                 NameTarget::Decl(d) => p.info(*d).name == word,
                 NameTarget::Variant(..) => meaning(&p, &n.to).ends_with(&format!(".{word}")),
                 NameTarget::Module(m) => format!(".{}", p.module(*m).name).ends_with(&format!(".{word}")),
@@ -240,11 +245,7 @@ fn a_word_is_the_name_of_what_it_means() {
                     let binder = p.name_at(bound.file, bound.lo).unwrap();
                     p.snippet(*bound) == word && binder.span == *bound && binder.to == n.to
                 }
-                NameTarget::Handler(h) => {
-                    let handler = p.handler(*h);
-                    handler.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
-                }
-                NameTarget::Note { library } => p.library(library).unwrap().note(word).is_some(),
+                NameTarget::Op(e) => p.effect_op(*e).unwrap().name == word,
             };
             assert!(right, "{}: `{word}` is not {}", p.location(n.span), meaning(&p, &n.to));
         }

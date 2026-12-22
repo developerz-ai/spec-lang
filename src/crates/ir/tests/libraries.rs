@@ -45,11 +45,13 @@ fn an_unknown_library_gives_its_notes_triggers_handlers_and_pretend() {
         test t = { r(); assert bell.count == 2; }\n";
     let p = load(&libs, src).unwrap();
     let lib = p.library("bell").unwrap();
-    assert_eq!(lib.notes.iter().map(|n| n.form()).collect::<Vec<_>>(), ["ring(times: 1..=3)", "@tone(pitch: Pitch)"]);
-    let h = p.handler(lib.handlers[0]);
-    assert_eq!((h.name.as_str(), h.labels.as_slice()), ("bell", ["bell.write".to_string()].as_slice()));
-    assert_eq!(h.pretend.as_ref().unwrap().arms.iter().flatten().count(), 2);
-    assert_eq!(p.rules[0].triggers[0].to_string(), "ring(2)");
+    let notes = p.words(lib).notes.iter().map(|n| p.note(*n).form());
+    assert_eq!(notes.collect::<Vec<_>>(), ["ring(times: 1..=3)", "@tone(pitch: Pitch)"]);
+    let bell = p.library_handlers(lib).next().unwrap();
+    let h = p.handler(bell);
+    assert_eq!((h.info.name.as_str(), h.labels.as_slice()), ("bell", ["bell.write".to_string()].as_slice()));
+    assert_eq!(p.pretend_of(bell).unwrap().arms.iter().flatten().count(), 2);
+    assert_eq!(p.rules[0].triggers[0].word().unwrap().to_string(), "ring(2)");
     assert_eq!(p.apps[0].notes[0].to_string(), "tone(high(4))");
     assert_eq!(p.world_labels().into_iter().collect::<Vec<_>>(), ["bell.write"]);
 }
@@ -84,12 +86,25 @@ fn a_contract_is_a_module_named_after_its_library() {
     .unwrap();
     let m = p.find_module("raylib").unwrap();
     assert_eq!(m.library.as_deref(), Some("raylib"));
-    assert_eq!(p.library("raylib").unwrap().contract, Some(m.id));
+    assert_eq!(p.library("raylib").unwrap().module, m.id);
     let f = p.fns.iter().find(|f| f.info.name == "is_key_down").unwrap();
-    assert_eq!(f.foreign.as_ref().unwrap().symbol, "raylib#IsKeyDown");
+    assert_eq!(f.body.foreign().unwrap().symbol, "raylib#IsKeyDown");
     // The contract uses `game` for its effects, so loading raylib loaded game, and game loaded cli.
     let names: Vec<&str> = p.libraries.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(names, ["cli", "game", "raylib"]);
+}
+
+/// The words of a library are in a module of its own, behind every other, and that module declares nothing.
+#[test]
+fn a_library_without_a_contract_is_a_module_of_words() {
+    let p = load(&bell(), "use bell;\nrule r() = { bell.ding(2); }\n").unwrap();
+    let names: Vec<&str> = p.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["core", "m", "bell"]);
+    let words = p.module(p.library("bell").unwrap().module);
+    assert!(words.is_words_only() && words.decls.is_empty());
+    assert_eq!((words.words.notes.len(), words.words.handlers.len()), (2, 1));
+    assert!(p.find_module("bell").is_none());
+    assert!(p.modules[..2].iter().all(|m| !m.is_words_only()));
 }
 
 #[test]

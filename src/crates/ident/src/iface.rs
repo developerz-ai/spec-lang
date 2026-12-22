@@ -26,7 +26,18 @@ pub(crate) fn interface<'p>(
         DeclRef::Rule(r) => (&p.rule(r).uses, &p.rule(r).guards),
         // Whoever names a state sees its type; what it starts with is its body.
         DeclRef::State(_) => (&[], &[]),
-        DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::Test(_) | DeclRef::Law(_) | DeclRef::App(_) => return None,
+        DeclRef::Type(_)
+        | DeclRef::Const(_)
+        | DeclRef::Test(_)
+        | DeclRef::Law(_)
+        | DeclRef::App(_)
+        | DeclRef::Event(_)
+        | DeclRef::Flow(_)
+        | DeclRef::Handler(_)
+        | DeclRef::Pretend(_)
+        | DeclRef::Note(_)
+        | DeclRef::Kind(_)
+        | DeclRef::Device(_) => return None,
     };
     let mut out = ids.encode(&lexed.signature(cx, &NOTES), d);
     let effects = if uses.is_empty() {
@@ -34,7 +45,7 @@ pub(crate) fn interface<'p>(
     } else {
         uses.iter().map(|label| written(p, ids, p.info(d).module, label)).collect()
     };
-    let fails: BTreeSet<&str> = guards.iter().map(|g| g.error.as_str()).collect();
+    let fails: BTreeSet<&str> = guards.iter().map(|g| g.error.error.name.as_str()).collect();
     out.push(b"uses".to_vec());
     out.extend(effects.into_iter().map(String::into_bytes));
     out.push(b"fails".to_vec());

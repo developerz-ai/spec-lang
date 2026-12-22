@@ -45,7 +45,7 @@ fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameTarget> {
     let labels: Vec<Span> = notes.filter(|n| n.path.dotted() == "uses").map(|n| n.span).collect();
     let here = p.names.iter().filter(|n| n.span.file == tree.span.file);
     here.filter(|n| !tree.uses.iter().any(|u| within(u.span, n)))
-        .filter(|n| matches!(n.to, NameTarget::Handler(_)) || !labels.iter().any(|l| within(*l, n)))
+        .filter(|n| matches!(n.to, NameTarget::Decl(DeclRef::Handler(_))) || !labels.iter().any(|l| within(*l, n)))
         .map(|n| &n.to)
         .collect()
 }
@@ -59,8 +59,8 @@ fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
             let shaped = p.apps.iter().any(|a| a.info.module == m.id && a.shape.as_deref() == Some(name));
             shaped
                 || names.iter().any(|to| match to {
-                    NameTarget::Note { library } => library == name,
-                    NameTarget::Handler(h) => lib.handlers.contains(h),
+                    NameTarget::Decl(DeclRef::Note(n)) => p.declared_by(&p.note(*n).info) == name,
+                    NameTarget::Decl(DeclRef::Handler(h)) => p.library_handlers(lib).any(|x| x == *h),
                     _ => false,
                 })
         };
@@ -187,12 +187,13 @@ fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Di
     for d in p.modules.iter().flat_map(|m| &m.decls) {
         let DeclRef::Law(l) = d else { continue };
         let l = p.law(*l);
-        let Some((_, rules)) = l.trace() else { continue };
+        let Some((_, set)) = l.trace() else { continue };
         let reads = world_reads(p, *d);
         if reads.is_empty() {
             continue;
         }
-        let inert: Vec<&str> = rules
+        let inert: Vec<&str> = set
+            .rules
             .iter()
             .filter(|r| effects[r.index()].writes.is_disjoint(&reads))
             .map(|r| p.rule(*r).info.name.as_str())

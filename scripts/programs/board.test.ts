@@ -9,17 +9,10 @@ test("a program is named by its heading, and keeps the document's line numbers",
   expect(one?.source.split("\n").indexOf("fn a() -> Int = 1;")).toBe(5);
 });
 
-test("a program that fails a stage says which, with its codes counted", () => {
-  const error = (code: string, line: number) =>
-    JSON.stringify({ stage: "check", severity: "error", code, message: "no `User` in scope", span: { start: { line } } });
-  const out = [
-    '{"stage":"parse","status":"ok","detail":""}',
-    '{"stage":"check","status":"error","detail":"3 errors"}',
-    error("E-ARITY", 4),
-    error("E-NAME-UNKNOWN", 5),
-    error("E-NAME-UNKNOWN", 6),
-  ].join("\n");
-  expect(read(out)).toEqual({
+test("a program with errors says the stage they stop, with its codes counted", () => {
+  const error = (code: string, line: number) => ({ severity: "error", code, message: "no `User` in scope", span: { start: { line } } });
+  const diagnostics = [error("E-ARITY", 4), error("E-NAME-UNKNOWN", 5), error("E-NAME-UNKNOWN", 6)];
+  expect(read(JSON.stringify({ ok: false, result: { stage: "check" }, diagnostics }))).toEqual({
     stage: "check",
     passed: 0,
     checks: 0,
@@ -31,9 +24,11 @@ test("a program that fails a stage says which, with its codes counted", () => {
   });
 });
 
-test("green is every check passed, and nothing printed is a crash", () => {
-  const summary = (passed: number) => `{"stage":"summary","checks":2,"passed":${passed},"failed":0,"blocked":0}`;
-  expect(read(summary(2)).stage).toBe("green");
-  expect(read(summary(1)).stage).toBe("test");
+test("green is every check passed, a warning is no problem, and nothing printed is a crash", () => {
+  const checks = [{ check: "a", status: "pass" }, { check: "b" }];
+  const diagnostics = [{ severity: "warning", code: "W-LINT-USE", message: "x", span: null }];
+  const tested = (passed: number) => read(JSON.stringify({ ok: true, result: { stage: "test", counts: { passed }, checks }, diagnostics }));
+  expect(tested(2)).toEqual({ stage: "green", passed: 2, checks: 2, codes: [] });
+  expect(tested(1).stage).toBe("test");
   expect(read("").stage).toBe("crashed");
 });

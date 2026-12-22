@@ -14,11 +14,12 @@ impl Interp<'_> {
         let prog = self.prog;
         let h = prog.handler(e.handler);
         let name = prog.effect_name(e);
-        let (Some(pretend), Some(op)) = (&h.pretend, prog.effect_op(e)) else {
+        let (Some(pretend), Some(op)) = (prog.pretend_of(e.handler), prog.effect_op(e)) else {
+            let library = prog.declared_by(&h.info);
             return Err(Diag::error(
                 "E-UNSUPPORTED",
                 span,
-                format!("`{name}`: library `{}` has no pretend for handler `{}`", h.library, h.name),
+                format!("`{name}`: library `{library}` has no pretend for handler `{}`", h.info.name),
             )
             .into());
         };

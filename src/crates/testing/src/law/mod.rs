@@ -26,7 +26,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, lawful: &mut u32) -> Ended {
     let prog = ctx.prog;
     let law = prog.law(l);
     let decl = prog.qualified(&law.info);
-    let Some((ti, traced)) = law.trace() else {
+    let Some((ti, TraceSet { rules: traced, .. })) = law.trace() else {
         let d = Diag::error("E-TYPE-MISMATCH", law.info.span, "a law needs a Trace parameter").with_decl(decl);
         return Ended::stopped(Status::Fail, d);
     };

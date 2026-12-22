@@ -221,7 +221,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
             effects: effects.clone(),
             source: "rule".to_string(),
         };
-        let ExprKind::Block(body) = &rule.body.kind else { continue };
+        let Some(ExprKind::Block(body)) = rule.body.expr().map(|e| &e.kind) else { continue };
         let mut stmts = Vec::new();
         each_stmt(body, &mut stmts);
         for s in stmts {

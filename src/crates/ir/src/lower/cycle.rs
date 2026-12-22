@@ -110,7 +110,9 @@ fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
         DeclRef::Const(c) => (vec![&p.constant(c).value], let_types(p, &p.constant(c).value)),
         DeclRef::Fn(f) => {
             let f = p.func(f);
-            (f.params.iter().filter_map(|x| x.default.as_ref()).chain([&f.body]).collect(), types_of(p, d))
+            let conditions = f.pre.iter().chain(&f.post).map(|c| &c.cond);
+            let defaults = f.params.iter().filter_map(|x| x.default.as_ref());
+            (defaults.chain(conditions).chain(f.body.expr()).collect(), types_of(p, d))
         }
         DeclRef::Type(_) => (exprs_of(p, d), types_of(p, d)),
         _ => (Vec::new(), Vec::new()),
@@ -122,7 +124,7 @@ fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
         claims_in(t, &mut claims);
     }
     let mut out: BTreeSet<DeclRef> = named.into_iter().map(DeclRef::Type).collect();
-    for e in exprs.into_iter().chain(claims.into_iter().map(|c| &c.expr)) {
+    for e in exprs.into_iter().chain(claims.into_iter().map(|c| &p.claim(c).expr)) {
         walk_expr(p, e, &mut |x| match &x.kind {
             ExprKind::Const(c) => out.extend([DeclRef::Const(*c)]),
             ExprKind::Call { callee: Callee::Fn(f), .. } => out.extend([DeclRef::Fn(*f)]),

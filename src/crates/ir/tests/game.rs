@@ -48,34 +48,35 @@ fn a_game_app_names_its_six_entries_and_its_window() {
     assert_eq!(names, ["start", "step", "read_pad", "present", "dump", "summary"]);
     assert!(matches!(app.field("input"), Some(DeclRef::Fn(_))));
     assert_eq!(app.note("window").unwrap().to_string(), "window(960, 540, \"G\")");
-    assert_eq!(app.note("window").unwrap().arg("height"), Some(&NoteValue::Int(540)));
+    assert!(matches!(app.note("window").unwrap().arg("height"), Some(NoteValue::Int(540))));
     assert_eq!(app.note("bin").unwrap().text("name"), Some("g"));
     assert!(app.rules.is_empty());
     assert_eq!(app.named().len(), 6);
     let Some(DeclRef::Rule(tick)) = app.field("tick") else { panic!("tick is a rule") };
-    let t = &p.rule(tick).triggers;
-    assert_eq!((t[0].library.as_str(), t[0].to_string()), ("game", "tick(60Hz)".to_string()));
+    let t = p.rule(tick).triggers[0].word().unwrap();
+    assert_eq!((t.library.as_str(), t.to_string()), ("game", "tick(60Hz)".to_string()));
 }
 
 #[test]
 fn foreign_bodies_keep_their_language_and_symbol() {
     let p = program(GAME);
     let f = p.fns.iter().find(|f| f.info.name == "key_down").unwrap();
-    let foreign = f.foreign.as_ref().unwrap();
+    let foreign = f.body.foreign().unwrap();
     assert_eq!((foreign.lang.as_str(), foreign.symbol.as_str()), ("c", "raylib#IsKeyDown"));
     assert_eq!(p.snippet(foreign.span), "c \"raylib#IsKeyDown\"");
-    assert!(matches!(&f.body.kind, ExprKind::Hole(h) if h == "foreign"));
+    assert!(f.body.expr().is_none());
     assert_eq!(f.uses, ["keys.read"]);
     let r = p.rules.iter().find(|r| r.info.name == "draw").unwrap();
-    assert_eq!(r.foreign.as_ref().unwrap().to_string(), "foreign c \"raylib#DrawText\"");
-    assert!(p.fns.iter().find(|f| f.info.name == "read_pad").unwrap().foreign.is_none());
+    assert_eq!(r.body.foreign().unwrap().to_string(), "foreign c \"raylib#DrawText\"");
+    assert!(p.fns.iter().find(|f| f.info.name == "read_pad").unwrap().body.foreign().is_none());
 }
 
 #[test]
 fn a_rate_is_a_whole_number_of_hz() {
     let rule = |trigger: &str| format!("use game;\nstate n: Int = 0;\n@on({trigger})\nrule step() = {{ n = 1; }}\n");
     let p = program(&rule("tick(30Hz)"));
-    assert_eq!(p.rules[0].triggers[0].arg("rate"), Some(&NoteValue::Num { value: 30, unit: "Hz".into() }));
+    let rate = p.rules[0].triggers[0].word().unwrap().arg("rate").unwrap();
+    assert!(matches!(rate, NoteValue::Num { value: 30, unit } if unit == "Hz"), "{rate}");
     assert_eq!(first_code(&rule("tick(5s)")), "E-NOTE-ARG");
     assert_eq!(first_code(&rule("tick(60)")), "E-NOTE-ARG");
     assert_eq!(first_code(&rule("tick(0Hz)")), "E-NOTE-ARG");

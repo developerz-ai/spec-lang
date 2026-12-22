@@ -1,9 +1,10 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
-use super::{Lowerer, R, Typer, decls, id32};
+use super::{Lowerer, R, Typer, decls, id32, refuse};
 use crate::node::Expected;
 use crate::program::*;
 use crate::ty::LTy;
+use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::{LawId, ModuleId, RuleId, TestId};
@@ -11,11 +12,19 @@ use spec_lang_ir::{LawId, ModuleId, RuleId, TestId};
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
     let d = prog.test(id);
+    refuse::declaration(&d.info, &[])?;
+    refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let mut given = Vec::new();
     for g in &d.given {
         given.push(match g {
-            ir::Given::State { state, value, .. } => {
+            ir::Given::Place { place, value, .. } => {
+                let ir::PlaceRoot::State(state) = &place.root else {
+                    return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
+                };
+                if !place.path.is_empty() {
+                    return Err(Diag::unsupported(place.span, "a place inside a state in `@given`"));
+                }
                 let want = low.erase(&prog.state(*state).ty);
                 let mut t = Typer::new(low, info.qualified.clone());
                 let mut v = t.expr_as(value, &want)?;
@@ -23,6 +32,8 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                 Given::State { state: *state, value: v }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
+            ir::Given::Do { span, .. } => return Err(Diag::unsupported(*span, "a call in `@given`")),
+            ir::Given::Install { span, .. } => return Err(Diag::unsupported(*span, "a handler in `@given`")),
         });
     }
     let mut t = Typer::new(low, info.qualified.clone());
@@ -43,8 +54,10 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
+    refuse::declaration(&d.info, &[])?;
+    refuse::params(&d.params)?;
     let info = low.info(&d.info);
-    let Some((trace, traced)) = d.trace() else {
+    let Some((trace, ir::TraceSet { rules: traced, .. })) = d.trace() else {
         return Err(spec_lang_diag::Diag::error("E-TYPE-MISMATCH", d.info.span, "a law needs a Trace parameter")
             .with_decl(info.qualified));
     };

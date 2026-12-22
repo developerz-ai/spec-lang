@@ -5,11 +5,12 @@ use crate::library::LibPath;
 use spec_lang_syntax::ast;
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
+use std::path::PathBuf;
 
 /// A library's files, parsed.
 pub(crate) struct LibSource {
     pub(crate) name: String,
-    pub(crate) dir: String,
+    pub(crate) dir: PathBuf,
     pub(crate) vocab: ast::File,
     pub(crate) pretend: Option<ast::File>,
     /// The module name of its `contract.slg`, when that declares anything.
@@ -99,8 +100,7 @@ fn load_one(
         files.push((name.to_string(), dir.join("contract.slg").display().to_string(), c));
         name.to_string()
     });
-    let (name, dir) = (name.to_string(), dir.display().to_string());
-    out.push(LibSource { name, dir, vocab, pretend, contract, hash: hash.finish() });
+    out.push(LibSource { name: name.to_string(), dir, vocab, pretend, contract, hash: hash.finish() });
 }
 
 /// Where a library was looked for, for a `use` that found nothing.

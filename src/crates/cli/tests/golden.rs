@@ -37,7 +37,7 @@ struct Verdict {
     report: String,
 }
 
-/// One diagnostic of a `--json` report.
+/// One diagnostic of a `--json` reply.
 struct Found {
     code: String,
     severity: String,
@@ -60,7 +60,8 @@ impl Case {
     fn check(&self, bless: bool) -> Result<Vec<String>, String> {
         let json = self.test(&["--json"])?;
         let human = self.test(&[])?;
-        let found = diagnostics(&json.report)?;
+        let reply = Json::parse(&json.report).map_err(|e| format!("not one JSON object: {e}: {}", json.report))?;
+        let found = diagnostics(&reply)?;
         let mut wrong = self.against_marks(&found);
         if !found.iter().any(|d| d.code == self.code) {
             wrong.push(format!("reports no {}", self.code));
@@ -75,7 +76,7 @@ impl Case {
         if !wrong.is_empty() {
             wrong.extend(found.iter().map(|d| format!("  {}: {}", d.code, d.message)));
         }
-        wrong.extend(self.against_file("want.json", &json.report, bless));
+        wrong.extend(self.against_file("want.json", &reply.pretty(), bless));
         wrong.extend(self.against_file("want.txt", &human.report, bless));
         Ok(wrong)
     }
@@ -139,14 +140,14 @@ impl Case {
         Some(format!("{name}:{}: wants `{}`\n      got `{}`", same + 1, line(&want), line(&got)))
     }
 
-    /// A report without this machine's paths and the run's times.
+    /// A report without this machine's paths and the run's time.
     fn portable(&self, report: &str) -> String {
         let report = report
             .replace(&self.dir.display().to_string(), "<dir>")
             .replace(&files::repo("").display().to_string(), "<repo>");
         let lines = report.lines().map(|line| match line.rsplit_once(" blocked in ") {
             Some((summary, _)) => format!("{summary} blocked\n"),
-            None => format!("{}\n", without_micros(line)),
+            None => format!("{line}\n"),
         });
         lines.collect()
     }
@@ -199,22 +200,14 @@ fn read(mut pipe: impl Read) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Every diagnostic of a `--json` report: a line of its own, or inside a check's.
-fn diagnostics(report: &str) -> Result<Vec<Found>, String> {
-    let mut out = Vec::new();
-    for line in report.lines() {
-        let object = Json::parse(line).map_err(|e| format!("not a JSON line: {e}: {line}"))?;
-        let d = object.get("diagnostic").filter(|d| **d != Json::Null).unwrap_or(&object);
-        let text = |key: &str| d.get(key).and_then(Json::as_str).map(str::to_string);
-        let Some(code) = text("code") else { continue };
-        out.push(Found {
-            code,
-            severity: text("severity").unwrap_or_default(),
-            message: text("message").unwrap_or_default(),
-            place: place(d),
-        });
-    }
-    Ok(out)
+/// The diagnostics of a `--json` reply.
+fn diagnostics(reply: &Json) -> Result<Vec<Found>, String> {
+    let list = reply.get("diagnostics").and_then(Json::as_arr).ok_or("no `diagnostics`")?;
+    let found = |d: &Json| {
+        let text = |key: &str| Some(d.get(key)?.as_str()?.to_string());
+        Some(Found { code: text("code")?, severity: text("severity")?, message: text("message")?, place: place(d) })
+    };
+    list.iter().map(found).collect::<Option<_>>().ok_or_else(|| format!("a diagnostic without its keys: {reply}"))
 }
 
 /// The file and line a diagnostic starts at.
@@ -222,13 +215,6 @@ fn place(d: &Json) -> Option<Place> {
     let span = d.get("span")?;
     let line = span.get("start")?.get("line")?.as_int()?;
     Some((span.get("file")?.as_str()?.to_string(), u32::try_from(line).ok()?))
-}
-
-/// `"micros":123` as `"micros":0`, wherever it stands in a JSON line.
-fn without_micros(line: &str) -> String {
-    let mut parts = line.split("\"micros\":");
-    let first = parts.next().unwrap_or_default().to_string();
-    parts.fold(first, |out, part| out + "\"micros\":0" + part.trim_start_matches(|c: char| c.is_ascii_digit()))
 }
 
 #[test]

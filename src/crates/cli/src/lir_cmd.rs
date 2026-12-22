@@ -1,78 +1,65 @@
 //! `spec-lang lir`: the program lowered to the LIR, as text or JSON, or run
 //! by the LIR evaluator (`--eval`), one result per check.
 
-use crate::args::parse_test_args;
-use crate::output::Out;
-use spec_lang_lir::eval::{Config, Status};
+use crate::args::{Args, SAMPLING};
+use crate::render::{self, emit};
+use spec_lang_diag::Diag;
+use spec_lang_lir::eval::{Status, run_all};
+use spec_lang_syntax::SourceMap;
+use spec_lang_verbs::{Overlay, Project};
 use spec_lang_wire::Object;
-use std::path::Path;
 
-pub fn run(args: &[String]) -> u8 {
+pub fn run(args: &[String]) -> Result<u8, String> {
     let eval = args.iter().any(|a| a == "--eval");
-    let rest: Vec<String> = args.iter().filter(|a| *a != "--eval").cloned().collect();
-    let a = match parse_test_args(&rest) {
-        Ok(a) => a,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return 2;
-        }
+    let args = if eval {
+        Args::read(args, &["--eval", "--json", "--digests"], &SAMPLING)
+    } else {
+        Args::read(args, &["--json"], &[])
+    }?;
+    let config = args.config()?;
+    let (project, _) = args.project(0)?;
+    let json = args.has("--json");
+    let program = match Project::open(&project).and_then(|p| p.check(&Overlay::new())) {
+        Ok(loaded) => loaded.program,
+        Err(stopped) => return Ok(refused(stopped.errors(), stopped.sources(), json)),
     };
-    let mut out = Out::new(a.json);
-    let prog = match spec_lang_ir::load_project(Path::new(&a.project)) {
-        Ok(p) => p,
-        Err(f) => {
-            out.diags("load", &f.errors, &f.sources);
-            return 1;
-        }
-    };
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        out.diags("check", &errors, &prog.sources);
-        return 1;
-    }
-    let lir = match spec_lang_lir::lower(&prog) {
-        Ok(l) => l,
-        Err(ds) => {
-            out.diags("lir", &ds, &prog.sources);
-            return 1;
-        }
+    let lir = match spec_lang_lir::lower(&program) {
+        Ok(lir) => lir,
+        Err(errors) => return Ok(refused(&errors, &program.sources, json)),
     };
     if !eval {
-        if a.json {
-            println!("{}", spec_lang_lir::print::json::program(&lir));
+        emit(&if json {
+            format!("{}\n", spec_lang_lir::print::json::program(&lir))
         } else {
-            print!("{}", spec_lang_lir::print::text::program(&lir));
-        }
-        return 0;
+            spec_lang_lir::print::text::program(&lir)
+        });
+        return Ok(0);
     }
-    let cfg = Config {
-        seed: a.seed,
-        runs: a.runs,
-        traces: a.traces,
-        steps: a.steps,
-        prefix: 10,
-        jobs: a.jobs,
-        digests: a.digests,
-    };
-    let results = spec_lang_lir::eval::run_all(&lir, cfg);
     let mut green = true;
-    for r in &results {
+    for r in run_all(&lir, config) {
         green &= r.status == Status::Pass || r.blocked_by_foreign();
-        if a.json {
-            let j = Object::new()
+        if json {
+            let line = Object::new()
                 .set("check", &r.name)
                 .set("status", r.status.as_str())
-                .set("diagnostic", r.diag.as_ref().map(|d| d.json(&prog.sources)))
+                .set("diagnostic", r.diag.as_ref().map(|d| d.json(&program.sources)))
                 .set_opt("digest", r.digest.map(|d| d.to_string()));
-            println!("{j}");
+            emit(&format!("{line}\n"));
         } else {
-            println!("{:<8} {}", r.status.as_str(), r.name);
-            if let Some(d) = &r.diag {
-                for line in d.human(&prog.sources).lines() {
-                    println!("         {line}");
-                }
-            }
+            let why: String = r.diag.iter().map(|d| d.human(&program.sources)).collect();
+            emit(&format!("{:<8} {}\n", r.status.as_str(), r.name));
+            why.lines().for_each(|line| emit(&format!("         {line}\n")));
         }
     }
-    u8::from(!green)
+    Ok(u8::from(!green))
+}
+
+/// Say why there is no LIR, one diagnostic a line with `--json`, and give the exit code.
+fn refused(errors: &[Diag], sources: &SourceMap, json: bool) -> u8 {
+    if json {
+        errors.iter().for_each(|d| emit(&format!("{}\n", d.json(sources))));
+    } else {
+        emit(&render::indented(&render::diags(errors, sources)));
+    }
+    1
 }

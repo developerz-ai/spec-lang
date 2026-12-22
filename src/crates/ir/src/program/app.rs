@@ -1,8 +1,8 @@
 //! Apps: what a program exposes, and for which target.
 
-use super::DeclInfo;
+use super::{DeclInfo, NoteUse};
 use crate::ids::*;
-use crate::library::{AppField, NoteUse};
+use spec_lang_syntax::Span;
 
 /// `app Name(rules: [...])`, or an app with a library's shape, with its notes.
 #[derive(Debug)]
@@ -24,7 +24,7 @@ impl AppDecl {
     /// Every declaration the app names: its rules, and its fields.
     pub fn named(&self) -> Vec<DeclRef> {
         let mut out: Vec<DeclRef> = self.rules.iter().map(|r| DeclRef::Rule(*r)).collect();
-        out.extend(self.fields.iter().map(|f| f.decl));
+        out.extend(self.fields.iter().flat_map(|f| f.decls.iter().copied()));
         out
     }
 
@@ -33,8 +33,40 @@ impl AppDecl {
         self.notes.iter().find(|n| n.name == name)
     }
 
-    /// The declaration the shape parameter `name` names.
+    /// The one declaration the shape parameter `name` names.
     pub fn field(&self, name: &str) -> Option<DeclRef> {
-        self.fields.iter().find(|f| f.name == name).map(|f| f.decl)
+        self.fields.iter().find(|f| f.name == name)?.decls.first().copied()
     }
+}
+
+/// One parameter of an app that has a library's shape: `tick: world.step`.
+#[derive(Clone, Debug)]
+pub struct AppField {
+    pub name: String,
+    /// One, or as many as a list names.
+    pub decls: Vec<DeclRef>,
+    pub span: Span,
+}
+
+/// `app Game(start: rule, @on(tick) tick: rule, input: fn, ...)` in a vocabulary: what an app takes in a module that
+/// uses the library.
+#[derive(Clone, Debug)]
+pub struct AppShape {
+    pub library: String,
+    pub name: String,
+    pub params: Vec<ShapeParam>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ShapeParam {
+    pub name: String,
+    /// The kinds of declaration it may name: `rule`, or `rule` and `query`.
+    pub kinds: Vec<String>,
+    /// A list of them.
+    pub many: bool,
+    pub required: bool,
+    /// What it names is called from outside, so it says who may (`@access`).
+    pub exposed: bool,
+    /// `@on(tick)`: the rule it names carries this trigger of the library.
+    pub trigger: Option<String>,
 }

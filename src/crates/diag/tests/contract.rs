@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use spec_lang_diag::contract::*;
-use spec_lang_diag::{Diag, Edit, Severity};
+use spec_lang_diag::{Diag, Edit, Severity, family};
 use spec_lang_syntax::{SourceFile, SourceMap, Span};
 use spec_lang_wire::Json;
 
@@ -120,7 +120,7 @@ fn json_says_all_of_it() {
         format!(r#"{{"file":"bank.slg","start":{{"line":{l1},"col":{c1}}},"end":{{"line":{l2},"col":{c2}}}}}"#)
     };
     let want = [
-        format!(r#"{{"severity":"failure","code":"F-LAW","family":"{}","#, d.family.unwrap()),
+        format!(r#"{{"severity":"failure","code":"F-LAW","family":"{}","#, family("F-LAW")),
         r#""message":"law conserved is false","#.to_string(),
         format!(r#""span":{},"decl":"bank.conserved","#, place(1, 37, 1, 58)),
         r##""input":"transfer(#1, to: #1, amount: 1)","counterexample":{"replay":"c:7d41","shrunk":[9,1],"##

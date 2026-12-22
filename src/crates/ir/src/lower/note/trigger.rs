@@ -3,9 +3,9 @@
 use super::{NoteSpec, note_args};
 use crate::error::IrError;
 use crate::ids::ModuleId;
-use crate::library::Trigger;
 use crate::lower::Lowerer;
 use crate::lower::cx::R;
+use crate::program::Trigger;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 pub(super) const SPECS: &[NoteSpec] = &[
@@ -28,14 +28,14 @@ impl Lowerer {
                 _ => (&a.value, &[]),
             };
             let name = word.as_name().unwrap_or_default();
-            let sig = self.library_note(m, name, word.span)?.filter(|s| s.allows.iter().any(|k| k == "on"));
-            let Some(sig) = sig else {
+            let note = self.library_note(m, name, word.span)?.filter(|n| self.prog.note(*n).is_trigger());
+            let Some(note) = note else {
                 return Err(IrError::unsupported(
                     a.span,
                     format!("the trigger `{}`{}", self.prog.snippet(a.span), self.note_hint(name)),
                 ));
             };
-            out.push(self.note_use(&sig, targs, a.span)?);
+            out.push(Trigger::Word { word: self.note_use(note, targs, a.span)?, timer: None });
         }
         Ok(out)
     }

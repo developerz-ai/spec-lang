@@ -1,0 +1,27 @@
+[package]
+name = "spec-lang-verbs"
+description = "What spec-lang does, one module a verb, for whoever asks: the command line is one way to."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-lang-wire.workspace = true
+spec-lang-syntax.workspace = true
+spec-lang-world.workspace = true
+spec-lang-diag.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-check.workspace = true
+spec-lang-ident.workspace = true
+spec-lang-ledger.workspace = true
+spec-lang-testing.workspace = true
+spec-lang-lir.workspace = true
+spec-lang-view.workspace = true
+spec-lang-emit-rust.workspace = true
+spec-lang-emit-ts.workspace = true
+spec-lang-emit-ruby.workspace = true
+spec-lang-emit-cpp.workspace = true
+
+[lints]
+workspace = true

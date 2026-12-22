@@ -6,7 +6,8 @@ use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{MutOp, StmtKind as S, Ty};
+use spec_lang_ir::{MutOp, StmtKind as S, Ty, within};
+use std::borrow::Cow;
 
 /// Whether running the statements can reach their end without `return` or a failure.
 fn falls_through(stmts: &[Stmt]) -> bool {
@@ -138,7 +139,7 @@ impl<'p> Typer<'_, 'p> {
     pub(crate) fn expected(&mut self, e: &'p ir::Expect, ty: &LTy) -> R<Expected> {
         Ok(match e {
             ir::Expect::Value(x) => Expected::Value(self.expr_as(x, ty)?),
-            ir::Expect::Fail(f) => Expected::Fail { name: f.name.clone(), args: self.exprs(&f.args)? },
+            ir::Expect::Fail(f) => Expected::Fail { name: f.error.name.clone(), args: self.failure(f)? },
         })
     }
 
@@ -174,13 +175,13 @@ impl<'p> Typer<'_, 'p> {
     /// record is; the root has the one its `state` or `var` writes.
     fn place(&mut self, p: &'p ir::Place) -> R<Place> {
         let prog = self.low.prog;
-        let (root, mut ty, mut decl): (PlaceRoot, LTy, Option<&'p Ty>) = match &p.root {
+        let (root, mut ty, mut decl): (PlaceRoot, LTy, Option<Cow<'p, Ty>>) = match &p.root {
             ir::PlaceRoot::State(s) => {
                 let st = &prog.state(*s).ty;
-                (PlaceRoot::State(*s), self.low.erase(st), Some(st))
+                (PlaceRoot::State(*s), self.low.erase(st), Some(st.into()))
             }
             ir::PlaceRoot::Local { name, ty: written } => match self.local(name) {
-                Some(t) => (PlaceRoot::Local(name.clone()), t, written.as_ref()),
+                Some(t) => (PlaceRoot::Local(name.clone()), t, written.as_ref().map(Cow::from)),
                 None => return Err(self.unsupported(p.span, format!("`{name}` has no value here"))),
             },
         };
@@ -207,28 +208,20 @@ impl<'p> Typer<'_, 'p> {
                             .with_decl(self.decl.clone()));
                     };
                     ty = self.low.erase(&fs[i].ty);
-                    decl = Some(&fs[i].ty);
+                    decl = Some(Cow::from(&fs[i].ty));
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
                 ir::PlaceStep::Index(k) => match self.shallow(&ty) {
                     LTy::Map(kt, v) => {
                         path.push(PlaceStep::MapKey(self.expr_as(k, &kt)?));
                         ty = *v;
-                        decl = match inner {
-                            Some(Ty::Map(k, v)) => {
-                                key = Some(&**k);
-                                Some(&**v)
-                            }
-                            _ => None,
-                        };
+                        key = inner.as_ref().and_then(|t| within(t, Ty::key));
+                        decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
                     LTy::List(v) => {
                         path.push(PlaceStep::ListIndex(self.expr_as(k, &LTy::Int)?));
                         ty = *v;
-                        decl = match inner {
-                            Some(Ty::List(v)) => Some(&**v),
-                            _ => None,
-                        };
+                        decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
                     other => {
                         return Err(Diag::error(
@@ -242,8 +235,8 @@ impl<'p> Typer<'_, 'p> {
             }
         }
         let is_state = matches!(root, PlaceRoot::State(_));
-        let check = decl.filter(|d| is_state || ir::is_refined(prog, d)).map(|d| self.low.dty(d));
-        let key = key.filter(|k| ir::is_refined(prog, k)).map(|k| self.low.dty(k));
+        let check = decl.filter(|d| is_state || ir::is_refined(prog, d)).map(|d| self.low.dty(&d));
+        let key = key.filter(|k| ir::is_refined(prog, k)).map(|k| self.low.dty(&k));
         let around = around.into_iter().rev().flatten().collect();
         Ok(Place { root, path, ty, check, key, around })
     }

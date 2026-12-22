@@ -1,12 +1,110 @@
-{"stage":"parse","status":"ok","detail":"1 files"}
-{"stage":"check","status":"ok","detail":"names, notes, guards, arity, state ownership, effects, defaults"}
-{"stage":"lint","status":"ok","detail":"0 warnings"}
-{"stage":"test","status":"ok","detail":"seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow"}
-{"stage":"test","kind":"case","decl":"main.before","label":"(1) -> 0","status":"blocked","evidence":"assumed (foreign c \"dec\": runs only on a backend)","micros":0,"diagnostic":{"severity":"blocked","code":"B-FOREIGN","message":"reached main.dec, which is foreign c \"dec\": only a backend runs it","span":{"file":"<dir>/main.slg","start":{"line":3,"col":33},"end":{"line":3,"col":40}},"decl":"main.before","at":"case[0]","expected":"a body the interpreter runs","found":"foreign c \"dec\"","edits":[],"alternatives":[],"notes":["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]}}
-{"stage":"test","kind":"case","decl":"main.before","label":"(0) -> 0","status":"pass","evidence":"example","micros":0,"diagnostic":null}
-{"stage":"test","kind":"test","decl":"main.counts","label":"","status":"blocked","evidence":"assumed (foreign c \"inc\": runs only on a backend)","micros":0,"diagnostic":{"severity":"blocked","code":"B-FOREIGN","message":"reached main.inc, which is foreign c \"inc\": only a backend runs it","span":{"file":"<dir>/main.slg","start":{"line":2,"col":33},"end":{"line":2,"col":40}},"decl":"main.counts","at":"body.stmt[0]","expected":"a body the interpreter runs","found":"foreign c \"inc\"","edits":[],"alternatives":[],"notes":["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]}}
-{"stage":"test","kind":"test","decl":"main.counts_on","label":"","status":"blocked","evidence":"assumed (foreign c \"inc\": runs only on a backend)","micros":0,"diagnostic":{"severity":"blocked","code":"B-FOREIGN","message":"blocked by main.counts, which reached a foreign body","span":{"file":"<dir>/main.slg","start":{"line":16,"col":8},"end":{"line":16,"col":14}},"decl":"main.counts_on","at":"given[0]","expected":"a body the interpreter runs","found":"foreign c \"inc\"","edits":[],"alternatives":[],"notes":["reached main.inc, which is foreign c \"inc\": only a backend runs it"]}}
-{"stage":"test","kind":"property","decl":"main.mirrors","label":"(a: Int)","status":"blocked","evidence":"assumed (foreign c \"neg\": runs only on a backend)","micros":0,"diagnostic":{"severity":"blocked","code":"B-FOREIGN","message":"reached main.neg, which is foreign c \"neg\": only a backend runs it","span":{"file":"<dir>/main.slg","start":{"line":4,"col":33},"end":{"line":4,"col":40}},"decl":"main.mirrors","at":"body.stmt[0]","expected":"a body the interpreter runs","found":"foreign c \"neg\"","edits":[],"alternatives":[],"notes":["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]}}
-{"stage":"test","kind":"law","decl":"main.is_a_bit","label":"(t: Trace[cut])","status":"blocked","evidence":"assumed (foreign c \"bit\": runs only on a backend)","micros":0,"diagnostic":{"severity":"blocked","code":"B-FOREIGN","message":"reached main.bit, which is foreign c \"bit\": only a backend runs it","span":{"file":"<dir>/main.slg","start":{"line":5,"col":33},"end":{"line":5,"col":40}},"decl":"main.is_a_bit","expected":"a body the interpreter runs","found":"foreign c \"bit\"","edits":[],"alternatives":[],"notes":["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it","while running main.cut()","trace 0, seed 11825797135394676402"]}}
-{"stage":"test","kind":"test","decl":"main.clears","label":"","status":"pass","evidence":"example","micros":0,"diagnostic":null}
-{"stage":"summary","checks":7,"passed":2,"failed":0,"blocked":5,"micros":0}
+{
+  "verb": "test",
+  "ok": true,
+  "program": "g:bddb2c20d472",
+  "result": {
+    "stage": "test",
+    "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},
+    "counts": {"passed": 2, "failed": 0, "blocked": 5},
+    "checks": [
+      {"check": "main.before case[0]", "kind": "case", "decl": "main.before", "label": "(1) -> 0", "status": "blocked", "evidence": "assumed (foreign c \"dec\": runs only on a backend)", "diagnostic": 0},
+      {"check": "main.before case[1]", "kind": "case", "decl": "main.before", "label": "(0) -> 0", "status": "pass", "evidence": "example"},
+      {"check": "main.counts", "kind": "test", "decl": "main.counts", "label": "", "status": "blocked", "evidence": "assumed (foreign c \"inc\": runs only on a backend)", "diagnostic": 1},
+      {"check": "main.counts_on", "kind": "test", "decl": "main.counts_on", "label": "", "status": "blocked", "evidence": "assumed (foreign c \"inc\": runs only on a backend)", "diagnostic": 2},
+      {"check": "main.mirrors", "kind": "property", "decl": "main.mirrors", "label": "(a: Int)", "status": "blocked", "evidence": "assumed (foreign c \"neg\": runs only on a backend)", "diagnostic": 3},
+      {"check": "main.is_a_bit", "kind": "law", "decl": "main.is_a_bit", "label": "(t: Trace[cut])", "status": "blocked", "evidence": "assumed (foreign c \"bit\": runs only on a backend)", "diagnostic": 4},
+      {"check": "main.clears", "kind": "test", "decl": "main.clears", "label": "", "status": "pass", "evidence": "example"}
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "blocked",
+      "code": "B-FOREIGN",
+      "family": "B-FOREIGN",
+      "message": "reached main.dec, which is foreign c \"dec\": only a backend runs it",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 3, "col": 33},
+        "end": {"line": 3, "col": 40}
+      },
+      "decl": "main.before",
+      "at": "case[0]",
+      "expected": "a body the interpreter runs",
+      "found": "foreign c \"dec\"",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]
+    },
+    {
+      "severity": "blocked",
+      "code": "B-FOREIGN",
+      "family": "B-FOREIGN",
+      "message": "reached main.inc, which is foreign c \"inc\": only a backend runs it",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 2, "col": 33},
+        "end": {"line": 2, "col": 40}
+      },
+      "decl": "main.counts",
+      "at": "body.stmt[0]",
+      "expected": "a body the interpreter runs",
+      "found": "foreign c \"inc\"",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]
+    },
+    {
+      "severity": "blocked",
+      "code": "B-FOREIGN",
+      "family": "B-FOREIGN",
+      "message": "blocked by main.counts, which reached a foreign body",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 16, "col": 8},
+        "end": {"line": 16, "col": 14}
+      },
+      "decl": "main.counts_on",
+      "at": "given[0]",
+      "expected": "a body the interpreter runs",
+      "found": "foreign c \"inc\"",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["reached main.inc, which is foreign c \"inc\": only a backend runs it"]
+    },
+    {
+      "severity": "blocked",
+      "code": "B-FOREIGN",
+      "family": "B-FOREIGN",
+      "message": "reached main.neg, which is foreign c \"neg\": only a backend runs it",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 4, "col": 33},
+        "end": {"line": 4, "col": 40}
+      },
+      "decl": "main.mirrors",
+      "at": "body.stmt[0]",
+      "expected": "a body the interpreter runs",
+      "found": "foreign c \"neg\"",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it"]
+    },
+    {
+      "severity": "blocked",
+      "code": "B-FOREIGN",
+      "family": "B-FOREIGN",
+      "message": "reached main.bit, which is foreign c \"bit\": only a backend runs it",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 5, "col": 33},
+        "end": {"line": 5, "col": 40}
+      },
+      "decl": "main.is_a_bit",
+      "expected": "a body the interpreter runs",
+      "found": "foreign c \"bit\"",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["card, Altitude is the form of the body: foreign evidence starts at assumed; a backend linked to the symbol checks it", "while running main.cut()", "trace 0, seed 11825797135394676402"]
+    }
+  ]
+}

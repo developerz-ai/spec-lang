@@ -67,8 +67,6 @@ pub struct Diag {
     pub severity: Severity,
     /// Stable code from `codes.md`.
     pub code: &'static str,
-    /// The family of the code, once [`Diag::taught`].
-    pub family: Option<&'static str>,
     pub message: String,
     pub span: Option<Span>,
     /// The declaration, dotted: `todo.board.done`.
@@ -109,7 +107,6 @@ impl Diag {
         Diag {
             severity,
             code,
-            family: None,
             message: message.into(),
             span: None,
             decl: None,
@@ -204,9 +201,8 @@ impl Diag {
         self
     }
 
-    /// Say what its code teaches: the family it belongs to, and the lesson if there is one.
+    /// Add the lesson of its code, if there is one.
     pub fn taught(mut self) -> Self {
-        self.family = Some(family(self.code));
         self.lesson = lesson(self.code);
         self
     }

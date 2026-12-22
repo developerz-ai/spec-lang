@@ -12,6 +12,15 @@ pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
     Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
 
+/// What calls a rule from outside.
+pub(crate) fn trigger(t: &ir::Trigger) -> Result<Note, Diag> {
+    match t {
+        ir::Trigger::Word { word, timer: None } => note(word),
+        ir::Trigger::Word { word, timer: Some(_) } => Err(Diag::unsupported(word.span, "a trigger that is a timer")),
+        ir::Trigger::Event { span, .. } => Err(Diag::unsupported(*span, "a trigger that is an event")),
+    }
+}
+
 fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
     all.iter()
         .map(|a| {
@@ -21,6 +30,14 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
                 ir::NoteValue::Text(raw) => NoteValue::Text(text(raw, span)?),
                 ir::NoteValue::Variant { name, args: inner } => {
                     NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
+                }
+                ir::NoteValue::Bool(_)
+                | ir::NoteValue::Name(_)
+                | ir::NoteValue::Value(_)
+                | ir::NoteValue::Expr(_)
+                | ir::NoteValue::List(_) => {
+                    let what = format!("the argument `{}` of a note", a.param);
+                    return Err(Diag::unsupported(span, what));
                 }
             };
             Ok(NoteArg { param: a.param.clone(), value })
@@ -45,7 +62,7 @@ pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Re
         params.push(AppParam { name: "rules".into(), decls: a.rules.iter().map(|r| Named::Rule(*r)).collect() });
     }
     for f in &a.fields {
-        params.push(AppParam { name: f.name.clone(), decls: named(&f.decl).into_iter().collect() });
+        params.push(AppParam { name: f.name.clone(), decls: f.decls.iter().filter_map(named).collect() });
     }
     let roots = a.named().into_iter().filter_map(|d| match named(&d)? {
         Named::Rule(r) => Some(Callee::Rule(r)),

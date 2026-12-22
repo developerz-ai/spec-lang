@@ -9,6 +9,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::R;
 use crate::lower::decl::flatten_bar;
 use crate::lower::expr::parse_int;
+use crate::program::*;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, Tail, UnOp as AU};
 use spec_lang_syntax::{SourceMap, Span};
 use std::collections::BTreeMap;
@@ -80,18 +81,7 @@ impl Lowerer {
     }
 
     fn register_library(&mut self, src: &LibSource) -> R<()> {
-        let mut lib = Library {
-            name: src.name.clone(),
-            dir: src.dir.clone(),
-            notes: Vec::new(),
-            handlers: Vec::new(),
-            app: None,
-            contract: src.contract.as_ref().and_then(|c| self.prog.find_module(c)).map(|m| m.id),
-            hash: src.hash,
-        };
-        if let Some(m) = lib.contract {
-            self.prog.modules[m.index()].library = Some(src.name.clone());
-        }
+        let m = self.library_module(src);
         let mut types: BTreeMap<String, NoteTy> = BTreeMap::new();
         for d in src.vocab.decls.iter().filter(|d| d.kind.dotted() == "type") {
             only_notes(d, &["why"])?;
@@ -99,20 +89,25 @@ impl Lowerer {
             types.insert(d.name.name.clone(), ty);
         }
         for d in &src.vocab.decls {
+            let info = DeclInfo::new(m, &d.name.name, d.span, d.name.span);
             match d.kind.dotted().as_str() {
                 "type" => {}
                 "note" => {
                     only_notes(d, &["why", "allows"])?;
-                    let note = self.note_sig(&src.name, d, &types)?;
-                    if lib.note(&note.name).is_some() {
-                        return Err(form(d.name.span, format!("`{}` is declared twice", note.name)));
+                    let note = self.note_sig(info, d, &types)?;
+                    let own = &self.prog.module(m).words.notes;
+                    if own.iter().any(|n| self.prog.note(*n).info.name == d.name.name) {
+                        return Err(form(d.name.span, format!("`{}` is declared twice", d.name.name)));
                     }
-                    lib.notes.push(note);
+                    let id = NoteId(next_id(self.prog.notes.len()));
+                    self.prog.notes.push(note);
+                    self.words(m).notes.push(id);
                 }
                 "handler" => {
-                    let h = self.handler_decl(&src.name, d)?;
-                    if lib.handlers.iter().any(|x| self.prog.handler(*x).name == h.name) {
-                        return Err(form(d.name.span, format!("handler `{}` is declared twice", h.name)));
+                    let h = self.handler_decl(info, d)?;
+                    let own = &self.prog.module(m).words.handlers;
+                    if own.iter().any(|h| self.prog.handler(*h).info.name == d.name.name) {
+                        return Err(form(d.name.span, format!("handler `{}` is declared twice", d.name.name)));
                     }
                     let id = HandlerId(next_id(self.prog.handlers.len()));
                     for (i, op) in h.ops.iter().enumerate() {
@@ -120,13 +115,14 @@ impl Lowerer {
                         self.sigs.insert(Callee::Effect(Effect { handler: id, op: next_id(i) }), names);
                     }
                     self.prog.handlers.push(h);
-                    lib.handlers.push(id);
+                    self.words(m).handlers.push(id);
                 }
                 "app" => {
-                    if lib.app.is_some() {
+                    if self.prog.module(m).words.app.is_some() {
                         return Err(form(d.name.span, "a library declares at most one app shape"));
                     }
-                    lib.app = Some(self.app_shape(&lib, d)?);
+                    let shape = self.app_shape(&src.name, m, d)?;
+                    self.words(m).app = Some(shape);
                 }
                 other => {
                     return Err(form(
@@ -137,13 +133,31 @@ impl Lowerer {
             }
         }
         for u in &src.vocab.uses {
-            lib.handlers.push(self.offered_handler(u)?);
+            let offered = self.offered_handler(u)?;
+            self.words(m).offers.push(offered);
         }
         if let Some(p) = &src.pretend {
-            self.pretends(&lib, p)?;
+            self.pretends(m, p)?;
         }
-        self.prog.libraries.push(lib);
+        let from = LibFrom::Dir(src.dir.clone());
+        self.prog.libraries.push(Library { name: src.name.clone(), from, hash: src.hash, module: m });
         Ok(())
+    }
+
+    /// The module a library is: its contract's, or a new one for its words alone.
+    fn library_module(&mut self, src: &LibSource) -> ModuleId {
+        let contract = src.contract.as_ref().and_then(|c| self.prog.find_module(c)).map(|m| m.id);
+        let id = contract.unwrap_or_else(|| {
+            let id = ModuleId(next_id(self.prog.modules.len()));
+            self.prog.modules.push(Module::new(id, src.name.clone(), String::new(), None));
+            id
+        });
+        self.prog.modules[id.index()].library = Some(src.name.clone());
+        id
+    }
+
+    fn words(&mut self, m: ModuleId) -> &mut Words {
+        &mut self.prog.modules[m.index()].words
     }
 
     /// `use cli.out;` in a vocabulary: offer that library's handler.
@@ -151,13 +165,11 @@ impl Lowerer {
         let [lib, handler] = u.path.segments.as_slice() else {
             return Err(form(u.span, "a vocabulary's `use` offers another library's handler: `use cli.out;`"));
         };
-        let found = self.prog.library(&lib.name).and_then(|l| {
-            l.handlers
-                .iter()
-                .copied()
-                .find(|h| self.prog.handler(*h).name == handler.name && { self.prog.handler(*h).library == lib.name })
-        });
-        found.ok_or_else(|| {
+        let own = |l: &Library| {
+            let handlers = &self.prog.words(l).handlers;
+            handlers.iter().copied().find(|h| self.prog.handler(*h).info.name == handler.name)
+        };
+        self.prog.library(&lib.name).and_then(own).ok_or_else(|| {
             IrError::error(
                 "E-NAME-UNKNOWN",
                 u.span,
@@ -211,7 +223,7 @@ impl Lowerer {
         }
     }
 
-    fn note_sig(&self, library: &str, d: &ast::Decl, types: &BTreeMap<String, NoteTy>) -> R<NoteSig> {
+    fn note_sig(&self, info: DeclInfo, d: &ast::Decl, types: &BTreeMap<String, NoteTy>) -> R<NoteSig> {
         if !matches!(d.tail, Tail::Semi) {
             return Err(form(d.span, "a library's note has no body: its runtime gives it meaning"));
         }
@@ -225,14 +237,16 @@ impl Lowerer {
                 return Err(form(p.span, "a note parameter is `name: Type`"));
             }
             let ty = p.ty.as_ref().ok_or_else(|| form(p.span, "a note parameter needs a type"))?;
-            params.push(NoteParam { name: p.name.name.clone(), ty: self.note_ty(ty, types)? });
+            params.push(NoteParam { name: p.name.name.clone(), ty: self.note_ty(ty, types)?, default: None });
         }
-        Ok(NoteSig { library: library.to_string(), name: d.name.name.clone(), allows, params, span: d.name.span })
+        Ok(NoteSig { info, allows, params, meaning: Meaning::Data, repeats: false })
     }
 
     /// `app Game(start: rule, @on(tick) tick: rule, ...)`.
-    fn app_shape(&self, lib: &Library, d: &ast::Decl) -> R<AppShape> {
+    fn app_shape(&self, library: &str, m: ModuleId, d: &ast::Decl) -> R<AppShape> {
         only_notes(d, &["why"])?;
+        let triggers = self.prog.module(m).words.notes.iter().map(|n| self.prog.note(*n)).filter(|n| n.is_trigger());
+        let triggers: Vec<&str> = triggers.map(|n| n.info.name.as_str()).collect();
         let mut params = Vec::new();
         for p in d.params.iter().flatten() {
             let kind = match p.ty.as_ref().and_then(|t| t.as_name()) {
@@ -245,7 +259,7 @@ impl Lowerer {
                     ("on", Some([a])) => a.value.as_name(),
                     _ => None,
                 };
-                let t = t.filter(|t| lib.note(t).is_some_and(|s| s.allows.iter().any(|a| a == "on")));
+                let t = t.filter(|t| triggers.contains(t));
                 let t =
                     t.ok_or_else(|| form(n.span, "a shape parameter may carry `@on(<trigger of this library>)`"))?;
                 if kind != "rule" {
@@ -253,8 +267,15 @@ impl Lowerer {
                 }
                 trigger = Some(t.to_string());
             }
-            params.push(ShapeParam { name: p.name.name.clone(), kind, trigger });
+            params.push(ShapeParam {
+                name: p.name.name.clone(),
+                kinds: vec![kind],
+                many: false,
+                required: true,
+                exposed: false,
+                trigger,
+            });
         }
-        Ok(AppShape { library: lib.name.clone(), name: d.name.name.clone(), params })
+        Ok(AppShape { library: library.to_string(), name: d.name.name.clone(), params })
     }
 }

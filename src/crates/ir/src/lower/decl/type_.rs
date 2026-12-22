@@ -8,50 +8,31 @@ use crate::lower::cx::R;
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::program::*;
-use crate::ty::Ty;
+use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
 use spec_lang_syntax::{FileId, Span};
 
 /// The built-in module 0, `core`, holding `Option` and `Result`.
 pub(crate) fn add_core(prog: &mut Program) {
     let span = Span::new(FileId(u32::MAX), 0, 0);
-    prog.modules.push(Module {
-        id: ModuleId(0),
-        name: "core".into(),
-        path: String::new(),
-        uses: Vec::new(),
-        vocabularies: Vec::new(),
-        decls: vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))],
-        library: None,
-        ast: None,
-    });
-    let info = DeclInfo {
-        module: ModuleId(0),
-        name: "Option".into(),
-        span,
-        name_span: span,
-        is_pub: true,
-        why: None,
-        why_span: None,
-    };
-    let some = Variant {
-        name: "Some".into(),
-        fields: vec![Field { name: "value".into(), ty: Ty::Unit, default: None, span }],
-        span,
-    };
+    let mut core = Module::new(ModuleId(0), "core".into(), String::new(), None);
+    core.decls = vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))];
+    prog.modules.push(core);
+    let info = |name: &str| DeclInfo { is_pub: true, ..DeclInfo::new(ModuleId(0), name, span, span) };
+    let field = |name: &str| Field { name: name.into(), ty: Ty::Unit, default: None, labels: Vec::new(), span };
+    let some = Variant { name: "Some".into(), fields: vec![field("value")], span };
     let none = Variant { name: "none".into(), fields: Vec::new(), span };
-    prog.types.push(TypeDecl { info: info.clone(), def: TypeDef::Sum(vec![some, none]) });
+    prog.types.push(TypeDecl { info: info("Option"), generics: Vec::new(), def: TypeDef::Sum(vec![some, none]) });
     prog.option_type = TypeId(0);
-    let field = |name: &str| Field { name: name.into(), ty: Ty::Unit, default: None, span };
     let ok = Variant { name: "Ok".into(), fields: vec![field("value")], span };
     let err = Variant { name: "Err".into(), fields: vec![field("error")], span };
-    prog.types.push(TypeDecl { info: DeclInfo { name: "Result".into(), ..info }, def: TypeDef::Sum(vec![ok, err]) });
+    prog.types.push(TypeDecl { info: info("Result"), generics: Vec::new(), def: TypeDef::Sum(vec![ok, err]) });
     prog.result_type = TypeId(1);
 }
 
 impl Lowerer {
     pub(super) fn declare_type(&mut self, info: DeclInfo) -> DeclRef {
-        self.prog.types.push(TypeDecl { info, def: TypeDef::Alias(Ty::Unit) });
+        self.prog.types.push(TypeDecl { info, generics: Vec::new(), def: TypeDef::Alias(Ty::Unit) });
         DeclRef::Type(TypeId(next_id(self.prog.types.len() - 1)))
     }
 
@@ -75,7 +56,7 @@ impl Lowerer {
             return; // an alias, lowered in pass 5
         }
         if alts.iter().all(|a| matches!(a.kind, AK::Field(..))) {
-            self.prog.types[t.index()].def = TypeDef::Rules(Vec::new());
+            self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
             return;
         }
         let mut variants = Vec::new();
@@ -140,6 +121,7 @@ impl Lowerer {
                                 name: new_field(&fields, n)?,
                                 ty: self.lower_ty(m, &a.value)?,
                                 default: None,
+                                labels: Vec::new(),
                                 span: a.span,
                             });
                         }
@@ -149,8 +131,8 @@ impl Lowerer {
                 TypeDef::Sum(variants)
             }
             TypeDef::Rules(_) => match body_expr(decl) {
-                Some(b) => TypeDef::Rules(self.rule_set(m, b)?),
-                None => TypeDef::Rules(Vec::new()),
+                Some(b) => TypeDef::Rules(TraceSet { rules: self.rule_set(m, b)?, writers: Vec::new() }),
+                None => TypeDef::Rules(TraceSet::default()),
             },
             TypeDef::Alias(_) => match body_expr(decl) {
                 Some(b) => TypeDef::Alias(self.lower_ty(m, b)?),

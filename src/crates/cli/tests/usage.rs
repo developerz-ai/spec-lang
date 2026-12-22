@@ -3,6 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::Path;
 use std::process::Command;
 
 /// Exit code, standard output and standard error of `spec-lang <args>`.
@@ -14,15 +15,31 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 8] = [
+    let wrong: [(&[&str], &str); 24] = [
         (&[], "usage: spec-lang <command>"),
         (&["no-such-command"], "usage: spec-lang <command>"),
-        (&["test"], "missing <project>"),
         (&["test", "a", "b"], "unexpected argument \"b\""),
         (&["test", "a", "--fast"], "unknown flag --fast"),
         (&["test", "a", "--seed"], "--seed needs a value"),
         (&["test", "a", "--runs", "many"], "--runs: not a number: many"),
         (&["test", "a", "--deny", "errors"], "--deny takes `warnings`"),
+        (&["test", "a", "--digests"], "--digests needs --json"),
+        (&["view", "a", "b", "c"], "unexpected argument \"c\""),
+        (&["view", "a/b"], "missing <decl>"),
+        (&["view", "a/b", "c", "--fast"], "unknown flag --fast"),
+        (&["view", "a/b", "--as", "diagram", "--fast"], "unknown flag --fast"),
+        (&["view", "a/b", "--as", "diagram"], "--as diagram needs --kind"),
+        (&["view", "a/b", "--as", "diagram", "--kind", "pie"], "unknown diagram kind `pie`"),
+        (&["view", "a/b", "c", "--kind", "calls"], "--kind goes with --as diagram"),
+        (&["view", "a/b", "--as", "prose"], "--as takes `pseudo` or `diagram`"),
+        (&["build", "a", "--out", "o", "--fast"], "unknown flag --fast"),
+        (&["build", "a"], "--out names the directory"),
+        (&["build", "a", "--out", "--json"], "--out needs a value"),
+        (&["build", "a", "--out", "o", "--tests"], "--tests and one --target go together"),
+        (&["build", "a", "--out", "o", "--tests", "--target", "cobol"], "no printer for target \"cobol\": one of rust"),
+        (&["lir", "a", "--seed", "1"], "unknown flag --seed"),
+        (&["lir", "a", "--eval", "--fast"], "unknown flag --fast"),
+        (&["parse", "a", "--fast"], "unknown flag --fast"),
     ];
     for (args, why) in wrong {
         let (code, out, err) = run(args);
@@ -43,4 +60,28 @@ fn help_is_not_an_error() {
     let (code, out, _) = run(&["--help"]);
     assert_eq!(code, Some(0));
     assert!(out.starts_with("usage: spec-lang <command>"), "{out}");
+}
+
+/// Without a project a command means the nearest directory upward that has a lock file; without one of those, the
+/// directory it runs in.
+#[test]
+fn a_command_that_names_no_project_finds_it_by_its_lock_file() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage-nearest");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("shop/deep")).unwrap();
+    std::fs::write(dir.join("top.slg"), "fn one() -> Int = 1;\ntest one_is_one = { one() -> 1; }\n").unwrap();
+    std::fs::write(dir.join("shop/stock.slg"), "fn two() -> Int = 2;\n").unwrap();
+    let view = |name: &str| {
+        let bin =
+            Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(["view", name]).current_dir(dir.join("shop")).output();
+        let out = bin.unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap().lines().next().unwrap_or("").to_string())
+    };
+    assert_eq!(view("two"), (Some(0), "stock.two  fn  ./stock.slg:1:1".into()));
+    assert_eq!(view("one"), (Some(1), String::new()), "the lock file says what the project is");
+    std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1}").unwrap();
+    assert_eq!(view("two").1, format!("shop.stock.two  fn  {}:1:1", dir.join("shop/stock.slg").display()));
+    assert_eq!(view("one").0, Some(0));
+    std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1, \"claims\": {}}").unwrap();
+    assert_eq!(view("one").0, Some(1), "a lock file nobody can read stops every command");
 }

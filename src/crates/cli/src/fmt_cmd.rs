@@ -1,32 +1,21 @@
 //! `spec-lang fmt`: `.slg` files in the one layout of spec-lang ([`format`]).
 
-use crate::output::emit;
+use crate::args::Args;
+use crate::render::emit;
 use crate::sources::{Source, collect};
 use spec_lang_syntax::{SourceFile, SourceMap, format};
 use std::path::Path;
 
-const USAGE: &str = "usage: spec-lang fmt [--check] <path>...";
-
-pub fn run(args: &[String]) -> u8 {
-    let (flags, paths): (Vec<_>, Vec<_>) = args.iter().cloned().partition(|a| a.starts_with("--"));
-    let check = !flags.is_empty();
-    let found = match flags.iter().find(|f| *f != "--check") {
-        Some(f) => Err(format!("unknown flag {f}\n{USAGE}")),
-        None => sources(&paths, check),
-    };
-    match found.and_then(|sources| format_all(sources, check)) {
-        Ok(code) => code,
-        Err(e) => {
-            eprintln!("error: {e}");
-            2
-        }
-    }
+pub fn run(args: &[String]) -> Result<u8, String> {
+    let args = Args::read(args, &["--check"], &[])?;
+    let check = args.has("--check");
+    format_all(sources(&args.words, check)?, check)
 }
 
 /// The texts under `paths`. Only `--check` reads the fences of Markdown files: prose lays out its own examples.
-fn sources(paths: &[String], check: bool) -> Result<Vec<Source>, String> {
+fn sources(paths: &[&str], check: bool) -> Result<Vec<Source>, String> {
     if paths.is_empty() {
-        return Err(format!("missing <path>\n{USAGE}"));
+        return Err("missing <path>".into());
     }
     if let Some(p) = paths.iter().find(|p| !check && is_markdown(p) && Path::new(p).is_file()) {
         return Err(format!("{p}: fmt rewrites .slg files; it checks the fences of a Markdown file with --check"));

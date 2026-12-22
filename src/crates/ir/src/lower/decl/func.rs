@@ -1,26 +1,17 @@
 //! `fn`.
 
-use super::params::{body_value, foreign_body};
+use super::params::body_value;
 use crate::error::IrError;
 use crate::expr::Callee;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, R};
+use crate::lower::cx::{BodyKind, R};
 use crate::program::*;
 use spec_lang_syntax::ast::{self, Tail};
 
 impl Lowerer {
     pub(super) fn declare_fn(&mut self, info: DeclInfo) -> DeclRef {
-        let p = Self::placeholder(info.span);
-        self.prog.fns.push(FnDecl {
-            info,
-            params: Vec::new(),
-            result: None,
-            body: p,
-            cases: Vec::new(),
-            uses: Vec::new(),
-            foreign: None,
-        });
+        self.prog.fns.push(FnDecl::new(info));
         DeclRef::Fn(FnId(next_id(self.prog.fns.len() - 1)))
     }
 
@@ -35,14 +26,14 @@ impl Lowerer {
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let uses = self.uses_of(m, decl)?;
-        let (body, foreign) = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => foreign_body(self.foreign(lang, symbol)?),
+        let body = match &decl.tail {
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => Body::Foreign(self.foreign(lang, symbol)?),
             _ => {
-                let mut cx = self.params_cx(m, Body::Fn, &decl.params);
+                let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
                 let v = body_value(decl).ok_or_else(|| {
                     IrError::unsupported(decl.span, "a `fn` without a define body (declared or machine)")
                 })?;
-                (self.lower_value(&mut cx, v)?, None)
+                Body::Define(self.lower_value(&mut cx, v)?)
             }
         };
         let sig = self.sigs.get(&Callee::Fn(f)).cloned().unwrap_or_default();
@@ -51,7 +42,6 @@ impl Lowerer {
         x.body = body;
         x.cases = cases;
         x.uses = uses;
-        x.foreign = foreign;
         Ok(())
     }
 }

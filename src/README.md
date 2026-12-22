@@ -12,13 +12,15 @@ cd src && cargo build --release -p spec-lang-cli
 target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
 target/release/spec-lang fmt --check ../pocs/todo-app/src     # name the files not in the one layout; without --check, rewrite them
 target/release/spec-lang test ../pocs/todo-app/src            # parse, check, lint, test
-target/release/spec-lang test ../pocs/todo-app/src --json     # the same, one JSON object per line
+target/release/spec-lang test ../pocs/todo-app/src --json     # the same as one JSON object: The reply, below
 target/release/spec-lang view ../pocs/todo-app/src board.done # one declaration and every check that reaches it
 target/release/spec-lang build ../pocs/todo-app/src --out gen [--app TodoRust]  # check, then print each app
 src/bin/corpus [name...] [--target rust]         # the judge: engine, LIR and printers on every program
 src/bin/lark-diff 1 5000                         # differential fuzz against the Lark grammar (needs uv)
 target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (crates/lir/README.md); --eval runs every check on it
 ```
+
+A command that names no project means the nearest directory upward that holds a `spec-lang.lock`, else the current one. A first word that is a directory, a path or a `.slg` file is the project. A flag a command does not have is a usage error.
 
 `spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--digests` (with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares; [definition](../scripts/corpus/README.md#the-digest)), `--deny warnings`. Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
 
@@ -57,7 +59,7 @@ Every code is in [`crates/diag/codes.md`](crates/diag/codes.md) with what it enf
 | `contract.slg` | the module `<name>` (`Module.library` set), when it declares anything; its own `use` loads its libraries |
 | `pretend.slg` | `Handler.pretend`: state parameters with start values, one arm per operation, lowered like any body |
 
-Everything the check stage, lint and engine know about a library comes from that data: which notes exist and where (`lower/note/`), trigger and note arguments (`lower/library/uses.rs`, `note_use`), app shapes (`lower/decl/app.rs`), which effects exist and who may use them (`effect_of`), effect inference (`check/src/effects.rs`: an operation has its declared `@uses`; a `foreign` declaration may state any label a loaded handler declares), and what a test runs (`engine/src/interp/effect.rs`, `run_effect`: the pretend's arm over its state, which a rule called from outside commits or rolls back with the world). `grep -rnE '"(cli|game|raylib|tick|window|bin|store|screen|out)"|"[a-z]+\.(line|text|write|read)"|vocab::|GAME|OutLine|OutText|\.bin\b|\.store\b|\.window\b' crates/{syntax,ir,check,engine,testing,cli}/src` finds nothing. One place still names a library's note: a printer reads `bin` for the executable's name. `crates/view` draws every library effect as the one outside target `out` (`out.line`).
+Everything the check stage, lint and engine know about a library comes from that data: which notes exist and where (`lower/note/`), trigger and note arguments (`lower/library/uses.rs`, `note_use`), app shapes (`lower/decl/app.rs`), which effects exist and who may use them (`effect_of`), effect inference (`check/src/effects.rs`: an operation has its declared `@uses`; a `foreign` declaration may state any label a loaded handler declares), and what a test runs (`engine/src/interp/effect.rs`, `run_effect`: the pretend's arm over its state, which a rule called from outside commits or rolls back with the world). `grep -rnE '"(cli|game|raylib|tick|window|bin|store|screen|out)"|"[a-z]+\.(line|text|write|read)"|vocab::|GAME|OutLine|OutText|\.bin\b|\.store\b|\.window\b' crates/{syntax,ir,check,engine,testing,verbs,cli}/src` finds one line, the directory `out` the loader does not read. One place still names a library's note: a printer reads `bin` for the executable's name. `crates/view` draws every library effect as the one outside target `out` (`out.line`).
 
 ## For agents
 
@@ -65,15 +67,49 @@ One read of a diagnostic says where, what and what to do:
 
 | Field | Example |
 |---|---|
-| `code` | `E-EFFECT-UNDECLARED`, stable |
+| `code`, `family` | `E-EFFECT-UNDECLARED`, stable; `E-TYPE`, the row of [the families](../docs/idea/07-agent-loop.md#codes) that holds it |
 | `span` | `todo/board.slg:47:10-47:14`, start and end |
 | `decl`, `at` | `todo.board.done`, `guard[1]` / `body.stmt[2]` / `case[0]` / `given[0]` |
 | `expected`, `found` | in source terms: `@uses(n.write, log.write)`, `Title`, `2` |
 | `edits` | span plus replacement text, when the fix is mechanical (a misspelt name, a missing `@why`) |
 | `alternatives` | each possible fix when two exist (`E-OPEN`: `/` on `Int` floors or truncates) |
+| `lesson` | the line of the card that applies and one minimal correct form; the first diagnostic of each code in a reply has it |
 | `notes` | for a law: the shrunk counterexample as a pasteable `test`, the step where it broke, the state entries that changed, the seed |
 
-Human output is rustc-style with the source line and carets; `--json` gives the same fields, one object per line, plus one object per stage and per check. `spec-lang view <project> <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it with its result. `view --as pseudo|diagram` forwards to `crates/view`.
+Human output is rustc-style with the source line and carets. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
+
+### The reply
+
+With `--json`, `test`, `view` and `build` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+
+```json
+{"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
+ "result": {"stage": "test",
+            "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},
+            "counts": {"passed": 1, "failed": 1, "blocked": 0},
+            "checks": [{"check": "main.positive case[0]", "kind": "case", "decl": "main.positive", "label": "(1) -> 1", "status": "pass", "evidence": "example"},
+                       {"check": "main.positive case[1]", "kind": "case", "decl": "main.positive", "label": "(0) -> 0", "status": "fail", "evidence": "example", "diagnostic": 0}]},
+ "diagnostics": [{"severity": "failure", "code": "F-CASE", "family": "E-CASE", "message": "the case gave fail Zero", "decl": "main.positive", "at": "case[1]"}]}
+```
+
+| Key | Is |
+|---|---|
+| `verb` | the command |
+| `ok` | whether the exit code is 0 |
+| `program` | the handle of the program's hash: it changes when a declaration or a library does, not with layout or comments; `null` when the texts are no program |
+| `result` | what this verb says, below |
+| `diagnostics` | every diagnostic, whole (the example leaves out keys). In a `test` that ran, lint warnings come first, then what the checks found |
+
+| Answer | `result` |
+|---|---|
+| any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
+| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests` |
+| `view <decl>` | `decl`, `kind`, `pub`, `at`, `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
+| `view --as ...` | `text`: the page, the diagram or the pseudocode |
+| `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
+| `view`, `build`, asked for what the program does not have | `why` |
+
+`lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
 ## Architecture
 
@@ -83,7 +119,7 @@ Human output is rustc-style with the source line and carets; `--json` gives the 
                      ├─► engine ──► testing (cases, scenarios, properties, laws) ──► report
                      ├─► view   (projections)
                      └─► lir ──► emit-* (one printer per language)
-          diag: one diagnostic shape for every stage        cli: the `spec-lang` binary
+          diag: one diagnostic shape for every stage        verbs: a project and what is done with it; cli: the `spec-lang` binary
 ```
 
 | Crate | Concern |
@@ -93,7 +129,8 @@ Human output is rustc-style with the source line and carets; `--json` gives the 
 | `diag` | the diagnostic shape; human and JSON renderings; the code registry, [`codes.md`](crates/diag/codes.md) |
 | `ir` | path modules, `use`, name resolution, libraries, lowering to the resolved program, what each word of the text means (`names`), what each declaration refers to (`refs`); **the public API emitters and views read** |
 | `check` | effects inferred against `@uses`; defaults; lint |
-| `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. No command calls it |
+| `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
+| `ledger` | `spec-lang.lock`: the first name of each declaration that has another today. No command writes it |
 | `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
@@ -102,7 +139,8 @@ Human output is rustc-style with the source line and carets; `--json` gives the 
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
-| `cli` | the binary: `parse`, `test`, `view`, `build`, `lir` |
+| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits; no command calls it |
+| `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
 
 `ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`). A project's hidden entries and its directories `out`, `node_modules` and `target` are not read.
 
@@ -225,6 +263,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 24. **A library note's body.** [09](../docs/idea/09-vocabularies.md) writes `note page(...) = page_policy;`. Chosen: a library's note has no body (`note bin(name: Text);`, `E-LIB-FORM` otherwise): its meaning is the runtime's, and the toolchain checks only the form.
 25. **Where a library note stands.** Chosen: only on an `app`, and a trigger only in `@on` of a `rule`; a library note on another kind is `E-UNSUPPORTED`, since nothing keeps it as data yet (`crates/ir/src/lower/note/vocabulary.rs`).
 26. **What a pretend arm is.** The card's `handler FrozenClock(at: Time) = { clock.now -> at; }` gives a reply. Chosen: in `pretend.slg`, `handler.op(params) -> x;` binds the operation's parameters; for a `rule` operation `x` is a statement (`sent.push(text)`), for any other the reply; the handler's parameters, written `name: mut T = start`, are its state.
+27. **Which project a command means**, when it names none: the nearest directory upward with a `spec-lang.lock` (`crates/verbs/src/project.rs`, `Project::nearest`). A single word that is both a directory and a name is the directory (`crates/cli/src/args.rs`, `project`): `view --as pseudo . todo` names the module.
 
 ## Limits
 
@@ -239,7 +278,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - `Text.bytes` is a `List[Int]`; [28](../docs/idea/28-standard-library.md) gives `Bytes`, a type the engine lacks.
 - An evaluation nests 30,000 deep at most; past that it is `E-RUNTIME`, so a deep recursion that ends can stop too.
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.
-- A library is read from whatever directory the search path finds first; there is no lock file or hash yet, so two checkouts can load different libraries under one name.
+- A library is read from whatever directory the search path finds first; the lock file pins none, so two checkouts can load different libraries under one name. The `program` of their replies differs.
 - A `foreign` body is never run: what rests on it is `assumed` until a backend linked to the symbol runs it. The interpreter checks the arguments' types before it blocks, never the result.
-- `spec-lang view <decl>` runs every check to show results; there is no cache of results yet.
+- `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing, and no result is kept.
 - Numbers about speed come from one machine and one program.

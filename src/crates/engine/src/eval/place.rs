@@ -7,6 +7,7 @@ use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use std::borrow::Cow;
 use std::rc::Rc;
 
 impl<'p> Interp<'p> {
@@ -47,19 +48,19 @@ impl<'p> Interp<'p> {
     /// holds the claims of what encloses the place. Only then is it stored.
     pub(super) fn assign(&mut self, env: &mut Env, p: &Place, keys: &[Key], v: Value) -> Halted<()> {
         let root = self.root(env, p)?;
-        let types = self.place_types(p, &root, keys);
+        let types = self.place_types(env, p, &root, keys);
         let key = keys.last().and_then(|k| match k {
             Key::Index(k) => types.key.map(|ty| (ty, k)),
             Key::Field(_) => None,
         });
         for (ty, v) in types.value.map(|ty| (ty, &v)).into_iter().chain(key) {
-            if let Some(reason) = self.conform(v, ty)? {
+            if let Some(reason) = self.conform(v, &ty)? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
-                    format!("a write to {} breaks its type {}: {reason}", self.place_name(p), show_ty(self.prog, ty)),
+                    format!("a write to {} breaks its type {}: {reason}", self.place_name(p), show_ty(self.prog, &ty)),
                 )
-                .with_expected(show_ty(self.prog, ty), show(self.prog, v))
+                .with_expected(show_ty(self.prog, &ty), show(self.prog, v))
                 .into());
             }
         }
@@ -72,7 +73,7 @@ impl<'p> Interp<'p> {
                     p.span,
                     format!("a write to {} breaks a claim around it: {reason}", self.place_name(p)),
                 )
-                .with_expected(self.prog.snippet(claim.expr.span), show(self.prog, &part))
+                .with_expected(self.prog.snippet(self.prog.claim(claim.id).expr.span), show(self.prog, &part))
                 .into());
             }
         }
@@ -95,14 +96,14 @@ impl<'p> Interp<'p> {
     /// The declared types a write at a place keeps. The root's is written on
     /// its `state` or `var`; a record's field has its own wherever the record
     /// is, so where no type is written the walk asks the value.
-    fn place_types<'a>(&self, p: &'a Place, root: &Value, keys: &[Key]) -> PlaceTypes<'a>
+    fn place_types<'a>(&self, env: &Env, p: &'a Place, root: &Value, keys: &[Key]) -> PlaceTypes<'a>
     where
         'p: 'a,
     {
         let prog: &'a Program = self.prog;
         let mut value = match &p.root {
-            PlaceRoot::State(s) => Some(&prog.state(*s).ty),
-            PlaceRoot::Local { ty, .. } => ty.as_ref(),
+            PlaceRoot::State(s) => Some(Cow::Borrowed(&prog.state(*s).ty)),
+            PlaceRoot::Local { ty, .. } => ty.as_ref().map(|ty| env.ty(ty)),
         };
         let mut at = Some(root.clone());
         let mut key = None;
@@ -114,12 +115,13 @@ impl<'p> Interp<'p> {
             });
             around.push(claims.into_iter().map(|c| (depth, c)).collect::<Vec<_>>());
             (key, value) = match (k, inner, &at) {
-                (Key::Index(_), Some(Ty::Map(k, v)), _) => (Some(&**k), Some(&**v)),
-                (Key::Index(_), Some(Ty::List(v)), _) => (None, Some(&**v)),
-                (Key::Field(f), Some(Ty::Named(t)), _) | (Key::Field(f), None, Some(Value::Record(t, _))) => {
-                    (None, field_ty(prog, *t, f))
-                }
-                _ => (None, None),
+                (Key::Index(_), Some(t), _) => (within(&t, Ty::key), within(&t, Ty::item)),
+                (Key::Field(f), Some(t), _) => match &*t {
+                    Ty::Named(id, args) => (None, field_ty(prog, *id, f).map(|ty| ty.subst(args))),
+                    _ => (None, None),
+                },
+                (Key::Field(f), None, Some(Value::Record(t, _))) => (None, field_ty(prog, *t, f).map(Cow::Borrowed)),
+                (Key::Index(_) | Key::Field(_), None, _) => (None, None),
             };
             at = at.and_then(|v| part(prog, &v, k));
         }
@@ -224,11 +226,11 @@ pub(super) enum Key {
 /// What a write at a place must keep.
 struct PlaceTypes<'a> {
     /// The type of the written value.
-    value: Option<&'a Ty>,
+    value: Option<Cow<'a, Ty>>,
     /// The type of the map key the place ends in.
-    key: Option<&'a Ty>,
+    key: Option<Cow<'a, Ty>>,
     /// The claims of the places around it: each holds of what the first `depth` keys lead to. Innermost first.
-    around: Vec<(usize, &'a Claim)>,
+    around: Vec<(usize, ClaimUse)>,
 }
 
 fn field_ty<'a>(prog: &'a Program, t: TypeId, name: &str) -> Option<&'a Ty> {

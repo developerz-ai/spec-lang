@@ -21,6 +21,15 @@ impl<'p> Typer<'_, 'p> {
         xs.iter().map(|x| self.expr(x)).collect()
     }
 
+    /// The data of a failure, every field given.
+    pub(crate) fn failure(&mut self, f: &'p ir::Failure) -> R<Vec<Expr>> {
+        let data = f.args.iter().map(|a| match a {
+            Some(x) => self.expr(x),
+            None => Err(self.unsupported(f.error.span, "an error's field that takes its default")),
+        });
+        data.collect()
+    }
+
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
         let span = e.span;
         let mk = |kind: ExprKind, ty: LTy| Ok(Expr::new(kind, ty, span));
@@ -227,8 +236,8 @@ impl<'p> Typer<'_, 'p> {
                 self.else_of(v, *unwrap_option, f, span)
             }
             K::Fail(f) => {
-                let args = self.exprs(&f.args)?;
-                mk(ExprKind::Fail { name: f.name.clone(), args }, LTy::Never)
+                let args = self.failure(f)?;
+                mk(ExprKind::Fail { name: f.error.name.clone(), args }, LTy::Never)
             }
             K::Match { scrutinee, arms } => {
                 let s = self.expr(scrutinee)?;
