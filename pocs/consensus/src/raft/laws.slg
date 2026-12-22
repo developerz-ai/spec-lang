@@ -50,3 +50,7 @@ law state_machine_safety(t: Trace[happens]) =
 
 pub fn machines_agree(w: World) -> Bool =
   w.applied.all(a => w.applied.all(b => a.index == b.index implies a.entry == b.entry));
+
+@why("what figure 3 says of one world")
+pub fn agreed(w: World) -> Bool =
+  one_leader_a_term(w) and logs_match(w) and leaders_are_complete(w) and machines_agree(w);

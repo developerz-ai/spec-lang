@@ -21,4 +21,8 @@ bool leaders_are_complete(const slg_program::raft::cluster::World& w);
 // fn raft.laws.machines_agree (raft/laws.slg:51)
 bool machines_agree(const slg_program::raft::cluster::World& w);
 
+// what figure 3 says of one world
+// fn raft.laws.agreed (raft/laws.slg:54)
+bool agreed(const slg_program::raft::cluster::World& w);
+
 }  // namespace slg_program::raft::laws

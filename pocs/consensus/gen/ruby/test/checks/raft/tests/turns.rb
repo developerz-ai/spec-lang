@@ -63,7 +63,73 @@ module Checks
       method(:no_vote_for_the_past_nor_for_an_older_log)
     )
 
-    # test a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:47)
+    # test a_leader_whose_term_is_over_is_refused (raft/tests/turns.slg:47)
+    # @why whoever led before does not know that its term is over: nothing of its message is taken (§5.1)
+    def self.a_leader_whose_term_is_over_is_refused
+      over = Raft::Model::Says::Append.new(
+        after: Raft::Model::Place.new(term: 1, index: 2),
+        entries: [Raft::Model::Entry.new(term: 1, what: Raft::Model::What::Put.new(value: 9))],
+        commit: 2
+      )
+      late = Raft::Server.hear(
+        2,
+        Raft::Tests::Turns.follower,
+        Raft::Model::Message.new(from: 1, to: 2, term: 1, says: over)
+      )
+      Spec.assert(
+        late == Raft::Server::Turn.new(
+          now: Raft::Tests::Turns.follower,
+          says: [
+            Raft::Model::Message.new(
+              from: 2,
+              to: 1,
+              term: 2,
+              says: Raft::Model::Says::Appended.new(upto: Spec::NONE)
+            )
+          ]
+        )
+      )
+      nil
+    end
+    SUITE.test(
+      "raft.tests.turns.a_leader_whose_term_is_over_is_refused",
+      method(:a_leader_whose_term_is_over_is_refused)
+    )
+
+    # test a_message_that_shows_less_cuts_nothing_off (raft/tests/turns.slg:54)
+    # @why only an entry that differs goes, with all after it (figure 2, AppendEntries 3)
+    def self.a_message_that_shows_less_cuts_nothing_off
+      less = Raft::Model::Says::Append.new(
+        after: Raft::Model::Place.new(term: 0, index: 0),
+        entries: [Raft::Model::Entry.new(term: 1, what: Raft::Model::What::Put.new(value: 1))],
+        commit: 0
+      )
+      late = Raft::Server.hear(
+        2,
+        Raft::Tests::Turns.follower,
+        Raft::Model::Message.new(from: 1, to: 2, term: 2, says: less)
+      )
+      Spec.assert(
+        late == Raft::Server::Turn.new(
+          now: Raft::Tests::Turns.follower,
+          says: [
+            Raft::Model::Message.new(
+              from: 2,
+              to: 1,
+              term: 2,
+              says: Raft::Model::Says::Appended.new(upto: Spec::Some.new(1))
+            )
+          ]
+        )
+      )
+      nil
+    end
+    SUITE.test(
+      "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off",
+      method(:a_message_that_shows_less_cuts_nothing_off)
+    )
+
+    # test a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:62)
     def self.a_vote_that_comes_late_does_not_count
       again = Raft::Server.time_out(1, Raft::Server.time_out(1, Raft::Tests::Turns.follower).now).now
       Spec.assert(again.kept.term == 4)
@@ -77,7 +143,7 @@ module Checks
       method(:a_vote_that_comes_late_does_not_count)
     )
 
-    # test whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:53)
+    # test whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:68)
     def self.whoever_is_not_in_the_cluster_waits
       Spec::Testing.gives(-> { Raft::Server.time_out(4, Raft::Tests::Turns.follower) }) do
         Raft::Server::Turn.new(now: Raft::Tests::Turns.follower)
@@ -89,7 +155,7 @@ module Checks
       method(:whoever_is_not_in_the_cluster_waits)
     )
 
-    # test a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:57)
+    # test a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:72)
     # @why one entry earlier for each refusal, down to the first, which every log has
     def self.a_leader_shows_each_server_what_it_lacks
       shown = Raft::Server.beat(1, Raft::Tests::Turns.leader)
@@ -141,7 +207,7 @@ module Checks
       method(:a_leader_shows_each_server_what_it_lacks)
     )
 
-    # test what_a_majority_holds_is_committed (raft/tests/turns.slg:71)
+    # test what_a_majority_holds_is_committed (raft/tests/turns.slg:86)
     def self.what_a_majority_holds_is_committed
       held = Raft::Server.hear(
         1,
@@ -163,7 +229,7 @@ module Checks
       method(:what_a_majority_holds_is_committed)
     )
 
-    # test an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:77)
+    # test an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:92)
     def self.an_answer_that_comes_late_takes_nothing_back
       held = Raft::Server.hear(
         1,
@@ -184,7 +250,7 @@ module Checks
       method(:an_answer_that_comes_late_takes_nothing_back)
     )
 
-    # test one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:82)
+    # test one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:97)
     def self.one_change_of_the_cluster_at_a_time
       Spec.assert(
         Raft::Server.change(1, Raft::Tests::Turns.leader, 4) == Raft::Server::Turn.new(now: Raft::Tests::Turns.leader)
@@ -206,7 +272,7 @@ module Checks
       method(:one_change_of_the_cluster_at_a_time)
     )
 
-    # test a_cluster_of_one (raft/tests/turns.slg:91)
+    # test a_cluster_of_one (raft/tests/turns.slg:106)
     # @why a cluster of one agrees with itself, and cannot lose its last server
     def self.a_cluster_of_one
       one = Raft::Server.append(
@@ -237,6 +303,8 @@ module Checks
 
     SUITE.scenario("raft.tests.turns.one_vote_in_a_term")
     SUITE.scenario("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log")
+    SUITE.scenario("raft.tests.turns.a_leader_whose_term_is_over_is_refused")
+    SUITE.scenario("raft.tests.turns.a_message_that_shows_less_cuts_nothing_off")
     SUITE.scenario("raft.tests.turns.a_vote_that_comes_late_does_not_count")
     SUITE.scenario("raft.tests.turns.whoever_is_not_in_the_cluster_waits")
     SUITE.scenario("raft.tests.turns.a_leader_shows_each_server_what_it_lacks")

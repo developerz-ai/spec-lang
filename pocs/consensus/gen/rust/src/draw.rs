@@ -5,6 +5,23 @@ use crate::machine::Machine;
 use crate::machine::Draw;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// A value of `List[List[Step]]`.
+pub fn list_list_step(
+    m: &mut Machine,
+    draw: &mut Draw<'_>,
+) -> R<Vec<Vec<crate::raft::tests::middle::Step>>> {
+    let v = {
+        let n = draw.open();
+        let mut xs = Vec::new();
+        for _ in 0..n {
+            xs.push(crate::draw::list_step(m, draw)?);
+        }
+        draw.close();
+        xs
+    };
+    Ok(v)
+}
+
 /// A value of `Message`.
 pub fn message(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Message> {
     let v = match draw.again(m, |of| &of.message)? {
@@ -203,6 +220,23 @@ pub fn arrivals(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<Int>> {
         }
     }
     Err(rt::stop("E-GEN", "no value of `Arrivals` found in 400 tries"))
+}
+
+/// A value of `List[Step]`.
+pub fn list_step(
+    m: &mut Machine,
+    draw: &mut Draw<'_>,
+) -> R<Vec<crate::raft::tests::middle::Step>> {
+    let v = {
+        let n = draw.open();
+        let mut xs = Vec::new();
+        for _ in 0..n {
+            xs.push(crate::draw::step(m, draw)?);
+        }
+        draw.close();
+        xs
+    };
+    Ok(v)
 }
 
 /// A value of `Term`.
@@ -470,6 +504,31 @@ pub fn list_pick_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<Int>> {
             "no value of `List[Pick] where self.size <= 3` found in 400 tries",
         ),
     )
+}
+
+/// A value of `Step`.
+pub fn step(
+    m: &mut Machine,
+    draw: &mut Draw<'_>,
+) -> R<crate::raft::tests::middle::Step> {
+    let v = match draw.again(m, |of| &of.step)? {
+        Some(mut v) => {
+            match draw.other_field(2) {
+                Some(0) => v.what = crate::draw::r#move(m, draw)?,
+                Some(1) => v.arrivals = crate::draw::list_pick(m, draw)?,
+                _ => {}
+            }
+            v
+        }
+        None => {
+            crate::raft::tests::middle::Step {
+                what: crate::draw::r#move(m, draw)?,
+                arrivals: crate::draw::list_pick(m, draw)?,
+            }
+        }
+    };
+    draw.drawn.of.step.push(v.clone());
+    Ok(v)
 }
 
 /// A value of `Int where self >= 0`.

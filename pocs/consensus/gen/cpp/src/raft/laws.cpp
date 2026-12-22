@@ -67,4 +67,12 @@ bool machines_agree(const slg_program::raft::cluster::World& w) {
   });
 }
 
+// what figure 3 says of one world
+// fn raft.laws.agreed (raft/laws.slg:54)
+bool agreed(const slg_program::raft::cluster::World& w) {
+  rt::claim(valid(w), "argument `w`");
+  return slg_program::raft::laws::one_leader_a_term(w) && slg_program::raft::laws::logs_match(w) &&
+         slg_program::raft::laws::leaders_are_complete(w) && slg_program::raft::laws::machines_agree(w);
+}
+
 }  // namespace slg_program::raft::laws

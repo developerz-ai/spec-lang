@@ -42,7 +42,7 @@
     "file": "raft/model.slg",
     "from": "* 2 > of.size",
     "to": "* 2 >= of.size",
-    "law": "election_safety"
+    "law": "leader_completeness"
   },
   {
     "name": "overwrite",
@@ -87,7 +87,7 @@
     "file": "raft/server.slg",
     "from": "else answer(me, s: now, to: m.from, says: Appended(none));",
     "to": "else follow(me, s: now, leader: m.from, after: after, entries: entries, commit: commit);",
-    "law": "state_machine_safety"
+    "law": "leader_completeness"
   },
   {
     "name": "cut_always",
@@ -105,7 +105,7 @@
     "file": "raft/server.slg",
     "from": "s.kept.log.drop(s.commit + 1).all(e => e.what.is(Put(_)))",
     "to": "true",
-    "law": "election_safety"
+    "law": "leader_completeness"
   },
   {
     "name": "early_change",
@@ -114,6 +114,6 @@
     "file": "raft/server.slg",
     "from": "and s.kept.log.take(s.commit + 1).any(it.term == s.kept.term)",
     "to": "and true",
-    "law": "election_safety"
+    "law": "leader_completeness"
   }
 ]

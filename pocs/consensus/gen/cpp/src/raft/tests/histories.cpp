@@ -158,4 +158,29 @@ slg_program::raft::cluster::World figure_8_c() {
   return result;
 }
 
+// the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
+// fn raft.tests.histories.two_leaders_apart (raft/tests/histories.slg:85)
+slg_program::raft::cluster::World two_leaders_apart() {
+  const auto result = [&]() -> slg_program::raft::cluster::World {
+    const auto c = slg_program::raft::tests::histories::led_by(
+        slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i}), 1_i, 1_i,
+        rt::List<rt::Int>{2_i, 3_i});
+    const auto settled = rt::fold(
+        rt::List<rt::Int>{2_i, 3_i, 4_i},
+        slg_program::raft::cluster::after(c, rt::checked(slg_program::raft::cluster::Move{
+                                                 slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
+        [&](const slg_program::raft::cluster::World& w, rt::Int n) {
+      return slg_program::raft::tests::histories::talk(w, 1_i, n);
+    });
+    const auto d = slg_program::raft::tests::histories::talk(
+        slg_program::raft::cluster::after(settled,
+                                          rt::checked(slg_program::raft::cluster::Move{
+                                              slg_program::raft::cluster::Move::Change{.at = 1_i, .who = 5_i}})),
+        1_i, 5_i);
+    return slg_program::raft::tests::histories::led_by(d, 2_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
+  }();
+  rt::claim(valid(result), "the result");
+  return result;
+}
+
 }  // namespace slg_program::raft::tests::histories

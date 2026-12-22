@@ -171,7 +171,73 @@ pub fn no_vote_for_the_past_nor_for_an_older_log(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.turns.a_vote_that_comes_late_does_not_count`, `raft/tests/turns.slg:47`.
+/// whoever led before does not know that its term is over: nothing of its message is taken (§5.1)
+///
+/// Test `raft.tests.turns.a_leader_whose_term_is_over_is_refused`, `raft/tests/turns.slg:47`.
+pub fn a_leader_whose_term_is_over_is_refused(_m: &mut Machine) -> R<()> {
+    let over: crate::raft::model::Says = crate::raft::model::Says::new_append(
+        crate::raft::model::Place::new(1, 2)?,
+        vec![crate::raft::model::Entry::new(1, crate::raft::model::What::new_put(9)?)?],
+        2,
+    )?;
+    let late: crate::raft::server::Turn = crate::raft::server::hear(
+        2,
+        follower()?,
+        crate::raft::model::Message::new(1, 2, 1, over.clone())?,
+    )?;
+    rt::assert(
+        late
+            == crate::raft::server::Turn::new(
+                follower()?,
+                Some(
+                    vec![
+                        crate::raft::model::Message::new(
+                            2,
+                            1,
+                            2,
+                            crate::raft::model::Says::new_appended(Opt::None)?,
+                        )?,
+                    ],
+                ),
+            )?,
+    )?;
+    Ok(())
+}
+
+/// only an entry that differs goes, with all after it (figure 2, AppendEntries 3)
+///
+/// Test `raft.tests.turns.a_message_that_shows_less_cuts_nothing_off`, `raft/tests/turns.slg:54`.
+pub fn a_message_that_shows_less_cuts_nothing_off(_m: &mut Machine) -> R<()> {
+    let less: crate::raft::model::Says = crate::raft::model::Says::new_append(
+        crate::raft::model::Place::new(0, 0)?,
+        vec![crate::raft::model::Entry::new(1, crate::raft::model::What::new_put(1)?)?],
+        0,
+    )?;
+    let late: crate::raft::server::Turn = crate::raft::server::hear(
+        2,
+        follower()?,
+        crate::raft::model::Message::new(1, 2, 2, less.clone())?,
+    )?;
+    rt::assert(
+        late
+            == crate::raft::server::Turn::new(
+                follower()?,
+                Some(
+                    vec![
+                        crate::raft::model::Message::new(
+                            2,
+                            1,
+                            2,
+                            crate::raft::model::Says::new_appended(Opt::Some(1))?,
+                        )?,
+                    ],
+                ),
+            )?,
+    )?;
+    Ok(())
+}
+
+/// Test `raft.tests.turns.a_vote_that_comes_late_does_not_count`, `raft/tests/turns.slg:62`.
 pub fn a_vote_that_comes_late_does_not_count(_m: &mut Machine) -> R<()> {
     let again: crate::raft::model::Server = crate::raft::server::time_out(
             1,
@@ -194,7 +260,7 @@ pub fn a_vote_that_comes_late_does_not_count(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.turns.whoever_is_not_in_the_cluster_waits`, `raft/tests/turns.slg:53`.
+/// Test `raft.tests.turns.whoever_is_not_in_the_cluster_waits`, `raft/tests/turns.slg:68`.
 pub fn whoever_is_not_in_the_cluster_waits(_m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(rt::catch(|| crate::raft::server::time_out(4, follower()?)))?;
     rt::expect_value(tmp1, crate::raft::server::Turn::new(follower()?, None)?)?;
@@ -203,7 +269,7 @@ pub fn whoever_is_not_in_the_cluster_waits(_m: &mut Machine) -> R<()> {
 
 /// one entry earlier for each refusal, down to the first, which every log has
 ///
-/// Test `raft.tests.turns.a_leader_shows_each_server_what_it_lacks`, `raft/tests/turns.slg:57`.
+/// Test `raft.tests.turns.a_leader_shows_each_server_what_it_lacks`, `raft/tests/turns.slg:72`.
 pub fn a_leader_shows_each_server_what_it_lacks(_m: &mut Machine) -> R<()> {
     let shown: Vec<crate::raft::model::Message> = crate::raft::server::beat(
         1,
@@ -264,7 +330,7 @@ pub fn a_leader_shows_each_server_what_it_lacks(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.turns.what_a_majority_holds_is_committed`, `raft/tests/turns.slg:71`.
+/// Test `raft.tests.turns.what_a_majority_holds_is_committed`, `raft/tests/turns.slg:86`.
 pub fn what_a_majority_holds_is_committed(_m: &mut Machine) -> R<()> {
     let held: crate::raft::server::Turn = crate::raft::server::hear(
         1,
@@ -286,7 +352,7 @@ pub fn what_a_majority_holds_is_committed(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.turns.an_answer_that_comes_late_takes_nothing_back`, `raft/tests/turns.slg:77`.
+/// Test `raft.tests.turns.an_answer_that_comes_late_takes_nothing_back`, `raft/tests/turns.slg:92`.
 pub fn an_answer_that_comes_late_takes_nothing_back(_m: &mut Machine) -> R<()> {
     let held: crate::raft::model::Server = crate::raft::server::hear(
             1,
@@ -305,7 +371,7 @@ pub fn an_answer_that_comes_late_takes_nothing_back(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.turns.one_change_of_the_cluster_at_a_time`, `raft/tests/turns.slg:82`.
+/// Test `raft.tests.turns.one_change_of_the_cluster_at_a_time`, `raft/tests/turns.slg:97`.
 pub fn one_change_of_the_cluster_at_a_time(_m: &mut Machine) -> R<()> {
     rt::assert(
         crate::raft::server::change(1, leader()?, 4)?
@@ -336,7 +402,7 @@ pub fn one_change_of_the_cluster_at_a_time(_m: &mut Machine) -> R<()> {
 
 /// a cluster of one agrees with itself, and cannot lose its last server
 ///
-/// Test `raft.tests.turns.a_cluster_of_one`, `raft/tests/turns.slg:91`.
+/// Test `raft.tests.turns.a_cluster_of_one`, `raft/tests/turns.slg:106`.
 pub fn a_cluster_of_one(_m: &mut Machine) -> R<()> {
     let one: crate::raft::model::Server = crate::raft::server::append(
             1,

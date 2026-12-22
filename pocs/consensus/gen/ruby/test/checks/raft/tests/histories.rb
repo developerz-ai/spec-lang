@@ -80,23 +80,14 @@ module Checks
       method(:an_entry_of_its_own_term_commits_the_older_one)
     )
 
-    # test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:85)
-    # @why the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5
+    # test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93)
+    # @why S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
     def self.a_new_leader_waits_before_it_changes_the_cluster
-      c = Raft::Tests::Histories.led_by(Raft::Cluster.founded(Spec::Sets.of([1, 2, 3, 4])), 1, 1, [2, 3])
-      settled = [2, 3, 4].reduce(Raft::Cluster.after(c, Raft::Cluster::Move::Ask.new(at: 1, value: 1))) do |w, n|
-        Raft::Tests::Histories.talk(w, 1, n)
-      end
-      d = Raft::Tests::Histories.talk(
-        Raft::Cluster.after(settled, Raft::Cluster::Move::Change.new(at: 1, who: 5)),
-        1,
-        5
-      )
+      two = Raft::Tests::Histories.two_leaders_apart
       Spec.assert(
-        Raft::Model.members_(Spec::Maps.at(d.servers, 5).kept.log) == Spec::Sets.of([1, 2, 3, 4, 5]) &&
-          Spec::Maps.at(d.servers, 1).commit == 1
+        Raft::Model.members_(Spec::Maps.at(two.servers, 5).kept.log) == Spec::Sets.of([1, 2, 3, 4, 5]) &&
+          Spec::Maps.at(two.servers, 1).commit == 1
       )
-      two = Raft::Tests::Histories.led_by(d, 2, 2, [3, 4])
       Spec.assert(Raft::Server.leads(Spec::Maps.at(two.servers, 2)))
       Spec.assert(Raft::Cluster.after(two, Raft::Cluster::Move::Change.new(at: 2, who: 1)) == two)
       safe = Raft::Tests::Histories.talk(

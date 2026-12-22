@@ -38,4 +38,8 @@ slg_program::raft::cluster::World figure_8_b();
 // fn raft.tests.histories.figure_8_c (raft/tests/histories.slg:59)
 slg_program::raft::cluster::World figure_8_c();
 
+// the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
+// fn raft.tests.histories.two_leaders_apart (raft/tests/histories.slg:85)
+slg_program::raft::cluster::World two_leaders_apart();
+
 }  // namespace slg_program::raft::tests::histories

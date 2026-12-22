@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Raft on this terminal:
+#   bin/consensus run [--seed <n>] [--pace <ms>]   four servers, one a language, agree while the network and kill -9 try to stop them
+#   bin/consensus show <mistake> [--step]          the history that breaks a law, move by move
+#   bin/consensus page [file]                      the same as a page: every mistake, back and forth
+#   bin/consensus <rust|bun|ruby|cpp> [store]      one server; it reads lines, a tab between words: start⇥1
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/lib/poc.sh
+source "$root/../../scripts/lib/poc.sh"
+
+case "${1:-}" in
+  run | show | page)
+    (cd "$root/scripts" && bun install --frozen-lockfile --silent)
+    exec bun "$root/scripts/$1.ts" "${@:2}"
+    ;;
+esac
+exe=$(program "$root" "$@")
+exec "$exe" "${@:2}"

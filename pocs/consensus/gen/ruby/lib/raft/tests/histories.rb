@@ -84,6 +84,17 @@ module Raft
           talk(w, 1, n)
         end
       end
+
+      # fn two_leaders_apart (raft/tests/histories.slg:85)
+      # @why the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
+      def self.two_leaders_apart
+        c = led_by(Raft::Cluster.founded(Spec::Sets.of([1, 2, 3, 4])), 1, 1, [2, 3])
+        settled = [2, 3, 4].reduce(Raft::Cluster.after(c, Raft::Cluster::Move::Ask.new(at: 1, value: 1))) do |w, n|
+          talk(w, 1, n)
+        end
+        d = talk(Raft::Cluster.after(settled, Raft::Cluster::Move::Change.new(at: 1, who: 5)), 1, 5)
+        led_by(d, 2, 2, [3, 4])
+      end
     end
   end
 end

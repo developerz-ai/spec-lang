@@ -40,3 +40,9 @@ namespace slg_program::raft::server {
 rt::Data to_data(const Turn& value);
 void from_data(const rt::Data& data, Turn& value);
 }  // namespace slg_program::raft::server
+#include "raft/tests/middle.hpp"
+
+namespace slg_program::raft::tests::middle {
+rt::Data to_data(const Step& value);
+void from_data(const rt::Data& data, Step& value);
+}  // namespace slg_program::raft::tests::middle

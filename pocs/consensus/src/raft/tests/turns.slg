@@ -44,6 +44,21 @@ test no_vote_for_the_past_nor_for_an_older_log = {
   assert older.now.kept.term == 4 and older.now.kept.vote == none;
 }
 
+@why("whoever led before does not know that its term is over: nothing of its message is taken (§5.1)")
+test a_leader_whose_term_is_over_is_refused = {
+  let over = Append(Place(1, index: 2), entries: [Entry(1, what: Put(9))], commit: 2);
+  let late = server.hear(2, s: follower(), m: Message(1, to: 2, term: 1, says: over));
+  assert late == server.Turn(follower(), says: [Message(2, to: 1, term: 2, says: Appended(none))]);
+}
+
+@why("only an entry that differs goes, with all after it (figure 2, AppendEntries 3)")
+test a_message_that_shows_less_cuts_nothing_off = {
+  let less = Append(Place(0, index: 0), entries: [Entry(1, what: Put(1))], commit: 0);
+  let late = server.hear(2, s: follower(), m: Message(1, to: 2, term: 2, says: less));
+  assert late
+    == server.Turn(follower(), says: [Message(2, to: 1, term: 2, says: Appended(Some(1)))]);
+}
+
 test a_vote_that_comes_late_does_not_count = {
   let again = server.time_out(1, s: server.time_out(1, s: follower()).now).now;
   assert again.kept.term == 4;

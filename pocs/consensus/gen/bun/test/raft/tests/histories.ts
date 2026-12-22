@@ -63,20 +63,13 @@ export function anEntryOfItsOwnTermCommitsTheOlderOne(_w: World): null {
   return null;
 }
 
-/** test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:85): the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5 */
+/** test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93): S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1 */
 export function aNewLeaderWaitsBeforeItChangesTheCluster(_w: World): null {
-  const c = histories.ledBy(cluster.founded(rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n])), 1n, 1n, [2n, 3n]);
-  const settled = rt.fold(
-    [2n, 3n, 4n],
-    cluster.after(c, cluster.Move.make("Ask", [1n, 1n])),
-    (w2: cluster.World2, n: bigint) => histories.talk(w2, 1n, n),
-  );
-  const d = histories.talk(cluster.after(settled, cluster.Move.make("Change", [1n, 5n])), 1n, 5n);
+  const two = histories.twoLeadersApart();
   check.assert(
-    rt.equal(model.members(d.servers.at(5n).kept.log), rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n, 5n])) &&
-      d.servers.at(1n).commit === 1n,
+    rt.equal(model.members(two.servers.at(5n).kept.log), rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n, 5n])) &&
+      two.servers.at(1n).commit === 1n,
   );
-  const two = histories.ledBy(d, 2n, 2n, [3n, 4n]);
   check.assert(server.leads(two.servers.at(2n)));
   check.assert(rt.equal(cluster.after(two, cluster.Move.make("Change", [2n, 1n])), two));
   const safe = histories.talk(histories.talk(cluster.after(two, cluster.Move.make("Ask", [2n, 2n])), 2n, 3n), 2n, 4n);

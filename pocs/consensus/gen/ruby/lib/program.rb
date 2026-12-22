@@ -9,6 +9,7 @@ require_relative "raft/model"
 require_relative "raft/node"
 require_relative "raft/server"
 require_relative "raft/tests/histories"
+require_relative "raft/tests/middle"
 require_relative "raft/tests/turns"
 require_relative "raft/wire"
 
@@ -148,6 +149,13 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("w", -> { Raft::Cluster::World })],
     ->(a) { Raft::Laws.machines_agree(a[0]) },
     result: -> { Spec::Type::BOOL }
+  )
+  p.fn(
+    "raft.laws.agreed",
+    [p.param("w", -> { Raft::Cluster::World })],
+    ->(a) { Raft::Laws.agreed(a[0]) },
+    result: -> { Spec::Type::BOOL },
+    why: "what figure 3 says of one world"
   )
   p.fn(
     "raft.model.end",
@@ -443,6 +451,29 @@ PROGRAM = Spec::Program.new do |p|
     ->(_a) { Raft::Tests::Histories.figure_8_c },
     result: -> { Raft::Cluster::World },
     why: "figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority"
+  )
+  p.fn(
+    "raft.tests.histories.two_leaders_apart",
+    [],
+    ->(_a) { Raft::Tests::Histories.two_leaders_apart },
+    result: -> { Raft::Cluster::World },
+    why: "the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it"
+  )
+  p.fn(
+    "raft.tests.middle.moves",
+    [p.param("steps", -> { Spec::Type.list(Spec::Type.list(Raft::Tests::Middle::Step)) })],
+    ->(a) { Raft::Tests::Middle.moves(a[0]) },
+    result: -> { Spec::Type.list(Raft::Cluster::Move) }
+  )
+  p.fn(
+    "raft.tests.middle.holds",
+    [
+      p.param("from", -> { Raft::Cluster::World }),
+      p.param("steps", -> { Spec::Type.list(Spec::Type.list(Raft::Tests::Middle::Step)) })
+    ],
+    ->(a) { Raft::Tests::Middle.holds(a[0], a[1]) },
+    result: -> { Spec::Type::BOOL },
+    why: "figure 3, asked after every move"
   )
   p.fn(
     "raft.tests.turns.follower",

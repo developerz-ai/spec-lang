@@ -201,6 +201,37 @@ pub fn figure_8_c() -> R<crate::raft::cluster::World> {
     )
 }
 
+/// the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
+///
+/// Fn `raft.tests.histories.two_leaders_apart`, `raft/tests/histories.slg:85`.
+pub fn two_leaders_apart() -> R<crate::raft::cluster::World> {
+    let c: crate::raft::cluster::World = led_by(
+        crate::raft::cluster::founded(BTreeSet::from([1, 2, 3, 4]))?,
+        1,
+        1,
+        vec![2, 3],
+    )?;
+    let settled: crate::raft::cluster::World = rt::list::fold(
+        &[2, 3, 4],
+        crate::raft::cluster::after(
+            c.clone(),
+            crate::raft::cluster::Move::new_ask(1, 1)?,
+        )?,
+        |w: crate::raft::cluster::World, n: Int| -> R<crate::raft::cluster::World> {
+            talk(w.clone(), 1, n)
+        },
+    )?;
+    let d: crate::raft::cluster::World = talk(
+        crate::raft::cluster::after(
+            settled.clone(),
+            crate::raft::cluster::Move::new_change(1, 5)?,
+        )?,
+        1,
+        5,
+    )?;
+    led_by(d.clone(), 2, 2, vec![3, 4])
+}
+
 /// Test `raft.tests.histories.a_majority_makes_a_leader`, `raft/tests/histories.slg:39`.
 pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
     let asked: crate::raft::cluster::World = crate::raft::cluster::after(
@@ -309,40 +340,16 @@ pub fn an_entry_of_its_own_term_commits_the_older_one(_m: &mut Machine) -> R<()>
     Ok(())
 }
 
-/// the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5
+/// S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
 ///
-/// Test `raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster`, `raft/tests/histories.slg:85`.
+/// Test `raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster`, `raft/tests/histories.slg:93`.
 pub fn a_new_leader_waits_before_it_changes_the_cluster(_m: &mut Machine) -> R<()> {
-    let c: crate::raft::cluster::World = led_by(
-        crate::raft::cluster::founded(BTreeSet::from([1, 2, 3, 4]))?,
-        1,
-        1,
-        vec![2, 3],
-    )?;
-    let settled: crate::raft::cluster::World = rt::list::fold(
-        &[2, 3, 4],
-        crate::raft::cluster::after(
-            c.clone(),
-            crate::raft::cluster::Move::new_ask(1, 1)?,
-        )?,
-        |w: crate::raft::cluster::World, n: Int| -> R<crate::raft::cluster::World> {
-            talk(w.clone(), 1, n)
-        },
-    )?;
-    let d: crate::raft::cluster::World = talk(
-        crate::raft::cluster::after(
-            settled.clone(),
-            crate::raft::cluster::Move::new_change(1, 5)?,
-        )?,
-        1,
-        5,
-    )?;
+    let two: crate::raft::cluster::World = two_leaders_apart()?;
     rt::assert(
-        (crate::raft::model::members(rt::list::map_at(&d.servers, &5)?.kept.log)?
+        (crate::raft::model::members(rt::list::map_at(&two.servers, &5)?.kept.log)?
             == BTreeSet::from([1, 2, 3, 4, 5]))
-            && (rt::list::map_at(&d.servers, &1)?.commit == 1),
+            && (rt::list::map_at(&two.servers, &1)?.commit == 1),
     )?;
-    let two: crate::raft::cluster::World = led_by(d.clone(), 2, 2, vec![3, 4])?;
     rt::assert(crate::raft::server::leads(rt::list::map_at(&two.servers, &2)?)?)?;
     rt::assert(
         crate::raft::cluster::after(

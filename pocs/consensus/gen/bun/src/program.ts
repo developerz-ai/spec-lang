@@ -7,6 +7,7 @@ import * as model from "./raft/model.ts";
 import * as node from "./raft/node.ts";
 import * as server from "./raft/server.ts";
 import * as histories from "./raft/tests/histories.ts";
+import * as middle from "./raft/tests/middle.ts";
 import * as turns from "./raft/tests/turns.ts";
 import * as wire from "./raft/wire.ts";
 import * as rt from "./runtime/index.ts";
@@ -201,6 +202,15 @@ export const raftLawsMachinesAgreeFn: rt.FnInfo<World> = {
   params: [{ name: "w", type: cluster.World2, hasDefault: false }],
   result: rt.bool,
   call: (_w, a) => laws.machinesAgree(a[0] as cluster.World2),
+};
+
+export const raftLawsAgreedFn: rt.FnInfo<World> = {
+  id: "raft.laws.agreed",
+  name: "agreed",
+  why: "what figure 3 says of one world",
+  params: [{ name: "w", type: cluster.World2, hasDefault: false }],
+  result: rt.bool,
+  call: (_w, a) => laws.agreed(a[0] as cluster.World2),
 };
 
 export const raftModelEndFn: rt.FnInfo<World> = {
@@ -603,6 +613,36 @@ export const raftTestsHistoriesFigure8CFn: rt.FnInfo<World> = {
   call: (_w, _a) => histories.figure8C(),
 };
 
+export const raftTestsHistoriesTwoLeadersApartFn: rt.FnInfo<World> = {
+  id: "raft.tests.histories.two_leaders_apart",
+  name: "two_leaders_apart",
+  why: "the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it",
+  params: [],
+  result: cluster.World2,
+  call: (_w, _a) => histories.twoLeadersApart(),
+};
+
+export const raftTestsMiddleMovesFn: rt.FnInfo<World> = {
+  id: "raft.tests.middle.moves",
+  name: "moves",
+  why: undefined,
+  params: [{ name: "steps", type: rt.list(rt.list(middle.Step)), hasDefault: false }],
+  result: rt.list(cluster.Move),
+  call: (_w, a) => middle.moves(a[0] as readonly (readonly middle.Step[])[]),
+};
+
+export const raftTestsMiddleHoldsFn: rt.FnInfo<World> = {
+  id: "raft.tests.middle.holds",
+  name: "holds",
+  why: "figure 3, asked after every move",
+  params: [
+    { name: "from", type: cluster.World2, hasDefault: false },
+    { name: "steps", type: rt.list(rt.list(middle.Step)), hasDefault: false },
+  ],
+  result: rt.bool,
+  call: (_w, a) => middle.holds(a[0] as cluster.World2, a[1] as readonly (readonly middle.Step[])[]),
+};
+
 export const raftTestsTurnsFollowerFn: rt.FnInfo<World> = {
   id: "raft.tests.turns.follower",
   name: "follower",
@@ -881,6 +921,7 @@ export const program: rt.Program<World, WorldValue> = {
     raftLawsLogsMatchFn,
     raftLawsLeadersAreCompleteFn,
     raftLawsMachinesAgreeFn,
+    raftLawsAgreedFn,
     raftModelEndFn,
     raftModelUpToDateFn,
     raftModelAgreesFn,
@@ -914,6 +955,9 @@ export const program: rt.Program<World, WorldValue> = {
     raftTestsHistoriesTermsFn,
     raftTestsHistoriesFigure8BFn,
     raftTestsHistoriesFigure8CFn,
+    raftTestsHistoriesTwoLeadersApartFn,
+    raftTestsMiddleMovesFn,
+    raftTestsMiddleHoldsFn,
     raftTestsTurnsFollowerFn,
     raftTestsTurnsLeaderFn,
     raftTestsTurnsAsksFn,

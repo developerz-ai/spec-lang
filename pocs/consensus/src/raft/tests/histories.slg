@@ -10,11 +10,11 @@ use raft.cluster.after;
 use raft.cluster.founded;
 use raft.server;
 
-fn play(w: World, moves: List[Move]) -> World =
+pub fn play(w: World, moves: List[Move]) -> World =
   moves.fold(w, (now, move) => after(now, move: move));
 
 @why("all that is under way between two servers arrives, and all they answer to it")
-fn talk(w: World, a: ServerNo, b: ServerNo) -> World = {
+pub fn talk(w: World, a: ServerNo, b: ServerNo) -> World = {
   var now = w;
   var next = between(now, a: a, b: b);
   while next.size > 0 {
@@ -28,7 +28,7 @@ fn between(w: World, a: ServerNo, b: ServerNo) -> List[Int] = (0..<w.net.size).f
   w.net[i].from == a and w.net[i].to == b or w.net[i].from == b and w.net[i].to == a);
 
 @why("the server stands for election until it does so in this term, and these vote; whoever led before is cut off")
-fn led_by(w: World, no: ServerNo, term: Term, votes: List[ServerNo]) -> World = {
+pub fn led_by(w: World, no: ServerNo, term: Term, votes: List[ServerNo]) -> World = {
   var now = w.with(net: []);
   while now.servers[no].kept.term < term { now = after(now.with(net: []), move: TimeOut(no)); }
   return votes.fold(now, (all, n) => talk(all, a: no, b: n));
@@ -48,7 +48,7 @@ test a_majority_makes_a_leader = {
 }
 
 @why("figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another")
-fn figure_8_b() -> World = {
+pub fn figure_8_b() -> World = {
   let one = led_by(founded(Set(1, 2, 3, 4, 5)), no: 1, term: 1, votes: [2, 3, 4, 5]);
   let all = [2, 3, 4, 5].fold(after(one, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));
   let a =
@@ -57,7 +57,7 @@ fn figure_8_b() -> World = {
 }
 
 @why("figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority")
-fn figure_8_c() -> World = {
+pub fn figure_8_c() -> World = {
   let again =
     led_by(play(figure_8_b(), moves: [Restart(1), Restart(5)]), no: 1, term: 4, votes: [2, 3]);
   return [2, 3].fold(after(again, move: Beat(1)), (w, n) => talk(w, a: 1, b: n));
@@ -82,13 +82,18 @@ test an_entry_of_its_own_term_commits_the_older_one = {
   assert not server.leads(tried.servers[5]);
 }
 
-@why("the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5")
-test a_new_leader_waits_before_it_changes_the_cluster = {
+@why("the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it")
+pub fn two_leaders_apart() -> World = {
   let c = led_by(founded(Set(1, 2, 3, 4)), no: 1, term: 1, votes: [2, 3]);
   let settled = [2, 3, 4].fold(after(c, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));
   let d = talk(after(settled, move: Change(1, who: 5)), a: 1, b: 5);
-  assert members(d.servers[5].kept.log) == Set(1, 2, 3, 4, 5) and d.servers[1].commit == 1;
-  let two = led_by(d, no: 2, term: 2, votes: [3, 4]);
+  return led_by(d, no: 2, term: 2, votes: [3, 4]);
+}
+
+@why("S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1")
+test a_new_leader_waits_before_it_changes_the_cluster = {
+  let two = two_leaders_apart();
+  assert members(two.servers[5].kept.log) == Set(1, 2, 3, 4, 5) and two.servers[1].commit == 1;
   assert server.leads(two.servers[2]);
   assert after(two, move: Change(2, who: 1)) == two;
   let safe = talk(talk(after(two, move: Ask(2, value: 2)), a: 2, b: 3), a: 2, b: 4);

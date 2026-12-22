@@ -98,3 +98,15 @@ export function figure8C(): cluster.World2 {
     ),
   );
 }
+
+/** fn two_leaders_apart (raft/tests/histories.slg:85): the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it */
+export function twoLeadersApart(): cluster.World2 {
+  const c = ledBy(cluster.founded(rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n])), 1n, 1n, [2n, 3n]);
+  const settled = rt.fold(
+    [2n, 3n, 4n],
+    cluster.after(c, cluster.Move.make("Ask", [1n, 1n])),
+    (w2: cluster.World2, n: bigint) => talk(w2, 1n, n),
+  );
+  const d = talk(cluster.after(settled, cluster.Move.make("Change", [1n, 5n])), 1n, 5n);
+  return rt.check(cluster.World2, ledBy(d, 2n, 2n, [3n, 4n]));
+}

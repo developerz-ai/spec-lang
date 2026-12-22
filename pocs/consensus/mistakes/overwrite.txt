@@ -1,0 +1,8 @@
+# As `spec-lang test src raft.laws.leader_append_only` prints it with the mistake planted: trace 0 of seed 0.
+TimeOut(1), arrivals: [8, 8]
+Change(1, who: 1), arrivals: [4, 99]
+Lose(0), arrivals: [76]
+Ask(1, value: 0), arrivals: [21]
+TimeOut(1), arrivals: [90]
+Deliver(0, keep: false), arrivals: [98]
+Ask(1, value: 0), arrivals: []

@@ -1,0 +1,12 @@
+# Worked out by hand, not found: the example its author sent to the list raft-dev in July 2015, with servers 1 to 3 in place of S1 to S4 as founders. Moves that it does without are left out.
+TimeOut(1), arrivals: [0, 1]
+Change(1, who: 4), arrivals: [3, 5, 3]
+Deliver(4, keep: false), arrivals: []
+Beat(1), arrivals: [4]
+Change(1, who: 5), arrivals: []
+TimeOut(2), arrivals: [12, 13, 12]
+Deliver(12, keep: false), arrivals: []
+Change(2, who: 1), arrivals: [15, 16]
+TimeOut(1), arrivals: []
+TimeOut(1), arrivals: [22, 23, 22]
+Deliver(22, keep: false), arrivals: []

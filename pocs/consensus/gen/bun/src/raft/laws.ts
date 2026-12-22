@@ -68,6 +68,12 @@ export function machinesAgree(w2: cluster.World2): boolean {
     );
 }
 
+/** fn agreed (raft/laws.slg:54): what figure 3 says of one world */
+export function agreed(w2: cluster.World2): boolean {
+  rt.check(cluster.World2, w2, "argument `w`");
+  return oneLeaderATerm(w2) && logsMatch(w2) && leadersAreComplete(w2) && machinesAgree(w2);
+}
+
 /** law election_safety (raft/laws.slg:7): Election Safety: at most one leader can be elected in a given term. §5.2 */
 export function electionSafety(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => oneLeaderATerm(w2.world));

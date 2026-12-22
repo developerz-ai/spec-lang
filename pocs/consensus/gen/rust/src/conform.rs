@@ -124,6 +124,16 @@ pub fn list_term(v: &[Int]) -> R<bool> {
     Ok(true)
 }
 
+/// Whether a value is of `List[Pick]`.
+pub fn list_pick(v: &[Int]) -> R<bool> {
+    for x in v {
+        if !pick(x)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Whether a value is of `0..=60`.
 pub fn range_0_60(v: &Int) -> R<bool> {
     Ok((0..=60).contains(v))
@@ -165,16 +175,6 @@ pub fn range_0_9(v: &Int) -> R<bool> {
 /// Whether a value is of `0..=99`.
 pub fn range_0_99(v: &Int) -> R<bool> {
     Ok((0..=99).contains(v))
-}
-
-/// Whether a value is of `List[Pick]`.
-pub fn list_pick(v: &[Int]) -> R<bool> {
-    for x in v {
-        if !pick(x)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 /// Whether a value is of `Set[ServerNo] where self.size > 0`.

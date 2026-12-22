@@ -46,6 +46,8 @@ pub struct Typed {
     pub pick: Vec<Int>,
     /// `List[Pick] where self.size <= 3`
     pub list_pick_where0: Vec<Vec<Int>>,
+    /// `Step`
+    pub step: Vec<crate::raft::tests::middle::Step>,
     /// `Int where self >= 0`
     pub int_where1: Vec<Int>,
     /// `Place`

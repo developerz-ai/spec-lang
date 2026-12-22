@@ -11,10 +11,12 @@ import {
 import * as cluster from "../src/raft/cluster.ts";
 import * as model from "../src/raft/model.ts";
 import * as server from "../src/raft/server.ts";
+import * as middle from "../src/raft/tests/middle.ts";
 import * as rt from "../src/runtime/index.ts";
 import { pretend } from "./pretend.ts";
 import * as historiesTests from "./raft/tests/histories.ts";
 import * as linesTests from "./raft/tests/lines.ts";
+import * as middleTests from "./raft/tests/middle.ts";
 import * as turnsTests from "./raft/tests/turns.ts";
 import * as wireTests from "./raft/wire.ts";
 import type * as check from "./support/checks.ts";
@@ -76,6 +78,20 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "raft.tests.lines.a_server_leads_and_agrees" }],
     body: (w, _a) => linesTests.onlyAMessageToItIsHeard(w),
   },
+  "raft.tests.middle.figure_3_from_the_middle_of_figure_8": {
+    id: "raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+    params: [{ name: "steps", type: rt.list(rt.list(middle.Step)) }],
+    result: rt.unit,
+    given: [],
+    body: (w, a) => middleTests.figure3FromTheMiddleOfFigure8(w, a[0] as readonly (readonly middle.Step[])[]),
+  },
+  "raft.tests.middle.figure_3_from_two_leaders_apart": {
+    id: "raft.tests.middle.figure_3_from_two_leaders_apart",
+    params: [{ name: "steps", type: rt.list(rt.list(middle.Step)) }],
+    result: rt.unit,
+    given: [],
+    body: (w, a) => middleTests.figure3FromTwoLeadersApart(w, a[0] as readonly (readonly middle.Step[])[]),
+  },
   "raft.tests.turns.one_vote_in_a_term": {
     id: "raft.tests.turns.one_vote_in_a_term",
     params: [],
@@ -89,6 +105,20 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => turnsTests.noVoteForThePastNorForAnOlderLog(w),
+  },
+  "raft.tests.turns.a_leader_whose_term_is_over_is_refused": {
+    id: "raft.tests.turns.a_leader_whose_term_is_over_is_refused",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => turnsTests.aLeaderWhoseTermIsOverIsRefused(w),
+  },
+  "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off": {
+    id: "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => turnsTests.aMessageThatShowsLessCutsNothingOff(w),
   },
   "raft.tests.turns.a_vote_that_comes_late_does_not_count": {
     id: "raft.tests.turns.a_vote_that_comes_late_does_not_count",
@@ -211,6 +241,16 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
       [model.Members, server.founders()],
     ],
   },
+  "raft.tests.middle.figure_3_from_the_middle_of_figure_8": {
+    ints: [0n, 1n, 2n, 3n, 4n, 5n, 9n, 99n],
+    texts: [],
+    consts: () => [],
+  },
+  "raft.tests.middle.figure_3_from_two_leaders_apart": {
+    ints: [0n, 1n, 2n, 3n, 4n, 5n, 9n, 99n],
+    texts: [],
+    consts: () => [],
+  },
   "raft.wire.every_message_comes_back": {
     ints: [0n, 1n, 2n, 3n, 4n, 5n, 9n, 10n, 30n, 48n, 57n],
     texts: [" ", ",", ":", "=", "append", "append ", "ask", "ask ", "lacks", "no", "upto", "upto ", "yes"],
@@ -329,10 +369,26 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "raft.tests.lines.only_a_message_to_it_is_heard",
     run: (r) => r.test("raft.tests.lines.only_a_message_to_it_is_heard"),
   },
+  {
+    name: "raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+    run: (r) => r.property("raft.tests.middle.figure_3_from_the_middle_of_figure_8"),
+  },
+  {
+    name: "raft.tests.middle.figure_3_from_two_leaders_apart",
+    run: (r) => r.property("raft.tests.middle.figure_3_from_two_leaders_apart"),
+  },
   { name: "raft.tests.turns.one_vote_in_a_term", run: (r) => r.test("raft.tests.turns.one_vote_in_a_term") },
   {
     name: "raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log",
     run: (r) => r.test("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log"),
+  },
+  {
+    name: "raft.tests.turns.a_leader_whose_term_is_over_is_refused",
+    run: (r) => r.test("raft.tests.turns.a_leader_whose_term_is_over_is_refused"),
+  },
+  {
+    name: "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off",
+    run: (r) => r.test("raft.tests.turns.a_message_that_shows_less_cuts_nothing_off"),
   },
   {
     name: "raft.tests.turns.a_vote_that_comes_late_does_not_count",

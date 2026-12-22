@@ -7,6 +7,7 @@
 #include "raft/node.hpp"
 #include "raft/server.hpp"
 #include "raft/tests/histories.hpp"
+#include "raft/tests/middle.hpp"
 #include "raft/tests/turns.hpp"
 #include "raft/wire.hpp"
 #include "rt/suite.hpp"
@@ -24,29 +25,30 @@ struct Typed {
   std::vector<rt::Text> of_3 = {};
   std::vector<slg_program::raft::model::ServerNo> of_4 = {};
   std::vector<slg_program::raft::model::Server> of_5 = {};
-  std::vector<slg_program::raft::model::Message> of_6 = {};
-  std::vector<rt::Int> of_7 = {};
+  std::vector<slg_program::raft::model::Message> of_7 = {};
   std::vector<rt::Int> of_8 = {};
-  std::vector<slg_program::raft::model::Value> of_9 = {};
-  std::vector<slg_program::raft::cluster::Pick> of_10 = {};
-  std::vector<rt::List<slg_program::raft::cluster::Pick>> of_12 = {};
-  std::vector<rt::Int> of_17 = {};
-  std::vector<slg_program::raft::model::Kept> of_18 = {};
-  std::vector<slg_program::raft::model::Role> of_19 = {};
-  std::vector<slg_program::raft::model::Index> of_20 = {};
-  std::vector<slg_program::raft::model::Term> of_21 = {};
-  std::vector<slg_program::raft::model::Says> of_22 = {};
-  std::vector<rt::Int> of_23 = {};
-  std::vector<rt::Int> of_24 = {};
-  std::vector<slg_program::raft::cluster::Applied> of_27 = {};
-  std::vector<rt::Int> of_31 = {};
-  std::vector<rt::Int> of_32 = {};
-  std::vector<slg_program::raft::model::Place> of_33 = {};
-  std::vector<slg_program::raft::model::Entry> of_35 = {};
-  std::vector<rt::Int> of_36 = {};
-  std::vector<slg_program::raft::model::What> of_37 = {};
-  std::vector<slg_program::raft::model::Members> of_38 = {};
-  std::vector<rt::Set<slg_program::raft::model::ServerNo>> of_39 = {};
+  std::vector<rt::Int> of_9 = {};
+  std::vector<slg_program::raft::model::Value> of_10 = {};
+  std::vector<slg_program::raft::cluster::Pick> of_11 = {};
+  std::vector<rt::List<slg_program::raft::cluster::Pick>> of_13 = {};
+  std::vector<rt::Int> of_18 = {};
+  std::vector<slg_program::raft::model::Kept> of_19 = {};
+  std::vector<slg_program::raft::model::Role> of_20 = {};
+  std::vector<slg_program::raft::model::Index> of_21 = {};
+  std::vector<slg_program::raft::model::Term> of_23 = {};
+  std::vector<slg_program::raft::model::Says> of_24 = {};
+  std::vector<rt::Int> of_25 = {};
+  std::vector<rt::Int> of_26 = {};
+  std::vector<slg_program::raft::cluster::Applied> of_29 = {};
+  std::vector<rt::Int> of_33 = {};
+  std::vector<slg_program::raft::tests::middle::Step> of_34 = {};
+  std::vector<rt::Int> of_35 = {};
+  std::vector<slg_program::raft::model::Place> of_36 = {};
+  std::vector<slg_program::raft::model::Entry> of_38 = {};
+  std::vector<rt::Int> of_39 = {};
+  std::vector<slg_program::raft::model::What> of_40 = {};
+  std::vector<slg_program::raft::model::Members> of_41 = {};
+  std::vector<rt::Set<slg_program::raft::model::ServerNo>> of_42 = {};
 };
 
 using Suite = rt::test::Suite<Machine, World, Typed>;
@@ -61,40 +63,43 @@ slg_program::raft::cluster::World draw_2(Gen g);
 rt::Text draw_3(Gen g);
 slg_program::raft::model::ServerNo draw_4(Gen g);
 slg_program::raft::model::Server draw_5(Gen g);
-slg_program::raft::model::Message draw_6(Gen g);
-rt::Int draw_7(Gen g);
+rt::List<rt::List<slg_program::raft::tests::middle::Step>> draw_6(Gen g);
+slg_program::raft::model::Message draw_7(Gen g);
 rt::Int draw_8(Gen g);
-slg_program::raft::model::Value draw_9(Gen g);
-slg_program::raft::cluster::Pick draw_10(Gen g);
-bool draw_11(Gen g);
-rt::List<slg_program::raft::cluster::Pick> draw_12(Gen g);
-rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> draw_13(Gen g);
-rt::List<slg_program::raft::model::Message> draw_14(Gen g);
-rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>> draw_15(Gen g);
-rt::Set<slg_program::raft::cluster::Applied> draw_16(Gen g);
-rt::Int draw_17(Gen g);
-slg_program::raft::model::Kept draw_18(Gen g);
-slg_program::raft::model::Role draw_19(Gen g);
-slg_program::raft::model::Index draw_20(Gen g);
-slg_program::raft::model::Term draw_21(Gen g);
-slg_program::raft::model::Says draw_22(Gen g);
-rt::Int draw_23(Gen g);
-rt::Int draw_24(Gen g);
-rt::List<slg_program::raft::cluster::Pick> draw_25(Gen g);
-rt::Set<slg_program::raft::model::ServerNo> draw_26(Gen g);
-slg_program::raft::cluster::Applied draw_27(Gen g);
-rt::Option<slg_program::raft::model::ServerNo> draw_28(Gen g);
-rt::List<slg_program::raft::model::Entry> draw_29(Gen g);
-rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> draw_30(Gen g);
-rt::Int draw_31(Gen g);
-rt::Int draw_32(Gen g);
-slg_program::raft::model::Place draw_33(Gen g);
-rt::Option<slg_program::raft::model::Index> draw_34(Gen g);
-slg_program::raft::model::Entry draw_35(Gen g);
-rt::Int draw_36(Gen g);
-slg_program::raft::model::What draw_37(Gen g);
-slg_program::raft::model::Members draw_38(Gen g);
-rt::Set<slg_program::raft::model::ServerNo> draw_39(Gen g);
+rt::Int draw_9(Gen g);
+slg_program::raft::model::Value draw_10(Gen g);
+slg_program::raft::cluster::Pick draw_11(Gen g);
+bool draw_12(Gen g);
+rt::List<slg_program::raft::cluster::Pick> draw_13(Gen g);
+rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> draw_14(Gen g);
+rt::List<slg_program::raft::model::Message> draw_15(Gen g);
+rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>> draw_16(Gen g);
+rt::Set<slg_program::raft::cluster::Applied> draw_17(Gen g);
+rt::Int draw_18(Gen g);
+slg_program::raft::model::Kept draw_19(Gen g);
+slg_program::raft::model::Role draw_20(Gen g);
+slg_program::raft::model::Index draw_21(Gen g);
+rt::List<slg_program::raft::tests::middle::Step> draw_22(Gen g);
+slg_program::raft::model::Term draw_23(Gen g);
+slg_program::raft::model::Says draw_24(Gen g);
+rt::Int draw_25(Gen g);
+rt::Int draw_26(Gen g);
+rt::List<slg_program::raft::cluster::Pick> draw_27(Gen g);
+rt::Set<slg_program::raft::model::ServerNo> draw_28(Gen g);
+slg_program::raft::cluster::Applied draw_29(Gen g);
+rt::Option<slg_program::raft::model::ServerNo> draw_30(Gen g);
+rt::List<slg_program::raft::model::Entry> draw_31(Gen g);
+rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> draw_32(Gen g);
+rt::Int draw_33(Gen g);
+slg_program::raft::tests::middle::Step draw_34(Gen g);
+rt::Int draw_35(Gen g);
+slg_program::raft::model::Place draw_36(Gen g);
+rt::Option<slg_program::raft::model::Index> draw_37(Gen g);
+slg_program::raft::model::Entry draw_38(Gen g);
+rt::Int draw_39(Gen g);
+slg_program::raft::model::What draw_40(Gen g);
+slg_program::raft::model::Members draw_41(Gen g);
+rt::Set<slg_program::raft::model::ServerNo> draw_42(Gen g);
 
 slg_program::raft::cluster::Move draw_0([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::cluster::Move>(g, &Typed::of_0, true,
@@ -103,15 +108,15 @@ slg_program::raft::cluster::Move draw_0([[maybe_unused]] Gen g) {
       case 0:
         return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{draw_4(g)}};
       case 1:
-        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{draw_4(g), draw_9(g)}};
+        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{draw_4(g), draw_10(g)}};
       case 2:
         return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Change{draw_4(g), draw_4(g)}};
       case 3:
         return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Beat{draw_4(g)}};
       case 4:
-        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Deliver{draw_10(g), draw_11(g)}};
+        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Deliver{draw_11(g), draw_12(g)}};
       case 5:
-        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{draw_10(g)}};
+        return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{draw_11(g)}};
       default:
         return slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{draw_4(g)}};
     }
@@ -121,7 +126,7 @@ slg_program::raft::cluster::Move draw_0([[maybe_unused]] Gen g) {
 
 slg_program::raft::cluster::Arrivals draw_1([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::cluster::Arrivals>(
-      g, &Typed::of_1, true, [&]() -> slg_program::raft::cluster::Arrivals { return draw_12(g); }, [](auto&) {},
+      g, &Typed::of_1, true, [&]() -> slg_program::raft::cluster::Arrivals { return draw_13(g); }, [](auto&) {},
       [&](const slg_program::raft::cluster::Arrivals& value) {
     return slg_program::raft::cluster::valid_arrivals(value);
   }, "slg_program::raft::cluster::Arrivals");
@@ -130,20 +135,20 @@ slg_program::raft::cluster::Arrivals draw_1([[maybe_unused]] Gen g) {
 slg_program::raft::cluster::World draw_2([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::cluster::World>(g, &Typed::of_2, true,
                                                                    [&]() -> slg_program::raft::cluster::World {
-    return slg_program::raft::cluster::World{draw_13(g), draw_14(g), draw_15(g), draw_16(g)};
+    return slg_program::raft::cluster::World{draw_14(g), draw_15(g), draw_16(g), draw_17(g)};
   }, [&](slg_program::raft::cluster::World& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.servers = draw_13(g);
+        value.servers = draw_14(g);
         break;
       case 1:
-        value.net = draw_14(g);
+        value.net = draw_15(g);
         break;
       case 2:
-        value.elected = draw_15(g);
+        value.elected = draw_16(g);
         break;
       case 3:
-        value.applied = draw_16(g);
+        value.applied = draw_17(g);
         break;
       default:
         break;
@@ -160,7 +165,7 @@ rt::Text draw_3([[maybe_unused]] Gen g) {
 
 slg_program::raft::model::ServerNo draw_4([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::ServerNo>(
-      g, &Typed::of_4, true, [&]() -> slg_program::raft::model::ServerNo { return draw_17(g); }, [](auto&) {},
+      g, &Typed::of_4, true, [&]() -> slg_program::raft::model::ServerNo { return draw_18(g); }, [](auto&) {},
       [&](const slg_program::raft::model::ServerNo& value) { return slg_program::raft::model::valid_server_no(value); },
       "slg_program::raft::model::ServerNo");
 }
@@ -168,17 +173,17 @@ slg_program::raft::model::ServerNo draw_4([[maybe_unused]] Gen g) {
 slg_program::raft::model::Server draw_5([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::Server>(g, &Typed::of_5, true,
                                                                   [&]() -> slg_program::raft::model::Server {
-    return slg_program::raft::model::Server{draw_18(g), draw_19(g), draw_20(g)};
+    return slg_program::raft::model::Server{draw_19(g), draw_20(g), draw_21(g)};
   }, [&](slg_program::raft::model::Server& value) {
     switch (g.other_field(3)) {
       case 0:
-        value.kept = draw_18(g);
+        value.kept = draw_19(g);
         break;
       case 1:
-        value.role = draw_19(g);
+        value.role = draw_20(g);
         break;
       case 2:
-        value.commit = draw_20(g);
+        value.commit = draw_21(g);
         break;
       default:
         break;
@@ -186,10 +191,21 @@ slg_program::raft::model::Server draw_5([[maybe_unused]] Gen g) {
   }, [&](const slg_program::raft::model::Server& value) { return valid(value); }, "slg_program::raft::model::Server");
 }
 
-slg_program::raft::model::Message draw_6([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Message>(g, &Typed::of_6, true,
+rt::List<rt::List<slg_program::raft::tests::middle::Step>> draw_6([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::List<rt::List<slg_program::raft::tests::middle::Step>>>(
+      [&]() -> rt::List<rt::List<slg_program::raft::tests::middle::Step>> {
+    return rt::test::draw_list<rt::List<slg_program::raft::tests::middle::Step>>(g, [&] { return draw_22(g); });
+  }, [&](const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& value) {
+    return std::ranges::all_of(value, [](const auto& item) {
+      return std::ranges::all_of(item, [](const auto& item_2) { return valid(item_2); });
+    });
+  }, "rt::List<rt::List<slg_program::raft::tests::middle::Step>>");
+}
+
+slg_program::raft::model::Message draw_7([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Message>(g, &Typed::of_7, true,
                                                                    [&]() -> slg_program::raft::model::Message {
-    return slg_program::raft::model::Message{draw_4(g), draw_4(g), draw_21(g), draw_22(g)};
+    return slg_program::raft::model::Message{draw_4(g), draw_4(g), draw_23(g), draw_24(g)};
   }, [&](slg_program::raft::model::Message& value) {
     switch (g.other_field(4)) {
       case 0:
@@ -199,10 +215,10 @@ slg_program::raft::model::Message draw_6([[maybe_unused]] Gen g) {
         value.to = draw_4(g);
         break;
       case 2:
-        value.term = draw_21(g);
+        value.term = draw_23(g);
         break;
       case 3:
-        value.says = draw_22(g);
+        value.says = draw_24(g);
         break;
       default:
         break;
@@ -210,50 +226,50 @@ slg_program::raft::model::Message draw_6([[maybe_unused]] Gen g) {
   }, [&](const slg_program::raft::model::Message& value) { return valid(value); }, "slg_program::raft::model::Message");
 }
 
-rt::Int draw_7([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_7, true, [&]() -> rt::Int {
+rt::Int draw_8([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_8, true, [&]() -> rt::Int {
     return g.range(0_i, 60_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 60_i); }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-rt::Int draw_8([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_8, true, [&]() -> rt::Int {
+rt::Int draw_9([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_9, true, [&]() -> rt::Int {
     return g.range(0_i, 3_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 3_i); }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-slg_program::raft::model::Value draw_9([[maybe_unused]] Gen g) {
+slg_program::raft::model::Value draw_10([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::Value>(
-      g, &Typed::of_9, true, [&]() -> slg_program::raft::model::Value { return draw_23(g); }, [](auto&) {},
+      g, &Typed::of_10, true, [&]() -> slg_program::raft::model::Value { return draw_25(g); }, [](auto&) {},
       [&](const slg_program::raft::model::Value& value) { return slg_program::raft::model::valid_value(value); },
       "slg_program::raft::model::Value");
 }
 
-slg_program::raft::cluster::Pick draw_10([[maybe_unused]] Gen g) {
+slg_program::raft::cluster::Pick draw_11([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::cluster::Pick>(
-      g, &Typed::of_10, true, [&]() -> slg_program::raft::cluster::Pick { return draw_24(g); }, [](auto&) {},
+      g, &Typed::of_11, true, [&]() -> slg_program::raft::cluster::Pick { return draw_26(g); }, [](auto&) {},
       [&](const slg_program::raft::cluster::Pick& value) { return slg_program::raft::cluster::valid_pick(value); },
       "slg_program::raft::cluster::Pick");
 }
 
-bool draw_11([[maybe_unused]] Gen g) {
+bool draw_12([[maybe_unused]] Gen g) {
   return g.rng.chance(1, 2);
 }
 
-rt::List<slg_program::raft::cluster::Pick> draw_12([[maybe_unused]] Gen g) {
+rt::List<slg_program::raft::cluster::Pick> draw_13([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<rt::List<slg_program::raft::cluster::Pick>>(
-      g, &Typed::of_12, true, [&]() -> rt::List<slg_program::raft::cluster::Pick> { return draw_25(g); }, [](auto&) {},
+      g, &Typed::of_13, true, [&]() -> rt::List<slg_program::raft::cluster::Pick> { return draw_27(g); }, [](auto&) {},
       [&](const rt::List<slg_program::raft::cluster::Pick>& value) {
     return (std::ranges::all_of(value, [](const auto& item) { return slg_program::raft::cluster::valid_pick(item); }) &&
             rt::size(value) <= 3_i);
   }, "rt::List<slg_program::raft::cluster::Pick>");
 }
 
-rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> draw_13([[maybe_unused]] Gen g) {
+rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> draw_14([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>>(
       [&]() -> rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> {
     return rt::test::draw_map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>(
@@ -265,20 +281,20 @@ rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server> dr
   }, "rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>");
 }
 
-rt::List<slg_program::raft::model::Message> draw_14([[maybe_unused]] Gen g) {
+rt::List<slg_program::raft::model::Message> draw_15([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::raft::model::Message>>(
       [&]() -> rt::List<slg_program::raft::model::Message> {
-    return rt::test::draw_list<slg_program::raft::model::Message>(g, [&] { return draw_6(g); });
+    return rt::test::draw_list<slg_program::raft::model::Message>(g, [&] { return draw_7(g); });
   }, [&](const rt::List<slg_program::raft::model::Message>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::raft::model::Message>");
 }
 
-rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>> draw_15([[maybe_unused]] Gen g) {
+rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>> draw_16([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>>(
       [&]() -> rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>> {
     return rt::test::draw_map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>(
-        g, [&] { return draw_21(g); }, [&] { return draw_26(g); });
+        g, [&] { return draw_23(g); }, [&] { return draw_28(g); });
   }, [&](const rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::raft::model::valid_term(entry.first);
@@ -289,37 +305,37 @@ rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::Server
   }, "rt::Map<slg_program::raft::model::Term, rt::Set<slg_program::raft::model::ServerNo>>");
 }
 
-rt::Set<slg_program::raft::cluster::Applied> draw_16([[maybe_unused]] Gen g) {
+rt::Set<slg_program::raft::cluster::Applied> draw_17([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::raft::cluster::Applied>>(
       [&]() -> rt::Set<slg_program::raft::cluster::Applied> {
-    return rt::test::draw_set<slg_program::raft::cluster::Applied>(g, [&] { return draw_27(g); });
+    return rt::test::draw_set<slg_program::raft::cluster::Applied>(g, [&] { return draw_29(g); });
   }, [&](const rt::Set<slg_program::raft::cluster::Applied>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::Set<slg_program::raft::cluster::Applied>");
 }
 
-rt::Int draw_17([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_17, true, [&]() -> rt::Int {
+rt::Int draw_18([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_18, true, [&]() -> rt::Int {
     return g.range(1_i, 5_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 5_i); }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-slg_program::raft::model::Kept draw_18([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Kept>(g, &Typed::of_18, true,
+slg_program::raft::model::Kept draw_19([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Kept>(g, &Typed::of_19, true,
                                                                 [&]() -> slg_program::raft::model::Kept {
-    return slg_program::raft::model::Kept{draw_21(g), draw_28(g), draw_29(g)};
+    return slg_program::raft::model::Kept{draw_23(g), draw_30(g), draw_31(g)};
   }, [&](slg_program::raft::model::Kept& value) {
     switch (g.other_field(3)) {
       case 0:
-        value.term = draw_21(g);
+        value.term = draw_23(g);
         break;
       case 1:
-        value.vote = draw_28(g);
+        value.vote = draw_30(g);
         break;
       case 2:
-        value.log = draw_29(g);
+        value.log = draw_31(g);
         break;
       default:
         break;
@@ -327,79 +343,88 @@ slg_program::raft::model::Kept draw_18([[maybe_unused]] Gen g) {
   }, [&](const slg_program::raft::model::Kept& value) { return valid(value); }, "slg_program::raft::model::Kept");
 }
 
-slg_program::raft::model::Role draw_19([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Role>(g, &Typed::of_19, true,
+slg_program::raft::model::Role draw_20([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Role>(g, &Typed::of_20, true,
                                                                 [&]() -> slg_program::raft::model::Role {
     switch (g.rng.below(3)) {
       case 0:
         return slg_program::raft::model::Role{slg_program::raft::model::Role::Follower{}};
       case 1:
-        return slg_program::raft::model::Role{slg_program::raft::model::Role::Candidate{draw_26(g)}};
+        return slg_program::raft::model::Role{slg_program::raft::model::Role::Candidate{draw_28(g)}};
       default:
-        return slg_program::raft::model::Role{slg_program::raft::model::Role::Leader{draw_30(g), draw_30(g)}};
+        return slg_program::raft::model::Role{slg_program::raft::model::Role::Leader{draw_32(g), draw_32(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::raft::model::Role& value) { return valid(value); },
                                                                 "slg_program::raft::model::Role");
 }
 
-slg_program::raft::model::Index draw_20([[maybe_unused]] Gen g) {
+slg_program::raft::model::Index draw_21([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::Index>(
-      g, &Typed::of_20, true, [&]() -> slg_program::raft::model::Index { return draw_31(g); }, [](auto&) {},
+      g, &Typed::of_21, true, [&]() -> slg_program::raft::model::Index { return draw_33(g); }, [](auto&) {},
       [&](const slg_program::raft::model::Index& value) { return slg_program::raft::model::valid_index(value); },
       "slg_program::raft::model::Index");
 }
 
-slg_program::raft::model::Term draw_21([[maybe_unused]] Gen g) {
+rt::List<slg_program::raft::tests::middle::Step> draw_22([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::List<slg_program::raft::tests::middle::Step>>(
+      [&]() -> rt::List<slg_program::raft::tests::middle::Step> {
+    return rt::test::draw_list<slg_program::raft::tests::middle::Step>(g, [&] { return draw_34(g); });
+  }, [&](const rt::List<slg_program::raft::tests::middle::Step>& value) {
+    return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
+  }, "rt::List<slg_program::raft::tests::middle::Step>");
+}
+
+slg_program::raft::model::Term draw_23([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::Term>(
-      g, &Typed::of_21, true, [&]() -> slg_program::raft::model::Term { return draw_32(g); }, [](auto&) {},
+      g, &Typed::of_23, true, [&]() -> slg_program::raft::model::Term { return draw_35(g); }, [](auto&) {},
       [&](const slg_program::raft::model::Term& value) { return slg_program::raft::model::valid_term(value); },
       "slg_program::raft::model::Term");
 }
 
-slg_program::raft::model::Says draw_22([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Says>(g, &Typed::of_22, true,
+slg_program::raft::model::Says draw_24([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Says>(g, &Typed::of_24, true,
                                                                 [&]() -> slg_program::raft::model::Says {
     switch (g.rng.below(4)) {
       case 0:
-        return slg_program::raft::model::Says{slg_program::raft::model::Says::AskVote{draw_33(g)}};
+        return slg_program::raft::model::Says{slg_program::raft::model::Says::AskVote{draw_36(g)}};
       case 1:
-        return slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{draw_11(g)}};
+        return slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{draw_12(g)}};
       case 2:
         return slg_program::raft::model::Says{
-            slg_program::raft::model::Says::Append{draw_33(g), draw_29(g), draw_20(g)}};
+            slg_program::raft::model::Says::Append{draw_36(g), draw_31(g), draw_21(g)}};
       default:
-        return slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{draw_34(g)}};
+        return slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{draw_37(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::raft::model::Says& value) { return valid(value); },
                                                                 "slg_program::raft::model::Says");
 }
 
-rt::Int draw_23([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_23, true, [&]() -> rt::Int {
+rt::Int draw_25([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_25, true, [&]() -> rt::Int {
     return g.range(0_i, 9_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 9_i); }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-rt::Int draw_24([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_24, true, [&]() -> rt::Int {
+rt::Int draw_26([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_26, true, [&]() -> rt::Int {
     return g.range(0_i, 99_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 99_i); }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-rt::List<slg_program::raft::cluster::Pick> draw_25([[maybe_unused]] Gen g) {
+rt::List<slg_program::raft::cluster::Pick> draw_27([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::raft::cluster::Pick>>(
       [&]() -> rt::List<slg_program::raft::cluster::Pick> {
-    return rt::test::draw_list<slg_program::raft::cluster::Pick>(g, [&] { return draw_10(g); });
+    return rt::test::draw_list<slg_program::raft::cluster::Pick>(g, [&] { return draw_11(g); });
   }, [&](const rt::List<slg_program::raft::cluster::Pick>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::raft::cluster::valid_pick(item); });
   }, "rt::List<slg_program::raft::cluster::Pick>");
 }
 
-rt::Set<slg_program::raft::model::ServerNo> draw_26([[maybe_unused]] Gen g) {
+rt::Set<slg_program::raft::model::ServerNo> draw_28([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::raft::model::ServerNo>>(
       [&]() -> rt::Set<slg_program::raft::model::ServerNo> {
     return rt::test::draw_set<slg_program::raft::model::ServerNo>(g, [&] { return draw_4(g); });
@@ -408,20 +433,20 @@ rt::Set<slg_program::raft::model::ServerNo> draw_26([[maybe_unused]] Gen g) {
   }, "rt::Set<slg_program::raft::model::ServerNo>");
 }
 
-slg_program::raft::cluster::Applied draw_27([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::cluster::Applied>(g, &Typed::of_27, true,
+slg_program::raft::cluster::Applied draw_29([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::cluster::Applied>(g, &Typed::of_29, true,
                                                                      [&]() -> slg_program::raft::cluster::Applied {
-    return slg_program::raft::cluster::Applied{draw_20(g), draw_35(g), draw_21(g)};
+    return slg_program::raft::cluster::Applied{draw_21(g), draw_38(g), draw_23(g)};
   }, [&](slg_program::raft::cluster::Applied& value) {
     switch (g.other_field(3)) {
       case 0:
-        value.index = draw_20(g);
+        value.index = draw_21(g);
         break;
       case 1:
-        value.entry = draw_35(g);
+        value.entry = draw_38(g);
         break;
       case 2:
-        value.in = draw_21(g);
+        value.in = draw_23(g);
         break;
       default:
         break;
@@ -431,7 +456,7 @@ slg_program::raft::cluster::Applied draw_27([[maybe_unused]] Gen g) {
   }, "slg_program::raft::cluster::Applied");
 }
 
-rt::Option<slg_program::raft::model::ServerNo> draw_28([[maybe_unused]] Gen g) {
+rt::Option<slg_program::raft::model::ServerNo> draw_30([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Option<slg_program::raft::model::ServerNo>>(
       [&]() -> rt::Option<slg_program::raft::model::ServerNo> {
     if (g.rng.chance(1, 3)) return {};
@@ -441,19 +466,19 @@ rt::Option<slg_program::raft::model::ServerNo> draw_28([[maybe_unused]] Gen g) {
   }, "rt::Option<slg_program::raft::model::ServerNo>");
 }
 
-rt::List<slg_program::raft::model::Entry> draw_29([[maybe_unused]] Gen g) {
+rt::List<slg_program::raft::model::Entry> draw_31([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::raft::model::Entry>>([&]() -> rt::List<slg_program::raft::model::Entry> {
-    return rt::test::draw_list<slg_program::raft::model::Entry>(g, [&] { return draw_35(g); });
+    return rt::test::draw_list<slg_program::raft::model::Entry>(g, [&] { return draw_38(g); });
   }, [&](const rt::List<slg_program::raft::model::Entry>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::raft::model::Entry>");
 }
 
-rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> draw_30([[maybe_unused]] Gen g) {
+rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> draw_32([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index>>(
       [&]() -> rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> {
     return rt::test::draw_map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index>(
-        g, [&] { return draw_4(g); }, [&] { return draw_20(g); });
+        g, [&] { return draw_4(g); }, [&] { return draw_21(g); });
   }, [&](const rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::raft::model::valid_server_no(entry.first);
@@ -463,27 +488,47 @@ rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index> dra
   }, "rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index>");
 }
 
-rt::Int draw_31([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_31, true, [&]() -> rt::Int { return draw_36(g); }, [](auto&) {},
+rt::Int draw_33([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_33, true, [&]() -> rt::Int { return draw_39(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 0_i; }, "rt::Int");
 }
 
-rt::Int draw_32([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_32, true, [&]() -> rt::Int { return draw_36(g); }, [](auto&) {},
+slg_program::raft::tests::middle::Step draw_34([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::tests::middle::Step>(
+      g, &Typed::of_34, true, [&]() -> slg_program::raft::tests::middle::Step {
+    return slg_program::raft::tests::middle::Step{draw_0(g), draw_27(g)};
+  }, [&](slg_program::raft::tests::middle::Step& value) {
+    switch (g.other_field(2)) {
+      case 0:
+        value.what = draw_0(g);
+        break;
+      case 1:
+        value.arrivals = draw_27(g);
+        break;
+      default:
+        break;
+    }
+  }, [&](const slg_program::raft::tests::middle::Step& value) {
+    return valid(value);
+  }, "slg_program::raft::tests::middle::Step");
+}
+
+rt::Int draw_35([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_35, true, [&]() -> rt::Int { return draw_39(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 0_i; }, "rt::Int");
 }
 
-slg_program::raft::model::Place draw_33([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Place>(g, &Typed::of_33, true,
+slg_program::raft::model::Place draw_36([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Place>(g, &Typed::of_36, true,
                                                                  [&]() -> slg_program::raft::model::Place {
-    return slg_program::raft::model::Place{draw_21(g), draw_20(g)};
+    return slg_program::raft::model::Place{draw_23(g), draw_21(g)};
   }, [&](slg_program::raft::model::Place& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.term = draw_21(g);
+        value.term = draw_23(g);
         break;
       case 1:
-        value.index = draw_20(g);
+        value.index = draw_21(g);
         break;
       default:
         break;
@@ -491,27 +536,27 @@ slg_program::raft::model::Place draw_33([[maybe_unused]] Gen g) {
   }, [&](const slg_program::raft::model::Place& value) { return valid(value); }, "slg_program::raft::model::Place");
 }
 
-rt::Option<slg_program::raft::model::Index> draw_34([[maybe_unused]] Gen g) {
+rt::Option<slg_program::raft::model::Index> draw_37([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Option<slg_program::raft::model::Index>>(
       [&]() -> rt::Option<slg_program::raft::model::Index> {
     if (g.rng.chance(1, 3)) return {};
-    return rt::Option<slg_program::raft::model::Index>{draw_20(g)};
+    return rt::Option<slg_program::raft::model::Index>{draw_21(g)};
   }, [&](const rt::Option<slg_program::raft::model::Index>& value) {
     return (!value.has_value() || slg_program::raft::model::valid_index((*value)));
   }, "rt::Option<slg_program::raft::model::Index>");
 }
 
-slg_program::raft::model::Entry draw_35([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::Entry>(g, &Typed::of_35, true,
+slg_program::raft::model::Entry draw_38([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::Entry>(g, &Typed::of_38, true,
                                                                  [&]() -> slg_program::raft::model::Entry {
-    return slg_program::raft::model::Entry{draw_21(g), draw_37(g)};
+    return slg_program::raft::model::Entry{draw_23(g), draw_40(g)};
   }, [&](slg_program::raft::model::Entry& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.term = draw_21(g);
+        value.term = draw_23(g);
         break;
       case 1:
-        value.what = draw_37(g);
+        value.what = draw_40(g);
         break;
       default:
         break;
@@ -519,36 +564,36 @@ slg_program::raft::model::Entry draw_35([[maybe_unused]] Gen g) {
   }, [&](const slg_program::raft::model::Entry& value) { return valid(value); }, "slg_program::raft::model::Entry");
 }
 
-rt::Int draw_36([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_36, true, [&]() -> rt::Int { return g.number(); },
+rt::Int draw_39([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_39, true, [&]() -> rt::Int { return g.number(); },
                                                         [](auto&) {}, [](const auto&) { return true; }, "rt::Int");
   g.drawn.ints.push_back(value);
   return value;
 }
 
-slg_program::raft::model::What draw_37([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::raft::model::What>(g, &Typed::of_37, true,
+slg_program::raft::model::What draw_40([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::raft::model::What>(g, &Typed::of_40, true,
                                                                 [&]() -> slg_program::raft::model::What {
     switch (g.rng.below(2)) {
       case 0:
-        return slg_program::raft::model::What{slg_program::raft::model::What::Put{draw_9(g)}};
+        return slg_program::raft::model::What{slg_program::raft::model::What::Put{draw_10(g)}};
       default:
-        return slg_program::raft::model::What{slg_program::raft::model::What::Cluster{draw_38(g)}};
+        return slg_program::raft::model::What{slg_program::raft::model::What::Cluster{draw_41(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::raft::model::What& value) { return valid(value); },
                                                                 "slg_program::raft::model::What");
 }
 
-slg_program::raft::model::Members draw_38([[maybe_unused]] Gen g) {
+slg_program::raft::model::Members draw_41([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::raft::model::Members>(
-      g, &Typed::of_38, true, [&]() -> slg_program::raft::model::Members { return draw_39(g); }, [](auto&) {},
+      g, &Typed::of_41, true, [&]() -> slg_program::raft::model::Members { return draw_42(g); }, [](auto&) {},
       [&](const slg_program::raft::model::Members& value) { return slg_program::raft::model::valid_members(value); },
       "slg_program::raft::model::Members");
 }
 
-rt::Set<slg_program::raft::model::ServerNo> draw_39([[maybe_unused]] Gen g) {
+rt::Set<slg_program::raft::model::ServerNo> draw_42([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<rt::Set<slg_program::raft::model::ServerNo>>(
-      g, &Typed::of_39, true, [&]() -> rt::Set<slg_program::raft::model::ServerNo> { return draw_26(g); }, [](auto&) {},
+      g, &Typed::of_42, true, [&]() -> rt::Set<slg_program::raft::model::ServerNo> { return draw_28(g); }, [](auto&) {},
       [&](const rt::Set<slg_program::raft::model::ServerNo>& value) {
     return (std::ranges::all_of(value, [](const auto& item) {
       return slg_program::raft::model::valid_server_no(item);
@@ -605,7 +650,7 @@ void see_0([[maybe_unused]] const slg_program::raft::cluster::World& value, [[ma
 }
 
 void see_1([[maybe_unused]] const slg_program::raft::model::Members& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_38.push_back(value);
+  seen.of.of_41.push_back(value);
   see_11(value, seen);
 }
 
@@ -688,39 +733,39 @@ void see_10([[maybe_unused]] const rt::Set<slg_program::raft::cluster::Applied>&
 }
 
 void see_11([[maybe_unused]] const rt::Set<slg_program::raft::model::ServerNo>& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_39.push_back(value);
+  seen.of.of_42.push_back(value);
   see_21(value, seen);
 }
 
 void see_12([[maybe_unused]] const slg_program::raft::model::Value& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_9.push_back(value);
+  seen.of.of_10.push_back(value);
   see_23(value, seen);
 }
 
 void see_13([[maybe_unused]] const slg_program::raft::cluster::Pick& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_10.push_back(value);
+  seen.of.of_11.push_back(value);
   see_24(value, seen);
 }
 
 void see_14([[maybe_unused]] const rt::List<slg_program::raft::cluster::Pick>& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_12.push_back(value);
+  seen.of.of_13.push_back(value);
   see_25(value, seen);
 }
 
 void see_15([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_17.push_back(value);
+  seen.of.of_18.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_16([[maybe_unused]] const slg_program::raft::model::Kept& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_18.push_back(value);
+  seen.of.of_19.push_back(value);
   see_20(value.term, seen);
   see_26(value.vote, seen);
   see_27(value.log, seen);
 }
 
 void see_17([[maybe_unused]] const slg_program::raft::model::Role& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_19.push_back(value);
+  seen.of.of_20.push_back(value);
   if (const auto* v = std::get_if<slg_program::raft::model::Role::Candidate>(&value.alt)) {
     see_21(v->votes, seen);
   }
@@ -731,12 +776,12 @@ void see_17([[maybe_unused]] const slg_program::raft::model::Role& value, [[mayb
 }
 
 void see_18([[maybe_unused]] const slg_program::raft::model::Index& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_20.push_back(value);
+  seen.of.of_21.push_back(value);
   see_29(value, seen);
 }
 
 void see_19([[maybe_unused]] const slg_program::raft::model::Message& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_6.push_back(value);
+  seen.of.of_7.push_back(value);
   see_5(value.from, seen);
   see_5(value.to, seen);
   see_20(value.term, seen);
@@ -744,7 +789,7 @@ void see_19([[maybe_unused]] const slg_program::raft::model::Message& value, [[m
 }
 
 void see_20([[maybe_unused]] const slg_program::raft::model::Term& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_21.push_back(value);
+  seen.of.of_23.push_back(value);
   see_31(value, seen);
 }
 
@@ -755,19 +800,19 @@ void see_21([[maybe_unused]] const rt::Set<slg_program::raft::model::ServerNo>& 
 }
 
 void see_22([[maybe_unused]] const slg_program::raft::cluster::Applied& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_27.push_back(value);
+  seen.of.of_29.push_back(value);
   see_18(value.index, seen);
   see_32(value.entry, seen);
   see_20(value.in, seen);
 }
 
 void see_23([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_23.push_back(value);
+  seen.of.of_25.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_24([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_24.push_back(value);
+  seen.of.of_26.push_back(value);
   seen.ints.push_back(value);
 }
 
@@ -796,12 +841,12 @@ void see_28([[maybe_unused]] const rt::Map<slg_program::raft::model::ServerNo, s
 }
 
 void see_29([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_31.push_back(value);
+  seen.of.of_33.push_back(value);
   see_33(value, seen);
 }
 
 void see_30([[maybe_unused]] const slg_program::raft::model::Says& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_22.push_back(value);
+  seen.of.of_24.push_back(value);
   if (const auto* v = std::get_if<slg_program::raft::model::Says::AskVote>(&value.alt)) {
     see_34(v->last, seen);
   }
@@ -816,23 +861,23 @@ void see_30([[maybe_unused]] const slg_program::raft::model::Says& value, [[mayb
 }
 
 void see_31([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_32.push_back(value);
+  seen.of.of_35.push_back(value);
   see_33(value, seen);
 }
 
 void see_32([[maybe_unused]] const slg_program::raft::model::Entry& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_35.push_back(value);
+  seen.of.of_38.push_back(value);
   see_20(value.term, seen);
   see_36(value.what, seen);
 }
 
 void see_33([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_36.push_back(value);
+  seen.of.of_39.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_34([[maybe_unused]] const slg_program::raft::model::Place& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_33.push_back(value);
+  seen.of.of_36.push_back(value);
   see_20(value.term, seen);
   see_18(value.index, seen);
 }
@@ -842,7 +887,7 @@ void see_35([[maybe_unused]] const rt::Option<slg_program::raft::model::Index>& 
 }
 
 void see_36([[maybe_unused]] const slg_program::raft::model::What& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_37.push_back(value);
+  seen.of.of_40.push_back(value);
   if (const auto* v = std::get_if<slg_program::raft::model::What::Put>(&value.alt)) {
     see_12(v->value_, seen);
   }
@@ -862,8 +907,14 @@ void given_raft_tests_lines_it_comes_back_with_what_it_stored(Suite& suite, Mach
 void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& ctx);
 void given_raft_tests_lines_only_a_message_to_it_is_heard(Suite& suite, Machine& ctx);
 void steps_raft_tests_lines_only_a_message_to_it_is_heard(program::Machine& ctx);
+void steps_raft_tests_middle_figure_3_from_the_middle_of_figure_8(
+    program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps);
+void steps_raft_tests_middle_figure_3_from_two_leaders_apart(
+    program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps);
 void steps_raft_tests_turns_one_vote_in_a_term(program::Machine& ctx);
 void steps_raft_tests_turns_no_vote_for_the_past_nor_for_an_older_log(program::Machine& ctx);
+void steps_raft_tests_turns_a_leader_whose_term_is_over_is_refused(program::Machine& ctx);
+void steps_raft_tests_turns_a_message_that_shows_less_cuts_nothing_off(program::Machine& ctx);
 void steps_raft_tests_turns_a_vote_that_comes_late_does_not_count(program::Machine& ctx);
 void steps_raft_tests_turns_whoever_is_not_in_the_cluster_waits(program::Machine& ctx);
 void steps_raft_tests_turns_a_leader_shows_each_server_what_it_lacks(program::Machine& ctx);
@@ -940,27 +991,14 @@ void steps_raft_tests_histories_an_entry_of_its_own_term_commits_the_older_one([
   rt::check(!slg_program::raft::server::leads(rt::at(tried.servers, 5_i)));
 }
 
-// the author's correction of single-server changes: S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5
-// test raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:85)
+// S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
+// test raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93)
 void steps_raft_tests_histories_a_new_leader_waits_before_it_changes_the_cluster(
     [[maybe_unused]] program::Machine& ctx) {
-  const auto c = slg_program::raft::tests::histories::led_by(
-      slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i}), 1_i, 1_i, rt::List<rt::Int>{2_i, 3_i});
-  const auto settled = rt::fold(
-      rt::List<rt::Int>{2_i, 3_i, 4_i},
-      slg_program::raft::cluster::after(c, rt::checked(slg_program::raft::cluster::Move{
-                                               slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
-      [&](const slg_program::raft::cluster::World& w, rt::Int n) {
-    return slg_program::raft::tests::histories::talk(w, 1_i, n);
-  });
-  const auto d = slg_program::raft::tests::histories::talk(
-      slg_program::raft::cluster::after(settled, rt::checked(slg_program::raft::cluster::Move{
-                                                     slg_program::raft::cluster::Move::Change{.at = 1_i, .who = 5_i}})),
-      1_i, 5_i);
-  rt::check(slg_program::raft::model::members(rt::at(d.servers, 5_i).kept.log) ==
+  const auto two = slg_program::raft::tests::histories::two_leaders_apart();
+  rt::check(slg_program::raft::model::members(rt::at(two.servers, 5_i).kept.log) ==
                 rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i, 5_i} &&
-            rt::at(d.servers, 1_i).commit == 1_i);
-  const auto two = slg_program::raft::tests::histories::led_by(d, 2_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
+            rt::at(two.servers, 1_i).commit == 1_i);
   rt::check(slg_program::raft::server::leads(rt::at(two.servers, 2_i)));
   rt::check(slg_program::raft::cluster::after(
                 two, rt::checked(slg_program::raft::cluster::Move{
@@ -1035,6 +1073,42 @@ void steps_raft_tests_lines_only_a_message_to_it_is_heard(program::Machine& ctx)
   rt::check(ctx.use(ctx.out).text() == ""s);
 }
 
+// test raft.tests.middle.figure_3_from_the_middle_of_figure_8 (raft/tests/middle.slg:27)
+void steps_raft_tests_middle_figure_3_from_the_middle_of_figure_8(
+    [[maybe_unused]] program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps) {
+  rt::claim(std::ranges::all_of(steps,
+                                [](const auto& item) {
+    return std::ranges::all_of(item, [](const auto& item_2) { return valid(item_2); });
+  }),
+            "argument `steps`");
+  rt::test::argument("steps", steps);
+  rt::check(slg_program::raft::tests::middle::holds(slg_program::raft::tests::histories::figure_8_c(), steps));
+}
+
+// S2 tries to remove S1, S3 hears whatever it says, and S1 stands for election again
+// test raft.tests.middle.figure_3_from_two_leaders_apart (raft/tests/middle.slg:31)
+void steps_raft_tests_middle_figure_3_from_two_leaders_apart(
+    [[maybe_unused]] program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps) {
+  rt::claim(std::ranges::all_of(steps,
+                                [](const auto& item) {
+    return std::ranges::all_of(item, [](const auto& item_2) { return valid(item_2); });
+  }),
+            "argument `steps`");
+  rt::test::argument("steps", steps);
+  const auto tried = [&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::histories::two_leaders_apart();
+    return slg_program::raft::cluster::after(
+        arg,
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Change{.at = 2_i, .who = 1_i}}));
+  }();
+  const auto back = [&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::histories::talk(tried, 2_i, 3_i);
+    return slg_program::raft::cluster::after(
+        arg, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = 1_i}}));
+  }();
+  rt::check(slg_program::raft::tests::middle::holds(back, steps));
+}
+
 // test raft.tests.turns.one_vote_in_a_term (raft/tests/turns.slg:31)
 void steps_raft_tests_turns_one_vote_in_a_term([[maybe_unused]] program::Machine& ctx) {
   const auto once = slg_program::raft::server::hear(
@@ -1087,7 +1161,53 @@ void steps_raft_tests_turns_no_vote_for_the_past_nor_for_an_older_log([[maybe_un
   rt::check(older.now.kept.term == 4_i && older.now.kept.vote == rt::Option<rt::Int>{});
 }
 
-// test raft.tests.turns.a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:47)
+// whoever led before does not know that its term is over: nothing of its message is taken (§5.1)
+// test raft.tests.turns.a_leader_whose_term_is_over_is_refused (raft/tests/turns.slg:47)
+void steps_raft_tests_turns_a_leader_whose_term_is_over_is_refused([[maybe_unused]] program::Machine& ctx) {
+  const auto over = rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Append{
+      .after = rt::checked(slg_program::raft::model::Place{.term = 1_i, .index = 2_i}),
+      .entries = rt::List<slg_program::raft::model::Entry>{rt::checked(slg_program::raft::model::Entry{
+          .term = 1_i,
+          .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = 9_i}})})},
+      .commit = 2_i}});
+  const auto late = slg_program::raft::server::hear(
+      2_i, slg_program::raft::tests::turns::follower(),
+      rt::checked(slg_program::raft::model::Message{.from = 1_i, .to = 2_i, .term = 1_i, .says = over}));
+  rt::check(late ==
+            rt::checked(slg_program::raft::server::Turn{
+                .now = slg_program::raft::tests::turns::follower(),
+                .says = rt::List<slg_program::raft::model::Message>{rt::checked(slg_program::raft::model::Message{
+                    .from = 2_i,
+                    .to = 1_i,
+                    .term = 2_i,
+                    .says = rt::checked(
+                        slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{.upto = {}}})})}}));
+}
+
+// only an entry that differs goes, with all after it (figure 2, AppendEntries 3)
+// test raft.tests.turns.a_message_that_shows_less_cuts_nothing_off (raft/tests/turns.slg:54)
+void steps_raft_tests_turns_a_message_that_shows_less_cuts_nothing_off([[maybe_unused]] program::Machine& ctx) {
+  const auto less = rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Append{
+      .after = rt::checked(slg_program::raft::model::Place{.term = 0_i, .index = 0_i}),
+      .entries = rt::List<slg_program::raft::model::Entry>{rt::checked(slg_program::raft::model::Entry{
+          .term = 1_i,
+          .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = 1_i}})})},
+      .commit = 0_i}});
+  const auto late = slg_program::raft::server::hear(
+      2_i, slg_program::raft::tests::turns::follower(),
+      rt::checked(slg_program::raft::model::Message{.from = 1_i, .to = 2_i, .term = 2_i, .says = less}));
+  rt::check(late ==
+            rt::checked(slg_program::raft::server::Turn{
+                .now = slg_program::raft::tests::turns::follower(),
+                .says = rt::List<slg_program::raft::model::Message>{rt::checked(slg_program::raft::model::Message{
+                    .from = 2_i,
+                    .to = 1_i,
+                    .term = 2_i,
+                    .says = rt::checked(slg_program::raft::model::Says{
+                        slg_program::raft::model::Says::Appended{.upto = rt::some(1_i)}})})}}));
+}
+
+// test raft.tests.turns.a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:62)
 void steps_raft_tests_turns_a_vote_that_comes_late_does_not_count([[maybe_unused]] program::Machine& ctx) {
   const auto again = slg_program::raft::server::time_out(
                          1_i, slg_program::raft::server::time_out(1_i, slg_program::raft::tests::turns::follower()).now)
@@ -1102,7 +1222,7 @@ void steps_raft_tests_turns_a_vote_that_comes_late_does_not_count([[maybe_unused
   }());
 }
 
-// test raft.tests.turns.whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:53)
+// test raft.tests.turns.whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:68)
 void steps_raft_tests_turns_whoever_is_not_in_the_cluster_waits([[maybe_unused]] program::Machine& ctx) {
   rt::test::step(rt::test::gives([&] {
     return slg_program::raft::server::time_out(4_i, slg_program::raft::tests::turns::follower());
@@ -1110,7 +1230,7 @@ void steps_raft_tests_turns_whoever_is_not_in_the_cluster_waits([[maybe_unused]]
 }
 
 // one entry earlier for each refusal, down to the first, which every log has
-// test raft.tests.turns.a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:57)
+// test raft.tests.turns.a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:72)
 void steps_raft_tests_turns_a_leader_shows_each_server_what_it_lacks([[maybe_unused]] program::Machine& ctx) {
   const auto shown = slg_program::raft::server::beat(1_i, slg_program::raft::tests::turns::leader());
   const auto log = slg_program::raft::tests::turns::leader().kept.log;
@@ -1157,7 +1277,7 @@ void steps_raft_tests_turns_a_leader_shows_each_server_what_it_lacks([[maybe_unu
             twice);
 }
 
-// test raft.tests.turns.what_a_majority_holds_is_committed (raft/tests/turns.slg:71)
+// test raft.tests.turns.what_a_majority_holds_is_committed (raft/tests/turns.slg:86)
 void steps_raft_tests_turns_what_a_majority_holds_is_committed([[maybe_unused]] program::Machine& ctx) {
   const auto held = [&]() -> slg_program::raft::server::Turn {
     const auto arg = slg_program::raft::tests::turns::leader();
@@ -1177,7 +1297,7 @@ void steps_raft_tests_turns_what_a_majority_holds_is_committed([[maybe_unused]] 
   }());
 }
 
-// test raft.tests.turns.an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:77)
+// test raft.tests.turns.an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:92)
 void steps_raft_tests_turns_an_answer_that_comes_late_takes_nothing_back([[maybe_unused]] program::Machine& ctx) {
   const auto held = [&]() -> slg_program::raft::server::Turn {
     const auto arg = slg_program::raft::tests::turns::leader();
@@ -1195,7 +1315,7 @@ void steps_raft_tests_turns_an_answer_that_comes_late_takes_nothing_back([[maybe
           .now == held);
 }
 
-// test raft.tests.turns.one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:82)
+// test raft.tests.turns.one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:97)
 void steps_raft_tests_turns_one_change_of_the_cluster_at_a_time([[maybe_unused]] program::Machine& ctx) {
   rt::check([&]() -> bool {
     const auto arg = slg_program::raft::server::change(1_i, slg_program::raft::tests::turns::leader(), 4_i);
@@ -1219,7 +1339,7 @@ void steps_raft_tests_turns_one_change_of_the_cluster_at_a_time([[maybe_unused]]
 }
 
 // a cluster of one agrees with itself, and cannot lose its last server
-// test raft.tests.turns.a_cluster_of_one (raft/tests/turns.slg:91)
+// test raft.tests.turns.a_cluster_of_one (raft/tests/turns.slg:106)
 void steps_raft_tests_turns_a_cluster_of_one([[maybe_unused]] program::Machine& ctx) {
   const auto one = [&]() -> slg_program::raft::server::Turn {
     const auto arg =
@@ -1494,22 +1614,42 @@ void run(const rt::test::Config& config) {
              steps_raft_tests_lines_it_comes_back_with_what_it_stored);
   suite.test("raft.tests.lines.only_a_message_to_it_is_heard", 7, given_raft_tests_lines_only_a_message_to_it_is_heard,
              steps_raft_tests_lines_only_a_message_to_it_is_heard);
-  suite.test("raft.tests.turns.one_vote_in_a_term", 8, {}, steps_raft_tests_turns_one_vote_in_a_term);
-  suite.test("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log", 9, {},
+  suite.property("raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+                 "raft.tests.middle.figure_3_from_the_middle_of_figure_8", {},
+                 Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
+    const auto arg_0 = draw_6(g);
+    return [=](Machine& ctx) {
+      steps_raft_tests_middle_figure_3_from_the_middle_of_figure_8(ctx, arg_0);
+    };
+  });
+  suite.property("raft.tests.middle.figure_3_from_two_leaders_apart",
+                 "raft.tests.middle.figure_3_from_two_leaders_apart", {},
+                 Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
+    const auto arg_0 = draw_6(g);
+    return [=](Machine& ctx) {
+      steps_raft_tests_middle_figure_3_from_two_leaders_apart(ctx, arg_0);
+    };
+  });
+  suite.test("raft.tests.turns.one_vote_in_a_term", 10, {}, steps_raft_tests_turns_one_vote_in_a_term);
+  suite.test("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log", 11, {},
              steps_raft_tests_turns_no_vote_for_the_past_nor_for_an_older_log);
-  suite.test("raft.tests.turns.a_vote_that_comes_late_does_not_count", 10, {},
+  suite.test("raft.tests.turns.a_leader_whose_term_is_over_is_refused", 12, {},
+             steps_raft_tests_turns_a_leader_whose_term_is_over_is_refused);
+  suite.test("raft.tests.turns.a_message_that_shows_less_cuts_nothing_off", 13, {},
+             steps_raft_tests_turns_a_message_that_shows_less_cuts_nothing_off);
+  suite.test("raft.tests.turns.a_vote_that_comes_late_does_not_count", 14, {},
              steps_raft_tests_turns_a_vote_that_comes_late_does_not_count);
-  suite.test("raft.tests.turns.whoever_is_not_in_the_cluster_waits", 11, {},
+  suite.test("raft.tests.turns.whoever_is_not_in_the_cluster_waits", 15, {},
              steps_raft_tests_turns_whoever_is_not_in_the_cluster_waits);
-  suite.test("raft.tests.turns.a_leader_shows_each_server_what_it_lacks", 12, {},
+  suite.test("raft.tests.turns.a_leader_shows_each_server_what_it_lacks", 16, {},
              steps_raft_tests_turns_a_leader_shows_each_server_what_it_lacks);
-  suite.test("raft.tests.turns.what_a_majority_holds_is_committed", 13, {},
+  suite.test("raft.tests.turns.what_a_majority_holds_is_committed", 17, {},
              steps_raft_tests_turns_what_a_majority_holds_is_committed);
-  suite.test("raft.tests.turns.an_answer_that_comes_late_takes_nothing_back", 14, {},
+  suite.test("raft.tests.turns.an_answer_that_comes_late_takes_nothing_back", 18, {},
              steps_raft_tests_turns_an_answer_that_comes_late_takes_nothing_back);
-  suite.test("raft.tests.turns.one_change_of_the_cluster_at_a_time", 15, {},
+  suite.test("raft.tests.turns.one_change_of_the_cluster_at_a_time", 19, {},
              steps_raft_tests_turns_one_change_of_the_cluster_at_a_time);
-  suite.test("raft.tests.turns.a_cluster_of_one", 16, {}, steps_raft_tests_turns_a_cluster_of_one);
+  suite.test("raft.tests.turns.a_cluster_of_one", 20, {}, steps_raft_tests_turns_a_cluster_of_one);
   suite.case_fn("raft.wire.written case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::raft::model::Message{
         .from = 1_i,
@@ -1641,7 +1781,7 @@ void run(const rt::test::Config& config) {
                            {" "s, ","s, ":"s, "="s, "append"s, "append "s, "ask"s, "ask "s, "lacks"s, "no"s, "upto"s,
                             "upto "s, "yes"s}}},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_6(g);
+    const auto arg_0 = draw_7(g);
     return [=](Machine& ctx) {
       steps_raft_wire_every_message_comes_back(ctx, arg_0);
     };
@@ -1651,9 +1791,9 @@ void run(const rt::test::Config& config) {
                            {" "s, ","s, ":"s, "="s, "append"s, "append "s, "ask"s, "ask "s, "lacks"s, "no"s, "upto"s,
                             "upto "s, "yes"s}}},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_6(g);
-    const auto arg_1 = draw_7(g);
-    const auto arg_2 = draw_8(g);
+    const auto arg_0 = draw_7(g);
+    const auto arg_1 = draw_8(g);
+    const auto arg_2 = draw_9(g);
     const auto arg_3 = draw_3(g);
     return [=](Machine& ctx) {
       steps_raft_wire_any_line_is_answered(ctx, arg_0, arg_1, arg_2, arg_3);

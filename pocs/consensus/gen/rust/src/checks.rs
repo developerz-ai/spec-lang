@@ -160,8 +160,30 @@ fn case_13(_: &mut Machine) -> R<()> {
     rt::row_value(got, want)
 }
 
+/// Arguments of `raft.tests.middle.figure_3_from_the_middle_of_figure_8` drawn from its parameters' types.
+fn draw_22(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+    let a0 = crate::draw::list_list_step(m, draw)?;
+    Ok(
+        Box::new(move |m: &mut Machine| crate::raft::tests::middle::figure_3_from_the_middle_of_figure_8(
+            m,
+            a0,
+        )),
+    )
+}
+
+/// Arguments of `raft.tests.middle.figure_3_from_two_leaders_apart` drawn from its parameters' types.
+fn draw_23(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+    let a0 = crate::draw::list_list_step(m, draw)?;
+    Ok(
+        Box::new(move |m: &mut Machine| crate::raft::tests::middle::figure_3_from_two_leaders_apart(
+            m,
+            a0,
+        )),
+    )
+}
+
 /// `raft.wire.written case[0]`.
-fn case_31(_: &mut Machine) -> R<()> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -180,7 +202,7 @@ fn case_31(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[1]`.
-fn case_32(_: &mut Machine) -> R<()> {
+fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -199,7 +221,7 @@ fn case_32(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[2]`.
-fn case_33(_: &mut Machine) -> R<()> {
+fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -218,7 +240,7 @@ fn case_33(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[3]`.
-fn case_34(_: &mut Machine) -> R<()> {
+fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -239,7 +261,7 @@ fn case_34(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[4]`.
-fn case_35(_: &mut Machine) -> R<()> {
+fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -271,7 +293,7 @@ fn case_35(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[5]`.
-fn case_36(_: &mut Machine) -> R<()> {
+fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -288,7 +310,7 @@ fn case_36(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.written case[6]`.
-fn case_37(_: &mut Machine) -> R<()> {
+fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::written(
             crate::raft::model::Message::new(
@@ -305,7 +327,7 @@ fn case_37(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.read case[0]`.
-fn case_38(_: &mut Machine) -> R<()> {
+fn case_42(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 ask 2 7")))?;
     rt::digest::reply(&got);
     let want: crate::raft::model::Message = crate::raft::model::Message::new(
@@ -320,49 +342,49 @@ fn case_38(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.read case[1]`.
-fn case_39(_: &mut Machine) -> R<()> {
+fn case_43(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[2]`.
-fn case_40(_: &mut Machine) -> R<()> {
+fn case_44(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 3")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[3]`.
-fn case_41(_: &mut Machine) -> R<()> {
+fn case_45(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 yes please")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[4]`.
-fn case_42(_: &mut Machine) -> R<()> {
+fn case_46(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 03 yes")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[5]`.
-fn case_43(_: &mut Machine) -> R<()> {
+fn case_47(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 6 3 yes")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[6]`.
-fn case_44(_: &mut Machine) -> R<()> {
+fn case_48(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 x yes")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[7]`.
-fn case_45(_: &mut Machine) -> R<()> {
+fn case_49(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1:10")),
     )?;
@@ -371,7 +393,7 @@ fn case_45(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.read case[8]`.
-fn case_46(_: &mut Machine) -> R<()> {
+fn case_50(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1=2,2")),
     )?;
@@ -380,14 +402,14 @@ fn case_46(_: &mut Machine) -> R<()> {
 }
 
 /// `raft.wire.read case[9]`.
-fn case_47(_: &mut Machine) -> R<()> {
+fn case_51(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::raft::wire::read(String::from("1 2 3 append 0 0 0 1")))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAMessage", vec![])
 }
 
 /// `raft.wire.read case[10]`.
-fn case_48(_: &mut Machine) -> R<()> {
+fn case_52(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::raft::wire::read(
             String::from("1 2 99999999999999999999999999999999999999999 yes"),
@@ -398,7 +420,7 @@ fn case_48(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `raft.wire.every_message_comes_back` drawn from its parameters' types.
-fn draw_49(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_53(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::message(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::raft::wire::every_message_comes_back(
@@ -409,7 +431,7 @@ fn draw_49(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `raft.wire.any_line_is_answered` drawn from its parameters' types.
-fn draw_50(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_54(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::message(m, draw)?;
     let a1 = crate::draw::range_0_60(m, draw)?;
     let a2 = crate::draw::range_0_3(m, draw)?;
@@ -476,6 +498,22 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         run: crate::raft::tests::lines::only_a_message_to_it_is_heard,
     },
     TestDecl {
+        name: "raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+        has_params: true,
+        given: &[],
+        run: |_| Err(
+            rt::stop("E-TYPE-MISMATCH", "a test with parameters has no one end world"),
+        ),
+    },
+    TestDecl {
+        name: "raft.tests.middle.figure_3_from_two_leaders_apart",
+        has_params: true,
+        given: &[],
+        run: |_| Err(
+            rt::stop("E-TYPE-MISMATCH", "a test with parameters has no one end world"),
+        ),
+    },
+    TestDecl {
         name: "raft.tests.turns.one_vote_in_a_term",
         has_params: false,
         given: &[],
@@ -486,6 +524,18 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[],
         run: crate::raft::tests::turns::no_vote_for_the_past_nor_for_an_older_log,
+    },
+    TestDecl {
+        name: "raft.tests.turns.a_leader_whose_term_is_over_is_refused",
+        has_params: false,
+        given: &[],
+        run: crate::raft::tests::turns::a_leader_whose_term_is_over_is_refused,
+    },
+    TestDecl {
+        name: "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off",
+        has_params: false,
+        given: &[],
+        run: crate::raft::tests::turns::a_message_that_shows_less_cuts_nothing_off,
     },
     TestDecl {
         name: "raft.tests.turns.a_vote_that_comes_late_does_not_count",
@@ -732,117 +782,149 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(7),
     },
     Check {
+        name: "raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+        what: What::Property {
+            test: 8,
+            mentions: Mentions {
+                ints: &[0, 1, 2, 3, 4, 5, 9, 99],
+                texts: &[],
+                consts: |_, _| Ok(()),
+            },
+            draw: draw_22,
+        },
+    },
+    Check {
+        name: "raft.tests.middle.figure_3_from_two_leaders_apart",
+        what: What::Property {
+            test: 9,
+            mentions: Mentions {
+                ints: &[0, 1, 2, 3, 4, 5, 9, 99],
+                texts: &[],
+                consts: |_, _| Ok(()),
+            },
+            draw: draw_23,
+        },
+    },
+    Check {
         name: "raft.tests.turns.one_vote_in_a_term",
-        what: What::Test(8),
-    },
-    Check {
-        name: "raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log",
-        what: What::Test(9),
-    },
-    Check {
-        name: "raft.tests.turns.a_vote_that_comes_late_does_not_count",
         what: What::Test(10),
     },
     Check {
-        name: "raft.tests.turns.whoever_is_not_in_the_cluster_waits",
+        name: "raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log",
         what: What::Test(11),
     },
     Check {
-        name: "raft.tests.turns.a_leader_shows_each_server_what_it_lacks",
+        name: "raft.tests.turns.a_leader_whose_term_is_over_is_refused",
         what: What::Test(12),
     },
     Check {
-        name: "raft.tests.turns.what_a_majority_holds_is_committed",
+        name: "raft.tests.turns.a_message_that_shows_less_cuts_nothing_off",
         what: What::Test(13),
     },
     Check {
-        name: "raft.tests.turns.an_answer_that_comes_late_takes_nothing_back",
+        name: "raft.tests.turns.a_vote_that_comes_late_does_not_count",
         what: What::Test(14),
     },
     Check {
-        name: "raft.tests.turns.one_change_of_the_cluster_at_a_time",
+        name: "raft.tests.turns.whoever_is_not_in_the_cluster_waits",
         what: What::Test(15),
     },
     Check {
-        name: "raft.tests.turns.a_cluster_of_one",
+        name: "raft.tests.turns.a_leader_shows_each_server_what_it_lacks",
         what: What::Test(16),
     },
     Check {
+        name: "raft.tests.turns.what_a_majority_holds_is_committed",
+        what: What::Test(17),
+    },
+    Check {
+        name: "raft.tests.turns.an_answer_that_comes_late_takes_nothing_back",
+        what: What::Test(18),
+    },
+    Check {
+        name: "raft.tests.turns.one_change_of_the_cluster_at_a_time",
+        what: What::Test(19),
+    },
+    Check {
+        name: "raft.tests.turns.a_cluster_of_one",
+        what: What::Test(20),
+    },
+    Check {
         name: "raft.wire.written case[0]",
-        what: What::Case(case_31),
-    },
-    Check {
-        name: "raft.wire.written case[1]",
-        what: What::Case(case_32),
-    },
-    Check {
-        name: "raft.wire.written case[2]",
-        what: What::Case(case_33),
-    },
-    Check {
-        name: "raft.wire.written case[3]",
-        what: What::Case(case_34),
-    },
-    Check {
-        name: "raft.wire.written case[4]",
         what: What::Case(case_35),
     },
     Check {
-        name: "raft.wire.written case[5]",
+        name: "raft.wire.written case[1]",
         what: What::Case(case_36),
     },
     Check {
-        name: "raft.wire.written case[6]",
+        name: "raft.wire.written case[2]",
         what: What::Case(case_37),
     },
     Check {
-        name: "raft.wire.read case[0]",
+        name: "raft.wire.written case[3]",
         what: What::Case(case_38),
     },
     Check {
-        name: "raft.wire.read case[1]",
+        name: "raft.wire.written case[4]",
         what: What::Case(case_39),
     },
     Check {
-        name: "raft.wire.read case[2]",
+        name: "raft.wire.written case[5]",
         what: What::Case(case_40),
     },
     Check {
-        name: "raft.wire.read case[3]",
+        name: "raft.wire.written case[6]",
         what: What::Case(case_41),
     },
     Check {
-        name: "raft.wire.read case[4]",
+        name: "raft.wire.read case[0]",
         what: What::Case(case_42),
     },
     Check {
-        name: "raft.wire.read case[5]",
+        name: "raft.wire.read case[1]",
         what: What::Case(case_43),
     },
     Check {
-        name: "raft.wire.read case[6]",
+        name: "raft.wire.read case[2]",
         what: What::Case(case_44),
     },
     Check {
-        name: "raft.wire.read case[7]",
+        name: "raft.wire.read case[3]",
         what: What::Case(case_45),
     },
     Check {
-        name: "raft.wire.read case[8]",
+        name: "raft.wire.read case[4]",
         what: What::Case(case_46),
     },
     Check {
-        name: "raft.wire.read case[9]",
+        name: "raft.wire.read case[5]",
         what: What::Case(case_47),
     },
     Check {
-        name: "raft.wire.read case[10]",
+        name: "raft.wire.read case[6]",
         what: What::Case(case_48),
+    },
+    Check {
+        name: "raft.wire.read case[7]",
+        what: What::Case(case_49),
+    },
+    Check {
+        name: "raft.wire.read case[8]",
+        what: What::Case(case_50),
+    },
+    Check {
+        name: "raft.wire.read case[9]",
+        what: What::Case(case_51),
+    },
+    Check {
+        name: "raft.wire.read case[10]",
+        what: What::Case(case_52),
     },
     Check {
         name: "raft.wire.every_message_comes_back",
         what: What::Property {
-            test: 17,
+            test: 21,
             mentions: Mentions {
                 ints: &[0, 1, 2, 3, 4, 5, 9, 10, 30, 48, 57],
                 texts: &[
@@ -862,13 +944,13 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: |_, _| Ok(()),
             },
-            draw: draw_49,
+            draw: draw_53,
         },
     },
     Check {
         name: "raft.wire.any_line_is_answered",
         what: What::Property {
-            test: 18,
+            test: 22,
             mentions: Mentions {
                 ints: &[0, 1, 2, 3, 4, 5, 9, 10, 30, 48, 57, 60],
                 texts: &[
@@ -888,7 +970,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 consts: |_, _| Ok(()),
             },
-            draw: draw_50,
+            draw: draw_54,
         },
     },
 ];

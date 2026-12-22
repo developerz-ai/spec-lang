@@ -37,7 +37,44 @@ export function noVoteForThePastNorForAnOlderLog(_w: World): null {
   return null;
 }
 
-/** test a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:47) */
+/** test a_leader_whose_term_is_over_is_refused (raft/tests/turns.slg:47): whoever led before does not know that its term is over: nothing of its message is taken (§5.1) */
+export function aLeaderWhoseTermIsOverIsRefused(_w: World): null {
+  const over = model.Says.make("Append", [
+    model.Place.make([1n, 2n]),
+    [model.Entry.make([1n, model.What.make("Put", [9n])])],
+    2n,
+  ]);
+  const late = server.hear(2n, turns.follower(), model.Message.make([1n, 2n, 1n, over]));
+  check.assert(
+    rt.equal(
+      late,
+      server.Turn.make([turns.follower(), [model.Message.make([2n, 1n, 2n, model.Says.make("Appended", [rt.none])])]]),
+    ),
+  );
+  return null;
+}
+
+/** test a_message_that_shows_less_cuts_nothing_off (raft/tests/turns.slg:54): only an entry that differs goes, with all after it (figure 2, AppendEntries 3) */
+export function aMessageThatShowsLessCutsNothingOff(_w: World): null {
+  const less = model.Says.make("Append", [
+    model.Place.make([0n, 0n]),
+    [model.Entry.make([1n, model.What.make("Put", [1n])])],
+    0n,
+  ]);
+  const late = server.hear(2n, turns.follower(), model.Message.make([1n, 2n, 2n, less]));
+  check.assert(
+    rt.equal(
+      late,
+      server.Turn.make([
+        turns.follower(),
+        [model.Message.make([2n, 1n, 2n, model.Says.make("Appended", [rt.some(1n)])])],
+      ]),
+    ),
+  );
+  return null;
+}
+
+/** test a_vote_that_comes_late_does_not_count (raft/tests/turns.slg:62) */
 export function aVoteThatComesLateDoesNotCount(_w: World): null {
   const again = server.timeOut(1n, server.timeOut(1n, turns.follower()).now).now;
   check.assert(again.kept.term === 4n);
@@ -47,7 +84,7 @@ export function aVoteThatComesLateDoesNotCount(_w: World): null {
   return null;
 }
 
-/** test whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:53) */
+/** test whoever_is_not_in_the_cluster_waits (raft/tests/turns.slg:68) */
 export function whoeverIsNotInTheClusterWaits(_w: World): null {
   check.gives(
     server.Turn,
@@ -57,7 +94,7 @@ export function whoeverIsNotInTheClusterWaits(_w: World): null {
   return null;
 }
 
-/** test a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:57): one entry earlier for each refusal, down to the first, which every log has */
+/** test a_leader_shows_each_server_what_it_lacks (raft/tests/turns.slg:72): one entry earlier for each refusal, down to the first, which every log has */
 export function aLeaderShowsEachServerWhatItLacks(_w: World): null {
   const shown = server.beat(1n, turns.leader());
   const log = turns.leader().kept.log;
@@ -88,7 +125,7 @@ export function aLeaderShowsEachServerWhatItLacks(_w: World): null {
   return null;
 }
 
-/** test what_a_majority_holds_is_committed (raft/tests/turns.slg:71) */
+/** test what_a_majority_holds_is_committed (raft/tests/turns.slg:86) */
 export function whatAMajorityHoldsIsCommitted(_w: World): null {
   const held = server.hear(1n, turns.leader(), turns.answers(2n, model.Says.make("Appended", [rt.some(4n)])));
   check.assert(held.now.commit === 4n && rt.equal(held.says, []));
@@ -101,7 +138,7 @@ export function whatAMajorityHoldsIsCommitted(_w: World): null {
   return null;
 }
 
-/** test an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:77) */
+/** test an_answer_that_comes_late_takes_nothing_back (raft/tests/turns.slg:92) */
 export function anAnswerThatComesLateTakesNothingBack(_w: World): null {
   const held = server.hear(1n, turns.leader(), turns.answers(2n, model.Says.make("Appended", [rt.some(4n)]))).now;
   check.assert(
@@ -110,7 +147,7 @@ export function anAnswerThatComesLateTakesNothingBack(_w: World): null {
   return null;
 }
 
-/** test one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:82) */
+/** test one_change_of_the_cluster_at_a_time (raft/tests/turns.slg:97) */
 export function oneChangeOfTheClusterAtATime(_w: World): null {
   check.assert(rt.equal(server.change(1n, turns.leader(), 4n), server.Turn.make([turns.leader()])));
   const settled = server.hear(1n, turns.leader(), turns.answers(2n, model.Says.make("Appended", [rt.some(4n)]))).now;
@@ -120,7 +157,7 @@ export function oneChangeOfTheClusterAtATime(_w: World): null {
   return null;
 }
 
-/** test a_cluster_of_one (raft/tests/turns.slg:91): a cluster of one agrees with itself, and cannot lose its last server */
+/** test a_cluster_of_one (raft/tests/turns.slg:106): a cluster of one agrees with itself, and cannot lose its last server */
 export function aClusterOfOne(_w: World): null {
   const one = server.append(
     1n,

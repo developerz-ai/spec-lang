@@ -301,3 +301,18 @@ void from_data(const rt::Data& data, Turn& value) {
 }
 
 }  // namespace slg_program::raft::server
+
+namespace slg_program::raft::tests::middle {
+
+rt::Data to_data(const Step& value) {
+  using rt::to_data;
+  return rt::Data::fields(0, {to_data(value.what), to_data(value.arrivals)});
+}
+
+void from_data(const rt::Data& data, Step& value) {
+  using rt::from_data;
+  from_data(data.values().at(0), value.what);
+  from_data(data.values().at(1), value.arrivals);
+}
+
+}  // namespace slg_program::raft::tests::middle

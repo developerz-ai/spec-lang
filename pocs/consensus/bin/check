@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
-#   spec   the program parses, checks and tests green, gen/ is what it builds to
-#   apps   every backend passes its own gate, and gives the known answers of vectors/
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, each history of mistakes/ breaks its law
+#   apps   every backend passes its own gate, gives the known answers of vectors/, and four processes agree on a log
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
 source ../../scripts/lib/poc.sh
+
+parity() {
+  step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
+  step "four processes agree on a log, and every backend answers as they did" bin/consensus run --check
+}
 gate "$@"

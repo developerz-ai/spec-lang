@@ -68,5 +68,11 @@ module Raft
     def self.machines_agree(w)
       w.applied.to_a.all? { |a| w.applied.to_a.all? { |b| !(a.index == b.index) || a.entry == b.entry } }
     end
+
+    # fn agreed (raft/laws.slg:54)
+    # @why what figure 3 says of one world
+    def self.agreed(w)
+      one_leader_a_term(w) && logs_match(w) && leaders_are_complete(w) && machines_agree(w)
+    end
   end
 end

@@ -118,6 +118,16 @@ pub fn machines_agree(w: crate::raft::cluster::World) -> R<bool> {
     )
 }
 
+/// what figure 3 says of one world
+///
+/// Fn `raft.laws.agreed`, `raft/laws.slg:54`.
+pub fn agreed(w: crate::raft::cluster::World) -> R<bool> {
+    Ok(
+        ((one_leader_a_term(w.clone())? && logs_match(w.clone())?)
+            && leaders_are_complete(w.clone())?) && machines_agree(w.clone())?,
+    )
+}
+
 /// Election Safety: at most one leader can be elected in a given term. §5.2
 ///
 /// Law `raft.laws.election_safety`, `raft/laws.slg:7`.
