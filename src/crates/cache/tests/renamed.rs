@@ -89,8 +89,8 @@ fn a_new_name_runs_nothing_again() {
         let fresh = ran(&new, &moves, FEW, &Store::Off);
         for (known, fresh) in known.report.checks.iter().zip(&fresh.report.checks) {
             assert_eq!(
-                (&known.name, known.status, &known.evidence, &known.unmet),
-                (&fresh.name, fresh.status, &fresh.evidence, &fresh.unmet),
+                (&known.name, known.status, &known.evidence, &known.unmet, known.vacuous),
+                (&fresh.name, fresh.status, &fresh.evidence, &fresh.unmet, fresh.vacuous),
                 "{name}"
             );
         }

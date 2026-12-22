@@ -1,6 +1,7 @@
 //! What the runs of a check came to, over all the threads they were on.
 
 use spec_lang_engine::watch::{Came, Meter, Watch};
+use spec_lang_syntax::Span;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,6 +16,8 @@ pub(crate) struct Watched {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Together {
     all: bool,
+    /// The check whose premises are asked for.
+    text: Option<Span>,
     /// So many lines of what is run are written down.
     lines: usize,
     meter: Meter,
@@ -37,13 +40,15 @@ impl Together {
             0 => Watch::of(self.all, self.meter.clone()),
             lines => Watch::logging(lines),
         };
+        by.reads(self.text);
         Watched { by: Rc::new(by), together: self.came.clone() }
     }
 }
 
 impl Watched {
     pub(crate) fn together(&self) -> Together {
-        Together { all: self.by.all, lines: 0, meter: self.by.meter.clone(), came: self.together.clone() }
+        let (text, meter) = (self.by.text(), self.by.meter.clone());
+        Together { all: self.by.all, text, lines: 0, meter, came: self.together.clone() }
     }
 
     /// Take what this thread and those that are done came to.

@@ -134,6 +134,7 @@ impl Suite {
                 .set("decl", &c.decl)
                 .set("label", &c.label)
                 .set("status", c.status.as_str().to_lowercase())
+                .set_opt("vacuous", c.vacuous.then_some(true))
                 .set("evidence", c.evidence.to_string())
                 .set_opt("traces", laws.get(&c.name).and_then(|l| traces(p, narrowing.by(*l), *l, &c.evidence)))
                 .set_opt("diagnostic", found)
@@ -150,6 +151,7 @@ impl Suite {
             .set("denyWarnings", self.deny_warnings);
         let counts = Object::new()
             .set("passed", report.count(Status::Pass))
+            .set_opt("vacuous", Some(report.vacuous()).filter(|n| *n > 0))
             .set("failed", report.count(Status::Fail))
             .set("blocked", report.count(Status::Blocked))
             .set_opt("notChosen", Some(self.not_chosen(tested)).filter(|n| *n > 0));

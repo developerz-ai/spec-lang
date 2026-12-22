@@ -1,0 +1,168 @@
+{
+  "verb": "test",
+  "ok": true,
+  "program": "g:24c6dbdba235",
+  "result": {
+    "stage": "test",
+    "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},
+    "counts": {"passed": 7, "vacuous": 5, "failed": 0, "blocked": 0},
+    "checks": [
+      {
+        "check": "main.late_jobs_are_done",
+        "kind": "law",
+        "decl": "main.late_jobs_are_done",
+        "label": "(t: Trace[start])",
+        "status": "pass",
+        "vacuous": true,
+        "evidence": "sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+        "traces": {
+          "judged": 200,
+          "steps": 40,
+          "lawful": 100,
+          "restsOn": ["main.clock_and_late_jobs", "main.the_last_is_done"]
+        }
+      },
+      {
+        "check": "main.clock_and_late_jobs",
+        "kind": "law",
+        "decl": "main.clock_and_late_jobs",
+        "label": "(t: Trace[tick | start])",
+        "status": "pass",
+        "evidence": "sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+        "traces": {
+          "judged": 200,
+          "steps": 40,
+          "lawful": 100,
+          "restsOn": ["main.late_jobs_are_done", "main.the_last_is_done"]
+        }
+      },
+      {
+        "check": "main.the_last_is_done",
+        "kind": "law",
+        "decl": "main.the_last_is_done",
+        "label": "(t: Trace[forget])",
+        "status": "pass",
+        "vacuous": true,
+        "evidence": "sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+        "traces": {
+          "judged": 200,
+          "steps": 40,
+          "lawful": 100,
+          "restsOn": ["main.late_jobs_are_done", "main.clock_and_late_jobs"]
+        }
+      },
+      {"check": "main.nothing_was_last", "kind": "test", "decl": "main.nothing_was_last", "label": "", "status": "pass", "vacuous": true, "evidence": "example"},
+      {"check": "main.no_job_is_late", "kind": "test", "decl": "main.no_job_is_late", "label": "", "status": "pass", "vacuous": true, "evidence": "example"},
+      {"check": "main.large_ones_are_even", "kind": "property", "decl": "main.large_ones_are_even", "label": "(x: 0..=9)", "status": "pass", "vacuous": true, "evidence": "sampled(100)"},
+      {"check": "main.some_draw_is_small", "kind": "property", "decl": "main.some_draw_is_small", "label": "(x: 0..=9)", "status": "pass", "evidence": "sampled(100)"}
+    ],
+    "cost": {"ran": 7, "cached": 0}
+  },
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "nothing met this premise in sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 21, "col": 44},
+        "end": {"line": 21, "col": 49}
+      },
+      "decl": "main.late_jobs_are_done",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["what stands right of `implies` was never asked, so the check holds whatever it says", "draw what meets it, narrow the parameter's type to it, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "nothing met this premise in sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 24, "col": 61},
+        "end": {"line": 24, "col": 66}
+      },
+      "decl": "main.clock_and_late_jobs",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["what stands right of `implies` was never asked, so the check holds whatever it says", "draw what meets it, narrow the parameter's type to it, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "nothing met this premise in sampled(200 traces of up to 40 steps, 100 from lawful worlds)",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 27, "col": 21},
+        "end": {"line": 27, "col": 39}
+      },
+      "decl": "main.the_last_is_done",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["what stands right of `implies` was never asked, so the check holds whatever it says", "draw what meets it, narrow the parameter's type to it, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "no run came here in example",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 31, "col": 12},
+        "end": {"line": 31, "col": 17}
+      },
+      "decl": "main.nothing_was_last",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["it was never asked, so the test holds whatever it says", "draw what leads here, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "no run came here in example",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 37, "col": 12},
+        "end": {"line": 37, "col": 17}
+      },
+      "decl": "main.no_job_is_late",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["it was never asked, so the test holds whatever it says", "draw what leads here, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "no run came here in sampled(100)",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 43, "col": 12},
+        "end": {"line": 43, "col": 24}
+      },
+      "decl": "main.large_ones_are_even",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["it was never asked, so the test holds whatever it says", "draw what leads here, or give an example that does"]
+    },
+    {
+      "severity": "warning",
+      "code": "E-VACUOUS",
+      "family": "E-VACUOUS",
+      "message": "no run came here in sampled(100)",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 50, "col": 12},
+        "end": {"line": 50, "col": 18}
+      },
+      "decl": "main.some_draw_is_small",
+      "edits": [],
+      "alternatives": [],
+      "notes": ["it was never asked, so the test holds whatever it says", "draw what leads here, or give an example that does"]
+    }
+  ]
+}

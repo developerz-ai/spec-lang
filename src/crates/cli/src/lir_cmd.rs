@@ -40,12 +40,14 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
             let line = Object::new()
                 .set("check", &r.name)
                 .set("status", r.status.as_str())
+                .set_opt("vacuous", r.vacuous.then_some(true))
                 .set("diagnostic", r.diag.as_ref().map(|d| d.json(&program.prog.sources)))
                 .set_opt("digest", r.digest.map(|d| d.to_string()));
             emit(&format!("{line}\n"));
         } else {
             let why: String = r.diag.iter().map(|d| d.human(&program.prog.sources)).collect();
-            emit(&format!("{:<8} {}\n", r.status.as_str(), r.name));
+            let verdict = if r.vacuous { "vacuous" } else { r.status.as_str() };
+            emit(&format!("{verdict:<8} {}\n", r.name));
             why.lines().for_each(|line| emit(&format!("         {line}\n")));
         }
     }

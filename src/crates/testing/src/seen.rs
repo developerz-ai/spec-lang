@@ -1,7 +1,7 @@
 //! What is worth keeping of a run: what its report says that the program and the settings do not.
 
 use crate::plan::Check;
-use crate::report::{CheckResult, Evidence, Traces};
+use crate::report::{Calls, CheckResult, Evidence, Traces};
 use spec_lang_ir::Program;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Config, Digest};
@@ -13,12 +13,13 @@ pub struct Seen {
     digest: Option<Digest>,
     /// The premises no run met.
     unmet: Vec<u32>,
+    vacuous: bool,
 }
 
 impl Seen {
     pub fn of(result: &CheckResult) -> Seen {
         let traces = if let Evidence::Traces(traces) = &result.evidence { traces.clone() } else { Traces::default() };
-        Seen { traces, digest: result.digest, unmet: result.unmet.clone() }
+        Seen { traces, digest: result.digest, unmet: result.unmet.clone(), vacuous: result.vacuous }
     }
 
     pub fn evidence(&self, check: Check, config: &Config) -> Evidence {
@@ -33,17 +34,21 @@ impl Seen {
         (digest.is_some() == config.digests).then(|| CheckResult {
             digest,
             unmet,
+            vacuous: self.vacuous,
             ..CheckResult::passed(prog, check, self.evidence(check, config))
         })
     }
 
     pub fn json(&self) -> Object {
-        let Traces { judged, steps, lawful, refused_by } = &self.traces;
+        let Traces { judged, steps, lawful, refused_by, calls } = &self.traces;
         let refused_by: Vec<Json> = refused_by.iter().map(|law| Json::from(law.as_str())).collect();
         let counted = Object::new().set("judged", *judged).set("steps", *steps).set("lawful", *lawful);
-        let counted = counted.set("refusedBy", refused_by);
+        let of_rule =
+            |c: &Calls| -> Json { std::iter::once(&c.accepted).chain(&c.refused).map(|n| Json::from(*n)).collect() };
+        let calls: Json = calls.iter().map(of_rule).collect();
+        let counted = counted.set("refusedBy", refused_by).set("calls", calls);
         let unmet: Vec<Json> = self.unmet.iter().map(|i| Json::from(*i)).collect();
-        let seen = Object::new().set("traces", counted).set("unmet", unmet);
+        let seen = Object::new().set("traces", counted).set("unmet", unmet).set("vacuous", self.vacuous);
         seen.set_opt("digest", self.digest.map(|d| d.to_string()))
     }
 
@@ -56,13 +61,20 @@ impl Seen {
         let traces = json.get("traces")?;
         let counted = |what| traces.get(what)?.as_int()?.try_into().ok();
         let refused_by = traces.get("refusedBy")?.as_arr()?.iter().map(|law| Some(law.as_str()?.to_string()));
+        let calls = traces.get("calls")?.as_arr()?.iter().map(|c| {
+            let numbers = c.as_arr()?.iter().map(|n| n.as_int()?.try_into().ok()).collect::<Option<Vec<u32>>>()?;
+            let (accepted, refused) = numbers.split_first()?;
+            Some(Calls { accepted: *accepted, refused: refused.to_vec() })
+        });
         let traces = Traces {
             judged: counted("judged")?,
             steps: counted("steps")?,
             lawful: counted("lawful")?,
             refused_by: refused_by.collect::<Option<_>>()?,
+            calls: calls.collect::<Option<_>>()?,
         };
         let unmet = json.get("unmet")?.as_arr()?.iter().map(|i| i.as_int()?.try_into().ok());
-        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()? })
+        let vacuous = json.get("vacuous")?.as_bool()?;
+        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous })
     }
 }

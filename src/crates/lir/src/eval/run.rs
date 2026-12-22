@@ -2,6 +2,7 @@
 //! a `@cases` row, a scenario (its `@given` world, then its steps), a
 //! property (generated arguments), a law (random traces, `law.rs`).
 
+use super::asked::{Asked, Notes, text};
 use super::generate::{Draw, value};
 use super::machine::{Env, Flow, Halt, Halted, Machine};
 use super::reach::Around;
@@ -46,6 +47,8 @@ pub struct CheckOutcome {
     pub name: String,
     pub kind: CheckKind,
     pub status: Status,
+    /// It passed and asked nothing.
+    pub vacuous: bool,
     pub diag: Option<Diag>,
     /// What a passing check saw, when `Config::digests` asked for it.
     pub digest: Option<Digest>,
@@ -64,19 +67,21 @@ pub fn run_all(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
 }
 
 fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
-    let mut ctx = Ctx::new(lir, cfg);
+    let mut ctx = Ctx::new(lir, cfg, None);
     lir.checks
         .iter()
         .map(|c| {
-            let (status, diag, digest) = match &c.what {
+            ctx.notes.read(text(lir, &c.what));
+            let (status, diag, digest, asked) = match &c.what {
                 CheckWhat::Case { target, args, expect } => match run_case(&mut ctx, *target, args, expect) {
-                    Ok(record) => passed(record.as_ref().map(Digest::from)),
+                    Ok(record) => passed(record.as_ref().map(Digest::from), Asked::default()),
                     Err(d) => stopped(d),
                 },
                 CheckWhat::Test(t) => {
                     let Ran { run, record } = ctx.end_of(*t);
                     let digest = record.as_ref().map(Digest::from);
-                    run.failure().map_or_else(|| passed(digest), stopped)
+                    let asked = ctx.notes.take();
+                    run.failure().map_or_else(|| passed(digest, asked), stopped)
                 }
                 CheckWhat::Property(t) => property(&ctx, *t),
                 CheckWhat::Law(l) => super::law::run_law(&ctx, *l),
@@ -85,6 +90,7 @@ fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
                 name: c.name.clone(),
                 kind: c.kind,
                 status,
+                vacuous: status == Status::Pass && asked.nothing(lir, &c.what),
                 diag: diag.map(|d| d.in_decl(&c.decl)),
                 digest: digest.filter(|_| cfg.digests),
             }
@@ -93,14 +99,14 @@ fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
 }
 
 /// How a check ended: why it did not pass, or what it saw when digests were asked for.
-pub(crate) type Ended = (Status, Option<Diag>, Option<Digest>);
+pub(crate) type Ended = (Status, Option<Diag>, Option<Digest>, Asked);
 
-pub(crate) fn passed(digest: Option<Digest>) -> Ended {
-    (Status::Pass, None, digest)
+pub(crate) fn passed(digest: Option<Digest>, asked: Asked) -> Ended {
+    (Status::Pass, None, digest, asked)
 }
 
 pub(crate) fn stopped(d: Diag) -> Ended {
-    (Status::of(&d), Some(d), None)
+    (Status::of(&d), Some(d), None, Asked::default())
 }
 
 /// How one run of a test ended.
@@ -140,7 +146,9 @@ pub(crate) struct Ctx<'l> {
     pub(crate) cfg: Config,
     /// A machine at the initial world, or why there is none.
     base: Result<Machine<'l>, Diag>,
-    end_worlds: BTreeMap<TestId, Ran<'l>>,
+    /// Each with what it came to: the check of a test that was run for a child has to know.
+    end_worlds: BTreeMap<TestId, (Ran<'l>, Asked)>,
+    pub(crate) notes: Rc<Notes>,
     running: Vec<TestId>,
 }
 
@@ -156,9 +164,11 @@ pub(crate) fn halt_diag(h: Halt<'_>, lir: &Lir) -> Diag {
 }
 
 impl<'l> Ctx<'l> {
-    pub(crate) fn new(lir: &'l Lir, cfg: Config) -> Self {
-        let base = Machine::new(lir).map_err(|h| halt_diag(h, lir));
-        Ctx { lir, cfg, base, end_worlds: BTreeMap::new(), running: Vec::new() }
+    pub(crate) fn new(lir: &'l Lir, cfg: Config, asks: Option<Span>) -> Self {
+        let notes = Rc::new(Notes::of(asks));
+        let mut base = Machine::new(lir).map_err(|h| halt_diag(h, lir));
+        base.iter_mut().for_each(|m| m.notes = notes.clone());
+        Ctx { lir, cfg, base, end_worlds: BTreeMap::new(), notes, running: Vec::new() }
     }
 
     /// A machine at the initial world, with a full budget.
@@ -170,11 +180,17 @@ impl<'l> Ctx<'l> {
     }
 
     pub(crate) fn end_of(&mut self, t: TestId) -> Ran<'l> {
-        if let Some(r) = self.end_worlds.get(&t) {
+        if let Some((r, asked)) = self.end_worlds.get(&t) {
+            self.notes.add(asked.clone());
             return r.clone();
         }
+        let (before, outer) = (self.notes.take(), self.notes.read(text(self.lir, &CheckWhat::Test(t))));
         let r = self.run_test(t, Vec::new());
-        self.end_worlds.insert(t, r.clone());
+        self.notes.read(outer);
+        let asked = self.notes.take();
+        self.notes.add(before);
+        self.notes.add(asked.clone());
+        self.end_worlds.insert(t, (r.clone(), asked));
         r
     }
 
@@ -444,11 +460,12 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
                 (ran.run.failure().map(|d| d.with_note(note())), ran.record)
             }
         };
-        RunResult { tally: 0, failure, record }
+        RunResult { tally: ctx.notes.take(), failure, record }
     };
-    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(lir, cfg), one);
+    let start = || Ctx::new(lir, cfg, text(lir, &CheckWhat::Property(t)));
+    let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
-        None => passed(merged.digest),
+        None => passed(merged.digest, merged.tally),
         Some((_, d)) => stopped(d),
     }
 }
@@ -486,7 +503,7 @@ mod tests {
         ["2", "m.n = 1", "m.note = \"a\\n\""].iter().for_each(|l| wanted.line(l));
         for digests in [true, false] {
             let cfg = Config { digests, ..Config::default() };
-            let mut m = Ctx::new(&lir, cfg).machine().unwrap();
+            let mut m = Ctx::new(&lir, cfg, None).machine().unwrap();
             for name in ["refused", "blocked", "wrong"] {
                 assert!(run_from(&mut m, test(name), Vec::new(), cfg).run.failure().is_some(), "{name}");
                 assert_eq!(m.record, None, "{name}");

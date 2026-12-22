@@ -178,14 +178,15 @@ impl<'l> Machine<'l> {
                 Ok(Value::Bool(m?))
             }
             ExprKind::If { cond, then, els } => {
-                if self.truth(env, cond)? {
-                    self.eval(env, then)
-                } else {
-                    self.eval(env, els)
-                }
+                let way = if self.truth(env, cond)? { then } else { els };
+                self.notes.premise(way.span, true);
+                self.eval(env, way)
             }
             ExprKind::Logic { op, left, right } => {
                 let l = self.truth(env, left)?;
+                if *op == Logic::Implies {
+                    self.notes.premise(left.span, l);
+                }
                 Ok(Value::Bool(match op {
                     Logic::And => l && self.truth(env, right)?,
                     Logic::Or => l || self.truth(env, right)?,
@@ -231,6 +232,7 @@ impl<'l> Machine<'l> {
                     let mark = env.mark();
                     let hit = self.matches(env, &v, &arm.pat);
                     if hit? {
+                        self.notes.premise(arm.value.span, true);
                         let r = self.eval(env, &arm.value);
                         env.truncate(mark);
                         return r;

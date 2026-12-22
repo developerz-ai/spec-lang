@@ -79,11 +79,14 @@ impl Interp<'_> {
                 };
                 return Ok(Flow::Return(v));
             }
-            StmtKind::Assert(e) => match self.eval(env, e)? {
-                Value::Bool(true) => {}
-                Value::Bool(false) => return Err(self.assert_failed(env, e)),
-                v => return Err(self.not_bool(&v, e.span)),
-            },
+            StmtKind::Assert(e) => {
+                self.premise(e.span, true);
+                match self.eval(env, e)? {
+                    Value::Bool(true) => {}
+                    Value::Bool(false) => return Err(self.assert_failed(env, e)),
+                    v => return Err(self.not_bool(&v, e.span)),
+                }
+            }
             StmtKind::For { var, iter, body } => {
                 let it = self.eval(env, iter)?;
                 let items = self.items(it, iter.span)?;
@@ -131,7 +134,10 @@ impl Interp<'_> {
                     return Ok(Flow::Return(v));
                 }
             }
-            StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
+            StmtKind::Expect { subject, expect } => {
+                self.premise(subject.span, true);
+                self.expect(env, subject, expect, s.span)?;
+            }
         }
         Ok(Flow::Normal)
     }

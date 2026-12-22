@@ -1,5 +1,6 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
+use super::asked::Notes;
 use super::kernel::Around;
 use super::value::{Failure, Value};
 use crate::node::Expr;
@@ -136,6 +137,8 @@ pub struct Machine<'l> {
     pub(crate) record: Option<Record>,
     /// Who evaluates, what a test asked to go wrong, what a trace sees (`kernel.rs`).
     pub(super) around: Around<'l>,
+    /// Where its runs write down what a check waits for; its forks write there too.
+    pub(crate) notes: Rc<Notes>,
 }
 
 impl<'l> Machine<'l> {
@@ -151,6 +154,7 @@ impl<'l> Machine<'l> {
             depth_left: stack::depth_limit(),
             record: None,
             around: Around::default(),
+            notes: Rc::default(),
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -197,6 +201,7 @@ impl<'l> Machine<'l> {
             depth_left: stack::depth_limit(),
             record: None,
             around: Around::default(),
+            notes: self.notes.clone(),
         }
     }
 

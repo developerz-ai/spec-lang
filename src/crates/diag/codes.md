@@ -72,7 +72,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
-| `E-VACUOUS` | the left side of an `implies` in a test or law that was true in none of its runs; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
+| `E-VACUOUS` | what a passing test or law waited for in vain in all its runs: a rule of its trace that refused every call, the left of an `implies`, an `assert` to be reached; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
 
 ## Blocked (counted apart; not a failure)
 

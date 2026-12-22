@@ -33,3 +33,26 @@ test an_example_meets_its_own = {
   put(1, n: 2);
   assert stock.size == 1 implies stock[1] == 2;
 }
+
+@given(a_parent_is_run_once)
+test a_child_starts_where_it_ended = {
+  sell(2, n: 5);
+  assert stock[2] == 0;
+}
+
+// Run for its child first: what it asked then counts when it is asked itself.
+test a_parent_is_run_once = {
+  put(2, n: 5);
+  assert stock[2] == 5 implies stock.size == 1;
+}
+
+test each_of_something(xs: List[0..=9]) = {
+  for x in xs {
+    if x > 8 { assert x == 9; }
+  }
+}
+
+test a_name_the_premise_binds(x: Option[0..=9]) = {
+  assert x.is(Some(n)) and n > 4 implies n >= 5;
+  if x.is(Some(m)) { assert m <= 9; }
+}

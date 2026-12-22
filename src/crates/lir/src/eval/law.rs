@@ -5,6 +5,7 @@
 //! traced rules; then the other parameters. The law must hold of every prefix.
 //! A false law is reported, not shrunk (the engine's shrinking changes the message, never the verdict).
 
+use super::asked::{Asked, text};
 use super::generate::{Draw, value};
 use super::machine::Env;
 use super::reach::Around;
@@ -12,9 +13,9 @@ use super::run::{Ctx, Ended, halt_diag, passed, stopped, world};
 use super::show::show;
 use super::trace::{TraceRun, generate};
 use super::value::{Step, Trace, Value};
-use crate::program::{Law, Lir, StateRole};
+use crate::program::{CheckWhat, Law, Lir, StateRole};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{LawId, Mentions};
+use spec_lang_ir::{ERR_TAG, LawId, Mentions};
 use spec_lang_world::draw::SETS;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
@@ -110,9 +111,13 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
     let law = lir.law(l);
     let assumed = law.starts_under.contains(&l);
     let one = |ctx: &mut Ctx<'_>, i| {
-        let (run, sets) = match one_trace(ctx, l, i) {
+        // The law may be asked while a start is looked for. Only a trace that counts meets its premises.
+        let own = ctx.notes.read(None);
+        let made = one_trace(ctx, l, i);
+        ctx.notes.read(own);
+        let (run, sets) = match made {
             Ok(t) => t,
-            Err(d) => return RunResult { tally: 0, failure: Some(d), record: None },
+            Err(d) => return RunResult { tally: Asked::default(), failure: Some(d), record: None },
         };
         let record = cfg.digests.then(|| recorded(lir, law, &run, &sets));
         let trace = trace(&run);
@@ -121,7 +126,8 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
             match judge(ctx, law, &trace, others) {
                 // The start was drawn before the sets. Where one refutes it, it was never allowed: nothing counts.
                 Some((0, How::False)) if run.lawful_start && assumed => {
-                    return RunResult { tally: 0, failure: None, record };
+                    ctx.notes.take();
+                    return RunResult { tally: Asked::default(), failure: None, record };
                 }
                 Some(found) if worst.as_ref().is_none_or(|(_, how)| how.weight() < found.1.weight()) => {
                     worst = Some(found);
@@ -146,11 +152,17 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
             // Of a trace that stopped nothing more is known.
             None => run.stopped,
         };
-        RunResult { tally: 0, failure, record }
+        let mut asked = ctx.notes.take();
+        for step in run.steps.iter().filter(|s| law.traced.contains(&s.event.rule)) {
+            let is_refusal = matches!(step.reply, Value::Variant(_, ERR_TAG, _));
+            *(if is_refusal { &mut asked.refused } else { &mut asked.accepted }) += 1;
+        }
+        RunResult { tally: asked, failure, record }
     };
-    let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), || Ctx::new(lir, cfg), one);
+    let start = || Ctx::new(lir, cfg, text(lir, &CheckWhat::Law(l)));
+    let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
-        None => passed(merged.digest),
+        None => passed(merged.digest, merged.tally),
         Some((_, d)) => stopped(d),
     }
 }

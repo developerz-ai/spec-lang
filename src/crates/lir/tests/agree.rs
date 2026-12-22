@@ -10,7 +10,7 @@ mod refused;
 
 use spec_lang_diag::Diag;
 use spec_lang_lir::eval;
-use spec_lang_testing::{Config, Kind, Report, Status, run_all};
+use spec_lang_testing::{CheckResult, Config, Kind, Report, Status, run_all};
 use spec_lang_types::Checked;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -45,7 +45,8 @@ fn word(status: Status) -> &'static str {
 }
 
 fn statuses(report: &Report) -> Statuses {
-    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, word(c.status))).collect()
+    let says = |c: &CheckResult| if c.vacuous { "vacuous" } else { word(c.status) };
+    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, says(c))).collect()
 }
 
 /// The checks that are not green, as `expected.tsv` lists them (`scripts/corpus/README.md`): `<check>`, `fail` or
@@ -85,7 +86,8 @@ fn lir(program: &Checked, cfg: Config) -> Result<Statuses, Vec<Diag>> {
         &spec_lang_lir::lower(program)?,
         eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
     );
-    Ok(checks.into_iter().map(|c| (c.name, c.status.as_str())).collect())
+    let says = |c: &eval::CheckOutcome| if c.vacuous { "vacuous" } else { c.status.as_str() };
+    Ok(checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect())
 }
 
 fn directories(dir: &Path) -> Vec<PathBuf> {

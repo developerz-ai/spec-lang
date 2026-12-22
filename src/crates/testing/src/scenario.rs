@@ -7,6 +7,7 @@ use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, show};
 use spec_lang_engine::machine::Installed;
+use spec_lang_engine::watch::Came;
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -70,7 +71,8 @@ pub(crate) struct Ctx<'p> {
     base: Result<Interp<'p>, Diag>,
     pub(crate) shapes: Shapes,
     known: Result<Rc<Known>, Diag>,
-    end_worlds: HashMap<TestId, Ran>,
+    /// Each with what it came to: the check of a test that was run for a child has to know.
+    end_worlds: HashMap<TestId, (Ran, Came)>,
     running: Vec<TestId>,
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
@@ -133,11 +135,14 @@ impl<'p> Ctx<'p> {
 
     /// The end of a parameterless test, run once and remembered.
     pub(crate) fn end_of(&mut self, t: TestId) -> Ran {
-        if let Some(r) = self.end_worlds.get(&t) {
+        if let Some((r, came)) = self.end_worlds.get(&t) {
+            self.watched.by.add(came.clone());
             return r.clone();
         }
-        let r = self.run_test(t, Vec::new());
-        self.end_worlds.insert(t, r.clone());
+        let watch = self.watched.by.clone();
+        let (r, came) = watch.alone(Some(self.prog.test(t).info.span), || self.run_test(t, Vec::new()));
+        watch.add(came.clone());
+        self.end_worlds.insert(t, (r.clone(), came));
         r
     }
 

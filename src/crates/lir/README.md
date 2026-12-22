@@ -7,7 +7,7 @@
 ```bash
 target/release/spec-lang lir ../pocs/todo-app/src                 # the LIR as text
 target/release/spec-lang lir ../pocs/todo-app/src --json          # one JSON document, for tools and printers
-target/release/spec-lang lir ../pocs/platformer/src --eval --json # one {"check", "status", "diagnostic"} per check
+target/release/spec-lang lir ../pocs/platformer/src --eval --json # one {"check", "status", "diagnostic"} per check; "vacuous": true where a passing one asked nothing
 SPEC_LANG=$PWD/target/release/spec-lang bin/corpus                 # the judge: engine against LIR, every program
 ```
 

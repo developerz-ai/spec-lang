@@ -79,6 +79,13 @@ impl<'p> Interp<'p> {
         }
     }
 
+    /// What a check waits for at `at` was there, or was not.
+    pub(crate) fn premise(&self, at: spec_lang_syntax::Span, met: bool) {
+        if let Some(watch) = &self.watch {
+            watch.premise(at, met);
+        }
+    }
+
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
         if self.fuel.left == 0 {
             return Err(

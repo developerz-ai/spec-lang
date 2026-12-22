@@ -72,6 +72,7 @@ impl<'l> Machine<'l> {
                 return Ok(Flow::Return(v));
             }
             StmtKind::Assert(e) => {
+                self.notes.premise(e.span, true);
                 if !self.truth(env, e)? {
                     return Err(Halt::Check(Box::new(
                         Diag::new(Severity::Failure, "F-TEST", "an assert is false").with_span(e.span),
@@ -125,7 +126,10 @@ impl<'l> Machine<'l> {
                 }
                 return Err(runtime(s.span, format!("no arm matches {}", show(self.lir, &v))));
             }
-            StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
+            StmtKind::Expect { subject, expect } => {
+                self.notes.premise(subject.span, true);
+                self.expect(env, subject, expect, s.span)?;
+            }
         }
         Ok(Flow::Normal)
     }

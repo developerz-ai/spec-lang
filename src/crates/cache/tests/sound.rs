@@ -13,7 +13,7 @@ use edits::Texts;
 use spec_lang_cache::{Cache, Store, Tested, run};
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{LibPath, load_texts, read_project};
-use spec_lang_testing::{CheckResult, Config, Status, checks};
+use spec_lang_testing::{CheckResult, Config, Evidence, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_world::{Digest, Rng, seed_for};
 use std::path::{Path, PathBuf};
@@ -71,10 +71,14 @@ fn said(tested: &Tested, digests: bool) -> Vec<String> {
     checks.map(|c| format!("{} {} {:?} {} {}", c.name, c.label, c.status, seen(c), digest(c.digest))).collect()
 }
 
-/// What was tried, and the premises nobody met. How often a check that failed was run hangs on where its counterexample
+/// What was tried, and what was waited for in vain. How often a check that failed was run hangs on where its counterexample
 /// is from.
 fn seen(c: &CheckResult) -> String {
-    if c.status == Status::Fail { String::new() } else { format!("{} {:?}", c.evidence, c.unmet) }
+    let calls = if let Evidence::Traces(traces) = &c.evidence { &traces.calls[..] } else { &[] };
+    if c.status == Status::Fail {
+        return String::new();
+    }
+    format!("{} {calls:?} {:?} {}", c.evidence, c.unmet, c.vacuous)
 }
 
 /// Whether a check is broken by a case of an earlier run, which a fresh one need not draw.

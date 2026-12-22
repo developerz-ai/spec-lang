@@ -8,7 +8,7 @@ mod verdict;
 
 use crate::counterexample::{BrokenTrace, Counterexample, Ended};
 use crate::found::Found;
-use crate::report::Traces;
+use crate::report::{Calls, Traces};
 use crate::scenario::Ctx;
 use crate::trace::{TraceRun, generate};
 pub(crate) use again::again;
@@ -69,18 +69,22 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
     };
     ctx.study(&law.mentions);
     let one = |ctx: &mut Ctx<'_>, i| {
-        let t = match one_trace(ctx, &law, i) {
+        let watch = ctx.watched.by.clone();
+        // The law may be asked while a start is looked for. Only a trace that counts meets its premises.
+        let t = match watch.apart(|| one_trace(ctx, &law, i)) {
             Ok(t) => t,
             Err(d) => return RunResult { tally: Traces::default(), failure: Some(Failure::Stopped(d)), record: None },
         };
         let record = ctx.cfg.digests.then(|| t.record(ctx));
-        let (judged, refused_by, failure) = match t.judge(ctx, &law) {
+        let (judged, came) = watch.alone(watch.text(), || t.judge(ctx, &law));
+        watch.add(if let Judged::Dropped = judged { came.but(watch.text()) } else { came });
+        let (judged, refused_by, failure) = match judged {
             Judged::Dropped => (Traces::default(), BTreeSet::from([law.id]), None),
-            Judged::Broke(set, b) => (t.tally(), t.refused_by, Some(Failure::Law(set, b.how.weight()))),
+            Judged::Broke(set, b) => (t.tally(ctx.prog, &law), t.refused_by, Some(Failure::Law(set, b.how.weight()))),
             // Of a trace that stopped nothing more is known.
             Judged::Held => {
                 let stopped = t.run.stopped.as_ref().map(|d| Failure::Stopped(d.clone().with_note(t.at())));
-                (t.tally(), t.refused_by, stopped)
+                (t.tally(ctx.prog, &law), t.refused_by, stopped)
             }
         };
         let refused_by = refused_by.into_iter().map(|l| ctx.prog.qualified(&ctx.prog.law(l).info)).collect();
@@ -219,8 +223,25 @@ impl OneTrace {
         worst.map_or(Judged::Held, |(set, found)| Judged::Broke(set, found))
     }
 
-    fn tally(&self) -> Traces {
-        Traces::one(self.run.steps.len(), self.run.start.is_some())
+    fn tally(&self, prog: &Program, law: &Law<'_>) -> Traces {
+        let named = law.decl.trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
+        let calls = named.iter().map(|r| self.calls_of(*r, &prog.rule(*r).guards)).collect();
+        Traces { calls, ..Traces::one(self.run.steps.len(), self.run.start.is_some()) }
+    }
+
+    /// What came of the steps of one rule.
+    fn calls_of(&self, r: RuleId, guards: &[Guard]) -> Calls {
+        let mut calls = Calls { accepted: 0, refused: vec![0; guards.len() + 1] };
+        for (_, reply) in self.run.steps.iter().filter(|(e, _)| e.rule() == Some(r)) {
+            let refusal = if let Value::Variant(_, _, held) = reply { held.first() } else { None };
+            let Some(Value::Failure(f)) = refusal else {
+                calls.accepted += 1;
+                continue;
+            };
+            let at = guards.iter().position(|g| g.error.error.name == f.name).unwrap_or(guards.len());
+            calls.refused[at] += 1;
+        }
+        calls
     }
 
     fn at(&self) -> String {

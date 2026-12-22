@@ -42,7 +42,7 @@ impl Interp<'_> {
             BinOp::Implies => {
                 let mark = env.mark();
                 let met = self.bool_of(env, l)?;
-                self.watch.iter().for_each(|w| w.premise(l.span, met));
+                self.premise(l.span, met);
                 let holds = !met || self.bool_of(env, r)?;
                 env.truncate(mark);
                 return Ok(Value::Bool(holds));

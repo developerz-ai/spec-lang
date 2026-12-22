@@ -5,7 +5,7 @@ use crate::counterexample::{Ended, Judged};
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
 use crate::plan::{Check, at_row, checks, checks_of};
-use crate::premises::unmet;
+use crate::premises::Asked;
 use crate::property::{self, run_property};
 use crate::report::{CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
@@ -100,6 +100,7 @@ impl<'p> Runner<'p> {
         let start = Stopwatch::start();
         // What a counterexample came to that broke nothing is not this check's.
         self.ctx.watched.take();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
         let mut traces = Traces::default();
         let ended = self.end(check, &mut traces);
         self.judged(check, ended, traces, &start)
@@ -110,6 +111,7 @@ impl<'p> Runner<'p> {
     pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
         let start = Stopwatch::start();
         self.ctx.watched.take();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
         let (ended, traces) = match check {
             Check::Property(t) => (property::again(&mut self.ctx, t, found, since)?, Traces::default()),
             Check::Law(l) => law::again(&self.ctx, l, found, since)?,
@@ -127,9 +129,16 @@ impl<'p> Runner<'p> {
         let digest = digest.filter(|_| self.ctx.cfg.digests);
         let micros = start.elapsed().as_micros();
         let came = self.ctx.watched.take();
-        let unmet = if status == Status::Pass { unmet(self.prog, check, &came) } else { Vec::new() };
+        let (unmet, vacuous) = if status == Status::Pass {
+            let asked = Asked::of(self.prog, check, &came);
+            let all_refused = matches!(&evidence, Evidence::Traces(t) if t.all_refused());
+            // Of a law that saw refusals alone, that is what there is to say.
+            (if all_refused { Vec::new() } else { asked.unmet() }, all_refused || !asked.anything())
+        } else {
+            (Vec::new(), false)
+        };
         let passed = CheckResult::passed(self.prog, check, evidence);
-        Judged { check: CheckResult { status, diag, digest, unmet, micros, ..passed }, found, came }
+        Judged { check: CheckResult { status, diag, digest, unmet, vacuous, micros, ..passed }, found, came }
     }
 
     fn end(&mut self, check: Check, traces: &mut Traces) -> Ended {

@@ -228,7 +228,7 @@ mod tests {
         }
     }
 
-    /// The premise of an `implies` is noted by every run that comes to it.
+    /// The premise of an `implies` in the text that is watched is noted by every run that comes to it.
     #[test]
     fn what_is_noted_is_noted_by_each() {
         let p = program();
@@ -237,6 +237,7 @@ mod tests {
         for _ in 0..2 {
             let mut it = base.fork();
             let watch = Rc::new(Watch::of(false, Meter::default()));
+            watch.reads(Some(p.prog.constant(named(&p, "asks")).info.span));
             it.watch = Some(watch.clone());
             reads(&mut it, &p, &["asks", "asks"]);
             assert_eq!(watch.take().choices.len(), 1);

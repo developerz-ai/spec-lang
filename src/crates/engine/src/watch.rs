@@ -6,6 +6,7 @@
 //! | the condition of a `@guard`, an `if`, a `while` | it is true | it is false |
 //! | the body of a `fn` or rule, by the name of its declaration | it is run | |
 //! | the left of `implies` | it is met | it is not |
+//! | what a test asserts or expects | it is asked | |
 //! | an arm of a `match` | it is taken | |
 //! | two `Int`s compared by `<` `<=` `>` `>=` | nearest on the side that holds | nearest on the side that does not |
 
@@ -23,8 +24,11 @@ pub type Place = (u32, u32, u32);
 /// What is watched, and which ways it went. Forks of an interpreter share one.
 #[derive(Debug, Default)]
 pub struct Watch {
-    /// Everything; else only the premises of `implies`, which cost next to nothing.
+    /// Everything; else only the premises that stand in `text`.
     pub all: bool,
+    /// The check that runs: nobody asks for the premises of the program's own bodies.
+    text: Cell<Option<Span>>,
+    apart: Cell<bool>,
     pub meter: Meter,
     came: RefCell<Came>,
     count: Cell<u64>,
@@ -174,8 +178,42 @@ impl Watch {
         self.count.get()
     }
 
+    /// Watch the premises in this text from here on.
+    pub fn reads(&self, text: Option<Span>) {
+        self.text.set(text);
+    }
+
+    pub fn text(&self) -> Option<Span> {
+        self.text.get()
+    }
+
+    /// `run`, which says nothing of the premises in the text: it only looks for something to ask them of.
+    pub fn apart<T>(&self, run: impl FnOnce() -> T) -> T {
+        self.apart.set(true);
+        let given = run();
+        self.apart.set(false);
+        given
+    }
+
+    /// What `run` gives, and what that alone came to, the premises those in `text`. Whoever wants it counted adds it.
+    pub fn alone<T>(&self, text: Option<Span>, run: impl FnOnce() -> T) -> (T, Came) {
+        let (before, outer) = (self.take(), self.text.replace(text));
+        let given = run();
+        self.text.set(outer);
+        let came = self.take();
+        self.add(before);
+        (given, came)
+    }
+
+    pub fn add(&self, came: Came) {
+        self.came.borrow_mut().add(came);
+    }
+
     pub(crate) fn premise(&self, at: Span, met: bool) {
-        self.choice(at, met);
+        let is_asked_for = self.text.get().is_some_and(|text| is_in(place(at), text));
+        if if is_asked_for { !self.apart.get() } else { self.all } {
+            self.choice(at, met);
+        }
     }
 
     pub(crate) fn went(&self, at: Span, yes: bool) {
@@ -212,11 +250,21 @@ pub fn place(at: Span) -> Place {
     (at.file.0, at.lo, at.hi)
 }
 
+fn is_in((file, lo, hi): Place, text: Span) -> bool {
+    text.file.0 == file && text.lo <= lo && hi <= text.hi
+}
+
 fn nearer(best: &mut Option<u128>, new: Option<u128>) {
     *best = best.iter().copied().chain(new).min();
 }
 
 impl Came {
+    /// This, without what stands in `text`.
+    pub fn but(mut self, text: Option<Span>) -> Came {
+        self.choices.retain(|at, _| text.is_none_or(|text| !is_in(*at, text)));
+        self
+    }
+
     /// This and what another run came to.
     pub fn add(&mut self, other: Came) {
         for (at, ways) in other.choices {

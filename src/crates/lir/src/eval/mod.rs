@@ -5,6 +5,7 @@
 //! reports. Generation uses the engine's generator and seeds, so properties
 //! and laws draw the engine's inputs (`README.md`, What is reproducible).
 
+mod asked;
 mod conform;
 mod expr;
 mod generate;

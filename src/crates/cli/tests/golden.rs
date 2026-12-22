@@ -145,9 +145,9 @@ impl Case {
         let report = report
             .replace(&self.dir.display().to_string(), "<dir>")
             .replace(&files::repo("").display().to_string(), "<repo>");
-        let lines = report.lines().map(|line| match line.rsplit_once(" blocked in ") {
-            Some((summary, _)) => format!("{summary} blocked\n"),
-            None => format!("{line}\n"),
+        let lines = report.lines().map(|line| match line.rsplit_once(" in ") {
+            Some((counts, _)) if counts.contains(" passed, ") && counts.contains(" blocked") => format!("{counts}\n"),
+            _ => format!("{line}\n"),
         });
         lines.collect()
     }

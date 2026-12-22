@@ -75,6 +75,8 @@ From `@given`, or from **any world its types, flows and laws allow**. So `Trace[
 
 **A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.
 
+**A law that met no case is not one that holds.** When every call of a rule in its trace was refused, or no trace met the premise of its claim, the report says so (`E-VACUOUS`) and names the guards that refused, with their counts. It is a warning, and red where warnings are denied: nothing was found false, and nothing was asked.
+
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
 
 ```slg

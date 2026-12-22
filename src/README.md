@@ -72,7 +72,21 @@ The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in 
 
 A mutant that no check notices is a question and not a failure: which of the two is meant? It does not change the exit code.
 
-An `implies` whose left side was true in none of a check's runs is said without being asked for, as the warning `E-VACUOUS`: the check holds whatever stands on the right. So is a branch on a value that only an example names, `E-SPECIAL`. Both are found by running, so both can be wrong: more runs may meet the premise, and the value may matter.
+### A check that asked nothing
+
+What a passing check waited for in vain is said without being asked for, as the warning `E-VACUOUS`; under `--deny warnings` the program is red for it.
+
+| It waited for | Said when |
+|---|---|
+| a call of a rule its `Trace` names | every call of that rule was refused, in all traces; the note counts the refusals by the guard whose error they gave |
+| the left of an `implies` | it was true in no run |
+| an `assert`, or a step with `->` | no run came to it |
+
+What stands behind one of these is not said again, so an `implies` or an `assert` inside something that was always empty is said where it stands. An `.all(..)` over nothing with a plain claim inside is not found. When nothing else was asked either, the check is **vacuous**: every call of its trace was refused, or no premise led to a claim. Its line says `vacuous` in place of `pass`, the last line counts it, and in `--json` the check has `"vacuous": true` and `counts` has `vacuous`. The `status` stays `pass`, because nothing was found false. The LIR evaluator works the same out for itself (`lir --eval`), and `crates/lir/tests/agree.rs` compares the two.
+
+A parameter whose claims no draw meets is no vacuous check but a red one, `E-GEN`.
+
+A branch on a value that only an example names is a warning too, `E-SPECIAL`. All of this is found by running, so it can be wrong: more runs may meet the premise, and the value may matter.
 
 ### What no check came to
 

@@ -1,10 +1,10 @@
 //! Results, and how a person reads them.
 
 use crate::plan::Check;
-use crate::premises::premises;
+use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
-use spec_lang_syntax::{SourceMap, Span};
+use spec_lang_syntax::SourceMap;
 use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
 use std::collections::BTreeSet;
@@ -79,19 +79,42 @@ pub struct Traces {
     pub lawful: u32,
     /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
     pub(crate) refused_by: BTreeSet<String>,
+    /// What came of the calls of each rule the law's trace names, in that order.
+    pub calls: Vec<Calls>,
+}
+
+/// What came of the calls of one rule.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calls {
+    pub accepted: u32,
+    /// How many were refused with the error of each guard, counted at the first one that has it; the last number is of
+    /// those that failed with another.
+    pub refused: Vec<u32>,
+}
+
+impl Calls {
+    /// It was called, and never accepted.
+    pub fn all_refused(&self) -> bool {
+        self.accepted == 0 && self.refused.iter().any(|n| *n > 0)
+    }
 }
 
 impl Traces {
     /// One trace of `steps` steps.
     pub(crate) fn one(steps: usize, lawful: bool) -> Self {
         let steps = u32::try_from(steps).unwrap_or(u32::MAX);
-        Traces { judged: 1, steps, lawful: u32::from(lawful), refused_by: BTreeSet::new() }
+        Traces { judged: 1, steps, lawful: u32::from(lawful), ..Traces::default() }
     }
 
     /// The laws that left no drawn world to start from: the traces speak only of worlds the rules reached. Empty when
     /// one started from a drawn world, or none was drawn.
     pub fn closed_by(&self) -> Vec<&str> {
         self.refused_by.iter().filter(|_| self.lawful == 0).map(String::as_str).collect()
+    }
+
+    /// Calls were made, and not one was accepted: the law was asked about refusals alone.
+    pub(crate) fn all_refused(&self) -> bool {
+        self.calls.iter().any(Calls::all_refused) && self.calls.iter().all(|c| c.accepted == 0)
     }
 }
 
@@ -101,6 +124,13 @@ impl Tally for Traces {
         self.steps = self.steps.max(later.steps);
         self.lawful += later.lawful;
         self.refused_by.extend(later.refused_by);
+        let most = self.calls.len().max(later.calls.len());
+        self.calls.resize(most, Calls::default());
+        for (mine, more) in self.calls.iter_mut().zip(later.calls) {
+            mine.accepted += more.accepted;
+            mine.refused.resize(mine.refused.len().max(more.refused.len()), 0);
+            mine.refused.iter_mut().zip(more.refused).for_each(|(a, b)| *a += b);
+        }
     }
 }
 
@@ -154,8 +184,10 @@ pub struct CheckResult {
     pub digest: Option<Digest>,
     /// It failed on a case an earlier run found, which the draws of this one need not show.
     pub earlier: bool,
-    /// The premises, left of an `implies`, that no run met of a check that passed: by their number in its text.
+    /// The premises that no run met of a check that passed: by their number in its text.
     pub unmet: Vec<u32>,
+    /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
+    pub vacuous: bool,
     pub micros: u128,
 }
 
@@ -175,14 +207,20 @@ impl CheckResult {
             digest: None,
             earlier: false,
             unmet: Vec::new(),
+            vacuous: false,
             micros: 0,
         }
     }
 
-    /// Where the premises stand that no run met.
-    pub fn unmet_at(&self, prog: &Program, check: Check) -> Vec<Span> {
+    /// The premises that no run met.
+    pub fn unmet_of(&self, prog: &Program, check: Check) -> Vec<Premise> {
         let all = premises(prog, check);
-        self.unmet.iter().filter_map(|i| Some(all.get(*i as usize)?.if_so)).collect()
+        self.unmet.iter().filter_map(|i| all.get(*i as usize).copied()).collect()
+    }
+
+    /// One word for how it ended.
+    pub fn verdict(&self) -> &'static str {
+        if self.vacuous { "vacuous" } else { self.status.as_str() }
     }
 
     pub fn blocked_by_foreign(&self) -> bool {
@@ -201,6 +239,11 @@ pub struct Report {
 impl Report {
     pub fn count(&self, s: Status) -> usize {
         self.checks.iter().filter(|c| c.status == s).count()
+    }
+
+    /// How many passed and asked nothing.
+    pub fn vacuous(&self) -> usize {
+        self.checks.iter().filter(|c| c.vacuous).count()
     }
 
     /// No check failed, and every blocked one is blocked by a `foreign`
@@ -225,8 +268,12 @@ impl Report {
     }
 
     pub fn summary(&self) -> String {
+        let vacuous = match self.vacuous() {
+            0 => String::new(),
+            n => format!(", {n} vacuous"),
+        };
         format!(
-            "{} check{}: {} passed, {} failed, {} blocked in {:.2}s",
+            "{} check{}: {} passed, {} failed, {} blocked{vacuous} in {:.2}s",
             self.checks.len(),
             if self.checks.len() == 1 { "" } else { "s" },
             self.count(Status::Pass),
@@ -250,7 +297,7 @@ impl Report {
             let what = format!("{} {}", c.decl.rsplit('.').next().unwrap_or(""), c.label);
             out.push_str(&format!(
                 "    {:<7} {:<8} {:<w$}  {}\n",
-                c.status.as_str(),
+                c.verdict(),
                 c.kind.as_str(),
                 what.trim_end(),
                 c.evidence,

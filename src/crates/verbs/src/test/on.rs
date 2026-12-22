@@ -178,6 +178,7 @@ mod tests {
             digest: digest.map(|d| d.parse().unwrap()),
             earlier: false,
             unmet: Vec::new(),
+            vacuous: false,
             micros: 0,
         }
     }
