@@ -74,7 +74,7 @@ impl Interp<'_> {
                 .size(*i)
                 .map(Value::Int)
                 .ok_or_else(|| runtime(e.span, "this parameter of the type has no value here")),
-            ExprKind::Call { callee, targs, args } => self.eval_call(env, *callee, targs, args, e.span),
+            ExprKind::Call { callee, targs, args } => self.eval_call(env, e, *callee, targs, args),
             ExprKind::TryCall(x) => self.try_call(env, x),
             ExprKind::CallValue { callee, args } => {
                 let f = self.eval(env, callee)?;
@@ -106,7 +106,7 @@ impl Interp<'_> {
                 for (n, x) in fields {
                     vals.push((n.clone(), self.eval(env, x)?));
                 }
-                self.with(r, vals, e.span)
+                self.with(env, e, r, vals)
             }
             ExprKind::Is { value, pattern, .. } => {
                 let v = self.eval(env, value)?;

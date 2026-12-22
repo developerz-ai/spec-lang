@@ -1,0 +1,13 @@
+type Seat = Free | Held(by: Text, row: 1..=3);
+fn twice(s: Seat) -> Int = match s {
+  Free => 0;
+  Held(_, 1..=2) => 1;
+  Held("ana", 2) => 2; //~ E-MATCH-DEAD
+  Held(_, 3) => 3;
+  _ => 4; //~ E-MATCH-DEAD
+}
+fn outside(n: 1..=3) -> Int = match n {
+  1..=2 => 1;
+  5 => 2; //~ E-MATCH-DEAD
+  _ => 3;
+}

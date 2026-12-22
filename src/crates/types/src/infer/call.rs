@@ -3,9 +3,11 @@
 
 use super::Body;
 use super::say::Why;
-use crate::ty::{Type, erase};
+use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Callee, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TypeDef};
+use spec_lang_ir::{
+    Callee, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef, TypeId,
+};
 use spec_lang_syntax::Span;
 
 /// What takes an argument: a parameter, or a field.
@@ -17,31 +19,36 @@ struct Slot<'p> {
 
 impl<'p> Body<'_, 'p> {
     #[inline(never)]
-    pub(super) fn call(&mut self, callee: Callee, args: &'p [Option<Expr>], span: Span) -> Type {
-        let p = self.p;
+    pub(super) fn call(&mut self, e: &'p Expr, callee: Callee, targs: &'p [TyArg], args: &'p [Option<Expr>]) -> Type {
+        let (p, span) = (self.p, e.span);
         match callee {
             Callee::Fn(f) => {
-                let f = (p.func(f), f);
-                self.args(args, params(&f.0.info.name, &f.0.params), span);
-                self.it.result(DeclRef::Fn(f.1), f.0.result.as_ref(), &[])
+                let d = p.func(f);
+                let own = self.type_args(DeclRef::Fn(f), &d.generics, targs, span);
+                if !own.is_empty() {
+                    self.it.typed.insts.insert(e.id, own.clone());
+                }
+                self.args(args, params(&d.info.name, &d.params), &own, span);
+                self.gives(DeclRef::Fn(f), d.result.as_ref(), &own, span)
             }
             Callee::Rule(r) => {
                 let rule = p.rule(r);
-                self.args(args, params(&rule.info.name, &rule.params), span);
+                self.args(args, params(&rule.info.name, &rule.params), &[], span);
                 self.it.result(DeclRef::Rule(r), rule.result.as_ref(), &[])
             }
             Callee::Record(ty) | Callee::Variant(ty, _) => {
                 let Some((of, fields)) = built(p, callee) else {
                     return self.unsupported(span, "building this value");
                 };
-                self.args(args, slots(of, fields), span);
-                Type::Named(ty, Vec::new())
+                let own = self.type_args(DeclRef::Type(ty), &p.ty(ty).generics, targs, span);
+                self.args(args, slots(of, fields), &own, span);
+                Type::Named(ty, own)
             }
             Callee::Effect(e) => {
                 let Some(op) = p.effect_op(e) else {
                     return self.unsupported(span, "an operation its handler does not have");
                 };
-                self.args(args, params(&op.name, op.params.as_deref().unwrap_or_default()), span);
+                self.args(args, params(&op.name, op.params.as_deref().unwrap_or_default()), &[], span);
                 op.result.as_ref().map_or(Type::Unit, |t| erase(p, t, &[]))
             }
             Callee::Word(word) | Callee::OnType(word, OnType::Wrap) => {
@@ -54,23 +61,47 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// The data of an error that the record type `ty` declares.
+    pub(super) fn data(&mut self, ty: TypeId, args: &'p [Option<Expr>], span: Span) {
+        if let Some((of, fields)) = built(self.p, Callee::Record(ty)) {
+            self.args(args, slots(of, fields), &[], span);
+        }
+    }
+
+    /// What a call of `d` with these type arguments gives.
+    fn gives(&mut self, d: DeclRef, written: Option<&Ty>, own: &[TypeArg], span: Span) -> Type {
+        let t = self.it.result(d, written, own);
+        if own.is_empty() || written.is_some() {
+            return t;
+        }
+        let t = self.it.solver.known(&t);
+        if t.any(&|t| matches!(t, Type::Var(_))) {
+            let name = &self.p.info(d).name;
+            let text = format!("what `{name}` gives is not known here, and it has type parameters");
+            return self
+                .wrong(Diag::error("E-TYPE-AMBIG", span, text).with_note(format!("write the result of `{name}`")));
+        }
+        t.subst(own)
+    }
+
     /// `placed.emit(order)`: what it is told, its listeners get.
     #[inline(never)]
     pub(super) fn emit(&mut self, event: &'p EventDecl, args: &'p [Option<Expr>], span: Span) -> Type {
-        self.args(args, params(&event.info.name, &event.params), span);
+        self.args(args, params(&event.info.name, &event.params), &[], span);
         Type::Unit
     }
 
     /// `FrozenClock(5s)` in `@given`: what the pretend is told.
     pub(super) fn install(&mut self, pretend: &'p Pretend, args: &'p [Option<Expr>], span: Span) {
-        self.args(args, params(&pretend.info.name, &pretend.config), span);
+        self.args(args, params(&pretend.info.name, &pretend.config), &[], span);
     }
 
-    fn args(&mut self, args: &'p [Option<Expr>], slots: impl Iterator<Item = Slot<'p>>, span: Span) {
+    /// `own` is what the type parameters of the declaration called stand for.
+    fn args(&mut self, args: &'p [Option<Expr>], slots: impl Iterator<Item = Slot<'p>>, own: &[TypeArg], span: Span) {
         for (arg, slot) in args.iter().zip(slots) {
             match arg {
                 Some(x) => {
-                    let want = erase(self.p, slot.ty, &[]);
+                    let want = erase(self.p, slot.ty, own);
                     self.check(x, &want, slot.why);
                 }
                 None if slot.optional => {}

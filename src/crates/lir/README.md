@@ -44,11 +44,17 @@ Expr     every node has its LTy
 Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim} · Expr · Return · Assert · For(over a List) · While · If · Expect
 Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?, key DTy?,
          around [(depth, claim)]
-Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path, name} | Equals{path, e} | Never | Bind{name, path, LTy}
-         path = [VariantField{ty, tag, index} | TupleItem(i) | EventArg{rule, index} | ErrorData(i)] from the scrutinee
+Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path, name} | Equals{path, e} | Within{path, lo, hi, inclusive, by} | Never | Bind{name, path, LTy}
+         path = [VariantField{ty, tag, index} | Field{ty, index} | TupleItem(i) | EventArg{rule, index} | ErrorData(i)] from the scrutinee
 ```
 
 Two kinds of type. `LTy` is every expression's: claims erased (an alias is its base, a range type `Int`), records and sums nominal, plus `Range`, `Func`, `Event[R]`, `Reply[R]`, `Failure`, `Step[R]`, `World`, `Trace[R]` for traces, and `Never` for `fail` and `?hole`. `DTy` is a declared type kept where a value is checked against it: ranges and `where` claims included.
+
+### Instances
+
+A generic declaration is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of type arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is the name that `show` writes (`Pair(1, "a")`), `Info.qualified` is unique (`shop.Pair[Int, Text]`), `Info.args` are the arguments. The typer refuses the recursion that would need instances without end.
+
+An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
 
 ### In the tree, not made by the lowering
 
@@ -56,11 +62,11 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty`, `Range` of any ordered type; as declared, also `Between FloatRange Len Func`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
+| `LTy`, `DTy` | `Time Decimal Exact Float Word Id Date Url Token Regex Bytes Data Qty`, `Range` of any ordered type; as declared, also `Between FloatRange Len`. `Time`, `Decimal`, `Id`, `Date`, `Word` are whole numbers at run time: the type is what `show`, `conform` and a draw go by |
 | `ExprKind` | `Float Bytes Project Cast` · `Emit Start`, which `expand` takes away · of a task `Step Look All Race` · `Engine` (tests of the clock, faults, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
-| `StmtKind`, `Pat`, `Place` | `Match`, arms of statements · `PatStep::Within`, `PathStep::Field` · `PlaceStep::ArrayIndex` |
+| `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
-| `Info`, `Field`, `Param`, `State` | `args` of an instance, `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
+| `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; `trusted`; the `role` and `level` of a state |
 | `Lir` | `events`, `flows`, and `kernel`, which `expand` makes of them ("In the LIR") · `durations`, `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law without a trace, with deadlines, a crash, `eventually` |
 
@@ -86,7 +92,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 | `For` | its list is evaluated once, before the loop (a `Set` iterates through `set.list`, a range through `range.list`) |
 | Lambdas | captured locals are copied when the lambda is made |
 | `Compare` | a link is `op(left, right)`, except `x in c`, which is `op(c, x)`; each right side runs only while every earlier link held |
-| Patterns | steps in order; the first failing test is no match; `Error` compares the name of a failure, and `ErrorData(i)` is its data in the order of the fields of the type of that name; bindings do not escape an `Is` |
+| Patterns | steps in order; the first failing test is no match; `Within` holds of a value that `by`, the primitive, finds in the range; `Error` compares the name of a failure, and `ErrorData(i)` is its data in the order of the fields of the type of that name; bindings do not escape an `Is` |
 | Show | `"{x}"` prints Text raw and anything else as source: `src/eval/show.rs` is the format, character for character. A tuple of one item prints its comma, `(2,)`, because `(2)` reads back as `2` |
 | Value order | `false < true`; numbers by value; Text by code point (a prefix first); records field by field; sums by declared variant, then fields; lists and tuples item by item; sets and maps as their ascending sequences. `Set` and `Map` iterate ascending; every `sort`, `min`, `max`, `distinct`, `group_by` uses this order |
 | Int | exact, from `-2^127` to `2^127 - 1`. An operation whose exact result leaves that range stops with `E-RUNTIME` **where it is computed**: before anything to its right is evaluated, and also when nothing reads the result. A host with unbounded integers checks each result just the same (`overflow-everywhere`, `order-of-ends`); it may leave a check out only where `lir::facts` shows that nobody can see it |

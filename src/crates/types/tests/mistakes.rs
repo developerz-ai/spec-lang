@@ -112,7 +112,6 @@ fn an_edit_repairs_what_it_is_about() {
         ("fn f(i: Item) -> Int = i.prize;", "price"),
         ("fn f(i: Item) -> Item = i.with(prize: 3);", "price"),
         ("fn f(o: Option[Seat]) -> Bool = o.is(Free);", "Some(Free)"),
-        ("test t = { note(1); log == [1]; }", "assert log == [1]"),
         ("pub fn f(n: Int) = [n];", " -> List[Int]"),
         ("@why(\"it answers\") pub rule r(n: Int) = { return n; }", " -> Int"),
     ];

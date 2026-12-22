@@ -122,30 +122,11 @@ impl Solver {
 
     /// `t` with `open` for each unknown that is still one.
     pub(crate) fn deep(&self, t: &Type, open: &dyn Fn(u32) -> Type) -> Type {
-        let one = |t: &Type| Box::new(self.deep(t, open));
-        let all = |ts: &[Type]| ts.iter().map(|t| self.deep(t, open)).collect();
-        match self.shallow(t) {
-            Type::Var(v) => open(*v),
-            Type::Named(id, args) => {
-                let arg = |a: &TypeArg| match a {
-                    TypeArg::Ty(t) => TypeArg::Ty(self.deep(t, open)),
-                    TypeArg::Dim(_) | TypeArg::Size(_) => a.clone(),
-                };
-                Type::Named(*id, args.iter().map(arg).collect())
-            }
-            Type::Option(t) => Type::Option(one(t)),
-            Type::List(t) => Type::List(one(t)),
-            Type::Set(t) => Type::Set(one(t)),
-            Type::Map(k, v) => Type::Map(one(k), one(v)),
-            Type::Tuple(ts) => Type::Tuple(all(ts)),
-            Type::Group(ts) => Type::Group(ts.iter().map(|(n, t)| (n.clone(), self.deep(t, open))).collect()),
-            Type::RangeOf(t) => Type::RangeOf(one(t)),
-            Type::Func(params, result) => Type::Func(all(params), one(result)),
-            Type::Atomic(t) => Type::Atomic(one(t)),
-            Type::Array(t, n) => Type::Array(one(t), n.clone()),
-            Type::Result(t) => Type::Result(one(t)),
-            known => known.clone(),
-        }
+        t.map(&|t| match (t, self.shallow(t)) {
+            (Type::Var(_), Type::Var(v)) => Some(open(*v)),
+            (Type::Var(_), found) => Some(self.deep(found, open)),
+            _ => None,
+        })
     }
 
     /// `t` with what is known of it, for a message.

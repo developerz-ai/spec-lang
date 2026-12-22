@@ -40,19 +40,23 @@ impl<'l, 'p> Code<'l, 'p> {
     }
 
     /// The type of `e`.
-    pub(crate) fn ty(&self, e: &ir::Expr) -> R<LTy> {
+    pub(crate) fn ty(&mut self, e: &ir::Expr) -> R<LTy> {
         // A hole gives nothing, whatever type its place wants.
         if let ir::ExprKind::Hole { .. } = &e.kind {
             return Ok(LTy::Never);
         }
-        match self.low.typed.ty(e) {
-            Some(t) => self.low.lty(t).ok_or_else(|| self.unsupported(e.span, format!("`{}`", t.text(self.low.prog)))),
+        let typed = self.low.typed;
+        match typed.ty(e) {
+            Some(t) => {
+                let known = self.low.lty(t);
+                known.ok_or_else(|| self.unsupported(e.span, format!("`{}`", t.text(self.low.prog))))
+            }
             None => Err(self.unsupported(e.span, "an expression without a type")),
         }
     }
 
     /// The parameters and the result of a function.
-    pub(crate) fn func(&self, e: &ir::Expr) -> R<(Vec<LTy>, LTy)> {
+    pub(crate) fn func(&mut self, e: &ir::Expr) -> R<(Vec<LTy>, LTy)> {
         match self.ty(e)? {
             LTy::Func(params, result) => Ok((params, *result)),
             _ => Err(self.unsupported(e.span, "a function known only when it runs")),
@@ -104,22 +108,28 @@ impl<'l, 'p> Code<'l, 'p> {
 
 impl Lowerer<'_> {
     /// `None`: no backend has a value of it.
-    pub(crate) fn lty(&self, t: &Type) -> Option<LTy> {
-        let one = |t: &Type| self.lty(t);
-        let all = |ts: &[Type]| ts.iter().map(one).collect::<Option<Vec<LTy>>>();
+    pub(crate) fn lty(&mut self, t: &Type) -> Option<LTy> {
+        let mut one = |t: &Type| self.lty(t);
         Some(match t {
             Type::Unit => LTy::Unit,
             Type::Bool => LTy::Bool,
             Type::Int(unit) if *unit == ir::num::Dim::NONE => LTy::Int,
             Type::Text => LTy::Text,
-            Type::Named(id, args) if args.is_empty() => LTy::Named(*id),
+            Type::Named(id, args) => {
+                let args = self.closed(args);
+                LTy::Named(self.type_instance(*id, args))
+            }
+            Type::Param(i) => {
+                let known = self.targs.get(*i as usize)?.ty()?.clone();
+                self.lty(&known)?
+            }
             Type::Option(t) => LTy::option(one(t)?),
             Type::List(t) => LTy::list(one(t)?),
             Type::Set(t) => LTy::set(one(t)?),
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
-            Type::Tuple(ts) => LTy::Tuple(all(ts)?),
+            Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
             Type::RangeOf(t) if one(t)? == LTy::Int => LTy::range(LTy::Int),
-            Type::Func(params, result) => LTy::func(all(params)?, one(result)?),
+            Type::Func(params, result) => LTy::func(params.iter().map(&mut one).collect::<Option<_>>()?, one(result)?),
             Type::Result(t) => LTy::Outcome(Box::new(one(t)?)),
             Type::Failure => LTy::Failure,
             Type::Event(rules) => LTy::Event(rules.clone()),
@@ -129,7 +139,6 @@ impl Lowerer<'_> {
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
             Type::Int(_)
-            | Type::Named(..)
             | Type::RangeOf(_)
             | Type::Bytes
             | Type::Time
@@ -141,7 +150,6 @@ impl Lowerer<'_> {
             | Type::Word(_)
             | Type::Decimal(..)
             | Type::Float(_)
-            | Type::Param(_)
             | Type::Id(_)
             | Type::Group(_)
             | Type::Atomic(_)

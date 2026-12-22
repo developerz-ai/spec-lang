@@ -8,8 +8,9 @@ use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
+use crate::num::Num;
 use crate::program::{ERR_TAG, NONE_TAG};
-use spec_lang_syntax::ast::{self, ExprKind as AK, UnOp as AU};
+use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
 impl Lowerer {
     /// Lower a pattern; names it binds are pushed on `cx` and listed in `binds`.
@@ -28,10 +29,18 @@ impl Lowerer {
                 }
                 Ok(_) => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"))),
                 Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
+                // Only a variant begins with a capital letter, so this is one that nobody declares.
+                Err(LookupError::Unknown) if n.starts_with(char::is_uppercase) => {
+                    let d = IrError::error("E-NAME-UNKNOWN", e.span, format!("no variant `{n}` in scope"));
+                    Err(match self.nearest_variant(cx, n) {
+                        Some(v) => d.with_edit(e.span, v.clone()).with_note(format!("did you mean `{v}`?")),
+                        None => d.with_note("a name that a pattern binds begins with a small letter"),
+                    })
+                }
                 Err(LookupError::Unknown) => {
                     self.push_local(cx, n, false, e.span);
                     binds.push(n.clone());
-                    Ok(Pattern::Bind(n.clone()))
+                    Ok(Pattern::Bind(n.clone(), e.span))
                 }
             },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
@@ -44,6 +53,9 @@ impl Lowerer {
                 }
                 let items = args.iter().map(|a| self.lower_pattern(cx, &a.value, binds));
                 Ok(Pattern::Tuple(items.collect::<R<_>>()?, e.span))
+            }
+            AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
+                Ok(Pattern::Range { lo: end_of(lo)?, hi: end_of(hi)?, inclusive: *op == AB::RangeIncl, span: e.span })
             }
             AK::Fail(x) => Err(self.fail_pattern(e, x.span)),
             AK::Call(callee, args) => {
@@ -67,6 +79,10 @@ impl Lowerer {
                         args: self.pat_args(cx, Callee::Variant(ty, tag), args, binds)?,
                         span: e.span,
                     }),
+                    Some(Ok(Binding::Decl(DeclRef::Type(ty)))) if self.sigs.contains_key(&Callee::Record(ty)) => {
+                        let args = self.pat_args(cx, Callee::Record(ty), args, binds)?;
+                        Ok(Pattern::Record { ty, args, span: e.span })
+                    }
                     Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => Ok(Pattern::Call {
                         rule,
                         args: self.pat_args(cx, Callee::Rule(rule), args, binds)?,
@@ -135,6 +151,16 @@ impl Lowerer {
         IrError::error("E-NAME-KIND", fail_word, "`fail(...)` is not a pattern: a refused reply is `Err(_)`")
             .with_edit(e.span, fixed)
     }
+}
+
+/// An end of a range in a pattern: a number that is written.
+fn end_of(e: &ast::Expr) -> R<Num> {
+    let parsed = match &e.kind {
+        AK::Num(text) => Num::parse(text),
+        AK::Unary(AU::Neg, x) if let AK::Num(text) = &x.kind => Num::parse(text).map(|n| Num { mant: -n.mant, ..n }),
+        _ => return Err(IrError::unsupported(e.span, "an end of a range in a pattern that is not a number")),
+    };
+    parsed.map_err(|_| IrError::unsupported(e.span, "this number"))
 }
 
 /// `(x: a)`: an item of a tuple has a position, not a name.

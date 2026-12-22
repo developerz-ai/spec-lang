@@ -69,13 +69,8 @@ fn expressions(state: StateId, ty: TypeId, rule: RuleId) -> Vec<Expr> {
         assert_ne!(e.kind.form(), "an expression", "{:?} is no refused form", e.kind);
     }
 
-    let (lo, hi) = (Num { mant: 1, scale: 0, suffix: Suffix::None }, Num { mant: 5, scale: 0, suffix: Suffix::None });
-    let patterns =
-        [Pattern::Record { ty, args: Vec::new(), span: HERE }, Pattern::Range { lo, hi, inclusive: true, span: HERE }];
-    for pattern in patterns {
-        assert_ne!(pattern.form(), "a pattern");
-        all.push(expr(is(pattern, &[])));
-    }
+    let (lo, hi) = (Num { mant: 1, scale: 1, suffix: Suffix::None }, Num { mant: 5, scale: 0, suffix: Suffix::None });
+    all.push(expr(is(Pattern::Range { lo, hi, inclusive: true, span: HERE }, &[])));
 
     let device = Place { root: PlaceRoot::Device(DeviceId(0)), path: Vec::new(), span: HERE };
     let statements = [StmtKind::MemberCall { place: place(), name: "clear".into(), args: Vec::new() }];

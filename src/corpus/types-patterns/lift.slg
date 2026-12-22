@@ -1,0 +1,81 @@
+// Patterns that are a range or a record, alone and inside others; the arms of a `match` take every value of the type
+// that is written, so a range of numbers needs no `_`.
+
+type Floor = 0..=9;
+type Going = Up | Down | Still;
+type Call(at: Floor, going: Going);
+type Speed(from: Int, to: Int);
+
+fn zone(f: Floor) -> Text = match f {
+  0 => "hall";
+  1..=4 => "low";
+  5..<9 => "high";
+  9 => "roof";
+}
+
+fn answer(c: Call) -> Text = match c {
+  Call(0, _) => "wait";
+  Call(at: 9, going: Up) => "no";
+  Call(_, Still) => "stand";
+  Call(at, _) => "go {at}";
+}
+
+fn change(s: Speed) -> Int = match s {
+  Speed(from: a, to: a) => 0;
+  Speed(-9..=-1, to: 0..=9) => 1;
+  Speed(to: t) => t;
+}
+
+fn steps(from: Floor, to: Floor) -> Int = {
+  match (from, to) {
+    (0, 1..=9) => { return 1; }
+    (a, 0) => { return -a; }
+    (1..=9, b) => { return b; }
+  }
+}
+
+fn is_near(s: Speed) -> Bool = s.is(Speed(-1..=1, to: -1..<2));
+
+test zones = {
+  assert [0, 1, 4, 5, 8, 9].map(zone(it)) == ["hall", "low", "low", "high", "high", "roof"];
+}
+
+test answers = {
+  assert answer(Call(0, Up)) == "wait"
+    and answer(Call(9, Up)) == "no"
+    and answer(Call(9, Still)) == "stand";
+  assert answer(Call(9, Down)) == "go 9" and answer(Call(3, Up)) == "go 3";
+}
+
+test changes = {
+  assert change(Speed(4, to: 4)) == 0 and change(Speed(-9, to: 9)) == 1;
+  assert change(Speed(-10, to: 9)) == 9
+    and change(Speed(-1, to: 10)) == 10
+    and change(Speed(0, to: 5)) == 5;
+}
+
+test nears = {
+  assert is_near(Speed(-1, to: 1)) and is_near(Speed(1, to: -1));
+  assert not is_near(Speed(2, to: 0)) and not is_near(Speed(0, to: 2));
+}
+
+test ends = {
+  assert steps(0, to: 3) == 1
+    and steps(4, to: 0) == -4
+    and steps(4, to: 7) == 7
+    and steps(0, to: 0) == 0;
+}
+
+state speeds: List[Speed];
+
+rule add(from: Int, to: Int) = {
+  match Speed(from, to: to) {
+    Speed(0, to: 0) => { fail Standing; }
+    Speed(from: f, to: 0..=9) => { speeds.push(Speed(f, to: 9)); }
+    _ => { speeds.push(Speed(from, to: to)); }
+  }
+}
+
+// Every speed that is kept goes somewhere: one that stands is refused, and `0..=9` becomes 9.
+law none_ends_in_the_low_ones(t: Trace[add]) =
+  t.states.all(it.speeds.all(s => not s.is(Speed(to: 0..<9))));

@@ -7,6 +7,7 @@ mod cond;
 mod decls;
 mod expr;
 mod handlers;
+mod instance;
 mod member;
 mod pattern;
 mod refuse;
@@ -17,11 +18,12 @@ use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, StateId, Ty, TypeDef as IrTypeDef};
-use spec_lang_types::{Checked, Typed};
+use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, StateId, Ty, TyArg};
+use spec_lang_types::{Checked, TypeArg, Typed};
 use std::borrow::Cow;
 
 pub(crate) use code::{Code, R};
+use instance::Instances;
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
@@ -30,12 +32,19 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     if !errors.is_empty() {
         return Err(errors);
     }
-    let mut low = Lowerer { prog, typed, shapes: ir::Shapes::of(prog), claims: Vec::new() };
+    let mut low = Lowerer {
+        prog,
+        typed,
+        shapes: ir::Shapes::of(prog),
+        claims: Vec::new(),
+        instances: Instances::default(),
+        targs: Vec::new(),
+    };
     let own = prog.core.ids;
-    let types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
+    let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
     let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
     let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
-    let fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
+    let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
     let rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
     let handlers =
         each(&mut errors, own.first_handler.index(), |i| handlers::lower_handler(&mut low, ir::HandlerId(i)));
@@ -48,15 +57,32 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         errors.push(d);
         Vec::new()
     });
-    // Claims last: lowering one can name another.
+    // Claims and what is made on demand come last: lowering one can name another.
     let mut claims = Vec::new();
-    let mut i = 0;
-    while i < low.claims.len() {
-        match decls::lower_claim(&mut low, ClaimId(id32(i))) {
-            Ok(c) => claims.push(c),
-            Err(d) => errors.push(d),
+    let (mut claim, mut ty, mut func) = (0, 0, 0);
+    loop {
+        if claim < low.claims.len() {
+            keep(&mut errors, &mut claims, decls::lower_claim(&mut low, ClaimId(id32(claim))));
+            claim += 1;
+        } else if let Some((of, args)) = low.instances.types.get(ty).cloned() {
+            low.targs = args;
+            keep(&mut errors, &mut types, decls::lower_type(&mut low, of));
+            ty += 1;
+        } else if let Some((of, args)) = low.instances.fns.get(func).cloned() {
+            low.targs = args;
+            keep(&mut errors, &mut fns, decls::lower_fn(&mut low, of));
+            func += 1;
+        } else {
+            break;
         }
-        i += 1;
+        if low.instances.too_many() {
+            errors.push(Diag::new(
+                spec_lang_diag::Severity::Error,
+                "E-UNSUPPORTED",
+                "unsupported: so many type arguments",
+            ));
+            break;
+        }
     }
     if !errors.is_empty() {
         let mut seen = Vec::new();
@@ -131,14 +157,18 @@ pub(crate) fn id32(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
+fn keep<T>(errors: &mut Vec<Diag>, out: &mut Vec<T>, lowered: R<T>) {
+    match lowered {
+        Ok(x) => out.push(x),
+        Err(d) => errors.push(d),
+    }
+}
+
 /// Declarations `0..n` lowered in their order, without those that have an error.
 fn each<T>(errors: &mut Vec<Diag>, n: usize, mut lower: impl FnMut(u32) -> R<T>) -> Vec<T> {
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
-        match lower(id32(i)) {
-            Ok(x) => out.push(x),
-            Err(d) => errors.push(d),
-        }
+        keep(errors, &mut out, lower(id32(i)));
     }
     out
 }
@@ -159,19 +189,32 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) typed: &'p Typed,
     pub(crate) shapes: ir::Shapes,
     pub(crate) claims: Vec<ClaimSlot<'p>>,
+    pub(crate) instances: Instances,
+    /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
+    pub(crate) targs: Vec<TypeArg>,
 }
 
 impl<'p> Lowerer<'p> {
-    pub(crate) fn info(&self, i: &ir::DeclInfo) -> Info {
+    pub(crate) fn info(&mut self, i: &ir::DeclInfo) -> Info {
+        let prog = self.prog;
+        let targs = self.targs.clone();
+        let args: Vec<LTy> = targs.iter().filter_map(|a| self.lty(a.ty()?)).collect();
+        let mut qualified = prog.qualified(i);
+        if !args.is_empty() {
+            let named = |d: DeclRef| prog.qualified(prog.info(d));
+            let text = ir::TyText { p: prog, name: &named, claim: &str::to_string };
+            let written: Vec<String> = self.written_args().iter().filter_map(TyArg::ty).map(|t| text.ty(t)).collect();
+            qualified = format!("{qualified}[{}]", written.join(", "));
+        }
         Info {
             module: i.module,
             name: i.name.clone(),
-            qualified: self.prog.qualified(i),
+            qualified,
             is_pub: i.is_pub,
             why: i.why.clone(),
             span: i.span,
+            args,
             // `refuse::declaration` lets nothing through that would fill these.
-            args: Vec::new(),
             place: None,
             assume: None,
             notes: Vec::new(),
@@ -180,45 +223,10 @@ impl<'p> Lowerer<'p> {
     }
 
     /// A declared type with its claims erased.
-    pub(crate) fn erase(&self, t: &Ty) -> LTy {
-        match t {
-            Ty::Unit => LTy::Unit,
-            Ty::Bool => LTy::Bool,
-            Ty::Int | Ty::Range(_) => LTy::Int,
-            Ty::Text => LTy::Text,
-            Ty::Named(id, _) => match &self.prog.ty(*id).def {
-                IrTypeDef::Alias(a) => self.erase(a),
-                IrTypeDef::Rules(set) => LTy::Event(set.rules.clone()),
-                IrTypeDef::Record(_) | IrTypeDef::Sum(_) => LTy::Named(*id),
-            },
-            Ty::Option(x) => LTy::option(self.erase(x)),
-            Ty::List(x) => LTy::list(self.erase(x)),
-            Ty::Set(x) => LTy::set(self.erase(x)),
-            Ty::Map(k, v) => LTy::map(self.erase(k), self.erase(v)),
-            Ty::Tuple(ts) => LTy::Tuple(ts.iter().map(|x| self.erase(x)).collect()),
-            Ty::Where(b, _) => self.erase(b),
-            Ty::Trace(set) => LTy::Trace(set.rules.clone()),
-            // `refuse::types` lets none of these through.
-            Ty::Bytes
-            | Ty::Time
-            | Ty::Regex
-            | Ty::Url
-            | Ty::Date
-            | Ty::Token
-            | Ty::Data
-            | Ty::Float
-            | Ty::Word(_)
-            | Ty::Decimal(_)
-            | Ty::Qty(..)
-            | Ty::Param(_)
-            | Ty::Id(_)
-            | Ty::RangeOf(_)
-            | Ty::Len(..)
-            | Ty::Func(..)
-            | Ty::Replicated(..)
-            | Ty::Atomic(_)
-            | Ty::Array(..) => LTy::Never,
-        }
+    pub(crate) fn erase(&mut self, t: &Ty) -> LTy {
+        let t = spec_lang_types::erase(self.prog, t, &self.targs);
+        // `refuse::types` lets through none that is no type here.
+        self.lty(&t).unwrap_or(LTy::Never)
     }
 
     /// A declared type, its claims interned.
@@ -228,7 +236,17 @@ impl<'p> Lowerer<'p> {
             Ty::Bool => DTy::Bool,
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
-            Ty::Named(id, _) => DTy::Named(*id),
+            Ty::Named(id, args) => {
+                let args = args.iter().map(|a| spec_lang_types::arg(self.prog, a, &self.targs)).collect();
+                DTy::Named(self.type_instance(*id, args))
+            }
+            Ty::Param(i) => match self.written_args().get(*i as usize).and_then(TyArg::ty) {
+                Some(t) => self.dty(t),
+                None => DTy::Unit,
+            },
+            Ty::Func(params, result) => {
+                DTy::Func(params.iter().map(|x| self.erase(x)).collect(), Box::new(self.erase(result)))
+            }
             Ty::Option(x) => DTy::Option(Box::new(self.dty(x))),
             Ty::List(x) => DTy::List(Box::new(self.dty(x))),
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
@@ -255,11 +273,9 @@ impl<'p> Lowerer<'p> {
             | Ty::Word(_)
             | Ty::Decimal(_)
             | Ty::Qty(..)
-            | Ty::Param(_)
             | Ty::Id(_)
             | Ty::RangeOf(_)
             | Ty::Len(..)
-            | Ty::Func(..)
             | Ty::Replicated(..)
             | Ty::Atomic(_)
             | Ty::Array(..) => DTy::Unit,
@@ -268,10 +284,12 @@ impl<'p> Lowerer<'p> {
 
     /// A claim of the program, interned: one of a generic declaration once for each instance.
     fn claim(&mut self, of: &ir::ClaimUse) -> ClaimId {
-        let i = self.claims.iter().position(|s| s.of == *of).unwrap_or_else(|| {
+        let own = self.written_args();
+        let of = ir::ClaimUse { id: of.id, args: of.args.iter().map(|a| a.subst(&own)).collect() };
+        let i = self.claims.iter().position(|s| s.of == of).unwrap_or_else(|| {
             let src = self.prog.claim(of.id);
             let self_ty = self.erase(&src.self_ty.subst(&of.args));
-            self.claims.push(ClaimSlot { of: of.clone(), src, self_ty });
+            self.claims.push(ClaimSlot { of, src, self_ty });
             self.claims.len() - 1
         });
         ClaimId(id32(i))
@@ -284,11 +302,12 @@ impl<'p> Lowerer<'p> {
     }
 
     /// What `d` gives: the type it writes, or that of its body.
-    pub(crate) fn result(&self, d: DeclRef, written: Option<&Ty>) -> R<LTy> {
+    pub(crate) fn result(&mut self, d: DeclRef, written: Option<&Ty>) -> R<LTy> {
         if let Some(t) = written {
             return Ok(self.erase(t));
         }
-        let given = self.typed.results.get(&d).and_then(|t| self.lty(t));
+        let typed = self.typed;
+        let given = typed.results.get(&d).and_then(|t| self.lty(t));
         given.ok_or_else(|| {
             let info = self.prog.info(d);
             Diag::unsupported(info.name_span, "the type this declaration gives").with_decl(self.prog.qualified(info))

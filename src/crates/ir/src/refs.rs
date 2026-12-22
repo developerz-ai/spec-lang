@@ -487,7 +487,7 @@ impl Collector<'_> {
 
     fn pattern(&mut self, pat: &Pattern) {
         match pat {
-            Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
+            Pattern::Wild | Pattern::Bind(..) | Pattern::Range { .. } => {}
             Pattern::Value(e) => self.expr(e),
             Pattern::Record { ty, args, .. } => {
                 self.to(RefKind::Matches, DeclRef::Type(*ty));

@@ -186,7 +186,7 @@ test let_first = {
 }
 
 test unused_statement = {
-  LIMIT + 1;
+  LIMIT + head([1]);
   assert true;
 }
 

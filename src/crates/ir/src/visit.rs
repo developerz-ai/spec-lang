@@ -132,7 +132,7 @@ fn walk_pattern<'a>(pat: &'a Pattern, f: &mut dyn FnMut(&'a Expr)) {
         | Pattern::Failure { args, .. }
         | Pattern::Call { args, .. } => args.iter().for_each(|a| walk_pattern(&a.pattern, f)),
         Pattern::Tuple(ps, _) => ps.iter().for_each(|x| walk_pattern(x, f)),
-        Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
+        Pattern::Wild | Pattern::Bind(..) | Pattern::Range { .. } => {}
     }
 }
 

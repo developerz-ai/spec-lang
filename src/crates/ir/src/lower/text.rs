@@ -4,8 +4,14 @@ use super::Lowerer;
 use super::cx::{Cx, R};
 use crate::error::IrError;
 use crate::expr::*;
-use spec_lang_syntax::ast::TextLit;
+use spec_lang_syntax::ast::{self, TextLit};
 use spec_lang_syntax::{Span, parse_expr};
+
+/// A part of a text as it is written.
+pub(super) enum Piece {
+    Lit(String),
+    Expr(ast::Expr),
+}
 
 impl Lowerer {
     /// Escapes `\n \t \\ \" \{ \u{...}`; `{expr}` interpolates (any data prints).
@@ -13,10 +19,24 @@ impl Lowerer {
         if let Some(p) = &t.prefix {
             return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal")));
         }
+        let mut pieces = self.pieces(t)?;
+        if let [] | [Piece::Lit(_)] = pieces.as_slice() {
+            let text = if let Some(Piece::Lit(text)) = pieces.pop() { text } else { String::new() };
+            return Ok(Expr::new(ExprKind::Text(text), t.span));
+        }
+        let part = |piece| match piece {
+            Piece::Lit(text) => Ok(InterpPart::Lit(text)),
+            Piece::Expr(e) => Ok(InterpPart::Expr(self.lower_expr(cx, &e)?)),
+        };
+        Ok(Expr::new(ExprKind::Interp(pieces.into_iter().map(part).collect::<R<_>>()?), t.span))
+    }
+
+    /// The parts of a text without a prefix, none of them empty.
+    pub(super) fn pieces(&self, t: &TextLit) -> R<Vec<Piece>> {
         let file = t.span.file;
-        let src = self.prog.sources.get(file).map(|f| f.text.clone()).unwrap_or_default();
+        let src = self.prog.sources.get(file).map_or("", |f| f.text.as_str());
         let at = |i: usize| t.raw_offset as usize + i;
-        let mut parts = Vec::new();
+        let mut pieces = Vec::new();
         let mut lit = String::new();
         let raw = &t.raw;
         let mut i = 0;
@@ -39,27 +59,23 @@ impl Lowerer {
                     )
                 })?;
                 if !lit.is_empty() {
-                    parts.push(InterpPart::Lit(std::mem::take(&mut lit)));
+                    pieces.push(Piece::Lit(std::mem::take(&mut lit)));
                 }
-                let (lo, hi) = (at(i + 1), at(i + close));
                 if rest[1..close].contains('\\') {
                     return Err(IrError::unsupported(t.span, "a backslash inside an interpolation"));
                 }
-                let e = parse_expr(file, &src, lo, hi).map_err(|d| IrError::syntax(&d))?;
-                parts.push(InterpPart::Expr(self.lower_expr(cx, &e)?));
+                let e = parse_expr(file, src, at(i + 1), at(i + close)).map_err(|d| IrError::syntax(&d))?;
+                pieces.push(Piece::Expr(e));
                 i += close + 1;
             } else {
                 lit.push(c);
                 i += c.len_utf8();
             }
         }
-        if parts.is_empty() {
-            return Ok(Expr::new(ExprKind::Text(lit), t.span));
-        }
         if !lit.is_empty() {
-            parts.push(InterpPart::Lit(lit));
+            pieces.push(Piece::Lit(lit));
         }
-        Ok(Expr::new(ExprKind::Interp(parts), t.span))
+        Ok(pieces)
     }
 }
 

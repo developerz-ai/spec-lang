@@ -4,11 +4,14 @@ use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
 use super::pattern::no_item_names;
 use super::scope::Binding;
+use crate::core::CoreHead;
 use crate::error::IrError;
 use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
+use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
-use crate::ty::{Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, dim_text};
+use crate::ty::{Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
 /// More digits after the point than this leave no room before it: `10^38` is the last power of ten in 128 bits.
@@ -16,6 +19,12 @@ const MOST_DIGITS: u32 = 38;
 
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
+        if let AK::Name(n) = &e.kind
+            && let Some(i) = self.generics.iter().position(|g| g.name == *n)
+        {
+            self.record(e.span, NameTarget::Local(self.generics[i].span));
+            return Ok(Ty::Param(next_id(i)));
+        }
         if self.core
             && let Some(ty) = self.core_ty(m, e)?
         {
@@ -26,9 +35,9 @@ impl Lowerer {
                 "Int" => Ok(Ty::Int),
                 "Bool" => Ok(Ty::Bool),
                 "Text" => Ok(Ty::Text),
-                _ => self.named_ty(m, e),
+                _ => self.whole_ty(m, e),
             },
-            AK::Field(..) => self.named_ty(m, e),
+            AK::Field(..) => self.whole_ty(m, e),
             AK::Index(base, args) if base.as_name() == Some("Float") => self.float_ty(e, args),
             AK::Index(base, _) if base.as_name() == Some("Int") => {
                 Err(IrError::unsupported(e.span, "a unit on an Int: a quantity is a Float"))
@@ -73,8 +82,32 @@ impl Lowerer {
                         let k = next();
                         Ty::Map(k, next())
                     }),
-                    _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+                    // A type the language has, with arguments that do not run: a size, a brand, the digits kept.
+                    _ if CoreHead::named(name).is_some() => {
+                        Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span))))
+                    }
+                    _ => match self.named_ty(m, base)? {
+                        // A name for the type before it, an alias, takes arguments like any other.
+                        Ty::Named(t, _) => {
+                            self.type_arity(self.prog.ty(t).generics.len(), tys.len(), base, e.span)?;
+                            Ok(Ty::Named(t, tys.into_iter().map(TyArg::Ty).collect()))
+                        }
+                        _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+                    },
                 }
+            }
+            AK::Arrow(..) if !(self.core || self.functions) => {
+                Err(IrError::unsupported(e.span, "the type of a function outside a `fn`"))
+            }
+            AK::Arrow(params, result) => {
+                let params = match &params.kind {
+                    AK::Group { args, .. } if args.len() != 1 => {
+                        no_item_names(args)?;
+                        args.iter().map(|a| self.lower_ty(m, &a.value)).collect::<R<_>>()?
+                    }
+                    _ => vec![self.lower_ty(m, params)?],
+                };
+                Ok(Ty::Func(params, Box::new(self.lower_ty(m, result)?)))
             }
             AK::Group { args, .. } if args.is_empty() => Ok(Ty::Unit),
             AK::Group { args, trailing_comma } => {
@@ -95,7 +128,8 @@ impl Lowerer {
                 let expr = self.lower_expr(&mut cx, claim)?;
                 let id = ClaimId(next_id(self.prog.claims.len()));
                 self.prog.claims.push(Claim { expr, module: m, self_ty: base.clone() });
-                Ok(Ty::Where(Box::new(base), ClaimUse { id, args: Vec::new() }))
+                let args = self.generics.iter().enumerate().map(|(i, g)| g.itself(next_id(i))).collect();
+                Ok(Ty::Where(Box::new(base), ClaimUse { id, args }))
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
                 let ((base, lo), (other, hi)) = (self.bound(m, lo)?, self.bound(m, hi)?);
@@ -176,6 +210,25 @@ impl Lowerer {
         }
     }
 
+    /// `of` takes `takes` type arguments and got `given`.
+    pub(crate) fn type_arity(&self, takes: usize, given: usize, of: &ast::Expr, span: Span) -> R<()> {
+        if takes == given {
+            return Ok(());
+        }
+        let what = format!("`{}` takes {takes} type argument(s)", self.prog.snippet(of.span));
+        Err(IrError::error("E-TYPE-ARITY", span, what))
+    }
+
+    /// The type called `e`, which takes no type arguments.
+    fn whole_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
+        let ty = self.named_ty(m, e)?;
+        if let Ty::Named(t, _) = &ty {
+            self.type_arity(self.prog.ty(*t).generics.len(), 0, e, e.span)?;
+        }
+        Ok(ty)
+    }
+
+    /// The type called `e`, without type arguments.
     fn named_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let cx = Cx::new(m, BodyKind::Value);
         match self.binding_of(&cx, e) {

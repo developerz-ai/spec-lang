@@ -7,16 +7,19 @@
 //! | `decl` | a declaration: its parameters, claims, notes, body |
 //! | `expr` | expressions |
 //! | `call` `member` `num` | what is called, what stands after a dot, what is computed |
-//! | `stmt` `pattern` | statements and places, patterns |
+//! | `instance` | what the type parameters of a generic declaration stand for where it is used |
+//! | `stmt` `pattern` `arms` | statements and places, patterns, whether those of a `match` are enough |
 //! | `say` | nothing: what a mistake is called, and the edit that repairs it |
 //!
 //! An expression is typed in one of two ways. [`Body::synth`] finds its type. [`Body::check`] is told the type its
 //! place wants and hands it on to the parts that give the value, so that a mistake is found at the smallest one. A
 //! mistake is reported once: what holds it is a [`Type::Error`], which fits everywhere.
 
+mod arms;
 mod call;
 mod decl;
 mod expr;
+mod instance;
 mod member;
 mod num;
 mod order;
@@ -29,11 +32,13 @@ pub(crate) use member::{NOT_BUILT, arguments, head};
 use crate::solve::Solver;
 use crate::ty::{Type, TypeArg, erase};
 use crate::{ElseKind, Member, Typed};
+use arms::Arms;
+use instance::Instance;
 use num::Written;
 use say::Why;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
-use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Program, StateId, Ty};
+use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Generic, Program, StateId, Ty};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,6 +58,8 @@ pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
         blamed: BTreeSet::new(),
         written: Vec::new(),
         errors_named: None,
+        instances: Vec::new(),
+        matches: Vec::new(),
     };
     it.declarations();
     it.finish()
@@ -72,13 +79,20 @@ struct Infer<'p> {
     written: Vec<Written<'p>>,
     /// The names of errors, once somebody asked.
     errors_named: Option<BTreeSet<String>>,
+    /// Every use of a generic declaration. What its parameters stand for is known at the end.
+    instances: Vec<Instance<'p>>,
+    /// Every `match`. Whether its arms are enough is known when its value's type is.
+    matches: Vec<Arms<'p>>,
 }
 
 impl<'p> Infer<'p> {
     /// Every unknown is what it was found to be.
     fn finish(self) -> (Typed, Vec<Diag>) {
-        let Infer { p, solver, mut typed, mut errors, written, .. } = self;
-        for t in typed.types.iter_mut().chain(typed.results.values_mut()) {
+        let Infer { p, solver, mut typed, mut errors, written, instances, matches, .. } = self;
+        errors.extend(instances.iter().filter_map(|used| used.mistake(p, &solver)));
+        errors.extend(matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver)));
+        let args = typed.insts.values_mut().flatten().filter_map(TypeArg::ty_mut);
+        for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
             *t = solver.closed(t);
         }
         errors.extend(written.into_iter().filter_map(|n| Written { ty: solver.closed(&n.ty), ..n }.mistake(p)));
@@ -156,6 +170,8 @@ struct Returns<'p> {
 struct Local<'p> {
     name: &'p str,
     ty: Type,
+    /// As its source writes it, where it does.
+    written: Option<&'p Ty>,
     /// Of a `let` that writes no type: when a use finds it wrong, the `let` may be.
     guessed: bool,
 }
@@ -165,11 +181,11 @@ struct Body<'i, 'p> {
     it: &'i mut Infer<'p>,
     p: &'p Program,
     decl: &'p DeclInfo,
+    /// The type parameters of the declaration.
+    generics: &'p [Generic],
     at: Vec<Part<'p>>,
     /// Nothing shadows, so a name is here once. A body has few: they are looked up one by one, the last first.
     locals: Vec<Local<'p>>,
-    /// Whether it is a test or a law: its statements say what holds.
-    asserts: bool,
     /// Of each block that is a value, the innermost last.
     returns: Vec<Returns<'p>>,
 }
@@ -177,7 +193,11 @@ struct Body<'i, 'p> {
 impl<'i, 'p> Body<'i, 'p> {
     fn new(it: &'i mut Infer<'p>, decl: &'p DeclInfo) -> Self {
         let p = it.p;
-        Body { it, p, decl, at: Vec::new(), locals: Vec::new(), asserts: false, returns: Vec::new() }
+        Body { it, p, decl, generics: &[], at: Vec::new(), locals: Vec::new(), returns: Vec::new() }
+    }
+
+    fn with_generics(self, generics: &'p [Generic]) -> Self {
+        Body { generics, ..self }
     }
 
     // ---- types ----
@@ -196,7 +216,8 @@ impl<'i, 'p> Body<'i, 'p> {
     }
 
     fn text(&self, t: &Type) -> String {
-        self.it.solver.known(t).text(self.p)
+        let names: Vec<&str> = self.generics.iter().map(|g| g.name.as_str()).collect();
+        self.it.solver.known(t).in_words(self.p, &names)
     }
 
     /// The type of a part that another value holds: nobody can hold what never gives a value, so it may be any.
@@ -217,7 +238,12 @@ impl<'i, 'p> Body<'i, 'p> {
     // ---- locals ----
 
     fn bind(&mut self, name: &'p str, ty: Type) {
-        self.locals.push(Local { name, ty, guessed: false });
+        self.locals.push(Local { name, ty, written: None, guessed: false });
+    }
+
+    /// A local whose type is written.
+    fn bind_written(&mut self, name: &'p str, ty: Type, written: &'p Ty) {
+        self.locals.push(Local { name, ty, written: Some(written), guessed: false });
     }
 
     fn local(&self, name: &str) -> Option<&Type> {

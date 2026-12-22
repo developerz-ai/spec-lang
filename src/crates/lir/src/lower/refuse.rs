@@ -3,6 +3,7 @@
 //! does with it. A form inside a body is refused by the arm that meets it.
 
 use super::R;
+use super::instance::is_claimed;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_syntax::Span;
@@ -48,7 +49,8 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
 /// declares beside its words.
 fn names(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
     let info = prog.info(d);
-    let types = ir::visit::types_of(prog, d).into_iter().filter_map(ty).map(|t| no_type(prog, info.name_span, t));
+    let types =
+        ir::visit::types_of(prog, d).into_iter().filter_map(|t| ty(prog, t)).map(|t| no_type(prog, info.name_span, t));
     let beside = ir::refs::refs_of(prog, d).into_iter().filter_map(|r| match r.to {
         ir::refs::Target::Decl(to @ (ir::DeclRef::Type(_) | ir::DeclRef::Fn(_))) if prog.is_word(to) => {
             Some(prog.info(to))
@@ -65,7 +67,7 @@ fn no_type(prog: &ir::Program, at: Span, t: &ir::Ty) -> Diag {
 }
 
 /// The first type in `t` that the lowering does not take.
-fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
+fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
     use ir::Ty;
     let taken = match t {
         Ty::Unit
@@ -77,10 +79,12 @@ fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
         | Ty::Set(_)
         | Ty::Map(..)
         | Ty::Tuple(_)
+        | Ty::Param(_)
+        | Ty::Func(..)
+        | Ty::Where(..)
         | Ty::Trace(_) => true,
         Ty::Range(r) => r.base == Ty::Int && r.whole().is_ok(),
-        Ty::Named(_, args) => args.is_empty(),
-        Ty::Where(_, claim) => claim.args.is_empty(),
+        Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
         Ty::Bytes
         | Ty::Time
         | Ty::Regex
@@ -92,16 +96,14 @@ fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
         | Ty::Word(_)
         | Ty::Decimal(_)
         | Ty::Qty(..)
-        | Ty::Param(_)
         | Ty::Id(_)
         | Ty::RangeOf(_)
         | Ty::Len(..)
-        | Ty::Func(..)
         | Ty::Replicated(..)
         | Ty::Atomic(_)
         | Ty::Array(..) => false,
     };
-    if taken { t.inside().into_iter().find_map(ty) } else { Some(t) }
+    if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
 }
 
 /// Nothing written, or the first of what is.
@@ -112,7 +114,7 @@ fn none(written: Option<Span>, form: &str) -> R<()> {
 pub(super) fn func(d: &ir::FnDecl) -> R<()> {
     let ir::FnDecl {
         info,
-        generics,
+        generics: _,
         params,
         result: _,
         result_own,
@@ -127,7 +129,7 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         budget,
         memo,
     } = d;
-    header(info, generics, params, *result_own)?;
+    header(info, params, *result_own)?;
     clauses(access, pre, post)?;
     cost(budget)?;
     none(memo.as_ref().map(|m| m.span), "`@memo`")
@@ -137,7 +139,8 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     let ir::RuleDecl {
         info,
         kind,
-        generics,
+        // `ir` gives no rule any.
+        generics: _,
         params,
         result: _,
         result_own,
@@ -155,7 +158,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         entry_moves,
     } = d;
     none((*kind == ir::RuleKind::Task).then_some(info.name_span), "kind `task`")?;
-    header(info, generics, params, *result_own)?;
+    header(info, params, *result_own)?;
     clauses(access, pre, post)?;
     none(guards.iter().find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span), "the data of a guard's error")?;
     none(idempotent.as_ref().map(|e| e.span), "`@idempotent`")?;
@@ -166,7 +169,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
 
 pub(super) fn handler(h: &ir::Handler) -> R<()> {
     let ir::Handler { info, labels: _, ops, triggers, pretend: _ } = h;
-    declaration(info, &[])?;
+    declaration(info)?;
     none((!triggers.is_empty()).then_some(info.name_span), "a trigger inside a handler")?;
     for op in ops {
         let ir::HandlerOp { name: _, kind: _, generics, params, result: _, uses: _, fails, open, native, span } = op;
@@ -181,19 +184,18 @@ pub(super) fn handler(h: &ir::Handler) -> R<()> {
 
 pub(super) fn pretend(p: &ir::Pretend) -> R<()> {
     let ir::Pretend { info, handler: _, config, state, arms: _ } = p;
-    declaration(info, &[])?;
+    declaration(info)?;
     none(config.iter().chain(state).find(|s| !s.labels.is_empty()).map(|s| s.span), "a label")
 }
 
-fn header(info: &ir::DeclInfo, generics: &[ir::Generic], params: &[ir::Param], result_own: bool) -> R<()> {
-    declaration(info, generics)?;
+fn header(info: &ir::DeclInfo, params: &[ir::Param], result_own: bool) -> R<()> {
+    declaration(info)?;
     self::params(params)?;
     none(result_own.then_some(info.name_span), "a result that is owned")
 }
 
 /// What stands on a declaration of any kind.
-pub(super) fn declaration(info: &ir::DeclInfo, generics: &[ir::Generic]) -> R<()> {
-    none(generics.first().map(|g| g.span), "generic parameters")?;
+pub(super) fn declaration(info: &ir::DeclInfo) -> R<()> {
     none(info.assume.as_ref().map(|a| a.span), "`@assume`")?;
     none(info.place.as_ref().map(|p| p.span), "`@place`")?;
     none((!info.labels.is_empty()).then_some(info.name_span), "a label")

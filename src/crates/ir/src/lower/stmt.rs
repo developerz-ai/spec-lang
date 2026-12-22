@@ -82,7 +82,7 @@ impl Lowerer {
         let dead = |why: String| IrError::error("E-MATCH-DEAD", arm.span, format!("this arm never runs: {why}"));
         match last {
             Pattern::Wild => Err(dead("`_` matches every value".to_string())),
-            Pattern::Bind(n) => {
+            Pattern::Bind(n, _) => {
                 let d = dead(format!("`{n}` is a new name, which binds every value"));
                 Err(match self.nearest_variant(cx, n) {
                     Some(v) => d

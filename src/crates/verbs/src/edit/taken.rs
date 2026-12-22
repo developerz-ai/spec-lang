@@ -137,7 +137,7 @@ impl<'a> Asks<'a> {
 
     fn add(&mut self, pattern: &Pattern, way: &mut Way) {
         match pattern {
-            Pattern::Wild | Pattern::Bind(_) => self.nothing.push(way.clone()),
+            Pattern::Wild | Pattern::Bind(..) => self.nothing.push(way.clone()),
             Pattern::Variant { ty, tag, args, .. } => {
                 if *ty == self.sum {
                     self.which.push((way.clone(), *tag));

@@ -2,6 +2,7 @@
 
 use crate::value::Value;
 use spec_lang_ir::{Size, Ty, TyArg};
+use spec_lang_types::TypeArg;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -27,6 +28,11 @@ impl Env {
     /// Type arguments written in this body, its own generic parameters replaced.
     pub(crate) fn args(&self, written: &[TyArg]) -> Vec<TyArg> {
         written.iter().map(|a| a.subst(&self.targs)).collect()
+    }
+
+    /// Type arguments that the typer found in this body: those nobody wrote, so without claims.
+    pub(crate) fn found(&self, args: &[TypeArg]) -> Vec<TyArg> {
+        args.iter().filter_map(|a| Some(a.written()?.subst(&self.targs))).collect()
     }
 
     /// What the value parameter `i` of the declaration is.

@@ -5,6 +5,7 @@ use crate::expr::*;
 use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
+use crate::lower::text::Piece;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -78,7 +79,12 @@ impl Lowerer {
     pub(super) fn mentions_it(&self, e: &ast::Expr) -> bool {
         match &e.kind {
             AK::Name(n) => n == "it",
-            AK::Lambda(..) | AK::Num(_) | AK::Text(_) | AK::Hole(_) => false,
+            AK::Lambda(..) | AK::Num(_) | AK::Hole(_) => false,
+            // One that does not parse says so when it is lowered.
+            AK::Text(t) if t.prefix.is_none() && t.raw.contains('{') => self
+                .pieces(t)
+                .is_ok_and(|pieces| pieces.iter().any(|piece| matches!(piece, Piece::Expr(e) if self.mentions_it(e)))),
+            AK::Text(_) => false,
             AK::Call(callee, args) => {
                 if let AK::Field(recv, m) = &callee.kind
                     && self.prog.core.members.takes_fn(&m.name)

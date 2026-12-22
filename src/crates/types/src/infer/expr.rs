@@ -69,17 +69,16 @@ impl<'p> Body<'_, 'p> {
             K::Const(c) => self.it.result(DeclRef::Const(*c), p.constant(*c).ty.as_ref(), &[]),
             K::State(s) => erase(p, &p.state(*s).ty, &[]),
             K::Variant { ty, tag } if *ty == p.option_type && *tag == NONE_TAG => Type::option(self.fresh()),
-            K::Variant { ty, .. } => Type::Named(*ty, Vec::new()),
+            K::Variant { ty, .. } => self.any_of(*ty),
             K::Hole { name, ty } => self.hole(name, ty.as_ref(), goal, e.span),
-            K::Call { targs, .. } if !targs.is_empty() => self.unsupported(e.span, "type arguments of a call"),
             K::Call { callee: Callee::Variant(ty, tag), args, .. } if *ty == p.option_type && *tag == SOME_TAG => {
                 self.some(args, goal)
             }
-            K::Call { callee, args, .. } => self.call(*callee, args, e.span),
+            K::Call { callee, targs, args } => self.call(e, *callee, targs, args),
             K::CallValue { callee, args } => self.call_value(callee, args, e.span),
             K::Emit { event, args } => self.emit(p.event(*event), args, e.span),
             K::Start { task, args } => {
-                self.call(Callee::Rule(*task), args, e.span);
+                self.call(e, Callee::Rule(*task), &[], args);
                 Type::Unit
             }
             K::Method { recv, name, args } => self.method(e, recv, name, args, goal),
@@ -183,7 +182,7 @@ impl<'p> Body<'_, 'p> {
     pub(super) fn failure(&mut self, f: &'p Failure) {
         match f.error.ty {
             Some(ty) => {
-                self.call(Callee::Record(ty), &f.args, f.error.span);
+                self.data(ty, &f.args, f.error.span);
             }
             None => f.args.iter().flatten().for_each(|x| {
                 self.synth(x);
@@ -771,14 +770,21 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn matched(&mut self, scrutinee: &'p Expr, arms: &'p [Arm], goal: Goal<'_, 'p>) -> Type {
         let value = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
+        let mut sound = value != Type::Error;
         let mut t = Type::Never;
-        for (i, arm) in arms.iter().enumerate() {
+        // A hole is of the type that the other arms have, also where it stands before them.
+        let (holes, others): (Vec<_>, Vec<_>) =
+            arms.iter().enumerate().partition(|(_, arm)| matches!(arm.value.kind, K::Hole { ty: None, .. }));
+        for (i, arm) in others.into_iter().chain(holes) {
             t = self.part(super::Part::Arm(i), |b| {
                 b.scope(|b| {
-                    b.pattern(&arm.pattern, &value);
+                    sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.branch(t, &arm.value, goal)
                 })
             });
+        }
+        if sound {
+            self.ask_arms(scrutinee, arms.iter().map(|a| (&a.pattern, a.span)).collect());
         }
         t
     }

@@ -5,7 +5,7 @@
 
 mod support;
 
-use spec_lang_ir::{BinOp, Callee, CmpOp, Expr, ExprKind, LibPath, load_project, load_texts, read_project};
+use spec_lang_ir::{BinOp, Callee, CmpOp, Expr, ExprKind, LibPath, Program, load_project, load_texts, read_project};
 use spec_lang_types::{Type, infer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use support::{expressions, projects};
@@ -23,7 +23,7 @@ fn every_expression_of_every_program_has_a_type() {
 }
 
 /// The operands of `e`: the value of each is used as what it is, so one of another type is a mistake.
-fn operands(e: &Expr) -> Vec<&Expr> {
+fn operands<'a>(p: &Program, e: &'a Expr) -> Vec<&'a Expr> {
     match &e.kind {
         ExprKind::Unary(_, x) => vec![x],
         ExprKind::Binary(op, l, r) if *op != BinOp::Div => vec![l, r],
@@ -38,6 +38,9 @@ fn operands(e: &Expr) -> Vec<&Expr> {
         }
         ExprKind::If { cond, .. } => vec![cond],
         ExprKind::Index { key, .. } => vec![key],
+        // What a type parameter stands for, the arguments say: one of another type is another call.
+        ExprKind::Call { callee: Callee::Fn(f), .. } if !p.func(*f).generics.is_empty() => Vec::new(),
+        ExprKind::Call { callee: Callee::Record(t), .. } if !p.ty(*t).generics.is_empty() => Vec::new(),
         ExprKind::Call { callee: Callee::Fn(_) | Callee::Rule(_) | Callee::Record(_), args, .. } => {
             args.iter().flatten().collect()
         }
@@ -93,7 +96,7 @@ fn no_operand_can_be_of_another_type() {
         let typed = infer(&p).0;
         let paths: Vec<_> = texts.keys().collect();
         let mut mutants = Vec::new();
-        for e in expressions(&p).into_iter().flat_map(operands) {
+        for e in expressions(&p).into_iter().flat_map(|e| operands(&p, e)) {
             let (Some(t), file) = (typed.ty(e), e.span.file.0 as usize) else { panic!("an operand without a type") };
             let mutant = |value| Mutant { file, from: e.span.lo as usize, to: e.span.hi as usize, value };
             mutants.extend(values(t).into_iter().filter(|(_, same)| !same).map(|(value, _)| mutant(value)));

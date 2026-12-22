@@ -1,0 +1,4 @@
+fn same[T](x: T) -> T = x;
+fn plain(x: Int) -> Int = x;
+fn called(n: Int) -> Int = same[Int, Text](n); //~ E-TYPE-ARITY
+fn of_plain(n: Int) -> Int = plain[Int](n); //~ E-TYPE-ARITY

@@ -1,6 +1,6 @@
 //! What messages call a form of a body, so that every stage that does not take one refuses it by the same name.
 
-use crate::expr::{Callee, ExprKind, Pattern, PlaceRoot, StmtKind};
+use crate::expr::{Callee, ExprKind, PlaceRoot, StmtKind};
 
 impl ExprKind {
     pub fn form(&self) -> &'static str {
@@ -88,22 +88,6 @@ impl StmtKind {
             | StmtKind::While { .. }
             | StmtKind::If { .. }
             | StmtKind::Expect { .. } => "a statement",
-        }
-    }
-}
-
-impl Pattern {
-    pub fn form(&self) -> &'static str {
-        match self {
-            Pattern::Record { .. } => "a pattern of a record",
-            Pattern::Range { .. } => "a pattern that is a range",
-            Pattern::Wild
-            | Pattern::Bind(_)
-            | Pattern::Value(_)
-            | Pattern::Variant { .. }
-            | Pattern::Tuple(..)
-            | Pattern::Failure { .. }
-            | Pattern::Call { .. } => "a pattern",
         }
     }
 }

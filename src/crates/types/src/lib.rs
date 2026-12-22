@@ -8,6 +8,7 @@
 //! the others are of numbers with units.
 
 mod dim;
+mod exhaust;
 mod infer;
 mod oblige;
 mod offer;
@@ -17,7 +18,7 @@ mod ty;
 
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
-pub use ty::{Type, TypeArg};
+pub use ty::{Type, TypeArg, arg, erase};
 
 use spec_lang_diag::Diag;
 use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, TypeId};

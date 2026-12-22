@@ -6,7 +6,7 @@ use crate::prim::Prim;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{CoreHead, slots_of};
+use spec_lang_ir::{CoreHead, TypeId, slots_of};
 use spec_lang_types::Member;
 
 impl<'p> Code<'_, 'p> {
@@ -15,10 +15,12 @@ impl<'p> Code<'_, 'p> {
         let value = Box::new(self.receiver(recv)?);
         let kind = match self.low.typed.member(e) {
             Some(Member::Field { ty, index }) => {
-                ExprKind::Field { recv: value, ty: *ty, index: *index, name: name.into() }
+                let ty = instance(&value.ty, *ty);
+                ExprKind::Field { recv: value, ty, index: *index, name: name.into() }
             }
             Some(Member::VariantField { ty, by_tag }) => {
-                ExprKind::VariantField { recv: value, ty: *ty, name: name.into(), by_tag: by_tag.clone() }
+                let ty = instance(&value.ty, *ty);
+                ExprKind::VariantField { recv: value, ty, name: name.into(), by_tag: by_tag.clone() }
             }
             Some(Member::WorldState(state)) => ExprKind::WorldState { recv: value, state: *state },
             Some(Member::EventArg { by_rule }) => {
@@ -65,9 +67,12 @@ impl<'p> Code<'_, 'p> {
         if matches!(op, Prim::ListSort | Prim::ListSortBy) && all.last().is_none_or(|x| x.ty != LTy::Bool) {
             all.push(Expr::new(ExprKind::Bool(false), LTy::Bool, span));
         }
-        // `filter` and `map` of a Set give a Set.
+        // `filter` and `map` of a Set give a Set; what else is one was one before, as an item or the start of a `fold`.
+        let gives_set = *head == CoreHead::Set && matches!(op, Prim::ListFilter | Prim::ListMap);
         Ok(match ty.clone() {
-            LTy::Set(item) => Expr::prim(Prim::SetOfList, vec![Expr::prim(op, all, LTy::List(item), span)], ty, span),
+            LTy::Set(item) if gives_set => {
+                Expr::prim(Prim::SetOfList, vec![Expr::prim(op, all, LTy::List(item), span)], ty, span)
+            }
             _ => Expr::prim(op, all, ty, span),
         })
     }
@@ -84,6 +89,11 @@ impl<'p> Code<'_, 'p> {
         }
         Ok(out)
     }
+}
+
+/// The declared type of a value: what the program calls `declared` is one declaration for each list of arguments here.
+fn instance(of: &LTy, declared: TypeId) -> TypeId {
+    if let LTy::Named(t) = of { *t } else { declared }
 }
 
 /// A List, a Set or a range as the List of its items.

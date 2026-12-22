@@ -5,8 +5,10 @@ use super::call::built;
 use super::say::Why;
 use crate::ty::{Type, erase};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::{Num, Suffix};
 use spec_lang_ir::{
-    Callee, DeclRef, ErrorRef, Expr, ExprKind, OK_TAG, PatArg, Pattern, RuleId, SOME_TAG, TypeDef, TypeId, nearest,
+    Callee, DeclRef, ErrorRef, Expr, ExprKind, Field, OK_TAG, PatArg, Pattern, RuleId, SOME_TAG, TypeDef, TypeId,
+    nearest,
 };
 use spec_lang_syntax::Span;
 
@@ -31,7 +33,9 @@ impl<'p> Body<'_, 'p> {
     fn asks(&mut self, p: &'p Pattern) -> Option<Type> {
         Some(match p {
             Pattern::Variant { ty, .. } if *ty == self.p.option_type => Type::option(self.fresh()),
-            Pattern::Variant { ty, .. } if *ty != self.p.result_type => Type::Named(*ty, Vec::new()),
+            Pattern::Variant { ty, .. } if *ty != self.p.result_type => self.any_of(*ty),
+            Pattern::Record { ty, .. } => self.any_of(*ty),
+            Pattern::Range { .. } => Type::int(),
             Pattern::Tuple(items, _) => Type::Tuple(items.iter().map(|_| self.fresh()).collect()),
             Pattern::Value(x) => match &x.kind {
                 ExprKind::Int(_) => Type::int(),
@@ -49,7 +53,8 @@ impl<'p> Body<'_, 'p> {
     pub(super) fn pattern(&mut self, pattern: &'p Pattern, value: &Type) {
         match pattern {
             Pattern::Wild => {}
-            Pattern::Bind(name) => {
+            Pattern::Bind(name, span) => {
+                self.small_variant(name, *span, value);
                 let t = self.held(value.clone());
                 self.bind(name, t);
             }
@@ -85,8 +90,21 @@ impl<'p> Body<'_, 'p> {
                 self.pattern_args(args, &fields);
             }
             Pattern::Failure { error, args, span } => self.error(pattern, error, args, value, *span),
-            Pattern::Record { span, .. } | Pattern::Range { span, .. } => {
-                self.unsupported(*span, pattern.form());
+            Pattern::Record { ty, args, span } => {
+                let record = self.any_of(*ty);
+                if *value != Type::Never && !self.unify(value, &record) {
+                    self.pattern_mismatch(pattern, *span, value, &record);
+                }
+                let fields = built(self.p, Callee::Record(*ty)).map_or(&[][..], |(_, fields)| fields);
+                self.pattern_args(args, &self.typed_fields(fields, &record));
+            }
+            Pattern::Range { lo, hi, span, .. } => {
+                let whole = |n: &Num| n.suffix == Suffix::None && n.whole().is_ok();
+                if !(whole(lo) && whole(hi)) {
+                    self.unsupported(*span, "a pattern that is a range of anything but whole numbers");
+                } else if *value != Type::Never && !self.unify(value, &Type::int()) {
+                    self.pattern_mismatch(pattern, *span, value, &Type::int());
+                }
             }
         }
     }
@@ -133,18 +151,40 @@ impl<'p> Body<'_, 'p> {
             let given = reply.filter(|_| read).map_or(Type::Error, |rules| self.reply(&rules, span));
             return vec![("value", given)];
         }
-        let sum = Type::Named(ty, Vec::new());
+        let sum = self.any_of(ty);
         if *value != Type::Never && !self.unify(value, &sum) {
             self.pattern_mismatch(pattern, span, value, &sum);
         }
         let fields = built(p, Callee::Variant(ty, tag)).map_or(&[][..], |(_, fields)| fields);
-        fields.iter().map(|f| (f.name.as_str(), erase(p, &f.ty, &[]))).collect()
+        self.typed_fields(fields, &sum)
+    }
+
+    /// Fields that the declaration of `of` writes, each of its type there.
+    fn typed_fields(&self, fields: &'p [Field], of: &Type) -> Vec<(&'p str, Type)> {
+        let own = if let Type::Named(_, own) = of { own.as_slice() } else { &[] };
+        fields.iter().map(|f| (f.name.as_str(), erase(self.p, &f.ty, own))).collect()
+    }
+
+    /// A new name for a value whose variants are words in small letters may be one of them misspelt.
+    fn small_variant(&mut self, name: &str, span: Span, value: &Type) {
+        let Type::Named(ty, _) = self.known(value) else { return };
+        let TypeDef::Sum(variants) = &self.p.ty(ty).def else { return };
+        if variants.iter().any(|v| v.name.starts_with(char::is_uppercase)) {
+            return;
+        }
+        let names: Vec<String> = variants.iter().map(|v| v.name.clone()).collect();
+        let d = Diag::error("E-NAME-UNKNOWN", span, format!("no variant `{name}` of `{}`", self.p.ty(ty).info.name))
+            .with_expected(names.join(", "), name);
+        self.wrong(match nearest(name, names.iter()) {
+            Some(v) => d.with_edit(span, v.clone()).with_note(format!("did you mean `{v}`?")),
+            None => d.with_edit(span, "_").with_note("`_` takes the other values; a new name here is one misspelt"),
+        });
     }
 
     /// The failure in `Err(..)`. A name that an error of the program has would bind there and match every one.
     fn caught(&mut self, args: &'p [PatArg], span: Span) -> Vec<(&'p str, Type)> {
         for a in args {
-            if let Pattern::Bind(n) = &a.pattern
+            if let Pattern::Bind(n, _) = &a.pattern
                 && self.it.errors_named().contains(n)
             {
                 let d = Diag::error("E-NAME-AMBIG", span, format!("`{n}` is an error of the program"))

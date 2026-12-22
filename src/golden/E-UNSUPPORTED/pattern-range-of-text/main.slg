@@ -1,0 +1,4 @@
+fn half(name: Text) -> Int = match name {
+  "a"..="m" => 1; //~ E-UNSUPPORTED
+  _ => 2;
+}

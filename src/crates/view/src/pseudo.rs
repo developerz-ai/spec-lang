@@ -146,7 +146,7 @@ impl Printer<'_, '_> {
     fn pattern(&self, pat: &Pattern) -> String {
         match pat {
             Pattern::Wild => "_".to_string(),
-            Pattern::Bind(n) => n.clone(),
+            Pattern::Bind(n, _) => n.clone(),
             Pattern::Value(e) => self.expr(e, Level::Lowest),
             Pattern::Variant { ty, tag, args, .. } if args.is_empty() => self.f.variant_name(*ty, *tag),
             Pattern::Variant { ty, tag, args, .. } => {

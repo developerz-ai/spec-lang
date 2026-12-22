@@ -209,7 +209,7 @@ app Site(rules: [deliver, sweep]);
 | Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type |
 | Lambda | `it` for one unnested argument, else `x => ...` |
 | Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
-| Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both) |
+| Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both). Variants begin with a capital letter, names that a pattern binds with a small one |
 | Fail | `fail Err`; `x else fail Err`; a failure passes up by itself. What stands right of `x else` is one value or a `fail`; an operator there needs brackets: `(m[k] else 0) + 1` |
 | Logic | `and or not implies`; `a <= b <= c` means both, and a chain runs one way, without `!=`; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |
 | Modulo, bits | `mod`, `band bor bxor shl shr` (`%` is only percent) |
@@ -218,7 +218,7 @@ app Site(rules: [deliver, sweep]);
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
 | Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
 
-A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
+A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. A statement does something: it writes, has an effect, can fail or gives `()`; any other is E-TYPE-MISMATCH. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
 
 **Maths symbols** `≤ ≥ ≠ ∈ ∧ ∨ ¬ ⇒ → × ÷ µs` are accepted; the formatter prints ASCII, which measured no worse. `² ³ ± °C` stay.
 

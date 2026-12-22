@@ -23,13 +23,19 @@ fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<F
     Ok(out)
 }
 
+/// Whether what is being lowered is a generic declaration itself, not one made of it.
+fn is_template(low: &Lowerer<'_>, generics: &[ir::Generic]) -> bool {
+    !generics.is_empty() && low.targs.is_empty()
+}
+
 pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
     let prog = low.prog;
     let d = prog.ty(id);
-    refuse::declaration(&d.info, &d.generics)?;
+    refuse::declaration(&d.info)?;
     let info = low.info(&d.info);
     let builtin = id == prog.option_type || id == prog.result_type;
     let def = match &d.def {
+        _ if is_template(low, &d.generics) => TypeDef::Template,
         _ if builtin => {
             let ir::TypeDef::Sum(vs) = &d.def else { return Err(spec_lang_diag::Diag::load("bad built-in type")) };
             let variants = vs.iter().map(|v| Variant { name: v.name.clone(), fields: Vec::new(), height: 1 }).collect();
@@ -62,11 +68,12 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
-    let (src, self_ty) = {
-        let s = &low.claims[id.index()];
-        (s.src, s.self_ty.clone())
-    };
     let prog = low.prog;
+    let (src, self_ty, targs) = {
+        let s = &low.claims[id.index()];
+        (s.src, s.self_ty.clone(), s.of.args.iter().map(|a| spec_lang_types::arg(prog, a, &[])).collect())
+    };
+    low.targs = targs;
     let text = prog.snippet(src.expr.span).to_string();
     let decl = format!("{}: claim `{text}`", prog.module(src.module).name);
     let mut t = Code::new(low, decl);
@@ -78,7 +85,7 @@ pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
 pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {
     let prog = low.prog;
     let d = prog.constant(id);
-    refuse::declaration(&d.info, &[])?;
+    refuse::declaration(&d.info)?;
     let info = low.info(&d.info);
     let declared = d.ty.as_ref().map(|t| low.dty(t));
     let value = Code::new(low, info.qualified.clone()).expr(&d.value)?;
@@ -88,7 +95,7 @@ pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {
 pub(super) fn lower_state(low: &mut Lowerer<'_>, id: StateId) -> R<State> {
     let prog = low.prog;
     let d = prog.state(id);
-    refuse::declaration(&d.info, &[])?;
+    refuse::declaration(&d.info)?;
     refuse::state(d)?;
     let info = low.info(&d.info);
     let ty = low.erase(&d.ty);
@@ -163,9 +170,13 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let d = prog.func(id);
     refuse::func(d)?;
     let info = low.info(&d.info);
+    let template = is_template(low, &d.generics);
     let mut t = Code::new(low, info.qualified.clone());
-    let params = params(&mut t, &d.params)?;
-    let (body, result, result_check) = body(&mut t, &[], &d.body, &d.info, &d.result, &d.uses)?;
+    let (params, (body, result, result_check)) = if template {
+        (Vec::new(), (Body::Template, LTy::Unit, None))
+    } else {
+        (params(&mut t, &d.params)?, body(&mut t, &[], &d.body, &d.info, &d.result, &d.uses)?)
+    };
     // `refuse::func` lets through nothing that would fill the empty ones.
     Ok(Func {
         info,

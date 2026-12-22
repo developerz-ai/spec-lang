@@ -238,16 +238,20 @@ fn change() -> Int = { var m: Map[Int, List[Int]] = Map(); m[1].push(2); return 
 }
 
 #[test]
-fn a_match_stops_unless_its_arms_cover_the_value() {
+fn a_match_may_stop_unless_whole_variants_cover_the_value() {
     let p = program(
         "type S = A(n: Int) | B | C;
 fn all(s: S) -> Int = match s { A(n) => n; B => 1; C => 2; }
-fn one(s: S) -> Int = match s { A(1) => 1; A(n) => n; B => 1; }
-fn some(s: S) -> Int = match s { A(1) => 1; B => 1; C => 2; }
+fn one(s: S) -> Int = match s { A(1) => 1; A(n) => n; B => 1; C => 2; }
+fn inside(b: Option[Bool]) -> Int = match b { Some(true) => 1; Some(false) => 2; none => 0; }
+fn numbers(n: 1..=3) -> Int = match n { 1 => 1; 2..=3 => 2; }
 fn rest(s: S) -> Int = match s { A(1) => 1; _ => 0; }
 fn bools(b: Bool) -> Int = match b { true => 1; false => 0; }",
     );
-    for (name, stops) in [("all", false), ("one", true), ("some", true), ("rest", false), ("bools", false)] {
+    // The types say that each of them is covered; what is asked here is only the first look at each arm.
+    for (name, stops) in
+        [("all", false), ("one", false), ("inside", true), ("numbers", true), ("rest", false), ("bools", false)]
+    {
         assert_eq!(p.of_fn(name).stops, stops, "{name}");
     }
 }

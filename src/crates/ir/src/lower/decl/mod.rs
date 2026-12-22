@@ -86,17 +86,20 @@ impl Lowerer {
             return None;
         }
         parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
-        if decl.generics.is_some() && !self.core {
-            self.err(IrError::unsupported(decl.span, "generic parameters"));
-            return None;
-        }
+        let generics = match self.declared_generics(decl) {
+            Ok(generics) => generics,
+            Err(e) => {
+                self.err(e);
+                return None;
+            }
+        };
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let r = match kind.as_str() {
             "type" => self.declare_type(info),
             "const" => self.declare_const(info),
             "state" => self.declare_state(info),
-            "fn" => self.declare_fn(info),
+            "fn" => self.declare_fn(info, generics),
             "rule" => self.declare_rule(info),
             "test" => self.declare_test(info),
             "law" => self.declare_law(info),

@@ -122,8 +122,8 @@ St-Return   e ⇐ declared result ;  O += { Φ ⊨ @post[e/result] }
             a body or block that can end without one gives ()
 St-Dead     nothing stands behind a statement that always leaves: `return`, `fail`, `while true`, an if or
             match whose every branch leaves                                                 E-MATCH-DEAD
-St-Check    a comparison, a member or an operator that gives a Bool is no statement of a test or a law: it
-            says something and nothing asks whether it holds. Write `assert`             E-TYPE-MISMATCH
+St-Acts     a statement e; writes, has an effect, can fail or gives () (§8). In a test or a law a member that
+            gives a Bool is none either: nothing asks whether it holds. Write `assert`   E-TYPE-MISMATCH
 ```
 
 A write to `state` kills the facts in Φ that mention that path.
@@ -173,7 +173,9 @@ P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
 P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
 ```
 
-Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
+Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness; the edit adds an arm for each, `Held(by, until) => ?on_held;`, so that only the checks that reach one are blocked. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
+
+**First letters.** A variant begins with a capital letter and the `x` of `P-Bind` with a small one, so a misspelt variant is `E-NAME-UNKNOWN` and never a name that takes the rest. A sum that breaks this is `E-NAME-KIND`. Two exceptions: `none`, and the sums that a note or a call takes as a word (`floor`, `wrap`), which a `vocab.slg` or a module that declares notes may write in small letters, all of them. Over such a sum `P-Bind` is refused; `_` takes the rest.
 
 ## 7. Places and `mut`
 
@@ -211,6 +213,8 @@ E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) i
 
 **Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
 
+**Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
+
 ## 9. Notes, holes and `pub`
 
 ```text
@@ -227,7 +231,8 @@ N-Access            a declaration someone can call in to (a calling trigger, an 
 
 ```text
 H-Hole     ?h ⇐ T  for any T, with ε = F = ∅ and no obligations; in synthesis position
-           without an expected type: E-HOLE-TYPE (annotate the let or the result)
+           without an expected type: E-HOLE-TYPE (annotate the let or the result);
+           a statement `?h;` stands for statements and gives ()
            claims that depend on ?h are `stated`.     sketch: allowed.     release: E-HOLE
 
 Pub        a pub declaration writes every parameter type, its result, @uses and @fails.

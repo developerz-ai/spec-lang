@@ -3,6 +3,7 @@
 
 use super::{Code, R, id32};
 use crate::node::*;
+use crate::prim::Prim;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
 use spec_lang_ir::Pattern as P;
@@ -25,7 +26,7 @@ impl<'p> Code<'_, 'p> {
         };
         match p {
             P::Wild => Ok(()),
-            P::Bind(n) => {
+            P::Bind(n, _) => {
                 self.bind(n, ty.clone());
                 out.steps.push(PatStep::Bind { name: n.clone(), path: path.to_vec(), ty: ty.clone() });
                 Ok(())
@@ -36,6 +37,8 @@ impl<'p> Code<'_, 'p> {
                 Ok(())
             }
             P::Variant { ty: t, tag, args, .. } => {
+                // The instance the value is of; a value that never comes is of none.
+                let own = if let LTy::Named(own) = ty { own } else { t };
                 // The fields of this variant, each with its type at this use.
                 let fields: Vec<(String, LTy)> = if *t == prog.option_type {
                     let inside = match ty {
@@ -62,12 +65,32 @@ impl<'p> Code<'_, 'p> {
                     let Some(v) = vs.get(*tag as usize) else {
                         return Err(self.unsupported(span, "no such variant"));
                     };
-                    v.fields.iter().map(|f| (f.name.clone(), self.low.erase(&f.ty))).collect()
+                    v.fields.iter().map(|f| (f.name.clone(), self.low.field(*own, &f.ty))).collect()
                 };
-                out.steps.push(PatStep::Tag { path: path.to_vec(), ty: *t, tag: *tag });
-                self.pat_args(args, &fields, span, out, |i| at(PathStep::VariantField { ty: *t, tag: *tag, index: i }))
+                out.steps.push(PatStep::Tag { path: path.to_vec(), ty: *own, tag: *tag });
+                self.pat_args(args, &fields, span, out, |i| {
+                    at(PathStep::VariantField { ty: *own, tag: *tag, index: i })
+                })
             }
-            P::Record { .. } | P::Range { .. } => Err(self.unsupported(span, p.form())),
+            P::Record { ty: t, args, .. } => {
+                let own = if let LTy::Named(own) = ty { own } else { t };
+                let ir::TypeDef::Record(declared) = &prog.ty(*t).def else {
+                    return Err(self.unsupported(span, "a record pattern on a type that is no record"));
+                };
+                let fields: Vec<(String, LTy)> =
+                    declared.iter().map(|f| (f.name.clone(), self.low.field(*own, &f.ty))).collect();
+                self.pat_args(args, &fields, span, out, |i| at(PathStep::Field { ty: *own, index: i }))
+            }
+            P::Range { lo, hi, inclusive, span } => {
+                let end = |n: &ir::num::Num| match n.whole() {
+                    Ok(n) => Ok(Expr::new(ExprKind::Int(n), LTy::Int, *span)),
+                    Err(_) => Err(self.unsupported(*span, "a pattern that is a range of anything but whole numbers")),
+                };
+                let (lo, hi) = (end(lo)?, end(hi)?);
+                let (path, by) = (path.to_vec(), Prim::RangeHas);
+                out.steps.push(PatStep::Within { path, lo, hi, inclusive: *inclusive, by });
+                Ok(())
+            }
             P::Tuple(ps, _) => {
                 let items = match ty {
                     LTy::Tuple(ts) => ts.clone(),

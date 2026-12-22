@@ -210,7 +210,7 @@ impl Numbers {
 
     fn pattern(&mut self, p: &mut Pattern) {
         match p {
-            Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
+            Pattern::Wild | Pattern::Bind(..) | Pattern::Range { .. } => {}
             Pattern::Value(e) => self.expr(e),
             Pattern::Variant { args, .. }
             | Pattern::Record { args, .. }

@@ -38,11 +38,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f11-list-access` | 55 | `size first last get [i] contains find position take drop reversed +`, `push insert remove`, `Missing` |
 | `f12-list-transform` | 50 | `filter map flat_map fold sum min max all any`, order kept, ties to the earliest, empty lists |
 | `f13-list-order` | 34 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
-| `f14-set` | 29 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
+| `f14-set` | 30 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
 | `f15-map` | 26 | ascending keys, `Missing` and `else`, `m[k] = v`, `m[k].f = v`, record and tuple keys, maps in maps |
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
 | `f17-equality-order` | 16 | structural `==`; the one order of Bool, Int, Text, records, sums, lists, tuples, options, sets |
-| `f18-lambdas` | 22 | `it`, named and two-argument lambdas, block bodies, captured locals, parameters and state, nesting |
+| `f18-lambdas` | 23 | `it`, also in the holes of a text, named and two-argument lambdas, block bodies, captured locals, parameters and state, nesting |
 | `f19-loops-var-return` | 51 | `let var for while`, the looped collection read once, `return` from nested loops, `return;` in a rule, recursion |
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
@@ -93,8 +93,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
+| `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record; no printer has it yet |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
+| `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none; TypeScript prints it, the other printers refuse it |
 | `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop; TypeScript prints it, the other printers refuse it |
+| `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_`; TypeScript prints both, the other printers refuse them |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply; TypeScript prints it, the other printers refuse it |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |

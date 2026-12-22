@@ -1,0 +1,7 @@
+// The arguments say what a type parameter stands for, or it is written; what stands around the call never says it.
+fn empty[T]() -> List[T] = [];
+fn count[T](xs: List[T]) -> Int = xs.size;
+fn named() -> List[Int] = empty(); //~ E-TYPE-AMBIG
+fn nobody_says() -> Int = count([]); //~ E-TYPE-AMBIG
+fn written() -> Int = count[Int]([]) + empty[Text]().size;
+fn last[T](xs: List[T], n: Int) = if n <= 0 then xs[0] else last(xs, n - 1); //~ E-TYPE-AMBIG

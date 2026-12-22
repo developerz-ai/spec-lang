@@ -123,11 +123,11 @@ impl<'l> Machine<'l> {
                 | DTy::Qty(..)
                 | DTy::Between { .. }
                 | DTy::FloatRange { .. }
-                | DTy::Len { .. }
-                | DTy::Func(..),
+                | DTy::Len { .. },
                 _,
             ) => Err(new_type(ty)),
-            (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
+            (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
+            (DTy::Func(..), _) => no("a function"),
             (DTy::Trace(_), _) => no("a Trace"),
         }
     }

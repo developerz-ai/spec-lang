@@ -1,0 +1,39 @@
+// What a claim, a default and an alias of a generic type say is said of each type it is used at. A type argument that is
+// written with a claim keeps it.
+
+type Few[T] = List[T] where self.size <= 2;
+
+type Shelf[T](name: Text = "top", items: Few[T] = [], last: Option[T] = none);
+
+fn put[T](s: Shelf[T], x: T) -> Shelf[T] = s.with(items: s.items + [x], last: Some(x));
+
+fn ends[T](xs: Few[T]) -> Option[(T, T)] = if xs.size == 0 then none else Some((xs.first, xs.last));
+
+fn count_by[T](xs: List[T], of: T -> Text) -> Map[Text, Int] = {
+  var counts: Map[Text, Int] = Map();
+  for x in xs { counts[of(x)] = (counts.get(of(x)) else 0) + 1; }
+  return counts;
+}
+
+state shelves: Map[Int, Shelf[Text]];
+
+@guard((shelves.get(n) else Shelf()).items.size < 2 else Full)
+rule add(n: Int, x: Text) = {
+  shelves[n] = put(shelves.get(n) else Shelf(), x);
+}
+
+test two_are_put = {
+  assert put(put(Shelf(), 1), 2) == Shelf(items: [1, 2], last: Some(2));
+  add(1, "a");
+  add(1, "b");
+  add(1, "c") -> fail Full;
+  assert shelves[1].items == ["a", "b"] and ends(shelves[1].items) == Some(("a", "b"));
+}
+
+law few_stay_few(t: Trace[add]) =
+  t.states.all(it.shelves.values.all(s => s.items.size <= 2));
+
+test counted = {
+  assert count_by([1, 2, 12], n => if n < 10 then "one digit" else "more")
+    == Map("more" -> 1, "one digit" -> 2);
+}

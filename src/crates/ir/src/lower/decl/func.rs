@@ -7,11 +7,12 @@ use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, R};
 use crate::program::*;
+use crate::ty::Generic;
 use spec_lang_syntax::ast::{self, Tail};
 
 impl Lowerer {
-    pub(super) fn declare_fn(&mut self, info: DeclInfo) -> DeclRef {
-        self.prog.fns.push(FnDecl::new(info));
+    pub(super) fn declare_fn(&mut self, info: DeclInfo, generics: Vec<Generic>) -> DeclRef {
+        self.prog.fns.push(FnDecl { generics, ..FnDecl::new(info) });
         DeclRef::Fn(FnId(next_id(self.prog.fns.len() - 1)))
     }
 
@@ -19,7 +20,6 @@ impl Lowerer {
         let params = self.lower_params(m, decl)?;
         let result = self.lower_result(m, decl)?;
         let x = &mut self.prog.fns[f.index()];
-        x.generics.clone_from(&self.generics);
         x.params = params;
         x.result = result;
         Ok(())

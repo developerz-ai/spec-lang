@@ -1,0 +1,4 @@
+type Level = low | High; //~ E-NAME-KIND
+type Seat = Free | sold; //~ E-NAME-KIND
+@allows(fn)
+note cost(is: Level);

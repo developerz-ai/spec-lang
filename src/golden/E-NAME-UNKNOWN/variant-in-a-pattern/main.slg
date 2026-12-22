@@ -1,0 +1,10 @@
+// It would bind a new name and take the rest, so nothing would say that `Low` has no arm.
+type Load = Low | Normal | High(by: Int);
+fn units(l: Load) -> Int = match l {
+  High(_) => 0;
+  Normal => 1;
+  Lwo => 2; //~ E-NAME-UNKNOWN
+}
+fn is_low(l: Load) -> Bool = l.is(Lwo); //~ E-NAME-UNKNOWN
+fn inside(l: Option[Load]) -> Bool = l.is(Some(Normla)); //~ E-NAME-UNKNOWN
+fn first(l: (Load, Int)) -> Bool = l.is((Rest, _)); //~ E-NAME-UNKNOWN

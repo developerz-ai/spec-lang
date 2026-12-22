@@ -7,18 +7,24 @@ use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_types::Type;
 use std::rc::Rc;
 
 impl Interp<'_> {
     pub(crate) fn eval_call(
         &mut self,
         env: &mut Env,
+        e: &Expr,
         callee: Callee,
         targs: &[TyArg],
         args: &[Option<Expr>],
-        span: spec_lang_syntax::Span,
     ) -> Halted<Value> {
-        let targs = env.args(targs);
+        let span = e.span;
+        let targs = match callee {
+            _ if !targs.is_empty() => env.args(targs),
+            Callee::Record(_) | Callee::Variant(..) => self.parts_of(env, e),
+            _ => env.found(self.typed.inst(e)),
+        };
         let mut vals = Vec::with_capacity(args.len());
         for a in args {
             vals.push(match a {
@@ -55,6 +61,14 @@ impl Interp<'_> {
             Callee::Token => self.token_of(vals, span),
             Callee::Word(w) => self.word(w, vals, span),
             Callee::OnType(w, op) => self.on_type(w, op, vals, span),
+        }
+    }
+
+    /// The type arguments of the declared type that `e` gives.
+    fn parts_of(&self, env: &Env, e: &Expr) -> Vec<TyArg> {
+        match self.typed.ty(e) {
+            Some(Type::Named(_, args)) => env.found(args),
+            _ => Vec::new(),
         }
     }
 
@@ -105,12 +119,8 @@ impl Interp<'_> {
     }
 
     /// `r.with(f: v)`: a copy of a record with fields changed, claims checked.
-    pub(crate) fn with(
-        &mut self,
-        r: Value,
-        changes: Vec<(String, Value)>,
-        span: spec_lang_syntax::Span,
-    ) -> Halted<Value> {
+    pub(crate) fn with(&mut self, env: &Env, e: &Expr, r: Value, changes: Vec<(String, Value)>) -> Halted<Value> {
+        let (span, targs) = (e.span, self.parts_of(env, e));
         let Value::Record(t, vals) = r else {
             return Err(runtime(span, format!("`.with` needs a record, found {}", show(self.prog, &r))));
         };
@@ -127,7 +137,7 @@ impl Interp<'_> {
                 )
                 .into());
             };
-            self.check_field(&fields[i], &[], &v, span)?;
+            self.check_field(&fields[i], &targs, &v, span)?;
             vals[i] = v;
         }
         Ok(Value::Record(t, Rc::new(vals)))

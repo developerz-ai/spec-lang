@@ -16,7 +16,7 @@ pub use text::{TyText, dim_text};
 
 use crate::expr::Expr;
 use crate::ids::{ClaimId, ModuleId, RuleId, StateId, TypeId};
-use crate::num::{ArithError, Currency, Dim, Ratio, Word};
+use crate::num::{ArithError, Currency, Dim, DimAtom, Ratio, Word};
 use spec_lang_syntax::Span;
 use std::borrow::Cow;
 
@@ -170,6 +170,17 @@ pub struct Generic {
     pub name: String,
     pub bound: Bound,
     pub span: Span,
+}
+
+impl Generic {
+    /// The argument that leaves this parameter, the `i`-th, as it is: what it stands for in its own declaration.
+    pub fn itself(&self, i: u32) -> TyArg {
+        match self.bound {
+            Bound::Type | Bound::Number | Bound::Key => TyArg::Ty(Ty::Param(i)),
+            Bound::Dim | Bound::Currency => TyArg::Dim(Dim::product([(DimAtom::Param(i), 1)]).unwrap_or_default()),
+            Bound::Int => TyArg::Size(Size::Param(i)),
+        }
+    }
 }
 
 /// What an argument for a generic parameter must be.

@@ -147,6 +147,69 @@ fn out_line_is_a_named_effect_and_out_text_reads_its_pretend() {
 }
 
 #[test]
+fn an_instance_is_made_once_for_each_list_of_arguments_behind_the_programs() {
+    let (_, l) = lir("type Pair[A, B](first: A, second: B);
+fn swap[A, B](p: Pair[A, B]) -> Pair[B, A] = Pair(p.second, p.first);
+fn never_called[A](a: A) -> A = a;
+fn there_and_back(n: Int) -> Pair[Int, Text] = swap(swap(Pair(n, \"a\")));
+type Names = List[Text];
+fn again(n: Int, xs: Names) -> Pair[Names, Int] = swap(Pair(n, xs));
+test same = { assert there_and_back(3) == Pair(3, \"a\") and again(1, []).second == 1; }");
+    let types: Vec<&str> = l.types.iter().skip(2).map(|t| t.info.qualified.as_str()).collect();
+    assert_eq!(
+        types,
+        [
+            "m.Pair",
+            "m.Names",
+            "m.Pair[Int, Text]",
+            "m.Pair[Text, Int]",
+            "m.Pair[List[Text], Int]",
+            "m.Pair[Int, List[Text]]"
+        ]
+    );
+    let fns: Vec<&str> = l.fns.iter().map(|f| f.info.qualified.as_str()).collect();
+    let own = ["m.swap", "m.never_called", "m.there_and_back", "m.again"];
+    assert_eq!(fns[..4], own);
+    assert_eq!(fns[4..], ["m.swap[Text, Int]", "m.swap[Int, Text]", "m.swap[Int, List[Text]]"]);
+    assert!(l.types.iter().skip(4).all(|t| t.info.name == "Pair" && t.info.args.len() == 2));
+    green(&l);
+}
+
+/// What reads, builds, copies, matches or writes a value names the instance it is of: nothing is of a generic type.
+#[test]
+fn no_node_names_a_generic_declaration() {
+    let (_, l) = lir("type Pair[T](first: T, second: T);
+type Tree[T] = Leaf | Node(item: T, next: Pair[Tree[T]]);
+state best: Pair[Int] = Pair(1, 2);
+rule raise(n: Int) = { best.second = n; best = best.with(first: best.second + n); }
+fn first[T](t: Tree[T]) -> Option[T] = match t { Leaf => none; Node(x, _) => Some(x); }
+fn depth[T](t: Tree[T]) -> Int = if t.is(Node(_, _)) then 1 + depth(t.next.first) else 0;
+law kept(t: Trace[raise]) = t.steps.all(s => s.after.best.second == s.event.n);
+test grows = { raise(3); let t = Node(1, Pair(Leaf, second: Leaf)); assert first(t) == Some(1) and depth(t) == 1; }");
+    let text = spec_lang_lir::print::json::program(&l).to_string();
+    for (id, _) in l.types.iter().enumerate().filter(|(_, t)| matches!(t.def, TypeDef::Template)) {
+        let named = format!("\"type\":{id}");
+        let ends = |at: usize| !text[at + named.len()..].starts_with(|c: char| c.is_ascii_digit());
+        assert!(!text.match_indices(&named).any(|(at, _)| ends(at)), "a node names the type {id}");
+    }
+    green(&l);
+}
+
+/// A value of `Pair[Seat]` is made as a `Pair[Int]`, so nothing would check it for being a seat.
+#[test]
+fn a_claim_inside_a_type_argument_is_refused() {
+    for (text, what) in [
+        ("state best: Pair[Seat] = Pair(1);", "the type `Pair[Seat]`"),
+        ("fn made(n: Int) -> Int = Pair[Seat](n).first;", "a type argument with a claim"),
+        ("fn made(n: Int) -> Int = same[List[1..=3]]([n]).size;", "a type argument with a claim"),
+    ] {
+        let src = format!("type Seat = 1..=3;\ntype Pair[T](first: T);\nfn same[T](x: T) -> T = x;\n{text}");
+        let errors = spec_lang_lir::lower(&program(&src)).unwrap_err();
+        assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains(what)), "{text}: {errors:?}");
+    }
+}
+
+#[test]
 fn a_foreign_body_is_an_extern_and_blocks_its_check() {
     let (_, l) = lir("@cases(1 -> 2)\nfn f(n: Int) -> Int = foreign c \"lib#twice\";");
     let f = l.fns.iter().find(|f| f.info.name == "f").unwrap();

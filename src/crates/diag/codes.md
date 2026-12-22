@@ -18,7 +18,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NAME-AMBIG` | a name is declared twice (a field of one record or variant too), is bound both here and by `use` (in an expression, a pattern or a place), names a handler two libraries offer, or a handler of which no single pretend can answer and the test names none | `30` section 2 |
 | `E-NAME-SHADOW` | a local reuses a name already in scope, or a body calls a core free name its local has taken | card, Expressions: no shadowing; core free names |
 | `E-NAME-PRIVATE` | a name of another module that is not `pub` (tests and states excepted) | `30` section 2 |
-| `E-NAME-KIND` | a name is used as something it is not (a type as a value, a rule as a type, `fail(...)` as a pattern) | `30` section 2 |
+| `E-NAME-KIND` | a name is used as something it is not (a type as a value, a rule as a type, `fail(...)` as a pattern); a variant whose first letter is that of a name a pattern binds | `30` section 2 |
 | `E-UNIT-ROUND` | what has more digits than its place keeps: a literal (`0.5ns`, `0.125USD`), or a product or quotient nobody has rounded | `30` section 5, units; `28`, Time |
 | `E-UNIT-MISMATCH` | two units or currencies that do not agree | `30` section 5, units |
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
@@ -32,8 +32,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NOTE-ARG` | what stands in the parentheses of a note or a trigger: an argument that is missing, given twice, of no parameter or not of its type, claims included; a clause of a core note in another form | `30` section 9 |
 | `E-NOTE-DUP` | a note that may appear once appears twice | `30` section 9, N-Once |
 | `E-TYPE-ARITY` | a call or case gives too many, too few, unknown or repeated arguments; an item of a tuple, or an argument of a type, has a name | `30` section 4, T-Call |
-| `E-MATCH-DEAD` | an arm of a `match` never runs: the one before it is `_`, or a new name, which binds every value (a misspelt variant); a statement never runs: the ones before it always leave | `30` section 4, T-Match |
-| `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement of a test says something and nothing asks whether it holds | `30` sections 3 and 4 |
+| `E-MATCH-DEAD` | an arm of a `match` never runs: those before it take all its values, `_` or a new name (a misspelt variant) every value, or no value of the type is like that; a statement never runs: the ones before it always leave | `30` section 4, T-Match |
+| `E-MATCH-MISSING` | a value that no arm of a `match` takes; the arms to write are the edit | `30` section 6 |
+| `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement that does nothing: it gives a value, writes nothing, has no effect and cannot fail; a statement of a test says something and nothing asks whether it holds | `30` sections 3 and 4 |
 | `E-TYPE-AMBIG` | what is done with a value needs its type, and nothing says it: `[].first.size` | `30` section 3 |
 | `E-HOLE-TYPE` | a hole where no type is expected and none is written | `30` section 4 |
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
@@ -94,7 +95,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 
 | Code | Means | Owner |
 |---|---|---|
-| `E-MATCH-MISSING` | the arms leave a value out; names one | types |
 | `E-FAIL-UNDECLARED` | a `pub` declaration can fail with an error its guards and `@fails` do not name | types |
 | `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
 | `E-CLAIM-PRE` | a caller broke a `@pre` | types |

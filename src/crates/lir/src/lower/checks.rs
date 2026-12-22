@@ -11,7 +11,7 @@ use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
     let d = prog.test(id);
-    refuse::declaration(&d.info, &[])?;
+    refuse::declaration(&d.info)?;
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let mut given = Vec::new();
@@ -63,7 +63,7 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
-    refuse::declaration(&d.info, &[])?;
+    refuse::declaration(&d.info)?;
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let Some((trace, set)) = d.trace() else {

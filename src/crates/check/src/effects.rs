@@ -183,7 +183,12 @@ fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
 }
 
 /// What a call evaluates beside its body.
-fn checked<'a>(params: &'a [Param], guards: &'a [Guard], pre: &'a [Contract], post: &'a [Contract]) -> Vec<&'a Expr> {
+pub(crate) fn checked<'a>(
+    params: &'a [Param],
+    guards: &'a [Guard],
+    pre: &'a [Contract],
+    post: &'a [Contract],
+) -> Vec<&'a Expr> {
     let guards = guards.iter().flat_map(|g| std::iter::once(&g.cond).chain(g.error.args.iter().flatten()));
     let defaults = params.iter().filter_map(|x| x.default.as_ref());
     defaults.chain(guards).chain(pre.iter().chain(post).map(|c| &c.cond)).collect()

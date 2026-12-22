@@ -375,8 +375,14 @@ impl<'l> Machine<'l> {
                         return Ok(false);
                     }
                 }
-                PatStep::Within { lo, .. } => {
-                    return Err(Diag::unsupported(lo.span, "a pattern that is a range").into());
+                PatStep::Within { path, lo, hi, inclusive, .. } => {
+                    let ends = (self.eval(env, lo)?, self.eval(env, hi)?);
+                    let (Some(Value::Int(n)), (Value::Int(from), Value::Int(to))) = (at(v, path), ends) else {
+                        return Err(Diag::unsupported(lo.span, "a pattern that is a range of other than Int").into());
+                    };
+                    if n < from || n > to || (n == to && !inclusive) {
+                        return Ok(false);
+                    }
                 }
                 PatStep::Never => return Ok(false),
                 PatStep::Bind { name, path, .. } => match at(v, path) {

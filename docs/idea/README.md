@@ -56,7 +56,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Kinds** | | |
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
-| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, a type parameter, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/type-generic, E-UNSUPPORTED/nested-declarations |
+| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
+| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |
@@ -106,7 +108,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Float`, `sqrt` | yes | num-float |
 | `Bytes` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-token |
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
-| `Replicated[T, how]`, function types | refused | E-NAME-UNKNOWN/type-replicated, E-UNSUPPORTED/type-function |
+| `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
 | `let var for while return assert` | yes | f19-loops-var-return |
@@ -121,7 +123,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a pattern as a lambda's parameter | refused | E-UNSUPPORTED/lambda-pattern |
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
 | a `.is(...)` that binds a name | yes | types-is-bindings |
-| patterns: range, record | refused | E-UNSUPPORTED/pattern-range, E-UNSUPPORTED/pattern-record |
+| patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
+| a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h` | yes | num-time |
@@ -149,7 +152,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 
-A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is refused before anything runs; units, decimals and generic declarations are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
+A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

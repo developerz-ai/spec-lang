@@ -7,8 +7,10 @@ use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, Named};
+use crate::lower::pattern::no_item_names;
 use crate::lower::scope::Binding;
 use crate::num::Word;
+use crate::ty::TyArg;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -38,6 +40,11 @@ impl Lowerer {
                 }
                 _ => {}
             }
+        }
+        if let AK::Index(of, targs) = &callee.kind
+            && let Some(Ok(Binding::Decl(d))) = self.binding_of(cx, of)
+        {
+            return self.lower_instance(cx, d, of, targs, args, span);
         }
         if let AK::Field(recv, name) = &callee.kind
             && let Some(effect) = self.effect_of(cx, recv, name, true, span)?
@@ -136,6 +143,32 @@ impl Lowerer {
     fn member_choice(&self, name: &str, at: usize, a: &ast::Arg) -> Option<Expr> {
         let named = a.name.as_ref().map(|n| n.name.as_str());
         self.prog.core.members.asked(name, at, named).find_map(|ty| self.core_choice(ty, &a.value))
+    }
+
+    /// `first[Int](xs)`: a call that writes the type arguments. `f[k](x)` of anything but a function or a record type
+    /// calls what an index gives.
+    fn lower_instance(
+        &mut self,
+        cx: &mut Cx,
+        d: DeclRef,
+        of: &ast::Expr,
+        targs: &[ast::Arg],
+        args: &[ast::Arg],
+        span: Span,
+    ) -> R<Expr> {
+        let (callee, takes) = match d {
+            DeclRef::Fn(f) => (Callee::Fn(f), self.prog.func(f).generics.len()),
+            DeclRef::Type(t) if self.sigs.contains_key(&Callee::Record(t)) => {
+                (Callee::Record(t), self.prog.ty(t).generics.len())
+            }
+            DeclRef::Type(_) => return Err(IrError::error("E-NAME-KIND", of.span, "this cannot be called")),
+            _ => return Err(IrError::unsupported(span, "calling the value of an expression")),
+        };
+        no_item_names(targs)?;
+        self.type_arity(takes, targs.len(), of, of.span)?;
+        let written = targs.iter().map(|a| Ok(TyArg::Ty(self.lower_ty(cx.module, &a.value)?))).collect::<R<_>>()?;
+        let args = self.bind_args(cx, callee, args, span)?;
+        Ok(Expr::new(ExprKind::Call { callee, targs: written, args }, span))
     }
 
     fn lower_map(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {

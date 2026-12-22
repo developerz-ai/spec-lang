@@ -3,11 +3,11 @@
 use super::expr::Goal;
 use super::member::{arguments, head};
 use super::say::Why;
-use super::{Body, Part, Returns};
+use super::{Body, Local, Part, Returns};
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    Block, Expect, Expr, ExprKind, MutOp, Place, PlaceRoot, PlaceStep, Stmt, StmtArm, StmtKind, TypeDef,
+    Arm, Block, Expect, Expr, ExprKind, MutOp, Place, PlaceRoot, PlaceStep, Stmt, StmtArm, StmtKind, TypeDef,
 };
 use spec_lang_syntax::Span;
 
@@ -28,7 +28,14 @@ impl<'p> Body<'_, 'p> {
                 let d = Diag::error("E-TYPE-MISMATCH", close, "the block can end here without a value")
                     .with_expected(self.text(&want), "()")
                     .with_note("every way through it ends in a `return` or a `fail`");
-                return self.wrong(d);
+                // The last value stands there, as in languages where a block gives it.
+                return match b.stmts.last().map(|s| &s.kind) {
+                    Some(StmtKind::Expr(e)) if self.it.typed.ty(e).is_some_and(|t| self.it.solver.could(t, &want)) => {
+                        let start = Span { hi: e.span.lo, ..e.span };
+                        self.wrong(d.with_edit(start, "return "))
+                    }
+                    _ => self.wrong(d),
+                };
             }
             return want;
         }
@@ -74,10 +81,7 @@ impl<'p> Body<'_, 'p> {
                 };
                 let never = t == Type::Never;
                 let t = self.held(t);
-                self.bind(name, t);
-                if let Some(l) = self.locals.last_mut() {
-                    l.guessed = ty.is_none();
-                }
+                self.locals.push(Local { name, ty: t, written: ty.as_ref(), guessed: ty.is_none() });
                 !never
             }
             StmtKind::Assign { place, value } => {
@@ -93,11 +97,7 @@ impl<'p> Body<'_, 'p> {
                 true
             }
             StmtKind::Match { scrutinee, arms } => self.match_stmt(scrutinee, arms),
-            StmtKind::Expr(e) => {
-                let t = self.synth(e);
-                self.alone(e, &t);
-                t != Type::Never
-            }
+            StmtKind::Expr(e) => self.alone(e) != Type::Never,
             StmtKind::Return(value) => {
                 self.give(value.as_ref(), s.span);
                 false
@@ -181,16 +181,56 @@ impl<'p> Body<'_, 'p> {
 
     fn match_stmt(&mut self, scrutinee: &'p Expr, arms: &'p [StmtArm]) -> bool {
         let value = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
+        let mut sound = value != Type::Error;
         let mut ends = arms.is_empty();
         for (i, arm) in arms.iter().enumerate() {
             ends |= self.part(Part::Arm(i), |b| {
                 b.scope(|b| {
-                    b.pattern(&arm.pattern, &value);
+                    sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.block(&arm.body)
                 })
             });
         }
+        if sound {
+            self.ask_arms(scrutinee, arms.iter().map(|a| (&a.pattern, a.span)).collect());
+        }
         ends
+    }
+
+    /// A `match` whose arms are values, as a statement: each arm is one by itself, so they may be of several types.
+    /// It is of their type where they have one.
+    fn match_alone(&mut self, e: &'p Expr, scrutinee: &'p Expr, arms: &'p [Arm]) -> Type {
+        let value = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
+        let mut sound = value != Type::Error;
+        let mut all = Type::Never;
+        for (i, arm) in arms.iter().enumerate() {
+            let t = self.part(Part::Arm(i), |b| {
+                b.scope(|b| {
+                    sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
+                    b.alone(&arm.value)
+                })
+            });
+            all = match (all, t) {
+                (Type::Never, t) => t,
+                (all, Type::Never) => all,
+                (all, t) if self.known(&all) == self.known(&t) => all,
+                _ => Type::Unit,
+            };
+        }
+        if sound {
+            self.ask_arms(scrutinee, arms.iter().map(|a| (&a.pattern, a.span)).collect());
+        }
+        self.it.set(e, &all);
+        all
+    }
+
+    /// A value as a statement. A hole in the place of statements gives nothing.
+    fn alone(&mut self, e: &'p Expr) -> Type {
+        match &e.kind {
+            ExprKind::Match { scrutinee, arms } => self.match_alone(e, scrutinee, arms),
+            ExprKind::Hole { ty: None, .. } => self.check(e, &Type::Unit, Why::Place),
+            _ => self.synth(e),
+        }
     }
 
     /// `for x in iter`: what `x` is.
@@ -211,28 +251,6 @@ impl<'p> Body<'_, 'p> {
                 }
                 self.wrong(d)
             }
-        }
-    }
-
-    /// A statement of a test or of a law that only says something: nobody asks whether it holds.
-    fn alone(&mut self, e: &'p Expr, t: &Type) {
-        let says = |e: &Expr| {
-            matches!(
-                e.kind,
-                ExprKind::Compare(..)
-                    | ExprKind::Binary(..)
-                    | ExprKind::Unary(..)
-                    | ExprKind::Is { .. }
-                    | ExprKind::Method { .. }
-                    | ExprKind::Bool(_)
-            )
-        };
-        if self.asserts && *self.it.solver.shallow(t) == Type::Bool && says(e) {
-            self.wrong(
-                Diag::error("E-TYPE-MISMATCH", e.span, "this says something and nothing asks whether it holds")
-                    .with_expected("a statement", "Bool")
-                    .with_edit(e.span, format!("assert {}", self.p.snippet(e.span))),
-            );
         }
     }
 

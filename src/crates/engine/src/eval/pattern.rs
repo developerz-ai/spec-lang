@@ -4,9 +4,7 @@ use super::Env;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::num::Num;
 use spec_lang_ir::*;
-use spec_lang_syntax::Span;
 
 impl Interp<'_> {
     /// `v.is(pattern)`. The names it binds are locals where it holds, until whoever it decides for ends them.
@@ -22,7 +20,7 @@ impl Interp<'_> {
     pub(crate) fn matches(&mut self, env: &mut Env, v: &Value, p: &Pattern) -> Halted<bool> {
         match p {
             Pattern::Wild => Ok(true),
-            Pattern::Bind(n) => {
+            Pattern::Bind(n, _) => {
                 env.push(n, v.clone());
                 Ok(true)
             }
@@ -43,8 +41,11 @@ impl Interp<'_> {
                 }
                 _ => Ok(false),
             },
-            Pattern::Record { ty, args, span } => self.record_pattern(env, v, *ty, args, *span),
-            Pattern::Range { lo, hi, inclusive, span } => self.range_pattern(v, lo, hi, *inclusive, *span),
+            Pattern::Record { ty, args, .. } => self.record_pattern(env, v, *ty, args),
+            Pattern::Range { lo, hi, inclusive, span } => match (v, lo.whole(), hi.whole()) {
+                (Value::Int(n), Ok(lo), Ok(hi)) => Ok(lo <= *n && if *inclusive { *n <= hi } else { *n < hi }),
+                _ => Err(Halt::unsupported(*span, "a pattern that is a range of anything but whole numbers")),
+            },
             Pattern::Tuple(ps, _) => match v {
                 Value::Tuple(xs) if xs.len() == ps.len() => {
                     for (x, p) in xs.iter().zip(ps) {
@@ -77,20 +78,14 @@ impl Interp<'_> {
     }
 
     /// `Point(x: 0)`: a value of the record type whose fields match.
-    fn record_pattern(
-        &mut self,
-        _env: &mut Env,
-        _v: &Value,
-        _ty: TypeId,
-        _args: &[PatArg],
-        span: Span,
-    ) -> Halted<bool> {
-        Err(Halt::unsupported(span, "a pattern of a record"))
-    }
-
-    /// `1..=5`: a number in the range.
-    fn range_pattern(&mut self, _v: &Value, _lo: &Num, _hi: &Num, _inclusive: bool, span: Span) -> Halted<bool> {
-        Err(Halt::unsupported(span, "a pattern that is a range"))
+    fn record_pattern(&mut self, env: &mut Env, v: &Value, ty: TypeId, args: &[PatArg]) -> Halted<bool> {
+        match (v, &self.prog.ty(ty).def) {
+            (Value::Record(t, fields), TypeDef::Record(declared)) if *t == ty => {
+                let names: Vec<String> = declared.iter().map(|f| f.name.clone()).collect();
+                self.match_args(env, fields, &names, args)
+            }
+            _ => Ok(false),
+        }
     }
 
     /// Positional patterns match fields in order; named ones by name. Fields

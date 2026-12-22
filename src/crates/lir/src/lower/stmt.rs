@@ -2,7 +2,7 @@
 
 use super::cond::binds;
 use super::member::items;
-use super::{Code, R, id32};
+use super::{Code, R, id32, instance};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
@@ -57,7 +57,7 @@ impl<'p> Code<'_, 'p> {
                 StmtKind::Mutate { place: p, op, args }
             }
             S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
-            S::Expr(e) => StmtKind::Expr(self.expr(e)?),
+            S::Expr(e) => self.alone(e)?,
             S::Return(v) => StmtKind::Return(v.as_ref().map(|e| self.expr(e)).transpose()?),
             S::Assert(e) => StmtKind::Assert(self.expr(e)?),
             S::For { var, iter, body } => {
@@ -111,6 +111,37 @@ impl<'p> Code<'_, 'p> {
         Ok(())
     }
 
+    /// A value as a statement. A `match` whose arms are of several types is none: its arms are statements.
+    fn alone(&mut self, e: &'p ir::Expr) -> R<StmtKind> {
+        let ir::ExprKind::Match { scrutinee, arms } = &e.kind else { return Ok(StmtKind::Expr(self.expr(e)?)) };
+        if self.is_value(e)? {
+            return Ok(StmtKind::Expr(self.expr(e)?));
+        }
+        let scrutinee = self.expr(scrutinee)?;
+        let arms = arms.iter().map(|a| {
+            let mark = self.mark();
+            let pat = self.pattern(&a.pattern, &scrutinee.ty, a.span)?;
+            let stmt = Stmt::new(self.alone(&a.value)?, a.value.span);
+            self.reset(mark);
+            Ok(StmtArm { pat, body: Block { stmts: vec![stmt], ty: LTy::Unit, span: a.value.span } })
+        });
+        let arms = arms.collect::<R<_>>()?;
+        Ok(StmtKind::Match { scrutinee, arms })
+    }
+
+    /// Whether every arm that gives something gives one type, all the way in.
+    fn is_value(&mut self, e: &'p ir::Expr) -> R<bool> {
+        let ir::ExprKind::Match { arms, .. } = &e.kind else { return Ok(true) };
+        let of = self.ty(e)?;
+        for arm in arms {
+            let t = self.ty(&arm.value)?;
+            if t != LTy::Never && t != of || !self.is_value(&arm.value)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {
         Ok(match e {
             ir::Expect::Value(x) => Expected::Value(self.expr(x)?),
@@ -147,7 +178,7 @@ impl<'p> Code<'_, 'p> {
             match step {
                 ir::PlaceStep::Field(f) => {
                     let field = match &ty {
-                        LTy::Named(t) => match &prog.ty(*t).def {
+                        LTy::Named(t) => match &prog.ty(self.low.declared(*t).0).def {
                             ir::TypeDef::Record(fs) => fs.iter().position(|x| &x.name == f).map(|i| (*t, i, fs)),
                             _ => None,
                         },
@@ -156,8 +187,8 @@ impl<'p> Code<'_, 'p> {
                     let Some((t, i, fs)) = field else {
                         return Err(self.unsupported(p.span, format!("`.{f}` of a value that is not a record")));
                     };
-                    ty = self.low.erase(&fs[i].ty);
-                    decl = Some(Cow::from(&fs[i].ty));
+                    ty = self.low.field(t, &fs[i].ty);
+                    decl = Some(fs[i].ty.subst(&instance::written(self.low.declared(t).1)));
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
                 ir::PlaceStep::Index(k) => match ty {

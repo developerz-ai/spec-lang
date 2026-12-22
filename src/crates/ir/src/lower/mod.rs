@@ -121,6 +121,8 @@ pub(crate) struct Lowerer {
     pub(crate) rule_sets: BTreeMap<TypeId, Vec<RuleId>>,
     /// The generic parameters of the declaration being lowered.
     pub(crate) generics: Vec<Generic>,
+    /// Whether it may write the type of a function: a `fn` may, whose values nobody stores, compares or draws.
+    pub(crate) functions: bool,
 }
 
 impl Lowerer {
@@ -166,6 +168,7 @@ impl Lowerer {
             core: false,
             rule_sets: BTreeMap::new(),
             generics: Vec::new(),
+            functions: false,
         }
     }
 
@@ -261,9 +264,14 @@ impl Lowerer {
     fn each<'t>(&mut self, entries: &[Entry<'t>], mut f: impl FnMut(&mut Self, &Entry<'t>)) {
         for e in entries {
             self.core = self.decl_module(e.d) == CORE;
+            // `declare` has refused those that are none.
+            self.generics = self.generics_of(e.decl).unwrap_or_default();
+            self.functions = matches!(e.d, DeclRef::Fn(_));
             f(self, e);
         }
         self.core = false;
+        self.functions = false;
+        self.generics.clear();
     }
 
     fn core_sigs() -> std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>> {

@@ -189,7 +189,7 @@ impl Found<'_> {
             }
             Pattern::Tuple(ps, _) => ps.iter().for_each(|p| self.pattern(p)),
             // The walk over expressions comes by it.
-            Pattern::Value(_) | Pattern::Wild | Pattern::Bind(_) => {}
+            Pattern::Value(_) | Pattern::Wild | Pattern::Bind(..) => {}
         }
     }
 

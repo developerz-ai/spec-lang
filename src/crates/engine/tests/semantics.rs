@@ -124,6 +124,27 @@ fn a_name_that_stands_twice_in_a_pattern_is_bound_once_and_then_compared() {
 }
 
 #[test]
+fn a_claim_in_a_type_argument_is_checked_where_the_type_is_written() {
+    let p = program(
+        "type Small = 1..=3;\ntype Pair[T](first: T, second: T);\nstate best: Pair[Small] = Pair(1, 2);\n\
+         rule take(n: Int) = { best = Pair(1, n); }\nrule raise(n: Int) = { best.second = n; }\n\
+         fn twin[T](x: T) -> Pair[T] = Pair(x, x);\nfn of_small(n: Int) -> Pair[Int] = twin[Small](n);\n\
+         fn built(n: Int) -> Pair[Int] = Pair[Small](n, 1);\nfn free(n: Int) -> Pair[Int] = twin(n);",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let broken = |h: Halt| assert!(format!("{h:?}").contains("E-CLAIM"), "{h:?}");
+    for name in ["take", "raise"] {
+        assert!(matches!(it.step(rule(&p, name), vec![Value::Int(3)]).unwrap(), Outcome::Ok(_)), "{name}");
+        broken(it.step(rule(&p, name), vec![Value::Int(4)]).unwrap_err());
+    }
+    for name in ["of_small", "built"] {
+        call(&p, &mut it, name, vec![Value::Int(3)]).unwrap();
+        broken(call(&p, &mut it, name, vec![Value::Int(4)]).unwrap_err());
+    }
+    call(&p, &mut it, "free", vec![Value::Int(4)]).unwrap();
+}
+
+#[test]
 fn unsupported_forms_are_errors_with_a_place() {
     let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = b\"3kg\";\n".into())]).unwrap_err();
     assert_eq!(f.errors[0].code, "E-UNSUPPORTED");

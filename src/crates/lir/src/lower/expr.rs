@@ -1,6 +1,7 @@
 //! Expressions.
 
 use super::cond::binds;
+use super::instance::is_claimed;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
@@ -61,11 +62,11 @@ impl<'p> Code<'_, 'p> {
             K::Variant { ty, .. } if *ty == prog.option_type || *ty == prog.result_type => {
                 return Err(self.unsupported(span, "`Some`, `Ok` or `Err` without its value"));
             }
-            K::Variant { ty, tag } => ExprKind::Variant { ty: *ty, tag: *tag },
-            K::Call { targs, .. } if !targs.is_empty() => {
-                return Err(self.unsupported(span, "type arguments of a call"));
+            K::Variant { tag, .. } => ExprKind::Variant { ty: self.named(e)?, tag: *tag },
+            K::Call { targs, .. } if targs.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)) => {
+                return Err(self.unsupported(span, "a type argument with a claim"));
             }
-            K::Call { callee, args, .. } => self.call(*callee, args, span)?,
+            K::Call { callee, args, .. } => self.call(e, *callee, args)?,
             K::CallValue { callee, args } => {
                 ExprKind::CallLambda { callee: self.boxed(callee)?, args: self.exprs(args)? }
             }
@@ -167,7 +168,7 @@ impl<'p> Code<'_, 'p> {
     fn with(&mut self, recv: &'p ir::Expr, fields: &'p [(String, ir::Expr)], span: Span) -> R<ExprKind> {
         let recv = self.boxed(recv)?;
         let record = match recv.ty {
-            LTy::Named(t) => Some((t, &self.low.prog.ty(t).def)),
+            LTy::Named(t) => Some((t, &self.low.prog.ty(self.low.declared(t).0).def)),
             _ => None,
         };
         let Some((ty, ir::TypeDef::Record(declared))) = record else {
@@ -243,12 +244,23 @@ impl<'p> Code<'_, 'p> {
         Ok(())
     }
 
-    fn call(&mut self, callee: Callee, args: &'p [Option<ir::Expr>], span: Span) -> R<ExprKind> {
-        let prog = self.low.prog;
+    /// The declared type that `e` is of.
+    fn named(&mut self, e: &ir::Expr) -> R<ir::TypeId> {
+        match self.ty(e)? {
+            LTy::Named(t) => Ok(t),
+            _ => Err(self.unsupported(e.span, "a value of a type that is not declared")),
+        }
+    }
+
+    fn call(&mut self, e: &'p ir::Expr, callee: Callee, args: &'p [Option<ir::Expr>]) -> R<ExprKind> {
+        let (prog, span) = (self.low.prog, e.span);
         Ok(match callee {
-            Callee::Fn(func) => ExprKind::CallFn { func, args: self.args(args)? },
+            Callee::Fn(f) => {
+                let of = self.low.closed(self.low.typed.inst(e));
+                ExprKind::CallFn { func: self.low.fn_instance(f, of), args: self.args(args)? }
+            }
             Callee::Rule(rule) => ExprKind::CallRule { rule, args: self.args(args)? },
-            Callee::Record(ty) => ExprKind::Construct { ty, tag: None, args: self.args(args)? },
+            Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
             Callee::Variant(ty, tag) if ty == prog.option_type => match args {
                 [Some(x)] if tag == ir::SOME_TAG => ExprKind::Some(self.boxed(x)?),
                 _ => return Err(self.unsupported(span, "an Option built other than `Some(x)` or `none`")),
@@ -256,7 +268,9 @@ impl<'p> Code<'_, 'p> {
             Callee::Variant(ty, _) if ty == prog.result_type => {
                 return Err(self.unsupported(span, "building `Ok(..)` or `Err(..)` outside a pattern"));
             }
-            Callee::Variant(ty, tag) => ExprKind::Construct { ty, tag: Some(tag), args: self.args(args)? },
+            Callee::Variant(_, tag) => {
+                ExprKind::Construct { ty: self.named(e)?, tag: Some(tag), args: self.args(args)? }
+            }
             Callee::Effect(x) => {
                 self.in_the_lir(x, span)?;
                 let ps = prog.effect_op(x).and_then(|o| o.params.as_deref()).unwrap_or(&[]);
@@ -348,7 +362,7 @@ impl<'p> Code<'_, 'p> {
     }
 
     /// The type two operands share: one of them may never give a value.
-    fn either_type(&self, l: &ir::Expr, r: &ir::Expr) -> R<LTy> {
+    fn either_type(&mut self, l: &ir::Expr, r: &ir::Expr) -> R<LTy> {
         match self.ty(l)? {
             LTy::Never => self.ty(r),
             t => Ok(t),

@@ -1,0 +1,64 @@
+// Types and functions with type parameters: one declaration, at as many types as are used.
+
+type Tree[T] = Leaf | Node(left: Tree[T], item: T, right: Tree[T]);
+
+fn insert[T](t: Tree[T], x: T, less: (T, T) -> Bool) -> Tree[T] = match t {
+  Leaf => Node(Leaf, x, Leaf);
+  Node(l, y, r) =>
+    if less(x, y) then Node(insert(l, x, less), y, r) else Node(l, y, insert(r, x, less));
+}
+
+fn items[T](t: Tree[T]) -> List[T] = match t {
+  Leaf => [];
+  Node(l, x, r) => items(l) + [x] + items(r);
+}
+
+fn sorted[T](xs: List[T], less: (T, T) -> Bool) -> List[T] =
+  items(xs.fold(Leaf, (t, x) => insert(t, x, less)));
+
+test ints_and_texts = {
+  assert sorted([3, 1, 2], (a, b) => a < b) == [1, 2, 3];
+  assert sorted([3, 1, 2], (a, b) => a > b) == [3, 2, 1];
+  assert sorted(["pear", "fig"], (a, b) => a.size < b.size) == ["fig", "pear"];
+}
+
+type Pair[A, B](first: A, second: B);
+
+fn swap[A, B](p: Pair[A, B]) -> Pair[B, A] = Pair(p.second, p.first);
+
+fn same[T](x: T) = x;
+
+fn none_of[T]() -> Option[T] = none;
+
+test pairs = {
+  assert swap(Pair(1, "a")) == Pair("a", 1);
+  assert swap(swap(Pair(1, "a"))) == Pair(1, "a");
+  assert same(4) + same[Int](5) == 9 and same("a") == "a";
+  assert none_of[Int]() == none;
+  let told = Pair(true, 1);
+  assert "{swap(told)}" == "Pair(1, second: true)";
+  assert Pair[Int, Option[Text]](1, none).with(first: 2) == Pair(2, none);
+}
+
+state shelf: Map[Text, Pair[Int, Tree[Int]]];
+
+rule put(k: Text, n: Int) = {
+  let old = shelf.get(k) else Pair(0, Leaf);
+  shelf[k] = Pair(old.first + 1, insert(old.second, n, (a, b) => a < b));
+}
+
+rule clear(k: Text) = {
+  shelf[k].second = Leaf;
+  shelf[k].first = 0;
+}
+
+law shelf_is_counted(t: Trace[put | clear]) =
+  t.states.all(it.shelf.values.all(p => p.first == items(p.second).size));
+
+test put_two = {
+  put("a", 2);
+  put("a", 1);
+  assert shelf["a"].first == 2 and items(shelf["a"].second) == [1, 2];
+  clear("a");
+  assert shelf["a"] == Pair(0, Leaf);
+}

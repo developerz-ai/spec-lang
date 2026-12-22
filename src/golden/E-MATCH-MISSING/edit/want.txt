@@ -1,0 +1,8 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-MATCH-MISSING]: no arm takes `Amber(_, _)`, `Green`
+    --> <dir>/main.slg:3:33-3:34  in main.go body
+    |
+  3 | fn go(l: Light) -> Bool = match l { //~ E-MATCH-MISSING
+    |                                 ^
+     = edit: insert ` Amber(since, by) => ?on_amber; Green => ?on_green;` at 4:16

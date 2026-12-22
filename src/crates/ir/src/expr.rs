@@ -568,7 +568,7 @@ pub enum Pattern {
     /// `_`.
     Wild,
     /// A name not in scope: binds it.
-    Bind(String),
+    Bind(String, Span),
     /// A literal, or a name in scope: compares equal.
     Value(Expr),
     /// `Held(by, _)`, `Some(x)`, `Open`, and a trace reply's `Ok(v)`, `Err(_)`.

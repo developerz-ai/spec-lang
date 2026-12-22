@@ -1,0 +1,5 @@
+// Each step into itself is at another type, so the types it needs have no end.
+type Nest[T] = Flat(item: T) | Deep(inner: Nest[List[T]]); //~ E-UNSUPPORTED
+fn depth[T](x: T, n: Int) -> Int = if n <= 0 then 0 else 1 + depth([x], n - 1); //~ E-UNSUPPORTED
+fn even[A, B](a: A, b: B, n: Int) -> Bool = if n <= 0 then true else odd(b, a, n - 1);
+fn odd[A, B](a: A, b: B, n: Int) -> Bool = if n <= 0 then false else even(b, a, n - 1);

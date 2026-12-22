@@ -1,0 +1,23 @@
+type Seat = Free | Held(by: Text, row: 1..=3) | Sold(to: Text);
+type Point(x: Int, on: Bool);
+state seats: Map[1..=9, Seat];
+
+fn variant(s: Seat) -> Int = match s { Free => 0; Sold(_) => 2; } //~ E-MATCH-MISSING
+fn inside(s: Option[Seat]) -> Int = match s { //~ E-MATCH-MISSING
+  none => 0;
+  Some(Free) => 1;
+  Some(Held(_, 1..=2)) => 2;
+  Some(Sold(_)) => 3;
+}
+fn number(n: 1..=9) -> Int = match n { 1 => 0; 2..=5 => 1; 7 => 2; } //~ E-MATCH-MISSING
+fn no_end(n: Int) -> Int = match n { 0 => 0; 1..=9 => 1; } //~ E-MATCH-MISSING
+fn letters(t: Text) -> Int = match t { "a" => 0; } //~ E-MATCH-MISSING
+fn record(p: Point) -> Int = match p { Point(on: true) => 1; Point(0, _) => 2; } //~ E-MATCH-MISSING
+fn in_scope(n: 1..=2, m: Int) -> Int = match n { 1 => 1; m => 2; } //~ E-MATCH-MISSING
+
+rule fill(n: 1..=9) = {
+  match seats.get(n) { //~ E-MATCH-MISSING
+    none => { seats[n] = Held("ana", 1); }
+    Some(Held(by, _)) => { seats[n] = Sold(by); }
+  }
+}

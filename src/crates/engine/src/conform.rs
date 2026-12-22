@@ -178,7 +178,8 @@ impl Interp<'_> {
                 | Ty::Array(..),
                 _,
             ) => self.conform_value(v, ty),
-            (Ty::Param(_), _) => Err(self.untyped(ty)),
+            // The body of a generic declaration run by itself: any value is one.
+            (Ty::Param(_), _) => Ok(None),
         }
     }
 

@@ -9,9 +9,10 @@ use crate::core::{CoreHead, CoreIds, CoreSig, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;
 use crate::library::{LibFrom, Library};
+use crate::names::NameTarget;
 use crate::num::Word;
 use crate::program::*;
-use crate::ty::{Bound, Brand, Generic, Scale, Ty, TyArg};
+use crate::ty::{Bound, Brand, Generic, Scale, Ty};
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
@@ -164,6 +165,25 @@ impl Lowerer {
         Ok(CoreSig { kind, on_type, receiver, generics, params, result, fails, span: d.span })
     }
 
+    /// The type parameters of a declaration; an error for those that a program cannot declare.
+    pub(super) fn declared_generics(&mut self, d: &ast::Decl) -> R<Vec<Generic>> {
+        let written = d.generics.as_deref().unwrap_or(&[]);
+        for (i, g) in written.iter().enumerate() {
+            let name = &g.name;
+            if let Some(t) = g.ty.as_ref().filter(|_| !self.core) {
+                return Err(IrError::unsupported(t.span, "a type parameter with a bound"));
+            }
+            if !matches!(d.kind.dotted().as_str(), "type" | "fn") {
+                return Err(IrError::unsupported(name.span, format!("a type parameter of a {}", d.kind.dotted())));
+            }
+            if written[..i].iter().any(|other| other.name.name == name.name) {
+                return Err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
+            }
+            self.record(name.span, NameTarget::Local(name.span));
+        }
+        self.generics_of(d)
+    }
+
     /// `[T]`, `[K: Key]`, `[n: Int]`.
     pub(super) fn generics_of(&self, d: &ast::Decl) -> R<Vec<Generic>> {
         let one = |p: &ast::Param| {
@@ -176,7 +196,7 @@ impl Lowerer {
                 Some(Some("Key")) if self.core => Bound::Key,
                 Some(_) => return Err(IrError::unsupported(p.span, "this bound of a generic parameter")),
             };
-            Ok(Generic { name: p.name.name.clone(), bound, span: p.span })
+            Ok(Generic { name: p.name.name.clone(), bound, span: p.name.span })
         };
         d.generics.iter().flatten().map(one).collect()
     }
@@ -184,32 +204,18 @@ impl Lowerer {
     /// The types only core may write; `None` for one that any source may.
     pub(super) fn core_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Option<Ty>> {
         Ok(Some(match &e.kind {
-            AK::Name(n) => {
-                if let Some(i) = self.generics.iter().position(|g| g.name == *n) {
-                    return Ok(Some(Ty::Param(next_id(i))));
-                }
-                match n.as_str() {
-                    "Bytes" => Ty::Bytes,
-                    "Time" => Ty::Time,
-                    "Regex" => Ty::Regex,
-                    "Token" => Ty::Token,
-                    "Float" => Ty::Float,
-                    "Decimal" => Ty::Decimal(Scale::Exact),
-                    word => match Word::named(word) {
-                        Some(w) => Ty::Word(w),
-                        None => return Ok(None),
-                    },
-                }
-            }
-            AK::Arrow(params, result) => {
-                let params = match &params.kind {
-                    AK::Group { args, .. } if args.len() != 1 => {
-                        args.iter().map(|a| self.lower_ty(m, &a.value)).collect::<R<_>>()?
-                    }
-                    _ => vec![self.lower_ty(m, params)?],
-                };
-                Ty::Func(params, Box::new(self.lower_ty(m, result)?))
-            }
+            AK::Name(n) => match n.as_str() {
+                "Bytes" => Ty::Bytes,
+                "Time" => Ty::Time,
+                "Regex" => Ty::Regex,
+                "Token" => Ty::Token,
+                "Float" => Ty::Float,
+                "Decimal" => Ty::Decimal(Scale::Exact),
+                word => match Word::named(word) {
+                    Some(w) => Ty::Word(w),
+                    None => return Ok(None),
+                },
+            },
             AK::Index(base, args) => {
                 let one = match args.as_slice() {
                     [one] => Some(&one.value),
@@ -222,14 +228,7 @@ impl Lowerer {
                         Ty::Named(t, _) => Ty::Id(Brand::Type(t)),
                         _ => return Err(form(of.span, "an id is of a declared type")),
                     },
-                    (Some(name), _) => match self.scopes.member(m, name) {
-                        Some(Binding::Decl(DeclRef::Type(t))) if !self.prog.ty(t).generics.is_empty() => {
-                            let args = args.iter().map(|a| Ok(TyArg::Ty(self.lower_ty(m, &a.value)?)));
-                            Ty::Named(t, args.collect::<R<_>>()?)
-                        }
-                        _ => return Ok(None),
-                    },
-                    (None, _) => return Ok(None),
+                    _ => return Ok(None),
                 }
             }
             _ => return Ok(None),
@@ -249,7 +248,7 @@ mod tests {
     use crate::{Body, DeclRef, EngineOp, ModuleId, Native, Program, Ty, TyText, load_sources};
 
     fn program() -> Program {
-        let src = "pub type Leg = left | right;\nfn half(n: Int) -> Int = n;\nconst floor = 1;\n";
+        let src = "pub type Leg = Left | Right;\nfn half(n: Int) -> Int = n;\nconst floor = 1;\n";
         load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()))
     }
 

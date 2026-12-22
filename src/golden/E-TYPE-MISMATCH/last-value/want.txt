@@ -1,0 +1,25 @@
+parse   ok       1 file
+check   error    3 errors
+  error[E-TYPE-MISMATCH]: the block can end here without a value
+    --> <dir>/main.slg:2:35-2:36  in main.next body
+    |
+  2 | fn next(k: Int) -> Int = { k + 1; } //~ E-TYPE-MISMATCH
+    |                                   ^
+     = expected Int, found ()
+     = edit: insert `return ` at 2:28
+     = every way through it ends in a `return` or a `fail`
+  error[E-TYPE-MISMATCH]: the block can end here without a value
+    --> <dir>/main.slg:17:1-17:2  in main.size body
+     |
+  17 | } //~ E-TYPE-MISMATCH
+     | ^
+     = expected Text, found ()
+     = edit: insert `return ` at 16:3
+     = every way through it ends in a `return` or a `fail`
+  error[E-TYPE-MISMATCH]: nothing uses this value
+    --> <dir>/main.slg:7:10-7:11  in main.once
+    |
+  7 |     _ => 5; //~ E-TYPE-MISMATCH
+    |          ^
+     = expected a statement that writes, has an effect or can fail, found Int
+     = edit: replace `5;` with `{}`

@@ -40,10 +40,7 @@ impl Lowerer {
     /// Pass 4: what a `type` declaration is. Sum variants enter the scope here.
     pub(crate) fn classify_type(&mut self, t: TypeId, decl: &ast::Decl) {
         let m = self.prog.ty(t).info.module;
-        match self.generics_of(decl) {
-            Ok(generics) => self.prog.types[t.index()].generics = generics,
-            Err(e) => return self.err(e),
-        }
+        self.prog.types[t.index()].generics.clone_from(&self.generics);
         let body = match (&decl.params, &decl.tail) {
             (Some(_), Tail::Semi) => {
                 self.prog.types[t.index()].def = TypeDef::Record(Vec::new());
@@ -89,7 +86,8 @@ impl Lowerer {
                     return;
                 }
             };
-            if let Ok(Binding::Decl(DeclRef::Type(_))) = self.scopes.lookup(m, &name) {
+            let is_type = matches!(self.scopes.lookup(m, &name), Ok(Binding::Decl(DeclRef::Type(_))));
+            if is_type || self.generics.iter().any(|g| g.name == name) {
                 self.err(IrError::unsupported(span, format!("a union of existing types ({name} is a type)")));
                 return;
             }
@@ -101,7 +99,33 @@ impl Lowerer {
             self.record(span, NameTarget::Variant(t, tag));
             variants.push(Variant { name, fields: Vec::new(), span });
         }
+        self.first_letters(m, &variants);
         self.prog.types[t.index()].def = TypeDef::Sum(variants);
+    }
+
+    /// A variant begins with a capital letter, so that a pattern can tell a misspelt one from a name it binds. The sums
+    /// that a note or a call takes as a word, `floor` or `wrap`, are all small instead: those of a `vocab.slg`, and of a
+    /// module that declares notes.
+    fn first_letters(&mut self, m: ModuleId, variants: &[Variant]) {
+        let Some(first) = variants.first() else { return };
+        let file = self.prog.sources.get(first.span.file).map_or("", |f| f.path.as_str());
+        let has_words =
+            file.rsplit('/').next() == Some("vocab.slg") || self.prog.notes.iter().any(|n| n.info.module == m);
+        let small = has_words && !is_capital(&first.name);
+        for v in variants.iter().filter(|v| is_capital(&v.name) == small) {
+            let (is, name) = if small { ("small", snake(&v.name)) } else { ("capital", pascal(&v.name)) };
+            let why = if small {
+                "the variants of a sum are all small or all capital"
+            } else {
+                "a small name in a pattern is a new one"
+            };
+            self.err(
+                IrError::error("E-NAME-KIND", v.span, format!("the variant `{}` begins with a {is} letter", name))
+                    .with_expected(name.clone(), v.name.clone())
+                    .with_note(why)
+                    .with_edit(v.span, name),
+            );
+        }
     }
 
     pub(super) fn type_signature(&mut self, t: TypeId, m: ModuleId, decl: &ast::Decl) -> R<()> {
@@ -148,6 +172,31 @@ impl Lowerer {
         self.prog.types[t.index()].def = def;
         Ok(())
     }
+}
+
+fn is_capital(name: &str) -> bool {
+    name.starts_with(char::is_uppercase)
+}
+
+/// `on_hold` as `OnHold`.
+fn pascal(name: &str) -> String {
+    let word = |w: &str| {
+        let mut rest = w.chars();
+        rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect::<String>()
+    };
+    name.split('_').map(word).collect()
+}
+
+/// `OnHold` as `on_hold`.
+fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
 }
 
 /// The alternatives of `a | b | c`.

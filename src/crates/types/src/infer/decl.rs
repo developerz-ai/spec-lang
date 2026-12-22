@@ -36,7 +36,7 @@ impl<'p> Infer<'p> {
     fn declaration(&mut self, d: DeclRef) {
         let p = self.p;
         match d {
-            DeclRef::Type(t) => self.body(p.info(d)).type_(t),
+            DeclRef::Type(t) => self.body(p.info(d)).with_generics(&p.ty(t).generics).type_(t),
             DeclRef::Const(c) => {
                 let c = p.constant(c);
                 let given = self.body(&c.info).value(&c.value, c.ty.as_ref());
@@ -54,12 +54,18 @@ impl<'p> Infer<'p> {
             }
             DeclRef::Fn(f) => {
                 let f = p.func(f);
-                let mut b = self.body(&f.info);
+                let mut b = self.body(&f.info).with_generics(&f.generics);
                 b.params(&f.params);
                 let given = b.code(&f.body, f.result.as_ref());
                 self.inferred(d, f.result.as_ref(), given);
                 let result = self.result(d, f.result.as_ref(), &[]);
-                self.body(&f.info).cases(&f.cases, &f.params, &result);
+                let mut b = self.body(&f.info).with_generics(&f.generics);
+                match f.generics.first().filter(|_| !f.cases.is_empty()) {
+                    Some(g) => {
+                        b.unsupported(g.span, "`@cases` of a fn with a type parameter");
+                    }
+                    None => b.cases(&f.cases, &f.params, &result),
+                }
             }
             DeclRef::Rule(r) => {
                 let r = p.rule(r);
@@ -77,7 +83,6 @@ impl<'p> Infer<'p> {
             DeclRef::Test(t) => {
                 let t = p.test(t);
                 let mut b = self.body(&t.info);
-                b.asserts = true;
                 t.given.iter().enumerate().for_each(|(i, g)| b.part(Part::Given(i), |b| b.given(g)));
                 b.params(&t.params);
                 let goal = t.result.as_ref().map(|r| {
@@ -138,7 +143,6 @@ impl<'p> Infer<'p> {
     fn law(&mut self, l: LawId) {
         let l = self.p.law(l);
         let mut b = self.body(&l.info);
-        b.asserts = true;
         b.params(&l.params);
         b.part(Part::Body, |b| b.check(&l.body, &Type::Bool, Why::Truth("a law")));
     }
@@ -244,6 +248,7 @@ impl<'p> Body<'_, 'p> {
     /// A type the declaration writes: each claim in it is a `Bool` about `self`, each key in it can be one.
     pub(super) fn written(&mut self, t: &'p Ty) {
         self.keys_in(t);
+        self.instances_in(t);
         let mut claims = Vec::new();
         claims_in(t, &mut claims);
         for c in claims {
@@ -305,7 +310,7 @@ impl<'p> Body<'_, 'p> {
                     b.check(d, &t, Why::Written);
                 }
             });
-            self.bind(&x.name, t);
+            self.bind_written(&x.name, t, &x.ty);
         }
     }
 

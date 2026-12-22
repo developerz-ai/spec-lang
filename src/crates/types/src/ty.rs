@@ -80,6 +80,89 @@ impl Type {
         Type::Func(params, Box::new(result))
     }
 
+    /// This type with other ones inside. Where `f` gives a type, that one stands there; where it gives none, what is
+    /// inside is looked at.
+    pub(crate) fn map(&self, f: &dyn Fn(&Type) -> Option<Type>) -> Type {
+        if let Some(t) = f(self) {
+            return t;
+        }
+        let one = |t: &Type| Box::new(t.map(f));
+        let all = |ts: &[Type]| ts.iter().map(|t| t.map(f)).collect();
+        match self {
+            Type::Named(id, args) => Type::Named(*id, args.iter().map(|a| a.map(f)).collect()),
+            Type::Option(t) => Type::Option(one(t)),
+            Type::List(t) => Type::List(one(t)),
+            Type::Set(t) => Type::Set(one(t)),
+            Type::Map(k, v) => Type::Map(one(k), one(v)),
+            Type::Tuple(ts) => Type::Tuple(all(ts)),
+            Type::Group(ts) => Type::Group(ts.iter().map(|(n, t)| (n.clone(), t.map(f))).collect()),
+            Type::RangeOf(t) => Type::RangeOf(one(t)),
+            Type::Func(params, result) => Type::Func(all(params), one(result)),
+            Type::Atomic(t) => Type::Atomic(one(t)),
+            Type::Array(t, n) => Type::Array(one(t), n.clone()),
+            Type::Result(t) => Type::Result(one(t)),
+            other => other.clone(),
+        }
+    }
+
+    /// This type of a generic declaration, where it is called with `args`.
+    pub fn subst(&self, args: &[TypeArg]) -> Type {
+        self.map(&|t| match t {
+            Type::Param(i) => args.get(*i as usize)?.ty().cloned(),
+            _ => None,
+        })
+    }
+
+    /// The type a source would write for it; `None` where none can.
+    pub fn written(&self) -> Option<Ty> {
+        let one = |t: &Type| Some(Box::new(t.written()?));
+        let all = |ts: &[Type]| ts.iter().map(Type::written).collect::<Option<Vec<_>>>();
+        Some(match self {
+            Type::Unit => Ty::Unit,
+            Type::Bool => Ty::Bool,
+            Type::Text => Ty::Text,
+            Type::Bytes => Ty::Bytes,
+            Type::Time => Ty::Time,
+            Type::Regex => Ty::Regex,
+            Type::Url => Ty::Url,
+            Type::Date => Ty::Date,
+            Type::Token => Ty::Token,
+            Type::Data => Ty::Data,
+            Type::Int(unit) => Ty::qty(Ty::Int, unit.clone()),
+            Type::Float(unit) => Ty::qty(Ty::Float, unit.clone()),
+            Type::Decimal(scale, unit) => Ty::qty(Ty::Decimal(*scale), unit.clone()),
+            Type::Word(w) => Ty::Word(*w),
+            Type::Param(i) => Ty::Param(*i),
+            Type::Id(brand) => Ty::Id(brand.clone()),
+            Type::Named(id, args) => Ty::Named(*id, args.iter().map(TypeArg::written).collect::<Option<_>>()?),
+            Type::Option(t) => Ty::Option(one(t)?),
+            Type::List(t) => Ty::List(one(t)?),
+            Type::Set(t) => Ty::Set(one(t)?),
+            Type::Map(k, v) => Ty::Map(one(k)?, one(v)?),
+            Type::Tuple(ts) => Ty::Tuple(all(ts)?),
+            Type::RangeOf(t) => Ty::RangeOf(one(t)?),
+            Type::Func(params, result) => Ty::Func(all(params)?, one(result)?),
+            Type::Atomic(t) => Ty::Atomic(one(t)?),
+            Type::Array(t, n) => Ty::Array(one(t)?, n.clone()),
+            Type::Group(_)
+            | Type::Result(_)
+            | Type::Failure
+            | Type::Event(_)
+            | Type::Reply(_)
+            | Type::Step(_)
+            | Type::Trace(_)
+            | Type::World(_)
+            | Type::Never
+            | Type::Var(_)
+            | Type::Error => return None,
+        })
+    }
+
+    /// Whether `is` holds of this type or of one inside it.
+    pub(crate) fn any(&self, is: &dyn Fn(&Type) -> bool) -> bool {
+        is(self) || self.inside().into_iter().any(|t| t.any(is))
+    }
+
     /// The types written directly inside this one.
     pub fn inside(&self) -> Vec<&Type> {
         match self {
@@ -125,11 +208,40 @@ impl Type {
 
     /// Whether a value of it holds a function, which has no `==`, no order and no text.
     pub fn holds_function(&self) -> bool {
-        matches!(self, Type::Func(..)) || self.inside().into_iter().any(Type::holds_function)
+        self.any(&|t| matches!(t, Type::Func(..)))
     }
 }
 
 impl TypeArg {
+    fn map(&self, f: &dyn Fn(&Type) -> Option<Type>) -> TypeArg {
+        match self {
+            TypeArg::Ty(t) => TypeArg::Ty(t.map(f)),
+            TypeArg::Dim(_) | TypeArg::Size(_) => self.clone(),
+        }
+    }
+
+    pub fn subst(&self, args: &[TypeArg]) -> TypeArg {
+        match self {
+            TypeArg::Ty(t) => TypeArg::Ty(t.subst(args)),
+            TypeArg::Dim(_) | TypeArg::Size(_) => self.clone(),
+        }
+    }
+
+    pub fn written(&self) -> Option<TyArg> {
+        Some(match self {
+            TypeArg::Ty(t) => TyArg::Ty(t.written()?),
+            TypeArg::Dim(d) => TyArg::Dim(d.clone()),
+            TypeArg::Size(n) => TyArg::Size(n.clone()),
+        })
+    }
+
+    pub(crate) fn ty_mut(&mut self) -> Option<&mut Type> {
+        match self {
+            TypeArg::Ty(t) => Some(t),
+            TypeArg::Dim(_) | TypeArg::Size(_) => None,
+        }
+    }
+
     pub fn ty(&self) -> Option<&Type> {
         match self {
             TypeArg::Ty(t) => Some(t),
@@ -157,7 +269,7 @@ pub(crate) fn holds_float(p: &Program, t: &Type, seen: &mut BTreeSet<TypeId>) ->
 
 /// `t` without its claims. `args` stand for the generic parameters of the declaration that writes it; one that has
 /// none there stays a parameter.
-pub(crate) fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
+pub fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
     let of = |t: &Ty| Box::new(erase(p, t, args));
     match t {
         Ty::Unit => Type::Unit,
@@ -214,7 +326,7 @@ fn steps_of(p: &Program, set: &TraceSet) -> Vec<RuleId> {
     rules
 }
 
-fn arg(p: &Program, a: &TyArg, args: &[TypeArg]) -> TypeArg {
+pub fn arg(p: &Program, a: &TyArg, args: &[TypeArg]) -> TypeArg {
     match a {
         TyArg::Ty(t) => TypeArg::Ty(erase(p, t, args)),
         TyArg::Dim(d) => TypeArg::Dim(dim(d, args)),
