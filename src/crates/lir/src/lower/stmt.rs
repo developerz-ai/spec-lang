@@ -81,6 +81,7 @@ impl<'p> Typer<'_, 'p> {
                 let op = self.mut_prim(&p.ty, *op, &args, span)?;
                 StmtKind::Mutate { place: p, op, args }
             }
+            S::MemberCall { .. } | S::Match { .. } => return Err(self.unsupported(span, s.kind.form())),
             S::Expr(e) => StmtKind::Expr(self.expr(e)?),
             S::Return(v) => {
                 let ret = self.returns.last().cloned().unwrap_or(LTy::Unit);
@@ -184,6 +185,7 @@ impl<'p> Typer<'_, 'p> {
                 Some(t) => (PlaceRoot::Local(name.clone()), t, written.as_ref().map(Cow::from)),
                 None => return Err(self.unsupported(p.span, format!("`{name}` has no value here"))),
             },
+            ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
         };
         let mut path = Vec::new();
         let mut key = None;

@@ -153,7 +153,7 @@ fn source_guard(rule: &RuleDecl, place: &str, sum: TypeId, f: &Facts<'_>) -> Opt
             [(CmpOp::Eq, rhs)] => variant_of(rhs, sum).map(|t| (i, t)),
             _ => None,
         },
-        ExprKind::Is { value, pattern } if f.src(value.span) == place => match pattern.as_ref() {
+        ExprKind::Is { value, pattern, .. } if f.src(value.span) == place => match pattern.as_ref() {
             Pattern::Variant { ty, tag, .. } if *ty == sum => Some((i, *tag)),
             _ => None,
         },
@@ -164,8 +164,8 @@ fn source_guard(rule: &RuleDecl, place: &str, sum: TypeId, f: &Facts<'_>) -> Opt
 /// Every record construction `T(...)` in an expression, with its arguments.
 fn constructions<'a>(e: &'a Expr, f: &'a Facts<'_>, out: &mut Vec<(TypeId, &'a [Option<Expr>])>) {
     walk_expr(f.p, e, &mut |x| {
-        if let ExprKind::Call { callee: Callee::Record(id), args } = &x.kind {
-            out.push((*id, args.as_slice()));
+        if let ExprKind::Call { callee: Callee::Record(id), args, .. } = &x.kind {
+            out.push((*id, &args[..]));
         }
     });
 }

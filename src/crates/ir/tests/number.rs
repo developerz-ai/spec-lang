@@ -5,7 +5,7 @@
 mod support;
 
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr};
-use spec_lang_ir::{DeclRef, ExprId};
+use spec_lang_ir::{DeclRef, ExprId, HandlerId, NoteId, PretendId};
 use std::collections::BTreeSet;
 
 /// The two walks of the crate, the one that numbers and the one that reads, meet the same expressions.
@@ -20,11 +20,15 @@ fn every_expression_has_a_number_below_the_count_and_no_two_share_one() {
             }
         }
         p.claims.iter().for_each(|c| walk_expr(&p, &c.expr, &mut |x| met.push(x.id)));
-        for pretend in &p.pretends {
-            let starts = pretend.state.iter().filter_map(|s| s.default.as_ref());
-            let arms = pretend.arms.iter().flatten().map(|a| &a.body);
-            starts.chain(arms).for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
+        let ids = |n: usize| 0..u32::try_from(n).unwrap();
+        let handlers = ids(p.handlers.len()).map(|i| DeclRef::Handler(HandlerId(i)));
+        let pretends = ids(p.pretends.len()).map(|i| DeclRef::Pretend(PretendId(i)));
+        let notes = ids(p.notes.len()).map(|i| DeclRef::Note(NoteId(i)));
+        for d in handlers.chain(pretends).chain(notes) {
+            exprs_of(&p, d).into_iter().for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
         }
+        let members = p.core.members.sigs.values().flat_map(|s| s.params.iter().flatten());
+        members.filter_map(|x| x.default.as_ref()).for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
         let numbers: BTreeSet<ExprId> = met.iter().copied().collect();
         assert_eq!(numbers.len(), met.len(), "two expressions have one number");
         assert_eq!(numbers, (0..p.expr_count).map(ExprId).collect(), "a number nobody has, or one past the count");

@@ -186,7 +186,7 @@ fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Object>) 
     let (StmtKind::Expr(e) | StmtKind::Expect { subject: e, .. } | StmtKind::Let { value: e, .. }) = &s.kind else {
         return (None, Vec::new());
     };
-    let ExprKind::Call { callee: Callee::Rule(r), args } = &e.kind else { return (None, Vec::new()) };
+    let ExprKind::Call { callee: Callee::Rule(r), args, .. } = &e.kind else { return (None, Vec::new()) };
     let (mut copy, mut env) = (it.fork(), env.clone());
     let args: Halted<Vec<Option<Value>>> =
         args.iter().map(|a| a.as_ref().map(|a| copy.eval_in(&mut env, a)).transpose()).collect();

@@ -74,6 +74,7 @@ impl<'p> Typer<'_, 'p> {
                 out.steps.push(PatStep::Tag { path: path.to_vec(), ty: *t, tag: *tag });
                 self.pat_args(args, &fields, span, out, |i| at(PathStep::VariantField { ty: *t, tag: *tag, index: i }))
             }
+            P::Record { .. } | P::Range { .. } => Err(self.unsupported(span, p.form())),
             P::Tuple(ps) => {
                 let items: Vec<LTy> = match self.shallow(ty) {
                     LTy::Tuple(ts) => ts,

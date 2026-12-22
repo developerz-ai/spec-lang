@@ -10,9 +10,11 @@ mod rule;
 mod test;
 mod type_;
 
+pub(crate) use params::body_expr;
 pub(crate) use type_::{add_core, flatten_bar};
 
 use super::Lowerer;
+use super::core::is_word;
 use super::cx::R;
 use super::note::why_of;
 use super::scope::Binding;
@@ -33,6 +35,9 @@ impl Lowerer {
     pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<(DeclRef, &'t ast::Decl)> {
         let mut declared = Vec::new();
         for decl in &file.decls {
+            if self.core && is_word(decl) {
+                continue;
+            }
             if let Some(d) = self.declare(m, decl) {
                 let name = decl.name.name.clone();
                 if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
@@ -65,7 +70,7 @@ impl Lowerer {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;
         }
-        if decl.generics.is_some() {
+        if decl.generics.is_some() && !self.core {
             self.err(IrError::unsupported(decl.span, "generic parameters"));
             return None;
         }
@@ -115,7 +120,11 @@ impl Lowerer {
 
     /// Pass 5: types of fields, parameters, states and results, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.signature(d, decl);
+        let r = self.generics_of(decl).and_then(|generics| {
+            self.generics = generics;
+            self.signature(d, decl)
+        });
+        self.generics.clear();
         if let Err(e) = r {
             let name = self.qualified_name(d);
             self.err(e.in_decl(&name));
@@ -145,7 +154,11 @@ impl Lowerer {
 
     /// Pass 6: notes and bodies.
     pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.decl_body(d, decl);
+        let r = self.generics_of(decl).and_then(|generics| {
+            self.generics = generics;
+            self.decl_body(d, decl)
+        });
+        self.generics.clear();
         if let Err(e) = r {
             let name = self.qualified_name(d);
             self.err(e.in_decl(&name));

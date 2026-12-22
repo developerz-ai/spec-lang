@@ -8,8 +8,9 @@ use spec_lang_syntax::Span;
 /// One word, and what it was resolved to. The word that declares or binds a name means what it names.
 ///
 /// No entry stands for what is no name of the program: a word of the core library, a field, an error, the name of
-/// an argument, what a note's own type offers. Nor for a state read from a world of a
-/// trace, `w.tasks`, which only a type tells from a field ([`crate::refs::world_reads`]).
+/// an argument, what a note's own type offers. Nor does the loader give one to a state read from a world of a
+/// trace, `w.tasks`, which only a type tells from a field ([`crate::refs::world_reads`]): `spec-lang-verbs` adds
+/// those of a project, from the typed lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NameUse {
     /// The word; for a module in a `use`, its whole path.

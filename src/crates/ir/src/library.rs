@@ -101,6 +101,8 @@ pub struct Library {
 /// Where a library's files are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibFrom {
+    /// In the toolchain: `libs/core`.
+    Bundled,
     /// The directory it was loaded from, as found.
     Dir(PathBuf),
 }
@@ -108,6 +110,7 @@ pub enum LibFrom {
 impl std::fmt::Display for LibFrom {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            LibFrom::Bundled => write!(f, "libs/core"),
             LibFrom::Dir(dir) => write!(f, "{}", dir.display()),
         }
     }

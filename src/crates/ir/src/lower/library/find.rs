@@ -2,6 +2,7 @@
 
 use crate::error::IrError;
 use crate::library::LibPath;
+use crate::lower::core::is_core;
 use spec_lang_syntax::ast;
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
@@ -34,7 +35,7 @@ pub(crate) fn find_libraries(
     for (_, _, f) in files.iter() {
         for u in &f.uses {
             let name = u.path.dotted();
-            if u.path.segments.len() == 1 && !modules.contains(&name) && !wanted.contains(&name) {
+            if u.path.segments.len() == 1 && !is_core(&name) && !modules.contains(&name) && !wanted.contains(&name) {
                 wanted.push(name);
             }
         }
@@ -58,7 +59,7 @@ fn load_one(
     visiting: &mut Vec<String>,
     errors: &mut Vec<IrError>,
 ) {
-    if out.iter().any(|l| l.name == name) || visiting.iter().any(|v| v == name) {
+    if is_core(name) || out.iter().any(|l| l.name == name) || visiting.iter().any(|v| v == name) {
         return;
     }
     let Some(dir) = libs.find(name) else { return };

@@ -23,5 +23,8 @@ mod unicode_tables;
 
 pub use diag::Diagnostic;
 pub use fmt::format;
-pub use parser::{MAX_DEPTH, parse_all, parse_expr, parse_file};
+pub use parser::{
+    MAX_DEPTH, parse_all, parse_args, parse_arms, parse_body, parse_expr, parse_file, parse_notes, parse_params,
+    parse_stmts,
+};
 pub use span::{FileId, Location, SourceFile, SourceMap, Span};

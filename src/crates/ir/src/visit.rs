@@ -3,7 +3,7 @@
 use crate::expr::*;
 use crate::ids::{ClaimId, DeclRef, RuleId, TypeId};
 use crate::program::*;
-use crate::ty::Ty;
+use crate::ty::{Ty, TyArg};
 
 /// Call `f` on `e` and every expression inside it, pre-order. Lambda bodies
 /// are followed through the program's lambda table; types' claims are not.
@@ -20,13 +20,20 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         | ExprKind::State(_)
         | ExprKind::Variant { .. }
         | ExprKind::EffectRead(_)
-        | ExprKind::Hole(_) => {}
+        | ExprKind::Hole { .. }
+        | ExprKind::Num(_)
+        | ExprKind::Lit(_)
+        | ExprKind::Generic(_)
+        | ExprKind::Take { .. }
+        | ExprKind::DeviceWrites(_) => {}
         ExprKind::Interp(parts) => parts.iter().for_each(|x| {
             if let InterpPart::Expr(x) = x {
                 go(x)
             }
         }),
-        ExprKind::Call { args, .. } => args.iter().flatten().for_each(go),
+        ExprKind::Call { args, .. } | ExprKind::Emit { args, .. } | ExprKind::Start { args, .. } => {
+            args.iter().flatten().for_each(go);
+        }
         ExprKind::CallValue { callee, args } => {
             go(callee);
             args.iter().for_each(go);
@@ -44,11 +51,36 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             go(recv);
             fields.iter().for_each(|(_, x)| go(x));
         }
-        ExprKind::Is { value, pattern } => {
+        ExprKind::Is { value, pattern, .. } => {
             go(value);
             walk_pattern(pattern, &mut go);
         }
-        ExprKind::Unary(_, x) => go(x),
+        ExprKind::Unary(_, x)
+        | ExprKind::Quant(x, _)
+        | ExprKind::TryCall(x)
+        | ExprKind::ArrayFill(x)
+        | ExprKind::Old(x)
+        | ExprKind::Mint { value: x, .. }
+        | ExprKind::LiveValues { world: x, .. } => go(x),
+        ExprKind::Around { x, by } => {
+            go(x);
+            go(by);
+        }
+        ExprKind::All { branches } => branches.iter().for_each(|b| go(&b.value)),
+        ExprKind::Race { branches, timeout } => {
+            branches.iter().for_each(|b| go(&b.value));
+            timeout.iter().for_each(|x| go(x));
+        }
+        ExprKind::Liveness { within, pred, .. } => {
+            within.iter().for_each(|x| go(x));
+            go(pred);
+        }
+        ExprKind::Borrow { place, .. } => keys(place).for_each(go),
+        ExprKind::Atomic { place, args, .. } => {
+            keys(place).for_each(&mut go);
+            args.iter().for_each(go);
+        }
+        ExprKind::Device { value, .. } => value.iter().for_each(|x| go(x)),
         ExprKind::Binary(_, l, r) => {
             go(l);
             go(r);
@@ -95,11 +127,11 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
 fn walk_pattern<'a>(pat: &'a Pattern, f: &mut dyn FnMut(&'a Expr)) {
     match pat {
         Pattern::Value(e) => f(e),
-        Pattern::Variant { args, .. } | Pattern::Call { args, .. } => {
+        Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
             args.iter().for_each(|a| walk_pattern(&a.pattern, f))
         }
         Pattern::Tuple(ps) => ps.iter().for_each(|x| walk_pattern(x, f)),
-        Pattern::Wild | Pattern::Bind(_) => {}
+        Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
     }
 }
 
@@ -120,6 +152,17 @@ pub fn walk_stmt<'a>(p: &'a Program, s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
         StmtKind::Mutate { place, args, .. } => {
             keys(place).for_each(|x| walk_expr(p, x, f));
             args.iter().for_each(|x| walk_expr(p, x, f));
+        }
+        StmtKind::MemberCall { place, args, .. } => {
+            keys(place).for_each(|x| walk_expr(p, x, f));
+            args.iter().for_each(|a| walk_expr(p, &a.value, f));
+        }
+        StmtKind::Match { scrutinee, arms } => {
+            walk_expr(p, scrutinee, f);
+            for a in arms {
+                walk_pattern(&a.pattern, &mut |x| walk_expr(p, x, f));
+                walk_block(p, &a.body, f);
+            }
         }
         StmtKind::Expr(e) | StmtKind::Assert(e) => walk_expr(p, e, f),
         StmtKind::Return(e) => e.iter().for_each(|x| walk_expr(p, x, f)),
@@ -191,7 +234,15 @@ fn stmts_shallow<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
                     stmts_shallow(e, f);
                 }
             }
-            _ => {}
+            StmtKind::Match { arms, .. } => arms.iter().for_each(|a| stmts_shallow(&a.body, f)),
+            StmtKind::Let { .. }
+            | StmtKind::Assign { .. }
+            | StmtKind::Mutate { .. }
+            | StmtKind::MemberCall { .. }
+            | StmtKind::Expr(_)
+            | StmtKind::Return(_)
+            | StmtKind::Assert(_)
+            | StmtKind::Expect { .. } => {}
         }
     }
 }
@@ -212,11 +263,21 @@ pub fn claims_in(t: &Ty, out: &mut Vec<ClaimId>) {
     }
 }
 
-/// Every type a `let` or a `var` under `e` writes.
-pub fn let_types<'a>(p: &'a Program, e: &'a Expr) -> Vec<&'a Ty> {
+/// Every type written under `e`: on a `let` or a `var`, on a hole, and as an argument of a call.
+pub fn types_in<'a>(p: &'a Program, e: &'a Expr) -> Vec<&'a Ty> {
     let mut out = Vec::new();
     walk_stmts_in_expr(p, e, &mut |s| out.extend(let_type(s)));
+    walk_expr(p, e, &mut |x| types_at(x, &mut out));
     out
+}
+
+/// The types `e` itself writes.
+fn types_at<'a>(e: &'a Expr, out: &mut Vec<&'a Ty>) {
+    match &e.kind {
+        ExprKind::Call { targs, .. } => out.extend(targs.iter().filter_map(TyArg::ty)),
+        ExprKind::Hole { ty, .. } => out.extend(ty),
+        _ => {}
+    }
 }
 
 fn let_type(s: &Stmt) -> Option<&Ty> {
@@ -226,7 +287,7 @@ fn let_type(s: &Stmt) -> Option<&Ty> {
     }
 }
 
-/// Every type declaration `d` writes: in its signature or its fields, then in the `let`s of its bodies.
+/// Every type declaration `d` writes: in its signature or its fields, then in its bodies.
 pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
     let mut out: Vec<&Ty> = Vec::new();
     match d {
@@ -243,6 +304,7 @@ pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
         DeclRef::Test(t) => {
             out.extend(p.test(t).params.iter().map(|x| &x.ty).chain(&p.test(t).result));
             walk_stmts_in_block(p, &p.test(t).body, &mut |s| out.extend(let_type(s)));
+            walk_block(p, &p.test(t).body, &mut |x| types_at(x, &mut out));
         }
         DeclRef::Law(l) => out.extend(p.law(l).params.iter().map(|x| &x.ty)),
         DeclRef::Event(e) => out.extend(p.event(e).params.iter().map(|x| &x.ty)),
@@ -263,7 +325,7 @@ pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
         DeclRef::App(_) | DeclRef::Flow(_) | DeclRef::Device(_) => {}
     }
     for e in exprs_of(p, d) {
-        out.extend(let_types(p, e));
+        out.extend(types_in(p, e));
     }
     out
 }
@@ -392,18 +454,27 @@ pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
                 (&f.body, conditions.chain(f.body.expr()).collect())
             }
             Callee::Rule(r) => (&prog.rule(r).body, called(prog.rule(r)).collect()),
-            Callee::Record(_) | Callee::Variant(..) | Callee::Effect(_) => continue,
+            Callee::Record(_)
+            | Callee::Variant(..)
+            | Callee::Effect(_)
+            | Callee::Id
+            | Callee::Token
+            | Callee::Word(_)
+            | Callee::OnType(..) => continue,
         };
         if body.foreign().is_some() {
             return true;
         }
         for e in exprs {
             walk_expr(prog, e, &mut |x| {
-                if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind
-                    && !seen.contains(c)
-                {
-                    seen.push(*c);
-                    todo.push(*c);
+                let called = match &x.kind {
+                    ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } => *c,
+                    ExprKind::Start { task, .. } => Callee::Rule(*task),
+                    _ => return,
+                };
+                if !seen.contains(&called) {
+                    seen.push(called);
+                    todo.push(called);
                 }
             });
         }

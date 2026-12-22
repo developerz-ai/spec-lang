@@ -60,7 +60,7 @@ impl Parser<'_> {
     }
 
     /// `note: "@" path ("(" args? ")")?`.
-    fn note(&mut self) -> PResult<Note> {
+    pub(super) fn note(&mut self) -> PResult<Note> {
         let lo = self.bump().span;
         let path = self.path()?;
         let args = if self.eat_punct(Punct::LParen) {
@@ -105,7 +105,7 @@ impl Parser<'_> {
     }
 
     /// `param: note* NAME (":" expr)? ("=" expr)?`.
-    fn param(&mut self) -> PResult<Param> {
+    pub(super) fn param(&mut self) -> PResult<Param> {
         let lo = self.tok().span;
         let mut notes = Vec::new();
         while self.is_punct(Punct::At) {
@@ -137,7 +137,7 @@ impl Parser<'_> {
     }
 
     /// `arg: (NAME ":")? expr`.
-    fn arg(&mut self) -> PResult<Arg> {
+    pub(super) fn arg(&mut self) -> PResult<Arg> {
         let lo = self.tok().span;
         let t = self.tok();
         let named = t.kind == TokenKind::Word
@@ -178,7 +178,7 @@ impl Parser<'_> {
     }
 
     /// `body: value | "machine" "{" stmt* "}" | "foreign" NAME TEXT ";"`.
-    fn body(&mut self) -> PResult<Body> {
+    pub(super) fn body(&mut self) -> PResult<Body> {
         if self.eat_kw("machine") {
             return Ok(Body::Machine(self.block()?));
         }

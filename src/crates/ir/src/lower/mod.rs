@@ -10,9 +10,12 @@
 //! 7. check what needs every body: an app field that names a rule has the
 //!    trigger its library's shape asks for, and no declaration needs itself.
 //!
+//! `libs/core` goes through each behind the program ([`core`]).
+//!
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
 
+pub(crate) mod core;
 mod cx;
 mod cycle;
 mod decl;
@@ -27,12 +30,15 @@ pub(crate) mod text;
 mod ty;
 mod uses;
 
+use self::core::CoreSource;
+use crate::core::{Core, CoreIds, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;
 use crate::library::LibPath;
 use crate::load::LoadFailure;
 use crate::names::NameUse;
 use crate::program::*;
+use crate::ty::Generic;
 use scope::Scopes;
 use spec_lang_syntax::{FileId, SourceFile, SourceMap, ast, parse_all};
 use std::cell::RefCell;
@@ -57,8 +63,12 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
         Ok(f) => f,
         Err(errors) => return Err(LoadFailure { sources: map, errors }),
     };
+    let core = match CoreSource::read(&mut map) {
+        Ok(core) => core,
+        Err(errors) => return Err(LoadFailure { sources: map, errors }),
+    };
     let mut lw = Lowerer::new(map, libs.clone());
-    lw.run(files, found);
+    lw.run(files, found, &core);
     lw.prog.names = lw.names.into_inner().into_values().collect();
     crate::number::number(&mut lw.prog);
     if lw.errors.is_empty() { Ok(lw.prog) } else { Err(LoadFailure { sources: lw.prog.sources, errors: lw.errors }) }
@@ -77,6 +87,10 @@ pub(crate) struct Lowerer {
     pub(crate) sigs: std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>>,
     /// Where `use` looked for libraries, for its errors.
     pub(crate) lib_path: LibPath,
+    /// Whether what is being lowered is `libs/core`, which may write the forms a program is still refused.
+    pub(crate) core: bool,
+    /// The generic parameters of the declaration being lowered.
+    pub(crate) generics: Vec<Generic>,
 }
 
 impl Lowerer {
@@ -103,6 +117,7 @@ impl Lowerer {
             lambdas: Vec::new(),
             expansions: Vec::new(),
             members: BTreeMap::new(),
+            core: Core { library: core::library([0; 32]), members: CoreTable::default(), ids: CoreIds::default() },
             option_type: TypeId(0),
             result_type: TypeId(1),
             libraries: Vec::new(),
@@ -117,10 +132,12 @@ impl Lowerer {
             names: RefCell::default(),
             sigs: Self::core_sigs(),
             lib_path,
+            core: false,
+            generics: Vec::new(),
         }
     }
 
-    fn run(&mut self, files: Vec<(String, String, ast::File)>, libraries: Vec<library::LibSource>) {
+    fn run(&mut self, files: Vec<(String, String, ast::File)>, libraries: Vec<library::LibSource>, core: &CoreSource) {
         for (name, path, file) in files {
             if self.prog.modules.iter().any(|m| m.name == name) {
                 self.errors.push(IrError::load(format!("two files make module {name}")));
@@ -141,6 +158,7 @@ impl Lowerer {
         for (m, tree) in &trees {
             decls.extend(self.declare_module(*m, tree));
         }
+        let core_decls = self.declare_core(core);
         for (m, tree) in &trees {
             self.resolve_uses(*m, tree);
         }
@@ -148,11 +166,8 @@ impl Lowerer {
         if !self.errors.is_empty() {
             return;
         }
-        for (d, decl) in &decls {
-            if let DeclRef::Type(t) = d {
-                self.classify_type(*t, decl);
-            }
-        }
+        self.classify(&decls);
+        self.as_core(|lw| lw.classify(&core_decls));
         self.import_variants();
         if !self.errors.is_empty() {
             return;
@@ -160,6 +175,7 @@ impl Lowerer {
         for (d, decl) in &decls {
             self.lower_signature(*d, decl);
         }
+        self.core_signatures(core, &core_decls);
         if !self.errors.is_empty() {
             return;
         }
@@ -167,8 +183,17 @@ impl Lowerer {
             self.lower_decl_body(*d, decl);
         }
         if self.errors.is_empty() {
+            self.core_bodies(core, &core_decls);
             self.check_app_triggers();
             self.check_decl_cycles();
+        }
+    }
+
+    fn classify(&mut self, decls: &[(DeclRef, &ast::Decl)]) {
+        for (d, decl) in decls {
+            if let DeclRef::Type(t) = d {
+                self.classify_type(*t, decl);
+            }
         }
     }
 

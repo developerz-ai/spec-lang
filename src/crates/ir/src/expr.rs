@@ -2,13 +2,14 @@
 //!
 //! Names are resolved: a local is [`ExprKind::Local`], a state is
 //! [`ExprKind::State`], a call to a `fn`, `rule`, record or variant is
-//! [`ExprKind::Call`] with its arguments already in parameter order.
+//! [`ExprKind::Call`] with its arguments already by parameter.
 //! What is still dynamic, because the IR has no expression types, is member
 //! access on a value: [`ExprKind::Prop`] (`x.size`, `t.status`) and
 //! [`ExprKind::Method`] (`xs.filter(...)`) are looked up on the value.
 
-use crate::ids::{ExprId, HandlerId, LambdaId, ModuleId, RuleId, StateId, TypeId};
-use crate::ty::Ty;
+use crate::ids::*;
+use crate::num::{Dim, Num, Word};
+use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 pub use spec_lang_syntax::ast::{CmpOp, UnOp};
 
@@ -50,17 +51,26 @@ pub enum BinOp {
 
 #[derive(Clone, Debug)]
 pub enum ExprKind {
+    // ---- literals ----
     Unit,
     Bool(bool),
+    /// A whole number without a suffix.
     Int(i128),
+    /// Any other number: `0.5`, `10ms`, `4KiB`, `19.99USD`, `1u64`.
+    Num(Num),
+    /// `9.81[m/s^2]`, `(k)[m]`: a unit put on a number.
+    Quant(Box<Expr>, Dim),
     /// A text with escapes processed and no interpolation.
     Text(String),
     /// `"a {x} b"`.
     Interp(Vec<InterpPart>),
+    /// `b".."`, `re".."`, `url".."`, `date".."`.
+    Lit(Lit),
+    // ---- names ----
     /// A parameter, `let`/`var`, `for` variable, pattern binding, lambda
     /// parameter, `it`, or `self` in a claim.
     Local(String),
-    Const(crate::ids::ConstId),
+    Const(ConstId),
     /// Reads the state's current value.
     State(StateId),
     /// A variant with no fields used as a value (`Open`, `none`).
@@ -68,25 +78,34 @@ pub enum ExprKind {
         ty: TypeId,
         tag: u32,
     },
-    /// A call whose callee is known: arguments are in parameter order, `None`
-    /// where the parameter's default applies.
+    /// A value parameter of the generic declaration, read as an `Int`: `n` in `type Bitmap[n: Int]`.
+    Generic(u32),
+    /// `?name`: runs until reached, then the test is blocked. With the type the source gives it.
+    Hole {
+        name: String,
+        ty: Option<Ty>,
+    },
+    // ---- calls ----
+    /// A call whose callee is known.
     Call {
         callee: Callee,
-        args: Vec<Option<Expr>>,
+        /// The type arguments written: `first[Task](xs)`.
+        targs: Vec<TyArg>,
+        args: Args,
     },
     /// A call of a value (a lambda held in a local).
     CallValue {
         callee: Box<Expr>,
         args: Vec<Expr>,
     },
-    /// `recv.name(args)`: a core library method, looked up on the value.
+    /// `recv.name(args)`: a member of a type, looked up on the value.
     Method {
         recv: Box<Expr>,
         name: String,
         args: Vec<Arg>,
     },
-    /// `recv.name`: a record field, a core property (`size`, `keys`, `values`,
-    /// `bytes`, `steps`, ...), a state of a world, or an argument of an event.
+    /// `recv.name`: a record field, a member without parentheses (`size`, `keys`,
+    /// `steps`, ...), a state of a world, or an argument of an event.
     Prop {
         recv: Box<Expr>,
         name: String,
@@ -101,27 +120,44 @@ pub enum ExprKind {
         recv: Box<Expr>,
         fields: Vec<(String, Expr)>,
     },
-    /// `value.is(pattern)`.
-    Is {
-        value: Box<Expr>,
-        pattern: Box<Pattern>,
-    },
+    /// An operation of a library's handler read as a value, without a call:
+    /// `out.text`, a test handler.
+    EffectRead(Effect),
+    /// `try_call(f(x))`: what the call replies, a failure too. Its operand is a [`ExprKind::Call`].
+    TryCall(Box<Expr>),
+    Lambda(LambdaId),
+    // ---- operators ----
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     /// `a < b <= c`: every link holds; stops at the first that does not.
     Compare(Box<Expr>, Vec<(CmpOp, Expr)>),
+    /// `value.is(pattern)`.
+    Is {
+        value: Box<Expr>,
+        pattern: Box<Pattern>,
+        /// The names the pattern gives a value, in scope where this holds.
+        binds: Vec<String>,
+    },
     Range {
         lo: Box<Expr>,
         hi: Box<Expr>,
         inclusive: bool,
     },
+    /// `x ± by`: a range.
+    Around {
+        x: Box<Expr>,
+        by: Box<Expr>,
+    },
+    // ---- collections ----
     Tuple(Vec<Expr>),
     List(Vec<Expr>),
     /// `Set(a, b)`.
     SetOf(Vec<Expr>),
     /// `Map(k -> v, ...)`.
     MapOf(Vec<(Expr, Expr)>),
-    Lambda(LambdaId),
+    /// `Array(fill: x)`: as many as the type says.
+    ArrayFill(Box<Expr>),
+    // ---- control ----
     /// `if c then a else b`.
     If {
         cond: Box<Expr>,
@@ -142,11 +178,175 @@ pub enum ExprKind {
     },
     /// A block used as a value: its value is its `return`.
     Block(Block),
-    /// An operation of a library's handler read as a value, without a call:
-    /// `out.text`, a test handler.
-    EffectRead(Effect),
-    /// `?name`: runs until reached, then the test is blocked.
-    Hole(String),
+    /// `old(e)`, in a `@post`: what `e` is before the body.
+    Old(Box<Expr>),
+    // ---- the world ----
+    /// `placed.emit(order)`: a statement of a `rule`.
+    Emit {
+        event: EventId,
+        args: Args,
+    },
+    /// `ship.start(order)`: in a `rule`, a `task` or a test.
+    Start {
+        task: RuleId,
+        args: Args,
+    },
+    /// `all(a: f(x), b: g(y))`, in a `task`: a tuple, or with names a value read by them.
+    All {
+        branches: Vec<Branch>,
+    },
+    /// `race(f(x), timeout(30s))`, in a `task`.
+    Race {
+        branches: Vec<Branch>,
+        timeout: Option<Box<Expr>>,
+    },
+    /// `t.eventually(p)`, `t.within(d, p)`, on the trace in the local `trace`, from the step or the world in the local
+    /// `here`, else from the start.
+    Liveness {
+        trace: String,
+        here: Option<String>,
+        within: Option<Box<Expr>>,
+        pred: Box<Expr>,
+    },
+    // ---- machine altitude ----
+    /// `ref p`, `mut p`: an argument.
+    Borrow {
+        mutable: bool,
+        place: Place,
+    },
+    /// A use of a local that owns its value.
+    Take {
+        name: String,
+        how: Take,
+    },
+    /// A plain value becoming owned: the `return` of a result `own T`.
+    Mint {
+        ty: TypeId,
+        value: Box<Expr>,
+    },
+    /// `p.load(o)`, `p.store(x, o)`, `p.replace_if(old, new, o)`, `p.fetch_add(n, o)`.
+    Atomic {
+        place: Place,
+        op: AtomicOp,
+        args: Vec<Expr>,
+        order: Order,
+    },
+    /// `Uart.data.read()`, `Uart.data.write(x)`.
+    Device {
+        device: DeviceId,
+        /// Index in the fields of its layout.
+        field: u32,
+        op: DevOp,
+        value: Option<Box<Expr>>,
+    },
+    /// `Uart.writes`, in a test: every write so far, the register's name and the value.
+    DeviceWrites(DeviceId),
+    /// `s.live(Frame)`: the owned values of a type in a world, ascending.
+    LiveValues {
+        world: Box<Expr>,
+        ty: TypeId,
+    },
+}
+
+/// A literal with a prefix, read and checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lit {
+    Bytes(Vec<u8>),
+    /// The pattern as written, of the core dialect.
+    Regex(String),
+    Url(String),
+    Date(Date),
+}
+
+/// A calendar day; days are ordered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Date {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+}
+
+/// One call of `all` or `race`.
+#[derive(Clone, Debug)]
+pub struct Branch {
+    pub name: Option<String>,
+    pub value: Expr,
+    pub span: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    /// To another owner.
+    Move,
+    /// Its end: a function that takes `own T` apart.
+    Consume(TypeId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtomicOp {
+    Load,
+    Store,
+    ReplaceIf,
+    FetchAdd,
+}
+
+/// How far an atomic operation orders the ones around it, in the order of core's `type Ordering`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    Relaxed,
+    Acquire,
+    Release,
+    Seq,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DevOp {
+    Read,
+    Write,
+}
+
+/// The arguments of a call by parameter: a slice with `None` where the parameter's default applies.
+#[derive(Clone, Debug, Default)]
+pub struct Args {
+    slots: Vec<Option<Expr>>,
+    written: Vec<u32>,
+}
+
+impl Args {
+    /// None yet, for `n` parameters.
+    pub(crate) fn none(n: usize) -> Self {
+        Args { slots: vec![None; n], written: Vec::new() }
+    }
+
+    /// Each for the parameter at its place.
+    pub(crate) fn positional(args: Vec<Expr>) -> Self {
+        let mut out = Args::none(args.len());
+        args.into_iter().enumerate().for_each(|(i, a)| out.give(i, a));
+        out
+    }
+
+    /// The argument written next, for parameter `i`.
+    pub(crate) fn give(&mut self, i: usize, arg: Expr) {
+        self.slots[i] = Some(arg);
+        self.written.push(next_id(i));
+    }
+
+    /// The parameters that have an argument, in the order the source writes them.
+    pub fn written(&self) -> &[u32] {
+        &self.written
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.slots.iter_mut().flatten()
+    }
+}
+
+impl std::ops::Deref for Args {
+    type Target = [Option<Expr>];
+
+    fn deref(&self) -> &[Option<Expr>] {
+        &self.slots
+    }
 }
 
 /// A part of an interpolated text.
@@ -159,7 +359,8 @@ pub enum InterpPart {
 /// The target of a [`ExprKind::Call`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Callee {
-    Fn(crate::ids::FnId),
+    Fn(FnId),
+    /// A rule; in a task or a test also a task.
     Rule(RuleId),
     /// A record type's constructor.
     Record(TypeId),
@@ -167,6 +368,20 @@ pub enum Callee {
     Variant(TypeId, u32),
     /// An operation of a library's handler: `out.line(text)`.
     Effect(Effect),
+    /// `Id(1)`, in tests and constants.
+    Id,
+    /// `Token("t1")`, in tests and constants.
+    Token,
+    /// `u8(n)`: `n` fits, or the claim is broken.
+    Word(Word),
+    /// `u8.wrap(n)`, `u32.of_bytes(b, e)`: a member called on the type's name.
+    OnType(Word, OnType),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OnType {
+    Wrap,
+    OfBytes,
 }
 
 /// An operation of a library's handler ([`crate::Program::effect_op`]);
@@ -195,12 +410,11 @@ pub struct ErrorRef {
     pub span: Span,
 }
 
-/// `fail Taken` or `fail Taken(n, until: t)`. With a type, the arguments are in field order and `None` takes the
-/// field's default.
+/// `fail Taken` or `fail Taken(n, until: t)`. With a type, its fields are the parameters.
 #[derive(Clone, Debug)]
 pub struct Failure {
     pub error: ErrorRef,
-    pub args: Vec<Option<Expr>>,
+    pub args: Args,
 }
 
 #[derive(Clone, Debug)]
@@ -235,6 +449,12 @@ pub enum StmtKind {
         op: MutOp,
         args: Vec<Expr>,
     },
+    /// `b.clear(i);` where the member's first parameter is `mut`.
+    MemberCall {
+        place: Place,
+        name: String,
+        args: Vec<Arg>,
+    },
     Expr(Expr),
     Return(Option<Expr>),
     Assert(Expr),
@@ -252,11 +472,23 @@ pub enum StmtKind {
         then: Block,
         els: Option<Block>,
     },
+    /// A `match` that stands as a statement: a `return` in an arm leaves the declaration.
+    Match {
+        scrutinee: Expr,
+        arms: Vec<StmtArm>,
+    },
     /// In a test: `subject -> value;` or `subject -> fail E;`.
     Expect {
         subject: Expr,
         expect: Expect,
     },
+}
+
+#[derive(Clone, Debug)]
+pub struct StmtArm {
+    pub pattern: Pattern,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,6 +521,8 @@ pub enum PlaceRoot {
         name: String,
         ty: Option<Ty>,
     },
+    /// `Uart.data = 65;` in a test: a register, set from the device's side.
+    Device(DeviceId),
 }
 
 #[derive(Clone, Debug)]
@@ -334,7 +568,20 @@ pub enum Pattern {
         tag: u32,
         args: Vec<PatArg>,
     },
+    /// `Point(x: 0)`: of a record type.
+    Record {
+        ty: TypeId,
+        args: Vec<PatArg>,
+        span: Span,
+    },
     Tuple(Vec<Pattern>),
+    /// `1..=5`.
+    Range {
+        lo: Num,
+        hi: Num,
+        inclusive: bool,
+        span: Span,
+    },
     /// An event in a trace: `board.clear()`. Arguments not written match anything.
     Call {
         rule: RuleId,

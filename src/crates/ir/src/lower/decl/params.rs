@@ -4,6 +4,8 @@ use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::library::form;
+use crate::native::Native;
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, Tail};
@@ -25,7 +27,7 @@ impl Lowerer {
         Ok(out)
     }
 
-    pub(super) fn lower_params(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Param>> {
+    pub(crate) fn lower_params(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Param>> {
         let mut out = Vec::new();
         let mut cx = Cx::new(m, BodyKind::Value);
         for p in decl.params.iter().flatten() {
@@ -41,7 +43,7 @@ impl Lowerer {
             };
             let ty = self.lower_ty(m, ty)?;
             let default = match &p.default {
-                Some(d) => Some(self.lower_expr(&mut cx, d)?),
+                Some(d) => Some(self.lower_default(&mut cx, d)?),
                 None => None,
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
@@ -57,7 +59,7 @@ impl Lowerer {
         Ok(out)
     }
 
-    pub(super) fn lower_result(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Ty>> {
+    pub(crate) fn lower_result(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Ty>> {
         match &decl.result {
             None => Ok(None),
             Some(r) if r.sep == ast::ResultSep::Arrow => Ok(Some(self.lower_ty(m, &r.ty)?)),
@@ -76,12 +78,22 @@ impl Lowerer {
     }
 
     /// `foreign <lang> "<symbol>"`, kept as written for the backends.
-    pub(super) fn foreign(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Foreign> {
+    fn foreign(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Foreign> {
         let span = lang.span.to(symbol.span);
         if symbol.prefix.is_some() || symbol.raw.contains(['\\', '{']) {
             return Err(IrError::unsupported(span, "a foreign symbol with a prefix, an escape or interpolation"));
         }
         Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
+    }
+
+    /// The body `foreign <lang> "<symbol>"` is: in core, what the toolchain knows by that symbol.
+    pub(crate) fn foreign_body(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Body> {
+        let f = self.foreign(lang, symbol)?;
+        if !self.core {
+            return Ok(Body::Foreign(f));
+        }
+        let native = Native::find(&f.lang, &f.symbol);
+        native.map(Body::Native).ok_or_else(|| form(f.span, format!("the toolchain knows no `{f}`")))
     }
 }
 
@@ -100,7 +112,7 @@ pub(super) fn body_value(decl: &ast::Decl) -> Option<&ast::Value> {
     }
 }
 
-pub(super) fn body_expr(decl: &ast::Decl) -> Option<&ast::Expr> {
+pub(crate) fn body_expr(decl: &ast::Decl) -> Option<&ast::Expr> {
     match body_value(decl) {
         Some(ast::Value::Expr(e)) => Some(e),
         _ => None,

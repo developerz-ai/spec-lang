@@ -1,7 +1,7 @@
 //! The locals of one body.
 
 use crate::value::Value;
-use spec_lang_ir::{Ty, TyArg};
+use spec_lang_ir::{Size, Ty, TyArg};
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -22,6 +22,19 @@ impl Env {
     /// A type written in this body, its generic parameters replaced.
     pub fn ty<'t>(&self, written: &'t Ty) -> Cow<'t, Ty> {
         written.subst(&self.targs)
+    }
+
+    /// Type arguments written in this body, its own generic parameters replaced.
+    pub(crate) fn args(&self, written: &[TyArg]) -> Vec<TyArg> {
+        written.iter().map(|a| a.subst(&self.targs)).collect()
+    }
+
+    /// What the value parameter `i` of the declaration is.
+    pub(crate) fn size(&self, i: u32) -> Option<i128> {
+        match self.targs.get(i as usize) {
+            Some(TyArg::Size(Size::Is(n))) => Some(*n),
+            _ => None,
+        }
     }
 
     pub fn push(&mut self, name: &str, v: Value) {

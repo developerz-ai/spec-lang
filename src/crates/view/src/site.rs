@@ -236,7 +236,7 @@ impl Site<'_, '_> {
                         Given::Place { place, value, .. } => {
                             let whole = match &place.root {
                                 PlaceRoot::State(s) if place.path.is_empty() => f.index_of(DeclRef::State(*s)),
-                                PlaceRoot::State(_) | PlaceRoot::Local { .. } => None,
+                                PlaceRoot::State(_) | PlaceRoot::Local { .. } | PlaceRoot::Device(_) => None,
                             };
                             let to = whole.map_or_else(|| code(&f.src(place.span)), |s| self.decl_link(s, up));
                             rows.push(("@given".to_string(), format!("{to} -> {}", code(&f.src(value.span)))));

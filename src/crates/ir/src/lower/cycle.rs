@@ -8,7 +8,7 @@ use crate::ids::*;
 use crate::program::{Program, TypeDef};
 use crate::shape::Shapes;
 use crate::ty::Ty;
-use crate::visit::{claims_in, exprs_of, let_types, named_types, types_of, walk_expr};
+use crate::visit::{claims_in, exprs_of, named_types, types_in, types_of, walk_expr};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 impl Lowerer {
@@ -107,7 +107,7 @@ fn names(p: &Program, d: DeclRef, keep: impl Fn(TypeId) -> bool) -> BTreeSet<Dec
 /// types it checks; for a type its claims and its fields' defaults.
 fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let (exprs, types): (Vec<&Expr>, Vec<&Ty>) = match d {
-        DeclRef::Const(c) => (vec![&p.constant(c).value], let_types(p, &p.constant(c).value)),
+        DeclRef::Const(c) => (vec![&p.constant(c).value], types_in(p, &p.constant(c).value)),
         DeclRef::Fn(f) => {
             let f = p.func(f);
             let conditions = f.pre.iter().chain(&f.post).map(|c| &c.cond);
@@ -128,7 +128,7 @@ fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
         walk_expr(p, e, &mut |x| match &x.kind {
             ExprKind::Const(c) => out.extend([DeclRef::Const(*c)]),
             ExprKind::Call { callee: Callee::Fn(f), .. } => out.extend([DeclRef::Fn(*f)]),
-            ExprKind::Call { callee: Callee::Record(t) | Callee::Variant(t, _), .. } => {
+            ExprKind::Call { callee: Callee::Record(t) | Callee::Variant(t, _), .. } | ExprKind::Mint { ty: t, .. } => {
                 out.extend([DeclRef::Type(*t)]);
             }
             _ => {}

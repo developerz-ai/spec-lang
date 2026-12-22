@@ -42,7 +42,7 @@ impl Loaded {
     /// How many files it is, those of its libraries included.
     pub fn files(&self) -> usize {
         // The core library and a library of words alone have none.
-        self.program.modules.iter().filter(|m| m.ast.is_some()).count()
+        self.program.modules.iter().filter(|m| !m.path.is_empty()).count()
     }
 }
 

@@ -45,6 +45,6 @@ impl Lowerer {
         if !binds.is_empty() {
             return Err(IrError::unsupported(arg.span, "a pattern in `.is(...)` that binds names"));
         }
-        Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern) }, span))
+        Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern), binds }, span))
     }
 }

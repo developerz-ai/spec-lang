@@ -35,7 +35,7 @@ fn every_declaration_resolves() {
         ]
     );
     // The program grows; these are the floors the rest of this file leans on.
-    assert_eq!(p.rules.len(), 8);
+    assert_eq!(p.own().filter(|d| matches!(d, DeclRef::Rule(_))).count(), 8);
     assert!(p.laws.len() >= 6);
     assert!(p.tests.len() >= 10);
     assert_eq!(p.apps.len(), 4);

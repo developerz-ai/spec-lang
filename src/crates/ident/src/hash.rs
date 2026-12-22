@@ -30,6 +30,29 @@ impl fmt::Debug for Hash {
     }
 }
 
+/// All 64 digits, in lower case, as they are printed.
+impl FromStr for Hash {
+    type Err = HandleError;
+
+    fn from_str(text: &str) -> Result<Hash, HandleError> {
+        let malformed = || HandleError::Malformed(text.to_string());
+        if text.len() != 64 || !text.bytes().all(is_digit) {
+            return Err(malformed());
+        }
+        let mut hash = [0; 32];
+        for (to, digits) in hash.iter_mut().zip(text.as_bytes().chunks(2)) {
+            let digits = std::str::from_utf8(digits).map_err(|_| malformed())?;
+            *to = u8::from_str_radix(digits, 16).map_err(|_| malformed())?;
+        }
+        Ok(Hash(hash))
+    }
+}
+
+/// A hexadecimal digit in lower case.
+fn is_digit(b: u8) -> bool {
+    matches!(b, b'0'..=b'9' | b'a'..=b'f')
+}
+
 /// What a handle names. The letter keeps the hash of a body from being taken for that of an interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Space {
@@ -46,10 +69,19 @@ pub enum Space {
     Fix,
     /// A claim and all it leans on.
     Claim,
+    /// A declaration to the letter, its layout and comments included: what an edit of it is based on.
+    Written,
+}
+
+impl Space {
+    /// The handle of a hash in this space.
+    pub fn of(self, hash: Hash) -> Handle {
+        Handle { space: self, hash }
+    }
 }
 
 /// Every space and its letter.
-const LETTERS: [(Space, char); 9] = [
+const LETTERS: [(Space, char); 10] = [
     (Space::Body, 'b'),
     (Space::Iface, 'i'),
     (Space::Law, 'l'),
@@ -59,6 +91,7 @@ const LETTERS: [(Space, char); 9] = [
     (Space::Replay, 'c'),
     (Space::Fix, 'f'),
     (Space::Claim, 'p'),
+    (Space::Written, 'w'),
 ];
 
 impl fmt::Display for Space {
@@ -122,8 +155,7 @@ impl FromStr for Prefix {
         let parsed = || {
             let (letter, digits) = text.split_once(':')?;
             let (space, _) = LETTERS.iter().find(|(_, l)| letter.chars().eq([*l]))?;
-            let hex = digits.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-            (hex && (FEWEST..=64).contains(&digits.len())).then(|| Prefix { space: *space, digits: digits.to_string() })
+            (digits.bytes().all(is_digit) && (FEWEST..=64).contains(&digits.len())).then(|| Prefix { space: *space, digits: digits.to_string() })
         };
         parsed().ok_or_else(|| HandleError::Malformed(text.to_string()))
     }
@@ -136,6 +168,11 @@ impl fmt::Display for Prefix {
 }
 
 impl Prefix {
+    /// The digits that were written.
+    pub fn digits(&self) -> &str {
+        &self.digits
+    }
+
     /// The things among `items` with the one hash that starts so. Several may share it: two bodies that say the same.
     pub fn find<T>(&self, items: impl IntoIterator<Item = (Handle, T)>) -> Result<Vec<T>, HandleError> {
         let fits = |h: &Handle| h.space == self.space && h.hash.to_string().starts_with(&self.digits);

@@ -2,6 +2,7 @@
 //! read without parentheses (`xs.size`), methods called with them
 //! (`xs.reversed()`). A name used the other way round is an error that says so.
 
+mod id;
 mod int;
 mod list;
 mod map;

@@ -12,10 +12,11 @@ use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
 use spec_lang_syntax::{FileId, Span};
 
-/// The built-in module 0, `core`, holding `Option` and `Result`.
+/// Module 0, `core`, with the two sums that no source can write yet: `Option` and `Result`.
 pub(crate) fn add_core(prog: &mut Program) {
     let span = Span::new(FileId(u32::MAX), 0, 0);
     let mut core = Module::new(ModuleId(0), "core".into(), String::new(), None);
+    core.library = Some("core".into());
     core.decls = vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))];
     prog.modules.push(core);
     let info = |name: &str| DeclInfo { is_pub: true, ..DeclInfo::new(ModuleId(0), name, span, span) };
@@ -139,7 +140,9 @@ impl Lowerer {
                 None => return Err(IrError::unsupported(decl.span, "this form of `type`")),
             },
         };
-        self.prog.types[t.index()].def = def;
+        let x = &mut self.prog.types[t.index()];
+        x.generics.clone_from(&self.generics);
+        x.def = def;
         Ok(())
     }
 }

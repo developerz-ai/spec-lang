@@ -5,7 +5,6 @@ use crate::expr::*;
 use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
-use crate::lower::names::FN_TAKING;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -68,28 +67,33 @@ impl Lowerer {
         self.prog.lambdas.push(l);
         LambdaId(next_id(self.prog.lambdas.len() - 1))
     }
-}
 
-/// Whether `it` occurs in `e` outside explicit lambdas and outside the
-/// arguments of nested function-taking calls (which own their own `it`).
-pub(super) fn mentions_it(e: &ast::Expr) -> bool {
-    match &e.kind {
-        AK::Name(n) => n == "it",
-        AK::Lambda(..) | AK::Num(_) | AK::Text(_) | AK::Hole(_) => false,
-        AK::Call(callee, args) => {
-            if let AK::Field(recv, m) = &callee.kind
-                && FN_TAKING.contains(&m.name.as_str())
-            {
-                return mentions_it(recv);
+    /// The default of a parameter. `it` is the function that gives its argument back; only core writes it.
+    pub(crate) fn lower_default(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        if self.core && e.as_name() == Some("it") { self.implicit_lambda(cx, e) } else { self.lower_expr(cx, e) }
+    }
+
+    /// Whether `it` occurs in `e` outside explicit lambdas and outside the
+    /// arguments of nested function-taking calls (which own their own `it`).
+    pub(super) fn mentions_it(&self, e: &ast::Expr) -> bool {
+        match &e.kind {
+            AK::Name(n) => n == "it",
+            AK::Lambda(..) | AK::Num(_) | AK::Text(_) | AK::Hole(_) => false,
+            AK::Call(callee, args) => {
+                if let AK::Field(recv, m) = &callee.kind
+                    && self.prog.core.members.takes_fn(&m.name)
+                {
+                    return self.mentions_it(recv);
+                }
+                self.mentions_it(callee) || args.iter().any(|a| self.mentions_it(&a.value))
             }
-            mentions_it(callee) || args.iter().any(|a| mentions_it(&a.value))
+            AK::Group { args, .. } | AK::List(args) => args.iter().any(|a| self.mentions_it(&a.value)),
+            AK::Field(r, _) => self.mentions_it(r),
+            AK::Index(r, args) => self.mentions_it(r) || args.iter().any(|a| self.mentions_it(&a.value)),
+            AK::Unary(_, x) | AK::Sup(x, _) | AK::Fail(x) => self.mentions_it(x),
+            AK::Binary(_, l, r) | AK::Arrow(l, r) | AK::Else(l, r) => self.mentions_it(l) || self.mentions_it(r),
+            AK::Compare(f, rest) => self.mentions_it(f) || rest.iter().any(|(_, x)| self.mentions_it(x)),
+            AK::Cond(a, b, c) => self.mentions_it(a) || self.mentions_it(b) || self.mentions_it(c),
         }
-        AK::Group { args, .. } | AK::List(args) => args.iter().any(|a| mentions_it(&a.value)),
-        AK::Field(r, _) => mentions_it(r),
-        AK::Index(r, args) => mentions_it(r) || args.iter().any(|a| mentions_it(&a.value)),
-        AK::Unary(_, x) | AK::Sup(x, _) | AK::Fail(x) => mentions_it(x),
-        AK::Binary(_, l, r) | AK::Arrow(l, r) | AK::Else(l, r) => mentions_it(l) || mentions_it(r),
-        AK::Compare(f, rest) => mentions_it(f) || rest.iter().any(|(_, x)| mentions_it(x)),
-        AK::Cond(a, b, c) => mentions_it(a) || mentions_it(b) || mentions_it(c),
     }
 }

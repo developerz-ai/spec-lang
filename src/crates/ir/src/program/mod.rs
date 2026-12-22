@@ -22,6 +22,7 @@ pub use handler::*;
 pub use kind::*;
 pub use note::*;
 
+use crate::core::Core;
 use crate::expr::Lambda;
 use crate::ids::*;
 use crate::library::Library;
@@ -37,7 +38,7 @@ use std::sync::Arc;
 pub struct Program {
     /// Every file read; spans index into it.
     pub sources: SourceMap,
-    /// `modules[0]` is the built-in `core` module (no file). Then the project's, then those of libraries; the ones that
+    /// `modules[0]` is the core library: no path, though it has a tree. Then the project's, then those of libraries; the ones that
     /// have only words ([`Module::is_words_only`]) are the last.
     pub modules: Vec<Module>,
     pub types: Vec<TypeDecl>,
@@ -69,6 +70,8 @@ pub struct Program {
     /// The built-in `Result[T] = Ok(value: T) | Err(error)`: tag 0 is `Ok`, tag 1 `Err`.
     /// A trace step's `reply` is one; `Err` holds the failure.
     pub result_type: TypeId,
+    /// What every program has without a `use`.
+    pub core: Core,
     /// Every library a `use` loaded, in load order ([`crate::library`]).
     pub libraries: Vec<Library>,
     /// What each name in the text means, by file, then by offset; a word has one entry at most.
@@ -171,15 +174,23 @@ impl Program {
         }
     }
 
+    /// The declarations of the program and of the libraries it uses, but none of core: what is checked, listed, drawn
+    /// and printed.
+    pub fn own(&self) -> impl Iterator<Item = DeclRef> {
+        self.modules.iter().skip(1).flat_map(|m| m.decls.iter().copied())
+    }
+
+    /// Whether core declares it.
+    pub fn is_core(&self, info: &DeclInfo) -> bool {
+        info.module == ModuleId(0)
+    }
+
     /// A declaration by qualified name (`todo.board.done`) or by a dotted
     /// suffix of it (`board.done`, `done`) when exactly one matches.
     pub fn find_decl(&self, name: &str) -> Result<DeclRef, Vec<String>> {
         let suffix = format!(".{name}");
         let hits: Vec<DeclRef> = self
-            .modules
-            .iter()
-            .skip(1)
-            .flat_map(|m| m.decls.iter().copied())
+            .own()
             .filter(|d| {
                 let q = self.qualified(self.info(*d));
                 q == name || q.ends_with(&suffix)
@@ -272,7 +283,8 @@ impl Program {
     /// Every effect label a loaded library's handler adds (`screen.write`):
     /// what a `foreign` declaration may state.
     pub fn world_labels(&self) -> std::collections::BTreeSet<String> {
-        self.handlers.iter().flat_map(|h| h.labels.iter().cloned()).collect()
+        let own = self.handlers.iter().filter(|h| !self.is_core(&h.info));
+        own.flat_map(|h| h.labels.iter().cloned()).collect()
     }
 
     /// `module.name` of a declaration, for reports.
@@ -298,7 +310,7 @@ pub struct Module {
     pub library: Option<String>,
     /// The kinds, notes, handlers and app shape it declares. They are not among its `decls`.
     pub words: Words,
-    /// The file as parsed: a library's is its `contract.slg`. `None` for `core` and for a library without one.
+    /// The file as parsed: a library's is its `contract.slg`, core's its `vocab.slg`. `None` for a library without one.
     pub ast: Option<Arc<ast::File>>,
 }
 

@@ -22,7 +22,7 @@ fn func(p: &Program, name: &str) -> spec_lang_ir::FnId {
 }
 
 fn call(p: &Program, it: &mut Interp<'_>, name: &str, args: Vec<Value>) -> Result<Value, Halt> {
-    it.call_fn(func(p, name), args.into_iter().map(Some).collect())
+    it.call_fn(func(p, name), &[], args.into_iter().map(Some).collect())
 }
 
 #[test]

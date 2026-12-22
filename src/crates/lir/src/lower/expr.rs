@@ -71,7 +71,8 @@ impl<'p> Typer<'_, 'p> {
                     mk(ExprKind::Variant { ty: *ty, tag: *tag }, LTy::Named(*ty))
                 }
             }
-            K::Call { callee, args } => self.call(*callee, args, span),
+            K::Call { targs, .. } if !targs.is_empty() => Err(self.unsupported(span, "type arguments of a call")),
+            K::Call { callee, args, .. } => self.call(*callee, args, span),
             K::CallValue { callee, args } => {
                 let f = self.expr(callee)?;
                 let args = self.exprs(args)?;
@@ -126,7 +127,10 @@ impl<'p> Typer<'_, 'p> {
                 let ty = r.ty.clone();
                 mk(ExprKind::With { recv: Box::new(r), ty: t, changes }, ty)
             }
-            K::Is { value, pattern } => {
+            K::Is { binds, .. } if !binds.is_empty() => {
+                Err(self.unsupported(span, "a pattern in `.is(...)` that binds names"))
+            }
+            K::Is { value, pattern, .. } => {
                 let v = self.expr(value)?;
                 let mark = self.mark();
                 let pat = self.pattern(pattern, &v.ty, span)?;
@@ -266,7 +270,28 @@ impl<'p> Typer<'_, 'p> {
                 let ty = op.result.as_ref().map_or(LTy::Unit, |t| self.low.erase(t));
                 mk(ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) }, ty)
             }
-            K::Hole(h) => mk(ExprKind::Hole(h.clone()), LTy::Never),
+            // Never a value, whatever type the source gives it.
+            K::Hole { name, .. } => mk(ExprKind::Hole(name.clone()), LTy::Never),
+            K::Num(_)
+            | K::Quant(..)
+            | K::Lit(_)
+            | K::Generic(_)
+            | K::TryCall(_)
+            | K::Around { .. }
+            | K::ArrayFill(_)
+            | K::Old(_)
+            | K::Emit { .. }
+            | K::Start { .. }
+            | K::All { .. }
+            | K::Race { .. }
+            | K::Liveness { .. }
+            | K::Borrow { .. }
+            | K::Take { .. }
+            | K::Mint { .. }
+            | K::Atomic { .. }
+            | K::Device { .. }
+            | K::DeviceWrites(_)
+            | K::LiveValues { .. } => Err(self.unsupported(span, e.kind.form())),
         }
     }
 
@@ -443,6 +468,9 @@ impl<'p> Typer<'_, 'p> {
                 let ty = op.result.as_ref().map_or(LTy::Unit, |t| self.low.erase(t));
                 let kind = ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args: out };
                 Ok(Expr::new(kind, ty, span))
+            }
+            Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {
+                Err(self.unsupported(span, callee.form()))
             }
         }
     }

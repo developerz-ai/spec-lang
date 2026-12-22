@@ -213,6 +213,9 @@ impl Builder {
                 let name = f.p.handler(e.handler).info.name.clone();
                 self.participant(&name, Role::Outside);
             }
+            ExprKind::Device { device: d, .. } | ExprKind::DeviceWrites(d) => {
+                self.participant(&f.short_of(DeclRef::Device(*d)), Role::Outside);
+            }
             _ => {}
         });
     }
@@ -266,9 +269,22 @@ impl Builder {
                     self.block(f, body);
                     self.seq.items.push(Item::Close);
                 }
+                StmtKind::Match { scrutinee, arms } => {
+                    self.calls_in(f, scrutinee);
+                    for (i, a) in arms.iter().enumerate() {
+                        if i > 0 {
+                            self.seq.items.push(Item::Else);
+                        } else {
+                            self.seq.items.push(Item::Open { frame: Frame::Alt, label: f.src(scrutinee.span) });
+                        }
+                        self.block(f, &a.body);
+                    }
+                    self.seq.items.push(Item::Close);
+                }
                 StmtKind::Let { .. }
                 | StmtKind::Assign { .. }
                 | StmtKind::Mutate { .. }
+                | StmtKind::MemberCall { .. }
                 | StmtKind::Return(_)
                 | StmtKind::Assert(_) => {
                     let mut exprs = Vec::new();
@@ -313,6 +329,7 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                 let lane = match &place.root {
                     PlaceRoot::State(s) => b.participant(&f.short_of(DeclRef::State(*s)), Role::State),
                     PlaceRoot::Local { name, .. } => b.participant(name, Role::State),
+                    PlaceRoot::Device(d) => b.participant(&f.short_of(DeclRef::Device(*d)), Role::Outside),
                 };
                 b.note(&lane, &format!("given {}", f.src(value.span)));
             }
@@ -330,6 +347,7 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                         match g {
                             Given::Place { place, .. } => lanes.extend(match &place.root {
                                 PlaceRoot::State(s) => Some(f.short_of(DeclRef::State(*s))),
+                                PlaceRoot::Device(d) => Some(f.short_of(DeclRef::Device(*d))),
                                 PlaceRoot::Local { .. } => None,
                             }),
                             Given::Test { test, .. } => todo.push(*test),

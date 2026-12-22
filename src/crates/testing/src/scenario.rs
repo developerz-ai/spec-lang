@@ -268,7 +268,7 @@ pub(crate) fn run_case(
     let got = match target {
         CaseTarget::Fn(f) => {
             let args = args(&mut it)?;
-            match it.call_fn(f, args) {
+            match it.call_fn(f, &[], args) {
                 Ok(v) => Ok(v),
                 Err(Halt::Fail(f)) => Err(f),
                 Err(h) => return Err(stopped(h)),

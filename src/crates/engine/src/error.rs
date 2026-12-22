@@ -36,9 +36,9 @@ impl Halt {
         Diag::unsupported(span, form).into()
     }
 
-    /// A type the engine has no values of; whoever asked for one adds the place.
-    pub fn unsupported_type(ty: &str) -> Halt {
-        Diag::new(spec_lang_diag::Severity::Error, "E-UNSUPPORTED", format!("unsupported: the type `{ty}`")).into()
+    /// [`Halt::unsupported`] where no place is known; whoever asked adds it.
+    pub fn unplaced(form: impl std::fmt::Display) -> Halt {
+        Diag::new(spec_lang_diag::Severity::Error, "E-UNSUPPORTED", format!("unsupported: {form}")).into()
     }
 
     /// A `?hole` was reached.

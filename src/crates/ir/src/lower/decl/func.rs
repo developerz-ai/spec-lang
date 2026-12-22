@@ -1,6 +1,6 @@
 //! `fn`.
 
-use super::params::body_value;
+use super::params::{body_value, prefix_at};
 use crate::error::IrError;
 use crate::expr::Callee;
 use crate::ids::*;
@@ -19,6 +19,7 @@ impl Lowerer {
         let params = self.lower_params(m, decl)?;
         let result = self.lower_result(m, decl)?;
         let x = &mut self.prog.fns[f.index()];
+        x.generics.clone_from(&self.generics);
         x.params = params;
         x.result = result;
         Ok(())
@@ -27,13 +28,14 @@ impl Lowerer {
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let uses = self.uses_of(m, decl)?;
         let body = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => Body::Foreign(self.foreign(lang, symbol)?),
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(lang, symbol)?,
             _ => {
                 let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
                 let v = body_value(decl).ok_or_else(|| {
                     IrError::unsupported(decl.span, "a `fn` without a define body (declared or machine)")
                 })?;
-                Body::Define(self.lower_value(&mut cx, v)?)
+                let body = self.lower_value(&mut cx, v);
+                Body::Define(body.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })?)
             }
         };
         let sig = self.sigs.get(&Callee::Fn(f)).cloned().unwrap_or_default();

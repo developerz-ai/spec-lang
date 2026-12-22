@@ -46,17 +46,12 @@ pub(crate) enum Named {
     Core(Core),
 }
 
-/// Library methods whose argument is a function: an argument that mentions
-/// `it` becomes `it => argument` (card: "`it` for one unnested argument").
-pub(crate) const FN_TAKING: &[&str] =
-    &["filter", "map", "flat_map", "fold", "sum", "min", "max", "all", "any", "find", "position", "sort", "group_by"];
-
-/// Methods that change a place: statements only.
-pub(crate) const MUTATING: &[&str] = &["push", "insert", "remove"];
-
 impl Lowerer {
-    /// `span` is a word that means `to`.
+    /// `span` is a word that means `to`. The words of core's own files are no names of the program.
     pub(crate) fn record(&self, span: Span, to: NameTarget) {
+        if self.core {
+            return;
+        }
         self.names.borrow_mut().insert((span.file, span.lo), NameUse { span, to });
     }
 
@@ -200,7 +195,7 @@ impl Lowerer {
 }
 
 /// The candidate at most two edits from `name`, the first of equals in the alphabet.
-fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
+pub fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
     candidates
         .map(|c| (edit_distance(c, name), c))
         .filter(|(d, c)| *d <= 2 && *d < c.len())

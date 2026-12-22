@@ -1,13 +1,12 @@
 //! Calls: what is called, and its arguments in parameter order.
 
 use super::free::FREE_NAMES;
-use super::lambda::mentions_it;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::names::{Core, FN_TAKING, MUTATING, Named};
+use crate::lower::names::{Core, Named};
 use crate::lower::scope::Binding;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -75,17 +74,17 @@ impl Lowerer {
                 }
                 Ok(Expr::new(ExprKind::With { recv, fields }, span))
             }
-            m if MUTATING.contains(&m) => Err(IrError::error(
+            m if self.prog.core.members.changes_place(m) => Err(IrError::error(
                 "E-PLACE-ASSIGN",
                 span,
                 format!("`{m}` changes a place and returns nothing: use it as a statement"),
             )),
             m => {
                 let recv = Box::new(self.lower_expr(cx, recv)?);
-                let takes_fn = FN_TAKING.contains(&m);
+                let takes_fn = self.prog.core.members.takes_fn(m);
                 let mut out = Vec::new();
                 for a in args {
-                    let value = if takes_fn && mentions_it(&a.value) {
+                    let value = if takes_fn && self.mentions_it(&a.value) {
                         self.implicit_lambda(cx, &a.value)?
                     } else {
                         self.lower_expr(cx, &a.value)?
@@ -116,25 +115,19 @@ impl Lowerer {
             return Err(IrError::error("E-EFFECT-KIND", span, "a rule is called only from a rule or a test"));
         }
         let args = self.bind_args(cx, c, args, span)?;
-        Ok(Expr::new(ExprKind::Call { callee: c, args }, span))
+        Ok(Expr::new(ExprKind::Call { callee: c, targs: Vec::new(), args }, span))
     }
 
-    /// Arguments in parameter order: positional first, then by name; a
+    /// Arguments by parameter: positional first, then by name; a
     /// missing parameter takes its default or is an error.
-    pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Vec<Option<Expr>>> {
+    pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Args> {
         let sig = self.sigs.get(&c).cloned().unwrap_or_default();
         self.bind_with(cx, &sig, args, span)
     }
 
     /// [`Self::bind_args`] against an explicit parameter list.
-    pub(crate) fn bind_with(
-        &mut self,
-        cx: &mut Cx,
-        sig: &[(String, bool)],
-        args: &[ast::Arg],
-        span: Span,
-    ) -> R<Vec<Option<Expr>>> {
-        let mut slots: Vec<Option<Expr>> = (0..sig.len()).map(|_| None).collect();
+    pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
+        let mut slots = Args::none(sig.len());
         let mut pos = 0;
         let mut named = false;
         for a in args {
@@ -166,7 +159,7 @@ impl Lowerer {
             if slots[idx].is_some() {
                 return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
             }
-            slots[idx] = Some(self.lower_expr(cx, &a.value)?);
+            slots.give(idx, self.lower_expr(cx, &a.value)?);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
             if slot.is_none() && !has_default {

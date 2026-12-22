@@ -127,7 +127,7 @@ impl Interp<'_> {
 
     /// The engine has no values of `ty`.
     fn untyped(&self, ty: &Ty) -> Halt {
-        Halt::unsupported_type(&show_ty(self.prog, ty))
+        Halt::unplaced(format!("the type `{}`", show_ty(self.prog, ty)))
     }
 
     /// Whether a claim holds of `v`: `Ok(None)` when it does.

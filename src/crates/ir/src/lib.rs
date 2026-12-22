@@ -25,8 +25,10 @@
 //! Anything outside the supported subset is an [`IrError`] with code
 //! `unsupported`, never a silent drop.
 
+pub mod core;
 pub mod error;
 pub mod expr;
+mod form;
 pub mod ids;
 pub mod library;
 mod load;
@@ -41,6 +43,7 @@ pub mod shape;
 pub mod ty;
 pub mod visit;
 
+pub use core::{Core, CoreHead, CoreIds, CoreSig, CoreTable};
 pub use error::IrError;
 pub use expr::*;
 pub use ids::*;

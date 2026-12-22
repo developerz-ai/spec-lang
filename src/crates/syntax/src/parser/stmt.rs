@@ -24,7 +24,7 @@ impl Parser<'_> {
     }
 
     /// `arm: bar "=>" value`.
-    fn arm(&mut self) -> PResult<Arm> {
+    pub(super) fn arm(&mut self) -> PResult<Arm> {
         self.refuse_after_value("a match arm or `}`")?;
         let lo = self.tok().span;
         let pattern = self.bar()?;
@@ -33,7 +33,7 @@ impl Parser<'_> {
         Ok(Arm { pattern, value, span: self.span_from(lo) })
     }
 
-    fn stmt(&mut self) -> PResult<Stmt> {
+    pub(super) fn stmt(&mut self) -> PResult<Stmt> {
         let lo = self.tok().span;
         let kind = self.stmt_kind()?;
         Ok(Stmt { kind, span: self.span_from(lo) })

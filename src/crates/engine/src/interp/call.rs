@@ -12,7 +12,11 @@ impl Interp<'_> {
     /// default, with the earlier parameters in scope; then each is checked
     /// against its type, claims included.
     pub fn bind(&mut self, decl: &DeclInfo, params: &[Param], args: Vec<Option<Value>>) -> Halted<Env> {
-        let mut env = Env::default();
+        self.bind_in(Env::default(), decl, params, args)
+    }
+
+    /// [`Self::bind`] in the locals of a body whose type arguments are known.
+    fn bind_in(&mut self, mut env: Env, decl: &DeclInfo, params: &[Param], args: Vec<Option<Value>>) -> Halted<Env> {
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
             let v = match (a, &p.default) {
@@ -59,9 +63,9 @@ impl Interp<'_> {
 
     /// Call a `fn`. Arguments and result are checked against their types,
     /// claims included.
-    pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value>>) -> Halted<Value> {
+    pub fn call_fn(&mut self, f: FnId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.func(f);
-        let mut env = self.bind(&d.info, &d.params, args)?;
+        let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.check_pre(&mut env, &d.info, &d.pre)?;
         self.save_old(&mut env, &d.post)?;
         let v = self.body(&mut env, &d.info, &d.body)?;

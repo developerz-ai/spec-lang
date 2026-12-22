@@ -6,6 +6,7 @@ use crate::expr::Effect;
 use crate::ids::*;
 use crate::library::Library;
 use crate::lower::Lowerer;
+use crate::lower::core::CORE;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::LookupError;
 use crate::names::NameTarget;
@@ -84,8 +85,10 @@ impl Lowerer {
         Ok(Some(effect))
     }
 
+    /// The libraries whose words the module may use: core its own.
     pub(crate) fn module_libraries(&self, m: ModuleId) -> Vec<&Library> {
-        self.prog.module(m).vocabularies.iter().filter_map(|v| self.prog.library(v)).collect()
+        let used = self.prog.module(m).vocabularies.iter().filter_map(|v| self.prog.library(v));
+        used.chain((m == CORE).then_some(&self.prog.core.library)).collect()
     }
 
     /// The note or trigger of the module's libraries that `name`, the word at `word`, is. Two libraries

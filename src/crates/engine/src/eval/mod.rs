@@ -4,6 +4,7 @@ mod altitude;
 mod call;
 mod contract;
 mod env;
+mod number;
 mod ops;
 mod pattern;
 mod place;
@@ -36,7 +37,10 @@ impl Interp<'_> {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Int(n) => Ok(Value::Int(*n)),
+            ExprKind::Num(n) => self.number(n, e.span),
+            ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
+            ExprKind::Lit(l) => self.literal(l, e.span),
             ExprKind::Interp(parts) => {
                 let mut s = String::new();
                 for p in parts {
@@ -56,7 +60,12 @@ impl Interp<'_> {
             ExprKind::Const(c) => self.constant(*c),
             ExprKind::State(s) => self.state(*s, e.span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
-            ExprKind::Call { callee, args } => self.eval_call(env, *callee, args, e.span),
+            ExprKind::Generic(i) => env
+                .size(*i)
+                .map(Value::Int)
+                .ok_or_else(|| runtime(e.span, "this parameter of the type has no value here")),
+            ExprKind::Call { callee, targs, args } => self.eval_call(env, *callee, targs, args, e.span),
+            ExprKind::TryCall(x) => self.try_call(env, x, e.span),
             ExprKind::CallValue { callee, args } => {
                 let f = self.eval(env, callee)?;
                 let mut vals = Vec::new();
@@ -90,12 +99,9 @@ impl Interp<'_> {
                 }
                 self.with(r, vals, e.span)
             }
-            ExprKind::Is { value, pattern } => {
+            ExprKind::Is { value, pattern, binds } => {
                 let v = self.eval(env, value)?;
-                let mark = env.mark();
-                let m = self.matches(env, &v, pattern);
-                env.truncate(mark);
-                Ok(Value::Bool(m?))
+                self.is(env, &v, pattern, binds, e.span)
             }
             ExprKind::Unary(op, x) => {
                 let v = self.eval(env, x)?;
@@ -114,6 +120,7 @@ impl Interp<'_> {
                     )),
                 }
             }
+            ExprKind::Around { x, by } => self.around(env, x, by, e.span),
             ExprKind::Tuple(xs) => Ok(Value::Tuple(Rc::new(self.eval_all(env, xs)?))),
             ExprKind::List(xs) => Ok(Value::list(self.eval_all(env, xs)?)),
             ExprKind::SetOf(xs) => {
@@ -133,6 +140,7 @@ impl Interp<'_> {
                 }
                 Ok(Value::Map(Rc::new(m)))
             }
+            ExprKind::ArrayFill(x) => self.array_fill(env, x, e.span),
             ExprKind::Lambda(id) => {
                 let (captured, targs) = (env.vars.clone(), env.targs.clone());
                 Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
@@ -173,14 +181,31 @@ impl Interp<'_> {
                 Flow::Normal => Ok(Value::Unit),
             },
             ExprKind::EffectRead(x) => self.run_effect(*x, Vec::new(), e.span),
-            ExprKind::Hole(h) => Err(Halt::hole(h, e.span)),
+            ExprKind::Hole { name, .. } => Err(Halt::hole(name, e.span)),
+            ExprKind::Old(x) => self.old(env, x, e.span),
+            ExprKind::Emit { event, args } => self.emit(env, *event, args, e.span),
+            ExprKind::Start { task, args } => self.start(env, *task, args, e.span),
+            ExprKind::All { branches } => self.all(env, branches, e.span),
+            ExprKind::Race { branches, timeout } => self.race(env, branches, timeout.as_deref(), e.span),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                self.liveness(env, trace, here.as_deref(), within.as_deref(), pred, e.span)
+            }
+            ExprKind::Borrow { mutable, place } => self.borrow(env, *mutable, place, e.span),
+            ExprKind::Take { name, how } => self.take(env, name, *how, e.span),
+            ExprKind::Mint { ty, value } => self.mint(env, *ty, value, e.span),
+            ExprKind::Atomic { place, op, args, order } => self.atomic(env, place, *op, args, *order, e.span),
+            ExprKind::Device { device, field, op, value } => {
+                self.device(env, *device, *field, *op, value.as_deref(), e.span)
+            }
+            ExprKind::DeviceWrites(d) => self.device_writes(*d, e.span),
+            ExprKind::LiveValues { world, ty } => self.live_values(env, world, *ty, e.span),
         }
     }
 
     /// The failure `f` makes: its error, and the data it holds.
     pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
         let mut data = Vec::with_capacity(f.args.len());
-        for a in &f.args {
+        for a in f.args.iter() {
             match a {
                 Some(x) => data.push(self.eval(env, x)?),
                 None => return Err(Halt::unsupported(f.error.span, "an error's field that takes its default")),

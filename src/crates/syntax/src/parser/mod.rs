@@ -34,8 +34,11 @@
 mod decl;
 mod expr;
 mod nearest;
+mod part;
 mod recover;
 mod stmt;
+
+pub use part::{parse_args, parse_arms, parse_body, parse_notes, parse_params, parse_stmts};
 
 use crate::ast::{Expr, File, Ident};
 use crate::diag::Diagnostic;

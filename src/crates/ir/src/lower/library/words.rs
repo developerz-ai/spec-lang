@@ -14,7 +14,7 @@ use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, Tail, UnOp as AU}
 use spec_lang_syntax::{SourceMap, Span};
 use std::collections::BTreeMap;
 
-pub(super) fn form(span: Span, msg: impl Into<String>) -> IrError {
+pub(crate) fn form(span: Span, msg: impl Into<String>) -> IrError {
     IrError::error("E-LIB-FORM", span, msg)
 }
 
@@ -89,34 +89,9 @@ impl Lowerer {
             types.insert(d.name.name.clone(), ty);
         }
         for d in &src.vocab.decls {
-            let info = DeclInfo::new(m, &d.name.name, d.span, d.name.span);
             match d.kind.dotted().as_str() {
                 "type" => {}
-                "note" => {
-                    only_notes(d, &["why", "allows"])?;
-                    let note = self.note_sig(info, d, &types)?;
-                    let own = &self.prog.module(m).words.notes;
-                    if own.iter().any(|n| self.prog.note(*n).info.name == d.name.name) {
-                        return Err(form(d.name.span, format!("`{}` is declared twice", d.name.name)));
-                    }
-                    let id = NoteId(next_id(self.prog.notes.len()));
-                    self.prog.notes.push(note);
-                    self.words(m).notes.push(id);
-                }
-                "handler" => {
-                    let h = self.handler_decl(info, d)?;
-                    let own = &self.prog.module(m).words.handlers;
-                    if own.iter().any(|h| self.prog.handler(*h).info.name == d.name.name) {
-                        return Err(form(d.name.span, format!("handler `{}` is declared twice", d.name.name)));
-                    }
-                    let id = HandlerId(next_id(self.prog.handlers.len()));
-                    for (i, op) in h.ops.iter().enumerate() {
-                        let names = op.params.iter().flatten().map(|p| (p.name.clone(), false)).collect();
-                        self.sigs.insert(Callee::Effect(Effect { handler: id, op: next_id(i) }), names);
-                    }
-                    self.prog.handlers.push(h);
-                    self.words(m).handlers.push(id);
-                }
+                "note" | "handler" => self.register_word(m, d, &types)?,
                 "app" => {
                     if self.prog.module(m).words.app.is_some() {
                         return Err(form(d.name.span, "a library declares at most one app shape"));
@@ -141,6 +116,36 @@ impl Lowerer {
         }
         let from = LibFrom::Dir(src.dir.clone());
         self.prog.libraries.push(Library { name: src.name.clone(), from, hash: src.hash, module: m });
+        Ok(())
+    }
+
+    /// A note or a handler of the library whose module is `m`.
+    pub(crate) fn register_word(&mut self, m: ModuleId, d: &ast::Decl, types: &BTreeMap<String, NoteTy>) -> R<()> {
+        let info = DeclInfo::new(m, &d.name.name, d.span, d.name.span);
+        if d.kind.dotted() == "note" {
+            only_notes(d, &["why", "allows"])?;
+            let note = self.note_sig(info, d, types)?;
+            let own = &self.prog.module(m).words.notes;
+            if own.iter().any(|n| self.prog.note(*n).info.name == d.name.name) {
+                return Err(form(d.name.span, format!("`{}` is declared twice", d.name.name)));
+            }
+            let id = NoteId(next_id(self.prog.notes.len()));
+            self.prog.notes.push(note);
+            self.words(m).notes.push(id);
+            return Ok(());
+        }
+        let h = self.handler_decl(info, d)?;
+        let own = &self.prog.module(m).words.handlers;
+        if own.iter().any(|h| self.prog.handler(*h).info.name == d.name.name) {
+            return Err(form(d.name.span, format!("handler `{}` is declared twice", d.name.name)));
+        }
+        let id = HandlerId(next_id(self.prog.handlers.len()));
+        for (i, op) in h.ops.iter().enumerate() {
+            let names = op.params.iter().flatten().map(|p| (p.name.clone(), p.default.is_some())).collect();
+            self.sigs.insert(Callee::Effect(Effect { handler: id, op: next_id(i) }), names);
+        }
+        self.prog.handlers.push(h);
+        self.words(m).handlers.push(id);
         Ok(())
     }
 
@@ -179,7 +184,7 @@ impl Lowerer {
     }
 
     /// `type Store = file(path: Text);`: a sum for note parameters.
-    fn choice_type(&self, d: &ast::Decl) -> R<NoteTy> {
+    fn choice_type(&mut self, d: &ast::Decl) -> R<NoteTy> {
         let (None, Tail::Body(ast::Body::Value(ast::Value::Expr(body)))) = (&d.params, &d.tail) else {
             return Err(form(d.span, "a vocabulary's type is a sum of variants: `type Store = file(path: Text);`"));
         };
@@ -205,7 +210,7 @@ impl Lowerer {
     }
 
     /// A note parameter's type: `Text`, `Int`, a range, or a type of the vocabulary.
-    fn note_ty(&self, e: &ast::Expr, types: &BTreeMap<String, NoteTy>) -> R<NoteTy> {
+    fn note_ty(&mut self, e: &ast::Expr, types: &BTreeMap<String, NoteTy>) -> R<NoteTy> {
         match &e.kind {
             AK::Name(n) if n == "Text" => Ok(NoteTy::Text),
             AK::Name(n) if n == "Int" => Ok(NoteTy::Int),
@@ -214,6 +219,7 @@ impl Lowerer {
                 (Some((lo, u1)), Some((hi, u2))) if u1 == u2 && lo <= hi => Ok(NoteTy::Range { lo, hi, unit: u1 }),
                 _ => Err(form(e.span, "a range of whole numbers with one unit: `1..=10`, `1Hz..=1000Hz`")),
             },
+            _ if self.core => Ok(NoteTy::Value(self.lower_ty(ModuleId(0), e)?)),
             _ => Err(IrError::unsupported(
                 e.span,
                 format!("the note parameter type `{}`: only Text, Int, a range or a type of the vocabulary", {
@@ -223,10 +229,12 @@ impl Lowerer {
         }
     }
 
-    fn note_sig(&self, info: DeclInfo, d: &ast::Decl, types: &BTreeMap<String, NoteTy>) -> R<NoteSig> {
-        if !matches!(d.tail, Tail::Semi) {
-            return Err(form(d.span, "a library's note has no body: its runtime gives it meaning"));
-        }
+    fn note_sig(&mut self, info: DeclInfo, d: &ast::Decl, types: &BTreeMap<String, NoteTy>) -> R<NoteSig> {
+        let meaning = match &d.tail {
+            Tail::Semi => Meaning::Data,
+            Tail::Body(_) if self.core => self.timer_of(d)?,
+            _ => return Err(form(d.span, "a library's note has no body: its runtime gives it meaning")),
+        };
         let allows = allows_of(d)?;
         if allows.is_empty() {
             return Err(form(d.name.span, "a note says where it may stand: `@allows(app)`, `@allows(on)`"));
@@ -239,7 +247,7 @@ impl Lowerer {
             let ty = p.ty.as_ref().ok_or_else(|| form(p.span, "a note parameter needs a type"))?;
             params.push(NoteParam { name: p.name.name.clone(), ty: self.note_ty(ty, types)?, default: None });
         }
-        Ok(NoteSig { info, allows, params, meaning: Meaning::Data, repeats: false })
+        Ok(NoteSig { info, allows, params, meaning, repeats: false })
     }
 
     /// `app Game(start: rule, @on(tick) tick: rule, ...)`.

@@ -15,6 +15,11 @@ use std::collections::BTreeSet;
 
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
+        if self.core
+            && let Some(ty) = self.core_ty(m, e)?
+        {
+            return Ok(ty);
+        }
         match &e.kind {
             AK::Name(n) => match n.as_str() {
                 "Int" => Ok(Ty::Int),

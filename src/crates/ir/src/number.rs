@@ -57,7 +57,7 @@ pub(crate) fn number(p: &mut Program) {
                 }
                 Given::Test { .. } => {}
                 Given::Do { call, .. } => n.expr(call),
-                Given::Install { args, .. } => n.exprs(args.iter_mut().flatten()),
+                Given::Install { args, .. } => n.exprs(args.iter_mut()),
             }
         }
         n.cases(&mut t.cases);
@@ -91,6 +91,9 @@ pub(crate) fn number(p: &mut Program) {
         n.info(&mut note.info);
         n.exprs(note.params.iter_mut().filter_map(|x| x.default.as_mut()).flat_map(NoteValue::exprs_mut));
     }
+    for sig in p.core.members.sigs.values_mut() {
+        sig.params.iter_mut().for_each(|x| n.params(x));
+    }
     p.kinds.iter_mut().for_each(|k| n.info(&mut k.info));
     p.devices.iter_mut().for_each(|d| n.info(&mut d.info));
     p.claims.iter_mut().for_each(|c| n.expr(&mut c.expr));
@@ -120,8 +123,13 @@ impl Numbers {
             | ExprKind::State(_)
             | ExprKind::Variant { .. }
             | ExprKind::EffectRead(_)
-            | ExprKind::Hole(_)
-            | ExprKind::Lambda(_) => {}
+            | ExprKind::Hole { .. }
+            | ExprKind::Lambda(_)
+            | ExprKind::Num(_)
+            | ExprKind::Lit(_)
+            | ExprKind::Generic(_)
+            | ExprKind::Take { .. }
+            | ExprKind::DeviceWrites(_) => {}
             ExprKind::Interp(parts) => {
                 for part in parts {
                     match part {
@@ -130,7 +138,9 @@ impl Numbers {
                     }
                 }
             }
-            ExprKind::Call { args, .. } => self.exprs(args.iter_mut().flatten()),
+            ExprKind::Call { args, .. } | ExprKind::Emit { args, .. } | ExprKind::Start { args, .. } => {
+                self.exprs(args.iter_mut());
+            }
             ExprKind::CallValue { callee, args } => {
                 self.expr(callee);
                 self.exprs(args);
@@ -145,11 +155,33 @@ impl Numbers {
                 self.expr(recv);
                 self.exprs(fields.iter_mut().map(|(_, x)| x));
             }
-            ExprKind::Is { value, pattern } => {
+            ExprKind::Is { value, pattern, .. } => {
                 self.expr(value);
                 self.pattern(pattern);
             }
-            ExprKind::Unary(_, x) => self.expr(x),
+            ExprKind::Unary(_, x)
+            | ExprKind::Quant(x, _)
+            | ExprKind::TryCall(x)
+            | ExprKind::ArrayFill(x)
+            | ExprKind::Old(x)
+            | ExprKind::Mint { value: x, .. }
+            | ExprKind::LiveValues { world: x, .. } => self.expr(x),
+            ExprKind::Around { x, by } => self.exprs([&mut **x, by]),
+            ExprKind::All { branches } => self.exprs(branches.iter_mut().map(|b| &mut b.value)),
+            ExprKind::Race { branches, timeout } => {
+                self.exprs(branches.iter_mut().map(|b| &mut b.value));
+                self.exprs(timeout.as_deref_mut());
+            }
+            ExprKind::Liveness { within, pred, .. } => {
+                self.exprs(within.as_deref_mut());
+                self.expr(pred);
+            }
+            ExprKind::Borrow { place, .. } => self.place(place),
+            ExprKind::Atomic { place, args, .. } => {
+                self.place(place);
+                self.exprs(args);
+            }
+            ExprKind::Device { value, .. } => self.exprs(value.as_deref_mut()),
             ExprKind::Binary(_, l, r) => self.exprs([&mut **l, r]),
             ExprKind::Compare(first, rest) => {
                 self.expr(first);
@@ -160,7 +192,7 @@ impl Numbers {
             ExprKind::MapOf(pairs) => pairs.iter_mut().for_each(|(k, v)| self.exprs([k, v])),
             ExprKind::If { cond, then, els } => self.exprs([&mut **cond, then, els]),
             ExprKind::Else { value, fallback, .. } => self.exprs([&mut **value, fallback]),
-            ExprKind::Fail(f) => self.exprs(f.args.iter_mut().flatten()),
+            ExprKind::Fail(f) => self.exprs(f.args.iter_mut()),
             ExprKind::Match { scrutinee, arms } => {
                 self.expr(scrutinee);
                 for a in arms {
@@ -178,9 +210,9 @@ impl Numbers {
 
     fn pattern(&mut self, p: &mut Pattern) {
         match p {
-            Pattern::Wild | Pattern::Bind(_) => {}
+            Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
             Pattern::Value(e) => self.expr(e),
-            Pattern::Variant { args, .. } | Pattern::Call { args, .. } => {
+            Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
                 args.iter_mut().for_each(|a| self.pattern(&mut a.pattern));
             }
             Pattern::Tuple(items) => items.iter_mut().for_each(|x| self.pattern(x)),
@@ -201,6 +233,17 @@ impl Numbers {
             StmtKind::Mutate { place, args, .. } => {
                 self.place(place);
                 self.exprs(args);
+            }
+            StmtKind::MemberCall { place, args, .. } => {
+                self.place(place);
+                self.exprs(args.iter_mut().map(|a| &mut a.value));
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee);
+                for a in arms {
+                    self.pattern(&mut a.pattern);
+                    self.block(&mut a.body);
+                }
             }
             StmtKind::Expr(e) | StmtKind::Assert(e) => self.expr(e),
             StmtKind::Return(e) => self.exprs(e),
@@ -236,13 +279,13 @@ impl Numbers {
     fn expect(&mut self, e: &mut Expect) {
         match e {
             Expect::Value(v) => self.expr(v),
-            Expect::Fail(f) => self.exprs(f.args.iter_mut().flatten()),
+            Expect::Fail(f) => self.exprs(f.args.iter_mut()),
         }
     }
 
     fn cases(&mut self, cases: &mut [Case]) {
         for c in cases {
-            self.exprs(c.args.iter_mut().flatten());
+            self.exprs(c.args.iter_mut());
             self.expect(&mut c.expect);
         }
     }
@@ -295,7 +338,7 @@ impl Numbers {
     fn guards(&mut self, guards: &mut [Guard]) {
         for g in guards {
             self.expr(&mut g.cond);
-            self.exprs(g.error.args.iter_mut().flatten());
+            self.exprs(g.error.args.iter_mut());
         }
     }
 

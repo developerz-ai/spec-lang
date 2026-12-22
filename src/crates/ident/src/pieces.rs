@@ -277,7 +277,7 @@ mod tests {
                 let (scope, nothing) = (Scope::of(&p, m), Scope::default());
                 for &d in &m.decls {
                     let lexed = Lexed::of(&p, d);
-                    let with = |scope| lexed.body(&Context { names: &p.names, scope });
+                    let with = |scope| lexed.but(&["why"], &Context { names: &p.names, scope });
                     assert_eq!(with(&scope), with(&nothing), "{}: {}", dir.display(), p.qualified(p.info(d)));
                     decls += 1;
                 }
@@ -295,7 +295,7 @@ mod tests {
                 let scope = Scope::of(&p, m);
                 for &d in &m.decls {
                     let lexed = Lexed::of(&p, d);
-                    let said = lexed.body(&Context { names: &[], scope: &scope }).into_iter();
+                    let said = lexed.but(&["why"], &Context { names: &[], scope: &scope }).into_iter();
                     let said: String =
                         said.filter_map(|x| if let Piece::Text(text) = x { Some(text) } else { None }).collect();
                     let why: String = lexed.why().collect();

@@ -18,6 +18,7 @@ impl<'p> Interp<'p> {
             PlaceRoot::Local { name, .. } => {
                 env.get(name).cloned().ok_or_else(|| runtime(p.span, format!("`{name}` has no value")))
             }
+            PlaceRoot::Device(d) => self.registers(*d, p.span),
         }
     }
 
@@ -82,6 +83,7 @@ impl<'p> Interp<'p> {
             PlaceRoot::Local { name, .. } => {
                 env.set(name, new);
             }
+            PlaceRoot::Device(d) => self.set_registers(*d, new, p.span)?,
         }
         Ok(())
     }
@@ -90,6 +92,7 @@ impl<'p> Interp<'p> {
         match &p.root {
             PlaceRoot::State(s) => self.prog.qualified(&self.prog.state(*s).info),
             PlaceRoot::Local { name, .. } => format!("`{name}`"),
+            PlaceRoot::Device(d) => self.prog.qualified(&self.prog.device(*d).info),
         }
     }
 
@@ -104,6 +107,7 @@ impl<'p> Interp<'p> {
         let mut value = match &p.root {
             PlaceRoot::State(s) => Some(Cow::Borrowed(&prog.state(*s).ty)),
             PlaceRoot::Local { ty, .. } => ty.as_ref().map(|ty| env.ty(ty)),
+            PlaceRoot::Device(d) => Some(Cow::Owned(Ty::Named(prog.device(*d).ty, Vec::new()))),
         };
         let mut at = Some(root.clone());
         let mut key = None;

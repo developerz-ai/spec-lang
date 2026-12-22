@@ -20,6 +20,8 @@ pub struct DeclEntry {
     pub body: Hash,
     pub iface: Hash,
     pub text: Hash,
+    /// [`DeclEntry::body`] without its `@cases`: all that shows when somebody else calls, reads or draws it.
+    pub runs: Hash,
     /// How long it is, notes included, in words of the grammar.
     pub lexemes: usize,
     /// [`DeclEntry::body`] without which declarations it names, and these in order.
@@ -111,16 +113,20 @@ impl Index {
         self.get(d).map(|e| e.id.as_str())
     }
 
-    /// Everything `roots` lean on, themselves included: by identity, the body hash. When all of it is
-    /// unchanged, so is what they mean.
-    pub fn closure(&self, roots: &[DeclRef]) -> BTreeMap<String, Hash> {
+    /// Everything `roots` lean on, themselves included, in the order of the program's tables.
+    pub fn reached(&self, roots: &[DeclRef]) -> Vec<&DeclEntry> {
         let mut seen: BTreeSet<DeclRef> = roots.iter().copied().collect();
         let mut open: Vec<DeclRef> = roots.to_vec();
         while let Some(d) = open.pop() {
             let next = self.reach.get(&d).into_iter().flatten().filter(|to| seen.insert(**to));
             open.extend(next.copied().collect::<Vec<_>>());
         }
-        seen.into_iter().filter_map(|d| self.get(d)).map(|e| (e.id.clone(), e.body)).collect()
+        seen.into_iter().filter_map(|d| self.get(d)).collect()
+    }
+
+    /// [`Index::reached`] by identity, each with its body's hash. When all of it is unchanged, so is what `roots` mean.
+    pub fn closure(&self, roots: &[DeclRef]) -> BTreeMap<String, Hash> {
+        self.reached(roots).into_iter().map(|e| (e.id.clone(), e.body)).collect()
     }
 
     /// The whole program, in whatever order its files and declarations stand.
@@ -188,13 +194,14 @@ impl<'p> Identities<'p> {
     fn entry(&self, p: &'p Program, cx: &Context<'p>, d: DeclRef, inferred: Option<&effects::Effects>) -> DeclEntry {
         let info = p.info(d);
         let lexed = Lexed::of(p, d);
-        let mut pieces = lexed.body(cx);
+        let mut pieces = lexed.but(&["why"], cx);
         if let DeclRef::App(a) = d
             && let Some(library) = &p.app(a).shape
         {
             // What an app with a library's shape means is the library's to say, and no word of it need show that.
             pieces.push(Piece::Library(library));
         }
+        let runs = lexed.has("cases").then(|| hash(&self.encode(&lexed.but(&["why", "cases"], cx), d)));
         let name = p.qualified(info);
         let id = self.id(d).to_string();
         let encoded = self.encode(&pieces, d);
@@ -209,6 +216,7 @@ impl<'p> Identities<'p> {
             name,
             id,
             body,
+            runs: runs.unwrap_or(body),
             lexemes: lexed.count(),
             shape: hash(&shape),
             mentions: pieces.iter().filter_map(mentioned).filter(|m| *m != d).collect(),

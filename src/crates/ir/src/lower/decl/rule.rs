@@ -2,7 +2,7 @@
 
 use super::params::{body_value, prefix_at};
 use crate::error::IrError;
-use crate::expr::{ErrorRef, Failure};
+use crate::expr::{Args, ErrorRef, Failure};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, R};
@@ -20,6 +20,7 @@ impl Lowerer {
         let params = self.lower_params(m, decl)?;
         let result = self.lower_result(m, decl)?;
         let x = &mut self.prog.rules[r.index()];
+        x.generics.clone_from(&self.generics);
         x.params = params;
         x.result = result;
         Ok(())
@@ -43,13 +44,13 @@ impl Lowerer {
                 };
                 let cond = self.lower_expr(&mut cx, cond).map_err(|e| e.with_at(at))?;
                 let error = ErrorRef { name: error.to_string(), ty: None, span: err.span };
-                guards.push(Guard { cond, error: Failure { error, args: Vec::new() }, span: a.span });
+                guards.push(Guard { cond, error: Failure { error, args: Args::default() }, span: a.span });
             }
         }
         let uses = self.uses_of(m, decl)?;
         let triggers = self.triggers_of(m, decl)?;
         let body = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => Body::Foreign(self.foreign(lang, symbol)?),
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(lang, symbol)?,
             _ => {
                 let v = body_value(decl)
                     .ok_or_else(|| IrError::unsupported(decl.span, "a `rule` without a define body"))?;

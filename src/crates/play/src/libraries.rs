@@ -33,12 +33,14 @@ mod tests {
     use super::FILES;
     use std::path::Path;
 
-    /// The list above is every `.slg` file of every library, so a new one cannot be forgotten.
+    /// The list above is every `.slg` file of every library, so a new one cannot be forgotten. `core` is in the
+    /// toolchain itself.
     #[test]
     fn every_library_file_is_embedded() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs");
         let mut found = Vec::new();
-        for library in std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
+        let libraries = std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().path());
+        for library in libraries.filter(|p| p.is_dir() && !p.ends_with("core")) {
             for file in std::fs::read_dir(&library).unwrap().map(|e| e.unwrap().path()) {
                 if file.extension().is_some_and(|x| x == "slg") {
                     found.push(file.strip_prefix(&root).unwrap().display().to_string());

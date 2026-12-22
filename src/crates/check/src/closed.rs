@@ -2,7 +2,7 @@
 //! parameter, and a `where` claim, which holds of a value in every world. A state or a world effect there is
 //! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`.
 
-use crate::effects::{Effects, body, direct};
+use crate::effects::{Effects, body, direct, does};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, VecDeque};
 /// `fns`: what every `fn` does, through what it calls.
 pub(crate) fn check_closed(p: &Program, fns: &[Effects]) -> Vec<Diag> {
     let closed = Closed { p, fns };
-    p.modules.iter().flat_map(|m| &m.decls).flat_map(|d| closed.decl(*d)).collect()
+    p.own().flat_map(|d| closed.decl(d)).collect()
 }
 
 struct Closed<'p> {
@@ -84,12 +84,12 @@ impl Closed<'_> {
     }
 
     fn read(&self, x: &Expr) -> Option<Read> {
-        match &x.kind {
-            ExprKind::State(_) | ExprKind::EffectRead(_) | ExprKind::Call { callee: Callee::Effect(_), .. } => {
-                self.own(&direct(self.p, &[x]), Vec::new())
-            }
-            ExprKind::Call { callee: Callee::Fn(f), .. } => self.through(*f),
-            _ => None,
+        let mut e = Effects::default();
+        does(self.p, x, &mut e);
+        match e.fns.first() {
+            Some(f) => self.through(*f),
+            // The arguments of an operation run with it, so a state they read is named first.
+            None => self.own(&e, Vec::new()).and_then(|_| self.own(&direct(self.p, &[x]), Vec::new())),
         }
     }
 

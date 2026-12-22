@@ -346,9 +346,11 @@ pub fn each_stmt<'a>(b: &'a Block, out: &mut Vec<&'a Stmt>) {
                 each_stmt(then, out);
                 els.iter().for_each(|e| each_stmt(e, out));
             }
+            StmtKind::Match { arms, .. } => arms.iter().for_each(|a| each_stmt(&a.body, out)),
             StmtKind::Let { .. }
             | StmtKind::Assign { .. }
             | StmtKind::Mutate { .. }
+            | StmtKind::MemberCall { .. }
             | StmtKind::Expr(_)
             | StmtKind::Return(_)
             | StmtKind::Assert(_)
@@ -369,7 +371,11 @@ pub fn stmt_exprs<'a>(s: &'a Stmt, out: &mut Vec<&'a Expr>) {
             place_exprs(place, out);
             out.extend(args);
         }
-        StmtKind::Expr(e) | StmtKind::Assert(e) => out.push(e),
+        StmtKind::MemberCall { place, args, .. } => {
+            place_exprs(place, out);
+            out.extend(args.iter().map(|a| &a.value));
+        }
+        StmtKind::Expr(e) | StmtKind::Assert(e) | StmtKind::Match { scrutinee: e, .. } => out.push(e),
         StmtKind::Return(e) => out.extend(e),
         StmtKind::For { iter: e, .. } | StmtKind::While { cond: e, .. } | StmtKind::If { cond: e, .. } => out.push(e),
         StmtKind::Expect { subject, expect } => {

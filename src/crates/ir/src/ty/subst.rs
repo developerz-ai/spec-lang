@@ -13,6 +13,13 @@ impl Ty {
     }
 }
 
+impl TyArg {
+    /// [`Ty::subst`] of what the argument is made of.
+    pub fn subst(&self, args: &[TyArg]) -> TyArg {
+        arg(self, args)
+    }
+}
+
 fn boxed(t: &Ty, args: &[TyArg]) -> Box<Ty> {
     Box::new(replace(t, args))
 }

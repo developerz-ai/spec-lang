@@ -1,12 +1,25 @@
 //! Pattern matching. Bindings are pushed on the environment.
 
 use super::Env;
-use crate::error::Halted;
+use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
+use spec_lang_ir::num::Num;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 
 impl Interp<'_> {
+    /// `v.is(pattern)`. The names it binds are in scope where it holds.
+    pub(super) fn is(&mut self, env: &mut Env, v: &Value, p: &Pattern, binds: &[String], span: Span) -> Halted<Value> {
+        if !binds.is_empty() {
+            return Err(Halt::unsupported(span, "a pattern in `.is(...)` that binds names"));
+        }
+        let mark = env.mark();
+        let m = self.matches(env, v, p);
+        env.truncate(mark);
+        Ok(Value::Bool(m?))
+    }
+
     pub(crate) fn matches(&mut self, env: &mut Env, v: &Value, p: &Pattern) -> Halted<bool> {
         match p {
             Pattern::Wild => Ok(true),
@@ -31,6 +44,8 @@ impl Interp<'_> {
                 }
                 _ => Ok(false),
             },
+            Pattern::Record { ty, args, span } => self.record_pattern(env, v, *ty, args, *span),
+            Pattern::Range { lo, hi, inclusive, span } => self.range_pattern(v, lo, hi, *inclusive, *span),
             Pattern::Tuple(ps) => match v {
                 Value::Tuple(xs) if xs.len() == ps.len() => {
                     for (x, p) in xs.iter().zip(ps) {
@@ -50,6 +65,23 @@ impl Interp<'_> {
                 _ => Ok(false),
             },
         }
+    }
+
+    /// `Point(x: 0)`: a value of the record type whose fields match.
+    fn record_pattern(
+        &mut self,
+        _env: &mut Env,
+        _v: &Value,
+        _ty: TypeId,
+        _args: &[PatArg],
+        span: Span,
+    ) -> Halted<bool> {
+        Err(Halt::unsupported(span, "a pattern of a record"))
+    }
+
+    /// `1..=5`: a number in the range.
+    fn range_pattern(&mut self, _v: &Value, _lo: &Num, _hi: &Num, _inclusive: bool, span: Span) -> Halted<bool> {
+        Err(Halt::unsupported(span, "a pattern that is a range"))
     }
 
     /// Positional patterns match fields in order; named ones by name. Fields

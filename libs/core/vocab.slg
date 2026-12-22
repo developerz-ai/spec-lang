@@ -1,0 +1,99 @@
+// core: what every program has without a `use`. Its names lose to a program's own and to those of a `use`d library.
+
+@why("how `div` and `round` choose a neighbour")
+pub type Rounding = floor | ceil | trunc | away | half_even | half_away;
+
+@why("what an atomic access promises about the accesses around it")
+pub type Ordering = relaxed | acquire | release | seq;
+
+@why("the first byte of a number: its lowest or its highest")
+pub type Endian = little | big;
+
+@why("which half of a call the network loses")
+pub type Leg = reply | request;
+
+@why("one entry of a `Map`: `m.entries`")
+pub type Entry[K, V](key: K, value: V);
+
+@why("a run that failed its last try: `tasks.dead`")
+pub type Dead(task: Text, key: Text, attempt: Int, error: Text, at: Time);
+
+@why("fires at every multiple of `d` since the world began")
+@allows(on)
+note every(d: Time where self > 0s) = next_every;
+
+@why("fires at a fixed rate: the k-th time is k seconds over the rate, rounded down to a nanosecond, so it never drifts")
+@allows(on)
+note tick(rate: 1Hz..=1000Hz) = next_tick;
+
+@cases((0s, 6h) -> 6h, (6h, 6h) -> 12h, (7h, 6h) -> 12h)
+fn next_every(after: Time, d: Time) -> Time = (after.div(d, floor) + 1) * d;
+
+@cases(
+  (0s, 1) -> 1s,
+  (0s, 3) -> 333_333_333ns,
+  (333_333_333ns, 3) -> 666_666_666ns,
+  (666_666_666ns, 3) -> 1s,
+)
+fn next_tick(after: Time, rate: 1..=1000) -> Time = {
+  let k = ((after.div(1ns, floor) + 1) * rate).div(1_000_000_000, ceil);
+  return (k * 1_000_000_000).div(rate, floor) * 1ns;
+}
+
+@why("time since the world began; one value for a whole rule")
+@uses(clock.read)
+pub fn now() -> Time = clock.now;
+
+@why("stop and restart here; in a `Trace`, anywhere")
+pub rule crash() = foreign engine "crash";
+
+@uses(clock.read)
+handler clock {
+  @uses(clock.read)
+  fn now -> Time = foreign engine "clock.now";
+
+  @why("sets the time; fires nothing")
+  test at(t: Time) = foreign engine "clock.at";
+
+  @why("fires what falls due, the end included, in time order, then source order")
+  test advance(d: Time) = foreign engine "clock.advance";
+}
+
+@uses(random.read)
+handler random {
+  @uses(random.read)
+  fn int(r: Range[Int]) -> Int = foreign engine "random.int";
+
+  @uses(random.read)
+  fn token() -> Token = foreign engine "random.token";
+
+  test seed(n: Int) = foreign engine "random.seed";
+}
+
+@uses(random.read)
+handler Id {
+  @why("never repeats; the order of two ids means nothing")
+  @uses(random.read)
+  fn fresh[T]() -> Id[T] = foreign engine "id.fresh";
+}
+
+handler net {
+  @why("loses that half of the next `n` calls of any library's handler")
+  test drop(n: Int, leg: Leg = reply) = foreign engine "net.drop";
+
+  @why("delivers the next `n` twice")
+  test duplicate(n: Int) = foreign engine "net.duplicate";
+}
+
+handler store {
+  @why("the next `n` commits lose a race and run again")
+  test conflict(n: Int) = foreign engine "store.conflict";
+}
+
+handler tasks {
+  @why("runs started tasks and deliveries until none is left, moving the clock over backoff waits; fires no schedule")
+  test drain() = foreign engine "tasks.drain";
+
+  @why("the runs that failed their last try, in the order they ended")
+  test dead -> List[Dead] = foreign engine "tasks.dead";
+}

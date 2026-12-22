@@ -68,6 +68,8 @@ impl Interp<'_> {
                 let new = self.mutated(cur, *op, args, s.span)?;
                 self.assign(env, place, &keys, new)?;
             }
+            StmtKind::MemberCall { place, name, args } => self.member_call(env, place, name, args, s.span)?,
+            StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms, s.span),
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;
             }
@@ -122,6 +124,17 @@ impl Interp<'_> {
             StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
         }
         Ok(Flow::Normal)
+    }
+
+    /// A `match` as a statement: the block of the first arm that matches, whose `return` is the declaration's.
+    fn match_stmt(
+        &mut self,
+        _env: &mut Env,
+        _scrutinee: &Expr,
+        _arms: &[StmtArm],
+        span: spec_lang_syntax::Span,
+    ) -> Halted<Flow> {
+        Err(Halt::unsupported(span, "a `match` that is a statement"))
     }
 
     /// The elements a `for` visits, computed once before the loop.

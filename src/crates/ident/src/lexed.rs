@@ -44,10 +44,18 @@ impl<'p> Lexed<'p> {
         self.toks.len()
     }
 
-    /// The declaration but its `@why`.
-    pub(crate) fn body(&self, cx: &Context<'p>) -> Vec<Piece<'p>> {
+    /// Whether it has a note of this name.
+    pub(crate) fn has(&self, note: &str) -> bool {
+        self.notes.iter().any(|(name, _)| name == note)
+    }
+
+    /// The declaration but its notes of these names.
+    pub(crate) fn but(&self, notes: &[&str], cx: &Context<'p>) -> Vec<Piece<'p>> {
         let mut reader = Reader::new(self, cx);
-        self.notes.iter().filter(|(name, _)| name != "why").for_each(|(_, at)| reader.read(at.clone()));
+        self.notes
+            .iter()
+            .filter(|(name, _)| !notes.contains(&name.as_str()))
+            .for_each(|(_, at)| reader.read(at.clone()));
         reader.read(self.head.clone());
         reader.read(self.head.end..self.toks.len());
         reader.out

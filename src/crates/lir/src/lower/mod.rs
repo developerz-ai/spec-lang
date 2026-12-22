@@ -30,7 +30,8 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
     }
     let mut low = Lowerer::new(prog);
     let mut types = Vec::new();
-    for i in 0..prog.types.len() {
+    let core = prog.core.ids;
+    for i in 0..core.first_type.index() {
         match decls::lower_type(&mut low, ir::TypeId(id32(i))) {
             Ok(t) => types.push(t),
             Err(d) => errors.push(d),
@@ -48,18 +49,18 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
             Err(d) => errors.push(d),
         }
     }
-    for i in 0..prog.fns.len() {
+    for i in 0..core.first_fn.index() {
         if let Err(d) = low.ensure_fn(FnId(id32(i))) {
             errors.push(d);
         }
     }
-    for i in 0..prog.rules.len() {
+    for i in 0..core.first_rule.index() {
         if let Err(d) = low.ensure_rule(RuleId(id32(i))) {
             errors.push(d);
         }
     }
     let mut handlers = Vec::new();
-    for i in 0..prog.handlers.len() {
+    for i in 0..core.first_handler.index() {
         match handlers::lower_handler(&mut low, ir::HandlerId(id32(i))) {
             Ok(h) => handlers.push(h),
             Err(d) => errors.push(d),

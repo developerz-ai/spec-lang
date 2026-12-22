@@ -17,13 +17,13 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     let (fn_effects, effects) = infer(p);
     let fns = p.fns.iter().map(|f| (&f.info, &f.uses)).zip(&fn_effects);
     let rules = p.rules.iter().map(|r| (&r.info, &r.uses)).zip(&effects);
-    effects_unused(p, fns.chain(rules), &mut out);
+    effects_unused(p, fns.chain(rules).filter(|((info, _), _)| !p.is_core(info)), &mut out);
     inert_laws(p, &effects, &mut out);
     out
 }
 
 fn why(p: &Program, out: &mut Vec<Diag>) {
-    for r in p.rules.iter().filter(|r| r.info.is_pub && r.info.why.is_none()) {
+    for r in p.rules.iter().filter(|r| r.info.is_pub && r.info.why.is_none() && !p.is_core(&r.info)) {
         out.push(
             Diag::warning(
                 "W-LINT-WHY",
@@ -103,8 +103,8 @@ fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
     let named = p.names.iter().filter_map(|n| declared(&n.to).filter(|d| elsewhere(d, n)));
     let mut useful: BTreeSet<DeclRef> = named.filter(|d| !matches!(d, DeclRef::State(_))).collect();
     let mut written = BTreeSet::new();
-    for d in p.modules.iter().flat_map(|m| &m.decls) {
-        for r in refs_of(p, *d) {
+    for d in p.own() {
+        for r in refs_of(p, d) {
             if let Target::Decl(to @ DeclRef::State(_)) = r.to {
                 if r.kind == RefKind::Writes {
                     written.insert(to)
@@ -113,15 +113,15 @@ fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
                 };
             }
         }
-        useful.extend(world_reads(p, *d).into_iter().map(DeclRef::State));
+        useful.extend(world_reads(p, d).into_iter().map(DeclRef::State));
     }
-    for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
-        let info = p.info(*d);
+    for d in p.own() {
+        let info = p.info(d);
         let lintable = matches!(d, DeclRef::Fn(_) | DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_));
-        if !lintable || info.is_pub || useful.contains(d) {
+        if !lintable || info.is_pub || useful.contains(&d) {
             continue;
         }
-        let what = if written.contains(d) { "is written and never read" } else { "is not used anywhere" };
+        let what = if written.contains(&d) { "is written and never read" } else { "is not used anywhere" };
         out.push(
             Diag::warning("W-LINT-UNUSED-DECL", info.name_span, format!("`{}` {what}", info.name))
                 .with_decl(p.qualified(info)),
@@ -184,11 +184,11 @@ fn effects_unused<'p>(
 /// A law that reads states by name, over a rule that writes none of them,
 /// checks nothing about that rule.
 fn inert_laws(p: &Program, effects: &[crate::effects::Effects], out: &mut Vec<Diag>) {
-    for d in p.modules.iter().flat_map(|m| &m.decls) {
+    for d in p.own() {
         let DeclRef::Law(l) = d else { continue };
-        let l = p.law(*l);
+        let l = p.law(l);
         let Some((_, set)) = l.trace() else { continue };
-        let reads = world_reads(p, *d);
+        let reads = world_reads(p, d);
         if reads.is_empty() {
             continue;
         }

@@ -2,15 +2,21 @@
 
 use crate::error::IrError;
 use crate::expr::ExprKind;
+use crate::lower::Lowerer;
 use crate::lower::cx::R;
+use crate::num::Num;
 use spec_lang_syntax::Span;
 
-pub(super) fn lower_number(s: &str, span: Span) -> R<ExprKind> {
-    Ok(ExprKind::Int(
-        parse_int(s).ok_or_else(|| {
-            IrError::unsupported(span, format!("the number `{s}`: only whole numbers without a unit"))
-        })?,
-    ))
+impl Lowerer {
+    pub(super) fn lower_number(&self, s: &str, span: Span) -> R<ExprKind> {
+        match (parse_int(s), Num::parse(s)) {
+            (Some(n), _) => Ok(ExprKind::Int(n)),
+            (None, Ok(n)) if self.core => Ok(ExprKind::Num(n)),
+            (None, _) => {
+                Err(IrError::unsupported(span, format!("the number `{s}`: only whole numbers without a unit")))
+            }
+        }
+    }
 }
 
 /// `123`, `1_000`, `0xff`: whole numbers without a unit.

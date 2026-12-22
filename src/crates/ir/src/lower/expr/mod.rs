@@ -20,9 +20,9 @@ impl Lowerer {
         let span = e.span;
         let kind = match &e.kind {
             AK::Name(n) => return self.lower_name(cx, n, span),
-            AK::Num(s) => literal::lower_number(s, span)?,
+            AK::Num(s) => self.lower_number(s, span)?,
             AK::Text(t) => return self.lower_text(cx, t),
-            AK::Hole(i) => ExprKind::Hole(i.name.clone()),
+            AK::Hole(i) => ExprKind::Hole { name: i.name.clone(), ty: None },
             AK::Group { args, trailing_comma } => {
                 if args.is_empty() {
                     ExprKind::Unit
@@ -128,10 +128,10 @@ impl Lowerer {
     pub(crate) fn lower_failure(&mut self, cx: &mut Cx, x: &ast::Expr) -> R<Failure> {
         let error = |name: &str, span| ErrorRef { name: name.to_string(), ty: None, span };
         match &x.kind {
-            AK::Name(n) => Ok(Failure { error: error(n, x.span), args: Vec::new() }),
+            AK::Name(n) => Ok(Failure { error: error(n, x.span), args: Args::default() }),
             AK::Call(c, args) => match c.as_name() {
                 Some(n) => {
-                    let args = self.lower_positional(cx, args)?.into_iter().map(Some).collect();
+                    let args = Args::positional(self.lower_positional(cx, args)?);
                     Ok(Failure { error: error(n, c.span), args })
                 }
                 None => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),

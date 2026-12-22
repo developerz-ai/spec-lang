@@ -10,7 +10,7 @@ use crate::class::params_text;
 use crate::facts::{Facts, Kind};
 use spec_lang_ir::{
     Arg, Arm, BinOp, Block, Body, Callee, CmpOp, DeclRef, Expect, Expr, ExprKind, Failure, InterpPart, LambdaBody,
-    MutOp, NoteValue, PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, Trigger, TypeDef, UnOp,
+    MutOp, NoteValue, OnType, PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, Trigger, TypeDef, UnOp,
 };
 use std::fmt::Write as _;
 
@@ -110,6 +110,11 @@ impl Printer<'_, '_> {
                 p.effect_name(e),
                 p.effect_op(e).into_iter().flat_map(|o| o.params.iter().flatten()).map(|x| x.name.clone()).collect(),
             ),
+            Callee::Id => ("Id".to_string(), Vec::new()),
+            Callee::Token => ("Token".to_string(), Vec::new()),
+            Callee::Word(w) => (w.name().to_string(), Vec::new()),
+            Callee::OnType(w, OnType::Wrap) => (format!("{}.wrap", w.name()), Vec::new()),
+            Callee::OnType(w, OnType::OfBytes) => (format!("{}.of_bytes", w.name()), Vec::new()),
         }
     }
 
@@ -147,6 +152,8 @@ impl Printer<'_, '_> {
             Pattern::Variant { ty, tag, args } => {
                 format!("{}({})", self.f.variant_name(*ty, *tag), self.pat_args(args))
             }
+            Pattern::Record { ty, args, .. } => format!("{}({})", self.name(DeclRef::Type(*ty)), self.pat_args(args)),
+            Pattern::Range { span, .. } => self.f.src(*span),
             Pattern::Tuple(ps) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
             Pattern::Call { rule, args } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),
         }
@@ -156,6 +163,7 @@ impl Printer<'_, '_> {
         let mut s = match &place.root {
             PlaceRoot::State(id) => self.name(DeclRef::State(*id)),
             PlaceRoot::Local { name, .. } => name.clone(),
+            PlaceRoot::Device(id) => self.name(DeclRef::Device(*id)),
         };
         for step in &place.path {
             match step {
@@ -210,7 +218,7 @@ impl Printer<'_, '_> {
             ExprKind::Const(id) => atom(self.name(DeclRef::Const(*id))),
             ExprKind::State(id) => atom(self.name(DeclRef::State(*id))),
             ExprKind::Variant { ty, tag } => atom(self.f.variant_name(*ty, *tag)),
-            ExprKind::Call { callee, args } => {
+            ExprKind::Call { callee, args, .. } => {
                 let (name, names) = self.callee(*callee);
                 atom(format!("{name}({})", self.args(args, &names)))
             }
@@ -230,7 +238,7 @@ impl Printer<'_, '_> {
                     fields.iter().map(|(n, v)| format!("{n}: {}", self.expr(v, Level::Lowest))).collect();
                 atom(format!("{}.with({})", self.expr(recv, Level::Postfix), fs.join(", ")))
             }
-            ExprKind::Is { value, pattern } => {
+            ExprKind::Is { value, pattern, .. } => {
                 (format!("{} is {}", self.expr(value, Level::Range), self.pattern(pattern)), Level::Compare)
             }
             ExprKind::Unary(op, x) => match op {
@@ -343,7 +351,32 @@ impl Printer<'_, '_> {
             }
             ExprKind::Block(b) => atom(self.inline_block(b)),
             ExprKind::EffectRead(e) => atom(self.f.p.effect_name(*e)),
-            ExprKind::Hole(n) => atom(format!("?{n}")),
+            ExprKind::Hole { name, .. } => atom(format!("?{name}")),
+            // Pseudocode has no words of its own for these: they read as they are written.
+            ExprKind::Num(_)
+            | ExprKind::Quant(..)
+            | ExprKind::Lit(_)
+            | ExprKind::Generic(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::ArrayFill(_)
+            | ExprKind::Old(_)
+            | ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::Take { .. }
+            | ExprKind::Mint { .. }
+            | ExprKind::Atomic { .. }
+            | ExprKind::Device { .. }
+            | ExprKind::DeviceWrites(_)
+            | ExprKind::LiveValues { .. } => atom(self.f.src(e.span)),
+            ExprKind::Around { x, by } => {
+                (format!("{} ± {}", self.expr(x, Level::Mul), self.expr(by, Level::Mul)), Level::Add)
+            }
+            ExprKind::Borrow { mutable, place } => {
+                (format!("{} {}", if *mutable { "mut" } else { "ref" }, self.place(place)), Level::Unary)
+            }
         }
     }
 
@@ -370,8 +403,6 @@ impl Printer<'_, '_> {
         self.line("end");
     }
 
-    /// The body of a `fn` or `rule`: a block is its statements, a `match` is
-    /// a case list, anything else is the value returned.
     /// What a declaration runs. A body that is not here is a hole.
     fn run(&mut self, body: &Body, name: &str) {
         match body {
@@ -381,6 +412,8 @@ impl Printer<'_, '_> {
         }
     }
 
+    /// The body of a `fn` or `rule`: a block is its statements, a `match` is
+    /// a case list, anything else is the value returned.
     fn body(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Block(b) => self.block(b),
@@ -420,6 +453,24 @@ impl Printer<'_, '_> {
                     MutOp::Remove => format!("remove {args} from {place}"),
                 };
                 self.line(&text);
+            }
+            StmtKind::MemberCall { place, name, args } => {
+                let text = format!("do {}.{name}({})", self.place(place), self.dyn_args(args));
+                self.line(&text);
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let head = format!("match {}", self.expr(scrutinee, Level::Lowest));
+                self.line(&head);
+                self.depth += 1;
+                for a in arms {
+                    let case = format!("case {}:", self.pattern(&a.pattern));
+                    self.line(&case);
+                    self.depth += 1;
+                    self.block(&a.body);
+                    self.depth -= 1;
+                }
+                self.depth -= 1;
+                self.line("end");
             }
             StmtKind::Expr(e) => match &e.kind {
                 ExprKind::Call { callee: Callee::Effect(_), .. } => {

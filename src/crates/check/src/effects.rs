@@ -12,6 +12,7 @@
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
 /// What a body does, directly and through what it calls.
@@ -24,6 +25,8 @@ pub struct Effects {
     pub world: BTreeSet<String>,
     pub rules: BTreeSet<RuleId>,
     pub fns: BTreeSet<FnId>,
+    /// The forms of the body itself whose effects nobody knows yet, and where.
+    pub unknown: Vec<(Span, &'static str)>,
 }
 
 impl Effects {
@@ -66,6 +69,7 @@ impl Effects {
         self.join(&o);
         self.rules.extend(o.rules);
         self.fns.extend(o.fns);
+        self.unknown.extend(o.unknown);
     }
 }
 
@@ -73,23 +77,10 @@ impl Effects {
 pub(crate) fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
     let mut e = Effects::default();
     for x in exprs {
-        walk_expr(p, x, &mut |x| match &x.kind {
-            ExprKind::State(s) => {
-                e.reads.insert(*s);
-            }
-            ExprKind::Call { callee: Callee::Rule(r), .. } => {
-                e.rules.insert(*r);
-            }
-            ExprKind::Call { callee: Callee::Fn(f), .. } => {
-                e.fns.insert(*f);
-            }
-            ExprKind::Call { callee: Callee::Effect(op), .. } | ExprKind::EffectRead(op) => {
-                e.world.extend(p.effect_op(*op).into_iter().flat_map(|o| o.uses.iter().cloned()));
-            }
-            _ => {}
-        });
+        walk_expr(p, x, &mut |x| does(p, x, &mut e));
         walk_stmts_in_expr(p, x, &mut |s| {
-            if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind
+            if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } =
+                &s.kind
                 && let PlaceRoot::State(st) = place.root
             {
                 e.writes.insert(st);
@@ -97,6 +88,82 @@ pub(crate) fn direct(p: &Program, exprs: &[&Expr]) -> Effects {
         });
     }
     e
+}
+
+/// Adds what `x` does by itself, not what is inside it.
+pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
+    match &x.kind {
+        ExprKind::State(s) => {
+            e.reads.insert(*s);
+        }
+        ExprKind::Call { callee, .. } => match callee {
+            Callee::Rule(r) => {
+                e.rules.insert(*r);
+            }
+            Callee::Fn(f) => {
+                e.fns.insert(*f);
+            }
+            Callee::Effect(op) => e.world.extend(p.effect_op(*op).into_iter().flat_map(|o| o.uses.iter().cloned())),
+            Callee::Record(_)
+            | Callee::Variant(..)
+            | Callee::Id
+            | Callee::Token
+            | Callee::Word(_)
+            | Callee::OnType(..) => {}
+        },
+        ExprKind::EffectRead(op) => {
+            e.world.extend(p.effect_op(*op).into_iter().flat_map(|o| o.uses.iter().cloned()));
+        }
+        ExprKind::Emit { .. }
+        | ExprKind::Start { .. }
+        | ExprKind::All { .. }
+        | ExprKind::Race { .. }
+        | ExprKind::Borrow { .. }
+        | ExprKind::Take { .. }
+        | ExprKind::Mint { .. }
+        | ExprKind::Atomic { .. }
+        | ExprKind::Device { .. }
+        | ExprKind::DeviceWrites(_) => e.unknown.push((x.span, x.kind.form())),
+        ExprKind::Unit
+        | ExprKind::Bool(_)
+        | ExprKind::Int(_)
+        | ExprKind::Num(_)
+        | ExprKind::Quant(..)
+        | ExprKind::Text(_)
+        | ExprKind::Interp(_)
+        | ExprKind::Lit(_)
+        | ExprKind::Local(_)
+        | ExprKind::Const(_)
+        | ExprKind::Variant { .. }
+        | ExprKind::Generic(_)
+        | ExprKind::Hole { .. }
+        | ExprKind::CallValue { .. }
+        | ExprKind::Method { .. }
+        | ExprKind::Prop { .. }
+        | ExprKind::Index { .. }
+        | ExprKind::With { .. }
+        | ExprKind::TryCall(_)
+        | ExprKind::Lambda(_)
+        | ExprKind::Unary(..)
+        | ExprKind::Binary(..)
+        | ExprKind::Compare(..)
+        | ExprKind::Is { .. }
+        | ExprKind::Range { .. }
+        | ExprKind::Around { .. }
+        | ExprKind::Tuple(_)
+        | ExprKind::List(_)
+        | ExprKind::SetOf(_)
+        | ExprKind::MapOf(_)
+        | ExprKind::ArrayFill(_)
+        | ExprKind::If { .. }
+        | ExprKind::Else { .. }
+        | ExprKind::Fail(_)
+        | ExprKind::Match { .. }
+        | ExprKind::Block(_)
+        | ExprKind::Old(_)
+        | ExprKind::Liveness { .. }
+        | ExprKind::LiveValues { .. } => {}
+    }
 }
 
 /// What a body does: a `foreign` one, and one the toolchain performs, what its `@uses` states.
@@ -166,16 +233,18 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 /// `@uses` says, or that has no `@uses`; for every `fn` with `@uses` whose
 /// body does more, and every `pub fn` with a world effect and no `@uses`.
 /// `E-EFFECT-KIND` for a `fn` that writes the world. `E-UNSUPPORTED` for a
-/// `foreign` declaration whose `@uses` names more than world effects.
+/// `foreign` declaration whose `@uses` names more than world effects, and for a form whose effects are not known.
 pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
-    for f in &p.fns {
-        out.extend(foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses));
+    let fns = || p.fns.iter().zip(fns).filter(|(f, _)| !p.is_core(&f.info));
+    let rules = || p.rules.iter().zip(rules).filter(|(r, _)| !p.is_core(&r.info));
+    let effects = fns().map(|(f, e)| (&f.info, e)).chain(rules().map(|(r, e)| (&r.info, e)));
+    for (info, e) in effects {
+        out.extend(e.unknown.iter().map(|(at, form)| Diag::unsupported(*at, form).with_decl(p.qualified(info))));
     }
-    for r in &p.rules {
-        out.extend(foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses));
-    }
-    for (f, eff) in p.fns.iter().zip(fns) {
+    out.extend(fns().filter_map(|(f, _)| foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses)));
+    out.extend(rules().filter_map(|(r, _)| foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses)));
+    for (f, eff) in fns() {
         if let Some(w) = eff.world.iter().find(|w| w.ends_with(".write")) {
             out.push(
                 Diag::error(
@@ -198,7 +267,7 @@ pub(crate) fn check_uses(p: &Program, fns: &[Effects], rules: &[Effects]) -> Vec
         };
         out.extend(undeclared(p, &f.info, "fn", &f.uses, &required));
     }
-    for (r, eff) in p.rules.iter().zip(rules) {
+    for (r, eff) in rules() {
         if r.info.is_pub {
             out.extend(undeclared(p, &r.info, "rule", &r.uses, &eff.labels(p, r.info.module)));
         }

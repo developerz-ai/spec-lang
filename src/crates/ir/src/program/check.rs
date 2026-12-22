@@ -1,7 +1,7 @@
 //! What `spec-lang test` runs: cases, tests and laws.
 
 use super::{DeclInfo, Param};
-use crate::expr::{Block, Expect, Expr, Place};
+use crate::expr::{Args, Block, Expect, Expr, Place};
 use crate::ids::*;
 use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::Span;
@@ -10,7 +10,7 @@ use spec_lang_syntax::Span;
 /// what the call must give.
 #[derive(Debug)]
 pub struct Case {
-    pub args: Vec<Option<Expr>>,
+    pub args: Args,
     pub expect: Expect,
     /// The whole `args -> value` text, for reports.
     pub span: Span,
@@ -38,7 +38,7 @@ pub enum Given {
     /// `clock.at(0s)`: a call of a test's operation.
     Do { call: Expr, span: Span },
     /// `FrozenClock(5s)`: this pretend runs for its handler, in the test and those that start from it.
-    Install { pretend: PretendId, args: Vec<Option<Expr>>, span: Span },
+    Install { pretend: PretendId, args: Args, span: Span },
 }
 
 #[derive(Debug)]

@@ -7,7 +7,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
 use crate::shape::open;
-use crate::ty::{Brand, TraceSet, Ty};
+use crate::ty::{Brand, TraceSet, Ty, TyArg};
 use crate::visit::walk_expr;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +18,7 @@ pub enum RefKind {
     Reads,
     Writes,
     Constructs,
-    /// An outside effect is requested (`out.line`).
+    /// An outside effect is requested (`out.line`), or an event announced (`placed.emit(order)`).
     Emits,
     /// Named in a signature, a field, a claim, a type body, a trigger or a flow.
     Uses,
@@ -110,7 +110,6 @@ pub fn world_reads(p: &Program, d: DeclRef) -> BTreeSet<StateId> {
 
 /// Per declaration, every other one it leans on.
 pub fn decl_refs(p: &Program) -> BTreeMap<DeclRef, BTreeSet<DeclRef>> {
-    let decls = p.modules.iter().flat_map(|m| m.decls.iter().copied());
     let to = |d: DeclRef| {
         let refs = refs_of(p, d).into_iter().filter_map(|r| match r.to {
             Target::Decl(to) => Some(to),
@@ -118,7 +117,7 @@ pub fn decl_refs(p: &Program) -> BTreeMap<DeclRef, BTreeSet<DeclRef>> {
         });
         refs.chain(world_reads(p, d).into_iter().map(DeclRef::State)).filter(|to| *to != d).collect()
     };
-    decls.map(|d| (d, to(d))).collect()
+    p.own().map(|d| (d, to(d))).collect()
 }
 
 struct Collector<'a> {
@@ -385,6 +384,17 @@ impl Collector<'_> {
                 args.iter().for_each(|a| self.expr(a));
                 self.place(place, RefKind::Writes);
             }
+            StmtKind::MemberCall { place, args, .. } => {
+                args.iter().for_each(|a| self.expr(&a.value));
+                self.place(place, RefKind::Writes);
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee);
+                for a in arms {
+                    self.pattern(&a.pattern);
+                    self.block(&a.body);
+                }
+            }
             StmtKind::Expr(e) | StmtKind::Assert(e) => self.expr(e),
             StmtKind::Return(e) => e.iter().for_each(|e| self.expr(e)),
             StmtKind::For { iter, body, .. } => {
@@ -407,15 +417,17 @@ impl Collector<'_> {
         }
     }
 
-    /// A state is set or written, and the keys on the way are read.
+    /// A state or a device is set, read or written, and the keys on the way are read.
     fn place(&mut self, place: &Place, how: RefKind) {
         for step in &place.path {
             if let PlaceStep::Index(key) = step {
                 self.expr(key);
             }
         }
-        if let PlaceRoot::State(s) = &place.root {
-            self.to(how, DeclRef::State(*s));
+        match &place.root {
+            PlaceRoot::State(s) => self.to(how, DeclRef::State(*s)),
+            PlaceRoot::Device(d) => self.to(how, DeclRef::Device(*d)),
+            PlaceRoot::Local { .. } => {}
         }
     }
 
@@ -425,8 +437,12 @@ impl Collector<'_> {
 
     fn pattern(&mut self, pat: &Pattern) {
         match pat {
-            Pattern::Wild | Pattern::Bind(_) => {}
+            Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
             Pattern::Value(e) => self.expr(e),
+            Pattern::Record { ty, args, .. } => {
+                self.to(RefKind::Matches, DeclRef::Type(*ty));
+                self.pat_args(args);
+            }
             Pattern::Variant { ty, args, .. } => {
                 self.to(RefKind::Matches, DeclRef::Type(*ty));
                 self.pat_args(args);
@@ -451,7 +467,10 @@ impl Collector<'_> {
             | ExprKind::Int(_)
             | ExprKind::Text(_)
             | ExprKind::Local(_)
-            | ExprKind::Hole(_) => {}
+            | ExprKind::Num(_)
+            | ExprKind::Lit(_)
+            | ExprKind::Generic(_) => {}
+            ExprKind::Hole { ty, .. } => ty.iter().for_each(|t| self.ty(t)),
             ExprKind::EffectRead(_) => self.push(RefKind::Reads, Target::Out),
             ExprKind::Interp(parts) => {
                 for part in parts {
@@ -463,13 +482,15 @@ impl Collector<'_> {
             ExprKind::Const(id) => self.to(RefKind::Reads, DeclRef::Const(*id)),
             ExprKind::State(id) => self.to(RefKind::Reads, DeclRef::State(*id)),
             ExprKind::Variant { ty, .. } => self.to(RefKind::Constructs, DeclRef::Type(*ty)),
-            ExprKind::Call { callee, args } => {
+            ExprKind::Call { callee, targs, args } => {
                 match callee {
                     Callee::Fn(id) => self.to(RefKind::Calls, DeclRef::Fn(*id)),
                     Callee::Rule(id) => self.to(RefKind::Calls, DeclRef::Rule(*id)),
                     Callee::Record(id) | Callee::Variant(id, _) => self.to(RefKind::Constructs, DeclRef::Type(*id)),
                     Callee::Effect(_) => self.push(RefKind::Emits, Target::Out),
+                    Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {}
                 }
+                targs.iter().filter_map(TyArg::ty).for_each(|t| self.ty(t));
                 args.iter().flatten().for_each(|a| self.expr(a));
             }
             ExprKind::CallValue { callee, args } => {
@@ -489,11 +510,64 @@ impl Collector<'_> {
                 self.expr(recv);
                 fields.iter().for_each(|(_, v)| self.expr(v));
             }
-            ExprKind::Is { value, pattern } => {
+            ExprKind::Is { value, pattern, .. } => {
                 self.expr(value);
                 self.pattern(pattern);
             }
-            ExprKind::Unary(_, x) => self.expr(x),
+            ExprKind::Unary(_, x)
+            | ExprKind::Quant(x, _)
+            | ExprKind::TryCall(x)
+            | ExprKind::ArrayFill(x)
+            | ExprKind::Old(x) => self.expr(x),
+            ExprKind::Around { x, by } => {
+                self.expr(x);
+                self.expr(by);
+            }
+            ExprKind::Emit { event, args } => {
+                self.to(RefKind::Emits, DeclRef::Event(*event));
+                args.iter().flatten().for_each(|a| self.expr(a));
+            }
+            ExprKind::Start { task, args } => {
+                self.to(RefKind::Calls, DeclRef::Rule(*task));
+                args.iter().flatten().for_each(|a| self.expr(a));
+            }
+            ExprKind::All { branches } => branches.iter().for_each(|b| self.expr(&b.value)),
+            ExprKind::Race { branches, timeout } => {
+                branches.iter().for_each(|b| self.expr(&b.value));
+                timeout.iter().for_each(|x| self.expr(x));
+            }
+            ExprKind::Liveness { within, pred, .. } => {
+                within.iter().for_each(|x| self.expr(x));
+                self.expr(pred);
+            }
+            ExprKind::Borrow { mutable, place } => {
+                self.place(place, if *mutable { RefKind::Writes } else { RefKind::Reads });
+            }
+            ExprKind::Take { how, .. } => match how {
+                Take::Move => {}
+                Take::Consume(t) => self.to(RefKind::Uses, DeclRef::Type(*t)),
+            },
+            ExprKind::Mint { ty, value } => {
+                self.to(RefKind::Constructs, DeclRef::Type(*ty));
+                self.expr(value);
+            }
+            ExprKind::Atomic { place, op, args, .. } => {
+                args.iter().for_each(|a| self.expr(a));
+                self.place(place, if *op == AtomicOp::Load { RefKind::Reads } else { RefKind::Writes });
+            }
+            ExprKind::Device { device, op, value, .. } => {
+                value.iter().for_each(|x| self.expr(x));
+                let how = match op {
+                    DevOp::Read => RefKind::Reads,
+                    DevOp::Write => RefKind::Writes,
+                };
+                self.to(how, DeclRef::Device(*device));
+            }
+            ExprKind::DeviceWrites(d) => self.to(RefKind::Reads, DeclRef::Device(*d)),
+            ExprKind::LiveValues { world, ty } => {
+                self.expr(world);
+                self.to(RefKind::Uses, DeclRef::Type(*ty));
+            }
             ExprKind::Binary(_, a, b) => {
                 self.expr(a);
                 self.expr(b);

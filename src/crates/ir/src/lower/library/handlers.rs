@@ -1,10 +1,12 @@
 //! The operations a library's handler declares, and `pretend.slg`: what each does in a test.
 
 use super::words::{form, labels_of, only_notes};
+use crate::error::IrError;
 use crate::expr::{Block, Expr, ExprKind};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
+use crate::native::Native;
 use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail, UnOp as AU};
@@ -31,9 +33,23 @@ impl Lowerer {
                 "test" => OpKind::Test,
                 other => return Err(form(c.kind.span, format!("an operation is a rule, fn or test, not a `{other}`"))),
             };
-            if !matches!(c.tail, Tail::Semi) {
-                return Err(form(c.span, "an operation has no body here: the pretend and the runtime give one"));
+            let native = match &c.tail {
+                Tail::Semi => None,
+                Tail::Body(ast::Body::Foreign { lang, symbol }) if self.core => {
+                    match self.foreign_body(lang, symbol)? {
+                        Body::Native(Native::Engine(op)) => Some(op),
+                        _ => return Err(form(c.span, "an operation of core is performed by the engine")),
+                    }
+                }
+                Tail::Children(_) | Tail::Body(_) => {
+                    return Err(form(c.span, "an operation has no body here: the pretend and the runtime give one"));
+                }
+            };
+            let generics = self.generics_of(c)?;
+            if let Some(g) = generics.first().filter(|_| !self.core) {
+                return Err(IrError::unsupported(g.span, "generic parameters"));
             }
+            self.generics.clone_from(&generics);
             let uses = labels_of(c, &self.prog.sources);
             if let Some(u) = uses.iter().find(|u| !labels.contains(u)) {
                 return Err(form(c.name.span, format!("`{u}` is not an effect of handler `{}`", d.name.name)));
@@ -45,11 +61,17 @@ impl Lowerer {
                     for p in ps {
                         let ty = p.ty.as_ref().ok_or_else(|| form(p.span, "an operation's parameter needs a type"))?;
                         let ty = self.lower_ty(ModuleId(0), ty)?;
+                        let default = match &p.default {
+                            Some(d) if self.core => {
+                                Some(self.lower_expr(&mut Cx::new(ModuleId(0), BodyKind::Value), d)?)
+                            }
+                            _ => None,
+                        };
                         out.push(Param {
                             name: p.name.name.clone(),
                             mode: Mode::Val,
                             ty,
-                            default: None,
+                            default,
                             labels: Vec::new(),
                             span: p.span,
                         });
@@ -64,15 +86,16 @@ impl Lowerer {
             ops.push(HandlerOp {
                 name: c.name.name.clone(),
                 kind,
-                generics: Vec::new(),
+                generics,
                 params,
                 result,
                 uses,
                 fails: None,
                 open: false,
-                native: None,
+                native,
                 span: c.name.span,
             });
+            self.generics.clear();
         }
         Ok(Handler { info, labels, ops, triggers: Vec::new(), pretend: None })
     }

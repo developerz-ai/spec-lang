@@ -11,8 +11,8 @@ use spec_lang_syntax::Span;
 /// [`super::Lowerer::erase`] and [`super::Lowerer::dty`] have an answer for each.
 pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
     let mut out = Vec::new();
-    for d in prog.modules.iter().flat_map(|m| &m.decls) {
-        let info = prog.info(*d);
+    for d in prog.own() {
+        let info = prog.info(d);
         match d {
             ir::DeclRef::Type(_)
             | ir::DeclRef::Const(_)
@@ -29,14 +29,14 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::Note(_)
             | ir::DeclRef::Kind(_)
             | ir::DeclRef::Device(_) => {
-                let form = format!("kind `{}`", prog.kind_of(*d));
+                let form = format!("kind `{}`", prog.kind_of(d));
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }
         }
-        let refused = ir::visit::types_of(prog, *d).into_iter().filter_map(ty).map(|t| (info.name_span, t));
+        let refused = ir::visit::types_of(prog, d).into_iter().filter_map(ty).map(|t| (info.name_span, t));
         out.extend(refused.map(|(at, t)| no_type(prog, at, t).with_decl(prog.qualified(info))));
     }
-    for h in &prog.handlers {
+    for h in prog.handlers.iter().filter(|h| !prog.is_core(&h.info)) {
         let states = h.pretend.into_iter().flat_map(|p| &prog.pretend(p).state);
         let params = h.ops.iter().flat_map(|o| o.params.iter().flatten()).chain(states).map(|p| (p.span, &p.ty));
         let results = h.ops.iter().filter_map(|o| Some((o.span, o.result.as_ref()?)));
