@@ -1,0 +1,116 @@
+// chess.position: everything the next move depends on, and what castling needs. Pure.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Piece;
+use chess.board.Side;
+use chess.board.Square;
+
+@why("in the order a FEN writes them: KQkq")
+pub type Right = WhiteShort | WhiteLong | BlackShort | BlackLong;
+
+@why("the six facts of a FEN. `passed` is the square a pawn has just jumped over; `quiet` counts the moves since a pawn moved or a piece was taken, `round` is one more after every move of black")
+pub type Position(
+  board: Board,
+  turn: Side,
+  rights: Set[Right] = Set(),
+  passed: Option[Square] = none,
+  quiet: Int where self >= 0 = 0,
+  round: Int where self >= 1 = 1,
+);
+
+@why("one castling as data: what must stand at home, what must be empty, what must not be attacked")
+pub type Castle(
+  right: Right,
+  side: Side,
+  king: Square,
+  king_to: Square,
+  rook: Square,
+  rook_to: Square,
+  empty: List[Square],
+  safe: List[Square],
+);
+
+@why("on the long side the rook may pass an attacked square, so `empty` and `safe` differ there")
+pub const castles: List[Castle] = [
+  Castle(
+    WhiteShort,
+    side: White,
+    king: 4,
+    king_to: 6,
+    rook: 7,
+    rook_to: 5,
+    empty: [5, 6],
+    safe: [4, 5, 6],
+  ),
+  Castle(
+    WhiteLong,
+    side: White,
+    king: 4,
+    king_to: 2,
+    rook: 0,
+    rook_to: 3,
+    empty: [1, 2, 3],
+    safe: [2, 3, 4],
+  ),
+  Castle(
+    BlackShort,
+    side: Black,
+    king: 60,
+    king_to: 62,
+    rook: 63,
+    rook_to: 61,
+    empty: [61, 62],
+    safe: [60, 61, 62],
+  ),
+  Castle(
+    BlackLong,
+    side: Black,
+    king: 60,
+    king_to: 58,
+    rook: 56,
+    rook_to: 59,
+    empty: [57, 58, 59],
+    safe: [58, 59, 60],
+  ),
+];
+
+pub fn king_of(b: Board, side: Side) -> Option[Square] =
+  b.keys.find(b[it] == Piece(side, kind: King));
+
+@why("a side without a king is never in check, so this has an answer for every board")
+pub fn in_check(b: Board, side: Side) -> Bool = match king_of(b, side: side) {
+  none => false;
+  Some(s) => board.attacked(b, s: s, by: board.other(side));
+}
+
+fn one_king(b: Board, side: Side) -> Bool =
+  b.values.filter(it == Piece(side, kind: King)).size == 1;
+
+fn pawns_on_the_way(b: Board) -> Bool =
+  b.keys.all(b[it].kind != Pawn or board.rank_of(it) in 1..=6);
+
+fn at_home(b: Board, c: Castle) -> Bool =
+  b.get(c.king) == Some(Piece(c.side, kind: King))
+  and b.get(c.rook) == Some(Piece(c.side, kind: Rook));
+
+@why("a pawn of the other side has just come from behind the passed square to the one before it")
+fn just_passed(p: Position, s: Square) -> Bool = {
+  let up = 8 * board.ahead(p.turn);
+  return board.rank_of(s) == (if p.turn == White then 5 else 2)
+    and not (s in p.board)
+    and not (s + up in p.board)
+    and p.board.get(s - up) == Some(Piece(board.other(p.turn), kind: Pawn));
+}
+
+@why("what every rule here takes for granted. Whether a game can come to a position is another question, and not asked")
+pub fn lawful(p: Position) -> Bool =
+  one_king(p.board, side: White)
+  and one_king(p.board, side: Black)
+  and pawns_on_the_way(p.board)
+  and castles.all(not (it.right in p.rights) or at_home(p.board, c: it))
+  and (p.passed == none or just_passed(p, s: p.passed else 0))
+  and not in_check(p.board, side: board.other(p.turn));
+
+pub type Lawful = Position where lawful(self);

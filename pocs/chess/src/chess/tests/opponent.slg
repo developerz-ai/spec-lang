@@ -1,0 +1,54 @@
+// chess.tests.opponent: that the search finds what is there, and that what it leaves out changes nothing.
+
+use chess.fen;
+use chess.moves;
+use chess.notation;
+use chess.position.Lawful;
+use chess.position.Position;
+use chess.position.in_check;
+use chess.search;
+use chess.tests.walk;
+
+@cases(
+  ("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1", 2) -> "Re8#",
+  ("6k1/5ppp/8/8/8/8/5PPP/4r1K1 w - - 0 1", 1) -> "none",
+  ("7k/8/5K2/8/8/8/8/6Q1 w - - 0 1", 2) -> "Qg7#",
+  ("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1", 1) -> "exd5",
+  ("4k3/2p5/3q4/8/8/8/3R4/4K3 w - - 0 1", 1) -> "Rxd6",
+  ("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", 2) -> "Qxf7#",
+)
+@why("mate in one, a queen for nothing, a man won though it is taken back")
+test best_move(t: Text, depth: search.Depth) -> Text = {
+  let p = fen.read(t);
+  let found = search.best(p, depth: depth);
+  if found == none { return "none"; }
+  return notation.said(p, may: moves.legal(p), m: found else fail NoMove);
+}
+
+@why("the same search with nothing left out and in no clever order: slow, and plainly right")
+fn full(p: Position, depth: Int) -> Int = {
+  let may = moves.legal(p);
+  if depth == 0 {
+    return may
+      .filter(it.to in p.board)
+      .fold(search.weigh(p), (most, m) => most.max(-full(moves.after(p, m: m), depth: 0)));
+  }
+  if may.size == 0 { return if in_check(p.board, side: p.turn) then search.lost - depth else 0; }
+  return may.fold(
+    3 * search.lost,
+    (most, m) => most.max(-full(moves.after(p, m: m), depth: depth - 1)),
+  );
+}
+
+@why("few men, so that looking at everything ends")
+const thin: List[Lawful] = [
+  fen.read("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"),
+  fen.read("4k3/P6p/8/8/8/8/p6P/4K3 w - - 0 1"),
+  fen.read("8/3k4/2q5/3n4/4P3/3B4/2Q5/3K4 w - - 0 1"),
+  fen.read("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1"),
+];
+
+test leaving_moves_out_changes_nothing(n: 0..=3, picks: List[walk.Pick]) = {
+  let p = walk.wander(thin[n], picks: picks.take(6));
+  assert search.worth(p, depth: 1) == full(p, depth: 1);
+}

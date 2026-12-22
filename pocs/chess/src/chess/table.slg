@@ -1,0 +1,124 @@
+// chess.table: the game as commands of a shell. A command names a rule of the game and shows the board after it.
+
+use cli;
+use chess.board.Side;
+use chess.ending;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.game;
+use chess.moves;
+use chess.moves.Move;
+use chess.notation;
+use chess.opponent;
+use chess.position.Lawful;
+use chess.position.lawful;
+use chess.render;
+use chess.search;
+use chess.search.Depth;
+
+@why("from outside comes any text: what is no position, or none a game can go on from, is refused before a rule sees it")
+fn position_of(t: Text) -> Lawful = {
+  let p = fen.read(t);
+  if not lawful(p) { fail NotLawful; }
+  return p;
+}
+
+@uses(game.current.read, game.past.read, game.claimed.read, out.write)
+rule show_board() = {
+  for l in render.lines(game.current) { out.line(l); }
+  out.line(render.sentence(game.current, v: game.verdict()));
+}
+
+@why("a new game, from the opening or from a position in Forsyth-Edwards Notation")
+@on(cli("new"))
+@uses(game.current.write, game.past.write, game.claimed.write, out.write)
+pub rule new(from: Text = fen.opening_text) = {
+  game.set_up(position_of(from));
+  show_board();
+}
+
+@why("the board, whose turn it is, and the position as text to take elsewhere")
+@on(cli("show"))
+@uses(game.current.read, game.past.read, game.claimed.read, out.write)
+pub rule show() = {
+  show_board();
+  out.line(fen.write(game.current));
+}
+
+@why("how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position")
+@on(cli("moves"))
+@uses(game.current.read, game.past.read, game.claimed.read, out.write)
+pub rule moves_of(from: Option[Text] = none) = {
+  let p = if from == none then game.current else position_of(from else "");
+  let v = if from == none then game.verdict() else ending.judge([p]);
+  out.line(render.sentence(p, v: v));
+  let may = if v == Open then moves.legal(p) else [];
+  for m in may { out.line("{notation.by_squares(m)} {notation.said(p, may: may, m: m)}"); }
+}
+
+fn move_of(t: Text) -> Move =
+  notation.meant(game.current, may: moves.legal(game.current), t: t) else fail Illegal;
+
+@why("a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q")
+@on(cli("play"))
+@uses(game.current.write, game.past.write, game.claimed.read, out.write)
+@guard(game.verdict() == Open else GameOver)
+pub rule play(move: Text) = {
+  game.play(move_of(move));
+  show_board();
+}
+
+@why("the machine moves for the side to move")
+@on(cli("answer"))
+@uses(game.current.write, game.past.write, game.claimed.read, out.write)
+pub rule answer(depth: Depth = 2) = {
+  let before = game.current;
+  let move = opponent.answer(depth);
+  out.line(notation.said(before, may: moves.legal(before), m: move));
+  show_board();
+}
+
+@why("the last move is taken back")
+@on(cli("back"))
+@uses(game.current.write, game.past.write, game.claimed.write, out.write)
+pub rule back() = {
+  game.take_back();
+  show_board();
+}
+
+@why("the player to move claims a draw, for the board as it is or as a move would make it")
+@on(cli("claim"))
+@uses(game.current.read, game.past.read, game.claimed.write, out.write)
+pub rule claim(before: Option[Text] = none) = {
+  game.claim_draw(if before == none then none else Some(move_of(before else "")));
+  show_board();
+}
+
+@why("the game so far as players write it down")
+@on(cli("score"))
+@uses(game.past.read, out.write)
+pub rule score() = {
+  for ply in game.past {
+    let said = notation.said(ply.before, may: moves.legal(ply.before), m: ply.move);
+    let dots = if ply.before.turn == White then "." else "...";
+    out.line("{ply.before.round}{dots} {said}");
+  }
+}
+
+@why("how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it")
+@on(cli("count"))
+@uses(out.write)
+pub rule count(depth: 0..=9, from: Text = fen.opening_text) = {
+  out.line("{moves.count(position_of(from), depth: depth)}");
+}
+
+@why("what the machine would play, and what it thinks that is worth to the side to move")
+@on(cli("best"))
+@uses(out.write)
+pub rule best(depth: Depth, from: Text = fen.opening_text) = {
+  let p = position_of(from);
+  match search.best(p, depth: depth) {
+    none => { out.line("no move"); }
+    Some(m) => { out.line("{notation.by_squares(m)} {search.worth(p, depth: depth)}"); }
+  }
+}

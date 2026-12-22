@@ -1,0 +1,137 @@
+// chess.moves: which moves there are, and what each leads to. Pure.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Piece;
+use chess.board.Side;
+use chess.board.Square;
+use chess.position.Position;
+use chess.position.castles;
+use chess.position.in_check;
+use chess.position.king_of;
+
+pub type Officer = Kind where self != Pawn and self != King;
+
+pub type Move(from: Square, to: Square, promotion: Option[Officer] = none);
+
+const officers: List[Officer] = [Knight, Bishop, Rook, Queen];
+
+fn free_or_taken(p: Position, s: Square) -> Bool = match p.board.get(s) {
+  none => true;
+  Some(piece) => piece.side != p.turn;
+}
+
+fn pawn_targets(p: Position, from: Square) -> List[Square] = {
+  let up = 8 * board.ahead(p.turn);
+  let first = if p.turn == White then 1 else 6;
+  var to: List[Square] = [];
+  if not (from + up in p.board) {
+    to.push(from + up);
+    if board.rank_of(from) == first and not (from + 2 * up in p.board) { to.push(from + 2 * up); }
+  }
+  for s in board.pawn_takes(from, side: p.turn) {
+    if s in p.board and p.board[s].side != p.turn or Some(s) == p.passed { to.push(s); }
+  }
+  return to;
+}
+
+fn promoted(from: Square, to: Square) -> List[Move] =
+  if board.rank_of(to) in [0, 7] then officers.map(Move(from, to: to, promotion: Some(it)))
+  else [Move(from, to: to)];
+
+fn along(p: Position, ways: List[List[Square]]) -> List[Square] =
+  ways.flat_map(board.seen(p.board, way: it));
+
+fn tries_of(p: Position, from: Square) -> List[Move] = {
+  let kind = p.board[from].kind;
+  if kind == Pawn { return pawn_targets(p, from: from).flat_map(promoted(from, to: it)); }
+  let to = match kind {
+    Pawn => [];
+    Knight => board.knights[from];
+    Bishop => along(p, ways: board.diagonals[from]);
+    Rook => along(p, ways: board.straights[from]);
+    Queen => along(p, ways: board.straights[from]) + along(p, ways: board.diagonals[from]);
+    King => board.kings[from];
+  }
+  return to.filter(free_or_taken(p, s: it)).map(Move(from, to: it));
+}
+
+@why("the king neither stands in check, nor passes an attacked square, nor ends on one")
+fn castlings(p: Position) -> List[Move] = castles
+  .filter(c => c.side == p.turn
+    and c.right in p.rights
+    and not c.empty.any(it in p.board)
+    and not c.safe.any(board.attacked(p.board, s: it, by: board.other(p.turn))))
+  .map(Move(it.king, to: it.king_to));
+
+@why("a pawn takes the pawn that has just passed it")
+pub fn in_passing(p: Position, m: Move) -> Bool =
+  Some(m.to) == p.passed and p.board[m.from].kind == Pawn;
+
+@why("the men after a move: the taken one gone, the rook beside a king that castled, an officer where a pawn went through")
+fn moved(p: Position, m: Move) -> Board = {
+  let piece = p.board[m.from];
+  var b = p.board;
+  b.remove(m.from);
+  b[m.to] = match m.promotion {
+    none => piece;
+    Some(kind) => Piece(p.turn, kind: kind);
+  }
+  if in_passing(p, m: m) { b.remove(m.to - 8 * board.ahead(p.turn)); }
+  if piece.kind == King {
+    for c in castles {
+      if c.king == m.from and c.king_to == m.to {
+        b.remove(c.rook);
+        b[c.rook_to] = Piece(p.turn, kind: Rook);
+      }
+    }
+  }
+  return b;
+}
+
+@why("what a move leads to; only asked of a move that `legal` lists")
+pub fn after(p: Position, m: Move) -> Position = {
+  let pawn = p.board[m.from].kind == Pawn;
+  return Position(
+    moved(p, m: m),
+    turn: board.other(p.turn),
+    rights: p.rights.filter(r =>
+      castles.all(it.right != r or not (m.from in [it.king, it.rook] or m.to == it.rook))),
+    passed: if pawn and (m.to - m.from).abs() == 16 then Some((m.from + m.to) shr 1) else none,
+    quiet: if pawn or m.to in p.board then 0 else p.quiet + 1,
+    round: if p.turn == Black then p.round + 1 else p.round,
+  );
+}
+
+@why("moves as the pieces go, before anybody asks about the king")
+pub fn tries(p: Position) -> List[Move] =
+  p.board.keys.filter(p.board[it].side == p.turn).flat_map(tries_of(p, from: it)) + castlings(p);
+
+@why("the rule itself: no move leaves the mover's own king attacked. Pins, checks and uncovered lines are all this")
+pub fn safe(p: Position, m: Move) -> Bool = not in_check(moved(p, m: m), side: p.turn);
+
+@why("a king not in check needs a second look only when it moves itself, what stands on a line to it does, or a pawn is taken in passing")
+pub fn legal(p: Position) -> List[Move] = match king_of(p.board, side: p.turn) {
+  none => tries(p);
+  Some(king) => {
+    let checked = board.attacked(p.board, s: king, by: board.other(p.turn));
+    let shields =
+      (board.straights[king] + board.diagonals[king]).map(way => way.find(it in p.board));
+    return tries(p).filter(m =>
+      not (checked or m.from == king or Some(m.from) in shields or Some(m.to) == p.passed)
+      or safe(p, m: m));
+  }
+}
+
+@why("whether there is no legal move, without listing them all. Castling is not asked: where it may be done, the king may also step to the square it passes")
+pub fn stuck(p: Position) -> Bool = not p.board.keys.any(from => p.board[from].side == p.turn
+  and tries_of(p, from: from).any(safe(p, m: it)));
+
+@why("how many ways there are to make so many moves: known for some positions from outside, so it judges all of the above")
+pub fn count(p: Position, depth: Int) -> Int = {
+  if depth == 0 { return 1; }
+  let moves = legal(p);
+  if depth == 1 { return moves.size; }
+  return moves.sum(count(after(p, m: it), depth: depth - 1));
+}

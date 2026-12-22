@@ -1,0 +1,108 @@
+// chess.board: squares, pieces, and which squares a piece looks at. Pure; no turn, no rules of a game.
+
+@why("a1 is 0, h1 is 7, h8 is 63: ascending is white's view, left to right and up")
+pub type Square = 0..=63;
+
+pub type Side = White | Black;
+
+pub type Kind = Pawn | Knight | Bishop | Rook | Queen | King;
+
+pub type Piece(side: Side, kind: Kind);
+
+@why("an empty square is not there")
+pub type Board = Map[Square, Piece];
+
+type Step(files: -2..=2, ranks: -2..=2);
+
+pub fn other(s: Side) -> Side = if s == White then Black else White;
+
+@cases(0 -> 0, 7 -> 7, 60 -> 4)
+pub fn file_of(s: Square) -> Int = s band 7;
+
+@cases(0 -> 0, 7 -> 0, 60 -> 7)
+pub fn rank_of(s: Square) -> Int = s shr 3;
+
+@cases((4, 0) -> 4, (0, 7) -> 56)
+pub fn at(file: 0..=7, rank: 0..=7) -> Square = rank * 8 + file;
+
+@why("the squares from one square on in one direction, nearest first, up to the edge")
+@cases(
+  (0, Step(1, ranks: 1), 7) -> [9, 18, 27, 36, 45, 54, 63],
+  (6, Step(1, ranks: 2), 1) -> [23],
+  (7, Step(1, ranks: 0), 7) -> [],
+)
+fn line(from: Square, by: Step, most: Int) -> List[Square] = {
+  var out: List[Square] = [];
+  var file = file_of(from) + by.files;
+  var rank = rank_of(from) + by.ranks;
+  while out.size < most and file in 0..=7 and rank in 0..=7 {
+    out.push(at(file, rank: rank));
+    file = file + by.files;
+    rank = rank + by.ranks;
+  }
+  return out;
+}
+
+fn lines(steps: List[Step], most: Int) -> List[List[List[Square]]] =
+  (0..=63).map(s => steps.map(line(s, by: it, most: most)).filter(it.size > 0));
+
+const straight_steps: List[Step] = [
+  Step(1, ranks: 0), Step(-1, ranks: 0), Step(0, ranks: 1), Step(0, ranks: -1),
+];
+
+const diagonal_steps: List[Step] = [
+  Step(1, ranks: 1), Step(-1, ranks: 1), Step(1, ranks: -1), Step(-1, ranks: -1),
+];
+
+const knight_steps: List[Step] = [
+  Step(1, ranks: 2), Step(2, ranks: 1), Step(2, ranks: -1), Step(1, ranks: -2),
+  Step(-1, ranks: -2), Step(-2, ranks: -1), Step(-2, ranks: 1), Step(-1, ranks: 2),
+];
+
+@why("by square: the lines a rook looks along")
+pub const straights: List[List[List[Square]]] = lines(straight_steps, most: 7);
+
+@why("by square: the lines a bishop looks along")
+pub const diagonals: List[List[List[Square]]] = lines(diagonal_steps, most: 7);
+
+@why("by square: where a knight reaches")
+pub const knights: List[List[Square]] = lines(knight_steps, most: 1).map(ways => ways.flat_map(it));
+
+@why("by square: where a king reaches")
+pub const kings: List[List[Square]] =
+  lines(straight_steps + diagonal_steps, most: 1).map(ways => ways.flat_map(it));
+
+@why("up the board for white, down for black")
+pub fn ahead(s: Side) -> Int = if s == White then 1 else -1;
+
+fn pawn_steps(s: Side) -> List[Step] = [Step(-1, ranks: ahead(s)), Step(1, ranks: ahead(s))];
+
+const white_pawns: List[List[Square]] =
+  lines(pawn_steps(White), most: 1).map(ways => ways.flat_map(it));
+
+const black_pawns: List[List[Square]] =
+  lines(pawn_steps(Black), most: 1).map(ways => ways.flat_map(it));
+
+@why("where a pawn takes")
+@cases((28, White) -> [35, 37], (28, Black) -> [19, 21], (0, White) -> [9], (0, Black) -> [])
+pub fn pawn_takes(from: Square, side: Side) -> List[Square] =
+  if side == White then white_pawns[from] else black_pawns[from];
+
+@why("of a line, what a piece sees: up to the first piece, that one included")
+pub fn seen(b: Board, way: List[Square]) -> List[Square] = match way.position(it in b) {
+  none => way;
+  Some(i) => way.take(i + 1);
+}
+
+fn meets(b: Board, way: List[Square], side: Side, kind: Kind) -> Bool = match way.find(it in b) {
+  none => false;
+  Some(s) => b[s] == Piece(side, kind: kind) or b[s] == Piece(side, kind: Queen);
+}
+
+@why("looks from the square outwards, as a piece standing there would: what it meets that moves the same way meets it")
+pub fn attacked(b: Board, s: Square, by: Side) -> Bool =
+  knights[s].any(b.get(it) == Some(Piece(by, kind: Knight)))
+  or kings[s].any(b.get(it) == Some(Piece(by, kind: King)))
+  or pawn_takes(s, side: other(by)).any(b.get(it) == Some(Piece(by, kind: Pawn)))
+  or straights[s].any(meets(b, way: it, side: by, kind: Rook))
+  or diagonals[s].any(meets(b, way: it, side: by, kind: Bishop));

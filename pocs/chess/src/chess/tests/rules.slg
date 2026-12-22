@@ -1,0 +1,84 @@
+// chess.tests.rules: the exceptions, one by one. A move here is one that a program that knows the common case gets wrong.
+
+use chess.board.Side;
+use chess.ending;
+use chess.ending.Reason;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.moves;
+use chess.notation;
+
+fn may(t: Text, move: Text) -> Bool = {
+  let p = fen.read(t);
+  return moves.legal(p).any(notation.by_squares(it) == move);
+}
+
+@cases(
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1") -> true,
+  ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1c1") -> true,
+  ("r3k2r/8/8/8/8/8/8/R3K2R w kq - 0 1", "e1g1") -> false,
+  ("4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1", "e1g1") -> false,
+  ("4k3/8/8/8/8/5r2/8/R3K2R w KQ - 0 1", "e1g1") -> false,
+  ("4k3/8/8/8/8/6r1/8/R3K2R w KQ - 0 1", "e1g1") -> false,
+  ("4k3/8/8/8/8/7r/8/R3K2R w KQ - 0 1", "e1g1") -> true,
+  ("4k3/8/8/8/8/1r6/8/R3K2R w KQ - 0 1", "e1c1") -> true,
+  ("4k3/8/8/8/8/8/8/RN2K2R w KQ - 0 1", "e1c1") -> false,
+)
+@why("out of check, through check, into check: never. A rook may pass an attacked square, the king may not")
+test castling(t: Text, move: Text) -> Bool = {
+  return may(t, move: move);
+}
+
+@cases(
+  ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6") -> true,
+  ("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1", "e5d6") -> false,
+  ("8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1", "e5d6") -> false,
+  ("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1", "e4d3") -> false,
+  ("8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1", "e4d3") -> true,
+)
+@why("the only capture that empties two squares of a rank, so the only one that can uncover a rook on it")
+test in_passing(t: Text, move: Text) -> Bool = {
+  return may(t, move: move);
+}
+
+@cases(
+  ("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1", "e2e8") -> true,
+  ("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1", "e2d2") -> false,
+  ("4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1", "e2c3") -> false,
+  ("4k3/8/8/8/4r3/8/8/4K3 w - - 0 1", "e1e2") -> false,
+  ("4k3/8/8/4r3/8/8/4K3/8 w - - 0 1", "e2e1") -> false,
+  ("4k3/8/8/8/8/8/3rr3/4K3 w - - 0 1", "e1d2") -> false,
+)
+@why("a pinned man moves on its line or not at all; a king does not hide behind itself")
+test pins_and_checks(t: Text, move: Text) -> Bool = {
+  return may(t, move: move);
+}
+
+@cases(
+  "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" -> ["a7a8b", "a7a8n", "a7a8q", "a7a8r"],
+  "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"
+    -> ["a7a8b", "a7a8n", "a7a8q", "a7a8r", "a7b8b", "a7b8n", "a7b8q", "a7b8r"],
+)
+@why("a pawn on the last rank becomes one of four, by moving there or by taking there")
+test promotions(t: Text) -> List[Text] = {
+  return moves.legal(fen.read(t)).map(notation.by_squares(it)).filter(it.starts_with("a7")).sort();
+}
+
+@cases(
+  "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3" -> Mate(Black),
+  "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1" -> Draw(Stalemate),
+  "7k/6Q1/6K1/8/8/8/8/8 b - - 150 1" -> Mate(White),
+  "4k3/8/8/8/8/8/8/4KQ2 b - - 150 99" -> Draw(SeventyFiveMoves),
+  "4k3/8/8/8/8/8/8/4KQ2 b - - 149 99" -> Open,
+  "4k3/8/8/8/8/8/8/4K3 w - - 0 1" -> Draw(DeadPosition),
+  "4k3/8/8/8/8/8/8/4KB2 w - - 0 1" -> Draw(DeadPosition),
+  "4kb2/8/8/8/8/8/8/4KB2 w - - 0 1" -> Open,
+  "2b1k3/8/8/8/8/8/8/4KB2 w - - 0 1" -> Draw(DeadPosition),
+  "4k3/8/8/8/8/8/8/3NKN2 w - - 0 1" -> Open,
+  "4kn2/8/8/8/8/8/8/4KB2 w - - 0 1" -> Open,
+  "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1" -> Open,
+)
+@why("two knights cannot force mate, but mate can happen: that game goes on. Mate counts before the seventy-five moves")
+test over(t: Text) -> Verdict = {
+  return ending.judge([fen.read(t)]);
+}

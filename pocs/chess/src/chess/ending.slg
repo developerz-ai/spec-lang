@@ -1,0 +1,57 @@
+// chess.ending: when a game is over, and when a player may say that it is. Pure.
+//
+// Laws of Chess of FIDE, in force from 2023: 5.1.1 checkmate, 5.2.1 stalemate, 5.2.2 dead position, 9.2 and 9.3 what a
+// player may claim, 9.6 what ends the game by itself.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Side;
+use chess.moves;
+use chess.position.Position;
+use chess.position.in_check;
+
+pub type Reason = Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves;
+
+@why("what ends a game only when the player to move says so")
+pub type Claim = Reason where self in [Threefold, FiftyMoves];
+
+pub type Verdict = Open | Mate(winner: Side) | Draw(by: Reason);
+
+@why("a passed square counts only when a pawn may in fact be taken there: the same men with and without that right are two positions, but a square nobody can use is no right")
+fn passing(p: Position) -> Bool =
+  p.passed != none and moves.legal(p).any(moves.in_passing(p, m: it));
+
+@why("9.2.2: the same player to move, the same men on the same squares, and the same moves open to both")
+pub fn same(a: Position, b: Position) -> Bool =
+  a.turn == b.turn and a.board == b.board and a.rights == b.rights and passing(a) == passing(b);
+
+pub fn times(line: List[Position], p: Position) -> Int = line.filter(same(it, b: p)).size;
+
+@why("5.2.2 as far as the men alone show it: no pawn, rook or queen, and either one minor piece or bishops all on one colour")
+pub fn dead(b: Board) -> Bool = {
+  let men = b.keys.filter(b[it].kind != King);
+  return men.all(b[it].kind in [Knight, Bishop])
+    and (men.size <= 1
+      or men.all(b[it].kind == Bishop)
+        and men.map((board.file_of(it) + board.rank_of(it)) mod 2).distinct().size == 1);
+}
+
+@why("of a game by the positions it went through. Mate comes first: 9.6.2 says that a mating move wins though it is the last of the seventy-five")
+pub fn judge(line: List[Position]) -> Verdict = {
+  let p = line.last;
+  if moves.stuck(p) {
+    return if in_check(p.board, side: p.turn) then Mate(board.other(p.turn)) else Draw(Stalemate);
+  }
+  if dead(p.board) { return Draw(DeadPosition); }
+  if p.quiet >= 150 { return Draw(SeventyFiveMoves); }
+  if times(line, p: p) >= 5 { return Draw(Fivefold); }
+  return Open;
+}
+
+@why("what the player to move may claim now")
+pub fn claimable(line: List[Position]) -> Option[Claim] = {
+  let p = line.last;
+  if p.quiet >= 100 { return Some(FiftyMoves); }
+  return if times(line, p: p) >= 3 then Some(Threefold) else none;
+}

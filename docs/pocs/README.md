@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 and 09 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08, 09, 10 and 12 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -13,6 +13,7 @@
 | 07 | [a second backend](07-second-backend/README.md) | platform independence | yes |
 | 08 | [todo app, four backends](../../pocs/todo-app/README.md) | one source to Rust, TypeScript, Ruby and C++, by hand and by `spec-lang build`, one parity suite | yes, four |
 | 09 | [platformer, four backends and a C library](../../pocs/platformer/README.md) | a fixed-tick 3D game: pure rules, laws over play, `foreign c` bindings to raylib in four languages by hand and by `spec-lang build`, pixel parity | yes, four |
+| 10 | [chess](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged by numbers known outside: the ways there are to make n moves | not yet |
 | 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | no |
 
 Do them in order. Stop after any of them if its stop rule is met.
@@ -45,4 +46,4 @@ They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05
 
 ## Limits
 
-Ten small programs show what is possible in small programs. Size, teams and years are not tested here.
+Eleven small programs show what is possible in small programs. Size, teams and years are not tested here.

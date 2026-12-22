@@ -1,0 +1,111 @@
+// chess.search: an opponent that looks a few moves ahead and weighs what it finds plainly. Pure: the same position and
+// depth give the same move, wherever it runs.
+
+use chess.board;
+use chess.board.Kind;
+use chess.board.Side;
+use chess.board.Square;
+use chess.moves;
+use chess.moves.Move;
+use chess.position.Position;
+use chess.position.in_check;
+
+pub type Depth = 1..=6;
+
+@why("in hundredths of a pawn; the king has no price, it is never taken")
+pub fn price(k: Kind) -> Int = match k {
+  Pawn => 100;
+  Knight => 320;
+  Bishop => 330;
+  Rook => 500;
+  Queen => 900;
+  King => 0;
+}
+
+@why("0 on the edge, 3 on the four squares in the middle")
+@cases(0 -> 0, 27 -> 3, 7 -> 0, 18 -> 2)
+fn middle(s: Square) -> Int = {
+  let file = board.file_of(s);
+  let rank = board.rank_of(s);
+  return file.min(7 - file).min(rank.min(7 - rank));
+}
+
+@why("pieces want the middle, pawns want the last rank, and the king wants neither while there is a queen to fear")
+fn place(k: Kind, s: Square, side: Side) -> Int = match k {
+  Pawn => 6 * (if side == White then board.rank_of(s) else 7 - board.rank_of(s)) + 4 * middle(s);
+  Knight => 12 * middle(s);
+  Bishop => 8 * middle(s);
+  Rook => 2 * middle(s);
+  Queen => 3 * middle(s);
+  King => -10 * middle(s);
+}
+
+@why("what the men on the board are worth to the side to move, less what the other side's are")
+pub fn weigh(p: Position) -> Int = p.board.keys.sum(s => {
+  let piece = p.board[s];
+  let points = price(piece.kind) + place(piece.kind, s: s, side: piece.side);
+  return if piece.side == p.turn then points else -points;
+});
+
+fn gain(p: Position, m: Move) -> Int = {
+  let taken = match p.board.get(m.to) {
+    none => 0;
+    Some(piece) => 10 * price(piece.kind) - price(p.board[m.from].kind);
+  }
+  return match m.promotion {
+    none => taken;
+    Some(kind) => taken + price(kind);
+  }
+}
+
+@why("the dearest prize for the cheapest man first: the sooner a good move is seen, the more can be left out")
+fn eager(p: Position, choices: List[Move]) -> List[Move] =
+  choices.sort(m => gain(p, m: m), desc: true);
+
+@why("further down than any board can weigh")
+pub const lost: Int = -100000;
+
+@why("weighs only when nobody is about to take something: a queen that is taken next move is not a queen up")
+fn quiet_value(p: Position, low: Int, high: Int) -> Int = {
+  var most = low.max(weigh(p));
+  let takes = eager(p, choices: moves.legal(p).filter(it.to in p.board));
+  var i = 0;
+  while i < takes.size and most < high {
+    most = most.max(-quiet_value(moves.after(p, m: takes[i]), low: -high, high: -most));
+    i = i + 1;
+  }
+  return most;
+}
+
+@why("what the side to move can force, between what it already has elsewhere (`low`) and what the other side would never allow (`high`)")
+fn value(p: Position, depth: Int, low: Int, high: Int) -> Int = {
+  if depth == 0 { return quiet_value(p, low: low, high: high); }
+  let choices = moves.legal(p);
+  if choices.size == 0 { return if in_check(p.board, side: p.turn) then lost - depth else 0; }
+  let order = eager(p, choices: choices);
+  var most = low;
+  var i = 0;
+  while i < order.size and most < high {
+    most = most.max(-value(moves.after(p, m: order[i]), depth: depth - 1, low: -high, high: -most));
+    i = i + 1;
+  }
+  return most;
+}
+
+@why("in hundredths of a pawn, for the side to move, when both play the next moves as well as they can")
+pub fn worth(p: Position, depth: Int) -> Int =
+  value(p, depth: depth, low: 2 * lost, high: -2 * lost);
+
+@why("the first of the best moves, in the order they are looked at; none when there is no move")
+pub fn best(p: Position, depth: Depth) -> Option[Move] = {
+  var chosen: Option[Move] = none;
+  var most = 2 * lost;
+  for m in eager(p, choices: moves.legal(p)) {
+    let v = -value(moves.after(p, m: m), depth: depth - 1, low: 2 * lost, high: -most);
+    if v > most {
+      most = v;
+      chosen = Some(m);
+    }
+  }
+  return chosen;
+}

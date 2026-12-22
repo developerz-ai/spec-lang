@@ -1,0 +1,70 @@
+// chess.game: the one game there is, and every rule that changes it. What follows from the position is asked, not kept.
+
+use chess.ending;
+use chess.ending.Claim;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.moves;
+use chess.moves.Move;
+use chess.position.Lawful;
+use chess.position.Position;
+
+@why("a move and the position it was played in, so taking it back is putting that position on the board again")
+pub type Ply(before: Lawful, move: Move);
+
+pub const opening: Lawful = fen.read(fen.opening_text);
+
+state current: Lawful = opening;
+state past: List[Ply];
+state claimed: Option[Claim] = none;
+
+@why("every position of the game, the one on the board last")
+pub fn line() -> List[Position] = past.map(it.before) + [current];
+
+pub fn verdict() -> Verdict = match claimed {
+  Some(claim) => Draw(claim);
+  none => ending.judge(line());
+}
+
+@why("what the side to move may play; nothing once the game is over")
+pub fn choices() -> List[Move] = if verdict() == Open then moves.legal(current) else [];
+
+@why("a game may start anywhere the rules make sense")
+@uses(current.write, past.write, claimed.write)
+pub rule set_up(p: Lawful) = {
+  current = p;
+  past = [];
+  claimed = none;
+}
+
+@why("one move by the side to move; the other side is next")
+@uses(claimed.read, current.write, past.write)
+@guard(verdict() == Open else GameOver, move in moves.legal(current) else Illegal)
+pub rule play(move: Move) = {
+  past.push(Ply(current, move: move));
+  current = moves.after(current, m: move);
+}
+
+@why("the last move never happened; what it ended is open again, a claimed draw too")
+@uses(current.write, past.write, claimed.write)
+@guard(past.size > 0 else NothingToTakeBack)
+pub rule take_back() = {
+  current = past.last.before;
+  past.remove(past.size - 1);
+  claimed = none;
+}
+
+@why("9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played")
+@uses(current.read, past.read, claimed.write)
+@guard(verdict() == Open else GameOver)
+pub rule claim_draw(before: Option[Move] = none) -> Claim = {
+  var seen = line();
+  if before != none {
+    let move = before else fail Illegal;
+    if not (move in moves.legal(current)) { fail Illegal; }
+    seen.push(moves.after(current, m: move));
+  }
+  let claim = ending.claimable(seen) else fail NothingToClaim;
+  claimed = Some(claim);
+  return claim;
+}
