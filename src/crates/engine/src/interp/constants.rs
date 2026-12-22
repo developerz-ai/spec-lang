@@ -1,11 +1,12 @@
-//! Constants: each is evaluated once for an interpreter and all its forks.
+//! Constants: each is evaluated once for an interpreter, all its forks and those that share with it ([`Shared`]).
 //!
 //! Nobody can tell. A constant names no state and has no effect, so it is the same value wherever it is read. What
 //! evaluating it took, in steps and in depth, is spent by every fork that reads it for the first time: a run comes to
-//! the end of its budget where it would if it evaluated the constant itself. One that fails, and one on whose way
-//! something is noted for whoever watches, is evaluated in every run that reads it.
+//! the end of its budget where it would if it evaluated the constant itself. One that fails is evaluated in every run
+//! that reads it, and so is each one for whoever is told of every step. Who watches the premises of a test or a law
+//! misses nothing: no constant runs what is written there.
 
-use super::Interp;
+use super::{Interp, Shared};
 use crate::error::Halted;
 use crate::eval::Env;
 use crate::value::Value;
@@ -16,19 +17,17 @@ use std::rc::Rc;
 /// A constant that was evaluated.
 #[derive(Clone, Debug)]
 pub(super) struct Constant {
-    value: Value,
-    /// Somebody watched, and nothing was noted.
-    silent: bool,
+    pub(super) value: Value,
     /// The evaluation steps of its own expression, and how many of them were in each other. Those of the constants it
     /// reads are apart.
-    steps: u64,
-    depth: u32,
-    reads: Vec<Inner>,
+    pub(super) steps: u64,
+    pub(super) depth: u32,
+    pub(super) reads: Vec<Inner>,
 }
 
 /// A constant that another one reads, where it does so first.
 #[derive(Clone, Copy, Debug)]
-struct Inner {
+pub(super) struct Inner {
     id: ConstId,
     /// How many evaluations of the other one are around it.
     depth: u32,
@@ -39,7 +38,9 @@ struct Inner {
 pub(super) struct Constants {
     made: Rc<RefCell<Vec<Option<Constant>>>>,
     /// Which of them this interpreter has read.
-    read: Vec<bool>,
+    pub(super) read: Vec<bool>,
+    /// Those that share with this one; `None` while it is alone.
+    pub(super) shared: Option<Shared>,
     /// The one that is evaluated now.
     making: Option<Making>,
 }
@@ -56,7 +57,8 @@ struct Making {
 
 impl Constants {
     pub(super) fn none_of(all: usize) -> Constants {
-        Constants { made: Rc::new(RefCell::new(vec![None; all])), read: vec![false; all], making: None }
+        let made = Rc::new(RefCell::new(vec![None; all]));
+        Constants { made, read: vec![false; all], shared: None, making: None }
     }
 
     /// An evaluation begins with so much depth left.
@@ -66,21 +68,40 @@ impl Constants {
         }
     }
 
+    /// What one of those that share has made of `c`, if this one has not.
+    fn hear(&self, c: ConstId) {
+        if let Some(shared) = &self.shared
+            && let Some(slot @ None) = self.made.borrow_mut().get_mut(c.index())
+        {
+            *slot = shared.constant(c);
+        }
+    }
+
+    /// Everything that is known so far goes to `shared` too, and all that is made from here on.
+    pub(super) fn tell(&mut self, shared: &Shared) {
+        for (c, constant) in (0u32..).zip(self.made.borrow().iter()) {
+            constant.iter().for_each(|constant| shared.tell(ConstId(c), constant));
+        }
+        self.shared = Some(shared.clone());
+    }
+
     fn value(&self, c: ConstId) -> Option<Value> {
+        self.hear(c);
         Some(self.made.borrow().get(c.index())?.as_ref()?.value.clone())
     }
 
     /// The constants that reading `c` reads for the first time, itself first, with the steps and the depth that
-    /// evaluating them takes. `None` where one of them is not known, or is to be `heard`.
-    fn taken(&self, c: ConstId, heard: bool) -> Option<(Vec<ConstId>, u64, u32)> {
-        let made = self.made.borrow();
+    /// evaluating them takes. `None` where one of them is not known.
+    fn taken(&self, c: ConstId) -> Option<(Vec<ConstId>, u64, u32)> {
         let (mut new, mut steps, mut depth) = (Vec::new(), 0, 0);
         let mut open = vec![Inner { id: c, depth: 0 }];
         while let Some(at) = open.pop() {
             if self.read.get(at.id.index()) == Some(&true) || new.contains(&at.id) {
                 continue;
             }
-            let constant = made.get(at.id.index())?.as_ref().filter(|c| c.silent || !heard)?;
+            self.hear(at.id);
+            let made = self.made.borrow();
+            let constant = made.get(at.id.index())?.as_ref()?;
             new.push(at.id);
             steps += constant.steps;
             depth = depth.max(at.depth + constant.depth);
@@ -106,7 +127,7 @@ impl Interp<'_> {
             return Ok(value);
         }
         let before = self.steps_left();
-        let value = match self.constants.taken(c, self.watch.is_some()) {
+        let value = match self.constants.taken(c) {
             Some((new, steps, depth)) if !self.is_told_all() && self.spend(steps, depth) => {
                 new.iter().for_each(|c| self.constants.read[c.index()] = true);
                 self.constants.value(c)
@@ -124,14 +145,14 @@ impl Interp<'_> {
     fn make(&mut self, c: ConstId) -> Halted<Value> {
         let from = self.depth_left;
         let around = self.constants.making.replace(Making { from, deepest: from, reads: Vec::new(), theirs: 0 });
-        let (steps, noted) = (self.steps_left(), self.noted());
+        let steps = self.steps_left();
         let value = self.eval(&mut Env::default(), &self.prog.constant(c).value);
         let made = std::mem::replace(&mut self.constants.making, around);
         let value = value?;
         if let Some(Making { deepest, reads, theirs, .. }) = made {
-            let silent = noted.is_some() && noted == self.noted() && !self.is_told_all();
             let (steps, depth) = (steps - self.steps_left() - theirs, from - deepest);
-            let constant = Constant { value: value.clone(), silent, steps, depth, reads };
+            let constant = Constant { value: value.clone(), steps, depth, reads };
+            self.constants.shared.iter().for_each(|shared| shared.tell(c, &constant));
             self.constants.made.borrow_mut()[c.index()] = Some(constant);
         }
         Ok(value)
@@ -140,11 +161,6 @@ impl Interp<'_> {
     /// Whether somebody wants to hear of every step, so that none may be left out.
     fn is_told_all(&self) -> bool {
         self.watch.as_ref().is_some_and(|w| w.all || w.log.is_some())
-    }
-
-    /// How much whoever watches was told so far.
-    fn noted(&self) -> Option<u64> {
-        self.watch.as_ref().map(|w| w.count())
     }
 
     /// Spend so many steps, as if they were done here, so deep; `false`, and nothing is spent, where they would not come
@@ -162,7 +178,6 @@ impl Interp<'_> {
 mod tests {
     use super::*;
     use crate::value::Value;
-    use crate::watch::{Meter, Watch};
     use spec_lang_ir::load_sources;
     use spec_lang_types::Checked;
 
@@ -225,22 +240,6 @@ mod tests {
                 it.constant(named(&p, "both")).is_ok()
             };
             assert_eq!(at(&base), at(&Interp::new(&p).unwrap()), "{depth} deep");
-        }
-    }
-
-    /// The premise of an `implies` in the text that is watched is noted by every run that comes to it.
-    #[test]
-    fn what_is_noted_is_noted_by_each() {
-        let p = program();
-        let base = Interp::new(&p).unwrap();
-        reads(&mut base.fork(), &p, &["asks"]);
-        for _ in 0..2 {
-            let mut it = base.fork();
-            let watch = Rc::new(Watch::of(false, Meter::default()));
-            watch.reads(Some(p.prog.constant(named(&p, "asks")).info.span));
-            it.watch = Some(watch.clone());
-            reads(&mut it, &p, &["asks", "asks"]);
-            assert_eq!(watch.take().choices.len(), 1);
         }
     }
 }

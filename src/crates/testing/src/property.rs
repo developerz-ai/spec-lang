@@ -105,7 +105,7 @@ pub(crate) fn run_property(ctx: &mut Ctx<'_>, subject: Subject) -> Ended {
         };
         RunResult { tally: 0, failure, record }
     };
-    let together = ctx.watched.together();
+    let together = ctx.together();
     let start = || Ctx::watching(program, cfg, &together).studied(&mentions);
     let runs = if subject.is_drawn(ctx.prog) { cfg.runs } else { 1 };
     let merged = decide(runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);

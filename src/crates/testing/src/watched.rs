@@ -1,5 +1,6 @@
 //! What the runs of a check came to, over all the threads they were on.
 
+use spec_lang_engine::Shared;
 use spec_lang_engine::watch::{Came, Meter, Watch};
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
@@ -26,6 +27,8 @@ pub(crate) struct Together {
     calls: Option<(BTreeSet<DeclRef>, usize)>,
     meter: Meter,
     came: Arc<Mutex<Came>>,
+    /// What is known of the program already.
+    pub(crate) shared: Option<Shared>,
 }
 
 impl Together {
@@ -42,6 +45,11 @@ impl Together {
     /// Keep the calls of `of`, on one thread.
     pub(crate) fn calling(of: BTreeSet<DeclRef>, most: usize, meter: Meter) -> Self {
         Together { calls: Some((of, most)), meter, ..Together::default() }
+    }
+
+    /// The same, for threads that need not work out again what is known of the program.
+    pub(crate) fn knowing(self, shared: Option<Shared>) -> Self {
+        Together { shared, ..self }
     }
 
     pub(crate) fn watch(&self) -> Watched {

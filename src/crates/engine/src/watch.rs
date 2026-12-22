@@ -238,11 +238,6 @@ impl Watch {
         self.came.take()
     }
 
-    /// How many choices were noted.
-    pub(crate) fn count(&self) -> u64 {
-        self.count.get()
-    }
-
     /// Watch the premises in this text from here on.
     pub fn reads(&self, text: Option<Span>) {
         self.text.set(text);

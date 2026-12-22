@@ -1,7 +1,7 @@
 //! The initial world.
 
-use super::Interp;
 use super::constants::Constants;
+use super::{Interp, Shared};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::Machine;
@@ -16,10 +16,33 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 impl<'p> Interp<'p> {
+    /// What others need who [`Interp::beside`] this one, now and as it finds out more.
+    pub fn share(&mut self) -> Shared {
+        if let Some(shared) = &self.constants.shared {
+            return shared.clone();
+        }
+        let shared = Shared::default();
+        self.constants.tell(&shared);
+        shared.tell_start(self);
+        shared
+    }
+
+    /// An interpreter of the same `program` at its initial world, which works out nothing that is known already.
+    pub fn beside(program: &'p Checked, shared: &Shared) -> Halted<Self> {
+        let mut it = Interp::nowhere(program);
+        it.constants.tell(shared);
+        if shared.starts(&mut it) { Ok(it) } else { it.started() }
+    }
+
     /// An interpreter at the initial world: every state at its initial value.
     pub fn new(program: &'p Checked) -> Halted<Self> {
+        Interp::nowhere(program).started()
+    }
+
+    /// One without a world.
+    fn nowhere(program: &'p Checked) -> Self {
         let prog = &program.prog;
-        let mut it = Interp {
+        Interp {
             prog,
             typed: &program.typed,
             world: World::default(),
@@ -32,7 +55,11 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             watch: None,
-        };
+        }
+    }
+
+    fn started(self) -> Halted<Self> {
+        let (prog, mut it) = (self.prog, self);
         let mut states = Vec::new();
         for s in &prog.states {
             let v = match &s.init {

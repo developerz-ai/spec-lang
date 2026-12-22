@@ -94,7 +94,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         let tally = Traces { refused_by, ..judged };
         RunResult { tally, failure, record }
     };
-    let together = ctx.watched.together();
+    let together = ctx.together();
     let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
     let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
     *counted = merged.tally;
