@@ -128,7 +128,7 @@ pub fn mutants(m: &Mutants) -> String {
         let line = format!("{tried} {of}: {noticed} noticed, {refused} no program{undecided}, {unnoticed} {none}\n");
         line + &ran_out.collect::<String>()
     };
-    let mut out = count(&m.changes, "changes of a fn or rule", "that no check notices");
+    let mut out = count(&m.changes, "changes of a fn, rule or flow", "that no check notices");
     out += &m.changes.unnoticed.iter().map(unnoticed).collect::<String>();
     out += &count(&m.denials, "expectations turned to their opposite", "that pass as well");
     out + &m.denials.unnoticed.iter().map(unnoticed).collect::<String>()

@@ -11,8 +11,8 @@ Port of `docs/pocs/03-invites-and-webhooks/program.md` (invites only, as the des
 | Form in the design | The engine says | The port |
 |---|---|---|
 | `Id[Invite]`, `Id[User]`, `Id(1)` | `E-UNSUPPORTED` unsupported: the type `Id[Invite]`; `E-NAME-UNKNOWN` no `Id` in scope | `type InviteId = 1..=4;`, `type UserId = 1..=4;`, literals |
-| `flow InviteLife(at: Invite.status);` with four `@edge` notes | `E-UNSUPPORTED` unsupported: kind `flow` | dropped. The three moves made by rules are still refused elsewhere by each rule's `Pending` guard; nothing refuses a fourth writer with `IllegalMove` |
-| `@edge(Pending -> Expired, after: 7d)` | with the flow; `7d` alone: `E-UNSUPPORTED` unsupported: the number `7d`: only whole numbers without a unit | dropped: no invite expires. `Expired` stays in the type |
+| `flow InviteLife(at: Invite.status);` with four `@edge` notes | runs but for `after:`; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | dropped. The three moves made by rules are still refused elsewhere by each rule's `Pending` guard; nothing refuses a fourth writer with `IllegalMove` |
+| `@edge(Pending -> Expired, after: 7d)` | `E-UNSUPPORTED` unsupported: `after`, a move that falls due by itself | dropped: no invite expires. `Expired` stays in the type |
 | `event accepted(id: Id[Invite], user: Id[User]);` | `E-UNSUPPORTED` unsupported: kind `event` | dropped |
 | `accepted.emit(id, user: by);` | `E-NAME-UNKNOWN` no `accepted` in scope | dropped; nothing in the design listens to it |
 | `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | **a model, not the form**: a first guard with the same condition, `else NotFound` |

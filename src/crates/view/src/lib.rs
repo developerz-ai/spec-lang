@@ -34,7 +34,6 @@ use facts::Facts;
 use provenance::Provenance;
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_wire::{Json, Object};
-use state::FlowEdge;
 use std::fmt;
 use std::path::Path;
 
@@ -158,8 +157,6 @@ impl std::error::Error for ViewError {}
 pub struct Inputs<'a> {
     /// `provenance.json` of generated projects, already read; empty for none.
     pub provenance: &'a [Provenance],
-    /// `@edge`s of `flow`s; empty until the IR carries flows.
-    pub flows: &'a [FlowEdge],
 }
 
 /// One generated file: a path with `/` separators, relative to the output folder.
@@ -235,7 +232,7 @@ pub fn diagram(
             }
         }
         DiagramKind::State => {
-            let machines = state::state_machines(f, inputs.flows);
+            let machines = state::state_machines(f);
             let chosen: Vec<&state::Machine> = match subject {
                 Some(_) => vec![pick(kind, subject, &machines, |m| &m.name)?],
                 None => machines.iter().collect(),
@@ -244,7 +241,7 @@ pub fn diagram(
                 Format::Mermaid => pick(kind, subject, &machines, |m| &m.name)?.to_mermaid(),
                 Format::PlantUml => chosen.iter().map(|m| m.to_plantuml()).collect::<Vec<_>>().join("\n"),
                 Format::Json => states_json(&chosen).pretty(),
-                Format::Markdown => pages::state_page(f, inputs.flows),
+                Format::Markdown => pages::state_page(f),
             }
         }
         DiagramKind::Sequence => {
@@ -372,7 +369,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     let mut files = Vec::new();
 
     let classes = class::class_diagram(f);
-    let machines = state::state_machines(f, inputs.flows);
+    let machines = state::state_machines(f);
     let machine_refs: Vec<&state::Machine> = machines.iter().collect();
     let seqs = sequence::test_sequences(f);
     let seq_refs: Vec<&sequence::Sequence> = seqs.iter().collect();
@@ -384,7 +381,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     files.push(File::new("class.md", pages::class_page(f)));
     files.push(File::new("class.puml", classes.to_plantuml()));
     files.push(File::new("class.json", classes.to_json().pretty()));
-    files.push(File::new("state.md", pages::state_page(f, inputs.flows)));
+    files.push(File::new("state.md", pages::state_page(f)));
     files.push(File::new("state.puml", machines.iter().map(|m| m.to_plantuml()).collect::<Vec<_>>().join("\n")));
     files.push(File::new("state.json", states_json(&machine_refs).pretty()));
     files.push(File::new("sequence.md", pages::sequence_page(f)));
@@ -400,8 +397,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     files.push(File::new("impact.json", impacts_json(f, inputs.provenance).pretty()));
     files.push(File::new("pseudo.md", pages::pseudo_page(f)));
 
-    let options =
-        site::SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: inputs.provenance, flows: inputs.flows };
+    let options = site::SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: inputs.provenance };
     let pages = site::site(f, &options);
     let site_pages = pages.len();
     files.extend(pages.into_iter().map(|p| File::new(format!("site/{}", p.path), p.contents)));

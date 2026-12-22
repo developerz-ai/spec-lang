@@ -3,6 +3,7 @@
 //! A loop that only counts needs none of its numbers, so its variable is none of these. A body with a hole is not
 //! finished: what is unread there may be read by what fills it.
 
+use crate::access::CALLER;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::*;
@@ -27,7 +28,8 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             DeclRef::Rule(r) if p.rule(*r).body.foreign().is_none() => &p.rule(*r).params[..],
             _ => &[],
         };
-        for x in params {
+        let on_edge = matches!(d, DeclRef::Rule(r) if asked_on_an_edge(p, *r));
+        for x in params.iter().filter(|x| !(on_edge && x.name == CALLER)) {
             let Some(at) = binder(p, x.span, &x.name) else { continue };
             if !read.contains(&word(at)) {
                 let what = format!("`{}` is asked for, and nothing asks about it", x.name);
@@ -43,6 +45,11 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             }
         }
     }
+}
+
+/// Whether an `@edge` says who may take it by `r`: that asks about the caller, wherever it is written.
+fn asked_on_an_edge(p: &Program, r: RuleId) -> bool {
+    p.flows.iter().flat_map(|f| &f.edges).any(|e| e.via == Some(r) && e.by.is_some())
 }
 
 /// Where a word stands, by its file and its first byte.

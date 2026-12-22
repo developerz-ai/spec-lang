@@ -103,6 +103,26 @@ test one_and_no_more = {
 }
 ```
 
+## `@access` `by`
+
+> may this caller call at all: a Bool over `by` and the parameters, default `NotFound`
+
+```slg
+state owner: Int = 1;
+state name: Text = "";
+
+@access(by == owner)
+rule rename(by: Int, to: Text) = {
+  name = to;
+}
+
+test a_stranger_learns_nothing = {
+  rename(2, to: "x") -> fail NotFound;
+  rename(1, to: "y");
+  assert name == "y";
+}
+```
+
 ## `fail` `else`
 
 > `fail Err`; `x else fail Err`; a failure passes up by itself
@@ -451,6 +471,29 @@ rule stamp(cups: Int) = {
 test a_sale_is_heard = {
   sell(3);
   assert stamps == 3;
+}
+```
+
+## `flow` `@edge` `via`
+
+> a state machine every writer of that place must obey
+
+```slg
+type Status = Open | Done;
+type Task(status: Status = Open);
+state tasks: Map[Int, Task];
+
+@edge(Open -> Done, via: close)
+flow Life(at: Task.status);
+
+rule close(id: Int) = {
+  tasks[id].status = Done;
+}
+
+@given(tasks -> Map(1 -> Task()))
+test what_is_done_stays_done = {
+  close(1);
+  close(1) -> fail IllegalMove;
 }
 ```
 

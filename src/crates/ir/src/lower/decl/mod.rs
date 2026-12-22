@@ -4,6 +4,7 @@
 mod app;
 mod data;
 mod event;
+mod flow;
 mod func;
 mod handler;
 mod law;
@@ -14,6 +15,7 @@ mod rule;
 mod test;
 mod type_;
 
+pub use flow::variant_written;
 pub(crate) use params::body_expr;
 pub(crate) use rule::{clause_error, refusal};
 pub(crate) use type_::{add_core, flatten_bar};
@@ -106,6 +108,7 @@ impl Lowerer {
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
             "event" => self.declare_event(info),
+            "flow" => self.declare_flow(info),
             "note" => DeclRef::Note(self.declare_note(info)),
             "handler" if matches!(decl.tail, Tail::Body(_)) => DeclRef::Pretend(self.declare_pretend(info)),
             "handler" => match self.declare_handler(info, decl) {
@@ -115,7 +118,7 @@ impl Lowerer {
                     return None;
                 }
             },
-            "task" | "flow" | "kind" => {
+            "task" | "kind" => {
                 self.err(no_kind(decl));
                 return None;
             }
@@ -176,7 +179,8 @@ impl Lowerer {
             DeclRef::Handler(h) => self.handler_signature(h, m, decl),
             DeclRef::Pretend(h) => self.pretend_signature(h, m, decl),
             DeclRef::Event(e) => self.event_signature(e, m, decl),
-            DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Flow(f) => self.flow_signature(f, m, decl),
+            DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 
@@ -222,7 +226,8 @@ impl Lowerer {
             DeclRef::Event(_) | DeclRef::Note(_) => Ok(()),
             DeclRef::Handler(h) => self.handler_body(h, decl),
             DeclRef::Pretend(h) => self.pretend_body(h, m, decl),
-            DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Flow(f) => self.flow_body(f, m, decl),
+            DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 }

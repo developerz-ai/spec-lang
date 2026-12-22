@@ -1,0 +1,9 @@
+// `flow Name(at: Record.field);` and nothing else.
+
+type Status = Open | Done;
+type Task(status: Status);
+
+flow NoPlace(); //~ E-KIND-FORM
+flow Whole(at: Task); //~ E-KIND-FORM
+flow Named(of: Task.status); //~ E-KIND-FORM
+flow OfASum(at: Status.Open); //~ E-KIND-FORM

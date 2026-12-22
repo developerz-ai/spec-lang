@@ -3,7 +3,7 @@
 use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
-use crate::machine::{Refusal, RefusedBy};
+use crate::machine::{Frame, Refusal, RefusedBy};
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
@@ -16,7 +16,14 @@ impl Interp<'_> {
     /// Who calls from outside a rule commits ([`Self::rule_called`]).
     pub fn call_rule(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let (world, handlers) = (self.world.clone(), self.handlers.clone());
+        let asked = std::mem::take(&mut self.machine.asked);
+        let frame = self.machine.frame.clone();
+        // What a rule inside a rule writes is its own: it is the one a flow lets move.
+        if let Frame::Rule(_) = frame {
+            self.machine.frame = Frame::Rule(r);
+        }
         let result = self.rule_body(r, args);
+        (self.machine.asked, self.machine.frame) = (asked, frame);
         if result.is_err() {
             self.world = world;
             self.handlers = handlers;
@@ -35,7 +42,7 @@ impl Interp<'_> {
         if let Some(reply) = keyed.as_ref().map_or(Ok(None), |call| self.replay(call))? {
             return Ok(reply);
         }
-        self.entry_moves(&mut env, &d.entry_moves)?;
+        self.entry_moves(&mut env, r, &d.entry_moves)?;
         self.check_pre(&mut env, &d.info, &d.pre)?;
         d.guards.iter().try_for_each(|g| self.clause(&mut env, r, "guard", g))?;
         self.save_old(&mut env, &d.post)?;

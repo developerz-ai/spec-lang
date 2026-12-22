@@ -1,0 +1,5 @@
+type Status = Open | Done;
+type Task(status: Status);
+
+@edge(Open -> Done, after: 7d) //~ E-UNSUPPORTED
+flow Life(at: Task.status);

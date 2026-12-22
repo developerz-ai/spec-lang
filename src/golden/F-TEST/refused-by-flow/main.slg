@@ -1,0 +1,34 @@
+// `Forbidden` and `IllegalMove` say little by themselves: the report says which flow, and what of it.
+
+type Status = Open | Done;
+type Task(owner: 1..=9, status: Status = Open);
+
+state tasks: Map[1..=3, Task];
+
+fn owns(by: 1..=9, t: Task) -> Bool = t.owner == by;
+
+@access(true)
+rule close(by: 1..=9, id: 1..=3) = {
+  tasks[id].status = Done;
+}
+
+@edge(Open -> Done, via: close, by: owns)
+flow Life(at: Task.status);
+
+@given(tasks -> Map(1 -> Task(owner: 1)))
+test one = {
+  assert tasks[1].status == Open;
+}
+
+@given(one)
+test a_stranger = {
+  close(2, id: 1); //~ F-TEST
+  assert tasks[1].status == Done;
+}
+
+@given(one)
+test twice = {
+  close(1, id: 1);
+  close(1, id: 1); //~ F-TEST
+  assert tasks[1].status == Done;
+}

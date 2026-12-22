@@ -186,7 +186,6 @@ impl Collector<'_> {
                 self.phase = Phase::Guard;
                 self.guards(&rule.access);
                 rule.idempotent.iter().for_each(|e| self.expr(e));
-                rule.entry_moves.iter().for_each(|m| self.to(RefKind::Uses, DeclRef::Flow(m.flow)));
                 self.contracts(&rule.pre);
                 self.guards(&rule.guards);
                 self.phase = Phase::Body;
@@ -233,6 +232,11 @@ impl Collector<'_> {
             DeclRef::Flow(id) => {
                 let f = p.flow(id);
                 self.to(RefKind::Uses, DeclRef::Type(f.record));
+                // Each edge names two of its variants.
+                p.flow_sum(f)
+                    .into_iter()
+                    .filter(|_| !f.edges.is_empty())
+                    .for_each(|t| self.to(RefKind::Uses, DeclRef::Type(t)));
                 for e in &f.edges {
                     e.via.iter().for_each(|r| self.to(RefKind::Uses, DeclRef::Rule(*r)));
                     e.by.iter().for_each(|s| self.to(RefKind::Calls, DeclRef::Fn(s.f)));

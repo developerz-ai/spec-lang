@@ -51,12 +51,14 @@ pub enum Op {
     Method,
     /// Two arguments in each other's place.
     Arguments,
-    /// A clause of `@guard` or `@access` that lets everybody pass.
+    /// A clause of `@guard` or `@access`, or the `by:` of an `@edge`, that lets everybody pass.
     GuardGone,
     /// Two of its clauses in the other order: another refusal when both refuse.
     GuardOrder,
     /// A statement that is not there.
     StatementGone,
+    /// An `@edge` that is not there: a move less that is legal.
+    EdgeGone,
     /// The opposite of what a check asks for.
     Denial,
     /// A constant for whatever an expression gives.
@@ -80,6 +82,7 @@ impl Op {
             Op::GuardGone => "guard gone",
             Op::GuardOrder => "guard order",
             Op::StatementGone => "statement gone",
+            Op::EdgeGone => "edge gone",
             Op::Denial => "denial",
             Op::Constant => "constant",
         }

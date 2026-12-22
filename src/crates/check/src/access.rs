@@ -6,7 +6,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 
 /// The parameter that is the caller.
-const CALLER: &str = "by";
+pub(crate) const CALLER: &str = "by";
 
 pub(crate) fn check_access(p: &Program) -> Vec<Diag> {
     let own = p.own().filter_map(|d| if let DeclRef::Rule(r) = d { Some(r) } else { None });

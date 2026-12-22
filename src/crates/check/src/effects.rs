@@ -334,10 +334,9 @@ fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Di
             }
         });
         let labels = closed(e).labels(p, r.info.module);
-        let of_state = |l: &String| l.ends_with(".read") && !p.world_labels().contains(l) && !of_core(p, l);
         let may = |l: &String| match what {
-            KEY => of_state(l),
-            ACCESS => l == "clock.read" || of_state(l),
+            KEY => is_read_of_a_state(p, l),
+            ACCESS => may_tell_who(p, l),
             // A draw takes a number away from what comes after it.
             _ => l == "clock.read" || l.ends_with(".read") && !of_core(p, l),
         };
@@ -348,6 +347,15 @@ fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Di
         )
     };
     access.chain(guards).chain(contracts).chain(key).filter_map(does).collect()
+}
+
+/// Whether what has the effect `label` may say who may call: it reads a state or the clock.
+pub(crate) fn may_tell_who(p: &Program, label: &str) -> bool {
+    label == "clock.read" || is_read_of_a_state(p, label)
+}
+
+fn is_read_of_a_state(p: &Program, label: &str) -> bool {
+    label.ends_with(".read") && !p.world_labels().contains(label) && !of_core(p, label)
 }
 
 /// Whether `label` is an effect of core: `clock.read`, `random.read`.

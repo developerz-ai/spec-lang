@@ -52,7 +52,7 @@ fn program() -> spec_lang_ir::Program {
 fn state_machine_is_read_off_assignments_and_guards() {
     let p = program();
     let f = Facts::of(&p);
-    let machines = spec_lang_view::state::state_machines(&f, &[]);
+    let machines = spec_lang_view::state::state_machines(&f);
     assert_eq!(machines.len(), 1);
     let want = "stateDiagram-v2
   state \"street.Lamp.light #58; Light\" as machine {

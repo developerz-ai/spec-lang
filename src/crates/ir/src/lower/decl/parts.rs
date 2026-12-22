@@ -22,6 +22,7 @@ fn parts(kind: &str) -> Option<Parts> {
         "state" => (false, true, true, "`state Name: T = value;`"),
         "law" => (true, false, true, "`law Name(t: Trace[rule]) = claim;`"),
         "event" => (true, false, false, "`event Name(data: T);`"),
+        "flow" => (true, false, false, "`flow Name(at: Record.field);`"),
         "app" => (true, false, false, "`app Name(rules: [rule]);`"),
         _ => return None,
     };

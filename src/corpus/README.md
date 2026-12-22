@@ -114,6 +114,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 13 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body |
 | `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row; Rust, TypeScript and Ruby print it |
+| `access-flow-edges` | 12 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards, or at the write where only the run knows the place; the rule that writes is the one that moves |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
 | `world-clock` | 22 (2 fail) | a world begins at `0s`; `now()` is one value in a whole rule; `clock.at` and `clock.advance`, also as an item of `@given`; a guard that nothing but the clock refuses, which a trace finds |
@@ -145,7 +146,8 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
 | `@access(..)` on a rule | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
-| `flow` with `@edge` | `E-UNSUPPORTED` unsupported: kind `flow` | p03 |
+| `flow` with `@edge` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
+| `after: 7d` on an `@edge` | `E-UNSUPPORTED` unsupported: `after`, a move that falls due by itself | p03 |
 | `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
 | `random.token()` | `E-UNSUPPORTED` unsupported: `random.token` | p03 |

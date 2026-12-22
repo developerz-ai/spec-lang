@@ -43,6 +43,7 @@ mod number;
 pub mod program;
 pub mod refs;
 pub mod shape;
+mod stands;
 pub mod ty;
 pub mod visit;
 
@@ -56,10 +57,11 @@ pub use load::{
     load_texts, not_read, read_project,
 };
 pub use lower::text::{escape, note_text, quote};
-pub use lower::{core_notes, nearest, slots_of};
+pub use lower::{core_notes, nearest, slots_of, variant_written};
 pub use mentions::{Mentions, mentions};
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use program::*;
 pub use shape::{Shapes, is_refined, open, within};
+pub use stands::{Hop, Reach, Stand};
 pub use ty::*;

@@ -1,0 +1,30 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    test     one                   example
+    FAIL    test     a_stranger            example
+        failure[F-TEST]: this step was refused: fail Forbidden
+          --> <dir>/main.slg:25:3-25:19  in main.a_stranger body.stmt[0]
+           |
+        25 |   close(2, id: 1); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^
+           = write `-> fail Name;` if the refusal is expected
+           = `main.close` refused it: `by: owns` of an `@edge` of `Life` does not hold
+    FAIL    test     twice                 example
+        failure[F-TEST]: this step was refused: fail IllegalMove
+          --> <dir>/main.slg:32:3-32:19  in main.twice body.stmt[1]
+           |
+        32 |   close(1, id: 1); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^
+           = write `-> fail Name;` if the refusal is expected
+           = `Life` has no `@edge(Done -> Done, via: ..)` for `main.close`
+mends
+  main.a_stranger
+    --> <dir>/main.slg:25:3-25:19
+     = no small change mends it: 1 was tried
+  main.twice
+    --> <dir>/main.slg:32:3-32:19
+     = no small change mends it: 1 was tried
+test    failure  seed 0
+3 checks: 1 passed, 2 failed, 0 blocked

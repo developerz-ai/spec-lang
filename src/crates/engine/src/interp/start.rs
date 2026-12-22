@@ -52,6 +52,7 @@ impl<'p> Interp<'p> {
             fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
             shapes: Rc::new(Shapes::of(prog)),
+            stands: prog.stands().into(),
             record: None,
             stopped: 0,
             watch: None,

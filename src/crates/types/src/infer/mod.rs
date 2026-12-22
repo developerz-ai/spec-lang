@@ -149,6 +149,8 @@ enum Part<'p> {
     /// Of `@idempotent`.
     Key,
     Access(usize),
+    /// Of a flow.
+    Edge(usize),
     Guard(usize),
     Case(usize),
     Given(usize),
@@ -321,6 +323,7 @@ fn at(parts: &[Part<'_>]) -> String {
         Part::Param(name) => format!("param[{name}]"),
         Part::Key => "idempotent".into(),
         Part::Access(i) => format!("access[{i}]"),
+        Part::Edge(i) => format!("edge[{i}]"),
         Part::Guard(i) => format!("guard[{i}]"),
         Part::Case(i) => format!("case[{i}]"),
         Part::Given(i) => format!("given[{i}]"),

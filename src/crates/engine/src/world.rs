@@ -1,7 +1,7 @@
 //! The world: all that a rule commits or rolls back. Cloning shares structure.
 
 use crate::value::{Failure, Value};
-use spec_lang_ir::{EventId, FlowId, RuleId, StateId, TypeId};
+use spec_lang_ir::{EventId, RuleId, TypeId};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -168,7 +168,8 @@ pub struct Stored {
 /// A place that a flow is about: `status` of `orders[3]`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FlowPlace {
-    pub flow: FlowId,
-    pub state: StateId,
+    /// Which way of [`spec_lang_ir::Program::stands`]: the flow, the state, and the way to the record.
+    pub stand: u32,
+    /// The keys of the maps on the way.
     pub path: Vec<Value>,
 }

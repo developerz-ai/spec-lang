@@ -1,20 +1,28 @@
-//! What could be written wrong in a `fn` or a `rule`.
+//! What could be written wrong in a `fn`, a `rule` or a `flow`.
 
 use crate::walk::{self, Node};
 use crate::{Mutant, Op};
-use spec_lang_ir::{DeclRef, NameTarget, Program, TypeDef};
+use spec_lang_ir::visit::{exprs_of, walk_expr};
+use spec_lang_ir::{Callee, DeclRef, FnId, NameTarget, Program, TypeDef};
 use spec_lang_syntax::ast::{Arg, BinOp, Body, CmpOp, Decl, Expr, ExprKind, Stmt, StmtKind, Tail, UnOp};
 use spec_lang_syntax::lexer::lex;
 use spec_lang_syntax::token::TokenKind;
 use spec_lang_syntax::{FileId, Span};
+use std::collections::BTreeSet;
 
 /// Methods that take the same and give the same kind of thing.
 const LIKE: [(&str, &str); 4] = [("all", "any"), ("min", "max"), ("first", "last"), ("before", "after")];
 
 /// The mutants of `d`, in the order of its text; none for what is no `fn` or `rule` with a body of the language.
 pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
-    let (DeclRef::Fn(_) | DeclRef::Rule(_), Some(decl)) = (d, p.ast_of(d)) else { return Vec::new() };
+    let (DeclRef::Fn(_) | DeclRef::Rule(_) | DeclRef::Flow(_), Some(decl)) = (d, p.ast_of(d)) else {
+        return Vec::new();
+    };
     let mut out = Changes { p, d, out: Vec::new() };
+    if let DeclRef::Flow(_) = d {
+        out.edges(decl);
+        return out.out;
+    }
     out.clauses(decl, "access");
     out.clauses(decl, "guard");
     if let Tail::Body(Body::Value(body)) = &decl.tail {
@@ -24,9 +32,14 @@ pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
 }
 
 /// The changes of `d` that could mend it: one sign, number, name or order for another. A guard, a side of a condition
-/// or a statement is never taken away: that turns a check green by doing less. Who may call is not changed at all: the
-/// one who answers for it says so.
+/// or a statement is never taken away: that turns a check green by doing less. Who may call is not changed at all, in the
+/// clause that asks or in a `fn` it comes to: the one who answers for it says so.
 pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
+    if let DeclRef::Fn(f) = d
+        && tell_who(p).contains(&f)
+    {
+        return Vec::new();
+    }
     let notes = p.ast_of(d).into_iter().flat_map(|decl| &decl.notes);
     let access: Vec<Span> = notes.filter(|n| n.path.dotted() == "access").map(|n| n.span).collect();
     let says_who = |m: &Mutant| access.iter().any(|at| at.lo < m.span.hi && m.span.lo < at.hi);
@@ -41,7 +54,7 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
             _ => {}
         }
         let keeps = match m.op {
-            Op::GuardGone | Op::StatementGone | Op::Text | Op::Denial | Op::Constant => false,
+            Op::GuardGone | Op::StatementGone | Op::EdgeGone | Op::Text | Op::Denial | Op::Constant => false,
             // `a and b` for `a or b`, not one side alone.
             Op::Logic => matches!(m.text.as_str(), "and" | "or"),
             _ => true,
@@ -51,6 +64,26 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
         }
     }
     out
+}
+
+/// The `fn`s that a clause of `@access` or the `by:` of an `@edge` comes to.
+fn tell_who(p: &Program) -> BTreeSet<FnId> {
+    fn called<'a>(p: &'a Program, e: &'a spec_lang_ir::Expr, out: &mut Vec<FnId>) {
+        walk_expr(p, e, &mut |x| {
+            if let spec_lang_ir::ExprKind::Call { callee: Callee::Fn(f), .. } = &x.kind {
+                out.push(*f);
+            }
+        });
+    }
+    let mut todo: Vec<FnId> = p.flows.iter().flat_map(|f| &f.edges).filter_map(|e| Some(e.by?.f)).collect();
+    p.rules.iter().flat_map(|r| &r.access).for_each(|g| called(p, &g.cond, &mut todo));
+    let mut found = BTreeSet::new();
+    while let Some(f) = todo.pop() {
+        if found.insert(f) {
+            exprs_of(p, DeclRef::Fn(f)).into_iter().for_each(|e| called(p, e, &mut todo));
+        }
+    }
+    found
 }
 
 fn one_less(number: &str) -> Option<String> {
@@ -96,6 +129,19 @@ impl<'p> Changes<'p> {
                 let turned = [self.p.snippet(next.span), self.p.snippet(between), self.p.snippet(clause.span)];
                 // Clauses of two notes have the end of one between them, which is a text like any other here.
                 self.put(Op::GuardOrder, clause.span.to(next.span), turned.concat());
+            }
+        }
+    }
+
+    /// Each move of a flow, and who may make it.
+    fn edges(&mut self, flow: &Decl) {
+        for edge in flow.notes.iter().filter(|n| n.path.dotted() == "edge") {
+            self.put(Op::EdgeGone, edge.span, "");
+            let args = edge.args.as_deref().unwrap_or(&[]);
+            for (before, by) in args.iter().zip(args.iter().skip(1)) {
+                if by.name.as_ref().is_some_and(|n| n.name == "by") {
+                    self.put(Op::GuardGone, Span::new(by.span.file, before.span.hi, by.span.hi), "");
+                }
             }
         }
     }

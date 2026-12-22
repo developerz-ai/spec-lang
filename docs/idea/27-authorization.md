@@ -95,7 +95,7 @@ They compose: tenancy narrows the store to the caller's tenant, then access deci
 
 ## Moves: flow `by:`
 
-`@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
+`@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Where the parameters do not say which place moves, or the body may not come to the write, `by` is asked at the write, of the record as it was. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
 
 ## Callers that are not people
 

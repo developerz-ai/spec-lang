@@ -64,7 +64,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
-| `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
+| `flow` with `@edge`, `via:` and `by:`; the engine runs it, the printers refuse it | yes | access-flow-edges |
+| `after:` on an `@edge`; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/edge-after, E-UNSUPPORTED/flow-in-a-list |
 | `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |

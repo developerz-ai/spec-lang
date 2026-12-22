@@ -1,8 +1,7 @@
 //! `diagram --kind state`: one machine per sum-typed place.
 //!
 //! A machine comes from two sources. A `flow` gives its `@edge`s as written
-//! ([`FlowEdge`], passed in as data: the IR has no `flow` yet). And rules are
-//! read: an assignment `place = Variant` whose place has a sum type is a move
+//! ([`FlowEdge`]). And rules are read: an assignment `place = Variant` whose place has a sum type is a move
 //! to that variant, and a `@guard` of the form `place == Variant` (or
 //! `place.is(Variant)`) on the same place is where it moves from. With no such
 //! guard the move is from any state. Constructing the record that holds the
@@ -12,27 +11,28 @@
 
 use crate::facts::{Facts, Kind, Target, each_stmt, stmt_exprs};
 use crate::text;
+use spec_lang_ir::num::time_text;
 use spec_lang_ir::refs::{Phase, RefKind};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
-    Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, RuleDecl, StmtKind, Ty, TypeDef,
-    TypeId,
+    Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, Program, RuleDecl, StmtKind, Ty,
+    TypeDef, TypeId,
 };
 use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 /// One `@edge(from -> to, via: rule, by: who, after: t)` of a `flow`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FlowEdge {
+struct FlowEdge {
     /// The flow's name.
-    pub flow: String,
+    flow: String,
     /// The place it governs, as written: `Invite.status`.
-    pub at: String,
-    pub from: String,
-    pub to: String,
-    pub via: Option<String>,
-    pub by: Option<String>,
-    pub after: Option<String>,
+    at: String,
+    from: String,
+    to: String,
+    via: Option<String>,
+    by: Option<String>,
+    after: Option<String>,
 }
 
 /// An end of a transition.
@@ -170,12 +170,14 @@ fn constructions<'a>(e: &'a Expr, f: &'a Facts<'_>, out: &mut Vec<(TypeId, &'a [
     });
 }
 
-/// Every machine of a program: declared `flows` first, then those read off
-/// rules. A sum-typed place that is only entered and left, never moved, is not
+/// Every machine of a program: declared `flow`s first, then those read off
+/// rules, but for a place that a flow is about. A sum-typed place that is only entered and left, never moved, is not
 /// a machine; [`unmoved_places`] lists those.
-pub fn state_machines(f: &Facts<'_>, flows: &[FlowEdge]) -> Vec<Machine> {
-    let mut out = flow_machines(flows);
-    out.extend(read_machines(f).into_iter().filter(Machine::moves));
+pub fn state_machines(f: &Facts<'_>) -> Vec<Machine> {
+    let mut out = flow_machines(&flow_edges(f.p));
+    let read = read_machines(f).into_iter().filter(Machine::moves);
+    let read: Vec<Machine> = read.filter(|m| out.iter().all(|flow| flow.name != m.name)).collect();
+    out.extend(read);
     out
 }
 
@@ -317,6 +319,30 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
     }
 
     rd.machines.into_iter().map(|(_, _, m)| m).collect()
+}
+
+/// The edges of every flow of the program itself, in the order they are written.
+fn flow_edges(p: &Program) -> Vec<FlowEdge> {
+    let flows = p.own().filter_map(|d| if let DeclRef::Flow(f) = d { Some(p.flow(f)) } else { None });
+    let edges = flows.flat_map(|flow| {
+        let record = p.ty(flow.record);
+        let field = match &record.def {
+            TypeDef::Record(fields) => fields.get(flow.field as usize).map_or("?", |f| f.name.as_str()),
+            _ => "?",
+        };
+        let at = format!("{}.{field}", p.qualified(&record.info));
+        let variant = |tag: u32| p.flow_variant(flow, tag).unwrap_or("?").to_string();
+        flow.edges.iter().map(move |e| FlowEdge {
+            flow: flow.info.name.clone(),
+            at: at.clone(),
+            from: variant(e.from),
+            to: variant(e.to),
+            via: e.via.map(|r| p.rule(r).info.name.clone()),
+            by: e.by.map(|s| p.func(s.f).info.name.clone()),
+            after: e.after.map(time_text),
+        })
+    });
+    edges.collect()
 }
 
 /// One machine per flow, its states in the order the edges name them.

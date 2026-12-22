@@ -106,6 +106,6 @@ impl DeclRef {
 }
 
 /// Convert a table length to an id index.
-pub(crate) fn next_id(len: usize) -> u32 {
+pub fn next_id(len: usize) -> u32 {
     u32::try_from(len).unwrap_or(u32::MAX)
 }

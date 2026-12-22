@@ -6,8 +6,8 @@ use super::{Body, Infer, Part};
 use crate::ty::{Type, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
-    Body as Code, Case, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, Given, Guard, HandlerId, LawId, NoteSig,
-    OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
+    Body as Code, Case, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId, LawId,
+    NoteSig, OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
 };
 use spec_lang_syntax::Span;
 
@@ -83,6 +83,9 @@ impl<'p> Infer<'p> {
                         b.synth(key);
                     });
                 });
+                r.entry_moves.iter().for_each(|m| {
+                    b.place(&m.place);
+                });
                 b.guards(&r.guards);
                 let given = b.code(&r.body, r.result.as_ref());
                 self.inferred(d, r.result.as_ref(), given);
@@ -107,7 +110,8 @@ impl<'p> Infer<'p> {
             // Nothing but notes; and words, which `declarations` types with those of libraries.
             DeclRef::App(_) | DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_) => {}
             // `ir` refuses each: it gives no program that has one.
-            DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => {
+            DeclRef::Flow(f) => self.flow(p.flow(f)),
+            DeclRef::Kind(_) | DeclRef::Device(_) => {
                 let info = p.info(d);
                 self.body(info).unsupported(info.name_span, format!("kind `{}`", p.kind_of(d)));
             }
@@ -142,6 +146,30 @@ impl<'p> Infer<'p> {
                     let mut b = self.body(&rule.info);
                     let d = b.not_of(x.span, &want, &given, Why::Told { name: &x.name, by: &e.info.name });
                     b.wrong(d);
+                }
+            }
+        }
+    }
+
+    /// The subjects of a flow's edges: each is asked about the caller of its rule, and may be about the record as it is.
+    fn flow(&mut self, f: &'p FlowDecl) {
+        let p = self.p;
+        for (i, edge) in f.edges.iter().enumerate() {
+            let (Some(by), Some(via)) = (edge.by, edge.via) else { continue };
+            let subject = p.func(by.f);
+            let caller = p.rule(via).params.iter().find(|x| x.name == "by").map(|x| erase(p, &x.ty, &[]));
+            let told = caller.into_iter().chain(by.takes_row.then(|| Type::Named(f.record, Vec::new())));
+            let asked = subject.params.iter().zip(told).map(|(x, given)| {
+                (erase(p, &x.ty, &[]), given, Why::Argument { name: &x.name, of: &subject.info.name })
+            });
+            let answer = self.result(DeclRef::Fn(by.f), subject.result.as_ref(), &[]);
+            let answer = (Type::Bool, answer, Why::Truth("who may make a move"));
+            for (want, given, why) in asked.chain([answer]).collect::<Vec<_>>() {
+                if !self.solver.unify(&want, &given) {
+                    self.body(&f.info).part(Part::Edge(i), |b| {
+                        let d = b.not_of(edge.span, &want, &given, why);
+                        b.wrong(d);
+                    });
                 }
             }
         }

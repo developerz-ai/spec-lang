@@ -27,6 +27,17 @@ impl Interp<'_> {
             RefusedBy::Clause { note, at } => {
                 format!("`{rule}` refused it: `@{note}({})` does not hold", self.source(at))
             }
+            RefusedBy::Edge { flow, edge } => {
+                let flow = self.prog.flow(flow);
+                let who = flow.edges.get(edge as usize).and_then(|e| e.by);
+                let who = who.map_or("?", |s| self.prog.func(s.f).info.name.as_str());
+                format!("`{rule}` refused it: `by: {who}` of an `@edge` of `{}` does not hold", flow.info.name)
+            }
+            RefusedBy::Move { flow, from, to } => {
+                let flow = self.prog.flow(flow);
+                let [from, to] = [from, to].map(|tag| self.prog.flow_variant(flow, tag).unwrap_or("?"));
+                format!("`{}` has no `@edge({from} -> {to}, via: ..)` for `{rule}`", flow.info.name)
+            }
         })
     }
 }

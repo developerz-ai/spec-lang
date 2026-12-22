@@ -151,6 +151,33 @@ test only_the_owner_closes = {
 }
 ```
 
+## `E-FLOW-EDGE` `E-FLOW-MOVE`
+
+> one legal move of a `flow`; any other fails `IllegalMove`
+
+```slg
+type Status = Open | Done;
+type Task(owner: Int, status: Status = Open);
+state tasks: Map[Int, Task];
+
+fn owns(by: Int, t: Task) -> Bool = t.owner == by;
+
+@edge(Open -> Done, via: close, by: owns)
+flow Life(at: Task.status);
+
+@access(true)
+rule close(by: Int, id: Int) = {
+  tasks[id].status = Done;
+}
+
+@given(tasks -> Map(1 -> Task(owner: 7)))
+test it_closes_once = {
+  close(8, id: 1) -> fail Forbidden;
+  close(7, id: 1);
+  close(7, id: 1) -> fail IllegalMove;
+}
+```
+
 ## `E-GUARD-FORM` `E-CLAIM`
 
 > runtime refusal with a typed error, checked before the body

@@ -29,7 +29,7 @@ mod replay;
 mod task;
 
 use crate::value::{Event, Failure, Value};
-use crate::world::{RunKey, StepPath, World};
+use crate::world::{FlowPlace, RunKey, StepPath, World};
 use clock::Tie;
 use faults::Faults;
 use policy::Policy;
@@ -63,6 +63,8 @@ pub struct Machine {
     pub(crate) bound: Option<Vec<Value>>,
     /// The edges of flows that were taken, by their place in the flow.
     pub edges: BTreeSet<(FlowId, u32)>,
+    /// The moves that the caller of the rule under way was asked about before it ran: a place, and what it held.
+    pub(crate) asked: Vec<(FlowPlace, u32)>,
 }
 
 impl Machine {
@@ -85,6 +87,10 @@ pub(crate) struct Refusal {
 pub(crate) enum RefusedBy {
     /// A clause of this note.
     Clause { note: &'static str, at: Span },
+    /// Who may take this edge, by its place in the flow.
+    Edge { flow: FlowId, edge: u32 },
+    /// The flow has no such edge for the rule.
+    Move { flow: FlowId, from: u32, to: u32 },
 }
 
 /// `@given(Pretend(config))`.

@@ -23,7 +23,7 @@ use crate::modules::module_graph;
 use crate::provenance::Provenance;
 use crate::pseudo::{pseudo_decl, pseudo_module};
 use crate::sequence::{test_sequence, test_sequences};
-use crate::state::{FlowEdge, state_machines};
+use crate::state::state_machines;
 use crate::text::{Ids, html as h};
 use crate::{File, MERMAID_SRC};
 use spec_lang_ir::refs::Phase;
@@ -37,12 +37,11 @@ pub struct SiteOptions<'a> {
     /// The script that draws Mermaid: a pinned URL, or a path to a copy beside the site.
     pub mermaid_src: &'a str,
     pub provenance: &'a [Provenance],
-    pub flows: &'a [FlowEdge],
 }
 
 impl<'a> SiteOptions<'a> {
     pub fn new(title: &'a str) -> Self {
-        SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: &[], flows: &[] }
+        SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: &[] }
     }
 }
 
@@ -503,7 +502,7 @@ pub fn site(f: &Facts<'_>, o: &SiteOptions<'_>) -> Vec<File> {
     let s = Site { f, o, module_ids };
     let shared = Shared {
         classes: class_diagram(f),
-        machines: state_machines(f, o.flows),
+        machines: state_machines(f),
         calls: call_graph(f, Scope::WithChecks),
         effects: effects(f),
     };

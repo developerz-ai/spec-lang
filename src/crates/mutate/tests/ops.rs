@@ -94,6 +94,37 @@ fn who_may_call() {
     assert_eq!(said(text, "m.r", repairs), open);
 }
 
+/// A flow has a legal move less, or one that everybody may make. Neither mends anything.
+#[test]
+fn what_may_follow_what() {
+    let text = "type Status = Open | Done;
+type Task(status: Status);
+state tasks: Map[Int, Task];
+fn boss(by: Int) -> Bool = by == 1;
+rule close(by: Int, id: Int) = { tasks[id].status = Done; }
+@edge(Open -> Done, via: close, by: boss)
+flow Life(at: Task.status);";
+    let edge = "@edge(Open -> Done, via: close, by: boss)";
+    assert_eq!(said(text, "m.Life", changes), [format!("edge gone: {edge} | "), "guard gone: , by: boss | ".into()]);
+    assert_eq!(said(text, "m.Life", repairs), [""; 0]);
+}
+
+/// A mend that turns a subject round lets in whom it kept out. What only a guard asks can be mended.
+#[test]
+fn who_tells_who_may_call_is_not_mended() {
+    let text = "state boss: Int = 1;
+fn is(a: Int, b: Int) -> Bool = a == b;
+fn chief(by: Int) -> Bool = is(by, b: boss) and by > 0;
+fn small(n: Int) -> Bool = n < 3;
+@access(chief(by))
+@guard(small(n) else Big)
+rule r(by: Int, n: Int) = { boss = n; }";
+    for (name, mends) in [("m.is", false), ("m.chief", false), ("m.small", true)] {
+        assert_eq!(!said(text, name, repairs).is_empty(), mends, "{name}");
+        assert!(!said(text, name, changes).is_empty(), "{name}");
+    }
+}
+
 #[test]
 fn what_is_no_value_stays() {
     let text = "type T = A | B(n: Int);\nfn f(t: T) -> Bool = t.is(B(1));\nfn g(t: T) -> Int = match t { A => -t.n; B(5) => -t.n; }\nfn h(x: 0..=9 = 3) -> Int = x;";

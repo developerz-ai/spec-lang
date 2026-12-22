@@ -62,7 +62,7 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let inputs = spec_lang_view::Inputs { provenance: &provenance, flows: &[] };
+    let inputs = spec_lang_view::Inputs { provenance: &provenance };
     let files = spec_lang_view::bundle(&program, &title, &regenerate, inputs);
     // The explorer is wholly generated: a page of a declaration that is gone must not stay.
     match std::fs::remove_dir_all(Path::new(out).join("site")) {

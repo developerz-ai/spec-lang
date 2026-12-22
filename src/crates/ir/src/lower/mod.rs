@@ -10,7 +10,8 @@
 //!    last what a note means, which can be a function;
 //! 7. lower bodies and notes;
 //! 8. check what needs every body: an app field that names a rule has the
-//!    trigger its library's shape asks for, and no declaration needs itself.
+//!    trigger its library's shape asks for, and no declaration needs itself; and find the moves of a flow that a rule
+//!    is known to try before it runs.
 //!
 //! The declarations of a module come first in each pass, then those of the files of words, then `libs/core`
 //! ([`core`]), so that no id of a program depends on what it uses.
@@ -38,6 +39,7 @@ mod ty;
 mod uses;
 
 use self::core::{CORE, CoreSource};
+pub use self::decl::variant_written;
 pub use self::expr::call::slots_of;
 use self::library::Role;
 pub use self::names::nearest;
@@ -216,6 +218,7 @@ impl Lowerer {
         if self.errors.is_empty() {
             self.check_app_triggers();
             self.check_decl_cycles();
+            self.find_entry_moves();
         }
     }
 

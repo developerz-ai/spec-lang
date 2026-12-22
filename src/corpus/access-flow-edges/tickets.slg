@@ -1,0 +1,192 @@
+// Which moves of a ticket are legal, and who may make each. The rules write what they like: the flow says what of it is
+// a move.
+
+type Person = Ann | Bob | Cid;
+
+type Status = Open | Doing(worker: Person) | Done | Shut;
+
+type Ticket(owner: Person, status: Status, note: Int = 0);
+
+state tickets: Map[1..=3, Ticket];
+state boss: Person = Cid;
+
+fn is_boss(by: Person) -> Bool = by == boss;
+
+fn works_on(by: Person, t: Ticket) -> Bool = match t.status {
+  Doing(worker) => worker == by;
+  _ => false;
+}
+
+@edge(Open -> Doing, via: take)
+@edge(Doing -> Doing, via: hand_over, by: works_on)
+@edge(Doing -> Open, via: put_back, by: works_on)
+@edge(Doing -> Done, via: finish, by: works_on)
+@edge(Open -> Shut, via: shut, by: is_boss)
+@edge(Doing -> Shut, via: shut, by: is_boss)
+@edge(Done -> Open, via: again)
+@edge(Open -> Shut, via: shut_open, by: is_boss)
+flow Life(at: Ticket.status);
+
+@access(true)
+rule file(by: Person, id: 1..=3) = {
+  tickets[id] = Ticket(owner: by, status: Open);
+}
+
+@access(true)
+rule take(by: Person, id: 1..=3) = {
+  tickets[id].status = Doing(by);
+}
+
+@access(true)
+rule hand_over(by: Person, id: 1..=3, to: Person) = {
+  tickets[id].status = Doing(to);
+}
+
+@access(true)
+rule put_back(by: Person, id: 1..=3) = {
+  tickets[id].status = Open;
+}
+
+@access(true)
+@guard(tickets[id].note > 0 else NotNoted)
+rule finish(by: Person, id: 1..=3) = {
+  tickets[id].status = Done;
+}
+
+@access(true)
+rule shut(by: Person, id: 1..=3) = {
+  tickets[id].status = Shut;
+}
+
+// The whole ticket is written, and the flow sees what of it moved.
+@access(by == tickets[id].owner)
+rule again(by: Person, id: 1..=3) = {
+  tickets[id] = Ticket(owner: by, status: Open, note: tickets[id].note);
+}
+
+rule jot(id: 1..=3, n: 1..=5) = {
+  tickets[id].note = n;
+}
+
+// It calls a rule that may, and has no edge itself.
+@access(true)
+rule take_and_jot(by: Person, id: 1..=3) = {
+  take(by, id: id);
+  jot(id, n: 1);
+}
+
+// Which tickets it shuts is known only while it runs, so each move is asked about where it is made.
+@access(true)
+rule shut_open(by: Person) = {
+  for id in tickets.keys {
+    if tickets[id].status == Open { tickets[id].status = Shut; }
+  }
+}
+
+rule drop(id: 1..=3) = {
+  tickets.remove(id);
+}
+
+test a_ticket_goes_its_way = {
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  jot(1, n: 2);
+  finish(Bob, id: 1);
+  again(Ann, id: 1);
+  assert tickets[1] == Ticket(owner: Ann, status: Open, note: 2);
+}
+
+test only_an_edge_is_a_move = {
+  file(Ann, id: 1);
+  jot(1, n: 1);
+  take(Bob, id: 1);
+  take(Cid, id: 1) -> fail IllegalMove;
+  finish(Bob, id: 1);
+  put_back(Bob, id: 1) -> fail IllegalMove;
+  assert tickets[1].status == Done;
+}
+
+// `Doing(Bob)` and `Doing(Cid)` are one variant: the move is one to itself, and has an edge of its own.
+test a_move_to_the_same_variant = {
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  hand_over(Bob, id: 1, to: Cid);
+  hand_over(Bob, id: 1, to: Ann) -> fail Forbidden;
+  hand_over(Cid, id: 1, to: Ann);
+  assert tickets[1].status == Doing(Ann);
+}
+
+test who_may_is_asked_before_the_guard = {
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  finish(Ann, id: 1) -> fail Forbidden;
+  finish(Bob, id: 1) -> fail NotNoted;
+}
+
+test each_edge_asks_for_itself = {
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  put_back(Ann, id: 1) -> fail Forbidden;
+  shut(Bob, id: 1) -> fail Forbidden;
+  jot(1, n: 1);
+  finish(Bob, id: 1);
+  again(Bob, id: 1) -> fail NotFound;
+  file(Ann, id: 2);
+  take(Bob, id: 2);
+  put_back(Bob, id: 2);
+  take(Bob, id: 2);
+  shut(Cid, id: 2);
+  assert tickets.values.map(it.status) == [Done, Shut];
+}
+
+// Whether a move is legal is not a question of who asks.
+test nobody_is_asked_about_no_move = {
+  file(Ann, id: 1);
+  shut(Ann, id: 1) -> fail Forbidden;
+  shut(Cid, id: 1);
+  shut(Ann, id: 1) -> fail IllegalMove;
+  shut(Ann, id: 2) -> fail Missing;
+}
+
+test a_whole_ticket_moves_too = {
+  file(Ann, id: 1);
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  file(Ann, id: 1) -> fail IllegalMove;
+  again(Ann, id: 1) -> fail IllegalMove;
+  assert tickets[1].status == Doing(Bob);
+}
+
+test one_that_appears_has_moved_nowhere = {
+  file(Ann, id: 1);
+  take(Bob, id: 1);
+  drop(1);
+  file(Ann, id: 1);
+  assert tickets[1].status == Open;
+}
+
+test the_rule_that_writes_moves = {
+  file(Ann, id: 1);
+  take_and_jot(Bob, id: 1);
+  assert tickets[1] == Ticket(owner: Ann, status: Doing(Bob), note: 1);
+}
+
+test asked_where_it_writes = {
+  file(Ann, id: 1);
+  file(Ann, id: 2);
+  take(Bob, id: 2);
+  shut_open(Ann) -> fail Forbidden;
+  shut_open(Cid);
+  shut_open(Ann);
+  assert tickets.values.map(it.status) == [Shut, Doing(Bob)];
+}
+
+law shut_is_the_end(
+  t: Trace[file | take | hand_over | put_back | finish | shut | again | jot | shut_open],
+) =
+  t.steps.all(s => s.before.tickets.keys.all(id => s.before.tickets[id].status == Shut implies
+    s.after.tickets[id].status == Shut));
+
+law done_by_who_works_on_it(t: Trace[file | take | finish | jot]) =
+  t.steps.all(s => s.event.is(finish(who, id: n)) and s.reply.is(Ok(_)) implies
+    s.before.tickets[n].status == Doing(who));

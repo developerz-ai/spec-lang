@@ -32,7 +32,7 @@ impl<'p> Interp<'p> {
     }
 
     /// The keys of a place, evaluated left to right.
-    pub(super) fn keys(&mut self, env: &mut Env, p: &Place) -> Halted<Vec<Key>> {
+    pub(crate) fn keys(&mut self, env: &mut Env, p: &Place) -> Halted<Vec<Key>> {
         p.path
             .iter()
             .map(|step| match step {
@@ -79,8 +79,7 @@ impl<'p> Interp<'p> {
             && let Some(at) = self.slot(env, p)
         {
             drop(root);
-            put(prog, at, keys, v, p.span)?;
-            return self.written(p);
+            return put(prog, at, keys, v, p.span);
         }
         let mut new = root;
         put(prog, &mut new, keys, v, p.span)?;
@@ -97,11 +96,13 @@ impl<'p> Interp<'p> {
             }
         }
         match (&p.root, self.slot(env, p)) {
-            (PlaceRoot::Device(d), _) => self.set_registers(*d, new, p.span)?,
-            (_, Some(at)) => *at = new,
-            (_, None) => return Err(runtime(p.span, "a write before the world exists")),
+            (PlaceRoot::Device(d), _) => self.set_registers(*d, new, p.span),
+            (_, Some(at)) => {
+                *at = new;
+                Ok(())
+            }
+            (_, None) => Err(runtime(p.span, "a write before the world exists")),
         }
-        self.written(p)
     }
 
     /// `place.push(x)`, `place.insert(..)`, `place.remove(k)`: [`Self::assign`] of the value they leave. A place with
@@ -128,8 +129,7 @@ impl<'p> Interp<'p> {
             && let Some(at) = self.slot(env, p)
         {
             drop(root);
-            mutated(prog, part_mut(prog, at, keys, p.span)?, op, args, span)?;
-            return self.written(p);
+            return mutated(prog, part_mut(prog, at, keys, p.span)?, op, args, span);
         }
         let mut new = self.read(root, keys, p.span)?;
         mutated(prog, &mut new, op, args, span)?;
@@ -142,14 +142,6 @@ impl<'p> Interp<'p> {
             PlaceRoot::State(s) => self.world.states.get_mut(s.index()),
             PlaceRoot::Local { name, .. } => env.slot(name),
             PlaceRoot::Device(_) => None,
-        }
-    }
-
-    /// What follows a write.
-    fn written(&mut self, p: &Place) -> Halted<()> {
-        match &p.root {
-            PlaceRoot::State(s) => self.moved(*s, p.span),
-            PlaceRoot::Local { .. } | PlaceRoot::Device(_) => Ok(()),
         }
     }
 
@@ -295,7 +287,7 @@ fn field_ty<'a>(prog: &'a Program, t: TypeId, name: &str) -> Option<&'a Ty> {
 }
 
 /// The part of `v` one key leads to, if it is there.
-fn part(prog: &Program, v: &Value, k: &Key) -> Option<Value> {
+pub(crate) fn part(prog: &Program, v: &Value, k: &Key) -> Option<Value> {
     match (v, k) {
         (Value::Record(t, xs), Key::Field(f)) => xs.get(field_index(prog, *t, f)?).cloned(),
         (Value::Map(m), Key::Index(k)) => m.get(k).cloned(),

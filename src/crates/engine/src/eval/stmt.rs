@@ -60,12 +60,16 @@ impl Interp<'_> {
             StmtKind::Assign { place, value } => {
                 let v = self.eval(env, value)?;
                 let keys = self.keys(env, place)?;
+                let touched = self.touched(place, &keys);
                 self.assign(env, place, &keys, v)?;
+                touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;
             }
             StmtKind::Mutate { place, op, args } => {
                 let args = self.eval_all(env, args)?;
                 let keys = self.keys(env, place)?;
+                let touched = self.touched(place, &keys);
                 self.mutate(env, place, &keys, *op, args, s.span)?;
+                touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;
             }
             StmtKind::MemberCall { place, name, args } => self.member_call(env, place, name, args, s.span)?,
             StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms),

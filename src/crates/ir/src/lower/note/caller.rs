@@ -27,7 +27,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "edge",
         takes: Takes::Args { first: Some("a move `A -> B`"), named: &["via", "by", "after"] },
         on: &["flow"],
-        means_on: &[],
+        means_on: &["flow"],
         repeats: true,
     },
 ];

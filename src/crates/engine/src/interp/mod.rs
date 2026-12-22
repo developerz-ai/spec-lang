@@ -52,6 +52,8 @@ pub struct Interp<'p> {
     pub(crate) depth_left: u32,
     /// Which types can nest without an end.
     pub(crate) shapes: Rc<Shapes>,
+    /// Where the records stand that flows are about.
+    pub(crate) stands: Rc<[Stand]>,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
@@ -74,6 +76,7 @@ impl<'p> Interp<'p> {
             fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
+            stands: self.stands.clone(),
             record: None,
             stopped: 0,
             watch: self.watch.clone(),
