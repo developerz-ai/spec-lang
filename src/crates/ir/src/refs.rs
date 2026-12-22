@@ -5,6 +5,7 @@
 
 use crate::expr::*;
 use crate::ids::*;
+use crate::names::NameTarget;
 use crate::program::*;
 use crate::shape::open;
 use crate::ty::{Brand, TraceSet, Ty, TyArg};
@@ -79,10 +80,11 @@ pub struct Ref {
     pub phase: Phase,
 }
 
-/// Every reference written in `d`, in source order, each once.
+/// Every reference written in `d`, in source order, each once; behind them the constants that only its types name.
 pub fn refs_of(p: &Program, d: DeclRef) -> Vec<Ref> {
     let mut c = Collector { p, refs: Vec::new(), phase: Phase::Signature };
     c.decl(d);
+    c.constants_of_types(d);
     c.refs
 }
 
@@ -264,6 +266,19 @@ impl Collector<'_> {
                 BodyRule::None | BodyRule::Own => {}
             },
             DeclRef::Device(id) => self.to(RefKind::Uses, DeclRef::Type(p.device(id).ty)),
+        }
+    }
+
+    /// A type holds the number that a constant in it gave (`0..<FRAMES`), and no longer which: the words say it.
+    fn constants_of_types(&mut self, d: DeclRef) {
+        self.phase = Phase::Signature;
+        for n in self.p.names_in(self.p.info(d).span) {
+            if let NameTarget::Decl(c @ DeclRef::Const(_)) = n.to
+                && c != d
+                && !self.refs.iter().any(|r| r.to == Target::Decl(c))
+            {
+                self.to(RefKind::Uses, c);
+            }
         }
     }
 

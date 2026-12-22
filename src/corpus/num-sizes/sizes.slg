@@ -1,0 +1,45 @@
+// num-sizes pins: numbers that a type needs and a constant says. The ends of a range from a constant declared later, of
+// another module, below zero, and from arithmetic on constants; that the type holds what the constant is and nothing
+// beside it; and that a constant whose type needs another is one itself.
+
+use limits;
+use limits.Slot;
+
+type Seat = 1..=SEATS;
+type Depth = -DEEP..=0;
+type Half = 0..<(SEATS + 1).div(2, ceil) * 2 ^ 3 - 60;
+type Bit = 0..<(1 shl 3).min(limits.ROOM mod 9);
+
+const SEATS: Int = 0x10;
+const DEEP = 5;
+const last: Seat = SEATS;
+
+state taken: Set[Seat];
+
+@guard(not (s in taken) else Taken)
+rule take(s: Seat) = {
+  taken.insert(s);
+}
+
+@cases((1) -> true, (16) -> true, (0) -> false, (17) -> false)
+pub fn is_seat(n: Int) -> Bool = n in 1..=SEATS;
+
+@cases((47) -> 48, (0) -> 1)
+pub fn next(s: Slot) -> 1..=limits.ROOM = s + 1;
+
+test every_seat_is_taken_once = {
+  for s in 1..=SEATS { take(s); }
+  assert taken.size == 16 and last in taken;
+  take(16) -> fail Taken;
+}
+
+test a_drawn_value_is_inside(s: Seat, d: Depth, h: Half, b: Bit, slot: Slot) = {
+  assert s >= 1 and s <= 16;
+  assert d >= -5 and d <= 0;
+  assert h >= 0 and h < 12;
+  assert b >= 0 and b < 3;
+  assert slot < 48 and limits.row(slot) * 12 <= slot;
+}
+
+law no_more_than_there_are(t: Trace[take]) =
+  t.states.all(w => w.taken.size <= SEATS);

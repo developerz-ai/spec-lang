@@ -54,8 +54,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | Form | Runs | Shown by |
 |---|---|---|
 | **Kinds** | | |
-| `type`: record, sum, alias, range with literal ends, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
-| `type` with a named range end, a size (`Text[1..=500]`), a union of types, a type parameter, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/type-generic, E-UNSUPPORTED/nested-declarations |
+| `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
+| the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
+| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, a type parameter, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/type-generic, E-UNSUPPORTED/nested-declarations |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` | yes | f28-scenarios, f29-properties, f30-laws-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |

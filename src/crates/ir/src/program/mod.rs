@@ -251,6 +251,12 @@ impl Program {
         (name.span.file == file && offset < name.span.hi).then_some(name)
     }
 
+    /// The names that stand in `span`, in the order written.
+    pub fn names_in(&self, span: Span) -> impl Iterator<Item = &NameUse> {
+        let from = self.names.partition_point(|n| (n.span.file, n.span.lo) < (span.file, span.lo));
+        self.names[from..].iter().take_while(move |n| n.span.file == span.file && n.span.hi <= span.hi)
+    }
+
     /// `path:line:col` of a span.
     pub fn location(&self, span: Span) -> Location {
         self.sources.location(span)

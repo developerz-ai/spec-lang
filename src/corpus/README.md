@@ -73,6 +73,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
 | `draws-of-a-seed` | 14 | what a seed draws, value by value: every way there is to draw one. `digests.tsv` and `lines.txt` are worked out by `vectors.py`, which shares no code with the engine, the evaluator or a printer, from the rules in [`crates/lir/README.md`](../crates/lir/README.md) |
 | `draws-of-time` | 4 | what a seed draws of a `Time` and of ranges of one; its digests are worked out by `times.py` beside it |
+| `num-sizes` | 13 | the ends of a range type from constants: declared later, of another module, below zero, computed; the same constant in a type and in a body |
 | `draws-of-numbers` | 7 | what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and machine words; its digests are worked out by `amounts.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |

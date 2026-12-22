@@ -47,6 +47,12 @@ pub(super) struct Cycle {
 }
 
 impl Cycle {
+    /// `way`, each needing the next and the last the first; `None` of nothing.
+    pub(super) fn of(way: impl IntoIterator<Item = DeclRef>) -> Option<Cycle> {
+        let mut way = way.into_iter();
+        Some(Cycle { start: way.next()?, through: way.collect() })
+    }
+
     pub(super) fn error(self, p: &Program, note: &str) -> IrError {
         let start = p.info(self.start);
         let name = |d: &DeclRef| {

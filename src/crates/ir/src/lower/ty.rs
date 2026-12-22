@@ -98,11 +98,7 @@ impl Lowerer {
                 Ok(Ty::Where(Box::new(base), ClaimUse { id, args: Vec::new() }))
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
-                let bound = |x: &ast::Expr| {
-                    let what = "a range type bound that is no literal of a number, a length of time or a quantity";
-                    self.bound(x)?.ok_or_else(|| IrError::unsupported(x.span, what))
-                };
-                let ((base, lo), (other, hi)) = (bound(lo)?, bound(hi)?);
+                let ((base, lo), (other, hi)) = (self.bound(m, lo)?, self.bound(m, hi)?);
                 let base = match (base, other) {
                     (Ty::Float, Ty::Int) | (Ty::Int, Ty::Float) => Ty::Float,
                     (base, other) if base == other => base,
@@ -117,17 +113,28 @@ impl Lowerer {
         }
     }
 
-    /// A bound of a range type: a literal, possibly negated. `None` where it is anything else.
-    fn bound(&self, e: &ast::Expr) -> R<Option<(Ty, Ratio)>> {
-        Ok(match &e.kind {
-            AK::Num(s) => Num::parse(s).ok().as_ref().and_then(bound_of),
+    /// A bound of a range type: a literal or a constant that is one, possibly negated, or a whole number computed from
+    /// such. With the type it bounds.
+    fn bound(&self, m: ModuleId, e: &ast::Expr) -> R<(Ty, Ratio)> {
+        if let AK::Unary(UnOp::Neg, x) = &e.kind {
+            let (base, n) = self.bound(m, x)?;
+            let n = Ratio::ZERO.sub(n).map_err(|_| IrError::error("E-CLAIM", e.span, "a bound beyond 128 bits"))?;
+            return Ok((base, n));
+        }
+        let no_bound =
+            || IrError::unsupported(e.span, format!("`{}` as a bound of a range", self.prog.snippet(e.span)));
+        let literal = self.const_text(m, e, |_, e| match &e.kind {
+            AK::Num(s) => Num::parse(s).ok().as_ref().and_then(bound_of).map(Some).ok_or_else(no_bound),
             AK::Index(x, args) if args.len() == 1 => match self.lower_quantity(x, &args[0].value, e.span)? {
-                Some(ExprKind::Num(n)) => bound_of(&n),
-                _ => None,
+                Some(ExprKind::Num(n)) => bound_of(&n).map(Some).ok_or_else(no_bound),
+                _ => Ok(None),
             },
-            AK::Unary(UnOp::Neg, x) => self.bound(x)?.and_then(|(base, n)| Some((base, Ratio::ZERO.sub(n).ok()?))),
-            _ => None,
-        })
+            _ => Ok(None),
+        })?;
+        match literal {
+            Some(bound) => Ok(bound),
+            None => Ok((Ty::Int, Ratio::from(self.const_int(m, e)?))),
+        }
     }
 
     /// `Float[m/s]`. A value counts in base units, so the type names no other: a `Float[km]` would hold metres.

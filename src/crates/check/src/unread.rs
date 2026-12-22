@@ -54,9 +54,8 @@ fn word(s: Span) -> Word {
 
 /// The word that binds `name` in `within`, the first of that name there.
 fn binder(p: &Program, within: Span, name: &str) -> Option<Span> {
-    let from = p.names.partition_point(|n| (n.span.file, n.span.lo) < (within.file, within.lo));
-    let here = p.names[from..].iter().take_while(|n| n.span.file == within.file && n.span.hi <= within.hi);
-    here.filter(|n| n.to == NameTarget::Local(n.span)).map(|n| n.span).find(|s| p.snippet(*s) == name)
+    let binders = p.names_in(within).filter(|n| n.to == NameTarget::Local(n.span)).map(|n| n.span);
+    binders.into_iter().find(|s| p.snippet(*s) == name)
 }
 
 /// What the bodies of a declaration bind and write.

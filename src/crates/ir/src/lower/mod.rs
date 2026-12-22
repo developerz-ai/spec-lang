@@ -20,6 +20,7 @@
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
 
+mod constant;
 pub(crate) mod core;
 mod cx;
 mod cycle;
