@@ -2,6 +2,7 @@
 
 use crate::plan::Check;
 use crate::report::{Calls, CheckResult, Evidence, Traces};
+use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Config, Digest};
@@ -14,12 +15,14 @@ pub struct Seen {
     /// The premises no run met.
     unmet: Vec<u32>,
     vacuous: bool,
+    took: Took,
 }
 
 impl Seen {
     pub fn of(result: &CheckResult) -> Seen {
         let traces = if let Evidence::Traces(traces) = &result.evidence { traces.clone() } else { Traces::default() };
-        Seen { traces, digest: result.digest, unmet: result.unmet.clone(), vacuous: result.vacuous }
+        let (unmet, vacuous, took) = (result.unmet.clone(), result.vacuous, result.took);
+        Seen { traces, digest: result.digest, unmet, vacuous, took }
     }
 
     pub fn evidence(&self, check: Check, config: &Config) -> Evidence {
@@ -35,6 +38,7 @@ impl Seen {
             digest,
             unmet,
             vacuous: self.vacuous,
+            took: self.took,
             ..CheckResult::passed(prog, check, self.evidence(check, config))
         })
     }
@@ -48,7 +52,9 @@ impl Seen {
         let calls: Json = calls.iter().map(of_rule).collect();
         let counted = counted.set("refusedBy", refused_by).set("calls", calls);
         let unmet: Vec<Json> = self.unmet.iter().map(|i| Json::from(*i)).collect();
+        let took = vec![self.took.steps, self.took.longest];
         let seen = Object::new().set("traces", counted).set("unmet", unmet).set("vacuous", self.vacuous);
+        let seen = seen.set("took", took);
         seen.set_opt("digest", self.digest.map(|d| d.to_string()))
     }
 
@@ -75,6 +81,9 @@ impl Seen {
         };
         let unmet = json.get("unmet")?.as_arr()?.iter().map(|i| i.as_int()?.try_into().ok());
         let vacuous = json.get("vacuous")?.as_bool()?;
-        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous })
+        let took = json.get("took")?.as_arr()?;
+        let took = |i: usize| took.get(i)?.as_int()?.try_into().ok();
+        let took = Took { steps: took(0)?, longest: took(1)? };
+        Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous, took })
     }
 }

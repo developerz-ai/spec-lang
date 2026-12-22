@@ -8,6 +8,7 @@ lint    ok       0 warnings
           |
         3 |   assert xs.sum() < 10; //~ F-TEST
           |          ^^^^^^^^^^^^^
+           = found 10 < 10
            = counterexample: sums_are_small(xs: [2, 2, 6])
            = run 2 of 100, seed 2677689531716697592 (base seed 0)
 test    failure  seed 0; 100 runs a property

@@ -53,6 +53,8 @@ pub struct Interp<'p> {
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
+    /// The place of the item at which the last `.all` or `.any` that stopped did so.
+    pub(crate) stopped: usize,
     /// Who notes which way each choice goes; a fork tells the same one.
     pub watch: Option<Rc<Watch>>,
 }
@@ -71,6 +73,7 @@ impl<'p> Interp<'p> {
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
             record: None,
+            stopped: 0,
             watch: self.watch.clone(),
         }
     }
@@ -102,6 +105,11 @@ impl<'p> Interp<'p> {
     /// Evaluation steps left before `E-RUNTIME`.
     pub fn steps_left(&self) -> u64 {
         self.fuel.left
+    }
+
+    /// Those it has taken.
+    pub fn steps_taken(&self) -> u64 {
+        self.fuel.full - self.fuel.left
     }
 
     /// Run `f` one evaluation deeper; past what the thread's stack holds it

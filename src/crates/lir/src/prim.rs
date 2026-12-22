@@ -204,6 +204,22 @@ prims! {
 }
 
 impl Prim {
+    /// How a comparison by it is written: `<` for `int.lt`.
+    pub fn sign(self) -> Option<&'static str> {
+        if self.is_containment() {
+            return Some("in");
+        }
+        match self.name().rsplit('.').next()? {
+            "eq" => Some("=="),
+            "ne" => Some("!="),
+            "lt" => Some("<"),
+            "le" => Some("<="),
+            "gt" => Some(">"),
+            "ge" => Some(">="),
+            _ => None,
+        }
+    }
+
     /// The primitives `x in c` names: in a comparison chain the collection
     /// (the right side) is their first argument.
     pub fn is_containment(self) -> bool {

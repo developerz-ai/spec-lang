@@ -25,8 +25,8 @@ pub struct Mutants {
 pub struct Fates {
     /// No program came out: the toolchain noticed.
     pub refused: usize,
-    /// Programs whose checks came to no end within the steps they may take.
-    pub undecided: usize,
+    /// How many each check stopped on because it took more steps than it may: whether it would notice is not known.
+    pub undecided: BTreeMap<String, usize>,
     /// How many each check was the first to notice.
     pub noticed: BTreeMap<String, usize>,
     /// In the order of the program.
@@ -49,13 +49,13 @@ pub struct Unnoticed {
 
 impl Fates {
     pub fn tried(&self) -> usize {
-        self.refused + self.undecided + self.noticed.values().sum::<usize>() + self.unnoticed.len()
+        self.refused + self.undecided.values().chain(self.noticed.values()).sum::<usize>() + self.unnoticed.len()
     }
 }
 
 enum Fate {
     Refused,
-    Undecided,
+    Undecided(String),
     Noticed(String),
     Unnoticed { seen_by: Vec<String> },
 }
@@ -74,7 +74,9 @@ pub fn mutants(
     let mut runs = trial.runs(loaded, Config { digests: true, ..trial.config }, Allowance::default());
     let passed = all(loaded).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
     let saw = passed.map(|c| (c.name, c.digest)).collect();
-    let judge = Judge { saw, allowed: like(runs.longest(), ALLOWED), trial: &trial };
+    // All of the checks with one change may take twice what they take without it, if that is more.
+    let together = ALLOWED.together.max(runs.steps().saturating_mul(2));
+    let judge = Judge { saw, allowed: like(runs.longest(), Allowance { together, ..ALLOWED }), trial: &trial };
     let of = |make: fn(&_, _) -> Vec<Mutant>| decls.iter().flat_map(|d| make(p, *d)).collect::<Vec<Mutant>>();
     Mutants { changes: judge.fates(&of(changes), config.jobs), denials: judge.fates(&of(denials), config.jobs) }
 }
@@ -93,7 +95,7 @@ impl Judge<'_> {
         for (m, fate) in mutants.iter().zip(judged) {
             match fate {
                 Fate::Refused => fates.refused += 1,
-                Fate::Undecided => fates.undecided += 1,
+                Fate::Undecided(check) => *fates.undecided.entry(check).or_default() += 1,
                 Fate::Noticed(check) => *fates.noticed.entry(check).or_default() += 1,
                 Fate::Unnoticed { seen_by } => fates.unnoticed.push(self.unnoticed(m, seen_by)),
             }
@@ -122,7 +124,7 @@ impl Judge<'_> {
         let checks: Vec<Check> = self.trial.touched(&changed).into_iter().filter(is_asked).collect();
         let mut runs = self.trial.runs(&changed, self.trial.config, self.allowed);
         if let Some(red) = checks.iter().map(|c| runs.check(*c)).find(is_red) {
-            return if runs.ran_out() { Fate::Undecided } else { Fate::Noticed(red.name) };
+            return if runs.ran_out() { Fate::Undecided(red.name) } else { Fate::Noticed(red.name) };
         }
         let mut runs = self.trial.runs(&changed, Config { digests: true, ..self.trial.config }, Allowance::default());
         let other = |c: &Check| self.saw.get(&c.name(p)) != Some(&runs.check(*c).digest);
@@ -152,11 +154,13 @@ impl Fates {
                 .set("is", &u.is)
                 .set("seenBy", &u.seen_by)
         };
+        let by_check =
+            |of: &BTreeMap<String, usize>| of.iter().map(|(check, n)| (check.as_str(), *n)).collect::<Object>();
         Object::new()
             .set("tried", self.tried())
             .set("refused", self.refused)
-            .set("undecided", self.undecided)
-            .set("noticed", self.noticed.iter().map(|(check, n)| (check.as_str(), *n)).collect::<Object>())
+            .set("undecided", by_check(&self.undecided))
+            .set("noticed", by_check(&self.noticed))
             .set("unnoticed", self.unnoticed.iter().map(unnoticed).collect::<Json>())
     }
 }

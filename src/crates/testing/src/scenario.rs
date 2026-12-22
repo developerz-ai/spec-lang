@@ -7,14 +7,14 @@ use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, show};
 use spec_lang_engine::machine::Installed;
-use spec_lang_engine::watch::Came;
+use spec_lang_engine::watch::{Came, Took};
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// How one run of a test ended.
@@ -59,6 +59,8 @@ pub(crate) struct Ran {
     pub(crate) record: Option<Record>,
     /// The evaluation steps it took from its `@given` world on.
     pub(crate) steps: u64,
+    /// All that it took, that world too.
+    whole: u64,
 }
 
 /// What the runs of one worker share: the initial world, and the end worlds
@@ -73,6 +75,8 @@ pub(crate) struct Ctx<'p> {
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
     end_worlds: HashMap<TestId, (Ran, Came)>,
+    /// The tests whose runs the check of now has been counted for.
+    counted: BTreeSet<TestId>,
     running: Vec<TestId>,
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
@@ -91,8 +95,8 @@ impl<'p> Ctx<'p> {
         let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
         base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
-        let (known, draws) = (Ok(Rc::default()), prog.draws());
-        Ctx { program, prog, cfg, base, shapes, known, end_worlds, running, watched, draws }
+        let (known, draws, counted) = (Ok(Rc::default()), prog.draws(), BTreeSet::new());
+        Ctx { program, prog, cfg, base, shapes, known, end_worlds, counted, running, watched, draws }
     }
 
     /// The same, its draws leaning on what a check mentions.
@@ -135,15 +139,40 @@ impl<'p> Ctx<'p> {
 
     /// The end of a parameterless test, run once and remembered.
     pub(crate) fn end_of(&mut self, t: TestId) -> Ran {
-        if let Some((r, came)) = self.end_worlds.get(&t) {
-            self.watched.by.add(came.clone());
-            return r.clone();
+        if let Some((r, came)) = self.end_worlds.get(&t).cloned() {
+            self.watched.by.add(came);
+            self.count(t);
+            return r;
         }
         let watch = self.watched.by.clone();
         let (r, came) = watch.alone(Some(self.prog.test(t).info.span), || self.run_test(t, Vec::new()));
         watch.add(came.clone());
         self.end_worlds.insert(t, (r.clone(), came));
+        self.counted.insert(t);
         r
+    }
+
+    /// Another check begins.
+    pub(crate) fn begin(&mut self) {
+        // What a counterexample came to that broke nothing is not this check's.
+        self.watched.take();
+        self.counted.clear();
+    }
+
+    /// A check is counted for the tests it starts from, also where one before it has run them: what it takes does not
+    /// hang on which ran first.
+    fn count(&mut self, t: TestId) {
+        if !self.counted.insert(t) {
+            return;
+        }
+        if let Some(steps) = self.end_worlds.get(&t).map(|(r, _)| r.whole) {
+            self.watched.by.meter.charge(Took { steps, longest: steps });
+        }
+        for g in &self.prog.test(t).given {
+            if let Given::Test { test, .. } = g {
+                self.count(*test);
+            }
+        }
     }
 
     /// A fresh interpreter at a test's `@given` world.
@@ -297,7 +326,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value>>) -> Ran {
         match self.given(t) {
             Ok(mut it) => self.run_from(&mut it, t, args),
-            Err(run) => Ran { run, record: None, steps: 0 },
+            Err(run) => Ran { run, record: None, steps: 0, whole: 0 },
         }
     }
 
@@ -319,7 +348,7 @@ impl<'p> Ctx<'p> {
                 record.value(&self.prog.qualified(&state.info), &show(self.prog, v));
             }
         }
-        Ran { run, record, steps }
+        Ran { run, record, steps, whole: it.steps_taken() }
     }
 
     /// What waits runs in an order that the seed and the arguments decide, so the same run is the same story.
@@ -449,7 +478,7 @@ pub(crate) fn run_case(
                     let args = args(&mut it)?;
                     ctx.run_from(&mut it, t, args)
                 }
-                Err(run) => Ran { run, record: None, steps: 0 },
+                Err(run) => Ran { run, record: None, steps: 0, whole: 0 },
             };
             record = ran.record;
             match ran.run {

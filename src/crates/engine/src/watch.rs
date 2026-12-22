@@ -69,6 +69,14 @@ impl Default for Allowance {
     }
 }
 
+/// The evaluation steps that some runs took.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Took {
+    pub steps: u64,
+    /// Those of the longest run.
+    pub longest: u64,
+}
+
 /// The evaluation steps of many runs, on any number of threads. A run counts when its interpreter is dropped.
 #[derive(Clone, Debug, Default)]
 pub struct Meter {
@@ -99,13 +107,33 @@ impl Meter {
     pub fn left(&self) -> u64 {
         self.allowed.together.saturating_sub(self.spent())
     }
+
+    /// Whether runs that took so much would not come to the end of what is allowed.
+    pub fn allows(&self, took: Took) -> bool {
+        took.steps < self.left() && took.longest < self.allowed.each
+    }
+
+    /// Count runs that are not made again as if they were.
+    pub fn charge(&self, took: Took) {
+        self.spent.fetch_add(took.steps, Ordering::Relaxed);
+        self.most.fetch_max(took.longest, Ordering::Relaxed);
+    }
+
+    /// What the runs of `work` take, which are the only ones while it works.
+    pub fn during<T>(&self, work: impl FnOnce() -> T) -> (T, Took) {
+        let before = Took { steps: self.spent(), longest: self.most.swap(0, Ordering::Relaxed) };
+        let done = work();
+        let took = Took { steps: self.spent() - before.steps, longest: self.most() };
+        self.most.fetch_max(before.longest, Ordering::Relaxed);
+        (done, took)
+    }
 }
 
 /// What one interpreter may still spend.
 #[derive(Debug)]
 pub(crate) struct Fuel {
     pub(crate) left: u64,
-    full: u64,
+    pub(crate) full: u64,
     meter: Option<Meter>,
 }
 

@@ -28,7 +28,7 @@ impl Interp<'_> {
         }
     }
 
-    fn bool_of(&mut self, env: &mut Env, e: &Expr) -> Halted<bool> {
+    pub(super) fn bool_of(&mut self, env: &mut Env, e: &Expr) -> Halted<bool> {
         match self.eval(env, e)? {
             Value::Bool(b) => Ok(b),
             v => Err(self.not_bool(&v, e.span)),
@@ -36,22 +36,35 @@ impl Interp<'_> {
     }
 
     pub(crate) fn binary(&mut self, env: &mut Env, op: BinOp, l: &Expr, r: &Expr, span: Span) -> Halted<Value> {
-        match op {
-            BinOp::And => return Ok(Value::Bool(self.bool_of(env, l)? && self.bool_of(env, r)?)),
-            BinOp::Or => return Ok(Value::Bool(self.bool_of(env, l)? || self.bool_of(env, r)?)),
-            BinOp::Implies => {
-                let mark = env.mark();
-                let met = self.bool_of(env, l)?;
-                self.premise(l.span, met);
-                let holds = !met || self.bool_of(env, r)?;
-                env.truncate(mark);
-                return Ok(Value::Bool(holds));
-            }
-            _ => {}
+        if matches!(op, BinOp::And | BinOp::Or | BinOp::Implies) {
+            return self.logic(env, op, l, r, Self::bool_of).map(Value::Bool);
         }
         let a = self.eval(env, l)?;
         let b = self.eval(env, r)?;
         self.arith(op, a, b, span)
+    }
+
+    /// `and`, `or`, `implies`: left to right, stops when decided. `of` says whether an operand holds.
+    pub(super) fn logic(
+        &mut self,
+        env: &mut Env,
+        op: BinOp,
+        l: &Expr,
+        r: &Expr,
+        mut of: impl FnMut(&mut Self, &mut Env, &Expr) -> Halted<bool>,
+    ) -> Halted<bool> {
+        match op {
+            BinOp::And => Ok(of(self, env, l)? && of(self, env, r)?),
+            BinOp::Or => Ok(of(self, env, l)? || of(self, env, r)?),
+            _ => {
+                let mark = env.mark();
+                let met = of(self, env, l)?;
+                self.premise(l.span, met);
+                let holds = !met || of(self, env, r)?;
+                env.truncate(mark);
+                Ok(holds)
+            }
+        }
     }
 
     pub(crate) fn arith(&mut self, op: BinOp, a: Value, b: Value, span: Span) -> Halted<Value> {
@@ -110,11 +123,20 @@ impl Interp<'_> {
     }
 
     /// `a op b op c`: every link must hold; stops at the first that does not.
-    pub(crate) fn compare(&mut self, env: &mut Env, first: &Expr, rest: &[(CmpOp, Expr)]) -> Halted<Value> {
+    /// `see` is told of each link that was asked: its sign, its sides, whether it holds.
+    pub(super) fn compare(
+        &mut self,
+        env: &mut Env,
+        first: &Expr,
+        rest: &[(CmpOp, Expr)],
+        mut see: impl FnMut(CmpOp, &Value, &Value, bool),
+    ) -> Halted<Value> {
         let mut left = self.eval(env, first)?;
         for (op, e) in rest {
             let right = self.eval(env, e)?;
-            if !self.compare_one(*op, &left, &right, e.span)? {
+            let holds = self.compare_one(*op, &left, &right, e.span)?;
+            see(*op, &left, &right, holds);
+            if !holds {
                 return Ok(Value::Bool(false));
             }
             left = right;

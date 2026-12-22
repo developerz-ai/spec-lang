@@ -66,7 +66,7 @@ The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in 
 |---|---|
 | `noticed` | a check turned red; it is counted under that check |
 | `refused` | it is no program |
-| `undecided` | a run took 20 times the evaluation steps of the longest without a change, or all of them a hundred million: it may never end |
+| `undecided` | a run took 20 times the evaluation steps of the longest without a change, but a million at most, or twice those of the longest if that is more; or all of them a hundred million, or twice what they take without a change: it may never end. It is counted under the check that took them |
 | `unnoticed` | every check passes. `seenBy` names the checks that saw another reply, argument or world and said nothing: one more thing asked for there would notice it. Without any, no run came to a difference, or there is none |
 
 `denials` are tests, laws and claims that ask for the opposite. One that passes as well was never asked: its step is not reached, or its premise is not met by any draw.
@@ -121,7 +121,7 @@ An edit with which it passes is held against every check that could read it, tho
 | `related` | the other red checks the first fix mends |
 | `cost` | of the search, which is one for all three: checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried`: the edits left over, and those whose checks had too few steps to say |
 
-A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends when each check has 3 mends that hold, when each has one and as much again has been spent on others, or after 60 million evaluation steps for all checks of a `test` together, 20 million for those of an `edit`, where loading a program counts as 20,000 and 4 for each byte of it; holding what mends the check may take as much again. An edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` counts what that left open.
+A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends when each check has 3 mends that hold, when each has one and as much again has been spent on others, or after 60 million evaluation steps for all checks of a `test` together, 20 million for those of an `edit`, where loading a program counts as 20,000 and 4 for each byte of it; holding what mends the check may take as much again. An edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine, with any `--jobs` and whatever the cache holds: a pass it knows counts the steps it took; `untried` counts what that left open.
 
 An edit that a diagnostic offers for an error or a warning (`edits`, `alternatives`) is not run when it is offered: `crates/verbs/tests/offered.rs` tries each one that the programs of `golden/` get.
 
@@ -184,6 +184,7 @@ One read of a diagnostic says where, what and what to do:
 | `span` | `todo/board.slg:47:10-47:14`, start and end |
 | `decl`, `at` | `todo.board.done`, `guard[1]` / `body.stmt[2]` / `case[0]` / `given[0]` |
 | `expected`, `found` | in source terms: `@uses(n.write, log.write)`, `Title`, `2` |
+| `saw` | of an `assert`, what made it false: [below](#what-a-red-assert-saw) |
 | `edits` | span plus replacement text, when the fix is mechanical (a misspelt name, a missing `@why`) |
 | `alternatives` | each possible fix when two exist (`E-OPEN`: `/` on `Int` floors or truncates) |
 | `lesson` | the line of the card that applies and one minimal correct form; the first diagnostic of each code in a reply has it |
@@ -193,6 +194,20 @@ One read of a diagnostic says where, what and what to do:
 | `notes` | the arguments that break a property, the run and its seed |
 
 Human output is rustc-style with the source line and carets; an edit says what it replaces, and where only when that is not the line shown. `spec-lang view` lists what the program declares, a line each, `spec-lang view <module>` what a module does. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
+
+### What a red assert saw
+
+The values are those the condition was judged on: nothing is evaluated a second time. An `==` that is the whole condition has `expected` and `found`; everything else is in `saw`, a list:
+
+| The condition | An entry | In text |
+|---|---|---|
+| `n < 2`, or a link of `0 < n < 2` | `left`, `sign`, `right` | `found 2 < 2` |
+| `tasks.all(it.title.size > 0)`; under a `not` also `any` | `item`, where it stopped, and `holds`, what the function said of it | `false for Task(2, title: "")` |
+| `found.is(Some(_))` | `value`, what it looked at | `found none` |
+| `a and b`, `a or b`, `a implies b`, `not a` | the entries of the operands that decided, each with its text in `part` | `n > 5: 2 > 5` |
+| anything else | `holds`, only for a part | `even(n + 1): false` |
+
+A value of more than 200 characters is cut and says its size; of two that begin alike the cut begins shortly before they part. `expected` and `found` are whole. The printed programs say only that an `assert` is false: their code hands the runtime one Bool, and to say more it would have to be longer for every `assert`.
 
 ### The reply
 

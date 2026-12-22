@@ -3,6 +3,7 @@
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
+use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_world::parallel::Tally;
@@ -188,6 +189,9 @@ pub struct CheckResult {
     pub unmet: Vec<u32>,
     /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
     pub vacuous: bool,
+    /// The evaluation steps of a check that was run or passed before; with `jobs` above 1 a test that it starts from can
+    /// count more than once.
+    pub took: Took,
     pub micros: u128,
 }
 
@@ -208,6 +212,7 @@ impl CheckResult {
             earlier: false,
             unmet: Vec::new(),
             vacuous: false,
+            took: Took::default(),
             micros: 0,
         }
     }

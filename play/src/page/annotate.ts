@@ -40,6 +40,7 @@ function add(notes: Notes, d: Diagnostic, path: string, mend: (fix: Fix) => void
 
 function says(d: Diagnostic): string {
   if (d.code === "F-LAW") return "false";
+  if (d.saw) return d.saw.join(", ");
   return d.code.startsWith("F-") && d.found !== undefined ? `gave ${d.found}` : plain(d.message);
 }
 

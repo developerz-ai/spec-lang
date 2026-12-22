@@ -3,7 +3,7 @@
 
 use super::range;
 use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached};
-use crate::{Diag, Edit};
+use crate::{Diag, Edit, Saw};
 use spec_lang_syntax::{SourceMap, Span};
 use std::fmt;
 
@@ -47,6 +47,7 @@ impl Diag {
             // The message of a syntax error is this already.
             out.extend(Some(format!("expected {e}, found {f}")).filter(|said| *said != self.message));
         }
+        out.extend(self.saw.iter().map(Saw::line));
         out.extend(self.counterexample.as_ref().map(counterexample));
         if !self.suspects.is_empty() {
             let each: Vec<String> = self.suspects.iter().map(|s| format!("{} {}", s.kind.as_str(), s.decl)).collect();

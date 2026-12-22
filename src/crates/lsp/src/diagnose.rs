@@ -2,7 +2,7 @@
 
 use crate::place;
 use crate::workspace::{Doc, Workspace};
-use spec_lang_diag::{Diag, Edit, Severity};
+use spec_lang_diag::{Diag, Edit, Saw, Severity};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_verbs::Project;
 use spec_lang_wire::{Json, Object};
@@ -97,6 +97,7 @@ fn message(d: &Diag) -> String {
     }
     let values = [("expected", &d.expected), ("found", &d.found)];
     lines.extend(values.iter().filter_map(|(name, v)| Some(format!("{name}: {}", v.as_ref()?))));
+    lines.extend(d.saw.iter().map(Saw::line));
     if let Some(c) = &d.counterexample {
         lines.push(format!("as a test:\n{}", c.test));
     }

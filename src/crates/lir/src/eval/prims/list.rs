@@ -56,8 +56,9 @@ impl<'l> Machine<'l> {
             }
             (Prim::ListAll | Prim::ListAny, [V::List(xs), f]) => {
                 let want = op == Prim::ListAny;
-                for x in xs.iter() {
+                for (i, x) in xs.iter().enumerate() {
                     if self.holds(f, x.clone(), span)? == want {
+                        self.stopped = i;
                         return Ok(V::Bool(want));
                     }
                 }

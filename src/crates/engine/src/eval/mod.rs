@@ -4,6 +4,7 @@ mod altitude;
 mod call;
 mod contract;
 mod env;
+mod judge;
 mod number;
 mod ops;
 mod pattern;
@@ -16,7 +17,7 @@ use crate::interp::Interp;
 use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Num;
-use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
+use spec_lang_ir::{Arg, Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
 use spec_lang_types::{ElseKind, Member, Type};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -28,6 +29,9 @@ pub use stmt::Flow;
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
     Diag::error("E-RUNTIME", span, msg).into()
 }
+
+/// Arguments, those with a name by it.
+type Given<'e> = Vec<(Option<&'e str>, Value)>;
 
 impl Interp<'_> {
     pub(crate) fn eval(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
@@ -81,11 +85,7 @@ impl Interp<'_> {
                 self.apply(&f, vals, e.span)
             }
             ExprKind::Method { recv, name, args } => {
-                let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
-                let mut vals = Vec::with_capacity(args.len());
-                for a in args {
-                    vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
-                }
+                let (r, vals) = self.receiver(env, recv, args)?;
                 self.method(r, name, vals, e)
             }
             ExprKind::Prop { recv, name } => {
@@ -117,7 +117,7 @@ impl Interp<'_> {
                 self.unary(*op, v, e.span)
             }
             ExprKind::Binary(op, l, r) => self.binary(env, *op, l, r, e.span),
-            ExprKind::Compare(first, rest) => self.compare(env, first, rest),
+            ExprKind::Compare(first, rest) => self.compare(env, first, rest, |_, _, _, _| ()),
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;
                 let hi = self.eval(env, hi)?;
@@ -239,6 +239,16 @@ impl Interp<'_> {
             _ => data.into_iter().flatten().collect(),
         };
         Ok(Rc::new(Failure { name: f.error.name.clone(), ty: f.error.ty, data }))
+    }
+
+    /// What a method is called on, and its arguments.
+    fn receiver<'e>(&mut self, env: &mut Env, recv: &Expr, args: &'e [Arg]) -> Halted<(Value, Given<'e>)> {
+        let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
+        let mut vals = Vec::with_capacity(args.len());
+        for a in args {
+            vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
+        }
+        Ok((r, vals))
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {

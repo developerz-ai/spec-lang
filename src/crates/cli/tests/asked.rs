@@ -199,7 +199,23 @@ test five = { assert count(5) == 5; }
 ";
     let (_, reply) = Place::new("endless", program).reply(&["--mutate"]);
     let changes = at(&reply, "result.mutants.changes");
-    assert_eq!(at(changes, "undecided").as_int(), Some(2), "`i - 1`, and no statement: {changes}");
+    assert_eq!(at(changes, "undecided").to_string(), r#"{"main.five":2}"#, "`i - 1`, and no statement: {changes}");
+}
+
+/// What a mutant may take hangs on what the checks take without it, also when their passes are known.
+#[test]
+fn mutants_a_second_time() {
+    let program = "@cases(4000 -> 7998000)
+fn below(n: Int) -> Int = { var sum = 0; for i in 0..<n { sum = sum + i; } return sum; }
+@given(tenth)
+test sums = { assert below(3000) == 4498500; }
+test tenth = { assert below(10) == 45; }
+";
+    let place = Place::new("mutants-again", program);
+    let [first, again, fresh] = [&["--mutate"][..], &["--mutate"], &["--mutate", "--no-cache"]]
+        .map(|args| at(&place.reply(args).1, "result.mutants").to_string());
+    assert!(first.contains(r#""undecided":{}"#), "{first}");
+    assert_eq!((&again, &fresh), (&first, &first));
 }
 
 const TANK: &str = "state level: Int = 0;

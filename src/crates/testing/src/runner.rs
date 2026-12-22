@@ -11,7 +11,7 @@ use crate::report::{CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
 use crate::watched::Together;
 use spec_lang_engine::Interp;
-use spec_lang_engine::watch::{Allowance, Meter};
+use spec_lang_engine::watch::{Allowance, Meter, Took};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
@@ -65,6 +65,17 @@ impl<'p> Runner<'p> {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps))) }
     }
 
+    /// Take a pass that is known, which took so much, instead of the check: what the others may take is the same. `false`
+    /// when a run would have come to the end of what is allowed.
+    pub fn count(&self, took: Took) -> bool {
+        let meter = &self.ctx.watched.by.meter;
+        let allowed = meter.allows(took);
+        if allowed {
+            meter.charge(took);
+        }
+        allowed
+    }
+
     /// The evaluation steps the checks have taken, those of runs that made a counterexample smaller too. Of checks that
     /// did not pass the number depends on `jobs`.
     pub fn steps(&self) -> u64 {
@@ -98,19 +109,20 @@ impl<'p> Runner<'p> {
 
     pub fn check(&mut self, check: Check) -> Judged {
         let start = Stopwatch::start();
-        // What a counterexample came to that broke nothing is not this check's.
-        self.ctx.watched.take();
+        self.ctx.begin();
         self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
         let mut traces = Traces::default();
-        let ended = self.end(check, &mut traces);
-        self.judged(check, ended, traces, &start)
+        let meter = self.ctx.watched.by.meter.clone();
+        let (ended, took) = meter.during(|| self.end(check, &mut traces));
+        let judged = self.judged(check, ended, traces, &start);
+        Judged { check: CheckResult { took, ..judged.check }, ..judged }
     }
 
     /// What `found` shows of `check`: that it is still broken, or `None`, which says nothing of other cases. It is
     /// shown as it is, or, where the program has changed since, made smaller again.
     pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
         let start = Stopwatch::start();
-        self.ctx.watched.take();
+        self.ctx.begin();
         self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
         let (ended, traces) = match check {
             Check::Property(t) => (property::again(&mut self.ctx, t, found, since)?, Traces::default()),

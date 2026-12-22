@@ -17,9 +17,11 @@
 
 pub mod contract;
 mod render;
+mod saw;
 mod teach;
 
 use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
+pub use saw::{Saw, Seen, Was};
 use spec_lang_syntax::{Diagnostic, Span};
 pub use teach::{Lesson, family, lesson};
 
@@ -75,6 +77,8 @@ pub struct Diag {
     pub at: Option<String>,
     pub expected: Option<String>,
     pub found: Option<String>,
+    /// What made an `assert` false, besides `expected` and `found`.
+    pub saw: Vec<Saw>,
     /// The mechanical fix, if there is exactly one.
     pub edits: Vec<Edit>,
     /// The possible fixes, when there are several (an `E-OPEN` question).
@@ -117,6 +121,7 @@ impl Diag {
             at: None,
             expected: None,
             found: None,
+            saw: Vec::new(),
             edits: Vec::new(),
             alternatives: Vec::new(),
             input: None,

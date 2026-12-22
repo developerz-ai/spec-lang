@@ -110,9 +110,14 @@ pub fn counts(t: &Tested) -> String {
 pub fn mutants(m: &Mutants) -> String {
     let count = |f: &Fates, of: &str, none: &str| {
         let noticed: usize = f.noticed.values().sum();
-        let undecided = if f.undecided == 0 { String::new() } else { format!(", {} without an end", f.undecided) };
+        let undecided = match f.undecided.values().sum::<usize>() {
+            0 => String::new(),
+            n => format!(", {n} not decided"),
+        };
         let (tried, refused, unnoticed) = (f.tried(), f.refused, f.unnoticed.len());
-        format!("{tried} {of}: {noticed} noticed, {refused} no program{undecided}, {unnoticed} {none}\n")
+        let ran_out = f.undecided.iter().map(|(check, n)| format!("  not decided, {check} took too many steps: {n}\n"));
+        let line = format!("{tried} {of}: {noticed} noticed, {refused} no program{undecided}, {unnoticed} {none}\n");
+        line + &ran_out.collect::<String>()
     };
     let mut out = count(&m.changes, "changes of a fn or rule", "that no check notices");
     out += &m.changes.unnoticed.iter().map(unnoticed).collect::<String>();

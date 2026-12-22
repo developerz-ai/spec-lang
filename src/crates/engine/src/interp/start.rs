@@ -30,6 +30,7 @@ impl<'p> Interp<'p> {
             depth_left: stack::depth_limit(),
             shapes: Rc::new(Shapes::of(prog)),
             record: None,
+            stopped: 0,
             watch: None,
         };
         let mut states = Vec::new();

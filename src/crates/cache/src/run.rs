@@ -202,7 +202,7 @@ impl<'a> Runs<'a> {
         Runs { program, keys, config, cache, tries_again, runner, cost: Cost::default() }
     }
 
-    /// The evaluation steps of the checks that were run ([`Runner::steps`]).
+    /// The evaluation steps of the checks, also of those whose pass is known ([`Runner::steps`]).
     pub fn steps(&self) -> u64 {
         self.runner.steps()
     }
@@ -238,6 +238,8 @@ impl<'a> Runs<'a> {
         };
         let open = self.open(cache, check);
         let passed = Passed::of(cache, &key).and_then(|p| Some((self.report(check, &p.seen)?, p)));
+        // What the other checks may take does not hang on what is known: a pass costs what it took.
+        let passed = passed.filter(|(result, _)| self.runner.count(result.took));
         if let Some((result, _)) = passed.as_ref().filter(|(_, p)| p.tried == open.stamp()) {
             self.cost.cached += 1;
             return result.clone();

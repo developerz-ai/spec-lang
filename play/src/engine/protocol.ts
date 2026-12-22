@@ -20,6 +20,8 @@ export type Diagnostic = {
   at?: string;
   expected?: string;
   found?: string;
+  /** What made an `assert` false, a line each: `found 2 < 2`. */
+  saw?: string[];
   /** Of a law: among more, how many calls its trace had when it was found, and how many are left. */
   counterexample?: { shrunk: [number, number] };
   fixes: Fix[];

@@ -81,10 +81,11 @@ impl Interp<'_> {
             }
             StmtKind::Assert(e) => {
                 self.premise(e.span, true);
-                match self.eval(env, e)? {
-                    Value::Bool(true) => {}
-                    Value::Bool(false) => return Err(self.assert_failed(env, e)),
-                    v => return Err(self.not_bool(&v, e.span)),
+                let mut seen = Vec::new();
+                if !self.judge(env, e, false, &mut seen)? {
+                    let prog = self.prog;
+                    let d = Diag::assert_failed(e.span, seen, |at| prog.snippet(at), |v| show(prog, v));
+                    return Err(Halt::Check(Box::new(d)));
                 }
             }
             StmtKind::For { var, iter, body } => {
@@ -181,25 +182,6 @@ impl Interp<'_> {
             )
             .into()),
         }
-    }
-
-    fn assert_failed(&mut self, env: &mut Env, e: &Expr) -> Halt {
-        let mut d = Diag::new(
-            spec_lang_diag::Severity::Failure,
-            "F-TEST",
-            format!("assert {} is false", self.prog.snippet(e.span)),
-        )
-        .with_span(e.span);
-        // Both sides are asked again to be shown: nobody who watches the run is told of that.
-        let watch = self.watch.take();
-        if let ExprKind::Compare(l, rest) = &e.kind
-            && let [(CmpOp::Eq, r)] = rest.as_slice()
-            && let (Ok(a), Ok(b)) = (self.eval(env, l), self.eval(env, r))
-        {
-            d = d.with_expected(show(self.prog, &b), show(self.prog, &a));
-        }
-        self.watch = watch;
-        Halt::Check(Box::new(d))
     }
 
     /// A test step `subject -> value;` or `subject -> fail E;`.

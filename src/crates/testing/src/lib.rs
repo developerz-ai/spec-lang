@@ -46,7 +46,7 @@ pub use reads::Reads;
 pub use report::{Calls, CheckResult, Evidence, Kind, Listing, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use seen::Seen;
-pub use spec_lang_engine::watch::{Allowance, Came, Ways, place};
+pub use spec_lang_engine::watch::{Allowance, Came, Took, Ways, place};
 pub use spec_lang_world::Config;
 pub use steps::steps;
 pub use trace::Choice;

@@ -12,7 +12,7 @@ use spec_lang_diag::Diag;
 use spec_lang_lir::eval;
 use spec_lang_testing::{CheckResult, Config, Kind, Report, Status, run_all};
 use spec_lang_types::Checked;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Every check of a run as `(name, status)`.
@@ -44,6 +44,18 @@ fn word(status: Status) -> &'static str {
     }
 }
 
+/// What the tests that are red by an `assert` say of it, by their names. Of a property the engine shows a smaller case.
+fn asserts(report: &Report) -> BTreeMap<String, String> {
+    let red = report.checks.iter().filter(|c| c.kind == Kind::Test);
+    red.filter_map(|c| Some((c.decl.clone(), saw(c.diag.as_ref()?)?))).collect()
+}
+
+fn saw(d: &Diag) -> Option<String> {
+    let lines: Vec<String> = d.saw.iter().map(|s| s.line()).collect();
+    let says = format!("{}, expected {:?}, found {:?}: {}", d.message, d.expected, d.found, lines.join("; "));
+    (d.code == "F-TEST" && d.message.starts_with("assert ")).then_some(says)
+}
+
 fn statuses(report: &Report) -> Statuses {
     let says = |c: &CheckResult| if c.vacuous { "vacuous" } else { word(c.status) };
     names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, says(c))).collect()
@@ -71,7 +83,13 @@ fn expected(program: &Path) -> BTreeSet<String> {
 fn agrees(dir: &Path, program: &Checked, engine: &Report) {
     let lir = lir(program, Config::default());
     match refused::by_the_lir(dir) {
-        None => assert_eq!(lir, Ok(statuses(engine)), "{}", dir.display()),
+        None => {
+            let (statuses_of_lir, mut said) = lir.unwrap_or_else(|e| panic!("{}: {e:?}", dir.display()));
+            assert_eq!(statuses_of_lir, statuses(engine), "{}", dir.display());
+            let should = asserts(engine);
+            said.retain(|name, _| should.contains_key(name));
+            assert_eq!(said, should, "{}", dir.display());
+        }
         Some(code) => {
             let refusals = lir.expect_err(&format!("{}: the LIR takes it; delete its `refused`", dir.display()));
             assert!(refusals.iter().all(|d| d.code == code), "{}: {refusals:?}", dir.display());
@@ -79,15 +97,16 @@ fn agrees(dir: &Path, program: &Checked, engine: &Report) {
     }
 }
 
-/// The LIR's checks of the same run, or why it does not take the program.
-fn lir(program: &Checked, cfg: Config) -> Result<Statuses, Vec<Diag>> {
+/// The LIR's checks of the same run with what its red asserts say, or why it does not take the program.
+fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, String>), Vec<Diag>> {
     let Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests } = cfg;
     let checks = eval::run_all(
         &spec_lang_lir::lower(program)?,
         eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
     );
+    let said = checks.iter().filter_map(|c| Some((c.name.clone(), saw(c.diag.as_ref()?)?))).collect();
     let says = |c: &eval::CheckOutcome| if c.vacuous { "vacuous" } else { c.status.as_str() };
-    Ok(checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect())
+    Ok((checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect(), said))
 }
 
 fn directories(dir: &Path) -> Vec<PathBuf> {

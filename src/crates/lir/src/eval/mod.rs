@@ -9,6 +9,7 @@ mod asked;
 mod conform;
 mod expr;
 mod generate;
+mod judge;
 mod kernel;
 mod law;
 mod machine;

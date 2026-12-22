@@ -14,10 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the checks of one changed program may take. A change can make a loop that has no end.
 pub(crate) const ALLOWED: Allowance = Allowance { together: 100_000_000, each: 1_000_000 };
 
-/// `allowed`, and no run may take more than twenty times the steps of the `longest` there is without a change.
+/// `allowed`, and no run may take more than twenty times the steps of the `longest` there is without a change. Where
+/// that one takes most of what is allowed, a run may take twice as much as it.
 pub(crate) fn like(longest: u64, allowed: Allowance) -> Allowance {
     let each = longest.saturating_mul(20).max(10_000);
-    Allowance { each: each.min(allowed.each), ..allowed }
+    Allowance { each: each.min(allowed.each.max(longest.saturating_mul(2))), ..allowed }
 }
 
 /// The program without a change, and how changed ones are tried: on one thread each, their results kept apart.

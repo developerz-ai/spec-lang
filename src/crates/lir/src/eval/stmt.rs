@@ -73,10 +73,11 @@ impl<'l> Machine<'l> {
             }
             StmtKind::Assert(e) => {
                 self.notes.premise(e.span, true);
-                if !self.truth(env, e)? {
-                    return Err(Halt::Check(Box::new(
-                        Diag::new(Severity::Failure, "F-TEST", "an assert is false").with_span(e.span),
-                    )));
+                let mut seen = Vec::new();
+                if !self.judge(env, e, false, &mut seen)? {
+                    let lir = self.lir;
+                    let d = Diag::assert_failed(e.span, seen, |at| lir.sources.slice(at), |v| show(lir, v));
+                    return Err(Halt::Check(Box::new(d)));
                 }
             }
             StmtKind::For { var, iter, body, .. } => {

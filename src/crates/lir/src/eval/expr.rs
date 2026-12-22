@@ -4,6 +4,7 @@ use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
 use super::show::{interpolate, show};
 use super::value::{Closure, Failure, Value};
 use crate::node::*;
+use crate::prim::Prim;
 use crate::program::TypeDef;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
@@ -39,7 +40,7 @@ impl<'l> Machine<'l> {
         self.nest(Some(e.span), |m| m.eval_kind(env, e))
     }
 
-    fn eval_kind(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
+    pub(super) fn eval_kind(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         let span = e.span;
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
@@ -172,44 +173,15 @@ impl<'l> Machine<'l> {
             }
             ExprKind::Is { value, pat } => {
                 let v = self.eval(env, value)?;
-                let mark = env.mark();
-                let m = self.matches(env, &v, pat);
-                env.truncate(mark);
-                Ok(Value::Bool(m?))
+                self.is(env, &v, pat).map(Value::Bool)
             }
             ExprKind::If { cond, then, els } => {
                 let way = if self.truth(env, cond)? { then } else { els };
                 self.notes.premise(way.span, true);
                 self.eval(env, way)
             }
-            ExprKind::Logic { op, left, right } => {
-                let l = self.truth(env, left)?;
-                if *op == Logic::Implies {
-                    self.notes.premise(left.span, l);
-                }
-                Ok(Value::Bool(match op {
-                    Logic::And => l && self.truth(env, right)?,
-                    Logic::Or => l || self.truth(env, right)?,
-                    Logic::Implies => !l || self.truth(env, right)?,
-                }))
-            }
-            ExprKind::Compare { first, links } => {
-                let mut left = self.eval(env, first)?;
-                for (op, x) in links {
-                    let right = self.eval(env, x)?;
-                    // `x in c`: a containment primitive takes the collection first.
-                    let args = if op.is_containment() { vec![right.clone(), left] } else { vec![left, right.clone()] };
-                    let held = match self.apply_prim(*op, args, x.span)? {
-                        Value::Bool(b) => b,
-                        _ => return Err(runtime(x.span, "a comparison gave no Bool")),
-                    };
-                    if !held {
-                        return Ok(Value::Bool(false));
-                    }
-                    left = right;
-                }
-                Ok(Value::Bool(true))
-            }
+            ExprKind::Logic { op, left, right } => self.logic(env, *op, left, right, Self::truth).map(Value::Bool),
+            ExprKind::Compare { first, links } => self.compare(env, first, links, |_, _, _, _| ()).map(Value::Bool),
             ExprKind::Else { value, fallback, unwrap } => match self.eval(env, value) {
                 Ok(Value::Variant(t, tag, fields)) if *unwrap && t == self.lir.option_type => {
                     if tag == spec_lang_ir::SOME_TAG {
@@ -295,6 +267,63 @@ impl<'l> Machine<'l> {
             },
             ExprKind::ToData(_) | ExprKind::FromData { .. } | ExprKind::Iter { .. } => Err(unsupported(e)),
         }
+    }
+
+    /// `v.is(pat)`: what the pattern names does not outlive it.
+    pub(super) fn is(&mut self, env: &mut Env<'l>, v: &Value<'l>, pat: &'l Pat) -> Halted<'l, bool> {
+        let mark = env.mark();
+        let m = self.matches(env, v, pat);
+        env.truncate(mark);
+        m
+    }
+
+    /// `of` says whether an operand holds.
+    pub(super) fn logic(
+        &mut self,
+        env: &mut Env<'l>,
+        op: Logic,
+        left: &'l Expr,
+        right: &'l Expr,
+        mut of: impl FnMut(&mut Self, &mut Env<'l>, &'l Expr) -> Halted<'l, bool>,
+    ) -> Halted<'l, bool> {
+        let l = of(self, env, left)?;
+        if op == Logic::Implies {
+            self.notes.premise(left.span, l);
+        }
+        Ok(match op {
+            Logic::And => l && of(self, env, right)?,
+            Logic::Or => l || of(self, env, right)?,
+            Logic::Implies => !l || of(self, env, right)?,
+        })
+    }
+
+    /// `see` is told of each link that was asked: its sign, its sides, whether it holds.
+    pub(super) fn compare(
+        &mut self,
+        env: &mut Env<'l>,
+        first: &'l Expr,
+        links: &'l [(Prim, Expr)],
+        mut see: impl FnMut(Prim, &Value<'l>, &Value<'l>, bool),
+    ) -> Halted<'l, bool> {
+        let mut left = self.eval(env, first)?;
+        for (op, x) in links {
+            let right = self.eval(env, x)?;
+            // `x in c`: a containment primitive takes the collection first.
+            let args = match op.is_containment() {
+                true => vec![right.clone(), left.clone()],
+                false => vec![left.clone(), right.clone()],
+            };
+            let held = match self.apply_prim(*op, args, x.span)? {
+                Value::Bool(b) => b,
+                _ => return Err(runtime(x.span, "a comparison gave no Bool")),
+            };
+            see(*op, &left, &right, held);
+            if !held {
+                return Ok(false);
+            }
+            left = right;
+        }
+        Ok(true)
     }
 
     pub(crate) fn check_field(&mut self, f: &crate::program::Field, v: &Value<'l>, span: Span) -> Halted<'l, ()> {

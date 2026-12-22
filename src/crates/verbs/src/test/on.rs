@@ -163,7 +163,7 @@ impl Parity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spec_lang_testing::{Evidence, Kind};
+    use spec_lang_testing::{Evidence, Kind, Took};
 
     fn check(name: &str, status: Status, digest: Option<&str>) -> CheckResult {
         CheckResult {
@@ -179,6 +179,7 @@ mod tests {
             earlier: false,
             unmet: Vec::new(),
             vacuous: false,
+            took: Took::default(),
             micros: 0,
         }
     }

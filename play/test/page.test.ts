@@ -154,6 +154,10 @@ describe("results", () => {
     const here = annotate(view, "m.slg", () => {});
     expect(here.lenses.map((l) => l.text)).toEqual(["gave 1", "gave 1"]);
     expect(here.statuses.map((s) => s.tone)).toEqual(["bad", "bad", "good"]);
+    const saw = ["n > 1: 1 > 1", "even(n): false"];
+    const red: Diagnostic = { ...found, found: undefined, saw };
+    const opened = begin({ stage: "check", diagnostics: [red], units: [] });
+    expect(annotate({ ...view, results: opened }, "m.slg", () => {}).lenses.map((l) => l.text)).toEqual([saw.join(", ")]);
     expect(annotate(view, "other.slg", () => {})).toEqual({ marks: [], lenses: [], statuses: [] });
   });
 

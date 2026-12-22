@@ -60,6 +60,7 @@ const diagnostic = record({
   "at?": text,
   "expected?": text,
   "found?": text,
+  "saw?": list(text),
   "counterexample?": record({ shrunk: pair }),
   fixes: list(record({ does: text, edits })),
   notes: list(text),

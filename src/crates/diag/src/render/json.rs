@@ -3,7 +3,7 @@
 
 use super::range;
 use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Suspect};
-use crate::{Alternative, Diag, Edit, Lesson, family};
+use crate::{Alternative, Diag, Edit, Lesson, Saw, Was, family};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
 
@@ -21,6 +21,7 @@ impl Diag {
             .set_opt("input", self.input.as_ref())
             .set_opt("expected", self.expected.as_ref())
             .set_opt("found", self.found.as_ref())
+            .set_opt("saw", some(&self.saw, saw))
             .set_opt("counterexample", self.counterexample.as_ref().map(counterexample))
             .set_opt("suspects", some(&self.suspects, suspect))
             .set("edits", edits(map, &self.edits))
@@ -99,6 +100,16 @@ fn counterexample(c: &Counterexample) -> Object {
         .set("changed", &c.changed)
         .set("with", values(&c.with))
         .set("test", &c.test)
+}
+
+fn saw(s: &Saw) -> Object {
+    let o = Object::new().set_opt("part", s.part.as_ref());
+    match s.was.cut() {
+        Was::Compared { left, sign, right } => o.set("left", left).set("sign", sign).set("right", right),
+        Was::Item { item, holds } => o.set("item", item).set("holds", holds),
+        Was::LookedAt(value) => o.set("value", value),
+        Was::Held(holds) => o.set("holds", holds),
+    }
 }
 
 fn suspect(s: &Suspect) -> Object {

@@ -152,8 +152,9 @@ impl Interp<'_> {
             "all" | "any" => {
                 let f = one_fn(name)?;
                 let want = name == "any";
-                for x in items {
+                for (i, x) in items.into_iter().enumerate() {
                     if self.holds(&f, vec![x], span)? == want {
+                        self.stopped = i;
                         return Ok(Some(Value::Bool(want)));
                     }
                 }

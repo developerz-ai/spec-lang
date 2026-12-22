@@ -139,6 +139,8 @@ pub struct Machine<'l> {
     pub(super) around: Around<'l>,
     /// Where its runs write down what a check waits for; its forks write there too.
     pub(crate) notes: Rc<Notes>,
+    /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
+    pub(super) stopped: usize,
 }
 
 impl<'l> Machine<'l> {
@@ -155,6 +157,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: Rc::default(),
+            stopped: 0,
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -202,6 +205,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: self.notes.clone(),
+            stopped: 0,
         }
     }
 
