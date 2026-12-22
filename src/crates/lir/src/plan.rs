@@ -40,10 +40,7 @@ pub fn needs(_lir: &Lir, _app: Option<&Manifest>) -> Vec<Asked> {
 pub fn refuse(asked: &[Asked], target: &str, takes: &[Need]) -> Result<(), Vec<Diag>> {
     let refused = asked.iter().filter(|a| !takes.contains(&a.need));
     let refused: Vec<Diag> = refused
-        .map(|a| {
-            let what = format!("the target `{target}` cannot keep {}", a.what);
-            Diag::error("E-PLAN-REFUSED", a.at, what).with_decl(a.decl.clone())
-        })
+        .map(|a| Diag::unsupported(a.at, format!("{} for the target `{target}`", a.what)).with_decl(a.decl.clone()))
         .collect();
     if refused.is_empty() { Ok(()) } else { Err(refused) }
 }

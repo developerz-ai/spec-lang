@@ -61,7 +61,7 @@ The types name forms the lowering refuses today (`lower/refuse.rs`). Their doc c
 | `Lir` | `events`, `flows`, `kernel`: what waits is kept in ordinary states of `StateRole::Kernel`, so commit and rollback need nothing of their own for it · `durations`, `automata`, `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Install}`: a place inside a state, a call, another pretend · a law without a trace, with deadlines, a crash, `eventually` |
 
-`plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest with `E-PLAN-REFUSED`, one per need.
+`plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. Nothing asks for a need yet, so its code `E-PLAN-REFUSED` is still reserved in `codes.md`.
 
 ## What each node means
 
