@@ -46,6 +46,7 @@ src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
+bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```

@@ -1,10 +1,11 @@
 // CI's first job: which legs this commit has to run, in which jobs, and whether a toolchain has to be built for them.
 // It reads the same table and the same hashes as bin/check, and asks the Actions cache which of them are already green.
-// Prints lines for $GITHUB_OUTPUT. Usage: bun scripts/gate/scope.ts [--all]
+// Prints lines for $GITHUB_OUTPUT. Usage: bun scripts/gate/scope.ts [leg|area]... [--all] [--verdicts=<ref>]
 //
 // It fails closed: when the cache cannot be read, nothing counts as green and every leg runs.
+import { parseArgs } from "node:util";
 import { Tree } from "./inputs.ts";
-import { LEGS, type Leg, parts } from "./legs.ts";
+import { LEGS, type Leg, parts, select } from "./legs.ts";
 import { greenKey, keptIn } from "./verdicts.ts";
 
 export type Scope = { compiler: string; build: boolean; now: Job[]; after: Job[]; skipped: string[] };
@@ -53,38 +54,49 @@ export function scope(tree: Pick<Tree, "leg" | "compiler">, cached: Set<string>,
   };
 }
 
-type Cache = { key: string; ref: string };
+/**
+ * Whether a run on `own` may go by a cache that was made on `ref`. What it restores: main's and its own, as GitHub has it.
+ * A verdict is read from the key alone, so a try, on which nothing depends, also takes those of other tries and of the
+ * branch its work stands on.
+ */
+export function counts(key: string, ref: string, own: string, verdicts: string): boolean {
+  if (ref === "refs/heads/main" || ref === own) return true;
+  return own.startsWith(TRY) && key.startsWith("green-") && (ref.startsWith(TRY) || ref === verdicts);
+}
+const TRY = "refs/heads/try/";
 
-/** Cache keys readable from this run: main's, and this pull request's own. GitHub scopes them the same way. */
-async function cachedKeys(): Promise<Set<string>> {
-  const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: ref, GITHUB_API_URL: api } = process.env;
-  if (!repo || !token || !ref) throw new Error("not in GitHub Actions: GITHUB_REPOSITORY, GITHUB_TOKEN and GITHUB_REF are unset");
+async function cachedKeys(verdicts: string): Promise<Set<string>> {
+  const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: own, GITHUB_API_URL: api } = process.env;
+  if (!repo || !token || !own) throw new Error("not in GitHub Actions: GITHUB_REPOSITORY, GITHUB_TOKEN and GITHUB_REF are unset");
   const keys = new Set<string>();
-  for (const from of new Set(["refs/heads/main", ref])) {
-    for (const prefix of ["green-", "spec-lang-"]) {
-      for (let page = 1; ; page++) {
-        const query = new URLSearchParams({ key: prefix, ref: from, per_page: "100", page: String(page) });
-        const reply = await fetch(`${api}/repos/${repo}/actions/caches?${query}`, { headers: { authorization: `Bearer ${token}` } });
-        if (!reply.ok) throw new Error(`the caches API answered ${reply.status}`);
-        const { actions_caches: caches } = (await reply.json()) as { actions_caches: Cache[] };
-        for (const c of caches) keys.add(c.key);
-        if (caches.length < 100) break;
-      }
+  for (const prefix of ["green-", "spec-lang-"]) {
+    for (let page = 1; ; page++) {
+      const query = new URLSearchParams({ key: prefix, per_page: "100", page: String(page) });
+      const reply = await fetch(`${api}/repos/${repo}/actions/caches?${query}`, { headers: { authorization: `Bearer ${token}` } });
+      if (!reply.ok) throw new Error(`the caches API answered ${reply.status}`);
+      const { actions_caches: caches } = (await reply.json()) as { actions_caches: { key: string; ref: string }[] };
+      for (const { key, ref } of caches) if (counts(key, ref, own, verdicts)) keys.add(key);
+      if (caches.length < 100) break;
     }
   }
   return keys;
 }
 
 if (import.meta.main) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { all: { type: "boolean" }, verdicts: { type: "string", default: "" } },
+  });
+  const legs = select(positionals);
   let cached = new Set<string>();
-  if (!process.argv.includes("--all")) {
+  if (!values.all) {
     try {
-      cached = await cachedKeys();
+      cached = await cachedKeys(values.verdicts);
     } catch (e) {
       console.error(`scope: ${(e as Error).message}; running every leg`);
     }
   }
-  const s = scope(new Tree(), cached);
+  const s = scope(new Tree(), cached, legs);
   console.log(`compiler=${s.compiler}`);
   console.log(`build=${s.build}`);
   console.log(`now=${JSON.stringify(s.now)}`);

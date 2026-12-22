@@ -2,12 +2,12 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
-import { ROOT } from "../lib/files.ts";
+import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
-import { matching, Tree, treeFiles } from "./inputs.ts";
+import { matching, Tree } from "./inputs.ts";
 import { COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
-import { compilerKey, type Job, pack, scope } from "./scope.ts";
+import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { keep, reuse } from "./target.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
 
@@ -256,6 +256,21 @@ describe("what cargo built in an earlier run", () => {
     keep(new Tree(later, root), root);
     reuse(checkout(later, now), root);
     expect(dated(all, second)).toEqual(["src", "src/b", "src/a/one.rs", "src/b/new.rs"]);
+  });
+});
+
+describe("a cache made elsewhere", () => {
+  const [main, pull, other, mine] = ["refs/heads/main", "refs/pull/1/merge", "refs/pull/2/merge", "refs/heads/try/ana"];
+  it("counts for a pull request when it is its own or main's, whatever it is asked to read", () => {
+    for (const key of ["green-a-1", "spec-lang-1"])
+      expect([main, pull, other, mine].filter((ref) => counts(key, ref, pull, other))).toEqual([main, pull]);
+  });
+
+  it("counts for a try as a verdict, never as something to restore", () => {
+    const from = (key: string) =>
+      [main, pull, other, mine, "refs/heads/try/bo", "refs/heads/x"].filter((ref) => counts(key, ref, mine, pull));
+    expect(from("green-a-1")).toEqual([main, pull, mine, "refs/heads/try/bo"]);
+    expect(from("spec-lang-1")).toEqual([main, mine]);
   });
 });
 

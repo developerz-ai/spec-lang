@@ -10,17 +10,35 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Every leg from scratch: catches what moves without a commit, like the runner image.
+  # From scratch: catches what moves without a commit, like the runner image.
   schedule:
     - cron: "41 4 * * 1"
   workflow_dispatch:
+    inputs:
+      scratch:
+        description: Every leg, and nothing from a cache; bin/try says false
+        type: boolean
+        default: true
+      legs:
+        description: Only these legs or areas, with a space between them
+        type: string
+        default: ""
+      verdicts:
+        description: A ref whose green verdicts count here too, like refs/pull/1/merge
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || (startsWith(github.ref, 'refs/heads/try/') && github.ref) || github.run_id }}
   cancel-in-progress: true
+
+env:
+  SCRATCH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scratch) }}
+  # A branch of bin/try may read the caches of main and its own, no other branch may read its: only small ones are kept.
+  TRY: ${{ startsWith(github.ref, 'refs/heads/try/') }}
 
 jobs:
   scope:
@@ -44,10 +62,12 @@ jobs:
       - id: scope
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FROM_SCRATCH: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          LEGS: ${{ inputs.legs }}
+          VERDICTS: ${{ inputs.verdicts }}
         run: |
-          flags=()
-          if [[ $FROM_SCRATCH == true ]]; then flags+=(--all); fi
+          read -ra legs <<< "$LEGS"
+          flags=("--verdicts=$VERDICTS" "${legs[@]}")
+          if [[ $SCRATCH == true ]]; then flags+=(--all); fi
           bun scripts/gate/scope.ts "${flags[@]}" 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) >> "$GITHUB_OUTPUT"
 
   toolchain:
@@ -75,9 +95,9 @@ jobs:
           path: tmp/toolchain
           key: ${{ needs.scope.outputs.compiler }}
       # The legs wait for the whole job, but it is short: what is built here is for the next run.
-      - if: steps.rust.outputs.hit != 'true'
+      - if: steps.rust.outputs.hit != 'true' && env.TRY != 'true'
         run: bun scripts/gate/target.ts keep
-      - if: steps.rust.outputs.hit != 'true'
+      - if: steps.rust.outputs.hit != 'true' && env.TRY != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

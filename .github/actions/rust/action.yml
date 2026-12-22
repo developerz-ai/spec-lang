@@ -29,7 +29,7 @@ runs:
     - if: steps.installed.outputs.cache-hit != 'true'
       shell: bash
       run: rustup toolchain install
-    - if: steps.installed.outputs.cache-hit != 'true'
+    - if: steps.installed.outputs.cache-hit != 'true' && env.TRY != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.rustup/toolchains/${{ steps.pin.outputs.channel }}-x86_64-unknown-linux-gnu
@@ -43,7 +43,7 @@ runs:
       run: bun scripts/gate/target.ts key "$JOB" >> "$GITHUB_OUTPUT"
     # A pull request reads its own and main's. A run from scratch reads none.
     - id: target
-      if: inputs.target != '' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+      if: inputs.target != '' && env.SCRATCH != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

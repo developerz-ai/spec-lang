@@ -1,0 +1,206 @@
+// The gate on GitHub's machines, for work that has not landed. Usage: bin/try --help
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { privateIn } from "../docs/private.ts";
+import { ROOT } from "../lib/files.ts";
+import { lock } from "../lib/lock.ts";
+import { failure } from "../pr/state.ts";
+import { cancel, dispatch, jobs, logOf, POLL_MS, pullRef, type Run, runs } from "./github.ts";
+
+/** So many tries may run at once: the others stand in line. */
+const AT_ONCE = 2;
+
+const HELP = `Usage: bin/try [leg|area]... [--name N] [--onto BRANCH] [--commit C] [--repo DIR]
+
+Runs bin/check on GitHub for the files as they stand: the legs named, or every leg that is not green yet for what it
+reads. The files are PUBLIC from then on: they are scanned for anything private or secret first, pushed as one commit to
+the branch try/<name>, and the branch is deleted at the end. A red job is shown at once, with the end of its log.
+At most ${AT_ONCE} tries run at a time, and none starts while jobs of a pull request wait for a machine; the others stand in line.
+
+  --name N       whose try it is; a new one of the same name ends the one before (default: the current branch)
+  --onto BRANCH  a published branch the work stands on, whose green verdicts count (default: the current one, else main)
+  --commit C     this commit instead of the files as they stand
+  --repo DIR     the repository with the commit and the remote \`origin\` (default: this one)
+
+Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
+
+/** So long a job may wait for a machine before machines count as short. */
+const PATIENCE_MS = 30_000;
+const TAIL = 30;
+
+class Git {
+  constructor(private readonly dir: string) {}
+  private spawn(args: string[], index?: string) {
+    return Bun.spawnSync(["git", ...args], { cwd: this.dir, env: index ? { ...process.env, GIT_INDEX_FILE: index } : process.env });
+  }
+  ok(...args: string[]): boolean {
+    return this.spawn(args).exitCode === 0;
+  }
+  bytes(args: string[], index?: string): Buffer {
+    const r = this.spawn(args, index);
+    if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
+    return r.stdout;
+  }
+  run(...args: string[]): string {
+    return this.bytes(args).toString().trim();
+  }
+
+  /** The files as they stand, without what is ignored, as a tree; the index stays as it is. */
+  standing(): string {
+    const dir = mkdtempSync(join(tmpdir(), "try-"));
+    try {
+      const index = join(dir, "index");
+      this.bytes(["read-tree", "HEAD"], index);
+      this.bytes(["add", "-A", ":/"], index);
+      return this.bytes(["write-tree"], index).toString().trim();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  }
+}
+
+/** The only place that names a branch to push to or to delete: nothing outside try/ can come out of it. */
+export function tryRef(name: string): string {
+  if (!/^[A-Za-z0-9][\w.-]*$/.test(name) || name.includes("..") || /\.(lock)?$/.test(name))
+    throw new Error(`--name ${name}: letters, digits, \`-\`, \`_\` and \`.\``);
+  return `refs/heads/try/${name}`;
+}
+
+/** What the published commit does not have yet, scanned; a line for each place that must not be published. */
+function scan(git: Git, published: string, commit: string): string[] {
+  const files = git.bytes(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", published, commit]).toString();
+  return files
+    .split("\0")
+    .filter(Boolean)
+    .flatMap((file) => privateIn(file, git.bytes(["cat-file", "blob", `${commit}:${file}`])));
+}
+
+/** Why no try may start now; nothing when one may. */
+async function why(own: string): Promise<string | undefined> {
+  const open = (await runs()).filter((r) => !r.done);
+  const tries = open.filter((r) => r.branch.startsWith("try/") && r.branch !== own);
+  if (tries.length >= AT_ONCE) return `${tries.map((r) => r.branch).join(" and ")} run`;
+  for (const r of open.filter((r) => !r.branch.startsWith("try/"))) {
+    const waits = (await jobs(r.id)).some((j) => j.status === "queued" && Date.now() - j.since > PATIENCE_MS);
+    if (waits) return `jobs of ${r.branch} wait for a machine`;
+  }
+}
+
+async function found(sha: string): Promise<Run> {
+  for (const end = Date.now() + 90_000; Date.now() < end; await Bun.sleep(POLL_MS / 5)) {
+    const run = (await runs()).find((r) => r.sha === sha);
+    if (run) return run;
+  }
+  throw new Error("GitHub started no run within 90 seconds");
+}
+
+/** Shows each red job as it ends; the run at its end. */
+async function watch(run: Run): Promise<number> {
+  const seen = new Set<number>();
+  for (;;) {
+    const now = (await runs()).find((r) => r.id === run.id);
+    const all = await jobs(run.id);
+    for (const job of all.filter((j) => j.status === "completed" && !seen.has(j.id))) {
+      seen.add(job.id);
+      // The last job only reports the others.
+      if (["success", "skipped", "cancelled"].includes(job.conclusion ?? "") || job.name === "check") continue;
+      console.log(`✗ ${job.name}   here: bin/check ${job.name}   ${job.url}`);
+      for (const line of failure(logOf(job.id)).slice(-TAIL)) console.log(`  ${line}`);
+    }
+    if (now?.done) {
+      const red = all.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out").map((j) => j.name);
+      if (now.conclusion === "success") console.log(`✔ green: ${all.length} jobs   ${run.url}`);
+      else console.log(`${now.conclusion}: ${red.filter((n) => n !== "check").join(", ")}   ${run.url}`);
+      return now.conclusion === "success" ? 0 : 1;
+    }
+    await Bun.sleep(POLL_MS);
+  }
+}
+
+async function main(): Promise<number> {
+  const { values, positionals: legs } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      name: { type: "string" },
+      onto: { type: "string" },
+      commit: { type: "string" },
+      repo: { type: "string", default: ROOT },
+    },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
+  const git = new Git(values.repo);
+  const [, repo] = /github\.com[:/](.+?)(?:\.git)?$/.exec(git.run("remote", "get-url", "origin")) ?? [];
+  if (repo) process.env.GH_REPO = repo;
+
+  const current = git.run("branch", "--show-current");
+  const ref = tryRef(values.name ?? current.replaceAll("/", "-"));
+  const branch = ref.replace("refs/heads/", "");
+  const publishedAt = (name: string) => (name ? git.run("ls-remote", "origin", `refs/heads/${name}`).split("\t")[0] : undefined);
+  const onto = values.onto ?? (publishedAt(current) ? current : "main");
+  const published = publishedAt(onto);
+  if (!published) throw new Error(`origin has no branch ${onto}`);
+  if (!git.ok("cat-file", "-e", `${published}^{commit}`)) git.run("fetch", "--quiet", "--no-write-fetch-head", "origin", published);
+
+  // One commit on what is published already: no commit of this machine is published with it.
+  const tree = values.commit ? git.run("rev-parse", `${values.commit}^{tree}`) : git.standing();
+  const sha = git.run("commit-tree", tree, "-p", published, "-m", `${branch}: not landed, deleted when its run ends`);
+  const hits = scan(git, published, sha);
+  if (hits.length > 0) {
+    console.error(`nothing was pushed, this must not be published:\n  ${hits.join("\n  ")}`);
+    return 1;
+  }
+
+  let run: Run | undefined;
+  let pushed = false;
+  const end = () => {
+    // Only what this call has pushed: a newer try of the name may have taken the branch.
+    if (pushed && !git.ok("push", "--quiet", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`))
+      console.log(`${branch} is another try's now`);
+    pushed = false;
+  };
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.on(signal, () => {
+      if (run) cancel(run.id);
+      end();
+      process.exit(130);
+    });
+
+  try {
+    const line = await lock(join(git.run("rev-parse", "--path-format=absolute", "--git-common-dir"), "try.lock"), () =>
+      console.log("in line"),
+    );
+    try {
+      for (let told = "", reason = await why(branch); reason; reason = await why(branch)) {
+        if (reason !== told) console.log(`waiting: ${reason}`);
+        told = reason;
+        await Bun.sleep(POLL_MS);
+      }
+      git.run("push", "--quiet", "--force", "origin", `${sha}:${ref}`);
+      pushed = true;
+      await dispatch(branch, { scratch: "false", legs: legs.join(" "), verdicts: pullRef(onto) });
+      run = await found(sha);
+    } finally {
+      line();
+    }
+    console.log(`${branch} runs: ${run.url}`);
+    return await watch(run);
+  } finally {
+    end();
+  }
+}
+
+if (import.meta.main) {
+  try {
+    process.exit(await main());
+  } catch (e) {
+    const error = e as Error & { code?: string };
+    console.error(`bin/try: ${error.message}`);
+    process.exit(error.code?.startsWith("ERR_PARSE_ARGS") ? 2 : 1);
+  }
+}

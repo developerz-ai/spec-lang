@@ -5,9 +5,9 @@
 // so a result is kept under the hash of the three and an unchanged program is not built again.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
 import { type Checks, differences, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
-import { lock } from "./lock.ts";
 import { type Pool, shards } from "./pool.ts";
 import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
 import type { Program } from "./programs.ts";

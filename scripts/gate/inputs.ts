@@ -1,16 +1,8 @@
 // The content hash of what a leg reads. Same hash, same verdict: nothing outside it may decide a leg.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT } from "../lib/files.ts";
+import { ROOT, treeFiles } from "../lib/files.ts";
 import { COMMON_INPUTS, COMPILER_INPUTS, type Leg } from "./legs.ts";
-
-/** Every tracked or new file that is not ignored, sorted by path; a deleted one is left out. */
-export function treeFiles(root = ROOT): string[] {
-  const git = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root });
-  if (git.exitCode !== 0) throw new Error(`git ls-files failed: ${git.stderr.toString().trim()}`);
-  const names = new Set(git.stdout.toString().split("\0").filter(Boolean));
-  return [...names].filter((f) => statSync(join(root, f), { throwIfNoEntry: false })?.isFile()).sort();
-}
 
 /** The files globs name; a glob that starts with `!` takes files out, and order does not matter. */
 export function matching(globs: string[], files: string[]): string[] {

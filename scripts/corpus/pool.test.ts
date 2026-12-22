@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lock } from "./lock.ts";
+import { lock } from "../lib/lock.ts";
 import { Pool, shards } from "./pool.ts";
 import { capture } from "./process.ts";
 import { against } from "./target.ts";
@@ -108,7 +108,7 @@ describe("the lock", () => {
     const path = join(dir, "rust");
     // Each round leaves a dead process's lock, as a run that was killed does, and all of them go for it together.
     const waiter = `
-      const { lock } = await import(${JSON.stringify(join(import.meta.dir, "lock.ts"))});
+      const { lock } = await import(${JSON.stringify(join(import.meta.dir, "../lib/lock.ts"))});
       const { mkdirSync, rmdirSync, writeFileSync } = await import("node:fs");
       while (Date.now() < Number(process.argv[1])) {}
       const release = await lock(${JSON.stringify(path)}, () => {});

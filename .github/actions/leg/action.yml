@@ -69,7 +69,7 @@ runs:
     - name: clang, as downloaded before
       id: clang
       if: contains(inputs.tools, ',clang,')
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/clang
         key: clang-20-ubuntu-24.04
@@ -81,6 +81,12 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends --download-only -o "Dir::Cache::Archives=$PWD/tmp/clang-apt" clang-20
         cp tmp/clang-apt/*.deb tmp/clang/
+    - name: keep them
+      if: contains(inputs.tools, ',clang,') && steps.clang.outputs.cache-hit != 'true' && env.TRY != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/clang
+        key: clang-20-ubuntu-24.04
     - name: clang
       if: contains(inputs.tools, ',clang,')
       shell: bash
@@ -112,7 +118,7 @@ runs:
         LEGS: ${{ inputs.name }}
       run: echo "leg=$(tr ' ' '\n' <<< "$LEGS" | sed -n '/^corpus-/p' | paste -sd+)" >> "$GITHUB_OUTPUT"
     - name: corpus results of earlier commits
-      if: steps.corpus.outputs.leg != '' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+      if: steps.corpus.outputs.leg != '' && env.SCRATCH != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/corpus/results
@@ -153,7 +159,7 @@ runs:
         key: ${{ steps.green.outputs.key }}
 
     - name: keep the gems, also when a leg is red
-      if: "!cancelled() && steps.gems.outcome == 'success' && steps.gems.outputs.cache-hit != 'true'"
+      if: "!cancelled() && env.TRY != 'true' && steps.gems.outcome == 'success' && steps.gems.outputs.cache-hit != 'true'"
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -161,10 +167,10 @@ runs:
           pocs/*/out/ruby/vendor/bundle
         key: ${{ steps.gems.outputs.cache-primary-key }}
     - name: what this job built, for the next run
-      if: "!cancelled() && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+      if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
       shell: bash
       run: bun scripts/gate/target.ts keep
-    - if: "!cancelled() && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+    - if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

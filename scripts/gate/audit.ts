@@ -7,8 +7,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT } from "../lib/files.ts";
-import { matching, reads, treeFiles } from "./inputs.ts";
+import { ROOT, treeFiles } from "../lib/files.ts";
+import { matching, reads } from "./inputs.ts";
 import { type Leg, select, shardOf, UsageError } from "./legs.ts";
 
 /** The files a trace says were opened, by the name the system gives the descriptor: `openat(...) = 3</a/b>`. */
