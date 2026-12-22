@@ -8,6 +8,7 @@ mod choice;
 mod compare;
 mod expr;
 mod known;
+mod number;
 mod pattern;
 mod place;
 pub mod prec;

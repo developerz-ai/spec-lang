@@ -7,6 +7,7 @@ mod app;
 mod checks;
 mod code;
 mod decl;
+mod drawn;
 mod file;
 mod layout;
 mod machine;
@@ -18,6 +19,7 @@ mod plan;
 mod pretend;
 mod program;
 mod project;
+mod runtime;
 mod types;
 
 use file::Printed;
@@ -46,7 +48,7 @@ impl Printer for TypeScript {
         let mut files = Project::new();
         project::common(&mut files, "spec-lang-checks", "the program's checks");
         project::sources(&mut files, program(&plan)?)?;
-        files.finish()
+        project::finish(files)
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
@@ -70,7 +72,7 @@ fn program(plan: &Plan<'_>) -> Result<Vec<Printed>, Vec<Diag>> {
     printed.push(checks::checks_file(plan));
 
     let mut files = Vec::new();
-    let mut errors = Vec::new();
+    let mut errors = drawn::refused(plan);
     for file in printed {
         match file {
             Ok(f) => files.push(f),

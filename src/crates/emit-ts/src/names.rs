@@ -2,6 +2,8 @@
 //! file names another.
 
 use spec_lang_emit::{marks, names};
+use spec_lang_ir::num::F64;
+use spec_lang_lir::LTy;
 
 /// `next_no` as `nextNo`, never a word of the language.
 pub fn camel(name: &str) -> String {
@@ -95,6 +97,7 @@ const RESERVED: &[&str] = &[
     "JSON",
     "Promise",
     "Date",
+    "Uint8Array",
 ];
 
 /// A string literal, in the quotes the project's formatter gives it: double, unless the text holds more double quotes
@@ -141,9 +144,26 @@ fn escaped(c: char, out: &mut String) {
     }
 }
 
-/// A `bigint` literal.
-pub fn int_literal(n: i128) -> String {
-    format!("{n}n")
+/// A `bigint` literal. Nanoseconds are read in groups of three digits: `600_000_000_000n`.
+pub fn int_literal(n: i128, ty: &LTy) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
+    for (i, digit) in digits.chars().enumerate() {
+        if *ty == LTy::Time && i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('_');
+        }
+        out.push(digit);
+    }
+    out + "n"
+}
+
+/// A `number` literal: the shortest digits that read back.
+pub fn float_literal(x: F64) -> String {
+    match x.get() {
+        x if x.is_nan() => "Number.NaN".into(),
+        x if x.is_infinite() => if x > 0.0 { "Number.POSITIVE_INFINITY" } else { "Number.NEGATIVE_INFINITY" }.into(),
+        _ => x.to_string().trim_end_matches(".0").to_string(),
+    }
 }
 
 /// The path from the directory of `from` to `to`, both relative to the project root, as an import specifier.

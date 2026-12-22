@@ -18,24 +18,24 @@ function overflow(): never {
 }
 
 /** A result, which must be an Int. */
-function exact(n: bigint): Int {
+export function fits(n: bigint): Int {
   return isInt(n) ? n : overflow();
 }
 
 export function add(a: Int, b: Int): Int {
-  return exact(a + b);
+  return fits(a + b);
 }
 
 export function sub(a: Int, b: Int): Int {
-  return exact(a - b);
+  return fits(a - b);
 }
 
 export function mul(a: Int, b: Int): Int {
-  return exact(a * b);
+  return fits(a * b);
 }
 
 export function neg(a: Int): Int {
-  return exact(-a);
+  return fits(-a);
 }
 
 /** Floored modulo: the result has the sign of the divisor (`-1 mod 4 == 3`). */
@@ -52,7 +52,7 @@ export function pow(a: Int, b: Int): Int {
   if (b < 0n) stop("E-TYPE-MISMATCH", "a negative exponent");
   // Past these no power is an Int, and the exact one could take all memory.
   const most = a >= -1n && a <= 1n ? 0xffffffffn : 127n;
-  return b > most ? overflow() : exact(a ** b);
+  return b > most ? overflow() : fits(a ** b);
 }
 
 /** `/` on Int is an open choice: the program says how to round. */
@@ -82,7 +82,7 @@ export function bxor(a: Int, b: Int): Int {
 /** `a * 2^b`. */
 export function shl(a: Int, b: Int): Int {
   natural("shl", a, b);
-  return b > 127n ? overflow() : exact(a << b);
+  return b > 127n ? overflow() : fits(a << b);
 }
 
 /** `floor(a / 2^b)`. */

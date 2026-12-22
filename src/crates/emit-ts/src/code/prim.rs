@@ -7,25 +7,32 @@ use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Prim};
 
 /// How a primitive on `a`, `b` ... reads.
-enum Form<'t> {
-    /// `a op b`, a comparison.
-    Compared(&'static str),
+pub(super) enum Form<'t> {
+    /// `a op b`, a comparison; and the runtime's type whose order it is.
+    Compared(&'static str, &'static str),
+    /// `rt.T.compare(a, b) op 0`, `T` a type of the runtime.
+    Ordered(&'static str, &'static str),
     /// `rt.f(a, b)`.
     Runtime(&'static str),
+    /// `f(a, b)`, `f` JavaScript's own.
+    Call(&'static str),
     /// `rt.f(a, b, T)`, `T` the type whose value order the function uses.
-    Ordered(&'static str, &'t LTy),
+    By(&'static str, &'t LTy),
     /// `rt.f(a, T)` or `rt.f(a, T, true)`: whether the order is the other way round is the last argument.
     Sorted(&'static str, &'t LTy),
     /// `a.f(b)`.
     Method(&'static str),
     /// `a.f`.
     Property(&'static str),
+    /// Anything else.
+    Whole(Text),
 }
 
 impl Code<'_, '_, '_> {
-    /// A primitive on printed arguments; `written` are the expressions they come from, whose types an order needs.
-    pub(super) fn prim(&mut self, op: Prim, a: &[Text], written: &[&Expr]) -> Text {
-        use Form::{Compared, Method, Ordered, Property, Runtime, Sorted};
+    /// A primitive on printed arguments; `written` are the expressions they come from, whose types an order needs, and
+    /// `gives` is the type of the result.
+    pub(super) fn prim(&mut self, op: Prim, a: &[Text], written: &[&Expr], gives: &LTy) -> Text {
+        use Form::{By, Compared, Method, Property, Runtime, Sorted, Whole};
         let ty = |i: usize| written.get(i).map_or(&LTy::Unit, |e| &e.ty);
         let item = item_type(ty(0));
         let key = result_type(ty(1));
@@ -51,10 +58,10 @@ impl Code<'_, '_, '_> {
             Prim::IntBxor => Runtime("bxor"),
             Prim::IntShl => Runtime("shl"),
             Prim::IntShr => Runtime("shr"),
-            Prim::IntLt => Compared("<"),
-            Prim::IntLe => Compared("<="),
-            Prim::IntGt => Compared(">"),
-            Prim::IntGe => Compared(">="),
+            Prim::IntLt => Compared("<", "int"),
+            Prim::IntLe => Compared("<=", "int"),
+            Prim::IntGt => Compared(">", "int"),
+            Prim::IntGe => Compared(">=", "int"),
             Prim::IntAbs => Runtime("abs"),
             Prim::IntMin => Runtime("minInt"),
             Prim::IntMax => Runtime("maxInt"),
@@ -64,7 +71,11 @@ impl Code<'_, '_, '_> {
             Prim::TextGt => Runtime("textGt"),
             Prim::TextGe => Runtime("textGe"),
             Prim::TextSize => Runtime("textSize"),
-            Prim::TextBytes => Runtime("bytes"),
+            Prim::TextBytes if *gives == LTy::Bytes => Runtime("utf8"),
+            Prim::TextBytes => {
+                let bytes = self.runtime("utf8", &[arg(0).s]);
+                return self.runtime("byteList", &[bytes.s]);
+            }
             Prim::TextTrim => Runtime("trim"),
             Prim::TextLower => Method("toLowerCase"),
             Prim::TextStartsWith => Method("startsWith"),
@@ -73,9 +84,7 @@ impl Code<'_, '_, '_> {
             Prim::TextReplace => Runtime("replace"),
             Prim::TextTake => Runtime("takeText"),
             Prim::TextDrop => Runtime("dropText"),
-            Prim::ListSize => {
-                return Text::new(format!("BigInt({}.length)", arg(0).at(prec::CALL)), prec::CALL);
-            }
+            Prim::ListSize => Whole(Text::new(format!("BigInt({}.length)", arg(0).at(prec::CALL)), prec::CALL)),
             Prim::ListFirst => Runtime("first"),
             Prim::ListLast => Runtime("last"),
             Prim::ListGet => Runtime("get"),
@@ -90,20 +99,21 @@ impl Code<'_, '_, '_> {
             Prim::ListPosition => Runtime("position"),
             Prim::ListSum => Runtime("sum"),
             Prim::ListSumBy => Runtime("sumBy"),
-            Prim::ListMin => Ordered("min", item),
-            Prim::ListMax => Ordered("max", item),
-            Prim::ListMinBy => Ordered("minBy", key),
-            Prim::ListMaxBy => Ordered("maxBy", key),
-            Prim::ListContains if is_native(item) => Method("includes"),
+            Prim::ListMin => By("min", item),
+            Prim::ListMax => By("max", item),
+            Prim::ListMinBy => By("minBy", key),
+            Prim::ListMaxBy => By("maxBy", key),
+            // `includes` finds a NaN.
+            Prim::ListContains if is_native(item) || *item.bare() == LTy::Float => Method("includes"),
             Prim::ListContains => Runtime("contains"),
-            Prim::ListDistinct => Ordered("distinct", item),
+            Prim::ListDistinct => By("distinct", item),
             Prim::ListSort => Sorted("sort", item),
             Prim::ListSortBy => Sorted("sortBy", key),
             Prim::ListReversed => Method("toReversed"),
             Prim::ListTake => Runtime("take"),
             Prim::ListDrop => Runtime("drop"),
             Prim::ListZip => Runtime("zip"),
-            Prim::ListGroupBy => Ordered("groupBy", key),
+            Prim::ListGroupBy => By("groupBy", key),
             Prim::ListJoin => Method("join"),
             Prim::ListConcat => {
                 return Text::atom(format!("[...{}, ...{}]", arg(0).at(prec::AS), arg(1).at(prec::AS)));
@@ -133,20 +143,31 @@ impl Code<'_, '_, '_> {
             Prim::StepBefore => Property("before"),
             Prim::StepAfter => Property("after"),
             // `pending` refuses a program with any other.
-            _ => return Text::atom(UNPRINTED),
+            _ => match self.number_form(op, a, written) {
+                Some(form) => form,
+                None => return Text::atom(UNPRINTED),
+            },
         };
+        self.formed(form, a)
+    }
+
+    fn formed(&mut self, form: Form<'_>, a: &[Text]) -> Text {
+        use Form::{By, Call, Compared, Method, Ordered, Property, Runtime, Sorted, Whole};
+        let arg = |i: usize| a.get(i).cloned().unwrap_or_else(|| Text::atom("undefined"));
         let mut args: Vec<String> = a.iter().map(|x| x.s.clone()).collect();
         match form {
             // The linter refuses a comparison whose answer it knows; the program may write one.
-            Compared(sign) if is_decided(&arg(0), &arg(1)) => {
-                let order = self.out.rt("int.compare");
-                Text::new(format!("{order}({}) {sign} 0", args.join(", ")), prec::REL)
+            Compared(sign, of) if is_decided(&arg(0), &arg(1)) => self.formed(Ordered(of, sign), a),
+            Ordered(of, sign) => {
+                let order = self.runtime(&format!("{of}.compare"), &args);
+                Text::new(format!("{} {sign} 0", order.s), prec::REL)
             }
-            Compared(sign) => {
+            Compared(sign, _) => {
                 Text::new(format!("{} {sign} {}", arg(0).at(prec::REL), arg(1).at(prec::REL + 1)), prec::REL)
             }
             Runtime(f) => self.runtime(f, &args),
-            Ordered(f, of) => {
+            Call(f) => Text::new(format!("{f}({})", args.join(", ")), prec::CALL),
+            By(f, of) => {
                 args.push(self.out.type_value(of));
                 self.runtime(f, &args)
             }
@@ -161,6 +182,7 @@ impl Code<'_, '_, '_> {
                 prec::CALL,
             ),
             Property(p) => Text::new(format!("{}.{p}", arg(0).at(prec::CALL)), prec::CALL),
+            Whole(text) => text,
         }
     }
 }
@@ -168,15 +190,18 @@ impl Code<'_, '_, '_> {
 /// Whether two operands are the same text or both literals: whoever reads the comparison knows its answer.
 pub(super) fn is_decided(a: &Text, b: &Text) -> bool {
     let is_literal = |x: &Text| {
-        let digits = x.s.trim_start_matches('-');
-        x.s.starts_with(['"', '\'']) || digits.starts_with(|c: char| c.is_ascii_digit()) && digits.ends_with('n')
+        let digits = x.s.trim_start_matches('-').trim_end_matches('n').replace('_', "");
+        let named = x.s.starts_with("Number.") && !x.s.contains('(');
+        named
+            || x.s.starts_with(['"', '\''])
+            || digits.starts_with(|c: char| c.is_ascii_digit()) && digits.parse::<f64>().is_ok()
     };
     a.s == b.s || is_literal(a) && is_literal(b)
 }
 
 /// Whether `===` is the language's equality on the type.
 pub(super) fn is_native(t: &LTy) -> bool {
-    matches!(t, LTy::Int | LTy::Text | LTy::Bool | LTy::Unit)
+    matches!(t.bare(), LTy::Int | LTy::Text | LTy::Bool | LTy::Unit)
 }
 
 fn item_type(t: &LTy) -> &LTy {

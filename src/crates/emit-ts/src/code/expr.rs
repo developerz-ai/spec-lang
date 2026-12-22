@@ -1,7 +1,7 @@
 //! Expressions: which module prints each kind, and the plain ones: literals, names, texts, collections.
 
 use super::{Code, prec};
-use crate::names::{int_literal, string_literal, template_part};
+use crate::names::{float_literal, int_literal, string_literal, template_part};
 use crate::plan::is_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::{ConstId, TypeId};
@@ -15,8 +15,11 @@ impl Code<'_, '_, '_> {
         match &e.kind {
             ExprKind::Unit => Text::atom("null"),
             ExprKind::Bool(b) => Text::atom(b.to_string()),
-            ExprKind::Int(n) if *n < 0 => Text::new(int_literal(*n), prec::UNARY),
-            ExprKind::Int(n) => Text::atom(int_literal(*n)),
+            ExprKind::Int(n) => number(int_literal(*n, &e.ty)),
+            ExprKind::Float(x) => number(float_literal(*x)),
+            ExprKind::Bytes(b) => {
+                self.runtime("byteString", &[string_literal(&b.iter().map(|b| char::from(*b)).collect::<String>())])
+            }
             ExprKind::Text(t) => Text::atom(string_literal(t)),
             ExprKind::Interp(parts) => self.interp(parts),
             ExprKind::Local(n) => Text::atom(self.local(n, e.span).0),
@@ -43,10 +46,10 @@ impl Code<'_, '_, '_> {
             }
             ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
             ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
-            ExprKind::Prim { op, args, .. } => {
-                let texts: Vec<Text> = args.iter().map(|a| self.operand(*op, a)).collect();
-                self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
-            }
+            ExprKind::Prim { op, args, fits } => self.plain(*op, *fits, args).unwrap_or_else(|| {
+                let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
+                self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
+            }),
             ExprKind::Lambda(l) => self.lambda(l, e.span),
             ExprKind::CallLambda { callee, args } => self.call_lambda(callee, args),
             ExprKind::Field { recv, ty, index, .. } => {
@@ -90,12 +93,14 @@ impl Code<'_, '_, '_> {
             ExprKind::SetOf(xs) => self.set_of(&e.ty, xs),
             ExprKind::MapOf(pairs) => self.map_of(&e.ty, pairs),
             ExprKind::Range { lo, hi, inclusive } => {
-                let args = [self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
-                self.runtime("range", &args)
+                let mut args = vec![self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
+                if lo.ty == LTy::Int {
+                    return self.runtime("range", &args);
+                }
+                args.insert(0, self.out.type_value(&lo.ty));
+                self.runtime("rangeOf", &args)
             }
-            ExprKind::Float(_)
-            | ExprKind::Bytes(_)
-            | ExprKind::TryCall(_)
+            ExprKind::TryCall(_)
             | ExprKind::Project { .. }
             | ExprKind::Step { .. }
             | ExprKind::Look { .. }
@@ -141,7 +146,7 @@ impl Code<'_, '_, '_> {
                 Part::Show(x) => {
                     let value = self.expr(x).s;
                     let shown = match &x.ty {
-                        LTy::Text | LTy::Int | LTy::Bool => value,
+                        LTy::Text | LTy::Url | LTy::Token | LTy::Int | LTy::Bool => value,
                         t => format!("{}.show({value})", self.out.type_value(t)),
                     };
                     out.push_str(&format!("${{{shown}}}"));
@@ -175,6 +180,12 @@ impl Code<'_, '_, '_> {
         let entries: Vec<String> = pairs.iter().map(entry).collect();
         self.runtime(&format!("OrdMap.of{types}"), &[keys, format!("[{}]", entries.join(", "))])
     }
+}
+
+/// A number as written, which may have a sign.
+fn number(text: String) -> Text {
+    let prec = if text.starts_with('-') { prec::UNARY } else { Text::atom("").prec };
+    Text::new(text, prec)
 }
 
 /// `cond ? then : els`.

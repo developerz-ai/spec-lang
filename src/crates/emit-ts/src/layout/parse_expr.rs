@@ -26,7 +26,7 @@ pub fn binding(op: &str) -> Option<Prec> {
         "===" | "!==" => Prec::Equality,
         "<" | "<=" | ">" | ">=" => Prec::Relation,
         "+" | "-" => Prec::Sum,
-        "*" => Prec::Product,
+        "*" | "/" => Prec::Product,
         _ => return None,
     })
 }

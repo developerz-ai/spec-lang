@@ -1,5 +1,6 @@
 // The spec-lang runtime of the TypeScript printer. Generated code imports it as `rt`.
 
+export * from "./bytes.ts";
 export * from "./collections.ts";
 export * from "./failure.ts";
 export * from "./int.ts";

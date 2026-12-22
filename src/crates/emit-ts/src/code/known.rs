@@ -158,7 +158,11 @@ fn is_part(text: &str, root: &str) -> bool {
 
 /// A literal that is a type of its own.
 pub(super) fn is_literal(e: &Expr) -> bool {
-    matches!(e.kind, ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_))
+    match &e.kind {
+        ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_) => true,
+        ExprKind::Float(x) => x.get().is_finite(),
+        _ => false,
+    }
 }
 
 /// A read that gives the same value however often it is evaluated.

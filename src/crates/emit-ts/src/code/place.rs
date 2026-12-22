@@ -13,7 +13,7 @@ use spec_lang_emit::names::value_word;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind, Place, PlaceRoot, PlaceStep};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, Prim, walk};
+use spec_lang_lir::{DTy, LTy, Prim, walk};
 use spec_lang_syntax::Span;
 
 /// What is put at a place.
@@ -199,8 +199,13 @@ impl Code<'_, '_, '_> {
         let Some(check) = check else { return self.applied(now, op, args) };
         let (claims, base) = changed_claims(lir, check);
         let item = match base {
-            DTy::List(x) | DTy::Set(x) if !facts.check_is_trivial(x) => Some(x),
-            _ => None,
+            DTy::List(x) | DTy::Set(x) => Some(&**x).filter(|x| !facts.check_is_trivial(x)),
+            DTy::Map(..) => None,
+            // A size is one of the whole.
+            _ => {
+                let value = self.applied(now, op, args);
+                return self.checked(check, None, value);
+            }
         };
         match (op, item) {
             (Prim::ListPush | Prim::SetInsert, Some(item)) => {
@@ -224,7 +229,7 @@ impl Code<'_, '_, '_> {
 
     fn applied(&mut self, now: &str, op: Prim, args: Vec<Text>) -> String {
         let all: Vec<Text> = std::iter::once(Text::atom(now)).chain(args).collect();
-        self.prim(op, &all, &[]).s
+        self.prim(op, &all, &[], &LTy::Unit).s
     }
 
     /// What the value `depth` steps into the place is called: by its record's name when the next step is a field.

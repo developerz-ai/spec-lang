@@ -13,6 +13,9 @@ use spec_lang_syntax::Span;
 const RUNTIME: &str = "src/runtime/index.ts";
 const MACHINE: &str = "src/machine.ts";
 
+/// The built-in module, whose types the runtime declares.
+const CORE: ModuleId = ModuleId(0);
+
 pub const DO_NOT_EDIT: &str = "Do not edit: change the spec and build again.";
 
 #[derive(Debug)]
@@ -98,6 +101,9 @@ impl<'a, 'l> Out<'a, 'l> {
     pub fn decl_type(&mut self, info: &Info) -> String {
         let plan = self.plan;
         let name = plan.name(info);
+        if info.module == CORE {
+            return self.rt_type(name);
+        }
         if Some(info.module) == self.module {
             return name.to_string();
         }
@@ -126,6 +132,9 @@ impl<'a, 'l> Out<'a, 'l> {
 
     /// A value of `module` from this file.
     fn of_module(&mut self, module: ModuleId, name: &str) -> String {
+        if module == CORE {
+            return self.rt(name);
+        }
         if Some(module) == self.module {
             return name.to_string();
         }

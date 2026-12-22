@@ -348,7 +348,7 @@ pub fn changed_claims<'d>(lir: &'d Lir, d: &'d DTy) -> (Vec<ClaimId>, &'d DTy) {
 /// A literal a constant can hold without computing anything.
 pub fn is_literal(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Unit => true,
+        ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Text(_) | ExprKind::Unit => true,
         ExprKind::Prim { op: Prim::IntNeg, args, .. } => {
             matches!(args.as_slice(), [Expr { kind: ExprKind::Int(_), .. }])
         }

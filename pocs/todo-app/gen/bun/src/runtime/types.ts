@@ -46,13 +46,10 @@ export class BoolType extends Type<boolean> {
   }
 }
 
-export class IntType extends Type<Int> {
-  readonly key: string = "Int";
+/** A type whose values are whole numbers: `Int`, and every type stored as one. */
+export abstract class WholeType extends Type<Int> {
   compare(a: Int, b: Int): number {
     return a < b ? -1 : a > b ? 1 : 0;
-  }
-  show(v: Int): string {
-    return v.toString();
   }
   /** No result is too large; a number from outside the program can be. */
   override conform(v: Int): string | undefined {
@@ -60,8 +57,15 @@ export class IntType extends Type<Int> {
   }
 }
 
+export class IntType extends WholeType {
+  readonly key: string = "Int";
+  show(v: Int): string {
+    return v.toString();
+  }
+}
+
 export class TextType extends Type<string> {
-  readonly key = "Text";
+  readonly key: string = "Text";
   compare(a: string, b: string): number {
     return sign(compareText(a, b));
   }
@@ -539,7 +543,7 @@ export const func = new FuncType();
 /** Composite types are made once per element type, so equal types are one object. */
 const made = new Map<string, Type>();
 
-function once<T extends Type>(key: string, make: () => T): T {
+export function once<T extends Type>(key: string, make: () => T): T {
   let t = made.get(key);
   if (t === undefined) {
     t = make();

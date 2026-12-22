@@ -34,7 +34,7 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
     }
     scripts(&mut files, &model, &runtimes);
     project::sources(&mut files, printed)?;
-    files.finish()
+    project::finish(files)
 }
 
 /// `src/app.ts`: the manifest as data.

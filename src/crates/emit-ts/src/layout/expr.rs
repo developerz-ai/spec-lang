@@ -143,7 +143,13 @@ fn under(inner: &str, outer: &str, right: bool) -> bool {
 /// Whether `a inner b outer c` is laid out as one row of three operands.
 fn flattens(outer: &str, inner: &str) -> bool {
     let prec = binding(outer);
-    prec == binding(inner) && prec != Some(Prec::Equality)
+    prec == binding(inner)
+        && match prec {
+            Some(Prec::Equality) => false,
+            // `(a * b) / c`
+            Some(Prec::Product) => inner == outer,
+            _ => true,
+        }
 }
 
 // ---- operators ---------------------------------------------------------------------------------------

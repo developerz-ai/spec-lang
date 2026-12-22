@@ -66,7 +66,7 @@ export function isTitle(t: string): boolean {
   return (
     rt.textSize(rt.trim(t)) >= 1n &&
     rt.textSize(t) <= 200n &&
-    rt.bytes(t).every((it: bigint) => it >= 32n && it !== 127n) &&
+    rt.byteList(rt.utf8(t)).every((it: bigint) => it >= 32n && it !== 127n) &&
     !t.includes("") &&
     !t.includes("\u2028") &&
     !t.includes("\u2029")
@@ -84,7 +84,9 @@ export function isTag(t: string): boolean {
       if (!(right <= right2)) return false;
       return true;
     })() &&
-    rt.bytes(t).every((it: bigint) => (97n <= it && it <= 122n) || (48n <= it && it <= 57n) || it === 45n) &&
+    rt
+      .byteList(rt.utf8(t))
+      .every((it: bigint) => (97n <= it && it <= 122n) || (48n <= it && it <= 57n) || it === 45n) &&
     !t.startsWith("-")
   );
 }

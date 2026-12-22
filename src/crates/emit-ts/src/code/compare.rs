@@ -20,7 +20,7 @@ impl Code<'_, '_, '_> {
         for (op, right) in links {
             let sides = if op.is_containment() { [right, left] } else { [left, right] };
             let texts = sides.map(|x| self.operand(*op, x));
-            parts.push(self.prim(*op, &texts, &sides));
+            parts.push(self.prim(*op, &texts, &sides, &LTy::Bool));
             left = right;
         }
         super::all_of(parts)
@@ -44,7 +44,7 @@ impl Code<'_, '_, '_> {
                 let right = (c.hold("right", &value, Some(&right.ty)), right);
                 let sides = if op.is_containment() { [&right, &left] } else { [&left, &right] };
                 let texts = sides.map(|(name, _)| Text::atom(name.clone()));
-                let held = c.prim(*op, &texts, &sides.map(|(_, x)| *x)).at(prec::UNARY);
+                let held = c.prim(*op, &texts, &sides.map(|(_, x)| *x), &LTy::Bool).at(prec::UNARY);
                 c.line(format!("if (!{held}) return false;"));
                 left = right;
             }
@@ -65,7 +65,9 @@ impl Code<'_, '_, '_> {
         let [a, b] = sides;
         let sign = if op == Prim::Ne { "!==" } else { "===" };
         // TypeScript refuses a comparison whose answer it knows; the program may write one.
-        if is_native(ty) && !is_decided(&a, &b) {
+        // JavaScript's NaN is not itself; next to a literal, which is none, that is no matter.
+        let floats = *ty.bare() == LTy::Float && written.iter().flatten().any(|e| is_literal(e));
+        if (is_native(ty) || floats) && !is_decided(&a, &b) {
             let [a, b] = match written {
                 [_, Some(e)] if is_literal(e) => [self.comparable(a, &b.s, ty), b],
                 [Some(e), _] if is_literal(e) => {
