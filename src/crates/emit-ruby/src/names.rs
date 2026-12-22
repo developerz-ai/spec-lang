@@ -123,9 +123,9 @@ fn method(name: &str) -> String {
 }
 
 /// The parameters of one declaration, as its signature and its calls by keyword name them.
-pub(crate) fn params(params: &[Param]) -> Vec<String> {
+pub(crate) fn params<'a>(params: impl IntoIterator<Item = &'a Param>) -> Vec<String> {
     let mut names = Unique::new("_");
-    params.iter().map(|p| names.take(&local(&p.name))).collect()
+    params.into_iter().map(|p| names.take(&local(&p.name))).collect()
 }
 
 /// The members of one record or one variant. A value has no `name` of its own, so a field may be called that.

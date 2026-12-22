@@ -171,12 +171,11 @@ impl Fx<'_> {
     }
 }
 
-/// The defaults of a rule's parameters: a machine that calls a rule by name fills in what is absent.
-pub(crate) fn default(g: &Gen<'_>, params: &[Param], at: usize) -> R<Option<String>> {
-    let Some(p) = params.get(at) else { return Ok(None) };
-    let Some(d) = p.default.as_ref().filter(|_| g.lir.kernel.is_some()) else { return Ok(None) };
+/// `default: ->(text) { text.size }`: takes the arguments before it.
+pub(crate) fn default(g: &Gen<'_>, params: &[&Param], at: usize) -> R<Option<String>> {
+    let Some(d) = params.get(at).and_then(|p| p.default.as_ref()) else { return Ok(None) };
     let mut fx = Fx::outside(g);
-    let names = names::params(params);
+    let names = names::params(params.iter().copied());
     params.iter().zip(&names).take(at).for_each(|(p, ruby)| fx.bind_named(&p.name, ruby));
     let value = fx.value_lines(d)?;
     Ok(Some(format!("default: {}", crate::expr::lambda_text(&names[..at], &value))))

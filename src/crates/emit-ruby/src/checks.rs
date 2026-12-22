@@ -7,9 +7,9 @@ use crate::expr::lambda_text;
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
+use crate::program::pretend_name;
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::node::{Expected, Expr, ExprKind};
-use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
 
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
@@ -82,7 +82,15 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
                     let call = f.scoped(|f| f.value_lines(call))?;
                     code::block("SUITE.does", &[], &call).s
                 }
-                Given::Install { .. } => UNPRINTED.into(),
+                Given::Install { pretend, args } => {
+                    let head = format!("SUITE.with({})", code::string(&pretend_name(g.lir, *pretend)));
+                    let absent =
+                        |a: &Option<Expr>| if let Some(a) = a { Ok(f.expr(a)?.s) } else { Ok("Spec::ABSENT".into()) };
+                    match args.iter().map(absent).collect::<R<Vec<_>>>()?.as_slice() {
+                        [] => head,
+                        told => code::block(&head, &[], &[code::list("", "[", told, "]")]).s,
+                    }
+                }
             });
         }
         args.push(format!("given: {}", code::list("", "[", &given, "]")));

@@ -8,10 +8,11 @@ use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
 use spec_lang_emit::model::stored;
+use spec_lang_ir::PretendId;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Handler, Info, Manifest, OpKind, Param};
+use spec_lang_lir::{Handler, Info, Lir, Manifest, OpKind, Param, Pretend};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -91,6 +92,9 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     for h in &lir.handlers {
         entries.push(handler(g, h)?);
     }
+    for id in (0..lir.pretends.len() as u32).map(PretendId) {
+        entries.push(pretend(g, id)?);
+    }
     for a in &lir.apps {
         entries.push(app(g, a));
     }
@@ -127,18 +131,25 @@ fn why(info: &Info) -> Option<String> {
     info.why.as_ref().map(|why| format!("why: {}", code::string(why)))
 }
 
-/// `[p.param("title", -> { Title }), p.param("tags", -> { ... }, optional: true)]`.
+/// `[p.param("title", -> { Title }), p.param("tags", -> { ... }, optional: true)]`. A machine with a schedule calls a rule
+/// by its name and fills in what is absent, so there the defaults stand here too.
 fn params(fx: &mut Fx<'_>, params: &[Param]) -> R<String> {
-    let mut out = Vec::new();
-    for (i, p) in params.iter().enumerate() {
-        let mut args = vec![code::string(&p.name), thunk(&fx.dty(&p.check)?)];
-        if p.default.is_some() {
-            args.push("optional: true".into());
-            args.extend(schedule::default(fx.g, params, i)?);
+    let all: Vec<&Param> = params.iter().collect();
+    let filled = fx.g.lir.kernel.is_some();
+    let described = |i: usize| param(fx, &all, i, filled);
+    Ok(code::list("", "[", &(0..all.len()).map(described).collect::<R<Vec<_>>>()?, "]"))
+}
+
+fn param(fx: &mut Fx<'_>, params: &[&Param], at: usize, filled: bool) -> R<String> {
+    let p = params[at];
+    let mut args = vec![code::string(&p.name), thunk(&fx.dty(&p.check)?)];
+    if p.default.is_some() {
+        args.push("optional: true".into());
+        if filled {
+            args.extend(schedule::default(fx.g, params, at)?);
         }
-        out.push(code::call("p.param", &args).s);
     }
-    Ok(code::list("", "[", &out, "]"))
+    Ok(code::call("p.param", &args).s)
 }
 
 /// Name, parameters, and a lambda that calls the declaration with every argument in one Array; an argument
@@ -181,27 +192,12 @@ fn note_value(v: &NoteValue) -> String {
     }
 }
 
-/// A handler: its operations, and for each the pretend arm tests run. An arm takes the pretend's state, then
-/// the operation's arguments, and gives the reply and the state as it ends.
+/// A handler: its operations, and the pretend that answers when a test names none.
 fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
-    let mut args = vec![code::string(&format!("{}.{}", h.library, h.name))];
-    let pretend = g.lir.pretend_of(h);
-    if let Some(p) = pretend.filter(|p| !p.state.is_empty()) {
-        let mut state = Vec::new();
-        for s in &p.state {
-            let mut fx = Fx::outside(g);
-            let init = match (&s.default, Fx::empty_of(&s.ty)) {
-                (Some(e), _) => fx.expr(e)?.s,
-                (None, Some(empty)) => empty.to_string(),
-                (None, None) => "nil".into(),
-            };
-            state.push(format!("[{}, {}]", code::string(&s.name), thunk(&init)));
-        }
-        args.push(format!("state: {}", code::list("", "[", &state, "]")));
-    }
+    let mut args = vec![code::string(&key(h))];
+    args.extend(h.pretend.map(|own| format!("pretend: {}", code::string(&pretend_name(g.lir, own)))));
     let mut ops = Vec::new();
-    for (i, op) in h.ops.iter().enumerate() {
-        let mut fx = Fx::outside(g);
+    for op in &h.ops {
         let kind = match op.kind {
             OpKind::Rule => ":rule",
             OpKind::Fn => ":fn",
@@ -210,29 +206,60 @@ fn handler(g: &Gen<'_>, h: &Handler) -> R<String> {
         };
         let mut op_args = vec![kind.to_string()];
         if let Some(ps) = &op.params {
-            op_args.push(params(&mut fx, ps)?);
+            op_args.push(params(&mut Fx::outside(g), ps)?);
         }
         op_args.extend(op.fails.as_ref().map(|name| format!("fails: {}", code::string(name))));
-        let head = code::call("p.operation", &op_args).s;
-        let arm = pretend.and_then(|p| p.arms.get(i).and_then(|a| a.as_ref().map(|a| (p, a))));
-        let text = match arm {
-            None => head,
-            Some((p, arm)) => {
-                let mut locals: Vec<String> = p.state.iter().map(|s| fx.bind(&s.name, true, true)).collect();
-                let state = locals.clone();
-                locals.extend(arm.params.iter().map(|(n, _)| fx.bind_param(n)));
-                let reply = fx.fresh("reply");
-                let value = fx.expr(&arm.body)?.s;
-                let body = vec![crate::stmt::assign(&reply, &value), format!("[{reply}, [{}]]", state.join(", "))];
-                code::block(&head, &locals, &body).s
-            }
-        };
-        ops.push(format!("{}: {text}", op.name));
+        ops.push(format!("{}: {}", op.name, code::call("p.operation", &op_args).s));
     }
     if !ops.is_empty() {
         args.push(format!("ops: {}", code::list("", "{", &ops, "}")));
     }
     Ok(code::call("p.handler", &args).s)
+}
+
+/// `cli.out`: the library or the module, and the name.
+fn key(h: &Handler) -> String {
+    format!("{}.{}", h.library, h.name)
+}
+
+/// The name by which the runtime knows a pretend: its handler's, then its own. Modules may give two one name.
+pub(crate) fn pretend_name(lir: &Lir, id: PretendId) -> String {
+    let named = |p: &Pretend| format!("{}/{}", key(lir.handler(p.handler)), p.name);
+    let name = named(&lir.pretends[id.index()]);
+    let before = lir.pretends[..id.index()].iter().filter(|p| named(p) == name).count();
+    if before == 0 { name } else { format!("{name}/{}", before + 1) }
+}
+
+/// A pretend: what it is told, its state, and an arm for each operation it answers. An arm takes what the pretend was
+/// told, its state, then the operation's arguments, and gives the reply and the state as it ends.
+fn pretend(g: &Gen<'_>, id: PretendId) -> R<String> {
+    let p = &g.lir.pretends[id.index()];
+    let handler = g.lir.handler(p.handler);
+    let mut args = vec![code::string(&pretend_name(g.lir, id)), code::string(&key(handler))];
+    let all: Vec<&Param> = p.config.iter().chain(&p.state).collect();
+    for (name, of) in [("config", 0..p.config.len()), ("state", p.config.len()..all.len())] {
+        let described = of.map(|i| param(&mut Fx::outside(g), &all, i, true)).collect::<R<Vec<_>>>()?;
+        if !described.is_empty() {
+            args.push(format!("{name}: {}", code::list("", "[", &described, "]")));
+        }
+    }
+    let mut arms = Vec::new();
+    for (op, arm) in handler.ops.iter().zip(&p.arms) {
+        let Some(arm) = arm else { continue };
+        let mut fx = Fx::outside(g);
+        let mut locals: Vec<String> = p.config.iter().map(|c| fx.bind_param(&c.name)).collect();
+        let state: Vec<String> = p.state.iter().map(|s| fx.bind(&s.name, true, true)).collect();
+        locals.extend(state.iter().cloned());
+        locals.extend(arm.params.iter().map(|(n, _)| fx.bind_param(n)));
+        let reply = fx.fresh("reply");
+        let value = fx.expr(&arm.body)?.s;
+        let body = [crate::stmt::assign(&reply, &value), format!("[{reply}, [{}]]", state.join(", "))];
+        arms.push(format!("{}: {}", op.name, crate::expr::lambda_text(&locals, &body)));
+    }
+    if !arms.is_empty() {
+        args.push(format!("arms: {}", code::list("", "{", &arms, "}")));
+    }
+    Ok(code::call("p.pretend", &args).s)
 }
 
 /// One app's manifest.

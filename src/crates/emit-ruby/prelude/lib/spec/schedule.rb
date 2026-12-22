@@ -55,13 +55,7 @@ module Spec
 
   class Callable
     # The arguments, each that is absent at its default.
-    def fill(args)
-      return args if args.none? { |arg| arg.equal?(ABSENT) }
-
-      params.zip(args).each_with_object([]) do |(param, arg), all|
-        all << (arg.equal?(ABSENT) ? param.default.call(*all) : arg)
-      end
-    end
+    def fill(args) = args.any? { |arg| arg.equal?(ABSENT) } ? Param.fill(params, args) : args
   end
 
   # What a body asks of the machine it runs on.

@@ -620,7 +620,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 8. **Evidence of one example.** The card's ladder has no level for a single run; cases and scenarios print `example`.
 9. **Defaults in generated calls.** Traces and properties generate every parameter, defaults included.
 10. **Printing data in text.** [28](../docs/idea/28-standard-library.md) says `"{x}"` prints any data without a format. Chosen: Text raw, anything else as spec-lang source (`Some("a")`, `Set(1, 2)`).
-11. **`Int`.** The language says unbounded. Chosen: 128 bits, checked, in the engine, the LIR evaluator, Rust and C++, stopping with `E-RUNTIME` outside them; TypeScript and Ruby compute the value.
+11. **`Int`.** The language says unbounded. Chosen: 128 bits, checked, in the engine, the LIR evaluator and all four printers, stopping with `E-RUNTIME` outside them (`corpus/overflow-everywhere`).
 12. **Order of `Option` and `Result`.** Declared order: `Some(_) < none`, `Ok(_) < Err(_)`.
 13. **`it` binds to the nearest library call that takes a function** (`filter`, `map`, `sort`, `all`, ...), found by name, before anything is typed: in `sort(rank(it))` the lambda is `sort`'s argument, not `rank`'s.
 14. **`spec-lang build` runs parse and check, not the tests.** `spec-lang test` is the gate before a build; a build of a red program is allowed.

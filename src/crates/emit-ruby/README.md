@@ -12,7 +12,7 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | File | From |
 |---|---|
 | `lib/<module path>.rb` | one per module: its types, constants, states, `fn`s, rules and laws in source order, each under `# rule add (todo/board.slg:21)` and its `@why` |
-| `lib/program.rb` | the program as data (`PROGRAM`): every state, rule, `fn`, law, handler with its pretend arms, and each app's manifest |
+| `lib/program.rb` | the program as data (`PROGRAM`): every state, rule, `fn`, law, handler and pretend, and each app's manifest |
 | `test/checks/<module path>.rb`, `test/checks.rb`, `bin/test` | every test, `@cases` row, property and law, under the names `spec-lang test` gives |
 | `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
 | `lib/spec.rb`, `lib/spec/` | the runtime, `prelude/` here; a file for a family of values (`time.rb`, `float.rb`: the table in `src/runtime.rs`) only where the program names something of it |
@@ -47,6 +47,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `try_call(x)` | `Spec.outcome { x }`: `Spec::Ok` or `Spec::Err` |
 | a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
 | rule | a module method; in `Spec.rule do ... end` when a refusal could leave a write behind (`lir::facts`): the world and handler state are restored on any way out but a value |
+| an operation of a handler | `Spec.effect("cli.out", :line, text)`: a library's runtime does it; in a test the pretend that `@given` names (`SUITE.with("shop.post/Kept") { [9] }`), else the handler's own. A pretend is data: what it is told, its state, and a lambda for each operation, which gives the reply and the state after it |
 | a loop's turn, a call of a recursive `fn` or rule | `Spec.turn`: 20,000,000 of them end a check with `E-RUNTIME` |
 | a call from outside every rule, in such a program | `Spec.call("shop.pay", 1)`: the machine makes a commit of it, and in a test does all that it causes. Inside a rule a call is a call |
 | the body of a task | its method. `Spec.step(3) { .. }` is done once in a run, `Spec.look(4) { .. }` read once; `Spec.all`, `Spec.race` and `Spec.inline` are what they say. A pass runs the method from its beginning, and what the journal has is not done again; one that may go no further leaves it by `throw` |
@@ -63,8 +64,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 3943 |
-| its runtime, `prelude/` | 4366 |
+| this printer, `src/*.rs` | 3982 |
+| its runtime, `prelude/` | 4438 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |

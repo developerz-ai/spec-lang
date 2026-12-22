@@ -1,0 +1,66 @@
+// Who answers for a handler, where the corpus has no word: nothing does, several could, or the one that does has no arm.
+
+@uses(bell.write, bell.read)
+handler bell {
+  @uses(bell.write)
+  rule ring(times: Int);
+
+  @uses(bell.read)
+  fn rung -> Int;
+}
+
+@uses(lamp.write)
+handler lamp {
+  @uses(lamp.write)
+  rule light(room: Int);
+}
+
+handler Soft(most: Int, rings: mut List[Int] = []) = {
+  bell.ring(times) -> rings.push(times);
+  bell.rung -> if rings.size > most then most else rings.size;
+}
+
+handler Loud(at: Int, rings: mut List[Int] = [at]) = {
+  bell.ring(times) -> rings.push(times);
+}
+
+@uses(bell.write)
+rule call(times: Int) = {
+  bell.ring(times);
+}
+
+@uses(lamp.write)
+rule show(room: Int) = {
+  lamp.light(room);
+}
+
+test nobody_is_named = {
+  call(1);
+}
+
+test there_is_nobody = {
+  show(1);
+}
+
+@given(Soft(1))
+test what_it_is_told_stays = {
+  assert bell.rung == 0;
+  call(2);
+  assert bell.rung == 1;
+  call(2);
+  assert bell.rung == 1;
+}
+
+@given(Loud(1))
+test it_has_no_arm = {
+  call(1);
+  assert bell.rung == 2;
+}
+
+@given(what_it_is_told_stays, Soft(2))
+test its_own_word_counts = {
+  call(5);
+  call(5);
+  call(5);
+  assert bell.rung == 2;
+}

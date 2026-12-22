@@ -13,7 +13,7 @@ module Spec
   # A parameter of a rule, a fn, a law, a test or a handler operation. `type` is its declared type; an optional
   # one has a default in the declaration.
   class Param
-    # `default` takes the arguments before it. Only a rule that is called without one has it here.
+    # `default` takes the arguments before it. Only where a machine calls without one it is here.
     attr_reader :name, :default
 
     def initialize(name, type, optional: false, default: nil)
@@ -26,6 +26,14 @@ module Spec
     def type = @type ||= @type_of.call
 
     def optional? = @optional
+
+    # The arguments, each that is absent at its default. `before` are those that stand before the first of them.
+    def self.fill(params, args, before = [])
+      params.each_with_index.with_object(before.dup) { |(param, at), all|
+        arg = args.fetch(at, ABSENT)
+        all << (arg.equal?(ABSENT) ? param.default.call(*all) : arg)
+      }.drop(before.size)
+    end
   end
 
   # A rule or a fn as a library's runtime and the trace generator see it. `call` takes every argument, in order.
@@ -96,12 +104,31 @@ module Spec
     def initial = @init.call
   end
 
-  # A library's handler: a group of operations (`out.line`), and what tests run for each (its pretend).
-  Handler = Data.define(:key, :index, :state, :ops)
+  # A handler of a library or a module: a group of operations (`out.line`). `pretend` names what answers in a test that
+  # names none (nil: nothing does).
+  Handler = Data.define(:key, :index, :pretend, :ops)
 
-  # One operation: who may use it (:rule, :fn, :test or :task), its parameters, its pretend arm (nil: none), and what a
-  # call fails with whose answer was lost (nil: none is).
-  Operation = Data.define(:kind, :params, :arm, :fails)
+  # One operation: who may use it (:rule, :fn, :test or :task), its parameters, and what a call fails with whose answer
+  # was lost (nil: none is).
+  Operation = Data.define(:kind, :params, :fails)
+
+  # What answers for a handler in tests. `config` is what it is told, `state` what it keeps, both Params with their
+  # defaults; an arm takes the one, the other and an operation's arguments, and gives [reply, state].
+  Pretend = Data.define(:name, :handler, :config, :state, :arms) do
+    # What it was told, and its starting state.
+    def start(args)
+      told = bound(config, args, [])
+      [told, bound(state, [], told)]
+    end
+
+    private
+
+    def bound(params, args, before)
+      values = Param.fill(params, args, before)
+      params.zip(values) { |param, value| param.type.check(value, "argument `#{param.name}`") if param.type.strict? }
+      values.freeze
+    end
+  end
 
   # A library's note or trigger with its arguments by parameter name: `bin("todo")`, `tick(60Hz)`.
   Note = Data.define(:library, :name, :args) do
@@ -120,7 +147,7 @@ module Spec
 
   # Every declaration a runtime may need by name. Built once by the printed `lib/program.rb`.
   class Program
-    attr_reader :states, :rules, :fns, :laws, :handlers, :apps
+    attr_reader :states, :rules, :fns, :laws, :handlers, :pretends, :apps
 
     # What waits and falls due (Spec::Schedule), nil in a program where nothing does.
     attr_accessor :schedule
@@ -131,6 +158,7 @@ module Spec
       @fns = {}
       @laws = []
       @handlers = {}
+      @pretends = {}
       @apps = {}
       yield self
     end
@@ -143,9 +171,14 @@ module Spec
 
     def law(name, params, body, **) = @laws << Law.new(name:, params:, body:, **)
 
-    # `state` is [name, initial value] per pretend state; `ops` is name => Operation.
-    def handler(key, state: [], ops: {})
-      @handlers[key] = Handler.new(key:, index: @handlers.size, state:, ops:)
+    # `ops` is name => Operation.
+    def handler(key, pretend: nil, ops: {})
+      @handlers[key] = Handler.new(key:, index: @handlers.size, pretend:, ops:)
+    end
+
+    # `handler` is the key of what it answers for, `arms` is name => lambda.
+    def pretend(name, handler, config: [], state: [], arms: {})
+      @pretends[name] = Pretend.new(name:, handler:, config:, state:, arms:)
     end
 
     def app(name, **) = @apps[name] = App.new(name:, **)
@@ -154,7 +187,7 @@ module Spec
 
     def note(library, name, **args) = Note.new(library:, name:, args: args.transform_keys(&:to_s))
 
-    def operation(kind, params = [], fails: nil, &arm) = Operation.new(kind:, params:, arm:, fails:)
+    def operation(kind, params = [], fails: nil) = Operation.new(kind:, params:, fails:)
 
     # The world's class: one member per state, in declaration order.
     def world_class
@@ -173,6 +206,13 @@ module Spec
       end
     end
 
-    def initial_handlers = @initial_handlers ||= handlers.values.map { |h| h.state.map { |_, init| init.call }.freeze }.freeze
+    # For each handler what answers when a test names nothing, as [Pretend, what it was told]; and the state of each.
+    def initial_pretends
+      @initial_pretends ||= begin
+        own = handlers.values.map { |handler| pretends[handler.pretend] }
+        told, states = own.map { |pretend| pretend ? pretend.start([]) : [[], []] }.transpose
+        [own.zip(told || []).freeze, (states || []).freeze]
+      end
+    end
   end
 end

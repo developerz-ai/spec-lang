@@ -206,6 +206,22 @@ fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
 }
 
+/// No pretend, several of which a test names none, and one without an arm: each stops the check, and says so by its code.
+#[test]
+fn a_handler_nobody_answers_for_stops_the_check() {
+    if !ruby() {
+        return;
+    }
+    agrees("who-answers");
+    let dir = printed("who-answers-codes", &programs().join("who-answers"));
+    let (lines, _) = run(&dir, &["--jobs", "1"]);
+    let code = |line: &String| field(line, "why").and_then(|why| why.split_once(':')).map(|(code, _)| code.to_string());
+    let codes: Vec<Option<String>> = lines.iter().map(code).collect();
+    let want = [Some("E-NAME-AMBIG"), Some("E-UNSUPPORTED"), None, Some("E-UNSUPPORTED"), None];
+    assert_eq!(codes, want.map(|code| code.map(str::to_string)), "{lines:#?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
     if !ruby() {

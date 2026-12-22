@@ -1382,9 +1382,15 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.handler(
     "pipe.out",
-    state: [["sent", -> { [] }]],
-    ops: {
-      write: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]) do |sent, text|
+    pretend: "pipe.out/PretendOut",
+    ops: {write: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]), text: p.operation(:test)}
+  )
+  p.pretend(
+    "pipe.out/PretendOut",
+    "pipe.out",
+    state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    arms: {
+      write: lambda do |sent, text|
         reply =
           begin
             sent = sent + [text]
@@ -1392,7 +1398,7 @@ PROGRAM = Spec::Program.new do |p|
           end
         [reply, [sent]]
       end,
-      text: p.operation(:test) do |sent|
+      text: lambda do |sent|
         reply = sent.join
         [reply, [sent]]
       end

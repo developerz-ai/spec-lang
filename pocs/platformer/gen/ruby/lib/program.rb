@@ -704,9 +704,17 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.handler(
     "cli.out",
-    state: [["sent", -> { [] }]],
-    ops: {
-      line: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]) do |sent, text|
+    pretend: "cli.out/PretendOut",
+    ops: {line: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]), text: p.operation(:test)}
+  )
+  p.handler("game.screen")
+  p.handler("game.keys")
+  p.pretend(
+    "cli.out/PretendOut",
+    "cli.out",
+    state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    arms: {
+      line: lambda do |sent, text|
         reply =
           begin
             sent = sent + [text]
@@ -714,14 +722,12 @@ PROGRAM = Spec::Program.new do |p|
           end
         [reply, [sent]]
       end,
-      text: p.operation(:test) do |sent|
+      text: lambda do |sent|
         reply = sent.map { |line| "#{line}\n" }.join
         [reply, [sent]]
       end
     }
   )
-  p.handler("game.screen")
-  p.handler("game.keys")
   p.app(
     "SkyhopBun",
     qualified: "apps.bun.SkyhopBun",

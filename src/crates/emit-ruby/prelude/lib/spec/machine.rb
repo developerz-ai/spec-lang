@@ -19,7 +19,7 @@ module Spec
       @served = {}
       @externs = {}
       Spec.on(self) do
-        @handlers = program.initial_handlers
+        @answers, @handlers = program.initial_pretends
         @world = world || program.initial_world
       end
       @taken = 0
@@ -56,12 +56,23 @@ module Spec
       return real.perform(name, args) if real
 
       handler = @program.handlers.fetch(key)
-      op = handler.ops[name]
-      Spec.stop!("E-UNSUPPORTED", "`#{key}.#{name}` has no pretend") if op.nil? || op.arm.nil?
-      op.params.zip(args) { |param, arg| param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict? }
-      reply, state = op.arm.call(*@handlers.fetch(handler.index), *args)
-      @handlers = @handlers.dup.tap { |all| all[handler.index] = state.freeze }.freeze
+      pretend, told = @answers.fetch(handler.index)
+      arm = pretend&.arms&.fetch(name, nil)
+      unanswered(handler, name, pretend) if arm.nil?
+      handler.ops.fetch(name).params.zip(args) do |param, arg|
+        param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict?
+      end
+      reply, state = arm.call(*told, *@handlers.fetch(handler.index), *args)
+      @handlers = put(@handlers, handler.index, state.freeze)
       reply
+    end
+
+    # From here on this Pretend answers for its handler, told these arguments, at its starting state.
+    def install(pretend, args)
+      index = @program.handlers.fetch(pretend.handler).index
+      told, state = pretend.start(args)
+      @answers = put(@answers, index, [pretend, told])
+      @handlers = put(@handlers, index, state)
     end
 
     def extern(symbol, decl, args)
@@ -69,6 +80,17 @@ module Spec
       raise Blocked.new("B-FOREIGN", "reached #{decl}, which is foreign \"#{symbol}\": only a library's runtime runs it") if real.nil?
 
       real.call(*args)
+    end
+
+    private
+
+    def put(all, index, item) = all.dup.tap { |copy| copy[index] = item }.freeze
+
+    def unanswered(handler, name, pretend)
+      Spec.stop!("E-UNSUPPORTED", "`#{handler.key}.#{name}`: #{pretend.name} has no arm for it") if pretend
+      named = @program.pretends.values.select { |one| one.handler == handler.key }.map(&:name)
+      Spec.stop!("E-UNSUPPORTED", "`#{handler.key}` has no pretend") if named.empty?
+      Spec.stop!("E-NAME-AMBIG", "`#{handler.key}`: a test has to say who answers: #{named.join(", ")}")
     end
   end
 

@@ -83,6 +83,9 @@ module Spec
     SetState = Data.define(:state, :value)
     After = Data.define(:test)
 
+    # A `@given` item that says which pretend answers for its handler, and what it is told.
+    Answers = Data.define(:pretend, :args)
+
     # A `@given` item that sets the clock or the seed.
     Does = Data.define(:call)
 
@@ -123,6 +126,8 @@ module Spec
       def set(state, &value) = SetState.new(state:, value:)
 
       def after(test) = After.new(test:)
+
+      def with(pretend, &args) = Answers.new(pretend:, args: args || NO_DATA)
 
       def does(&call) = Does.new(call:)
 
@@ -266,8 +271,10 @@ module Spec
 
       def given(test)
         at = machine
+        install(at, test)
         test.given.each do |item|
           case item
+          when Answers then next
           when SetState then set_state(at, item)
           when Does then Spec.on(at, &item.call)
           else go_on(at, parent_world(test, item.test))
@@ -278,6 +285,15 @@ module Spec
         raise
       rescue StandardError, SystemStackError => e
         raise Ended.new(Testing.code_of(e), e.message)
+      end
+
+      # The pretends of a test: those of the tests it starts from, then its own in their place, each at its start.
+      def install(at, test, met = [])
+        met << test.name
+        test.given.grep(After) { |item| install(at, @tests.fetch(item.test), met) unless met.include?(item.test) }
+        test.given.grep(Answers) do |item|
+          Spec.on(at) { at.install(@program.pretends.fetch(item.pretend), item.args.call) }
+        end
       end
 
       def set_state(at, item)
