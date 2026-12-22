@@ -1,6 +1,6 @@
 //! What a law reads: a trace of steps, each with its call, its reply and the world on both sides of it.
 
-use super::{Failure, Show};
+use super::{Failure, Int, Show};
 
 /// A step's reply: the rule's value or its refusal.
 pub type Reply<O> = Result<O, Failure>;
@@ -12,6 +12,8 @@ pub struct Step<E, O, W> {
     pub reply: Reply<O>,
     pub before: W,
     pub after: W,
+    /// The nanoseconds since the world began; 0 where nothing asks for the time.
+    pub at: Int,
 }
 
 /// A trace: its steps, and the start world then the world after each step.

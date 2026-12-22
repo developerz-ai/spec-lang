@@ -25,6 +25,8 @@ pub mod undo;
 // A program has those of these that it uses.
 pub mod array;
 pub mod bytes;
+pub mod chance;
+pub mod choice;
 pub mod date;
 pub mod decimal;
 pub mod exact;
@@ -34,11 +36,13 @@ pub mod interval;
 pub mod memo;
 pub mod pattern;
 pub mod rounding;
+pub mod task;
 pub mod time;
 pub mod token;
 pub mod url;
 pub mod wide;
 pub mod word;
+pub mod world;
 
 pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
@@ -185,6 +189,21 @@ impl<T> From<Option<T>> for Opt<T> {
             Some(v) => Opt::Some(v),
             None => Opt::None,
         }
+    }
+}
+
+impl<T> From<Opt<T>> for Option<T> {
+    fn from(o: Opt<T>) -> Self {
+        match o {
+            Opt::Some(v) => Some(v),
+            Opt::None => None,
+        }
+    }
+}
+
+impl From<Failure> for Halt {
+    fn from(f: Failure) -> Self {
+        Halt::new(Why::Fail(f))
     }
 }
 

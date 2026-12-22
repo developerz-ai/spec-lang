@@ -3,6 +3,9 @@
 //! so none of them names a program and each can be tested against a small one written by hand.
 
 use super::draw::{Draw, Mentions, Seen};
+use super::law::{Executed, random_event};
+use super::rng::Rng;
+use super::runner::Note;
 use super::trace::Trace;
 use super::undo::Log;
 use super::{Failure, R, Show};
@@ -49,6 +52,36 @@ pub trait Program: Clone + Debug + 'static {
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
+
+    // A program in which something waits does these another way (`world.rs`, `choice.rs`).
+
+    /// A run of a check begins, or trace `i` of the law with this name.
+    fn prepare(&mut self, _seed: u64, _trace: Option<(&'static str, u32)>) {}
+    /// Goes on from the end of another run.
+    fn go_on(&mut self, from: &Self) {
+        self.set_world(from.world().clone());
+    }
+    /// A drawn world is where a trace starts.
+    fn stand(&mut self, world: Self::World) -> R<()> {
+        self.set_world(world);
+        Ok(())
+    }
+    /// One of the calls that lead to where a trace starts. A refused one leaves the world as it was.
+    fn lead(&mut self, _rng: &mut Rng, event: Self::Event) -> R<()> {
+        self.call(&event).map(|_| ())
+    }
+    /// The trace of this law starts here.
+    fn start_trace(&mut self, _law: usize) -> R<()> {
+        Ok(())
+    }
+    /// What happens next in it; false when nothing can.
+    fn next(&mut self, rng: &mut Rng, law: usize, run: &mut Executed<Self>) -> Result<bool, Note> {
+        let decl = &Self::laws()[law];
+        let event = random_event(self, rng, &decl.mentions, decl.traced)?;
+        let reply = self.call(&event).map_err(|h| Note::of(&h))?;
+        run.push(event, reply, 0, self.world().clone());
+        Ok(true)
+    }
 }
 
 /// The trace of a program's rules.
@@ -65,7 +98,7 @@ pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
 /// One `@given` item.
 #[derive(Debug)]
 pub enum Given<P> {
-    /// Sets a state: evaluates its value, checks it against the state's type, writes it.
+    /// Sets a state, whose value it evaluates and checks against the state's type, or the time.
     State(fn(&mut P) -> R<()>),
     /// The end world of another test, by its number.
     Test(usize),

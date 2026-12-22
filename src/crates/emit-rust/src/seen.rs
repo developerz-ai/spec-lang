@@ -5,12 +5,13 @@ use crate::code::{Fx, match_stmt, params};
 use crate::cx::Cx;
 use crate::dty::repeats;
 use crate::expr::int_lit;
+use crate::kernel::is_event;
 use crate::names::ident;
 use spec_lang_emit::model::shown;
 use spec_lang_ir::{Mentions, RuleId, StateId};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, LTy, TypeDef};
+use spec_lang_lir::{DTy, LTy, StateRole, TypeDef};
 use std::collections::BTreeSet;
 
 /// The types whose values are kept, each with its field of `Typed`: those that are drawn, and of which a value may be
@@ -144,7 +145,7 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
     let mut world = Vec::new();
     let mut arms = Vec::new();
     if lir.has_traces() {
-        for (i, s) in (0..).zip(&lir.states) {
+        for (i, s) in (0..).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Program) {
             let field = cx.names.state(StateId(i)).to_string();
             world.extend(see(cx, &s.check, &format!("&world.{field}")));
         }
@@ -165,7 +166,8 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
             arms.push((format!("Event::{event} {{ {}{rest} }}", names.join(", ")), sees.join(" ")));
         }
     }
-    let event = match_stmt("event", &arms, arms.len() < lir.rules.len());
+    let events = (0..lir.rules.len()).filter(|r| is_event(lir, RuleId(*r as u32)));
+    let event = match_stmt("event", &arms, arms.len() < events.count());
     [("world", "World", "a world", world.join(" ")), ("event", "Event", "the arguments of a call", event)].map(
         |(name, ty, says, body)| {
             let list = [format!("{name}: &{ty}"), "seen: &mut Seen<Typed>".into()];

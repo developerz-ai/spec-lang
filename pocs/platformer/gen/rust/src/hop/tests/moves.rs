@@ -227,7 +227,7 @@ pub fn a_mover_catches_a_falling_body(m: &mut Machine) -> R<()> {
 /// Test `hop.tests.moves.a_mover_never_catches_from_below`, `hop/tests/moves.slg:109`.
 pub fn a_mover_never_catches_from_below(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
-    rt::assert(m.world.player.at.y < (-200))?;
+    rt::assert(m.world.player.at.y < -200)?;
     rt::assert(m.world.player.riding == Opt::None)?;
     Ok(())
 }

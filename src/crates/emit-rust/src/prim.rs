@@ -166,6 +166,8 @@ impl Fx<'_, '_> {
         // What is compared is not copied for it.
         let x = |i: usize| match args[i].code.text.strip_suffix(".to_owned()") {
             Some(lent) if args[i].code.atomic => format!("*{lent}"),
+            // `n != -1`: nothing beside a sign takes a number apart.
+            _ if args[i].code.simple && args[i].code.text.starts_with('-') => args[i].code.text.clone(),
             _ => args[i].code.operand(),
         };
         // Of the type that a collection holds, not a slice of it.
@@ -389,6 +391,7 @@ impl Fx<'_, '_> {
                     ..Code::default()
                 }
             }
+            Prim::StepAt => pure(format!("Time({}.at)", v(0))),
             // `pending` refuses a program with any other.
             _ => pure(UNPRINTED.into()),
         };

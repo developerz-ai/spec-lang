@@ -41,6 +41,8 @@ const RUNTIME: &[(&str, &str)] = &[
 const FAMILIES: &[(&str, &str)] = &[
     ("array", include_str!("../runtime/rt/array.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
+    ("chance", include_str!("../runtime/rt/chance.rs")),
+    ("choice", include_str!("../runtime/rt/choice.rs")),
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
     ("exact", include_str!("../runtime/rt/exact.rs")),
@@ -50,11 +52,13 @@ const FAMILIES: &[(&str, &str)] = &[
     ("memo", include_str!("../runtime/rt/memo.rs")),
     ("pattern", include_str!("../runtime/rt/pattern.rs")),
     ("rounding", include_str!("../runtime/rt/rounding.rs")),
+    ("task", include_str!("../runtime/rt/task.rs")),
     ("time", include_str!("../runtime/rt/time.rs")),
     ("token", include_str!("../runtime/rt/token.rs")),
     ("url", include_str!("../runtime/rt/url.rs")),
     ("wide", include_str!("../runtime/rt/wide.rs")),
     ("word", include_str!("../runtime/rt/word.rs")),
+    ("world", include_str!("../runtime/rt/world.rs")),
 ];
 
 /// These families and those that files naming `rt::<family>::` need, with what the families themselves lean on.
@@ -265,10 +269,12 @@ impl Printed {
     }
 }
 
-/// Every module of the program but `core`, by its Rust path.
+/// Every module of the program, by its Rust path. Of `core` a program has functions and rules when something waits.
 fn module_tree(cx: &Cx<'_>) -> BTreeMap<Vec<String>, Option<ModuleId>> {
     let mut tree: BTreeMap<Vec<String>, Option<ModuleId>> = BTreeMap::new();
-    for m in cx.lir.modules.iter().skip(1) {
+    let of_core = cx.lir.fns.iter().map(|f| &f.info).chain(cx.lir.rules.iter().map(|r| &r.info));
+    let has_core = of_core.into_iter().any(|i| i.module.index() == 0);
+    for m in cx.lir.modules.iter().skip(usize::from(!has_core)) {
         let segs = cx.names.module(m.id).to_vec();
         for i in 1..segs.len() {
             tree.entry(segs[..i].to_vec()).or_insert(None);
@@ -323,6 +329,7 @@ pub fn program(
     }
     // The machine has a method per write the files before it print.
     let checks = crate::checks::file(cx);
+    let waits = crate::kernel::file(cx);
     let machine = crate::machine::file(cx);
     let draw = crate::dty::gen_file(cx);
     // Kept are the values of the types that are drawn: every generator has been asked for.
@@ -356,6 +363,10 @@ pub fn program(
     if !cx.lir.patterns.is_empty() {
         let says = "The patterns the program matches texts with.";
         roots.push(Root { name: "patterns", says, body: Some(crate::value::patterns_file(cx.lir)) });
+    }
+    if let Some(body) = waits {
+        let says = "What the runtime asks of the program for what waits, what falls due and what is under way.";
+        roots.push(Root { name: "waits", says, body: Some(body) });
     }
     roots.extend(more(cx));
     // Every file before it asks for checks of declared types.

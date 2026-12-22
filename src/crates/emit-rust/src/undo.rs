@@ -203,7 +203,7 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
         let keys: Vec<String> = (0..key_tys.len()).map(|i| format!("k{i}")).collect();
         let owned = |k: usize| if cx.copy(&key_tys[k]) { keys[k].clone() } else { format!("{}.clone()", keys[k]) };
         let root = match &w.root {
-            Root::State(s) => format!("self.world.{}", cx.names.state(*s)),
+            Root::State(s) => format!("self.{}", cx.state(*s)),
             Root::Handler { handler, field, .. } => format!("self.handlers.{handler}.{field}"),
         };
         let (value_ty, old_ty, change, back) = match w.change {

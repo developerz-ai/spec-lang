@@ -2,10 +2,11 @@
 //! two into one; names the printer makes up itself (`BoardNameHolds`, an event's variant) are told apart where they
 //! stand, by `spec_lang_emit::names`.
 
+use crate::kernel::{is_event, is_made};
 use spec_lang_emit::names::{Unique, distinct, pascal, screaming, snake, state_names, value_word};
 use spec_lang_ir::{ConstId, HandlerId, ModuleId, RuleId, StateId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Prim, TypeDecl, TypeDef};
+use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Module, Prim, TypeDecl, TypeDef};
 use std::collections::BTreeMap;
 
 const KEYWORDS: &[&str] = &[
@@ -23,8 +24,10 @@ const RESERVED: &[&str] = &[
 ];
 
 /// Files at the root of a printed project: a module of the program has another name. (`rt` is reserved everywhere.)
-const ROOT: &[&str] =
-    &["bin", "checks", "conform", "draw", "lib", "libs", "machine", "main", "manifest", "patterns", "units"];
+const ROOT: &[&str] = &[
+    "bin", "checks", "conform", "draw", "kernel", "lib", "libs", "machine", "main", "manifest", "patterns", "units",
+    "waits",
+];
 
 /// Values of Rust's own that every body names.
 const VALUES: &[&str] = &["Err", "None", "Ok", "Some"];
@@ -52,9 +55,15 @@ pub fn ident(name: &str) -> String {
     raw(apart(name, |n| RESERVED.contains(&n) || VALUES.contains(&n) || is_temporary(n)))
 }
 
-/// Whether it is the language's six ways to round, which the runtime has.
-pub fn is_rounding(t: &TypeDecl) -> bool {
-    t.info.qualified == "core.Rounding"
+/// The runtime's name for a type of core that it has: the six ways to round, the leg of a call that is lost, a run that
+/// has failed.
+pub fn of_core(t: &TypeDecl) -> Option<&'static str> {
+    match t.info.qualified.as_str() {
+        "core.Rounding" => Some("Rounding"),
+        "core.Leg" => Some("Leg"),
+        "core.Dead" => Some("Dead"),
+        _ => None,
+    }
 }
 
 /// A variant's identifier: it stands only behind its enum's name.
@@ -80,6 +89,7 @@ pub struct Names {
     variants: Vec<Vec<String>>,
     consts: Vec<String>,
     claims: Vec<String>,
+    rules: Vec<String>,
     /// World field per state.
     states: Vec<String>,
     /// Event variant per rule.
@@ -142,11 +152,14 @@ fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [Str
 
 impl Names {
     pub fn new(lir: &Lir) -> Self {
-        let module = |name: &str| name.split('.').map(|s| apart(&ident(s), |n| ROOT.contains(&n))).collect();
+        let module = |m: &Module| match is_made(m) {
+            true => vec![m.name.clone()],
+            false => m.name.split('.').map(|s| apart(&ident(s), |n| ROOT.contains(&n))).collect(),
+        };
         let types = lir.types.iter().map(|t| ident(&apart(&t.info.name, |n| TYPES.contains(&n)))).collect();
         let variants = lir.types.iter().map(|t| match &t.def {
-            // The runtime's own (`Cx::rounding`).
-            TypeDef::Sum { variants } if is_rounding(t) => {
+            // The runtime's own.
+            TypeDef::Sum { variants } if of_core(t).is_some() => {
                 variants.iter().map(|v| spec_lang_emit::names::pascal(&v.name)).collect()
             }
             TypeDef::Sum { variants } => {
@@ -158,9 +171,20 @@ impl Names {
         let (mut consts, mut claims) = (vec![String::new(); lir.consts.len()], vec![String::new(); lir.claims.len()]);
         lir.modules.iter().for_each(|m| made_up(lir, m.id, &mut consts, &mut claims));
 
+        // The rule of a deadline has the name of its flow, which is one of a type.
+        let of_flow = |i: &Info| i.name.starts_with(char::is_uppercase);
+        let rules = distinct(lir.rules.iter().map(|r| &r.info).filter(|i| of_flow(i)), "_", |n| {
+            ident(&format!("{}_ends", snake(n)))
+        });
+        let mut rules = rules.into_iter();
+        let rules = lir.rules.iter().map(|r| match of_flow(&r.info) {
+            true => rules.next().unwrap_or_default(),
+            false => ident(&r.info.name),
+        });
+
         let mut outs = BTreeMap::new();
         let mut taken = Unique::new("");
-        for r in &lir.rules {
+        for (_, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
             outs.entry(r.result.clone()).or_insert_with(|| taken.take(&pascal(&value_word(lir, &r.result))));
         }
         let (mut fields, mut operations) = (Unique::new("_"), Unique::new("_"));
@@ -169,11 +193,12 @@ impl Names {
             (fields.take(&ident(&h.name)), ops)
         });
         Names {
-            modules: lir.modules.iter().map(|m| module(&m.name)).collect(),
+            modules: lir.modules.iter().map(module).collect(),
             types,
             variants: variants.collect(),
             consts,
             claims,
+            rules: rules.collect(),
             states: state_names(lir, "_", |n| ident(&n.replace('.', "_"))),
             events: distinct(lir.rules.iter().map(|r| &r.info), "", variant),
             outs,
@@ -207,6 +232,10 @@ impl Names {
 
     pub fn claim(&self, c: ClaimId) -> &str {
         &self.claims[c.index()]
+    }
+
+    pub fn rule(&self, r: RuleId) -> &str {
+        &self.rules[r.index()]
     }
 
     pub fn state(&self, s: StateId) -> &str {

@@ -18,9 +18,11 @@
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
 | `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
 | `machine.rs` `undo.rs` `checks.rs` | the world, handlers and traces; what a write leaves to undo; every check as data |
+| `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
 | `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
 | `tests/printed.rs` | programs made by hand (`lir/src/values.rs`), printed, built and run: the same lines, on parameters and on literals |
+| `tests/world.rs` | the programs of [`lir/vectors/world`](../lir/README.md), printed, built and run: every digest is the model's |
 | `tests/values.rs` | the runtime's values against every line of [`values.tsv`](../lir/vectors/values.tsv) |
 | `tests/runtime.rs` | the prelude and the `cli` and `game` runtimes against a program written by hand |
 
@@ -47,6 +49,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | What an arm binds | lent, by its name in the pattern: `Num { of: n, .. } => *n` |
 | A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
+| `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |
 | Clippy's limits | a function wider than 7 parameters, or a type or a call larger than 200 bytes, is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
@@ -58,6 +61,10 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |
 | A foreign body | in `tests` it blocks; in an app it calls `crate::libs::<library>::call(symbol, data)`, and its result is checked. The app's own checks run it: the platformer's `touch_matches_raylib` is `pass` there and `blocked` in `tests` |
+| What waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a module `kernel`; those states are `Machine.kernel`, apart from the `World` that a law sees. `rt/world.rs` holds what no function says: what is one commit, and what comes next. `waits.rs` tells it which function has which part |
+| A task | a pass goes through the body from its beginning: `rt::task::step(m, site, \|m\| ..)?` gives what the journal has, or makes the step and keeps it. A pass that must wait ends by a halt that no `else` handles. `all`, `race` and `look` are such steps |
+| A run of a check | from one seed: `Between` holds the order stream, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes (`rt/choice.rs`) |
+| A default of a call from outside | evaluated in the commit of the call, `rt::task::call_with(m, \|m\| ..)`: what it reads is what the rule sees |
 | Layout | `prettyplease`, so a printer bug fails the build and not rustc; `cargo fmt --check` is not part of a printed gate |
 
 `bin/test [<program>] [--shard i/n]` prints one JSON line a check, with the digest of [`scripts/corpus`](../../../scripts/corpus/README.md); shard `i` of `n` runs every `n`th check from the `i`th, each as it runs beside the others.
@@ -82,11 +89,12 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 |---|---|
 | Corpus | 76 of 78 programs agree with the engine in the status and the digest of every check; two are refused by name |
 | Values | 2,293 of 2,293 lines of `values.tsv` hold in the runtime, and as printed programs, each on parameters and on literals |
+| The world | the 236 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |
 | 1,000,000 ticks of `run` | 1.3 s printed, 0.13 s hand-written (`out/rust`), on 2026-12-22 at a load average of about 130: 10 runs, 1.30 to 1.33, and 5 runs, 0.13 each. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
 | `spec-lang build` | todo 0.03 s, platformer 0.09 s |
-| Lines, blank ones left out | printer 6781, prelude 3093; runtimes: cli 1002, game 512, raylib 612 |
+| Lines, blank ones left out | printer 7844, prelude 4232; runtimes: cli 1002, game 512, raylib 612 |
 
 ## Limits
 
@@ -96,6 +104,7 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
 - A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one.
 - An app's executable cannot be named `checks`: the project has that binary already.
+- An app of a program in which something waits is refused: no runtime of a library drives its clock and its tasks yet.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.

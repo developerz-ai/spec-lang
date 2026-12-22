@@ -3,38 +3,22 @@
 
 #![allow(clippy::panic, clippy::expect_used)]
 
+mod support;
+
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_lir::values::{self, End};
 use spec_lang_lir::{Lir, Printer, TestsMode};
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::process::Command;
+use support::{cargo, field, laid};
 
 const VECTORS: &str = include_str!("../../lir/vectors/values.tsv");
 
 /// How each check of the program ends, by its name: the code it stops with, nothing when it passes.
 fn ends(name: &str, lir: &Lir) -> BTreeMap<String, String> {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-rust-{name}"));
     let files = PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
-    for f in files {
-        let path = dir.join(&f.path);
-        std::fs::create_dir_all(path.parent().unwrap_or(&dir)).expect("a folder");
-        // A file that is as it was is not compiled again.
-        if std::fs::read(&path).ok().as_ref() != Some(&f.bytes) {
-            std::fs::write(&path, &f.bytes).expect("a file");
-        }
-    }
-    let mut run = Command::new(env!("CARGO"));
-    let run = run.args(["run", "--quiet", "--offline"]).current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target"));
-    let out = run.output().expect("cargo");
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.is_empty(), "{said}");
-    let field = |line: &str, key: &str| {
-        let from = line.split_once(&format!("\"{key}\": \""))?.1;
-        Some(from[..from.find('"')?].to_string())
-    };
+    let said = cargo(&laid(name, files), &["run"]);
     let end = |line: &str| Some((field(line, "check")?, field(line, "code").unwrap_or_default()));
-    String::from_utf8_lossy(&out.stdout).lines().filter_map(end).collect()
+    said.lines().filter_map(end).collect()
 }
 
 /// Builds and runs the program: every check ends as `expected` says.

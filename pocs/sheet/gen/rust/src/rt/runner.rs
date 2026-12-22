@@ -6,6 +6,7 @@ use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
 use super::{Halt, R, Why, budget, digest};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// Counts and the base seed, as `spec-lang test` takes them.
 #[derive(Clone, Copy, Debug)]
@@ -131,7 +132,7 @@ impl Verdict {
 /// The end of a run of a test that held.
 #[derive(Clone, Debug)]
 struct End<P: Program> {
-    world: P::World,
+    machine: Rc<P>,
     digest: u64,
 }
 
@@ -174,18 +175,19 @@ impl<P: Program> Runner<P> {
     /// A fresh machine at a test's `@given` world.
     fn given(&mut self, t: usize) -> Result<P, Note> {
         let mut m = self.start.machine()?;
+        m.prepare(self.cfg.seed, None);
         for g in P::tests()[t].given {
             match g {
                 Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
-                Given::Test(parent) => m.set_world(self.parent_world(t, *parent)?),
+                Given::Test(parent) => m.go_on(&*self.parent(t, *parent)?),
             }
         }
         budget::refill();
         Ok(m)
     }
 
-    /// The end world of `parent`, which test `t` starts from.
-    fn parent_world(&mut self, t: usize, parent: usize) -> Result<P::World, Note> {
+    /// The end of `parent`, which test `t` starts from.
+    fn parent(&mut self, t: usize, parent: usize) -> Result<Rc<P>, Note> {
         let refused = |message: &str| Err(Note::new("E-TYPE-MISMATCH", message));
         if self.open.contains(&parent) || parent == t {
             return refused("`@given` tests form a cycle");
@@ -198,7 +200,7 @@ impl<P: Program> Runner<P> {
         let end = self.end_of(parent);
         self.open.pop();
         match end {
-            Ok(end) => Ok(end.world),
+            Ok(end) => Ok(end.machine),
             Err(n) if n.weight() == Weight::Foreign => {
                 let message = format!("blocked by {}, which reached a foreign body", decl.name);
                 Err(Note { message, ..n })
@@ -215,7 +217,7 @@ impl<P: Program> Runner<P> {
             P::digest_world(m.world());
             Ok(())
         });
-        ended.map(|()| End { world: m.world().clone(), digest }).map_err(|h| Note::of(&h))
+        ended.map(|()| End { machine: Rc::new(m), digest }).map_err(|h| Note::of(&h))
     }
 
     fn check(&mut self, what: &What<P>) -> Verdict {

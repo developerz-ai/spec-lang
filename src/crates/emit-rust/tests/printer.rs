@@ -417,6 +417,14 @@ pub fn counted(n: 0..=9) -> (Int, Int) = {
   return (i, k);
 }
 
+state seen: Int = 0;
+
+rule see(n: Int) = {
+  if n > 0 {
+    if n != seen { seen = n; }
+  }
+}
+
 test all_of_it = {
   assert low(9) == 0 and asks("ask") and held(Map(1 -> Set(2)), no: 1) == FIRST;
 }
@@ -553,6 +561,7 @@ fn a_question_is_asked_as_rust_asks_it() {
         ("first_big", "loop {"),
         ("counted", "        i += 1;\n"),
         ("counted", "    k *= 8;\n"),
+        ("see", "if n > 0 && n != m.world.seen {"),
         ("how", "} else if a > b {"),
         ("some_of", "}\n    Err(rt::fail(\"Absent\", vec![]))"),
         ("letters", "(\"a\"..=LAST).contains(&c)"),

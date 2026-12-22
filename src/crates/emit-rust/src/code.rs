@@ -3,6 +3,7 @@
 //! the LIR's left-to-right order: an argument whose evaluation must come before a later one's is bound first.
 
 use crate::cx::Cx;
+use crate::kernel::Caller;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::LTy;
 use std::collections::{BTreeMap, BTreeSet};
@@ -146,6 +147,7 @@ pub struct Fx<'c, 'a> {
     pub ends: bool,
     /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
     pub spells_ints: bool,
+    pub caller: Caller,
     tmp: usize,
     label: usize,
 }
@@ -163,6 +165,7 @@ impl<'c, 'a> Fx<'c, 'a> {
             gives_stored: false,
             ends: false,
             spells_ints: false,
+            caller: Caller::default(),
             tmp: 0,
             label: 0,
         }
@@ -246,9 +249,33 @@ pub fn ok(text: &str) -> String {
     if let Some(outcome) = text.strip_prefix("return ") {
         return outcome.to_string();
     }
+    if let Some(statements) = text.trim_end().strip_suffix('}')
+        && matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if b.label.is_none() && gives_nothing(&b.block))
+    {
+        return format!("{statements} Ok(()) }}");
+    }
     match text.strip_suffix('?') {
         Some(asked) if matches!(syn::parse_str(text), Ok(syn::Expr::Try(_))) => asked.to_string(),
         _ => format!("Ok({text})"),
+    }
+}
+
+/// What a function ends with that gives `text`, of this type. An `if` or a `match` that gives nothing is a statement.
+pub fn given(text: &str, ty: &LTy) -> String {
+    let asks = text.starts_with("match ") || text.starts_with("if ");
+    if *ty == LTy::Unit && asks { format!("{text}; Ok(())") } else { ok(text) }
+}
+
+/// Whether the block is of statements alone.
+fn gives_nothing(b: &syn::Block) -> bool {
+    match b.stmts.last() {
+        Some(syn::Stmt::Expr(e, end)) => {
+            let ended = matches!(e, syn::Expr::ForLoop(_) | syn::Expr::While(_))
+                || matches!(e, syn::Expr::If(i) if i.else_branch.is_none());
+            end.is_some() || ended
+        }
+        Some(syn::Stmt::Local(_)) => true,
+        _ => false,
     }
 }
 
@@ -289,7 +316,9 @@ fn names(text: &str, name: &str) -> bool {
         let end = at + name.len();
         let before = at.checked_sub(1).map(|j| b[j]);
         let field = before == Some(b'.') && at.checked_sub(2).is_none_or(|j| b[j] != b'.');
-        if !field && !before.is_some_and(|c| word(c) || c == b':') && !b.get(end).copied().is_some_and(word) {
+        // `name: value` labels a field or declares a local; it reads neither.
+        let label = b.get(end) == Some(&b':') && b.get(end + 1) != Some(&b':');
+        if !field && !label && !before.is_some_and(|c| word(c) || c == b':') && !b.get(end).copied().is_some_and(word) {
             return true;
         }
         from = end;

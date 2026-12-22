@@ -6,7 +6,7 @@ use crate::cx::given_anew;
 use crate::names::{bare, ident};
 use crate::pat::Does;
 use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
-use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Logic, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
@@ -38,7 +38,7 @@ impl Fx<'_, '_> {
         let tail = self.stmts(&b.stmts, &mut out);
         self.targets.pop();
         match tail {
-            Some(c) => out.push(crate::code::ok(&c.text)),
+            Some(c) => out.push(crate::code::given(&c.text, ty)),
             None if stops(&b.stmts) => {}
             None if matches!(ty, LTy::Unit | LTy::Never) => out.push("Ok(())".into()),
             None => out.push(crate::code::ok(&no_value())),
@@ -210,6 +210,16 @@ impl Fx<'_, '_> {
                 out.push(format!("{head} {{ rt::budget::turn()?; {body} }}"));
             }
             StmtKind::If { cond, then, els } => {
+                // `if a { if b { .. } }` is one question.
+                if let (None, [Stmt { kind: StmtKind::If { cond: inner, then, els: None }, .. }]) =
+                    (els, &then.stmts[..])
+                    && self.value(inner).pre.is_empty()
+                {
+                    let c = self.logic(Logic::And, cond, inner);
+                    out.extend(c.pre.iter().cloned());
+                    out.push(format!("if {} {{ {} }}", c.text, self.nested(then)));
+                    return;
+                }
                 // An empty first branch leaves the opposite question and the second one.
                 let (c, then, els) = match els {
                     Some(b) if then.stmts.is_empty() => (self.opposite(cond), b, &None),
@@ -441,7 +451,7 @@ impl Fx<'_, '_> {
     /// The place as an expression, keys already evaluated: a missing key or index fails `Missing`.
     fn read(&self, place: &Place, keys: &[String]) -> Code {
         let root = match &place.root {
-            PlaceRoot::State(s) => format!("m.world.{}", self.cx.names.state(*s)),
+            PlaceRoot::State(s) => format!("m.{}", self.cx.state(*s)),
             PlaceRoot::Local(n) => ident(n),
         };
         self.read_from(&root, place, keys)
@@ -485,7 +495,17 @@ fn stays(iter: &Expr, body: &Block) -> bool {
 
 /// Whether the text needs the machine to itself, so that it cannot stand in a call of one of the machine's methods.
 fn borrows_machine(text: &str) -> bool {
-    uses(&text.replace("m.world.", ""), "m")
+    uses(&text.replace("m.world.", "").replace("m.kernel.", ""), "m")
+}
+
+/// Whether control never comes to the end of the statements: only a `return` leaves `while true`.
+fn stops(list: &[Stmt]) -> bool {
+    list.iter().any(|s| match &s.kind {
+        StmtKind::While { cond, .. } => matches!(cond.kind, ExprKind::Bool(true)),
+        StmtKind::If { then, els: Some(els), .. } => stops(&then.stmts) && stops(&els.stmts),
+        StmtKind::Match { arms, .. } => !arms.is_empty() && arms.iter().all(|a| stops(&a.body.stmts)),
+        _ => walk::diverges(std::slice::from_ref(s)),
+    })
 }
 
 /// `n = value;`, or `n += 1;` when the value is `n + 1`.
@@ -507,16 +527,6 @@ fn assigned(n: &str, value: &str) -> String {
         Some(other) => format!("{n} {sign}= {other};"),
         None => format!("{n} = {value};"),
     }
-}
-
-/// Whether control never comes to the end of the statements: only a `return` leaves `while true`.
-fn stops(list: &[Stmt]) -> bool {
-    list.iter().any(|s| match &s.kind {
-        StmtKind::While { cond, .. } => matches!(cond.kind, ExprKind::Bool(true)),
-        StmtKind::If { then, els: Some(els), .. } => stops(&then.stmts) && stops(&els.stmts),
-        StmtKind::Match { arms, .. } => !arms.is_empty() && arms.iter().all(|a| stops(&a.body.stmts)),
-        _ => walk::diverges(std::slice::from_ref(s)),
-    })
 }
 
 fn no_value() -> String {

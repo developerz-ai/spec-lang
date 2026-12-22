@@ -141,12 +141,25 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
                 let mut lines = v.pre.clone();
                 lines.push(format!("let v = {};", v.text));
                 lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
-                lines.push(format!("m.world.{} = v; Ok(())", cx.names.state(state)));
+                let to = cx.state(state);
+                lines.push(format!("m.{to} = v;"));
+                for since in cx.lir.kernel.iter().flat_map(|k| &k.since).filter(|x| x.state == state) {
+                    let stays = crate::kernel::stays(cx, since, "m", &format!("m.{to}"));
+                    lines.push(format!("m.{} = {stays};", cx.state(since.since)));
+                }
+                lines.push("Ok(())".into());
                 let doc = format!("`@given({} -> ..)` of `{}`.", s.info.qualified, t.info.qualified);
                 items.push(function(&doc, &f, "()", &lines));
                 given.push(format!("Given::State({f})"));
             }
-            Given::Do(_) | Given::Install { .. } => given.push(UNPRINTED.into()),
+            Given::Do(call) => {
+                let f = format!("given_{}_{k}", id.index());
+                let v = Fx::new(cx, None, true).value(call);
+                let lines = v.pre.iter().cloned().chain([format!("{};", v.text), "Ok(())".into()]).collect::<Vec<_>>();
+                items.push(function(&format!("A call in `@given` of `{}`.", t.info.qualified), &f, "()", &lines));
+                given.push(format!("Given::State({f})"));
+            }
+            Given::Install { .. } => given.push(UNPRINTED.into()),
         }
     }
     let path = cx.names.path(None, t.info.module, &ident(&t.info.name));

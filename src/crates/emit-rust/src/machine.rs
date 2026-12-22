@@ -5,11 +5,12 @@ use crate::code::{Code, Fx, declared, params};
 use crate::cx::Cx;
 use crate::decls::VALUE;
 use crate::dty::draw;
+use crate::kernel::is_event;
 use crate::names::ident;
 use crate::undo::{Change, Root, Writes};
 use spec_lang_emit::names::{Unique, pascal};
-use spec_lang_ir::{HandlerId, RuleId, StateId};
-use spec_lang_lir::{LTy, walk};
+use spec_lang_ir::{HandlerId, RuleId, RuleKind, StateId};
+use spec_lang_lir::{LTy, State, StateRole, walk};
 use std::collections::BTreeSet;
 
 /// Types `machine.rs` names without a path: a handler's state has another name.
@@ -19,10 +20,16 @@ const OWN: &[&str] = &[
     "Trace", "Typed", "Undo", "Vec", "World",
 ];
 
-/// Per state: its field of the world, its qualified name.
-fn states(cx: &Cx<'_>) -> Vec<(String, String)> {
+/// The states of a role, each with its field's name.
+fn states<'l>(cx: &Cx<'l>, role: StateRole) -> Vec<(String, &'l State)> {
     let field = |i: usize| cx.names.state(StateId(i as u32)).to_string();
-    cx.lir.states.iter().enumerate().map(|(i, s)| (field(i), s.info.qualified.clone())).collect()
+    let all = cx.lir.states.iter().enumerate().filter(|(_, s)| s.role == role);
+    all.map(|(i, s)| (field(i), s)).collect()
+}
+
+/// The states a program can see.
+fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
+    states(cx, StateRole::Program)
 }
 
 /// `match` over a reference to an enum, which may have no variant.
@@ -42,11 +49,11 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         }
     }
     let (undo, methods, put_back) = crate::undo::items(cx);
-    out.push(
+    let fields: String = more_fields(cx).into_iter().map(|(n, t, _)| format!(" {n}: {t},")).collect();
+    out.push(format!(
         "/// One run of the program: the world and the handlers' state, with what an open step puts back.\n\
-         #[derive(Clone, Debug)]\npub struct Machine { pub world: World, pub handlers: Handlers, log: rt::undo::Log<Undo> }"
-            .into(),
-    );
+         #[derive(Clone, Debug)]\npub struct Machine {{ pub world: World, pub handlers: Handlers, log: rt::undo::Log<Undo>,{fields} }}"
+    ));
     out.push(undo);
     if !methods.is_empty() {
         out.push(format!("impl Machine {{ {methods} }}"));
@@ -55,7 +62,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     let (events, call) = events(cx);
     let draws = draws(cx);
     let digest: Vec<String> =
-        states(cx).iter().map(|(f, q)| format!("rt::digest::value({q:?}, &world.{f});")).collect();
+        seen(cx).iter().map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified)).collect();
     let digest = digest.join(" ");
     out.push(format!(
         "impl Program for Machine {{\n\
@@ -69,29 +76,52 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call} }}",
-        declared("world", &digest)
+         {draws}\n\n{call}\n\n{} }}",
+        declared("world", &digest),
+        crate::kernel::hooks(cx)
     ));
     out.extend(ops);
     out.extend(events);
     out.join("\n\n")
 }
 
+/// What the machine has only when the program needs it: a field's name, its type and its first value.
+fn more_fields(cx: &Cx<'_>) -> Vec<(&'static str, &'static str, String)> {
+    let kernel: Vec<String> = states(cx, StateRole::Kernel).into_iter().map(|(f, _)| f).collect();
+    let mut out = Vec::new();
+    if !kernel.is_empty() {
+        out.push(("pub kernel", "Kernel", format!("Kernel {{ {} }}", kernel.join(", "))));
+    }
+    if cx.lir.kernel.is_some() {
+        let default = || "Default::default()".to_string();
+        out.push(("pub between", "rt::world::Between<Machine>", default()));
+        if cx.lir.rules.iter().any(|r| r.kind == RuleKind::Task) {
+            out.push(("pub strand", "Option<rt::task::Strand<Machine>>", "None".into()));
+        }
+    }
+    out
+}
+
 fn world(cx: &Cx<'_>) -> Vec<String> {
-    let fields: Vec<String> = states(cx)
-        .iter()
-        .zip(&cx.lir.states)
-        .map(|((f, q), s)| format!("/// `{q}`\npub {f}: {},", cx.ty(&s.ty, None)))
-        .collect();
+    let fields = |of: Vec<(String, &State)>| -> String {
+        of.iter().map(|(f, s)| format!("/// `{}`\npub {f}: {},", s.info.qualified, cx.ty(&s.ty, None))).collect()
+    };
     let shown: Vec<String> =
-        states(cx).iter().map(|(f, q)| format!("format!(\"{q}: {{}}\", self.{f}.show())")).collect();
-    vec![
-        format!("/// Every state's value at one moment.\n{VALUE}\npub struct World {{ {} }}", fields.join(" ")),
+        seen(cx).iter().map(|(f, s)| format!("format!(\"{}: {{}}\", self.{f}.show())", s.info.qualified)).collect();
+    let kernel = fields(states(cx, StateRole::Kernel));
+    let kernel = (!kernel.is_empty()).then(|| {
+        let says = "What waits, what falls due and what is under way: a part of each commit that no program sees.";
+        format!("/// {says}\n#[derive(Clone, Debug)]\npub struct Kernel {{ {kernel} }}")
+    });
+    let mut out = vec![
+        format!("/// Every state's value at one moment.\n{VALUE}\npub struct World {{ {} }}", fields(seen(cx))),
         format!(
             "impl Show for World {{ fn show(&self) -> String {{ rt::show::seq(\"World(\", [{}].into_iter(), \")\") }} }}",
             shown.join(", ")
         ),
-    ]
+    ];
+    out.extend(kernel);
+    out
 }
 
 /// The handlers' pretend state, and each field's initial value.
@@ -134,7 +164,10 @@ fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
 /// The machine at the initial world: every state's initial value, then each checked against its type.
 fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
     let lir = cx.lir;
-    let fields: Vec<String> = states(cx).into_iter().map(|(f, _)| f).collect();
+    let fields: Vec<String> = (0..lir.states.len()).map(|i| cx.names.state(StateId(i as u32)).to_string()).collect();
+    let world: Vec<String> = seen(cx).into_iter().map(|(f, _)| f).collect();
+    let more: String =
+        more_fields(cx).into_iter().map(|(n, _, v)| format!(", {}: {v}", n.trim_start_matches("pub "))).collect();
     let mut fx = Fx::new(cx, None, false);
     let mut lines = Vec::new();
     for (f, s) in fields.iter().zip(&lir.states) {
@@ -162,9 +195,9 @@ fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
         lines.extend(fx.check(&s.check, f, &format!("the initial value of {}", s.info.qualified)));
     }
     format!(
-        "fn start() -> R<Machine> {{ {} Ok(Machine {{ world: World {{ {} }}, handlers: Handlers {{ {} }}, log: rt::undo::Log::default() }}) }}",
+        "fn start() -> R<Machine> {{ {} Ok(Machine {{ world: World {{ {} }}, handlers: Handlers {{ {} }}, log: rt::undo::Log::default(){more} }}) }}",
         lines.join(" "),
-        fields.join(", "),
+        world.join(", "),
         handlers.join(", ")
     )
 }
@@ -173,7 +206,7 @@ fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
 fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     let lir = cx.lir;
     let (mut variants, mut shows, mut calls) = (Vec::new(), Vec::new(), Vec::new());
-    for (i, r) in lir.rules.iter().enumerate() {
+    for (i, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
         let v = cx.names.event(RuleId(i as u32)).to_string();
         let names: Vec<String> = r.params.iter().map(|p| ident(&p.name)).collect();
         let fields: Vec<String> =
@@ -205,8 +238,13 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
             if p.default.is_some() { format!("Some({a})") } else { a }
         });
         let args: Vec<String> = std::iter::once("self".to_string()).chain(given).collect();
-        let path = cx.names.path(None, r.info.module, &ident(&r.info.name));
+        let path = cx.names.path(None, r.info.module, cx.names.rule(RuleId(i as u32)));
         let gives = cx.names.out(&r.result).unwrap_or("Unit");
+        if r.kind == RuleKind::Task {
+            let why = format!("`{}` is a task: it is started", r.info.qualified);
+            calls.push(format!("Event::{v} {{ .. }} => return Err(rt::stop(\"E-RUNTIME\", {why:?})),"));
+            continue;
+        }
         calls.push(format!("{pat} => rt::settle({path}({}))?.map(Out::{gives}),", args.join(", ")));
     }
     let outs: Vec<(String, String)> = cx.names.outs().map(|(t, n)| (n.clone(), cx.ty(t, None))).collect();
@@ -236,7 +274,7 @@ fn draws(cx: &mut Cx<'_>) -> String {
         Vec::new()
     } else {
         let mut fields = Vec::new();
-        for ((f, _), s) in states(cx).iter().zip(&lir.states) {
+        for (f, s) in seen(cx) {
             let at_first =
                 if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
             fields.push(format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {} }}", draw(cx, &s.check)));

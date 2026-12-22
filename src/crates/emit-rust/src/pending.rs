@@ -2,8 +2,10 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
+use spec_lang_ir::{EngineOp, RuleKind};
+use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::*;
-use spec_lang_lir::{CheckWhat, DTy, Info, Lir, TypeDef};
+use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
 pub const PENDING: &[Form] = &[
@@ -14,32 +16,61 @@ pub const PENDING: &[Form] = &[
     rates,
     draws,
     data,
-    casts,
-    steps,
-    engine,
     liveness,
     conversions,
     passes,
     error_patterns,
     data_field,
-    step_time,
     places,
     notes,
     labels,
+    limits,
     contracts,
-    replays,
-    budgets,
-    kernel,
     machine_bodies,
     devices,
     replicated,
     given_places,
-    given_calls,
+    given_calls_of_rules,
     installs,
-    laws,
-    operations,
+    odd_operations,
     note_values,
 ];
+
+/// A budget that the pass over a run does not watch: `@within` of what is no task, `@alloc`.
+fn limits(lir: &Lir) -> Vec<Diag> {
+    let fns = lir.fns.iter().map(|f| (&f.info, &f.budget, false));
+    let rules = lir.rules.iter().map(|r| (&r.info, &r.budget, r.kind == RuleKind::Task));
+    let unwatched = fns.chain(rules).filter(|(_, b, task)| b.no_alloc || b.within.is_some() && !task);
+    unwatched.map(|(i, ..)| said(i, "a budget")).collect()
+}
+
+fn said(i: &Info, what: &str) -> Diag {
+    Diag::unsupported(i.span, format!("this printer does not print {what}")).with_decl(i.qualified.clone())
+}
+
+/// `@given(add(1))`. `clock.at(9h)` and `random.seed(7)` there only set the world.
+fn given_calls_of_rules(lir: &Lir) -> Vec<Diag> {
+    let sets = |e: &Expr| matches!(e.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. });
+    let is_call = |g: &Given| matches!(g, Given::Do(e) if !sets(e));
+    let tests = lir.tests.iter().filter(|t| t.given.iter().any(is_call));
+    tests.map(|t| said(&t.info, "a call in `@given`")).collect()
+}
+
+/// An operation that takes any argument, or that the kernel performs.
+fn odd_operations(lir: &Lir) -> Vec<Diag> {
+    let mut used = Vec::new();
+    spec_lang_lir::walk::program_exprs(lir, &mut |e| {
+        let (ExprKind::Effect { handler, op, .. } | ExprKind::EffectRead { handler, op, .. }) = &e.kind else { return };
+        let op = &lir.handler(*handler).ops[*op as usize];
+        if op.open || op.native.is_some() {
+            used.push(Diag::unsupported(
+                e.span,
+                "this printer does not print an operation that a program does not define",
+            ));
+        }
+    });
+    used
+}
 
 /// A property, a law or a start world that draws a number, a text or bytes under a name.
 fn draws(lir: &Lir) -> Vec<Diag> {

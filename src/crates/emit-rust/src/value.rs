@@ -6,7 +6,7 @@ use crate::code::{Code, Fx};
 use crate::cx::Cx;
 use crate::decls::VALUE;
 use crate::expr::{int_lit, spelled};
-use crate::names::is_rounding;
+use crate::names::of_core;
 use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::num::{Dim, DimAtom, Word};
 use spec_lang_ir::ty::dim_text;
@@ -19,11 +19,13 @@ use std::f64::consts;
 pub const TYPES: &[(&str, &str)] = &[
     ("Bytes", "bytes"),
     ("Date", "date"),
+    ("Dead", "task"),
     ("Decimal", "decimal"),
     ("Exact", "exact"),
     ("Float", "float"),
     ("Id", "id"),
     ("Interval", "interval"),
+    ("Leg", "world"),
     ("Regex", "pattern"),
     ("Rounding", "rounding"),
     ("Time", "time"),
@@ -437,7 +439,7 @@ pub fn units_file(cx: &Cx<'_>) -> String {
 /// Every name the program gives to a declaration, a parameter or a local: a file with one of them does not take the
 /// runtime's type of that name under its short name.
 pub fn spoken(lir: &Lir) -> BTreeSet<String> {
-    let runtimes = |i: &&Info| !lir.types.iter().any(|t| is_rounding(t) && t.info.qualified == i.qualified);
+    let runtimes = |i: &&Info| !lir.types.iter().any(|t| of_core(t).is_some() && t.info.qualified == i.qualified);
     let mut out: BTreeSet<String> = infos(lir).filter(runtimes).map(|i| i.name.clone()).collect();
     walk::program_exprs(lir, &mut |e| match &e.kind {
         ExprKind::Local(n) => {
@@ -514,6 +516,7 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         DTy::Float => LTy::Float,
         DTy::Bytes => LTy::Bytes,
         DTy::Data => LTy::Data,
+        DTy::Unchecked(t) => (**t).clone(),
         DTy::Qty(x, unit) => LTy::Qty(Box::new(of(x)), unit.clone()),
         DTy::Between { of: x, .. } | DTy::FloatRange { of: x, .. } | DTy::Len { of: x, .. } | DTy::Where(x, _) => of(x),
         DTy::Func(ps, r) => LTy::Func(ps.clone(), r.clone()),
@@ -528,6 +531,5 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         DTy::Map(k, v) => LTy::map(of(k), of(v)),
         DTy::Tuple(xs) => LTy::Tuple(xs.iter().map(of).collect()),
         DTy::Trace(rs) => LTy::Trace(rs.clone()),
-        DTy::Unchecked(t) => (**t).clone(),
     }
 }

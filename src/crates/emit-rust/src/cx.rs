@@ -1,19 +1,19 @@
 //! What every part of the printer reads: the LIR and its facts, names, Rust types, and what printing one file asks of
 //! another (checks of declared types, generators, writes to undo).
 
-use crate::names::{Names, is_rounding};
+use crate::names::{Names, of_core};
 use crate::undo::Writes;
 use crate::value::Units;
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::{Level, Mark, Marks, is_mark};
 use spec_lang_emit::names::{Unique, type_word};
 use spec_lang_emit::project::location;
-use spec_lang_ir::{ConstId, FnId, ModuleId, TypeId};
+use spec_lang_ir::{ConstId, FnId, ModuleId, StateId, TypeId};
 use spec_lang_lir::facts::{Effects, Facts};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, Pat, PatStep, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::walk::Piece;
-use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Lir, Param, TypeDef, walk};
+use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Lir, Param, StateRole, TypeDef, walk};
 use std::collections::BTreeSet;
 
 /// The declared types a file has a function for, each with the function's name.
@@ -167,11 +167,17 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Where the machine has a state: `world.orders`, or `kernel.queue` of one that no program sees.
+    pub fn state(&self, s: StateId) -> String {
+        let of = if self.lir.state(s).role == StateRole::Kernel { "kernel" } else { "world" };
+        format!("{of}.{}", self.names.state(s))
+    }
+
     pub fn type_path(&self, id: TypeId, from: Option<ModuleId>) -> String {
-        if is_rounding(self.lir.ty(id)) {
-            return self.runtime_type("Rounding");
-        }
         let d = self.lir.ty(id);
+        if let Some(own) = of_core(d) {
+            return self.runtime_type(own);
+        }
         self.names.path(from, d.info.module, self.names.ty(id))
     }
 
@@ -181,7 +187,7 @@ impl<'a> Cx<'a> {
             LTy::Unit | LTy::Bool | LTy::Int | LTy::Exact | LTy::Float | LTy::Never => true,
             LTy::Range(of) => self.copy(of),
             LTy::Tuple(xs) => xs.iter().all(|x| self.copy(x)),
-            LTy::Named(t) => is_rounding(self.lir.ty(*t)),
+            LTy::Named(t) => of_core(self.lir.ty(*t)).is_some_and(|own| own != "Dead"),
             // A clone too many is right for any other type.
             _ => false,
         }

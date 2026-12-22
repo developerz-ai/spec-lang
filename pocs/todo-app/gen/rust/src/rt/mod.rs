@@ -170,6 +170,21 @@ impl<T> From<Option<T>> for Opt<T> {
     }
 }
 
+impl<T> From<Opt<T>> for Option<T> {
+    fn from(o: Opt<T>) -> Self {
+        match o {
+            Opt::Some(v) => Some(v),
+            Opt::None => None,
+        }
+    }
+}
+
+impl From<Failure> for Halt {
+    fn from(f: Failure) -> Self {
+        Halt::new(Why::Fail(f))
+    }
+}
+
 /// `lo..=hi` or `lo..<hi` as a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Range {

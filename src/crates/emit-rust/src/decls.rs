@@ -2,14 +2,15 @@
 
 use crate::code::{As, Fx};
 use crate::cx::{Cx, Mode, doc};
-use crate::names::{bare, ident, is_literal, is_rounding};
+use crate::kernel::Caller;
+use crate::names::{bare, ident, is_literal, of_core};
 use spec_lang_emit::model::shown;
 use spec_lang_emit::names::snake;
-use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, TypeId};
+use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{
-    Body, ClaimId, DTy, Field, Guard, GuardKind, Info, LTy, Law, Lir, Param, Test, TypeDef, Variant, walk,
+    Body, ClaimId, DTy, Field, Guard, GuardKind, Info, LTy, Law, Lir, Param, Rule, Test, TypeDef, Variant, walk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +30,9 @@ pub fn ctor_name(variant: &str) -> String {
 
 /// Why the declaration is there, what it is and where it is written.
 fn heading(cx: &Cx<'_>, info: &Info, what: &str) -> String {
+    if crate::kernel::is_made(&cx.lir.modules[info.module.index()]) {
+        return doc(&format!("{what} `{}`, made for what waits, falls due or is under way.", info.qualified));
+    }
     let why = info.why.as_ref().map_or_else(String::new, |w| format!("{w}\n\n"));
     doc(&format!("{why}{what} `{}`, `{}`.", info.qualified, cx.origin(info)))
 }
@@ -157,7 +161,7 @@ fn body(
         _ => {
             let v = fx.value(e);
             out.extend(v.pre.iter().cloned());
-            out.push(crate::code::ok(&v.text));
+            out.push(crate::code::given(&v.text, &e.ty));
         }
     }
     out
@@ -176,10 +180,12 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
     let lir = cx.lir;
     let mut out = Vec::new();
     for (i, decl) in lir.types.iter().enumerate() {
-        if decl.builtin || is_rounding(decl) || decl.info.module != module || decl.is_generic() {
+        if decl.builtin || of_core(decl).is_some() || decl.info.module != module || decl.is_generic() {
             continue;
         }
         let id = TypeId(i as u32);
+        // Nobody shows what waits.
+        let shows = !crate::kernel::is_made(&lir.modules[module.index()]);
         let items = match &decl.def {
             TypeDef::Alias { of } => {
                 let checked = doc(&format!("Checked against `{}` wherever a value of it is given.", shown(lir, of)));
@@ -196,8 +202,8 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
                     cx.names.ty(id)
                 )]
             }
-            TypeDef::Record { fields } => record(cx, module, id, fields),
-            TypeDef::Sum { variants } => sum(cx, module, id, variants),
+            TypeDef::Record { fields } => record(cx, module, id, fields, shows),
+            TypeDef::Sum { variants } => sum(cx, module, id, variants, shows),
         };
         out.push(cx.marked("type", &decl.info, &items.join("\n\n")));
     }
@@ -211,20 +217,20 @@ fn field_decl(cx: &Cx<'_>, module: ModuleId, id: TypeId, tag: Option<u32>, index
     format!("{}: {t},", ident(&f.name))
 }
 
-fn record(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, fields: &[Field]) -> Vec<String> {
+fn record(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, fields: &[Field], shows: bool) -> Vec<String> {
     let info = &cx.lir.ty(id).info;
     let name = cx.names.ty(id).to_string();
     let decls = fields.iter().enumerate().map(|(i, f)| format!("pub {}", field_decl(cx, module, id, None, i, f)));
     let decls: Vec<String> = decls.collect();
-    let shows: Vec<String> = fields.iter().map(|f| format!("({:?}, self.{}.show())", f.name, ident(&f.name))).collect();
-    let mut out = vec![
-        format!("{}{VALUE}\npub struct {name} {{ {} }}", heading(cx, info, "Record"), decls.join(" ")),
-        format!(
+    let shown: Vec<String> = fields.iter().map(|f| format!("({:?}, self.{}.show())", f.name, ident(&f.name))).collect();
+    let mut out = vec![format!("{}{VALUE}\npub struct {name} {{ {} }}", heading(cx, info, "Record"), decls.join(" "))];
+    if shows {
+        out.push(format!(
             "impl Show for {name} {{ fn show(&self) -> String {{ rt::show::record({:?}, &[{}]) }} }}",
             cx.lir.written(info),
-            shows.join(", ")
-        ),
-    ];
+            shown.join(", ")
+        ));
+    }
     if needs_new(cx, fields) {
         let new = constructor(cx, module, id, None, "new", &name, fields);
         out.push(format!("impl {name} {{ {new} }}"));
@@ -232,15 +238,15 @@ fn record(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, fields: &[Field]) -> Ve
     out
 }
 
-fn sum(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, variants: &[Variant]) -> Vec<String> {
+fn sum(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, variants: &[Variant], shows: bool) -> Vec<String> {
     let info = &cx.lir.ty(id).info;
     let name = cx.names.ty(id).to_string();
-    let (mut decls, mut shows, mut news) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut decls, mut arms, mut news) = (Vec::new(), Vec::new(), Vec::new());
     for (tag, v) in (0..).zip(variants) {
         let vn = cx.names.variant(id, tag).to_string();
         if v.fields.is_empty() {
             decls.push(format!("{vn},"));
-            shows.push(format!("{name}::{vn} => {:?}.to_string(),", v.name));
+            arms.push(format!("{name}::{vn} => {:?}.to_string(),", v.name));
             continue;
         }
         let fields = v.fields.iter().enumerate().map(|(i, f)| field_decl(cx, module, id, Some(tag), i, f));
@@ -248,7 +254,7 @@ fn sum(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, variants: &[Variant]) -> V
         let names: Vec<String> = v.fields.iter().map(|f| ident(&f.name)).collect();
         let shown: Vec<String> =
             v.fields.iter().zip(&names).map(|(f, n)| format!("({:?}, {n}.show())", f.name)).collect();
-        shows.push(format!(
+        arms.push(format!(
             "{name}::{vn} {{ {} }} => rt::show::record({:?}, &[{}]),",
             names.join(", "),
             v.name,
@@ -259,10 +265,13 @@ fn sum(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, variants: &[Variant]) -> V
             news.push(constructor(cx, module, id, Some(tag), &ctor_name(&vn), &path, &v.fields));
         }
     }
-    let mut out = vec![
-        format!("{}{VALUE}\npub enum {name} {{ {} }}", heading(cx, info, "Sum"), decls.join(" ")),
-        format!("impl Show for {name} {{ fn show(&self) -> String {{ match self {{ {} }} }} }}", shows.join(" ")),
-    ];
+    let mut out = vec![format!("{}{VALUE}\npub enum {name} {{ {} }}", heading(cx, info, "Sum"), decls.join(" "))];
+    if shows {
+        out.push(format!(
+            "impl Show for {name} {{ fn show(&self) -> String {{ match self {{ {} }} }} }}",
+            arms.join(" ")
+        ));
+    }
     if !news.is_empty() {
         out.push(format!("impl {name} {{ {} }}", news.join("\n\n")));
     }
@@ -414,7 +423,7 @@ fn asked(guards: &[Guard]) -> impl Iterator<Item = &Expr> {
 }
 
 /// A guard: false, or a failure while it is asked, refuses with its error, whose data is computed only then.
-fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
+pub fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
     let c = fx.value(&g.cond);
     let plain = !c.fail && c.pre.is_empty();
     let name = &g.error.name;
@@ -486,14 +495,35 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     let nested = cx.facts.is_recursive(Callee::Rule(id)).then(|| NESTED.to_string());
     let mut fx = fx_for(cx, module, true, &r.params, &exprs);
     fx.lent = lent_names(&r.params, &lent);
+    let is_task = r.kind == RuleKind::Task;
+    if is_task {
+        fx.caller = Caller::Task;
+    }
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &r.params, &r.body, &r.info.qualified));
     for kind in [GuardKind::Access, GuardKind::Edge, GuardKind::Guard] {
         lines.extend(r.guards.iter().filter(|g| g.kind == kind).map(|g| guard(&mut fx, g)));
     }
     lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.result_check.as_ref()));
-    let (says, text) = step(commit, &lines.join(" "));
-    function(&format!("{head}///\n/// {says}\n"), &ident(&r.info.name), &params, &ret, &text)
+    let (says, text) = match is_task {
+        true => ("A pass over a run of it: each step it makes is one atomic step (`rt::task`).", lines.join(" ")),
+        false => step(commit, &lines.join(" ")),
+    };
+    function(&format!("{head}///\n/// {says}\n"), cx.names.rule(id), &params, &ret, &text)
+}
+
+/// A run of the test begins, whose name says its arguments as they are given.
+fn begins(t: &Test) -> String {
+    let one = |p: &Param| match p.default {
+        Some(_) => format!("{}.as_ref().map_or_else(|| \"_\".to_string(), Show::show)", ident(&p.name)),
+        None => format!("{}.show()", ident(&p.name)),
+    };
+    if t.params.is_empty() {
+        return format!("rt::world::test(m, \"{}()\");", t.info.qualified);
+    }
+    let args: Vec<String> = t.params.iter().map(one).collect();
+    let holes = vec!["{}"; args.len()].join(", ");
+    format!("rt::world::test(m, &format!(\"{}({holes})\", {}));", t.info.qualified, args.join(", "))
 }
 
 fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
@@ -502,8 +532,13 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     let head = heading(cx, &t.info, "Test");
     let params = with_machine(true, sig(cx, &t.params, &[], Some(module)));
     let ret = cx.ty(&t.result, Some(module));
+    let begins = cx.lir.kernel.is_some().then(|| begins(t));
     let mut fx = fx_for(cx, module, true, &t.params, &exprs);
-    let mut lines = prologue(&mut fx, &t.params, &steps, &t.info.qualified);
+    if begins.is_some() {
+        fx.caller = Caller::Test;
+    }
+    let mut lines = Vec::from_iter(begins);
+    lines.extend(prologue(&mut fx, &t.params, &steps, &t.info.qualified));
     lines.extend(t.params.iter().map(|p| format!("rt::digest::value({:?}, &{});", p.name, ident(&p.name))));
     lines.extend(body(&mut fx, &t.info, &t.params, &steps, &t.result, t.result_check.as_ref()));
     function(&head, &ident(&t.info.name), &params, &ret, &lines.join(" "))
@@ -533,7 +568,8 @@ pub fn module_file(cx: &mut Cx<'_>, module: ModuleId) -> String {
         let item = fn_item(cx, module, FnId(i));
         out.push(cx.marked("fn", &f.info, &item));
     }
-    for (i, r) in (0..).zip(&lir.rules).filter(|(_, r)| here(&r.info)) {
+    let printed = |i: u32, r: &Rule| here(&r.info) && !crate::kernel::is_idle(lir, RuleId(i));
+    for (i, r) in (0..).zip(&lir.rules).filter(|(i, r)| printed(*i, r)) {
         let item = rule_item(cx, module, RuleId(i));
         out.push(cx.marked("rule", &r.info, &item));
     }

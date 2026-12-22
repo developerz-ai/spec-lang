@@ -170,12 +170,12 @@ pub fn facing(pad: &crate::hop::model::Pad, was: Int) -> R<Int> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
     if dx == 1 {
-        return Ok(if dz == (-1) { 45 } else { if dz == 1 { 315 } else { 0 } });
+        return Ok(if dz == -1 { 45 } else { if dz == 1 { 315 } else { 0 } });
     }
-    if dx == (-1) {
-        return Ok(if dz == (-1) { 135 } else { if dz == 1 { 225 } else { 180 } });
+    if dx == -1 {
+        return Ok(if dz == -1 { 135 } else { if dz == 1 { 225 } else { 180 } });
     }
-    Ok(if dz == (-1) { 90 } else { if dz == 1 { 270 } else { was } })
+    Ok(if dz == -1 { 90 } else { if dz == 1 { 270 } else { was } })
 }
 
 /// move on one axis, then stop flush against the first solid in the way

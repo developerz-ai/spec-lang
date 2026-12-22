@@ -1,6 +1,7 @@
 //! Expressions: every `ExprKind` as Rust, in the evaluation order `src/crates/lir/README.md` gives.
 
 use crate::code::{As, Code, Fx, Target};
+use crate::kernel::Caller;
 use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Part};
 use spec_lang_lir::pending::{self, UNPRINTED};
@@ -42,7 +43,7 @@ impl Fx<'_, '_> {
     }
 
     /// An item of module `of`, as a path from here; `self::` when a local of the body has its name.
-    fn item(&self, of: spec_lang_ir::ModuleId, name: &str) -> String {
+    pub fn item(&self, of: spec_lang_ir::ModuleId, name: &str) -> String {
         if self.module == Some(of) && self.locals.contains(name) {
             return format!("self::{name}");
         }
@@ -103,7 +104,7 @@ impl Fx<'_, '_> {
                 Code { text: format!("*{}", made.text), place: true, atomic: false, copy: self.cx.copy(&e.ty), ..made }
             }
             ExprKind::State(s) => Code {
-                text: format!("m.world.{}", self.cx.names.state(*s)),
+                text: format!("m.{}", self.cx.state(*s)),
                 place: true,
                 atomic: true,
                 m: true,
@@ -132,16 +133,20 @@ impl Fx<'_, '_> {
                 let m = self.cx.fn_m(*func);
                 self.call_lending(p, m, args, &lent)
             }
+            ExprKind::CallRule { rule, args } if self.caller != Caller::Rule => self.call_outside(*rule, args),
             ExprKind::CallRule { rule, args } => {
                 let r = lir.rule(*rule);
                 let params: Vec<(bool, String)> =
                     r.params.iter().map(|p| (p.default.is_some(), p.name.clone())).collect();
                 let lent = self.cx.lent_by(&r.params, &r.body);
                 let args = self.call_args(&params, args, &lent, e.span);
-                let p = self.item(r.info.module, &ident(&r.info.name));
+                let p = self.item(r.info.module, self.cx.names.rule(*rule));
                 self.call_lending(p, true, args, &lent)
             }
             ExprKind::Effect { handler, op, args, .. } => {
+                if let Some(sent) = self.send(*handler, *op, args) {
+                    return sent;
+                }
                 let args = args.iter().map(|a| self.value(a)).collect();
                 let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, args)
@@ -312,14 +317,16 @@ impl Fx<'_, '_> {
                 Code { text, atomic: true, m: c.m, fail: true, ..Code::default() }
             }
             ExprKind::Project { value, path } => self.project(value, path, &e.ty),
-            ExprKind::Cast(_)
-            | ExprKind::Emit { .. }
+            ExprKind::Cast(x) => {
+                let c = self.expr(x);
+                self.named(self.stored(c, &x.ty), &e.ty)
+            }
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.of_task(e)
+            }
+            ExprKind::Engine { op, args } => self.engine(*op, args, e),
+            ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Step { .. }
-            | ExprKind::Look { .. }
-            | ExprKind::All { .. }
-            | ExprKind::Race { .. }
-            | ExprKind::Engine { .. }
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
