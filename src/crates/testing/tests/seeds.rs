@@ -1,9 +1,10 @@
 //! What a seed draws is a promise: every counterexample in a report, a document or an issue names a seed, and every
 //! printed runner draws the same values (`crates/lir/README.md`, Tests as data). The committed list holds the draws of
-//! ten checks under three seeds; `BLESS=1` rewrites it, which says that every old seed now means something else.
+//! nine checks under three seeds, a law's as the digest of its traces; `BLESS=1` rewrites it, which says that every old seed now means something else.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::Diag;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{Config, run_all};
 use spec_lang_types::Checked;
@@ -32,13 +33,15 @@ fn draws(jobs: usize) -> String {
             reached_only: false,
             verdict_only: false,
             jobs,
-            digests: false,
+            digests: true,
         };
         for c in run_all(&p, cfg).checks {
-            let d = c.diag.unwrap_or_else(|| panic!("{} drew nothing", c.decl));
-            assert_eq!(d.code, "E-CLAIM", "{}: {d:?}", c.decl);
-            let found = d.found.unwrap_or_else(|| panic!("{} shows no draw", c.decl));
-            out.push_str(&format!("{seed} {} {found}\n", c.decl));
+            let drawn = match (c.diag, c.digest) {
+                (Some(Diag { code: "E-CLAIM", found: Some(value), .. }), _) => value,
+                (None, Some(digest)) => format!("digest {digest}"),
+                (diag, _) => panic!("{} shows no draw: {diag:?}", c.decl),
+            };
+            out.push_str(&format!("{seed} {} {drawn}\n", c.decl));
         }
     }
     out

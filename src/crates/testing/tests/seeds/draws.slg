@@ -1,5 +1,5 @@
-// Each check hands what it drew to `drawn`, whose claim is false for any text, so the report holds the draw itself.
-// Properties draw one tuple: a tuple is never shrunk.
+// Each check hands what it drew to `drawn`, whose claim is false for any text, so the report holds the draw itself:
+// a property draws one tuple, and a tuple is never shrunk.
 
 type Small = -3..=3;
 type Name = Text where 1 <= self.size <= 6;
@@ -26,9 +26,6 @@ test records(x: (Box, List[Box])) = { drawn("{x}"); }
 test sums(x: (Colour, Token, List[Token])) = { drawn("{x}"); }
 test two_parameters(x: (Int, Text), y: (Text, Int)) = { drawn("{(x, y)}"); }
 
-// A law must hold on a start world alone, or no world would be lawful: each looks only at traces with steps.
-law from_a_reached_world(t: Trace[put | drop | tag]) =
-  t.steps.size == 0 or drawn("{(t.states, t.steps.map(s => s.event))}");
-law from_a_lawful_world(t: Trace[put | tag]) =
-  t.steps.size == 0 or t.states[0].mark == 0 or drawn("{(t.states, t.steps.map(s => s.event))}");
-law with_pools(t: Trace[put], x: (Key, Small)) = t.steps.size == 0 or drawn("{(t.states.last, x)}");
+// A counterexample is shown shrunk, so a law cannot show a draw: these hold, and the digest covers what each trace drew.
+law from_a_start_world(t: Trace[put | drop | tag]) = t.states.size == t.steps.size + 1;
+law with_pools(t: Trace[put], x: (Key, Small)) = t.states.size == t.steps.size + 1;

@@ -44,7 +44,7 @@ What a passing check saw, so that two sides agree on values and not only on verd
 - A *run* of a test is: `<name> = <value>` for each of its parameters, in declared order; `<reply>` for each `->` step, in the order they are evaluated, a step inside a loop once per turn; then the *world* at the end.
 - The *world* is `<state> = <value>` for each state of the program, in the order of the LIR's `states`; `<state>` is the qualified name (`todo.board.tasks`).
 - `<value>` is `show(value)`: what `"{x}"` prints for anything but `Text`, and `Text` in quotes with escapes (`src/crates/lir/src/eval/show.rs`). `<reply>` is `show` of the step's value, or `fail Name` / `fail Name(data)` when it was refused. `<step>` is `show` of the `Step`: `board.add("milk") -> Ok(1)`, `board.done(9) -> Err(fail NotFound)`.
-- A trace that is dropped because its start was never lawful for the drawn parameters gives its lines like any other.
+- A trace that is dropped, because the law is false of its drawn start for the drawn parameters, gives its lines like any other.
 - The calls before a trace's start world, the steps of a `@given` parent, asserts, and the runs a shrinker makes give no lines.
 
 | Bytes | Digest |

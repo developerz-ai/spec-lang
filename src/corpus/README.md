@@ -55,7 +55,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f28-scenarios` | 5 | `call;`, `call -> value;`, `call -> fail E;` for guards, `fail`, `Missing`, `Uneven`, `DivByZero` |
 | `f29-properties` | 14 | generation from every type form, early return, a fresh world per run, `@given` and `@cases` on a test |
 | `f30-laws-traces` | 15 | `t.states`, `t.steps` with `before after event reply`, `s.event.n`, `s.event.is(rule(..))`, event sets, a law parameter |
-| `f31-foreign` | 19 (7 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
+| `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
+| `laws-where-they-start` | 9 (3 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of |
+| `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |
+| `runs-of-a-check` | 13 (8 fail, 5 blocked) | what a property or a law says when some of its runs fail and others meet a hole or a `foreign` body; a trace that a call stops half way |
+| `f31-foreign` | 20 (8 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
 | `f32-effects-out` | 7 | `out.line`: one `\n` per call, call order, raw text, nothing from a refused call |
 | `f33-modules-consts` | 23 | path is the module, `use` of a module and of a declaration, a sum's variants, constants of every shape |
 | `f34-host-names` | 4 | modules, functions, types, fields, variants, states and a rule named like host-language and C-library names |
@@ -90,9 +94,9 @@ The five programs of `docs/pocs/*/program.md`, kept to the part the engine runs.
 | Program | Checks | Kept | Cut |
 |---|---|---|---|
 | [`p01-seat-limits`](p01-seat-limits/README.md) | 8 | four rules, two laws, the six scenarios | `Id[T]`, `@access`, `Map.entries`, `@given(m[k] -> v)` |
-| [`p02-ledger`](p02-ledger/README.md) | 6 | `transfer`, two laws, three scenarios, the property | `Id[T]`, `@idempotent` and the test `sent_again` |
+| [`p02-ledger`](p02-ledger/README.md) | 9 | `transfer`, an added `open`, four laws, four scenarios, the property | `Id[T]`, `@idempotent` and the test `sent_again` |
 | [`p03-invites-and-webhooks`](p03-invites-and-webhooks/README.md) | 8 | three rules, two laws, six scenarios | `flow` and `@edge`, `event` and `.emit`, `@access`, `@secret` on a parameter, `random.token()`, the clock, `crash`, two tests |
-| [`p04-task-lifecycle`](p04-task-lifecycle/README.md) | 10 | four rules, the two safety laws, the four scenarios | `Time`, units, `now()`, `@on(every(1s))`, a binding `.is`, `crash`, `t.within` |
+| [`p04-task-lifecycle`](p04-task-lifecycle/README.md) | 11 | four rules, an added `add`, the two safety laws, the four scenarios | `Time`, units, `now()`, `@on(every(1s))`, a binding `.is`, `crash`, `t.within` |
 | [`p05-elevator`](p05-elevator/README.md) | 13 | `step`, two rules, one law, two scenarios | `@on(tick(1Hz))`, the clock, `t.within` |
 
 ### The cut list

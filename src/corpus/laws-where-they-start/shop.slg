@@ -1,15 +1,14 @@
 // laws-where-they-start pins (module shop): which laws keep a trace from starting in a drawn world. The shop sells one
-// more than it has, and only a word that no sample finds empties it, so the law that says so is caught from a drawn
-// world or not at all. Beside it stand laws that are false of an empty shop, or have no answer there, and hide nothing:
+// more than it has, and only two numbers that no sample finds together empty it, so the laws that say so are caught from
+// a drawn world or not at all. Beside it stand laws that are false of an empty shop, or have no answer there, and hide nothing:
 // one does not trace the rule that empties the shop, one traces a rule of another module, one stops on every start.
 
-pub type Code = Text where 3 <= self.size <= 12;
-
-state stock: 0..=5 = 5;
+// Below 0 it owes goods. Nearly every drawn shop has none to sell, so few traces are enough to find one.
+state stock: -99..=5 = 5;
 state sold: Int = 0;
 
-@guard(c == "clearance" else NotTheWord)
-rule clear(c: Code) = {
+@guard(lock * 3 == key * 7 + 1000 else DoesNotFit)
+rule clear(key: 0..=999, lock: 0..=999999) = {
   stock = 0;
 }
 
@@ -22,10 +21,10 @@ rule look() -> Int = {
   return stock;
 }
 
-test the_word_empties_the_shop = {
+test the_right_key_empties_the_shop = {
   look() -> 5;
-  clear("clear") -> fail NotTheWord;
-  clear("clearance");
+  clear(2, lock: 337) -> fail DoesNotFit;
+  clear(2, lock: 338);
   look() -> 0;
 }
 
@@ -35,6 +34,10 @@ law there_is_stock(t: Trace[sell]) =
 
 law sells_what_it_has(t: Trace[sell]) =
   t.steps.all(s => s.before.stock > 0);
+
+// Not over each state, so it is assumed nowhere: false of a drawn start, it is refuted there.
+law opens_with_stock(t: Trace[sell]) =
+  t.states.first.stock > 0;
 
 law the_first_look_answers(t: Trace[look]) =
   t.steps.first.reply.is(Ok(_));

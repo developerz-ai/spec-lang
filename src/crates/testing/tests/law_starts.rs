@@ -4,6 +4,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::contract::Reached;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Evidence, Status, run_all};
 use spec_lang_types::Checked;
@@ -50,41 +51,34 @@ fn a_reached_start_is_never_dropped() {
         law keyed(t: Trace[rest]) = t.states.all(w => w.n == 0);
     ");
     assert_eq!(law.status, Status::Fail);
-    let notes = law.diag.unwrap().notes.join("\n");
-    assert!(notes.contains("false already at the start world"), "{notes}");
-}
-
-/// The law `m.keyed` of this program, as it ends.
-fn notes(src: &str) -> (Status, String) {
-    let law = law(src);
-    (law.status, law.diag.map(|d| format!("{}: {}\n{}", d.code, d.message, d.notes.join("\n"))).unwrap_or_default())
+    let shown = law.diag.unwrap().counterexample.unwrap();
+    assert_eq!((shown.broke_at, shown.start.reached), (0, Reached::By(vec!["m.spoil();".to_string()])));
 }
 
 /// What a law cannot be evaluated on is its own fault, and the smallest such world is shown.
 #[test]
 fn a_law_without_an_answer_on_a_drawn_world_is_red_with_that_world() {
-    let (status, said) = notes(
-        "type Key = 1..=4;
+    let law = law("type Key = 1..=4;
         state rows: Map[Key, Int];
         pub rule touch(k: Key) = { rows[k] = rows[k] + 1; }
-        law keyed(t: Trace[touch]) = t.states.all(w => w.rows.keys.all(k => w.rows[k + 10] == 0));",
-    );
-    assert_eq!(status, Status::Fail);
-    assert!(said.starts_with("F-LAW: the law failed with Missing instead of giving a Bool"), "{said}");
-    assert!(said.contains(" -> 0),"), "{said}");
-    assert!(said.contains("no answer already at the start world"), "{said}");
+        law keyed(t: Trace[touch]) = t.states.all(w => w.rows.keys.all(k => w.rows[k + 10] == 0));");
+    let said = law.diag.unwrap();
+    assert_eq!((law.status, said.code), (Status::Fail, "F-LAW"));
+    assert_eq!(said.message, "the law failed with Missing instead of giving a Bool");
+    let shown = said.counterexample.unwrap();
+    assert_eq!((shown.broke_at, shown.start.reached), (0, Reached::NotSearched));
+    let (_, rows) = &shown.start.world[0];
+    assert!(rows.starts_with("Map(") && rows.ends_with(" -> 0)") && !rows.contains(','), "{rows}");
 }
 
 /// It has no answer for one `k` in a hundred. The world is drawn with one that breaks it, and judged with that one.
 #[test]
 fn the_parameters_that_leave_a_law_without_an_answer_are_kept_with_the_world() {
-    let (status, said) = notes(
-        "state n: 0..=1 = 0;
+    let law = law("state n: 0..=1 = 0;
         pub rule rest() = { }
-        law keyed(t: Trace[rest], k: 1..=100) = t.states.all(w => w.n == 0 or k != 50 or [1][k] == 1);",
-    );
-    assert_eq!(status, Status::Fail);
-    assert!(said.contains("k = 50"), "{said}");
+        law keyed(t: Trace[rest], k: 1..=100) = t.states.all(w => w.n == 0 or k != 50 or [1][k] == 1);");
+    assert_eq!(law.status, Status::Fail);
+    assert_eq!(law.diag.unwrap().counterexample.unwrap().with, [("k".to_string(), "50".to_string())]);
 }
 
 const TRUSTING: &str = "

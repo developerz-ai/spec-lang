@@ -18,6 +18,14 @@ state opening: Map[AccountId, Cents];
 fn moved(x: AccountId, xs: List[Entry]) -> Int =
   xs.filter(it.to == x).sum(it.amount) - xs.filter(it.from == x).sum(it.amount);
 
+@why("an account starts with what is paid in, and that is written down once")
+@uses(accounts.write, opening.write)
+@guard(not (id in accounts) else AlreadyOpen)
+rule open(id: AccountId, amount: Cents) = {
+  accounts[id] = Account(amount);
+  opening[id] = amount;
+}
+
 @why("money moves between two accounts or not at all")
 @uses(accounts.write, history.write)
 @guard(from in accounts and to in accounts else NoAccount)
@@ -37,9 +45,17 @@ law conserved(t: Trace[transfer]) =
   );
 
 @why("every balance is its opening balance plus what the history moved")
-law history_explains(t: Trace[transfer]) =
-  t.states.all(s => s.accounts.keys.all(x => x in s.opening implies
-    s.accounts[x].balance == s.opening[x] + moved(x, xs: s.history)));
+law history_explains(t: Trace[open | transfer]) =
+  t.states.all(s =>
+    s.accounts.keys.all(x => s.accounts[x].balance == s.opening[x] + moved(x, xs: s.history)));
+
+@why("what the law above rests on: an account is open where its opening balance is written, and nowhere else")
+law opened_is_written_down(t: Trace[open | transfer]) =
+  t.states.all(s => s.accounts.keys == s.opening.keys);
+
+@why("money moved before an account was open would be money nobody paid in")
+law history_is_of_open_accounts(t: Trace[open | transfer]) =
+  t.states.all(s => s.history.all(e => e.from in s.accounts and e.to in s.accounts));
 
 const left: AccountId = 1;
 const right: AccountId = 2;
@@ -52,6 +68,12 @@ const r2: RequestId = 2;
 )
 test two_accounts = {
   assert history.size == 0;
+}
+
+test opens_once = {
+  open(left, amount: 7);
+  open(left, amount: 8) -> fail AlreadyOpen;
+  assert accounts == Map(left -> Account(7)) and opening == Map(left -> 7);
 }
 
 @given(two_accounts)

@@ -1,6 +1,6 @@
 # p04-task-lifecycle
 
-Port of `docs/pocs/04-task-lifecycle/program.md`. `spec-lang test src/corpus/p04-task-lifecycle --deny warnings`: 10 checks (4 laws, 6 scenarios), all pass.
+Port of `docs/pocs/04-task-lifecycle/program.md`. `spec-lang test src/corpus/p04-task-lifecycle --deny warnings`: 11 checks (4 laws, 7 scenarios), all pass.
 
 | File | Holds |
 |---|---|
@@ -31,11 +31,11 @@ The design reads `now()` and is driven by `clock.advance`. The engine has neithe
 
 - `one_live_task_per_box` quantifies over boxes inside (`(1..=3).all(b => ...)`), not with a parameter `b` (the finding in `../p02-ledger/README.md`).
 - `one_live_task_per_box` and `ended_holds_nothing` do not trace `pass`: `W-LINT-LAW-INERT` (it writes none of `tasks`).
-- Tests added: `a_late_finish_is_refused_before_expire_runs` (the lease is over, `expire` has not run), `an_unknown_task_is_not_queued`, and an exact stored value in `two_waiting`.
+- `add` is added: without a rule that makes a task, every trace from a reached world is refusals only.
+- Tests added: `a_task_is_added_once`, `a_late_finish_is_refused_before_expire_runs` (the lease is over, `expire` has not run), `an_unknown_task_is_not_queued`, and an exact stored value in `two_waiting`.
 
 ## Limits
 
 - Nothing about liveness is checked: a dead worker letting go within a bound is exactly what was cut.
 - Time in whole seconds moved by a rule is not a clock: no timer order, no crash, no "the same `now()` for a whole rule" to check.
-- No rule creates a task, so traces from a reached world are all refusals; the laws are sampled from random lawful worlds only.
-- Mutants caught by a law: `finish` without its guard, a lease one second too long. Caught only by scenarios: `claim` without `Busy`, `held` ignoring the box and the time, `overdue` with `>`, `expire` never failing a task. `claim` without `Spent` stops with `E-CLAIM` on `tries`. Run once, by hand, with seed 0.
+- Mutants caught by a law: `finish` without its guard, a lease one second too long, `claim` without `Busy`, `held` ignoring the box and the time, `add` without its guard. Caught only by scenarios: `overdue` with `>`, `expire` never failing a task. `claim` without `Spent` stops with `E-CLAIM` on `tries`. Run once, by hand, with seed 0.

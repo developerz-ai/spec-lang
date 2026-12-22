@@ -63,12 +63,17 @@ test no_self_transfer = {
 
 ## Where a trace starts
 
-From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others.
+From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others. A law is one of a module when its `Trace` names a rule of it, whatever file the law is written in.
 
 | Law is about | At the start | Checked |
 |---|---|---|
-| single states (`t.states.all(...)`) | assumed, with the module's other state laws | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
+| single states: `t.states.all(...)`, or some joined by `and` | assumed, and so is every other state law of those modules whose `Trace` names **every** rule that writes what it reads | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
 | steps (`t.steps.all(...)`) | nothing | every step from every allowed world |
+| anything else (`t.states.last.n < 9`, a `fn` of the trace) | nothing | every allowed world, before any step too: false there is false |
+
+**A law speaks of every finite trace.** The empty one is a trace, and so is every prefix of a longer one: `t.steps.size == 40` is false, and `t.steps.first` without a guard has no answer on the trace without steps.
+
+**A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.
 
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
 
@@ -97,7 +102,7 @@ law never_oversold(t: Trace[hold | buy]) = t.steps.all(it.after.sold <= 200);
  "missingLawHolds":"initially, and kept by hold and buy: proven"}
 ```
 
-It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another proof may lean on it only when every rule that writes those states keeps it ([30](30-type-rules.md)). "None found" is search, not proof.
+It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another law may lean on it only when that trace names every rule that writes what it reads ([30](30-type-rules.md)). So the offer names them all. "None found" is search, not proof.
 
 ## Three things to test
 
@@ -455,7 +460,7 @@ A test yields an observation: replies plus effects. It is generated for each tar
 - **What is simulated can be wrong.** A real database locks, a real disk lies, a real network stalls. Those bugs wait for the parity stage, which keeps its database, files and browser, and stays slow.
 - **Search grows faster than cores.** Interleavings multiply; twelve cores buy about one more step of depth, not a different class of answer.
 - **Same author, same blind spot.** Law, test and logic can share one missing idea. [08](08-approval-and-anti-cheating.md) raises ambiguity; nothing invents the requirement nobody asked for.
-- Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be.
+- Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be. A private rule that writes a state cannot be named by a law in another file, so such a law is assumed only of its own traces.
 - Working backwards through a hole is a proof search: expect `unknown` beyond small state.
 - A simulated service can be wrong in the same way as the author's idea of it. Assumption coverage counts faults the handlers know; an unimagined fault is not uncovered, it is absent.
 - Handler controls beyond `clock.advance`, `net.drop` and `http.reply` are proposals.

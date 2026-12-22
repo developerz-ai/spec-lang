@@ -15,7 +15,7 @@ src/
   hop/world.slg     the state and two rules, start and step; named start worlds for tests
   hop/render.slg    the frame as data, and as text
   hop/screen.slg    every raylib call, declared `foreign c`, and the rule that draws a frame
-  hop/laws.slg      eight laws over any sequence of starts and steps
+  hop/laws.slg      nine laws over any sequence of starts and steps
   hop/tests/        moves, touches, whole winning runs of both levels, raylib against the spec
   apps/{rust,bun,ruby,cpp}.slg   the only files that differ: @target(...)
 ```

@@ -138,7 +138,7 @@ O-Budget  per @within / @alloc:  cost(body) ≤ limit                           
 
 Facts enter Φ from: parameter claims, `@pre`, a passed `@guard` or `@access`, the true side of a condition, `St-IfFail`, `else fail`, a `match` arm, a callee's `@post`. Phase 2 answers `proven`, `refuted` (always an error, with a counterexample) or `open` (an error only under `release`, [04](04-evidence.md)).
 
-`O-Law` is owed by the rules the law's `Trace` names. Another declaration's proof may assume a state law only when **every** rule that writes the states it reads keeps it. `O-Flow` asks that the move can ever be legal; a move that is illegal from the variant it meets is a refusal, `IllegalMove`, at run time (`R-Fail`).
+`O-Law` is owed by the rules the law's `Trace` names. Another declaration's proof may assume a state law only when **every** rule that writes the states it reads, itself or through what it calls, is one its `Trace` names, and only about traces over a module whose rules it traces; where the law is written does not matter. A state law is `t.states.all(p)`, or some joined by `and`, with `p` over one state and no `t` in it. `O-Flow` asks that the move can ever be legal; a move that is illegal from the variant it meets is a refusal, `IllegalMove`, at run time (`R-Fail`).
 
 Units form the free abelian group over base symbols; a unit is a map from symbol to integer exponent.
 
@@ -308,7 +308,7 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr` produced from a start world by choosing any enabled step each time: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, flows and laws (so `O-Law` is an induction step); a start on which the law itself is false was never allowed, and is dropped. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
 
 ## 11. What is decidable
 

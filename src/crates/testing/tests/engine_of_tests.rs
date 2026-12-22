@@ -29,7 +29,7 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
     let d = law.diag.as_ref().unwrap();
     assert_eq!(d.code, "F-LAW");
     let shortest = "test stays_small_counterexample = {\n  m.up(5);\n  // the trace starts here\n}";
-    assert!(d.notes.iter().any(|n| n.ends_with(shortest)), "{:?}", d.notes);
+    assert_eq!(d.counterexample.as_ref().unwrap().test, shortest);
     assert!(d.notes.iter().any(|n| n.starts_with("trace 0 of 50, seed ")), "{:?}", d.notes);
 }
 

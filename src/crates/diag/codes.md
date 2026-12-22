@@ -58,7 +58,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 |---|---|---|
 | `F-CASE` | a `@cases` row, on a `fn` or on a test, gave another value or refusal than it states, the data of the refusal included when the row writes data | card, Tests: table |
 | `F-TEST` | a scenario step, `assert` or expectation did not hold; in a property, for a generated input (shrunk) | card, Tests: scenario, property |
-| `F-LAW` | a law was false on a generated trace (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
+| `F-LAW` | a law was false on a generated trace or a prefix of one, the empty one included (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
 | `F-BLOCKED` | a test did not run: its `@given` parent failed, or it reached a `?hole`; unlike `B-FOREIGN`, it fails the run | `06-logic-and-tests.md` |
 | `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type | `30` section 5, O-Sub |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
