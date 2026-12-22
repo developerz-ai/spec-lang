@@ -17,8 +17,8 @@ import { type Git, withoutGit } from "./git.ts";
 export type Ticket = { name: string; commit: string; message: string; by: string; at: number; alone?: true };
 /** How it ended, in words for whoever handed it in. */
 export type Verdict = { landed: boolean; says: string };
-/** Where a copy stands: on which commit, and what it handed in that has landed since. */
-type Copy = { base: string; sent?: string };
+/** Where a copy lies, on which commit it stands, and what it handed in that has landed since. */
+export type Copy = { at: string; base: string; sent?: string };
 type Member = { ticket: Ticket; commit: string };
 /** As `bin/check --result` writes it. */
 type Red = { leg: string; failed: string[]; log: string };
@@ -81,6 +81,16 @@ export class Queue {
     return { commit: this.git.carry(tree, copy.base, `copy of ${name}`), copy };
   }
 
+  /** Where the copy of that name lies; nothing when there is none. */
+  folder(name: string): string | undefined {
+    return readJson<Copy>(this.path("copies", name))?.at;
+  }
+
+  /** Knows a folder as a copy from now on, whoever has made it. */
+  adopt(name: string, copy: Copy): void {
+    writeJson(this.path("copies", name), copy);
+  }
+
   /** Makes the folder a copy that stands on the head of the branch, or brings one up to it; the files that conflict. */
   take(name: string, folder: string): string[] {
     const head = this.head();
@@ -88,14 +98,14 @@ export class Queue {
     if (!existsSync(folder)) {
       mkdirSync(folder, { recursive: true });
       this.git.write(folder, index, head);
-      writeJson(this.path("copies", name), { base: head });
+      this.adopt(name, { at: folder, base: head });
       return [];
     }
     const { commit, copy } = this.snapshot(name, folder);
     // What was handed in and landed is on the branch, in its layout: only what came after it is the copy's own.
     const { tree, conflicts } = this.git.merge(head, commit, copy.sent);
     this.git.write(folder, index, tree);
-    writeJson(this.path("copies", name), { base: head });
+    this.adopt(name, { at: folder, base: head });
     return conflicts;
   }
 

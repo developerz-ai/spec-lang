@@ -1,11 +1,11 @@
 // Which repository, branch and copy a call of bin/take or bin/land is about, from the folder its script lies in.
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { Git, withoutGit } from "./git.ts";
 import { Queue } from "./queue.ts";
 
-/** What a copy's own repository, which only serves tools that ask git for files, says of where it came from. */
-const HOME = "queue.home";
+/** What a copy's own repository, which only serves tools that ask git for files, says of it: where it came from, its name. */
+const [HOME, NAME] = ["queue.home", "queue.name"];
 
 /** Whether the folder is a copy that bin/take made. */
 export const isCopy = (folder: string): boolean => git(folder, "config", "--local", HOME) !== undefined;
@@ -36,17 +36,17 @@ export function home(root: string): Home {
     queue: new Queue(g, join(folder, "tmp/queue"), branch),
     git: g,
     folder,
-    copy: from ? basename(root) : undefined,
+    copy: from ? git(root, "config", "--local", NAME) : undefined,
     trailer: git(folder, "config", "queue.trailer"),
   };
 }
 
-/** Where the copy of that name is. */
-export const copyFolder = (folder: string, name: string): string => join(folder, "tmp/copies", name);
-
-/** Marks a new copy as one, and gives it a repository, because the gate and other tools ask git for the files. */
-export function mark(folder: string, of: string): void {
-  if (existsSync(join(folder, ".git"))) return;
-  if (git(folder, "init", "-q", ".") === undefined || git(folder, "config", "--local", HOME, of) === undefined)
-    throw new Error(`git init failed in ${folder}`);
+/** Marks a folder as the copy of that name, and gives it a repository, because the gate and other tools ask git for the files. */
+export function mark(folder: string, of: string, name: string): void {
+  if (!existsSync(join(folder, ".git")) && git(folder, "init", "-q", ".") === undefined) throw new Error(`git init failed in ${folder}`);
+  for (const [key, value] of [
+    [HOME, of],
+    [NAME, name],
+  ] as const)
+    if (git(folder, "config", "--local", key, value) === undefined) throw new Error(`git config failed in ${folder}`);
 }

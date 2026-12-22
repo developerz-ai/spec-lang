@@ -194,6 +194,18 @@ describe("a copy", () => {
     ]);
   });
 
+  it("may lie elsewhere, under any name of a folder, and is found again by its own", async () => {
+    const elsewhere = join(all, `elsewhere-${n}`, "tree");
+    expect((await start(home, "take", "a", elsewhere).done).code).toBe(0);
+    expect(existsSync(copy("a"))).toBe(false);
+    writeFileSync(join(elsewhere, "a.txt"), "a\n");
+    expect((await start(elsewhere, "land", "from elsewhere").done).code).toBe(0);
+    await together({ b: { "b.txt": "b\n" } });
+    expect((await take("a")).code).toBe(0);
+    expect(read(join(elsewhere, "b.txt"))).toBe("b\n");
+    expect((await start(home, "take", "a", join(all, "third")).done).out).toContain(`the copy a lies in ${elsewhere}`);
+  });
+
   it("is tried as a landing would check it: with what others landed, and as it is itself", async () => {
     await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" } });
     writeFileSync(join(copy("b"), "b.txt"), "b2\n");
