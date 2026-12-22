@@ -71,7 +71,7 @@ impl Table {
     /// Builds one, checking every field in order; a field left out (`None`) takes its default.
     pub fn new(left: Option<Pane>, right: Option<Pane>, apart: Option<bool>) -> R<Self> {
         let left = match left {
-            Some(v) => v,
+            Some(x) => x,
             None => {
                 Pane::new(
                     crate::together::desk::Desk::new(1, None, None, None)?,
@@ -81,7 +81,7 @@ impl Table {
             }
         };
         let right = match right {
-            Some(v) => v,
+            Some(x) => x,
             None => {
                 Pane::new(
                     crate::together::desk::Desk::new(2, None, None, None)?,
@@ -339,38 +339,30 @@ pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
     let tmp1 = pane(m, side)?.caret;
     let result: Int = match &tmp1 {
         Opt::None => 0,
-        Opt::Some(tmp2) => {
-            let k = (*tmp2).clone();
-            {
-                let line: Vec<crate::together::model::Cell> = pane(m, side)?
-                    .desk
-                    .text
-                    .line;
-                let upto: Int = match rt::handled(
-                    rt::list::position(
-                        &line,
+        Opt::Some(k) => {
+            let line: Vec<crate::together::model::Cell> = pane(m, side)?.desk.text.line;
+            let upto: Int = match rt::handled(
+                rt::list::position(
+                    &line,
+                    |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *k) },
+                ),
+            )? {
+                Some(Opt::Some(x)) => x,
+                _ => return Err(rt::fail("NotThere", vec![])),
+            };
+            let taken_back: BTreeSet<crate::together::model::Name> = pane(m, side)?
+                .desk
+                .text
+                .taken_back;
+            rt::int::count(
+                rt::list::filter(
+                        &rt::list::take(&line, upto + 1)?,
                         |it: &crate::together::model::Cell| -> R<bool> {
-                            Ok(it.key == k)
+                            crate::together::shared::is_shown(&taken_back, it)
                         },
-                    ),
-                )? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NotThere", vec![])),
-                };
-                let taken_back: BTreeSet<crate::together::model::Name> = pane(m, side)?
-                    .desk
-                    .text
-                    .taken_back;
-                rt::int::count(
-                    rt::list::filter(
-                            &rt::list::take(&line, upto + 1)?,
-                            |it: &crate::together::model::Cell| -> R<bool> {
-                                crate::together::shared::is_shown(&taken_back, it)
-                            },
-                        )?
-                        .len(),
-                )
-            }
+                    )?
+                    .len(),
+            )
         }
     };
     rt::claim(crate::conform::count(&result)?, "the result of together.page.caret_at")?;
@@ -426,7 +418,7 @@ pub fn joined(done: &[Piece], p: &Piece) -> R<Vec<Piece>> {
         return Ok(vec![p.to_owned()]);
     }
     let last: Piece = rt::list::last(done)?.to_owned();
-    if (last.by != p.by) || (last.gone != p.gone) {
+    if last.by != p.by || last.gone != p.gone {
         return Ok(rt::list::concat(done, std::slice::from_ref(p)));
     }
     let tmp3 = rt::list::take(done, rt::int::count(done.len()) - 1)?;

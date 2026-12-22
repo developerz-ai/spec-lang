@@ -75,7 +75,7 @@ pub fn joined_they_read_the_same(m: &mut Machine, strokes: Vec<Stroke>) -> R<()>
             crate::together::page::is_apart(m)?
                 || {
                     let tmp1 = crate::together::page::text(m, 1)?;
-                    (tmp1 == crate::together::page::text(m, 2)?)
+                    tmp1 == crate::together::page::text(m, 2)?
                         && {
                             let tmp2 = crate::together::page::held_back(m, 1)?;
                             rt::list::concat(
@@ -93,29 +93,29 @@ pub fn joined_they_read_the_same(m: &mut Machine, strokes: Vec<Stroke>) -> R<()>
 pub fn cut_and_joined_again(m: &mut Machine) -> R<()> {
     crate::together::page::typed(m, 1, "milk", 4)?;
     rt::assert(
-        (crate::together::page::text(m, 2)? == "milk")
-            && (crate::together::page::caret_at(m, 2)? == 0),
+        crate::together::page::text(m, 2)? == "milk"
+            && crate::together::page::caret_at(m, 2)? == 0,
     )?;
     crate::together::page::flip(m)?;
     crate::together::page::typed(m, 1, "milk, eggs", 10)?;
     crate::together::page::pointed(m, 2, 4)?;
     crate::together::page::typed(m, 2, "milk, bread", 11)?;
     rt::assert(
-        (crate::together::page::text(m, 1)? == "milk, eggs")
-            && (crate::together::page::held_back(m, 1)?
-                == vec![String::from("2.1 edit 1.1.3 - - , bread")]),
+        crate::together::page::text(m, 1)? == "milk, eggs"
+            && crate::together::page::held_back(m, 1)?
+                == vec![String::from("2.1 edit 1.1.3 - - , bread")],
     )?;
     crate::together::page::flip(m)?;
     rt::assert(
-        (crate::together::page::text(m, 1)? == "milk, eggs, bread")
+        crate::together::page::text(m, 1)? == "milk, eggs, bread"
             && {
                 let tmp1 = crate::together::page::text(m, 2)?;
                 tmp1 == crate::together::page::text(m, 1)?
             },
     )?;
     rt::assert(
-        (crate::together::page::caret_at(m, 1)? == 10)
-            && (crate::together::page::caret_at(m, 2)? == 17),
+        crate::together::page::caret_at(m, 1)? == 10
+            && crate::together::page::caret_at(m, 2)? == 17,
     )?;
     rt::assert(
         crate::together::page::pieces(m, 2)?
@@ -137,13 +137,13 @@ pub fn a_caret_moves_with_its_character(m: &mut Machine) -> R<()> {
     rt::assert(crate::together::page::caret_at(m, 2)? == 6)?;
     crate::together::page::typed(m, 1, "rye ", 4)?;
     rt::assert(
-        (crate::together::page::caret_at(m, 2)? == 4)
-            && (crate::together::page::caret_at(m, 1)? == 4),
+        crate::together::page::caret_at(m, 2)? == 4
+            && crate::together::page::caret_at(m, 1)? == 4,
     )?;
     crate::together::page::undo(m, 1)?;
     rt::assert(
-        (crate::together::page::text(m, 2)? == "rye bread")
-            && (crate::together::page::caret_at(m, 2)? == 6),
+        crate::together::page::text(m, 2)? == "rye bread"
+            && crate::together::page::caret_at(m, 2)? == 6,
     )?;
     Ok(())
 }
@@ -154,8 +154,8 @@ pub fn undo_is_ones_own(m: &mut Machine) -> R<()> {
     crate::together::page::typed(m, 2, "aXb", 2)?;
     crate::together::page::undo(m, 1)?;
     rt::assert(
-        (crate::together::page::text(m, 1)? == "X")
-            && (crate::together::page::text(m, 2)? == "X"),
+        crate::together::page::text(m, 1)? == "X"
+            && crate::together::page::text(m, 2)? == "X",
     )?;
     let tmp1 = rt::settle(crate::together::page::undo(m, 1))?;
     rt::expect_fail(tmp1, "NothingToUndo", vec![])?;

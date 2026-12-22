@@ -95,7 +95,7 @@ pub fn one_vote_in_a_term(_m: &mut Machine) -> R<()> {
         &asks(3, 2, &crate::raft::model::Place::new(1, 2)?)?,
     )?;
     rt::assert(
-        (once.now.kept.vote == Opt::Some(3))
+        once.now.kept.vote == Opt::Some(3)
             && (once.says
                 == vec![
                     crate::raft::model::Message::new(
@@ -114,7 +114,7 @@ pub fn one_vote_in_a_term(_m: &mut Machine) -> R<()> {
         &asks(1, 2, &crate::raft::model::Place::new(1, 2)?)?,
     )?;
     rt::assert(
-        (other.now == once.now)
+        other.now == once.now
             && (other.says
                 == vec![
                     crate::raft::model::Message::new(
@@ -167,7 +167,7 @@ pub fn no_vote_for_the_past_nor_for_an_older_log(_m: &mut Machine) -> R<()> {
         &follower()?,
         &asks(3, 4, &crate::raft::model::Place::new(0, 5)?)?,
     )?;
-    rt::assert((older.now.kept.term == 4) && (older.now.kept.vote == Opt::None))?;
+    rt::assert(older.now.kept.term == 4 && older.now.kept.vote == Opt::None)?;
     Ok(())
 }
 
@@ -340,8 +340,7 @@ pub fn what_a_majority_holds_is_committed(_m: &mut Machine) -> R<()> {
         &answers(2, &crate::raft::model::Says::new_appended(Opt::Some(4))?)?,
     )?;
     rt::assert(
-        (held.now.commit == 4)
-            && (held.says == Vec::<crate::raft::model::Message>::new()),
+        held.now.commit == 4 && held.says == Vec::<crate::raft::model::Message>::new(),
     )?;
     rt::assert(
         rt::list::at(&crate::raft::server::beat(1, &held.now)?, 0)?.to_owned().says
@@ -388,8 +387,8 @@ pub fn one_change_of_the_cluster_at_a_time(_m: &mut Machine) -> R<()> {
     let first: crate::raft::model::Server = crate::raft::server::change(1, &settled, 4)?
         .now;
     rt::assert(
-        (crate::raft::model::members(&first.kept.log)? == BTreeSet::from([1, 2, 3, 4]))
-            && (first.commit == 4),
+        crate::raft::model::members(&first.kept.log)? == BTreeSet::from([1, 2, 3, 4])
+            && first.commit == 4,
     )?;
     rt::assert(
         crate::raft::server::change(1, &first, 5)?
@@ -419,8 +418,8 @@ pub fn a_cluster_of_one(_m: &mut Machine) -> R<()> {
     )?;
     let two: crate::raft::model::Server = crate::raft::server::change(1, &one, 2)?.now;
     rt::assert(
-        (crate::raft::model::members(&two.kept.log)? == BTreeSet::from([1, 2]))
-            && (two.commit == 1),
+        crate::raft::model::members(&two.kept.log)? == BTreeSet::from([1, 2])
+            && two.commit == 1,
     )?;
     let both: crate::raft::model::Server = crate::raft::server::hear(
             1,

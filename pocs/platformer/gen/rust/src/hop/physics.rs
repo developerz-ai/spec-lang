@@ -159,7 +159,7 @@ pub fn axis(neg: bool, pos: bool) -> R<Int> {
 pub fn walk_target(pad: &crate::hop::model::Pad) -> R<crate::hop::geom::Vec3> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
-    let speed: Int = if (dx != 0) && (dz != 0) { DIAGONAL_SPEED } else { RUN_SPEED };
+    let speed: Int = if dx != 0 && dz != 0 { DIAGONAL_SPEED } else { RUN_SPEED };
     crate::hop::geom::Vec3::new(rt::int::mul(dx, speed)?, 0, rt::int::mul(dz, speed)?)
 }
 
@@ -293,7 +293,7 @@ pub fn fall(
             crate::hop::geom::overlaps(&body(&tmp1)?, &s.r#box)
         },
     )?;
-    if (rt::int::count(hits.len()) > 0) && (v > 0) {
+    if rt::int::count(hits.len()) > 0 && v > 0 {
         return Ok(Fall {
             y: rt::list::min(
                 &rt::list::map(
@@ -323,8 +323,8 @@ pub fn fall(
         tops,
         |p: &Placed| -> R<bool> {
             Ok(
-                (((v < 0) && crate::hop::geom::over(&body(at)?, &p.r#box)?)
-                    && (at.y >= p.r#box.hi.y)) && (rt::int::add(at.y, v)? < p.r#box.hi.y),
+                v < 0 && crate::hop::geom::over(&body(at)?, &p.r#box)?
+                    && at.y >= p.r#box.hi.y && rt::int::add(at.y, v)? < p.r#box.hi.y,
             )
         },
     )?;
@@ -405,5 +405,5 @@ pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
 ///
 /// Fn `hop.physics.stomps`, `hop/physics.slg:144`.
 pub fn stomps(feet: Int, vy: Int, c: &crate::hop::model::Crawler) -> R<bool> {
-    Ok((vy < 0) && (feet >= (c.at.y + STOMP_LINE)))
+    Ok(vy < 0 && feet >= (c.at.y + STOMP_LINE))
 }

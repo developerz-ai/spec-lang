@@ -80,7 +80,7 @@ fn default_line(fx: &mut Fx<'_, '_>, n: &str, d: &Expr) -> String {
         return format!("let {n} = {n}.unwrap_or_default();");
     }
     let v = fx.value(d);
-    format!("let {n} = match {n} {{ Some(v) => v, None => {} }};", v.seal())
+    format!("let {n} = {};", crate::logic::or(n, &v.seal()).text)
 }
 
 /// The guard of a function that can reach itself: a recursion without an end stops.

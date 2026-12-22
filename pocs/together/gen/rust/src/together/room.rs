@@ -43,9 +43,7 @@ pub const ENOUGH: Int = 7;
 pub fn desk_of(m: &mut Machine, who: Int) -> R<crate::together::desk::Desk> {
     rt::claim(crate::conform::seat(&who)?, "argument `who` of together.room.desk_of")?;
     Ok(
-        match rt::handled(
-            rt::catch(|| Ok(rt::list::map_at(&m.world.desks, &who)?.to_owned())),
-        )? {
+        match m.world.desks.get(&who).cloned() {
             Some(x) => x,
             None => crate::together::desk::Desk::new(who, None, None, None)?,
         },

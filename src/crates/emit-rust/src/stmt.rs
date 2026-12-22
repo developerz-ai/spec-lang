@@ -34,13 +34,14 @@ impl Fx<'_, '_> {
     pub fn fn_body(&mut self, b: &Block, ty: &LTy) -> Vec<String> {
         let mut out = Vec::new();
         self.targets.push(Target::Fn);
+        self.ends = true;
         let tail = self.stmts(&b.stmts, &mut out);
         self.targets.pop();
         match tail {
             Some(c) => out.push(crate::code::ok(&c.text)),
-            None if walk::diverges(&b.stmts) => {}
+            None if stops(&b.stmts) => {}
             None if matches!(ty, LTy::Unit | LTy::Never) => out.push("Ok(())".into()),
-            None => out.push(no_value()),
+            None => out.push(crate::code::ok(&no_value())),
         }
         out
     }
@@ -49,7 +50,7 @@ impl Fx<'_, '_> {
     fn tail(&mut self, tail: Option<Code>, stmts: &[Stmt], ty: &LTy) -> String {
         match tail {
             Some(c) => c.text,
-            None if walk::diverges(stmts) => String::new(),
+            None if stops(stmts) => String::new(),
             None if matches!(ty, LTy::Unit | LTy::Never) => String::new(),
             None => no_value(),
         }
@@ -57,6 +58,7 @@ impl Fx<'_, '_> {
 
     /// Prints statements up to the first top-level `return`, whose value it gives back.
     fn stmts(&mut self, stmts: &[Stmt], out: &mut Vec<String>) -> Option<Code> {
+        let ends = std::mem::take(&mut self.ends);
         let mut lets = Vec::new();
         let mut tail = None;
         for (i, s) in stmts.iter().enumerate() {
@@ -79,6 +81,12 @@ impl Fx<'_, '_> {
                 tail = Some(c);
                 break;
             }
+            if let Some(c) = self.answered(&stmts[i..]) {
+                out.extend(c.pre.iter().cloned());
+                tail = Some(c);
+                break;
+            }
+            self.ends = ends && i + 1 == stmts.len() && stops(&stmts[i..]);
             self.stmt(s, &stmts[i + 1..], out);
         }
         // A local nothing reads is declared so.
@@ -100,8 +108,9 @@ impl Fx<'_, '_> {
     /// Statements inside others: a `return` among them leaves what they stand in.
     pub fn nested(&mut self, b: &Block) -> String {
         let mut out = Vec::new();
+        let ends = self.ends;
         if let Some(c) = self.stmts(&b.stmts, &mut out) {
-            out.push(self.ret(&c.text));
+            out.push(if ends { crate::code::ok(&c.text) } else { self.ret(&c.text) });
         }
         out.join(" ")
     }
@@ -115,6 +124,7 @@ impl Fx<'_, '_> {
 
     /// One statement; `rest` is what comes after it in its block.
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt], out: &mut Vec<String>) {
+        let ends = std::mem::take(&mut self.ends);
         match &s.kind {
             StmtKind::Let { name, ty, check, value, .. } => {
                 let c = self.value(value);
@@ -138,7 +148,9 @@ impl Fx<'_, '_> {
             StmtKind::Expr(e) => {
                 let c = self.expr(e);
                 out.extend(c.pre.iter().cloned());
-                if matches!(e.ty, LTy::Unit | LTy::Never) || c.text.ends_with('?') {
+                if ends && c.text.starts_with("return ") {
+                    out.push(crate::code::ok(&c.text));
+                } else if matches!(e.ty, LTy::Unit | LTy::Never) || c.text.ends_with('?') {
                     out.push(format!("{};", c.text));
                 } else {
                     out.push(format!("let _ = {};", c.text));
@@ -190,24 +202,35 @@ impl Fx<'_, '_> {
                 out.push(format!("for {} in {items} {{ {body} }}", declared(&n, &body)));
             }
             StmtKind::While { cond, body } => {
-                let c = self.value(cond);
+                let head = match cond.kind {
+                    ExprKind::Bool(true) => "loop".to_string(),
+                    _ => format!("while {}", self.value(cond).seal()),
+                };
                 let body = self.nested(body);
-                out.push(format!("while {} {{ rt::budget::turn()?; {body} }}", c.seal()));
+                out.push(format!("{head} {{ rt::budget::turn()?; {body} }}"));
             }
             StmtKind::If { cond, then, els } => {
-                let c = self.value(cond);
+                // An empty first branch leaves the opposite question and the second one.
+                let (c, then, els) = match els {
+                    Some(b) if then.stmts.is_empty() => (self.opposite(cond), b, &None),
+                    _ => (self.condition(cond), then, els),
+                };
                 out.extend(c.pre.iter().cloned());
+                self.ends = ends;
                 let t = self.nested(then);
                 match els {
                     Some(b) => {
+                        self.ends = ends;
                         let f = self.nested(b);
-                        out.push(format!("if {} {{ {t} }} else {{ {f} }}", c.text));
+                        let f = if b.stmts.len() == 1 && f.starts_with("if ") { f } else { format!("{{ {f} }}") };
+                        out.push(format!("if {} {{ {t} }} else {f}", c.text));
                     }
                     None => out.push(format!("if {} {{ {t} }}", c.text)),
                 }
             }
             StmtKind::Match { scrutinee, arms } => {
-                let arms: Vec<_> = arms.iter().map(|a| (&a.pat, Does::Run(&a.body))).collect();
+                let does = |b| if ends { Does::End(b) } else { Does::Run(b) };
+                let arms: Vec<_> = arms.iter().map(|a| (&a.pat, does(&a.body))).collect();
                 let c = self.arms(scrutinee, &arms);
                 out.extend(c.pre);
                 out.push(c.text);
@@ -257,7 +280,7 @@ impl Fx<'_, '_> {
     fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
         if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(&place.check)) {
             out.extend(v.pre.iter().cloned());
-            out.push(format!("{} = {};", ident(n), v.text));
+            out.push(assigned(&ident(n), &v.text));
             return;
         }
         let value = if place.path.is_empty() && self.unchecked(&place.check) && !borrows_machine(&v.text) {
@@ -463,6 +486,37 @@ fn stays(iter: &Expr, body: &Block) -> bool {
 /// Whether the text needs the machine to itself, so that it cannot stand in a call of one of the machine's methods.
 fn borrows_machine(text: &str) -> bool {
     uses(&text.replace("m.world.", ""), "m")
+}
+
+/// `n = value;`, or `n += 1;` when the value is `n + 1`.
+fn assigned(n: &str, value: &str) -> String {
+    let sign = match syn::parse_str(value) {
+        Ok(syn::Expr::Binary(b)) => match b.op {
+            syn::BinOp::Add(_) => "+",
+            syn::BinOp::Sub(_) => "-",
+            syn::BinOp::Mul(_) => "*",
+            _ => return format!("{n} = {value};"),
+        },
+        _ => return format!("{n} = {value};"),
+    };
+    let first = value.strip_prefix(&format!("{n} {sign} "));
+    let last = value.strip_suffix(&format!(" {sign} {n}")).filter(|_| sign != "-");
+    // `n + 1 - k` ends with another sign, and what is before `+ n` may too.
+    let whole = |rest: &&str| !matches!(syn::parse_str(rest), Ok(syn::Expr::Binary(_)));
+    match first.filter(whole).or(last.filter(whole)) {
+        Some(other) => format!("{n} {sign}= {other};"),
+        None => format!("{n} = {value};"),
+    }
+}
+
+/// Whether control never comes to the end of the statements: only a `return` leaves `while true`.
+fn stops(list: &[Stmt]) -> bool {
+    list.iter().any(|s| match &s.kind {
+        StmtKind::While { cond, .. } => matches!(cond.kind, ExprKind::Bool(true)),
+        StmtKind::If { then, els: Some(els), .. } => stops(&then.stmts) && stops(&els.stmts),
+        StmtKind::Match { arms, .. } => !arms.is_empty() && arms.iter().all(|a| stops(&a.body.stmts)),
+        _ => walk::diverges(std::slice::from_ref(s)),
+    })
 }
 
 fn no_value() -> String {

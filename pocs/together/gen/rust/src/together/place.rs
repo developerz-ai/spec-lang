@@ -31,10 +31,7 @@ pub fn left_of(
 ) -> R<Int> {
     Ok(
         match &c.after {
-            Opt::Some(tmp1) => {
-                let key = (*tmp1).clone();
-                index(line, &key)?
-            }
+            Opt::Some(key) => index(line, key)?,
             Opt::None => -1,
         },
     )
@@ -49,10 +46,7 @@ pub fn right_of(
 ) -> R<Int> {
     Ok(
         match &c.before {
-            Opt::Some(tmp1) => {
-                let key = (*tmp1).clone();
-                index(line, &key)?
-            }
+            Opt::Some(key) => index(line, key)?,
             Opt::None => rt::int::count(line.len()),
         },
     )
@@ -83,7 +77,7 @@ pub fn place(
             return Ok(at);
         }
         if its_left == left {
-            if (its_right == right) && (c.key.of.by < other.key.of.by) {
+            if its_right == right && c.key.of.by < other.key.of.by {
                 return Ok(at);
             }
             certain = its_right >= right;

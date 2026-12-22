@@ -67,10 +67,9 @@ pub fn between(w: &crate::raft::cluster::World, a: Int, b: Int) -> R<Vec<Int>> {
             .list()?,
         |&i: &Int| -> R<bool> {
             Ok(
-                ((rt::list::at(&w.net, i)?.from == a)
-                    && (rt::list::at(&w.net, i)?.to == b))
-                    || ((rt::list::at(&w.net, i)?.from == b)
-                        && (rt::list::at(&w.net, i)?.to == a)),
+                (rt::list::at(&w.net, i)?.from == a && rt::list::at(&w.net, i)?.to == b)
+                    || (rt::list::at(&w.net, i)?.from == b
+                        && rt::list::at(&w.net, i)?.to == a),
             )
         },
     )
@@ -232,12 +231,12 @@ pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
             &asked.net,
             |m_: &crate::raft::model::Message| -> R<Int> { Ok(m_.to) },
         )? == vec![2, 3])
-            && (!crate::raft::server::leads(rt::list::map_at(&asked.servers, &1)?)?),
+            && !crate::raft::server::leads(rt::list::map_at(&asked.servers, &1)?)?,
     )?;
     let won: crate::raft::cluster::World = talk(&asked, 1, 2)?;
     rt::assert(
         crate::raft::server::leads(rt::list::map_at(&won.servers, &1)?)?
-            && (won.elected == rt::map_of(vec![(1, BTreeSet::from([1]))])),
+            && won.elected == rt::map_of(vec![(1, BTreeSet::from([1]))]),
     )?;
     let agreed: crate::raft::cluster::World = talk(
         &crate::raft::cluster::after(&won, &crate::raft::cluster::Move::new_ask(1, 7)?)?,
@@ -245,8 +244,8 @@ pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
         2,
     )?;
     rt::assert(
-        (rt::list::map_at(&agreed.servers, &1)?.commit == 1)
-            && (rt::list::map_at(&agreed.servers, &2)?.commit == 0),
+        rt::list::map_at(&agreed.servers, &1)?.commit == 1
+            && rt::list::map_at(&agreed.servers, &2)?.commit == 0,
     )?;
     let known: crate::raft::cluster::World = talk(
         &crate::raft::cluster::after(
@@ -257,9 +256,8 @@ pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
         2,
     )?;
     rt::assert(
-        (rt::list::map_at(&known.servers, &2)?.commit == 1)
-            && (rt::int::count(rt::list::map_at(&known.servers, &3)?.kept.log.len())
-                == 1),
+        rt::list::map_at(&known.servers, &2)?.commit == 1
+            && rt::int::count(rt::list::map_at(&known.servers, &3)?.kept.log.len()) == 1,
     )?;
     Ok(())
 }
@@ -274,7 +272,7 @@ pub fn an_older_entry_on_a_majority_is_not_committed(_m: &mut Machine) -> R<()> 
                 |&n: &Int| -> R<bool> { Ok(terms(&c, n)? == vec![0, 1, 2]) },
             )?,
     )?;
-    rt::assert((terms(&c, 4)? == vec![0, 1]) && (terms(&c, 5)? == vec![0, 1, 3]))?;
+    rt::assert(terms(&c, 4)? == vec![0, 1] && terms(&c, 5)? == vec![0, 1, 3])?;
     rt::assert(rt::list::map_at(&c.servers, &1)?.commit == 0)?;
     let d: crate::raft::cluster::World = led_by(&c, 5, 5, &[2, 3, 4])?;
     rt::assert(
@@ -315,8 +313,8 @@ pub fn an_entry_of_its_own_term_commits_the_older_one(_m: &mut Machine) -> R<()>
         },
     )?;
     rt::assert(
-        (rt::list::map_at(&e.servers, &1)?.commit == 3)
-            && (terms(&e, 3)? == vec![0, 1, 2, 4]),
+        rt::list::map_at(&e.servers, &1)?.commit == 3
+            && terms(&e, 3)? == vec![0, 1, 2, 4],
     )?;
     let tried: crate::raft::cluster::World = led_by(&e, 5, 5, &[2, 3, 4])?;
     rt::assert(!crate::raft::server::leads(rt::list::map_at(&tried.servers, &5)?)?)?;
@@ -329,9 +327,9 @@ pub fn an_entry_of_its_own_term_commits_the_older_one(_m: &mut Machine) -> R<()>
 pub fn a_new_leader_waits_before_it_changes_the_cluster(_m: &mut Machine) -> R<()> {
     let two: crate::raft::cluster::World = two_leaders_apart()?;
     rt::assert(
-        (crate::raft::model::members(&rt::list::map_at(&two.servers, &5)?.kept.log)?
-            == BTreeSet::from([1, 2, 3, 4, 5]))
-            && (rt::list::map_at(&two.servers, &1)?.commit == 1),
+        crate::raft::model::members(&rt::list::map_at(&two.servers, &5)?.kept.log)?
+            == BTreeSet::from([1, 2, 3, 4, 5])
+            && rt::list::map_at(&two.servers, &1)?.commit == 1,
     )?;
     rt::assert(crate::raft::server::leads(rt::list::map_at(&two.servers, &2)?)?)?;
     rt::assert(

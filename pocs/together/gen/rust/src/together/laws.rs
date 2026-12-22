@@ -21,7 +21,7 @@ pub fn follows(
         log,
         |it: &crate::together::model::Change| -> R<bool> { Ok(it.name.by == c.name.by) },
     )?;
-    Ok((c.name.no == (rt::int::count(mine.len()) + 1)) && match_act(log, &mine, &c.act)?)
+    Ok(c.name.no == (rt::int::count(mine.len()) + 1) && match_act(log, &mine, &c.act)?)
 }
 
 /// Fn `together.laws.match_act`, `together/laws.slg:28`.
@@ -32,22 +32,14 @@ pub fn match_act(
 ) -> R<bool> {
     Ok(
         match a {
-            crate::together::model::Act::Edit {
-                erased: tmp1,
-                after: tmp2,
-                before: tmp3,
-                ..
-            } => {
-                let erased = (*tmp1).clone();
-                let after = (*tmp2).clone();
-                let before = (*tmp3).clone();
+            crate::together::model::Act::Edit { erased, after, before, .. } => {
                 rt::list::all(
                     &rt::list::concat(
                         &rt::list::concat(
-                            &erased,
-                            &crate::together::shared::listed(&after)?,
+                            erased,
+                            &crate::together::shared::listed(after)?,
                         ),
-                        &crate::together::shared::listed(&before)?,
+                        &crate::together::shared::listed(before)?,
                     ),
                     |k: &crate::together::model::Key| -> R<bool> {
                         rt::list::any(
@@ -59,13 +51,12 @@ pub fn match_act(
                     },
                 )?
             }
-            crate::together::model::Act::Undo { no: tmp4, .. } => {
-                let no = *tmp4;
+            crate::together::model::Act::Undo { no, .. } => {
                 rt::list::any(
                     mine,
                     |it: &crate::together::model::Change| -> R<bool> {
                         Ok(
-                            (it.name.no == no)
+                            it.name.no == *no
                                 && (matches!(
                                     &it.act,
                                     crate::together::model::Act::Edit { .. }
@@ -74,13 +65,12 @@ pub fn match_act(
                     },
                 )?
             }
-            crate::together::model::Act::Redo { no: tmp5, .. } => {
-                let no = *tmp5;
+            crate::together::model::Act::Redo { no, .. } => {
                 rt::list::any(
                     mine,
                     |it: &crate::together::model::Change| -> R<bool> {
                         Ok(
-                            (it.name.no == no)
+                            it.name.no == *no
                                 && (matches!(
                                     &it.act,
                                     crate::together::model::Act::Edit { .. }
@@ -100,9 +90,8 @@ pub fn typed_it(
 ) -> R<bool> {
     Ok(
         match &c.act {
-            crate::together::model::Act::Edit { typed: tmp1, .. } => {
-                let typed = (*tmp1).clone();
-                (c.name == key.of) && (key.nth < rt::text::size(&typed))
+            crate::together::model::Act::Edit { typed, .. } => {
+                c.name == key.of && key.nth < rt::text::size(typed)
             }
             crate::together::model::Act::Undo { .. } => false,
             crate::together::model::Act::Redo { .. } => false,
@@ -114,7 +103,7 @@ pub fn typed_it(
 pub fn typed_by(c: &crate::together::model::Change) -> R<String> {
     Ok(
         match &c.act {
-            crate::together::model::Act::Edit { typed: tmp1, .. } => (*tmp1).clone(),
+            crate::together::model::Act::Edit { typed, .. } => typed.to_owned(),
             crate::together::model::Act::Undo { .. } => String::from(""),
             crate::together::model::Act::Redo { .. } => String::from(""),
         },
@@ -129,20 +118,12 @@ pub fn is_from(
     let nth: Int = c.key.nth;
     Ok(
         match &change.act {
-            crate::together::model::Act::Edit {
-                typed: tmp1,
-                after: tmp2,
-                before: tmp3,
-                ..
-            } => {
-                let typed = (*tmp1).clone();
-                let after = (*tmp2).clone();
-                let before = (*tmp3).clone();
-                ((c.char == rt::text::take(&rt::text::drop(&typed, nth), 1))
-                    && (c.before == before))
+            crate::together::model::Act::Edit { typed, after, before, .. } => {
+                c.char == rt::text::take(&rt::text::drop(typed, nth), 1)
+                    && c.before == *before
                     && (c.after
                         == (if nth == 0 {
-                            after.clone()
+                            after.to_owned()
                         } else {
                             Opt::Some(
                                 crate::together::model::Key::new(
@@ -172,12 +153,7 @@ pub fn erasers(
     for c in log {
         for key in erased_in(c)? {
             let tmp1 = rt::list::union(
-                &match rt::handled(
-                    rt::catch(|| Ok(rt::list::map_at(&by, &key)?.to_owned())),
-                )? {
-                    Some(x) => x,
-                    None => BTreeSet::<crate::together::model::Name>::new(),
-                },
+                &by.get(&key).cloned().unwrap_or_default(),
                 &BTreeSet::from([c.name.clone()]),
             );
             let tmp2 = key.clone();
@@ -193,7 +169,7 @@ pub fn erased_in(
 ) -> R<Vec<crate::together::model::Key>> {
     Ok(
         match &c.act {
-            crate::together::model::Act::Edit { erased: tmp1, .. } => (*tmp1).clone(),
+            crate::together::model::Act::Edit { erased, .. } => erased.to_owned(),
             crate::together::model::Act::Undo { .. } => {
                 Vec::<crate::together::model::Key>::new()
             }
@@ -216,19 +192,13 @@ pub fn undone(
     for c in log {
         match &c.act {
             crate::together::model::Act::Edit { .. } => {}
-            crate::together::model::Act::Undo { no: tmp1, .. } => {
-                let no = *tmp1;
-                {
-                    let tmp2 = crate::together::model::Name::new(c.name.by, no)?;
-                    gone.insert(tmp2);
-                }
+            crate::together::model::Act::Undo { no, .. } => {
+                let tmp2 = crate::together::model::Name::new(c.name.by, *no)?;
+                gone.insert(tmp2);
             }
-            crate::together::model::Act::Redo { no: tmp3, .. } => {
-                let no = *tmp3;
-                {
-                    let tmp4 = crate::together::model::Name::new(c.name.by, no)?;
-                    gone.remove(&tmp4);
-                }
+            crate::together::model::Act::Redo { no, .. } => {
+                let tmp4 = crate::together::model::Name::new(c.name.by, *no)?;
+                gone.remove(&tmp4);
             }
         };
     }
@@ -338,7 +308,7 @@ pub fn spared(
                             || rt::list::all(
                                 &c.erased_by.iter().cloned().collect::<Vec<_>>(),
                                 |it: &crate::together::model::Name| -> R<bool> {
-                                    Ok((it.by == who) || after.text.taken_back.contains(it))
+                                    Ok(it.by == who || after.text.taken_back.contains(it))
                                 },
                             )?,
                     )
@@ -358,15 +328,15 @@ pub fn onward(line: &[crate::together::model::Cell]) -> R<bool> {
             .list()?,
         |&i: &Int| -> R<bool> {
             Ok(
-                !rt::list::any(
+                (!rt::list::any(
                     line,
                     |it: &crate::together::model::Cell| -> R<bool> {
                         Ok(it.after == Opt::Some(rt::list::at(line, i)?.key.clone()))
                     },
-                )?
-                    || (((i + 1) < rt::int::count(line.len()))
-                        && (rt::list::at(line, i + 1)?.after
-                            == Opt::Some(rt::list::at(line, i)?.key.clone()))),
+                )?)
+                    || ((i + 1) < rt::int::count(line.len())
+                        && rt::list::at(line, i + 1)?.after
+                            == Opt::Some(rt::list::at(line, i)?.key.clone())),
             )
         },
     )
@@ -395,8 +365,7 @@ pub fn backward(line: &[crate::together::model::Cell]) -> R<bool> {
                 },
             )?;
             Ok(
-                ((rt::int::count(fronts.len()) == 0)
-                    || (*rt::list::last(&fronts)? == (i - 1)))
+                rt::int::count(fronts.len()) == 0 || *rt::list::last(&fronts)? == (i - 1)
                     || excused(line, rt::list::at(line, *rt::list::last(&fronts)?)?, i)?,
             )
         },
@@ -433,13 +402,12 @@ pub fn start_of(
 ) -> R<Int> {
     Ok(
         match key {
-            Opt::Some(tmp1) => {
-                let k = (*tmp1).clone();
+            Opt::Some(k) => {
                 match rt::handled(
                     rt::list::position(
                         line,
                         |it: &crate::together::model::Cell| -> R<bool> {
-                            Ok(it.key == k)
+                            Ok(it.key == *k)
                         },
                     ),
                 )? {
@@ -518,7 +486,7 @@ pub fn a_desk_is_what_its_person_did(
                         &w.sent,
                         |it: &crate::together::model::Change| -> R<bool> {
                             Ok(
-                                (it.name.by == k)
+                                it.name.by == k
                                     && (matches!(
                                         &it.act,
                                         crate::together::model::Act::Edit { .. }
@@ -531,7 +499,7 @@ pub fn a_desk_is_what_its_person_did(
                         .taken_back
                         .clone();
                     Ok(
-                        (((d.site == k)
+                        ((d.site == k
                             && (d.done
                                 == rt::list::map(
                                     &rt::list::filter(
@@ -594,10 +562,10 @@ pub fn a_text_holds_what_its_changes_say(
                         BTreeSet<crate::together::model::Name>,
                     > = erasers(&log)?;
                     Ok(
-                        (((rt::list::sum(
+                        (rt::list::sum(
                             &d.text.heard.values().cloned().collect::<Vec<_>>(),
-                        )? == rt::int::count(log.len()))
-                            && (d.text.taken_back == undone(&log)?))
+                        )? == rt::int::count(log.len())
+                            && d.text.taken_back == undone(&log)?
                             && (rt::int::count(d.text.line.len())
                                 == rt::list::sum_by(
                                     &log,
@@ -612,16 +580,11 @@ pub fn a_text_holds_what_its_changes_say(
                                         rt::list::any(
                                             &log,
                                             |it: &crate::together::model::Change| -> R<bool> {
-                                                Ok((it.name == c.key.of) && is_from(c, it)?)
+                                                Ok(it.name == c.key.of && is_from(c, it)?)
                                             },
                                         )?
-                                            && (c.erased_by
-                                                == match rt::handled(
-                                                    rt::catch(|| Ok(rt::list::map_at(&by, &c.key)?.to_owned())),
-                                                )? {
-                                                    Some(x) => x,
-                                                    None => BTreeSet::<crate::together::model::Name>::new(),
-                                                }),
+                                            && c.erased_by
+                                                == by.get(&c.key).cloned().unwrap_or_default(),
                                     )
                                 },
                             )?,
@@ -646,9 +609,9 @@ pub fn same_changes_same_text(_m: &mut Machine, t: crate::machine::Trace) -> R<b
                         &w.desks.values().cloned().collect::<Vec<_>>(),
                         |b: &crate::together::desk::Desk| -> R<bool> {
                             Ok(
-                                !((a.site < b.site) && (a.text.heard == b.text.heard))
-                                    || (crate::together::shared::text(&a.text)?
-                                        == crate::together::shared::text(&b.text)?),
+                                !(a.site < b.site && a.text.heard == b.text.heard)
+                                    || crate::together::shared::text(&a.text)?
+                                        == crate::together::shared::text(&b.text)?,
                             )
                         },
                     )
@@ -672,9 +635,9 @@ pub fn one_order_for_all(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> 
                         &w.desks.values().cloned().collect::<Vec<_>>(),
                         |b: &crate::together::desk::Desk| -> R<bool> {
                             Ok(
-                                !(a.site < b.site)
-                                    || (common(&a.text.line, &b.text.line)?
-                                        == common(&b.text.line, &a.text.line)?),
+                                a.site >= b.site
+                                    || common(&a.text.line, &b.text.line)?
+                                        == common(&b.text.line, &a.text.line)?,
                             )
                         },
                     )
@@ -735,8 +698,8 @@ pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<b
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
                     Ok(
-                        !(rt::int::count(crate::together::desk::lacks(d, &w.sent)?.len())
-                            == 0) || (rt::int::count(d.text.waiting.len()) == 0),
+                        rt::int::count(crate::together::desk::lacks(d, &w.sent)?.len())
+                            != 0 || rt::int::count(d.text.waiting.len()) == 0,
                     )
                 },
             )
@@ -870,7 +833,7 @@ pub fn nothing_typed_is_lost(_m: &mut Machine, t: crate::machine::Trace) -> R<bo
                             | -> R<crate::together::model::Key> { Ok(it.key.clone()) },
                         )?,
                         |k: &crate::together::model::Key| -> R<bool> {
-                            Ok((!gone.contains(&k.of)) && (!erased.contains(k)))
+                            Ok(!gone.contains(&k.of) && !erased.contains(k))
                         },
                     )?;
                     Ok(
@@ -898,8 +861,8 @@ pub fn undo_leaves_the_others_alone(
         &t.steps,
         |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                !((matches!(&s.event, crate::machine::Event::TogetherRoomUndo { .. }))
-                    && (s.reply.is_ok()))
+                (!((matches!(&s.event, crate::machine::Event::TogetherRoomUndo { .. }))
+                    && (s.reply.is_ok())))
                     || spared(
                         rt::list::map_at(
                             &s.before.desks,
@@ -1014,8 +977,8 @@ pub fn a_tie_goes_to_the_lower_number(
                                 )?,
                                 |a: &crate::together::model::Cell| -> R<bool> {
                                     Ok(
-                                        !((a.after == b.after) && (a.before == b.before))
-                                            || (a.key.of.by < b.key.of.by),
+                                        !(a.after == b.after && a.before == b.before)
+                                            || a.key.of.by < b.key.of.by,
                                     )
                                 },
                             )

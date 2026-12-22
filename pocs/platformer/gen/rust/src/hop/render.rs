@@ -302,34 +302,27 @@ pub fn rgb_text(c: &crate::hop::model::Rgb) -> R<String> {
 pub fn draw_text(d: &Draw) -> R<String> {
     Ok(
         match d {
-            Draw::Cube { r#box: tmp1, color: tmp2, .. } => {
-                let b = (*tmp1).clone();
-                let color = (*tmp2).clone();
+            Draw::Cube { r#box: b, color, .. } => {
                 format!(
                     "cube {} {} {}",
                     crate::hop::geom::vec_text(&b.lo)?,
                     crate::hop::geom::vec_text(&b.hi)?,
-                    rgb_text(&color)?,
+                    rgb_text(color)?,
                 )
             }
-            Draw::Wires { r#box: tmp3, color: tmp4, .. } => {
-                let b = (*tmp3).clone();
-                let color = (*tmp4).clone();
+            Draw::Wires { r#box: b, color, .. } => {
                 format!(
                     "wires {} {} {}",
                     crate::hop::geom::vec_text(&b.lo)?,
                     crate::hop::geom::vec_text(&b.hi)?,
-                    rgb_text(&color)?,
+                    rgb_text(color)?,
                 )
             }
-            Draw::Mesh { asset: tmp5, at: tmp6, yaw: tmp7, .. } => {
-                let asset = (*tmp5).clone();
-                let at = (*tmp6).clone();
-                let yaw = *tmp7;
+            Draw::Mesh { asset, at, yaw, .. } => {
                 format!(
                     "mesh {} {} {}",
-                    asset_name(&asset)?,
-                    crate::hop::geom::vec_text(&at)?,
+                    asset_name(asset)?,
+                    crate::hop::geom::vec_text(at)?,
                     yaw.show(),
                 )
             }

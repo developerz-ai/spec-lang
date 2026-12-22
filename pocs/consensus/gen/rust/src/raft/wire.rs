@@ -21,47 +21,31 @@ pub fn written(m_: &crate::raft::model::Message) -> R<String> {
 pub fn said(says: &crate::raft::model::Says) -> R<String> {
     Ok(
         match says {
-            crate::raft::model::Says::AskVote { last: tmp1, .. } => {
-                let last = (*tmp1).clone();
+            crate::raft::model::Says::AskVote { last, .. } => {
                 format!("ask {} {}", last.term.show(), last.index.show())
             }
-            crate::raft::model::Says::Vote { yes: tmp2, .. } => {
-                let yes = *tmp2;
-                if yes { String::from("yes") } else { String::from("no") }
+            crate::raft::model::Says::Vote { yes, .. } => {
+                if *yes { String::from("yes") } else { String::from("no") }
             }
-            crate::raft::model::Says::Append {
-                after: tmp3,
-                entries: tmp4,
-                commit: tmp5,
-                ..
-            } => {
-                let after = (*tmp3).clone();
-                let entries = (*tmp4).clone();
-                let commit = *tmp5;
-                {
-                    let shown: String = rt::list::map(
-                            &entries,
-                            |e: &crate::raft::model::Entry| -> R<String> {
-                                Ok(format!(" {}", entry(e)?))
-                            },
-                        )?
-                        .join("");
-                    format!(
-                        "append {} {} {}{}",
-                        after.term.show(),
-                        after.index.show(),
-                        commit.show(),
-                        shown,
-                    )
-                }
+            crate::raft::model::Says::Append { after, entries, commit, .. } => {
+                let shown: String = rt::list::map(
+                        entries,
+                        |e: &crate::raft::model::Entry| -> R<String> {
+                            Ok(format!(" {}", entry(e)?))
+                        },
+                    )?
+                    .join("");
+                format!(
+                    "append {} {} {}{}",
+                    after.term.show(),
+                    after.index.show(),
+                    commit.show(),
+                    shown,
+                )
             }
-            crate::raft::model::Says::Appended { upto: tmp6, .. } => {
-                let upto = (*tmp6).clone();
-                match &upto {
-                    Opt::Some(tmp7) => {
-                        let i = *tmp7;
-                        format!("upto {}", i.show())
-                    }
+            crate::raft::model::Says::Appended { upto, .. } => {
+                match upto {
+                    Opt::Some(i) => format!("upto {}", i.show()),
                     Opt::None => String::from("lacks"),
                 }
             }
@@ -73,20 +57,16 @@ pub fn said(says: &crate::raft::model::Says) -> R<String> {
 pub fn entry(e: &crate::raft::model::Entry) -> R<String> {
     Ok(
         match &e.what {
-            crate::raft::model::What::Put { value: tmp1, .. } => {
-                let value = *tmp1;
+            crate::raft::model::What::Put { value, .. } => {
                 format!("{}:{}", e.term.show(), value.show())
             }
-            crate::raft::model::What::Cluster { of: tmp2, .. } => {
-                let of = (*tmp2).clone();
-                {
-                    let all: String = rt::list::map(
-                            &of.iter().cloned().collect::<Vec<_>>(),
-                            |&n: &Int| -> R<String> { Ok(n.show()) },
-                        )?
-                        .join(",");
-                    format!("{}={}", e.term.show(), all)
-                }
+            crate::raft::model::What::Cluster { of, .. } => {
+                let all: String = rt::list::map(
+                        &of.iter().cloned().collect::<Vec<_>>(),
+                        |&n: &Int| -> R<String> { Ok(n.show()) },
+                    )?
+                    .join(",");
+                format!("{}={}", e.term.show(), all)
             }
         },
     )
@@ -189,20 +169,10 @@ pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
 ///
 /// Fn `raft.wire.number_of`, `raft/wire.slg:102`.
 pub fn number_of(t: &str) -> R<Int> {
-    if (rt::text::size(t) > 30)
+    if rt::text::size(t) > 30
         || (!rt::list::all(
             &rt::text::bytes(t),
-            |&it: &Int| -> R<bool> {
-                let tmp1 = 48;
-                Ok({
-                    let tmp2 = it;
-                    tmp1 <= tmp2
-                        && {
-                            let tmp3 = 57;
-                            tmp2 <= tmp3
-                        }
-                })
-            },
+            |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
         )?)
     {
         return Err(rt::fail("NotAMessage", vec![]));
@@ -220,7 +190,7 @@ pub fn number_of(t: &str) -> R<Int> {
 pub fn server_of(t: &str) -> R<Int> {
     let result: Int = {
         let n: Int = number_of(t)?;
-        if (n < 1) || (n > 5) {
+        if !(1..=5).contains(&n) {
             return Err(rt::fail("NotAMessage", vec![]));
         }
         n

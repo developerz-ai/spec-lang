@@ -25,6 +25,8 @@ pub struct Code {
     pub simple: bool,
     /// A place of a `Copy` type: read without `.clone()`.
     pub copy: bool,
+    /// Of a question, the text that asks the opposite, where Rust has an operator for it.
+    pub not: Option<String>,
 }
 
 impl Code {
@@ -140,6 +142,8 @@ pub struct Fx<'c, 'a> {
     pub lent: BTreeMap<String, As>,
     /// Whether what the function gives is what its value holds: a `Time` as its `Int` (`value.rs`).
     pub gives_stored: bool,
+    /// The statement being printed is the last of a function: what it gives is the value, without `return`.
+    pub ends: bool,
     /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
     pub spells_ints: bool,
     tmp: usize,
@@ -157,6 +161,7 @@ impl<'c, 'a> Fx<'c, 'a> {
             lent: BTreeMap::new(),
             targets,
             gives_stored: false,
+            ends: false,
             spells_ints: false,
             tmp: 0,
             label: 0,

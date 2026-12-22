@@ -5,8 +5,9 @@ use super::{Int, Opt, R, fail, int, missing, stop};
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
-fn index(xs: usize, i: Int) -> Option<usize> {
-    usize::try_from(i).ok().filter(|i| *i < xs)
+/// The item at `i`, if there is one.
+pub fn nth<T>(xs: &[T], i: Int) -> Option<&T> {
+    usize::try_from(i).ok().and_then(|i| xs.get(i))
 }
 
 pub fn first<T>(xs: &[T]) -> R<&T> {
@@ -18,12 +19,12 @@ pub fn last<T>(xs: &[T]) -> R<&T> {
 }
 
 pub fn get<T: Clone>(xs: &[T], i: Int) -> Opt<T> {
-    index(xs.len(), i).map(|i| xs[i].clone()).into()
+    nth(xs, i).cloned().into()
 }
 
 /// `xs[i]`.
 pub fn at<T>(xs: &[T], i: Int) -> R<&T> {
-    index(xs.len(), i).map(|i| &xs[i]).ok_or_else(missing)
+    nth(xs, i).ok_or_else(missing)
 }
 
 pub fn filter<T: Clone>(xs: &[T], mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<T>> {
@@ -221,7 +222,7 @@ pub fn insert<T: Clone>(xs: &[T], at: Int, x: T) -> R<Vec<T>> {
 }
 
 pub fn remove<T: Clone>(xs: &[T], at: Int) -> R<Vec<T>> {
-    let at = index(xs.len(), at).ok_or_else(missing)?;
+    let at = usize::try_from(at).ok().filter(|i| *i < xs.len()).ok_or_else(missing)?;
     let mut out = xs.to_vec();
     out.remove(at);
     Ok(out)

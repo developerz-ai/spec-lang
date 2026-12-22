@@ -56,8 +56,8 @@ pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
         &t.steps,
         |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                !(s.before.mode != crate::hop::model::Mode::Playing)
-                    || ((s.reply.is_err()) && (s.after == s.before)),
+                s.before.mode == crate::hop::model::Mode::Playing
+                    || ((s.reply.is_err()) && s.after == s.before),
             )
         },
     )
@@ -70,7 +70,7 @@ pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> 
     rt::list::all(
         &t.steps,
         |s: &crate::machine::Step| -> R<bool> {
-            Ok(!(s.reply.is_ok()) || (s.after.ticks == rt::int::add(s.before.ticks, 1)?))
+            Ok(!(s.reply.is_ok()) || s.after.ticks == rt::int::add(s.before.ticks, 1)?)
         },
     )
 }

@@ -42,7 +42,7 @@ impl Desk {
         let undone = undone.unwrap_or_default();
         rt::claim(crate::conform::list_no(&undone)?, "field `undone`")?;
         let text = match text {
-            Some(v) => v,
+            Some(x) => x,
             None => crate::together::shared::Shared::new(None, None, None, None)?,
         };
         Ok(Desk { site, done, undone, text })
@@ -122,10 +122,7 @@ pub fn next_in_line(
     after: &Opt<crate::together::model::Key>,
 ) -> R<Opt<crate::together::model::Key>> {
     let at: Int = match after {
-        Opt::Some(tmp1) => {
-            let k = (*tmp1).clone();
-            crate::together::place::index(&d.text.line, &k)?
-        }
+        Opt::Some(k) => crate::together::place::index(&d.text.line, k)?,
         Opt::None => -1,
     };
     Ok(
@@ -141,7 +138,7 @@ pub fn next_in_line(
 ///
 /// Fn `together.desk.edit`, `together/desk.slg:41`.
 pub fn edit(d: &Desk, at: Int, cut: Int, add: &str) -> R<Did> {
-    if (cut == 0) && add.is_empty() {
+    if cut == 0 && add.is_empty() {
         return Err(rt::fail("NothingToDo", vec![]));
     }
     if rt::int::add(at, cut)?
@@ -255,10 +252,7 @@ pub fn lacks(
     rt::list::filter(
         of,
         |it: &crate::together::model::Change| -> R<bool> {
-            Ok(
-                (!crate::together::shared::has(&heard, &it.name)?)
-                    && (!waiting.contains(it)),
-            )
+            Ok(!crate::together::shared::has(&heard, &it.name)? && !waiting.contains(it))
         },
     )
 }

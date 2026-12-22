@@ -2,7 +2,7 @@
 
 use crate::code::{As, Code, Fx, Target};
 use crate::names::{ident, is_literal};
-use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Logic, Part};
+use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Part};
 use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::{LTy, TypeDef};
 
@@ -240,27 +240,8 @@ impl Fx<'_, '_> {
             }
             ExprKind::With { recv, ty, changes } => self.with(recv, *ty, changes),
             ExprKind::Is { value, pat } => self.is(value, pat),
-            ExprKind::If { cond, then, els } => {
-                let c = self.value(cond);
-                let t = self.value(then);
-                let f = self.value(els);
-                Code {
-                    pre: c.pre.clone(),
-                    text: format!("if {} {{ {} }} else {{ {} }}", c.text, t.seal(), f.seal()),
-                    ..Code::op("")
-                }
-                .with(&[&c, &t, &f])
-            }
-            ExprKind::Logic { op, left, right } => {
-                let l = self.value(left);
-                let r = self.value(right).sealed();
-                let text = match op {
-                    Logic::And => format!("{} && {}", l.operand(), r.operand()),
-                    Logic::Or => format!("{} || {}", l.operand(), r.operand()),
-                    Logic::Implies => format!("!{} || {}", l.operand(), r.operand()),
-                };
-                Code { pre: l.pre.clone(), ..Code::op(text) }.with(&[&l, &r])
-            }
+            ExprKind::If { cond, then, els } => self.if_(cond, then, els),
+            ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.else_(value, fallback, *unwrap),
             ExprKind::Fail { name, args, .. } => {
@@ -512,74 +493,12 @@ impl Fx<'_, '_> {
         }
         let f = crate::dty::conform_fn(self.cx, d);
         let m = if self.cx.dty_m(d) { "m, " } else { "" };
-        let lent = if self.lent.contains_key(v) { "" } else { "&" };
-        Some(format!("rt::claim(crate::conform::{f}({m}{lent}{v})?, {what:?})?;"))
-    }
-
-    fn compare(&mut self, first: &Expr, links: &[(spec_lang_lir::Prim, Expr)]) -> Code {
-        // One link: the primitive itself. More: each right side runs only while the earlier links held.
-        if let [(op, right)] = links {
-            if !op.is_containment() {
-                return self.prim(*op, &[first.clone(), right.clone()], false, &LTy::Bool);
-            }
-            // `x in xs` prints as `xs.contains(x)`, yet `x` runs first. Where that shows, both are bound in order below.
-            let shows = |c: Code| c.fail || c.m;
-            if !(shows(self.value(first)) && shows(self.value(right))) {
-                return self.prim(*op, &[right.clone(), first.clone()], false, &LTy::Bool);
-            }
-        }
-        let l = self.value(first);
-        let lt = self.tmp();
-        let mut pre = l.pre.clone();
-        pre.push(format!("let {lt} = {};", l.text));
-        let mut left = (lt, first.ty.clone());
-        let mut conds = Vec::new();
-        let mut m = l.m;
-        for (op, right) in links {
-            let r = self.value(right);
-            let rt = self.tmp();
-            let mut inner = r.pre.clone();
-            inner.push(format!("let {rt} = {};", r.text));
-            let lhs = Code { place: true, copy: self.cx.copy(&left.1), ..Code::lit(left.0.clone()) };
-            let rhs = Code { place: true, copy: self.cx.copy(&right.ty), ..Code::lit(rt.clone()) };
-            let (a, b) = if op.is_containment() {
-                ((rhs, right.ty.clone()), (lhs, left.1.clone()))
-            } else {
-                ((lhs, left.1.clone()), (rhs, right.ty.clone()))
-            };
-            let held = self.prim_on(*op, vec![a, b], &LTy::Bool);
-            m |= r.m || held.m;
-            conds.push((inner, held.seal()));
-            left = (rt, right.ty.clone());
-        }
-        // a && { let r2 = ..; op(r1, r2) } && ...: built from the last link outwards.
-        let mut text = String::new();
-        for (i, (inner, held)) in conds.iter().enumerate().rev() {
-            text = if i + 1 == conds.len() {
-                format!("{{ {} {held} }}", inner.join(" "))
-            } else {
-                format!("{{ {} {held} && {text} }}", inner.join(" "))
-            };
-        }
-        Code { pre, text, atomic: true, m, fail: true, ..Code::default() }
-    }
-
-    fn else_(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Code {
-        let v = self.value(value);
-        let f = self.value(fallback);
-        let is_opt = unwrap && matches!(value.ty, LTy::Option(_));
-        if !v.fail && !is_opt {
-            return v;
-        }
-        let fb = f.seal();
-        let text = match (v.fail, is_opt) {
-            (false, true) => format!("match {} {{ Opt::Some(x) => x, Opt::None => {fb} }}", v.seal()),
-            (true, true) => {
-                format!("match rt::handled({})? {{ Some(Opt::Some(x)) => x, _ => {fb} }}", crate::code::caught(&v))
-            }
-            _ => format!("match rt::handled({})? {{ Some(x) => x, None => {fb} }}", crate::code::caught(&v)),
+        let looked_at = match v.strip_prefix('*') {
+            _ if self.lent.contains_key(v) => v.to_string(),
+            Some(n) if self.lent.contains_key(n) => n.to_string(),
+            _ => format!("&{v}"),
         };
-        Code { text, atomic: true, m: v.m || f.m, fail: true, ..Code::default() }
+        Some(format!("rt::claim(crate::conform::{f}({m}{looked_at})?, {what:?})?;"))
     }
 
     /// A lambda as a value: its captured locals copied now.
@@ -596,8 +515,12 @@ impl Fx<'_, '_> {
         if l.captures.is_empty() {
             return Code::val(head);
         }
-        let copies: Vec<String> =
-            l.captures.iter().filter(|(_, t)| !self.cx.copy(t)).map(|(n, _)| self.own_copy("let", &ident(n))).collect();
+        let copies: Vec<String> = l
+            .captures
+            .iter()
+            .filter(|(n, t)| !self.cx.copy(t) || self.lent.contains_key(&ident(n)))
+            .map(|(n, _)| self.own_copy("let", &ident(n)))
+            .collect();
         if copies.is_empty() {
             return Code::val(head);
         }

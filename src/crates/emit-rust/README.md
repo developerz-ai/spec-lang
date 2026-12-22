@@ -13,6 +13,7 @@
 | `cx.rs` | Rust types, which fields are boxed, which checks are trivial, which declarations need the machine |
 | `code.rs` | a printed expression and what must run before it; argument order |
 | `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the primitives |
+| `logic.rs` | questions, and a value or another in its place |
 | `decls.rs` | a module's file |
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
 | `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
@@ -41,6 +42,9 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | Names | the program's own, in the case it wrote them. One the printer or its runtime uses gets a `_` at its end, a keyword is `r#x`; two that would meet get `_2` |
 | The runtime | generic over `rt::program::Program`, which `machine.rs` implements for each program: a batch compiles `rt` once, and `tests/runtime.rs` runs it with no printer |
 | A parameter | lent, `&str`, `&[T]`, `&Row`, unless it is `Copy`, has a default, or the body gives the name another value. So is an item that a loop, `all` or `map` is at, and what a claim is about. Who keeps a value copies it: `x.to_owned()` of what is lent, `x.clone()` of one's own |
+| A question | as clippy would have it: `(1..=5).contains(&n)`, `a >= b` for `not (a < b)`, `Ok(c)` for `if c { return true; } return false;` |
+| `x else y` | `m.get(k).copied().unwrap_or(y)` where only the key can be missing, else `rt::handled(..)?`, which lets a stop through |
+| What an arm binds | lent, by its name in the pattern: `Num { of: n, .. } => *n` |
 | A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
 | Clippy's limits | a function wider than 7 parameters, or a type or a call larger than 200 bytes, is as its author made it: `clippy.toml` then says the program's own number |
@@ -82,21 +86,20 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |
 | 1,000,000 ticks of `run` | 1.3 s printed, 0.13 s hand-written (`out/rust`), on 2026-12-22 at a load average of about 130: 10 runs, 1.30 to 1.33, and 5 runs, 0.13 each. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
 | `spec-lang build` | todo 0.03 s, platformer 0.09 s |
-| Lines, blank ones left out | printer 6455, prelude 3092; runtimes: cli 1002, game 512, raylib 612 |
+| Lines, blank ones left out | printer 6781, prelude 3093; runtimes: cli 1002, game 512, raylib 612 |
 
 ## Limits
 
 - **Slower than by hand.** The 1,000,000 ticks above cost about 10 times the hand projection. What is left is mostly `i128` arithmetic with a range check on every result, and the lists that `map` and `filter` make. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
 - **The stack is reserved, not measured.** A check's thread reserves 512 MiB for its 30,000 levels, about 17 KB a call; a function whose frame is larger can overflow first, and that aborts the run.
 - **The budget is per kind of work, not the engine's count.** A program near the engine's own limit can stop there and pass here, or the reverse.
-- **Lint-clean is measured, not guaranteed.** The two apps pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
+- **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
 - A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one.
 - An app's executable cannot be named `checks`: the project has that binary already.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.
 - No generator draws a value of the types beyond `Int`, `Text` and `Bool`: a property or a law with one is refused by name. So is an app that stores one or takes one from the command line.
-- What a `match` arm binds is a copy, also where the arm only looks at it.
 - `spec-lang` lowers no program with a `Time`, a `Decimal` or a machine word yet: the lines of `values.tsv` and the cases of `lir/src/values/by_hand.rs` are all that has judged them.
 - `play` is checked by nobody but a person at the keyboard.
 - Two programs judged the apps; another will find what the runtimes lack.

@@ -206,10 +206,7 @@ impl Show for Server {
 impl Server {
     /// Builds one, checking every field in order; a field left out (`None`) takes its default.
     pub fn new(kept: Kept, role: Option<Role>, commit: Option<Int>) -> R<Self> {
-        let role = match role {
-            Some(v) => v,
-            None => Role::Follower,
-        };
+        let role = role.unwrap_or(Role::Follower);
         let commit = commit.unwrap_or_default();
         rt::claim(crate::conform::index(&commit)?, "field `commit`")?;
         Ok(Server { kept, role, commit })
@@ -326,8 +323,8 @@ pub fn end(log: &[Entry]) -> R<Place> {
 /// Fn `raft.model.up_to_date`, `raft/model.slg:45`.
 pub fn up_to_date(theirs: &Place, mine: &Place) -> R<bool> {
     Ok(
-        (theirs.term > mine.term)
-            || ((theirs.term == mine.term) && (theirs.index >= mine.index)),
+        theirs.term > mine.term
+            || (theirs.term == mine.term && theirs.index >= mine.index),
     )
 }
 
@@ -338,10 +335,7 @@ pub fn agrees(log: &[Entry], at: &Place) -> R<bool> {
     let tmp1 = rt::list::get(log, at.index);
     Ok(
         match &tmp1 {
-            Opt::Some(tmp2) => {
-                let e = (*tmp2).clone();
-                e.term == at.term
-            }
+            Opt::Some(e) => e.term == at.term,
             Opt::None => false,
         },
     )
@@ -356,16 +350,13 @@ pub fn members(log: &[Entry]) -> R<BTreeSet<Int>> {
         rt::claim(crate::conform::set_server_no(&latest)?, "`latest`")?;
         for e in log {
             match &e.what {
-                What::Cluster { of: tmp1, .. } => {
-                    let of = (*tmp1).clone();
-                    {
-                        let tmp2 = of.clone();
-                        rt::claim(
-                            crate::conform::set_server_no(&tmp2)?,
-                            "a write to latest",
-                        )?;
-                        latest = tmp2;
-                    }
+                What::Cluster { of, .. } => {
+                    let tmp2 = of.to_owned();
+                    rt::claim(
+                        crate::conform::set_server_no(&tmp2)?,
+                        "a write to latest",
+                    )?;
+                    latest = tmp2;
                 }
                 What::Put { .. } => {}
             };

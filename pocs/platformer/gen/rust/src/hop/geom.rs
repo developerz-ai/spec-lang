@@ -111,8 +111,8 @@ pub fn around_centre(c: &Vec3, half: Int) -> R<Box_> {
 /// Fn `hop.geom.overlaps`, `hop/geom.slg:36`.
 pub fn overlaps(a: &Box_, b: &Box_) -> R<bool> {
     Ok(
-        (((((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.y < b.hi.y))
-            && (b.lo.y < a.hi.y)) && (a.lo.z < b.hi.z)) && (b.lo.z < a.hi.z),
+        a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y
+            && a.lo.z < b.hi.z && b.lo.z < a.hi.z,
     )
 }
 
@@ -121,8 +121,8 @@ pub fn overlaps(a: &Box_, b: &Box_) -> R<bool> {
 /// Fn `hop.geom.touches`, `hop/geom.slg:49`.
 pub fn touches(a: &Box_, b: &Box_) -> R<bool> {
     Ok(
-        (((((a.lo.x <= b.hi.x) && (b.lo.x <= a.hi.x)) && (a.lo.y <= b.hi.y))
-            && (b.lo.y <= a.hi.y)) && (a.lo.z <= b.hi.z)) && (b.lo.z <= a.hi.z),
+        a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y
+            && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z,
     )
 }
 
@@ -130,10 +130,7 @@ pub fn touches(a: &Box_, b: &Box_) -> R<bool> {
 ///
 /// Fn `hop.geom.over`, `hop/geom.slg:62`.
 pub fn over(a: &Box_, b: &Box_) -> R<bool> {
-    Ok(
-        (((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.z < b.hi.z))
-            && (b.lo.z < a.hi.z),
-    )
+    Ok(a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z)
 }
 
 /// back and forth along a path without division: 0 up to n, then down to 0, period 2n

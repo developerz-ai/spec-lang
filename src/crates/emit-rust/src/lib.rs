@@ -15,6 +15,7 @@ mod cx;
 mod decls;
 mod dty;
 mod expr;
+mod logic;
 mod machine;
 mod names;
 mod pat;

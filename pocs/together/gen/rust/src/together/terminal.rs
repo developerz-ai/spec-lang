@@ -8,7 +8,7 @@ pub fn here(m: &mut Machine) -> R<crate::together::desk::Desk> {
     let tmp1 = m.world.mine.clone();
     Ok(
         match &tmp1 {
-            Opt::Some(tmp2) => (*tmp2).clone(),
+            Opt::Some(d) => d.to_owned(),
             Opt::None => return Err(rt::fail("NotOpen", vec![])),
         },
     )

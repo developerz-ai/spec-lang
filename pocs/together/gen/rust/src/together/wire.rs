@@ -67,10 +67,7 @@ pub fn key_text(k: &crate::together::model::Key) -> R<String> {
 pub fn end_text(k: &Opt<crate::together::model::Key>) -> R<String> {
     Ok(
         match k {
-            Opt::Some(tmp1) => {
-                let key = (*tmp1).clone();
-                key_text(&key)?
-            }
+            Opt::Some(key) => key_text(key)?,
             Opt::None => String::from("-"),
         },
     )
@@ -97,32 +94,20 @@ pub fn keys_text(ks: &[crate::together::model::Key]) -> R<String> {
 pub fn say(c: &crate::together::model::Change) -> R<String> {
     Ok(
         match &c.act {
-            crate::together::model::Act::Edit {
-                erased: tmp1,
-                typed: tmp2,
-                after: tmp3,
-                before: tmp4,
-                ..
-            } => {
-                let erased = (*tmp1).clone();
-                let typed = (*tmp2).clone();
-                let after = (*tmp3).clone();
-                let before = (*tmp4).clone();
+            crate::together::model::Act::Edit { erased, typed, after, before, .. } => {
                 format!(
                     "{} edit {} {} {} {}",
                     name_text(&c.name)?,
-                    end_text(&after)?,
-                    end_text(&before)?,
-                    keys_text(&erased)?,
-                    on_one_line(&typed)?,
+                    end_text(after)?,
+                    end_text(before)?,
+                    keys_text(erased)?,
+                    on_one_line(typed)?,
                 )
             }
-            crate::together::model::Act::Undo { no: tmp5, .. } => {
-                let no = *tmp5;
+            crate::together::model::Act::Undo { no, .. } => {
                 format!("{} undo {}", name_text(&c.name)?, no.show())
             }
-            crate::together::model::Act::Redo { no: tmp6, .. } => {
-                let no = *tmp6;
+            crate::together::model::Act::Redo { no, .. } => {
                 format!("{} redo {}", name_text(&c.name)?, no.show())
             }
         },
@@ -253,6 +238,6 @@ pub fn a_change_is_one_line(
     c: crate::together::model::Change,
 ) -> R<()> {
     rt::digest::value("c", &c);
-    rt::assert((!say(&c)?.contains("\n")) && (!say(&c)?.contains("\r")))?;
+    rt::assert(!say(&c)?.contains("\n") && !say(&c)?.contains("\r"))?;
     Ok(())
 }

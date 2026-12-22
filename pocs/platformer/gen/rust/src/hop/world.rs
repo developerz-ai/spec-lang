@@ -42,7 +42,7 @@ pub fn far(at: &crate::hop::geom::Vec3) -> R<Int> {
 
 /// Fn `hop.world.may_jump`, `hop/world.slg:162`.
 pub fn may_jump(p: &crate::hop::model::Player) -> R<bool> {
-    Ok((p.grounded || (p.coyote > 0)) || (matches!(&p.riding, Opt::Some(_))))
+    Ok(p.grounded || p.coyote > 0 || (matches!(&p.riding, Opt::Some(_))))
 }
 
 /// Fn `hop.world.on_beat`, `hop/world.slg:170`.
@@ -57,25 +57,14 @@ pub fn on_beat(
     rt::claim(crate::conform::range_minus1_1(&tmp3)?, "field `dir`")?;
     tmp1.dir = tmp3;
     Ok(
-        ((tmp1 == *home)
+        (tmp1 == *home
             && {
                 let mut tmp4 = c.at.clone();
                 let tmp5 = home.at.x;
                 rt::claim(crate::conform::sub(&tmp5)?, "field `x`")?;
                 tmp4.x = tmp5;
                 tmp4 == home.at
-            })
-            && {
-                let tmp6 = c.lo;
-                {
-                    let tmp7 = c.at.x;
-                    tmp6 <= tmp7
-                        && {
-                            let tmp8 = c.hi;
-                            tmp7 <= tmp8
-                        }
-                }
-            },
+            }) && c.lo <= c.at.x && c.at.x <= c.hi,
     )
 }
 
@@ -258,14 +247,12 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
             };
             let mut vy: Int = was.vel.y;
             let mut coyote: Int = was.coyote;
-            if (pad.jump && (!was.jump_held)) && (was.grounded || (was.coyote > 0)) {
+            if pad.jump && !was.jump_held && (was.grounded || was.coyote > 0) {
                 vy = crate::hop::physics::JUMP_SPEED;
                 coyote = 0;
                 crate::machine::out_line(m, format!("{} jump", t.show()))?;
-            } else {
-                if (!pad.jump) && (vy > crate::hop::physics::HOP_CUT) {
-                    vy = crate::hop::physics::HOP_CUT;
-                }
+            } else if !pad.jump && vy > crate::hop::physics::HOP_CUT {
+                vy = crate::hop::physics::HOP_CUT;
             }
             vy = rt::int::sub(vy, crate::hop::physics::GRAVITY)?
                 .max(0 - crate::hop::physics::MAX_FALL);
@@ -302,7 +289,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
             rt::claim(crate::conform::sub(&tmp8)?, "field `y`")?;
             tmp7.y = tmp8;
             at = tmp7;
-            if f.grounded && (!was.grounded) {
+            if f.grounded && !was.grounded {
                 crate::machine::out_line(m, format!("{} land", t.show()))?;
             }
             m.set_player(
@@ -327,7 +314,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 m.set_crawlers_at(c.no, tmp9);
             }
             for g in m.world.stage.gems.clone() {
-                if (!m.world.taken.contains(&g.no))
+                if !m.world.taken.contains(&g.no)
                     && crate::hop::geom::touches(
                         &crate::hop::physics::body(&at)?,
                         &crate::hop::geom::around_centre(
@@ -376,7 +363,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                     }
                 }
             }
-            if alive && (at.y < crate::hop::physics::KILL_Y) {
+            if alive && at.y < crate::hop::physics::KILL_Y {
                 lose(m, "fall")?;
                 alive = false;
             }
@@ -492,14 +479,14 @@ pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
         &t.states,
         |w: &crate::machine::World| -> R<bool> {
             Ok(
-                (w.player.at.y >= crate::hop::physics::KILL_Y)
-                    && (rt::int::add(
+                w.player.at.y >= crate::hop::physics::KILL_Y
+                    && rt::int::add(
                         rt::int::add(
                             rt::int::mul(3, far(&w.player.at)?)?,
                             w.player.at.y,
                         )?,
                         45 * w.player.vel.y,
-                    )? <= 24576),
+                    )? <= 24576,
             )
         },
     )
@@ -514,14 +501,14 @@ pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
         |w: &crate::machine::World| -> R<bool> {
             Ok(
                 !may_jump(&w.player)?
-                    || ((far(&w.player.at)?
+                    || (far(&w.player.at)?
                         <= (6464
                             + (24
-                                * (crate::hop::physics::COYOTE_TICKS - w.player.coyote))))
-                        && (w.player.at.y
+                                * (crate::hop::physics::COYOTE_TICKS - w.player.coyote)))
+                        && w.player.at.y
                             <= (512
                                 + (48
-                                    * (crate::hop::physics::COYOTE_TICKS - w.player.coyote))))),
+                                    * (crate::hop::physics::COYOTE_TICKS - w.player.coyote)))),
             )
         },
     )
@@ -541,7 +528,7 @@ pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R
                         &w.stage.crawlers,
                         |home: &crate::hop::model::Crawler| -> R<bool> {
                             Ok(
-                                (home.no == n)
+                                home.no == n
                                     && on_beat(rt::list::map_at(&w.crawlers, &n)?, home)?,
                             )
                         },
@@ -582,19 +569,10 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
         &t.states,
         |w: &crate::machine::World| -> R<bool> {
             Ok(
-                ((rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED)
-                    && (rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED))
-                    && {
-                        let tmp1 = 0 - crate::hop::physics::MAX_FALL;
-                        {
-                            let tmp2 = w.player.vel.y;
-                            tmp1 <= tmp2
-                                && {
-                                    let tmp3 = crate::hop::physics::JUMP_SPEED;
-                                    tmp2 <= tmp3
-                                }
-                        }
-                    },
+                rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED
+                    && rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED
+                    && (0 - crate::hop::physics::MAX_FALL) <= w.player.vel.y
+                    && w.player.vel.y <= crate::hop::physics::JUMP_SPEED,
             )
         },
     )

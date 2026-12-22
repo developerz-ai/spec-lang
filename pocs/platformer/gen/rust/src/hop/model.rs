@@ -326,7 +326,7 @@ impl Player {
         yaw: Option<Int>,
     ) -> R<Self> {
         let vel = match vel {
-            Some(v) => v,
+            Some(x) => x,
             None => crate::hop::geom::Vec3::new(0, 0, 0)?,
         };
         let grounded = grounded.unwrap_or_default();

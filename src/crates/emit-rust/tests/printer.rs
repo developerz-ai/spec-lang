@@ -374,9 +374,126 @@ fn act(word: Text, rest: Text) -> Act = {
 }
 ";
 
+/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives.
+const ASKED: &str = r#"pub type No = 1..=5;
+
+pub const FIRST: Set[No] = Set(1, 2);
+
+pub fn low(n: Int) -> Int = {
+  if n < 1 or n > 5 { return 0; }
+  return n;
+}
+
+pub fn inside(n: Int, t: Bool) -> Bool = t and n >= 1 and n < 5;
+
+pub fn asks(verb: Text) -> Bool = {
+  if verb == "ask" { return true; }
+  return false;
+}
+
+pub fn held(m: Map[No, Set[No]], no: No) -> Set[No] = (m[no] else Set()) + Set(no);
+
+pub type Turn(no: No, words: List[Text]);
+
+pub fn turned(no: Int, words: List[Text]) -> Turn = {
+  if words.size == 0 { return Turn(no, words: ["none"]); }
+  return Turn(no, words);
+}
+
+pub fn verb_of(words: List[Text]) -> Int = if words[0] == "ask" then 1 else 2;
+
+pub fn chained(n: Int, lo: Int) -> Bool = 1 <= n <= 5 or lo <= n < 9;
+
+pub fn fallen(m: Map[Text, Int], k: Text, least: Int) -> (Int, Int, Int) = (m[k] else 0, m[k] else 7, m[k] else least);
+
+pub fn before(t: Turn, others: List[Text]) -> List[Text] = [t.words[0]] + others;
+
+@cases(3 -> (8, 24))
+pub fn counted(n: 0..=9) -> (Int, Int) = {
+  var i = 0;
+  var k: Int = n;
+  while i < 8 { i = i + 1; }
+  k = 8 * k;
+  return (i, k);
+}
+
+test all_of_it = {
+  assert low(9) == 0 and asks("ask") and held(Map(1 -> Set(2)), no: 1) == FIRST;
+}
+
+type Flag = On(is: Bool) | Off | Num(of: Int);
+
+@cases(On(true) -> 1, On(false) -> 2, Off -> 3, Num(4) -> 4)
+pub fn flagged(f: Flag) -> Int = match f {
+  On(true) => 1;
+  On(false) => 2;
+  Off => 3;
+  Num(n) => n;
+}
+
+@cases((3, true) -> (false, true, true, false), (7, false) -> (true, true, false, true))
+pub fn denied(n: Int, t: Bool) -> (Bool, Bool, Bool, Bool) =
+  (not (n < 5), n > 3 implies n >= 5, not (n >= 5 and not t), not (n == 3));
+
+@cases([1, 2, 5] -> 5, [1] -> fail Missing)
+pub fn first_big(xs: List[Int]) -> Int = {
+  var i = 0;
+  while true {
+    if xs[i] > 4 { return xs[i]; }
+    i = i + 1;
+  }
+}
+
+@cases((1, 2) -> "less", (2, 1) -> "more", (1, 1) -> "same")
+pub fn how(a: Int, b: Int) -> Text = {
+  if a < b {
+    return "less";
+  } else {
+    if a > b { return "more"; } else { return "same"; }
+  }
+}
+
+@cases(1 -> 1, 0 -> fail Absent)
+pub fn some_of(n: Int) -> Int = {
+  if n > 0 { return n; }
+  fail Absent;
+}
+
+@cases([3, 1] -> (3, 0), [] -> (0, 0))
+pub fn there(xs: List[Int]) -> (Int, Int) = (xs[0] else 0, xs[5] else 0);
+
+@cases(On(true) -> 1, Off -> 0, Num(3) -> 3)
+pub fn stated(f: Flag) -> Int = {
+  match f {
+    On(is) => { return if is then 1 else 0; }
+    Off => { return 0; }
+    Num(n) => { return n; }
+  }
+}
+
+const LAST: Text = "z";
+const ANY: Text = "abc";
+
+@cases("b" -> (true, true, "bc", 0), "~" -> (false, false, "bc", 0))
+pub fn letters(c: Text) -> (Bool, Bool, Text, Int) =
+  ("a" <= c and c <= LAST, c in Set(ANY, "b"), ANY.drop(1), [c].map(it.size).filter(it > 1).size);
+
+@cases([1, 2] -> true, [] -> false)
+pub fn of_size(xs: List[Int]) -> Bool = if 1 <= xs.size <= 3 then true else false;
+
+@cases([1, 2] -> 1, [3] -> 2)
+pub fn between_calls(xs: List[Int]) -> Int = if low(xs[0]) <= low(xs[0] + 1) <= low(3) then 1 else 2;
+"#;
+
 #[test]
 fn what_is_printed_passes_the_linter() {
-    let programs = [("two", ONE_OF_TWO), ("alone", ONE_ALONE), ("looked", LOOKED_AT), ("large", LARGE_AND_SMALL)];
+    let programs = [
+        ("two", ONE_OF_TWO),
+        ("alone", ONE_ALONE),
+        ("looked", LOOKED_AT),
+        ("large", LARGE_AND_SMALL),
+        ("asked", ASKED),
+    ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
@@ -403,6 +520,29 @@ fn a_function_as_wide_as_its_author_made_it_is_no_mistake() {
     };
     assert_eq!(of(7), None);
     assert!(of(8).is_some_and(|t| t.ends_with("\ntoo-many-arguments-threshold = 8\n")));
+}
+
+#[test]
+fn a_question_is_asked_as_rust_asks_it() {
+    let printed = module(&source("demo", ASKED), "demo");
+    for (name, asked) in [
+        ("low", "if !(1..=5).contains(&n)"),
+        ("inside", "Ok(t && (1..5).contains(&n))"),
+        ("asks", "Ok(verb == \"ask\")"),
+        ("chained", "Ok((1..=5).contains(&n) || (lo <= n && n < 9))"),
+        ("fallen", "m_.get(k).copied().unwrap_or(least)"),
+        ("denied", "Ok((n >= 5, n <= 3 || n >= 5, !(n >= 5 && !t), n != 3))"),
+        ("first_big", "loop {"),
+        ("counted", "        i += 1;\n"),
+        ("counted", "    k *= 8;\n"),
+        ("how", "} else if a > b {"),
+        ("some_of", "}\n    Err(rt::fail(\"Absent\", vec![]))"),
+        ("letters", "(\"a\"..=LAST).contains(&c)"),
+        ("of_size", "Ok(1 <= rt::int::count(xs.len()) && rt::int::count(xs.len()) <= 3)"),
+    ] {
+        let body = function(&printed, name);
+        assert!(body.contains(asked), "{name}: no `{asked}` in\n{body}");
+    }
 }
 
 #[test]

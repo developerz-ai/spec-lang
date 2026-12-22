@@ -209,11 +209,11 @@ fn constants(cx: &mut Cx<'_>, m: &Mentions, name: &str, of: &str) -> Option<Stri
 pub fn file(cx: &mut Cx<'_>) -> String {
     let fields: Vec<String> = kept(cx)
         .iter()
-        .map(|(d, name)| format!("/// `{}`\npub {name}: Vec<{}>,", shown(cx.lir, d), cx.ty(&cx.lty(d), None)))
+        .map(|(d, name)| format!("\n/// `{}`\npub {name}: Vec<{}>,", shown(cx.lir, d), cx.ty(&cx.lty(d), None)))
         .collect();
     let mut out = vec![format!(
         "/// The values of each type of which one may be drawn again.\n#[derive(Clone, Debug, Default)]\npub struct Typed {{ {} }}",
-        fields.join(" ")
+        fields.join("\n")
     )];
     out.extend(places(cx));
     let lir = cx.lir;

@@ -194,31 +194,25 @@ pub fn shown(
     rt::claim(crate::conform::server_no(&to)?, "argument `to` of raft.server.shown")?;
     Ok(
         match &s.role {
-            crate::raft::model::Role::Leader { next: tmp1, .. } => {
-                let next = (*tmp1).clone();
-                {
-                    let log: Vec<crate::raft::model::Entry> = s.kept.log.clone();
-                    let after: crate::raft::model::Place = crate::raft::model::Place::new(
-                        rt::list::at(
-                                &log,
-                                rt::int::sub(*rt::list::map_at(&next, &to)?, 1)?,
-                            )?
-                            .term,
-                        rt::int::sub(*rt::list::map_at(&next, &to)?, 1)?,
-                    )?;
-                    vec![
-                        crate::raft::model::Message::new(
-                            me,
-                            to,
-                            s.kept.term,
-                            crate::raft::model::Says::new_append(
-                                after.clone(),
-                                rt::list::drop(&log, *rt::list::map_at(&next, &to)?)?,
-                                s.commit,
-                            )?,
+            crate::raft::model::Role::Leader { next, .. } => {
+                let log: Vec<crate::raft::model::Entry> = s.kept.log.clone();
+                let after: crate::raft::model::Place = crate::raft::model::Place::new(
+                    rt::list::at(&log, rt::int::sub(*rt::list::map_at(next, &to)?, 1)?)?
+                        .term,
+                    rt::int::sub(*rt::list::map_at(next, &to)?, 1)?,
+                )?;
+                vec![
+                    crate::raft::model::Message::new(
+                        me,
+                        to,
+                        s.kept.term,
+                        crate::raft::model::Says::new_append(
+                            after.clone(),
+                            rt::list::drop(&log, *rt::list::map_at(next, &to)?)?,
+                            s.commit,
                         )?,
-                    ]
-                }
+                    )?,
+                ]
             }
             _ => Vec::<crate::raft::model::Message>::new(),
         },
@@ -297,29 +291,19 @@ pub fn hear(
     let timely: bool = m_.term == now.kept.term;
     Ok(
         match &m_.says {
-            crate::raft::model::Says::AskVote { last: tmp1, .. } => {
-                let last = (*tmp1).clone();
-                vote(me, &now, m_.from, &last, timely)?
+            crate::raft::model::Says::AskVote { last, .. } => {
+                vote(me, &now, m_.from, last, timely)?
             }
-            crate::raft::model::Says::Vote { yes: tmp2, .. } => {
-                let yes = *tmp2;
-                if timely && yes {
+            crate::raft::model::Says::Vote { yes, .. } => {
+                if timely && *yes {
                     voted(me, &now, m_.from)?
                 } else {
                     Turn::new(now.clone(), None)?
                 }
             }
-            crate::raft::model::Says::Append {
-                after: tmp3,
-                entries: tmp4,
-                commit: tmp5,
-                ..
-            } => {
-                let after = (*tmp3).clone();
-                let entries = (*tmp4).clone();
-                let commit = *tmp5;
+            crate::raft::model::Says::Append { after, entries, commit, .. } => {
                 if timely {
-                    follow(me, &now, m_.from, &after, &entries, commit)?
+                    follow(me, &now, m_.from, after, entries, *commit)?
                 } else {
                     answer(
                         me,
@@ -329,10 +313,9 @@ pub fn hear(
                     )?
                 }
             }
-            crate::raft::model::Says::Appended { upto: tmp6, .. } => {
-                let upto = (*tmp6).clone();
+            crate::raft::model::Says::Appended { upto, .. } => {
                 if timely {
-                    told(me, &now, m_.from, &upto)?
+                    told(me, &now, m_.from, upto)?
                 } else {
                     Turn::new(now.clone(), None)?
                 }
@@ -407,9 +390,8 @@ pub fn voted(me: Int, s: &crate::raft::model::Server, by: Int) -> R<Turn> {
     rt::claim(crate::conform::server_no(&by)?, "argument `by` of raft.server.voted")?;
     Ok(
         match &s.role {
-            crate::raft::model::Role::Candidate { votes: tmp1, .. } => {
-                let votes = (*tmp1).clone();
-                counted(me, s, &rt::list::union(&votes, &BTreeSet::from([by])))?
+            crate::raft::model::Role::Candidate { votes, .. } => {
+                counted(me, s, &rt::list::union(votes, &BTreeSet::from([by])))?
             }
             _ => Turn::new(s.to_owned(), None)?,
         },
@@ -521,45 +503,32 @@ pub fn told(
     )?;
     Ok(
         match &s.role {
-            crate::raft::model::Role::Leader { next: tmp1, held: tmp2, .. } => {
-                let next = (*tmp1).clone();
-                let held = (*tmp2).clone();
+            crate::raft::model::Role::Leader { next, held, .. } => {
                 match upto {
-                    Opt::Some(tmp3) => {
-                        let i = *tmp3;
-                        {
-                            let mut known: BTreeMap<Int, Int> = held.clone();
-                            let tmp4 = i
-                                .max(
-                                    match rt::handled(
-                                        rt::catch(|| Ok(*rt::list::map_at(&held, &by)?)),
-                                    )? {
-                                        Some(x) => x,
-                                        None => 0,
-                                    },
-                                );
-                            known.insert(by, tmp4);
-                            let mut after: BTreeMap<Int, Int> = next.clone();
-                            let tmp5 = rt::int::add(*rt::list::map_at(&known, &by)?, 1)?;
-                            after.insert(by, tmp5);
-                            let mut tmp6 = s.to_owned();
-                            let tmp7 = crate::raft::model::Role::new_leader(
-                                after.clone(),
-                                known.clone(),
-                            )?;
-                            tmp6.role = tmp7;
-                            Turn::new(settled(me, &tmp6)?, None)?
-                        }
+                    Opt::Some(i) => {
+                        let mut known: BTreeMap<Int, Int> = held.to_owned();
+                        let tmp4 = (*i).max(held.get(&by).copied().unwrap_or_default());
+                        known.insert(by, tmp4);
+                        let mut after: BTreeMap<Int, Int> = next.to_owned();
+                        let tmp5 = rt::int::add(*rt::list::map_at(&known, &by)?, 1)?;
+                        after.insert(by, tmp5);
+                        let mut tmp6 = s.to_owned();
+                        let tmp7 = crate::raft::model::Role::new_leader(
+                            after.clone(),
+                            known.clone(),
+                        )?;
+                        tmp6.role = tmp7;
+                        Turn::new(settled(me, &tmp6)?, None)?
                     }
                     Opt::None => {
-                        let mut after: BTreeMap<Int, Int> = next.clone();
-                        let tmp8 = rt::int::sub(*rt::list::map_at(&next, &by)?, 1)?
+                        let mut after: BTreeMap<Int, Int> = next.to_owned();
+                        let tmp8 = rt::int::sub(*rt::list::map_at(next, &by)?, 1)?
                             .max(1);
                         after.insert(by, tmp8);
                         let mut tmp9 = s.to_owned();
                         let tmp10 = crate::raft::model::Role::new_leader(
                             after.clone(),
-                            held.clone(),
+                            held.to_owned(),
                         )?;
                         tmp9.role = tmp10;
                         let now: crate::raft::model::Server = tmp9;
@@ -582,53 +551,44 @@ pub fn settled(
     rt::claim(crate::conform::server_no(&me)?, "argument `me` of raft.server.settled")?;
     Ok(
         match &s.role {
-            crate::raft::model::Role::Leader { held: tmp1, .. } => {
-                let held = (*tmp1).clone();
-                {
-                    let log: Vec<crate::raft::model::Entry> = s.kept.log.clone();
-                    let all: BTreeSet<Int> = crate::raft::model::members(&log)?;
-                    let there: Vec<Int> = rt::list::filter(
-                        &(Range {
-                            lo: rt::int::add(s.commit, 1)?,
-                            hi: rt::int::count(log.len()),
-                            inclusive: false,
-                        })
-                            .list()?,
-                        |&i: &Int| -> R<bool> {
-                            Ok(
-                                (rt::list::at(&log, i)?.term == s.kept.term)
-                                    && crate::raft::model::majority(
-                                        &all,
-                                        &rt::list::filter(
-                                                &all.iter().cloned().collect::<Vec<_>>(),
-                                                |&n: &Int| -> R<bool> {
-                                                    Ok(
-                                                        (n == me)
-                                                            || (match rt::handled(
-                                                                rt::catch(|| Ok(*rt::list::map_at(&held, &n)?)),
-                                                            )? {
-                                                                Some(x) => x,
-                                                                None => 0,
-                                                            } >= i),
-                                                    )
-                                                },
-                                            )?
-                                            .iter()
-                                            .cloned()
-                                            .collect::<BTreeSet<_>>(),
-                                    )?,
-                            )
-                        },
-                    )?;
-                    let mut tmp2 = s.to_owned();
-                    let tmp3 = match rt::handled(rt::list::max(&there))? {
-                        Some(x) => x,
-                        None => s.commit,
-                    };
-                    rt::claim(crate::conform::index(&tmp3)?, "field `commit`")?;
-                    tmp2.commit = tmp3;
-                    tmp2
-                }
+            crate::raft::model::Role::Leader { held, .. } => {
+                let log: Vec<crate::raft::model::Entry> = s.kept.log.clone();
+                let all: BTreeSet<Int> = crate::raft::model::members(&log)?;
+                let there: Vec<Int> = rt::list::filter(
+                    &(Range {
+                        lo: rt::int::add(s.commit, 1)?,
+                        hi: rt::int::count(log.len()),
+                        inclusive: false,
+                    })
+                        .list()?,
+                    |&i: &Int| -> R<bool> {
+                        Ok(
+                            rt::list::at(&log, i)?.term == s.kept.term
+                                && crate::raft::model::majority(
+                                    &all,
+                                    &rt::list::filter(
+                                            &all.iter().cloned().collect::<Vec<_>>(),
+                                            |&n: &Int| -> R<bool> {
+                                                Ok(
+                                                    n == me || held.get(&n).copied().unwrap_or_default() >= i,
+                                                )
+                                            },
+                                        )?
+                                        .iter()
+                                        .cloned()
+                                        .collect::<BTreeSet<_>>(),
+                                )?,
+                        )
+                    },
+                )?;
+                let mut tmp2 = s.to_owned();
+                let tmp3 = match rt::handled(rt::list::max(&there))? {
+                    Some(x) => x,
+                    None => s.commit,
+                };
+                rt::claim(crate::conform::index(&tmp3)?, "field `commit`")?;
+                tmp2.commit = tmp3;
+                tmp2
             }
             _ => s.to_owned(),
         },
@@ -654,7 +614,7 @@ pub fn change(me: Int, s: &crate::raft::model::Server, who: Int) -> R<Turn> {
         rt::list::union(&all, &BTreeSet::from([who]))
     };
     Ok(
-        if (rt::int::count(next.len()) > 0) && may_change(s)? {
+        if rt::int::count(next.len()) > 0 && may_change(s)? {
             append(me, s, &crate::raft::model::What::new_cluster(next.clone())?)?
         } else {
             Turn::new(s.to_owned(), None)?

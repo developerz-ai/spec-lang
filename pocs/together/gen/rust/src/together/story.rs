@@ -123,9 +123,7 @@ pub fn play(story: &str) -> R<Vec<String>> {
                 )?;
                 read.push(tmp1);
             } else {
-                let p: Person = match rt::handled(
-                    rt::catch(|| Ok(rt::list::map_at(&people, &who)?.to_owned())),
-                )? {
+                let p: Person = match people.get(&who).cloned() {
                     Some(x) => x,
                     None => {
                         Person::new(
@@ -251,10 +249,5 @@ pub fn five_letters_without_an_order(_m: &mut Machine) -> R<()> {
 /// Test `together.story.nonsense_is_no_story`, `together/story.slg:113`.
 pub fn nonsense_is_no_story(_m: &mut Machine, tale: String) -> R<Vec<String>> {
     rt::digest::value("tale", &tale);
-    Ok(
-        match rt::handled(play(&tale))? {
-            Some(x) => x,
-            None => Vec::<String>::new(),
-        },
-    )
+    Ok(rt::handled(play(&tale))?.unwrap_or_default())
 }

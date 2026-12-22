@@ -3,7 +3,6 @@
 use crate::rt::{Int, Opt, R};
 use crate::machine::Machine;
 use crate::rt::draw::Seen;
-use crate::rt::program::What;
 use crate::machine::{Event, World};
 use std::collections::{BTreeMap, BTreeSet};
 

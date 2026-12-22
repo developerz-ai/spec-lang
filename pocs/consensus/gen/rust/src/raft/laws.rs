@@ -25,13 +25,11 @@ pub fn leaders_only_append(
             let two: crate::raft::model::Server = rt::list::map_at(&now.servers, &n)?
                 .to_owned();
             Ok(
-                !(((matches!(&one.role, crate::raft::model::Role::Leader { .. }))
+                (!(((matches!(&one.role, crate::raft::model::Role::Leader { .. }))
                     && (matches!(&two.role, crate::raft::model::Role::Leader { .. })))
-                    && (one.kept.term == two.kept.term))
-                    || (rt::list::take(
-                        &two.kept.log,
-                        rt::int::count(one.kept.log.len()),
-                    )? == one.kept.log),
+                    && one.kept.term == two.kept.term))
+                    || rt::list::take(&two.kept.log, rt::int::count(one.kept.log.len()))?
+                        == one.kept.log,
             )
         },
     )
@@ -63,9 +61,9 @@ pub fn logs_match(w: &crate::raft::cluster::World) -> R<bool> {
                         },
                     )?;
                     Ok(
-                        (rt::int::count(same.len()) == 0)
-                            || (rt::list::take(one, *rt::list::last(&same)? + 1)?
-                                == rt::list::take(two, *rt::list::last(&same)? + 1)?),
+                        rt::int::count(same.len()) == 0
+                            || rt::list::take(one, *rt::list::last(&same)? + 1)?
+                                == rt::list::take(two, *rt::list::last(&same)? + 1)?,
                     )
                 },
             )
@@ -87,9 +85,9 @@ pub fn leaders_are_complete(w: &crate::raft::cluster::World) -> R<bool> {
                 &w.applied.iter().cloned().collect::<Vec<_>>(),
                 |a: &crate::raft::cluster::Applied| -> R<bool> {
                     Ok(
-                        !(s.kept.term > a.r#in)
-                            || (rt::list::get(&s.kept.log, a.index)
-                                == Opt::Some(a.entry.clone())),
+                        s.kept.term <= a.r#in
+                            || rt::list::get(&s.kept.log, a.index)
+                                == Opt::Some(a.entry.clone()),
                     )
                 },
             )
@@ -105,7 +103,7 @@ pub fn machines_agree(w: &crate::raft::cluster::World) -> R<bool> {
             rt::list::all(
                 &w.applied.iter().cloned().collect::<Vec<_>>(),
                 |b: &crate::raft::cluster::Applied| -> R<bool> {
-                    Ok(!(a.index == b.index) || (a.entry == b.entry))
+                    Ok(a.index != b.index || a.entry == b.entry)
                 },
             )
         },
@@ -117,7 +115,7 @@ pub fn machines_agree(w: &crate::raft::cluster::World) -> R<bool> {
 /// Fn `raft.laws.agreed`, `raft/laws.slg:54`.
 pub fn agreed(w: &crate::raft::cluster::World) -> R<bool> {
     Ok(
-        ((one_leader_a_term(w)? && logs_match(w)?) && leaders_are_complete(w)?)
+        one_leader_a_term(w)? && logs_match(w)? && leaders_are_complete(w)?
             && machines_agree(w)?,
     )
 }

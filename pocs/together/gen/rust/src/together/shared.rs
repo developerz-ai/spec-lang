@@ -73,7 +73,7 @@ pub fn count(heard: &BTreeMap<Int, Int>, by: Int) -> R<Int> {
     let tmp1 = rt::list::map_get(heard, &by);
     Ok(
         match &tmp1 {
-            Opt::Some(tmp2) => *tmp2,
+            Opt::Some(no) => *no,
             Opt::None => 0,
         },
     )
@@ -96,10 +96,7 @@ pub fn listed(
 ) -> R<Vec<crate::together::model::Key>> {
     Ok(
         match key {
-            Opt::Some(tmp1) => {
-                let k = (*tmp1).clone();
-                vec![k.clone()]
-            }
+            Opt::Some(k) => vec![k.to_owned()],
             Opt::None => Vec::<crate::together::model::Key>::new(),
         },
     )
@@ -111,18 +108,10 @@ pub fn listed(
 pub fn names(a: &crate::together::model::Act) -> R<Vec<crate::together::model::Key>> {
     Ok(
         match a {
-            crate::together::model::Act::Edit {
-                erased: tmp1,
-                after: tmp2,
-                before: tmp3,
-                ..
-            } => {
-                let erased = (*tmp1).clone();
-                let after = (*tmp2).clone();
-                let before = (*tmp3).clone();
+            crate::together::model::Act::Edit { erased, after, before, .. } => {
                 rt::list::concat(
-                    &rt::list::concat(&erased, &listed(&after)?),
-                    &listed(&before)?,
+                    &rt::list::concat(erased, &listed(after)?),
+                    &listed(before)?,
                 )
             }
             crate::together::model::Act::Undo { .. } => {
@@ -147,7 +136,7 @@ pub fn is_next(
         "argument `heard` of together.shared.is_next",
     )?;
     Ok(
-        (c.name.no == rt::int::add(count(heard, c.name.by)?, 1)?)
+        c.name.no == rt::int::add(count(heard, c.name.by)?, 1)?
             && rt::list::all(
                 &names(&c.act)?,
                 |it: &crate::together::model::Key| -> R<bool> { has(heard, &it.of) },
@@ -163,7 +152,7 @@ pub fn is_shown(
     c: &crate::together::model::Cell,
 ) -> R<bool> {
     Ok(
-        (!taken_back.contains(&c.key.of))
+        !taken_back.contains(&c.key.of)
             && rt::list::all(
                 &c.erased_by.iter().cloned().collect::<Vec<_>>(),
                 |it: &crate::together::model::Name| -> R<bool> {
@@ -309,41 +298,29 @@ pub fn take_in(s: &Shared, c: &crate::together::model::Change) -> R<Shared> {
     let next: Shared = tmp1;
     Ok(
         match &c.act {
-            crate::together::model::Act::Edit {
-                erased: tmp3,
-                typed: tmp4,
-                after: tmp5,
-                before: tmp6,
-                ..
-            } => {
-                let erased = (*tmp3).clone();
-                let typed = (*tmp4).clone();
-                let after = (*tmp5).clone();
-                let before = (*tmp6).clone();
+            crate::together::model::Act::Edit { erased, typed, after, before, .. } => {
                 let mut tmp7 = next.clone();
                 let tmp8 = insert(
-                    &erase(&s.line, &erased, &c.name)?,
-                    &cells(&c.name, &typed, &after, &before)?,
+                    &erase(&s.line, erased, &c.name)?,
+                    &cells(&c.name, typed, after, before)?,
                 )?;
                 tmp7.line = tmp8;
                 tmp7
             }
-            crate::together::model::Act::Undo { no: tmp9, .. } => {
-                let no = *tmp9;
+            crate::together::model::Act::Undo { no, .. } => {
                 let mut tmp10 = next.clone();
                 let tmp11 = rt::list::union(
                     &s.taken_back,
-                    &BTreeSet::from([crate::together::model::Name::new(c.name.by, no)?]),
+                    &BTreeSet::from([crate::together::model::Name::new(c.name.by, *no)?]),
                 );
                 tmp10.taken_back = tmp11;
                 tmp10
             }
-            crate::together::model::Act::Redo { no: tmp12, .. } => {
-                let no = *tmp12;
+            crate::together::model::Act::Redo { no, .. } => {
                 let mut tmp13 = next.clone();
                 let tmp14 = rt::list::difference(
                     &s.taken_back,
-                    &BTreeSet::from([crate::together::model::Name::new(c.name.by, no)?]),
+                    &BTreeSet::from([crate::together::model::Name::new(c.name.by, *no)?]),
                 );
                 tmp13.taken_back = tmp14;
                 tmp13

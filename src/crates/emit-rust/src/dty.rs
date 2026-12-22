@@ -386,7 +386,7 @@ pub fn gen_file(cx: &mut Cx<'_>) -> String {
                 format!("no value of `{}` found in 400 tries", shown(cx.lir, &d))
             )
         } else if keep.is_empty() && !fresh.starts_with("let ") {
-            format!("Ok({fresh})")
+            crate::code::ok(&fresh)
         } else {
             format!("let v = {b}; {keep} Ok(v)")
         };

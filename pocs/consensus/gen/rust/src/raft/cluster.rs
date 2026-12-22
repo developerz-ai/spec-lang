@@ -214,109 +214,80 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
         None,
     )?;
     match r#move {
-        Move::TimeOut { no: tmp1, .. } => {
-            let n = *tmp1;
-            {
-                rt::claim(crate::conform::server_no(&n)?, "a write to no")?;
-                no = n;
-                turn = crate::raft::server::time_out(
-                    no,
-                    rt::list::map_at(&w.servers, &no)?,
-                )?;
-            }
+        Move::TimeOut { no: n, .. } => {
+            rt::claim(crate::conform::server_no(n)?, "a write to no")?;
+            no = *n;
+            turn = crate::raft::server::time_out(
+                no,
+                rt::list::map_at(&w.servers, &no)?,
+            )?;
         }
-        Move::Ask { at: tmp2, value: tmp3, .. } => {
-            let at = *tmp2;
-            let value = *tmp3;
-            {
-                let tmp4 = led(&w.servers, at)?;
-                rt::claim(crate::conform::server_no(&tmp4)?, "a write to no")?;
-                no = tmp4;
-                turn = crate::raft::server::append(
-                    no,
-                    rt::list::map_at(&w.servers, &no)?,
-                    &crate::raft::model::What::new_put(value)?,
-                )?;
-            }
+        Move::Ask { at, value, .. } => {
+            let tmp4 = led(&w.servers, *at)?;
+            rt::claim(crate::conform::server_no(&tmp4)?, "a write to no")?;
+            no = tmp4;
+            turn = crate::raft::server::append(
+                no,
+                rt::list::map_at(&w.servers, &no)?,
+                &crate::raft::model::What::new_put(*value)?,
+            )?;
         }
-        Move::Change { at: tmp5, who: tmp6, .. } => {
-            let at = *tmp5;
-            let who = *tmp6;
-            {
-                let tmp7 = led(&w.servers, at)?;
-                rt::claim(crate::conform::server_no(&tmp7)?, "a write to no")?;
-                no = tmp7;
-                turn = crate::raft::server::change(
-                    no,
-                    rt::list::map_at(&w.servers, &no)?,
-                    who,
-                )?;
-            }
+        Move::Change { at, who, .. } => {
+            let tmp7 = led(&w.servers, *at)?;
+            rt::claim(crate::conform::server_no(&tmp7)?, "a write to no")?;
+            no = tmp7;
+            turn = crate::raft::server::change(
+                no,
+                rt::list::map_at(&w.servers, &no)?,
+                *who,
+            )?;
         }
-        Move::Beat { at: tmp8, .. } => {
-            let at = *tmp8;
-            {
-                let tmp9 = led(&w.servers, at)?;
-                rt::claim(crate::conform::server_no(&tmp9)?, "a write to no")?;
-                no = tmp9;
-                turn = crate::raft::server::Turn::new(
-                    rt::list::map_at(&w.servers, &no)?.to_owned(),
-                    Some(
-                        crate::raft::server::beat(
-                            no,
-                            rt::list::map_at(&w.servers, &no)?,
-                        )?,
-                    ),
-                )?;
-            }
+        Move::Beat { at, .. } => {
+            let tmp9 = led(&w.servers, *at)?;
+            rt::claim(crate::conform::server_no(&tmp9)?, "a write to no")?;
+            no = tmp9;
+            turn = crate::raft::server::Turn::new(
+                rt::list::map_at(&w.servers, &no)?.to_owned(),
+                Some(crate::raft::server::beat(no, rt::list::map_at(&w.servers, &no)?)?),
+            )?;
         }
-        Move::Deliver { n: tmp10, keep: tmp11, .. } => {
-            let n = *tmp10;
-            let keep = *tmp11;
-            {
-                if rt::int::count(net.len()) > 0 {
-                    let m_: crate::raft::model::Message = rt::list::at(
-                            &net,
-                            rt::int::modulo(n, rt::int::count(net.len()))?,
-                        )?
-                        .to_owned();
-                    if !keep {
-                        let tmp12 = rt::int::modulo(n, rt::int::count(net.len()))?;
-                        let tmp13 = net.clone();
-                        let tmp14 = rt::list::remove(&tmp13, tmp12)?;
-                        net = tmp14;
-                    }
-                    rt::claim(crate::conform::server_no(&m_.to)?, "a write to no")?;
-                    no = m_.to;
-                    turn = crate::raft::server::hear(
-                        no,
-                        rt::list::map_at(&w.servers, &no)?,
-                        &m_,
-                    )?;
+        Move::Deliver { n, keep, .. } => {
+            if rt::int::count(net.len()) > 0 {
+                let m_: crate::raft::model::Message = rt::list::at(
+                        &net,
+                        rt::int::modulo(*n, rt::int::count(net.len()))?,
+                    )?
+                    .to_owned();
+                if !*keep {
+                    let tmp12 = rt::int::modulo(*n, rt::int::count(net.len()))?;
+                    let tmp13 = net.clone();
+                    let tmp14 = rt::list::remove(&tmp13, tmp12)?;
+                    net = tmp14;
                 }
-            }
-        }
-        Move::Lose { n: tmp15, .. } => {
-            let n = *tmp15;
-            {
-                if rt::int::count(net.len()) > 0 {
-                    let tmp16 = rt::int::modulo(n, rt::int::count(net.len()))?;
-                    let tmp17 = net.clone();
-                    let tmp18 = rt::list::remove(&tmp17, tmp16)?;
-                    net = tmp18;
-                }
-            }
-        }
-        Move::Restart { no: tmp19, .. } => {
-            let n = *tmp19;
-            {
-                rt::claim(crate::conform::server_no(&n)?, "a write to no")?;
-                no = n;
-                turn = crate::raft::server::Turn::new(
-                    crate::raft::server::restart(rt::list::map_at(&w.servers, &no)?)?,
-                    None,
+                rt::claim(crate::conform::server_no(&m_.to)?, "a write to no")?;
+                no = m_.to;
+                turn = crate::raft::server::hear(
+                    no,
+                    rt::list::map_at(&w.servers, &no)?,
+                    &m_,
                 )?;
             }
+        }
+        Move::Lose { n, .. } => {
+            if rt::int::count(net.len()) > 0 {
+                let tmp16 = rt::int::modulo(*n, rt::int::count(net.len()))?;
+                let tmp17 = net.clone();
+                let tmp18 = rt::list::remove(&tmp17, tmp16)?;
+                net = tmp18;
+            }
+        }
+        Move::Restart { no: n, .. } => {
+            rt::claim(crate::conform::server_no(n)?, "a write to no")?;
+            no = *n;
+            turn = crate::raft::server::Turn::new(
+                crate::raft::server::restart(rt::list::map_at(&w.servers, &no)?)?,
+                None,
+            )?;
         }
     };
     let now: crate::raft::model::Server = turn.now.clone();
@@ -327,12 +298,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     let mut elected: BTreeMap<Int, BTreeSet<Int>> = w.elected.clone();
     if crate::raft::server::leads(&now)? {
         let tmp21 = rt::list::union(
-            &match rt::handled(
-                rt::catch(|| Ok(rt::list::map_at(&elected, &term)?.to_owned())),
-            )? {
-                Some(x) => x,
-                None => BTreeSet::<Int>::new(),
-            },
+            &elected.get(&term).cloned().unwrap_or_default(),
             &BTreeSet::from([no]),
         );
         elected.insert(term, tmp21);

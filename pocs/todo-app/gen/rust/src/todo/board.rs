@@ -10,10 +10,7 @@ pub fn has_tag(t: &crate::todo::model::Task, tag: &Opt<String>) -> R<bool> {
     Ok(
         match tag {
             Opt::None => true,
-            Opt::Some(tmp1) => {
-                let x = (*tmp1).clone();
-                t.tags.contains(&x)
-            }
+            Opt::Some(x) => t.tags.contains(x),
         },
     )
 }
@@ -32,10 +29,7 @@ pub fn add(
     rt::undo::atomic(
         m,
         |m| {
-            let priority = match priority {
-                Some(v) => v,
-                None => crate::todo::model::Priority::Normal,
-            };
+            let priority = priority.unwrap_or(crate::todo::model::Priority::Normal);
             let tags = tags.unwrap_or_default();
             rt::claim(
                 crate::conform::title(title)?,
@@ -94,7 +88,7 @@ pub fn list(m: &mut Machine, all: Option<bool>, tag: Option<Opt<String>>) -> R<(
                     &m.world.tasks.values().cloned().collect::<Vec<_>>(),
                     |t: &crate::todo::model::Task| -> R<bool> {
                         Ok(
-                            (all || (t.status == crate::todo::model::Status::Open))
+                            (all || t.status == crate::todo::model::Status::Open)
                                 && has_tag(t, &tag)?,
                         )
                     },

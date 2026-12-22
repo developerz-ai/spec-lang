@@ -7,6 +7,12 @@ use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Prim};
 
+/// The opposite of a question.
+pub fn not(c: &Code) -> Code {
+    let text = c.not.clone().unwrap_or_else(|| format!("!{}", c.operand()));
+    Code { not: Some(c.text.clone()), text, atomic: false, place: false, simple: false, ..c.clone() }
+}
+
 /// A prepared argument: its code and type; `closure` when it is a lambda written in place.
 struct Arg {
     code: Code,
@@ -42,6 +48,28 @@ impl Fx<'_, '_> {
             _ => return None,
         };
         (!self.is_slice(&place)).then_some(place)
+    }
+
+    /// What a set or a map is asked for: it may be a slice, but no array.
+    fn key(&self, c: &Code) -> String {
+        if array(&c.text).is_some() { format!("&{}", c.taken()) } else { self.lend(c) }
+    }
+
+    /// What is at `m[k]` or `xs[i]`, if it is there: an `Option`, when nothing else in it can fail.
+    pub fn found(&mut self, value: &Expr) -> Option<String> {
+        let ExprKind::Prim { op: op @ (Prim::MapIndex | Prim::ListIndex), args, .. } = &value.kind else { return None };
+        let [of, at] = args.as_slice() else { return None };
+        let items = vec![self.expr(of), self.expr(at)];
+        let (pre, items) = self.args(items, false);
+        if !pre.is_empty() || items.iter().any(|c| c.fail) {
+            return None;
+        }
+        let there = if *op == Prim::MapIndex {
+            format!("{}.get({})", items[0].receiver(), self.key(&items[1]))
+        } else {
+            format!("rt::list::nth({}, {})", self.lend(&items[0]), items[1].taken())
+        };
+        Some(format!("{there}.{}()", if self.cx.copy(&value.ty) { "copied" } else { "cloned" }))
     }
 
     /// Whether it is a text or a list that is lent as a slice, which a `String` or a `Vec` is not.
@@ -145,8 +173,7 @@ impl Fx<'_, '_> {
             let c = &args[i].code;
             if c.place && !self.is_slice(c) { c.reference() } else { format!("&{}", o(i)) }
         };
-        // What a set or a map is asked for may be a slice, but no array.
-        let key = |i: usize| if array(&args[i].code.text).is_some() { item(i) } else { r(i) };
+        let key = |i: usize| self.key(&args[i].code);
         // An item that is lent to one who keeps it.
         let of_place = |t: String| {
             if args[0].code.place {
@@ -157,17 +184,26 @@ impl Fx<'_, '_> {
                 Code::val(format!("{t}.to_owned()")).failing()
             }
         };
-        let called =
-            |i: usize| Code { text: crate::expr::spelled(&args[i].code.text), ..args[i].code.clone() }.operand();
+        // What a method of the value itself is called on: `(*n).max(5)`, not of a reference to it.
+        let called = |i: usize| {
+            let text = Code { text: crate::expr::spelled(&args[i].code.text), ..args[i].code.clone() }.operand();
+            if text.starts_with('*') { format!("({text})") } else { text }
+        };
         // A text literal compared as `&str`: `t == "milk"`, no `String` made for it.
         let literal = |i: usize| str_literal(&args[i].code.text).map(str::to_string);
         let text = |i: usize| {
             if self.is_slice(&args[i].code) { v(i) } else { literal(i).unwrap_or_else(|| format!("{}.as_str()", v(i))) }
         };
         let cmp = |i: usize| literal(i).unwrap_or_else(|| if literal(1 - i).is_some() { v(i) } else { x(i) });
-        // `a[..] < b[..]` where one of them is a slice.
+        // `a[..] < b[..]` where one of them is a slice, and two texts as `&str` where one is no `String`.
         let slices = args.iter().any(|a| self.is_slice(&a.code));
-        let ord = |i: usize| if slices { format!("{}[..]", v(i)) } else { x(i) };
+        let as_str =
+            args.iter().all(|a| a.ty == LTy::Text) && (slices || (0..args.len()).any(|i| literal(i).is_some()));
+        let ord = |i: usize| match (as_str, slices) {
+            (true, _) => text(i),
+            (false, true) => format!("{}[..]", v(i)),
+            (false, false) => x(i),
+        };
         let f = |i: usize| -> String {
             let a = &args[i];
             match &a.ty {
@@ -195,6 +231,10 @@ impl Fx<'_, '_> {
         let call = |t: String| Code::val(t).failing();
         let pure = Code::val;
         let bin = |t: String| Code::op(t);
+        let order = |sign: &str, other: &str| {
+            let text = |sign: &str| format!("{} {sign} {}", ord(0), ord(1));
+            Code { not: Some(text(other)), ..bin(text(sign)) }
+        };
         let c = match op {
             Prim::Eq | Prim::Ne => {
                 let (a, b) = (cmp(0), cmp(1));
@@ -205,14 +245,13 @@ impl Fx<'_, '_> {
                 } else {
                     None
                 };
-                match (empty, op == Prim::Eq) {
-                    (Some(x), true) => pure(format!("{x}.is_empty()")),
-                    (Some(x), false) => bin(format!("!{x}.is_empty()")),
-                    (None, true) => bin(format!("{a} == {b}")),
-                    (None, false) => bin(format!("{a} != {b}")),
-                }
+                let same = match empty {
+                    Some(x) => Code { not: Some(format!("!{x}.is_empty()")), ..pure(format!("{x}.is_empty()")) },
+                    None => Code { not: Some(format!("{a} != {b}")), ..bin(format!("{a} == {b}")) },
+                };
+                if op == Prim::Eq { same } else { not(&same) }
             }
-            Prim::Not => bin(format!("!{}", x(0))),
+            Prim::Not => not(&Code { text: x(0), atomic: true, ..args[0].code.clone() }),
             Prim::IntAdd => call(format!("rt::int::add({}, {})?", o(0), o(1))),
             Prim::IntSub => call(format!("rt::int::sub({}, {})?", o(0), o(1))),
             Prim::IntMul => call(format!("rt::int::mul({}, {})?", o(0), o(1))),
@@ -225,18 +264,10 @@ impl Fx<'_, '_> {
             Prim::IntBxor => call(format!("rt::int::bxor({}, {})?", o(0), o(1))),
             Prim::IntShl => call(format!("rt::int::shl({}, {})?", o(0), o(1))),
             Prim::IntShr => call(format!("rt::int::shr({}, {})?", o(0), o(1))),
-            Prim::IntLt | Prim::TextLt | Prim::ExactLt | Prim::FloatLt | Prim::BytesLt => {
-                bin(format!("{} < {}", ord(0), ord(1)))
-            }
-            Prim::IntLe | Prim::TextLe | Prim::ExactLe | Prim::FloatLe | Prim::BytesLe => {
-                bin(format!("{} <= {}", ord(0), ord(1)))
-            }
-            Prim::IntGt | Prim::TextGt | Prim::ExactGt | Prim::FloatGt | Prim::BytesGt => {
-                bin(format!("{} > {}", ord(0), ord(1)))
-            }
-            Prim::IntGe | Prim::TextGe | Prim::ExactGe | Prim::FloatGe | Prim::BytesGe => {
-                bin(format!("{} >= {}", ord(0), ord(1)))
-            }
+            Prim::IntLt | Prim::TextLt | Prim::ExactLt | Prim::FloatLt | Prim::BytesLt => order("<", ">="),
+            Prim::IntLe | Prim::TextLe | Prim::ExactLe | Prim::FloatLe | Prim::BytesLe => order("<=", ">"),
+            Prim::IntGt | Prim::TextGt | Prim::ExactGt | Prim::FloatGt | Prim::BytesGt => order(">", "<="),
+            Prim::IntGe | Prim::TextGe | Prim::ExactGe | Prim::FloatGe | Prim::BytesGe => order(">=", "<"),
             Prim::IntAbs => call(format!("rt::int::abs({})?", o(0))),
             Prim::IntMin | Prim::ExactMin | Prim::FloatMin => pure(format!("{}.min({})", called(0), o(1))),
             Prim::IntMax | Prim::ExactMax | Prim::FloatMax => pure(format!("{}.max({})", called(0), o(1))),
@@ -379,8 +410,14 @@ fn compares(op: Prim) -> bool {
     matches!(op.name().split_once('.'), Some((_, "lt" | "le" | "gt" | "ge")))
 }
 
-/// `"x"` when `text` is `String::from("x")`.
+/// The `&str` that a text is made of: `"x"` of `String::from("x")`, and `NAME`, a constant, of `NAME.to_string()`.
 pub fn str_literal(text: &str) -> Option<&str> {
+    if let Some(path) = text.strip_suffix(".to_string()") {
+        let in_path = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ':');
+        let name = path.rsplit("::").next().unwrap_or(path);
+        let constant = !name.is_empty() && !name.contains(|c: char| c.is_ascii_lowercase());
+        return (constant && path.chars().all(in_path)).then_some(path);
+    }
     let inner = text.strip_prefix("String::from(")?.strip_suffix(')')?;
     let body = inner.strip_prefix('"')?.strip_suffix('"')?;
     let mut escaped = false;
