@@ -217,7 +217,7 @@ pub fn value_word(lir: &Lir, t: &LTy) -> String {
         LTy::Step(_) => "step".into(),
         LTy::World => "world".into(),
         LTy::Trace(_) => "trace".into(),
-        LTy::Never | LTy::Var(_) => "never".into(),
+        LTy::Never => "never".into(),
     }
 }
 

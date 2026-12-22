@@ -453,7 +453,7 @@ fn declared(t: &LTy) -> Option<DTy> {
     let one = |t: &LTy| declared(t).map(Box::new);
     Some(match t {
         // A call that never gives a value gives no wrong one.
-        LTy::Unit | LTy::Never | LTy::Var(_) => DTy::Unit,
+        LTy::Unit | LTy::Never => DTy::Unit,
         LTy::Bool => DTy::Bool,
         LTy::Int => DTy::Int,
         LTy::Text => DTy::Text,

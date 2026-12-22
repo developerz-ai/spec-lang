@@ -1,0 +1,4 @@
+// What a `pub` declaration gives, its signature says; a private one gives what its body does.
+pub fn one() = 1; //~ E-TYPE-MISMATCH
+fn two() = one() + 1;
+test sums = { assert two() == 2; }

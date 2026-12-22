@@ -17,7 +17,7 @@ pub(super) fn map_prop(m: &BTreeMap<Value, Value>, name: &str) -> Option<Value> 
 impl Interp<'_> {
     pub(super) fn map_method(&self, m: &BTreeMap<Value, Value>, name: &str, args: &Args) -> Option<Value> {
         match (name, args.as_slice()) {
-            ("get", [(None, k)]) => Some(self.option(m.get(k).cloned())),
+            ("get", [Some(k)]) => Some(self.option(m.get(k).cloned())),
             _ => None,
         }
     }

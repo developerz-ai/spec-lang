@@ -2,7 +2,7 @@
 
 use super::Lowerer;
 use super::cx::{Cx, R};
-use super::expr::call::slots_of;
+use super::expr::call::{slots_of, written};
 use super::names::{Core, Named};
 use super::scope::{Binding, LookupError};
 use crate::error::IrError;
@@ -18,11 +18,13 @@ impl Lowerer {
             AK::Name(n) if n == "_" => Ok(Pattern::Wild),
             AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) => Ok(Pattern::Value(Expr::new(ExprKind::Local(n.clone()), e.span))),
-                Ok(Named::Bind(Binding::Variant(ty, tag))) => Ok(Pattern::Variant { ty, tag, args: Vec::new() }),
+                Ok(Named::Bind(Binding::Variant(ty, tag))) => {
+                    Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span })
+                }
                 Ok(Named::Bind(Binding::Decl(DeclRef::Const(_)))) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
                 Ok(Named::Core(Core::True | Core::False)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
                 Ok(Named::Core(Core::None)) => {
-                    Ok(Pattern::Variant { ty: self.prog.option_type, tag: NONE_TAG, args: Vec::new() })
+                    Ok(Pattern::Variant { ty: self.prog.option_type, tag: NONE_TAG, args: Vec::new(), span: e.span })
                 }
                 Ok(_) => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"))),
                 Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
@@ -41,7 +43,7 @@ impl Lowerer {
                     return self.lower_pattern(cx, &one.value, binds);
                 }
                 let items = args.iter().map(|a| self.lower_pattern(cx, &a.value, binds));
-                Ok(Pattern::Tuple(items.collect::<R<_>>()?))
+                Ok(Pattern::Tuple(items.collect::<R<_>>()?, e.span))
             }
             AK::Fail(x) => Err(self.fail_pattern(e, x.span)),
             AK::Call(callee, args) => {
@@ -63,10 +65,13 @@ impl Lowerer {
                         ty,
                         tag,
                         args: self.pat_args(cx, Callee::Variant(ty, tag), args, binds)?,
+                        span: e.span,
                     }),
-                    Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => {
-                        Ok(Pattern::Call { rule, args: self.pat_args(cx, Callee::Rule(rule), args, binds)? })
-                    }
+                    Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => Ok(Pattern::Call {
+                        rule,
+                        args: self.pat_args(cx, Callee::Rule(rule), args, binds)?,
+                        span: e.span,
+                    }),
                     Some(Err(d)) => Err(d),
                     _ => Err(IrError::unsupported(
                         e.span,
@@ -83,7 +88,8 @@ impl Lowerer {
 
     /// The arguments of a constructor's or a rule's pattern. It may leave fields out, but names none that is not there.
     fn pat_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], binds: &mut Vec<String>) -> R<Vec<PatArg>> {
-        slots_of(self.sigs.get(&c).map(Vec::as_slice).unwrap_or_default(), args)?;
+        let fields: Vec<&str> = self.sigs.get(&c).into_iter().flatten().map(|(name, _)| name.as_str()).collect();
+        slots_of(&fields, written(args))?;
         let mut out = Vec::new();
         for a in args {
             out.push(PatArg {

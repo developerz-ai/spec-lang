@@ -45,13 +45,12 @@ fn given(name: &str) -> Option<u64> {
 
 /// Programs whose checks take a hundred times as long as those of the others get a tenth of the edits: long traces, and
 /// loops and recursions that an edit leaves without an end.
-const SLOW: [&str; 5] = [
-    "pocs/platformer/src",
-    "src/corpus/evaluation-order",
-    "src/corpus/f36-test-rows",
-    "src/corpus/limits-no-end",
-    "src/corpus/order-of-ends",
-];
+const SLOW: [&str; 4] =
+    ["pocs/platformer/src", "src/corpus/evaluation-order", "src/corpus/f36-test-rows", "src/corpus/order-of-ends"];
+
+/// The program whose checks spend their whole budget before any edit, and after nearly every one that types: a
+/// thirtieth of the edits.
+const ENDLESS: &str = "src/corpus/limits-no-end";
 
 /// An empty cache of its own.
 fn cache(name: &str) -> Store {
@@ -153,7 +152,11 @@ fn left_behind(name: &str, texts: &Texts) -> PathBuf {
 fn a_kept_result_is_the_one_a_run_gives() {
     let edits = given("EDITS").map_or(EDITS, |n| usize::try_from(n).unwrap());
     let seed = given("WALK").unwrap_or(WALK);
-    let share = |p: &str| if SLOW.contains(&p) { edits.div_ceil(10) } else { edits };
+    let share = |p: &str| match p {
+        ENDLESS => edits.div_ceil(30),
+        _ if SLOW.contains(&p) => edits.div_ceil(10),
+        _ => edits,
+    };
     // `OF=f23` walks from the programs of that name alone.
     let of = std::env::var("OF").unwrap_or_default();
     let mut programs: Vec<_> = programs().into_iter().filter(|p| p.contains(&of)).map(|p| (share(&p), p)).collect();

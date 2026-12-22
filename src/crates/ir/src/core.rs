@@ -111,6 +111,12 @@ impl CoreTable {
         self.sigs.get(&(head, name.to_string()))
     }
 
+    /// The members of one built-in type, by name.
+    pub fn of(&self, head: CoreHead) -> impl Iterator<Item = (&str, &CoreSig)> {
+        let from = (head, String::new());
+        self.sigs.range(from..).take_while(move |((h, _), _)| *h == head).map(|((_, name), sig)| (name.as_str(), sig))
+    }
+
     fn named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = (CoreHead, &'a CoreSig)> {
         self.sigs.iter().filter(move |((_, n), _)| n == name).map(|((head, _), sig)| (*head, sig))
     }

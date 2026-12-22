@@ -11,8 +11,10 @@ pub(crate) use literal::parse_int;
 
 use super::Lowerer;
 use super::cx::{Cx, R};
+use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
+use crate::ids::*;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
 impl Lowerer {
@@ -124,19 +126,26 @@ impl Lowerer {
         Ok(out)
     }
 
-    /// `fail Name` or `fail Name(data)`.
+    /// `fail Name` or `fail Name(data)`. The name of a record type is that type, and its fields are the parameters.
     pub(crate) fn lower_failure(&mut self, cx: &mut Cx, x: &ast::Expr) -> R<Failure> {
-        let error = |name: &str, span| ErrorRef { name: name.to_string(), ty: None, span };
-        match &x.kind {
-            AK::Name(n) => Ok(Failure { error: error(n, x.span), args: Args::default() }),
-            AK::Call(c, args) => match c.as_name() {
-                Some(n) => {
-                    let args = Args::positional(self.lower_positional(cx, args)?);
-                    Ok(Failure { error: error(n, c.span), args })
-                }
-                None => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),
-            },
-            _ => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),
-        }
+        let (word, args) = match &x.kind {
+            AK::Call(c, args) => (&**c, args.as_slice()),
+            _ => (x, &[][..]),
+        };
+        let AK::Name(name) = &word.kind else {
+            return Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`"));
+        };
+        let ty = match self.scopes.lookup(cx.module, name) {
+            Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => Some(t),
+            _ => None,
+        };
+        let args = match ty {
+            Some(t) => {
+                self.resolve(cx, name, word.span).map_err(|why| self.unresolved(cx, name, word.span, why))?;
+                self.bind_args(cx, Callee::Record(t), args, x.span)?
+            }
+            None => Args::positional(self.lower_positional(cx, args)?),
+        };
+        Ok(Failure { error: ErrorRef { name: name.clone(), ty, span: word.span }, args })
     }
 }

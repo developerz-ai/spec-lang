@@ -79,8 +79,6 @@ pub enum LTy {
     Trace(Vec<RuleId>),
     /// The type of an expression that never gives a value (`fail E`, `?hole`).
     Never,
-    /// Lowering only: an unknown being solved. Never in a finished LIR.
-    Var(u32),
 }
 
 impl LTy {
@@ -132,8 +130,7 @@ impl LTy {
             | LTy::Step(_)
             | LTy::World
             | LTy::Trace(_)
-            | LTy::Never
-            | LTy::Var(_) => self,
+            | LTy::Never => self,
         }
     }
 
@@ -167,8 +164,7 @@ impl LTy {
             | LTy::Step(_)
             | LTy::World
             | LTy::Trace(_)
-            | LTy::Never
-            | LTy::Var(_) => Vec::new(),
+            | LTy::Never => Vec::new(),
         }
     }
 
@@ -176,11 +172,6 @@ impl LTy {
     /// `Set` or a `Map` key: everything except a function.
     pub fn comparable(&self) -> bool {
         !matches!(self, LTy::Func(..)) && self.inside().into_iter().all(LTy::comparable)
-    }
-
-    /// Whether a lowering unknown is left anywhere inside.
-    pub fn has_var(&self) -> bool {
-        matches!(self, LTy::Var(_)) || self.inside().into_iter().any(LTy::has_var)
     }
 }
 

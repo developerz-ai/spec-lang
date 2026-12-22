@@ -131,7 +131,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 
 Found while writing the corpus. No program here pins them.
 
-1. **`Ok(v)` cannot be written with a value.** `assert Ok(1) == Ok(1);` stops with `E-CLAIM`: field `value` is not a (): 1 is not (). So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
+1. **`Ok(v)` is a pattern, not a value.** `assert Ok(1) == Ok(1);` is `E-UNSUPPORTED`. So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
 2. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
 3. **Missing forms that are not `E-UNSUPPORTED`.** `try_call(..)`, `a.div(b, floor)`, `now()`, `Id(1)`, `random.token()`, `clock.advance(..)` give `E-NAME-UNKNOWN`; `m.entries` gives `E-TYPE-MISMATCH` and `t.within` its `E-UNSUPPORTED` only when a check reaches them. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
 4. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.

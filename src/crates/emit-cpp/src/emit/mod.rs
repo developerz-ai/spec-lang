@@ -283,7 +283,7 @@ impl<'a> Gen<'a> {
             LTy::Step(_) => "rt::Step<program::World>".into(),
             LTy::World => "program::World".into(),
             LTy::Trace(_) => "rt::Trace<program::World>".into(),
-            LTy::Never | LTy::Var(_) => "rt::Never".into(),
+            LTy::Never => "rt::Never".into(),
         }
     }
 

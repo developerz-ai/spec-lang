@@ -1,8 +1,8 @@
 //! The type of an expression. A declared type ([`spec_lang_ir::Ty`]) keeps its claims; this one has none, so two are
 //! equal when a value of one can stand for the other (`docs/idea/03-types-and-claims.md`).
 
-use spec_lang_ir::num::{Dim, Word};
-use spec_lang_ir::{Brand, ModuleId, RuleId, Scale, Size, TypeId};
+use spec_lang_ir::num::{Dim, DimAtom, Word};
+use spec_lang_ir::{Brand, ModuleId, Program, RuleId, Scale, Size, TraceSet, Ty, TyArg, TypeDef, TypeId};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
@@ -60,4 +60,169 @@ pub enum TypeArg {
     Ty(Type),
     Dim(Dim),
     Size(Size),
+}
+
+impl Type {
+    pub const fn int() -> Type {
+        Type::Int(Dim::NONE)
+    }
+
+    pub fn option(of: Type) -> Type {
+        Type::Option(Box::new(of))
+    }
+
+    pub fn list(of: Type) -> Type {
+        Type::List(Box::new(of))
+    }
+
+    pub fn func(params: Vec<Type>, result: Type) -> Type {
+        Type::Func(params, Box::new(result))
+    }
+
+    /// The types written directly inside this one.
+    pub fn inside(&self) -> Vec<&Type> {
+        match self {
+            Type::Unit
+            | Type::Bool
+            | Type::Text
+            | Type::Bytes
+            | Type::Time
+            | Type::Regex
+            | Type::Url
+            | Type::Date
+            | Type::Token
+            | Type::Data
+            | Type::Int(_)
+            | Type::Word(_)
+            | Type::Decimal(..)
+            | Type::Float(_)
+            | Type::Param(_)
+            | Type::Id(_)
+            | Type::Failure
+            | Type::Event(_)
+            | Type::Reply(_)
+            | Type::Step(_)
+            | Type::Trace(_)
+            | Type::World(_)
+            | Type::Never
+            | Type::Var(_)
+            | Type::Error => Vec::new(),
+            Type::Named(_, args) => args.iter().filter_map(TypeArg::ty).collect(),
+            Type::Option(t)
+            | Type::List(t)
+            | Type::Set(t)
+            | Type::RangeOf(t)
+            | Type::Atomic(t)
+            | Type::Array(t, _)
+            | Type::Result(t) => vec![t],
+            Type::Map(k, v) => vec![k, v],
+            Type::Tuple(ts) => ts.iter().collect(),
+            Type::Group(ts) => ts.iter().map(|(_, t)| t).collect(),
+            Type::Func(params, result) => params.iter().chain([&**result]).collect(),
+        }
+    }
+
+    /// Whether a value of it holds a function, which has no `==`, no order and no text.
+    pub fn holds_function(&self) -> bool {
+        matches!(self, Type::Func(..)) || self.inside().into_iter().any(Type::holds_function)
+    }
+}
+
+impl TypeArg {
+    pub fn ty(&self) -> Option<&Type> {
+        match self {
+            TypeArg::Ty(t) => Some(t),
+            TypeArg::Dim(_) | TypeArg::Size(_) => None,
+        }
+    }
+}
+
+/// `t` without its claims. `args` stand for the generic parameters of the declaration that writes it; one that has
+/// none there stays a parameter.
+pub(crate) fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
+    let of = |t: &Ty| Box::new(erase(p, t, args));
+    match t {
+        Ty::Unit => Type::Unit,
+        Ty::Bool => Type::Bool,
+        Ty::Int => Type::int(),
+        Ty::Text => Type::Text,
+        Ty::Bytes => Type::Bytes,
+        Ty::Time => Type::Time,
+        Ty::Regex => Type::Regex,
+        Ty::Url => Type::Url,
+        Ty::Date => Type::Date,
+        Ty::Token => Type::Token,
+        Ty::Data => Type::Data,
+        Ty::Float => Type::Float(Dim::NONE),
+        Ty::Word(w) => Type::Word(*w),
+        Ty::Decimal(scale) => Type::Decimal(*scale, Dim::NONE),
+        Ty::Qty(base, unit) => with_unit(erase(p, base, args), dim(unit, args)),
+        Ty::Param(i) => match args.get(*i as usize) {
+            Some(TypeArg::Ty(t)) => t.clone(),
+            _ => Type::Param(*i),
+        },
+        Ty::Named(id, own) => {
+            let own: Vec<TypeArg> = own.iter().map(|a| arg(p, a, args)).collect();
+            match &p.ty(*id).def {
+                TypeDef::Alias(of) => erase(p, of, &own),
+                TypeDef::Rules(set) => Type::Event(set.rules.clone()),
+                TypeDef::Record(_) | TypeDef::Sum(_) => Type::Named(*id, own),
+            }
+        }
+        Ty::Id(Brand::Param(i)) => match args.get(*i as usize) {
+            Some(TypeArg::Ty(Type::Named(of, _))) => Type::Id(Brand::Type(*of)),
+            _ => Type::Id(Brand::Param(*i)),
+        },
+        Ty::Id(brand) => Type::Id(brand.clone()),
+        Ty::Option(t) => Type::Option(of(t)),
+        Ty::List(t) => Type::List(of(t)),
+        Ty::Set(t) => Type::Set(of(t)),
+        Ty::Map(k, v) => Type::Map(of(k), of(v)),
+        Ty::Tuple(ts) => Type::Tuple(ts.iter().map(|t| erase(p, t, args)).collect()),
+        Ty::Range(r) => erase(p, &r.base, args),
+        Ty::RangeOf(t) => Type::RangeOf(of(t)),
+        Ty::Len(t, ..) | Ty::Where(t, _) | Ty::Replicated(t, _) => erase(p, t, args),
+        Ty::Func(params, result) => Type::Func(params.iter().map(|t| erase(p, t, args)).collect(), of(result)),
+        Ty::Trace(set) => Type::Trace(steps_of(p, set)),
+        Ty::Atomic(t) => Type::Atomic(of(t)),
+        Ty::Array(t, n) => Type::Array(of(t), n.clone()),
+    }
+}
+
+/// The rules a trace has steps of: those it names, then those they cause.
+fn steps_of(p: &Program, set: &TraceSet) -> Vec<RuleId> {
+    let mut rules = set.rules.clone();
+    rules.extend(p.caused_by(set).into_iter().filter(|r| !set.rules.contains(r)));
+    rules
+}
+
+fn arg(p: &Program, a: &TyArg, args: &[TypeArg]) -> TypeArg {
+    match a {
+        TyArg::Ty(t) => TypeArg::Ty(erase(p, t, args)),
+        TyArg::Dim(d) => TypeArg::Dim(dim(d, args)),
+        TyArg::Size(n) => TypeArg::Size(n.clone()),
+    }
+}
+
+/// A number with a unit. No other type has one ([`Ty::Qty`]).
+fn with_unit(base: Type, unit: Dim) -> Type {
+    match base {
+        Type::Int(_) => Type::Int(unit),
+        Type::Float(_) => Type::Float(unit),
+        Type::Decimal(scale, _) => Type::Decimal(scale, unit),
+        other => other,
+    }
+}
+
+/// `d` with the units that stand for its parameters; as it is when an exponent is out of reach.
+fn dim(d: &Dim, args: &[TypeArg]) -> Dim {
+    let one = |(atom, power): (DimAtom, i32)| match atom {
+        DimAtom::Param(i) => match args.get(i as usize) {
+            Some(TypeArg::Dim(unit)) => unit.pow(power),
+            _ => Dim::product([(atom, power)]),
+        },
+        DimAtom::Base(_) | DimAtom::Cur(_) | DimAtom::Var(_) => Dim::product([(atom, power)]),
+    };
+    let product = d.powers().map(one).try_fold(Dim::NONE, |out, part| out.mul(&part?));
+    product.unwrap_or_else(|_| d.clone())
 }

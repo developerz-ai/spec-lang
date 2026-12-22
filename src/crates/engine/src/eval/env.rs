@@ -54,14 +54,9 @@ impl Env {
         self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }
 
-    pub(crate) fn set(&mut self, name: &str, v: Value) -> bool {
-        match self.vars.iter_mut().rev().find(|(n, _)| &**n == name) {
-            Some(slot) => {
-                slot.1 = v;
-                true
-            }
-            None => false,
-        }
+    /// Where the value of a local is kept.
+    pub(crate) fn slot(&mut self, name: &str) -> Option<&mut Value> {
+        self.vars.iter_mut().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }
 
     pub(crate) fn mark(&self) -> usize {

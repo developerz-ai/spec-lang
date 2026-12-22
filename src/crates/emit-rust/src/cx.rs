@@ -131,7 +131,7 @@ impl<'a> Cx<'a> {
             LTy::Step(_) => "crate::machine::Step".into(),
             LTy::World => "crate::machine::World".into(),
             LTy::Trace(_) => "crate::machine::Trace".into(),
-            LTy::Never | LTy::Var(_) => "Never".into(),
+            LTy::Never => "Never".into(),
         }
     }
 

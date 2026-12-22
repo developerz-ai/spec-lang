@@ -12,4 +12,4 @@ What every program has without a `use`. It travels inside the toolchain (`src/cr
 ## Limits
 
 - A program cannot name anything of `vocab.slg` yet: `now()` is `E-NAME-UNKNOWN`, `@on(every(6h))` is `E-UNSUPPORTED`.
-- Of `members.slg` the toolchain reads which members take a function and which change a place. It does not check a call against its row; a member that is listed and not built is an error when it runs.
+- Every use of a member is checked against its row in `members.slg`. A member that is listed and not built is `E-UNSUPPORTED` where it is used.

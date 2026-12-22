@@ -1,5 +1,5 @@
 parse   ok       3 files
-check   ok       names, notes, guards, arity, state ownership, effects, defaults
+check   ok       names, types, notes, guards, arity, state ownership, effects, defaults
 lint    warning  3 warnings
   warning[W-LINT-UNUSED-USE]: `cli` is used nowhere in main
     --> <dir>/main.slg:1:1-1:9  in main

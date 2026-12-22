@@ -69,7 +69,6 @@ pub fn lty(t: &LTy) -> Object {
         LTy::World => k("World"),
         LTy::Trace(rs) => k("Trace").set("rules", rules(rs)),
         LTy::Never => k("Never"),
-        LTy::Var(v) => k("Var").set("var", *v),
     }
 }
 

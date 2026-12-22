@@ -1,6 +1,6 @@
 //! Types, claims, constants, states, functions and rules.
 
-use super::{Lowerer, R, Typer, refuse};
+use super::{Code, Lowerer, R, refuse};
 use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, LTy};
@@ -15,20 +15,12 @@ fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<F
         let ty = low.erase(&f.ty);
         let check = low.dty(&f.ty);
         let default = match &f.default {
-            Some(d) => Some(closed(low, decl, d, &ty)?),
+            Some(d) => Some(Code::new(low, decl.to_string()).expr(d)?),
             None => None,
         };
         out.push(Field { name: f.name.clone(), ty, check, default, labels: Vec::new() });
     }
     Ok(out)
-}
-
-/// A closed expression of a known type.
-fn closed<'p>(low: &mut Lowerer<'p>, decl: &str, e: &'p ir::Expr, ty: &LTy) -> R<Expr> {
-    let mut t = Typer::new(low, decl.to_string());
-    let mut x = t.expr_as(e, ty)?;
-    t.finish_expr(&mut x);
-    Ok(x)
 }
 
 pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
@@ -77,10 +69,9 @@ pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
     let prog = low.prog;
     let text = prog.snippet(src.expr.span).to_string();
     let decl = format!("{}: claim `{text}`", prog.module(src.module).name);
-    let mut t = Typer::new(low, decl);
+    let mut t = Code::new(low, decl);
     t.bind("self", self_ty.clone());
-    let mut body = t.expr_as(&src.expr, &LTy::Bool)?;
-    t.finish_expr(&mut body);
+    let body = t.expr(&src.expr)?;
     Ok(Claim { module: src.module, self_ty, body, text })
 }
 
@@ -90,13 +81,7 @@ pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {
     refuse::declaration(&d.info, &[])?;
     let info = low.info(&d.info);
     let declared = d.ty.as_ref().map(|t| low.dty(t));
-    let mut t = Typer::new(low, info.qualified.clone());
-    let mut value = t.expr(&d.value)?;
-    if let Some(ty) = &d.ty {
-        let want = t.low.erase(ty);
-        t.unify(&value.ty, &want, d.value.span)?;
-    }
-    t.finish_expr(&mut value);
+    let value = Code::new(low, info.qualified.clone()).expr(&d.value)?;
     Ok(Const { info, ty: value.ty.clone(), declared, value })
 }
 
@@ -109,24 +94,20 @@ pub(super) fn lower_state(low: &mut Lowerer<'_>, id: StateId) -> R<State> {
     let ty = low.erase(&d.ty);
     let check = low.dty(&d.ty);
     let init = match &d.init {
-        Some(e) => Some(closed(low, &info.qualified, e, &ty)?),
+        Some(e) => Some(Code::new(low, info.qualified.clone()).expr(e)?),
         None => None,
     };
     Ok(State { info, ty, check, init, role: StateRole::Program, level: None })
 }
 
 /// Parameters: typed, checked, defaults with the earlier parameters in scope.
-pub(super) fn params<'p>(t: &mut Typer<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Param>> {
+pub(super) fn params<'p>(t: &mut Code<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Param>> {
     let mut out = Vec::new();
     for p in ps {
         let ty = t.low.erase(&p.ty);
         let check = t.low.dty(&p.ty);
         let default = match &p.default {
-            Some(d) => {
-                let mut x = t.expr_as(d, &ty)?;
-                t.finish_expr(&mut x);
-                Some(x)
-            }
+            Some(d) => Some(t.expr(d)?),
             None => None,
         };
         t.bind(&p.name, ty.clone());
@@ -145,14 +126,14 @@ fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
 
 /// A body and its result: declared, or found from the body.
 fn body<'p>(
-    t: &mut Typer<'_, 'p>,
+    t: &mut Code<'_, 'p>,
     body: &'p ir::Body,
     decl: &ir::DeclInfo,
     result: &'p Option<ir::Ty>,
     uses: &[String],
 ) -> R<(Body, LTy, Option<crate::ty::DTy>)> {
     let declared = result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
-    let mut x = match body {
+    let x = match body {
         ir::Body::Define(e) => t.expr(e)?,
         // A hole with the name of the declaration.
         ir::Body::Declared => Expr::new(ExprKind::Hole(decl.name.clone()), LTy::Never, decl.span),
@@ -165,10 +146,6 @@ fn body<'p>(
             return Err(t.unsupported(decl.span, format!("`foreign {} \"{}\"`", op.stage(), op.symbol())));
         }
     };
-    if let Some((l, _)) = &declared {
-        t.unify(&x.ty, l, x.span)?;
-    }
-    t.finish_expr(&mut x);
     let ty = match &declared {
         Some((l, _)) => l.clone(),
         None if x.ty == LTy::Never => LTy::Unit,
@@ -182,7 +159,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let d = prog.func(id);
     refuse::func(d)?;
     let info = low.info(&d.info);
-    let mut t = Typer::new(low, info.qualified.clone());
+    let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
     let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses)?;
     // `refuse::func` lets through nothing that would fill the empty ones.
@@ -207,14 +184,12 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let d = prog.rule(id);
     refuse::rule(d)?;
     let info = low.info(&d.info);
-    let mut t = Typer::new(low, info.qualified.clone());
+    let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
     let mut guards = Vec::new();
     for g in &d.guards {
-        let mut cond = t.expr_as(&g.cond, &LTy::Bool)?;
-        t.finish_expr(&mut cond);
         let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-        guards.push(Guard { cond, error, kind: GuardKind::Guard, span: g.span, via: Via::default() });
+        guards.push(Guard { cond: t.expr(&g.cond)?, error, kind: GuardKind::Guard, span: g.span, via: Via::default() });
     }
     let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses)?;
     let triggers = d.triggers.iter().map(crate::manifest_of::trigger).collect::<R<_>>()?;

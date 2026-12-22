@@ -545,11 +545,11 @@ A trace that started from a drawn world on which the judged law is itself in `st
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a declaration whose type depends on itself without a written result type; a member of a value whose type is not known where it is used; a state name shared by two modules read from a world; `==` on functions; a chained comparison across two types; the machine-only operators `own`, `ref`, `mut`. A mistyped expression is `E-TYPE-MISMATCH` at lowering, where the engine finds it only on a path a test reaches.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); an error whose declared data has a claim or takes a default; the machine-only operators `own`, `ref`, `mut`. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 
-1. **Types decided before running.** Where the engine decides by the value (`a else b else c` with `a` and `b` Options; `==` between different types), the LIR gives each expression one type: the first is lowered as `a else (b else c)`, which gives the same value on every input; the second is a block that evaluates both sides and gives `false` (`true` for `!=`), as the value order does. A collection whose items nothing types (`[] + [] == []`) has items of type `()`.
+1. **`a else b` of two Options** gives the first that is there. `else` here takes one `Some` off, so `a` arrives wrapped once more; `a else b else c` is `a else (b else c)`, which wraps nothing and gives the same value on every input.
 2. **Pretend arms** are lowered as ordinary code; a printer's test runtime runs them as the engine does.
 
 ## Measured
@@ -567,7 +567,7 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 ## Limits
 
 - The judge is agreement with the engine, not correctness: where the engine is wrong, the LIR is wrong the same way, except where this README says otherwise.
-- Types are inferred per declaration by unification; there is no checker of the card's subtyping or claims at lowering, only what conform checks at run time.
+- Every type is the one `crates/types` gave the expression. A claim is checked where `conform` runs, never at lowering.
 - Statuses agree; diagnostics do not (messages, spans, shrunk counterexamples differ).
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.

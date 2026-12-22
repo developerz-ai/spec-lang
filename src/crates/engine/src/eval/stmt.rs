@@ -65,10 +65,7 @@ impl Interp<'_> {
             StmtKind::Mutate { place, op, args } => {
                 let args = self.eval_all(env, args)?;
                 let keys = self.keys(env, place)?;
-                let cur = self.root(env, place)?;
-                let cur = self.read(cur, &keys, place.span)?;
-                let new = self.mutated(cur, *op, args, s.span)?;
-                self.assign(env, place, &keys, new)?;
+                self.mutate(env, place, &keys, *op, args, s.span)?;
             }
             StmtKind::MemberCall { place, name, args } => self.member_call(env, place, name, args, s.span)?,
             StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms, s.span),

@@ -6,7 +6,7 @@ use crate::error::IrError;
 use crate::ids::{ModuleId, NoteId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::expr::call::slots_of;
+use crate::lower::expr::call::{slots_of, written};
 use crate::lower::expr::parse_int;
 use crate::lower::text::note_text;
 use crate::names::NameTarget;
@@ -223,9 +223,9 @@ impl Lowerer {
             }
             _ => (args.to_vec(), Vec::new()),
         };
-        let sig: Vec<(String, bool)> = single.iter().map(|p| (p.name.clone(), p.default.is_some())).collect();
+        let names: Vec<&str> = single.iter().map(|p| p.name.as_str()).collect();
         let mut values: Vec<Option<NoteValue>> = vec![None; params.len()];
-        for (a, slot) in args.iter().zip(slots_of(&sig, &args).map_err(of_a_note)?) {
+        for (a, slot) in args.iter().zip(slots_of(&names, written(&args)).map_err(of_a_note)?) {
             values[slot] = Some(self.note_value(at, &single[slot], &single[slot].ty, &a.value)?);
         }
         if let Some(NoteParam { ty: NoteTy::List(of), .. }) = list.filter(|p| !left.is_empty() || p.default.is_none()) {

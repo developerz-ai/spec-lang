@@ -215,7 +215,7 @@ impl Numbers {
             Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
                 args.iter_mut().for_each(|a| self.pattern(&mut a.pattern));
             }
-            Pattern::Tuple(items) => items.iter_mut().for_each(|x| self.pattern(x)),
+            Pattern::Tuple(items, _) => items.iter_mut().for_each(|x| self.pattern(x)),
         }
     }
 

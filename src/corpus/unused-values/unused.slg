@@ -81,12 +81,12 @@ test scrutinee_wins = {
   looked([]) -> 1;
 }
 
-test two_types_are_never_equal = {
-  assert Some(Some(1)) != Some(1) and not (Some(none) == none);
+test an_option_in_an_option = {
+  assert Some(Some(1)) != Some(none) and not (Some(none) == none);
 }
 
 test sides_first = {
-  assert (Some(Some(head([]))) == Some(1) else true);
+  assert (Some(Some(head([]))) == Some(none) else true);
 }
 
 test any_refuses = {

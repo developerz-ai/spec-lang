@@ -1,0 +1,416 @@
+//! What stands after a dot: a field, a part of a trace, or a member of a built-in type, whose types are those of its
+//! row in `libs/core/members.slg`.
+
+use super::Body;
+use super::expr::Goal;
+use super::say::Why;
+use crate::Member;
+use crate::ty::{Type, TypeArg, erase};
+use spec_lang_diag::Diag;
+use spec_lang_ir::{
+    Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, OpKind, Param, RuleId, StateId, TypeDef, TypeId,
+    nearest, slots_of,
+};
+use spec_lang_syntax::Span;
+
+/// Rows that nothing computes yet: a call of one is refused, not run into.
+pub(crate) const NOT_BUILT: &[(CoreHead, &str)] = &[
+    (CoreHead::Int, "div"),
+    (CoreHead::Int, "decimal"),
+    (CoreHead::Int, "float"),
+    (CoreHead::Text, "matches"),
+    (CoreHead::Map, "entries"),
+    (CoreHead::Map, "filter"),
+    (CoreHead::Map, "sort"),
+];
+
+/// What other languages call a member, and what this one does (`docs/idea/28-standard-library.md`, The trial's
+/// questions).
+const OTHER_NAMES: &[(&str, &str)] = &[
+    ("len", "size"),
+    ("length", "size"),
+    ("count", "size"),
+    ("add", "insert"),
+    ("append", "push"),
+    ("sort_by", "sort"),
+    ("skip", "drop"),
+    ("reverse", "reversed"),
+    ("includes", "contains"),
+    ("has", "contains"),
+    ("reduce", "fold"),
+    ("index_of", "position"),
+];
+
+impl<'p> Body<'_, 'p> {
+    /// `recv.name`.
+    #[inline(never)]
+    pub(super) fn prop(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str) -> Type {
+        let t = self.synth(recv);
+        let t = self.known(&t);
+        let found = match &t {
+            Type::Never | Type::Error => return t,
+            Type::Var(_) => return self.ambiguous(recv.span, format!("`.{name}`")),
+            Type::Named(ty, args) => self.field(*ty, args, name, e.span),
+            Type::World(_) => match self.state_named(name) {
+                Some(&[s]) => Some((Member::WorldState(s), erase(self.p, &self.p.state(s).ty, &[]))),
+                Some(_) => return self.unsupported(e.span, format!("`.{name}`: several modules have such a state")),
+                None => None,
+            },
+            Type::Event(rules) => self.event_argument(rules, name, e.span),
+            Type::Step(rules) => match name {
+                "event" => Some((Member::Trace, Type::Event(rules.clone()))),
+                "reply" => Some((Member::Trace, Type::Reply(rules.clone()))),
+                "before" | "after" => Some((Member::Trace, Type::World(self.decl.module))),
+                "at" => return self.unsupported(e.span, "`at` of a step"),
+                _ => None,
+            },
+            Type::Trace(rules) => match name {
+                "steps" => Some((Member::Trace, Type::list(Type::Step(rules.clone())))),
+                "states" => Some((Member::Trace, Type::list(Type::World(self.decl.module)))),
+                _ => None,
+            },
+            _ => self.core_prop(e, recv, &t, name),
+        };
+        match found {
+            Some((_, Type::Error)) => Type::Error,
+            Some((member, t)) => {
+                self.set_member(e, member);
+                t
+            }
+            None => self.no_member(e, recv, &t, name),
+        }
+    }
+
+    /// A field of a record, or one that a variant of a sum has.
+    fn field(&mut self, ty: TypeId, args: &[TypeArg], name: &str, span: Span) -> Option<(Member, Type)> {
+        let p = self.p;
+        match &p.ty(ty).def {
+            TypeDef::Record(fields) => {
+                let i = fields.iter().position(|f| f.name == name)?;
+                Some((Member::Field { ty, index: index(i) }, erase(p, &fields[i].ty, args)))
+            }
+            TypeDef::Sum(variants) => {
+                let by_tag: Vec<Option<usize>> =
+                    variants.iter().map(|v| v.fields.iter().position(|f| f.name == name)).collect();
+                let types = variants.iter().zip(&by_tag).filter_map(|(v, i)| Some(erase(p, &v.fields[(*i)?].ty, args)));
+                let t = self.of_one_type(types.collect(), name, span)?;
+                Some((Member::VariantField { ty, by_tag: by_tag.into_iter().map(|i| i.map(index)).collect() }, t))
+            }
+            TypeDef::Alias(_) | TypeDef::Rules(_) => None,
+        }
+    }
+
+    /// `s.event.no`: the argument of that name, whichever of the rules was called.
+    fn event_argument(&mut self, rules: &[RuleId], name: &str, span: Span) -> Option<(Member, Type)> {
+        let p = self.p;
+        let place = |r: &RuleId| (*r, p.rule(*r).params.iter().position(|x| x.name == name));
+        let by_rule: Vec<(RuleId, Option<usize>)> = rules.iter().map(place).collect();
+        let types = by_rule.iter().filter_map(|(r, i)| Some(erase(p, &p.rule(*r).params[(*i)?].ty, &[])));
+        let t = self.of_one_type(types.collect(), name, span)?;
+        Some((Member::EventArg { by_rule: by_rule.into_iter().map(|(r, i)| (r, i.map(index))).collect() }, t))
+    }
+
+    /// The type all of `types` are, `None` when there are none.
+    fn of_one_type(&mut self, types: Vec<Type>, name: &str, span: Span) -> Option<Type> {
+        let mut types = types.into_iter();
+        let first = types.next()?;
+        match types.find(|t| !self.unify(&first, t)) {
+            None => Some(first),
+            Some(other) => {
+                let d =
+                    Diag::error("E-TYPE-MISMATCH", span, format!("`{name}` is of one type here and of another there"))
+                        .with_expected(self.text(&first), self.text(&other))
+                        .with_note("a `match` says which it is");
+                Some(self.wrong(d))
+            }
+        }
+    }
+
+    fn state_named(&self, name: &str) -> Option<&[StateId]> {
+        self.it.states.get(name).map(Vec::as_slice)
+    }
+
+    // ---- members of the built-in types ----
+
+    fn core_prop(&mut self, e: &'p Expr, recv: &'p Expr, t: &Type, name: &'p str) -> Option<(Member, Type)> {
+        let (head, sig) = self.row(t, name)?;
+        if NOT_BUILT.contains(&(head, name)) {
+            return Some((Member::Core(head), self.unsupported(e.span, format!("`.{name}`"))));
+        }
+        if sig.params.is_some() {
+            let call = Span { lo: recv.span.hi, ..e.span };
+            let d = Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is called: `x.{name}(..)`"));
+            let bare = sig.params.iter().flatten().all(|x| x.default.is_some());
+            let d = if bare { d.with_edit(call, format!(".{name}()")) } else { d };
+            return Some((Member::Core(head), self.wrong(d)));
+        }
+        // The engine has no Bytes yet: it gives the numbers.
+        if (head, name) == (CoreHead::Text, "bytes") {
+            return Some((Member::Core(head), Type::list(Type::int())));
+        }
+        Some((Member::Core(head), erase(self.p, &sig.result, &arguments(t))))
+    }
+
+    /// `recv.name(args)`.
+    #[inline(never)]
+    pub(super) fn method(
+        &mut self,
+        e: &'p Expr,
+        recv: &'p Expr,
+        name: &'p str,
+        args: &'p [Arg],
+        goal: Goal<'_, 'p>,
+    ) -> Type {
+        let t = self.synth(recv);
+        let t = self.known(&t);
+        let row = self.row(&t, name).and_then(|(head, sig)| Some((head, sig, sig.params.as_ref()?)));
+        let (head, sig, params) = match row {
+            Some((head, sig, params)) if sig.kind != OpKind::Rule && !NOT_BUILT.contains(&(head, name)) => {
+                (head, sig, params)
+            }
+            _ => return self.no_method(e, recv, name, args, t),
+        };
+        self.set_member(e, Member::Core(head));
+        let mut types = arguments(&t);
+        types.extend(sig.generics.iter().map(|_| TypeArg::Ty(self.fresh())));
+        if let Some(only) = &sig.receiver {
+            let only = erase(self.p, only, &types);
+            if !self.unify(&t, &only) {
+                return self.not_for(recv, name, args, &only, &t);
+            }
+        }
+        // What the place wants says what a function given here has to give, before that function is read.
+        if let Some((want, _)) = goal
+            && !sig.generics.is_empty()
+        {
+            let result = erase(self.p, &sig.result, &types);
+            self.unify(&result, want);
+        }
+        let errors = self.it.errors.len();
+        self.member_args(e, recv, name, params, args, &types);
+        if self.it.errors.len() == errors {
+            self.bounds(e, recv, name, sig, args, &types);
+        }
+        // What it gives leans on what it is given.
+        if self.it.errors.len() > errors { Type::Error } else { erase(self.p, &sig.result, &types) }
+    }
+
+    /// A call of what `t` does not have, or has in another form.
+    #[inline(never)]
+    fn no_method(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str, args: &'p [Arg], t: Type) -> Type {
+        args.iter().for_each(|a| self.blind(&a.value));
+        let Some((head, sig)) = self.row(&t, name) else {
+            return match &t {
+                Type::Never | Type::Error => t,
+                Type::Var(_) => self.ambiguous(recv.span, format!("`.{name}(..)`")),
+                Type::Trace(_) if matches!(name, "eventually" | "within") => {
+                    self.unsupported(e.span, format!("`t.{name}`: liveness over traces"))
+                }
+                _ => self.no_member(e, recv, &t, name),
+            };
+        };
+        if NOT_BUILT.contains(&(head, name)) {
+            return self.unsupported(e.span, format!("`.{name}(..)`"));
+        }
+        if sig.kind == OpKind::Rule {
+            let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
+            return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));
+        }
+        let call = Span { lo: recv.span.hi, ..e.span };
+        let d = Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is read without parentheses: `x.{name}`"));
+        self.wrong(if args.is_empty() { d.with_edit(call, format!(".{name}")) } else { d })
+    }
+
+    /// `[1].join(",")`: a member of a List of Text only.
+    #[inline(never)]
+    fn not_for(&mut self, recv: &'p Expr, name: &str, args: &'p [Arg], only: &Type, t: &Type) -> Type {
+        args.iter().for_each(|a| self.blind(&a.value));
+        let d = Diag::error("E-TYPE-MISMATCH", recv.span, format!("only {} has `{name}`", self.text(only)));
+        self.wrong(d.with_expected(self.text(only), self.text(t)))
+    }
+
+    /// Each argument against its parameter, in the order of the parameters: what `start` is, `f` is told.
+    fn member_args(
+        &mut self,
+        e: &'p Expr,
+        recv: &'p Expr,
+        name: &'p str,
+        params: &'p [Param],
+        args: &'p [Arg],
+        types: &[TypeArg],
+    ) {
+        let names: Vec<&str> = params.iter().map(|x| x.name.as_str()).collect();
+        let slots = match slots_of(&names, args.iter().map(|a| (a.name.as_deref(), a.span))) {
+            Ok(slots) => slots,
+            Err(d) => {
+                args.iter().for_each(|a| self.blind(&a.value));
+                self.wrong(d.with_note(format!("`{name}` takes {}", listed(&names))));
+                return;
+            }
+        };
+        for (i, x) in params.iter().enumerate() {
+            let want = erase(self.p, &x.ty, types);
+            let given = slots.iter().position(|s| *s == i).and_then(|a| args.get(a));
+            match (given, &x.default) {
+                (Some(a), _) => {
+                    if self.check(&a.value, &want, Why::Argument { name: &x.name, of: name }) == Type::Error {
+                        self.blame(recv);
+                    }
+                }
+                // `= it`: the key of an item is the item.
+                (None, Some(default)) if self.is_identity(default) => {
+                    if let Type::Func(from, to) = &want
+                        && let [from] = from.as_slice()
+                    {
+                        self.unify(from, to);
+                    }
+                }
+                (None, Some(_)) => {}
+                (None, None) => {
+                    let call = Span { lo: recv.span.hi, ..e.span };
+                    let text = format!("missing argument `{}`", x.name);
+                    self.wrong(
+                        Diag::error("E-TYPE-ARITY", call, text).with_note(format!("`{name}` takes {}", listed(&names))),
+                    );
+                }
+            }
+        }
+    }
+
+    fn is_identity(&self, e: &Expr) -> bool {
+        let ExprKind::Lambda(id) = &e.kind else { return false };
+        let lambda = self.p.lambda(*id);
+        match (&lambda.body, lambda.params.as_slice()) {
+            (LambdaBody::Expr(x), [one]) => matches!(&x.kind, ExprKind::Local(name) if name == one),
+            _ => false,
+        }
+    }
+
+    /// `[N: Number]`, `[K: Key]`: what the member asks of its own type parameters.
+    #[inline(never)]
+    fn bounds(&mut self, e: &'p Expr, recv: &'p Expr, name: &str, sig: &CoreSig, args: &'p [Arg], types: &[TypeArg]) {
+        let own = types.len() - sig.generics.len();
+        for (g, t) in sig.generics.iter().zip(&types[own..]) {
+            let TypeArg::Ty(t) = t else { continue };
+            // What the function gives, or without one what is in the collection.
+            let from = args.first().map_or(recv.span, |a| result_of(self.p, &a.value));
+            match (g.bound, self.known(t)) {
+                (Bound::Number, Type::Var(_)) => {
+                    self.unify(t, &Type::int());
+                }
+                (Bound::Number, Type::Int(_) | Type::Error) => {}
+                (Bound::Number, other) => {
+                    let text = self.text(&other);
+                    self.blame(recv);
+                    let d = Diag::error("E-TYPE-MISMATCH", from, format!("`{name}` adds numbers"));
+                    self.wrong(d.with_expected("Int", text));
+                }
+                (Bound::Key, _) => self.ordered(t, from, &format!("what `{name}` puts in order")),
+                (Bound::Type | Bound::Dim | Bound::Currency | Bound::Int, _) => {}
+            }
+        }
+        if matches!(name, "contains" | "distinct") {
+            self.ordered(&types[0].ty().cloned().unwrap_or(Type::Error), e.span, "the items `==` compares");
+        }
+    }
+
+    /// An expression whose place says nothing about it, because of another mistake.
+    fn blind(&mut self, e: &'p Expr) {
+        if !matches!(e.kind, ExprKind::Lambda(_)) {
+            self.synth(e);
+        }
+    }
+
+    /// The row of `name` for a value of type `t`.
+    fn row(&self, t: &Type, name: &str) -> Option<(CoreHead, &'p CoreSig)> {
+        let head = head(t)?;
+        let sig = self.p.core.members.get(head, name).filter(|sig| !sig.on_type)?;
+        Some((head, sig))
+    }
+
+    #[inline(never)]
+    fn no_member(&mut self, e: &'p Expr, recv: &'p Expr, t: &Type, name: &str) -> Type {
+        let text = self.text(t);
+        let names = self.names_of(t);
+        let at = Span { lo: recv.span.hi, ..e.span };
+        let word = self.p.snippet(at).find(name).and_then(|i| u32::try_from(i).ok()).map_or(at, |i| {
+            let lo = at.lo + i;
+            Span { lo, hi: lo + u32::try_from(name.len()).unwrap_or(0), ..at }
+        });
+        let mut d = Diag::error("E-TYPE-MISMATCH", word, format!("{text} has no `{name}`"));
+        let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());
+        let alike = |n: &String| n.chars().next() == name.chars().next();
+        let meant = other.filter(|n| names.contains(n)).or_else(|| nearest(name, names.iter().filter(|n| alike(n))));
+        d = match meant {
+            Some(n) => d.with_edit(word, n.clone()).with_note(format!("did you mean `{n}`?")),
+            None if names.is_empty() => {
+                self.blame(recv);
+                d
+            }
+            None => {
+                self.blame(recv);
+                d.with_note(format!("it has {}", listed(&names.iter().map(String::as_str).collect::<Vec<_>>())))
+            }
+        };
+        self.wrong(d)
+    }
+
+    /// Every name that can stand behind a value of type `t`.
+    fn names_of(&self, t: &Type) -> Vec<String> {
+        crate::offer::members_of(self.p, t).into_iter().map(|o| o.name).collect()
+    }
+}
+
+/// The row group of a built-in type.
+pub(crate) fn head(t: &Type) -> Option<CoreHead> {
+    Some(match t {
+        Type::Int(_) => CoreHead::Int,
+        Type::Word(_) => CoreHead::Word,
+        Type::Decimal(..) => CoreHead::Decimal,
+        Type::Float(_) => CoreHead::Float,
+        Type::Time => CoreHead::Time,
+        Type::Text => CoreHead::Text,
+        Type::Bytes => CoreHead::Bytes,
+        Type::List(_) => CoreHead::List,
+        Type::Set(_) => CoreHead::Set,
+        Type::Map(..) => CoreHead::Map,
+        // Over any other type a range has only `in`.
+        Type::RangeOf(of) if matches!(**of, Type::Int(_)) => CoreHead::Range,
+        Type::Id(_) => CoreHead::Id,
+        Type::Atomic(_) => CoreHead::Atomic,
+        Type::Array(..) => CoreHead::Array,
+        _ => return None,
+    })
+}
+
+/// What the type parameters of a row are for a value of type `t`: `Self`, then the arguments of the type.
+pub(crate) fn arguments(t: &Type) -> Vec<TypeArg> {
+    let inside = match t {
+        Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Atomic(_) | Type::Array(..) => t.inside(),
+        _ => Vec::new(),
+    };
+    [t].into_iter().chain(inside).cloned().map(TypeArg::Ty).collect()
+}
+
+/// Where the value a function gives is written.
+fn result_of(p: &spec_lang_ir::Program, f: &Expr) -> Span {
+    match &f.kind {
+        ExprKind::Lambda(id) => match &p.lambda(*id).body {
+            LambdaBody::Expr(x) => x.span,
+            LambdaBody::Block(b) => b.span,
+        },
+        _ => f.span,
+    }
+}
+
+fn index(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
+}
+
+/// `a`, `b` and `c`, for a note.
+fn listed(names: &[&str]) -> String {
+    match names {
+        [] => "no arguments".into(),
+        names => names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", "),
+    }
+}

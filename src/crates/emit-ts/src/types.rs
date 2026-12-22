@@ -52,7 +52,6 @@ impl Out<'_, '_> {
             LTy::Trace(_) => format!("{}<{}>", self.rt_type("Trace"), self.machine_type("WorldValue")),
             LTy::World => self.machine_type("WorldValue"),
             LTy::Never => "never".into(),
-            LTy::Var(_) => "unknown".into(),
         }
     }
 
@@ -151,7 +150,7 @@ impl Out<'_, '_> {
             }
             LTy::Range(of) if **of == LTy::Int => self.rt("rangeValue"),
             LTy::Range(_) => UNPRINTED.into(),
-            LTy::Func(..) | LTy::Never | LTy::Var(_) => self.rt("func"),
+            LTy::Func(..) | LTy::Never => self.rt("func"),
             LTy::Event(_) => self.rt("event"),
             LTy::Reply(_) => self.rt("replies"),
             LTy::Failure => self.rt("failure"),

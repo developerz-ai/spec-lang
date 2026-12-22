@@ -272,11 +272,6 @@ impl Stage {
             Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
         }
     }
-    pub(crate) fn expr_mut(&mut self) -> &mut Expr {
-        match self {
-            Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
-        }
-    }
 }
 
 /// What the items that arrive become.
@@ -294,13 +289,6 @@ pub enum Sink {
 
 impl Sink {
     pub fn exprs(&self) -> Vec<&Expr> {
-        match self {
-            Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
-            Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],
-            Sink::Fold { start, f } => vec![start, f],
-        }
-    }
-    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut Expr> {
         match self {
             Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
             Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],

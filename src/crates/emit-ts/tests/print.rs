@@ -136,15 +136,13 @@ fn both(up: Bool) -> Int = {
 fn nothing_is_printed_after_a_statement_that_never_ends() {
     let (m, _) = module(
         r"
-state n: Int = 0;
 rule stop(a: Bool) = {
   if a { fail Yes; } else { fail No; }
-  n = 7;
 }
 ",
     );
     let stop = body(&m, "stop");
-    assert!(!stop.contains("7n") && !stop.contains("return null"), "{stop}");
+    assert!(!stop.contains("return null"), "{stop}");
 }
 
 #[test]

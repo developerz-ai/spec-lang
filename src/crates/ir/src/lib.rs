@@ -55,7 +55,7 @@ pub use load::{
     load_texts, not_read, read_project,
 };
 pub use lower::text::{escape, note_text, quote};
-pub use lower::{core_notes, nearest};
+pub use lower::{core_notes, nearest, slots_of};
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use program::*;

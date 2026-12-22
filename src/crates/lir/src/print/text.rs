@@ -6,12 +6,7 @@ use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Backoff, Brand, Program, StateId, TypeId, dim_text};
-
-/// An expression type as text, with type names from the IR (for messages).
-pub(crate) fn ty(prog: &Program, t: &LTy) -> String {
-    ty_with(t, &|id| prog.qualified(&prog.ty(id).info).trim_start_matches("core.").to_string())
-}
+use spec_lang_ir::{Backoff, Brand, StateId, TypeId, dim_text};
 
 fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
     let list = |ts: &[LTy]| ts.iter().map(|x| ty_with(x, name)).collect::<Vec<_>>().join(", ");
@@ -52,7 +47,6 @@ fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
         LTy::World => "World".into(),
         LTy::Trace(rs) => format!("Trace[{}]", rules(rs)),
         LTy::Never => "Never".into(),
-        LTy::Var(v) => format!("?{v}"),
     }
 }
 

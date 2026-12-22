@@ -117,6 +117,11 @@ St-Assert   assert e :  a check in a test; elsewhere O += { Φ ⊨ e } and Φ' =
 St-Return   e ⇐ declared result ;  O += { Φ ⊨ @post[e/result] }
             in a statement if, for, while or match it leaves the declaration;
             in the block of a value (match arm, lambda, let) it gives that block's value
+            a body or block that can end without one gives ()
+St-Dead     nothing stands behind a statement that always leaves: `return`, `fail`, `while true`, an if or
+            match whose every branch leaves                                                 E-MATCH-DEAD
+St-Check    a comparison, a member or an operator that gives a Bool is no statement of a test or a law: it
+            says something and nothing asks whether it holds. Write `assert`             E-TYPE-MISMATCH
 ```
 
 A write to `state` kills the facts in Φ that mention that path.

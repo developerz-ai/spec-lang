@@ -47,6 +47,9 @@ impl Base {
 }
 
 impl Dim {
+    /// That of a plain number.
+    pub const NONE: Dim = Dim(BTreeMap::new());
+
     /// The product of these powers. An atom may come more than once.
     pub fn product(powers: impl IntoIterator<Item = (DimAtom, i32)>) -> Result<Dim, ArithError> {
         let mut sums: BTreeMap<DimAtom, i64> = BTreeMap::new();

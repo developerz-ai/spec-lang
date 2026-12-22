@@ -55,7 +55,8 @@ test a_map_is_its_content = {
   assert Map(1 -> "a") != Map(1 -> "b")
     and Map(1 -> "a") != Map(2 -> "a")
     and Map() != Map(1 -> "a");
-  assert Map(1 -> "a", 1 -> "b") == Map(1 -> "b");
+  let one = 1;
+  assert Map(1 -> "a", one -> "b") == Map(1 -> "b");
   assert Map(1 -> "a").size == 1 and Map().size == 0;
 }
 

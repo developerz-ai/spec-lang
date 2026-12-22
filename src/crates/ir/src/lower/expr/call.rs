@@ -94,7 +94,7 @@ impl Lowerer {
                     } else {
                         self.lower_expr(cx, &a.value)?
                     };
-                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value });
+                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
                 Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
             }
@@ -133,7 +133,8 @@ impl Lowerer {
     /// [`Self::bind_args`] against an explicit parameter list.
     pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
         let mut slots = Args::none(sig.len());
-        for (a, idx) in args.iter().zip(slots_of(sig, args)?) {
+        let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
+        for (a, idx) in args.iter().zip(slots_of(&names, written(args))?) {
             slots.give(idx, self.lower_expr(cx, &a.value)?);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
@@ -145,34 +146,44 @@ impl Lowerer {
     }
 }
 
-/// Which parameter of `sig` each argument is for: in order, then by name. A call and a pattern read them alike.
-pub(crate) fn slots_of(sig: &[(String, bool)], args: &[ast::Arg]) -> R<Vec<usize>> {
+/// An argument as [`slots_of`] reads it.
+pub(crate) fn written(args: &[ast::Arg]) -> impl ExactSizeIterator<Item = (Option<&str>, Span)> {
+    args.iter().map(|a| (a.name.as_ref().map(|n| n.name.as_str()), a.span))
+}
+
+/// Which of the parameters `names` each argument is for: in order, then by name. An argument is its name and where it
+/// stands, the name included. A call, a pattern and a member read them alike.
+pub fn slots_of<'a>(
+    names: &[&str],
+    args: impl ExactSizeIterator<Item = (Option<&'a str>, Span)>,
+) -> Result<Vec<usize>, IrError> {
+    let given = args.len();
+    let wrong = |span, text: String| IrError::error("E-TYPE-ARITY", span, text);
     let mut out: Vec<usize> = Vec::new();
     let mut named = false;
-    for a in args {
-        let idx = match &a.name {
-            None if named => {
-                return Err(IrError::error("E-TYPE-ARITY", a.span, "a positional argument after a named one"));
-            }
-            None if out.len() == sig.len() => {
-                let text = format!("too many arguments: {} expected", sig.len());
-                return Err(IrError::error("E-TYPE-ARITY", a.span, text)
-                    .with_expected(format!("{} arguments", sig.len()), format!("{}", args.len())));
+    for (name, span) in args {
+        let slot = match name {
+            None if named => return Err(wrong(span, "a positional argument after a named one".into())),
+            None if out.len() == names.len() => {
+                return Err(wrong(span, format!("too many arguments: {} expected", names.len())).with_expected(
+                    if names.len() == 1 { "1 argument".into() } else { format!("{} arguments", names.len()) },
+                    given.to_string(),
+                ));
             }
             None => out.len(),
-            Some(n) => {
+            Some(name) => {
                 named = true;
-                sig.iter().position(|(p, _)| *p == n.name).ok_or_else(|| {
-                    let names: Vec<_> = sig.iter().map(|(p, _)| p.as_str()).collect();
-                    IrError::error("E-TYPE-ARITY", n.span, format!("no parameter `{}`", n.name))
-                        .with_expected(format!("one of {}", names.join(", ")), n.name.clone())
+                names.iter().position(|n| *n == name).ok_or_else(|| {
+                    let word = Span { hi: span.lo + next_id(name.len()), ..span };
+                    wrong(word, format!("no parameter `{name}`"))
+                        .with_expected(format!("one of {}", names.join(", ")), name.to_string())
                 })?
             }
         };
-        if out.contains(&idx) {
-            return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
+        if out.contains(&slot) {
+            return Err(wrong(span, format!("`{}` is given twice", names[slot])));
         }
-        out.push(idx);
+        out.push(slot);
     }
     Ok(out)
 }

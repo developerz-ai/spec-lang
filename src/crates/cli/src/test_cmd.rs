@@ -252,7 +252,7 @@ fn stages_of(suite: &Suite) -> String {
     let not_read = if not_read.is_empty() { String::new() } else { format!("; not read: {}", not_read.join(", ")) };
     [
         render::stage("parse", "ok", &format!("{} files{not_read}", suite.loaded.files())),
-        render::stage("check", "ok", "names, notes, guards, arity, state ownership, effects, defaults"),
+        render::stage("check", "ok", "names, types, notes, guards, arity, state ownership, effects, defaults"),
         render::stage("lint", linted, &format!("{} warnings", suite.warnings.len())),
         render::indented(&render::diags(&suite.warnings, &suite.loaded.program.prog.sources)),
     ]

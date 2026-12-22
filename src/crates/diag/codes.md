@@ -29,8 +29,10 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NOTE-ARG` | what stands in the parentheses of a note or a trigger: an argument that is missing, given twice, of no parameter or not of its type, claims included; a clause of a core note in another form | `30` section 9 |
 | `E-NOTE-DUP` | a note that may appear once appears twice | `30` section 9, N-Once |
 | `E-TYPE-ARITY` | a call or case gives too many, too few, unknown or repeated arguments; an item of a tuple, or an argument of a type, has a name | `30` section 4, T-Call |
-| `E-MATCH-DEAD` | an arm of a `match` never runs: the one before it is `_`, or a new name, which binds every value (a misspelt variant) | `30` section 4, T-Match |
-| `E-TYPE-MISMATCH` | a value is not of the type written | `30` section 3 |
+| `E-MATCH-DEAD` | an arm of a `match` never runs: the one before it is `_`, or a new name, which binds every value (a misspelt variant); a statement never runs: the ones before it always leave | `30` section 4, T-Match |
+| `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement of a test says something and nothing asks whether it holds | `30` sections 3 and 4 |
+| `E-TYPE-AMBIG` | what is done with a value needs its type, and nothing says it: `[].first.size` | `30` section 3 |
+| `E-HOLE-TYPE` | a hole where no type is expected and none is written | `30` section 4 |
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
 | `E-EFFECT-UNDECLARED` | a `pub` rule's body has an effect its `@uses` does not list; a `fn` with `@uses` has one it does not list; a `pub fn` has a world effect (`keys.read`) and no `@uses` | `30` section 8 |
@@ -85,13 +87,11 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 
 | Code | Means | Owner |
 |---|---|---|
-| `E-TYPE-AMBIG` | a type cannot be known here: a literal beside a word, an empty collection nobody uses; write it | types |
 | `E-MATCH-MISSING` | the arms leave a value out; names one | types |
 | `E-FAIL-UNDECLARED` | a `pub` declaration can fail with an error its guards and `@fails` do not name | types |
 | `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
 | `E-CLAIM-PRE` | a caller broke a `@pre` | types |
 | `E-CLAIM-POST` | a body broke its own `@post` | types |
-| `E-HOLE-TYPE` | a hole where no type is expected and none is written | types |
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-FAIL-UNUSED` | `@fails` names an error the body cannot give | types |

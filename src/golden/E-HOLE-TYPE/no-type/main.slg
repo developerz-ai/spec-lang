@@ -1,0 +1,2 @@
+fn half(n: Int) -> Int = ?half;
+test open = { let x = ?what; assert half(4) == 2; } //~ E-HOLE-TYPE

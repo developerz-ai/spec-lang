@@ -1,2 +1,0 @@
-@cases((2) -> 4)
-pub fn sum(n: Int) -> Int = Map(n -> n).entries.sum(e => e.key + e.value); //~ E-TYPE-MISMATCH

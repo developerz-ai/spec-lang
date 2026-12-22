@@ -44,7 +44,7 @@ fn a_property_failure_is_shrunk() {
 #[test]
 fn a_child_of_a_failing_test_is_blocked_and_runs_are_deterministic() {
     let p = program(
-        "state n: Int = 0;\nrule up() = { n = n + 1; }\ntest a = { up() -> 1; assert n == 2; }\n@given(a)\ntest b = { up(); }",
+        "state n: Int = 0;\nrule up() -> Int = { n = n + 1; return n; }\ntest a = { up() -> 2; assert n == 2; }\n@given(a)\ntest b = { up(); }",
     );
     let r = run_all(&p, small());
     let status: Vec<Status> = r.checks.iter().map(|c| c.status).collect();

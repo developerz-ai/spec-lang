@@ -1,0 +1,145 @@
+//! The code of one declaration: its locals, and the types the program gave its expressions.
+
+use super::Lowerer;
+use crate::ty::LTy;
+use spec_lang_diag::Diag;
+use spec_lang_ir as ir;
+use spec_lang_syntax::Span;
+use spec_lang_types::Type;
+
+pub(crate) type R<T> = Result<T, Diag>;
+
+/// A lambda being lowered: the scope depth where it starts, and the outer
+/// locals it reads.
+#[derive(Debug)]
+struct Frame {
+    base: usize,
+    captures: Vec<(String, LTy)>,
+}
+
+/// Lowers the expressions of one declaration.
+#[derive(Debug)]
+pub(crate) struct Code<'l, 'p> {
+    pub(crate) low: &'l mut Lowerer<'p>,
+    pub(crate) decl: String,
+    scopes: Vec<(String, LTy)>,
+    frames: Vec<Frame>,
+    /// What a `return` gives, innermost block last.
+    pub(crate) returns: Vec<LTy>,
+}
+
+impl<'l, 'p> Code<'l, 'p> {
+    pub(crate) fn new(low: &'l mut Lowerer<'p>, decl: String) -> Self {
+        Code { low, decl, scopes: Vec::new(), frames: Vec::new(), returns: Vec::new() }
+    }
+
+    pub(crate) fn unsupported(&self, span: Span, what: impl std::fmt::Display) -> Diag {
+        Diag::unsupported(span, what).with_decl(self.decl.clone())
+    }
+
+    /// The type of `e`.
+    pub(crate) fn ty(&self, e: &ir::Expr) -> R<LTy> {
+        // A hole gives nothing, whatever type its place wants.
+        if let ir::ExprKind::Hole { .. } = &e.kind {
+            return Ok(LTy::Never);
+        }
+        match self.low.typed.ty(e) {
+            Some(t) => self.low.lty(t).ok_or_else(|| self.unsupported(e.span, format!("`{}`", t.text(self.low.prog)))),
+            None => Err(self.unsupported(e.span, "an expression without a type")),
+        }
+    }
+
+    /// The parameters and the result of a function.
+    pub(crate) fn func(&self, e: &ir::Expr) -> R<(Vec<LTy>, LTy)> {
+        match self.ty(e)? {
+            LTy::Func(params, result) => Ok((params, *result)),
+            _ => Err(self.unsupported(e.span, "a function known only when it runs")),
+        }
+    }
+
+    // ---- locals ----
+
+    pub(crate) fn mark(&self) -> usize {
+        self.scopes.len()
+    }
+
+    pub(crate) fn reset(&mut self, mark: usize) {
+        self.scopes.truncate(mark);
+    }
+
+    pub(crate) fn bind(&mut self, name: &str, ty: LTy) {
+        self.scopes.push((name.to_string(), ty));
+    }
+
+    /// A local's type; a lambda that reads an outer local captures it.
+    pub(crate) fn local(&mut self, name: &str, span: Span) -> R<LTy> {
+        let Some(i) = self.scopes.iter().rposition(|(n, _)| n == name) else {
+            return Err(self.unsupported(span, format!("`{name}`, which has no value here")));
+        };
+        let ty = self.scopes[i].1.clone();
+        for f in self.frames.iter_mut().filter(|f| f.base > i) {
+            if !f.captures.iter().any(|(n, _)| n == name) {
+                f.captures.push((name.to_string(), ty.clone()));
+            }
+        }
+        Ok(ty)
+    }
+
+    pub(crate) fn open_lambda(&mut self) {
+        self.frames.push(Frame { base: self.scopes.len(), captures: Vec::new() });
+    }
+
+    pub(crate) fn close_lambda(&mut self) -> Vec<(String, LTy)> {
+        self.frames.pop().map(|f| f.captures).unwrap_or_default()
+    }
+}
+
+impl Lowerer<'_> {
+    /// `None`: no backend has a value of it.
+    pub(crate) fn lty(&self, t: &Type) -> Option<LTy> {
+        let one = |t: &Type| self.lty(t);
+        let all = |ts: &[Type]| ts.iter().map(one).collect::<Option<Vec<LTy>>>();
+        Some(match t {
+            Type::Unit => LTy::Unit,
+            Type::Bool => LTy::Bool,
+            Type::Int(unit) if *unit == ir::num::Dim::NONE => LTy::Int,
+            Type::Text => LTy::Text,
+            Type::Named(id, args) if args.is_empty() => LTy::Named(*id),
+            Type::Option(t) => LTy::option(one(t)?),
+            Type::List(t) => LTy::list(one(t)?),
+            Type::Set(t) => LTy::set(one(t)?),
+            Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
+            Type::Tuple(ts) => LTy::Tuple(all(ts)?),
+            Type::RangeOf(t) if one(t)? == LTy::Int => LTy::range(LTy::Int),
+            Type::Func(params, result) => LTy::func(all(params)?, one(result)?),
+            Type::Failure => LTy::Failure,
+            Type::Event(rules) => LTy::Event(rules.clone()),
+            Type::Reply(rules) => LTy::Reply(rules.clone()),
+            Type::Step(rules) => LTy::Step(rules.clone()),
+            Type::Trace(rules) => LTy::Trace(rules.clone()),
+            Type::World(_) => LTy::World,
+            Type::Never => LTy::Never,
+            Type::Int(_)
+            | Type::Named(..)
+            | Type::RangeOf(_)
+            | Type::Bytes
+            | Type::Time
+            | Type::Regex
+            | Type::Url
+            | Type::Date
+            | Type::Token
+            | Type::Data
+            | Type::Word(_)
+            | Type::Decimal(..)
+            | Type::Float(_)
+            | Type::Param(_)
+            | Type::Id(_)
+            | Type::Group(_)
+            | Type::Atomic(_)
+            | Type::Array(..)
+            | Type::Result(_)
+            | Type::Var(_)
+            | Type::Error => return None,
+        })
+    }
+}

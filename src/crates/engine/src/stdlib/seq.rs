@@ -47,12 +47,8 @@ impl Interp<'_> {
         args: Args,
         span: Span,
     ) -> Halted<Option<Value>> {
-        let positional: Vec<&Value> = args.iter().filter(|(n, _)| n.is_none()).map(|(_, v)| v).collect();
-        let named = |key: &str| args.iter().find(|(n, _)| n.as_deref() == Some(key)).map(|(_, v)| v);
-        if name != "sort" && positional.len() != args.len() {
-            return Err(wrong_args(span, name, "positional arguments"));
-        }
-        let f = positional.first().copied().cloned();
+        let given: Vec<&Value> = args.iter().flatten().collect();
+        let f = args.first().cloned().flatten();
         let one_fn = |what: &str| {
             f.clone().filter(|v| matches!(v, Value::Func(_))).ok_or_else(|| wrong_args(span, what, "one function"))
         };
@@ -95,7 +91,7 @@ impl Interp<'_> {
                 Value::list(out)
             }
             "fold" => {
-                let [start, f] = positional.as_slice() else {
+                let [start, f] = given.as_slice() else {
                     return Err(wrong_args(span, name, "a start value and a function"));
                 };
                 let mut acc = (*start).clone();
@@ -169,7 +165,7 @@ impl Interp<'_> {
                 }
                 best.map(|(_, x)| x).ok_or_else(Halt::missing)?
             }
-            "contains" => match positional.as_slice() {
+            "contains" => match given.as_slice() {
                 [x] => Value::Bool(items.contains(x)),
                 _ => return Err(wrong_args(span, name, "one value")),
             },
@@ -178,15 +174,14 @@ impl Interp<'_> {
                 Value::list(items.into_iter().filter(|x| seen.insert(x.clone())).collect())
             }
             "sort" => {
-                let key = named("key").or(positional.first().copied()).cloned();
-                let desc = match named("desc") {
+                let desc = match args.get(1).and_then(Option::as_ref) {
                     None | Some(Value::Bool(false)) => false,
                     Some(Value::Bool(true)) => true,
                     Some(_) => return Err(wrong_args(span, name, "`desc: Bool`")),
                 };
                 let mut keyed = Vec::new();
                 for x in items {
-                    let k = match &key {
+                    let k = match &f {
                         Some(f) => self.apply(f, vec![x.clone()], span)?,
                         None => x.clone(),
                     };
@@ -197,7 +192,7 @@ impl Interp<'_> {
                 Value::list(keyed.into_iter().map(|(_, x)| x).collect())
             }
             "reversed" if args.is_empty() => Value::list(items.into_iter().rev().collect()),
-            "take" | "drop" => match positional.as_slice() {
+            "take" | "drop" => match given.as_slice() {
                 [Value::Int(n)] if *n >= 0 => {
                     let n = usize::try_from(*n).unwrap_or(usize::MAX);
                     let out: Vec<Value> = if name == "take" {
@@ -209,7 +204,7 @@ impl Interp<'_> {
                 }
                 _ => return Err(wrong_args(span, name, "one Int, at least 0")),
             },
-            "zip" => match positional.as_slice() {
+            "zip" => match given.as_slice() {
                 [Value::List(ys)] if ys.len() == items.len() => Value::list(
                     items.into_iter().zip(ys.iter().cloned()).map(|(a, b)| Value::Tuple(Rc::new(vec![a, b]))).collect(),
                 ),
@@ -226,8 +221,8 @@ impl Interp<'_> {
                 }
                 Value::Map(Rc::new(groups.into_iter().map(|(k, v)| (k, Value::list(v))).collect()))
             }
-            "get" if kind == Seq::List => self.list_get(&items, name, &positional, span)?,
-            "join" if kind == Seq::List => self.list_join(items, name, &positional, span)?,
+            "get" if kind == Seq::List => self.list_get(&items, name, &given, span)?,
+            "join" if kind == Seq::List => self.list_join(items, name, &given, span)?,
             _ => return Ok(None),
         };
         Ok(Some(v))

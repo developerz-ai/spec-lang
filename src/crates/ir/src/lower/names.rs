@@ -194,11 +194,12 @@ impl Lowerer {
     }
 }
 
-/// The candidate at most two edits from `name`, the first of equals in the alphabet.
+/// The candidate at most two edits from `name`, one when it is short, and the first of equals in the alphabet.
 pub fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
+    let far = if name.chars().count() < 4 { 1 } else { 2 };
     candidates
         .map(|c| (edit_distance(c, name), c))
-        .filter(|(d, c)| *d <= 2 && *d < c.len())
+        .filter(|(d, c)| *d <= far && *d < c.len())
         .min()
         .map(|(_, c)| c.clone())
 }

@@ -32,7 +32,7 @@ pub mod target;
 pub mod ty;
 pub mod walk;
 
-pub use lower::{lower, lower_unchecked};
+pub use lower::lower;
 pub use manifest::{KindUse, Manifest};
 pub use prim::Prim;
 pub use program::*;

@@ -4,23 +4,30 @@
 //! the tests and the LIR take. An expression is known by its number ([`spec_lang_ir::ExprId`]), so what is learned of it
 //! is in tables here and never in the IR.
 //!
-//! **Limits.** [`infer`] types nothing yet: each question to [`Typed`] is answered `None`, and who asks keeps the
-//! answer it has without.
+//! **Limits.** Of the numbers only `Int` is typed. Core's own bodies are not: the toolchain performs most of them, and
+//! the others are of numbers with units.
 
+mod infer;
 mod oblige;
+mod offer;
+mod solve;
+mod text;
 mod ty;
 
 pub use oblige::{Fact, Goal, ObKind, Obligation};
+pub use offer::{Offer, members_of};
 pub use ty::{Type, TypeArg};
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Program, RuleId, StateId, TypeId};
+use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, TypeId};
+use spec_lang_syntax::FileId;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Types every declaration. It does not stop at an error: a node without a type is [`Type::Error`].
-pub fn infer(_prog: &Program) -> (Typed, Vec<Diag>) {
-    (Typed::default(), Vec::new())
+/// Types every declaration. It does not stop at an error: what has one has no type, everything else has its own. The
+/// errors are in the order of the text, one for each mistake.
+pub fn infer(prog: &Program) -> (Typed, Vec<Diag>) {
+    infer::program(prog)
 }
 
 /// What typing learned, by expression.
@@ -31,6 +38,8 @@ pub struct Typed {
     elses: BTreeMap<ExprId, ElseKind>,
     insts: BTreeMap<ExprId, Vec<TypeArg>>,
     only_state: BTreeMap<ExprId, StateId>,
+    /// By where the place starts.
+    places: BTreeMap<(FileId, u32), Vec<(TypeId, u32)>>,
     /// The result of each declaration that writes none.
     pub results: BTreeMap<DeclRef, Type>,
     /// What each `fn`, rule and task can fail with.
@@ -39,8 +48,9 @@ pub struct Typed {
 }
 
 impl Typed {
+    /// `None` inside a mistake, and in core.
     pub fn ty(&self, e: &Expr) -> Option<&Type> {
-        self.types.get(e.id.index())
+        self.types.get(e.id.index()).filter(|t| **t != Type::Error)
     }
 
     pub fn member(&self, e: &Expr) -> Option<&Member> {
@@ -49,6 +59,11 @@ impl Typed {
 
     pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {
         self.elses.get(&e.id).copied()
+    }
+
+    /// The fields a place goes through, in its order.
+    pub fn fields(&self, p: &Place) -> &[(TypeId, u32)] {
+        self.places.get(&(p.span.file, p.span.lo)).map_or(&[], Vec::as_slice)
     }
 
     /// The type arguments of a call of a generic declaration.
@@ -70,7 +85,7 @@ pub enum ErrorName {
 }
 
 /// What the name after a dot is, by the type before it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Member {
     Field {
         ty: TypeId,

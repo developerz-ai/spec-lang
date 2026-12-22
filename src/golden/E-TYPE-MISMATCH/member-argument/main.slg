@@ -1,0 +1,8 @@
+state log: List[Int] = [];
+state seats: Map[Int, Text] = Map();
+rule push() = { log.push("1"); } //~ E-TYPE-MISMATCH
+rule write() = { seats["1"] = "ana"; } //~ E-TYPE-MISMATCH
+test finds = { assert not log.contains("1"); } //~ E-TYPE-MISMATCH
+test gets = { push(); write(); assert seats.get("1") == none; } //~ E-TYPE-MISMATCH
+test keeps = { assert [1, 2].filter(x => x + 1) == [2]; } //~ E-TYPE-MISMATCH
+test sums = { assert ["a", "b"].sum() == 0; } //~ E-TYPE-MISMATCH

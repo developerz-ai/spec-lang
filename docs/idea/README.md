@@ -133,7 +133,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 
-A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is found when a check reaches it, not before. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
+A check prints `example`, `sampled(n)` or `assumed`; none prints `proven` or `bounded`. A mistyped expression is refused before anything runs; units, decimals and generic declarations are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

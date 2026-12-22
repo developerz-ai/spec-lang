@@ -1,6 +1,6 @@
 //! Library handlers and their pretends.
 
-use super::{Lowerer, R, Typer, decls, refuse};
+use super::{Code, Lowerer, R, decls, refuse};
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
@@ -16,7 +16,7 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
     for o in &h.ops {
         let params = match &o.params {
             Some(ps) => {
-                let mut t = Typer::new(low, decl.clone());
+                let mut t = Code::new(low, decl.clone());
                 Some(decls::params(&mut t, ps)?)
             }
             None => None,
@@ -44,13 +44,13 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
     Ok(Handler { name: h.info.name.clone(), library, labels: h.labels.clone(), ops, pretend: h.pretend })
 }
 
-/// A pretend and its arms, each typed by the operation of its handler in `handlers`.
+/// A pretend and its arms, each with the parameters of the operation it stands for in `handlers`.
 pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: &[Handler]) -> R<Pretend> {
     let p = low.prog.pretend(id);
     refuse::pretend(p)?;
     let handler = &handlers[p.handler.index()];
     let decl = format!("handler {}.{}: pretend {}", handler.library, handler.name, p.info.name);
-    let mut t = Typer::new(low, decl);
+    let mut t = Code::new(low, decl);
     let state = decls::params(&mut t, &p.state)?;
     let mut arms = Vec::new();
     for (arm, op) in p.arms.iter().zip(&handler.ops) {
@@ -64,11 +64,9 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
         for (n, ty) in &params {
             t.bind(n, ty.clone());
         }
-        let body = if op.kind == OpKind::Rule { t.expr(&arm.body) } else { t.expr_as(&arm.body, &op.result) };
+        let body = t.expr(&arm.body);
         t.reset(mark);
-        let mut body = body?;
-        t.finish_expr(&mut body);
-        arms.push(Some(PretendArm { params, body }));
+        arms.push(Some(PretendArm { params, body: body? }));
     }
     // `refuse::pretend` lets through none that has a configuration.
     Ok(Pretend { name: p.info.name.clone(), span: p.info.span, handler: p.handler, config: Vec::new(), state, arms })

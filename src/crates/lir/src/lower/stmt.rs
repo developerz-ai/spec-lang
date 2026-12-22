@@ -1,44 +1,21 @@
 //! Statements, blocks and places.
 
-use super::{R, Typer, id32};
+use super::member::items;
+use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
-use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::{MutOp, StmtKind as S, Ty, within};
 use std::borrow::Cow;
 
-/// Whether running the statements can reach their end without `return` or a failure.
-fn falls_through(stmts: &[Stmt]) -> bool {
-    match stmts.last().map(|s| &s.kind) {
-        Some(StmtKind::Return(_)) => false,
-        Some(StmtKind::If { then, els: Some(els), .. }) => falls_through(&then.stmts) || falls_through(&els.stmts),
-        Some(StmtKind::Match { arms, .. }) => arms.iter().any(|a| falls_through(&a.body.stmts)),
-        Some(StmtKind::Expr(e)) => e.ty != LTy::Never,
-        // A loop may run no body, and any other goes on.
-        _ => true,
-    }
-}
-
-impl<'p> Typer<'_, 'p> {
-    /// A block whose `return` is its value (a body, a lambda, a block expression).
-    pub(crate) fn value_block(&mut self, b: &'p ir::Block) -> R<Block> {
-        let ret = self.fresh();
-        self.returns.push(ret.clone());
+impl<'p> Code<'_, 'p> {
+    /// A block whose `return` is its value, a `ty` (a body, a lambda, a block expression).
+    pub(crate) fn value_block(&mut self, b: &'p ir::Block, ty: LTy) -> R<Block> {
+        self.returns.push(ty.clone());
         let stmts = self.stmts(&b.stmts);
         self.returns.pop();
-        let stmts = stmts?;
-        if falls_through(&stmts) {
-            match self.shallow(&ret) {
-                LTy::Var(_) | LTy::Unit => self.unify(&ret, &LTy::Unit, b.span)?,
-                // The engine gives `()` here; the conform of a declared result reports it.
-                _ => {}
-            }
-        } else if let LTy::Var(_) = self.shallow(&ret) {
-            self.solve(&ret, LTy::Never);
-        }
-        Ok(Block { stmts, ty: ret, span: b.span })
+        Ok(Block { stmts: stmts?, ty, span: b.span })
     }
 
     /// A block inside statements: a `return` leaves the enclosing value block.
@@ -59,59 +36,32 @@ impl<'p> Typer<'_, 'p> {
         let kind = match &s.kind {
             S::Let { name, mutable, ty, value } => {
                 let v = self.expr(value)?;
-                let check = match ty {
-                    Some(t) => {
-                        let want = self.low.erase(t);
-                        self.unify(&v.ty, &want, span)?;
-                        Some(self.low.dty(t))
-                    }
-                    None => None,
-                };
-                let lty = v.ty.clone();
+                let check = ty.as_ref().map(|t| self.low.dty(t));
+                let lty = ty.as_ref().map_or_else(|| v.ty.clone(), |t| self.low.erase(t));
                 self.bind(name, lty.clone());
                 StmtKind::Let { name: name.clone(), mutable: *mutable, ty: lty, check, value: v }
             }
             S::Assign { place, value } => {
                 let v = self.expr(value)?;
-                let p = self.place(place)?;
-                self.unify(&v.ty, &p.ty, span)?;
-                StmtKind::Assign { place: p, value: v }
+                StmtKind::Assign { place: self.place(place)?, value: v }
             }
             S::Mutate { place, op, args } => {
                 let args = self.exprs(args)?;
                 let p = self.place(place)?;
-                let op = self.mut_prim(&p.ty, *op, &args, span)?;
+                let Some(op) = mutation(&p.ty, *op) else {
+                    return Err(self.unsupported(span, format!("`{op:?}` of this value")));
+                };
                 StmtKind::Mutate { place: p, op, args }
             }
             S::MemberCall { .. } | S::Match { .. } => return Err(self.unsupported(span, s.kind.form())),
             S::Expr(e) => StmtKind::Expr(self.expr(e)?),
-            S::Return(v) => {
-                let ret = self.returns.last().cloned().unwrap_or(LTy::Unit);
-                let v = match v {
-                    Some(e) => Some(self.expr(e)?),
-                    None => None,
-                };
-                let ty = v.as_ref().map_or(LTy::Unit, |e| e.ty.clone());
-                self.unify(&ret, &ty, span)?;
-                StmtKind::Return(v)
-            }
-            S::Assert(e) => StmtKind::Assert(self.expr_as(e, &LTy::Bool)?),
+            S::Return(v) => StmtKind::Return(v.as_ref().map(|e| self.expr(e)).transpose()?),
+            S::Assert(e) => StmtKind::Assert(self.expr(e)?),
             S::For { var, iter, body } => {
-                let it = self.expr(iter)?;
-                let (iter, item) = match self.shallow(&it.ty) {
-                    LTy::List(t) => (it, *t),
-                    LTy::Set(t) => (self.prim(Prim::SetList, vec![it], LTy::List(t.clone()), iter.span), *t),
-                    LTy::Range(of) if *of == LTy::Int => {
-                        (self.prim(Prim::RangeList, vec![it], LTy::list(LTy::Int), iter.span), LTy::Int)
-                    }
-                    other => {
-                        return Err(Diag::error(
-                            "E-TYPE-MISMATCH",
-                            iter.span,
-                            format!("`for` needs a List, Set or range, found {}", self.low.show_ty(&self.zonk(&other))),
-                        )
-                        .with_decl(self.decl.clone()));
-                    }
+                let iter = items(self.expr(iter)?);
+                let item = match &iter.ty {
+                    LTy::List(item) => (**item).clone(),
+                    _ => LTy::Never,
                 };
                 let mark = self.mark();
                 self.bind(var, item.clone());
@@ -120,11 +70,11 @@ impl<'p> Typer<'_, 'p> {
                 StmtKind::For { var: var.clone(), ty: item, iter, body: body? }
             }
             S::While { cond, body } => {
-                let cond = self.expr_as(cond, &LTy::Bool)?;
+                let cond = self.expr(cond)?;
                 StmtKind::While { cond, body: self.block(body)? }
             }
             S::If { cond, then, els } => {
-                let cond = self.expr_as(cond, &LTy::Bool)?;
+                let cond = self.expr(cond)?;
                 let then = self.block(then)?;
                 let els = match els {
                     Some(b) => Some(self.block(b)?),
@@ -134,45 +84,18 @@ impl<'p> Typer<'_, 'p> {
             }
             S::Expect { subject, expect } => {
                 let subject = self.expr(subject)?;
-                let expect = self.expected(expect, &subject.ty)?;
+                let expect = self.expected(expect)?;
                 StmtKind::Expect { subject, expect }
             }
         };
         Ok(Stmt::new(kind, span))
     }
 
-    pub(crate) fn expected(&mut self, e: &'p ir::Expect, ty: &LTy) -> R<Expected> {
+    pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {
         Ok(match e {
-            ir::Expect::Value(x) => Expected::Value(self.expr_as(x, ty)?),
+            ir::Expect::Value(x) => Expected::Value(self.expr(x)?),
             ir::Expect::Fail(f) => Expected::Fail { name: f.error.name.clone(), args: self.failure(f)? },
         })
-    }
-
-    fn mut_prim(&mut self, ty: &LTy, op: MutOp, args: &[Expr], span: spec_lang_syntax::Span) -> R<Prim> {
-        let fit = |me: &mut Self, want: &[LTy]| -> R<()> {
-            if want.len() != args.len() {
-                return Err(Diag::error("E-TYPE-ARITY", span, format!("`{op:?}` takes {} argument(s)", want.len()))
-                    .with_decl(me.decl.clone()));
-            }
-            for (a, w) in args.iter().zip(want) {
-                me.unify(&a.ty, w, a.span)?;
-            }
-            Ok(())
-        };
-        match (self.shallow(ty), op) {
-            (LTy::List(t), MutOp::Push) => fit(self, &[*t]).map(|_| Prim::ListPush),
-            (LTy::List(t), MutOp::Insert) => fit(self, &[LTy::Int, *t]).map(|_| Prim::ListInsert),
-            (LTy::List(_), MutOp::Remove) => fit(self, &[LTy::Int]).map(|_| Prim::ListRemove),
-            (LTy::Set(t), MutOp::Insert) => fit(self, &[*t]).map(|_| Prim::SetInsert),
-            (LTy::Set(t), MutOp::Remove) => fit(self, &[*t]).map(|_| Prim::SetRemove),
-            (LTy::Map(k, _), MutOp::Remove) => fit(self, &[*k]).map(|_| Prim::MapRemove),
-            (other, op) => Err(Diag::error(
-                "E-TYPE-MISMATCH",
-                span,
-                format!("`{op:?}` does not apply to {}", self.low.show_ty(&self.zonk(&other))),
-            )
-            .with_decl(self.decl.clone())),
-        }
     }
 
     /// The place a statement writes, with every declared type and claim on
@@ -185,10 +108,10 @@ impl<'p> Typer<'_, 'p> {
                 let st = &prog.state(*s).ty;
                 (PlaceRoot::State(*s), self.low.erase(st), Some(st.into()))
             }
-            ir::PlaceRoot::Local { name, ty: written } => match self.local(name) {
-                Some(t) => (PlaceRoot::Local(name.clone()), t, written.as_ref().map(Cow::from)),
-                None => return Err(self.unsupported(p.span, format!("`{name}` has no value here"))),
-            },
+            ir::PlaceRoot::Local { name, ty: written } => {
+                let ty = self.local(name, p.span)?;
+                (PlaceRoot::Local(name.clone()), ty, written.as_ref().map(Cow::from))
+            }
             ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
         };
         let mut path = Vec::new();
@@ -203,40 +126,33 @@ impl<'p> Typer<'_, 'p> {
             key = None;
             match step {
                 ir::PlaceStep::Field(f) => {
-                    let LTy::Named(t) = self.shallow(&ty) else {
-                        return Err(self.unsupported(p.span, format!("`.{f}` of a value that is not a record")));
+                    let field = match &ty {
+                        LTy::Named(t) => match &prog.ty(*t).def {
+                            ir::TypeDef::Record(fs) => fs.iter().position(|x| &x.name == f).map(|i| (*t, i, fs)),
+                            _ => None,
+                        },
+                        _ => None,
                     };
-                    let ir::TypeDef::Record(fs) = &prog.ty(t).def else {
+                    let Some((t, i, fs)) = field else {
                         return Err(self.unsupported(p.span, format!("`.{f}` of a value that is not a record")));
-                    };
-                    let Some(i) = fs.iter().position(|x| &x.name == f) else {
-                        return Err(Diag::error("E-TYPE-MISMATCH", p.span, format!("no field `{f}`"))
-                            .with_decl(self.decl.clone()));
                     };
                     ty = self.low.erase(&fs[i].ty);
                     decl = Some(Cow::from(&fs[i].ty));
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
-                ir::PlaceStep::Index(k) => match self.shallow(&ty) {
-                    LTy::Map(kt, v) => {
-                        path.push(PlaceStep::MapKey(self.expr_as(k, &kt)?));
+                ir::PlaceStep::Index(k) => match ty {
+                    LTy::Map(_, v) => {
+                        path.push(PlaceStep::MapKey(self.expr(k)?));
                         ty = *v;
                         key = inner.as_ref().and_then(|t| within(t, Ty::key));
                         decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
                     LTy::List(v) => {
-                        path.push(PlaceStep::ListIndex(self.expr_as(k, &LTy::Int)?));
+                        path.push(PlaceStep::ListIndex(self.expr(k)?));
                         ty = *v;
                         decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
-                    other => {
-                        return Err(Diag::error(
-                            "E-TYPE-MISMATCH",
-                            p.span,
-                            format!("cannot write inside {}", self.low.show_ty(&self.zonk(&other))),
-                        )
-                        .with_decl(self.decl.clone()));
-                    }
+                    _ => return Err(self.unsupported(p.span, "a write inside this value")),
                 },
             }
         }
@@ -246,4 +162,16 @@ impl<'p> Typer<'_, 'p> {
         let around = around.into_iter().rev().flatten().collect();
         Ok(Place { root, path, ty, check, key, around })
     }
+}
+
+fn mutation(of: &LTy, op: MutOp) -> Option<Prim> {
+    Some(match (of, op) {
+        (LTy::List(_), MutOp::Push) => Prim::ListPush,
+        (LTy::List(_), MutOp::Insert) => Prim::ListInsert,
+        (LTy::List(_), MutOp::Remove) => Prim::ListRemove,
+        (LTy::Set(_), MutOp::Insert) => Prim::SetInsert,
+        (LTy::Set(_), MutOp::Remove) => Prim::SetRemove,
+        (LTy::Map(..), MutOp::Remove) => Prim::MapRemove,
+        _ => return None,
+    })
 }

@@ -482,8 +482,8 @@ impl Collector<'_> {
                 self.to(RefKind::Matches, DeclRef::Type(*ty));
                 self.pat_args(args);
             }
-            Pattern::Tuple(ps) => ps.iter().for_each(|x| self.pattern(x)),
-            Pattern::Call { rule, args } => {
+            Pattern::Tuple(ps, _) => ps.iter().for_each(|x| self.pattern(x)),
+            Pattern::Call { rule, args, .. } => {
                 self.to(RefKind::Matches, DeclRef::Rule(*rule));
                 self.pat_args(args);
             }

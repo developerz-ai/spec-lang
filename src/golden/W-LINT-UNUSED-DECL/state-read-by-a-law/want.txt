@@ -1,5 +1,5 @@
 parse   ok       1 files
-check   ok       names, notes, guards, arity, state ownership, effects, defaults
+check   ok       names, types, notes, guards, arity, state ownership, effects, defaults
 lint    warning  1 warnings
   warning[W-LINT-UNUSED-DECL]: `lost` is written and never read
     --> <dir>/main.slg:3:7-3:11  in main.lost

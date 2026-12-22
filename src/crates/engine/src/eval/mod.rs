@@ -15,7 +15,8 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Closure, Failure, RangeValue, Value};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, SOME_TAG};
+use spec_lang_ir::{Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
+use spec_lang_types::ElseKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -76,9 +77,9 @@ impl Interp<'_> {
             }
             ExprKind::Method { recv, name, args } => {
                 let r = self.eval(env, recv)?;
-                let mut vals = Vec::new();
+                let mut vals = Vec::with_capacity(args.len());
                 for a in args {
-                    vals.push((a.name.clone(), self.eval(env, &a.value)?));
+                    vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
                 }
                 self.method(r, name, vals, e.span)
             }
@@ -159,11 +160,12 @@ impl Interp<'_> {
                 }
             }
             ExprKind::Else { value, fallback, unwrap_option } => match self.eval(env, value) {
-                Ok(Value::Variant(t, tag, fields)) if *unwrap_option && t == self.prog.option_type => {
-                    if tag == SOME_TAG {
-                        Ok(fields.first().cloned().unwrap_or(Value::Unit))
-                    } else {
-                        self.eval(env, fallback)
+                Ok(Value::Variant(t, tag, fields)) if t == self.prog.option_type => {
+                    let unwrap = if *unwrap_option { ElseKind::Unwrap } else { ElseKind::Handle };
+                    match (self.typed.else_kind(e).unwrap_or(unwrap), tag) {
+                        (ElseKind::Unwrap, SOME_TAG) => Ok(fields.first().cloned().unwrap_or(Value::Unit)),
+                        (ElseKind::Unwrap | ElseKind::FirstSome, NONE_TAG) => self.eval(env, fallback),
+                        _ => Ok(Value::Variant(t, tag, fields)),
                     }
                 }
                 Ok(v) => Ok(v),
@@ -216,11 +218,15 @@ impl Interp<'_> {
     pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
         let mut data = Vec::with_capacity(f.args.len());
         for a in f.args.iter() {
-            match a {
-                Some(x) => data.push(self.eval(env, x)?),
-                None => return Err(Halt::unsupported(f.error.span, "an error's field that takes its default")),
-            }
+            data.push(match a {
+                Some(x) => Some(self.eval(env, x)?),
+                None => None,
+            });
         }
+        let data = match f.error.ty.map(|t| &self.prog.ty(t).def) {
+            Some(spec_lang_ir::TypeDef::Record(fields)) => self.fields_of(fields, &[], data, f.error.span)?,
+            _ => data.into_iter().flatten().collect(),
+        };
         Ok(Rc::new(Failure { name: f.error.name.clone(), ty: f.error.ty, data }))
     }
 

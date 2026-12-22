@@ -1,0 +1,12 @@
+// One mistake is said once, where it is, and not again wherever the value is used.
+test wrong_name = {
+  let limit = "ten";
+  assert limit + 1 == 11; //~ E-TYPE-MISMATCH
+  assert limit * 2 == 20;
+  assert limit < 12;
+}
+test wrong_item = {
+  let xs = [1, "2", 3]; //~ E-TYPE-MISMATCH
+  assert xs.sum() == 6;
+  assert xs[0] == 1;
+}

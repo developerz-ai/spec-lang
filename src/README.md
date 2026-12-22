@@ -128,7 +128,7 @@ Every command reports every syntax error of a file: after one the parser goes on
 | Stage | Does | Fails on | Codes |
 |---|---|---|---|
 | parse | the grammar of `docs/idea/25-grammar.md`, exactly | text not in the grammar | `E-PARSE*`, `E-LOAD` |
-| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, `pub` rules' `@uses` cover the effects inferred from their bodies (transitively), a `fn`'s written `@uses` covers its effects and a `pub fn` with a world effect writes one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-UNSUPPORTED` |
+| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, every expression, pattern and place of the type its place needs ([Types](#types)), `pub` rules' `@uses` cover the effects inferred from their bodies (transitively), a `fn`'s written `@uses` covers its effects and a `pub fn` with a world effect writes one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-UNSUPPORTED` |
 | lint | `pub` rule without `@why`, unused `use` and private declarations, a test with no `assert` and no `->`, an `@uses` effect the body never has, a law whose trace names rules that write none of the states it reads | only with `--deny warnings` | `W-LINT-*` |
 | test | every `@cases` row, scenario, property and law | any failure; a check blocked by a `foreign` body is listed, not failed | `F-*`, `B-FOREIGN`, `E-CLAIM`, `E-RUNTIME`, `E-OPEN`, `E-GEN` |
 
@@ -298,7 +298,25 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | an app | `rules`, `target`, `notes: Vec<NoteUse>` (`note(name)`, `arg(param)`, `text(param)`), `shape: Option<String>`, `fields: Vec<AppField { name, decl, span }>` (`field(name)`), `named()` |
 | `names` | per word of the text, what it was resolved to: a declaration, a variant, a module, a local, a handler, a library's note. `name_at(file, offset)` finds one; `ast_of(decl)` gives the tree a declaration was read from |
 | `libraries` `handlers` | `library(name)`, `handler(id)`, `effect_op(e)`, `effect_name(e)` (`out.line`), `world_labels()`; `Module.library` is set on a library's module |
-| an expression | what it names: `Local`, `State`, `Const`, `Variant`, `Call { callee: Fn, Rule, Record, Variant or Effect, args in parameter order }`, `EffectRead(Effect)` (`out.text`). Member access on values (`Prop`, `Method`) stays dynamic, because expressions are not typed |
+| an expression | what it names: `Local`, `State`, `Const`, `Variant`, `Call { callee: Fn, Rule, Record, Variant or Effect, args in parameter order }`, `EffectRead(Effect)` (`out.text`). What the name after a dot is (`Prop`, `Method`) is in the types of the program, not here |
+
+### Types
+
+`spec_lang_check::check(program)` types the program before anything else reads it, and gives `Checked { prog, typed }`: what the engine, the tests, the LIR and the editor take. `spec_lang_types::infer(&prog)` is the typing alone.
+
+| `Typed` | Says |
+|---|---|
+| `ty(e)` | the type of an expression, claims left out; `None` inside a mistake |
+| `member(e)` | what the name after a dot is: a field, a row of [`libs/core/members.slg`](../libs/core/members.slg), a state of a world, an argument of an event |
+| `else_kind(e)` | what `x else y` does with a `none`: gives `y` for it, or leaves it |
+| `results` | the result of each declaration that writes none |
+| `members_of(prog, type)` | what may stand after a dot, each with its form: `get(k: Int) -> Option[Text]` |
+
+| Rule | Means |
+|---|---|
+| The smallest place | the mistake is reported at the smallest expression, pattern or place that is wrong, with what belongs there, what is there, and an edit where one change repairs it |
+| Once | a value found wrong fits everywhere after that, and so does a `let` without a type whose use is wrong: one mistake is one diagnostic |
+| Never a guess | what is not typed yet is `E-UNSUPPORTED` where it stands; what nothing determines is `E-TYPE-AMBIG` |
 
 ## What the engine runs
 
@@ -395,14 +413,14 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 3. **`out` without `use cli`.** `scenarios.slg` reads `out.text` and its module has no `use cli`. Chosen: a library handler's `test` operation (`out.text`) is available to every test of a program that loads the library; any other operation (`out.line`) needs a `use` of a library that offers the handler in the caller's module (`crates/ir/src/lower/library/uses.rs`, `effect_of`).
 4. **`out.text` in a test started from another test.** Chosen: it starts empty in every test.
 5. **Which laws a lawful world must meet.** The card says "the laws". [06](../docs/idea/06-logic-and-tests.md) narrows it to the modules of the traced rules. Chosen: a module's laws are those that trace a rule of it, wherever they are written, and of them only the state laws whose `Trace` names every writer of what they read; other law parameters are generated once for each world drawn.
-6. **`x else v`: failure or `none`?** [28](../docs/idea/28-standard-library.md) decides by type: where `x` can fail, only a failure is handled. Without expression types the engine decides by form: when `x` is an index (`m[k]`) only a failure is handled; otherwise a failure, and a `none` (with `Some(v)` unwrapped).
+6. **`x else v`: failure or `none`?** [28](../docs/idea/28-standard-library.md) decides by type: where `x` can fail, only a failure is handled. Chosen: any failure, and a `none` too unless `x` is an index (`m[k]`), where a stored `none` is a value. `Some(v)` gives `v`, or stays whole when what stands behind `else` is an Option as well.
 7. **Claims are monitored, not only obligations.** The engine checks claims, fields of records and variants included, on every argument and result of a `fn` and rule, every record or variant built, every state write and every `@given` value; a broken claim is `E-CLAIM`, never a refusal.
 8. **Evidence of one example.** The card's ladder has no level for a single run; cases and scenarios print `example`.
 9. **Defaults in generated calls.** Traces and properties generate every parameter, defaults included.
 10. **Printing data in text.** [28](../docs/idea/28-standard-library.md) says `"{x}"` prints any data without a format. Chosen: Text raw, anything else as spec-lang source (`Some("a")`, `Set(1, 2)`).
 11. **`Int`.** The language says unbounded. Chosen: 128 bits, checked, in the engine, the LIR evaluator, Rust and C++, stopping with `E-RUNTIME` outside them; TypeScript and Ruby compute the value.
 12. **Order of `Option` and `Result`.** Declared order: `Some(_) < none`, `Ok(_) < Err(_)`.
-13. **`it` binds to the nearest library call that takes a function** (`filter`, `map`, `sort`, `all`, ...), found by name because expressions are not typed: in `sort(rank(it))` the lambda is `sort`'s argument, not `rank`'s.
+13. **`it` binds to the nearest library call that takes a function** (`filter`, `map`, `sort`, `all`, ...), found by name, before anything is typed: in `sort(rank(it))` the lambda is `sort`'s argument, not `rank`'s.
 14. **`spec-lang build` runs parse and check, not the tests.** `spec-lang test` is the gate before a build; a build of a red program is allowed.
 15. **A check blocked by a `foreign` body does not make the run red**. The card says foreign evidence starts at `assumed` and a hole runs until reached, then Blocked; neither says whether blocked fails a gate. Chosen: `B-FOREIGN` is counted (`N checks: P passed, F failed, B blocked`), listed with its diagnostic, and exit stays 0, also under `--deny warnings`; `F-BLOCKED` (a hole, a failing parent) still fails.
 16. **`keys.read` on a `fn`.** E-Kind in [30](../docs/idea/30-type-rules.md#8-effects-and-failures) allows a `fn` only `s.read`; `pocs/platformer/src/hop/screen.slg` puts `@uses(keys.read)` on `fn`s. Chosen: a `fn` may read the world (`.read` world effects) and never write it (`E-EFFECT-KIND`, `crates/check/src/effects.rs`, `check_uses`).
@@ -431,14 +449,15 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 
 ## Limits
 
-- No type checker for expressions: a mistyped expression is found when it runs, as `E-TYPE-MISMATCH` or `E-RUNTIME`, and only on the paths a test reaches.
+- Of the numbers, only `Int` is typed. That the arms of a `match` leave no value out is not checked: a value no arm takes stops the run (`E-RUNTIME`).
+- A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
 - Lawful worlds come from rejection sampling: a law that few random worlds meet leaves most odd traces starting reached (the count is in the evidence, and the laws that rejected them all when it is 0). The missing-law offer knows one shape of law.
 - Parallelism is inside a check (its traces or runs), not across checks; a program with many small checks gains little.
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
-- Three answers differ from the docs. A `var` captured by a lambda is copied, where [30](../docs/idea/30-type-rules.md) refuses it (`E-PLACE-CAPTURE`). `==`, `in`, `contains`, `get` and a pattern of another type than the value answer `false`, where 30 refuses them: a law whose premise is such a test holds for no reason. A failure on the left of `implies` fails a law, where the card makes the implication true.
+- Two answers differ from the docs. A `var` captured by a lambda is copied, where [30](../docs/idea/30-type-rules.md) refuses it (`E-PLACE-CAPTURE`). A failure on the left of `implies` fails a law, where the card makes the implication true.
 - `Text.bytes` is a `List[Int]`; [28](../docs/idea/28-standard-library.md) gives `Bytes`, a type the engine lacks.
 - An evaluation nests 30,000 deep at most; past that it is `E-RUNTIME`, so a deep recursion that ends can stop too.
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.

@@ -74,7 +74,7 @@ impl Lowerer {
             Pattern::Value(_)
             | Pattern::Variant { .. }
             | Pattern::Record { .. }
-            | Pattern::Tuple(_)
+            | Pattern::Tuple(..)
             | Pattern::Range { .. }
             | Pattern::Call { .. } => Ok(()),
         }

@@ -1,0 +1,273 @@
+//! The judgments of `docs/idea/30-type-rules.md`, section 4: one function for each rule.
+//!
+//! | Module | Types |
+//! |---|---|
+//! | here | what is shared: [`Infer`], a whole program, and [`Body`], one declaration of it |
+//! | `order` | nothing: which declarations come first, so that a result nobody wrote is known where it is used |
+//! | `decl` | a declaration: its parameters, claims, notes, body |
+//! | `expr` | expressions |
+//! | `call` `member` `num` | what is called, what stands after a dot, what is computed |
+//! | `stmt` `pattern` | statements and places, patterns |
+//! | `say` | nothing: what a mistake is called, and the edit that repairs it |
+//!
+//! An expression is typed in one of two ways. [`Body::synth`] finds its type. [`Body::check`] is told the type its
+//! place wants and hands it on to the parts that give the value, so that a mistake is found at the smallest one. A
+//! mistake is reported once: what holds it is a [`Type::Error`], which fits everywhere.
+
+mod call;
+mod decl;
+mod expr;
+mod member;
+mod num;
+mod order;
+mod pattern;
+mod say;
+mod stmt;
+
+pub(crate) use member::{NOT_BUILT, arguments, head};
+
+use crate::solve::Solver;
+use crate::ty::{Type, TypeArg, erase};
+use crate::{ElseKind, Member, Typed};
+use say::Why;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Program, StateId, Ty};
+use spec_lang_syntax::Span;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Types every declaration of the program and of its libraries.
+pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
+    let mut states: BTreeMap<&str, Vec<StateId>> = BTreeMap::new();
+    for (i, s) in p.states.iter().enumerate() {
+        states.entry(&s.info.name).or_default().push(StateId(u32::try_from(i).unwrap_or(u32::MAX)));
+    }
+    let types = vec![Type::Error; p.expr_count as usize];
+    let mut it = Infer {
+        p,
+        solver: Solver::default(),
+        typed: Typed { types, ..Typed::default() },
+        errors: Vec::new(),
+        states,
+        blamed: BTreeSet::new(),
+    };
+    it.declarations();
+    it.finish()
+}
+
+/// A program being typed.
+struct Infer<'p> {
+    p: &'p Program,
+    solver: Solver,
+    typed: Typed,
+    errors: Vec<Diag>,
+    /// The states by name: a world is asked for one by it.
+    states: BTreeMap<&'p str, Vec<StateId>>,
+    /// Declarations whose result nobody wrote and somebody found wrong: that is said once.
+    blamed: BTreeSet<DeclRef>,
+}
+
+impl<'p> Infer<'p> {
+    /// Every unknown is what it was found to be. One nobody asked about is `()`: the items of an empty list that is
+    /// only counted.
+    fn finish(self) -> (Typed, Vec<Diag>) {
+        let Infer { solver, mut typed, mut errors, .. } = self;
+        let known = |t: &Type| solver.deep(t, &|_| Type::Unit);
+        for t in typed.types.iter_mut().chain(typed.results.values_mut()) {
+            *t = known(t);
+        }
+        errors.sort_by_key(|d| d.span.map(|s| (s.file, s.lo)));
+        (typed, errors)
+    }
+
+    fn set(&mut self, e: &Expr, t: &Type) {
+        if let Some(known) = self.typed.types.get_mut(e.id.index()) {
+            known.clone_from(t);
+        }
+    }
+
+    /// What `d` gives: its written result, or what its body was found to give.
+    fn result(&mut self, d: DeclRef, written: Option<&Ty>, args: &[TypeArg]) -> Type {
+        if let Some(t) = written {
+            return erase(self.p, t, args);
+        }
+        if self.blamed.contains(&d) {
+            return Type::Error;
+        }
+        // Not typed yet: `d` calls itself. What its body gives solves the unknown.
+        self.typed.results.entry(d).or_insert_with(|| self.solver.fresh()).clone()
+    }
+}
+
+/// A part of a declaration, called as in [`Diag::at`].
+#[derive(Clone, Copy, Debug)]
+enum Part<'p> {
+    Param(&'p str),
+    Guard(usize),
+    Case(usize),
+    Given(usize),
+    Body,
+    Stmt(usize),
+    Then,
+    Else,
+    Arm(usize),
+}
+
+/// What a `return` gives, and whether the block has one.
+#[derive(Debug)]
+struct Returns<'p> {
+    want: Type,
+    why: Why<'p>,
+    seen: bool,
+}
+
+struct Local<'p> {
+    name: &'p str,
+    ty: Type,
+    /// Of a `let` that writes no type: when a use finds it wrong, the `let` may be.
+    guessed: bool,
+}
+
+/// One declaration being typed.
+struct Body<'i, 'p> {
+    it: &'i mut Infer<'p>,
+    p: &'p Program,
+    decl: &'p DeclInfo,
+    at: Vec<Part<'p>>,
+    /// Nothing shadows, so a name is here once. A body has few: they are looked up one by one, the last first.
+    locals: Vec<Local<'p>>,
+    /// Whether it is a test or a law: its statements say what holds.
+    asserts: bool,
+    /// Of each block that is a value, the innermost last.
+    returns: Vec<Returns<'p>>,
+}
+
+impl<'i, 'p> Body<'i, 'p> {
+    fn new(it: &'i mut Infer<'p>, decl: &'p DeclInfo) -> Self {
+        let p = it.p;
+        Body { it, p, decl, at: Vec::new(), locals: Vec::new(), asserts: false, returns: Vec::new() }
+    }
+
+    // ---- types ----
+
+    fn fresh(&mut self) -> Type {
+        self.it.solver.fresh()
+    }
+
+    fn unify(&mut self, a: &Type, b: &Type) -> bool {
+        self.it.solver.unify(a, b)
+    }
+
+    /// What is known of `t` at its top.
+    fn known(&self, t: &Type) -> Type {
+        self.it.solver.shallow(t).clone()
+    }
+
+    fn text(&self, t: &Type) -> String {
+        self.it.solver.known(t).text(self.p)
+    }
+
+    /// The type of a part that another value holds: nobody can hold what never gives a value, so it may be any.
+    fn held(&mut self, t: Type) -> Type {
+        if matches!(self.it.solver.shallow(&t), Type::Never) { self.fresh() } else { t }
+    }
+
+    // ---- what is learned ----
+
+    fn set_member(&mut self, e: &Expr, m: Member) {
+        self.it.typed.members.insert(e.id, m);
+    }
+
+    fn set_else(&mut self, e: ExprId, k: ElseKind) {
+        self.it.typed.elses.insert(e, k);
+    }
+
+    // ---- locals ----
+
+    fn bind(&mut self, name: &'p str, ty: Type) {
+        self.locals.push(Local { name, ty, guessed: false });
+    }
+
+    fn local(&self, name: &str) -> Option<&Type> {
+        self.locals.iter().rev().find(|l| l.name == name).map(|l| &l.ty)
+    }
+
+    /// What `f` binds is gone after it.
+    fn scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let mark = self.locals.len();
+        let out = f(self);
+        self.locals.truncate(mark);
+        out
+    }
+
+    /// `f`, in the part `part` of the declaration.
+    fn part<T>(&mut self, part: Part<'p>, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.at.push(part);
+        let out = f(self);
+        self.at.pop();
+        out
+    }
+
+    // ---- mistakes ----
+
+    /// Reports `d`. Whatever has the mistake fits everywhere.
+    #[inline(never)]
+    fn wrong(&mut self, d: Diag) -> Type {
+        let mut d = d.with_decl(self.p.qualified(self.decl));
+        if d.at.is_none() && !self.at.is_empty() {
+            d.at = Some(at(&self.at));
+        }
+        self.it.errors.push(d);
+        Type::Error
+    }
+
+    /// A use of `e` was found wrong. If nobody wrote its type, that is where the mistake may be, and one report of it
+    /// is enough: each further use would say the same.
+    #[inline(never)]
+    fn blame(&mut self, e: &Expr) {
+        let p = self.p;
+        let d = match &e.kind {
+            ExprKind::Local(name) => return self.blame_local(name),
+            ExprKind::Const(c) if p.constant(*c).ty.is_none() => DeclRef::Const(*c),
+            ExprKind::Call { callee: Callee::Fn(f), .. } if p.func(*f).result.is_none() => DeclRef::Fn(*f),
+            ExprKind::Call { callee: Callee::Rule(r), .. } if p.rule(*r).result.is_none() => DeclRef::Rule(*r),
+            _ => return,
+        };
+        self.it.blamed.insert(d);
+    }
+
+    fn blame_local(&mut self, name: &str) {
+        if let Some(l) = self.locals.iter_mut().rev().find(|l| l.name == name && l.guessed) {
+            l.ty = Type::Error;
+        }
+    }
+
+    #[inline(never)]
+    fn unsupported(&mut self, span: Span, what: impl std::fmt::Display) -> Type {
+        self.wrong(Diag::unsupported(span, what))
+    }
+
+    /// The type of what stands at `span` must be known here, and is not.
+    #[inline(never)]
+    fn ambiguous(&mut self, span: Span, what: impl std::fmt::Display) -> Type {
+        self.wrong(
+            Diag::error("E-TYPE-AMBIG", span, format!("the type of this is not known here, and {what} needs it"))
+                .with_note("write it where the value comes from: on the `let`, or as the result of its `fn`"),
+        )
+    }
+}
+
+/// `body.stmt[2].then.stmt[0]`.
+fn at(parts: &[Part<'_>]) -> String {
+    let one = |part: &Part<'_>| match part {
+        Part::Param(name) => format!("param[{name}]"),
+        Part::Guard(i) => format!("guard[{i}]"),
+        Part::Case(i) => format!("case[{i}]"),
+        Part::Given(i) => format!("given[{i}]"),
+        Part::Body => "body".into(),
+        Part::Stmt(i) => format!("stmt[{i}]"),
+        Part::Then => "then".into(),
+        Part::Else => "else".into(),
+        Part::Arm(i) => format!("arm[{i}]"),
+    };
+    parts.iter().map(one).collect::<Vec<_>>().join(".")
+}

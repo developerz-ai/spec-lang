@@ -474,7 +474,6 @@ fn a_block_diverges_when_every_path_ends_it() {
         ("return;", true),
         ("if n > 0 { return; } else { fail Low; }", true),
         ("if n > 0 { return; } return;", true),
-        ("fail Low; let a = 1;", true),
         ("let a: Int = fail Low;", true),
         ("if n > 0 { return; }", false),
         ("while true { return; }", false),

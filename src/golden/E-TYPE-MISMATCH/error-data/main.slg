@@ -1,0 +1,4 @@
+// The data of an error is that of its type.
+type Held(by: Int, note: Text = "");
+rule hold(n: Int) = { if n > 3 { fail Held("ana"); } } //~ E-TYPE-MISMATCH
+test held = { hold(4) -> fail Held(4, note: 5); } //~ E-TYPE-MISMATCH

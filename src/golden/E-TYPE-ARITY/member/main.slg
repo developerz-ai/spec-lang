@@ -1,0 +1,5 @@
+test unknown = { assert [1, 3, 2].sort(descending: true) == [3, 2, 1]; } //~ E-TYPE-ARITY
+test two = { assert [1, 2, 3].filter(it > 1, it > 2) == [3]; } //~ E-TYPE-ARITY
+test none_given = { assert ["a"].join() == "a"; } //~ E-TYPE-ARITY
+test twice = { assert [1, 2].sort(it, key: it) == [1, 2]; } //~ E-TYPE-ARITY
+test by_name = { assert [1, 3, 2].sort(desc: true) == [3, 2, 1]; }

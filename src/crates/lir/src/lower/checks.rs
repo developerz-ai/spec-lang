@@ -1,9 +1,8 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
-use super::{Lowerer, R, Typer, decls, id32, refuse};
-use crate::node::{Expected, Place, PlaceRoot};
+use super::{Code, Lowerer, R, decls, id32, refuse};
+use crate::node::{Place, PlaceRoot};
 use crate::program::*;
-use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::laws::{binds_stored, narrowing, whole_decides};
@@ -26,38 +25,27 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                 if !place.path.is_empty() {
                     return Err(Diag::unsupported(place.span, "a place inside a state in `@given`"));
                 }
-                let want = low.erase(&prog.state(*state).ty);
-                let mut t = Typer::new(low, info.qualified.clone());
-                let mut v = t.expr_as(value, &want)?;
-                t.finish_expr(&mut v);
                 let place = Place {
                     root: PlaceRoot::State(*state),
                     path: Vec::new(),
-                    ty: want,
+                    ty: low.erase(&prog.state(*state).ty),
                     check: Some(low.dty(&prog.state(*state).ty)),
                     key: None,
                     around: Vec::new(),
                 };
-                Given::Place { place, value: v }
+                Given::Place { place, value: Code::new(low, info.qualified.clone()).expr(value)? }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { span, .. } => return Err(Diag::unsupported(*span, "a call in `@given`")),
             ir::Given::Install { span, .. } => return Err(Diag::unsupported(*span, "a handler in `@given`")),
         });
     }
-    let mut t = Typer::new(low, info.qualified.clone());
+    let mut t = Code::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
-    let mut body = t.value_block(&d.body)?;
-    let declared = d.result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
-    if let Some((want, _)) = &declared {
-        t.unify(&body.ty, want, d.body.span)?;
-    }
-    t.finish_block(&mut body);
-    let result = match &body.ty {
-        LTy::Never => LTy::Unit,
-        ty => ty.clone(),
-    };
-    Ok(Test { info, params, result, result_check: declared.map(|(_, check)| check), given, body })
+    let result = t.low.result(ir::DeclRef::Test(id), d.result.as_ref())?;
+    let body = t.value_block(&d.body, result.clone())?;
+    let result_check = d.result.as_ref().map(|r| t.low.dty(r));
+    Ok(Test { info, params, result, result_check, given, body })
 }
 
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
@@ -70,10 +58,9 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         return Err(spec_lang_diag::Diag::error("E-TYPE-MISMATCH", d.info.span, "a law needs a Trace parameter")
             .with_decl(info.qualified));
     };
-    let mut t = Typer::new(low, info.qualified.clone());
+    let mut t = Code::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
-    let mut body = t.expr_as(&d.body, &LTy::Bool)?;
-    t.finish_expr(&mut body);
+    let body = t.expr(&d.body)?;
     Ok(Law {
         info,
         params,
@@ -104,38 +91,17 @@ fn start_rules(prog: &ir::Program, traced: &[RuleId]) -> Vec<RuleId> {
         .collect()
 }
 
-/// One `@cases` row of a target that gives a `result`.
-fn case<'p>(low: &mut Lowerer<'p>, decl: &str, target: CaseTarget, result: &LTy, case: &'p ir::Case) -> R<CheckWhat> {
-    let prog = low.prog;
-    let ps: &[ir::Param] = match target {
-        CaseTarget::Fn(f) => &prog.func(f).params,
-        CaseTarget::Test(t) => &prog.test(t).params,
-    };
-    let mut t = Typer::new(low, decl.to_string());
-    let mut args = Vec::new();
-    for (a, p) in case.args.iter().zip(ps) {
-        args.push(match a {
-            Some(x) => {
-                let want = t.low.erase(&p.ty);
-                let mut v = t.expr_as(x, &want)?;
-                t.finish_expr(&mut v);
-                Some(v)
-            }
-            None => None,
-        });
-    }
-    let mut expect = t.expected(&case.expect, result)?;
-    match &mut expect {
-        Expected::Value(v) => t.finish_expr(v),
-        Expected::Fail { args, .. } => args.iter_mut().for_each(|a| t.finish_expr(a)),
-    }
+/// One `@cases` row.
+fn case<'p>(low: &mut Lowerer<'p>, decl: &str, target: CaseTarget, case: &'p ir::Case) -> R<CheckWhat> {
+    let mut t = Code::new(low, decl.to_string());
+    let args = case.args.iter().map(|a| a.as_ref().map(|x| t.expr(x)).transpose()).collect::<R<_>>()?;
+    let expect = t.expected(&case.expect)?;
     Ok(CheckWhat::Case { target, args, expect })
 }
 
 /// Every check: modules by name, declarations in order; a `fn`'s rows, a
 /// test's rows or the test itself (a property when it has parameters), a law.
-/// `tests` holds every test, lowered.
-pub(super) fn checks(low: &mut Lowerer<'_>, tests: &[Test]) -> R<Vec<Check>> {
+pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
     let prog = low.prog;
     let mut modules: Vec<&ir::Module> = prog.modules.iter().skip(1).collect();
     modules.sort_by(|a, b| a.name.cmp(&b.name));
@@ -149,8 +115,7 @@ pub(super) fn checks(low: &mut Lowerer<'_>, tests: &[Test]) -> R<Vec<Check>> {
                 ir::DeclRef::Fn(f) => {
                     let decl = prog.qualified(&prog.func(f).info);
                     for (i, c) in prog.func(f).cases.iter().enumerate() {
-                        let result = low.fn_result(f)?;
-                        let what = case(low, &decl, CaseTarget::Fn(f), &result, c)?;
+                        let what = case(low, &decl, CaseTarget::Fn(f), c)?;
                         push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                     }
                 }
@@ -159,7 +124,7 @@ pub(super) fn checks(low: &mut Lowerer<'_>, tests: &[Test]) -> R<Vec<Check>> {
                     let decl = prog.qualified(&test.info);
                     if !test.cases.is_empty() {
                         for (i, c) in test.cases.iter().enumerate() {
-                            let what = case(low, &decl, CaseTarget::Test(t), &tests[t.index()].result, c)?;
+                            let what = case(low, &decl, CaseTarget::Test(t), c)?;
                             push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                         }
                     } else if !test.params.is_empty() {

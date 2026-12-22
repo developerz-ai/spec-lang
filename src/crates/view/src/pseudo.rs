@@ -148,14 +148,14 @@ impl Printer<'_, '_> {
             Pattern::Wild => "_".to_string(),
             Pattern::Bind(n) => n.clone(),
             Pattern::Value(e) => self.expr(e, Level::Lowest),
-            Pattern::Variant { ty, tag, args } if args.is_empty() => self.f.variant_name(*ty, *tag),
-            Pattern::Variant { ty, tag, args } => {
+            Pattern::Variant { ty, tag, args, .. } if args.is_empty() => self.f.variant_name(*ty, *tag),
+            Pattern::Variant { ty, tag, args, .. } => {
                 format!("{}({})", self.f.variant_name(*ty, *tag), self.pat_args(args))
             }
             Pattern::Record { ty, args, .. } => format!("{}({})", self.name(DeclRef::Type(*ty)), self.pat_args(args)),
             Pattern::Range { span, .. } => self.f.src(*span),
-            Pattern::Tuple(ps) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
-            Pattern::Call { rule, args } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),
+            Pattern::Tuple(ps, _) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
+            Pattern::Call { rule, args, .. } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),
         }
     }
 

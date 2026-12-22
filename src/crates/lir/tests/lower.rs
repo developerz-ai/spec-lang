@@ -4,7 +4,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_lir::eval::{self, Config, Status};
-use spec_lang_lir::node::{ExprKind, PatStep, StmtKind};
+use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
 
@@ -156,11 +156,16 @@ fn a_foreign_body_is_an_extern_and_blocks_its_check() {
 }
 
 #[test]
-fn equality_of_two_types_is_false_after_both_sides() {
-    let (_, l) = lir("test t = { assert Some(Some(1)) != Some(1); }");
-    let t = &l.tests[0];
-    let StmtKind::Assert(e) = &t.body.stmts[0].kind else { panic!() };
-    assert!(matches!(e.kind, ExprKind::Block(_)));
+fn the_first_option_that_is_there_stays_an_option() {
+    let (_, l) = lir("fn at(xs: List[Int], i: Int) -> Option[Int] = if i < 0 then (fail Low) else xs.get(i);
+fn either(i: Int, j: Int) -> Option[Int] = at([1, 2], i: i) else at([5, 6, 7], i: j);
+fn sure(i: Int, j: Int) -> Int = at([1, 2], i: i) else at([5, 6, 7], i: j) else 9;
+test t = {
+  assert either(0, j: 0) == Some(1) and either(2, j: 2) == Some(7) and either(2, j: 3) == none;
+  assert either(-1, j: 1) == Some(6);
+  either(2, j: -1) -> fail Low;
+  assert sure(0, j: 0) == 1 and sure(2, j: 2) == 7 and sure(2, j: 3) == 9 and sure(-1, j: -1) == 9;
+}");
     green(&l);
 }
 
@@ -178,17 +183,27 @@ fn a_lambda_names_what_it_captures() {
 }
 
 #[test]
-fn an_empty_literal_nothing_types_is_unit() {
-    let (_, l) = lir("test t = { assert [] + [] == []; }");
+fn a_lambda_that_never_gives_a_value_has_the_result_its_place_wants() {
+    let (_, l) = lir("fn hole(xs: List[Int]) -> List[Int] = xs.map(x => ?how);
+fn refused(xs: List[Int]) -> List[Int] = { let ys = xs.map(x => fail No); return ys; }
+fn counted(xs: List[Int]) -> Int = xs.map(x => ?how).size;
+test none = { assert hole([]) == [] and refused([]) == [] and counted([]) == 0; }");
+    for (name, wants) in [("hole", LTy::Int), ("refused", LTy::Int), ("counted", LTy::Unit)] {
+        let mut results = Vec::new();
+        spec_lang_lir::walk::exprs(body(&l, name), &mut |x| {
+            if let ExprKind::Lambda(lam) = &x.kind {
+                results.push(lam.result.clone());
+            }
+        });
+        assert_eq!(results, [wants], "{name}");
+    }
     green(&l);
 }
 
 #[test]
-fn a_mistyped_expression_is_an_error_at_its_span() {
-    let p = program("fn f(t: Text) -> Int = t + 1;");
-    let ds = spec_lang_lir::lower(&p).unwrap_err();
-    assert_eq!(ds[0].code, "E-TYPE-MISMATCH");
-    assert!(ds[0].span.is_some());
+fn an_empty_literal_nothing_types_is_unit() {
+    let (_, l) = lir("test t = { assert [] + [] == []; }");
+    green(&l);
 }
 
 #[test]

@@ -64,7 +64,7 @@ impl Interp<'_> {
     }
 
     /// Field values with defaults filled in and every claim checked.
-    fn fields_of(
+    pub(super) fn fields_of(
         &mut self,
         fields: &[Field],
         targs: &[TyArg],

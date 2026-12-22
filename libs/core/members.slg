@@ -185,6 +185,7 @@ type Range {
   fn size -> Int;
   fn list -> List[Int];
   fn map[U](f: Int -> U) -> List[U];
+  fn flat_map[U](f: Int -> List[U]) -> List[U];
   fn filter(p: Int -> Bool) -> List[Int];
   fn all(p: Int -> Bool) -> Bool;
   fn any(p: Int -> Bool) -> Bool;

@@ -103,8 +103,7 @@ fn in_place(t: &LTy, out: &mut BTreeSet<TypeId>) {
         | LTy::Step(_)
         | LTy::World
         | LTy::Trace(_)
-        | LTy::Never
-        | LTy::Var(_) => {}
+        | LTy::Never => {}
     }
 }
 

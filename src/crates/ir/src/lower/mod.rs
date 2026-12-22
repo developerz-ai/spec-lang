@@ -37,6 +37,7 @@ mod ty;
 mod uses;
 
 use self::core::{CORE, CoreSource};
+pub use self::expr::call::slots_of;
 use self::library::Role;
 pub use self::names::nearest;
 pub use self::note::core_notes;

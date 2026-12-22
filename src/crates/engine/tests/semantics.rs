@@ -100,14 +100,11 @@ fn collections_are_ordered_and_sort_is_stable() {
 }
 
 #[test]
-fn integers_stop_instead_of_wrapping_and_division_is_a_question() {
-    let p = program("fn sq(x: Int) -> Int = x * x;\nfn half(x: Int) -> Int = x / 2;\nfn m(x: Int) -> Int = x mod 3;");
+fn integers_stop_instead_of_wrapping() {
+    let p = program("fn sq(x: Int) -> Int = x * x;\nfn m(x: Int) -> Int = x mod 3;");
     let mut it = Interp::new(&p).unwrap();
     assert!(
         matches!(call(&p, &mut it, "sq", vec![Value::Int(i128::MAX)]), Err(Halt::Fatal(d)) if d.code == "E-RUNTIME")
-    );
-    assert!(
-        matches!(call(&p, &mut it, "half", vec![Value::Int(4)]), Err(Halt::Fatal(d)) if d.code == "E-OPEN" && d.alternatives.len() == 2)
     );
     assert_eq!(call(&p, &mut it, "m", vec![Value::Int(-1)]).unwrap(), Value::Int(2));
 }
@@ -154,15 +151,12 @@ fn a_handled_inner_refusal_undoes_the_inner_rules_writes_and_lines() {
 fn a_tuple_of_one_is_not_its_item() {
     let p = program(
         "fn one(t: (Int,)) -> Int = match t { (y,) => y; }\n\
-         fn pair(t: (Int, Int)) -> Int = match t { (y,) => 1; _ => 2; }\n\
          fn shown(n: Int) -> Text = \"{(n,)} {(n, n)}\";\n\
          fn grouped(n: Int) -> Int = match n { (y) => y; }",
     );
     let mut it = Interp::new(&p).unwrap();
     let tuple = |xs: &[i128]| Value::Tuple(std::rc::Rc::new(xs.iter().map(|n| Value::Int(*n)).collect()));
     assert_eq!(call(&p, &mut it, "one", vec![tuple(&[7])]).unwrap(), Value::Int(7));
-    assert!(matches!(call(&p, &mut it, "one", vec![tuple(&[7, 8])]), Err(Halt::Fatal(d)) if d.code == "E-CLAIM"));
-    assert_eq!(call(&p, &mut it, "pair", vec![tuple(&[7, 8])]).unwrap(), Value::Int(2));
     assert_eq!(call(&p, &mut it, "shown", vec![Value::Int(2)]).unwrap(), Value::text("(2,) (2, 2)"));
     assert_eq!(call(&p, &mut it, "grouped", vec![Value::Int(2)]).unwrap(), Value::Int(2));
 }

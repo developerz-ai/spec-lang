@@ -130,7 +130,7 @@ fn walk_pattern<'a>(pat: &'a Pattern, f: &mut dyn FnMut(&'a Expr)) {
         Pattern::Variant { args, .. } | Pattern::Record { args, .. } | Pattern::Call { args, .. } => {
             args.iter().for_each(|a| walk_pattern(&a.pattern, f))
         }
-        Pattern::Tuple(ps) => ps.iter().for_each(|x| walk_pattern(x, f)),
+        Pattern::Tuple(ps, _) => ps.iter().for_each(|x| walk_pattern(x, f)),
         Pattern::Wild | Pattern::Bind(_) | Pattern::Range { .. } => {}
     }
 }
@@ -202,7 +202,7 @@ pub fn walk_stmts_in_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a
 }
 
 /// [`walk_stmts_in_expr`] for a block: its own statements, then those under its expressions.
-fn walk_stmts_in_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
+pub fn walk_stmts_in_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
     stmts_shallow(b, f);
     let mut blocks = Vec::new();
     walk_block(p, b, &mut |x| blocks.extend(block_of(p, x)));

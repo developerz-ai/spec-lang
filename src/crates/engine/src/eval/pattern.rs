@@ -31,7 +31,7 @@ impl Interp<'_> {
                 let x = self.eval(env, e)?;
                 Ok(&x == v)
             }
-            Pattern::Variant { ty, tag, args } => match v {
+            Pattern::Variant { ty, tag, args, .. } => match v {
                 Value::Variant(t, g, fields) if t == ty && g == tag => {
                     let names: Vec<String> = match &self.prog.ty(*ty).def {
                         TypeDef::Sum(vs) => vs
@@ -46,7 +46,7 @@ impl Interp<'_> {
             },
             Pattern::Record { ty, args, span } => self.record_pattern(env, v, *ty, args, *span),
             Pattern::Range { lo, hi, inclusive, span } => self.range_pattern(v, lo, hi, *inclusive, *span),
-            Pattern::Tuple(ps) => match v {
+            Pattern::Tuple(ps, _) => match v {
                 Value::Tuple(xs) if xs.len() == ps.len() => {
                     for (x, p) in xs.iter().zip(ps) {
                         if !self.matches(env, x, p)? {
@@ -57,7 +57,7 @@ impl Interp<'_> {
                 }
                 _ => Ok(false),
             },
-            Pattern::Call { rule, args } => match v {
+            Pattern::Call { rule, args, .. } => match v {
                 Value::Event(e) if e.rule() == Some(*rule) => {
                     let names: Vec<String> = self.prog.rule(*rule).params.iter().map(|p| p.name.clone()).collect();
                     self.match_args(env, &e.args, &names, args)

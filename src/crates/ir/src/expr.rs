@@ -398,6 +398,8 @@ pub struct Effect {
 pub struct Arg {
     pub name: Option<String>,
     pub value: Expr,
+    /// The name included.
+    pub span: Span,
 }
 
 /// An error by name.
@@ -567,6 +569,7 @@ pub enum Pattern {
         ty: TypeId,
         tag: u32,
         args: Vec<PatArg>,
+        span: Span,
     },
     /// `Point(x: 0)`: of a record type.
     Record {
@@ -574,7 +577,7 @@ pub enum Pattern {
         args: Vec<PatArg>,
         span: Span,
     },
-    Tuple(Vec<Pattern>),
+    Tuple(Vec<Pattern>, Span),
     /// `1..=5`.
     Range {
         lo: Num,
@@ -586,6 +589,7 @@ pub enum Pattern {
     Call {
         rule: RuleId,
         args: Vec<PatArg>,
+        span: Span,
     },
 }
 

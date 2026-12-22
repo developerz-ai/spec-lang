@@ -1,9 +1,8 @@
-//! IR to LIR. Each declaration is typed on its own (unknowns solved by
-//! unification inside it); a `fn`, rule or `const` without a written type
-//! is lowered first, on demand, to learn it. Anything the LIR cannot say is
-//! an error at its span (`E-UNSUPPORTED`, `E-TYPE-MISMATCH`), never a guess.
+//! IR to LIR, each declaration on its own. Every type is the one the program was given (`spec_lang_types`): nothing is
+//! typed here, so a program that is ill-typed never arrives. Anything the LIR cannot say is `E-UNSUPPORTED` at its span.
 
 mod checks;
+mod code;
 mod decls;
 mod expr;
 mod handlers;
@@ -11,101 +10,43 @@ mod member;
 mod pattern;
 mod refuse;
 mod stmt;
-mod typer;
-mod zonk;
 
 use crate::node::Via;
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, FnId, RuleId, Ty, TypeDef as IrTypeDef};
-use spec_lang_types::Checked;
+use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, StateId, Ty, TypeDef as IrTypeDef};
+use spec_lang_types::{Checked, Typed};
 use std::borrow::Cow;
-pub(crate) use typer::{R, Typer};
+
+pub(crate) use code::{Code, R};
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
-    lower_unchecked(&program.prog)
-}
-
-/// [`lower`] for whoever asks what a name means and prints nothing: the program may break rules of the check stage.
-pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
+    let Checked { prog, typed } = program;
     let mut errors = refuse::program(prog);
     if !errors.is_empty() {
         return Err(errors);
     }
-    let mut low = Lowerer::new(prog);
-    let mut types = Vec::new();
-    let core = prog.core.ids;
-    for i in 0..core.first_type.index() {
-        match decls::lower_type(&mut low, ir::TypeId(id32(i))) {
-            Ok(t) => types.push(t),
-            Err(d) => errors.push(d),
-        }
-    }
-    for i in 0..prog.consts.len() {
-        if let Err(d) = low.ensure_const(ConstId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    let mut states = Vec::new();
-    for i in 0..prog.states.len() {
-        match decls::lower_state(&mut low, ir::StateId(id32(i))) {
-            Ok(s) => states.push(s),
-            Err(d) => errors.push(d),
-        }
-    }
-    for i in 0..core.first_fn.index() {
-        if let Err(d) = low.ensure_fn(FnId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    for i in 0..core.first_rule.index() {
-        if let Err(d) = low.ensure_rule(RuleId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    let mut handlers = Vec::new();
-    for i in 0..core.first_handler.index() {
-        match handlers::lower_handler(&mut low, ir::HandlerId(id32(i))) {
-            Ok(h) => handlers.push(h),
-            Err(d) => errors.push(d),
-        }
-    }
+    let mut low = Lowerer { prog, typed, shapes: ir::Shapes::of(prog), claims: Vec::new() };
+    let own = prog.core.ids;
+    let types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
+    let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
+    let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    let fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
+    let rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
+    let handlers =
+        each(&mut errors, own.first_handler.index(), |i| handlers::lower_handler(&mut low, ir::HandlerId(i)));
     // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
-    let mut pretends = Vec::new();
-    if handlers.len() == core.first_handler.index() {
-        for i in 0..prog.pretends.len() {
-            match handlers::lower_pretend(&mut low, ir::PretendId(id32(i)), &handlers) {
-                Ok(p) => pretends.push(p),
-                Err(d) => errors.push(d),
-            }
-        }
-    }
-    let mut tests = Vec::new();
-    for i in 0..prog.tests.len() {
-        match checks::lower_test(&mut low, ir::TestId(id32(i))) {
-            Ok(t) => tests.push(t),
-            Err(d) => errors.push(d),
-        }
-    }
-    let mut laws = Vec::new();
-    for i in 0..prog.laws.len() {
-        match checks::lower_law(&mut low, ir::LawId(id32(i))) {
-            Ok(l) => laws.push(l),
-            Err(d) => errors.push(d),
-        }
-    }
-    // A row's expected value has the type its test gives, so a test that did not lower leaves its rows unread.
-    let checks = match errors.is_empty().then(|| checks::checks(&mut low, &tests)) {
-        Some(Ok(c)) => c,
-        Some(Err(d)) => {
-            errors.push(d);
-            Vec::new()
-        }
-        None => Vec::new(),
-    };
+    let read = if handlers.len() == own.first_handler.index() { prog.pretends.len() } else { 0 };
+    let pretends = each(&mut errors, read, |i| handlers::lower_pretend(&mut low, ir::PretendId(i), &handlers));
+    let tests = each(&mut errors, prog.tests.len(), |i| checks::lower_test(&mut low, ir::TestId(i)));
+    let laws = each(&mut errors, prog.laws.len(), |i| checks::lower_law(&mut low, ir::LawId(i)));
+    let checks = checks::checks(&mut low).unwrap_or_else(|d| {
+        errors.push(d);
+        Vec::new()
+    });
     // Claims last: lowering one can name another.
     let mut claims = Vec::new();
     let mut i = 0;
@@ -116,9 +57,6 @@ pub fn lower_unchecked(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         }
         i += 1;
     }
-    let consts: Vec<Const> = low.consts.iter_mut().filter_map(Option::take).collect();
-    let fns: Vec<Func> = low.fns.iter_mut().filter_map(Option::take).collect();
-    let rules: Vec<Rule> = low.rules.iter_mut().filter_map(Option::take).collect();
     if !errors.is_empty() {
         let mut seen = Vec::new();
         errors.retain(|d: &Diag| {
@@ -192,13 +130,16 @@ pub(crate) fn id32(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
-/// Where a lazily lowered declaration stands.
-#[derive(Clone, Debug)]
-enum Slot {
-    Todo,
-    Busy,
-    Done(LTy),
-    Failed(Box<Diag>),
+/// Declarations `0..n` lowered in their order, without those that have an error.
+fn each<T>(errors: &mut Vec<Diag>, n: usize, mut lower: impl FnMut(u32) -> R<T>) -> Vec<T> {
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        match lower(id32(i)) {
+            Ok(x) => out.push(x),
+            Err(d) => errors.push(d),
+        }
+    }
+    out
 }
 
 /// A claim found while building a declared type.
@@ -214,31 +155,12 @@ pub(crate) struct ClaimSlot<'p> {
 #[derive(Debug)]
 pub(crate) struct Lowerer<'p> {
     pub(crate) prog: &'p ir::Program,
+    pub(crate) typed: &'p Typed,
     pub(crate) shapes: ir::Shapes,
     pub(crate) claims: Vec<ClaimSlot<'p>>,
-    fn_slots: Vec<Slot>,
-    rule_slots: Vec<Slot>,
-    const_slots: Vec<Slot>,
-    pub(crate) fns: Vec<Option<Func>>,
-    pub(crate) rules: Vec<Option<Rule>>,
-    pub(crate) consts: Vec<Option<Const>>,
 }
 
 impl<'p> Lowerer<'p> {
-    fn new(prog: &'p ir::Program) -> Self {
-        Lowerer {
-            prog,
-            shapes: ir::Shapes::of(prog),
-            claims: Vec::new(),
-            fn_slots: vec![Slot::Todo; prog.fns.len()],
-            rule_slots: vec![Slot::Todo; prog.rules.len()],
-            const_slots: vec![Slot::Todo; prog.consts.len()],
-            fns: (0..prog.fns.len()).map(|_| None).collect(),
-            rules: (0..prog.rules.len()).map(|_| None).collect(),
-            consts: (0..prog.consts.len()).map(|_| None).collect(),
-        }
-    }
-
     pub(crate) fn info(&self, i: &ir::DeclInfo) -> Info {
         Info {
             module: i.module,
@@ -360,107 +282,15 @@ impl<'p> Lowerer<'p> {
         (inner, claims.iter().map(|c| self.claim(c)).collect())
     }
 
-    /// A type as source writes it, for messages.
-    pub(crate) fn show_ty(&self, t: &LTy) -> String {
-        crate::print::text::ty(self.prog, t)
-    }
-
-    pub(crate) fn fn_result(&mut self, f: FnId) -> R<LTy> {
-        if let Some(t) = &self.prog.func(f).result {
+    /// What `d` gives: the type it writes, or that of its body.
+    pub(crate) fn result(&self, d: DeclRef, written: Option<&Ty>) -> R<LTy> {
+        if let Some(t) = written {
             return Ok(self.erase(t));
         }
-        self.ensure_fn(f)?;
-        self.done(&self.fn_slots[f.index()], &self.prog.func(f).info)
-    }
-
-    pub(crate) fn rule_result(&mut self, r: RuleId) -> R<LTy> {
-        if let Some(t) = &self.prog.rule(r).result {
-            return Ok(self.erase(t));
-        }
-        self.ensure_rule(r)?;
-        self.done(&self.rule_slots[r.index()], &self.prog.rule(r).info)
-    }
-
-    pub(crate) fn const_ty(&mut self, c: ConstId) -> R<LTy> {
-        if let Some(t) = &self.prog.constant(c).ty {
-            return Ok(self.erase(t));
-        }
-        self.ensure_const(c)?;
-        self.done(&self.const_slots[c.index()], &self.prog.constant(c).info)
-    }
-
-    fn done(&self, s: &Slot, info: &ir::DeclInfo) -> R<LTy> {
-        match s {
-            Slot::Done(t) => Ok(t.clone()),
-            Slot::Failed(d) => Err((**d).clone()),
-            Slot::Todo | Slot::Busy => Err(Diag::unsupported(
-                info.name_span,
-                "a declaration whose type depends on itself: write its result type",
-            )
-            .with_decl(self.prog.qualified(info))),
-        }
-    }
-
-    pub(crate) fn ensure_fn(&mut self, f: FnId) -> R<()> {
-        match &self.fn_slots[f.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.func(f).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.fn_slots[f.index()] = Slot::Busy;
-        match decls::lower_fn(self, f) {
-            Ok(func) => {
-                self.fn_slots[f.index()] = Slot::Done(func.result.clone());
-                self.fns[f.index()] = Some(func);
-                Ok(())
-            }
-            Err(d) => {
-                self.fn_slots[f.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
-    }
-
-    pub(crate) fn ensure_rule(&mut self, r: RuleId) -> R<()> {
-        match &self.rule_slots[r.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.rule(r).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.rule_slots[r.index()] = Slot::Busy;
-        match decls::lower_rule(self, r) {
-            Ok(rule) => {
-                self.rule_slots[r.index()] = Slot::Done(rule.result.clone());
-                self.rules[r.index()] = Some(rule);
-                Ok(())
-            }
-            Err(d) => {
-                self.rule_slots[r.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
-    }
-
-    pub(crate) fn ensure_const(&mut self, c: ConstId) -> R<()> {
-        match &self.const_slots[c.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.constant(c).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.const_slots[c.index()] = Slot::Busy;
-        match decls::lower_const(self, c) {
-            Ok(k) => {
-                self.const_slots[c.index()] = Slot::Done(k.ty.clone());
-                self.consts[c.index()] = Some(k);
-                Ok(())
-            }
-            Err(d) => {
-                self.const_slots[c.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
+        let given = self.typed.results.get(&d).and_then(|t| self.lty(t));
+        given.ok_or_else(|| {
+            let info = self.prog.info(d);
+            Diag::unsupported(info.name_span, "the type this declaration gives").with_decl(self.prog.qualified(info))
+        })
     }
 }
