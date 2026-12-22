@@ -27,6 +27,7 @@ task asks_twice(n: 0..=9) = {
   wire.send(n + 1);
 }
 
+@assume("every try leaves its lines")
 @idempotent(n)
 @retry(3, on: Unreachable, backoff: 1000000000ns)
 task insists(n: 0..=9) = {
@@ -62,6 +63,31 @@ test a_lost_request = {
   log.size -> 0;
   wire.sent -> [];
   log.size -> 0;
+}
+
+test losses_add_up = {
+  net.drop(1, leg: reply);
+  log.size -> 0;
+  net.drop(1, leg: reply);
+  log.size -> 0;
+  asks(1) -> fail Unreachable;
+  log.size -> 0;
+  asks(2) -> fail Unreachable;
+  log.size -> 0;
+  wire.sent -> [1, 2];
+  log.size -> 0;
+  net.duplicate(2);
+  log.size -> 0;
+  net.duplicate(1);
+  log.size -> 0;
+  asks(3) -> 1003;
+  log.drop(0) -> ["got 1003"];
+  asks(4) -> 1004;
+  log.drop(1) -> ["got 1004"];
+  asks(5) -> 1005;
+  log.drop(2) -> ["got 1005"];
+  wire.sent -> [1, 2, 3, 3, 4, 4, 5];
+  log.size -> 3;
 }
 
 test made_twice = {

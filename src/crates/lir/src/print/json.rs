@@ -114,6 +114,7 @@ pub fn dty(t: &DTy) -> Object {
             .set("hi", hi.to_string())
             .set("inclusive", *inclusive),
         DTy::Len { of, lo, hi } => k("Len").set("of", dty(of)).set("lo", *lo).set("hi", *hi),
+        DTy::Unchecked(t) => k("Unchecked").set("of", lty(t)),
         DTy::Func(ps, r) => k("Func").set("params", arr(ps, lty)).set("result", lty(r)),
         DTy::Where(b, c) => k("Where").set("base", dty(b)).set("claim", c.0),
         DTy::Trace(rs) => k("Trace").set("rules", rules(rs)),
@@ -251,6 +252,9 @@ pub fn expr(e: &Expr) -> Object {
             node("range").set("lo", expr(lo)).set("hi", expr(hi)).set("inclusive", *inclusive)
         }
         ExprKind::Project { value, path: p } => node("project").set("value", expr(value)).set("path", path(p)),
+        ExprKind::Cast(x) => node("cast").set("value", expr(x)),
+        ExprKind::Emit { event, args } => node("emit").set("event", event.0).set("args", arr(args, opt)),
+        ExprKind::Start { task, args } => node("start").set("task", task.0).set("args", arr(args, opt)),
         ExprKind::Step { site, call } => node("step").set("site", *site).set("call", expr(call)),
         ExprKind::Look { site, value } => node("look").set("site", *site).set("value", expr(value)),
         ExprKind::All { site, branches } => node("all").set("site", *site).set("branches", arr(branches, expr)),
@@ -459,12 +463,7 @@ fn task(t: &Task) -> Object {
             r.exhausted.as_ref().map(|x| Object::new().set("rule", x.rule.0).set("args", arr(&x.args, |i| *i)));
         Object::new().set("tries", r.tries).set("on", r.on.as_ref()).set("backoff", backoff).set("exhausted", exhausted)
     };
-    Object::new()
-        .set("sites", t.sites)
-        .set("retry", arr(&t.retry, retry))
-        .set("runs", t.runs.0)
-        .set("run", t.run.0)
-        .set("entry", t.entry.0)
+    Object::new().set("retry", arr(&t.retry, retry))
 }
 
 fn event(e: &Event) -> Object {
@@ -484,46 +483,50 @@ fn flow(f: &Flow) -> Object {
             .set("by", e.by.map(|s| Object::new().set("fn", s.f.0).set("takes_row", s.takes_row)))
             .set("after", e.after)
     };
-    let hop = |h: &Hop| match h {
-        Hop::Field(i) => node("field").set("index", *i),
-        Hop::VariantField { tag, index } => node("variant_field").set("tag", *tag).set("index", *index),
-        Hop::MapValue => node("map_value"),
-        Hop::ListItem => node("list_item"),
-        Hop::SetItem => node("set_item"),
-        Hop::Some => node("some"),
-        Hop::TupleItem(i) => node("tuple_item").set("index", *i),
-    };
-    let places = |p: &FlowPlaces| {
-        Object::new().set("state", p.state.0).set("path", arr(&p.path, hop)).set("since", p.since.map(|s| s.0))
-    };
     Object::new()
         .set("info", info(&f.info))
         .set("record", f.record.0)
         .set("field", f.field)
         .set("edges", arr(&f.edges, edge))
-        .set("places", arr(&f.places, places))
-        .set("legal", f.legal.0)
 }
 
 fn kernel(k: &Kernel) -> Object {
-    let dispatch = |d: &Dispatch| match d {
-        Dispatch::Deliver { event, rule } => node("deliver").set("event", event.0).set("rule", rule.0),
-        Dispatch::Fire { timer } => node("fire").set("timer", *timer),
-        Dispatch::Deadline { flow, edge } => node("deadline").set("flow", flow.0).set("edge", *edge),
-        Dispatch::Run { task } => node("run").set("task", task.0),
-        Dispatch::Call { rule } => node("call").set("rule", rule.0),
-        Dispatch::Send { handler, op } => node("send").set("handler", handler.0).set("op", *op),
+    let wait = |w: &Wait| {
+        Object::new().set("event", w.event.map(|e| e.0)).set("rule", w.rule.0).set("given", arr(&w.given, |g| *g))
     };
-    let timer = |t: &Timer| Object::new().set("rule", t.rule.0).set("next", t.next.0).set("args", arr(&t.args, expr));
+    let fall = |f: &Fall| match f {
+        Fall::Timer(i) => node("timer").set("timer", *i),
+        Fall::Deadline(rule) => node("deadline").set("rule", rule.0),
+        Fall::Wake(i) => node("wake").set("runs", *i),
+    };
+    let runs = |t: &TaskRuns| {
+        Object::new()
+            .set("task", t.task.0)
+            .set("runs", t.runs.0)
+            .set("start", t.start.0)
+            .set("began", t.began.0)
+            .set("noted", t.noted.0)
+            .set("note", t.note.0)
+            .set("wake", t.wake.0)
+            .set("well", t.well.0)
+            .set("failed", t.failed.0)
+    };
+    let since = |s: &Since| Object::new().set("state", s.state.0).set("since", s.since.0).set("stays", s.stays.0);
     Object::new()
         .set("now", k.now.0)
-        .set("queue", k.queue.0)
         .set("counters", k.counters.0)
-        .set("queued", k.queued.0)
+        .set("queue", k.queue.0)
         .set("item", k.item.0)
-        .set("dispatch", arr(&k.dispatch, dispatch))
-        .set("timers", arr(&k.timers, timer))
-        .set("dead", k.dead.map(|s| s.0))
+        .set("waits", arr(&k.waits, wait))
+        .set("ready", k.ready.0)
+        .set("take", k.take.0)
+        .set("due", k.due.0)
+        .set("falls", arr(&k.falls, fall))
+        .set("timers", arr(&k.timers, |t| Object::new().set("rule", t.rule.0).set("fired", t.fired.0)))
+        .set("set", k.set.0)
+        .set("runs", arr(&k.runs, runs))
+        .set("entry", k.entry.0)
+        .set("since", arr(&k.since, since))
 }
 
 fn automaton(a: &Automaton) -> Object {
@@ -742,10 +745,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("triggers", arr(&r.triggers, note))
                     .set("body", body(&r.body))
                     .set_opt("task", r.task.as_ref().map(task))
-                    .set_opt(
-                        "replay",
-                        r.replay.as_ref().map(|x| Object::new().set("key", expr(&x.key)).set("replies", x.replies.0)),
-                    )
+                    .set_opt("replay", r.replay.as_ref().map(|x| expr(&x.key)))
                     .set_opt("pre", contracts(&r.pre))
                     .set_opt("post", contracts(&r.post))
                     .set_opt("olds", olds(&r.olds))
@@ -791,6 +791,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("starts_under", arr(&l.starts_under, |l| l.0))
                     .set("binds_stored", l.binds_stored)
                     .set("body", expr(&l.body))
+                    .set_opt("fires", some(&l.fires, |r| r.0))
                     .set_opt("caused", (l.caused != l.traced).then(|| rules(&l.caused)))
                     .set_opt("deadlines", some(&l.deadlines, |(f, e)| Object::new().set("flow", f.0).set("edge", *e)))
                     .set_opt("crash", l.crash.then_some(true))

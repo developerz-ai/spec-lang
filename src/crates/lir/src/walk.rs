@@ -74,14 +74,17 @@ fn children<'a>(e: &'a Expr, f: &mut dyn FnMut(Child<'a>)) {
         }
         ExprKind::Some(x)
         | ExprKind::TryCall(x)
+        | ExprKind::Cast(x)
         | ExprKind::ToData(x)
         | ExprKind::Project { value: x, .. }
         | ExprKind::Step { call: x, .. }
         | ExprKind::Look { value: x, .. }
         | ExprKind::FromData { value: x, .. } => f(Child::Expr(x)),
-        ExprKind::Construct { args, .. } | ExprKind::CallFn { args, .. } | ExprKind::CallRule { args, .. } => {
-            args.iter().flatten().for_each(|a| f(Child::Expr(a)));
-        }
+        ExprKind::Construct { args, .. }
+        | ExprKind::CallFn { args, .. }
+        | ExprKind::CallRule { args, .. }
+        | ExprKind::Emit { args, .. }
+        | ExprKind::Start { args, .. } => args.iter().flatten().for_each(|a| f(Child::Expr(a))),
         ExprKind::Effect { args, .. }
         | ExprKind::Prim { args, .. }
         | ExprKind::Fail { args, .. }
@@ -352,7 +355,6 @@ pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
         contracts(&d.post, f);
     }
     lir.events.iter().for_each(|e| params(&e.params, f));
-    lir.kernel.iter().flat_map(|k| &k.timers).flat_map(|t| &t.args).for_each(|e| exprs(e, f));
     for h in &lir.handlers {
         h.ops.iter().filter_map(|o| o.params.as_ref()).for_each(|ps| params(ps, f));
     }

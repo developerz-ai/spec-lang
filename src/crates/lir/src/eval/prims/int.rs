@@ -10,6 +10,14 @@ use spec_lang_syntax::Span;
 impl<'l> Machine<'l> {
     pub(super) fn int(&mut self, op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Value<'l>> {
         use Value as V;
+        if a.iter().any(|x| matches!(x, V::Time(_))) {
+            // A sum of times is a time, and so is a time some number of times.
+            let plain: Vec<V<'l>> = a.iter().map(|x| if let V::Time(n) = x { V::Int(*n) } else { x.clone() }).collect();
+            return Ok(match self.int(op, &plain, span)? {
+                V::Int(n) => V::Time(n),
+                other => other,
+            });
+        }
         let int = |r: Option<i128>| r.map(V::Int).ok_or_else(|| overflow(span));
         Ok(match (op, a) {
             (Prim::IntAdd, [V::Int(x), V::Int(y)]) => int(x.checked_add(*y))?,

@@ -11,9 +11,10 @@
   {"kind": "rule", "name": "through", "params": [["n", [0, 9]]], "body": [["log", "through {n}"], ["do", ["call", "plain", ["n"]]]]},
   {"kind": "rule", "name": "late", "params": [["n", [0, 9]]], "body": [["log", "late {n}"]], "access": [[["lt", ["now"], 5000000000], "Late"]]}
  ],
+ "durations": [0, 1],
  "laws": [
-  {"name": "w1", "trace": ["plain", "named", "row", "order", "through", "put"]},
-  {"name": "w2", "trace": ["plain", "named", "row", "order", "through", "put"]}
+  {"name": "w1", "trace": ["plain", "named", "row", "order", "through", "put"], "timed": false, "mentions": [0, 1, 2, 5, 7, 8, 9, 5000000000]},
+  {"name": "w2", "trace": ["plain", "named", "row", "order", "through", "put"], "timed": false, "mentions": [0, 1, 2, 5, 7, 8, 9, 5000000000]}
  ],
  "tests": [
   {"name": "denied_is_not_found", "given": [], "steps": [{"do": ["call", "plain", [1]], "gives": ["ok", 1], "log": ["plain 1"]}, {"do": ["call", "plain", [5]], "gives": ["fail", "NotFound"], "log": []}]},

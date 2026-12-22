@@ -17,6 +17,7 @@ mod run;
 pub mod show;
 mod stmt;
 mod task;
+mod trace;
 pub mod value;
 
 pub use machine::{Env, Flow, Halt, Halted, Machine};

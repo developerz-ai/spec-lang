@@ -5,6 +5,7 @@
 //!   every expression typed, every name resolved, every library operation a
 //!   named [`Prim`], rules as explicit world transitions, patterns as tests
 //!   and bindings, tests and laws as data.
+//! * [`expand`](mod@expand) makes states, functions and rules of what waits: events, timers, tasks, kept replies, flows.
 //! * Each `app` gets a [`Manifest`]: plain data a library's runtime reads.
 //! * [`eval`] runs every check of a program on the LIR, so the lowering can
 //!   be judged against the engine check by check.
@@ -18,6 +19,7 @@
 
 pub mod build;
 pub mod eval;
+pub mod expand;
 pub mod facts;
 mod lower;
 pub mod manifest;
@@ -28,10 +30,13 @@ pub mod plan;
 pub mod prim;
 pub mod print;
 pub mod program;
+mod rewrite;
 pub mod target;
 pub mod ty;
+pub mod vectors;
 pub mod walk;
 
+pub use expand::expand;
 pub use lower::lower;
 pub use manifest::{KindUse, Manifest};
 pub use prim::Prim;

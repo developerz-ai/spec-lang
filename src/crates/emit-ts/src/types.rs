@@ -69,7 +69,7 @@ impl Out<'_, '_> {
             DTy::Text | DTy::Url | DTy::Token => "string".into(),
             DTy::Float => "number".into(),
             DTy::Bytes => "Uint8Array".into(),
-            DTy::Regex | DTy::Data => UNPRINTED.into(),
+            DTy::Regex | DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Where(of, _)
             | DTy::Qty(of, _)
             | DTy::Between { of, .. }
@@ -178,7 +178,7 @@ impl Out<'_, '_> {
                 let of = self.declared_value(of);
                 self.measured(&of, unit)
             }
-            DTy::Regex | DTy::Data => UNPRINTED.into(),
+            DTy::Regex | DTy::Data | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Between { of, lo, hi, inclusive } => {
                 let ends = [lo, hi].map(|n| int_literal(*n, if **of == DTy::Time { &LTy::Time } else { &LTy::Int }));
                 format!("{}({}, {}, {inclusive})", self.rt("between"), self.declared_value(of), ends.join(", "))

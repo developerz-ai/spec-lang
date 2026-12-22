@@ -88,7 +88,8 @@ impl<'g, 'a> Sees<'g, 'a> {
         match d {
             DTy::Int | DTy::Range { .. } => "seen.ints.push_back(value);\n".into(),
             DTy::Text => "seen.texts.push_back(value);\n".into(),
-            DTy::Unit | DTy::Bool | DTy::Trace(_) => String::new(),
+            // What the kernel holds is in nobody's reach.
+            DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
             DTy::Where(x, _) => self.call(x, "value"),
             DTy::Option(x) => match self.call(x, "*value") {
                 none if none.is_empty() => none,

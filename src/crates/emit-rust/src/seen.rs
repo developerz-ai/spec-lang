@@ -66,7 +66,8 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
     match d {
         DTy::Int | DTy::Range { .. } => out.push("seen.ints.push(*v);".into()),
         DTy::Text => out.push("seen.texts.push(v.to_owned());".into()),
-        DTy::Unit | DTy::Bool | DTy::Trace(_) => {}
+        // What the kernel holds is in nobody's reach.
+        DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => {}
         DTy::Where(x, _) => out.extend(see(cx, x, "v")),
         DTy::Option(x) => {
             out.extend(see(cx, x, "x").map(|s| format!("if let Opt::Some(x) = v {{ {s} }}")));

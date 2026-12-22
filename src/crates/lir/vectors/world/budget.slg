@@ -7,13 +7,6 @@ rule one(n: 0..=1000000000000000000) = {
   log.push("one {n} {now().div(1ns, floor)}");
 }
 
-@within(1000000000ns, over: report)
-task tells(n: 0..=9) = {
-  one(n);
-  one(n);
-  one(n);
-}
-
 @within(1000000000ns, over: stop)
 task stops(n: 0..=9) = {
   one(n);
@@ -29,18 +22,16 @@ task refuses(n: 0..=9) = {
 }
 
 test no_time_passes_in_a_test = {
-  tells(1) -> ();
-  log.drop(0) -> ["one 1 0", "one 1 0", "one 1 0"];
   stops(1) -> ();
-  log.drop(3) -> ["one 1 0", "one 1 0", "one 1 0"];
+  log.drop(0) -> ["one 1 0", "one 1 0", "one 1 0"];
   refuses(1) -> ();
-  log.drop(6) -> ["one 1 0", "one 1 0", "one 1 0"];
+  log.drop(3) -> ["one 1 0", "one 1 0", "one 1 0"];
 }
 
-law w1(t: Trace[tells | stops | refuses]) = t.states.size == t.steps.size + 1;
+law w1(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
 
-law w2(t: Trace[tells | stops | refuses]) = t.states.size == t.steps.size + 1;
+law w2(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
 
-law w3(t: Trace[tells | stops | refuses]) = t.states.size == t.steps.size + 1;
+law w3(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
 
-law w4(t: Trace[tells | stops | refuses]) = t.states.size == t.steps.size + 1;
+law w4(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;

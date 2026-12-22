@@ -10,6 +10,7 @@ use crate::program::*;
 use crate::ty::{DTy, LTy};
 use crate::walk;
 use spec_lang_diag::Diag;
+use spec_lang_ir::RuleKind;
 use spec_lang_syntax::Span;
 
 /// One form: where a program uses it.
@@ -69,6 +70,9 @@ pub fn name(e: &ExprKind) -> &'static str {
         ExprKind::MapOf(_) => "a Map",
         ExprKind::Range { .. } => "a range",
         ExprKind::Project { .. } => "a name bound by `.is(..)`",
+        ExprKind::Cast(_) => "a value under another type",
+        ExprKind::Emit { .. } => "an `emit`",
+        ExprKind::Start { .. } => "the start of a task",
         ExprKind::Step { .. } => "a step of a task",
         ExprKind::Look { .. } => "a read of state in a task",
         ExprKind::All { .. } => "`all`",
@@ -176,9 +180,14 @@ pub fn steps(lir: &Lir) -> Vec<Diag> {
     })
 }
 
-/// Operations of core, which the kernel performs.
+/// The same number or text under another type.
+pub fn casts(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Cast(_)))
+}
+
+/// Operations of core, which the kernel performs, and an `emit` or a `start` that nobody expanded.
 pub fn engine(lir: &Lir) -> Vec<Diag> {
-    nodes(lir, |e| matches!(e, ExprKind::Engine { .. }))
+    nodes(lir, |e| matches!(e, ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. }))
 }
 
 /// `eventually` and `within`.
@@ -379,7 +388,7 @@ pub fn budgets(lir: &Lir) -> Vec<Diag> {
 pub fn kernel(lir: &Lir) -> Vec<Diag> {
     let events = lir.events.iter().map(|e| of(&e.info, "an `event`"));
     let flows = lir.flows.iter().map(|f| of(&f.info, "a `flow`"));
-    let tasks = lir.rules.iter().filter(|r| r.task.is_some()).map(|r| of(&r.info, "a `task`"));
+    let tasks = lir.rules.iter().filter(|r| r.kind == RuleKind::Task).map(|r| of(&r.info, "a `task`"));
     let timers =
         lir.kernel.iter().flat_map(|k| &k.timers).map(|t| of(&lir.rule(t.rule).info, "a trigger that is a timer"));
     let found: Vec<Diag> = events.chain(flows).chain(tasks).chain(timers).collect();

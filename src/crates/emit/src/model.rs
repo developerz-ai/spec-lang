@@ -369,7 +369,7 @@ impl Builder<'_> {
             DTy::Set(x) => Shape::Set(self.ty(x)?),
             DTy::Map(k, v) => Shape::Map(self.ty(k)?, self.ty(v)?),
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
-            DTy::Trace(_) => return None,
+            DTy::Trace(_) | DTy::Unchecked(_) => return None,
             // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
             DTy::Time
             | DTy::Decimal { .. }
@@ -411,7 +411,7 @@ impl Builder<'_> {
 fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
-        DTy::Trace(_) => false,
+        DTy::Trace(_) | DTy::Unchecked(_) => false,
         // Not until a [`Shape`] says how a library sees one.
         DTy::Time
         | DTy::Decimal { .. }
@@ -523,7 +523,8 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         | DTy::Set(_)
         | DTy::Map(..)
         | DTy::Tuple(_)
-        | DTy::Trace(_) => None,
+        | DTy::Trace(_)
+        | DTy::Unchecked(_) => None,
     }
 }
 
@@ -565,6 +566,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Len { of, lo, hi } if lo == hi => format!("{}[{lo}]", one(of)),
         DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", one(of)),
         DTy::Func(..) => "a function".into(),
+        DTy::Unchecked(_) => "a value of the kernel".into(),
         DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
         DTy::Trace(rules) => {
             let rules: Vec<&str> = rules.iter().map(|r| lir.rule(*r).info.name.as_str()).collect();

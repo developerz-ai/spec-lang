@@ -15,7 +15,7 @@ impl Fx<'_> {
 
     fn strict_in(&self, t: &DTy, seen: &mut Vec<TypeId>) -> bool {
         match t {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => false,
+            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) | DTy::Unchecked(_) => false,
             DTy::Range { .. } | DTy::Where(..) => true,
             DTy::Time
             | DTy::Decimal { .. }
@@ -69,7 +69,8 @@ impl Fx<'_> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
-            | DTy::Func(..) => UNPRINTED.into(),
+            | DTy::Func(..)
+            | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),

@@ -44,6 +44,8 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         Value::Unit => out.push_str("()"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Int(n) => out.push_str(&n.to_string()),
+        Value::Time(n) => out.push_str(&time(*n)),
+        Value::Id(n) => out.push_str(&format!("Id({n})")),
         Value::Text(t) => quote(t, out),
         Value::List(xs) => list(xs.iter().map(|x| show(lir, x)), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(|x| show(lir, x)), "Set(", ")", out),
@@ -104,6 +106,21 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(lir, &s.event), show(lir, &s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
     }
+}
+
+/// In the largest unit that divides it: `10min`, `90s`, `0s`.
+fn time(n: i128) -> String {
+    const UNITS: [(&str, i128); 7] = [
+        ("d", 86_400_000_000_000),
+        ("h", 3_600_000_000_000),
+        ("min", 60_000_000_000),
+        ("s", 1_000_000_000),
+        ("ms", 1_000_000),
+        ("us", 1_000),
+        ("ns", 1),
+    ];
+    let (unit, size) = UNITS.into_iter().find(|(_, size)| n != 0 && n % size == 0).unwrap_or(("s", 1));
+    format!("{}{unit}", n / size)
 }
 
 /// Text with escapes, in quotes.

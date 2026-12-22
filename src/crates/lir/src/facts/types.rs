@@ -42,12 +42,12 @@ pub(super) fn trivial(lir: &Lir) -> Vec<bool> {
 
 pub(super) fn is_trivial(types: &[bool], d: &DTy) -> bool {
     match d {
-        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Func(..) | DTy::Trace(_) => true,
-        DTy::Range { .. } | DTy::Where(..) => false,
-        // Stored as something wider, or not looked at yet.
-        DTy::Time
+        DTy::Unit
+        | DTy::Bool
+        | DTy::Int
+        | DTy::Text
+        | DTy::Time
         | DTy::Decimal { .. }
-        | DTy::Word(_)
         | DTy::Id(_)
         | DTy::Date
         | DTy::Url
@@ -56,12 +56,17 @@ pub(super) fn is_trivial(types: &[bool], d: &DTy) -> bool {
         | DTy::Float
         | DTy::Bytes
         | DTy::Data
-        | DTy::Qty(..)
+        | DTy::Func(..)
+        | DTy::Trace(_)
+        | DTy::Unchecked(_) => true,
+        DTy::Range { .. }
+        | DTy::Where(..)
+        | DTy::Word(_)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Len { .. } => false,
         DTy::Named(t) => types[t.index()],
-        DTy::Option(t) | DTy::List(t) | DTy::Set(t) => is_trivial(types, t),
+        DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Qty(t, _) => is_trivial(types, t),
         DTy::Map(k, v) => is_trivial(types, k) && is_trivial(types, v),
         DTy::Tuple(ts) => ts.iter().all(|t| is_trivial(types, t)),
     }

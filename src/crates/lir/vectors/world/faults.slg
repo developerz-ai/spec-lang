@@ -49,6 +49,17 @@ test the_fifth_is_contended = {
   log.drop(0) -> ["make 2 Id(6432909476)", "listen 2"];
 }
 
+test conflicts_add_up = {
+  store.conflict(2);
+  log.size -> 0;
+  store.conflict(3);
+  log.size -> 0;
+  make(1) -> fail Contended;
+  log.size -> 0;
+  make(2) -> ();
+  log.drop(0) -> ["make 2 Id(7938239170)", "listen 2"];
+}
+
 test a_refused_call_has_no_commit = {
   store.conflict(5);
   log.size -> 0;

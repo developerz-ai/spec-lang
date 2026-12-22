@@ -1,0 +1,239 @@
+//! What happens in a trace: from its start, one choice after another (`README.md`, Traces).
+
+use super::generate::{Draw, value};
+use super::kernel::{Happened, Traced};
+use super::machine::{Halted, Machine};
+use super::reach::Around;
+use super::run::{Ctx, halt_diag};
+use super::value::{Event, Value};
+use crate::program::{Law, StateRole};
+use spec_lang_diag::{Diag, Severity};
+use spec_lang_ir::{Mentions, RuleId, StateId};
+use spec_lang_world::choice::{self, Kind, View};
+use spec_lang_world::{Rng, seed_for};
+
+/// How much of what waits runs after each call that leads to a start.
+const SETTLED: u32 = 100;
+
+/// One executed trace.
+pub(super) struct TraceRun<'l> {
+    /// It started from a drawn lawful world, not from the initial one.
+    pub(super) lawful_start: bool,
+    /// The world it started from.
+    pub(super) start: Vec<Value<'l>>,
+    pub(super) steps: Vec<Happened<'l>>,
+    /// Why what came after the last step has no reply. The steps before it are a trace all the same.
+    pub(super) stopped: Option<Diag>,
+}
+
+impl<'l> TraceRun<'l> {
+    /// A trace without steps, from a drawn world.
+    pub(super) fn at(start: Vec<Value<'l>>) -> Self {
+        TraceRun { lawful_start: true, start, steps: Vec::new(), stopped: None }
+    }
+
+    /// The start world, then the world after each step.
+    pub(super) fn worlds(&self) -> impl Iterator<Item = &Vec<Value<'l>>> {
+        std::iter::once(&self.start).chain(self.steps.iter().map(|s| &s.world))
+    }
+}
+
+/// Trace `i` of a law, from `start` or from where random calls of its start rules lead.
+pub(super) fn generate<'l>(
+    ctx: &Ctx<'l>,
+    rng: &mut Rng,
+    law: &'l Law,
+    i: u32,
+    start: Option<Vec<Value<'l>>>,
+) -> Result<TraceRun<'l>, Diag> {
+    let stopped = |h| halt_diag(h, ctx.lir);
+    let mut m = ctx.machine()?;
+    let lawful_start = start.is_some();
+    m.seed(seed_for(ctx.cfg.seed, &format!("{}#world", law.info.qualified), u64::from(i)));
+    m.around.traced = Some(Traced::default());
+    if let Some(world) = start {
+        m.stand(world).map_err(stopped)?;
+    } else {
+        let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
+        // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be
+        // reached.
+        for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
+            let event = random_event(ctx, &mut m, rng, &law.start_rules, &law.mentions)?;
+            drawing(&mut m, rng, |m| {
+                m.happens(&event)?;
+                for _ in 0..SETTLED {
+                    let ready = m.ready()?;
+                    if ready.is_empty() {
+                        break;
+                    }
+                    let n = m.pick(ready.len());
+                    m.perform(&ready[n])?;
+                }
+                Ok(())
+            })
+            .map_err(stopped)?;
+        }
+        m.forget().map_err(stopped)?;
+    }
+    m.around.traced = Some(Traced { fires: law.fires.clone(), lossy: Some(law.crash), ..Traced::default() });
+    let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };
+    for _ in 0..ctx.cfg.steps {
+        match next(ctx, &mut m, rng, law) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(d) => {
+                run.stopped = Some(d);
+                break;
+            }
+        }
+    }
+    run.steps = m.around.traced.take().unwrap_or_default().log;
+    Ok(run)
+}
+
+/// Runs `f` with the trace's own stream for every order that it draws.
+fn drawing<'l, T>(
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    f: impl FnOnce(&mut Machine<'l>) -> Halted<'l, T>,
+) -> Halted<'l, T> {
+    m.around.order = Some(rng.clone());
+    let given = f(m);
+    if let Some(after) = m.around.order.take() {
+        *rng = after;
+    }
+    given
+}
+
+/// One choice. False when nothing can happen.
+fn next<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &'l Law) -> Result<bool, Diag> {
+    let stopped = |h| halt_diag(h, ctx.lir);
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let ready = m.ready().map_err(stopped)?;
+    let view = View {
+        calls: !law.traced.is_empty(),
+        ready: count(ready.len()),
+        timed: law.timed,
+        again: count(m.again().len()),
+        crash: law.crash,
+    };
+    let Some(kind) = choice::draw(rng, &view) else { return Ok(false) };
+    if kind == Kind::Call {
+        let event = random_event(ctx, m, rng, &law.traced, &law.mentions)?;
+        drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?;
+        return Ok(true);
+    }
+    let how_far = match kind {
+        Kind::Advance if m.is_something_due().map_err(stopped)? && rng.below(2) == 0 => None,
+        Kind::Advance => Some(choice::length(rng, &ctx.lir.durations).max(1)),
+        _ => None,
+    };
+    drawing(m, rng, |m| match kind {
+        Kind::Call => Ok(()),
+        Kind::Ready(n) => m.perform(&ready[n as usize]),
+        Kind::Advance => match how_far {
+            Some(d) => m.advance(d, law.info.span),
+            None => m.once_due(),
+        },
+        Kind::Again(n) => {
+            let item = m.again().remove(n as usize);
+            m.deliver(&item)
+        }
+        Kind::Crash => {
+            m.crash();
+            Ok(())
+        }
+    })
+    .map_err(stopped)?;
+    Ok(true)
+}
+
+/// A call of one of the rules, its arguments drawn among what the world holds.
+fn random_event<'l>(
+    ctx: &Ctx<'l>,
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    rules: &[RuleId],
+    mentions: &'l Mentions,
+) -> Result<Event<'l>, Diag> {
+    let Some(&rule) = rng.pick(rules) else {
+        return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
+    };
+    let world = m.seen();
+    let mut draw = Draw::new(rng, Around::world(&world), mentions);
+    let mut args = Vec::new();
+    for p in &ctx.lir.rule(rule).params {
+        args.push(value(m, &mut draw, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?);
+    }
+    Ok(Event { rule, args })
+}
+
+impl<'l> Machine<'l> {
+    /// A call of a trace: of a rule from outside, or the start of a task.
+    fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
+        let args = e.args.iter().cloned().map(Some).collect();
+        match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
+            Some(t) => self.begin(t, args)?,
+            None => self.outcome(e.rule, args)?,
+        }
+        .ok();
+        Ok(())
+    }
+
+    /// The world of a program's own states, as it is drawn or given: the kernel's begin with it, at time 0.
+    fn stand(&mut self, world: Vec<Value<'l>>) -> Halted<'l, ()> {
+        let own = self.lir.states.iter().map(|s| s.role != StateRole::Kernel);
+        for ((mine, slot), v) in own.zip(&mut self.world).zip(world) {
+            if mine {
+                *slot = v;
+            }
+        }
+        for i in 0..self.lir.states.len() {
+            self.placed(StateId(u32::try_from(i).unwrap_or(u32::MAX)))?;
+        }
+        Ok(())
+    }
+
+    /// Whatever is still under way is gone.
+    fn forget(&mut self) -> Halted<'l, ()> {
+        let Some(k) = self.kernel() else { return Ok(()) };
+        self.joined(k.forget, Vec::new()).map(|_| ())
+    }
+
+    /// The deliveries that may come once more.
+    fn again(&mut self) -> &mut Vec<Value<'l>> {
+        &mut self.around.traced.get_or_insert_default().again
+    }
+
+    /// A delivery was made: in a trace it may come once more, and the one of its lane before it no longer.
+    pub(super) fn made(&mut self, item: &Value<'l>) {
+        if self.around.traced.is_none() {
+            return;
+        }
+        let lane = |v: &Value<'l>| match v {
+            Value::Record(_, of) => match &of[..] {
+                [commit, Value::Variant(_, tag, _)] => Some((commit.clone(), *tag)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let made = lane(item);
+        let waits = self.kernel().map_or(&[][..], |k| &k.waits);
+        let wait = |tag: u32| waits.get(tag as usize);
+        let Some((commit, Some(to))) = made.map(|(commit, tag)| (commit, wait(tag))) else { return };
+        if to.event.is_none() {
+            return;
+        }
+        let same =
+            |v: &Value<'l>| lane(v).is_some_and(|(c, tag)| c == commit && wait(tag).is_some_and(|w| w.rule == to.rule));
+        let again = self.again();
+        again.retain(|v| !same(v));
+        again.push(item.clone());
+    }
+
+    fn crash(&mut self) {
+        if let Some(rule) = self.kernel().and_then(|k| k.crash) {
+            self.happened(rule, Vec::new(), &Ok(Value::Unit));
+        }
+    }
+}

@@ -3,6 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_syntax::{FileId, parse_file};
+use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -20,13 +21,33 @@ fn number<T: FromStr>(text: &str) -> T {
     text.parse().unwrap_or_else(|_| panic!("no number: {text:?}"))
 }
 
-/// What this side says of a line of `draws.tsv`; `None` for a function that it does not have.
+/// The numbers of a list, `1,2,3`.
+fn all<T: FromStr>(text: &str) -> Vec<T> {
+    text.split(',').filter(|n| !n.is_empty()).map(number).collect()
+}
+
+/// What this side says of a line of `draws.tsv`; `None` for a function that it has no name for: `id`, `every` and `tick`
+/// are parts of the kernel, which `tests/world.rs` judges whole.
 fn drawn(function: &str, args: &[&str]) -> Option<String> {
     let mut rng = Rng::new(args[0].parse().unwrap_or(0));
     Some(match function {
         "word" => (0..=number::<u32>(args[1])).map(|_| rng.next_u64()).last()?.to_string(),
         "seed_for" => seed_for(number(args[0]), args[1], number(args[2])).to_string(),
         "between" => rng.between(number(args[1]), number(args[2])).to_string(),
+        "one_of" => choice::one_of(&mut rng, number(args[1])).to_string(),
+        "duration" => choice::length(&mut rng, &all(args[1])).to_string(),
+        "choice" => {
+            let n = |i: usize| number::<u32>(args[i]);
+            let view = View { calls: n(1) > 0, ready: n(2), timed: n(3) > 0, again: n(4), crash: n(5) > 0 };
+            match choice::draw(&mut rng, &view) {
+                None => "none".into(),
+                Some(Kind::Call) => "call 0".into(),
+                Some(Kind::Ready(n)) => format!("ready {n}"),
+                Some(Kind::Advance) => "advance 0".into(),
+                Some(Kind::Again(n)) => format!("again {n}"),
+                Some(Kind::Crash) => "crash 0".into(),
+            }
+        }
         _ => return None,
     })
 }
@@ -34,16 +55,19 @@ fn drawn(function: &str, args: &[&str]) -> Option<String> {
 #[test]
 fn draws_are_those_of_the_model() {
     let text = read("draws.tsv");
-    let mut checked = BTreeSet::new();
+    let (mut checked, mut left) = (BTreeSet::new(), BTreeSet::new());
     for line in text.lines() {
         let mut fields: Vec<&str> = line.split('\t').collect();
         let (function, result) = (fields.remove(0), fields.pop().unwrap());
         if let Some(ours) = drawn(function, &fields) {
             assert_eq!(ours, result, "{line}");
             checked.insert(function);
+        } else {
+            left.insert(function);
         }
     }
-    assert_eq!(checked, BTreeSet::from(["between", "seed_for", "word"]));
+    assert_eq!(checked, BTreeSet::from(["between", "choice", "duration", "one_of", "seed_for", "word"]));
+    assert_eq!(left, BTreeSet::from(["every", "id", "tick"]));
 }
 
 /// Every test and law of every program has one line of `digests.tsv`, and no other name has.

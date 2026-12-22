@@ -7,10 +7,10 @@ use super::machine::{Env, Flow, Halt, Machine};
 use super::reach::Around;
 use super::show::show;
 use super::value::{Failure, Value};
-use crate::node::Expected;
+use crate::node::{Expected, ExprKind};
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::TestId;
+use spec_lang_ir::{EngineOp, TestId};
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
@@ -148,6 +148,7 @@ pub(crate) struct Ctx<'l> {
 pub(crate) fn halt_diag(h: Halt<'_>, lir: &Lir) -> Diag {
     match h {
         Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => *d,
+        Halt::Pass(end) => end.outside(),
         Halt::Fail(f) => {
             Diag::new(Severity::Failure, "F-TEST", format!("failed with {}", show(lir, &Value::Failure(f))))
         }
@@ -189,7 +190,10 @@ impl<'l> Ctx<'l> {
                     };
                     let v = m.eval(&mut Env::default(), value).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
                     match m.conform(&v, &lir.state(state).check) {
-                        Ok(None) => m.world[state.index()] = v,
+                        Ok(None) => {
+                            m.world[state.index()] = v;
+                            m.placed(state).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
+                        }
                         Ok(Some(reason)) => {
                             return Err(Run::Fail(Diag::error(
                                 "E-CLAIM",
@@ -199,6 +203,11 @@ impl<'l> Ctx<'l> {
                         }
                         Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
+                }
+                Given::Do(call)
+                    if matches!(call.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. }) =>
+                {
+                    m.eval(&mut Env::default(), call).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
                 }
                 Given::Do(call) => return Err(refused(call.span, "a call in `@given`")),
                 Given::Install { .. } => return Err(refused(lir.test(t).info.span, "a handler in `@given`")),
@@ -222,7 +231,10 @@ impl<'l> Ctx<'l> {
                     self.running.pop();
                     let name = &lir.test(*parent).info.qualified;
                     match r {
-                        Run::Pass { world, .. } => m.world = world,
+                        Run::Pass { world, .. } => {
+                            m.world = world;
+                            m.around.goes_on = true;
+                        }
                         Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
                             let mut d = Diag::new(
                                 Severity::Blocked,
@@ -250,15 +262,21 @@ impl<'l> Ctx<'l> {
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.
     pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value<'l>>>) -> Ran<'l> {
         match self.given(t) {
-            Ok(mut m) => run_from(&mut m, t, args, self.cfg.digests),
+            Ok(mut m) => run_from(&mut m, t, args, self.cfg),
             Err(run) => Ran { run, record: None },
         }
     }
 }
 
 /// [`Ctx::run_test`] in the world `m` is at. Only this run is on the record: `m` has none before and after.
-fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, digests: bool) -> Ran<'l> {
-    m.record = digests.then(Record::default);
+fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, cfg: Config) -> Ran<'l> {
+    if m.kernel().is_some() {
+        let shown = args.iter().map(|a| a.as_ref().map_or("_".into(), |v| show(m.lir, v)));
+        let run = format!("{}({})", m.lir.test(t).info.qualified, shown.collect::<Vec<_>>().join(", "));
+        m.seed(seed_for(cfg.seed, &format!("{run}#world"), 0));
+        m.around.order = Some(Rng::new(seed_for(cfg.seed, &format!("{run}#order"), 0)));
+    }
+    m.record = cfg.digests.then(Record::default);
     let run = run_body(m, t, args);
     let mut record = m.record.take();
     if let Some(record) = &mut record {
@@ -267,9 +285,15 @@ fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, di
     Ran { run, record }
 }
 
-/// A world as a record has it: every state, in the LIR's order.
+/// The states of a world that a program can see: a kernel's are no part of it.
+pub(crate) fn seen<'l>(lir: &Lir, states: &[Value<'l>]) -> Vec<Value<'l>> {
+    let of = |(state, v): (&State, &Value<'l>)| if state.role == StateRole::Kernel { Value::Unit } else { v.clone() };
+    lir.states.iter().zip(states).map(of).collect()
+}
+
+/// A world as a record has it: every state that a program can see, in the LIR's order.
 pub(crate) fn world(lir: &Lir, states: &[Value<'_>], record: &mut Record) {
-    for (state, v) in lir.states.iter().zip(states) {
+    for (state, v) in lir.states.iter().zip(states).filter(|(s, _)| s.role != StateRole::Kernel) {
         record.value(&state.info.qualified, &show(lir, v));
     }
 }
@@ -341,7 +365,7 @@ fn run_case<'l>(
                 Ok(given) => {
                     m = given;
                     let args = args(&mut m)?;
-                    run_from(&mut m, t, args, ctx.cfg.digests)
+                    run_from(&mut m, t, args, ctx.cfg)
                 }
                 Err(run) => Ran { run, record: None },
             };
@@ -436,11 +460,12 @@ mod tests {
         let mut wanted = Record::default();
         ["2", "m.n = 1", "m.note = \"a\\n\""].iter().for_each(|l| wanted.line(l));
         for digests in [true, false] {
-            let mut m = Ctx::new(&lir, Config::default()).machine().unwrap();
+            let cfg = Config { digests, ..Config::default() };
+            let mut m = Ctx::new(&lir, cfg).machine().unwrap();
             for name in ["refused", "blocked", "wrong"] {
-                assert!(run_from(&mut m, test(name), Vec::new(), digests).run.failure().is_some(), "{name}");
+                assert!(run_from(&mut m, test(name), Vec::new(), cfg).run.failure().is_some(), "{name}");
                 assert_eq!(m.record, None, "{name}");
-                let ran = run_from(&mut m, test("quiet"), Vec::new(), digests);
+                let ran = run_from(&mut m, test("quiet"), Vec::new(), cfg);
                 assert_eq!(ran.record, digests.then(|| wanted.clone()), "after {name}");
             }
         }

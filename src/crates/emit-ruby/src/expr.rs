@@ -113,6 +113,9 @@ impl Fx<'_> {
             | ExprKind::Bytes(_)
             | ExprKind::TryCall(_)
             | ExprKind::Project { .. }
+            | ExprKind::Cast(_)
+            | ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
             | ExprKind::Step { .. }
             | ExprKind::Look { .. }
             | ExprKind::All { .. }

@@ -83,6 +83,20 @@ test a_child_goes_on = {
   log.drop(7) -> ["roll 1 3 4"];
 }
 
+@given(random.seed(7))
+test a_given_seed = {
+  roll() -> ();
+  log.drop(0) -> ["roll 1 -5 4"];
+  new() -> ();
+  log.drop(1) -> ["id Id(5872056862) Id(8526492623)"];
+}
+
+@given(a_given_seed)
+test a_child_of_a_given_seed = {
+  roll() -> ();
+  log.drop(2) -> ["roll 5 2 4"];
+}
+
 law w1(t: Trace[new | roll | secret | wasted]) = t.states.size == t.steps.size + 1;
 
 law w2(t: Trace[new | roll | secret | wasted]) = t.states.size == t.steps.size + 1;

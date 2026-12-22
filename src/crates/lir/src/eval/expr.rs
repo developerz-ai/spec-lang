@@ -5,6 +5,7 @@ use super::show::{interpolate, show};
 use super::value::{Closure, Failure, Value};
 use crate::node::*;
 use crate::program::TypeDef;
+use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +44,11 @@ impl<'l> Machine<'l> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
-            ExprKind::Int(n) => Ok(Value::Int(*n)),
+            ExprKind::Int(n) => Ok(match e.ty {
+                LTy::Time => Value::Time(*n),
+                LTy::Id(_) => Value::Id(*n),
+                _ => Value::Int(*n),
+            }),
             ExprKind::Text(t) => Ok(Value::text(t)),
             ExprKind::Float(_) | ExprKind::Bytes(_) => Err(unsupported(e)),
             ExprKind::Interp(parts) => {
@@ -105,9 +110,9 @@ impl<'l> Machine<'l> {
             }
             ExprKind::Effect { handler, op, name, args } => {
                 let vals = self.eval_all(env, args)?;
-                self.effect(*handler, *op, name, vals, span)
+                self.send(*handler, *op, name, vals, span)
             }
-            ExprKind::EffectRead { handler, op, name } => self.effect(*handler, *op, name, Vec::new(), span),
+            ExprKind::EffectRead { handler, op, name } => self.send(*handler, *op, name, Vec::new(), span),
             ExprKind::Prim { op, args, .. } => self.prim(env, *op, args, span),
             ExprKind::Lambda(l) => {
                 let mut captured = Vec::with_capacity(l.captures.len());
@@ -263,6 +268,7 @@ impl<'l> Machine<'l> {
                     _ => Err(runtime(span, "a range needs Int bounds")),
                 }
             }
+            ExprKind::Emit { .. } | ExprKind::Start { .. } => Err(unsupported(e)),
             ExprKind::TryCall(call) => {
                 let (tag, v) = match self.eval(env, call) {
                     Ok(v) => (spec_lang_ir::OK_TAG, v),
@@ -275,9 +281,17 @@ impl<'l> Machine<'l> {
                 self.task_node(env, e)
             }
             ExprKind::Engine { .. } | ExprKind::Liveness { .. } => self.kernel_node(env, e),
-            ExprKind::Project { .. } | ExprKind::ToData(_) | ExprKind::FromData { .. } | ExprKind::Iter { .. } => {
-                Err(unsupported(e))
+            ExprKind::Project { value, path } => {
+                let v = self.eval(env, value)?;
+                at(&v, path).ok_or_else(|| mismatch(span, "a part that this value does not have"))
             }
+            ExprKind::Cast(x) => match (self.eval(env, x)?, &e.ty) {
+                (Value::Int(n) | Value::Time(n) | Value::Id(n), LTy::Int) => Ok(Value::Int(n)),
+                (Value::Int(n), LTy::Time) => Ok(Value::Time(n)),
+                (Value::Int(n), LTy::Id(_)) => Ok(Value::Id(n)),
+                _ => Err(unsupported(e)),
+            },
+            ExprKind::ToData(_) | ExprKind::FromData { .. } | ExprKind::Iter { .. } => Err(unsupported(e)),
         }
     }
 

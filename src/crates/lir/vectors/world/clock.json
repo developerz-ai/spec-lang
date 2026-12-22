@@ -7,11 +7,12 @@
   {"kind": "rule", "name": "beat", "params": [], "body": [["log", "beat {now}"], ["if", ["lt", ["now"], 40000000000], [], [["fail", "Late"]]]], "on": [["every", 10000000000]]},
   {"kind": "rule", "name": "twice", "params": [], "body": [["log", "a {now}"], ["do", ["call", "tell", []]], ["log", "b {now}"]]}
  ],
+ "durations": [0, 1, 10000000000, 15000000000],
  "laws": [
-  {"name": "w1", "trace": ["tell", "slow", "beat"], "timed": true, "durations": [0, 10000000000, 15000000000]},
-  {"name": "w2", "trace": ["tell", "slow", "beat"], "timed": true, "durations": [0, 10000000000, 15000000000]},
-  {"name": "w3", "trace": ["tell", "slow", "beat"], "timed": true, "durations": [0, 10000000000, 15000000000]},
-  {"name": "only_traced_timers", "trace": ["tell", "beat"], "timed": true, "durations": [0, 10000000000, 15000000000]}
+  {"name": "w1", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
+  {"name": "w2", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
+  {"name": "w3", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
+  {"name": "only_traced_timers", "trace": ["tell", "beat"], "timed": true, "mentions": [1, 40000000000]}
  ],
  "tests": [
   {"name": "starts_at_zero", "given": [], "steps": [{"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 0"]}, {"do": ["call", "twice", []], "gives": ["ok", null], "log": ["a 0", "now 0", "b 0"]}]},

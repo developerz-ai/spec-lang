@@ -8,12 +8,15 @@ rule one(n: 0..=1000000000000000000) -> Int = {
   return n + 10;
 }
 
-rule bad(n: 0..=1000000000000000000) = {
+rule bad(n: 0..=1000000000000000000) -> Int = {
   log.push("never");
   if n == 1 {
     fail First;
   }
-  fail Second;
+  if not (n < 0) {
+    fail Second;
+  }
+  return n;
 }
 
 task long(n: 0..=9) -> Int = {
@@ -29,6 +32,27 @@ task fails_late(n: 0..=9) = {
 
 task no_step(n: 0..=9) = {
   fail NoStep;
+}
+
+task nor_this(n: 0..=9) = {
+  fail NorThis;
+}
+
+task at_once(n: 0..=9) -> Int = {
+  return n;
+}
+
+task both_at_once(n: 0..=9) = {
+  let all_a_b = all(a: no_step(n), b: nor_this(n));
+}
+
+task none_at_once(n: 0..=9) = {
+  let a = race(nor_this(n), no_step(n));
+}
+
+task won_at_once(n: 0..=9) = {
+  let a = race(at_once(5), at_once(6));
+  got(a, b: n);
 }
 
 rule got(a: 0..=1000000000000000000, b: 0..=1000000000000000000) = {
@@ -76,67 +100,115 @@ task nested(n: 0..=9) = {
   one(all_a_b.b);
 }
 
-test both = {
+task in_turn(n: 0..=9) = {
+  let all_a_b = all(a: long(n), b: one(5));
+  let all_c_d = all(c: one(7), d: long(all_a_b.b));
+  got(all_c_d.c, b: all_c_d.d);
+}
+
+rule small(n: 0..=1) -> Int = {
+  log.push("small {n}");
+  return n;
+}
+
+task stops(n: 0..=9) = {
+  let all_a_b = all(a: long(n), b: small(n));
+}
+
+test runs_both = {
   both(1) -> ();
   log.drop(0) -> ["one 5", "one 1", "one 2", "got 1 15"];
   both(3) -> ();
   log.drop(4) -> ["one 5", "one 3", "one 4", "got 3 15"];
 }
 
-test one_fails = {
+test runs_one_fails = {
   one_fails(1) -> fail Second;
-  log.drop(0) -> ["one 1", "one 2"];
+  log.size -> 0;
   one_fails(3) -> fail Second;
-  log.drop(2) -> ["one 3"];
+  log.drop(0) -> ["one 3", "one 4"];
 }
 
-test both_fail = {
-  both_fail(1) -> fail First;
-  log.size -> 0;
+test runs_both_fail = {
+  both_fail(1) -> fail LongOne;
+  log.drop(0) -> ["one 1"];
   both_fail(3) -> fail First;
-  log.size -> 0;
+  log.size -> 1;
 }
 
-test fails_before_a_step = {
+test runs_fails_before_a_step = {
   fails_before_a_step(1) -> fail NoStep;
   log.size -> 0;
   fails_before_a_step(3) -> fail NoStep;
   log.size -> 0;
 }
 
-test first = {
-  first(1) -> ();
-  log.drop(0) -> ["one 1", "one 2", "got 1 0"];
-  first(3) -> ();
-  log.drop(3) -> ["one 3", "one 5", "one 4", "got 3 0"];
+test runs_both_at_once = {
+  both_at_once(1) -> fail NoStep;
+  log.size -> 0;
+  both_at_once(3) -> fail NoStep;
+  log.size -> 0;
 }
 
-test one_left = {
+test runs_none_at_once = {
+  none_at_once(1) -> fail NorThis;
+  log.size -> 0;
+  none_at_once(3) -> fail NorThis;
+  log.size -> 0;
+}
+
+test runs_won_at_once = {
+  won_at_once(1) -> ();
+  log.drop(0) -> ["got 5 1"];
+  won_at_once(3) -> ();
+  log.drop(1) -> ["got 5 3"];
+}
+
+test runs_first = {
+  first(1) -> ();
+  log.drop(0) -> ["one 1", "one 5", "one 2", "got 1 0"];
+  first(3) -> ();
+  log.drop(4) -> ["one 3", "one 4", "got 3 0"];
+}
+
+test runs_one_left = {
   one_left(1) -> ();
   log.drop(0) -> ["one 1", "one 2", "got 1 1"];
   one_left(3) -> ();
   log.drop(3) -> ["one 3", "one 4", "got 3 1"];
 }
 
-test all_lost = {
+test runs_all_lost = {
   all_lost(1) -> fail First;
   log.size -> 0;
   all_lost(3) -> fail First;
   log.size -> 0;
 }
 
-test no_time = {
+test runs_no_time = {
   no_time(1) -> ();
   log.drop(0) -> ["got 7 2"];
   no_time(3) -> ();
   log.drop(1) -> ["got 7 2"];
 }
 
-test nested = {
+test runs_nested = {
   nested(1) -> ();
-  log.drop(0) -> ["one 8", "one 5", "one 1", "one 2", "got 1 15", "one 18"];
+  log.drop(0) -> ["one 8", "one 1", "one 2", "one 5", "got 1 15", "one 18"];
   nested(3) -> ();
-  log.drop(6) -> ["one 3", "one 5", "one 8", "one 4", "got 3 15", "one 18"];
+  log.drop(6) -> ["one 3", "one 6", "one 7", "one 5", "one 4", "got 3 15", "one 6"];
+}
+
+test runs_in_turn = {
+  // E-CLAIM: the test ends here.
+  in_turn(1);
+}
+
+test a_branch_that_stops = {
+  stops(1) -> ();
+  log.drop(0) -> ["one 1", "small 1", "one 2"];
+  // E-CLAIM: the test ends here.
+  stops(2);
 }
 
 test started_0 = {

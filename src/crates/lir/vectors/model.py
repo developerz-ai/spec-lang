@@ -13,6 +13,7 @@ GOLDEN = 0x9E3779B97F4A7C15
 SECOND = 10**9
 CONFLICTS = 5
 SETTLE = 100_000
+FALLEN = 100
 
 
 # ---- chance ----
@@ -54,6 +55,61 @@ def fnv(text, h=0xCBF29CE484222325):
     for b in text.encode():
         h = ((h ^ b) * 0x100000001B3) & M64
     return h
+
+
+class Draw:
+    """The arguments of one call, all of them ranges: "Generation" of the README, as far as that goes. `held` are the
+    numbers in the world."""
+
+    def __init__(self, rng, mentioned, held):
+        self.rng, self.mentioned, self.held, self.drawn = rng, mentioned, held, []
+
+    def of(self, lo, hi):
+        n = self.again((lo, hi))
+        if n is None:
+            n = self.fresh(lo, hi)
+        self.drawn.append(((lo, hi), n))
+        return n
+
+    def pick(self, xs):
+        return xs[self.rng.below(len(xs))] if xs else None
+
+    def again(self, ends):
+        """One drawn for a parameter of the same type. The world holds none of such a type, and there is no constant."""
+        same = [n for of, n in self.drawn if of == ends]
+        if self.rng.below(8) not in (2, 3) or not same:
+            return None
+        return same[-1] if self.rng.chance(1, 2) else self.pick(same)
+
+    def fresh(self, lo, hi):
+        way = self.rng.below(16)
+        if way < 3:
+            n = self.pick([lo, hi, lo + 1, hi - 1])
+        elif way < 7:
+            n = self.near()
+        elif way < 10:
+            low = 1 << self.rng.below(min(max((hi - lo).bit_length(), 1), 126))
+            away = self.rng.between(low, 2 * low - 1)
+            n = hi - away if hi <= 0 else max(lo, 0) + away
+        else:
+            n = self.rng.between(lo, hi)
+        return n if n is not None and lo <= n <= hi else self.rng.between(lo, hi)
+
+    def known(self):
+        first = (0, 0, 1, 2)[self.rng.below(4)]
+        all_ = [self.mentioned, self.held, [n for _, n in self.drawn]]
+        return self.pick(next((ns for ns in all_[first:] + all_[:first] if ns), []))
+
+    def near(self):
+        n = self.known()
+        way = self.rng.below(8)
+        if way == 0:
+            n -= self.known()
+        elif way == 1:
+            n *= self.rng.between(2, 50)
+        elif way > 4:
+            n += -1 if way == 5 else 1
+        return n
 
 
 def seed_for(base, name, index):
@@ -299,8 +355,8 @@ class World:
     @staticmethod
     def bound(d, args):
         """The parameters by name, each inside its type."""
-        for (name, (lo, hi)), v in zip(d["params"], args, strict=True):
-            if not lo <= v <= hi:
+        for p, v in zip(d["params"], args, strict=True):
+            if not p[1][0] <= v <= p[1][1]:
                 raise Stop("E-CLAIM")
         return dict(zip([p[0] for p in d["params"]], args))
 
@@ -403,14 +459,17 @@ class World:
             if d["kind"] == "task":
                 return (yield Step(lambda: self.outcome(args[0], values)))
             return self.call(args[0], values)
+        # The arguments are no step: they are evaluated when the step is reached, which may be before it is made.
+        given = {"start": args[1:], "send": [args], "ask": [args]}.get(what, [[]])
+        given = [self.value(env, a) for a in given[0]]
         acts = {
-            "start": lambda: self.start(args[0], [self.value(env, a) for a in args[1]]) and None,
+            "start": lambda: self.start(args[0], given) and None,
             "now": lambda: self.now,
             "id": self.fresh,
             "int": lambda: self.random_int(*args),
             "token": self.token,
-            "send": lambda: self.outside(self.value(env, args[0]), True),
-            "ask": lambda: self.outside(self.value(env, args[0]), False),
+            "send": lambda: self.outside(given[0], True),
+            "ask": lambda: self.outside(given[0], False),
         }
         act = acts[what]
         if d["kind"] == "task" and what == "start":
@@ -509,7 +568,7 @@ class World:
         for d in self.prog["decls"]:
             if ["event", event] in d.get("on", []):
                 names = self.prog["events"][event]
-                given = [args[names.index(p[0])] for p in d["params"]]
+                given = [args[names.index(p[0])] if p[0] in names else None for p in d["params"]]
                 self.queue.append({"commit": self.commits, "to": d["name"], "args": given, "event": True})
 
     def ready(self):
@@ -534,12 +593,16 @@ class World:
         self.deliver(thing)
 
     def deliver(self, item):
-        d = self.decls[item["to"]]
+        d, env = self.decls[item["to"]], {}
+        for p, v in zip(d["params"], item["args"]):
+            # What the event does not give has its default, which may name the parameters before it.
+            env[p[0]] = self.value(env, p[2]) if v is None else v
+        args = list(env.values())
         try:
             if d["kind"] == "task":
-                self.begin(d["name"], item["args"])
+                self.begin(d["name"], args)
             else:
-                self.outcome(d["name"], item["args"])
+                self.outcome(d["name"], args)
         except Fail:
             pass
 
@@ -698,17 +761,18 @@ class World:
         if timers:
             for i, t in enumerate(self.timers):
                 if self.fires is None or t["rule"] in self.fires:
-                    found.append((t["due"], (0, order[t["rule"]], 0), i, lambda t=t: self.fire(t)))
+                    found.append((t["due"], (order[t["rule"]], 1, 0), i, lambda t=t: self.fire(t)))
+        flow_at = self.prog.get("flow_at", len(order))
         for i, edge in enumerate(self.prog.get("flow", [])):
             if "after" in edge:
                 for key, at in self.since.items():
                     if self.rows[key] == edge["from"]:
                         act = lambda i=i, key=key: self.expire(i, key)
-                        found.append((at + edge["after"], (1, i, 0), key, act))
+                        found.append((at + edge["after"], (flow_at, 0, i), key, act))
         for by_key in self.runs.values():
             for r in by_key.values():
                 if not r.ended and r.wakes is not None:
-                    found.append((r.wakes, (0, order[r.task], 1), r.number, lambda r=r: self.wake(r)))
+                    found.append((r.wakes, (order[r.task], 1, 1), r.number, lambda r=r: self.wake(r)))
         return sorted(found, key=lambda x: x[:3])
 
     def fire(self, timer):
@@ -727,13 +791,16 @@ class World:
     def advance(self, d, pick):
         if d < 0:
             raise Stop("E-CLAIM")
-        target = self.now + d
+        target, fell = self.now + d, 0
         while True:
             due = self.due()
             if not due or due[0][0] > target:
                 break
             self.first_due(due, pick)
             self.settle(pick)
+            fell += 1
+            if self.steps is not None and fell == FALLEN:
+                return
         self.at(target)
 
     def first_due(self, due, pick):

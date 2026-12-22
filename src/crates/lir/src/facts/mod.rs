@@ -18,7 +18,7 @@ use crate::prim::Prim;
 use crate::program::{Body, Contract, Field, Guard, Lir, Param, TypeDecl, TypeDef};
 use crate::ty::{ClaimId, DTy, LTy};
 use crate::walk;
-use spec_lang_ir::{FnId, HandlerId, RuleId, TypeId};
+use spec_lang_ir::{FnId, HandlerId, RuleId, RuleKind, TypeId};
 use std::collections::BTreeSet;
 
 /// The facts of one program. The public tables are indexed by id; an entry is what evaluating the declaration can do:
@@ -128,7 +128,7 @@ impl Facts {
         for (i, d) in lir.rules.iter().enumerate() {
             let contracts = Contracts { pre: &d.pre, olds: &d.olds, post: &d.post };
             let mut new = self.callable(&d.params, &d.guards, contracts, &d.body, d.result_check.as_ref());
-            if d.replay.is_some() || d.task.is_some() {
+            if d.replay.is_some() || d.kind == RuleKind::Task {
                 new.add(&self.anything);
             }
             set(&mut self.rules[i], recursive(new, Callee::Rule(RuleId(id32(i)))));
@@ -217,11 +217,13 @@ impl Facts {
     pub fn check(&self, d: &DTy) -> Effects {
         let mut fx = Effects::default();
         match d {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Func(..) | DTy::Trace(_) => {}
-            DTy::Range { .. }
+            // A value of one of these was made of this type, and a number was held to its size where it was computed.
+            DTy::Unit
+            | DTy::Bool
+            | DTy::Int
+            | DTy::Text
             | DTy::Time
             | DTy::Decimal { .. }
-            | DTy::Word(_)
             | DTy::Id(_)
             | DTy::Date
             | DTy::Url
@@ -229,8 +231,13 @@ impl Facts {
             | DTy::Regex
             | DTy::Float
             | DTy::Bytes
-            | DTy::Data => fx.stops = true,
-            DTy::Qty(t, _) | DTy::Between { of: t, .. } | DTy::FloatRange { of: t, .. } | DTy::Len { of: t, .. } => {
+            | DTy::Data
+            | DTy::Func(..)
+            | DTy::Trace(_)
+            | DTy::Unchecked(_) => {}
+            DTy::Range { .. } | DTy::Word(_) => fx.stops = true,
+            DTy::Qty(t, _) => fx = self.check(t),
+            DTy::Between { of: t, .. } | DTy::FloatRange { of: t, .. } | DTy::Len { of: t, .. } => {
                 fx = self.check(t);
                 fx.stops = true;
             }
@@ -401,8 +408,11 @@ impl Facts {
             }
             ExprKind::Match { scrutinee, arms } => fx.stops = !self.covers(&scrutinee.ty, arms),
             ExprKind::Hole(_) => fx.blocks = true,
+            ExprKind::Cast(_) => fx.stops = matches!(e.ty, LTy::Word(_)),
+            ExprKind::Project { .. } => fx.stops = true,
             // Not looked into: never too little.
-            ExprKind::Project { .. }
+            ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
             | ExprKind::Step { .. }
             | ExprKind::Look { .. }
             | ExprKind::All { .. }

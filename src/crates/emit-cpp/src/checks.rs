@@ -128,7 +128,8 @@ impl<'g, 'a> Gens<'g, 'a> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
-            | DTy::Func(..) => format!("return {UNPRINTED};"),
+            | DTy::Func(..)
+            | DTy::Unchecked(_) => format!("return {UNPRINTED};"),
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
         }
     }

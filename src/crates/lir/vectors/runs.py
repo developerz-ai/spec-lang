@@ -1,6 +1,6 @@
 """Runs the checks of a program on `model.py`: what each step gives, and the digest of each check
 (`scripts/corpus/README.md`, "The digest")."""
-from model import Fail, Rng, Stop, World, choice, duration, fnv, seed_for
+from model import Draw, Fail, Rng, Stop, World, choice, duration, fnv, seed_for
 
 PREFIX, STEPS, SETTLED = 10, 40, 100
 
@@ -41,7 +41,8 @@ def show_reply(end):
 
 
 def uses_rows(prog):
-    return "flow" in prog or '"put"' in str(prog).replace("'", '"')
+    given = [g[0] for t in prog.get("tests", []) for g in t["given"]]
+    return "flow" in prog or "rows" in given or '"put"' in str(prog).replace("'", '"')
 
 
 def world_lines(prog, w):
@@ -146,14 +147,13 @@ def trace_zero(prog, law, seed=0):
     rng = Rng(seed_for(seed, path, 0))
     w = World(prog, seed_for(seed, f"{path}#world", 0))
     w.whole = False
-    timed = {d["name"] for d in prog["decls"] if any(t[0] != "event" for t in d.get("on", []))}
-    not_first = timed | listeners(prog, [d["name"] for d in prog["decls"]])
+    not_first = timers(prog) | listeners(prog, [d["name"] for d in prog["decls"]])
     rules = [d["name"] for d in prog["decls"] if d["kind"] == "rule" and d["name"] not in not_first]
-    not_called = timed | listeners(prog, caused(prog, [name for name in law["trace"] if name != "crash"]))
+    not_called = timers(prog) | listeners(prog, caused(prog, set(law["trace"]) - {"crash"}))
     calls = [name for name in law["trace"] if name not in not_called]
-    led = rng.below(PREFIX + 1)
+    led, ints = rng.below(PREFIX + 1), mentioned(prog, law)
     for _ in range(led if rules else 0):
-        call(w, draw_call(rng, prog, rules))
+        call(w, draw_call(rng, w, rules, ints))
         for _ in range(SETTLED):
             ready = w.ready()
             if not ready:
@@ -161,14 +161,15 @@ def trace_zero(prog, law, seed=0):
             w.perform(ready[rng.one_of(len(ready))], rng.one_of)
     w.queue, w.again, w.steps = [], [], []
     w.runs = {t: {k: r for k, r in by_key.items() if r.ended} for t, by_key in w.runs.items()}
-    w.fires = {name for name in law["trace"] if name in timed}
+    w.fires = {name for name in law["trace"] if name in timers(prog)}
     w.answers = lambda: answer(rng, "crash" in law["trace"])
     calls = [name for name in calls if name != "crash"]
+    passes, near = timed(prog, law), lengths(prog)
     for _ in range(STEPS):
         view = {
             "call": len(calls),
             "ready": len(w.ready()),
-            "advance": int(law.get("timed", False)),
+            "advance": int(passes),
             "again": len(w.again),
             "crash": int("crash" in law["trace"]),
         }
@@ -177,7 +178,7 @@ def trace_zero(prog, law, seed=0):
             break
         kind, n = next_
         if kind == "call":
-            call(w, draw_call(rng, prog, calls))
+            call(w, draw_call(rng, w, calls, ints))
         elif kind == "ready":
             w.perform(w.ready()[n], rng.one_of)
         elif kind == "again":
@@ -189,9 +190,62 @@ def trace_zero(prog, law, seed=0):
             if due and rng.below(2) == 0:
                 w.first_due(due, rng.one_of)
             else:
-                w.advance(max(1, duration(rng, law["durations"])), rng.one_of)
+                w.advance(max(1, duration(rng, near)), rng.one_of)
     steps = [f"{show_call(prog, name, args)} -> {show_reply(end)}" for name, args, end in w.steps]
     return steps + world_lines(prog, w)
+
+
+def timers(prog):
+    """The rules and tasks that time calls."""
+    return {d["name"] for d in prog["decls"] if any(t[0] != "event" for t in d.get("on", []))}
+
+
+def reads_clock(d):
+    return any(x == "now" or isinstance(x, str) and "{now}" in x for x in atoms(d))
+
+
+def atoms(x):
+    if isinstance(x, dict):
+        x = [v for k, v in x.items() if k not in ("name", "kind")]
+    if isinstance(x, (list, tuple)):
+        for y in x:
+            yield from atoms(y)
+    else:
+        yield x
+
+
+def timed(prog, law):
+    """Whether time makes a difference in a law: it traces a timer, or what it causes reads the clock, moves a record
+    that has a deadline, or runs."""
+    reached = [d for d in prog["decls"] if d["name"] in caused(prog, set(law["trace"]) - {"crash"})]
+    deadline = any("after" in e for e in prog.get("flow", []))
+    writes = any(op in ("put", "move", "drop") for d in reached for op in atoms(d["body"]))
+    return bool(
+        timers(prog) & set(law["trace"])
+        or any(reads_clock(d) or d["kind"] == "task" for d in reached)
+        or deadline and writes
+    )
+
+
+def lengths(prog):
+    """0 and every length of time that a declaration names, which for one that reads the clock is the 1 ns it divides
+    by."""
+    found = {0}
+    for d in prog["decls"]:
+        found |= {1} if reads_clock(d) else set()
+        found |= {t[1] for t in d.get("on", []) if t[0] == "every"}
+        found |= {r["backoff"] for r in d.get("retry", []) if isinstance(r.get("backoff"), int)}
+        found |= {d["within"][0]} if "within" in d else set()
+        found |= {limit for limit in timeouts(d["body"]) if limit is not None}
+    return sorted(found | {e["after"] for e in prog.get("flow", []) if "after" in e})
+
+
+def timeouts(x):
+    if isinstance(x, (list, tuple)):
+        if len(x) == 3 and x[0] == "race":
+            yield x[2]
+        for y in x:
+            yield from timeouts(y)
 
 
 def said(prog, name, what):
@@ -229,16 +283,40 @@ def answer(rng, crash):
     return "reply" if n < 5 else ["lose reply", "lose request", "crash" if crash else "reply"][n - 5]
 
 
-def draw_call(rng, prog, names):
+def mentioned(prog, law):
+    """The whole numbers written in a law, which here is a 1, and in all it reaches: its start rules, what its trace
+    causes, what these call. Not a length of time, and not how often a task tries again."""
+    decls = {d["name"]: d for d in prog["decls"]}
+    not_first = timers(prog) | listeners(prog, decls)
+    todo = caused(prog, set(law["trace"]) - {"crash"})
+    todo |= {n for n, d in decls.items() if d["kind"] == "rule" and n not in not_first}
+    reached, found = set(), {1}
+    while todo:
+        d = decls[todo.pop()]
+        reached.add(d["name"])
+        todo |= (said(prog, d["name"], ["call", "start"]) | {c["exhausted"] for c in d.get("retry", []) if c.get("exhausted")}) - reached
+        for name, ends, *default in d["params"]:
+            found |= {*ends, *numbers(default)}
+        found |= {n for part in ("body", "access", "guards", "key") for n in numbers(d.get(part))}
+        # `next_tick` of core, which the note calls.
+        found |= {n for t in d.get("on", []) if t[0] == "tick" for n in (t[1], 1000, 10**9)}
+    # `-5` is written with a 5.
+    return sorted(found | {-n for n in found if n < 0})
+
+
+def numbers(x):
+    """The numbers of an expression or of statements; the limit of a `race` is a length of time."""
+    if isinstance(x, (list, tuple)):
+        for y in x[:2] if len(x) == 3 and x[0] == "race" else x:
+            yield from numbers(y)
+    elif isinstance(x, int) and not isinstance(x, bool):
+        yield x
+
+
+def draw_call(rng, w, names, ints):
     name = names[rng.below(len(names))]
-    params = next(d for d in prog["decls"] if d["name"] == name)["params"]
-    return name, [draw_arg(rng, *p[1]) for p in params]
-
-
-def draw_arg(rng, lo, hi):
-    if rng.chance(1, 5):
-        return lo if rng.chance(1, 2) else hi
-    return rng.between(lo, hi)
+    draw = Draw(rng, ints, [key for key in sorted(w.rows)])
+    return name, [draw.of(*p[1]) for p in w.decls[name]["params"]]
 
 
 def call(w, named):

@@ -1,0 +1,29 @@
+// In a trace an advance ends when 100 things have fallen due in it, in a test it does not.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+@on(every(1000000000ns))
+rule beat() = {
+  if not (now().div(1ns, floor) < 100000000000) {
+    log.push("beat {now().div(1ns, floor)}");
+  }
+}
+
+@on(every(1000000000000ns))
+rule seldom() = {
+  log.push("seldom {now().div(1ns, floor)}");
+}
+
+test a_test_goes_on = {
+  clock.advance(103000000000ns);
+  log.drop(0) -> ["beat 100000000000", "beat 101000000000", "beat 102000000000", "beat 103000000000"];
+}
+
+law w1(t: Trace[beat | seldom]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[beat | seldom]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[beat | seldom]) = t.states.size == t.steps.size + 1;
+
+law one_of_them(t: Trace[seldom]) = t.states.size == t.steps.size + 1;

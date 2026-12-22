@@ -45,3 +45,7 @@ test after_an_hour = {
 }
 
 law w1(t: Trace[third | many]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[third | many]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[third | many]) = t.states.size == t.steps.size + 1;

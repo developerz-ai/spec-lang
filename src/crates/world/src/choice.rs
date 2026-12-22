@@ -10,8 +10,12 @@ pub struct View {
     pub calls: bool,
     /// How many things wait to run.
     pub ready: u32,
+    /// Time passes.
+    pub timed: bool,
     /// How many deliveries that were made may come once more.
     pub again: u32,
+    /// The process may stop.
+    pub crash: bool,
 }
 
 /// What happens next.
@@ -21,26 +25,51 @@ pub enum Kind {
     Call,
     /// The n-th thing that waits runs.
     Ready(u32),
+    /// Time passes.
+    Advance,
     /// The n-th delivery that was made comes once more.
     Again(u32),
+    /// The process stops.
+    Crash,
 }
 
 /// One of what `view` allows, `None` when that is nothing: `below(sum of the weights)` among the kinds it allows, in the
 /// order of [`Kind`], then [`one_of`] how many there are. Where only a call is possible nothing is drawn.
 pub fn draw(rng: &mut Rng, view: &View) -> Option<Kind> {
-    let weights = [(4, u32::from(view.calls)), (4, view.ready), (1, view.again)];
-    let [call, ready, again] = weights.map(|(weight, n)| if n > 0 { weight } else { 0 });
-    if ready + again == 0 {
+    let kinds = [
+        (4, u32::from(view.calls), Kind::Call),
+        (4, view.ready, Kind::Ready(0)),
+        (2, u32::from(view.timed), Kind::Advance),
+        (1, view.again, Kind::Again(0)),
+        (1, u32::from(view.crash), Kind::Crash),
+    ];
+    let possible = || kinds.iter().filter(|(_, n, _)| *n > 0);
+    if possible().count() == usize::from(view.calls) {
         return view.calls.then_some(Kind::Call);
     }
-    let at = rng.below(call + ready + again);
-    Some(if at < call {
-        Kind::Call
-    } else if at < call + ready {
-        Kind::Ready(one_of(rng, view.ready))
-    } else {
-        Kind::Again(one_of(rng, view.again))
-    })
+    let mut at = rng.below(possible().map(|(weight, _, _)| weight).sum());
+    for (weight, n, kind) in possible() {
+        if at < *weight {
+            return Some(match kind {
+                Kind::Ready(_) => Kind::Ready(one_of(rng, *n)),
+                Kind::Again(_) => Kind::Again(one_of(rng, *n)),
+                alone => *alone,
+            });
+        }
+        at -= weight;
+    }
+    None
+}
+
+/// A length of time near one that the program names, in nanoseconds: one of them, one more, one less, or any up to twice
+/// the longest.
+pub fn length(rng: &mut Rng, named: &[i128]) -> i128 {
+    let how = rng.below(4);
+    if how == 3 {
+        return rng.between(0, named.iter().max().copied().unwrap_or(0).saturating_mul(2));
+    }
+    let near = rng.pick(named).copied().unwrap_or(0);
+    near.saturating_add([0, 1, -1][how as usize]).max(0)
 }
 
 /// One of `0..n`: `below(n)`, and nothing is drawn of one.
@@ -90,8 +119,9 @@ mod tests {
             kinds
         };
         let all = [Kind::Again(0), Kind::Call, Kind::Ready(0), Kind::Ready(1), Kind::Ready(2)];
-        assert_eq!(seen(View { calls: true, ready: 3, again: 1 }), all);
-        assert_eq!(seen(View { calls: false, ready: 0, again: 2 }), [Kind::Again(0), Kind::Again(1)]);
+        assert_eq!(seen(View { calls: true, ready: 3, again: 1, ..View::default() }), all);
+        assert_eq!(seen(View { again: 2, ..View::default() }), [Kind::Again(0), Kind::Again(1)]);
+        assert_eq!(seen(View { timed: true, crash: true, ..View::default() }), [Kind::Advance, Kind::Crash]);
         let mut picks = Picks::Drawn(Rng::new(1));
         let picked: std::collections::BTreeSet<u32> = (0..100).map(|_| picks.pick(3)).collect();
         assert_eq!(picked.len(), 3);

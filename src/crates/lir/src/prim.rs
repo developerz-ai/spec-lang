@@ -139,8 +139,8 @@ prims! {
 
     IntDivRound = "int.div_round", "(Int, Int, Rounding) -> Int", "the exact quotient, rounded; divisor 0 fails DivByZero; overflow stops E-RUNTIME";
     IntWrap = "int.wrap", "(Int, bits: Int, signed: Bool) -> Int", "the low `bits` bits, read as two's complement when signed; `bits` and `signed` are literals";
-    IntWrapMul = "int.wrap_mul", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact product, which may pass 128 bits";
-    IntWrapPow = "int.wrap_pow", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact power; a negative exponent stops E-CLAIM";
+    IntWrapMul = "int.wrap_mul", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact product, which may pass 128 bits; `bits` and `signed` are literals";
+    IntWrapPow = "int.wrap_pow", "(Int, Int, bits: Int, signed: Bool) -> Int", "`int.wrap` of the exact power; a negative exponent stops E-CLAIM; `bits` and `signed` are literals";
     IntTrailingZeros = "int.trailing_zeros", "(Int, bits: Int) -> Int", "zero bits below the lowest 1 of the low `bits` bits; of 0, `bits`";
     IntLeadingZeros = "int.leading_zeros", "(Int, bits: Int) -> Int", "zero bits above the highest 1 of the low `bits` bits; of 0, `bits`";
     IntCountOnes = "int.count_ones", "(Int, bits: Int) -> Int", "the 1s among the low `bits` bits";
@@ -159,7 +159,7 @@ prims! {
     ExactLe = "exact.le", "(Exact, Exact) -> Bool", "a <= b";
     ExactGt = "exact.gt", "(Exact, Exact) -> Bool", "a > b";
     ExactGe = "exact.ge", "(Exact, Exact) -> Bool", "a >= b";
-    ExactRound = "exact.round", "(Exact, scale: Int, Rounding) -> Int", "x * 10^scale, rounded: a decimal of that scale";
+    ExactRound = "exact.round", "(Exact, scale: Int, Rounding) -> Int", "x * 10^scale, rounded: a decimal of that scale; `scale` is a literal";
     ExactSum = "exact.sum", "(List[Exact]) -> Exact", "the sum, 0 when empty";
 
     FloatRatio = "float.ratio", "(Int, Int) -> Float", "the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a";

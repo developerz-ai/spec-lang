@@ -8,7 +8,7 @@ use crate::{DTy, LTy, Prim};
 use spec_lang_ir::{ModuleId, RuleKind, TypeId};
 use spec_lang_syntax::{FileId, SourceMap, Span};
 
-fn nowhere() -> Span {
+pub(crate) fn nowhere() -> Span {
     Span { file: FileId(0), lo: 0, hi: 0 }
 }
 

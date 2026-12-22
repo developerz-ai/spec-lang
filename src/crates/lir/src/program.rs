@@ -60,6 +60,18 @@ pub struct Lir {
 }
 
 impl Lir {
+    /// `under`, and then `strategy`: why something that a pass makes stands where it does.
+    pub fn via(&mut self, under: Via, strategy: &str) -> Via {
+        let mut chain = self.vias.get(usize::from(under.0)).cloned().unwrap_or_default();
+        chain.push(strategy.to_string());
+        let at = self.vias.iter().position(|v| *v == chain).unwrap_or_else(|| {
+            self.vias.push(chain);
+            self.vias.len() - 1
+        });
+        // A program has as many chains as passes, never 2^16.
+        Via(u16::try_from(at).unwrap_or(u16::MAX))
+    }
+
     pub fn ty(&self, id: TypeId) -> &TypeDecl {
         &self.types[id.index()]
     }
@@ -321,6 +333,13 @@ impl Body {
             Body::Extern(_) | Body::Template => None,
         }
     }
+
+    pub(crate) fn expr_mut(&mut self) -> Option<&mut Expr> {
+        match self {
+            Body::Expr(e) | Body::Machine(e) => Some(e),
+            Body::Extern(_) | Body::Template => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -450,26 +469,17 @@ impl GuardKind {
     }
 }
 
-/// The first reply under a key is kept in `replies`; the same key with other arguments fails `KeyReused`.
+/// `@idempotent(key)`: the first reply under a key is the reply of every later call; the same key with other arguments
+/// fails `KeyReused`. Of a task: a key has one run. `expand` makes tables and rules of it.
 #[derive(Debug)]
 pub struct Replay {
     pub key: Expr,
-    /// A state of the kernel: `Map[key, (arguments, reply)]`.
-    pub replies: StateId,
 }
 
-/// Steps, each done once: what a stop interrupts goes on from there (card, Rules and effects).
+/// What a task says of its runs. `expand` makes tables and rules of it.
 #[derive(Debug)]
 pub struct Task {
-    /// How many sites its body has ([`crate::node::ExprKind::Step`]).
-    pub sites: u32,
     pub retry: Vec<Retry>,
-    /// A state of the kernel: `Map[key, Run]`.
-    pub runs: StateId,
-    /// A record: arguments, attempt, began, due, journal, how far it is.
-    pub run: TypeId,
-    /// A sum with one variant per site, which holds what that step gave.
-    pub entry: TypeId,
 }
 
 /// `@retry(5, on: Unreachable, backoff: exponential, exhausted: give_up)`: the first that names the error applies.
@@ -498,10 +508,6 @@ pub struct Flow {
     pub record: TypeId,
     pub field: u32,
     pub edges: Vec<Edge>,
-    /// Every place a record of this type can stand in.
-    pub places: Vec<FlowPlaces>,
-    /// `fn (from, to, via) -> Bool`, made by the lowering.
-    pub legal: FnId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -518,71 +524,102 @@ pub struct Edge {
     pub span: Span,
 }
 
-#[derive(Debug)]
-pub struct FlowPlaces {
-    pub state: StateId,
-    pub path: Vec<Hop>,
-    /// A state of the kernel, `Map[keys on the way, Time]`: since when each place is where it is. Only when an edge has
-    /// `after`.
-    pub since: Option<StateId>,
-}
-
-/// One step on the way from a state to each record of a type in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hop {
-    Field(u32),
-    VariantField { tag: u32, index: u32 },
-    MapValue,
-    ListItem,
-    SetItem,
-    Some,
-    TupleItem(u32),
-}
-
-/// Events, deadlines, timers and runs as ordinary states of [`StateRole::Kernel`], so that commit, rollback and stores
-/// need nothing of their own for them.
+/// What waits and what falls due, as ordinary states, functions and rules of a module `kernel`, which `expand` makes: so
+/// commit, rollback and stores need nothing of their own for them. This says which is which, to a runtime that performs
+/// what comes next (`README.md`, In the LIR).
 #[derive(Debug)]
 pub struct Kernel {
     /// `Time`.
     pub now: StateId,
-    /// `List[Queued]`.
-    pub queue: StateId,
-    /// A record: commits, the next number in the queue, the next start, the next id, entropy.
+    /// The record `Counters(commits, starts, ids, seed, words)`.
     pub counters: StateId,
-    /// A record: number, commit, due, attempt, item.
-    pub queued: TypeId,
-    /// A sum: variant i is what `dispatch[i]` carries.
+    /// `List[Queued(commit, item)]`.
+    pub queue: StateId,
+    /// The type of an item, a sum.
     pub item: TypeId,
-    pub dispatch: Vec<Dispatch>,
-    /// In source order: the order of what falls due at one time.
+    /// What variant `i` of an item waits for.
+    pub waits: Vec<Wait>,
+    /// `fn () -> List[Turn]`: what may run now. Variant 0 is an item, `(at)` in the queue; variant `i + 1` a run of
+    /// `runs[i]`, `(number, key)`.
+    pub ready: FnId,
+    /// `rule (at: Int) -> Queued`: takes one out of the queue.
+    pub take: RuleId,
+    /// `fn () -> List[Due(at: Time, what: What)]`: what falls due, the first first.
+    pub due: FnId,
+    /// What variant `i` of a `What` is.
+    pub falls: Vec<Fall>,
     pub timers: Vec<Timer>,
-    /// `List[Dead]`, when the program reads `tasks.dead`.
-    pub dead: Option<StateId>,
+    /// `rule (to: Time)`: sets `now`; each timer is due next at its first time after it.
+    pub set: RuleId,
+    /// `rule ()`: what is still under way is gone, the queue and the runs that live. A trace begins with it.
+    pub forget: RuleId,
+    /// `core.crash()`: the call that a crash is in a trace. Only when a law names it.
+    pub crash: Option<RuleId>,
+    /// One per task.
+    pub runs: Vec<TaskRuns>,
+    /// What a step gave: one variant for each site, `(gave: Outcome)`, then the last, `(at: Time)`, when a block began.
+    pub entry: TypeId,
+    /// One per state that holds places of a flow with an edge that has `after`.
+    pub since: Vec<Since>,
 }
 
-/// What happens when an item of the queue is taken.
+/// Who an item of the queue calls. Its fields are the arguments of the parameters that `given` names, in order; any
+/// other parameter takes its default.
+#[derive(Clone, Debug)]
+pub struct Wait {
+    /// `None`: a call that a run left behind.
+    pub event: Option<EventId>,
+    pub rule: RuleId,
+    pub given: Vec<bool>,
+}
+
+/// Something that falls due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dispatch {
-    /// The arguments of an event, for one listener.
-    Deliver { event: EventId, rule: RuleId },
-    /// `kernel.timers[i]`: queued again when it is taken.
-    Fire { timer: u32 },
-    /// The key of the place; nothing happens when the place has moved on.
-    Deadline { flow: FlowId, edge: u32 },
-    /// The key of a run.
-    Run { task: RuleId },
-    /// The `exhausted` rule of a task.
-    Call { rule: RuleId },
-    /// An effect outside of a rule: after its commit, without a reply.
-    Send { handler: HandlerId, op: u32 },
+pub enum Fall {
+    /// `timers[i]`; without fields.
+    Timer(u32),
+    /// The rule of a deadline: its arguments are the fields.
+    Deadline(RuleId),
+    /// A run of `runs[i]` whose backoff is over: `(number, key)`.
+    Wake(u32),
 }
 
-/// `next(after, args..)` is the first due time later than `after`.
-#[derive(Debug)]
+/// `rule` is called, or started when it is a task, after `fired`, a rule without parameters that says when it is due next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timer {
     pub rule: RuleId,
-    pub next: FnId,
-    pub args: Vec<Expr>,
+    pub fired: RuleId,
+}
+
+/// The runs of a task, by key, and what takes one from its start to its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaskRuns {
+    pub task: RuleId,
+    /// `Map[key, Run(number, key, args, attempt, tries, began, sleeps, journal, end)]`.
+    pub runs: StateId,
+    /// `rule (the task's parameters) -> Started`: `Began(key) | Joined | Known(reply)`.
+    pub start: RuleId,
+    /// `rule (key)`: the attempt begins now.
+    pub began: RuleId,
+    /// `fn (key, path: List[Int]) -> Option[Entry]`: what the step at `path` gave.
+    pub noted: FnId,
+    /// `rule (key, path, entry)`.
+    pub note: RuleId,
+    /// `rule (key)`: it sleeps no more.
+    pub wake: RuleId,
+    /// `rule (key, reply)`: the run ended well.
+    pub well: RuleId,
+    /// `rule (key, error, shown, direct) -> Bool`: an attempt failed. True: so did the run.
+    pub failed: RuleId,
+}
+
+/// `stays(value of state, now)` is what `since` holds when `state` is written from outside every rule: each place took its
+/// variant now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Since {
+    pub state: StateId,
+    pub since: StateId,
+    pub stays: FnId,
 }
 
 #[derive(Debug)]
@@ -619,10 +656,14 @@ pub struct Law {
     pub params: Vec<Param>,
     /// Which parameter is the trace. `None`: the law is of one world.
     pub trace: Option<usize>,
-    /// The rules the trace calls.
+    /// The rules the trace calls. After `expand`, neither one of a timer nor one that listens to an event which the
+    /// trace emits: those run when their time or their event comes.
     pub traced: Vec<RuleId>,
+    /// Of the rules the law names, those of timers: the only ones that fire in its trace. Made by `expand`.
+    pub fires: Vec<RuleId>,
     /// The rules that may build a reached start world: every rule of the
-    /// traced rules' modules that cannot reach a foreign body.
+    /// traced rules' modules that cannot reach a foreign body. After `expand`, no task, no rule of a timer and none that
+    /// listens to an event the program emits.
     pub start_rules: Vec<RuleId>,
     /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other law is judged on each prefix.
     pub whole_decides: bool,

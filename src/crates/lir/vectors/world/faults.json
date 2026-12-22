@@ -9,9 +9,12 @@
   {"kind": "rule", "name": "listen", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "listen {n}"]], "on": [["event", "made"]]},
   {"kind": "rule", "name": "nothing", "params": [], "body": [["let", "a", ["int", 5, 4]], ["log", "never"]]}
  ],
+ "durations": [0],
+ "laws": [],
  "tests": [
   {"name": "four_times_is_nothing", "given": [], "steps": [{"do": ["conflict", 4], "gives": null, "log": []}, {"do": ["call", "make", [1]], "gives": ["ok", null], "log": ["make 1 Id(5405086889)", "listen 1"]}, {"do": ["call", "make", [2]], "gives": ["ok", null], "log": ["make 2 Id(7045618424)", "listen 2"]}]},
   {"name": "the_fifth_is_contended", "given": [], "steps": [{"do": ["conflict", 5], "gives": null, "log": []}, {"do": ["call", "make", [1]], "gives": ["fail", "Contended"], "log": []}, {"do": ["call", "make", [2]], "gives": ["ok", null], "log": ["make 2 Id(6432909476)", "listen 2"]}]},
+  {"name": "conflicts_add_up", "given": [], "steps": [{"do": ["conflict", 2], "gives": null, "log": []}, {"do": ["conflict", 3], "gives": null, "log": []}, {"do": ["call", "make", [1]], "gives": ["fail", "Contended"], "log": []}, {"do": ["call", "make", [2]], "gives": ["ok", null], "log": ["make 2 Id(7938239170)", "listen 2"]}]},
   {"name": "a_refused_call_has_no_commit", "given": [], "steps": [{"do": ["conflict", 5], "gives": null, "log": []}, {"do": ["call", "refuse", [1]], "gives": ["fail", "No"], "log": []}, {"do": ["call", "make", [1]], "gives": ["fail", "Contended"], "log": []}]},
   {"name": "one_commit_for_all_it_calls", "given": [], "steps": [{"do": ["conflict", 6], "gives": null, "log": []}, {"do": ["call", "inner", [1]], "gives": ["fail", "Contended"], "log": []}, {"do": ["call", "inner", [2]], "gives": ["ok", null], "log": ["inner 2", "make 2 Id(6745268980)", "listen 2"]}]},
   {"name": "a_delivery_commits_too", "given": [], "steps": [{"do": ["conflict", 8], "gives": null, "log": []}, {"do": ["call", "make", [1]], "gives": ["fail", "Contended"], "log": []}, {"do": ["call", "make", [2]], "gives": ["ok", null], "log": ["make 2 Id(5300094360)", "listen 2"]}, {"do": ["conflict", 1], "gives": null, "log": []}, {"do": ["call", "make", [3]], "gives": ["ok", null], "log": ["make 3 Id(7954530121)", "listen 3"]}]},

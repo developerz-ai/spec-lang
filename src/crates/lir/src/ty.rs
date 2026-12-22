@@ -247,6 +247,8 @@ pub enum DTy {
     Func(Vec<LTy>, Box<LTy>),
     /// `Trace[r | ...]`: a law parameter, never generated as a value.
     Trace(Vec<RuleId>),
+    /// What `expand` made for itself, of any type: no program writes one, so there is nothing to check, and none is drawn.
+    Unchecked(Box<LTy>),
 }
 
 impl DTy {
@@ -281,7 +283,8 @@ impl DTy {
             | DTy::Named(_)
             | DTy::Range { .. }
             | DTy::Func(..)
-            | DTy::Trace(_) => Vec::new(),
+            | DTy::Trace(_)
+            | DTy::Unchecked(_) => Vec::new(),
         }
     }
 }

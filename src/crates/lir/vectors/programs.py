@@ -20,8 +20,8 @@ def test(name, *do, given=()):
     return {"name": name, "given": list(given), "do": [list(d) for d in do]}
 
 
-def laws(names, trace, **more):
-    return [{"name": n, "trace": trace, **more} for n in names]
+def laws(names, trace):
+    return [{"name": n, "trace": trace} for n in names]
 
 
 def call(name, *args):
@@ -55,8 +55,19 @@ CLOCK = {
         test("no_time_before_the_first", ("at", -1)),
         test("no_way_back_by_advance", ("advance", -1)),
     ],
-    "laws": laws(["w1", "w2", "w3"], ["tell", "slow", "beat"], timed=True, durations=[0, 10 * S, 15 * S])
-    + laws(["only_traced_timers"], ["tell", "beat"], timed=True, durations=[0, 10 * S, 15 * S]),
+    "laws": laws(["w1", "w2", "w3"], ["tell", "slow", "beat"])
+    + laws(["only_traced_timers"], ["tell", "beat"]),
+}
+
+OFTEN = {
+    "name": "often",
+    "about": "In a trace an advance ends when 100 things have fallen due in it, in a test it does not.",
+    "decls": [
+        rule("beat", [], [["if", ["lt", ["now"], 100 * S], [], [["log", "beat {now}"]]]], on=[["every", S]]),
+        rule("seldom", [], [["log", "seldom {now}"]], on=[["every", 1000 * S]]),
+    ],
+    "tests": [test("a_test_goes_on", ("advance", 103 * S))],
+    "laws": laws(["w1", "w2", "w3"], ["beat", "seldom"]) + laws(["one_of_them"], ["seldom"]),
 }
 
 TICKS = {
@@ -72,13 +83,15 @@ TICKS = {
         test("from_the_middle", ("at", 333_333_333), ("advance", 1), ("advance", 333_333_333), call("tell")),
         test("after_an_hour", ("at", 3600 * S), ("advance", S)),
     ],
-    "laws": laws(["w1"], ["third", "many"], timed=True, durations=[0, 5 * S]),
+    "laws": laws(["w1", "w2", "w3"], ["third", "many"]),
 }
 
 TIES = {
     "name": "ties",
-    "about": "What falls due at one time goes in source order: a rule, a task's timer before its runs, then the flow.",
+    "about": "What falls due at one time goes in source order, a flow where it stands, a task's timer before its runs.",
     "flow": [{"from": "A", "to": "B", "after": 4 * S}, {"from": "B", "to": "C", "after": 4 * S}],
+    # Before the declaration of this number, where it is not the last.
+    "flow_at": 3,
     "decls": [
         rule("early", [], [["log", "early {now}"]], on=[["every", 4 * S]]),
         rule("mark", [], [["log", "mark {now}"]]),
@@ -90,17 +103,17 @@ TIES = {
     ],
     "tests": [
         test("a_timer_before_a_run_that_sleeps", ("advance", 3 * S), ("advance", S)),
-        test("a_deadline_after_the_rules", call("put", 2), call("put", 1), ("advance", 4 * S), ("advance", 4 * S)),
+        test("a_deadline_between_the_rules", call("put", 2), call("put", 1), ("advance", 4 * S), ("advance", 4 * S)),
         test("what_is_overdue_sees_now", call("put", 1), ("advance", 2 * S), ("at", 7 * S), ("advance", S)),
         test("drain_ends_with_the_last_run", call("put", 1), ("advance", 2 * S), ("drain",)),
     ],
-    "laws": laws(["w1", "w2", "w3"], ["put", "job", "early", "late"], timed=True, durations=[0, 2 * S, 4 * S]),
+    "laws": laws(["w1", "w2", "w3"], ["put", "job", "early", "late"]),
 }
 
 EVENTS = {
     "name": "events",
     "about": "Events: delivered after the commit, each listener in a commit of its own, in order within one lane.",
-    "events": {"placed": ["n", "by"], "noted": ["n"]},
+    "events": {"placed": ["n", "by"], "noted": ["n"], "asked": ["n"]},
     "decls": [
         rule("place", [("n", R9)], [
             ["log", "place {n}"], ["emit", "placed", ["n", 7]], ["log", "placed {n}"], ["return", ["add", "n", 1]]]),
@@ -108,6 +121,9 @@ EVENTS = {
         rule("audit", [("by", ANY), ("n", ANY)], [
             ["log", "audit {n} by {by}"], ["if", ["eq", "n", 3], [["fail", "Unlucky"]], []]], on=[["event", "placed"]]),
         rule("write", [("n", ANY)], [["log", "write {n}"]], on=[["event", "noted"]]),
+        rule("ask", [("n", R9)], [["emit", "asked", ["n"]], ["log", "ask {n}"], ["emit", "asked", ["n"]]]),
+        rule("counted", [("n", ANY), ("more", ANY, ["add", "n", 5])], [["log", "counted {n} {more}"]],
+             on=[["event", "asked"]]),
         rule("both", [("n", R9)], [
             ["emit", "placed", ["n", 1]], ["emit", "placed", [["add", "n", 1], 2]], ["emit", "noted", ["n"]]]),
         rule("refused", [("n", R9)], [["log", "never"], ["emit", "placed", ["n", 1]], ["fail", "No"]]),
@@ -119,6 +135,7 @@ EVENTS = {
     "tests": [
         test("after_the_commit", call("place", 1), call("place", 2)),
         test("in_order_within_a_lane", call("both", 1), call("both", 4), call("both", 6)),
+        test("what_the_event_does_not_give", call("ask", 1), call("ask", 2)),
         test("a_refused_rule_emitted_nothing", call("refused", 1), call("place", 1)),
         test("a_handled_failure_takes_back_its_own", call("handled", 1), call("handled", 6)),
         test("a_listener_that_refuses_stops_nobody", call("place", 3), call("place", 4)),
@@ -126,7 +143,22 @@ EVENTS = {
     ],
     "laws": laws(["w1", "w2", "w3", "w4", "w5", "w6"], ["place"])
     + laws(["o1", "o2", "o3", "o4"], ["both", "handled"])
-    + laws(["heard"], ["place", "reserve", "write"]),
+    + laws(["heard"], ["place", "reserve", "write"])
+    + laws(["defaults"], ["ask", "counted"]),
+}
+
+CHAINS = {
+    "name": "chains",
+    "about": "A test settles to the end; before a trace 100 things settle after each call, and what is left is gone.",
+    "events": {"passed": ["n"]},
+    "decls": [
+        rule("begin", [("n", R9)], [["emit", "passed", ["n"]]]),
+        rule("pass_on", [("n", ANY)], [
+            ["if", ["lt", "n", 160], [["emit", "passed", [["add", "n", 1]]]], []], ["if", ["lt", "n", 158], [], [["log", "at {n}"]]]],
+             on=[["event", "passed"]]),
+    ],
+    "tests": [test("to_the_end", call("begin", 0))],
+    "laws": laws(["w1", "w2", "w3"], ["begin"]),
 }
 
 ACCESS = {
@@ -221,16 +253,19 @@ FLOWS = {
         test("the_innermost_rule_moves", call("put", 1), call("outer", 1)),
         test("a_deadline", call("put", 1), call("open", 1), ("advance", 2 * DAY - 1), call("again", 1),
              ("advance", 2 * DAY - 1), ("advance", 1), call("tell")),
+        test("a_deadline_loses_no_race", call("put", 1), ("advance", 6 * DAY), ("conflict", 5), ("advance", DAY),
+             call("put", 2), call("put", 2)),
         test("a_move_voids_it", call("put", 1), ("advance", 6 * DAY), call("open", 1), ("advance", DAY),
              ("advance", DAY)),
         test("a_new_row_starts_anew", call("put", 1), ("advance", 6 * DAY), call("remove", 1), call("put", 1),
              ("advance", 6 * DAY), ("advance", DAY)),
         test("by_place_at_one_time", ("advance", 2 * DAY), ("advance", 7 * DAY), given=[("rows", {2: "B", 1: "B", 0: "A"})]),
+        test("given_rows_begin_at_that_time", ("advance", 2 * DAY - 1), call("again", 1), ("advance", 2 * DAY),
+             given=[("at", 3 * DAY), ("rows", {1: "B", 2: "B"})]),
         test("over_time", ("advance", DAY), ("at", 30 * DAY), call("tell"), ("advance", 0), call("tell"),
              given=[("at", 3 * DAY), ("rows", {1: "A"})]),
     ],
-    "laws": laws(["w1", "w2", "w3", "w4"], ["put", "open", "again", "whole", "remove"], timed=True,
-                 durations=[0, 2 * DAY, 7 * DAY]),
+    "laws": laws(["w1", "w2", "w3", "w4"], ["put", "open", "again", "whole", "remove"]),
 }
 
 CHANCE = {
@@ -249,6 +284,8 @@ CHANCE = {
         test("a_refused_rule_drew_nothing", call("wasted"), call("new"), call("roll")),
         test("a_seed_is_for_words", ("seed", 7), call("roll"), call("new"), ("seed", 7), call("roll"), call("new")),
         test("a_child_goes_on", call("new"), call("roll"), given=[("test", "each_is_its_own")]),
+        test("a_given_seed", call("roll"), call("new"), given=[("seed", 7)]),
+        test("a_child_of_a_given_seed", call("roll"), given=[("test", "a_given_seed")]),
     ],
     "laws": laws(["w1", "w2"], ["new", "roll", "secret", "wasted"]),
 }
@@ -267,6 +304,7 @@ FAULTS = {
     "tests": [
         test("four_times_is_nothing", ("conflict", 4), call("make", 1), call("make", 2)),
         test("the_fifth_is_contended", ("conflict", 5), call("make", 1), call("make", 2)),
+        test("conflicts_add_up", ("conflict", 2), ("conflict", 3), call("make", 1), call("make", 2)),
         test("a_refused_call_has_no_commit", ("conflict", 5), call("refuse", 1), call("make", 1)),
         test("one_commit_for_all_it_calls", ("conflict", 6), call("inner", 1), call("inner", 2)),
         test("a_delivery_commits_too", ("conflict", 8), call("make", 1), call("make", 2), ("conflict", 1),
@@ -282,14 +320,14 @@ TASKS = {
     "decls": [
         TELL,
         rule("one", [("n", ANY)], [["log", "one {n}"], ["emit", "came", ["n"]], ["return", ["seen"]]]),
-        rule("bad", [("n", ANY)], [["log", "never"], ["fail", "Bad"]]),
+        rule("bad", [("n", ANY)], [["log", "never"], ["if", ["lt", "n", 0], [], [["fail", "Bad"]]], ["return", "n"]]),
         rule("small", [("n", ANY)], [["log", "small {n}"], ["if", ["lt", "n", 4], [], [["fail", "Large"]]]]),
         task("walk", [("n", R9)], [
             ["let", "a", ["call", "one", ["n"]]], ["look", "b"], ["let", "t", ["now"]],
             ["let", "c", ["call", "one", [["add", "n", 1]]]], ["do", ["call", "wrote", ["a", "b", "c", "t"]]],
             ["return", ["add", "a", "c"]]]),
         rule("wrote", [("a", ANY), ("b", ANY), ("c", ANY), ("t", ANY)], [["log", "wrote {a} {b} {c} {t}"]]),
-        task("stops", [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "bad", ["n"]]], ["log", "never"]]),
+        task("stops", [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "bad", ["n"]]], ["do", ["call", "small", [0]]]]),
         task("goes_on", [("n", R9)], [
             ["let", "a", ["else", ["call", "bad", ["n"]], 5]], ["do", ["call", "small", ["a"]]]]),
         task("fills", [("n", R9)], [["while", ["lt", ["seen"], "n"], [["do", ["call", "small", [1]]]]]]),
@@ -301,6 +339,13 @@ TASKS = {
                                     ["do", ["call", "small", [2]]], ["return", "a"]]),
         task("denied", [("n", R9)], [["do", ["call", "small", ["n"]]]], access=[[["lt", "n", 3], None]],
              guards=[[["lt", 1, "n"], "Few"]]),
+        task("early", [("n", R9)], [["do", ["call", "small", [0]]], ["do", ["call", "small", [1]]]],
+             guards=[[["lt", ["now"], 8 * S], "Late"]]),
+        task("while_few", [("k", R3)], [["return", "k"]], key="k", access=[[["lt", ["seen"], 1], None]]),
+        task("sums", [("k", R3), ("n", R9)], [["return", ["add", "k", "n"]]], key="k", access=[[["lt", "n", 5], None]]),
+        task("reads_first", [("n", R9)], [
+            ["let", "t", ["now"]], ["let", "i", ["int", 4, 4]], ["let", "a", ["else", ["call", "one", ["n"]], 5]],
+            ["do", ["call", "wrote", ["a", "t", "i", "n"]]]]),
     ],
     "tests": [
         test("steps_commit_alone", call("walk", 1), call("stops", 1), call("goes_on", 1)),
@@ -315,12 +360,17 @@ TASKS = {
              call("once", 1, 2)),
         test("a_task_in_a_task", call("nests", 1)),
         test("guards_of_a_task", call("denied", 3), call("denied", 1), call("denied", 2), start("denied", 1)),
+        test("a_guard_reads_the_clock", call("early", 1), ("at", 8 * S), call("early", 1), start("early", 1)),
         test("the_time_of_a_step", ("at", 5), call("walk", 1)),
+        test("access_before_the_key", call("sums", 1, 2), call("sums", 1, 9), call("sums", 1, 3),
+             call("while_few", 1), call("while_few", 1), call("small", 1), call("while_few", 1)),
         test("conflicts_hit_steps", ("conflict", 6), call("walk", 1), ("conflict", 5), call("goes_on", 1)),
+        test("a_read_is_no_commit", ("conflict", 5), call("reads_first", 1)),
     ],
     "laws": laws(["w1", "w2", "w3", "w4"], ["walk", "stops", "tell"])
     + laws(["k1", "k2", "k3", "k4"], ["once", "starts_once", "fills"])
-    + laws(["c1", "c2"], ["walk", "once", "crash"]),
+    + laws(["c1", "c2"], ["walk", "once", "crash"])
+    + laws(["g1", "g2", "g3"], ["early", "crash"]),
 }
 
 RETRY = {
@@ -339,12 +389,22 @@ RETRY = {
              retry=[{"tries": 5, "backoff": "exponential"}]),
         task("at_once", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]],
              retry=[{"tries": 4}]),
-        task("other", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["fail", "Other"]],
+        task("other", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Other"]],
              retry=[{"tries": 3, "on": "Early", "exhausted": "give_up"}]),
         task("two", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Late"]],
              retry=[{"tries": 2, "on": "Early", "backoff": S}, {"tries": 3, "on": "Late", "backoff": 3 * S}]),
         task("keyed", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], key="n",
              on=[["event", "order"]], retry=[{"tries": 2, "backoff": S, "exhausted": "give_up"}]),
+        task("either", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Late"]],
+             retry=[{"tries": 2, "on": "Early", "exhausted": "give_up"}, {"tries": 4, "backoff": S}]),
+        rule("give_in", [("n", R9)], [["log", "give in {n} {now}"]]),
+        task("each_its_own", [("n", R9)], [["do", ["call", "until", ["n"]]], ["fail", "Late"]],
+             retry=[{"tries": 1, "on": "Early", "exhausted": "give_up"},
+                    {"tries": 2, "on": "Late", "exhausted": "give_in"}]),
+        task("idle", [("n", R9)], [["fail", "Never"]], retry=[{"tries": 2, "backoff": S, "exhausted": "give_up"}]),
+        task("one_try", [("n", R9)], [["fail", "Never"]], retry=[{"tries": 1, "exhausted": "give_up"}]),
+        rule("three", [("n", (0, 5))], [["do", ["start", "one_try", [x]]] for x in ("n", ["add", "n", 1], ["add", "n", 2])]),
+        task("long", [("n", R9)], [["fail", "Never"]], retry=[{"tries": 14, "backoff": "exponential"}]),
         rule("minute", [], [["log", "minute"]], on=[["every", 60 * S]]),
     ],
     "tests": [
@@ -361,10 +421,17 @@ RETRY = {
         test("drain_fires_no_timer", start("doubles", 1), start("tries", 9), ("at", 59 * S), ("drain",),
              call("tell"), ("advance", 0), ("advance", 60 * S)),
         test("at_jumps_over_a_backoff", start("tries", 9), ("at", 10 * S), call("tell"), ("advance", 0), call("tell")),
+        test("a_direct_call_is_an_attempt", start("keyed", 9), ("drain",), call("keyed", 9), ("dead",),
+             start("keyed", 9), ("drain",), ("dead",)),
+        test("the_first_clause_that_fits", start("either", 9), ("drain",), start("either", 0), ("drain",), ("dead",)),
+        test("each_clause_has_its_end", start("each_its_own", 9), start("each_its_own", 0), ("dead",)),
+        test("no_longer_than_an_hour", start("long", 1), ("drain",), ("dead",)),
+        test("an_end_loses_no_race", start("idle", 1), ("conflict", 5), ("advance", S), call("tell")),
+        test("each_end_is_a_commit", *[call("three", n) for n in (1, 2, 3, 4)]),
         test("a_direct_call_of_a_waiting_run", start("keyed", 7), call("keyed", 7)),
     ],
-    "laws": laws(["w1", "w2", "w3"], ["tries", "mark"], timed=True, durations=[0, S, 2 * S, 3 * S, 60 * S])
-    + laws(["k1", "k2", "k3"], ["order_it", "two", "crash"], timed=True, durations=[0, S, 2 * S, 3 * S, 60 * S]),
+    "laws": laws(["w1", "w2", "w3"], ["tries", "mark"])
+    + laws(["k1", "k2", "k3", "k8"], ["order_it", "two", "crash"]),
 }
 
 OUTSIDE = {
@@ -384,6 +451,8 @@ OUTSIDE = {
         test("a_reply", call("asks", 1), ("sent",)),
         test("a_lost_reply", ("drop", 1, "reply"), call("asks", 1), ("sent",), call("asks", 1), ("sent",)),
         test("a_lost_request", ("drop", 1, "request"), call("asks", 1), ("sent",)),
+        test("losses_add_up", ("drop", 1, "reply"), ("drop", 1, "reply"), call("asks", 1), call("asks", 2), ("sent",),
+             ("duplicate", 2), ("duplicate", 1), call("asks", 3), call("asks", 4), call("asks", 5), ("sent",)),
         test("made_twice", ("duplicate", 1), call("asks", 1), ("sent",), call("asks", 2), ("sent",)),
         test("requests_before_replies", ("duplicate", 1), ("drop", 1, "reply"), ("drop", 1, "request"),
              call("asks_twice", 1), ("sent",), call("asks_twice", 3), ("sent",), call("asks_twice", 5), ("sent",)),
@@ -392,7 +461,7 @@ OUTSIDE = {
         test("faults_left", ("drop", 1, "reply"), call("mark", 1)),
     ],
     "laws": laws(["w1", "w2", "w3", "w4"], ["asks", "asks_twice"])
-    + laws(["c1", "c2", "c3", "c4"], ["asks", "insists", "crash"], timed=True, durations=[0, S]),
+    + laws(["c1", "c2", "c3", "c4"], ["asks", "insists", "crash"]),
 }
 
 BLOCKS = {
@@ -400,11 +469,20 @@ BLOCKS = {
     "about": "`all` and `race`: branches step in a drawn order; the lowest index of those that failed, or passed, counts.",
     "decls": [
         rule("one", [("n", ANY)], [["log", "one {n}"], ["return", ["add", "n", 10]]]),
-        rule("bad", [("n", ANY)], [["log", "never"], ["if", ["eq", "n", 1], [["fail", "First"]], []], ["fail", "Second"]]),
+        rule("bad", [("n", ANY)], [["log", "never"], ["if", ["eq", "n", 1], [["fail", "First"]], []],
+                                 ["if", ["lt", "n", 0], [], [["fail", "Second"]]], ["return", "n"]]),
         task("long", [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "one", [["add", "n", 1]]]],
                                    ["return", "n"]]),
         task("fails_late", [("n", R9)], [["do", ["call", "one", ["n"]]], ["fail", "LongOne"]]),
         task("no_step", [("n", R9)], [["fail", "NoStep"]]),
+        task("nor_this", [("n", R9)], [["fail", "NorThis"]]),
+        task("at_once", [("n", R9)], [["return", "n"]]),
+        task("both_at_once", [("n", R9)], [["all", ["a", "b"], [["call", "no_step", ["n"]], ["call", "nor_this", ["n"]]]]]),
+        task("none_at_once", [("n", R9)], [
+            ["let", "a", ["race", [["call", "nor_this", ["n"]], ["call", "no_step", ["n"]]], None]]]),
+        task("won_at_once", [("n", R9)], [
+            ["let", "a", ["race", [["call", "at_once", [5]], ["call", "at_once", [6]]], None]],
+            ["do", ["call", "got", ["a", "n"]]]]),
         rule("got", [("a", ANY), ("b", ANY)], [["log", "got {a} {b}"]]),
         task("both", [("n", R9)], [["all", ["a", "b"], [["call", "long", ["n"]], ["call", "one", [5]]]],
                                    ["do", ["call", "got", ["a", "b"]]]]),
@@ -421,12 +499,20 @@ BLOCKS = {
         task("nested", [("n", R9)], [
             ["all", ["a", "b"], [["call", "both", ["n"]], ["race", [["call", "long", [6]], ["call", "one", [8]]], None]]],
             ["do", ["call", "one", ["b"]]]]),
+        task("in_turn", [("n", R9)], [
+            ["all", ["a", "b"], [["call", "long", ["n"]], ["call", "one", [5]]]],
+            ["all", ["c", "d"], [["call", "one", [7]], ["call", "long", ["b"]]]],
+            ["do", ["call", "got", ["c", "d"]]]]),
+        rule("small", [("n", (0, 1))], [["log", "small {n}"], ["return", "n"]]),
+        task("stops", [("n", R9)], [["all", ["a", "b"], [["call", "long", ["n"]], ["call", "small", ["n"]]]]]),
     ],
-    "tests": [test(name, call(name, 1), call(name, 3)) for name in
-              ("both", "one_fails", "both_fail", "fails_before_a_step", "first", "one_left", "all_lost", "no_time", "nested")]
+    "tests": [test(f"runs_{name}", call(name, 1), call(name, 3)) for name in
+              ("both", "one_fails", "both_fail", "fails_before_a_step", "both_at_once", "none_at_once", "won_at_once",
+               "first", "one_left", "all_lost", "no_time", "nested", "in_turn")]
+    + [test("a_branch_that_stops", call("stops", 1), call("stops", 2))]
     + [test(f"started_{i}", start("both", i), start("nested", i), start("first", i)) for i in range(4)],
-    "laws": laws(["w1", "w2", "w3", "w4", "w5", "w6"], ["both", "one_left", "nested"], timed=True, durations=[0, 5 * S])
-    + laws(["c1", "c2"], ["both", "crash"], timed=True, durations=[0, 5 * S]),
+    "laws": laws(["w1", "w2", "w3", "w4", "w5", "w6"], ["both", "one_left", "nested"])
+    + laws(["c1", "c2"], ["both", "crash"]),
 }
 
 BUDGET = {
@@ -436,10 +522,10 @@ BUDGET = {
         rule("one", [("n", ANY)], [["log", "one {n} {now}"]]),
         *[task(name, [("n", R9)], [["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]],
                                    ["do", ["call", "one", ["n"]]]], within=[S, over])
-          for name, over in (("tells", "report"), ("stops", "stop"), ("refuses", "refuse"))],
+          for name, over in (("stops", "stop"), ("refuses", "refuse"))],
     ],
-    "tests": [test("no_time_passes_in_a_test", call("tells", 1), call("stops", 1), call("refuses", 1))],
-    "laws": laws(["w1", "w2", "w3", "w4"], ["tells", "stops", "refuses"], timed=True, durations=[0, S]),
+    "tests": [test("no_time_passes_in_a_test", call("stops", 1), call("refuses", 1))],
+    "laws": laws(["w1", "w2", "w3", "w4"], ["stops", "refuses"]),
 }
 
-PROGRAMS = [CLOCK, TICKS, TIES, EVENTS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]
+PROGRAMS = [CLOCK, OFTEN, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]

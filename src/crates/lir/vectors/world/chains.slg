@@ -1,0 +1,31 @@
+// A test settles to the end; before a trace 100 things settle after each call, and what is left is gone.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event passed(n: Int);
+
+rule begin(n: 0..=9) = {
+  passed.emit(n);
+}
+
+@on(passed)
+rule pass_on(n: 0..=1000000000000000000) = {
+  if n < 160 {
+    passed.emit(n + 1);
+  }
+  if not (n < 158) {
+    log.push("at {n}");
+  }
+}
+
+test to_the_end = {
+  begin(0) -> ();
+  log.drop(0) -> ["at 158", "at 159", "at 160"];
+}
+
+law w1(t: Trace[begin]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[begin]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[begin]) = t.states.size == t.steps.size + 1;

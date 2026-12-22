@@ -5,7 +5,7 @@
 use crate::prim::Prim;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::num::F64;
-use spec_lang_ir::{ConstId, EngineOp, FnId, HandlerId, RuleId, StateId, TypeId};
+use spec_lang_ir::{ConstId, EngineOp, EventId, FnId, HandlerId, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 
 #[derive(Clone, Debug)]
@@ -81,6 +81,16 @@ pub enum ExprKind {
     /// inside a rule it joins the caller's step.
     CallRule {
         rule: RuleId,
+        args: Vec<Option<Expr>>,
+    },
+    /// `placed.emit(order)`. `expand` makes a rule call of it.
+    Emit {
+        event: EventId,
+        args: Vec<Option<Expr>>,
+    },
+    /// `ship.start(order)`: the same.
+    Start {
+        task: RuleId,
         args: Vec<Option<Expr>>,
     },
     /// A call of a library handler's operation (`out.line(text)`): the
@@ -203,13 +213,16 @@ pub enum ExprKind {
         hi: Box<Expr>,
         inclusive: bool,
     },
+    /// The same stored number or text under this node's type: `x.int` of a `u8`, `u8(n)`. Into a `Word`, a value outside
+    /// its range stops E-CLAIM. Never of a collection.
+    Cast(Box<Expr>),
     /// The part of `value` a pattern reached: what a name bound by `.is(..)` stands for. Only where the pattern held.
     Project {
         value: Box<Expr>,
         path: Vec<PathStep>,
     },
-    /// One step of a task: replayed from the journal of its run, or done once and written there. `site` counts the
-    /// steps, the reads, the `all`s and the `race`s of the body.
+    /// One step of a task: replayed from the journal of its run, or done once and written there. `site` is the variant of
+    /// [`crate::Kernel::entry`] that holds what it gave. Like `Look`, and `site` of the two below, made by `expand`.
     Step {
         site: u32,
         call: Box<Expr>,
@@ -272,6 +285,12 @@ impl Stage {
             Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
         }
     }
+
+    pub(crate) fn expr_mut(&mut self) -> &mut Expr {
+        match self {
+            Stage::Filter(e) | Stage::Map(e) | Stage::FlatMap(e) | Stage::Take(e) => e,
+        }
+    }
 }
 
 /// What the items that arrive become.
@@ -289,6 +308,14 @@ pub enum Sink {
 
 impl Sink {
     pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
+            Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],
+            Sink::Fold { start, f } => vec![start, f],
+        }
+    }
+
+    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut Expr> {
         match self {
             Sink::List | Sink::Set | Sink::Count | Sink::Sum => Vec::new(),
             Sink::Any(e) | Sink::All(e) | Sink::Find(e) => vec![e],

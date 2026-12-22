@@ -1,0 +1,18 @@
+{
+ "name": "often",
+ "about": "In a trace an advance ends when 100 things have fallen due in it, in a test it does not.",
+ "decls": [
+  {"kind": "rule", "name": "beat", "params": [], "body": [["if", ["lt", ["now"], 100000000000], [], [["log", "beat {now}"]]]], "on": [["every", 1000000000]]},
+  {"kind": "rule", "name": "seldom", "params": [], "body": [["log", "seldom {now}"]], "on": [["every", 1000000000000]]}
+ ],
+ "durations": [0, 1, 1000000000, 1000000000000],
+ "laws": [
+  {"name": "w1", "trace": ["beat", "seldom"], "timed": true, "mentions": [1, 100000000000]},
+  {"name": "w2", "trace": ["beat", "seldom"], "timed": true, "mentions": [1, 100000000000]},
+  {"name": "w3", "trace": ["beat", "seldom"], "timed": true, "mentions": [1, 100000000000]},
+  {"name": "one_of_them", "trace": ["seldom"], "timed": true, "mentions": [1]}
+ ],
+ "tests": [
+  {"name": "a_test_goes_on", "given": [], "steps": [{"do": ["advance", 103000000000], "gives": null, "log": ["beat 100000000000", "beat 101000000000", "beat 102000000000", "beat 103000000000"]}]}
+ ]
+}

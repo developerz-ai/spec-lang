@@ -309,7 +309,8 @@ impl<'a> Gen<'a> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
-            | DTy::Func(..) => UNPRINTED.into(),
+            | DTy::Func(..)
+            | DTy::Unchecked(_) => UNPRINTED.into(),
             DTy::Named(id) => match &self.lir.ty(*id).def {
                 TypeDef::RuleSet { .. } => "rt::Event".into(),
                 _ => self.type_name(*id),

@@ -296,7 +296,8 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Len { .. }
-        | DTy::Func(..) => UNPRINTED.into(),
+        | DTy::Func(..)
+        | DTy::Unchecked(_) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }

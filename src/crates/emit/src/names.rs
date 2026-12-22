@@ -169,6 +169,7 @@ pub fn type_word(lir: &Lir, d: &DTy) -> String {
         }
         DTy::Where(base, claim) => format!("{}_where{}", word(base), claim.index()),
         DTy::Trace(_) => "trace".into(),
+        DTy::Unchecked(_) => "unchecked".into(),
     }
 }
 

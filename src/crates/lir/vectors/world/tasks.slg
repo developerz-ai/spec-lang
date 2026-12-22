@@ -15,9 +15,12 @@ rule one(n: 0..=1000000000000000000) -> Int = {
   return log.size;
 }
 
-rule bad(n: 0..=1000000000000000000) = {
+rule bad(n: 0..=1000000000000000000) -> Int = {
   log.push("never");
-  fail Bad;
+  if not (n < 0) {
+    fail Bad;
+  }
+  return n;
 }
 
 rule small(n: 0..=1000000000000000000) = {
@@ -43,7 +46,7 @@ rule wrote(a: 0..=1000000000000000000, b: 0..=1000000000000000000, c: 0..=100000
 task stops(n: 0..=9) = {
   one(n);
   bad(n);
-  log.push("never");
+  small(0);
 }
 
 task goes_on(n: 0..=9) = {
@@ -89,6 +92,31 @@ task nests(n: 0..=9) -> Int = {
 @guard(1 < n else Few)
 task denied(n: 0..=9) = {
   small(n);
+}
+
+@guard(now().div(1ns, floor) < 8000000000 else Late)
+task early(n: 0..=9) = {
+  small(0);
+  small(1);
+}
+
+@access(log.size < 1)
+@idempotent(k)
+task while_few(k: 0..=3) -> Int = {
+  return k;
+}
+
+@access(n < 5)
+@idempotent(k)
+task sums(k: 0..=3, n: 0..=9) -> Int = {
+  return k + n;
+}
+
+task reads_first(n: 0..=9) = {
+  let t = now().div(1ns, floor);
+  let i = random.int(4..=4);
+  let a = one(n) else 5;
+  wrote(a, b: t, c: i, t: n);
 }
 
 test steps_commit_alone = {
@@ -170,11 +198,39 @@ test guards_of_a_task = {
   log.size -> 1;
 }
 
+test a_guard_reads_the_clock = {
+  early(1) -> ();
+  log.drop(0) -> ["small 0", "small 1"];
+  clock.at(8000000000ns);
+  log.size -> 2;
+  early(1) -> fail Late;
+  log.size -> 2;
+  early.start(1) -> ();
+  log.size -> 2;
+}
+
 test the_time_of_a_step = {
   clock.at(5ns);
   log.size -> 0;
   walk(1) -> 3;
   log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 5"];
+}
+
+test access_before_the_key = {
+  sums(1, n: 2) -> 3;
+  log.size -> 0;
+  sums(1, n: 9) -> fail NotFound;
+  log.size -> 0;
+  sums(1, n: 3) -> fail KeyReused;
+  log.size -> 0;
+  while_few(1) -> 1;
+  log.size -> 0;
+  while_few(1) -> 1;
+  log.size -> 0;
+  small(1) -> ();
+  log.drop(0) -> ["small 1"];
+  while_few(1) -> fail NotFound;
+  log.size -> 1;
 }
 
 test conflicts_hit_steps = {
@@ -186,6 +242,13 @@ test conflicts_hit_steps = {
   log.size -> 0;
   goes_on(1) -> fail Large;
   log.size -> 0;
+}
+
+test a_read_is_no_commit = {
+  store.conflict(5);
+  log.size -> 0;
+  reads_first(1) -> ();
+  log.drop(0) -> ["wrote 5 0 4 1"];
 }
 
 law w1(t: Trace[walk | stops | tell]) = t.states.size == t.steps.size + 1;
@@ -207,3 +270,9 @@ law k4(t: Trace[once | starts_once | fills]) = t.states.size == t.steps.size + 1
 law c1(t: Trace[walk | once | crash]) = t.states.size == t.steps.size + 1;
 
 law c2(t: Trace[walk | once | crash]) = t.states.size == t.steps.size + 1;
+
+law g1(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;
+
+law g2(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;
+
+law g3(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;

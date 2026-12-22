@@ -4,7 +4,8 @@
 
 use spec_lang_ir::num::{Dim, F64, Word};
 use spec_lang_ir::{
-    Brand, EngineOp, FlowId, FnId, HandlerId, Level, Mentions, Over, PretendId, RuleId, RuleKind, StateId, TypeId,
+    Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, Over, PretendId, RuleId, RuleKind, StateId,
+    TypeId,
 };
 use spec_lang_lir::build::*;
 use spec_lang_lir::eval::{Halt, Machine};
@@ -40,6 +41,7 @@ const FORMS: &[(&str, Form)] = forms![
     functions,
     try_calls,
     projections,
+    casts,
     steps,
     engine,
     liveness,
@@ -113,7 +115,8 @@ fn form_of(e: &ExprKind) -> Option<&'static str> {
         ExprKind::TryCall(_) => Some("try_calls"),
         ExprKind::Project { .. } => Some("projections"),
         ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => Some("steps"),
-        ExprKind::Engine { .. } => Some("engine"),
+        ExprKind::Cast(_) => Some("casts"),
+        ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. } => Some("engine"),
         ExprKind::Liveness { .. } => Some("liveness"),
         ExprKind::ToData(_) | ExprKind::FromData { .. } => Some("conversions"),
         ExprKind::Iter { .. } => Some("passes"),
@@ -170,6 +173,9 @@ fn nodes() -> Vec<Expr> {
     let of_int = [
         ExprKind::TryCall(one()),
         ExprKind::Project { value: one(), path: Vec::new() },
+        ExprKind::Cast(one()),
+        ExprKind::Emit { event: EventId(0), args: Vec::new() },
+        ExprKind::Start { task: RuleId(0), args: Vec::new() },
         ExprKind::Step { site: 0, call: one() },
         ExprKind::Look { site: 0, value: one() },
         ExprKind::All { site: 0, branches: vec![*one()] },
@@ -191,19 +197,30 @@ fn a_node_is_named_by_its_form() {
         let mut want: Vec<&str> = ty.into_iter().chain([form]).collect();
         want.dedup();
         let what = pending::name(&e.kind);
-        assert_eq!(named(&gives(e)), want, "{what}");
+        let emits = matches!(e.kind, ExprKind::Emit { .. });
+        let mut lir = gives(e);
+        lir.rules.push(rule("r", Vec::new(), *one()));
+        if emits {
+            lir.events.push(event());
+            want.push("kernel");
+        }
+        assert_eq!(named(&lir), want, "{what}");
     }
 }
 
-/// The evaluator answers a node it does not have at its place, and never with a value.
+/// The evaluator answers a node it does not have, or a step where no run is, at its place, and never with a value.
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
-    for e in nodes().into_iter().filter(|e| !matches!(e.kind, ExprKind::TryCall(_))) {
+    let has = |e: &Expr| {
+        matches!(e.kind, ExprKind::Cast(_) | ExprKind::Project { .. } | ExprKind::Look { .. } | ExprKind::TryCall(_))
+    };
+    for e in nodes().into_iter().filter(|e| !has(e)) {
         let what = pending::name(&e.kind);
+        let code = if form_of(&e.kind) == Some("steps") { "E-RUNTIME" } else { "E-UNSUPPORTED" };
         let lir = gives(node(e.kind, LTy::Int));
         let Ok(mut m) = Machine::new(&lir) else { panic!("no machine for {what}") };
         match m.call_fn(FnId(0), Vec::new()) {
-            Err(Halt::Fatal(d)) => assert_eq!(d.code, "E-UNSUPPORTED", "{what}: {}", d.message),
+            Err(Halt::Fatal(d)) => assert_eq!(d.code, code, "{what}: {}", d.message),
             Err(_) => panic!("{what} fails"),
             Ok(_) => panic!("{what} gives a value"),
         }
@@ -308,6 +325,7 @@ fn plain() -> Lir {
         params: Vec::new(),
         trace: Some(0),
         traced: vec![RuleId(0)],
+        fires: Vec::new(),
         start_rules: vec![RuleId(0)],
         whole_decides: false,
         starts_under: Vec::new(),
@@ -365,7 +383,7 @@ fn contract() -> Contract {
 }
 
 fn task() -> Task {
-    Task { sites: 1, retry: Vec::new(), runs: StateId(0), run: TypeId(2), entry: TypeId(2) }
+    Task { retry: Vec::new() }
 }
 
 fn event() -> Event {
@@ -375,19 +393,27 @@ fn event() -> Event {
 fn flow() -> Flow {
     let span = one().span;
     let edges = vec![Edge { from: 0, to: 1, via: Some(RuleId(0)), by: None, after: None, span }];
-    Flow { info: info("w"), record: TypeId(2), field: 0, edges, places: Vec::new(), legal: FnId(0) }
+    Flow { info: info("w"), record: TypeId(2), field: 0, edges }
 }
 
 fn kernel() -> Kernel {
     Kernel {
         now: StateId(0),
-        queue: StateId(0),
         counters: StateId(0),
-        queued: TypeId(2),
+        queue: StateId(0),
         item: TypeId(2),
-        dispatch: Vec::new(),
+        waits: Vec::new(),
+        ready: FnId(0),
+        take: RuleId(0),
+        due: FnId(0),
+        falls: Vec::new(),
         timers: Vec::new(),
-        dead: None,
+        set: RuleId(0),
+        forget: RuleId(0),
+        crash: None,
+        runs: Vec::new(),
+        entry: TypeId(2),
+        since: Vec::new(),
     }
 }
 
@@ -409,7 +435,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("access", |l| l.fns[0].guards.push(guard(GuardKind::Access, Vec::new()))),
         ("edges", |l| l.rules[0].guards.push(guard(GuardKind::Edge, Vec::new()))),
         ("guard_data", |l| l.rules[0].guards.push(guard(GuardKind::Guard, vec![*one()]))),
-        ("replays", |l| l.rules[0].replay = Some(Replay { key: *one(), replies: StateId(0) })),
+        ("replays", |l| l.rules[0].replay = Some(Replay { key: *one() })),
         ("memos", |l| l.fns[0].memo = Some(8)),
         ("budgets", |l| l.fns[0].budget.no_alloc = true),
         ("budgets", |l| l.rules[0].budget.within = Some(Within { limit: 5, per: None, over: Over::Stop })),

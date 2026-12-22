@@ -8,6 +8,7 @@ use super::{Effects, Facts};
 use crate::node::*;
 use crate::program::{Body, Rule};
 use crate::walk;
+use spec_lang_ir::RuleKind;
 
 /// What a call of a rule needs so that a call that ends without a value leaves no trace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,7 +49,7 @@ pub(super) fn of(facts: &Facts, r: &Rule) -> Commit {
     r.result_check.iter().for_each(|d| at.ends(&facts.check(d)));
     // A contract that does not hold stops the call, and what is kept of one is a write.
     at.late |= at.written && !r.post.is_empty();
-    if r.replay.is_some() || r.task.is_some() {
+    if r.replay.is_some() || r.kind == RuleKind::Task {
         (at.ever, at.late) = (true, true);
     }
     match (at.ever, at.late) {

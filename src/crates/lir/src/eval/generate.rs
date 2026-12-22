@@ -34,6 +34,7 @@ impl GenError<'_> {
         match self {
             GenError::Exhausted(ty) => Diag::error("E-GEN", span, format!("no value of `{ty}` found in {TRIES} tries")),
             GenError::Halt(Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d)) => *d,
+            GenError::Halt(Halt::Pass(end)) => end.outside(),
             GenError::Halt(Halt::Fail(f)) => {
                 Diag::error("E-GEN", span, format!("a claim failed with {} while generating", f.name))
             }
@@ -311,7 +312,8 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Len { .. }
-        | DTy::Func(..) => return Err(new_type(ty).into()),
+        | DTy::Func(..)
+        | DTy::Unchecked(_) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
 }

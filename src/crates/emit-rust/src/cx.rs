@@ -196,6 +196,7 @@ impl<'a> Cx<'a> {
             DTy::Tuple(xs) => LTy::Tuple(xs.iter().map(|x| self.lty(x)).collect()),
             DTy::Where(b, _) => self.lty(b),
             DTy::Trace(rs) => LTy::Trace(rs.clone()),
+            DTy::Unchecked(t) => (**t).clone(),
         }
     }
 
@@ -241,7 +242,8 @@ impl<'a> Cx<'a> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
-            | DTy::Func(..) => self.facts.check_is_trivial(d),
+            | DTy::Func(..)
+            | DTy::Unchecked(_) => self.facts.check_is_trivial(d),
         }
     }
 

@@ -211,12 +211,15 @@ fn count(n: usize) -> u32 {
 
 /// What happens next in `it`, when `rules` may be called.
 fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[RuleId]) -> Result<Option<Choice>, Diag> {
-    let view = View { calls: !rules.is_empty(), ready: count(it.waiting()), again: count(it.repeatable()) };
+    let view =
+        View { calls: !rules.is_empty(), ready: count(it.waiting()), again: count(it.repeatable()), ..View::default() };
     Ok(match choice::draw(rng, &view) {
         None => None,
         Some(Kind::Call) => Some(Choice::Call(random_event(ctx, it, rng, rules)?)),
         Some(Kind::Ready(n)) => Some(Choice::Ready(n)),
         Some(Kind::Again(n)) => Some(Choice::Again(n)),
+        // Of no view above: this engine has no clock and loses nothing.
+        Some(Kind::Advance | Kind::Crash) => None,
     })
 }
 

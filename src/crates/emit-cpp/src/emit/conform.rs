@@ -12,7 +12,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             return None;
         }
         match d {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => None,
+            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) | DTy::Unchecked(_) => None,
             DTy::Time
             | DTy::Decimal { .. }
             | DTy::Word(_)

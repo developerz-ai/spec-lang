@@ -155,6 +155,22 @@ test a_deadline = {
   rows -> Map(1 -> Row(C));
 }
 
+test a_deadline_loses_no_race = {
+  put(1) -> ();
+  log.drop(0) -> ["put 1"];
+  clock.advance(518400000000000ns);
+  log.drop(1) -> ["daily 172800000000000", "daily 345600000000000", "daily 518400000000000"];
+  store.conflict(5);
+  log.size -> 4;
+  clock.advance(86400000000000ns);
+  log.size -> 4;
+  put(2) -> fail Contended;
+  log.size -> 4;
+  put(2) -> ();
+  log.drop(4) -> ["put 2"];
+  rows -> Map(1 -> Row(C), 2 -> Row(A));
+}
+
 test a_move_voids_it = {
   put(1) -> ();
   log.drop(0) -> ["put 1"];
@@ -192,6 +208,17 @@ test by_place_at_one_time = {
   clock.advance(604800000000000ns);
   log.drop(1) -> ["daily 345600000000000", "daily 518400000000000", "daily 691200000000000"];
   rows -> Map(0 -> Row(C), 1 -> Row(C), 2 -> Row(C));
+}
+
+@given(clock.at(259200000000000ns), rows -> Map(1 -> Row(B), 2 -> Row(B)))
+test given_rows_begin_at_that_time = {
+  clock.advance(172799999999999ns);
+  log.drop(0) -> ["daily 345600000000000"];
+  again(1) -> ();
+  log.drop(1) -> ["again 1"];
+  clock.advance(172800000000000ns);
+  log.drop(2) -> ["daily 518400000000000"];
+  rows -> Map(1 -> Row(C), 2 -> Row(C));
 }
 
 @given(clock.at(259200000000000ns), rows -> Map(1 -> Row(A)))

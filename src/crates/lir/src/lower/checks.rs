@@ -66,6 +66,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         params,
         trace: Some(trace),
         traced: set.rules.clone(),
+        fires: Vec::new(),
         start_rules: start_rules(prog, set),
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),

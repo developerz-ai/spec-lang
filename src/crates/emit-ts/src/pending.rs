@@ -8,6 +8,7 @@ pub const PENDING: &[Form] = &[
     data,
     try_calls,
     projections,
+    casts,
     steps,
     engine,
     liveness,

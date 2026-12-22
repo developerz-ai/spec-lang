@@ -1,10 +1,11 @@
 {
  "name": "ties",
- "about": "What falls due at one time goes in source order: a rule, a task's timer before its runs, then the flow.",
+ "about": "What falls due at one time goes in source order, a flow where it stands, a task's timer before its runs.",
  "flow": [
   {"from": "A", "to": "B", "after": 4000000000},
   {"from": "B", "to": "C", "after": 4000000000}
  ],
+ "flow_at": 3,
  "decls": [
   {"kind": "rule", "name": "early", "params": [], "body": [["log", "early {now}"]], "on": [["every", 4000000000]]},
   {"kind": "rule", "name": "mark", "params": [], "body": [["log", "mark {now}"]]},
@@ -13,14 +14,15 @@
   {"kind": "rule", "name": "put", "params": [["n", [0, 3]]], "body": [["put", "n", "A"], ["log", "put {n}"]]},
   {"kind": "rule", "name": "late", "params": [], "body": [["log", "late {now}"]], "on": [["every", 4000000000], ["every", 2000000000]]}
  ],
+ "durations": [0, 1, 2000000000, 4000000000],
  "laws": [
-  {"name": "w1", "trace": ["put", "job", "early", "late"], "timed": true, "durations": [0, 2000000000, 4000000000]},
-  {"name": "w2", "trace": ["put", "job", "early", "late"], "timed": true, "durations": [0, 2000000000, 4000000000]},
-  {"name": "w3", "trace": ["put", "job", "early", "late"], "timed": true, "durations": [0, 2000000000, 4000000000]}
+  {"name": "w1", "trace": ["put", "job", "early", "late"], "timed": true, "mentions": [0, 1, 3]},
+  {"name": "w2", "trace": ["put", "job", "early", "late"], "timed": true, "mentions": [0, 1, 3]},
+  {"name": "w3", "trace": ["put", "job", "early", "late"], "timed": true, "mentions": [0, 1, 3]}
  ],
  "tests": [
   {"name": "a_timer_before_a_run_that_sleeps", "given": [], "steps": [{"do": ["advance", 3000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000"]}, {"do": ["advance", 1000000000], "gives": null, "log": ["early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"]}]},
-  {"name": "a_deadline_after_the_rules", "given": [], "steps": [{"do": ["call", "put", [2]], "gives": ["ok", null], "log": ["put 2"]}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 4000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000", "early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"]}, {"do": ["advance", 4000000000], "gives": null, "log": ["mark 6000000000", "mark 6000000000", "give up 6000000000", "late 6000000000", "early 8000000000", "mark 8000000000", "mark 8000000000", "give up 8000000000", "late 8000000000", "late 8000000000"]}]},
+  {"name": "a_deadline_between_the_rules", "given": [], "steps": [{"do": ["call", "put", [2]], "gives": ["ok", null], "log": ["put 2"]}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 4000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000", "early 4000000000", "mark 4000000000", "mark 4000000000", "give up 4000000000", "late 4000000000", "late 4000000000"]}, {"do": ["advance", 4000000000], "gives": null, "log": ["mark 6000000000", "mark 6000000000", "give up 6000000000", "late 6000000000", "early 8000000000", "mark 8000000000", "mark 8000000000", "give up 8000000000", "late 8000000000", "late 8000000000"]}]},
   {"name": "what_is_overdue_sees_now", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 2000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000"]}, {"do": ["at", 7000000000], "gives": null, "log": []}, {"do": ["advance", 1000000000], "gives": null, "log": ["mark 7000000000", "give up 7000000000", "early 8000000000", "mark 8000000000", "late 8000000000", "late 8000000000"]}]},
   {"name": "drain_ends_with_the_last_run", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 2000000000], "gives": null, "log": ["mark 2000000000", "late 2000000000"]}, {"do": ["drain"], "gives": null, "log": ["mark 4000000000", "give up 4000000000"]}]}
  ]

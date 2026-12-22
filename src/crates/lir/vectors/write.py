@@ -10,9 +10,10 @@ import re
 
 from model import Rng, choice, duration, fresh_id, next_every, next_tick, seed_for
 from programs import PROGRAMS
-from runs import STEPS, Tests, digest, show, show_rows, trace_zero, uses_rows
+from runs import STEPS, Tests, atoms, digest, lengths, mentioned, show, show_rows, timed, trace_zero, uses_rows
 
 HERE = pathlib.Path(__file__).parent
+WRITES = {"log", "put", "move", "drop", "emit"}
 
 
 # ---- spec-lang ----
@@ -49,6 +50,10 @@ def template(t, names):
 
 class Source:
     def __init__(self, prog):
+        named = [x["name"] for x in prog["decls"] + prog["tests"] + prog.get("laws", [])] + [*prog.get("events", {})]
+        assert len(named) == len(set(named)), "a name is one thing"
+        for d in prog["decls"]:
+            assert d["kind"] == "rule" or not WRITES & set(atoms(d["body"])), f"{d['name']}: a task writes through rules"
         self.prog, self.decls = prog, {d["name"]: d for d in prog["decls"]}
 
     def args(self, name, values):
@@ -127,6 +132,9 @@ class Source:
             clauses = [f"{expr(c)}{f' else {e}' if e else ''}" for c, e in d.get(note, [])]
             if clauses:
                 notes.append(f"@{note.removesuffix('s') if note == 'guards' else note}({', '.join(clauses)})")
+        acts = {"call", "start", "send", "ask"} & {x for x in atoms(d["body"]) if isinstance(x, str)}
+        if acts and any(r["tries"] > 1 for r in d.get("retry", [])):
+            notes.append('@assume("every try leaves its lines")')
         if "key" in d:
             notes.append(f"@idempotent({expr(d['key'])})")
         for r in d.get("retry", []):
@@ -136,7 +144,7 @@ class Source:
             notes.append(f"@retry({', '.join(more + ([f'exhausted: {r['exhausted']}'] if r.get('exhausted') else []))})")
         if "within" in d:
             notes.append(f"@within({d['within'][0]}ns, over: {d['within'][1]})")
-        params = ", ".join(f"{n}: {lo}..={hi}" for n, (lo, hi) in d["params"])
+        params = ", ".join(f"{n}: {lo}..={hi}" + "".join(f" = {expr(e)}" for e in more) for n, (lo, hi), *more in d["params"])
         lines = self.body(d["body"], {}, "  ")
         returns = " -> Int" if any(op[0] == "return" for op in d["body"]) else ""
         return "\n".join(notes + [f"{d['kind']} {d['name']}({params}){returns} = {{"] + lines + ["}"])
@@ -151,26 +159,30 @@ class Source:
             out.append("type Status = A | B | C;\ntype Row(status: Status);\nstate rows: Map[Int, Row];\n")
         for name, params in prog.get("events", {}).items():
             out.append(f"event {name}({', '.join(f'{p}: Int' for p in params)});\n")
-        out += [self.decl(d) + "\n" for d in prog["decls"]]
-        if "flow" in prog:
-            edges = [f"@edge({e['from']} -> {e['to']}, " + (f"via: {e['via']})" if "via" in e else f"after: {e['after']}ns)")
-                     for e in prog["flow"]]
-            out.append("\n".join(edges) + "\nflow Life(at: Row.status);\n")
-        out += [self.test(t, checks.run(t["name"])) for t in prog["tests"]]
+        decls = [self.decl(d) + "\n" for d in prog["decls"]]
+        flow_at = prog.get("flow_at", len(decls))
+        out += decls[:flow_at] + self.flow() + decls[flow_at:]
+        out += [self.test(t, checks) for t in prog["tests"]]
         for law in prog.get("laws", []):
             named = " | ".join(law["trace"])
             out.append(f"law {law['name']}(t: Trace[{named}]) = t.states.size == t.steps.size + 1;\n")
         return "\n".join(out)
 
-    def test(self, t, ran):
-        lines, world, said = ran
+    def flow(self):
+        if "flow" not in self.prog:
+            return []
+        edges = [f"@edge({e['from']} -> {e['to']}, " + (f"via: {e['via']})" if "via" in e else f"after: {e['after']}ns)")
+                 for e in self.prog["flow"]]
+        return ["\n".join(edges) + "\nflow Life(at: Row.status);\n"]
+
+    def test(self, t, checks):
+        lines, world, said = checks.run(t["name"])
         given = []
         for g in t["given"]:
-            given.append({"test": lambda: g[1], "at": lambda: f"clock.at({g[1]}ns)",
-                          "rows": lambda: f"rows -> {show_rows(g[1])}"}[g[0]]())
+            given.append(g[1] if g[0] == "test" else f"rows -> {show_rows(g[1])}" if g[0] == "rows" else self.step(g))
         out = [f"@given({', '.join(given)})"] if given else []
         out.append(f"test {t['name']} = {{")
-        size = 0 if not given or t["given"][0][0] != "test" else None
+        size = len(checks.run(t["given"][0][1])[1].log) if given and t["given"][0][0] == "test" else 0
         for step, gave, new in said:
             subject = self.step(step)
             if gave and gave[0] == "stop":
@@ -178,7 +190,6 @@ class Source:
                 continue
             reply = "" if gave is None else f" -> {show(gave[1])}" if gave[0] == "ok" else f" -> fail {gave[1].name}"
             out.append(f"  {subject}{reply};")
-            size = len(world.log) - sum(len(n) for _, _, n in said) if size is None else size
             size += len(new)
             out.append(f"  log.drop({size - len(new)}) -> {show(new)};" if new else f"  log.size -> {size};")
         if world and uses_rows(self.prog):
@@ -250,7 +261,10 @@ def main():
     digests = []
     for prog in PROGRAMS:
         checks = Tests(prog)
-        (HERE / "world" / f"{prog['name']}.slg").write_text(Source(prog).write(checks))
+        source = Source(prog)
+        written = "\n".join(source.flow() + [source.decl(d) for d in prog["decls"]])
+        assert set(lengths(prog)) == {0} | {int(n) for n in re.findall(r"(\d+)ns", written)}, prog["name"]
+        (HERE / "world" / f"{prog['name']}.slg").write_text(source.write(checks))
         (HERE / "world" / f"{prog['name']}.json").write_text(as_json(prog, checks))
         for t in prog["tests"]:
             lines, _, said = checks.run(t["name"])
@@ -263,7 +277,9 @@ def main():
 
 def as_json(prog, checks):
     """The program, each test with what its steps give."""
-    out = {k: v for k, v in prog.items() if k != "tests"}
+    out = {k: v for k, v in prog.items() if k not in ("tests", "laws")}
+    out["durations"] = lengths(prog)
+    out["laws"] = [{**law, "timed": timed(prog, law), "mentions": mentioned(prog, law)} for law in prog.get("laws", [])]
     out["tests"] = []
     for t in prog["tests"]:
         steps = []

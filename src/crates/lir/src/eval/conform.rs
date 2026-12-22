@@ -21,10 +21,14 @@ impl<'l> Machine<'l> {
             (DTy::Unit, Value::Unit)
             | (DTy::Bool, Value::Bool(_))
             | (DTy::Int, Value::Int(_))
+            | (DTy::Time, Value::Time(_))
+            | (DTy::Id(_), Value::Id(_))
             | (DTy::Text, Value::Text(_)) => Ok(None),
             (DTy::Unit, _) => no("()"),
             (DTy::Bool, _) => no("a Bool"),
             (DTy::Int, _) => no("an Int"),
+            (DTy::Time, _) => no("a Time"),
+            (DTy::Id(_), _) => no("an Id"),
             (DTy::Text, _) => no("Text"),
             (DTy::Range { lo, hi, inclusive }, Value::Int(n)) => {
                 let ok = *n >= *lo && if *inclusive { *n <= *hi } else { *n < *hi };
@@ -107,10 +111,8 @@ impl<'l> Machine<'l> {
                 }
             }
             (
-                DTy::Time
-                | DTy::Decimal { .. }
+                DTy::Decimal { .. }
                 | DTy::Word(_)
-                | DTy::Id(_)
                 | DTy::Date
                 | DTy::Url
                 | DTy::Token
@@ -125,7 +127,7 @@ impl<'l> Machine<'l> {
                 | DTy::Func(..),
                 _,
             ) => Err(new_type(ty)),
-            (DTy::Trace(_), Value::Trace(_)) => Ok(None),
+            (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Trace(_), _) => no("a Trace"),
         }
     }

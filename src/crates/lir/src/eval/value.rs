@@ -19,6 +19,9 @@ pub enum Value<'l> {
     Unit,
     Bool(bool),
     Int(i128),
+    /// Nanoseconds.
+    Time(i128),
+    Id(i128),
     Text(Rc<str>),
     List(Rc<Vec<Value<'l>>>),
     Set(Rc<BTreeSet<Value<'l>>>),
@@ -62,6 +65,8 @@ pub struct Step<'l> {
     pub reply: Value<'l>,
     pub before: Value<'l>,
     pub after: Value<'l>,
+    /// Nanoseconds since the world began.
+    pub at: i128,
 }
 
 #[derive(Clone, Debug)]
@@ -79,25 +84,28 @@ impl<'l> Value<'l> {
         Value::List(Rc::new(v))
     }
 
+    /// The engine's, which leaves room for the kinds that are not here.
     fn rank(&self) -> u8 {
         match self {
             Value::Unit => 0,
             Value::Bool(_) => 1,
             Value::Int(_) => 2,
-            Value::Text(_) => 3,
-            Value::List(_) => 4,
-            Value::Set(_) => 5,
-            Value::Map(_) => 6,
-            Value::Tuple(_) => 7,
-            Value::Record(..) => 8,
-            Value::Variant(..) => 9,
-            Value::Range(..) => 10,
-            Value::Func(_) => 11,
-            Value::Failure(_) => 12,
-            Value::Event(_) => 13,
-            Value::World(_) => 14,
-            Value::Step(_) => 15,
-            Value::Trace(_) => 16,
+            Value::Time(_) => 6,
+            Value::Id(_) => 8,
+            Value::Text(_) => 10,
+            Value::List(_) => 15,
+            Value::Set(_) => 17,
+            Value::Map(_) => 18,
+            Value::Tuple(_) => 19,
+            Value::Record(..) => 21,
+            Value::Variant(..) => 22,
+            Value::Range(..) => 23,
+            Value::Func(_) => 24,
+            Value::Failure(_) => 25,
+            Value::Event(_) => 26,
+            Value::World(_) => 27,
+            Value::Step(_) => 28,
+            Value::Trace(_) => 29,
         }
     }
 }
@@ -108,7 +116,7 @@ impl Ord for Value<'_> {
         match (self, other) {
             (Unit, Unit) => Ordering::Equal,
             (Bool(a), Bool(b)) => a.cmp(b),
-            (Int(a), Int(b)) => a.cmp(b),
+            (Int(a), Int(b)) | (Time(a), Time(b)) | (Id(a), Id(b)) => a.cmp(b),
             (Text(a), Text(b)) => a.cmp(b),
             (List(a), List(b)) | (Tuple(a), Tuple(b)) | (World(a), World(b)) => a.cmp(b),
             (Set(a), Set(b)) => a.cmp(b),
@@ -120,7 +128,7 @@ impl Ord for Value<'_> {
             (Failure(a), Failure(b)) => a.cmp(b),
             (Event(a), Event(b)) => a.cmp(b),
             (Step(a), Step(b)) => {
-                (&a.event, &a.reply, &a.before, &a.after).cmp(&(&b.event, &b.reply, &b.before, &b.after))
+                (&a.event, &a.reply, &a.before, &a.after, a.at).cmp(&(&b.event, &b.reply, &b.before, &b.after, b.at))
             }
             (Trace(a), Trace(b)) => (&a.steps, &a.states).cmp(&(&b.steps, &b.states)),
             _ => self.rank().cmp(&other.rank()),

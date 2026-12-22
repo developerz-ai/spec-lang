@@ -1,5 +1,6 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
+use super::kernel::Around;
 use super::value::{Failure, Value};
 use crate::node::Expr;
 use crate::program::*;
@@ -25,6 +26,26 @@ pub enum Halt<'l> {
     Check(Box<Diag>),
     /// A `?hole` (`F-BLOCKED`) or a foreign body (`B-FOREIGN`).
     Blocked(Box<Diag>),
+    /// Of the body of a task: this pass over it ends here. Never handled inside of it.
+    Pass(PassEnd),
+}
+
+/// Why a pass over a task ended before its body did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassEnd {
+    /// The next step is not for this pass, or the process stopped: the run goes on from its journal.
+    Paused,
+    /// `@within(d, over: stop)`: the attempt ends well.
+    Enough,
+    /// `@within(d, over: refuse)`: the attempt fails.
+    Overrun,
+}
+
+impl PassEnd {
+    /// It reached somebody who runs no task.
+    pub(super) fn outside(self) -> Diag {
+        Diag::new(Severity::Error, "E-RUNTIME", "a step of a task outside of a run")
+    }
 }
 
 pub type Halted<'l, T> = Result<T, Halt<'l>>;
@@ -82,6 +103,13 @@ impl<'l> Env<'l> {
     }
 }
 
+/// What a call that ends without a value leaves as it was.
+#[derive(Debug)]
+pub(super) struct Saved<'l> {
+    world: Vec<Value<'l>>,
+    handlers: Vec<Vec<Value<'l>>>,
+}
+
 /// How a statement ended.
 #[derive(Debug)]
 pub enum Flow<'l> {
@@ -104,6 +132,8 @@ pub struct Machine<'l> {
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub(crate) record: Option<Record>,
+    /// Who evaluates, what a test asked to go wrong, what a trace sees (`kernel.rs`).
+    pub(super) around: Around<'l>,
 }
 
 impl<'l> Machine<'l> {
@@ -117,6 +147,7 @@ impl<'l> Machine<'l> {
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
             record: None,
+            around: Around::default(),
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -169,6 +200,7 @@ impl<'l> Machine<'l> {
             steps_left: BUDGET,
             depth_left: stack::depth_limit(),
             record: None,
+            around: Around::default(),
         }
     }
 
@@ -305,28 +337,35 @@ impl<'l> Machine<'l> {
         Ok(v)
     }
 
-    /// A rule call: one atomic step. On any halt the world and the
+    /// A rule call that joins whatever commit it is in. On any halt the world and the
     /// handlers' state are restored to what they were before the call, also
     /// for a rule called inside a rule whose failure the caller handles
-    /// (`inner(x) else v`: card, How it runs 1). Inside a rule it otherwise
-    /// joins the caller's step: its writes commit with the caller's.
-    pub fn call_rule(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
-        let saved = (self.world.clone(), self.handlers.clone());
+    /// (`inner(x) else v`: card, How it runs 1).
+    pub(super) fn joined(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
+        let saved = self.saved();
         let result = self.rule_body(r, args);
         if result.is_err() {
-            (self.world, self.handlers) = saved;
+            self.back(saved);
         }
         result
     }
 
-    fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
+    pub(super) fn saved(&self) -> Saved<'l> {
+        Saved { world: self.world.clone(), handlers: self.handlers.clone() }
+    }
+
+    pub(super) fn back(&mut self, saved: Saved<'l>) {
+        (self.world, self.handlers) = (saved.world, saved.handlers);
+    }
+
+    pub(super) fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.rule(r);
         let mut env = self.prologue(&d.info, &d.params, args)?;
         if let Some(r) = &d.replay {
             return Err(Diag::unsupported(r.key.span, "`@idempotent`").into());
         }
-        if d.task.is_some() {
-            return Err(Diag::unsupported(d.info.span, "a task").into());
+        if self.around.traced.is_some() && self.around.bound.is_none() {
+            self.around.bound = Some(env.vars.iter().map(|(_, v)| v.clone()).collect());
         }
         self.guards(&mut env, &d.guards)?;
         contracts(&d.pre, &d.post)?;
@@ -336,7 +375,14 @@ impl<'l> Machine<'l> {
         Ok(v)
     }
 
-    fn guards(&mut self, env: &mut Env<'l>, guards: &'l [Guard]) -> Halted<'l, ()> {
+    /// Only who may call `r`, with these arguments.
+    pub(super) fn access(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
+        let d = self.lir.rule(r);
+        let mut env = self.prologue(&d.info, &d.params, args)?;
+        self.guards(&mut env, d.guards.iter().filter(|g| g.kind == GuardKind::Access))
+    }
+
+    fn guards(&mut self, env: &mut Env<'l>, guards: impl IntoIterator<Item = &'l Guard>) -> Halted<'l, ()> {
         for g in guards {
             match self.eval(env, &g.cond) {
                 Ok(Value::Bool(true)) => {}
@@ -361,17 +407,8 @@ impl<'l> Machine<'l> {
         }
     }
 
-    /// A rule call from outside, every argument given: its value or refusal.
-    pub fn step(&mut self, r: RuleId, args: Vec<Value<'l>>) -> Halted<'l, Result<Value<'l>, Rc<Failure<'l>>>> {
-        match self.call_rule(r, args.into_iter().map(Some).collect()) {
-            Ok(v) => Ok(Ok(v)),
-            Err(Halt::Fail(f)) => Ok(Err(f)),
-            Err(h) => Err(h),
-        }
-    }
-
     /// An operation of a handler, run by its pretend.
-    pub(crate) fn effect(
+    pub(super) fn arm(
         &mut self,
         h: HandlerId,
         op: u32,
@@ -414,7 +451,7 @@ impl<'l> Machine<'l> {
 
     /// The current world as a value.
     pub fn world_value(&self) -> Value<'l> {
-        Value::World(Rc::new(self.world.clone()))
+        Value::World(Rc::new(self.seen()))
     }
 }
 

@@ -1,0 +1,18 @@
+{
+ "name": "chains",
+ "about": "A test settles to the end; before a trace 100 things settle after each call, and what is left is gone.",
+ "events": {"passed": ["n"]},
+ "decls": [
+  {"kind": "rule", "name": "begin", "params": [["n", [0, 9]]], "body": [["emit", "passed", ["n"]]]},
+  {"kind": "rule", "name": "pass_on", "params": [["n", [0, 1000000000000000000]]], "body": [["if", ["lt", "n", 160], [["emit", "passed", [["add", "n", 1]]]], []], ["if", ["lt", "n", 158], [], [["log", "at {n}"]]]], "on": [["event", "passed"]]}
+ ],
+ "durations": [0],
+ "laws": [
+  {"name": "w1", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
+  {"name": "w2", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
+  {"name": "w3", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]}
+ ],
+ "tests": [
+  {"name": "to_the_end", "given": [], "steps": [{"do": ["call", "begin", [0]], "gives": ["ok", null], "log": ["at 158", "at 159", "at 160"]}]}
+ ]
+}

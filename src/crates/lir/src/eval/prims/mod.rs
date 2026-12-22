@@ -64,7 +64,8 @@ impl<'l> Machine<'l> {
             | Prim::StepEvent
             | Prim::StepReply
             | Prim::StepBefore
-            | Prim::StepAfter => self.general(op, a, span),
+            | Prim::StepAfter
+            | Prim::StepAt => self.general(op, a, span),
             Prim::IntAdd
             | Prim::IntSub
             | Prim::IntMul
@@ -202,7 +203,7 @@ impl<'l> Machine<'l> {
             | Prim::BytesGt
             | Prim::BytesGe => bytes::apply(op, a, span),
             Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
-            Prim::TextMatches | Prim::RangeHasOf | Prim::DataField | Prim::StepAt => Err(unsupported(op, span)),
+            Prim::TextMatches | Prim::RangeHasOf | Prim::DataField => Err(unsupported(op, span)),
         }
     }
 
@@ -229,6 +230,7 @@ impl<'l> Machine<'l> {
             (Prim::StepReply, [V::Step(s)]) => s.reply.clone(),
             (Prim::StepBefore, [V::Step(s)]) => s.before.clone(),
             (Prim::StepAfter, [V::Step(s)]) => s.after.clone(),
+            (Prim::StepAt, [V::Step(s)]) => V::Time(s.at),
             _ => return Err(no_fit(op, span)),
         })
     }

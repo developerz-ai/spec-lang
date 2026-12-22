@@ -6,11 +6,11 @@ use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Backoff, Brand, Mentions, StateId, TypeId, dim_text};
+use spec_lang_ir::{Backoff, Brand, Mentions, RuleId, StateId, TypeId, dim_text};
 
 fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
     let list = |ts: &[LTy]| ts.iter().map(|x| ty_with(x, name)).collect::<Vec<_>>().join(", ");
-    let rules = |rs: &[spec_lang_ir::RuleId]| rs.iter().map(|r| format!("#{}", r.0)).collect::<Vec<_>>().join(" | ");
+    let rules = |rs: &[RuleId]| rs.iter().map(|r| format!("#{}", r.0)).collect::<Vec<_>>().join(" | ");
     match t {
         LTy::Unit => "()".into(),
         LTy::Bool => "Bool".into(),
@@ -118,6 +118,7 @@ impl Printer<'_> {
                 let params: Vec<String> = ps.iter().map(|x| self.lty(x)).collect();
                 format!("({}) -> {}", params.join(", "), self.lty(r))
             }
+            DTy::Unchecked(t) => self.lty(t),
             DTy::Where(b, c) => format!("{} where claim#{}", self.dty(b), c.0),
             DTy::Trace(rs) => {
                 format!(
@@ -201,13 +202,11 @@ impl Printer<'_> {
             self.line(&head);
             self.guards(&r.guards);
             if let Some(x) = &r.replay {
-                let s = format!("  replay by {} in {}", self.expr(&x.key, 2), lir.state(x.replies).info.qualified);
-                self.line(&s);
+                self.line(&format!("  replay by {}", self.expr(&x.key, 2)));
             }
             self.contracts(&r.pre, &r.olds, &r.post);
             self.budget(&r.budget);
             if let Some(t) = &r.task {
-                self.line(&format!("  task of {} sites, runs in {}", t.sites, lir.state(t.runs).info.qualified));
                 for x in &t.retry {
                     let on = x.on.as_deref().unwrap_or("any failure");
                     let end = x.exhausted.as_ref().map(|e| format!(", then {}", lir.rule(e.rule).info.qualified));
@@ -322,11 +321,19 @@ impl Printer<'_> {
             edges.iter().for_each(|e| self.line(&format!("  {e}")));
         }
         if let Some(k) = &lir.kernel {
-            let state = |s: StateId| lir.state(s).info.qualified.clone();
+            let rule = |r: RuleId| lir.rule(r).info.qualified.as_str();
+            let state = |s: StateId| lir.state(s).info.qualified.as_str();
             self.line(&format!("kernel now {} queue {}", state(k.now), state(k.queue)));
-            for t in &k.timers {
-                let call = format!("{}({})", lir.func(t.next).info.qualified, self.args(&t.args, 1));
-                self.line(&format!("  fires {} at {call}", lir.rule(t.rule).info.qualified));
+            for w in &k.waits {
+                let from = w.event.map_or("what a run left", |e| &lir.event(e).info.qualified);
+                self.line(&format!("  {from} to {}", rule(w.rule)));
+            }
+            for f in &k.falls {
+                self.line(&match f {
+                    Fall::Timer(i) => format!("  due: the timer of {}", rule(k.timers[*i as usize].rule)),
+                    Fall::Deadline(r) => format!("  due: {}", rule(*r)),
+                    Fall::Wake(i) => format!("  due: a run of {} that sleeps", rule(k.runs[*i as usize].task)),
+                });
             }
         }
         for k in &lir.kinds {
@@ -604,6 +611,13 @@ impl Printer<'_> {
             }
             ExprKind::Project { value, path } => format!("({} at {})", self.expr(value, d), self.path(path)),
             ExprKind::TryCall(x) => format!("try({})", self.expr(x, d)),
+            ExprKind::Cast(x) => format!("cast({}): {}", self.expr(x, d), self.lty(&e.ty)),
+            ExprKind::Emit { event, args } => {
+                format!("{}.emit({})", self.lir.event(*event).info.qualified, self.opt_args(args, d))
+            }
+            ExprKind::Start { task, args } => {
+                format!("{}.start({})", self.lir.rule(*task).info.qualified, self.opt_args(args, d))
+            }
             ExprKind::Step { site, call } => format!("step#{site}({})", self.expr(call, d)),
             ExprKind::Look { site, value } => format!("look#{site}({})", self.expr(value, d)),
             ExprKind::All { site, branches } => format!("all#{site}({})", self.args(branches, d)),
