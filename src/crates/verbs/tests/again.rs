@@ -100,3 +100,15 @@ fn a_mistake_somewhere_else() {
     assert!(said[0].get("fixes").is_none(), "{}", said[0]);
     assert_eq!(text(&said[1], "whole"), Some("fn rate() -> Int = 9;"), "{}", said[1]);
 }
+
+/// Of all the expressions that a constant mends, the smallest is the nearest to the mistake.
+#[test]
+fn the_smallest_expression_is_told() {
+    let program = "fn word(n: Int) -> Text = \"{n}\";
+fn label(ok: Bool) -> Text = if ok then word(1) else \"no\";
+test said = { assert label(true) == \"yes\"; }
+";
+    let wrong = ["{n}!", "{n}?", "{n}."].map(|text| format!("fn word(n: Int) -> Text = \"{text}\";"));
+    let said = after("smallest", program, "m.word", &wrong.each_ref().map(String::as_str));
+    assert!(notes(&said[2]).contains("with `\"yes\"` for `\"{n}.\"` at "), "{}", said[2]);
+}

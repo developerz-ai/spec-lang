@@ -97,13 +97,13 @@ fn a_rule_is_not_mended_by_refusing_all() {
     let (_, tested) = program(
         "refuses",
         "state n: Int = 0;
-@guard(by in [1, 2, 3] else No)
+@guard(by >= 0 else No)
 rule up(by: 0..=9) = { n = n + by; }
 law still(t: Trace[up]) = t.states.all(w => w.n == 0);
 ",
     );
     let d = tested.report.checks[0].diag.as_ref().unwrap();
-    assert!(!does(&d.fixes).iter().any(|f| f.contains("not (")), "{:?}", does(&d.fixes));
+    assert_eq!(does(&d.fixes), ["`*` for `+` in m.up"], "the guard is always true, and `by < 0` never");
 }
 
 /// Edits of a loop's counter make loops without an end. Each stops at the steps it may take.
@@ -142,4 +142,51 @@ fn what_was_not_tried_is_counted() {
     let d = tested.report.checks[0].diag.as_ref().unwrap();
     let cost = d.cost.unwrap();
     assert!(cost.dropped as usize + d.fixes.len() <= 64 && cost.untried > 20, "{cost:?}");
+}
+
+/// The 64 edits that are tried are those of what ran last, where a wrong value is made as a rule.
+#[test]
+fn what_ran_last_is_tried_first() {
+    let many: String = (0..30).map(|i| format!("  if n == {i} {{ return {i} + 1; }}\n")).collect();
+    let (_, tested) = program(
+        "order",
+        &format!(
+            "fn before(n: Int) -> Int = {{\n{many}  return n;\n}}
+fn after(n: Int) -> Int = n - 1;
+test both = {{ let n = before(100); assert after(n) == 101; }}
+"
+        ),
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    assert_eq!(does(&d.fixes), ["`+` for `-` in m.after"]);
+}
+
+/// Checks that stop for the same reason get one search, so the next reason gets one too.
+#[test]
+fn one_cause_is_looked_at_once() {
+    let (_, tested) = program(
+        "cause",
+        "fn first(xs: List[Int]) -> Int = xs[1];
+fn price(n: Int) -> Int = n * 8;
+test a = { assert first([7]) == 7; }
+test b = { assert first([8]) == 8; }
+test c = { assert first([9]) == 9; }
+test d = { assert price(10) == 90; }
+",
+    );
+    let has = |i: usize| tested.report.checks[i].diag.as_ref().unwrap().cost.is_some();
+    assert_eq!([0, 1, 2, 3].map(has), [true, false, false, true]);
+}
+
+/// An arm no run took has nothing to do with what is wrong.
+#[test]
+fn an_arm_nobody_took_is_left_alone() {
+    let (_, tested) = program(
+        "arms",
+        "fn f(n: Int) -> Int = match n { 0 => 10 + 20; 1 => 30 + 40; _ => n - 5; }
+test other = { assert f(7) == 100; }
+",
+    );
+    let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+    assert_eq!((cost.dropped, cost.untried), (4, 0), "the two numbers that are asked for, `+` for `-`, `6` for `5`");
 }

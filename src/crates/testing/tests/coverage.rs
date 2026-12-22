@@ -87,3 +87,14 @@ fn what_only_drawn_values_refuse() {
     assert!(!missing_one.iter().any(|m| m.starts_with("guard")), "{missing_one:?}");
     assert_eq!(missing(&text, 4), (missing_one, derived), "the threads do not matter");
 }
+
+/// What stands behind a guard that let nobody through is not said beside the guard.
+#[test]
+fn a_shut_guard_says_it_for_the_body() {
+    let text = "state open: Bool = false;
+@guard(open else Shut)
+rule enter() = { if open { open = false; } }
+test shut = { enter() -> fail Shut; }
+";
+    assert_eq!(missing(text, 1).0, ["guard open: accepted"]);
+}
