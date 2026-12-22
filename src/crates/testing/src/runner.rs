@@ -60,6 +60,11 @@ impl<'p> Runner<'p> {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps))) }
     }
 
+    /// [`Runner::allowed`], and [`Runner::watching`].
+    pub fn tracing(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps))) }
+    }
+
     /// The evaluation steps the checks have taken, those of runs that made a counterexample smaller too. Of checks that
     /// did not pass the number depends on `jobs`.
     pub fn steps(&self) -> u64 {

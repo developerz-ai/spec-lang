@@ -6,7 +6,7 @@ use spec_lang_cache::{Store, Tested};
 use spec_lang_diag::contract::{Effect, Fix};
 use spec_lang_testing::{Config, Status};
 use spec_lang_types::Checked;
-use spec_lang_verbs::repair::repair;
+use spec_lang_verbs::repair::{Among, repair};
 use spec_lang_verbs::test::Suite;
 use spec_lang_verbs::{Loaded, Overlay, Project};
 use std::fs;
@@ -37,7 +37,7 @@ fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
     let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
     let suite = Suite::of(loaded, false);
     let mut tested = suite.run(CONFIG, &Store::Off);
-    repair(&project, &suite.loaded, &mut tested.report.checks, CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off);
     (suite.loaded, tested)
 }
 

@@ -34,7 +34,8 @@ fn an_expression() {
         of_fn("(a: Bool, b: Bool) -> Bool", "a and b"),
         ["logic: and | or", "logic: a and b | (a)", "logic: a and b | (b)"]
     );
-    assert_eq!(of_fn("(a: Bool) -> Bool", "not a"), ["negate: not a | (a)"]);
+    assert_eq!(of_fn("(a: Bool) -> Bool", "not a"), ["negate: not a | a"]);
+    assert_eq!(of_fn("(a: Bool, b: Bool) -> Bool", "(not a) == b")[1..], ["negate: not a | a"], "brackets stay");
     assert_eq!(of_fn("(x: Int) -> Int", "x + x"), ["arithmetic: + | -"]);
     assert_eq!(of_fn("(x: Int) -> Int", "x * x"), ["arithmetic: * | +"]);
     assert_eq!(of_fn("() -> Bool", "true"), ["bool: true | false"]);
@@ -65,7 +66,7 @@ rule r(a: Bool) = {
         "negate: a | not (a)",
         "guard order: a else No, not a else Never | not a else Never, a else No",
         "guard gone: not a | true",
-        "negate: not a | (a)",
+        "negate: not a | a",
         "statement gone: if a { return; } | ",
         "negate: a | not (a)",
         "statement gone: n = m; | ",

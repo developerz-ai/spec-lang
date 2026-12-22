@@ -4,6 +4,7 @@
 //! [`test`], [`view`], [`build`], and [`batch`] for many programs at once. A verb prints nothing and ends no process;
 //! its answer turns into a [`Reply`], which has one form whatever the verb.
 
+mod again;
 pub mod batch;
 pub mod build;
 pub mod checks;

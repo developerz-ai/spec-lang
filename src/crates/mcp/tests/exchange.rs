@@ -178,7 +178,7 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
     let dir = project("wrong", COUNT);
     let cases = [
         ("test", r#"{"runs":0}"#, "`runs` is 1 or more"),
-        ("test", r#"{"fast":true}"#, "there is no `fast`: it takes session, all,"),
+        ("test", r#"{"fast":true}"#, "there is no `fast`: it takes session, only, since, all,"),
         ("edit", r#"{"edits":[{"op":"delete","target":"more"}]}"#, "`edits[0].op` is one of replace, add,"),
         ("edit", r#"{"edits":[{"op":"remove"}]}"#, "`edits[0].target` is missing"),
         ("edit", r#"{"edits":[{"op":"replace","target":"more"}]}"#, "edits[0]: `replace` needs `with`"),
@@ -269,4 +269,37 @@ fn no_reply_is_longer_than_a_model_can_take_in() {
     assert_eq!(shown + left_out, 900);
     let size = reply.to_string().len();
     assert!(size < 32 * 1024, "{size} bytes, {shown} shown");
+}
+
+/// A red check comes with the edit that mends it, in a session too, where the program is not on disk.
+#[test]
+fn what_mends_a_check_and_some_checks_alone() {
+    let dir = project(
+        "mends",
+        "fn price(n: Int) -> Int = n * 9;\ntest ten = { assert price(10) == 90; }\ntest none = { assert price(0) == 0; }\n",
+    );
+    let wrong =
+        r#"{"session":"a","edits":[{"op":"replace","target":"m.price","with":"fn price(n: Int) -> Int = n * 8;"}]}"#;
+    let said = exchange(
+        &dir,
+        &[
+            call(1, "edit", wrong),
+            call(2, "test", r#"{"session":"a"}"#),
+            call(3, "test", r#"{"session":"a","only":["m.none"]}"#),
+            call(4, "test", r#"{"only":["m.nothing"]}"#),
+            call(5, "test", "{}"),
+        ],
+    );
+    let does = |answer: &Json| {
+        let first = get(answer, "result/structuredContent/diagnostics").as_arr().unwrap()[0].clone();
+        get(&first, "fixes").as_arr().unwrap()[0].get("does").unwrap().as_str().unwrap().to_string()
+    };
+    assert_eq!(
+        (does(&said[0]).as_str(), does(&said[1]).as_str()),
+        ("`9` for `8` in m.price", "`9` for `8` in m.price")
+    );
+    let counts = |answer: &Json| get(answer, "result/structuredContent/result/counts").to_string();
+    assert_eq!(counts(&said[2]), r#"{"passed":1,"failed":0,"blocked":0,"notChosen":1}"#);
+    assert_eq!(get(&said[3], "result/isError"), &Json::Bool(true), "{}", said[3]);
+    assert_eq!(counts(&said[4]), r#"{"passed":2,"failed":0,"blocked":0}"#, "nothing was written");
 }

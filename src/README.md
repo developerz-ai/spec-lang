@@ -86,16 +86,28 @@ An `implies` whose left side was true in none of a check's runs is said without 
 
 ### What mends it
 
-For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules the check reaches, those it names itself first, and runs the check. An edit with which it passes is held against every check that could read it.
+For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules the check came to, the one it came to last first, and runs the check. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. An edit with which it passes is held against every check that could read it, those with a tenth of the samples: whoever makes the edit runs them all.
 
 | Field of the diagnostic | Holds |
 |---|---|
 | `fixes` | up to three edits with which this check passes and none fails that passed before, those first after which the most is green. `checked` counts what was run. `effect` is `unknown`: nobody asked what else the edit changes. Whether it is what was meant is for the author to say |
 | `refused` | the edit that asks for less: the example as the program gives it |
 | `related` | the other red checks the first fix mends |
-| `cost` | checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried` |
+| `cost` | checks `ran` and `cached`, evaluation `steps`, edits `dropped` because they mend nothing or break something, and `untried`: the edits left over, and those whose checks had too few steps to say |
 
-A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends after 64 edits, or 6 that mend the check, or 20 million evaluation steps, and an edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` says how many edits were left.
+A law that passes because a rule refuses everybody is not mended: that edit is dropped. The search ends after 64 edits, 6 that mend the check, 3 of those that hold, or 20 million evaluation steps, and an edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine and with any `--jobs`; `untried` counts what that left open.
+
+An edit that a diagnostic offers for an error or a warning (`edits`, `alternatives`) is not run when it is offered: `crates/verbs/tests/offered.rs` tries each one that the programs of `golden/` get.
+
+### The same error again
+
+A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
+
+| Time | The diagnostic of a red check has also |
+|---|---|
+| 2 | `whole`: the declaration with the first of the `fixes` made |
+| 3 | `steps`: the run that fails, line by line: each call with what it was given and gave, in it what each statement bound, wrote or decided, 200 lines at most. Without a fix, a note with the smallest expression for which a constant makes the check pass: there, or in what it is made of, is the wrong value |
+| 4 | a note to stop and ask whoever says what the check is to hold, with the handle of the run |
 
 ## `spec-lang parse` and `spec-lang fmt`
 
@@ -151,6 +163,7 @@ One read of a diagnostic says where, what and what to do:
 | `lesson` | the line of the card that applies and one minimal correct form; the first diagnostic of each code in a reply has it |
 | `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay` |
 | `fixes`, `refused`, `related`, `cost` | what was tried to mend it: [above](#what-mends-it) |
+| `whole`, `steps` | what an error says when it comes [again](#the-same-error-again) |
 | `notes` | the arguments that break a property, the run and its seed |
 
 Human output is rustc-style with the source line and carets. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
@@ -232,6 +245,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | Protocol | `2026-07-28`, in which each request says its version, and `2025-11-25`, which begins with `initialize`. A request that is taken back has no answer; one that is worked on is finished first |
 | A result | the reply above, as `structuredContent` and as text. `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
 | Shorter than the reply | a `test` lists only the checks that did not pass, as `red`, unless `all` is asked for; a diagnostic has no empty members; a text over 16 KiB is `{"handle": "o:..", "bytes": n}`, which `view` gives in pieces; diagnostics over 24 KiB are counted in `diagnosticsLeftOut` |
+| `test` with `only` or `since` | the names and the commit of the [command](#run-it): a list, and a text |
 | `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. `view`, `test` and `build` with the same `session` see its edits |
 | What a session remembers | what it has shown of each declaration, which is the `base` of an edit that names none; which lessons it gave; how many edits in a row ended with the same error, which it says from the second on |
 | Somebody else writes a file the session changed | its edits are made again on the file as it is (`rebased`) when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
@@ -435,6 +449,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words.
 - `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
-- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found.
+- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found. With all its samples a check can still break a mend that held with a tenth of them.
+- The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
 - `--watch` looks at the files of the project, not at those of its libraries.
 - Numbers about speed come from one machine and one program.

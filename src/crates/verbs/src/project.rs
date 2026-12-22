@@ -199,6 +199,12 @@ impl Project {
         Ok(Loaded { program, not_read, names_states, moves: Moves::new(lock.moves), index: OnceLock::new() })
     }
 
+    /// The project as it would be with `edits` on disk.
+    pub fn with(&self, edits: &Overlay) -> Result<Project, String> {
+        let (dir, file, not_read) = (self.dir.clone(), self.file.clone(), self.not_read.clone());
+        Ok(Project { dir, file, not_read, libs: self.libs.clone(), texts: self.texts(edits), lock: self.lock(edits)? })
+    }
+
     /// The texts with `edits`.
     pub(crate) fn texts(&self, edits: &Overlay) -> Texts {
         let mut texts = self.texts.clone();

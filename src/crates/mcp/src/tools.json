@@ -60,12 +60,14 @@
   {
     "name": "test",
     "title": "Run the checks",
-    "description": "Run every `@cases` row, test, property and law. The reply counts them and lists those that did not pass, each with its diagnostic.",
+    "description": "Run every `@cases` row, test, property and law. The reply counts them and lists those that did not pass, each with its diagnostic and, where one was found by running it, the fix.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "session": {"type": "string", "description": "test what this session has, unwritten edits included"},
+        "only": {"type": "array", "items": {"type": "string"}, "description": "modules, declarations or checks by name; all when absent"},
+        "since": {"type": "string", "description": "a commit: only checks that could read something different since"},
         "all": {"type": "boolean", "description": "list the checks that passed too"},
         "denyWarnings": {"type": "boolean"},
         "seed": {"type": "integer", "minimum": 0},

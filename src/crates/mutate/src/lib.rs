@@ -6,6 +6,7 @@
 //! | [`changes`] | a `fn` or a `rule` with one thing in it another | fail |
 //! | [`repairs`] | those of them that could mend a mistake | turn green |
 //! | [`denials`] | a test, a law or a claim that asks for the opposite | fail: else it never came to that place |
+//! | [`constants`] | a body with a constant in the place of one expression | turn green where the mistake is |
 //! | [`specials`] | a branch on a value of an example, without the branch | be another than that example's |
 //!
 //! A mutant is a piece of text in place of another, so it can be shown, loaded like any edit, and applied. Nothing is
@@ -13,11 +14,13 @@
 
 mod changes;
 mod denials;
+mod pieces;
 mod specials;
 mod walk;
 
 pub use changes::{changes, repairs};
 pub use denials::{denials, wanted};
+pub use pieces::constants;
 pub use specials::{Special, literals, specials};
 
 use spec_lang_ir::{DeclRef, Program};
@@ -56,6 +59,8 @@ pub enum Op {
     StatementGone,
     /// The opposite of what a check asks for.
     Denial,
+    /// A constant for whatever an expression gives.
+    Constant,
 }
 
 impl Op {
@@ -76,6 +81,7 @@ impl Op {
             Op::GuardOrder => "guard order",
             Op::StatementGone => "statement gone",
             Op::Denial => "denial",
+            Op::Constant => "constant",
         }
     }
 }

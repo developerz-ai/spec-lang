@@ -36,7 +36,9 @@ impl Interp<'_> {
     /// failure names the step.
     pub fn exec(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         self.tick(s.span)?;
-        self.nest(Some(s.span), |it| it.exec_kind(env, s))
+        let end = self.nest(Some(s.span), |it| it.exec_kind(env, s));
+        self.did(env, s, &end);
+        end
     }
 
     fn exec_kind(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
@@ -101,6 +103,7 @@ impl Interp<'_> {
             StmtKind::While { cond, body } => loop {
                 let again = self.eval(env, cond)?;
                 self.went(cond.span, &again);
+                self.decides("while", cond.span, &again);
                 match again {
                     Value::Bool(true) => {}
                     Value::Bool(false) => break,
@@ -113,6 +116,7 @@ impl Interp<'_> {
             StmtKind::If { cond, then, els } => {
                 let holds = self.eval(env, cond)?;
                 self.went(cond.span, &holds);
+                self.decides("if", cond.span, &holds);
                 let flow = match holds {
                     Value::Bool(true) => self.exec_block(env, then)?,
                     Value::Bool(false) => match els {
@@ -172,12 +176,15 @@ impl Interp<'_> {
             format!("assert {} is false", self.prog.snippet(e.span)),
         )
         .with_span(e.span);
+        // Both sides are asked again to be shown: nobody who watches the run is told of that.
+        let watch = self.watch.take();
         if let ExprKind::Compare(l, rest) = &e.kind
             && let [(CmpOp::Eq, r)] = rest.as_slice()
             && let (Ok(a), Ok(b)) = (self.eval(env, l), self.eval(env, r))
         {
             d = d.with_expected(show(self.prog, &b), show(self.prog, &a));
         }
+        self.watch = watch;
         Halt::Check(Box::new(d))
     }
 

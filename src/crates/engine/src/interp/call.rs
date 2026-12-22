@@ -85,6 +85,13 @@ impl Interp<'_> {
     /// What the body of `decl` gives, in whichever form it is written.
     pub(super) fn body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
         self.went(decl.name_span, &Value::Bool(true));
+        self.enters(decl, env);
+        let gave = self.run_body(env, decl, body);
+        self.leaves(&gave);
+        gave
+    }
+
+    fn run_body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
         match body {
             Body::Define(e) => self.eval(env, e),
             Body::Declared => Err(Halt::hole(&decl.name, decl.span)),

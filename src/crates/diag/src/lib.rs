@@ -86,6 +86,10 @@ pub struct Diag {
     pub suspects: Vec<Suspect>,
     /// Fixes that were run, the best first. None of them weakens the program.
     pub fixes: Vec<Fix>,
+    /// The whole declaration with the first of them made, for whoever has come to this error before.
+    pub whole: Option<String>,
+    /// The run that fails, line by line, for whoever has come to it more than once.
+    pub steps: Option<String>,
     /// The tempting wrong one: it turns the check green by asking for less.
     pub refused: Option<Fix>,
     /// The way out when no edit keeps the promise: `land --dispute sold_is_final`.
@@ -119,6 +123,8 @@ impl Diag {
             counterexample: None,
             suspects: Vec::new(),
             fixes: Vec::new(),
+            whole: None,
+            steps: None,
             refused: None,
             otherwise: None,
             evidence: None,

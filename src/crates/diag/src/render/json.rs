@@ -27,6 +27,8 @@ impl Diag {
             .set("alternatives", list(&self.alternatives, |a| alternative(map, a)))
             .set_opt("fixes", some(&self.fixes, |f| fix(map, f)))
             .set_opt("refused", self.refused.as_ref().map(|f| fix(map, f)))
+            .set_opt("whole", self.whole.as_ref())
+            .set_opt("steps", self.steps.as_ref())
             .set_opt("otherwise", self.otherwise.as_ref())
             .set_opt("evidence", self.evidence.as_ref().map(evidence))
             .set_opt("cost", self.cost.map(cost))

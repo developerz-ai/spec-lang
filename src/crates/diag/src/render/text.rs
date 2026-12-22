@@ -53,6 +53,8 @@ impl Diag {
         out.extend(self.alternatives.iter().map(|a| format!("option: {}: {}", a.does, edits_text(map, &a.edits))));
         out.extend(self.fixes.iter().map(|f| format!("fix: {}", fix(map, f))));
         out.extend(self.refused.iter().map(|f| format!("not: {}", fix(map, f))));
+        out.extend(self.whole.iter().map(|text| format!("with the first fix:\n{}", indent(text))));
+        out.extend(self.steps.iter().map(|run| format!("the run:\n{}", indent(run))));
         out.extend(named("otherwise", &self.otherwise));
         out.extend(self.evidence.as_ref().map(evidence));
         out.extend(named("who decides", &self.owner));

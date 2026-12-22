@@ -110,8 +110,16 @@ impl Tools {
             "test" => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("test"),
                 Ok(loaded) => {
-                    let suite = Suite::of(loaded, args.flag("denyWarnings").unwrap_or(false));
-                    suite.reply(&suite.run(args.config(), &self.store))
+                    let (config, project) = (args.config(), project.with(&unwritten)?);
+                    let mut suite = Suite::of(loaded, args.flag("denyWarnings").unwrap_or(false));
+                    match suite.chosen(&project, &args.texts("only"), args.text("since"), &config) {
+                        Err(why) => Reply::unanswered(&suite.loaded, "test", &why),
+                        Ok(chosen) => {
+                            let mut tested = suite.run_some(&chosen, config, &self.store);
+                            suite.explain(&project, &mut tested, config, &self.store);
+                            suite.reply(&tested)
+                        }
+                    }
                 }
             },
             _ => match project.check(&unwritten) {
@@ -147,6 +155,10 @@ impl<'a> Args<'a> {
 
     fn text(&self, key: &str) -> Option<&'a str> {
         self.0.get(key)?.as_str()
+    }
+
+    fn texts(&self, key: &str) -> Vec<&'a str> {
+        self.0.get(key).and_then(Json::as_arr).unwrap_or_default().iter().filter_map(Json::as_str).collect()
     }
 
     fn flag(&self, key: &str) -> Option<bool> {

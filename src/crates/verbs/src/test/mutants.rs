@@ -71,10 +71,10 @@ pub fn mutants(
 ) -> Mutants {
     let p = &loaded.program.prog;
     let trial = Trial::of(project, loaded, config, store);
-    let mut runs = trial.runs(loaded, true, Allowance::default());
+    let mut runs = trial.runs(loaded, Config { digests: true, ..trial.config }, Allowance::default());
     let passed = all(loaded).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
     let saw = passed.map(|c| (c.name, c.digest)).collect();
-    let judge = Judge { saw, allowed: like(&runs, ALLOWED), trial: &trial };
+    let judge = Judge { saw, allowed: like(runs.longest(), ALLOWED), trial: &trial };
     let of = |make: fn(&_, _) -> Vec<Mutant>| decls.iter().flat_map(|d| make(p, *d)).collect::<Vec<Mutant>>();
     Mutants { changes: judge.fates(&of(changes), config.jobs), denials: judge.fates(&of(denials), config.jobs) }
 }
@@ -120,11 +120,11 @@ impl Judge<'_> {
         let itself = matches!(m.decl, DeclRef::Test(_) | DeclRef::Law(_)).then_some(m.decl);
         let is_asked = |c: &Check| itself.is_none_or(|d| c.decl() == d) && self.saw.contains_key(&c.name(p));
         let checks: Vec<Check> = self.trial.touched(&changed).into_iter().filter(is_asked).collect();
-        let mut runs = self.trial.runs(&changed, false, self.allowed);
+        let mut runs = self.trial.runs(&changed, self.trial.config, self.allowed);
         if let Some(red) = checks.iter().map(|c| runs.check(*c)).find(is_red) {
             return if runs.ran_out() { Fate::Undecided } else { Fate::Noticed(red.name) };
         }
-        let mut runs = self.trial.runs(&changed, true, Allowance::default());
+        let mut runs = self.trial.runs(&changed, Config { digests: true, ..self.trial.config }, Allowance::default());
         let other = |c: &Check| self.saw.get(&c.name(p)) != Some(&runs.check(*c).digest);
         Fate::Unnoticed { seen_by: checks.iter().copied().filter(other).map(|c| c.name(p)).collect() }
     }

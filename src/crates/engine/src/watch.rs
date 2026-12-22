@@ -12,7 +12,7 @@
 use crate::interp::DEFAULT_BUDGET;
 use spec_lang_ir::CmpOp;
 use spec_lang_syntax::Span;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,6 +27,28 @@ pub struct Watch {
     pub all: bool,
     pub meter: Meter,
     came: RefCell<Came>,
+    count: Cell<u64>,
+    /// The run in words, when somebody wants to read it.
+    pub(crate) log: Option<RefCell<Log>>,
+}
+
+/// The lines of a run, the first so many of them.
+#[derive(Debug, Default)]
+pub struct Log {
+    pub(crate) depth: usize,
+    lines: Vec<String>,
+    most: usize,
+    left_out: usize,
+}
+
+impl Log {
+    pub(crate) fn line(&mut self, says: String) {
+        if self.lines.len() < self.most {
+            self.lines.push(format!("{:width$}{says}", "", width = 2 * self.depth));
+        } else {
+            self.left_out += 1;
+        }
+    }
 }
 
 /// How many evaluation steps runs may take.
@@ -113,6 +135,9 @@ pub struct Came {
 pub struct Ways {
     pub yes: bool,
     pub no: bool,
+    /// The number of the last time among all the choices of its thread: what is wrong at the end of a run is near those
+    /// with the highest.
+    pub last: u64,
 }
 
 /// How near two numbers came to where their comparison turns: the smallest distance between them on the side where it
@@ -126,7 +151,17 @@ pub struct Edge {
 impl Watch {
     /// Every choice, or the premises alone.
     pub fn of(all: bool, meter: Meter) -> Watch {
-        Watch { all, meter, came: RefCell::default() }
+        Watch { all, meter, ..Watch::default() }
+    }
+
+    /// One that writes the first `most` lines of what is run.
+    pub fn logging(most: usize) -> Watch {
+        Watch { log: Some(RefCell::new(Log { most, ..Log::default() })), ..Watch::default() }
+    }
+
+    /// The lines there are so far, and how many more there would be.
+    pub fn lines(&self) -> (Vec<String>, usize) {
+        self.log.as_ref().map(|log| (log.borrow().lines.clone(), log.borrow().left_out)).unwrap_or_default()
     }
 
     /// Take what has been seen so far.
@@ -145,8 +180,10 @@ impl Watch {
     }
 
     fn choice(&self, at: Span, yes: bool) {
+        self.count.set(self.count.get() + 1);
         let mut came = self.came.borrow_mut();
         let ways = came.choices.entry(place(at)).or_default();
+        ways.last = self.count.get();
         *(if yes { &mut ways.yes } else { &mut ways.no }) = true;
     }
 
@@ -179,7 +216,7 @@ impl Came {
     pub fn add(&mut self, other: Came) {
         for (at, ways) in other.choices {
             let mine = self.choices.entry(at).or_default();
-            *mine = Ways { yes: mine.yes || ways.yes, no: mine.no || ways.no };
+            *mine = Ways { yes: mine.yes || ways.yes, no: mine.no || ways.no, last: mine.last.max(ways.last) };
         }
         for (at, edge) in other.edges {
             let mine = self.edges.entry(at).or_default();

@@ -50,7 +50,9 @@ impl Interp<'_> {
     fn guard(&mut self, env: &mut Env, decl: &DeclInfo, g: &Guard) -> Halted<()> {
         let holds = self.eval(env, &g.cond);
         // A condition that fails refuses as one that is false.
-        self.went(g.cond.span, holds.as_ref().unwrap_or(&Value::Bool(false)));
+        let answer = holds.as_ref().unwrap_or(&Value::Bool(false));
+        self.went(g.cond.span, answer);
+        self.decides("guard", g.cond.span, answer);
         match holds {
             Ok(Value::Bool(true)) => Ok(()),
             Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => Err(Halt::Fail(self.failure(env, &g.error)?)),

@@ -5,8 +5,10 @@
 //! the edits are made once more on the files as they are, each only if what it changes still says what it said; else
 //! the session waits for its author ([`Session::refresh`]).
 
+use crate::again::{Fingerprint, help};
 use crate::edit::tree::{Found, Tree};
 use crate::edit::{Came, Change, Current, Edited, Request, edit, propose, written};
+use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
 use crate::{Overlay, Project};
 use spec_lang_cache::Store;
@@ -45,9 +47,6 @@ struct Step {
     /// All that is not on disk after it.
     unwritten: Overlay,
 }
-
-/// What stays of an error when its values are others: its code, declaration and place.
-type Fingerprint = (&'static str, Option<String>, Option<String>);
 
 /// What somebody asks of a session, in the order it is done.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -144,7 +143,7 @@ impl Session {
             }
         }
         let mut edited = edit(project, &before, &request, config, store);
-        self.count(&mut edited);
+        self.count(&mut edited, project, config, store);
         match &edited.came {
             Came::Refused(refused) => {
                 refused.current.iter().for_each(|c| self.saw(&c.decl, c.handle));
@@ -189,12 +188,24 @@ impl Session {
         }
     }
 
-    /// Say with each error how many edits in a row ended with it.
-    fn count(&mut self, edited: &mut Edited) {
+    /// Say with each error how many edits in a row ended with it, and with that of a check what helps then.
+    fn count(&mut self, edited: &mut Edited, project: &Project, config: Config, store: &Store) {
         let last = std::mem::take(&mut self.errors);
+        let times = |d: &Diag| last.get(&Fingerprint::of(d)).map_or(1, |n| n + 1);
+        if let (Came::Made(made), Ok(project)) = (&mut edited.came, project.with(&edited.unwritten)) {
+            let checks = &mut made.rerun.affected;
+            // The edit itself was looked at only where it changed something.
+            if checks.iter().filter_map(|c| c.diag.as_ref()).any(|d| times(d) >= SAME && d.fixes.is_empty()) {
+                repair(&project, &made.loaded, checks, Among::All, config, store);
+            }
+            for red in checks {
+                if let Some(times) = red.diag.as_ref().map(times).filter(|n| *n >= SAME) {
+                    help(&project, &made.loaded, red, times, config, store);
+                }
+            }
+        }
         for d in edited.found_mut().filter(|d| d.severity != Severity::Warning) {
-            let what = (d.code, d.decl.clone(), d.at.clone());
-            let times = last.get(&what).map_or(1, |n| n + 1);
+            let (what, times) = (Fingerprint::of(d), times(d));
             if times >= SAME {
                 d.notes.push(format!(
                     "{times} edits in a row end with this: its cause may be elsewhere, and `undo` takes edits back"

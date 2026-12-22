@@ -4,9 +4,8 @@ use crate::args::{Args, SAMPLING};
 use crate::ask;
 use crate::render::{self, emit};
 use spec_lang_cache::{Store, Tested};
-use spec_lang_testing::{Check, Config};
+use spec_lang_testing::Config;
 use spec_lang_verbs::build::Target;
-use spec_lang_verbs::repair::repair;
 use spec_lang_verbs::test::{self, NoParity, Parity, Suite};
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
 use std::ops::RangeInclusive;
@@ -134,7 +133,7 @@ impl<'a> Asked<'a> {
         let chosen = if self.mutate {
             test::declarations(&suite.loaded, &self.names).map(|targets| (test::all(&suite.loaded), targets))
         } else {
-            self.chosen(&project, &suite).map(|chosen| (chosen, Vec::new()))
+            suite.chosen(&project, &self.names, self.since, &self.config).map(|chosen| (chosen, Vec::new()))
         };
         let (chosen, targets) = match chosen {
             Ok(chosen) => chosen,
@@ -151,11 +150,8 @@ impl<'a> Asked<'a> {
             Some(seeds) => (suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store), None),
             None => (suite.run_some(&chosen, self.config, &self.store), None),
         };
-        repair(&project, &suite.loaded, &mut tested.report.checks, self.config, &self.store);
-        let special = test::special(&project, &suite.loaded, &tested, self.config, &self.store);
         let before = suite.warnings.len();
-        suite.warnings.extend(special);
-        suite.warnings.extend(test::vacuous(&suite.loaded, &tested));
+        suite.explain(&project, &mut tested, self.config, &self.store);
         let on = self.on.map(|target| (target, test::on(&project, &suite, &tested, target)));
         let green = suite.green(&tested) && on.as_ref().is_none_or(|(_, on)| test::agree(on));
         // Where a check is red without a change, red says nothing of one.
@@ -187,15 +183,6 @@ impl<'a> Asked<'a> {
             }
         }
         u8::from(!green)
-    }
-
-    /// The checks it names, or all; with a commit, those of them that could read something different since.
-    fn chosen(&self, project: &Project, suite: &Suite) -> Result<Vec<Check>, String> {
-        let named =
-            if self.names.is_empty() { test::all(&suite.loaded) } else { test::named(&suite.loaded, &self.names)? };
-        let Some(rev) = self.since else { return Ok(named) };
-        let differ = test::since(project, &suite.loaded, rev, &self.config)?;
-        Ok(named.into_iter().filter(|c| differ.contains(c)).collect())
     }
 
     fn show(&self, suite: &Suite, tested: &Tested) {

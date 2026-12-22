@@ -28,6 +28,7 @@ mod runner;
 mod scenario;
 mod seen;
 mod shrink;
+mod steps;
 mod trace;
 mod watched;
 
@@ -39,6 +40,7 @@ pub use reads::reads;
 pub use report::{CheckResult, Evidence, Kind, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use seen::Seen;
-pub use spec_lang_engine::watch::Allowance;
+pub use spec_lang_engine::watch::{Allowance, Came, Ways, place};
 pub use spec_lang_world::Config;
+pub use steps::steps;
 pub use trace::Choice;

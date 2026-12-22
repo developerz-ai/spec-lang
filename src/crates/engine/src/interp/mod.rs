@@ -3,6 +3,7 @@
 mod call;
 mod effect;
 mod install;
+mod log;
 mod rule;
 mod start;
 

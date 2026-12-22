@@ -15,6 +15,8 @@ pub(crate) struct Watched {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Together {
     all: bool,
+    /// So many lines of what is run are written down.
+    lines: usize,
     meter: Meter,
     came: Arc<Mutex<Came>>,
 }
@@ -22,17 +24,26 @@ pub(crate) struct Together {
 impl Together {
     /// Watch every choice, or the premises of laws alone; so many evaluation steps are allowed on all threads together.
     pub(crate) fn of(all: bool, meter: Meter) -> Self {
-        Together { all, meter, came: Arc::default() }
+        Together { all, meter, ..Together::default() }
+    }
+
+    /// Write down what is run, on one thread.
+    pub(crate) fn logging(lines: usize) -> Self {
+        Together { lines, ..Together::default() }
     }
 
     pub(crate) fn watch(&self) -> Watched {
-        Watched { by: Rc::new(Watch::of(self.all, self.meter.clone())), together: self.came.clone() }
+        let by = match self.lines {
+            0 => Watch::of(self.all, self.meter.clone()),
+            lines => Watch::logging(lines),
+        };
+        Watched { by: Rc::new(by), together: self.came.clone() }
     }
 }
 
 impl Watched {
     pub(crate) fn together(&self) -> Together {
-        Together { all: self.by.all, meter: self.by.meter.clone(), came: self.together.clone() }
+        Together { all: self.by.all, lines: 0, meter: self.by.meter.clone(), came: self.together.clone() }
     }
 
     /// Take what this thread and those that are done came to.

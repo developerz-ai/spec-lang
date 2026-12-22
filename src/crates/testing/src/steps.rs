@@ -1,0 +1,37 @@
+//! One run of a check, line by line: for whoever has read what is wrong and does not see why.
+
+use crate::counterexample::Counterexample;
+use crate::plan::{Check, at_row};
+use crate::scenario::{Ctx, run_case};
+use crate::trace::replay;
+use crate::watched::Together;
+use spec_lang_types::Checked;
+use spec_lang_world::Config;
+
+/// Lines of a run that are written down.
+const LINES: usize = 200;
+
+/// The run of `check`, on the case that breaks it when it draws its cases: each call with what it was given and what
+/// it gave, and in it what each statement bound, wrote or decided. `None` when there is no such run.
+pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Counterexample>) -> Option<String> {
+    let config = Config { jobs: 1, digests: false, ..config };
+    let mut ctx = Ctx::watching(program, config, &Together::logging(LINES));
+    match (check, case) {
+        (Check::Row(table, i), _) => {
+            let p = ctx.prog;
+            // How it ends is known; what it does on the way is asked.
+            let _ = run_case(&mut ctx, table, table.rows(p).get(i)?, &p.qualified(p.info(check.decl())), at_row(i));
+        }
+        (Check::Test(t), _) => drop(ctx.run_test(t, Vec::new())),
+        (Check::Property(t), Some(Counterexample::Args(args))) => {
+            ctx.run_test(t, args.iter().cloned().map(Some).collect());
+        }
+        (Check::Law(_), Some(Counterexample::Trace(t))) => drop(replay(&ctx, &t.start, &t.prefix, &t.steps)),
+        _ => return None,
+    }
+    let (mut lines, more) = ctx.watched.by.lines();
+    if more > 0 {
+        lines.push(format!("... {more} more lines"));
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}

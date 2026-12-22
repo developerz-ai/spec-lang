@@ -15,12 +15,13 @@ pub use coverage::with_coverage;
 pub use find::{Answer, NoAnswer, Search, find};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
-pub use special::special;
+use special::special;
 pub(crate) use trial::{ALLOWED, Trial, is_red, like};
-pub use vacuous::vacuous;
+use vacuous::vacuous;
 
+use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
-use crate::{Loaded, Stage};
+use crate::{Loaded, Project, Stage};
 use spec_lang_cache::{Replayed, Store, Tested, run};
 use spec_lang_diag::Diag;
 use spec_lang_ir::laws::narrowing;
@@ -74,6 +75,29 @@ impl Suite {
 
     pub fn run_some(&self, chosen: &[Check], config: Config, store: &Store) -> Tested {
         run(&self.loaded.program, self.loaded.index(), chosen, config, store)
+    }
+
+    /// The checks that `names` name, or all without any; with a commit, those of them that could read something that is
+    /// not as in that commit.
+    pub fn chosen(
+        &self,
+        project: &Project,
+        names: &[&str],
+        rev: Option<&str>,
+        config: &Config,
+    ) -> Result<Vec<Check>, String> {
+        let named = if names.is_empty() { all(&self.loaded) } else { named(&self.loaded, names)? };
+        let Some(rev) = rev else { return Ok(named) };
+        let differ = since(project, &self.loaded, rev, config)?;
+        Ok(named.into_iter().filter(|c| differ.contains(c)).collect())
+    }
+
+    /// Say what a run alone does not: the edits that mend what is red, and as warnings the premises nobody met and the
+    /// branches only an example needs. `project` is the one the program is of, its unwritten edits made.
+    pub fn explain(&mut self, project: &Project, tested: &mut Tested, config: Config, store: &Store) {
+        repair(project, &self.loaded, &mut tested.report.checks, Among::All, config, store);
+        self.warnings.extend(special(project, &self.loaded, tested, config, store));
+        self.warnings.extend(vacuous(&self.loaded, tested));
     }
 
     /// How many checks of the program are not in the report.

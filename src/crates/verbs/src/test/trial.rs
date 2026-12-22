@@ -14,9 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the checks of one changed program may take. A change can make a loop that has no end.
 pub(crate) const ALLOWED: Allowance = Allowance { together: 100_000_000, each: 1_000_000 };
 
-/// `allowed`, and no run may take more than twenty times the steps of the longest there is without a change.
-pub(crate) fn like(unchanged: &Runs<'_>, allowed: Allowance) -> Allowance {
-    let each = unchanged.longest().saturating_mul(20).max(10_000);
+/// `allowed`, and no run may take more than twenty times the steps of the `longest` there is without a change.
+pub(crate) fn like(longest: u64, allowed: Allowance) -> Allowance {
+    let each = longest.saturating_mul(20).max(10_000);
     Allowance { each: each.min(allowed.each), ..allowed }
 }
 
@@ -62,8 +62,7 @@ impl<'a> Trial<'a> {
         decide(count, jobs, |()| Weight::Failed, || (), one).tally.0
     }
 
-    pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, digests: bool, steps: Allowance) -> Runs<'p> {
-        let config = Config { digests, ..self.config };
+    pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, config: Config, steps: Allowance) -> Runs<'p> {
         Runs::allowed(&changed.program, changed.index(), config, &self.store, steps)
     }
 }

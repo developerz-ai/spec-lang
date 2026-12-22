@@ -4,7 +4,7 @@ use crate::open::Open;
 use crate::{Cache, Key, Shelf, Trouble, key, replay};
 use spec_lang_ident::{Hash, Index};
 use spec_lang_testing::{
-    Allowance, Check, CheckResult, Config, Coverage, Found, Report, Runner, Seen, Status, covered,
+    Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Report, Runner, Seen, Status, covered,
 };
 use spec_lang_types::Checked;
 use spec_lang_wire::Object;
@@ -201,6 +201,13 @@ impl<'a> Runs<'a> {
             open.keep(cache, &key, &result, &found);
         }
         result
+    }
+
+    /// What breaks a check that is red: a kept case that does so still, else what a run comes to.
+    pub fn case(&mut self, check: Check) -> Option<Counterexample> {
+        let open = self.cache.map(|cache| self.open(cache, check));
+        let kept = open.and_then(|open| open.still_broken(&mut self.runner));
+        kept.unwrap_or_else(|| self.runner.check(check)).found.map(|found| found.case)
     }
 
     /// Keep the case that broke a check where its handle finds it, and say the handle.

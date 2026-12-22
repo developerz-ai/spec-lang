@@ -46,6 +46,10 @@ impl Env {
         self.vars.iter().map(|(_, v)| v.clone()).collect()
     }
 
+    pub(crate) fn named(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.vars.iter().map(|(name, v)| (&**name, v))
+    }
+
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }

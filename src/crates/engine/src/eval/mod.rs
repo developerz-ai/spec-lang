@@ -151,6 +151,7 @@ impl Interp<'_> {
             ExprKind::If { cond, then, els } => {
                 let holds = self.eval(env, cond)?;
                 self.went(cond.span, &holds);
+                self.decides("if", cond.span, &holds);
                 match holds {
                     Value::Bool(true) => self.eval(env, then),
                     Value::Bool(false) => self.eval(env, els),
@@ -176,6 +177,7 @@ impl Interp<'_> {
                     let mark = env.mark();
                     if self.matches(env, &v, &arm.pattern)? {
                         self.went(arm.span, &Value::Bool(true));
+                        self.takes(arm.span);
                         let r = self.eval(env, &arm.value);
                         env.truncate(mark);
                         return r;

@@ -154,3 +154,55 @@ fn another_library_runs_everything() {
     todo.libs.files.insert(pretend, format!("{text}\n// Another one."));
     assert_eq!(todo.reruns(&[], FEW).len(), 35);
 }
+
+/// Runs the only check of a program: how it ends, and whether it was run.
+fn only(text: &str, store: &Store) -> (Status, bool) {
+    let p = load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()));
+    let p = spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors));
+    let index = Index::of(&p.prog, &Moves::default());
+    let tested = run(&p, &index, &checks(&p.prog), FEW, store);
+    (tested.report.checks[0].status, tested.cost.ran == 1)
+}
+
+/// The pretend that answers for a handler is named by nobody: neither by the rule that sends, nor by the test that
+/// calls the rule.
+#[test]
+fn a_pretend_of_the_program_is_read_by_every_check() {
+    let store = Store::On(Cache::at(&fresh("pretend")));
+    let ran = |each: &str| {
+        let text = format!(
+            "handler mail {{ rule send(to: Text); test count -> Int; }}
+handler Kept(sent: mut List[Int] = []) = {{ mail.send(to) -> sent.push({each}); mail.count -> sent.sum(); }}
+rule greet() = {{ mail.send(\"ana\"); }}
+test greets = {{ greet(); assert mail.count == 1; }}
+"
+        );
+        only(&text, &store)
+    };
+    assert_eq!(ran("1"), (Status::Pass, true));
+    assert_eq!(ran("1"), (Status::Pass, false));
+    assert_eq!(ran("2"), (Status::Fail, true));
+}
+
+/// What listens to an event is named by nobody either, and hears it in the order it is written in.
+#[test]
+fn what_listens_is_read_by_every_check_and_so_is_its_order() {
+    let store = Store::On(Cache::at(&fresh("listens")));
+    let ran = |listeners: &str| {
+        let text = format!(
+            "event rung();
+state heard: Set[Int] = Set();
+{listeners}
+rule ring() = {{ rung.emit(); }}
+test rings = {{ ring(); assert heard == Set(1, 2); }}
+"
+        );
+        only(&text, &store)
+    };
+    let [one, two, three] = [1, 2, 3].map(|n| format!("@on(rung)\nrule hears{n}() = {{ heard.insert({n}); }}\n"));
+    assert_eq!(ran(&format!("{one}{two}")), (Status::Pass, true));
+    assert_eq!(ran(&format!("{one}{two}")), (Status::Pass, false));
+    assert_eq!(ran(&format!("{two}{one}")), (Status::Pass, true));
+    assert_eq!(ran(&format!("{one}{two}{three}")), (Status::Fail, true));
+    assert_eq!(ran(&one), (Status::Fail, true));
+}

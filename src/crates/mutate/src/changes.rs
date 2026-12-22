@@ -36,7 +36,7 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
             _ => {}
         }
         let keeps = match m.op {
-            Op::GuardGone | Op::StatementGone | Op::Text | Op::Denial => false,
+            Op::GuardGone | Op::StatementGone | Op::Text | Op::Denial | Op::Constant => false,
             // `a and b` for `a or b`, not one side alone.
             Op::Logic => matches!(m.text.as_str(), "and" | "or"),
             _ => true,
@@ -134,7 +134,8 @@ impl<'p> Changes<'p> {
                 }
             }
             ExprKind::Binary(op, a, b) => self.binary(e, *op, a, b),
-            ExprKind::Unary(UnOp::Not, of) => self.put(Op::Negate, e.span, format!("({})", self.text(of))),
+            // Where `not a` stands `a` can too.
+            ExprKind::Unary(UnOp::Not, of) => self.put(Op::Negate, e.span, self.text(of)),
             ExprKind::Num(n) => {
                 if let Some(more) = another(n, |n| n.checked_add(1)) {
                     self.put(Op::Number, e.span, more);

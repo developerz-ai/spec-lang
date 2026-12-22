@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 60 programs, 1,455 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
+> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 66 programs, 1,506 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 

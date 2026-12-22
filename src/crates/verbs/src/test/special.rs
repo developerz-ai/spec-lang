@@ -33,7 +33,7 @@ pub fn special(
 fn judge(trial: &Trial<'_>, s: &Special, passed: &BTreeSet<&str>) -> Option<Diag> {
     let without = trial.load(&s.without)?;
     let q = &without.program.prog;
-    let mut runs = trial.runs(&without, false, ALLOWED);
+    let mut runs = trial.runs(&without, trial.config, ALLOWED);
     let mut red = Vec::new();
     for check in trial.touched(&without).into_iter().filter(|c| passed.contains(c.name(q).as_str())) {
         let red_without = is_red(&runs.check(check));

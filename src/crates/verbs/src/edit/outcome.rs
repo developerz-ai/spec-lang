@@ -5,6 +5,7 @@ use super::refused::{Current, Refused, error, written};
 use super::request::Request;
 use super::tree::{At, Tree};
 use super::{Proposal, propose};
+use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
 use crate::test::keys;
 use crate::{Loaded, Overlay, Project, Stopped};
@@ -95,7 +96,11 @@ pub fn edit(project: &Project, unwritten: &Overlay, request: &Request, config: C
         }
         Ok(Accepted { proposal, before, after: Ok(loaded) }) => {
             let changes = Changes::between(project, unwritten, &proposal, request);
-            let rerun = with_stack(|| Rerun::of(before.as_ref().ok(), &loaded, config, store));
+            let mut rerun = with_stack(|| Rerun::of(before.as_ref().ok(), &loaded, config, store));
+            if let Ok(project) = project.with(&proposal.edits) {
+                let changed: Vec<String> = changes.changed.iter().map(|c| c.decl.clone()).collect();
+                repair(&project, &loaded, &mut rerun.affected, Among::Changed(&changed), config, store);
+            }
             let warnings = new_warnings(program_of(&before), &loaded.program.prog);
             (proposal.edits, Came::Made(Made { loaded, changes, warnings, rerun }))
         }
