@@ -1,0 +1,120 @@
+//! Planted mistakes: whatever small change of a program one of its checks notices, `diff` must show too, by an input or
+//! a run. The programs are those of the corpus and the two proofs of concept.
+//!
+//! A run takes every so many-th mutant; `DIFF_EVERY=1` takes all, which is for hours without one. `DIFF_ONLY=f02` picks
+//! programs by a part of their name.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+
+use spec_lang_ir::DeclRef;
+use spec_lang_mutate::{Mutant, changes};
+use spec_lang_testing::{Allowance, Config, Runner, Status, checks};
+use spec_lang_types::Checked;
+use spec_lang_verbs::diff::diff;
+use spec_lang_verbs::{Loaded, Overlay, Project};
+use spec_lang_world::parallel::{RunResult, first_failure};
+use std::path::{Path, PathBuf};
+
+/// Of the mutants of all programs in one row, every so many-th is tried.
+const EVERY: usize = 97;
+
+/// Mutants that a check notices and `diff` shows nothing of: decl, what is written instead, and why.
+const UNSEEN: &[(&str, &str, &str)] = &[];
+
+const STEPS: Allowance = Allowance { together: 20_000_000, each: 1_000_000 };
+
+fn programs() -> Vec<(String, PathBuf)> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let corpus = std::fs::read_dir(repo.join("src/corpus")).unwrap().map(|e| e.unwrap().path());
+    let mut dirs: Vec<PathBuf> = corpus.filter(|d| d.is_dir()).collect();
+    dirs.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)));
+    dirs.sort();
+    let named = |d: PathBuf| (d.strip_prefix(&repo).unwrap().display().to_string(), d);
+    let only = std::env::var("DIFF_ONLY").unwrap_or_default();
+    dirs.into_iter().map(named).filter(|(name, _)| name.contains(&only)).collect()
+}
+
+/// The names of the checks that pass.
+fn green(p: &Checked, config: Config) -> Vec<String> {
+    let mut runner = Runner::allowed(p, config, STEPS);
+    let all = checks(&p.prog).into_iter().map(|c| runner.check(c).check);
+    all.filter(|c| c.status == Status::Pass).map(|c| c.name).collect()
+}
+
+/// The first check that passed and does not any more; `None` too when the steps ran out.
+fn noticed(p: &Checked, before: &[String], config: Config) -> Option<String> {
+    let mut runner = Runner::allowed(p, config, STEPS);
+    let mut asked = checks(&p.prog);
+    asked.sort_by_key(|c| c.kind());
+    let asked = asked.into_iter().filter(|c| before.contains(&c.name(&p.prog)));
+    let red = asked.map(|c| runner.check(c).check).find(|c| c.status == Status::Fail)?;
+    (!runner.ran_out()).then_some(red.name)
+}
+
+fn mutated(project: &Project, base: &Loaded<Checked>, m: &Mutant) -> Option<Loaded<Checked>> {
+    let file = base.program.prog.sources.get(m.span.file)?;
+    let overlay = Overlay::from([(project.path_of(&file.path)?, Some(m.apply(&file.text)?))]);
+    project.check(&overlay).ok()
+}
+
+#[test]
+fn what_a_check_notices_has_a_witness() {
+    let every = std::env::var("DIFF_EVERY").ok().and_then(|n| n.parse().ok()).unwrap_or(EVERY);
+    let config = Config { runs: 60, traces: 60, steps: 20, jobs: 1, verdict_only: true, ..Config::default() };
+    let (mut before, mut tried, mut caught, mut unseen) = (0, 0, 0, Vec::new());
+    for (name, dir) in programs() {
+        let project = Project::open(&dir).unwrap();
+        let base = project.check(&Overlay::new()).unwrap_or_else(|s| panic!("{name}: {:?}", s.errors()));
+        let p = &base.program.prog;
+        let own = p.own().filter(|d| matches!(d, DeclRef::Fn(_) | DeclRef::Rule(_)));
+        let all: Vec<Mutant> = own.flat_map(|d| changes(p, d)).collect();
+        let picked: Vec<&Mutant> = (before..).zip(&all).filter(|(i, _)| i % every == 0).map(|(_, m)| m).collect();
+        before += all.len();
+        if picked.is_empty() {
+            continue;
+        }
+        let passed = green(&base.program, config);
+        let said = std::sync::Mutex::new(Vec::new());
+        let jobs = std::thread::available_parallelism().map_or(1, usize::from);
+        // On as many threads as there are, each mutant by itself.
+        first_failure(
+            u32::try_from(picked.len()).unwrap(),
+            jobs,
+            || (),
+            |(), i| {
+                let m = picked[i as usize];
+                let told = mutated(&project, &base, m).and_then(|new| {
+                    let check = noticed(&new.program, &passed, config)?;
+                    let d = diff(&base, &new, &[], config).unwrap();
+                    let shown = d.changed.iter().chain(&d.through).any(|c| !c.witnesses.is_empty());
+                    Some((check, shown))
+                });
+                said.lock().unwrap().push((i, told));
+                RunResult::<()> { tally: 0, failure: None, record: None }
+            },
+        );
+        let mut said = said.into_inner().unwrap();
+        said.sort_by_key(|(i, _)| *i);
+        tried += said.len();
+        for (i, told) in said {
+            let Some((check, shown)) = told else { continue };
+            caught += 1;
+            if !shown {
+                let m = picked[i as usize];
+                unseen.push((p.qualified(p.info(m.decl)), m.was(p).to_string(), m.text.clone(), check, name.clone()));
+            }
+        }
+        println!(
+            "{name}: {} mutants tried so far, {caught} noticed, {} of them without a witness",
+            tried,
+            unseen.len()
+        );
+    }
+    for (decl, was, is, check, name) in &unseen {
+        println!("{name}  {decl}: `{was}` as `{is}` is noticed by {check} and has no witness");
+    }
+    println!("{before} mutants, every {every}th: {tried} tried, {caught} noticed, {} without a witness", unseen.len());
+    let excused = |u: &&(String, String, String, String, String)| UNSEEN.iter().any(|x| (x.0, x.1) == (&u.0, &u.2));
+    let new: Vec<_> = unseen.iter().filter(|u| !excused(u)).collect();
+    assert!(new.is_empty(), "{new:#?}");
+}

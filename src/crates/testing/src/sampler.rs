@@ -1,0 +1,177 @@
+//! Runs that no check of a program makes: worlds and arguments drawn as a check draws them, for whoever asks a program
+//! something of their own, as what it does otherwise than another one.
+
+use crate::generate::{Draw, value};
+use crate::law::{Law, says};
+use crate::plan::{Check, at_row, checks};
+use crate::property::args_of;
+use crate::reach::Around;
+use crate::scenario::{Ctx, run_case};
+use crate::watched::Together;
+use spec_lang_diag::{Diag, Severity};
+use spec_lang_engine::watch::{Allowance, Made, Meter};
+use spec_lang_engine::{Event, Interp, Value, World};
+use spec_lang_ir::laws::of_every_world;
+use spec_lang_ir::*;
+use spec_lang_syntax::Span;
+use spec_lang_types::Checked;
+use spec_lang_world::{Config, Rng};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// The calls that are kept of the examples of one program.
+const CALLS: usize = 2000;
+
+/// The runs of a property that count as examples.
+const DRAWS: u32 = 5;
+
+/// Tries to draw a world that no law rules out.
+const TRIES: u32 = 100;
+
+/// One program, on one thread.
+pub struct Sampler<'p> {
+    ctx: Ctx<'p>,
+    laws: BTreeMap<LawId, Law<'p>>,
+    /// Those that say what every world the program reaches is.
+    of_worlds: Vec<LawId>,
+}
+
+impl std::fmt::Debug for Sampler<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sampler").field("cfg", &self.ctx.cfg).finish_non_exhaustive()
+    }
+}
+
+/// The calls of `of` that the examples of a program make: its `@cases` rows, its scenarios, and of each property the
+/// first few runs. Only of the checks that `asks` picks.
+pub fn examples(
+    program: &Checked,
+    cfg: Config,
+    steps: Allowance,
+    of: &BTreeSet<DeclRef>,
+    asks: impl Fn(DeclRef) -> bool,
+) -> Vec<Made> {
+    let mut ctx = Ctx::watching(program, cfg, &Together::calling(of.clone(), CALLS, Meter::of(steps)));
+    let p = ctx.prog;
+    for check in checks(p).into_iter().filter(|c| asks(c.decl())) {
+        let decl = p.qualified(p.info(check.decl()));
+        // How it ends is a check's to say.
+        match check {
+            Check::Row(table, i) => drop(run_case(&mut ctx, table, &table.rows(p)[i], &decl, at_row(i))),
+            Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
+            Check::Property(t) => {
+                ctx.study(&mentions(p, DeclRef::Test(t)));
+                for run in 0..DRAWS {
+                    if let Ok(args) = args_of(&ctx, t, &decl, run) {
+                        ctx.run_test(t, args.into_iter().map(Some).collect());
+                    }
+                }
+            }
+            Check::Law(_) => {}
+        }
+    }
+    ctx.watched.by.made()
+}
+
+/// What a law says of one trace.
+#[derive(Clone, Debug)]
+pub struct Said {
+    /// `None`: it holds of every prefix. Else the fewest steps after which it does not, and the error that stopped it
+    /// where it is not simply false.
+    pub broke: Option<(usize, Option<Diag>)>,
+    /// The start world, then the world after each step.
+    pub worlds: Vec<World>,
+}
+
+impl<'p> Sampler<'p> {
+    /// No run may take more evaluation steps than `steps` allows.
+    pub fn new(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
+        let ctx = Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps)));
+        let laws = checks(&program.prog).into_iter().filter_map(|c| if let Check::Law(l) = c { Some(l) } else { None });
+        let laws = laws.filter_map(|l| Some((l, Law::new(&program.prog, l)?))).collect();
+        Sampler { ctx, laws, of_worlds: of_every_world(&program.prog) }
+    }
+
+    /// The evaluation steps of everything it ran and is done with.
+    pub fn spent(&self) -> u64 {
+        self.ctx.watched.by.meter.spent()
+    }
+
+    /// Lean the draws from here on on what these mention.
+    pub fn study(&mut self, mentions: &Mentions) {
+        self.ctx.study(mentions);
+    }
+
+    /// An interpreter at the initial world, with a full budget.
+    pub fn interp(&self) -> Result<Interp<'p>, Diag> {
+        self.ctx.interp()
+    }
+
+    /// One value of each type, near what the world of `it` holds and near each other. The types are written `at` a place.
+    pub fn values(&self, it: &mut Interp<'p>, rng: &mut Rng, at: Span, types: &[&Ty]) -> Result<Vec<Value>, Diag> {
+        let (world, known) = (it.world.clone(), self.ctx.known()?);
+        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.shapes, &known);
+        types.iter().map(|ty| value(it, &mut draw, ty).map_err(|e| e.into_diag(at))).collect()
+    }
+
+    /// A world of values of the states' types, whatever the laws say of it.
+    pub fn any_world(&self, rng: &mut Rng) -> Result<World, Diag> {
+        let mut it = self.interp()?;
+        let known = self.ctx.known()?;
+        let initial = it.world.clone();
+        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.shapes, &known);
+        let mut states = Vec::new();
+        for (s, at_first) in self.ctx.prog.states.iter().zip(&initial.states) {
+            // States that must agree often do where half of them stay as they are at the beginning.
+            states.push(if draw.keeps() {
+                at_first.clone()
+            } else {
+                value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?
+            });
+        }
+        Ok(World::new(states))
+    }
+
+    /// [`Self::any_world`] that no law rules out; `None` when no try gave one.
+    pub fn world(&self, rng: &mut Rng) -> Result<Option<World>, Diag> {
+        for _ in 0..TRIES {
+            let world = self.any_world(&mut Rng::new(rng.next_u64()))?;
+            if self.allows(&world, rng)? {
+                return Ok(Some(world));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether no law that says what every world is says it of this one, each asked with one set of its other
+    /// parameters.
+    pub fn allows(&self, world: &World, rng: &mut Rng) -> Result<bool, Diag> {
+        for l in &self.of_worlds {
+            let others = self.others(*l, world, rng)?;
+            if self.says(*l, world, &[], &others)?.broke.is_some_and(|(_, stopped)| stopped.is_none()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// One set of the parameters of a law besides its trace, near what `world` holds.
+    pub fn others(&self, l: LawId, world: &World, rng: &mut Rng) -> Result<Vec<Value>, Diag> {
+        let params = self.ctx.prog.law(l).params.iter().map(|p| &p.ty);
+        let types: Vec<&Ty> = params.filter(|ty| !matches!(ty, Ty::Trace(_))).collect();
+        let mut it = self.interp()?;
+        it.world = world.clone();
+        self.values(&mut it, rng, self.ctx.prog.law(l).info.span, &types)
+    }
+
+    /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order.
+    pub fn says(&self, l: LawId, start: &World, calls: &[Rc<Event>], others: &[Value]) -> Result<Said, Diag> {
+        let without = || Diag::new(Severity::Error, "E-UNSUPPORTED", "unsupported: a law without a trace");
+        says(&self.ctx, self.laws.get(&l).ok_or_else(without)?, start, calls, others)
+    }
+
+    /// Whether `v` is of the type `ty`, claims included.
+    pub fn conforms(&self, v: &Value, ty: &Ty) -> bool {
+        self.interp().is_ok_and(|mut it| matches!(it.conform(v, ty), Ok(None)))
+    }
+}

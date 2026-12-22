@@ -125,6 +125,46 @@ A law that passes because a rule refuses everybody is not mended: that edit is d
 
 An edit that a diagnostic offers for an error or a warning (`edits`, `alternatives`) is not run when it is offered: `crates/verbs/tests/offered.rs` tries each one that the programs of `golden/` get.
 
+### What two programs do differently
+
+A reviewer reads text and has to judge behaviour. `diff` shows the behaviour: for each declaration that says something else now, the smallest input, or the shortest run, on which the two programs answer differently.
+
+```bash
+spec-lang diff HEAD                       # the project as it is against its last commit
+spec-lang diff main feature --markdown    # two commits, as a comment for a pull request
+spec-lang diff old/ new/ --only board.done
+```
+
+```text
+changed
+  shop.refund  rule  ./shop.slg:7:1
+    refund(1, today: 31): ok -> fail Expired
+      after shop.place(1, day: 0)
+      orders[1]: nothing -> Order(0, paid: true)
+```
+
+| Kind | What both are asked | Shown when |
+|---|---|---|
+| `fn`, `rule` | the calls that the examples of either program make: `@cases`, scenarios, the first runs of a property; up to 2,000 of them. Then the same call with drawn arguments: after up to 10 drawn calls from the beginning, in a drawn world that no law of either program rules out, or one or two changes beside an example | the replies differ, or a state both have, or what was sent (`out.sent`) |
+| `law` | the same trace, also from worlds nobody can reach, where the rules of both make the same steps | one says true and the other does not |
+| `type`, and what a `state` may hold | a drawn value | only one of them takes it |
+| `const`, and what a `state` begins as | what it is | it is another value |
+| whole programs | the same drawn calls of all rules from the beginning | they come apart; the call at which they do is the rule's. It finds a rule that counts in a state only one of the programs has |
+
+| Rule | Means |
+|---|---|
+| It never says that two do the same | `no difference found in 400 runs` is a sample. What could not be asked says why: a `foreign` body, a type parameter, a value nobody can draw |
+| Drawn on both sides | every other question comes from the old program, so an input that only the old one took is asked too; both lean on the numbers and texts that either is written with |
+| Two lists | `changed`: its own text is another. `the same, and what they lean on changed`: a `fn` or rule that answers differently for something it calls. One that leans on a change and shows nothing is counted |
+| A rename is no difference | a declaration keeps its identity through `spec-lang.lock`; one that somebody renamed by hand is recognised when it says the same and nothing else could be meant. A field, variant or parameter with another name at the same place and of the same type is taken to be renamed, and `shape` says so |
+| A type of another shape | a value goes to the other program when that has a place for all of it: a new field takes its default. Answers are compared by what both have a place for |
+| As small as it gets | calls are left out, the world comes nearer to the initial one, arguments get smaller, as long as the two still come apart in the same way: `ok` against `fail Expired` stays that. Up to three witnesses of a declaration, each of another kind |
+| How hard it looked | lots of `--runs` questions a declaration (100), at most four, and none after one that found something; `--traces` of `--steps` calls for whole programs. A question may take 200,000 evaluation steps; one that takes all of them where the other needs less than a twentieth has `no end`. After 5 million steps no more is asked about a declaration, and the number of runs is the smaller for it |
+
+A commit is read as `git` has it, the libraries as they are on disk now. The exit code is 0 whatever is found, and 1 when one of the programs has errors. `crates/verbs/src/diff/` is a function of two loaded programs, for whoever has them from elsewhere.
+
+`crates/verbs/tests/diff_mutants.rs` plants the mistakes of `--mutate` in the programs of the corpus and both POCs: each that a check notices must have a witness. A run takes every 97th of them, `DIFF_EVERY=1` all. Renamed and moved declarations must have none.
+
 ### The same error again
 
 A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
@@ -211,7 +251,7 @@ A value of more than 200 characters is cut and says its size; of two that begin 
 
 ### The reply
 
-With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `view`, `edit`, `build` and `diff` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -243,7 +283,8 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `taken`: when a sum has a new `variant`, each `arm` that takes it without naming it, with its `decl` and where it is; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
-| `view`, `build`, asked for what the program does not have | `why` |
+| `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, and what `differs` in the world after it. On a program with errors `side` says which |
+| `view`, `build`, `diff`, asked for what the program does not have | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -280,7 +321,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test` and `build` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build` and `diff` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
 
 | It | Does |
 |---|---|
@@ -326,7 +367,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
-| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build`, `diff` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |

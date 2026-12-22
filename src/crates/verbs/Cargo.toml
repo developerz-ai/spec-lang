@@ -14,6 +14,7 @@ spec-lang-diag.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-types.workspace = true
 spec-lang-check.workspace = true
+spec-lang-engine.workspace = true
 spec-lang-ident.workspace = true
 spec-lang-ledger.workspace = true
 spec-lang-testing.workspace = true

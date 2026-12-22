@@ -26,6 +26,22 @@ pub struct Mentions {
     pub texts: Vec<String>,
 }
 
+impl Mentions {
+    /// What either mentions.
+    pub fn and(self, other: Mentions) -> Mentions {
+        fn all<T: Ord>(a: Vec<T>, b: Vec<T>) -> Vec<T> {
+            a.into_iter().chain(b).collect::<BTreeSet<T>>().into_iter().collect()
+        }
+        Mentions {
+            consts: all(self.consts, other.consts),
+            ints: all(self.ints, other.ints),
+            times: all(self.times, other.times),
+            decimals: all(self.decimals, other.decimals),
+            texts: all(self.texts, other.texts),
+        }
+    }
+}
+
 /// The code points of the longest text that counts: a sentence for a person is not a value.
 const LONGEST: usize = 24;
 

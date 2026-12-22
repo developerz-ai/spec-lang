@@ -5,9 +5,10 @@ use crate::schema::holds;
 use spec_lang_cache::Store;
 use spec_lang_testing::Config;
 use spec_lang_verbs::build::{self, Target};
+use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::session::{Asked, Session};
-use spec_lang_verbs::test::Suite;
+use spec_lang_verbs::test::{Suite, declarations};
 use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
 use spec_lang_verbs::{Project, Reply};
 use spec_lang_wire::{Json, Object};
@@ -122,6 +123,22 @@ impl Tools {
                     }
                 }
             },
+            "diff" => {
+                match sides(&self.dir, &self.dir, args.text("old").unwrap_or_default(), args.text("new"), &unwritten) {
+                    Err(why) => why.reply(),
+                    Ok(sides) => {
+                        let new = &sides.loaded[1];
+                        let only = args.texts("only");
+                        let only = if only.is_empty() { Ok(Vec::new()) } else { declarations(new, &only) };
+                        let found = only
+                            .and_then(|only| diff(&sides.loaded[0], new, &only, args.config()).map_err(|d| d.message));
+                        match found {
+                            Ok(found) => found.reply(&sides),
+                            Err(why) => Reply::unanswered(new, "diff", &why),
+                        }
+                    }
+                }
+            }
             _ => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("build"),
                 Ok(loaded) => {
@@ -142,7 +159,7 @@ impl Tools {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
 }
 
 /// Arguments of the right types.

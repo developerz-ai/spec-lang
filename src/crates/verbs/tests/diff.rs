@@ -1,0 +1,203 @@
+//! What `diff` says of two programs: the witness is the smallest one, a rename is no difference, and what cannot be
+//! compared is said.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use spec_lang_testing::Config;
+use spec_lang_types::Checked;
+use spec_lang_verbs::diff::{Compared, Difference, Witness, diff};
+use spec_lang_verbs::{Loaded, Overlay, Project};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+fn load(name: &str, text: &str) -> Loaded<Checked> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("diff-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let checked = Project::open(&dir).and_then(|p| p.check(&Overlay::new()));
+    checked.unwrap_or_else(|s| panic!("{name}: {:?}", s.errors()))
+}
+
+/// `name` keeps the files of one test from those of another.
+fn between(name: &str, old: &str, new: &str) -> Difference {
+    let (old, new) = (load(&format!("{name}-old"), old), load(&format!("{name}-new"), new));
+    diff(&old, &new, &[], Config { traces: 60, ..Config::default() }).unwrap()
+}
+
+fn of<'a>(d: &'a Difference, name: &str) -> &'a Compared {
+    let all = d.changed.iter().chain(&d.through);
+    all.clone().find(|c| c.is.decl == name).unwrap_or_else(|| panic!("no {name} in {d:#?}"))
+}
+
+fn lines(c: &Compared) -> Vec<String> {
+    c.witnesses.iter().map(Witness::line).collect()
+}
+
+const SHOP: &str = "\
+type Order(day: Int, paid: Bool = true);
+state orders: Map[Int, Order];
+state refunded: Int = 0;
+
+rule place(no: 1..=9, day: 0..=1000) = { orders[no] = Order(day); }
+
+@guard(no in orders else Unknown)
+@guard(today - orders[no].day <= 30 else Expired)
+rule refund(no: 1..=9, today: 0..=2000) = {
+  orders.remove(no);
+  refunded = refunded + 1;
+}
+
+fn late(days: Int) -> Bool = days > 30;
+fn fee(days: Int) -> Int = if late(days) then 5 else 0;
+
+law counted(t: Trace[place | refund]) = t.states.all(s => s.refunded >= 0);
+";
+
+#[test]
+fn the_edge_that_moved_is_the_witness() {
+    let d = between("edge", SHOP, &SHOP.replace("days > 30", "days > 60"));
+    assert_eq!(lines(of(&d, "m.late")), ["late(31): true -> false"]);
+    // It says what it said, and answers otherwise.
+    let fee = of(&d, "m.fee");
+    assert_eq!((lines(fee), &fee.through[..]), (vec!["fee(31): 5 -> 0".to_string()], &["m.late".to_string()][..]));
+    assert!(d.changed.len() == 1 && d.through.len() == 1 && d.new.is_empty() && d.gone.is_empty(), "{d:#?}");
+}
+
+#[test]
+fn a_rule_is_shown_by_the_shortest_run_from_the_beginning() {
+    let d = between("rule", SHOP, &SHOP.replace(".day <= 30", ".day <= 20"));
+    let refund = of(&d, "m.refund");
+    let [w] = &refund.witnesses[..] else { panic!("{refund:#?}") };
+    assert_eq!(w.line(), "refund(1, today: 21): ok -> fail Expired");
+    assert_eq!((&w.after[..], w.drawn), (&["m.place(1, day: 0)".to_string()][..], false));
+    // A refusal alone differs in the reply; what the other did is its own to tell.
+    let what: Vec<&str> = w.differs.iter().map(|(what, ..)| what.as_str()).collect();
+    assert_eq!(what, ["orders[1]", "refunded"]);
+}
+
+/// `finish(1)` is to finish task 1. An update without its `where` is green in every test with one row.
+#[test]
+fn a_rule_that_writes_more_than_its_entry_shows_with_two() {
+    let old = "type T(done: Bool = false);\nstate ts: Map[Int, T];\nrule add(no: Int) = { ts[no] = T(); }\n@guard(no in ts else Unknown)\nrule finish(no: Int) = { ts[no].done = true; }\n";
+    let d = between("update-all", old, &old.replace("ts[no].done = true;", "for k in ts.keys { ts[k].done = true; }"));
+    let w = &of(&d, "m.finish").witnesses[0];
+    let rows: BTreeSet<&str> = w.after.iter().map(String::as_str).collect();
+    assert_eq!((w.line().as_str(), rows), ("finish(0): ok", ["m.add(0)", "m.add(1)"].into()));
+    assert_eq!(w.differs, [("ts[1]".into(), "T(false)".into(), "T(true)".into())]);
+}
+
+#[test]
+fn a_write_that_is_not_there_shows_in_the_world() {
+    let d = between("write", SHOP, &SHOP.replace("  refunded = refunded + 1;\n", ""));
+    let w = &of(&d, "m.refund").witnesses[0];
+    assert_eq!((w.old.as_str(), w.new.as_str()), ("ok", "ok"));
+    assert_eq!(w.differs, [("refunded".into(), "1".into(), "0".into())]);
+}
+
+#[test]
+fn a_rename_is_no_difference() {
+    let silent = |d: &Difference| {
+        assert!(d.changed.iter().chain(&d.through).all(|c| c.witnesses.is_empty()), "{d:#?}");
+        assert!(d.new.is_empty() && d.gone.is_empty(), "{d:#?}");
+    };
+    let inside = SHOP.replace("paid", "settled").replace("today", "now_day");
+    let d = between("rename-inside", SHOP, &inside);
+    silent(&d);
+    assert_eq!(of(&d, "m.Order").shape, ["field `settled` is taken to be `paid` under another name"]);
+    assert_eq!(of(&d, "m.refund").shape, ["parameter `now_day` is taken to be `today` under another name"]);
+    let renamed = SHOP.replace("late", "overdue").replace("Order(", "Sale(").replace("Order]", "Sale]");
+    let d = between("rename", SHOP, &renamed.replace("orders", "sales"));
+    silent(&d);
+    assert!(d.changed.is_empty(), "{d:#?}");
+    let of = |from: &str| d.renamed.iter().find(|(a, _)| a == from).map(|(_, b)| b.as_str());
+    assert_eq!((of("m.late"), of("m.orders")), (Some("m.overdue"), Some("m.sales")));
+}
+
+#[test]
+fn a_program_is_not_different_from_itself() {
+    let d = between("same", SHOP, SHOP);
+    assert!(d.is_empty() && d.through.is_empty() && d.leaning == 0, "{d:#?}");
+    let moved =
+        SHOP.replace("fn late", "@why(\"a month\")\nfn late").replace("day: Int,", "day:   Int, // since when\n ");
+    assert!(between("layout", SHOP, &moved).is_empty());
+}
+
+#[test]
+fn a_type_is_shown_by_a_value_only_one_side_takes() {
+    let old =
+        "type Seat = 1..=200;\ntype Way = Up | Down;\ntype Row(no: Int);\nfn f(s: Seat, w: Way, r: Row) -> Int = s;\n";
+    let new = "type Seat = 1..=300;\ntype Way = Up | Down | Left;\ntype Row(no: Int, name: Text = \"\");\nfn f(s: Seat, w: Way, r: Row) -> Int = s;\n";
+    let d = between("types", old, new);
+    assert_eq!(lines(of(&d, "m.Seat")), ["201: not allowed -> allowed"]);
+    assert_eq!(lines(of(&d, "m.Way")), ["Left: not allowed: there is no `Left` -> allowed"]);
+    assert_eq!(of(&d, "m.Way").shape, ["variant `Left` is new"]);
+    assert_eq!(of(&d, "m.Row").shape, ["field `name` is new"]);
+    // What both can say is compared: a caller with seat 201 is one the old program had no place for.
+    let f = of(&d, "m.f");
+    let w = f.witnesses.iter().find(|w| w.asks.starts_with("f(201, w: Up")).unwrap_or_else(|| panic!("{f:#?}"));
+    assert_eq!(
+        (w.old.as_str(), w.new.as_str()),
+        ("not allowed: argument `s` is not a Seat: 201 is not in 1..=200", "201")
+    );
+}
+
+#[test]
+fn a_new_parameter_with_a_default_is_what_the_callers_did_not_say() {
+    let old = "fn price(n: Int) -> Int = n * 2;\n";
+    let with = |default: &str| format!("fn price(n: Int, off: Int{default}) -> Int = n * 2 - off;\n");
+    let d = between("param", old, &with(" = 1"));
+    let price = of(&d, "m.price");
+    assert_eq!(price.shape, ["parameter `off` is new"]);
+    assert_eq!(price.witnesses[0].line(), "price(0): 0 -> -1");
+    let d = between("param-needed", old, &with(""));
+    let price = of(&d, "m.price");
+    assert!(price.witnesses.is_empty() && !price.was_asked());
+    assert_eq!(price.why.as_deref(), Some("it needs `off`, which the other does not take"));
+}
+
+#[test]
+fn constants_states_and_laws() {
+    let old = "const most: Int = 3;\nstate held: Int = 0;\nrule hold() = { held = held + 1; }\nlaw few(t: Trace[hold]) = t.states.all(s => s.held >= 0 and s.held <= 100);\n";
+    let new = "const most: Int = 4;\nstate held: Int = 1;\nrule hold() = { held = held + 1; }\nlaw few(t: Trace[hold]) = t.states.all(s => s.held >= 0);\n";
+    let d = between("others", old, new);
+    assert_eq!(lines(of(&d, "m.most")), ["is: 3 -> 4"]);
+    assert_eq!(lines(of(&d, "m.held")), ["begins as: 0 -> 1"]);
+    let few = &of(&d, "m.few").witnesses[0];
+    assert_eq!((few.old.as_str(), few.new.as_str()), ("is false", "holds"));
+    assert_eq!(few.world, [("held".to_string(), "101".to_string())]);
+}
+
+#[test]
+fn a_count_that_only_one_of_them_keeps_shows_in_a_run_of_both() {
+    let old = "state n: Int = 0;\nrule knock() = { n = n + 1; }\n";
+    let new = "state n: Int = 0;\nstate tries: Int = 0;\n@guard(tries < 3 else Enough)\nrule knock() = { n = n + 1; tries = tries + 1; }\n";
+    let d = between("hidden", old, new);
+    let w = &of(&d, "m.knock").witnesses[0];
+    assert_eq!((w.line().as_str(), w.after.len(), w.drawn), ("knock(): ok -> fail Enough", 3, false));
+    assert_eq!(d.new.iter().map(|n| n.decl.as_str()).collect::<Vec<_>>(), ["m.tries"]);
+}
+
+#[test]
+fn what_no_question_reaches_is_not_called_the_same() {
+    let old = "fn key() -> Int = foreign c \"a\";\nfn f(x: Int) -> Int = x * 2;\n";
+    let new = "fn key() -> Int = foreign c \"b\";\nfn f(x: Int) -> Int = x + x;\n";
+    let d = between("silent", old, new);
+    assert_eq!(of(&d, "m.key").why.as_deref(), Some("its body is `foreign`: only a backend runs it"));
+    let f = of(&d, "m.f");
+    assert!(f.witnesses.is_empty() && f.was_asked() && f.runs == 400, "{f:#?}");
+}
+
+#[test]
+fn a_loop_that_no_longer_ends_is_a_difference() {
+    let old = "fn down(n: 0..=9) -> Int = {\n  var x = n;\n  while x > 0 { x = x - 1; }\n  return x;\n}\n";
+    let d = between("loop", old, &old.replace("x > 0", "x != 1"));
+    assert_eq!(lines(of(&d, "m.down")), ["down(1): 0 -> 1", "down(0): 0 -> no end within 200000 steps"]);
+}
+
+#[test]
+fn the_answer_does_not_depend_on_the_threads() {
+    let new = SHOP.replace("days > 30", "days > 60").replace(".day <= 30", ".day <= 20");
+    let (old, new) = (load("jobs-old", SHOP), load("jobs-new", &new));
+    let with = |jobs| diff(&old, &new, &[], Config { traces: 60, jobs, ..Config::default() }).unwrap();
+    assert_eq!(with(1), with(7));
+}

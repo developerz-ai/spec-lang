@@ -1,5 +1,5 @@
 //! `spec-lang`: the command line. It reads arguments and writes answers; the
-//! verbs `test`, `view`, `edit` and `build` are in `spec-lang-verbs`, and `parse`,
+//! verbs `test`, `view`, `edit`, `build` and `diff` are in `spec-lang-verbs`, and `parse`,
 //! `fmt` and `lir` are tools of the toolchain itself.
 //!
 //! Exit codes: 0 all green, 1 a refused program or a failed check, 2 usage
@@ -11,6 +11,7 @@ mod build_cmd;
 mod colour;
 mod commands;
 mod completions_cmd;
+mod diff_cmd;
 mod edit_cmd;
 mod fmt_cmd;
 mod init_cmd;

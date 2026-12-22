@@ -27,6 +27,7 @@ impl Interp<'_> {
     fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
+        self.made(DeclRef::Rule(r), &env);
         self.machine.bound.get_or_insert_with(|| env.values());
         self.access(&mut env, &d.access)?;
         let keyed = self.keyed(&mut env, r, d)?;

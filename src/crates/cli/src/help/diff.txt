@@ -1,0 +1,17 @@
+Show what two programs do differently, by the smallest input on which they answer otherwise.
+
+usage: spec-lang diff <old> [<new>] [options]
+
+Each of the two is a directory, a .slg file or a commit; without <new> it is the project as it is. For each declaration
+that says something else: the smallest call, world or run that shows it, or how many were tried and showed nothing.
+That is no proof that both do the same.
+
+  --only <name>       this declaration, or those of a module; once more for another
+  --markdown          as a comment for a pull request
+  --json              one JSON object on one line
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang diff HEAD                   what the changes since the last commit do
+  spec-lang diff HEAD --markdown > comment.md
+  spec-lang diff HEAD~1 HEAD            what the last commit did

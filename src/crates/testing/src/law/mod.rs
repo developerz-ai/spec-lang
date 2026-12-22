@@ -2,6 +2,7 @@
 
 mod again;
 mod render;
+mod says;
 mod shrink;
 mod start;
 mod verdict;
@@ -12,6 +13,7 @@ use crate::report::{Calls, Traces};
 use crate::scenario::Ctx;
 use crate::trace::{TraceRun, generate};
 pub(crate) use again::again;
+pub(crate) use says::says;
 use shrink::shrink;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::Value;
@@ -42,7 +44,7 @@ pub(crate) struct Law<'p> {
 
 impl<'p> Law<'p> {
     /// `None` for a law without a trace, which no program has.
-    fn new(prog: &'p Program, id: LawId) -> Option<Self> {
+    pub(crate) fn new(prog: &'p Program, id: LawId) -> Option<Self> {
         let decl = prog.law(id);
         let (_, traced) = decl.trace()?;
         let (calls, prefix) = (called(prog, traced), start_rules(prog, traced));

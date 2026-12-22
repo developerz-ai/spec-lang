@@ -101,6 +101,13 @@ fn keeps(p: &Program, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
     rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || traced.contains(&r))
 }
 
+/// The laws that say what every world the program reaches is: over single states, and kept by every rule that could
+/// break them.
+pub fn of_every_world(p: &Program) -> Vec<LawId> {
+    let written = all_writes(p);
+    laws(p).filter(|l| keeps(p, *l, &written)).collect()
+}
+
 /// Whether a world that was stored must meet the law: it says what every world the program reaches is, and says it
 /// without another parameter.
 pub fn binds_stored(p: &Program, l: LawId) -> bool {

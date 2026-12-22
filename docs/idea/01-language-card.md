@@ -320,4 +320,4 @@ handler PretendOut(sent: mut List[Text] = []) = {
 
 ## Names
 
-Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. Six verbs: `view edit test prove build land`.
+Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. The verbs: `view edit test diff prove build land`.

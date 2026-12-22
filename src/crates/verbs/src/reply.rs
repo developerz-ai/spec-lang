@@ -54,6 +54,12 @@ impl Reply {
 }
 
 impl Reply {
+    /// The verb's question names no program, and `why`.
+    pub fn none(verb: &'static str, why: &str) -> Reply {
+        let result = Object::new().set("why", why);
+        Reply { verb, ok: false, program: None, result, diagnostics: Diagnostics::default() }
+    }
+
     /// The verb had its answer, and the files could not take it.
     pub fn lost(verb: &'static str, why: &Diag) -> Reply {
         let result = Object::new().set("written", false);

@@ -85,8 +85,8 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 
 | Code | Means | Enforces |
 |---|---|---|
-| `E-EDIT` | an edit that cannot be made: its target or place is not there, its text is of another kind, the new name is no name, two edits change one text | 07 Six verbs |
-| `E-STALE` | a declaration changed since the author read it; the reply has it as it is | 07 Six verbs |
+| `E-EDIT` | an edit that cannot be made: its target or place is not there, its text is of another kind, the new name is no name, two edits change one text | 07 The verbs |
+| `E-STALE` | a declaration changed since the author read it; the reply has it as it is | 07 The verbs |
 
 ## Reserved
 

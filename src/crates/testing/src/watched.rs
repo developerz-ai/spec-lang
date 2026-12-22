@@ -1,7 +1,9 @@
 //! What the runs of a check came to, over all the threads they were on.
 
 use spec_lang_engine::watch::{Came, Meter, Watch};
+use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -20,6 +22,8 @@ pub(crate) struct Together {
     text: Option<Span>,
     /// So many lines of what is run are written down.
     lines: usize,
+    /// The calls of these are kept, up to so many.
+    calls: Option<(BTreeSet<DeclRef>, usize)>,
     meter: Meter,
     came: Arc<Mutex<Came>>,
 }
@@ -35,10 +39,16 @@ impl Together {
         Together { lines, ..Together::default() }
     }
 
+    /// Keep the calls of `of`, on one thread.
+    pub(crate) fn calling(of: BTreeSet<DeclRef>, most: usize, meter: Meter) -> Self {
+        Together { calls: Some((of, most)), meter, ..Together::default() }
+    }
+
     pub(crate) fn watch(&self) -> Watched {
-        let by = match self.lines {
-            0 => Watch::of(self.all, self.meter.clone()),
-            lines => Watch::logging(lines),
+        let by = match (&self.calls, self.lines) {
+            (Some((of, most)), _) => Watch::calling(of.clone(), self.meter.clone(), *most),
+            (None, 0) => Watch::of(self.all, self.meter.clone()),
+            (None, lines) => Watch::logging(lines),
         };
         by.reads(self.text);
         Watched { by: Rc::new(by), together: self.came.clone() }
@@ -47,8 +57,8 @@ impl Together {
 
 impl Watched {
     pub(crate) fn together(&self) -> Together {
-        let (text, meter) = (self.by.text(), self.by.meter.clone());
-        Together { all: self.by.all, text, lines: 0, meter, came: self.together.clone() }
+        let (text, meter, came) = (self.by.text(), self.by.meter.clone(), self.together.clone());
+        Together { all: self.by.all, text, meter, came, ..Together::default() }
     }
 
     /// Take what this thread and those that are done came to.

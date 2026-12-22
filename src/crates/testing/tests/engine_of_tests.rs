@@ -41,6 +41,19 @@ fn a_property_failure_is_shrunk() {
     assert!(d.notes.iter().any(|n| n.contains("small(n: 7)")), "{:?}", d.notes);
 }
 
+/// What plays no part is `false`, what does stays as it broke the law.
+#[test]
+fn a_flag_that_plays_no_part_is_false_in_a_counterexample() {
+    let p = program(
+        "state n: Int = 0;\nrule add(loud: Bool, twice: Bool) = { n = if twice then n + 2 else n + 1; }\n\
+         law one_at_a_time(t: Trace[add]) = t.steps.all(s => s.after.n == s.before.n + 1);",
+    );
+    let r = run_all(&p, small());
+    let d = r.checks[0].diag.as_ref().unwrap();
+    let test = &d.counterexample.as_ref().unwrap().test;
+    assert!(test.contains("m.add(false, twice: true);"), "{test}");
+}
+
 #[test]
 fn a_child_of_a_failing_test_is_blocked_and_runs_are_deterministic() {
     let p = program(

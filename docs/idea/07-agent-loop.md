@@ -1,21 +1,22 @@
 # The agent loop
 
-> **Design.** What of it runs: [status](README.md#what-runs). How an agent reads, edits, asks and merges: six verbs, one response format, sufficient context slices.
+> **Design.** What of it runs: [status](README.md#what-runs). How an agent reads, edits, asks and merges: a few verbs, one response format, sufficient context slices.
 
 **Rule.** Agent wall time is mostly model turns, so the unit to optimise is information per turn, not milliseconds per check.
 
-## Six verbs
+## The verbs
 
 | Verb | Does |
 |---|---|
 | `view` | read: slice, hole, why, impact, policy, projection. Never executes project code |
 | `edit` | change source; returns type errors, affected tests, counterexamples and questions in the same response |
 | `test` | run, replay, explore seeds, mutate |
+| `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
 | `land` | guarantee diff, authority check, attestation ([08](08-approval-and-anti-cheating.md)) |
 
-The same six are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
+The same are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
 
 Editing files with ordinary tools stays legal; a daemon parses the change into the same operations.
 
@@ -27,7 +28,7 @@ Editing files with ordinary tools stays legal; a daemon parses the change into t
  "alternatives":["@guard(from != to else SameAccount)","if from == to { return; }"]}
 ```
 
-Each alternative runs in an overlay. The reply gives every pass vector and **the input on which they differ**. The disagreement is often the requirement nobody stated. Nothing is written until the author picks.
+Each alternative runs in an overlay. The reply gives every pass vector and **the input on which they differ**, which is what `diff` finds of any two programs. The disagreement is often the requirement nobody stated. Nothing is written until the author picks.
 
 ## Diagnostics
 

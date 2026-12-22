@@ -2,7 +2,8 @@
 
 use crate::args::{Args, SAMPLING};
 use crate::{
-    build_cmd, completions_cmd, edit_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, test_cmd, view_cmd,
+    build_cmd, completions_cmd, diff_cmd, edit_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, test_cmd,
+    view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -52,6 +53,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--json", "--dry-run", "--no-cache"],
                 options: &[&SAMPLING, &edit_cmd::DO, &edit_cmd::HOW],
                 run: edit_cmd::run,
+            },
+            Command {
+                name: "diff",
+                help: include_str!("help/diff.txt"),
+                switches: &["--json", "--markdown"],
+                options: &[&SAMPLING, &["--only"]],
+                run: diff_cmd::run,
             },
             Command {
                 name: "fmt",
@@ -117,7 +125,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
 ];
 
 /// What other tools call it, and what it is called here.
-const ALSO: [(&str, &str); 14] = [
+const ALSO: [(&str, &str); 15] = [
     ("new", "init"),
     ("create", "init"),
     ("check", "test"),
@@ -128,6 +136,7 @@ const ALSO: [(&str, &str); 14] = [
     ("list", "view"),
     ("ls", "view"),
     ("rename", "edit --rename"),
+    ("compare", "diff"),
     ("format", "fmt"),
     ("compile", "build"),
     ("generate", "build"),

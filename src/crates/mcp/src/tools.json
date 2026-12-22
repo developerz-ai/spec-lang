@@ -93,5 +93,26 @@
       }
     },
     "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "diff",
+    "title": "Compare behaviour with another version",
+    "description": "What the program does differently than at a commit: for each declaration that says something else, `witnesses`: the smallest input (or the shortest run) found on which `old` and `new` answer differently. Without one, how many `runs` saw no difference; that is a sample, never a proof that both do the same.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["old"],
+      "properties": {
+        "old": {"type": "string", "description": "a commit, as `HEAD` or `main`; or a folder or `.slg` file"},
+        "new": {"type": "string", "description": "the same, instead of the program as it is"},
+        "only": {"type": "array", "items": {"type": "string"}, "description": "modules or declarations by name; all when absent"},
+        "session": {"type": "string", "description": "what this session has, unwritten edits included, is the new program"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "a lot of questions per declaration, 100 when absent; up to four lots"},
+        "traces": {"type": "integer", "minimum": 1, "description": "of whole programs, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "the most calls of a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
   }
 ]

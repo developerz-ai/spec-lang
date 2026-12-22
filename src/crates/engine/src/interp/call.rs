@@ -72,6 +72,7 @@ impl Interp<'_> {
     pub fn call_fn(&mut self, f: FnId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.func(f);
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
+        self.made(DeclRef::Fn(f), &env);
         self.check_pre(&mut env, &d.info, &d.pre)?;
         self.cached(&mut env, d, |it, env| {
             it.save_old(env, &d.post)?;
@@ -80,6 +81,13 @@ impl Interp<'_> {
             it.check_post(env, &d.info, &d.post, &v)?;
             Ok(v)
         })
+    }
+
+    /// A call has its arguments, and nothing of it has run.
+    pub(super) fn made(&self, to: DeclRef, env: &Env) {
+        if let Some(watch) = &self.watch {
+            watch.called(to, || env.values(), &self.world);
+        }
     }
 
     /// What the body of `decl` gives, in whichever form it is written.

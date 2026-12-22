@@ -48,7 +48,24 @@ fn words(line: &str) -> Vec<String> {
     words.skip(1).map(str::to_string).collect()
 }
 
-/// Each in a project as `init` makes it.
+/// Keep the project as it is in two commits.
+fn commit(dir: &Path) {
+    let git = |args: &[&str]| {
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        let mut git = Command::new("git");
+        // Under a git hook these name the repository of the hook.
+        for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
+            git.env_remove(of_a_hook);
+        }
+        assert!(git.current_dir(dir).args(who).args(args).output().unwrap().status.success(), "{args:?}");
+    };
+    git(&["init", "-q", "."]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "two"]);
+}
+
+/// Each in a project as `init` makes it; those of `diff` in one that has commits.
 #[test]
 fn every_example_runs() {
     let mut tried = 0;
@@ -59,6 +76,9 @@ fn every_example_runs() {
             std::fs::create_dir_all(&dir).unwrap();
             if command != "init" {
                 assert!(run(&dir, &["init".into()]).status.success());
+            }
+            if command == "diff" {
+                commit(&dir);
             }
             let out = run(&dir, args);
             let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();

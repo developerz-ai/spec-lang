@@ -1,4 +1,4 @@
-//! `view`: reading a program. It runs none of it (`docs/idea/07-agent-loop.md`, "Six verbs").
+//! `view`: reading a program. It runs none of it (`docs/idea/07-agent-loop.md`, "The verbs").
 
 use crate::Loaded;
 use crate::called;

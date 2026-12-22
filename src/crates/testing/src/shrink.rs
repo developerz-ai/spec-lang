@@ -8,8 +8,10 @@ use std::rc::Rc;
 
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
 /// that still meet the type.
-pub(crate) fn candidates(v: &Value) -> Vec<Value> {
+pub fn candidates(v: &Value) -> Vec<Value> {
     match v {
+        // As it plays no part: what it is where it does, stays.
+        Value::Bool(true) => vec![Value::Bool(false)],
         Value::Int(n) => ints(*n).into_iter().map(Value::Int).collect(),
         Value::Word(w, n) => {
             let w = *w;
@@ -89,7 +91,7 @@ pub(crate) fn candidates(v: &Value) -> Vec<Value> {
         }
         // As small as they get, or not shrunk.
         Value::Unit
-        | Value::Bool(_)
+        | Value::Bool(false)
         | Value::Id(_)
         | Value::Date(_)
         | Value::Url(_)

@@ -11,10 +11,12 @@
 //! | two `Int`s compared by `<` `<=` `>` `>=` | nearest on the side that holds | nearest on the side that does not |
 
 use crate::interp::DEFAULT_BUDGET;
-use spec_lang_ir::CmpOp;
+use crate::value::Value;
+use crate::world::World;
+use spec_lang_ir::{CmpOp, DeclRef};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -34,6 +36,23 @@ pub struct Watch {
     count: Cell<u64>,
     /// The run in words, when somebody wants to read it.
     pub(crate) log: Option<RefCell<Log>>,
+    calls: Option<RefCell<Calls>>,
+}
+
+/// One call as it was made: its arguments, those it left to their defaults too, and the world it was made in.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Made {
+    pub to: DeclRef,
+    pub args: Vec<Value>,
+    pub world: World,
+}
+
+/// The calls of some declarations, each once, up to so many.
+#[derive(Debug, Default)]
+struct Calls {
+    of: BTreeSet<DeclRef>,
+    made: BTreeSet<Made>,
+    most: usize,
 }
 
 /// The lines of a run, the first so many of them.
@@ -189,6 +208,24 @@ impl Watch {
     /// One that writes the first `most` lines of what is run.
     pub fn logging(most: usize) -> Watch {
         Watch { log: Some(RefCell::new(Log { most, ..Log::default() })), ..Watch::default() }
+    }
+
+    /// One that keeps the calls of `of`, from outside and from inside other bodies, the first `most` that are not alike.
+    pub fn calling(of: BTreeSet<DeclRef>, meter: Meter, most: usize) -> Watch {
+        Watch { meter, calls: Some(RefCell::new(Calls { of, most, ..Calls::default() })), ..Watch::default() }
+    }
+
+    /// The calls that were made so far.
+    pub fn made(&self) -> Vec<Made> {
+        self.calls.as_ref().map(|calls| calls.borrow().made.iter().cloned().collect()).unwrap_or_default()
+    }
+
+    pub(crate) fn called(&self, to: DeclRef, args: impl FnOnce() -> Vec<Value>, world: &World) {
+        let Some(calls) = &self.calls else { return };
+        let mut calls = calls.borrow_mut();
+        if calls.of.contains(&to) && calls.made.len() < calls.most {
+            calls.made.insert(Made { to, args: args(), world: World::new(world.states.clone()) });
+        }
     }
 
     /// The lines there are so far, and how many more there would be.

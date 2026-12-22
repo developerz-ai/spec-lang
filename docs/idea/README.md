@@ -13,7 +13,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`04-evidence.md`](04-evidence.md) | How each claim is known, what it trusts, how that survives calls, foreign code and backends. |
 | [`05-effects-and-trust.md`](05-effects-and-trust.md) | Effects, capabilities, secrets, tenants, and model output as an untrusted type. |
 | [`06-logic-and-tests.md`](06-logic-and-tests.md) | The centrepiece: idea, logic, test, counterexample, fix. Scenarios without step definitions. |
-| [`07-agent-loop.md`](07-agent-loop.md) | Six verbs, diagnostics that carry the edit, token-budgeted slices, many agents on one checkout. |
+| [`07-agent-loop.md`](07-agent-loop.md) | The verbs, diagnostics that carry the edit, token-budgeted slices, many agents on one checkout. |
 | [`08-approval-and-anti-cheating.md`](08-approval-and-anti-cheating.md) | What a human approves without reading source, and how an agent is kept from weakening a law to go green. |
 | [`09-vocabularies.md`](09-vocabularies.md) | What a domain module is: kinds, notes, laws, expansion. Terminating, hygienic, composable. |
 | [`10-compiler-and-ir.md`](10-compiler-and-ir.md) | Interpreter first, then one typed tree that every printer reads. No model and no guess in the build. |
@@ -142,9 +142,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
-| `init`; `mcp`: `view`, `edit`, `test` and `build` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
+| `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON | yes | spec-lang diff |
+| `init`; `mcp`: `view`, `edit`, `test`, `build` and `diff` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 

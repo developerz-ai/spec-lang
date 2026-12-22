@@ -296,6 +296,7 @@ dependencies = [
  "spec-lang-emit-ruby",
  "spec-lang-emit-rust",
  "spec-lang-emit-ts",
+ "spec-lang-engine",
  "spec-lang-ident",
  "spec-lang-ir",
  "spec-lang-ledger",

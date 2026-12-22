@@ -95,7 +95,7 @@ fn a_client_that_says_its_version_each_time() {
         assert!(get(cacheable, "result/ttlMs").as_int().is_some());
     }
     let tools: Vec<&str> = get(&said[1], "result/tools").as_arr().unwrap().iter().map(|t| text(t, "name")).collect();
-    assert_eq!(tools, ["view", "edit", "test", "build"]);
+    assert_eq!(tools, ["view", "edit", "test", "build", "diff"]);
     let view = get(&said[2], "result/structuredContent");
     assert_eq!(text(view, "result/source"), "rule more() = {\n  count = count + 1;\n}");
     assert!(text(view, "result/handle").starts_with("w:"));
@@ -133,7 +133,7 @@ fn a_client_that_shakes_hands() {
     assert_eq!(get(&said[1], "error/code"), &Json::from(-32602), "it says no version and has not begun");
     // The one it speaks: the client goes on or goes away.
     assert_eq!((text(&said[2], "id"), text(&said[2], "result/protocolVersion")), ("a", "2025-11-25"));
-    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 4);
+    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 5);
     assert_eq!(get(&said[4], "result/structuredContent/ok"), &Json::from(true));
     assert!(get(&said[4], "result").get("resultType").is_none());
     assert_eq!(get(&said[5], "error/code"), &Json::from(-32601));
@@ -172,6 +172,27 @@ fn what_is_no_request_of_the_protocol_has_its_error() {
     assert!(exchange(&dir, &[r#"{"jsonrpc":"2.0","id":1,"result":{}}"#.into(), String::new()]).is_empty());
 }
 
+/// The unwritten edits of a session against the program as it is on disk.
+#[test]
+fn a_session_shows_what_its_edits_do_before_they_are_written() {
+    let dir = project("diff", COUNT);
+    let edit = r#"{"session":"a","edits":[{"op":"replace","target":"more","with":"rule more() = {\n  count = count + 2;\n}"}]}"#;
+    let said = exchange(
+        &dir,
+        &[
+            call(1, "view", r#"{"session":"a","decl":"more"}"#),
+            call(2, "edit", edit),
+            call(3, "diff", r#"{"session":"a","old":"m.slg"}"#),
+        ],
+    );
+    let result = get(&said[2], "result/structuredContent/result");
+    assert_eq!(text(result, "changed/0/decl"), "m.more", "{}", said[2]);
+    let witness = get(result, "changed/0/witnesses/0");
+    assert_eq!((text(witness, "asks"), text(witness, "old"), text(witness, "new")), ("more()", "ok", "ok"));
+    let differs = get(witness, "differs/0");
+    assert_eq!((text(differs, "what"), text(differs, "old"), text(differs, "new")), ("count", "1", "2"));
+}
+
 /// A model reads these, so each says what to do instead.
 #[test]
 fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
@@ -190,6 +211,8 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
         ("view", r#"{"decl":"nothing"}"#, "`nothing` names nothing in this program"),
         ("view", r#"{"as":"diagram"}"#, "needs a `kind`"),
         ("view", r#"{"handle":"o:12"}"#, "no text `o:12` here"),
+        ("diff", r#"{"old":"no/such/thing"}"#, "`no/such/thing` is no path, and as a commit: "),
+        ("diff", r#"{"old":"m.slg","only":["nothing"]}"#, "nothing"),
         ("build", r#"{"out":"../elsewhere"}"#, "`out` is a directory below the project"),
         ("build", r#"{"out":"/tmp"}"#, "`out` is a directory below the project"),
         ("build", r#"{}"#, "the program has no app"),
