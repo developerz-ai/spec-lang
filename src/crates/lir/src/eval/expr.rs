@@ -65,7 +65,13 @@ impl<'l> Machine<'l> {
                 }
                 Ok(Value::text(&s))
             }
-            ExprKind::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(span, format!("`{n}` has no value here"))),
+            ExprKind::Local(n) => {
+                #[cfg(test)]
+                if self.last.as_ref().is_some_and(|last| last.is_last(e)) {
+                    return env.take(n).ok_or_else(|| runtime(span, format!("`{n}` has no value here")));
+                }
+                env.get(n).cloned().ok_or_else(|| runtime(span, format!("`{n}` has no value here")))
+            }
             ExprKind::Const(c) => self.constant(*c),
             ExprKind::State(s) => self.state(*s, span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),

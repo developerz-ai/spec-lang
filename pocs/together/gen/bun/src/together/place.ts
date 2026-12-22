@@ -65,7 +65,7 @@ export function place(line: readonly model.Cell[], c: model.Cell): bigint {
       certain = itsRight >= right;
     }
     if (certain) {
-      at = rt.add(i, 1n);
+      at = i + 1n;
     }
   }
   return at;

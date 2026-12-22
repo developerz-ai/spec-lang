@@ -57,12 +57,12 @@ pub const UNIT: Int = 256;
 
 /// Fn `hop.geom.plus`, `hop/geom.slg:14`.
 pub fn plus(a: &Vec3, b: &Vec3) -> R<Vec3> {
-    Vec3::new(rt::int::add(a.x, b.x)?, rt::int::add(a.y, b.y)?, rt::int::add(a.z, b.z)?)
+    Vec3::new(a.x + b.x, a.y + b.y, a.z + b.z)
 }
 
 /// Fn `hop.geom.minus`, `hop/geom.slg:17`.
 pub fn minus(a: &Vec3, b: &Vec3) -> R<Vec3> {
-    Vec3::new(rt::int::sub(a.x, b.x)?, rt::int::sub(a.y, b.y)?, rt::int::sub(a.z, b.z)?)
+    Vec3::new(a.x - b.x, a.y - b.y, a.z - b.z)
 }
 
 /// Fn `hop.geom.scaled`, `hop/geom.slg:19`.
@@ -83,16 +83,8 @@ pub fn shifted(b: &Box_, by: &Vec3) -> R<Box_> {
 /// Fn `hop.geom.around_feet`, `hop/geom.slg:23`.
 pub fn around_feet(feet: &Vec3, half: &Vec3) -> R<Box_> {
     Ok(Box_ {
-        lo: Vec3::new(
-            rt::int::sub(feet.x, half.x)?,
-            feet.y,
-            rt::int::sub(feet.z, half.z)?,
-        )?,
-        hi: Vec3::new(
-            rt::int::add(feet.x, half.x)?,
-            rt::int::add(feet.y, half.y)?,
-            rt::int::add(feet.z, half.z)?,
-        )?,
+        lo: Vec3::new(feet.x - half.x, feet.y, feet.z - half.z)?,
+        hi: Vec3::new(feet.x + half.x, feet.y + half.y, feet.z + half.z)?,
     })
 }
 

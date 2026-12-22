@@ -34,13 +34,19 @@ pub(super) fn mark(m: &mut Making<'_>) -> Result<Vec<LTy>, Vec<Diag>> {
     Ok(marks.sites)
 }
 
-/// What nobody has a meaning for: an end without its result, and some calls of a task by a task.
+/// What nobody has a meaning for: an end without its result, a budget per something, some calls of a task by a task.
 fn refused(lir: &Lir, task: &Rule) -> Vec<Diag> {
     let mut found = Vec::new();
     let stops = task.budget.within.is_some_and(|w| w.over == Over::Stop);
     if stops && task.result != LTy::Unit {
         let what = "`@within(.., over: stop)` of a task with a result, which a stopped run does not have";
         found.push(Diag::unsupported(task.info.span, what));
+    }
+    if task.budget.within.is_some_and(|w| w.per.is_some()) {
+        found.push(Diag::unsupported(
+            task.info.span,
+            "`@within(.., per: ..)` of a task: an attempt has no items to count",
+        ));
     }
     for e in task.body.expr().into_iter().chain(task.guards.iter().map(|g| &g.cond)) {
         walk::exprs(e, &mut |x| {

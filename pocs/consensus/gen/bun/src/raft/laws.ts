@@ -35,10 +35,7 @@ export function logsMatch(w2: cluster.World2): boolean {
         .range(0n, rt.minInt(BigInt(one.length), BigInt(two.length)), false)
         .list()
         .filter((i: bigint) => rt.at(one, i).term === rt.at(two, i).term);
-      return (
-        BigInt(same.length) === 0n ||
-        rt.equal(rt.take(one, rt.add(rt.last(same), 1n)), rt.take(two, rt.add(rt.last(same), 1n)))
-      );
+      return BigInt(same.length) === 0n || rt.equal(rt.take(one, rt.last(same) + 1n), rt.take(two, rt.last(same) + 1n));
     }),
   );
 }

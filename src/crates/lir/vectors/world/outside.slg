@@ -36,6 +36,30 @@ task insists(n: 0..=9) = {
   got(a);
 }
 
+task asks_surely(n: 0..=9) = {
+  let a = wire.sure(n);
+  got(a);
+  let b = wire.ask(a);
+  got(b);
+}
+
+rule jots(n: 0..=9) = {
+  wire.jot(n);
+  if n < 5 {
+    fail Small;
+  }
+}
+
+rule jots_two(n: 0..=9) = {
+  let a = jots_well(n) else 0;
+  wire.jot(a);
+}
+
+rule jots_well(n: 0..=9) -> Int = {
+  jots(n);
+  return 1;
+}
+
 test a_reply = {
   asks(1) -> 1001;
   log.drop(0) -> ["got 1001"];
@@ -135,6 +159,49 @@ test again_after_a_loss = {
   log.size -> 1;
 }
 
+test no_fault_is_for_a_call_that_names_no_failure = {
+  net.drop(1, leg: request);
+  log.size -> 0;
+  asks_surely(1) -> fail Unreachable;
+  log.drop(0) -> ["got 2001"];
+  net.duplicate(1);
+  log.size -> 1;
+  asks_surely(2) -> ();
+  log.drop(1) -> ["got 2002", "got 3002"];
+}
+
+test what_a_rule_told_goes_with_it = {
+  jots(1) -> fail Small;
+  log.size -> 0;
+  wire.sent -> [];
+  log.size -> 0;
+  jots(7) -> ();
+  log.size -> 0;
+  wire.sent -> [7];
+  log.size -> 0;
+  jots_two(2) -> ();
+  log.size -> 0;
+  jots_two(8) -> ();
+  log.size -> 0;
+  wire.sent -> [7, 0, 8, 1];
+  log.size -> 0;
+}
+
+test a_lost_race_told_nothing = {
+  store.conflict(4);
+  log.size -> 0;
+  jots(7) -> ();
+  log.size -> 0;
+  wire.sent -> [7];
+  log.size -> 0;
+  store.conflict(5);
+  log.size -> 0;
+  jots(8) -> fail Contended;
+  log.size -> 0;
+  wire.sent -> [7];
+  log.size -> 0;
+}
+
 @given(faults_left)
 test faults_are_of_one_test = {
   asks(1) -> 1001;
@@ -165,3 +232,15 @@ law c2(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
 law c3(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
 
 law c4(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
+
+law s1(t: Trace[asks_surely]) = t.states.size == t.steps.size + 1;
+
+law s2(t: Trace[asks_surely]) = t.states.size == t.steps.size + 1;
+
+law s3(t: Trace[asks_surely]) = t.states.size == t.steps.size + 1;
+
+law s4(t: Trace[asks_surely]) = t.states.size == t.steps.size + 1;
+
+law s5(t: Trace[asks_surely | crash]) = t.states.size == t.steps.size + 1;
+
+law s6(t: Trace[asks_surely | crash]) = t.states.size == t.steps.size + 1;

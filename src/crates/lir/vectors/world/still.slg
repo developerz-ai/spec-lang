@@ -1,0 +1,15 @@
+// Nothing here asks for the time, so there is no clock: every step is at 0s.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule add(n: 0..=9) = {
+  log.push("add {n}");
+}
+
+test a_line = {
+  add(1) -> ();
+  log.drop(0) -> ["add 1"];
+}
+
+law no_time_passes(t: Trace[add]) = t.steps.all(s => s.at == 0s);

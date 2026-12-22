@@ -1,4 +1,4 @@
-// wire: two operations outside, for the vectors of the world. A call of either may be lost.
+// wire: for the vectors of the world, three operations outside, two of which may lose a call, and one that a rule may call.
 
 @uses(wire.call)
 handler wire {
@@ -12,6 +12,14 @@ handler wire {
   @fails(Unreachable)
   task ask(n: Int) -> Int;
 
-  @why("everything that `send` brought there in this test, in order")
+  @why("asks where nothing is lost: it names no failure, and answers `n + 2000`")
+  @uses(wire.call)
+  task sure(n: Int) -> Int;
+
+  @why("everything that `send` and `jot` brought there in this test, in order")
   test sent -> List[Int];
+
+  @why("keeps it beside what was sent: a part of the rule that calls it")
+  @uses(wire.call)
+  rule jot(n: Int);
 }

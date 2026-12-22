@@ -93,10 +93,7 @@ export function undo(d: Desk): Did {
   return rt.check(
     Did,
     Did.with(did, {
-      desk: Desk.with(did.desk, {
-        done: rt.take(d.done, rt.sub(BigInt(d.done.length), 1n)),
-        undone: [...d.undone, ...[no]],
-      }),
+      desk: Desk.with(did.desk, { done: rt.take(d.done, BigInt(d.done.length) - 1n), undone: [...d.undone, ...[no]] }),
     }),
   );
 }
@@ -114,7 +111,7 @@ export function redo(d: Desk): Did {
     Did.with(did, {
       desk: Desk.with(did.desk, {
         done: [...d.done, ...[no]],
-        undone: rt.take(d.undone, rt.sub(BigInt(d.undone.length), 1n)),
+        undone: rt.take(d.undone, BigInt(d.undone.length) - 1n),
       }),
     }),
   );

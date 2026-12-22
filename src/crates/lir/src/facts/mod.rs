@@ -5,13 +5,18 @@
 //! Declarations call each other in circles, so [`Facts::of`] repeats until nothing changes. A function value called
 //! where its lambda is not written stands for every lambda of the program.
 
+pub(crate) mod bounds;
 mod commit;
+#[cfg(test)]
+mod drawn;
 mod effects;
+mod last;
 mod prims;
 mod types;
 
 pub use commit::Commit;
 pub use effects::{Callee, Effects, any_order};
+pub use last::LastReads;
 
 use crate::node::*;
 use crate::prim::Prim;

@@ -14,6 +14,13 @@ from runs import STEPS, Tests, atoms, digest, lengths, mentioned, show, show_row
 
 HERE = pathlib.Path(__file__).parent
 WRITES = {"log", "put", "move", "drop", "emit"}
+# What a law says of its trace. All of them hold.
+LAWS = {
+    "counts": "t.states.size == t.steps.size + 1",
+    "tells": 't.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}")',
+    "still": "t.steps.all(s => s.at == 0s)",
+    "placed": "t.steps.all(s => s.at > 172800000000000ns implies s.after.rows.values.all(r => r.status != B))",
+}
 
 
 # ---- spec-lang ----
@@ -75,9 +82,12 @@ class Source:
             "now": lambda: "now().div(1ns, floor)",
             "id": lambda: "Id.fresh()",
             "int": lambda: f"random.int({args[0]}..={args[1]})",
+            "under": lambda: f"random.int({args[0]}..<{args[1]})",
             "token": lambda: "random.token()",
             "send": lambda: f"wire.send({expr(args[0], names)})",
+            "jot": lambda: f"wire.jot({expr(args[0], names)})",
             "ask": lambda: f"wire.ask({expr(args[0], names)})",
+            "sure": lambda: f"wire.sure({expr(args[0], names)})",
         }[what]()
 
     def body(self, ops, names, pad):
@@ -132,7 +142,7 @@ class Source:
             clauses = [f"{expr(c)}{f' else {e}' if e else ''}" for c, e in d.get(note, [])]
             if clauses:
                 notes.append(f"@{note.removesuffix('s') if note == 'guards' else note}({', '.join(clauses)})")
-        acts = {"call", "start", "send", "ask"} & {x for x in atoms(d["body"]) if isinstance(x, str)}
+        acts = {"call", "start", "send", "ask", "sure"} & {x for x in atoms(d["body"]) if isinstance(x, str)}
         if acts and any(r["tries"] > 1 for r in d.get("retry", [])):
             notes.append('@assume("every try leaves its lines")')
         if "key" in d:
@@ -165,7 +175,7 @@ class Source:
         out += [self.test(t, checks) for t in prog["tests"]]
         for law in prog.get("laws", []):
             named = " | ".join(law["trace"])
-            out.append(f"law {law['name']}(t: Trace[{named}]) = t.states.size == t.steps.size + 1;\n")
+            out.append(f"law {law['name']}(t: Trace[{named}]) = {LAWS[law['says']]};\n")
         return "\n".join(out)
 
     def flow(self):

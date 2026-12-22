@@ -282,7 +282,7 @@ pub fn any_line_is_answered(
         "{}{}{}",
         rt::text::take(&line, at),
         add,
-        rt::text::drop(&line, rt::int::add(at, cut)?),
+        rt::text::drop(&line, at + cut),
     );
     let back: String = match rt::handled(rt::catch(|| written(&read(&changed)?)))? {
         Some(x) => x,

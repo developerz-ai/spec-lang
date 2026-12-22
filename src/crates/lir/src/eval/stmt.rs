@@ -211,8 +211,8 @@ impl<'l> Machine<'l> {
         {
             return Err(self.broken(p, &format!("the key: {reason}"), span));
         }
-        let root = self.root(env, p, span)?;
-        let new = update(root, keys, v, span)?;
+        // A write to the whole of it does not read what it was.
+        let new = if keys.is_empty() { v } else { update(self.root(env, p, span)?, keys, v, span)? };
         for (depth, claim) in &p.around {
             let part = read(new.clone(), &keys[..*depth as usize], span)?;
             if let Some(reason) = self.claim(&part, *claim)? {

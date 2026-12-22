@@ -34,7 +34,7 @@ export function record(fields: readonly string[]): string {
 /** fn read (sheet/csv.slg:28): cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it */
 export function read(typed: string): readonly (readonly string[])[] {
   const pieces = rt.split(typed, '"');
-  const last = rt.sub(BigInt(pieces.length), 1n);
+  const last = BigInt(pieces.length) - 1n;
   let done: readonly (readonly string[])[] = [];
   let row: readonly string[] = [];
   let open: string = "";
@@ -43,7 +43,7 @@ export function read(typed: string): readonly (readonly string[])[] {
     const piece = rt.at(pieces, i);
     if (rt.mod(i, 2n) === 1n) {
       if (i === last) {
-        rt.fail("BadCsv", [rt.add(BigInt(done.length), 1n)], [rt.int]);
+        rt.fail("BadCsv", [BigInt(done.length) + 1n], [rt.int]);
       }
       open = `${open}${piece}`;
       quoted = true;
@@ -52,7 +52,7 @@ export function read(typed: string): readonly (readonly string[])[] {
     } else {
       const lines2 = rt.split(rt.replace(piece, "\r\n", "\n"), "\n").map((it: string) => rt.split(it, ","));
       if (quoted && rt.first(rt.first(lines2)) !== "") {
-        rt.fail("BadCsv", [rt.add(BigInt(done.length), 1n)], [rt.int]);
+        rt.fail("BadCsv", [BigInt(done.length) + 1n], [rt.int]);
       }
       let fields: readonly string[] = [
         ...[...row, ...[`${open}${rt.first(rt.first(lines2))}`]],
@@ -60,16 +60,16 @@ export function read(typed: string): readonly (readonly string[])[] {
       ];
       if (BigInt(lines2.length) > 1n) {
         done = [...done, fields];
-        for (const line of rt.take(rt.drop(lines2, 1n), rt.sub(BigInt(lines2.length), 2n))) {
+        for (const line of rt.take(rt.drop(lines2, 1n), BigInt(lines2.length) - 2n)) {
           done = [...done, line];
         }
         fields = rt.last(lines2);
       }
       quoted = quoted && BigInt(lines2.length) === 1n && BigInt(rt.first(lines2).length) === 1n;
-      row = rt.take(fields, rt.sub(BigInt(fields.length), 1n));
+      row = rt.take(fields, BigInt(fields.length) - 1n);
       open = rt.last(fields);
       if (i < last && open !== "") {
-        rt.fail("BadCsv", [rt.add(BigInt(done.length), 1n)], [rt.int]);
+        rt.fail("BadCsv", [BigInt(done.length) + 1n], [rt.int]);
       }
     }
   }

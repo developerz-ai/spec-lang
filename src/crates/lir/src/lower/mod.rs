@@ -139,6 +139,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
             Err(d) => errors.push(d.with_decl(prog.qualified(&a.info))),
         }
     }
+    crate::facts::bounds::mark(&mut lir);
     if errors.is_empty() { Ok(lir) } else { Err(errors) }
 }
 

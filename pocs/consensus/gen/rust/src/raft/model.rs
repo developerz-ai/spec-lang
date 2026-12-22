@@ -318,7 +318,7 @@ pub fn members_holds(self_: &BTreeSet<Int>) -> R<bool> {
 
 /// Fn `raft.model.end`, `raft/model.slg:43`.
 pub fn end(log: &[Entry]) -> R<Place> {
-    Place::new(rt::list::last(log)?.term, rt::int::sub(rt::int::count(log.len()), 1)?)
+    Place::new(rt::list::last(log)?.term, rt::int::count(log.len()) - 1)
 }
 
 /// of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1)
@@ -392,18 +392,15 @@ pub fn majority(of: &BTreeSet<Int>, yes: &BTreeSet<Int>) -> R<bool> {
         "argument `yes` of raft.model.majority",
     )?;
     Ok(
-        rt::int::mul(
-            rt::int::count(
-                rt::list::filter(
-                        &of.iter().cloned().collect::<Vec<_>>(),
-                        |&it: &Int| -> R<bool> { Ok(yes.contains(&it)) },
-                    )?
-                    .iter()
-                    .cloned()
-                    .collect::<BTreeSet<_>>()
-                    .len(),
-            ),
-            2,
-        )? > rt::int::count(of.len()),
+        (rt::int::count(
+            rt::list::filter(
+                    &of.iter().cloned().collect::<Vec<_>>(),
+                    |&it: &Int| -> R<bool> { Ok(yes.contains(&it)) },
+                )?
+                .iter()
+                .cloned()
+                .collect::<BTreeSet<_>>()
+                .len(),
+        ) * 2) > rt::int::count(of.len()),
     )
 }

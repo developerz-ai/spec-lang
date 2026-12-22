@@ -31,6 +31,11 @@ rule nothing() = {
   log.push("never");
 }
 
+rule nothing_under() = {
+  let a = random.int(3..<3);
+  log.push("never");
+}
+
 test four_times_is_nothing = {
   store.conflict(4);
   log.size -> 0;
@@ -94,4 +99,9 @@ test a_delivery_commits_too = {
 test an_empty_range_stops_the_check = {
   // E-CLAIM: the test ends here.
   nothing();
+}
+
+test so_does_one_without_its_end = {
+  // E-CLAIM: the test ends here.
+  nothing_under();
 }

@@ -5,8 +5,9 @@
 
 use spec_lang_ir::{FnId, Over, RuleId, Subject, TypeId};
 use spec_lang_lir::eval::{CheckOutcome, Config, run_all};
+use spec_lang_lir::node::{Expr, ExprKind, Via};
 use spec_lang_lir::print::text;
-use spec_lang_lir::{Edge, Flow, Info, Lir, StateRole, Within, expand, vectors};
+use spec_lang_lir::{Edge, Flow, Guard, GuardKind, Info, LTy, Lir, Refusal, StateRole, Within, expand, vectors};
 use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_wire::Json;
@@ -155,17 +156,21 @@ fn world(name: &str, change: impl Fn(String) -> String) -> Json {
 }
 
 #[test]
-fn a_task_that_stops_has_no_result() {
-    let stopped = |task: &str| {
+fn a_task_that_stops_has_no_result_and_its_budget_is_per_attempt() {
+    let budget = |task: &str, per, over| {
         let (mut lir, ticks) = vectors::unexpanded(&world("tasks", |s| s)).unwrap();
         let task = lir.rules.iter_mut().find(|r| r.info.name == task).unwrap();
-        task.budget.within = Some(Within { limit: 5, per: None, over: Over::Stop });
+        task.budget.within = Some(Within { limit: 5, per, over });
         expand(&mut lir, ticks).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
     };
-    assert!(stopped("goes_on").is_ok());
-    let refused = stopped("walk").unwrap_err();
-    assert_eq!((refused.len(), refused[0].0), (1, "E-UNSUPPORTED"));
-    assert!(refused[0].1.contains("a task with a result"), "{refused:?}");
+    assert!(budget("goes_on", None, Over::Stop).is_ok());
+    for (task, per, over, why) in
+        [("walk", None, Over::Stop, "a task with a result"), ("goes_on", Some(10), Over::Refuse, "per: ..")]
+    {
+        let refused = budget(task, per, over).unwrap_err();
+        assert_eq!((refused.len(), refused[0].0), (1, "E-UNSUPPORTED"), "{task}");
+        assert!(refused[0].1.contains(why), "{refused:?}");
+    }
 }
 
 /// No source says `over: report` until a report does, so no program of `vectors/world` has it.
@@ -190,14 +195,32 @@ fn a_program_may_have_a_module_named_kernel() {
     assert_eq!(lir.state(lir.kernel.as_ref().unwrap().now).info.qualified, "kernel_.now");
 }
 
+/// One question before the body is about one write, straight to the field.
 #[test]
-fn a_guard_of_an_edge_that_nobody_asks_is_refused() {
-    let mut lir = lowered(&format!("{ROWS}state one: Row = Row(A, n: 0);\nrule go() = {{ one.status = B; }}"));
-    flow(&mut lir, &[(0, 1, "go")], &[]);
-    lir.flows[0].edges[0].by = Some(Subject { f: FnId(0), takes_row: false });
-    let ds = expand(&mut lir, Vec::new()).unwrap_err();
-    assert_eq!((ds.len(), ds[0].code), (1, "E-UNSUPPORTED"));
-    assert!(ds[0].message.contains("`by`"), "{}", ds[0].message);
+fn a_guard_of_an_edge_is_asked_for_each_write_or_refused() {
+    let refused = |body: &str, guarded: bool| {
+        let mut lir = lowered(&format!("{ROWS}state one: Row = Row(A, n: 0);\nrule go() = {{ {body} }}"));
+        flow(&mut lir, &[(0, 1, "go"), (1, 2, "go")], &[]);
+        lir.flows[0].edges[0].by = Some(Subject { f: FnId(0), takes_row: false });
+        let rule = lir.rules.iter_mut().find(|r| r.info.name == "go").unwrap();
+        let cond = Expr::new(ExprKind::Bool(true), LTy::Bool, NOWHERE);
+        let error = Refusal { name: "Forbidden".into(), ty: None, args: Vec::new() };
+        let guard = Guard { cond, error, kind: GuardKind::Edge, span: NOWHERE, via: Via::default() };
+        rule.guards.extend(guarded.then_some(guard));
+        expand(&mut lir, Vec::new()).err().map(|ds| {
+            assert_eq!((ds.len(), ds[0].code), (1, "E-UNSUPPORTED"), "{body}");
+            assert!(ds[0].message.contains("`by`"), "{}", ds[0].message);
+        })
+    };
+    assert_eq!(refused("one.n = 1; one.status = B;", true), None);
+    for (body, guarded) in [
+        ("one.status = B;", false),
+        ("one.status = B; one.status = C;", true),
+        ("for i in 0..<2 { one.status = B; }", true),
+        ("one = Row(B, n: 1);", true),
+    ] {
+        assert_eq!(refused(body, guarded), Some(()), "{body}");
+    }
 }
 
 #[test]

@@ -236,12 +236,7 @@ pub fn cells(
                 if i == 0 {
                     after.to_owned()
                 } else {
-                    Opt::Some(
-                        crate::together::model::Key::new(
-                            name.to_owned(),
-                            rt::int::sub(i, 1)?,
-                        )?,
-                    )
+                    Opt::Some(crate::together::model::Key::new(name.to_owned(), i - 1)?)
                 },
                 before.to_owned(),
                 None,

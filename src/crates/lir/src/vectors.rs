@@ -40,6 +40,10 @@ const WIRE: HandlerId = HandlerId(0);
 const SEND: u32 = 0;
 const ASK: u32 = 1;
 const SENT: u32 = 2;
+const JOT: u32 = 3;
+const SURE: u32 = 4;
+/// After how many nanoseconds a `B` of `flows` falls due.
+const TWO_DAYS: i128 = 172_800_000_000_000;
 
 struct Types {
     rounding: TypeId,
@@ -97,6 +101,19 @@ fn bind(name: &str, value: Expr) -> Stmt {
 fn equals(a: Expr, b: Expr) -> Expr {
     prim(Prim::Eq, vec![a, b], LTy::Bool)
 }
+
+/// `list.all(name => holds)`.
+fn all_of(list: Expr, name: &str, item: LTy, holds: Expr) -> Expr {
+    let each = Lambda {
+        params: vec![(name.into(), item.clone())],
+        captures: Vec::new(),
+        result: LTy::Bool,
+        body: LambdaBody::Expr(holds),
+    };
+    let each = e(ExprKind::Lambda(Box::new(each)), LTy::func(vec![item], LTy::Bool));
+    prim(Prim::ListAll, vec![list, each], LTy::Bool)
+}
+
 fn id32(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
@@ -211,7 +228,7 @@ impl<'j> Reader<'j> {
 
     fn declarations(&mut self) -> Option<()> {
         let text = self.json.to_string();
-        if ["\"send\"", "\"ask\"", "\"sent\""].iter().any(|op| text.contains(op)) {
+        if ["send", "ask", "sent", "jot", "sure"].iter().any(|op| text.contains(&format!("\"{op}\""))) {
             self.wire();
         }
         for (name, params) in self.json.get("events").into_iter().flat_map(Json::as_obj).flat_map(|o| o.iter()) {
@@ -240,7 +257,7 @@ impl<'j> Reader<'j> {
         Some(())
     }
 
-    /// `libs/wire`: `send` is kept, `ask` is answered `n + 1000`, a call of either may be lost.
+    /// `libs/wire`, whose `vocab.slg` says what each operation is.
     fn wire(&mut self) {
         let n = || param("n", LTy::Int, DTy::Int);
         let op = |name: &str, kind, params, result, fails: Option<&str>| HandlerOp {
@@ -263,6 +280,8 @@ impl<'j> Reader<'j> {
                 op("send", OpKind::Task, Some(vec![n()]), LTy::Unit, Some("Unreachable")),
                 op("ask", OpKind::Task, Some(vec![n()]), LTy::Int, Some("Unreachable")),
                 op("sent", OpKind::Test, None, sent.clone(), None),
+                op("jot", OpKind::Rule, Some(vec![n()]), LTy::Unit, None),
+                op("sure", OpKind::Task, Some(vec![n()]), LTy::Int, None),
             ],
             pretend: Some(PretendId(0)),
         });
@@ -276,6 +295,7 @@ impl<'j> Reader<'j> {
         };
         let given = || local("n", LTy::Int);
         let keep = s(StmtKind::Mutate { place: keep, op: Prim::ListPush, args: vec![given()] });
+        let keep = || e(ExprKind::Block(block(vec![keep.clone()])), LTy::Unit);
         let arm = |params: Vec<(String, LTy)>, body| Some(PretendArm { params, body });
         let one = || vec![("n".to_string(), LTy::Int)];
         let state = Param {
@@ -289,9 +309,11 @@ impl<'j> Reader<'j> {
             config: Vec::new(),
             state: vec![state],
             arms: vec![
-                arm(one(), e(ExprKind::Block(block(vec![keep])), LTy::Unit)),
+                arm(one(), keep()),
                 arm(one(), prim(Prim::IntAdd, vec![given(), int(1000)], LTy::Int)),
                 arm(Vec::new(), local("sent", sent)),
+                arm(one(), keep()),
+                arm(one(), prim(Prim::IntAdd, vec![given(), int(2000)], LTy::Int)),
             ],
         });
     }
@@ -656,15 +678,17 @@ impl<'j> Reader<'j> {
             }
             "now" => Some(self.now()),
             "id" => Some(engine(EngineOp::IdFresh, Vec::new(), LTy::Id(Brand::Name("Thing".into())))),
-            "int" => {
+            "int" | "under" => {
                 let [lo, hi] = args else { return None };
                 let (lo, hi) = (Box::new(self.value(lo)?), Box::new(self.value(hi)?));
-                let range = e(ExprKind::Range { lo, hi, inclusive: true }, LTy::range(LTy::Int));
+                let range = e(ExprKind::Range { lo, hi, inclusive: what == "int" }, LTy::range(LTy::Int));
                 Some(engine(EngineOp::RandomInt, vec![range], LTy::Int))
             }
             "token" => Some(engine(EngineOp::RandomToken, Vec::new(), LTy::Token)),
             "send" => effect(SEND, "send", LTy::Unit),
             "ask" => effect(ASK, "ask", LTy::Int),
+            "sure" => effect(SURE, "sure", LTy::Int),
+            "jot" => effect(JOT, "jot", LTy::Unit),
             _ => None,
         }
     }
@@ -827,7 +851,7 @@ impl<'j> Reader<'j> {
 
     // ---- laws ----
 
-    /// A law of these files holds of every trace: `t.states.size == t.steps.size + 1`.
+    /// A law of these files holds of every trace.
     fn laws(&mut self) -> Option<()> {
         self.lir.durations = all(self.json.get("durations")?.as_arr()?, Json::as_int)?;
         for (i, l) in self.json.get("laws").and_then(Json::as_arr).unwrap_or_default().iter().enumerate() {
@@ -839,11 +863,7 @@ impl<'j> Reader<'j> {
             let caused = self.caused(&traced);
             let timed = l.get("timed")?.as_bool()?;
             let ints = all(l.get("mentions")?.as_arr()?, Json::as_int)?;
-            let trace = local("t", LTy::Trace(caused.clone()));
-            let states = prim(Prim::TraceStates, vec![trace.clone()], LTy::list(LTy::World));
-            let steps = prim(Prim::TraceSteps, vec![trace], LTy::list(LTy::Step(caused.clone())));
-            let [states, steps] = [states, steps].map(|list| prim(Prim::ListSize, vec![list], LTy::Int));
-            let body = equals(states, prim(Prim::IntAdd, vec![steps, int(1)], LTy::Int));
+            let body = self.law_body(l.get("says")?.as_str()?, &caused)?;
             let edges = self.lir.flows.iter().flat_map(|f| (0..).zip(&f.edges)).filter(|(_, x)| x.after.is_some());
             let deadlines = edges.filter(|_| timed).map(|(i, _)| (FlowId(0), i)).collect();
             self.lir.laws.push(Law {
@@ -868,6 +888,49 @@ impl<'j> Reader<'j> {
             self.check(name, CheckKind::Law, CheckWhat::Law(LawId(id32(i))));
         }
         Some(())
+    }
+
+    /// What a law says of its trace `t`, whose rules are `caused`.
+    fn law_body(&self, says: &str, caused: &[RuleId]) -> Option<Expr> {
+        let trace = local("t", LTy::Trace(caused.to_vec()));
+        let step = LTy::Step(caused.to_vec());
+        let steps = prim(Prim::TraceSteps, vec![trace.clone()], LTy::list(step.clone()));
+        let at = prim(Prim::StepAt, vec![local("s", step.clone())], LTy::Time);
+        let after = |state, ty| {
+            let recv = Box::new(prim(Prim::StepAfter, vec![local("s", step.clone())], LTy::World));
+            e(ExprKind::WorldState { recv, state }, ty)
+        };
+        let holds = match says {
+            // `t.states.size == t.steps.size + 1`
+            "counts" => {
+                let states = prim(Prim::TraceStates, vec![trace], LTy::list(LTy::World));
+                let [states, steps] = [states, steps].map(|list| prim(Prim::ListSize, vec![list], LTy::Int));
+                return Some(equals(states, prim(Prim::IntAdd, vec![steps, int(1)], LTy::Int)));
+            }
+            // `t.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}")`
+            "tells" => {
+                let now =
+                    e(ExprKind::Interp(vec![Part::Lit("now ".into()), Part::Show(self.nanoseconds(at))]), LTy::Text);
+                equals(prim(Prim::ListLast, vec![after(LOG, LTy::list(LTy::Text))], LTy::Text), now)
+            }
+            // `t.steps.all(s => s.at == 0s)`
+            "still" => equals(at, e(ExprKind::Int(0), LTy::Time)),
+            // `t.steps.all(s => s.at > 2day implies s.after.rows.values.all(r => r.status != B))`
+            "placed" => {
+                let later = prim(Prim::IntGt, vec![at, e(ExprKind::Int(TWO_DAYS), LTy::Time)], LTy::Bool);
+                let row = LTy::Named(self.types.row);
+                let rows = after(ROWS, LTy::map(LTy::Int, row.clone()));
+                let rows = prim(Prim::MapValues, vec![rows], LTy::list(row.clone()));
+                let recv = Box::new(local("r", row.clone()));
+                let status = ExprKind::Field { recv, ty: self.types.row, index: 0, name: "status".into() };
+                let status = e(status, LTy::Named(self.types.status));
+                let gone = prim(Prim::Ne, vec![status, self.status(&Json::from("B"))?], LTy::Bool);
+                let (left, right) = (Box::new(later), Box::new(all_of(rows, "r", row, gone)));
+                e(ExprKind::Logic { op: Logic::Implies, left, right }, LTy::Bool)
+            }
+            _ => return None,
+        };
+        Some(all_of(steps, "s", step, holds))
     }
 
     /// These and all that they lead to: calls, starts, the listeners of what they emit, what a task leaves behind.

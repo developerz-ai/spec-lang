@@ -63,11 +63,17 @@ impl CheckOutcome {
 
 /// Run every check.
 pub fn run_all(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
-    with_stack(|| run_checks(lir, cfg))
+    with_stack(|| run_checks(Ctx::new(lir, cfg, None)))
 }
 
-fn run_checks(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
-    let mut ctx = Ctx::new(lir, cfg, None);
+/// The same, where a last read takes the value out of its local.
+#[cfg(test)]
+pub(crate) fn run_all_taking(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
+    with_stack(|| run_checks(Ctx::new(lir, cfg, None).taking()))
+}
+
+fn run_checks(mut ctx: Ctx<'_>) -> Vec<CheckOutcome> {
+    let (lir, cfg) = (ctx.lir, ctx.cfg);
     lir.checks
         .iter()
         .map(|c| {
@@ -150,6 +156,9 @@ pub(crate) struct Ctx<'l> {
     end_worlds: BTreeMap<TestId, (Ran<'l>, Asked)>,
     pub(crate) notes: Rc<Notes>,
     running: Vec<TestId>,
+    /// Whether a last read takes the value out of its local.
+    #[cfg(test)]
+    takes: bool,
 }
 
 /// A halt as a diagnostic.
@@ -168,7 +177,37 @@ impl<'l> Ctx<'l> {
         let notes = Rc::new(Notes::of(asks));
         let mut base = Machine::new(lir).map_err(|h| halt_diag(h, lir));
         base.iter_mut().for_each(|m| m.notes = notes.clone());
-        Ctx { lir, cfg, base, end_worlds: BTreeMap::new(), notes, running: Vec::new() }
+        Ctx {
+            lir,
+            cfg,
+            base,
+            end_worlds: BTreeMap::new(),
+            notes,
+            running: Vec::new(),
+            #[cfg(test)]
+            takes: false,
+        }
+    }
+
+    /// Makes one like it for each thread that runs a part of the check `asks` is of.
+    pub(crate) fn others(&self, asks: Option<Span>) -> impl Fn() -> Self + Sync + use<'l> {
+        let (lir, cfg) = (self.lir, self.cfg);
+        #[cfg(test)]
+        let takes = self.takes;
+        move || {
+            #[cfg(test)]
+            if takes {
+                return Ctx::new(lir, cfg, asks).taking();
+            }
+            Ctx::new(lir, cfg, asks)
+        }
+    }
+
+    #[cfg(test)]
+    fn taking(mut self) -> Self {
+        let last = Rc::new(crate::facts::LastReads::of(self.lir));
+        self.base.iter_mut().for_each(|m| m.last = Some(last.clone()));
+        Ctx { takes: true, ..self }
     }
 
     /// A machine at the initial world, with a full budget.
@@ -462,7 +501,7 @@ fn property(ctx: &Ctx<'_>, t: TestId) -> Ended {
         };
         RunResult { tally: ctx.notes.take(), failure, record }
     };
-    let start = || Ctx::new(lir, cfg, text(lir, &CheckWhat::Property(t)));
+    let start = ctx.others(text(lir, &CheckWhat::Property(t)));
     let merged = decide(cfg.runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
         None => passed(merged.digest, merged.tally),

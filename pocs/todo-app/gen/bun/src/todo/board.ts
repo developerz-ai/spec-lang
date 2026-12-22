@@ -120,6 +120,6 @@ export function clear(w: World): bigint {
 /** rule stats (todo/board.slg:91): a count at a glance, without listing */
 export function stats(w: World): null {
   const open = BigInt(w.tasks.values().filter((it: model.Task) => it.status.kind === "Open").length);
-  w.fx.out.line(`${open} open, ${rt.sub(w.tasks.size, open)} done`);
+  w.fx.out.line(`${open} open, ${w.tasks.size - open} done`);
   return null;
 }

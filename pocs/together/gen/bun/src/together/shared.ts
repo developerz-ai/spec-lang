@@ -141,7 +141,7 @@ export function cells(
         model.Cell.make([
           model.Key.make([name, i]),
           rt.at(letters, i),
-          i === 0n ? after : rt.some(model.Key.make([name, rt.sub(i, 1n)])),
+          i === 0n ? after : rt.some(model.Key.make([name, i - 1n])),
           before,
         ]),
       ),

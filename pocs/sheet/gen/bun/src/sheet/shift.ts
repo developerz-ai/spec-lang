@@ -23,7 +23,7 @@ export function stretched(from: bigint, to: bigint, at: bigint, opens: boolean):
   if (opens) {
     return rt.some([from >= at ? rt.add(from, 1n) : from, to >= at ? rt.add(to, 1n) : to] as const);
   }
-  const first = from > at ? rt.sub(from, 1n) : from;
+  const first = from > at ? from - 1n : from;
   const last = to >= at ? rt.sub(to, 1n) : to;
   return first > last ? rt.none : rt.some([first, last] as const);
 }

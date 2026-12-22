@@ -284,13 +284,13 @@ def answer(rng, crash):
 
 
 def mentioned(prog, law):
-    """The whole numbers written in a law, which here is a 1, and in all it reaches: its start rules, what its trace
+    """The whole numbers written in a law, a 1 when it counts, and in all it reaches: its start rules, what its trace
     causes, what these call. Not a length of time, and not how often a task tries again."""
     decls = {d["name"]: d for d in prog["decls"]}
     not_first = timers(prog) | listeners(prog, decls)
     todo = caused(prog, set(law["trace"]) - {"crash"})
     todo |= {n for n, d in decls.items() if d["kind"] == "rule" and n not in not_first}
-    reached, found = set(), {1}
+    reached, found = set(), {1} if law["says"] == "counts" else set()
     while todo:
         d = decls[todo.pop()]
         reached.add(d["name"])

@@ -198,7 +198,7 @@ pub fn undo(d: &Desk) -> R<Did> {
     let did: Did = act(d, &crate::together::model::Act::new_undo(no)?)?;
     let tmp4 = did.clone();
     let mut tmp1 = did.desk.clone();
-    let tmp2 = rt::list::take(&d.done, rt::int::sub(rt::int::count(d.done.len()), 1)?)?;
+    let tmp2 = rt::list::take(&d.done, rt::int::count(d.done.len()) - 1)?;
     rt::claim(crate::conform::list_no(&tmp2)?, "field `done`")?;
     tmp1.done = tmp2;
     let tmp3 = rt::list::concat(&d.undone, &[no]);
@@ -224,10 +224,7 @@ pub fn redo(d: &Desk) -> R<Did> {
     let tmp2 = rt::list::concat(&d.done, &[no]);
     rt::claim(crate::conform::list_no(&tmp2)?, "field `done`")?;
     tmp1.done = tmp2;
-    let tmp3 = rt::list::take(
-        &d.undone,
-        rt::int::sub(rt::int::count(d.undone.len()), 1)?,
-    )?;
+    let tmp3 = rt::list::take(&d.undone, rt::int::count(d.undone.len()) - 1)?;
     rt::claim(crate::conform::list_no(&tmp3)?, "field `undone`")?;
     tmp1.undone = tmp3;
     let mut tmp5 = tmp4;

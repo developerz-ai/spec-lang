@@ -16,7 +16,7 @@ use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{Rewrite, statements};
 use crate::ty::ClaimId;
-use crate::{DTy, LTy, Lir, Prim};
+use crate::{DTy, LTy, Lir, Prim, walk};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{FlowId, FnId, RuleId, SOME_TAG, StateId, TypeId};
 use std::collections::BTreeMap;
@@ -152,9 +152,6 @@ pub(super) fn make(m: &mut Making<'_>, clock: Option<&Clock>) -> Result<Vec<Plac
     for f in 0..m.lir.flows.len() {
         let flow = &m.lir.flows[f];
         let (record, span) = (flow.record, flow.info.span);
-        if flow.edges.iter().any(|e| e.by.is_some() && !e.via.is_some_and(|r| asks(m.lir, r))) {
-            refused.push(Diag::unsupported(span, "`by` on an edge that its rule does not ask before its body"));
-        }
         let states = (0..).zip(&m.lir.states).filter(|(_, s)| s.role == StateRole::Program);
         let mut found = Vec::new();
         for (s, state) in states {
@@ -174,11 +171,46 @@ pub(super) fn make(m: &mut Making<'_>, clock: Option<&Clock>) -> Result<Vec<Plac
             }
         }
     }
+    refused.extend(unasked(m.lir, &made));
     if refused.is_empty() { Ok(made) } else { Err(refused) }
 }
 
-fn asks(lir: &Lir, r: RuleId) -> bool {
-    lir.rule(r).guards.iter().any(|g| g.kind == GuardKind::Edge)
+/// The rules of an edge with `by` whose guard, asked once before the body, does not speak for every write of the flow: it
+/// speaks for one, straight to the field.
+fn unasked(lir: &Lir, places: &[Places]) -> Vec<Diag> {
+    let mut found = Vec::new();
+    for f in (0..id32(lir.flows.len())).map(FlowId) {
+        let flow = lir.flow(f);
+        let does = |s: &Stmt| {
+            let (StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. }) = &s.kind else { return None };
+            let PlaceRoot::State(state) = place.root else { return None };
+            let there = places.iter().filter(|p| p.flow == f && p.state == state);
+            there.filter_map(|p| does(&p.hops, flow.field, &place.path)).next()
+        };
+        let asked = flow.edges.iter().filter(|e| e.by.is_some()).filter_map(|e| Some((e.via?, e.span)));
+        for (rule, span) in asked.collect::<BTreeMap<_, _>>() {
+            let rule = lir.rule(rule);
+            let (mut writes, mut straight) = (0, true);
+            if let Some(e) = rule.body.expr() {
+                walk::stmts(e, &mut |s| {
+                    if let Some(what) = does(s) {
+                        writes += 1;
+                        straight &= matches!(what, Does::Moves);
+                    }
+                    // Its next turn is another write.
+                    if let StmtKind::For { body, .. } | StmtKind::While { body, .. } = &s.kind {
+                        walk::stmts(body, &mut |s| writes += i32::from(does(s).is_some()));
+                    }
+                });
+            }
+            let guarded = rule.guards.iter().any(|g| g.kind == GuardKind::Edge);
+            if writes > 1 || !straight || !guarded {
+                let what = "`by` on an edge of a rule that is not asked before its body for each write of the flow";
+                found.push(Diag::unsupported(span, what));
+            }
+        }
+    }
+    found
 }
 
 fn places(

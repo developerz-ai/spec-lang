@@ -89,13 +89,12 @@ export function alike(a: string, b: string, most: bigint): bigint {
 export function splice(was: string, now: string, caret: bigint): Splice {
   rt.check(shared.Count, caret, "argument `caret`");
   const same = rt.minInt(rt.maxInt(rt.sub(rt.textSize(now), caret), 0n), rt.textSize(was));
-  const behind =
-    rt.dropText(was, rt.sub(rt.textSize(was), same)) === rt.dropText(now, rt.sub(rt.textSize(now), same)) ? same : 0n;
-  const before = alike(was, now, rt.minInt(rt.sub(rt.textSize(now), behind), rt.sub(rt.textSize(was), behind)));
+  const behind = rt.dropText(was, rt.textSize(was) - same) === rt.dropText(now, rt.textSize(now) - same) ? same : 0n;
+  const before = alike(was, now, rt.minInt(rt.textSize(now) - behind, rt.textSize(was) - behind));
   return Splice.make([
     before,
-    rt.sub(rt.sub(rt.textSize(was), behind), before),
-    rt.takeText(rt.dropText(now, before), rt.sub(rt.sub(rt.textSize(now), behind), before)),
+    rt.sub(rt.textSize(was) - behind, before),
+    rt.takeText(rt.dropText(now, before), rt.sub(rt.textSize(now) - behind, before)),
   ]);
 }
 
@@ -171,7 +170,7 @@ export function caretAt(w: World, side: bigint): bigint {
     const takenBack = pane(w, side).desk.text.takenBack;
     return rt.check(
       shared.Count,
-      BigInt(rt.take(line, rt.add(upto, 1n)).filter((it: model.Cell) => shared.isShown(takenBack, it)).length),
+      BigInt(rt.take(line, upto + 1n).filter((it: model.Cell) => shared.isShown(takenBack, it)).length),
     );
   }
   return rt.noMatch();
@@ -212,7 +211,7 @@ export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
     return rt.check(rt.list(Piece), [...done, ...[p]]);
   }
   return rt.check(rt.list(Piece), [
-    ...rt.take(done, rt.sub(BigInt(done.length), 1n)),
+    ...rt.take(done, BigInt(done.length) - 1n),
     ...[Piece.with(last, { text: `${last.text}${p.text}` })],
   ]);
 }

@@ -435,7 +435,7 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
 12. **A direct call in a test** is one attempt, done to its end before anything else runs: access first, then the key as in 1 (a run that ended well gives its reply), then the body. It never sleeps, and it calls no `exhausted`. A call of a key whose run sleeps is refused, `E-UNSUPPORTED`.
 13. **In a test** a run that is picked goes to the end of its attempt; **in a trace** it makes one new step and all that needs none after it.
 14. **A crash** loses where evaluation stood, never the journal: the run goes on from it. A crash inside a call to the outside, after the call was made and before its reply was journalled, makes that call again, with the same key.
-15. `@within(d)` of a task counts from the beginning of the attempt. Before each new step, when `now - began > d`: `over: stop` ends the attempt well with `()`, which only a task without a result may say; `over: refuse` fails it with `Overrun`; `over: report` lets it go on. On a `fn` or a rule it is data in a check, where no time passes inside one; an app asks its target for it (`plan.rs`).
+15. `@within(d)` of a task counts from the beginning of the attempt. Before each new step, when `now - began > d`: `over: stop` ends the attempt well with `()`, which only a task without a result may say; `over: refuse` fails it with `Overrun`; `over: report` lets it go on. An attempt has no items to count, so `per` on a task is `E-UNSUPPORTED`. On a `fn` or a rule it is data in a check, where no time passes inside one; an app asks its target for it (`plan.rs`).
 
 ### Faults of the outside
 
@@ -471,12 +471,12 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 - **Time.** With something due, `below(2) = 0` does one thing: of the `n` due at the least time, number `pick(n)` in source order, with `now = max(now, its time)`. Nothing settles after it, so a call can come between two things that were due together. Else, and with nothing due, it is `clock.advance(d)`, `d` at least 1 ns of a drawn length: `below(4)` says a length of `Lir.durations` (`pick`ed with `below`), that and 1 ns, that less 1 ns, or `between(0, 2 * the longest)`. In a trace, and only there, one advance ends after 100 things that fell due in it, a timer, a deadline and a run that wakes each being one: the last has settled, and `now` stays at its time. A program with a second and a week in it would have laws without an end.
 - **Lost replies** need no name in the law. Each call to the outside draws `below(8)`: 0 to 4 it is answered, 5 its reply is lost, 6 its request, 7 it is cut off by a crash when `Law.crash`. An operation without `fails` is answered at 5 and 6.
 
-**The steps of `t`**, each with `at = now`:
+**The steps of `t`**, each with `at = now`, which is `0s` in a program without a kernel: nothing in it asks for the time, and nothing moves it.
 
 | What happened | Is a step |
 |---|---|
 | a rule was called from outside, whoever called it | its call and reply. A refusal too, with `before == after` |
-| a timer's rule changed no state and refused nothing | none: five minutes of `every(1s)` would be 300 steps of nothing |
+| a timer's rule changed no state, refused nothing and made nothing run: no more is `ready` after it than before | none: five minutes of `every(1s)` would be 300 steps of nothing |
 | a run ended | the task's call with its reply, `before == after`: what it changed are the steps of its rules |
 | a call or delivery of a task was answered by a kept reply, or was refused | that call and reply |
 | a start began a run or joined one; a `t.start(..)` in a rule | none |
@@ -535,11 +535,11 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 `src/eval/{kernel,task,trace}.rs` is all of this; `src/vectors.rs` makes the programs of `vectors/world` for a printer's tests (`vectors::world`), `tests/world.rs` judges the evaluator on them.
 
-**Refused by `expand`,** `E-UNSUPPORTED`, though the text above says what they mean: an edge's `by` that its rule does not ask at entry; `after` on a flow of a record inside `Some`, a variant or a tuple.
+**Refused by `expand`,** `E-UNSUPPORTED`, though the text above says what they mean: the `by` of an edge whose rule is not asked at entry for each of its writes of the flow, which is one, straight to the field and in no loop; `after` on a flow of a record inside `Some`, a variant or a tuple.
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result; `eventually` and `within` over a trace, and the fair end they need.
+Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace, and the fair end they need.
 
 ### Vectors
 
@@ -549,11 +549,11 @@ Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` t
 |---|---|---|
 | `draws.tsv` | functions: a name, its arguments, its result. `word(seed, k)` the k-th of SplitMix64 · `seed_for(base, name, index)` · `between(seed, lo, hi)` · `one_of(seed, n)`, which is `pick` · `id(seed, n)` · `every(after, d)` · `tick(after, rate)` · `choice(seed, calls, ready, advance, again, crash)` · `duration(seed, lengths)` | the unit tests of every runtime |
 | `values.tsv` | every primitive on numbers and bytes that is not in `src/corpus`: its name, its arguments, what it gives, `fail NAME` or `stop CODE`; `show` and `print` (which is `"{x}"`), a type, a stored value, its text. `Int` in decimal, a fraction `n/d`, a `Float` the 16 hex digits of its bits, `Bytes` `0x..`, a `Text` as JSON, a list `[a,b]`. `eq` and `list.sort` take `Float`s. `python3 vectors/values.py` writes it, by definition on whole numbers of any size | the unit tests of every runtime; `values::program` makes a program of its lines, for a printer's tests |
-| `world/<paragraph>.slg` | a program and its tests, each step with the reply and the lines of `log` it must give; laws that say nothing, for their digest | the engine; every side once the lowering has the form |
+| `world/<paragraph>.slg` | a program and its tests, each step with the reply and the lines of `log` it must give; laws that hold, most of them there for their digest | the engine; every side once the lowering has the form |
 | `world/<paragraph>.json` | the same program as data, for a side that makes its LIR by hand | `lir` and the printers' tests |
-| `digests.tsv` | per check its digest at `--traces 1`, other options as they come; `fail <code>` where the check must stop | whoever runs either |
+| `digests.tsv` | per check its digest at `--traces 1`, other options as they come; `fail <code>` where the check must stop. That is trace 0, which starts where calls have led. Every law of `world/` holds, so a side runs them once more with `--traces 50`, whose others start in a drawn world | whoever runs either |
 | `wild.py <dir> <from> <to>` | makes programs that nobody thought of, in the form of `world/`, with their digests. `LIR_WORLD=<dir> cargo test -p spec-lang-lir --test world` judges the evaluator on them | whoever builds this section |
-| `libs/wire` | the library of `world/outside.slg`: `send`, kept by the pretend, and `ask`, answered `n + 1000`; a call of either may be lost | the same |
+| `libs/wire` | the library of `world/outside.slg`: `send`, kept by the pretend, and `ask`, answered `n + 1000`; a call of either may be lost; `sure`, answered `n + 2000`, which names no failure; `jot`, which a rule calls and which goes when the rule does | the same |
 
 ## Tests as data
 
@@ -717,6 +717,15 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 | `callee`, `is_recursive`, `reached_rules(roots)` | the call graph |
 | `commit(rule)` | what the rule needs to undo its writes |
 
+Two more stand beside it, for a printer that wants plain code:
+
+| Fact | Says |
+|---|---|
+| `fits` of `ExprKind::Prim`, set by the lowering | the result of this `int.*` stays inside 128 bits: write `+`, not a checked one. What a negative operand or a zero does is another question. False says nothing |
+| `LastReads::of(&lir).is_last(e)` | nothing that runs after this read of a local, in the order "What each node means" gives, reads the same value of it again: move it, copy the others. A printer that evaluates in another order, or holds a reference across, must look again |
+
+Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every program of the corpus that lowers, those of `pocs/todo-app` and `pocs/platformer`, and 1,000 drawn ones, with each number looking at its own interval, and with each last read taking the value away.
+
 ## A new printer, checklist
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
@@ -758,6 +767,6 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
 - A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
-- "The world" is judged against `vectors/model.py`, not against the engine, and no source lowers to it yet: on the 206 checks of `vectors/world`, and as of 2026-12-22 on 2,682 checks of 149 programs that `wild.py` drew (`2000 2200 2`: two seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
+- "The world" is judged against `vectors/model.py`, not against the engine, and no source lowers to it yet: on the 236 checks of `vectors/world`, and as of 2026-12-22 on 2,088 checks of 116 programs that `wild.py` drew (`3200 3400 2`: two seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
 - The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

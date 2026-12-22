@@ -111,16 +111,13 @@ export function ratio(top: bigint, under: bigint): rt.Option<Number_> {
 export function add(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   rt.check(Number_, b, "argument `b`");
-  return rt.check(
-    rt.option(Number_),
-    ratio(rt.add(rt.mul(a.top, b.under), rt.mul(b.top, a.under)), rt.mul(a.under, b.under)),
-  );
+  return rt.check(rt.option(Number_), ratio(a.top * b.under + b.top * a.under, a.under * b.under));
 }
 
 /** fn opposite (sheet/number.slg:86) */
 export function opposite(a: Number_): Number_ {
   rt.check(Number_, a, "argument `a`");
-  return rt.check(Number_, Number_.with(a, { top: rt.neg(a.top) }));
+  return rt.check(Number_, Number_.with(a, { top: -a.top }));
 }
 
 /** fn subtract (sheet/number.slg:88) */
@@ -134,7 +131,7 @@ export function subtract(a: Number_, b: Number_): rt.Option<Number_> {
 export function multiply(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   rt.check(Number_, b, "argument `b`");
-  return rt.check(rt.option(Number_), ratio(rt.mul(a.top, b.top), rt.mul(a.under, b.under)));
+  return rt.check(rt.option(Number_), ratio(a.top * b.top, a.under * b.under));
 }
 
 /** fn divide (sheet/number.slg:93): `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that */
@@ -143,9 +140,7 @@ export function divide(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, b, "argument `b`");
   return rt.check(
     rt.option(Number_),
-    b.top < 0n
-      ? ratio(rt.mul(rt.neg(a.top), b.under), rt.mul(a.under, rt.neg(b.top)))
-      : ratio(rt.mul(a.top, b.under), rt.mul(a.under, b.top)),
+    b.top < 0n ? ratio(-a.top * b.under, a.under * -b.top) : ratio(a.top * b.under, a.under * b.top),
   );
 }
 
@@ -159,7 +154,7 @@ export function percent(a: Number_): rt.Option<Number_> {
 export function less(a: Number_, b: Number_): boolean {
   rt.check(Number_, a, "argument `a`");
   rt.check(Number_, b, "argument `b`");
-  return rt.mul(a.top, b.under) < rt.mul(b.top, a.under);
+  return a.top * b.under < b.top * a.under;
 }
 
 /** fn raise (sheet/number.slg:102): a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit */
@@ -232,12 +227,12 @@ export function text(a: Number_): string {
   if (a.under === 1n) {
     return `${a.top}`;
   }
-  let digits: bigint = rounded(rt.mul(rt.abs(a.top), rt.pow(10n, decimalsShown)), a.under);
+  let digits: bigint = rounded(rt.abs(a.top) * rt.pow(10n, decimalsShown), a.under);
   let places: bigint = decimalsShown;
   while (places > 0n && rt.mod(digits, 10n) === 0n) {
     rt.turn();
     digits = quotient(digits, 10n);
-    places = rt.sub(places, 1n);
+    places = places - 1n;
   }
   return written(a.top < 0n ? rt.neg(digits) : digits, places);
 }
@@ -258,7 +253,7 @@ export function unsigned(typed: string): rt.Option<Literal> {
     rt.position(codes, (it: bigint) => it !== 48n),
     () => BigInt(codes.length),
   );
-  if (rt.sub(BigInt(codes.length), zeros) > 18n || places > 18n) {
+  if (BigInt(codes.length) - zeros > 18n || places > 18n) {
     return rt.check(rt.option(Unsigned), rt.none);
   }
   return rt.check(
@@ -277,16 +272,16 @@ export function read(typed: string): rt.Option<Literal> {
   const bare = rt.trim(typed);
   const signed = bare.startsWith("-") || bare.startsWith("+");
   const rest = signed ? rt.dropText(bare, 1n) : bare;
-  const hundredths = rt.textSize(rest) > 0n && rt.dropText(rest, rt.sub(rt.textSize(rest), 1n)) === "%";
-  const size = hundredths ? rt.sub(rt.textSize(rest), 1n) : rt.textSize(rest);
+  const hundredths = rt.textSize(rest) > 0n && rt.dropText(rest, rt.textSize(rest) - 1n) === "%";
+  const size = hundredths ? rt.textSize(rest) - 1n : rt.textSize(rest);
   const subject = unsigned(rt.takeText(rest, size));
   if (subject.kind === "none") {
     return rt.check(rt.option(Literal), rt.none);
   }
   if (subject.kind === "Some") {
     const itIs = subject.value;
-    const digits = bare.startsWith("-") ? rt.neg(itIs.digits) : itIs.digits;
-    const places = hundredths ? rt.add(itIs.places, 2n) : itIs.places;
+    const digits = bare.startsWith("-") ? -itIs.digits : itIs.digits;
+    const places = hundredths ? itIs.places + 2n : itIs.places;
     return rt.check(rt.option(Literal), places > 18n ? rt.none : rt.some(Literal.make([digits, places])));
   }
   return rt.noMatch();

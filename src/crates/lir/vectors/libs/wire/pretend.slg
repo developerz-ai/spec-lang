@@ -4,5 +4,7 @@
 handler PretendWire(sent: mut List[Int] = []) = {
   wire.send(n) -> sent.push(n);
   wire.ask(n) -> n + 1000;
+  wire.sure(n) -> n + 2000;
   wire.sent -> sent;
+  wire.jot(n) -> sent.push(n);
 }

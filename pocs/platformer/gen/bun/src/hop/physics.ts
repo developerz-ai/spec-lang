@@ -115,7 +115,7 @@ export function moverShift(m: model.Mover, t: bigint): geom.Vec3 {
 
 /** fn axis (hop/physics.slg:59) */
 export function axis(neg: boolean, pos: boolean): bigint {
-  return rt.sub(pos ? 1n : 0n, neg ? 1n : 0n);
+  return (pos ? 1n : 0n) - (neg ? 1n : 0n);
 }
 
 /** fn walk_target (hop/physics.slg:61): x runs right, z runs toward the camera, so forward is minus z */
@@ -154,24 +154,18 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   }
   if (v > 0n) {
     return Axis.make([
-      rt.sub(
-        rt.min(
-          hits.map((it: model.Solid) => it.box.lo.x),
-          rt.int,
-        ),
-        bodyHalf().x,
-      ),
+      rt.min(
+        hits.map((it: model.Solid) => it.box.lo.x),
+        rt.int,
+      ) - bodyHalf().x,
       0n,
     ]);
   }
   return Axis.make([
-    rt.add(
-      rt.max(
-        hits.map((it: model.Solid) => it.box.hi.x),
-        rt.int,
-      ),
-      bodyHalf().x,
-    ),
+    rt.max(
+      hits.map((it: model.Solid) => it.box.hi.x),
+      rt.int,
+    ) + bodyHalf().x,
     0n,
   ]);
 }
@@ -191,24 +185,18 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   }
   if (v > 0n) {
     return Axis.make([
-      rt.sub(
-        rt.min(
-          hits.map((it: model.Solid) => it.box.lo.z),
-          rt.int,
-        ),
-        bodyHalf().z,
-      ),
+      rt.min(
+        hits.map((it: model.Solid) => it.box.lo.z),
+        rt.int,
+      ) - bodyHalf().z,
       0n,
     ]);
   }
   return Axis.make([
-    rt.add(
-      rt.max(
-        hits.map((it: model.Solid) => it.box.hi.z),
-        rt.int,
-      ),
-      bodyHalf().z,
-    ),
+    rt.max(
+      hits.map((it: model.Solid) => it.box.hi.z),
+      rt.int,
+    ) + bodyHalf().z,
     0n,
   ]);
 }
@@ -223,13 +211,10 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   );
   if (BigInt(hits.length) > 0n && v > 0n) {
     return Fall.make([
-      rt.sub(
-        rt.min(
-          hits.map((it: model.Solid) => it.box.lo.y),
-          rt.int,
-        ),
-        bodyHalf().y,
-      ),
+      rt.min(
+        hits.map((it: model.Solid) => it.box.lo.y),
+        rt.int,
+      ) - bodyHalf().y,
       0n,
       false,
       rt.none,
@@ -272,7 +257,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
 /** fn patrol (hop/physics.slg:130): a crawler walks to the end of its beat and turns */
 export function patrol(c: model.Crawler): model.Crawler {
   rt.check(model.Crawler, c, "argument `c`");
-  const x = rt.add(c.at.x, rt.mul(c.dir, c.speed));
+  const x = c.at.x + c.dir * c.speed;
   if (x >= c.hi) {
     return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.hi }), dir: -1n }));
   }
@@ -285,5 +270,5 @@ export function patrol(c: model.Crawler): model.Crawler {
 /** fn stomps (hop/physics.slg:144): from above and falling, on the upper half: a stomp; any other touch hurts */
 export function stomps(feet: bigint, vy: bigint, c: model.Crawler): boolean {
   rt.check(model.Crawler, c, "argument `c`");
-  return vy < 0n && feet >= rt.add(c.at.y, stompLine);
+  return vy < 0n && feet >= c.at.y + stompLine;
 }

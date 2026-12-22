@@ -9,10 +9,12 @@
  ],
  "durations": [0, 1, 10000000000, 15000000000],
  "laws": [
-  {"name": "w1", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
-  {"name": "w2", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
-  {"name": "w3", "trace": ["tell", "slow", "beat"], "timed": true, "mentions": [1, 40000000000]},
-  {"name": "only_traced_timers", "trace": ["tell", "beat"], "timed": true, "mentions": [1, 40000000000]}
+  {"name": "w1", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "mentions": [1, 40000000000]},
+  {"name": "w2", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "mentions": [1, 40000000000]},
+  {"name": "w3", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "mentions": [1, 40000000000]},
+  {"name": "only_traced_timers", "trace": ["tell", "beat"], "says": "counts", "timed": true, "mentions": [1, 40000000000]},
+  {"name": "at_is_now_1", "trace": ["tell"], "says": "tells", "timed": true, "mentions": []},
+  {"name": "at_is_now_2", "trace": ["tell"], "says": "tells", "timed": true, "mentions": []}
  ],
  "tests": [
   {"name": "starts_at_zero", "given": [], "steps": [{"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 0"]}, {"do": ["call", "twice", []], "gives": ["ok", null], "log": ["a 0", "now 0", "b 0"]}]},

@@ -74,6 +74,10 @@ pub(crate) fn mismatch<'l>(span: Span, msg: impl Into<String>) -> Halt<'l> {
     Diag::error("E-TYPE-MISMATCH", span, msg).into()
 }
 
+/// After the name of a local whose value was taken.
+#[cfg(test)]
+const TAKEN: &str = " taken";
+
 /// Locals, innermost last.
 #[derive(Clone, Debug, Default)]
 pub struct Env<'l> {
@@ -88,6 +92,10 @@ impl<'l> Env<'l> {
         self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }
     pub(crate) fn set(&mut self, name: &str, v: Value<'l>) -> bool {
+        #[cfg(test)]
+        if let Some(slot) = self.vars.iter_mut().rev().find(|(n, _)| n.strip_suffix(TAKEN) == Some(name)) {
+            slot.0 = Rc::from(name);
+        }
         match self.vars.iter_mut().rev().find(|(n, _)| &**n == name) {
             Some(slot) => {
                 slot.1 = v;
@@ -95,6 +103,13 @@ impl<'l> Env<'l> {
             }
             None => false,
         }
+    }
+    /// Its value; until it is assigned again, a read finds nothing under its name.
+    #[cfg(test)]
+    pub(crate) fn take(&mut self, name: &str) -> Option<Value<'l>> {
+        let slot = self.vars.iter_mut().rev().find(|(n, _)| &**n == name)?;
+        slot.0 = Rc::from(format!("{name}{TAKEN}"));
+        Some(slot.1.clone())
     }
     pub(crate) fn mark(&self) -> usize {
         self.vars.len()
@@ -141,6 +156,9 @@ pub struct Machine<'l> {
     pub(crate) notes: Rc<Notes>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
     pub(super) stopped: usize,
+    /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
+    #[cfg(test)]
+    pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
 }
 
 impl<'l> Machine<'l> {
@@ -158,6 +176,8 @@ impl<'l> Machine<'l> {
             around: Around::default(),
             notes: Rc::default(),
             stopped: 0,
+            #[cfg(test)]
+            last: None,
         };
         let mut states = Vec::new();
         for s in &lir.states {
@@ -206,6 +226,8 @@ impl<'l> Machine<'l> {
             around: Around::default(),
             notes: self.notes.clone(),
             stopped: 0,
+            #[cfg(test)]
+            last: self.last.clone(),
         }
     }
 

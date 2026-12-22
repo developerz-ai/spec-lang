@@ -64,14 +64,8 @@ pub fn logs_match(w: &crate::raft::cluster::World) -> R<bool> {
                     )?;
                     Ok(
                         (rt::int::count(same.len()) == 0)
-                            || (rt::list::take(
-                                one,
-                                rt::int::add(*rt::list::last(&same)?, 1)?,
-                            )?
-                                == rt::list::take(
-                                    two,
-                                    rt::int::add(*rt::list::last(&same)?, 1)?,
-                                )?),
+                            || (rt::list::take(one, *rt::list::last(&same)? + 1)?
+                                == rt::list::take(two, *rt::list::last(&same)? + 1)?),
                     )
                 },
             )

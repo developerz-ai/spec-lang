@@ -374,12 +374,7 @@ pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<
                     inclusive: true,
                 })
                     .list()?,
-                |&i: &Int| -> R<Int> {
-                    rt::int::add(
-                        rt::int::modulo(rt::int::add(rt::int::sub(near, 1)?, i)?, 5)?,
-                        1,
-                    )
-                },
+                |&i: &Int| -> R<Int> { Ok(rt::int::modulo((near - 1) + i, 5)? + 1) },
             )?,
             |&no: &Int| -> R<bool> {
                 crate::raft::server::leads(rt::list::map_at(servers, &no)?)

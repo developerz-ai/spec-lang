@@ -168,7 +168,7 @@ export function led(servers: rt.OrdMap<bigint, model.Server>, near: bigint): big
           rt
             .range(0n, 4n, true)
             .list()
-            .map((i: bigint) => rt.add(rt.mod(rt.add(rt.sub(near, 1n), i), 5n), 1n)),
+            .map((i: bigint) => rt.mod(near - 1n + i, 5n) + 1n),
           (no: bigint) => server.leads(servers.at(no)),
         ),
       () => near,

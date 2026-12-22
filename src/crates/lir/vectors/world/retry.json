@@ -25,13 +25,13 @@
  ],
  "durations": [0, 1, 1000000000, 2000000000, 3000000000, 60000000000],
  "laws": [
-  {"name": "w1", "trace": ["tries", "mark"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "w2", "trace": ["tries", "mark"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "w3", "trace": ["tries", "mark"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "k1", "trace": ["order_it", "two", "crash"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "k2", "trace": ["order_it", "two", "crash"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "k3", "trace": ["order_it", "two", "crash"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
-  {"name": "k8", "trace": ["order_it", "two", "crash"], "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]}
+  {"name": "w1", "trace": ["tries", "mark"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "w2", "trace": ["tries", "mark"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "w3", "trace": ["tries", "mark"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "k1", "trace": ["order_it", "two", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "k2", "trace": ["order_it", "two", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "k3", "trace": ["order_it", "two", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "k8", "trace": ["order_it", "two", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 2, 5, 9, 1000000000000000000]}
  ],
  "tests": [
   {"name": "until_it_passes", "given": [], "steps": [{"do": ["start", "tries", [2]], "gives": ["ok", null], "log": ["mark 2 0"]}, {"do": ["advance", 1999999999], "gives": null, "log": []}, {"do": ["advance", 1], "gives": null, "log": ["mark 2 2000000000", "enough 2"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 2000000000"]}]},

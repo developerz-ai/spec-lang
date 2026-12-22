@@ -143,7 +143,7 @@ export const Message: rt.RecordType<Message> = rt.record<Message>("raft.model.Me
 /** fn end (raft/model.slg:43) */
 export function end(log: readonly Entry[]): Place {
   rt.check(rt.list(Entry), log, "argument `log`");
-  return Place.make([rt.last(log).term, rt.sub(BigInt(log.length), 1n)]);
+  return Place.make([rt.last(log).term, BigInt(log.length) - 1n]);
 }
 
 /** fn up_to_date (raft/model.slg:45): of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1) */
@@ -190,12 +190,11 @@ export function majority(of_: rt.OrdSet<bigint>, yes: rt.OrdSet<bigint>): boolea
   rt.check(rt.set(ServerNo), of_, "argument `of`");
   rt.check(rt.set(ServerNo), yes, "argument `yes`");
   return (
-    rt.mul(
-      rt.OrdSet.of(
-        rt.int,
-        of_.list().filter((it: bigint) => yes.has(it)),
-      ).size,
-      2n,
-    ) > of_.size
+    rt.OrdSet.of(
+      rt.int,
+      of_.list().filter((it: bigint) => yes.has(it)),
+    ).size *
+      2n >
+    of_.size
   );
 }

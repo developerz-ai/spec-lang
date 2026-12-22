@@ -8,9 +8,9 @@
  ],
  "durations": [0],
  "laws": [
-  {"name": "w1", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
-  {"name": "w2", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
-  {"name": "w3", "trace": ["begin"], "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]}
+  {"name": "w1", "trace": ["begin"], "says": "counts", "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
+  {"name": "w2", "trace": ["begin"], "says": "counts", "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]},
+  {"name": "w3", "trace": ["begin"], "says": "counts", "timed": false, "mentions": [0, 1, 9, 158, 160, 1000000000000000000]}
  ],
  "tests": [
   {"name": "to_the_end", "given": [], "steps": [{"do": ["call", "begin", [0]], "gives": ["ok", null], "log": ["at 158", "at 159", "at 160"]}]}

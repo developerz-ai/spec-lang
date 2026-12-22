@@ -12,7 +12,7 @@ export function follows(log: readonly model.Change[], c: model.Change): boolean 
   rt.check(rt.list(model.Change), log, "argument `log`");
   rt.check(model.Change, c, "argument `c`");
   const mine = log.filter((it: model.Change) => it.name.by === c.name.by);
-  return c.name.no === rt.add(BigInt(mine.length), 1n) && matchAct(log, mine, c.act);
+  return c.name.no === BigInt(mine.length) + 1n && matchAct(log, mine, c.act);
 }
 
 /** fn match_act (together/laws.slg:28) */
@@ -216,8 +216,7 @@ export function onward(line: readonly model.Cell[]): boolean {
     .every(
       (i: bigint) =>
         !line.some((it: model.Cell) => rt.equal(it.after, rt.some(rt.at(line, i).key))) ||
-        (rt.add(i, 1n) < BigInt(line.length) &&
-          rt.equal(rt.at(line, rt.add(i, 1n)).after, rt.some(rt.at(line, i).key))),
+        (i + 1n < BigInt(line.length) && rt.equal(rt.at(line, i + 1n).after, rt.some(rt.at(line, i).key))),
     );
 }
 
@@ -234,9 +233,7 @@ export function backward(line: readonly model.Cell[]): boolean {
         .list()
         .filter((j: bigint) => rt.equal(rt.at(line, j).before, rt.some(b.key)));
       return (
-        BigInt(fronts.length) === 0n ||
-        rt.last(fronts) === rt.sub(i, 1n) ||
-        excused(line, rt.at(line, rt.last(fronts)), i)
+        BigInt(fronts.length) === 0n || rt.last(fronts) === i - 1n || excused(line, rt.at(line, rt.last(fronts)), i)
       );
     });
 }
@@ -414,7 +411,7 @@ export function anEditDoesWhatItSays(t: rt.Trace<WorldValue>): boolean {
       read(s.after.desks, rt.eventArg(s.event, "who", { "together.room.edit": 0 }) as bigint) ===
         spliced(
           seen,
-          rt.mod(rt.eventArg(s.event, "at", { "together.room.edit": 1 }) as bigint, rt.add(rt.textSize(seen), 1n)),
+          rt.mod(rt.eventArg(s.event, "at", { "together.room.edit": 1 }) as bigint, rt.textSize(seen) + 1n),
           rt.eventArg(s.event, "cut", { "together.room.edit": 2 }) as bigint,
           rt.eventArg(s.event, "add", { "together.room.edit": 3 }) as string,
         )

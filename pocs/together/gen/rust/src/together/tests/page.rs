@@ -68,7 +68,7 @@ pub fn joined_they_read_the_same(m: &mut Machine, strokes: Vec<Stroke>) -> R<()>
                     s.add,
                     rt::text::drop(&was, at),
                 ),
-                rt::int::add(at, rt::text::size(&s.add))?,
+                at + rt::text::size(&s.add),
             )?;
         }
         rt::assert(

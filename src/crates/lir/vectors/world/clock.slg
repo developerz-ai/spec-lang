@@ -103,3 +103,7 @@ law w2(t: Trace[tell | slow | beat]) = t.states.size == t.steps.size + 1;
 law w3(t: Trace[tell | slow | beat]) = t.states.size == t.steps.size + 1;
 
 law only_traced_timers(t: Trace[tell | beat]) = t.states.size == t.steps.size + 1;
+
+law at_is_now_1(t: Trace[tell]) = t.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}");
+
+law at_is_now_2(t: Trace[tell]) = t.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}");

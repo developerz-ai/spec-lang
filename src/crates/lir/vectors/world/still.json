@@ -1,0 +1,14 @@
+{
+ "name": "still",
+ "about": "Nothing here asks for the time, so there is no clock: every step is at 0s.",
+ "decls": [
+  {"kind": "rule", "name": "add", "params": [["n", [0, 9]]], "body": [["log", "add {n}"]]}
+ ],
+ "durations": [0],
+ "laws": [
+  {"name": "no_time_passes", "trace": ["add"], "says": "still", "timed": false, "mentions": [0, 9]}
+ ],
+ "tests": [
+  {"name": "a_line", "given": [], "steps": [{"do": ["call", "add", [1]], "gives": ["ok", null], "log": ["add 1"]}]}
+ ]
+}

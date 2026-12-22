@@ -16,6 +16,12 @@ rule roll() = {
   log.push("roll {a} {b} {c}");
 }
 
+rule under() = {
+  let a = random.int(0..<2);
+  let b = random.int(3..<4);
+  log.push("under {a} {b}");
+}
+
 rule secret() = {
   let a = random.token();
   log.push("token {a}");
@@ -40,6 +46,21 @@ test each_is_its_own = {
   log.drop(4) -> ["token c94993c9a779e91c1a178c027d678dcd"];
   secret() -> ();
   log.drop(5) -> ["token fd7dcd3d57c1d2a46f2cffefcc3451a4"];
+}
+
+test without_its_end = {
+  under() -> ();
+  log.drop(0) -> ["under 1 3"];
+  under() -> ();
+  log.drop(1) -> ["under 0 3"];
+  under() -> ();
+  log.drop(2) -> ["under 1 3"];
+  under() -> ();
+  log.drop(3) -> ["under 1 3"];
+  under() -> ();
+  log.drop(4) -> ["under 0 3"];
+  under() -> ();
+  log.drop(5) -> ["under 0 3"];
 }
 
 test ids_and_words_are_apart = {

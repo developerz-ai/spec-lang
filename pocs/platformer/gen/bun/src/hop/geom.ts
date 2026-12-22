@@ -37,14 +37,14 @@ export const unit: bigint = 256n;
 export function plus(a: Vec3, b: Vec3): Vec3 {
   rt.check(Vec3, a, "argument `a`");
   rt.check(Vec3, b, "argument `b`");
-  return Vec3.make([rt.add(a.x, b.x), rt.add(a.y, b.y), rt.add(a.z, b.z)]);
+  return Vec3.make([a.x + b.x, a.y + b.y, a.z + b.z]);
 }
 
 /** fn minus (hop/geom.slg:17) */
 export function minus(a: Vec3, b: Vec3): Vec3 {
   rt.check(Vec3, a, "argument `a`");
   rt.check(Vec3, b, "argument `b`");
-  return Vec3.make([rt.sub(a.x, b.x), rt.sub(a.y, b.y), rt.sub(a.z, b.z)]);
+  return Vec3.make([a.x - b.x, a.y - b.y, a.z - b.z]);
 }
 
 /** fn scaled (hop/geom.slg:19) */
@@ -65,8 +65,8 @@ export function aroundFeet(feet: Vec3, half: Vec3): Box {
   rt.check(Vec3, feet, "argument `feet`");
   rt.check(Vec3, half, "argument `half`");
   return Box.make([
-    Vec3.make([rt.sub(feet.x, half.x), feet.y, rt.sub(feet.z, half.z)]),
-    Vec3.make([rt.add(feet.x, half.x), rt.add(feet.y, half.y), rt.add(feet.z, half.z)]),
+    Vec3.make([feet.x - half.x, feet.y, feet.z - half.z]),
+    Vec3.make([feet.x + half.x, feet.y + half.y, feet.z + half.z]),
   ]);
 }
 

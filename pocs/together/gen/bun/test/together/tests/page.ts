@@ -20,7 +20,7 @@ export function joinedTheyReadTheSame(w: World, strokes: readonly testsPage.Stro
         () => page.flip(w),
       );
     } else {
-      page.typed(w, s.side, `${rt.takeText(was, at)}${s.add}${rt.dropText(was, at)}`, rt.add(at, rt.textSize(s.add)));
+      page.typed(w, s.side, `${rt.takeText(was, at)}${s.add}${rt.dropText(was, at)}`, at + rt.textSize(s.add));
     }
     check.assert(
       page.isApart(w) ||

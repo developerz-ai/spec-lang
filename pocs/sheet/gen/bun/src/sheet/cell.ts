@@ -61,8 +61,8 @@ export function letter(n: bigint): string {
 /** fn letters (sheet/cell.slg:25) */
 export function letters(col: bigint): string {
   rt.check(ColNo, col, "argument `col`");
-  const last = rt.mod(rt.sub(col, 1n), 26n);
-  const before = number_.quotient(rt.sub(rt.sub(col, 1n), last), 26n);
+  const last = rt.mod(col - 1n, 26n);
+  const before = number_.quotient(col - 1n - last, 26n);
   return before === 0n ? letter(last) : `${letter(rt.sub(before, 1n))}${letter(last)}`;
 }
 
@@ -136,7 +136,7 @@ export function holds(b: Block, at: Cell): boolean {
 /** fn size_of (sheet/cell.slg:90) */
 export function sizeOf(b: Block): bigint {
   rt.check(Block, b, "argument `b`");
-  return rt.mul(rt.add(rt.sub(b.bottom, b.top), 1n), rt.add(rt.sub(b.right, b.left), 1n));
+  return (b.bottom - b.top + 1n) * (b.right - b.left + 1n);
 }
 
 /** fn cells_of (sheet/cell.slg:92): row by row, as a person reads */

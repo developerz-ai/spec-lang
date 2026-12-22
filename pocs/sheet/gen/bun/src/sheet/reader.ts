@@ -82,7 +82,7 @@ export function closing(cs: readonly string[]): bigint {
   while (i < BigInt(cs.length)) {
     rt.turn();
     if (rt.at(cs, i) !== '"') {
-      i = rt.add(i, 1n);
+      i = i + 1n;
     } else if (rt.equal(rt.get(cs, rt.add(i, 1n)), rt.some('"'))) {
       i = rt.add(i, 2n);
     } else {
@@ -105,7 +105,7 @@ export function words(typed: string): readonly Word[] {
     const c = rt.at(cs, i);
     const rest = rt.drop(cs, i);
     if ([" ", "\n", "\t", "\r"].includes(c)) {
-      i = rt.add(i, 1n);
+      i = i + 1n;
     } else if (c === '"') {
       const size = closing(rt.drop(rest, 1n));
       found = [...found, Word.make("Quoted", [rt.replace(rt.take(rt.drop(rest, 1n), size).join(""), '""', '"')])];

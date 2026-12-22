@@ -88,6 +88,12 @@ task nests(n: 0..=9) -> Int = {
   return a;
 }
 
+task nests_two(n: 0..=3) -> Int = {
+  let a = walk(n);
+  let b = walk(n + 3);
+  return a + b;
+}
+
 @access(n < 3)
 @guard(1 < n else Few)
 task denied(n: 0..=9) = {
@@ -187,6 +193,11 @@ test a_task_in_a_task = {
   log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 0", "small 2", "small 2"];
 }
 
+test two_tasks_in_a_task = {
+  nests_two(1) -> 12;
+  log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 0", "one 4", "one 5", "wrote 4 4 5 0"];
+}
+
 test guards_of_a_task = {
   denied(3) -> fail NotFound;
   log.size -> 0;
@@ -276,3 +287,13 @@ law g1(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;
 law g2(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;
 
 law g3(t: Trace[early | crash]) = t.states.size == t.steps.size + 1;
+
+law n1(t: Trace[nests | tell]) = t.states.size == t.steps.size + 1;
+
+law n2(t: Trace[nests | tell]) = t.states.size == t.steps.size + 1;
+
+law n3(t: Trace[nests | tell]) = t.states.size == t.steps.size + 1;
+
+law n4(t: Trace[nests_two | crash]) = t.states.size == t.steps.size + 1;
+
+law n5(t: Trace[nests_two | crash]) = t.states.size == t.steps.size + 1;

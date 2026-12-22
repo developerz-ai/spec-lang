@@ -283,7 +283,7 @@ pub fn stats(m: &mut Machine) -> R<()> {
     let tmp2 = format!(
         "{} open, {} done",
         tmp1,
-        rt::int::sub(rt::int::count(m.world.tasks.len()), open)?.show(),
+        (rt::int::count(m.world.tasks.len()) - open).show(),
     );
     crate::machine::out_line(m, tmp2)?;
     Ok(())

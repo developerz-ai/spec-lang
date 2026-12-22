@@ -28,14 +28,14 @@
  ],
  "durations": [0, 5000000000],
  "laws": [
-  {"name": "w1", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w2", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w3", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w4", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w5", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "w6", "trace": ["both", "one_left", "nested"], "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
-  {"name": "c1", "trace": ["both", "crash"], "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]},
-  {"name": "c2", "trace": ["both", "crash"], "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]}
+  {"name": "w1", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w2", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w3", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w4", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w5", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "w6", "trace": ["both", "one_left", "nested"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 6, 8, 9, 10, 1000000000000000000]},
+  {"name": "c1", "trace": ["both", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]},
+  {"name": "c2", "trace": ["both", "crash"], "says": "counts", "timed": true, "mentions": [0, 1, 5, 9, 10, 1000000000000000000]}
  ],
  "tests": [
   {"name": "runs_both", "given": [], "steps": [{"do": ["call", "both", [1]], "gives": ["ok", null], "log": ["one 5", "one 1", "one 2", "got 1 15"]}, {"do": ["call", "both", [3]], "gives": ["ok", null], "log": ["one 5", "one 3", "one 4", "got 3 15"]}]},

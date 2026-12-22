@@ -3,21 +3,22 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_lir::Lir;
 use spec_lang_lir::eval::{Config, run_all};
 use spec_lang_lir::vectors;
+use spec_lang_lir::{CheckKind, Lir};
 use spec_lang_wire::Json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+fn vectors() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vectors")
+}
 
 /// `vectors/world`, or a directory that `vectors/wild.py` wrote.
 fn world() -> (PathBuf, PathBuf) {
     match std::env::var_os("LIR_WORLD") {
         Some(dir) => (PathBuf::from(&dir), PathBuf::from(dir).join("digests.tsv")),
-        None => {
-            let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vectors");
-            (dir.join("world"), dir.join("digests.tsv"))
-        }
+        None => (vectors().join("world"), vectors().join("digests.tsv")),
     }
 }
 
@@ -37,6 +38,18 @@ fn digests(file: &Path) -> BTreeMap<(u64, String), String> {
         _ => panic!("no digest: {l}"),
     };
     text.lines().map(row).collect()
+}
+
+/// The first trace of a law starts where calls have led. Others start in a drawn world. A drawn program may leave the range
+/// of a parameter there, so this asks those of `vectors/world` only.
+#[test]
+fn every_law_holds_in_many_traces() {
+    let config = Config { traces: 50, ..Config::default() };
+    let ended = programs(&vectors().join("world")).into_iter().flat_map(|lir| run_all(&lir, config));
+    let (broken, held): (Vec<_>, Vec<_>) = ended.filter(|c| c.kind == CheckKind::Law).partition(|c| c.diag.is_some());
+    let broken: Vec<_> = broken.iter().map(|c| format!("{}: {:?}", c.name, c.diag)).collect();
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
+    assert!(held.len() > 50, "{}", held.len());
 }
 
 #[test]

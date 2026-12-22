@@ -38,7 +38,7 @@ rule again(n: 0..=3) = {
 
 rule close(n: 0..=3) = {
   rows[n].status = C;
-  log.push("never");
+  log.push("close {n}");
 }
 
 rule remove(n: 0..=3) = {
@@ -66,6 +66,7 @@ rule daily() = {
 @edge(B -> B, via: again)
 @edge(B -> C, after: 172800000000000ns)
 @edge(A -> C, after: 604800000000000ns)
+@edge(A -> C, via: close)
 @edge(B -> A, via: whole)
 flow Life(at: Row.status);
 
@@ -243,3 +244,5 @@ law w2(t: Trace[put | open | again | whole | remove]) = t.states.size == t.steps
 law w3(t: Trace[put | open | again | whole | remove]) = t.states.size == t.steps.size + 1;
 
 law w4(t: Trace[put | open | again | whole | remove]) = t.states.size == t.steps.size + 1;
+
+law the_first_rows_are_placed(t: Trace[tell]) = t.steps.all(s => s.at > 172800000000000ns implies s.after.rows.values.all(r => r.status != B));

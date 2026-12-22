@@ -19,7 +19,7 @@ export function everyMessageComesBack(_w: World, m: model.Message): null {
 /** test any_line_is_answered (raft/wire.slg:125): a line from anywhere is a message or is refused; it never stops a server */
 export function anyLineIsAnswered(_w: World, m: model.Message, at: bigint, cut: bigint, add: string): null {
   const line = wire.written(m);
-  const changed = `${rt.takeText(line, at)}${add}${rt.dropText(line, rt.add(at, cut))}`;
+  const changed = `${rt.takeText(line, at)}${add}${rt.dropText(line, at + cut)}`;
   const back = rt.orElse(
     () => wire.written(wire.read(changed)),
     () => changed,

@@ -187,7 +187,7 @@ pub fn lose(m: &mut Machine, why: &str) -> R<()> {
             }
             let tmp1 = format!("{} {}", m.world.ticks.show(), why);
             crate::machine::out_line(m, tmp1)?;
-            let tmp2 = rt::int::sub(m.world.lives, 1)?;
+            let tmp2 = m.world.lives - 1;
             rt::claim(crate::conform::range_0_3(&tmp2)?, "a write to hop.world.lives")?;
             m.set_lives(tmp2);
             m.set_player(
@@ -268,7 +268,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 }
             }
             vy = rt::int::sub(vy, crate::hop::physics::GRAVITY)?
-                .max(rt::int::sub(0, crate::hop::physics::MAX_FALL)?);
+                .max(0 - crate::hop::physics::MAX_FALL);
             let tmp1 = crate::hop::geom::approach(was.vel.x, target.x, accel)?;
             let sx: crate::hop::physics::Axis = crate::hop::physics::slide_x(
                 &at,
@@ -498,7 +498,7 @@ pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
                             rt::int::mul(3, far(&w.player.at)?)?,
                             w.player.at.y,
                         )?,
-                        rt::int::mul(45, w.player.vel.y)?,
+                        45 * w.player.vel.y,
                     )? <= 24576),
             )
         },
@@ -515,27 +515,13 @@ pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
             Ok(
                 !may_jump(&w.player)?
                     || ((far(&w.player.at)?
-                        <= rt::int::add(
-                            6464,
-                            rt::int::mul(
-                                24,
-                                rt::int::sub(
-                                    crate::hop::physics::COYOTE_TICKS,
-                                    w.player.coyote,
-                                )?,
-                            )?,
-                        )?)
+                        <= (6464
+                            + (24
+                                * (crate::hop::physics::COYOTE_TICKS - w.player.coyote))))
                         && (w.player.at.y
-                            <= rt::int::add(
-                                512,
-                                rt::int::mul(
-                                    48,
-                                    rt::int::sub(
-                                        crate::hop::physics::COYOTE_TICKS,
-                                        w.player.coyote,
-                                    )?,
-                                )?,
-                            )?)),
+                            <= (512
+                                + (48
+                                    * (crate::hop::physics::COYOTE_TICKS - w.player.coyote))))),
             )
         },
     )
@@ -599,7 +585,7 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
                 ((rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED)
                     && (rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED))
                     && {
-                        let tmp1 = rt::int::sub(0, crate::hop::physics::MAX_FALL)?;
+                        let tmp1 = 0 - crate::hop::physics::MAX_FALL;
                         {
                             let tmp2 = w.player.vel.y;
                             tmp1 <= tmp2

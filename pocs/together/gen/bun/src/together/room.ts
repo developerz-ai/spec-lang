@@ -68,8 +68,8 @@ export function edit(w: World, who: bigint, at: bigint, cut: bigint, add: string
     if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
     const d = deskOf(w, who);
     const size = BigInt(shared.shown(d.text).length);
-    const from = rt.mod(at, rt.add(size, 1n));
-    const did = desk.edit(d, from, rt.minInt(cut, rt.sub(size, from)), add);
+    const from = rt.mod(at, size + 1n);
+    const did = desk.edit(d, from, rt.minInt(cut, size - from), add);
     w.desks = w.desks.set(rt.check(Seat, who), rt.check(desk.Desk, did.desk));
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
     return null;

@@ -72,7 +72,7 @@ export function told(
   rt.check(Sheet, after, "argument `after`");
   if (undone) {
     return Told.make([
-      rt.take(soFar.past, rt.maxInt(rt.sub(BigInt(soFar.past.length), 1n), 0n)),
+      rt.take(soFar.past, rt.maxInt(BigInt(soFar.past.length) - 1n, 0n)),
       [...soFar.future, ...[before]],
       soFar.right && (BigInt(soFar.past.length) === 0n || rt.equal(rt.last(soFar.past), after)),
     ]);
@@ -80,7 +80,7 @@ export function told(
   if (redone) {
     return Told.make([
       [...soFar.past, ...[before]],
-      rt.take(soFar.future, rt.maxInt(rt.sub(BigInt(soFar.future.length), 1n), 0n)),
+      rt.take(soFar.future, rt.maxInt(BigInt(soFar.future.length) - 1n, 0n)),
       soFar.right && (BigInt(soFar.future.length) === 0n || rt.equal(rt.last(soFar.future), after)),
     ]);
   }

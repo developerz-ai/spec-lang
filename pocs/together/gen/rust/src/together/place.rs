@@ -89,7 +89,7 @@ pub fn place(
             certain = its_right >= right;
         }
         if certain {
-            at = rt::int::add(i, 1)?;
+            at = i + 1;
         }
     }
     Ok(at)

@@ -150,7 +150,7 @@ pub fn mover_shift(m_: &crate::hop::model::Mover, t: Int) -> R<crate::hop::geom:
 
 /// Fn `hop.physics.axis`, `hop/physics.slg:59`.
 pub fn axis(neg: bool, pos: bool) -> R<Int> {
-    rt::int::sub(if pos { 1 } else { 0 }, if neg { 1 } else { 0 })
+    Ok((if pos { 1 } else { 0 }) - (if neg { 1 } else { 0 }))
 }
 
 /// x runs right, z runs toward the camera, so forward is minus z
@@ -207,28 +207,22 @@ pub fn slide_x(
     }
     if v > 0 {
         return Ok(Axis {
-            pos: rt::int::sub(
-                rt::list::min(
-                    &rt::list::map(
-                        &hits,
-                        |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.x) },
-                    )?,
+            pos: rt::list::min(
+                &rt::list::map(
+                    &hits,
+                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.x) },
                 )?,
-                body_half()?.x,
-            )?,
+            )? - body_half()?.x,
             vel: 0,
         });
     }
     Ok(Axis {
-        pos: rt::int::add(
-            rt::list::max(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.x) },
-                )?,
+        pos: rt::list::max(
+            &rt::list::map(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.x) },
             )?,
-            body_half()?.x,
-        )?,
+        )? + body_half()?.x,
         vel: 0,
     })
 }
@@ -260,28 +254,22 @@ pub fn slide_z(
     }
     if v > 0 {
         return Ok(Axis {
-            pos: rt::int::sub(
-                rt::list::min(
-                    &rt::list::map(
-                        &hits,
-                        |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.z) },
-                    )?,
+            pos: rt::list::min(
+                &rt::list::map(
+                    &hits,
+                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.z) },
                 )?,
-                body_half()?.z,
-            )?,
+            )? - body_half()?.z,
             vel: 0,
         });
     }
     Ok(Axis {
-        pos: rt::int::add(
-            rt::list::max(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.z) },
-                )?,
+        pos: rt::list::max(
+            &rt::list::map(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.z) },
             )?,
-            body_half()?.z,
-        )?,
+        )? + body_half()?.z,
         vel: 0,
     })
 }
@@ -307,15 +295,12 @@ pub fn fall(
     )?;
     if (rt::int::count(hits.len()) > 0) && (v > 0) {
         return Ok(Fall {
-            y: rt::int::sub(
-                rt::list::min(
-                    &rt::list::map(
-                        &hits,
-                        |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.y) },
-                    )?,
+            y: rt::list::min(
+                &rt::list::map(
+                    &hits,
+                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.y) },
                 )?,
-                body_half()?.y,
-            )?,
+            )? - body_half()?.y,
             vel: 0,
             grounded: false,
             riding: Opt::None,
@@ -376,7 +361,7 @@ pub fn fall(
 ///
 /// Fn `hop.physics.patrol`, `hop/physics.slg:130`.
 pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
-    let x: Int = rt::int::add(c.at.x, rt::int::mul(c.dir, c.speed)?)?;
+    let x: Int = c.at.x + (c.dir * c.speed);
     if x >= c.hi {
         let tmp3 = c.to_owned();
         let mut tmp1 = c.at.clone();
@@ -420,5 +405,5 @@ pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
 ///
 /// Fn `hop.physics.stomps`, `hop/physics.slg:144`.
 pub fn stomps(feet: Int, vy: Int, c: &crate::hop::model::Crawler) -> R<bool> {
-    Ok((vy < 0) && (feet >= rt::int::add(c.at.y, STOMP_LINE)?))
+    Ok((vy < 0) && (feet >= (c.at.y + STOMP_LINE)))
 }

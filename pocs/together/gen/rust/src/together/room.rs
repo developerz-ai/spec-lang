@@ -105,11 +105,11 @@ pub fn edit(m: &mut Machine, who: Int, at: Int, cut: Int, add: &str) -> R<()> {
             let size: Int = rt::int::count(
                 crate::together::shared::shown(&d.text)?.len(),
             );
-            let from: Int = rt::int::modulo(at, rt::int::add(size, 1)?)?;
+            let from: Int = rt::int::modulo(at, size + 1)?;
             let did: crate::together::desk::Did = crate::together::desk::edit(
                 &d,
                 from,
-                cut.min(rt::int::sub(size, from)?),
+                cut.min(size - from),
                 add,
             )?;
             let tmp1 = did.desk.clone();

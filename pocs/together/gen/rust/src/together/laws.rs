@@ -21,10 +21,7 @@ pub fn follows(
         log,
         |it: &crate::together::model::Change| -> R<bool> { Ok(it.name.by == c.name.by) },
     )?;
-    Ok(
-        (c.name.no == rt::int::add(rt::int::count(mine.len()), 1)?)
-            && match_act(log, &mine, &c.act)?,
-    )
+    Ok((c.name.no == (rt::int::count(mine.len()) + 1)) && match_act(log, &mine, &c.act)?)
 }
 
 /// Fn `together.laws.match_act`, `together/laws.slg:28`.
@@ -367,8 +364,8 @@ pub fn onward(line: &[crate::together::model::Cell]) -> R<bool> {
                         Ok(it.after == Opt::Some(rt::list::at(line, i)?.key.clone()))
                     },
                 )?
-                    || ((rt::int::add(i, 1)? < rt::int::count(line.len()))
-                        && (rt::list::at(line, rt::int::add(i, 1)?)?.after
+                    || (((i + 1) < rt::int::count(line.len()))
+                        && (rt::list::at(line, i + 1)?.after
                             == Opt::Some(rt::list::at(line, i)?.key.clone()))),
             )
         },
@@ -399,7 +396,7 @@ pub fn backward(line: &[crate::together::model::Cell]) -> R<bool> {
             )?;
             Ok(
                 ((rt::int::count(fronts.len()) == 0)
-                    || (*rt::list::last(&fronts)? == rt::int::sub(i, 1)?))
+                    || (*rt::list::last(&fronts)? == (i - 1)))
                     || excused(line, rt::list::at(line, *rt::list::last(&fronts)?)?, i)?,
             )
         },
@@ -801,7 +798,7 @@ pub fn an_edit_does_what_it_says(_m: &mut Machine, t: crate::machine::Trace) -> 
                                         );
                                     }
                                 },
-                                rt::int::add(rt::text::size(&seen), 1)?,
+                                rt::text::size(&seen) + 1,
                             )?,
                             match &s.event {
                                 crate::machine::Event::TogetherRoomEdit { cut: x, .. } => *x,

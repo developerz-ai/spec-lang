@@ -159,7 +159,7 @@ pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
         }
         RunResult { tally: asked, failure, record }
     };
-    let start = || Ctx::new(lir, cfg, text(lir, &CheckWhat::Law(l)));
+    let start = ctx.others(text(lir, &CheckWhat::Law(l)));
     let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
         None => passed(merged.digest, merged.tally),

@@ -84,7 +84,7 @@ export function run(w: World, input: string, words: readonly string[]): null {
     book.open(w, csv.read(input));
     const asTyped = BigInt(words.length) > 0n && rt.last(words) === typedWord;
     let answers: readonly string[] = [];
-    for (const word of asTyped ? rt.take(words, rt.sub(BigInt(words.length), 1n)) : words) {
+    for (const word of asTyped ? rt.take(words, BigInt(words.length) - 1n) : words) {
       const subject = command(word);
       if (subject.kind === "Ask") {
         const formula = subject.formula;

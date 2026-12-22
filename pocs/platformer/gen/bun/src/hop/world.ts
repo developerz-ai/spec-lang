@@ -101,7 +101,7 @@ export function lose(w: World, why: string): null {
   return rt.atomic(w, () => {
     if (w.mode.kind !== "Playing") rt.fail("Over");
     w.fx.out.line(`${w.ticks} ${why}`);
-    w.lives = rt.check(rt.inRange(0n, 3n, true), rt.sub(w.lives, 1n));
+    w.lives = rt.check(rt.inRange(0n, 3n, true), w.lives - 1n);
     w.player = model.Player.make([w.stage.start]);
     if (w.lives === 0n) {
       w.mode = model.Mode.make("Lost");
@@ -137,7 +137,7 @@ export function step(w: World, pad: model.Pad): null {
     } else if (!pad.jump && vy > physics.hopCut) {
       vy = physics.hopCut;
     }
-    vy = rt.maxInt(rt.sub(vy, physics.gravity), rt.sub(0n, physics.maxFall));
+    vy = rt.maxInt(rt.sub(vy, physics.gravity), 0n - physics.maxFall);
     const sx = physics.slideX(at, geom.approach(was.vel.x, target.x, accel), w.stage.solids);
     at = geom.Vec3.with(at, { x: sx.pos });
     const sz = physics.slideZ(at, geom.approach(was.vel.z, target.z, accel), w.stage.solids);
@@ -203,7 +203,7 @@ export function aFallEndsNear(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
       w2.player.at.y >= physics.killY &&
-      rt.add(rt.add(rt.mul(3n, far(w2.player.at)), w2.player.at.y), rt.mul(45n, w2.player.vel.y)) <= 24576n,
+      rt.add(rt.add(rt.mul(3n, far(w2.player.at)), w2.player.at.y), 45n * w2.player.vel.y) <= 24576n,
   );
 }
 
@@ -212,8 +212,8 @@ export function aJumpStartsNear(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
       !mayJump(w2.player) ||
-      (far(w2.player.at) <= rt.add(6464n, rt.mul(24n, rt.sub(physics.coyoteTicks, w2.player.coyote))) &&
-        w2.player.at.y <= rt.add(512n, rt.mul(48n, rt.sub(physics.coyoteTicks, w2.player.coyote)))),
+      (far(w2.player.at) <= 6464n + 24n * (physics.coyoteTicks - w2.player.coyote) &&
+        w2.player.at.y <= 512n + 48n * (physics.coyoteTicks - w2.player.coyote)),
   );
 }
 
@@ -241,7 +241,7 @@ export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
     (w2: WorldValue) =>
       rt.abs(w2.player.vel.x) <= physics.runSpeed &&
       rt.abs(w2.player.vel.z) <= physics.runSpeed &&
-      rt.sub(0n, physics.maxFall) <= w2.player.vel.y &&
+      0n - physics.maxFall <= w2.player.vel.y &&
       w2.player.vel.y <= physics.jumpSpeed,
   );
 }

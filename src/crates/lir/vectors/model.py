@@ -460,16 +460,19 @@ class World:
                 return (yield Step(lambda: self.outcome(args[0], values)))
             return self.call(args[0], values)
         # The arguments are no step: they are evaluated when the step is reached, which may be before it is made.
-        given = {"start": args[1:], "send": [args], "ask": [args]}.get(what, [[]])
+        given = {"start": args[1:], "send": [args], "ask": [args], "sure": [args], "jot": [args]}.get(what, [[]])
         given = [self.value(env, a) for a in given[0]]
         acts = {
             "start": lambda: self.start(args[0], given) and None,
             "now": lambda: self.now,
             "id": self.fresh,
             "int": lambda: self.random_int(*args),
+            "under": lambda: self.random_int(args[0], args[1] - 1),
             "token": self.token,
-            "send": lambda: self.outside(given[0], True),
-            "ask": lambda: self.outside(given[0], False),
+            "send": lambda: self.outside(given[0], what),
+            "ask": lambda: self.outside(given[0], what),
+            "sure": lambda: self.outside(given[0], what),
+            "jot": lambda: self.jot(given[0]),
         }
         act = acts[what]
         if d["kind"] == "task" and what == "start":
@@ -501,13 +504,13 @@ class World:
 
     def outcome(self, name, args, timer=False):
         """A call from outside every rule, and the step it is in a trace."""
-        before = (list(self.log), dict(self.rows))
+        before = (list(self.log), dict(self.rows), len(self.ready()))
         try:
             reply = self.commit(lambda: self.call(name, args))
         except Fail as f:
             self.recorded(name, args, ("fail", f))
             raise
-        if not timer or before != (self.log, self.rows):
+        if not timer or before != (self.log, self.rows, len(self.ready())):
             self.recorded(name, args, ("ok", reply))
         return reply
 
@@ -732,8 +735,15 @@ class World:
 
     # -- the outside --
 
-    def outside(self, n, kept):
-        how = self.answers() if self.answers else self.fault()
+    def jot(self, n):
+        """A part of the rule that calls it, so nothing of it is lost, and it goes when the rule does."""
+        self.sent = self.sent + [n]
+
+    def outside(self, n, what):
+        kept, loses = what == "send", what != "sure"
+        how = self.answers() if self.answers else self.fault() if loses else "reply"
+        if how.startswith("lose") and not loses:
+            how = "reply"
         if how == "lose request":
             raise Fail("Unreachable")
         times = 2 if how == "twice" else 1
@@ -742,7 +752,7 @@ class World:
             raise Crashed
         if how == "lose reply":
             raise Fail("Unreachable")
-        return None if kept else n + 1000
+        return None if kept else n + (1000 if loses else 2000)
 
     def fault(self):
         for name, how in (("drop_request", "lose request"), ("drop_reply", "lose reply"), ("twice", "twice")):

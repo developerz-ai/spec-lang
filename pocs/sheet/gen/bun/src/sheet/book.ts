@@ -461,11 +461,11 @@ export function go(w: World, move: Move): null {
       }
     } else if (move.kind === "Back") {
       w.future = [...w.future, rt.check(Edit, rt.last(w.past))];
-      const item: bigint = rt.sub(BigInt(w.past.length), 1n);
+      const item: bigint = BigInt(w.past.length) - 1n;
       w.past = rt.removeAt(w.past, item);
     } else if (move.kind === "Again") {
       w.past = [...w.past, rt.check(Edit, step)];
-      const item: bigint = rt.sub(BigInt(w.future.length), 1n);
+      const item: bigint = BigInt(w.future.length) - 1n;
       w.future = rt.removeAt(w.future, item);
     } else {
       rt.noMatch();
@@ -527,8 +527,8 @@ export function open(w: World, rows: readonly (readonly string[])[]): null {
     now = now.set(at, rt.none);
   }
   for (const row of rt.range(1n, BigInt(rows.length), true).list()) {
-    for (const col of rt.range(1n, BigInt(rt.at(rows, rt.sub(row, 1n)).length), true).list()) {
-      const value2: rt.Option<content.Content> = content.read(rt.at(rt.at(rows, rt.sub(row, 1n)), rt.sub(col, 1n)));
+    for (const col of rt.range(1n, BigInt(rt.at(rows, row - 1n).length), true).list()) {
+      const value2: rt.Option<content.Content> = content.read(rt.at(rt.at(rows, row - 1n), col - 1n));
       now = now.set(cell.Cell.make([row, col]), value2);
     }
   }

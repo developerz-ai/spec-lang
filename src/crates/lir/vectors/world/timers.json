@@ -1,0 +1,25 @@
+{
+ "name": "timers",
+ "about": "In a trace the rule of a timer is a step when it changed a state, refused, or made something run.",
+ "events": {"rang": ["n"], "lost": ["n"]},
+ "decls": [
+  {"kind": "rule", "name": "mark", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "mark {n}"]], "on": [["event", "rang"]]},
+  {"kind": "rule", "name": "loud", "params": [], "body": [["emit", "rang", [1]]], "on": [["every", 2000000000]]},
+  {"kind": "rule", "name": "unheard", "params": [], "body": [["emit", "lost", [1]]], "on": [["every", 3000000000]]},
+  {"kind": "task", "name": "sleeps", "params": [["n", [0, 3]]], "body": [["fail", "Never"]], "retry": [{"tries": 3, "backoff": 100000000000}], "key": "n"},
+  {"kind": "rule", "name": "starts", "params": [], "body": [["do", ["start", "sleeps", [1]]]], "on": [["every", 5000000000]]}
+ ],
+ "durations": [0, 2000000000, 3000000000, 5000000000, 100000000000],
+ "laws": [
+  {"name": "loud_1", "trace": ["loud"], "says": "counts", "timed": true, "mentions": [0, 1, 1000000000000000000]},
+  {"name": "loud_2", "trace": ["loud"], "says": "counts", "timed": true, "mentions": [0, 1, 1000000000000000000]},
+  {"name": "unheard_1", "trace": ["unheard"], "says": "counts", "timed": true, "mentions": [1]},
+  {"name": "starts_1", "trace": ["starts"], "says": "counts", "timed": true, "mentions": [0, 1, 3]},
+  {"name": "starts_2", "trace": ["starts"], "says": "counts", "timed": true, "mentions": [0, 1, 3]},
+  {"name": "w1", "trace": ["loud", "unheard", "starts"], "says": "counts", "timed": true, "mentions": [0, 1, 3, 1000000000000000000]},
+  {"name": "w2", "trace": ["loud", "unheard", "starts"], "says": "counts", "timed": true, "mentions": [0, 1, 3, 1000000000000000000]}
+ ],
+ "tests": [
+  {"name": "in_a_test", "given": [], "steps": [{"do": ["advance", 6000000000], "gives": null, "log": ["mark 1", "mark 1", "mark 1"]}]}
+ ]
+}

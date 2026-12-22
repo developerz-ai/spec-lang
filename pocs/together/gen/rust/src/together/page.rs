@@ -189,8 +189,8 @@ pub fn splice(was: &str, now: &str, caret: Int) -> R<Splice> {
     let same: Int = rt::int::sub(rt::text::size(now), caret)?
         .max(0)
         .min(rt::text::size(was));
-    let behind: Int = if rt::text::drop(was, rt::int::sub(rt::text::size(was), same)?)
-        == rt::text::drop(now, rt::int::sub(rt::text::size(now), same)?)
+    let behind: Int = if rt::text::drop(was, rt::text::size(was) - same)
+        == rt::text::drop(now, rt::text::size(now) - same)
     {
         same
     } else {
@@ -199,15 +199,14 @@ pub fn splice(was: &str, now: &str, caret: Int) -> R<Splice> {
     let before: Int = alike(
         was,
         now,
-        rt::int::sub(rt::text::size(now), behind)?
-            .min(rt::int::sub(rt::text::size(was), behind)?),
+        (rt::text::size(now) - behind).min(rt::text::size(was) - behind),
     )?;
     Splice::new(
         before,
-        rt::int::sub(rt::int::sub(rt::text::size(was), behind)?, before)?,
+        rt::int::sub(rt::text::size(was) - behind, before)?,
         rt::text::take(
             &rt::text::drop(now, before),
-            rt::int::sub(rt::int::sub(rt::text::size(now), behind)?, before)?,
+            rt::int::sub(rt::text::size(now) - behind, before)?,
         ),
     )
 }
@@ -364,7 +363,7 @@ pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
                     .taken_back;
                 rt::int::count(
                     rt::list::filter(
-                            &rt::list::take(&line, rt::int::add(upto, 1)?)?,
+                            &rt::list::take(&line, upto + 1)?,
                             |it: &crate::together::model::Cell| -> R<bool> {
                                 crate::together::shared::is_shown(&taken_back, it)
                             },
@@ -430,7 +429,7 @@ pub fn joined(done: &[Piece], p: &Piece) -> R<Vec<Piece>> {
     if (last.by != p.by) || (last.gone != p.gone) {
         return Ok(rt::list::concat(done, std::slice::from_ref(p)));
     }
-    let tmp3 = rt::list::take(done, rt::int::sub(rt::int::count(done.len()), 1)?)?;
+    let tmp3 = rt::list::take(done, rt::int::count(done.len()) - 1)?;
     let mut tmp1 = last.clone();
     let tmp2 = format!("{}{}", last.text, p.text);
     tmp1.text = tmp2;

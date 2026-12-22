@@ -374,13 +374,15 @@ impl<'l> Machine<'l> {
         self.first_due(k, due)
     }
 
-    /// The rule of a timer. It is no step of a trace when it changed nothing and refused nothing.
+    /// The rule of a timer. It is no step of a trace when it changed nothing, refused nothing and made nothing run.
     fn fire(&mut self, r: RuleId) -> Halted<'l, ()> {
-        let before = self.around.traced.is_some().then(|| self.seen());
+        let before = if self.around.traced.is_some() { Some((self.seen(), self.ready()?.len())) } else { None };
         let steps = self.around.traced.as_ref().map_or(0, |t| t.log.len());
         let given = self.outcome(r, Vec::new())?;
         if given.is_ok()
-            && before.is_some_and(|b| b == self.seen())
+            && let Some((seen, ready)) = before
+            && seen == self.seen()
+            && ready == self.ready()?.len()
             && let Some(traced) = &mut self.around.traced
         {
             traced.log.truncate(steps);

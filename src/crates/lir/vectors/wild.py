@@ -80,7 +80,7 @@ class Wild:
         """Whether it has a value."""
         if call[0] == "call":
             return any(op[0] == "return" for d in self.decls if d["name"] == call[1] for op in d["body"])
-        return call[0] == "ask"
+        return call[0] in ("ask", "sure")
 
     def call(self, kind, names, how="call"):
         d = self.r.choice(self.earlier(kind))
@@ -90,7 +90,7 @@ class Wild:
         c = self.r.random()
         plain = [d for d in self.earlier("task") if "retry" not in d and "key" not in d]
         if self.wire and c < 0.35:
-            return [self.r.choice(["ask", "ask", "send"]), self.value(names)]
+            return [self.r.choice(["ask", "ask", "send", "sure"]), self.value(names)]
         if plain and c < 0.5:
             d = self.r.choice(plain)
             return ["call", d["name"], self.values(d["params"], names)]
@@ -246,7 +246,7 @@ class Wild:
 
     def law(self, n):
         trace = self.r.sample([d["name"] for d in self.decls], self.r.randint(1, 4))
-        return {"name": f"w{n}", "trace": trace + (["crash"] if self.r.random() < 0.3 else [])}
+        return {"name": f"w{n}", "trace": trace + (["crash"] if self.r.random() < 0.3 else []), "says": "counts"}
 
     def edge(self):
         r, ends = self.r, {"from": self.r.choice("ABC"), "to": self.r.choice("ABC")}
@@ -262,9 +262,24 @@ class Wild:
             prog["events"] = self.events
         if self.flow:
             prog["flow"] = [self.edge() for _ in range(self.r.randint(3, 11))]
+            # A write of a status that no edge leads to by its rule is refused before anything runs.
+            for via, to in moves(self.decls):
+                if not any(e.get("via") == via and e["to"] == to for e in prog["flow"]):
+                    prog["flow"].append({"from": self.r.choice("ABC"), "to": to, "via": via})
         prog["tests"] = [self.test(n) for n in range(4)]
         prog["laws"] = [self.law(n) for n in range(5)]
         return prog
+
+
+def moves(decls):
+    """Each rule with each status that it writes."""
+    def of(x):
+        if isinstance(x, list):
+            if len(x) == 3 and x[0] == "move":
+                yield x[2]
+            for y in x:
+                yield from of(y)
+    return [(d["name"], to) for d in decls for to in sorted(set(of(d["body"])))]
 
 
 def ends(prog, seed):

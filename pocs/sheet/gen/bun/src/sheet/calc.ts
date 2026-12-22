@@ -146,7 +146,7 @@ export function power(a: number_.Number_, b: number_.Number_): value.Value {
   const subject = number_.divide(number_.one(), a);
   if (subject.kind === "Some") {
     const turned = subject.value;
-    return rt.check(value.Value, exact(number_.raise(turned, rt.neg(b.top))));
+    return rt.check(value.Value, exact(number_.raise(turned, -b.top)));
   }
   if (subject.kind === "none") {
     return rt.check(value.Value, bad(sheetFormula.Code.make("NoNumber")));

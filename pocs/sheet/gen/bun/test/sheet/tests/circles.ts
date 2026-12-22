@@ -27,7 +27,7 @@ export function aNamedCircleIsOne(_w: World, who: rt.OrdMap<corner.Spot, rt.OrdS
               () => reads.get(rt.at(way, i)),
               () => rt.OrdSet.empty(cell.Cell),
             )
-            .has(rt.at(way, rt.mod(rt.add(i, 1n), BigInt(way.length)))),
+            .has(rt.at(way, rt.mod(i + 1n, BigInt(way.length)))),
         ),
     );
   }
