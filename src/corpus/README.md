@@ -1,6 +1,6 @@
 # The corpus
 
-> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 59 programs, 1,452 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
+> **Status `As of 2026-12-21`.** The judge, `src/bin/corpus`, runs every program here and the two POCs: 60 programs, 1,455 checks. The LIR evaluator, Rust, TypeScript, Ruby and C++ agree with the engine on every check, and on the values each passing check computes.
 
 What "any program" means for the compiler of [decision 009](../../docs/decisions/009-one-compiler-any-language.md): the programs whose every check the LIR evaluator and each printer's output must report as the engine does. The engine says what a program means; the corpus says which programs.
 
@@ -76,6 +76,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
+| `rule-sets-anywhere` | 3 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.

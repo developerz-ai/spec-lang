@@ -199,17 +199,18 @@ void steps_todo_tests_scenarios_numbers_are_never_reused(program::Machine& ctx) 
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "a"s); }, [&] { return 1_i; }));
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "b"s); }, [&] { return 2_i; }));
   slg_program::todo::board::remove(ctx, 2_i);
+  rt::check(!rt::contains(ctx.world.tasks, 2_i));
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "c"s); }, [&] { return 3_i; }));
 }
 
-// test todo.tests.scenarios.empty_board_says_so (todo/tests/scenarios.slg:21)
+// test todo.tests.scenarios.empty_board_says_so (todo/tests/scenarios.slg:22)
 void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx) {
   slg_program::todo::board::list(ctx);
   slg_program::todo::board::stats(ctx);
   rt::check(ctx.use(ctx.out).text() == "nothing to do\n0 open, 0 done\n"s);
 }
 
-// test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:27)
+// test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:28)
 void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                               steps_todo_board_three_open_one_done);
@@ -219,7 +220,7 @@ void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n"s);
 }
 
-// test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:33)
+// test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:34)
 void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                               steps_todo_board_three_open_one_done);
@@ -229,7 +230,7 @@ void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n4 [x] finished #home #work\n"s);
 }
 
-// test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:39)
+// test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:40)
 void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Suite& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
@@ -245,7 +246,7 @@ void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx)
   rt::check(ctx.use(ctx.out).text() == "2 [x] plain\n2 [ ] plain\n"s);
 }
 
-// test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:48)
+// test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:49)
 void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                               steps_todo_board_three_open_one_done);
@@ -261,7 +262,7 @@ void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
   }());
 }
 
-// test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:54)
+// test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:55)
 void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                               steps_todo_board_three_open_one_done);
@@ -273,7 +274,7 @@ void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx) {
   rt::check(!rt::contains(ctx.world.tasks, 4_i));
 }
 
-// test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:62)
+// test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:63)
 void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Suite& suite,
                                                             [[maybe_unused]] Machine& ctx) {
   ctx.world = suite.end_world(0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,

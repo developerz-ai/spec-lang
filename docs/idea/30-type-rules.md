@@ -39,7 +39,8 @@ a NAME found at two of levels 1 to 4, or twice at one level       E-NAME-SHADOW 
                       (levels 1 to 4 win over 5: a core name is not reserved)
 a declaration's kind is neither core nor imported                 E-KIND-UNKNOWN
 the module graph of `use` has a cycle                             E-USE-CYCLE
-an alias or a constant needs itself, or a type has no finite value
+an alias, a rule set or a constant needs itself,
+or a type has no finite value
                                                                   E-DECL-CYCLE
 a name of another module that is not pub                          E-NAME-PRIVATE
 a write to state of another module (only its rules may)           E-STATE-FOREIGN

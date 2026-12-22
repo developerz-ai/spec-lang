@@ -17,6 +17,7 @@
   board.add(&quot;a&quot;) -&gt; 1;
   board.add(&quot;b&quot;) -&gt; 2;
   board.remove(2);
+  assert not (2 in board.tasks);
   board.add(&quot;c&quot;) -&gt; 3;
 }</pre>
 <h2>Diagrams</h2>
@@ -42,16 +43,18 @@ sequenceDiagram
   m_todo_board-&gt;&gt;s_tasks: read, write
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: ok
+  Note over caller: assert not (2 in board.tasks)
   caller-&gt;&gt;m_todo_board: board.add(#quot;c#quot;)
   m_todo_board-&gt;&gt;s_tasks: write
   m_todo_board-&gt;&gt;s_next_no: read, write
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: 3
 </pre>
-<h3>Calls, reads and writes: 3 nodes, 2 edges</h3>
+<h3>Calls, reads and writes: 4 nodes, 3 edges</h3>
 <pre class="mermaid">
 flowchart LR
   subgraph g_todo_board[&quot;todo.board&quot;]
+    todo_board_tasks[(&quot;tasks&quot;)]
     todo_board_add([&quot;add&quot;])
     todo_board_remove([&quot;remove&quot;])
   end
@@ -60,8 +63,11 @@ flowchart LR
   end
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_remove
+  todo_tests_scenarios_numbers_are_never_reused -.-&gt;|&quot;reads&quot;| todo_board_tasks
   classDef rule stroke:#2563eb,stroke-width:2px
   class todo_board_add,todo_board_remove rule
+  classDef state stroke:#d97706,stroke-width:2px
+  class todo_board_tasks state
   classDef test stroke:#059669,stroke-width:1px
   class todo_tests_scenarios_numbers_are_never_reused test
   classDef hot stroke:#dc2626,stroke-width:4px
@@ -70,6 +76,7 @@ flowchart LR
 <h2>Names</h2>
 <table>
 <tr><th>calls</th><td><a href="../decl/todo_board_add.html"><code>todo.board.add</code></a>, <a href="../decl/todo_board_remove.html"><code>todo.board.remove</code></a></td></tr>
+<tr><th>reads</th><td><a href="../decl/todo_board_tasks.html"><code>todo.board.tasks</code></a></td></tr>
 </table>
 <h2>Depends on it</h2>
 <table>

@@ -99,7 +99,8 @@ impl Card {
     }
 }
 
-fn card(p: &Program, name: &str) -> Result<Card, String> {
+/// The card of the declaration `name`; the error says that it is not one.
+pub fn card(p: &Program, name: &str) -> Result<Card, String> {
     let d = p.find_decl(name).map_err(|candidates| match candidates.as_slice() {
         [] => format!("`{name}` names nothing in this program"),
         many => format!("`{name}` is not one name; candidates: {}", many.join(", ")),

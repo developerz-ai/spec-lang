@@ -22,7 +22,23 @@ target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (
 
 A command that names no project means the nearest directory upward that holds a `spec-lang.lock`, else the current one. A first word that is a directory, a path or a `.slg` file is the project. A flag a command does not have is a usage error.
 
-`spec-lang test` options: `--seed N` (0), `--runs N` per property (100), `--traces N` per law (200), `--steps N` per trace (40), `--jobs N` worker threads (every core), `--json`, `--digests` (with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares; [definition](../scripts/corpus/README.md#the-digest)), `--deny warnings`, `--no-cache` (run every check, keep nothing; `--digests` does the same). Exit 0 when every stage is green, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+`spec-lang test [<project>] [<name>]...` runs every check, or those the names mean: a check (`"todo.board.tag case[1]"`), a module or a directory of modules, or a declaration, which stands for every check that reaches it through what is named. A name that means no check is an error.
+
+| Option | Does |
+|---|---|
+| `--seed N` (0) `--runs N` (100) `--traces N` (200) `--steps N` (40) | how much is sampled: runs per property, traces per law, steps per trace. No run and no trace at all is a usage error |
+| `--jobs N` (every core) | worker threads; the report does not depend on it |
+| `--since <commit>` | only the checks that could read something that is not as in that commit. Library files count when they are in the same repository |
+| `--seeds 0..=19` | the sampled checks under one seed after another, up to the first that turns red; the report is that of the last seed |
+| `--on <target>` | then the same checks as that language's code: which are the `same`, which `diverge`, which are `not transferable` ([11](../docs/idea/11-backends-and-parity.md)). The target's toolchain builds in the cache directory |
+| `--mutate` | then the program with one thing changed, many times over, and what no check notices: [below](#what-no-check-notices). The names say what is changed |
+| `--watch` | again at every change of the project's files, until it is stopped |
+| `--no-cache` | run every check and keep nothing |
+| `--deny warnings` | lint warnings fail the run |
+| `--json` | the answer as [one object](#the-reply) |
+| `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
+
+Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
 
 ### What is not run again
 
@@ -30,9 +46,23 @@ A check that passed is not run again until something it could read changes: a de
 
 A check that failed runs every time. What broke it is tried first, shrunk again if the program has changed: when it breaks the check still, that is the report, and its last note says `kept from an earlier run`; when it does not, the check runs as if nothing were known. A property has this; a law is searched from the start.
 
-The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. Deleting the directory costs a run.
+The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. What a target's toolchain built for `--on` is there too, one directory a project and target. Deleting all of it costs a run.
 
 `crates/cache/tests/sound.rs` compares: it edits every program of the corpus and both POCs at random, step after step, and after each step the kept results must say what a run without them says, down to the digest of what a check saw.
+
+### What no check notices
+
+`test --mutate` asks what the checks say about the program, on a program that is green. It makes one small mistake at a time (`crates/mutate`: `<` for `<=`, `or` for `and`, another number or variant, a guard or a statement that is not there) in each `fn` and `rule`, and runs the checks that could read it, up to the first that turns red.
+
+| A mutant is | When |
+|---|---|
+| `noticed` | a check turned red; it is counted under that check |
+| `refused` | it is no program |
+| `unnoticed` | every check passes. `seenBy` names the checks that saw another reply, argument or world and said nothing: one more thing asked for there would notice it. Without any, no run came to a difference, or there is none |
+
+`denials` are tests, laws and claims that ask for the opposite. One that passes as well was never asked: its step is not reached, or its premise is not met by any draw.
+
+A mutant that no check notices is a question and not a failure: which of the two is meant? It does not change the exit code.
 
 ## `spec-lang parse` and `spec-lang fmt`
 
@@ -109,15 +139,15 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
 | `ok` | whether the exit code is 0 |
 | `program` | the handle of the program's hash: it changes when a declaration or a library does, not with layout or comments; `null` when the texts are no program |
 | `result` | what this verb says, below |
-| `diagnostics` | every diagnostic, whole (the example leaves out keys). In a `test` that ran, lint warnings come first, then what the checks found |
+| `diagnostics` | every diagnostic, whole (the example leaves out keys). In a `test` that ran, lint warnings come first, then what the checks found. An error that several checks come to is there once, and its `related` names the other checks; a claim that is false (`F-`) is always its own |
 
 | Answer | `result` |
 |---|---|
 | any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
-| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten` |
+| `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten`; `notRead`: directories of the project left out for their names (`out`, `target`, `node_modules`); `counts.notChosen` when names or `--since` left checks out; `on` and `mutants` when they were asked for |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
-| `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again. Stopped by an error: `stage` |
+| `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `view`, `build`, asked for what the program does not have | `why` |
 
@@ -194,6 +224,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |
+| `mutate` | small changes of a declaration, each as a piece of text in place of another |
 | `lir` | the typed, language-neutral lowering printers read, app manifests, and an evaluator of it judged against the engine (decision 009): [`README`](crates/lir/README.md) |
 | `emit` | what is the same for every printer: printed text with its precedence, names that must differ, the locals of a body |
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
@@ -201,6 +232,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `proof` | the proof kernel: replays a certificate and says whether it holds. No command calls it |
 | `verbs` | a project on disk with edits laid over it, and `test`, `view`, `edit`, `build` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
+| `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
 
 `ir` entry point: `spec_lang_ir::load_project(&Path) -> Result<Program, LoadFailure>`. Loading takes a search path: `load_project_with(dir, &LibPath)`, `load_sources_with(sources, &LibPath)`; `load_project` and `load_sources` build one (`LibPath::for_project`, `LibPath::from_env`). A project's hidden entries and its directories `out`, `node_modules` and `target` are not read.
@@ -265,6 +297,7 @@ The extra user time is the cost of a fresh interpreter per run and of threads; i
 | `done` sets `Open` | test `done_and_reopen_move_once` |
 | `rename` keeps the old title | test `rename_keeps_the_rest` |
 | `remove` without its guard | property `unknown_numbers_are_refused` |
+| `tasks.remove(no)` dropped from `remove` | test `numbers_are_never_reused` |
 | `stats` counts everything as done | test `clear_removes_only_done` |
 | `has_tag`: `none => false` | test `list_ranks_urgent_first` |
 | `rank` by number first | test `list_ranks_urgent_first` |
@@ -329,6 +362,8 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 28. **A check whose runs end differently.** One that failed decides (refuted, an error or a spent budget, the lowest number first), then one that met a `?hole` or a failing parent, then one that met a `foreign` body (`crates/world/src/outcome.rs`). A trace that stops part way is judged on the calls before.
 29. **What a kept counterexample may do.** Chosen: a check fails when a case of an earlier run still breaks it, though this seed would not draw that case. `--no-cache` asks what this seed draws.
 
+30. **What a name means to `test`** (`crates/verbs/src/test/choice.rs`): a module and all below it, before a declaration of that name; a declaration stands for the checks that name it, as in `view`, and not for the laws that would draw on it.
+
 ## Limits
 
 - No type checker for expressions: a mistyped expression is found when it runs, as `E-TYPE-MISMATCH` or `E-RUNTIME`, and only on the paths a test reaches.
@@ -346,4 +381,6 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A `foreign` body is never run: what rests on it is `assumed` until a backend linked to the symbol runs it. The interpreter checks the arguments' types before it blocks, never the result.
 - `spec-lang view <decl>` says which checks reach a declaration, not how they end: `view` runs nothing.
 - A pass is kept by what a check could read, not by what it did read: an edit of any rule, state or law runs every law again.
+- A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words. A mutant that never ends costs its check the whole budget.
+- `--watch` looks at the files of the project, not at those of its libraries.
 - Numbers about speed come from one machine and one program.

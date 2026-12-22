@@ -49,11 +49,11 @@ pub use expr::*;
 pub use ids::*;
 pub use library::*;
 pub use load::{
-    LoadFailure, Texts, load_file, load_project, load_project_with, load_sources, load_sources_with, load_texts,
-    read_project,
+    LoadFailure, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
+    load_texts, not_read, read_project,
 };
-pub use lower::nearest;
 pub use lower::text::{escape, note_text};
+pub use lower::{core_notes, nearest};
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use program::*;

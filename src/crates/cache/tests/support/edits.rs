@@ -83,7 +83,8 @@ fn kin(rng: &mut Rng, text: &str, words: &[Range<usize>]) -> Option<String> {
 fn number(rng: &mut Rng, text: &str, words: &[Range<usize>]) -> Option<String> {
     let known: Vec<_> = words.iter().filter_map(|w| Some((w.clone(), text[w.clone()].parse::<i64>().ok()?))).collect();
     let (word, n) = rng.pick(&known)?.clone();
-    let new = *rng.pick(&[n + 1, n - 1, 0, 1, n * 10])?;
+    // A number may grow at every step of a long walk.
+    let new = *rng.pick(&[n.saturating_add(1), n - 1, 0, 1, n.saturating_mul(10)])?;
     Some(replaced(text, word, &new.to_string()))
 }
 

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 /// What can have another name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Named {
+pub enum Named {
     /// A declaration, a variant or a local.
     Name(NameTarget),
     /// A parameter, by the word that declares it: its body knows it as a local.

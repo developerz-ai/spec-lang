@@ -52,6 +52,12 @@ pub(crate) fn differs(dir: &Path, commit: &str) -> bool {
         && silent(&["ls-files", "--others", "--exclude-standard", "--", "."]))
 }
 
+/// Whether two directories are of one repository.
+pub(crate) fn same_repository(a: &Path, b: &Path) -> bool {
+    let of = |dir: &Path| ask(dir, ["rev-parse", "--show-toplevel"], b"").ok();
+    of(a).is_some_and(|top| of(b) == Some(top))
+}
+
 fn text(bytes: Vec<u8>) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| format!("git gave no UTF-8: {e}"))
 }

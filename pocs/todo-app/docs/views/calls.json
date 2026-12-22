@@ -3,9 +3,9 @@
   "title": "declaration graph with tests and laws",
   "counts": {
     "nodes": 43,
-    "edges": 124,
+    "edges": 125,
     "nodes_by_kind": {"effect": 1, "fn": 9, "law": 7, "rule": 8, "state": 2, "test": 10, "type": 6},
-    "edges_by_kind": {"calls": 28, "constructs": 15, "emits": 8, "given": 6, "matches": 4, "reads": 17, "sets": 2, "traces": 37, "writes": 7}
+    "edges_by_kind": {"calls": 28, "constructs": 15, "emits": 8, "given": 6, "matches": 4, "reads": 18, "sets": 2, "traces": 37, "writes": 7}
   },
   "nodes": [
     {"id": "todo_board_tasks", "kind": "state", "label": "tasks", "group": "todo.board", "decl": "todo.board.tasks"},
@@ -148,6 +148,7 @@
     {"from": "todo_tests_scenarios_numbers_start_at_one", "to": "fx_out", "kind": "reads"},
     {"from": "todo_tests_scenarios_numbers_are_never_reused", "to": "todo_board_add", "kind": "calls"},
     {"from": "todo_tests_scenarios_numbers_are_never_reused", "to": "todo_board_remove", "kind": "calls"},
+    {"from": "todo_tests_scenarios_numbers_are_never_reused", "to": "todo_board_tasks", "kind": "reads"},
     {"from": "todo_tests_scenarios_empty_board_says_so", "to": "todo_board_list", "kind": "calls"},
     {"from": "todo_tests_scenarios_empty_board_says_so", "to": "todo_board_stats", "kind": "calls"},
     {"from": "todo_tests_scenarios_empty_board_says_so", "to": "fx_out", "kind": "reads"},

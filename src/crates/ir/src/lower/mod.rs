@@ -1,16 +1,19 @@
-//! AST to IR. Seven passes, each over every module:
+//! AST to IR. Eight passes, each over every module:
 //!
 //! 1. parse every file, then every library they `use` (`library`), whose
 //!    contracts join the modules and whose vocabularies are registered as data;
 //! 2. declare: one table entry per declaration, names into module scopes;
 //! 3. resolve `use` items, and refuse import cycles;
 //! 4. classify `type` bodies (alias, record, sum, rule set) and declare variants;
-//! 5. lower declared types: fields, parameters, states, constants;
-//! 6. lower bodies and notes;
-//! 7. check what needs every body: an app field that names a rule has the
+//! 5. give every rule set its rules (`rule_set`);
+//! 6. lower declared types: fields, parameters, states, constants;
+//! 7. lower bodies and notes;
+//! 8. check what needs every body: an app field that names a rule has the
 //!    trigger its library's shape asks for, and no declaration needs itself.
 //!
 //! `libs/core` goes through each behind the program ([`core`]).
+//!
+//! No pass reads of a declaration what the same pass fills: the order of declarations means nothing.
 //!
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
@@ -24,6 +27,7 @@ mod library;
 mod names;
 mod note;
 mod pattern;
+mod rule_set;
 mod scope;
 mod stmt;
 pub(crate) mod text;
@@ -32,6 +36,7 @@ mod uses;
 
 use self::core::CoreSource;
 pub use self::names::nearest;
+pub use self::note::core_notes;
 use crate::core::{Core, CoreIds, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;
@@ -90,6 +95,9 @@ pub(crate) struct Lowerer {
     pub(crate) lib_path: LibPath,
     /// Whether what is being lowered is `libs/core`, which may write the forms a program is still refused.
     pub(crate) core: bool,
+    /// The rules of each rule set. A signature may name a set that is declared after it, so all are known before any
+    /// signature is read ([`Lowerer::resolve_rule_sets`]).
+    pub(crate) rule_sets: BTreeMap<TypeId, Vec<RuleId>>,
     /// The generic parameters of the declaration being lowered.
     pub(crate) generics: Vec<Generic>,
 }
@@ -134,6 +142,7 @@ impl Lowerer {
             sigs: Self::core_sigs(),
             lib_path,
             core: false,
+            rule_sets: BTreeMap::new(),
             generics: Vec::new(),
         }
     }
@@ -170,6 +179,10 @@ impl Lowerer {
         self.classify(&decls);
         self.as_core(|lw| lw.classify(&core_decls));
         self.import_variants();
+        if !self.errors.is_empty() {
+            return;
+        }
+        self.resolve_rule_sets(&decls);
         if !self.errors.is_empty() {
             return;
         }

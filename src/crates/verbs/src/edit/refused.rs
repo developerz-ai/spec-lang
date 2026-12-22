@@ -14,6 +14,14 @@ pub struct Refused {
     pub sources: SourceMap,
     /// What the author has to read again.
     pub current: Vec<Current>,
+    /// The request that does what this one meant.
+    pub instead: Option<Request>,
+}
+
+impl Refused {
+    pub(crate) fn new(errors: Vec<Diag>, sources: SourceMap) -> Refused {
+        Refused { errors, sources, current: Vec::new(), instead: None }
+    }
 }
 
 /// A declaration as it stands.

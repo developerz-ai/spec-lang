@@ -15,15 +15,18 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 36] = [
+    let wrong: [(&[&str], &str); 40] = [
         (&[], "usage: spec-lang <command>"),
         (&["no-such-command"], "usage: spec-lang <command>"),
         (&["init", "a", "b"], "unexpected argument \"b\""),
         (&["init", "--fast"], "unknown flag --fast"),
-        (&["test", "a", "b"], "unexpected argument \"b\""),
         (&["test", "a", "--fast"], "unknown flag --fast"),
         (&["test", "a", "--seed"], "--seed needs a value"),
         (&["test", "a", "--runs", "many"], "--runs: not a number: many"),
+        (&["test", "a", "--runs", "0"], "--runs: at least 1"),
+        (&["test", "a", "--seeds", "3..=1"], "--seeds takes the first and the last"),
+        (&["test", "a", "--seeds", "0..=1", "--seed", "1"], "--seeds names every seed"),
+        (&["test", "a", "--on", "cobol"], "one of rust"),
         (&["test", "a", "--deny", "errors"], "--deny takes `warnings`"),
         (&["test", "a", "--digests"], "--digests needs --json"),
         (&["view", "a", "b", "c"], "unexpected argument \"c\""),
@@ -49,6 +52,7 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["build", "a", "--out", "o", "--tests"], "--tests and one --target go together"),
         (&["build", "a", "--out", "o", "--tests", "--target", "cobol"], "no printer for target \"cobol\": one of rust"),
         (&["mcp", "a", "--json"], "unknown flag --json"),
+        (&["lsp", "a"], "unexpected argument \"a\""),
         (&["lir", "a", "--seed", "1"], "unknown flag --seed"),
         (&["lir", "a", "--eval", "--fast"], "unknown flag --fast"),
         (&["parse", "a", "--fast"], "unknown flag --fast"),
@@ -72,6 +76,18 @@ fn help_is_not_an_error() {
     let (code, out, _) = run(&["--help"]);
     assert_eq!(code, Some(0));
     assert!(out.starts_with("usage: spec-lang <command>"), "{out}");
+    let commands: Vec<&str> = out
+        .lines()
+        .filter_map(|line| line.strip_prefix("  ")?.split(' ').next())
+        .filter(|word| word.starts_with(|c: char| c.is_ascii_lowercase()))
+        .collect();
+    assert!(commands.len() > 9, "{commands:?}");
+    for command in commands {
+        let (code, own, err) = run(&[command, "--help"]);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{command}");
+        assert!(own.starts_with(&format!("  {command} ")) && own.len() < out.len(), "{command}: {own}");
+    }
+    assert_eq!(run(&["nothing", "--help"]).0, Some(2));
 }
 
 /// Without a project a command means the nearest directory upward that has a lock file; without one of those, the

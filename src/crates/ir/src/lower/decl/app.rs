@@ -21,7 +21,7 @@ impl Lowerer {
         DeclRef::App(AppId(next_id(self.prog.apps.len() - 1)))
     }
 
-    /// Pass 5 for an app: `rules: [...]`, or the parameters of the shape of
+    /// Pass 6 for an app: `rules: [...]`, or the parameters of the shape of
     /// one of the module's libraries.
     pub(super) fn app_signature(&mut self, a: AppId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let shapes: Vec<_> =
@@ -117,7 +117,7 @@ impl Lowerer {
         Ok(())
     }
 
-    /// Pass 6 for an app: `@target`, then each library note, checked against its declaration.
+    /// Pass 7 for an app: `@target`, then each library note, checked against its declaration.
     pub(super) fn app_notes(&mut self, a: AppId, decl: &ast::Decl) -> R<()> {
         let m = self.prog.app(a).info.module;
         let mut notes: Vec<NoteUse> = Vec::new();
@@ -139,7 +139,7 @@ impl Lowerer {
         Ok(())
     }
 
-    /// Pass 7: a field whose shape parameter carries `@on(t)` names a rule with trigger `t`.
+    /// Pass 8: a field whose shape parameter carries `@on(t)` names a rule with trigger `t`.
     pub(crate) fn check_app_triggers(&mut self) {
         let mut errors = Vec::new();
         for app in &self.prog.apps {

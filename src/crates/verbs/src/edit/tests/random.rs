@@ -87,6 +87,7 @@ fn on(dir: &Path, count: u64) -> (Tally, Vec<String>) {
         }
         let ops: Vec<&str> = edits.iter().map(|e| op(&e.change)).collect();
         let request = Request { edits: edits.clone(), ..Request::default() };
+        assert_eq!(Request::read(&request.json()), Ok(request.clone()));
         let came = accept(&project, unwritten, &request);
         let row = tally.entry(if ops.len() == 1 { ops[0].to_string() } else { "several".into() }).or_default();
         row.0 += 1;

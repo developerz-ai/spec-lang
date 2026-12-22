@@ -70,6 +70,12 @@ fn what_tools_write_and_what_is_hidden_is_no_module() {
     let p = load_project(&dir).unwrap_or_else(|e| panic!("{}", e.render()));
     let names: Vec<&str> = p.modules.iter().skip(1).map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["a", "sub.b", "sub.out"]);
+    // The same of a path alone, and what is left out is said.
+    assert!(["a.slg", "sub/b.slg", "sub/out.slg"].iter().all(|f| is_source(Path::new(f))));
+    let left_out = ["out/c.slg", "sub/target/d.slg", "node_modules/e.slg", ".f/g.slg", ".h.slg", "a.md"];
+    assert!(!left_out.iter().any(|f| is_source(Path::new(f))));
+    assert_eq!(not_read(&dir).unwrap(), ["node_modules", "out", "sub/target"].map(PathBuf::from));
+    assert_eq!(not_read(&dir.join("a.slg")).unwrap(), Vec::<PathBuf>::new());
 }
 
 /// Module order is that of the files, whatever their names sort like as text: `a/b.slg` before `a-b.slg`.

@@ -21,6 +21,7 @@ spec-lang-world.workspace = true
 spec-lang-cache.workspace = true
 spec-lang-verbs.workspace = true
 spec-lang-mcp.workspace = true
+spec-lang-lsp.workspace = true
 
 [dev-dependencies]
 spec-lang-check.workspace = true

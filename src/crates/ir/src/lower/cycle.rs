@@ -1,5 +1,5 @@
-//! Declarations that need themselves: an alias of itself, a constant computed from itself, a type no finite value
-//! can have. Each is `E-DECL-CYCLE`, once per cycle, naming the way round.
+//! Declarations that need themselves: an alias of itself, a rule set of itself, a constant computed from itself, a
+//! type no finite value can have. Each is `E-DECL-CYCLE`, once per cycle, naming the way round.
 
 use super::Lowerer;
 use crate::error::IrError;
@@ -40,14 +40,14 @@ fn is_alias(p: &Program, t: TypeId) -> bool {
 }
 
 /// The declarations on one way round, from the first declared back to it.
-struct Cycle {
+pub(super) struct Cycle {
     start: DeclRef,
     /// What `start` needs, and so on, without `start` itself.
     through: Vec<DeclRef>,
 }
 
 impl Cycle {
-    fn error(self, p: &Program, note: &str) -> IrError {
+    pub(super) fn error(self, p: &Program, note: &str) -> IrError {
         let start = p.info(self.start);
         let name = |d: &DeclRef| {
             let info = p.info(*d);
@@ -61,7 +61,7 @@ impl Cycle {
 }
 
 /// The shortest cycle through each of `from` that no earlier one covers.
-fn cycles(from: impl Iterator<Item = DeclRef>, needs: impl Fn(DeclRef) -> BTreeSet<DeclRef>) -> Vec<Cycle> {
+pub(super) fn cycles(from: impl Iterator<Item = DeclRef>, needs: impl Fn(DeclRef) -> BTreeSet<DeclRef>) -> Vec<Cycle> {
     let mut known: BTreeMap<DeclRef, BTreeSet<DeclRef>> = BTreeMap::new();
     let mut covered = BTreeSet::new();
     let mut out = Vec::new();

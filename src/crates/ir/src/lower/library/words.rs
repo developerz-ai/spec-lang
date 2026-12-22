@@ -90,15 +90,8 @@ impl Lowerer {
         }
         for d in &src.vocab.decls {
             match d.kind.dotted().as_str() {
-                "type" => {}
+                "type" | "app" => {}
                 "note" | "handler" => self.register_word(m, d, &types)?,
-                "app" => {
-                    if self.prog.module(m).words.app.is_some() {
-                        return Err(form(d.name.span, "a library declares at most one app shape"));
-                    }
-                    let shape = self.app_shape(&src.name, m, d)?;
-                    self.words(m).app = Some(shape);
-                }
                 other => {
                     return Err(form(
                         d.kind.span,
@@ -106,6 +99,14 @@ impl Lowerer {
                     ));
                 }
             }
+        }
+        // Its parameters name triggers of the library, which may stand behind it.
+        for d in src.vocab.decls.iter().filter(|d| d.kind.dotted() == "app") {
+            if self.prog.module(m).words.app.is_some() {
+                return Err(form(d.name.span, "a library declares at most one app shape"));
+            }
+            let shape = self.app_shape(&src.name, m, d)?;
+            self.words(m).app = Some(shape);
         }
         for u in &src.vocab.uses {
             let offered = self.offered_handler(u)?;

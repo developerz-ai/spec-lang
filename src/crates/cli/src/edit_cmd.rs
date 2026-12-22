@@ -99,7 +99,8 @@ fn human(edited: &Edited, written: bool) -> String {
         Came::Refused(r) => {
             let current: String =
                 r.current.iter().map(|c| format!("{}  {}\n{}\n\n", c.decl, c.handle, c.text)).collect();
-            return format!("{status}\n{current}");
+            let instead = r.instead.iter().map(|r| format!("this does it, with `-`: {}\n", Json::from(r.json())));
+            return format!("{status}\n{current}{}", instead.collect::<String>());
         }
         Came::Stopped { stopped, changes } => (changes, format!("the {} stage has errors\n", stopped.stage().as_str())),
         Came::Made(m) => {

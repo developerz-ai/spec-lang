@@ -28,6 +28,9 @@ target/release/spec-lang fmt [--check] <path>...   # the one layout; never over 
 target/release/spec-lang test ../pocs/todo-app/src [--json] [--seed N] [--deny warnings]
 target/release/spec-lang view ../pocs/todo-app/src board.done [--json]
 target/release/spec-lang edit <project> --rename board.tasks --to items [--dry-run] [--json]   # README, Editing
+target/release/spec-lang init <dir>                # a new project
+target/release/spec-lang mcp <project>             # view, edit, test, build as tools (README, Tools for an agent)
+target/release/spec-lang lsp                       # the language server; tests that talk to it: ../bin/test lsp
 target/release/spec-lang build ../pocs/todo-app/src --out <dir> [--app <name>]
 bin/lark-diff <seed> <count>                      # parser against Lark on mutated inputs (needs uv)
 ```
@@ -54,6 +57,8 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | what a word means, what refers to what | `crates/ir/src/names.rs`, `crates/ir/src/refs.rs` |
 | what an edit can say, where a part of a declaration is | `crates/verbs/src/edit/`: `request.rs`, `part.rs` |
 | a verb (`test`, `view`, `edit`, `build`), or the reply of `--json` | `crates/verbs/src/`; the command line only is `crates/cli/src/` |
+| what a word at a place means, and everywhere it stands | `crates/verbs/src/names.rs`; what an editor is told: `crates/lsp/src/` |
 | a tool of `spec-lang mcp`: what it takes, what it says | `crates/mcp/src/tools.json`, `tools.rs`; how a session works: `crates/verbs/src/session.rs` |
 | what a declaration is after a rename or an edit | `crates/ident/src/` |
+| which mistakes `test --mutate` makes | `crates/mutate/src/changes.rs` |
 | when a check runs again, where results are kept | `crates/cache/src/`: `key.rs`, `store.rs` |

@@ -56,9 +56,9 @@ law never_negative(t: Trace[stock.reserve], item: Int) =
 ";
 
 fn project(name: &str) -> Project {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp").join(format!("edit-{name}"));
-    let dir =
-        std::env::var_os("CARGO_TARGET_DIR").map_or(dir, |d| Path::new(&d).join("tmp").join(format!("edit-{name}")));
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
+    let target = target.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+    let dir = target.join(format!("tmp/edit-form-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("shop")).unwrap();
     for (file, text) in [("model", MODEL), ("stock", STOCK), ("laws", LAWS)] {
@@ -428,6 +428,33 @@ fn what_cannot_be_done_says_why() {
             ),
         ],
     );
+}
+
+/// The request that comes with the refusal does what was meant.
+#[test]
+fn a_text_of_nothing_is_answered_with_the_edit_that_takes_out() {
+    let project = project("nothing");
+    let asked = |json: &str| change(&project, json).unwrap_err();
+    let refused = asked(
+        r#"{"edits":[{"op":"replace","target":"reserve","at":"return left;","with":" "},{"op":"rename","target":"Kind","to":"Sort"}]}"#,
+    );
+    assert_eq!(refused.errors[0].message, "`with` has no text: `remove` takes `return left;` out");
+    let instead = refused.instead.unwrap().json();
+    assert_eq!(
+        Json::from(instead.clone()),
+        Json::parse(r#"{"edits":[{"op":"remove","target":"reserve","at":"return left;"},{"op":"rename","target":"Kind","to":"Sort"}]}"#)
+            .unwrap()
+    );
+    let done = propose(&project, &Overlay::new(), &Request::read(&instead).unwrap()).unwrap();
+    assert!(!done.edits[Path::new("shop/stock.slg")].as_ref().unwrap().contains("return left"));
+    // Nothing to put anywhere, and a body that cannot go: there is no such request.
+    for none in [
+        r#"{"edits":[{"op":"add","target":"reserve","with":""}]}"#,
+        r#"{"edits":[{"op":"replace","target":"reserve","at":"body","with":""}]}"#,
+    ] {
+        let refused = asked(none);
+        assert_eq!((refused.errors[0].message.as_str(), refused.instead), ("`with` has no text", None));
+    }
 }
 
 #[test]

@@ -58,5 +58,5 @@ pub(super) fn fresh(project: &Project, unwritten: &Overlay, tree: &Tree, request
             current.push(now);
         }
     }
-    if errors.is_empty() { Ok(()) } else { Err(Refused { errors, sources: SourceMap::new(), current }) }
+    if errors.is_empty() { Ok(()) } else { Err(Refused { current, ..Refused::new(errors, SourceMap::new()) }) }
 }

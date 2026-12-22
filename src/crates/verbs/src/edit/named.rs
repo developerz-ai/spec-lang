@@ -12,6 +12,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ident::Moves;
 use spec_lang_ir::NameTarget;
 use spec_lang_ledger::Lock;
+use spec_lang_syntax::SourceMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -25,8 +26,22 @@ pub(super) struct Called {
     pub(super) follow: BTreeSet<String>,
 }
 
+/// The texts of the project when `what`, which is or stands in declaration `name` of `before`, is called `to`.
+pub(crate) fn give(
+    project: &Project,
+    unwritten: &Overlay,
+    before: &Loaded,
+    what: Named,
+    name: &str,
+    to: &str,
+) -> Result<Overlay, Refused> {
+    let mut called = Called::new(unwritten, Tree::of(&project.texts(unwritten)));
+    called.give(project, before, what, name, to)?;
+    Ok(called.edits)
+}
+
 pub(super) fn called(project: &Project, unwritten: &Overlay, tree: Tree, request: &Request) -> Result<Called, Refused> {
-    let mut called = Called { edits: unwritten.clone(), tree, names: Vec::new(), follow: BTreeSet::new() };
+    let mut called = Called::new(unwritten, tree);
     // A target that is not found is an error of its edit, which says it.
     called.names = request.edits.iter().map(|e| called.whole(&e.target)).collect();
     let mut done = BTreeSet::new();
@@ -45,12 +60,16 @@ pub(super) fn called(project: &Project, unwritten: &Overlay, tree: Tree, request
 fn stopped(why: Stopped) -> Refused {
     let errors = why.errors().to_vec();
     match why {
-        Stopped::Loading { sources, .. } => Refused { errors, sources, current: Vec::new() },
-        Stopped::Checking { loaded, .. } => Refused { errors, sources: loaded.program.sources, current: Vec::new() },
+        Stopped::Loading { sources, .. } => Refused::new(errors, sources),
+        Stopped::Checking { loaded, .. } => Refused::new(errors, loaded.program.sources),
     }
 }
 
 impl Called {
+    fn new(unwritten: &Overlay, tree: Tree) -> Called {
+        Called { edits: unwritten.clone(), tree, names: Vec::new(), follow: BTreeSet::new() }
+    }
+
     /// Where edit `i` finds its target now.
     fn place(&self, request: &Request, i: usize) -> Result<At, Refused> {
         let name = &self.names[i];
@@ -72,13 +91,28 @@ impl Called {
     ) -> Result<(), Refused> {
         self.place(request, i)?;
         let name = self.names[i].clone();
-        let fail = |why: String| refused(request, error(&name, why));
         let before = project.load(&self.edits).map_err(stopped)?;
-        let what = meant(&before, &name, at).map_err(fail)?;
-        let (files, touched) = rename(project, &before, what, to).map_err(fail)?;
-        let new = match at {
-            None => format!("{}.{to}", name.rsplit_once('.').map_or("", |(outer, _)| outer)),
-            Some(_) => name.clone(),
+        let what = meant(&before, &name, at).map_err(|why| refused(request, error(&name, why)))?;
+        self.give(project, &before, what, &name, to).map_err(|why| Refused { sources: texts(request), ..why })
+    }
+
+    /// Call `what`, which is or stands in declaration `name`, `to` instead.
+    pub(super) fn give(
+        &mut self,
+        project: &Project,
+        before: &Loaded,
+        what: Named,
+        name: &str,
+        to: &str,
+    ) -> Result<(), Refused> {
+        let fail = |why: String| Refused::new(vec![error(name, why)], SourceMap::new());
+        let name = name.to_string();
+        let (files, touched) = rename(project, before, what, to).map_err(fail)?;
+        let new = match what {
+            Named::Name(NameTarget::Decl(_)) => {
+                format!("{}.{to}", name.rsplit_once('.').map_or("", |(outer, _)| outer))
+            }
+            _ => name.clone(),
         };
         let edits = self.with(project, files, &[(name.clone(), new.clone())]).map_err(fail)?;
         let after = project.load(&edits).map_err(stopped)?;
@@ -159,7 +193,7 @@ fn renamed(name: &str, new: &[(String, String)]) -> Option<String> {
 }
 
 fn refused(request: &Request, why: Diag) -> Refused {
-    Refused { errors: vec![why], sources: texts(request), current: Vec::new() }
+    Refused::new(vec![why], texts(request))
 }
 
 /// What `at` calls in the declaration `name`: the declaration itself, or something it binds.

@@ -88,6 +88,13 @@ const MUTANTS: &[Mutant] = &[
         survives: None,
     },
     Mutant {
+        name: "remove removes nothing",
+        file: "todo/board.slg",
+        from: "  tasks.remove(no);\n",
+        to: "",
+        survives: None,
+    },
+    Mutant {
         name: "stats counts all as done",
         file: "todo/board.slg",
         from: "{tasks.size - open} done",

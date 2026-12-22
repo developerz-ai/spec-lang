@@ -20,7 +20,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NAME-PRIVATE` | a name of another module that is not `pub` (tests and states excepted) | `30` section 2 |
 | `E-NAME-KIND` | a name is used as something it is not (a type as a value, a rule as a type, `fail(...)` as a pattern) | `30` section 2 |
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
-| `E-DECL-CYCLE` | a declaration needs itself: an alias of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
+| `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
 | `E-KIND-UNKNOWN` | a declaration's kind is neither core nor from a used library | card, One declaration shape |
 | `E-LIB-FORM` | a library's `vocab.slg` or `pretend.slg` declares something a library cannot add, or in a form the toolchain cannot read as data (a note with a body, an operation with a body, a pretend arm that is not `handler.op(params) -> reply;`) | card, One declaration shape: a library adds notes and handlers, never grammar; `docs/idea/09-vocabularies.md` |
 | `E-NOTE-UNKNOWN` | a note that no core rule or used library defines | card, Core notes: an unknown note is an error |
@@ -49,6 +49,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `W-LINT-UNUSED-DECL` | a non-`pub` `fn`, `type` or `const` nothing refers to, or a `state` nothing reads | `34-hygiene.md` |
 | `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
+| `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law; only `spec-lang test` says it | card, Tests |
 | `W-LINT-LAW-INERT` | a law's trace names a rule that writes no state the law reads | `06-logic-and-tests.md`: a law checks what rules change |
 
 ## Test
@@ -62,6 +63,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type | `30` section 5, O-Sub |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
+| `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
 
 ## Blocked (counted apart; not a failure)
 
@@ -120,7 +122,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-PKG-FORM` | a package that is not one: no version, a symlink, a submodule | vocab |
 | `E-LOCK-HASH` | bytes that differ from the lock | vocab |
 | `E-VACUOUS` | a law or test whose premise never held | prove |
-| `E-SPECIAL` | a branch on a value that only a test uses | prove |
 | `E-LEDGER` | a ledger that cannot be read, or is stale under `--check` | prove |
 | `E-PROVE-AUDIT` | the encoding of a rule disagrees with a run of it | prove |
 | `E-PROVE-UNSOUND` | a proven claim that a run refutes: a defect of the toolchain | prove |

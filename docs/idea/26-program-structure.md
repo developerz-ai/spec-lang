@@ -42,7 +42,7 @@ Cut by what changes together, never by layer. There is no folder for types, serv
 | laws | what is always true |
 | tests | beside the logic they check |
 
-That order is a habit for readers. The formatter keeps the written order, and declaration order carries no meaning.
+That order is a habit for readers. The formatter keeps the written order, and declaration order carries no meaning: every program of the corpus says the same with its declarations reversed and shuffled (`src/crates/lir/tests/order.rs`).
 
 ## Four rules
 

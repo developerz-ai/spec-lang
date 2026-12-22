@@ -48,9 +48,9 @@ pub trait Service {
     /// Messages to send, made with [`notification`].
     fn notified(&mut self, method: &str, params: &Object) -> Vec<Json>;
 
-    /// The same, when no message waits.
-    fn idle(&mut self) -> Vec<Json> {
-        Vec::new()
+    /// A piece of what is left to do while no message waits, and what to say of it; `None` when nothing is.
+    fn work(&mut self) -> Option<Vec<Json>> {
+        None
     }
 
     /// Nothing more is to be answered.
@@ -194,11 +194,10 @@ pub fn serve<S: Service, E>(
     while !service.is_over() {
         let said = match queue.next() {
             Err(false) => break,
-            Err(true) => {
-                let said = service.idle();
+            Err(true) => service.work().unwrap_or_else(|| {
                 queue.wait();
-                said
-            }
+                Vec::new()
+            }),
             Ok(Err(answer)) => vec![answer],
             Ok(Ok(Message::Notification { method, params })) => service.notified(&method, &params),
             Ok(Ok(Message::Request { id, method, params })) => {

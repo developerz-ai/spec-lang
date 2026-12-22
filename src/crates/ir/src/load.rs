@@ -93,16 +93,44 @@ pub(crate) fn read(path: &Path) -> Result<String, LoadFailure> {
         .map_err(|e| LoadFailure::plain(IrError::load(format!("{}: {e}", path.display()))))
 }
 
+/// Whether [`read_project`] reads the file at this path of a project.
+pub fn is_source(path: &Path) -> bool {
+    path.extension().is_some_and(|x| x == "slg") && !path.iter().any(|name| is_no_source(Path::new(name)))
+}
+
+/// The directories of a project that [`read_project`] does not read for their names, hidden ones left out: a module in
+/// one is no module.
+pub fn not_read(project: &Path) -> std::io::Result<Vec<PathBuf>> {
+    fn below(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        for e in entries(dir)?.into_iter().filter(|e| e.is_dir() && !is_hidden(e)) {
+            if is_no_source(&e) { found.push(e) } else { below(&e, found)? }
+        }
+        Ok(())
+    }
+    let mut found = Vec::new();
+    if project.is_dir() {
+        below(project, &mut found)?;
+    }
+    Ok(found.into_iter().map(|d| d.strip_prefix(project).map(Path::to_path_buf).unwrap_or(d)).collect())
+}
+
+fn is_hidden(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
+}
+
 /// Whether an entry is hidden, or a directory of what tools wrote: no module of the project.
 fn is_no_source(path: &Path) -> bool {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    name.starts_with('.') || matches!(&*name, "out" | "node_modules" | "target")
+    is_hidden(path) || path.file_name().is_some_and(|n| ["out", "node_modules", "target"].iter().any(|t| n == *t))
+}
+
+fn entries(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?.map(|e| e.map(|e| e.path())).collect::<Result<_, _>>()?;
+    entries.sort();
+    Ok(entries)
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?.map(|e| e.map(|e| e.path())).collect::<Result<_, _>>()?;
-    entries.sort();
-    for e in entries.into_iter().filter(|e| !is_no_source(e)) {
+    for e in entries(dir)?.into_iter().filter(|e| !is_no_source(e)) {
         if e.is_dir() {
             walk(&e, out)?;
         } else if e.extension().is_some_and(|x| x == "slg") {

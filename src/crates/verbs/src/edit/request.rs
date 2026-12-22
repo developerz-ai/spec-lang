@@ -82,6 +82,37 @@ impl Request {
     }
 }
 
+impl Request {
+    /// What [`Request::read`] reads back.
+    pub fn json(&self) -> Object {
+        let reads: Object = self.reads.iter().collect();
+        let edits: Json = self.edits.iter().map(Edit::json).collect();
+        Object::new().set("edits", edits).set_opt("reads", (!reads.is_empty()).then_some(reads))
+    }
+}
+
+impl Edit {
+    fn json(&self) -> Object {
+        let (op, at, place, to) = match &self.change {
+            Change::Replace { at, .. } => ("replace", at.as_ref(), None, None),
+            Change::Add { place, .. } => ("add", None, place.as_ref(), None),
+            Change::Create { .. } => ("create", None, None, None),
+            Change::Remove { at } => ("remove", at.as_ref(), None, None),
+            Change::Move { to } => ("move", None, None, Some(to)),
+            Change::Shift { at, place } => ("move", at.as_ref(), Some(place), None),
+            Change::Rename { at, to } => ("rename", at.as_ref(), None, Some(to)),
+        };
+        let named = Object::new().set("op", op).set("target", &self.target).set_opt("at", at);
+        let placed = match place {
+            None => named,
+            Some(Place::End(row)) => named.set("at", row),
+            Some(Place::Before(part)) => named.set("before", part),
+            Some(Place::After(part)) => named.set("after", part),
+        };
+        placed.set_opt("to", to).set_opt("with", self.change.with()).set_opt("base", self.base.as_ref())
+    }
+}
+
 fn edit(json: &Json) -> Result<Edit, String> {
     let members = json.as_obj().ok_or("not an object")?;
     let names = || OPS.map(|(name, _)| format!("`{name}`")).join(", ");

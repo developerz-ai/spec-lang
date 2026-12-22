@@ -6,7 +6,8 @@ use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_world::{Config, Digest, Weight};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The quickest to run first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Case,
     Test,
@@ -172,12 +173,13 @@ impl Report {
         )
     }
 
-    /// One line per check, grouped by module; failures followed by their diagnostic.
+    /// One line per check, grouped by module; failures followed by their diagnostic, or by the check that has it when
+    /// the cause is the same.
     pub fn human(&self, map: &SourceMap) -> String {
         let mut out = String::new();
         let mut module = "";
         let width = self.checks.iter().map(|c| c.label.chars().count() + c.decl.len()).max().unwrap_or(0).min(90);
-        for c in &self.checks {
+        for (i, c) in self.checks.iter().enumerate() {
             if c.module != module {
                 module = &c.module;
                 out.push_str(&format!("  {module}\n"));
@@ -191,7 +193,11 @@ impl Report {
                 c.evidence,
                 w = width.max(20)
             ));
-            if let Some(d) = &c.diag {
+            let Some(d) = &c.diag else { continue };
+            let same = |c: &&CheckResult| c.diag.as_ref().is_some_and(|first| d.has_the_cause_of(first));
+            if let Some(first) = self.checks[..i].iter().find(same) {
+                out.push_str(&format!("        {}: as {}\n", d.code, first.name));
+            } else {
                 for line in d.human(map).lines() {
                     out.push_str(&format!("        {line}\n"));
                 }

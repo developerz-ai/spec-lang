@@ -1,21 +1,41 @@
 # Editor support
 
-Colours, folding and snippets for `.slg` files and for `slg` fences in Markdown. Nothing here is published: each part installs from a checkout of this repository, and the commands below run from its root.
+Colours, folding and snippets for `.slg` files and for `slg` fences in Markdown, and a language server for `.slg` files. Nothing here is published: each part installs from a checkout of this repository, and the commands below run from its root.
 
 | Path | Holds | For |
 |---|---|---|
-| `vscode/` | an extension: a TextMate grammar, one more for fences in Markdown, brackets, indentation, comments, snippets | VS Code and editors that take its extensions |
+| `vscode/` | an extension: a client of the language server, a TextMate grammar, one more for fences in Markdown, brackets, indentation, comments, snippets | VS Code and editors that take its extensions |
 | `tree-sitter-slg/` | a tree-sitter grammar with its generated parser, and highlight, fold and injection queries | Neovim, Helix |
 | `fixtures/`, `test/`, `bin/check` | a file with every form of the [language card](../docs/idea/01-language-card.md), and the tests | working on the two above |
+
+## The language server
+
+`spec-lang lsp` speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/) 3.17 on standard input and output. The editors below start it by its name, so it has to be on the `PATH`:
+
+```bash
+cargo install --locked --path src/crates/cli
+```
+
+| It gives | What |
+|---|---|
+| Diagnostics | errors and lints at each change, for the text the editor has. When a file is opened or saved every check is run too, and a red one shows where it failed, with its counterexample; a check whose inputs are as they were comes from the cache |
+| Code actions | the edits a diagnostic brings |
+| Hover | a declaration, its `@why`, how many checks reach it and how many declarations name it; for a field, a parameter or a local the line that declares it |
+| Definition, references | declarations, modules, variants, fields, parameters, locals; also the state in `w.tasks` of a trace and the argument in `s.event.no` |
+| Rename | the one of [`spec-lang edit`](../src/README.md#editing): every file, and refused where a word would then mean something else. The lock file of a project that has one is changed with it: save it too |
+| Formatting | the one layout, as `spec-lang fmt` |
+| Outline, completion | what a text declares; the names that mean something at a place, the notes after `@`, members after a dot, modules in a `use` |
+
+The project of a file is the nearest directory upward with a `spec-lang.lock`, which `spec-lang init` makes. Without one it is the directory, no higher than the folder that is open, in which the modules are that the files beside it `use`.
 
 ## VS Code
 
 ```bash
-(cd editors/vscode && bunx @vscode/vsce@4.1.1 package --out spec-lang.vsix)
+(cd editors && bun install && cd vscode && bunx @vscode/vsce@4.1.1 package --out spec-lang.vsix)
 code --install-extension editors/vscode/spec-lang.vsix && rm editors/vscode/spec-lang.vsix
 ```
 
-Reload the window. After a pull, do it again.
+Reload the window. After a pull, do it again. When the server is not on the `PATH`, the setting `spec-lang.server.path` says where it is.
 
 | Works | How |
 |---|---|
@@ -50,6 +70,23 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
+The language server needs none of the above but the line with `vim.filetype.add`:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "slg",
+  callback = function(event)
+    vim.lsp.start({
+      name = "spec-lang",
+      cmd = { "spec-lang", "lsp" },
+      root_dir = vim.fs.dirname(vim.fs.find({ "spec-lang.lock", ".git" }, { upward = true, path = event.file })[1]),
+    })
+  end,
+})
+```
+
+`vim.lsp.buf.hover()`, `.definition()`, `.references()`, `.rename()`, `.code_action()` and `.format()` ask it; `:help lsp` has their keys.
+
 ## Helix
 
 Add this to `~/.config/helix/languages.toml`, with the full path of your checkout:
@@ -63,6 +100,12 @@ scope = "source.slg"
 file-types = ["slg"]
 comment-token = "//"
 indent = { tab-width = 2, unit = "  " }
+roots = ["spec-lang.lock"]
+language-servers = ["spec-lang"]
+
+[language-server.spec-lang]
+command = "spec-lang"
+args = ["lsp"]
 
 [[grammar]]
 name = "slg"
@@ -83,6 +126,7 @@ Fences in Markdown are coloured too. Helix does not fold.
 
 | Change | Then |
 |---|---|
+| `vscode/src/` | `bun run build` in `editors/` writes `vscode/dist/`, which is not committed; `vsce package` does it too |
 | `vscode/syntaxes/*.json` or `queries/highlights.scm` | `bun test` in `editors/`; when the snapshot differs, read the difference, then `bun test -u` |
 | `tree-sitter-slg/grammar.js` | `bun run generate` in `editors/` rewrites `src/`, which is committed because editors build it |
 | the [grammar](../docs/idea/25-grammar.md) | both grammars. The tests read the language's tokens and keywords from that page |
@@ -96,7 +140,9 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 
 ## Limits
 
-- **Form only.** There is no language server: no diagnostics, no completion of names, no jump to a declaration. `spec-lang test` finds the errors.
+- **The server knows no types.** Hover does not say the type of a local, and after a dot it offers every field of the program and every member of the built-in types, whatever stands before the dot.
+- **One error in a project stops what needs the whole of it.** While a text does not load, hover, definition and references answer for the parts that are as they were when it last did, and rename waits.
+- **A window of its own.** A document that is no file, and a fence in Markdown, have no server.
 - **The TextMate grammar reads one line and guesses from the neighbours of a word.** It is wrong where only a parser can tell:
   - a keyword used as a name where an operand starts (`x == match then 1`, `in (a)`) or as a kind (`let storage;`) keeps the colour of a keyword;
   - a keyword that touches the next word (`a elseb`, which the language reads as `a else b`) looks like a name;
@@ -106,5 +152,5 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.
 - **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, and some words that touch. `bin/slg-check` is the judge of form.
-- **Tried by hand, not by the gate**: VS Code 1.151, Neovim 0.9.5, Helix 25.07, on Linux. Zed needs an extension of its own; there is none here.
+- **Tried by hand, not by the gate**: the colours in VS Code 1.151, Neovim 0.9.5 and Helix 25.07, the server in VS Code 1.151 and 1.91 and in Neovim 0.9.5, on Linux. The server's lines for Helix were not tried. Zed needs an extension of its own; there is none here.
 - The npm package `tree-sitter-cli` downloads its program from GitHub when it is installed: the version is pinned, the file's hash is not.

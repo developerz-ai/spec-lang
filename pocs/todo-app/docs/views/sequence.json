@@ -76,6 +76,11 @@
         {"step": "message", "from": "m_todo_board", "to": "s_tasks", "kind": "call", "text": "read, write"},
         {"step": "message", "from": "m_todo_board", "to": "x_out", "kind": "call", "text": "line"},
         {"step": "message", "from": "m_todo_board", "to": "caller", "kind": "reply", "text": "ok"},
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert not (2 in board.tasks)"
+        },
         {"step": "message", "from": "caller", "to": "m_todo_board", "kind": "call", "text": "board.add(\"c\")"},
         {"step": "message", "from": "m_todo_board", "to": "s_tasks", "kind": "call", "text": "write"},
         {"step": "message", "from": "m_todo_board", "to": "s_next_no", "kind": "call", "text": "read, write"},

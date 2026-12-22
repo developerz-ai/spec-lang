@@ -76,6 +76,18 @@ impl Cache {
         Cache { root: dir.join(FORM), damaged: AtomicU32::new(0), unwritten: Mutex::new(None) }
     }
 
+    /// Another one, in this one's directory.
+    pub(crate) fn apart(&self, name: &str) -> Cache {
+        Cache::at(&self.root.join(name))
+    }
+
+    /// A directory for what `target`'s toolchain builds of the project at `place`: the same at every call, so that it
+    /// builds again only what has changed.
+    pub fn workshop(&self, place: &Path, target: &str) -> PathBuf {
+        let hash = Hash(sha256(&[place.as_os_str().as_encoded_bytes(), target.as_bytes()]));
+        self.root.join("work").join(hash.to_string())
+    }
+
     /// The entry of `hash`, as it was written.
     pub fn get(&self, shelf: Shelf, hash: &Hash) -> Option<Json> {
         let path = self.path(shelf, hash);

@@ -65,6 +65,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-ir",
  "spec-lang-lir",
+ "spec-lang-lsp",
  "spec-lang-mcp",
  "spec-lang-syntax",
  "spec-lang-testing",
@@ -200,6 +201,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-lsp"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-cache",
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-ledger",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-verbs",
+ "spec-lang-wire",
+ "spec-lang-world",
+]
+
+[[package]]
 name = "spec-lang-mcp"
 version = "0.1.0"
 dependencies = [
@@ -208,6 +226,14 @@ dependencies = [
  "spec-lang-testing",
  "spec-lang-verbs",
  "spec-lang-wire",
+]
+
+[[package]]
+name = "spec-lang-mutate"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-ir",
+ "spec-lang-syntax",
 ]
 
 [[package]]
@@ -270,6 +296,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-ledger",
  "spec-lang-lir",
+ "spec-lang-mutate",
  "spec-lang-syntax",
  "spec-lang-testing",
  "spec-lang-types",

@@ -1,0 +1,27 @@
+// The rules that the sets name.
+state level: Int = 0;
+
+@why("filling")
+@uses(level.write)
+pub rule up() = {
+  level = level + 1;
+}
+
+@why("a user takes one litre")
+@uses(level.write)
+pub rule down() = {
+  level = level - 1;
+}
+
+@why("one litre is lost through a crack")
+@uses(level.write)
+pub rule leak() = {
+  level = level - 1;
+}
+
+// No set names it, so no law here is about it.
+@why("the level is set anew")
+@uses(level.write)
+pub rule reset() = {
+  level = 0;
+}

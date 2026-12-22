@@ -1,4 +1,4 @@
-//! Declarations. Pass 2 gives each a table entry and a name, pass 5 its signature, pass 6 its notes and body.
+//! Declarations. Pass 2 gives each a table entry and a name, pass 6 its signature, pass 7 its notes and body.
 //! Here is which function does each step for which kind; the functions are in one file per kind.
 
 mod app;
@@ -118,7 +118,7 @@ impl Lowerer {
         self.prog.qualified(self.prog.info(d))
     }
 
-    /// Pass 5: types of fields, parameters, states and results, and defaults.
+    /// Pass 6: types of fields, parameters, states and results, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
         let r = self.generics_of(decl).and_then(|generics| {
             self.generics = generics;
@@ -152,7 +152,7 @@ impl Lowerer {
         }
     }
 
-    /// Pass 6: notes and bodies.
+    /// Pass 7: notes and bodies.
     pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
         let r = self.generics_of(decl).and_then(|generics| {
             self.generics = generics;

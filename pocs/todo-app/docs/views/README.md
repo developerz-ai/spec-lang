@@ -13,7 +13,7 @@ The program: 9 modules, 7 types, 2 states, 9 functions, 8 rules, 10 tests, 7 law
 | effects | [effects.md](effects.md) | [json](effects.json) | 1 | 11 | 23 |
 | calls | [calls.md](calls.md) | [json](calls.json) | 1 | 25 | 44 |
 
-More in the same pages: the effects view also lists **33 pairs of rules whose order matters**; the call graph with tests and laws has **43 nodes, 124 edges**; [impact.md](impact.md) ([json](impact.json)) has one graph for each of the 26 declarations something depends on; [pseudo.md](pseudo.md) is every function and rule as pseudocode.
+More in the same pages: the effects view also lists **33 pairs of rules whose order matters**; the call graph with tests and laws has **43 nodes, 125 edges**; [impact.md](impact.md) ([json](impact.json)) has one graph for each of the 26 declarations something depends on; [pseudo.md](pseudo.md) is every function and rule as pseudocode.
 
 The explorer is [site/index.html](site/index.html): 65 files, one page per module and per declaration with its source, notes, diagrams, what it names, what depends on it and its tests and laws. Open it from a checkout; it loads one pinned script to draw Mermaid (`https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js`) and shows the diagram text without it.
 

@@ -1,0 +1,104 @@
+//! Small changes of a program, each a mistake somebody could make. A check that notices one says something about the
+//! place; a change that no check notices is a question nobody has answered.
+//!
+//! | Of | Gives | A check should |
+//! |---|---|---|
+//! | [`changes`] | a `fn` or a `rule` with one thing in it another | fail |
+//! | [`denials`] | a test, a law or a claim that asks for the opposite | fail: else it never came to that place |
+//! | [`specials`] | a branch on a value of an example, without the branch | be another than that example's |
+//!
+//! A mutant is a piece of text in place of another, so it can be shown, loaded like any edit, and applied. Nothing is
+//! run here. Whether a mutant is a program at all, loading it says.
+
+mod changes;
+mod denials;
+mod specials;
+mod walk;
+
+pub use changes::changes;
+pub use denials::denials;
+pub use specials::{Special, literals, specials};
+
+use spec_lang_ir::{DeclRef, Program};
+use spec_lang_syntax::Span;
+
+/// What kind of mistake.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Op {
+    /// `<` for `<=`: the edge itself falls on the other side.
+    Edge,
+    /// The opposite of a comparison or a condition.
+    Negate,
+    /// `or` for `and`, or one side alone.
+    Logic,
+    /// Another number, by one.
+    Number,
+    /// `-` for `+`, `+` for `*`.
+    Arithmetic,
+    /// `..<` for `..=`.
+    Range,
+    /// `true` for `false`.
+    Bool,
+    /// An empty text for a text.
+    Text,
+    /// Another variant of the type.
+    Variant,
+    /// `any` for `all`, `max` for `min`, `last` for `first`.
+    Method,
+    /// Two arguments in each other's place.
+    Arguments,
+    /// A guard that lets everybody pass.
+    GuardGone,
+    /// Two guards in the other order: another refusal when both refuse.
+    GuardOrder,
+    /// A statement that is not there.
+    StatementGone,
+    /// The opposite of what a check asks for.
+    Denial,
+}
+
+impl Op {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Op::Edge => "edge",
+            Op::Negate => "negate",
+            Op::Logic => "logic",
+            Op::Number => "number",
+            Op::Arithmetic => "arithmetic",
+            Op::Range => "range",
+            Op::Bool => "bool",
+            Op::Text => "text",
+            Op::Variant => "variant",
+            Op::Method => "method",
+            Op::Arguments => "arguments",
+            Op::GuardGone => "guard gone",
+            Op::GuardOrder => "guard order",
+            Op::StatementGone => "statement gone",
+            Op::Denial => "denial",
+        }
+    }
+}
+
+/// A program but for one piece of its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mutant {
+    pub op: Op,
+    /// The declaration it changes.
+    pub decl: DeclRef,
+    pub span: Span,
+    /// What stands there instead.
+    pub text: String,
+}
+
+impl Mutant {
+    /// What stands there in the program.
+    pub fn was<'p>(&self, p: &'p Program) -> &'p str {
+        p.snippet(self.span)
+    }
+
+    /// The text of the file it changes, with the change.
+    pub fn apply(&self, file: &str) -> Option<String> {
+        let (before, after) = (file.get(..self.span.lo as usize)?, file.get(self.span.hi as usize..)?);
+        Some([before, &self.text, after].concat())
+    }
+}

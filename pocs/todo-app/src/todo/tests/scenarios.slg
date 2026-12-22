@@ -15,6 +15,7 @@ test numbers_are_never_reused = {
   board.add("a") -> 1;
   board.add("b") -> 2;
   board.remove(2);
+  assert not (2 in board.tasks);
   board.add("c") -> 3;
 }
 

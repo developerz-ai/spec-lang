@@ -97,7 +97,7 @@ flowchart LR
   classDef type stroke:#7c3aed,stroke-width:1px
   class todo_model_Title,todo_model_Tag,todo_model_Status,todo_model_Priority,todo_model_Task type
 </pre>
-<h2>With tests and laws: 43 nodes (1 effect, 9 fn, 7 law, 8 rule, 2 state, 10 test, 6 type), 124 edges (28 calls, 15 constructs, 8 emits, 6 given, 4 matches, 17 reads, 2 sets, 37 traces, 7 writes)</h2>
+<h2>With tests and laws: 43 nodes (1 effect, 9 fn, 7 law, 8 rule, 2 state, 10 test, 6 type), 125 edges (28 calls, 15 constructs, 8 emits, 6 given, 4 matches, 18 reads, 2 sets, 37 traces, 7 writes)</h2>
 <pre class="mermaid">
 flowchart LR
   subgraph g_todo_board[&quot;todo.board&quot;]
@@ -248,6 +248,7 @@ flowchart LR
   todo_tests_scenarios_numbers_start_at_one -.-&gt;|&quot;reads&quot;| fx_out
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_remove
+  todo_tests_scenarios_numbers_are_never_reused -.-&gt;|&quot;reads&quot;| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so --&gt;|&quot;calls&quot;| todo_board_list
   todo_tests_scenarios_empty_board_says_so --&gt;|&quot;calls&quot;| todo_board_stats
   todo_tests_scenarios_empty_board_says_so -.-&gt;|&quot;reads&quot;| fx_out

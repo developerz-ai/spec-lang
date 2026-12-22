@@ -35,6 +35,7 @@ export function numbersAreNeverReused(w: World): null {
     () => 2n,
   );
   board.remove(w, 2n);
+  check.assert(!w.tasks.has(2n));
   check.gives(
     rt.int,
     () => board.add(w, "c"),
@@ -43,7 +44,7 @@ export function numbersAreNeverReused(w: World): null {
   return null;
 }
 
-/** test empty_board_says_so (todo/tests/scenarios.slg:21) */
+/** test empty_board_says_so (todo/tests/scenarios.slg:22) */
 export function emptyBoardSaysSo(w: World): null {
   board.list(w);
   board.stats(w);
@@ -51,21 +52,21 @@ export function emptyBoardSaysSo(w: World): null {
   return null;
 }
 
-/** test list_ranks_urgent_first (todo/tests/scenarios.slg:27) */
+/** test list_ranks_urgent_first (todo/tests/scenarios.slg:28) */
 export function listRanksUrgentFirst(w: World): null {
   board.list(w);
   check.assert(w.fx.out.text() === "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n");
   return null;
 }
 
-/** test list_all_and_by_tag (todo/tests/scenarios.slg:33) */
+/** test list_all_and_by_tag (todo/tests/scenarios.slg:34) */
 export function listAllAndByTag(w: World): null {
   board.list(w, true, rt.some("work"));
   check.assert(w.fx.out.text() === "3 [ ] urgent !high #work\n4 [x] finished #home #work\n");
   return null;
 }
 
-/** test done_and_reopen_move_once (todo/tests/scenarios.slg:39) */
+/** test done_and_reopen_move_once (todo/tests/scenarios.slg:40) */
 export function doneAndReopenMoveOnce(w: World): null {
   board.done(w, 2n);
   check.fails(rt.unit, () => board.done(w, 2n), "AlreadyDone");
@@ -75,7 +76,7 @@ export function doneAndReopenMoveOnce(w: World): null {
   return null;
 }
 
-/** test rename_keeps_the_rest (todo/tests/scenarios.slg:48) */
+/** test rename_keeps_the_rest (todo/tests/scenarios.slg:49) */
 export function renameKeepsTheRest(w: World): null {
   board.rename(w, 3n, "urgent, really");
   check.assert(
@@ -87,7 +88,7 @@ export function renameKeepsTheRest(w: World): null {
   return null;
 }
 
-/** test clear_removes_only_done (todo/tests/scenarios.slg:54) */
+/** test clear_removes_only_done (todo/tests/scenarios.slg:55) */
 export function clearRemovesOnlyDone(w: World): null {
   check.gives(
     rt.int,
@@ -100,7 +101,7 @@ export function clearRemovesOnlyDone(w: World): null {
   return null;
 }
 
-/** test unknown_numbers_are_refused (todo/tests/scenarios.slg:62) */
+/** test unknown_numbers_are_refused (todo/tests/scenarios.slg:63) */
 export function unknownNumbersAreRefused(w: World, no: bigint): null {
   if (no <= 4n) {
     return null;

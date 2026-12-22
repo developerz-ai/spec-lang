@@ -22,6 +22,7 @@ spec-lang-check = { path = "crates/check" }
 spec-lang-ident = { path = "crates/ident" }
 spec-lang-ledger = { path = "crates/ledger" }
 spec-lang-cache = { path = "crates/cache" }
+spec-lang-mutate = { path = "crates/mutate" }
 spec-lang-lir = { path = "crates/lir" }
 spec-lang-view = { path = "crates/view" }
 spec-lang-emit = { path = "crates/emit" }
@@ -31,6 +32,7 @@ spec-lang-emit-ruby = { path = "crates/emit-ruby" }
 spec-lang-emit-cpp = { path = "crates/emit-cpp" }
 spec-lang-verbs = { path = "crates/verbs" }
 spec-lang-mcp = { path = "crates/mcp" }
+spec-lang-lsp = { path = "crates/lsp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

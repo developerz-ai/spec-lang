@@ -1,0 +1,203 @@
+//! What could be written wrong in a `fn` or a `rule`.
+
+use crate::walk::{self, Node};
+use crate::{Mutant, Op};
+use spec_lang_ir::{DeclRef, NameTarget, Program, TypeDef};
+use spec_lang_syntax::ast::{Arg, BinOp, Body, CmpOp, Decl, Expr, ExprKind, Stmt, StmtKind, Tail, UnOp};
+use spec_lang_syntax::lexer::lex;
+use spec_lang_syntax::token::TokenKind;
+use spec_lang_syntax::{FileId, Span};
+
+/// Methods that take the same and give the same kind of thing.
+const LIKE: [(&str, &str); 4] = [("all", "any"), ("min", "max"), ("first", "last"), ("before", "after")];
+
+/// The mutants of `d`, in the order of its text; none for what is no `fn` or `rule` with a body of the language.
+pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
+    let (DeclRef::Fn(_) | DeclRef::Rule(_), Some(decl)) = (d, p.ast_of(d)) else { return Vec::new() };
+    let mut out = Changes { p, d, out: Vec::new() };
+    out.guards(decl);
+    if let Tail::Body(Body::Value(body)) = &decl.tail {
+        walk::value(body, &mut |node| out.node(node));
+    }
+    out.out
+}
+
+struct Changes<'p> {
+    p: &'p Program,
+    d: DeclRef,
+    out: Vec<Mutant>,
+}
+
+impl<'p> Changes<'p> {
+    fn put(&mut self, op: Op, span: Span, text: impl Into<String>) {
+        self.out.push(Mutant { op, decl: self.d, span, text: text.into() });
+    }
+
+    fn text(&self, e: &Expr) -> &'p str {
+        self.p.snippet(e.span)
+    }
+
+    /// Clauses are asked in their order, and the first that refuses says why.
+    fn guards(&mut self, decl: &Decl) {
+        let notes = decl.notes.iter().filter(|n| n.path.dotted() == "guard");
+        let clauses: Vec<&Arg> = notes.flat_map(|n| n.args.iter().flatten()).collect();
+        for (i, clause) in clauses.iter().enumerate() {
+            let ExprKind::Else(cond, _) = &clause.value.kind else { continue };
+            self.put(Op::GuardGone, cond.span, "true");
+            self.negated(cond);
+            walk::expr(cond, &mut |node| self.node(node));
+            if let Some(next) = clauses.get(i + 1) {
+                let between = Span::new(clause.span.file, clause.span.hi, next.span.lo);
+                let turned = [self.p.snippet(next.span), self.p.snippet(between), self.p.snippet(clause.span)];
+                // Clauses of two notes have the end of one between them, which is a text like any other here.
+                self.put(Op::GuardOrder, clause.span.to(next.span), turned.concat());
+            }
+        }
+    }
+
+    fn node(&mut self, node: Node<'_>) {
+        match node {
+            Node::Expr(e) => self.expr(e),
+            Node::Stmt { stmt, last } => self.stmt(stmt, last),
+        }
+    }
+
+    fn stmt(&mut self, s: &Stmt, last: bool) {
+        let can_go = match &s.kind {
+            // What it binds would be missing below.
+            StmtKind::Let { .. } | StmtKind::Match(_) => false,
+            StmtKind::Return(_) => !last,
+            _ => true,
+        };
+        if can_go {
+            self.put(Op::StatementGone, s.span, "");
+        }
+        if let StmtKind::If(i) = &s.kind {
+            self.negated(&i.cond);
+        }
+    }
+
+    /// The opposite of a condition, where changing its one comparison or taking its `not` away does not say it.
+    fn negated(&mut self, cond: &Expr) {
+        let said = matches!(&cond.kind, ExprKind::Compare(_, rest) if rest.len() == 1)
+            || matches!(cond.kind, ExprKind::Unary(UnOp::Not, _));
+        if !said {
+            self.put(Op::Negate, cond.span, format!("not ({})", self.text(cond)));
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        match &e.kind {
+            ExprKind::Compare(first, rest) => {
+                let mut left = &**first;
+                for (op, right) in rest {
+                    self.comparison(e, left, *op, right);
+                    left = right;
+                }
+            }
+            ExprKind::Binary(op, a, b) => self.binary(e, *op, a, b),
+            ExprKind::Unary(UnOp::Not, of) => self.put(Op::Negate, e.span, format!("({})", self.text(of))),
+            ExprKind::Num(n) => self.number(e, n),
+            ExprKind::Text(t) => self.put(Op::Text, e.span, if t.raw.is_empty() { "\"?\"" } else { "\"\"" }),
+            ExprKind::Name(name) if name == "true" => self.put(Op::Bool, e.span, "false"),
+            ExprKind::Name(name) if name == "false" => self.put(Op::Bool, e.span, "true"),
+            ExprKind::Name(_) => self.variant(e.span),
+            ExprKind::Field(_, name) => self.variant(name.span),
+            ExprKind::Cond(cond, ..) => self.negated(cond),
+            ExprKind::Call(callee, args) => self.call(callee, args),
+            _ => {}
+        }
+    }
+
+    /// Put `new` in place of the one word or sign between two operands.
+    fn operator(&mut self, op: Op, left: &Expr, right: &Expr, new: &str) {
+        let gap = Span::new(left.span.file, left.span.hi, right.span.lo);
+        let tokens = lex(FileId(0), self.p.snippet(gap));
+        let mut signs = tokens.iter().filter(|t| matches!(t.kind, TokenKind::Word | TokenKind::Punct(_)));
+        if let (Some(sign), None) = (signs.next(), signs.next()) {
+            self.put(op, Span::new(gap.file, gap.lo + sign.span.lo, gap.lo + sign.span.hi), new);
+        }
+    }
+
+    fn comparison(&mut self, whole: &Expr, left: &Expr, op: CmpOp, right: &Expr) {
+        let (edge, opposite) = match op {
+            CmpOp::Eq => (None, "!="),
+            CmpOp::Ne => (None, "=="),
+            CmpOp::Lt => (Some("<="), ">="),
+            CmpOp::Le => (Some("<"), ">"),
+            CmpOp::Gt => (Some(">="), "<="),
+            CmpOp::Ge => (Some(">"), "<"),
+            CmpOp::In => return self.put(Op::Negate, whole.span, format!("(not ({}))", self.text(whole))),
+        };
+        if let Some(edge) = edge {
+            self.operator(Op::Edge, left, right, edge);
+        }
+        self.operator(Op::Negate, left, right, opposite);
+    }
+
+    fn binary(&mut self, e: &Expr, op: BinOp, a: &Expr, b: &Expr) {
+        let (kind, new) = match op {
+            BinOp::Add => (Op::Arithmetic, "-"),
+            BinOp::Sub | BinOp::Mul => (Op::Arithmetic, "+"),
+            BinOp::And => (Op::Logic, "or"),
+            BinOp::Or | BinOp::Implies => (Op::Logic, "and"),
+            BinOp::RangeIncl => (Op::Range, "..<"),
+            BinOp::RangeExcl => (Op::Range, "..="),
+            _ => return,
+        };
+        self.operator(kind, a, b, new);
+        if matches!(op, BinOp::And | BinOp::Or) {
+            [a, b].into_iter().for_each(|side| self.put(Op::Logic, e.span, format!("({})", self.text(side))));
+        }
+    }
+
+    /// One more, with the unit it has.
+    fn number(&mut self, e: &Expr, n: &str) {
+        let digits = n.find(|c: char| !c.is_ascii_digit() && c != '_').unwrap_or(n.len());
+        if let Some(more) = n[..digits].replace('_', "").parse::<i128>().ok().and_then(|n| n.checked_add(1)) {
+            // `1.5` and `0xff` are no count.
+            if !n[digits..].starts_with(['.', 'x', 'b']) {
+                self.put(Op::Number, e.span, format!("{more}{}", &n[digits..]));
+            }
+        }
+    }
+
+    /// The next variant of the type that carries as little as this one.
+    fn variant(&mut self, word: Span) {
+        let Some(NameTarget::Variant(ty, tag)) = self.p.name_at(word.file, word.lo).map(|n| n.to) else {
+            return;
+        };
+        let TypeDef::Sum(of) = &self.p.ty(ty).def else { return };
+        let tag = tag as usize;
+        if of.get(tag).is_none_or(|v| !v.fields.is_empty()) {
+            return;
+        }
+        let others = of.iter().enumerate().filter(|(i, v)| *i != tag && v.fields.is_empty());
+        let next = others.clone().find(|(i, _)| *i > tag).or_else(|| others.clone().next());
+        if let Some((_, next)) = next {
+            self.put(Op::Variant, word, &next.name);
+        }
+    }
+
+    fn call(&mut self, callee: &Expr, args: &[Arg]) {
+        if let ExprKind::Field(_, method) = &callee.kind {
+            let like = LIKE.iter().find_map(|(a, b)| match method.name.as_str() {
+                name if name == *a => Some(*b),
+                name if name == *b => Some(*a),
+                _ => None,
+            });
+            if let Some(like) = like {
+                self.put(Op::Method, method.span, like);
+            }
+        }
+        if let [a, b] = args
+            && a.name.is_none()
+            && b.name.is_none()
+            && self.text(&a.value) != self.text(&b.value)
+        {
+            let between = Span::new(a.span.file, a.span.hi, b.span.lo);
+            let turned = [self.p.snippet(b.span), self.p.snippet(between), self.p.snippet(a.span)];
+            self.put(Op::Arguments, a.span.to(b.span), turned.concat());
+        }
+    }
+}

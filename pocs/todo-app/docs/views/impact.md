@@ -10,7 +10,7 @@ What may behave differently when a declaration changes: everything that names it
 | `apps.cpp.TodoCpp` | app | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `apps.ruby.TodoRuby` | app | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `apps.rust.TodoRust` | app | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `todo.board.tasks` | state | 11 | 0 | 8 | 10 | 7 | 0 | 4 | 30 | 0 |
+| `todo.board.tasks` | state | 12 | 0 | 8 | 10 | 7 | 0 | 4 | 30 | 0 |
 | `todo.board.next_no` | state | 2 | 0 | 1 | 9 | 5 | 0 | 4 | 20 | 0 |
 | `todo.board.has_tag` | fn | 1 | 0 | 1 | 3 | 1 | 0 | 4 | 9 | 0 |
 | `todo.board.add` | rule | 12 | 0 | 0 | 2 | 5 | 0 | 4 | 12 | 0 |
@@ -56,7 +56,7 @@ What may behave differently when a declaration changes: everything that names it
 
 ## `todo.board.tasks`
 
-**31 nodes (4 app, 7 law, 8 rule, 1 state, 10 test, 1 type), 103 edges (13 calls, 32 exposes, 4 given, 1 matches, 9 reads, 1 sets, 37 traces, 6 writes).**
+**31 nodes (4 app, 7 law, 8 rule, 1 state, 10 test, 1 type), 102 edges (11 calls, 32 exposes, 4 given, 1 matches, 10 reads, 1 sets, 37 traces, 6 writes).**
 
 ```mermaid
 flowchart RL
@@ -190,8 +190,7 @@ flowchart RL
   todo_laws_stored_under_its_number -->|"traces"| todo_board_remove
   todo_laws_stored_under_its_number -->|"traces"| todo_board_clear
   todo_tests_scenarios_numbers_start_at_one -->|"calls"| todo_board_add
-  todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
-  todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_remove
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_list_ranks_urgent_first -->|"given"| todo_board_three_open_one_done
@@ -1425,7 +1424,7 @@ flowchart RL
 
 ## `todo.model.TaskNo`
 
-**37 nodes (4 app, 3 fn, 7 law, 8 rule, 2 state, 10 test, 3 type), 83 edges (10 calls, 2 constructs, 20 exposes, 2 given, 5 reads, 2 sets, 28 traces, 13 uses, 1 writes).**
+**37 nodes (4 app, 3 fn, 7 law, 8 rule, 2 state, 10 test, 3 type), 84 edges (10 calls, 2 constructs, 20 exposes, 2 given, 6 reads, 2 sets, 28 traces, 13 uses, 1 writes).**
 
 ```mermaid
 flowchart RL
@@ -1554,6 +1553,7 @@ flowchart RL
   todo_tests_scenarios_numbers_start_at_one -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_remove
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_list_ranks_urgent_first -->|"given"| todo_board_three_open_one_done
@@ -1589,7 +1589,7 @@ flowchart RL
 
 ## `todo.model.Status`
 
-**37 nodes (4 app, 4 fn, 7 law, 8 rule, 1 state, 10 test, 3 type), 78 edges (14 calls, 10 constructs, 20 exposes, 6 given, 1 matches, 2 reads, 17 traces, 6 uses, 2 writes).**
+**37 nodes (4 app, 4 fn, 7 law, 8 rule, 1 state, 10 test, 3 type), 79 edges (14 calls, 10 constructs, 20 exposes, 6 given, 1 matches, 3 reads, 17 traces, 6 uses, 2 writes).**
 
 ```mermaid
 flowchart RL
@@ -1709,6 +1709,7 @@ flowchart RL
   todo_render_line -->|"calls"| todo_render_mark
   todo_tests_scenarios_numbers_start_at_one -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_list_ranks_urgent_first -->|"given"| todo_board_three_open_one_done
@@ -1889,7 +1890,7 @@ flowchart RL
 
 ## `todo.model.Task`
 
-**35 nodes (4 app, 3 fn, 7 law, 8 rule, 1 state, 10 test, 2 type), 51 edges (10 calls, 3 constructs, 4 exposes, 5 given, 8 reads, 12 traces, 4 uses, 5 writes).**
+**35 nodes (4 app, 3 fn, 7 law, 8 rule, 1 state, 10 test, 2 type), 52 edges (10 calls, 3 constructs, 4 exposes, 5 given, 9 reads, 12 traces, 4 uses, 5 writes).**
 
 ```mermaid
 flowchart RL
@@ -1988,6 +1989,7 @@ flowchart RL
   todo_render_line -.->|"uses"| todo_model_Task
   todo_tests_scenarios_numbers_start_at_one -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_list_ranks_urgent_first -->|"given"| todo_board_three_open_one_done

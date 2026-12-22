@@ -1,11 +1,11 @@
 //! A program on disk: its texts, its libraries and its lock file. Loading it
 //! has one path, and so has changing it.
 
-use crate::members;
+use crate::{git, members};
 use spec_lang_check::CheckFailure;
 use spec_lang_diag::Diag;
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{LibPath, LoadFailure, Program, Texts, load_texts, read_project};
+use spec_lang_ir::{LibPath, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::SourceMap;
 use spec_lang_types::Checked;
@@ -26,6 +26,10 @@ pub type Overlay = BTreeMap<PathBuf, Option<String>>;
 pub struct Project {
     /// The directory of its files and its lock file.
     dir: PathBuf,
+    /// The one file it is; `None` for all in the directory.
+    file: Option<PathBuf>,
+    /// Its directories that are not read for their names.
+    not_read: Vec<PathBuf>,
     libs: LibPath,
     texts: Texts,
     lock: Lock,
@@ -35,6 +39,8 @@ pub struct Project {
 #[derive(Debug)]
 pub struct Loaded<P = Program> {
     pub program: P,
+    /// The directories of the project that are not read for their names, `out`: what is in them is no part of it.
+    pub not_read: Vec<PathBuf>,
     /// The program lowers, so the states read from worlds are among its names.
     pub(crate) names_states: bool,
     moves: Moves,
@@ -133,8 +139,8 @@ impl Project {
 
     /// Read a project: a directory, or one `.slg` file.
     pub fn open(root: &Path) -> Result<Project, Stopped> {
-        let file = root.is_file().then(|| root.parent()).flatten();
-        let dir = file.unwrap_or(root).to_path_buf();
+        let file = root.file_name().filter(|_| root.is_file()).map(PathBuf::from);
+        let dir = file.as_ref().and(root.parent()).unwrap_or(root).to_path_buf();
         // Nobody commits while the files are read. Where files cannot be locked, nobody commits at all.
         let held = File::open(dir.join(Lock::FILE)).ok();
         held.iter().for_each(|f| drop(f.lock_shared()));
@@ -145,7 +151,40 @@ impl Project {
             Ok(None) => Lock::default(),
             Err(e) => return Err(Stopped::at(&path, e)),
         };
-        Ok(Project { dir, libs: LibPath::for_project(root), texts, lock })
+        // One that cannot be looked into holds nothing somebody expects to be read.
+        let not_read = not_read(root).unwrap_or_default();
+        Ok(Project { dir, file, not_read, libs: LibPath::for_project(root), texts, lock })
+    }
+
+    /// All that was read, to compare with another reading.
+    pub fn as_read(&self) -> (Texts, Lock) {
+        (self.texts.clone(), self.lock.clone())
+    }
+
+    /// Where it is on this machine, whatever it was called by.
+    pub(crate) fn place(&self) -> PathBuf {
+        let path = self.file.as_ref().map_or(self.dir.clone(), |file| self.dir.join(file));
+        fs::canonicalize(&path).unwrap_or(path)
+    }
+
+    /// The project as the commit `rev` has it, and that commit. A library is as it is now.
+    pub(crate) fn at(&self, rev: &str) -> Result<(Project, String), String> {
+        let commit = git::commit(&self.dir, rev)?;
+        let wanted = |path: &Path| match &self.file {
+            Some(file) => path == file || is_lock(path),
+            None => is_lock(path) || is_source(path),
+        };
+        let mut texts = git::files(&self.dir, &commit, wanted)?;
+        let lock = texts.remove(Path::new(Lock::FILE));
+        let lock = lock.map_or(Ok(Lock::default()), |text| Lock::read(&text))?;
+        let (dir, file, libs) = (self.dir.clone(), self.file.clone(), self.libs.clone());
+        Ok((Project { dir, file, not_read: Vec::new(), libs, texts, lock }, commit))
+    }
+
+    /// Whether a library the program uses is not as `commit` has it. One of another repository is as it is.
+    pub(crate) fn libraries_differ(&self, p: &Program, commit: &str) -> bool {
+        let used = p.libraries.iter().filter_map(|l| self.libs.find(&l.name));
+        used.into_iter().any(|dir| git::same_repository(&self.dir, &dir) && git::differs(&dir, commit))
     }
 
     /// The program with `edits`.
@@ -153,7 +192,8 @@ impl Project {
         let mut program = load_texts(&self.dir, &self.texts(edits), &self.libs).map_err(Stopped::loading)?;
         let names_states = members::name_states(&mut program);
         let lock = self.lock(edits).map_err(|why| Stopped::at(&self.dir.join(Lock::FILE), why))?;
-        Ok(Loaded { program, names_states, moves: Moves::new(lock.moves), index: OnceLock::new() })
+        let not_read = self.not_read.clone();
+        Ok(Loaded { program, not_read, names_states, moves: Moves::new(lock.moves), index: OnceLock::new() })
     }
 
     /// The texts with `edits`.
@@ -186,19 +226,24 @@ impl Project {
         if is_lock(path) { Some(self.lock.to_string()) } else { self.on_disk(path).cloned() }
     }
 
+    /// The directory of its files.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The path in the project of a file by the name a [`SourceMap`] shows it under.
-    pub(crate) fn path_of(&self, shown: &str) -> Option<PathBuf> {
+    pub fn path_of(&self, shown: &str) -> Option<PathBuf> {
         Path::new(shown).strip_prefix(&self.dir).ok().map(Path::to_path_buf)
     }
 
     /// [`Project::load`], and the program passes the check stage.
     pub fn check(&self, edits: &Overlay) -> Result<Loaded<Checked>, Stopped> {
-        let Loaded { program, names_states, moves, index } = self.load(edits)?;
+        let Loaded { program, not_read, names_states, moves, index } = self.load(edits)?;
         match spec_lang_check::check(program) {
-            Ok(program) => Ok(Loaded { program, names_states, moves, index }),
+            Ok(program) => Ok(Loaded { program, not_read, names_states, moves, index }),
             Err(failure) => {
                 let CheckFailure { prog: program, errors } = *failure;
-                Err(Stopped::Checking { loaded: Loaded { program, names_states, moves, index }, errors })
+                Err(Stopped::Checking { loaded: Loaded { program, not_read, names_states, moves, index }, errors })
             }
         }
     }

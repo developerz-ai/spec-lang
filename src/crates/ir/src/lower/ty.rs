@@ -2,16 +2,13 @@
 
 use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
-use super::decl::flatten_bar;
 use super::pattern::no_item_names;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::UnOp;
 use crate::ids::*;
-use crate::program::TypeDef;
 use crate::ty::{Claim, ClaimUse, TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
-use std::collections::BTreeSet;
 
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
@@ -113,38 +110,6 @@ impl Lowerer {
                 None => Err(IrError::unsupported(e.span, "this type")),
             },
         }
-    }
-
-    /// `a | b.c | Change`: rules, and rule-set types, flattened; each rule once, where it is first named.
-    pub(crate) fn rule_set(&self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
-        let cx = Cx::new(m, BodyKind::Value);
-        let mut alts = Vec::new();
-        flatten_bar(e, &mut alts);
-        let mut out = Vec::new();
-        for a in alts {
-            match self.binding_of(&cx, a) {
-                Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => out.push(r),
-                Some(Ok(Binding::Decl(DeclRef::Type(t)))) => match &self.prog.ty(t).def {
-                    TypeDef::Rules(set) => out.extend(set.rules.iter().copied()),
-                    _ => {
-                        return Err(IrError::error(
-                            "E-NAME-KIND",
-                            a.span,
-                            "a trace names rules or rule sets, not a type of values",
-                        ));
-                    }
-                },
-                Some(Ok(_)) => return Err(IrError::error("E-NAME-KIND", a.span, "not a rule")),
-                Some(Err(d)) => return Err(d),
-                None => match a.as_name() {
-                    Some(n) => return Err(self.unknown_name(&cx, n, a.span)),
-                    None => return Err(IrError::unsupported(a.span, "this member of a rule set")),
-                },
-            }
-        }
-        let mut seen = BTreeSet::new();
-        out.retain(|r| seen.insert(*r));
-        Ok(out)
     }
 }
 

@@ -274,7 +274,7 @@ fn positive(n: Int) -> Int = {
 }
 ```
 
-## `F-TEST` `W-LINT-NO-EXPECT`
+## `F-TEST` `W-LINT-NO-EXPECT` `W-LINT-NO-CHECK`
 
 > `@given(world)` then steps: `call;` is *when*; `call -> value;` is *when + then*; `call -> fail Err;` is a refusal
 

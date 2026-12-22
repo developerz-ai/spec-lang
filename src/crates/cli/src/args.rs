@@ -47,6 +47,14 @@ impl<'a> Args<'a> {
         self.values(flag).pop()
     }
 
+    /// How much a law or a property is tried. None at all would pass whatever it says.
+    fn tries(&self, flag: &str, default: u32) -> Result<u32, String> {
+        match self.number(flag, default)? {
+            0 => Err(format!("{flag}: at least 1, or nothing is tried")),
+            n => Ok(n),
+        }
+    }
+
     fn number<N: TryFrom<u64>>(&self, flag: &str, default: N) -> Result<N, String> {
         let Some(text) = self.value(flag) else { return Ok(default) };
         let n: u64 = text.parse().map_err(|_| format!("{flag}: not a number: {text}"))?;
@@ -62,13 +70,18 @@ impl<'a> Args<'a> {
         let d = Config::default();
         Ok(Config {
             seed: self.number("--seed", d.seed)?,
-            runs: self.number("--runs", d.runs)?,
-            traces: self.number("--traces", d.traces)?,
+            runs: self.tries("--runs", d.runs)?,
+            traces: self.tries("--traces", d.traces)?,
             steps: self.number("--steps", d.steps)?,
             prefix: d.prefix,
             jobs: self.number("--jobs", d.jobs)?.max(1),
             digests,
         })
+    }
+
+    /// The project, and the words after it, of a command that takes any number.
+    pub fn project_and_names(&self) -> Result<(PathBuf, &[&'a str]), String> {
+        self.project(usize::MAX)
     }
 
     /// The project, and the words after it, of a command that takes up to `others` more. The first word is the
@@ -124,6 +137,14 @@ mod tests {
     fn a_flag_is_no_value() {
         let line = words("--out --json");
         assert_eq!(Args::read(&line, &["--json"], &["--out"]).unwrap_err(), "--out needs a value");
+    }
+
+    #[test]
+    fn what_is_never_tried_is_no_pass() {
+        let config = |line: &str| Args::read(&words(line), &[], &SAMPLING).unwrap().config();
+        assert!(config("--runs 0").unwrap_err().contains("at least 1"));
+        assert!(config("--traces 0").unwrap_err().contains("at least 1"));
+        assert_eq!(config("--steps 0").unwrap().steps, 0, "a law of the start worlds alone");
     }
 
     #[test]

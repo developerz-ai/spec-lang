@@ -196,6 +196,14 @@ impl Diag {
         self
     }
 
+    /// Whether mending one mends the other: the same thing is wrong at the same place, whoever ran into it. A refuted
+    /// claim (`F-`) is refuted in its own way each time.
+    pub fn has_the_cause_of(&self, other: &Diag) -> bool {
+        !self.code.starts_with("F-")
+            && self.span.is_some()
+            && (self.code, self.span, &self.message) == (other.code, other.span, &other.message)
+    }
+
     pub fn with_note(mut self, note: impl Into<String>) -> Self {
         self.notes.push(note.into());
         self

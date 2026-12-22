@@ -1,0 +1,13 @@
+state level: Int = 0;
+
+pub rule up() = {
+  level = level + 1;
+}
+
+pub rule down() = {
+  level = level - 1;
+}
+
+pub rule leak() = {
+  level = level - 1;
+}

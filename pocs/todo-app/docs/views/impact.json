@@ -56,7 +56,7 @@
     },
     {
       "target": "todo.board.tasks",
-      "direct": ["todo.board.add", "todo.board.list", "todo.board.done", "todo.board.reopen", "todo.board.rename", "todo.board.remove", "todo.board.clear", "todo.board.stats", "todo.board.three_open_one_done", "todo.tests.scenarios.rename_keeps_the_rest", "todo.tests.scenarios.clear_removes_only_done"],
+      "direct": ["todo.board.add", "todo.board.list", "todo.board.done", "todo.board.reopen", "todo.board.rename", "todo.board.remove", "todo.board.clear", "todo.board.stats", "todo.board.three_open_one_done", "todo.tests.scenarios.numbers_are_never_reused", "todo.tests.scenarios.rename_keeps_the_rest", "todo.tests.scenarios.clear_removes_only_done"],
       "dependents": {
         "types": ["todo.laws.Change"],
         "rules": ["todo.board.add", "todo.board.list", "todo.board.done", "todo.board.reopen", "todo.board.rename", "todo.board.remove", "todo.board.clear", "todo.board.stats"],
@@ -68,9 +68,9 @@
       "generated": [],
       "counts": {
         "nodes": 31,
-        "edges": 103,
+        "edges": 102,
         "nodes_by_kind": {"app": 4, "law": 7, "rule": 8, "state": 1, "test": 10, "type": 1},
-        "edges_by_kind": {"calls": 13, "exposes": 32, "given": 4, "matches": 1, "reads": 9, "sets": 1, "traces": 37, "writes": 6}
+        "edges_by_kind": {"calls": 11, "exposes": 32, "given": 4, "matches": 1, "reads": 10, "sets": 1, "traces": 37, "writes": 6}
       }
     },
     {
@@ -471,9 +471,9 @@
       "generated": [],
       "counts": {
         "nodes": 37,
-        "edges": 83,
+        "edges": 84,
         "nodes_by_kind": {"app": 4, "fn": 3, "law": 7, "rule": 8, "state": 2, "test": 10, "type": 3},
-        "edges_by_kind": {"calls": 10, "constructs": 2, "exposes": 20, "given": 2, "reads": 5, "sets": 2, "traces": 28, "uses": 13, "writes": 1}
+        "edges_by_kind": {"calls": 10, "constructs": 2, "exposes": 20, "given": 2, "reads": 6, "sets": 2, "traces": 28, "uses": 13, "writes": 1}
       }
     },
     {
@@ -492,9 +492,9 @@
       "generated": [],
       "counts": {
         "nodes": 37,
-        "edges": 78,
+        "edges": 79,
         "nodes_by_kind": {"app": 4, "fn": 4, "law": 7, "rule": 8, "state": 1, "test": 10, "type": 3},
-        "edges_by_kind": {"calls": 14, "constructs": 10, "exposes": 20, "given": 6, "matches": 1, "reads": 2, "traces": 17, "uses": 6, "writes": 2}
+        "edges_by_kind": {"calls": 14, "constructs": 10, "exposes": 20, "given": 6, "matches": 1, "reads": 3, "traces": 17, "uses": 6, "writes": 2}
       }
     },
     {
@@ -534,9 +534,9 @@
       "generated": [],
       "counts": {
         "nodes": 35,
-        "edges": 51,
+        "edges": 52,
         "nodes_by_kind": {"app": 4, "fn": 3, "law": 7, "rule": 8, "state": 1, "test": 10, "type": 2},
-        "edges_by_kind": {"calls": 10, "constructs": 3, "exposes": 4, "given": 5, "reads": 8, "traces": 12, "uses": 4, "writes": 5}
+        "edges_by_kind": {"calls": 10, "constructs": 3, "exposes": 4, "given": 5, "reads": 9, "traces": 12, "uses": 4, "writes": 5}
       }
     },
     {

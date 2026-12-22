@@ -142,3 +142,23 @@ fn is_code(s: &str) -> bool {
     ["E-", "W-", "F-", "B-"].iter().any(|p| s.len() > p.len() && s.starts_with(p))
         && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
 }
+
+#[test]
+fn one_cause_is_one_code_message_and_place() {
+    let (_, at) = one_file("m.slg", "assert p.m == q.m;", 1);
+    let d = |code, what: &str, message: &str| Diag::error(code, at(what), message);
+    let first = d("E-NAME-UNKNOWN", "p.m", "P has no m");
+    assert!(d("E-NAME-UNKNOWN", "p.m", "P has no m").with_decl("m.b").with_note("x").has_the_cause_of(&first));
+    for other in [
+        d("E-RUNTIME", "p.m", "P has no m"),
+        d("E-NAME-UNKNOWN", "q.m", "P has no m"),
+        d("E-NAME-UNKNOWN", "p.m", "Q has no m"),
+    ] {
+        assert!(!other.has_the_cause_of(&first), "{other:?}");
+    }
+    // Two inputs that refute a claim are two findings, and nobody knows whether two errors without a place are one.
+    let refuted = d("F-TEST", "p.m == q.m", "is false");
+    assert!(!refuted.has_the_cause_of(&refuted.clone()));
+    let nowhere = Diag::load("no such file");
+    assert!(!nowhere.has_the_cause_of(&nowhere.clone()));
+}

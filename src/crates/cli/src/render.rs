@@ -5,14 +5,27 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_verbs::build::{Output, What};
+use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::Card;
 use spec_lang_verbs::{Loaded, Reply, Stopped};
 use std::borrow::Borrow;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Whether the reader of standard output went away.
+static GONE: AtomicBool = AtomicBool::new(false);
 
 /// Write to standard output; a reader that went away (`| head`) is not an error.
 pub fn emit(s: &str) {
-    let _ = std::io::stdout().lock().write_all(s.as_bytes());
+    let mut out = std::io::stdout().lock();
+    if out.write_all(s.as_bytes()).and_then(|()| out.flush()).is_err() {
+        GONE.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Whether to stop talking.
+pub fn nobody_reads() -> bool {
+    GONE.load(Ordering::Relaxed)
 }
 
 pub fn reply(reply: Reply) {
@@ -66,6 +79,32 @@ pub fn report(t: &Tested, sources: &SourceMap) -> String {
         out += &format!("{} damaged results are gone\n", trouble.damaged);
     }
     out + &trouble.unwritten.iter().map(|why| format!("no result is kept: {why}\n")).collect::<String>()
+}
+
+/// What no check notices, each with the checks that saw it.
+pub fn mutants(m: &Mutants) -> String {
+    let count = |f: &Fates, of: &str, none: &str| {
+        let noticed: usize = f.noticed.values().sum();
+        format!("{} {of}: {noticed} noticed, {} no program, {} {none}\n", f.tried(), f.refused, f.unnoticed.len())
+    };
+    let mut out = count(&m.changes, "changes of a fn or rule", "that no check notices");
+    out += &m.changes.unnoticed.iter().map(unnoticed).collect::<String>();
+    out += &count(&m.denials, "expectations turned to their opposite", "that pass as well");
+    out + &m.denials.unnoticed.iter().map(unnoticed).collect::<String>()
+}
+
+fn unnoticed(u: &Unnoticed) -> String {
+    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let is = if u.is.is_empty() { "nothing".into() } else { format!("`{}`", line(&u.is)) };
+    let seen = match &u.seen_by[..] {
+        [] => "no run saw a difference".to_string(),
+        by => {
+            let more = by.len().saturating_sub(3);
+            let more = if more == 0 { String::new() } else { format!(" and {more} more") };
+            format!("these saw a difference and pass: {}{more}", by[..by.len().min(3)].join(", "))
+        }
+    };
+    format!("  {}  {}  {}: `{}` as {is}\n      {seen}\n", u.at, u.decl, u.op, line(&u.was))
 }
 
 pub fn card(c: &Card) -> String {

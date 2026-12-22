@@ -84,6 +84,8 @@ impl Stopped {
 pub struct Diagnostics {
     said: Vec<Object>,
     codes: BTreeSet<&'static str>,
+    /// Those that a later one may say again, by their places.
+    causes: Vec<(Diag, usize)>,
 }
 
 impl Diagnostics {
@@ -103,6 +105,21 @@ impl Diagnostics {
                 *d = d.iter().filter(|(key, _)| *key != "lesson").map(|(key, v)| (key, v.clone())).collect();
             }
         }
+    }
+
+    /// Add what `check` ended with, and give its place in the list. One that is there already for the same cause gets
+    /// the check's name among its `related` instead.
+    pub fn of_check(&mut self, check: &str, d: &Diag, sources: &SourceMap) -> usize {
+        let there = self.causes.iter().find(|(earlier, _)| d.has_the_cause_of(earlier)).map(|(_, i)| *i);
+        if let Some((i, said)) = there.and_then(|i| Some((i, self.said.get_mut(i)?))) {
+            let mut related = said.get("related").and_then(Json::as_arr).unwrap_or_default().to_vec();
+            related.push(check.into());
+            *said = std::mem::take(said).set("related", related);
+            return i;
+        }
+        let i = self.push(d, sources);
+        self.causes.push((d.clone(), i));
+        i
     }
 
     /// Add one, and give its place in the list.

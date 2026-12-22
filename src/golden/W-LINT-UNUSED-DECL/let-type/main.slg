@@ -5,3 +5,5 @@ pub fn three() -> Int = {
   let x: Small = 3;
   return x;
 }
+
+test three_is_three = { assert three() == 3; }

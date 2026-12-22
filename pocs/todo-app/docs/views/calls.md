@@ -95,7 +95,7 @@ flowchart LR
 
 ## With tests and laws
 
-**43 nodes (1 effect, 9 fn, 7 law, 8 rule, 2 state, 10 test, 6 type), 124 edges (28 calls, 15 constructs, 8 emits, 6 given, 4 matches, 17 reads, 2 sets, 37 traces, 7 writes).**
+**43 nodes (1 effect, 9 fn, 7 law, 8 rule, 2 state, 10 test, 6 type), 125 edges (28 calls, 15 constructs, 8 emits, 6 given, 4 matches, 18 reads, 2 sets, 37 traces, 7 writes).**
 
 ```mermaid
 flowchart LR
@@ -247,6 +247,7 @@ flowchart LR
   todo_tests_scenarios_numbers_start_at_one -.->|"reads"| fx_out
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_remove
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_empty_board_says_so -.->|"reads"| fx_out

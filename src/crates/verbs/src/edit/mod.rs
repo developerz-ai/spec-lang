@@ -15,7 +15,7 @@ mod outcome;
 pub(crate) mod part;
 mod refused;
 mod relocate;
-mod rename;
+pub(crate) mod rename;
 mod request;
 mod step;
 mod text;
@@ -36,6 +36,7 @@ use step::{Act, Spot, Step};
 use text::Text;
 use tree::{At, File, Found, Tree};
 
+pub(crate) use named::give;
 pub use outcome::{Accepted, Came, Changed, Changes, Edited, Made, Others, Rerun, accept, edit};
 pub(crate) use refused::written;
 pub use refused::{Current, Refused};
@@ -58,7 +59,10 @@ pub struct Proposal {
 pub fn propose(project: &Project, unwritten: &Overlay, request: &Request) -> Result<Proposal, Refused> {
     let tree = Tree::of(&project.texts(unwritten));
     fresh::fresh(project, unwritten, &tree, request)?;
-    let refused = |errors: Vec<Diag>| Refused { errors, sources: texts(request), current: Vec::new() };
+    let refused = |errors: Vec<Diag>| Refused::new(errors, texts(request));
+    if let Some(why) = nothing_with(request) {
+        return Err(why);
+    }
     let called = named::called(project, unwritten, tree, request)?;
     let mut maker = Maker { tree: called.tree, request, targets: BTreeSet::new(), reworded: BTreeSet::new() };
     let (mut steps, mut files) = (Vec::new(), BTreeMap::new());
@@ -81,6 +85,32 @@ pub fn propose(project: &Project, unwritten: &Overlay, request: &Request) -> Res
     }
     edits.retain(|path, text| path == lock || project.on_disk(path) != text.as_ref());
     Ok(Proposal { edits, targets: maker.targets, reworded: maker.reworded, follow: called.follow })
+}
+
+/// A text of nothing in the place of something is most likely meant to take it out.
+fn nothing_with(request: &Request) -> Option<Refused> {
+    let is_empty = |e: &&Edit| e.change.with().is_some_and(|with| with.trim().is_empty());
+    let e = request.edits.iter().find(is_empty)?;
+    let taken_out = |e: &Edit| match &e.change {
+        // A declaration keeps its body.
+        Change::Replace { at, with } if with.trim().is_empty() && at.as_deref() != Some("body") => {
+            Edit { change: Change::Remove { at: at.clone() }, ..e.clone() }
+        }
+        _ => e.clone(),
+    };
+    let edits: Vec<Edit> = request.edits.iter().map(taken_out).collect();
+    let what = match &e.change {
+        Change::Replace { at: Some(at), .. } => format!("`{at}`"),
+        _ => format!("`{}`", e.target),
+    };
+    let why = if edits == request.edits {
+        "`with` has no text".to_string()
+    } else {
+        format!("`with` has no text: `remove` takes {what} out")
+    };
+    let instead = Request { edits, ..request.clone() };
+    let instead = (!instead.edits.iter().any(|e| is_empty(&e))).then_some(instead);
+    Some(Refused { instead, ..Refused::new(vec![error(&e.target, why)], texts(request)) })
 }
 
 /// The lock file without the names of declarations that were in `old` and are in no text now: another one that gets

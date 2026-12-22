@@ -45,6 +45,11 @@ const GROUPS: &[&[NoteSpec]] = &[
     vocabulary::SPECS,
 ];
 
+/// The notes of the language that this toolchain gives a meaning, each with the kinds it has one on.
+pub fn core_notes() -> impl Iterator<Item = (&'static str, &'static [&'static str])> {
+    GROUPS.iter().copied().flatten().filter(|s| !s.means_on.is_empty()).map(|s| (s.name, s.means_on))
+}
+
 fn core_note(name: &str) -> Option<&'static NoteSpec> {
     GROUPS.iter().copied().flatten().find(|s| s.name == name)
 }

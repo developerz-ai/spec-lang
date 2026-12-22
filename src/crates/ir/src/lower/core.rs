@@ -87,7 +87,7 @@ impl Lowerer {
         self.as_core(|lw| lw.declare_module(CORE, &source.vocab))
     }
 
-    /// Pass 5 for core: signatures, then the members of the built-in types, which name its types.
+    /// Pass 6 for core: signatures, then the members of the built-in types, which name its types.
     pub(super) fn core_signatures(&mut self, source: &CoreSource, decls: &[Entry<'_>]) {
         self.as_core(|lw| {
             decls.iter().for_each(|(d, decl)| lw.lower_signature(*d, decl));

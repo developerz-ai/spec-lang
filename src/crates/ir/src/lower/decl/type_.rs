@@ -40,6 +40,10 @@ impl Lowerer {
     /// Pass 4: what a `type` declaration is. Sum variants enter the scope here.
     pub(crate) fn classify_type(&mut self, t: TypeId, decl: &ast::Decl) {
         let m = self.prog.ty(t).info.module;
+        match self.generics_of(decl) {
+            Ok(generics) => self.prog.types[t.index()].generics = generics,
+            Err(e) => return self.err(e),
+        }
         let body = match (&decl.params, &decl.tail) {
             (Some(_), Tail::Semi) => {
                 self.prog.types[t.index()].def = TypeDef::Record(Vec::new());
@@ -54,9 +58,11 @@ impl Lowerer {
         let mut alts = Vec::new();
         flatten_bar(body, &mut alts);
         if alts.len() == 1 {
-            return; // an alias, lowered in pass 5
+            return; // an alias, lowered in pass 6
         }
-        if alts.iter().all(|a| matches!(a.kind, AK::Field(..))) {
+        // No variant is written `a.b`, so one such name says that all of them are rules and rule sets.
+        let dotted = |a: &&ast::Expr| matches!(a.kind, AK::Field(..));
+        if alts.iter().any(dotted) && alts.iter().all(|a| dotted(a) || a.as_name().is_some()) {
             self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
             return;
         }
@@ -131,18 +137,14 @@ impl Lowerer {
                 }
                 TypeDef::Sum(variants)
             }
-            TypeDef::Rules(_) => match body_expr(decl) {
-                Some(b) => TypeDef::Rules(TraceSet { rules: self.rule_set(m, b)?, writers: Vec::new() }),
-                None => TypeDef::Rules(TraceSet::default()),
-            },
+            // Known since pass 5.
+            TypeDef::Rules(set) => TypeDef::Rules(set),
             TypeDef::Alias(_) => match body_expr(decl) {
                 Some(b) => TypeDef::Alias(self.lower_ty(m, b)?),
                 None => return Err(IrError::unsupported(decl.span, "this form of `type`")),
             },
         };
-        let x = &mut self.prog.types[t.index()];
-        x.generics.clone_from(&self.generics);
-        x.def = def;
+        self.prog.types[t.index()].def = def;
         Ok(())
     }
 }

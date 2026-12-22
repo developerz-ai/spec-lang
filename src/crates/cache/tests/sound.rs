@@ -119,6 +119,7 @@ fn walk(program: &str, edits: usize, seed: u64) -> [usize; 3] {
         // On from here, or back to the start: old results meet programs they are not of, and programs they are.
         now = if rng.chance(1, 6) { first.clone() } else { next };
     }
+    eprintln!("{program}: {count:?}");
     count
 }
 

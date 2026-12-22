@@ -6,6 +6,7 @@ use super::request::Request;
 use super::tree::{At, Tree};
 use super::{Proposal, propose};
 use crate::reply::{Diagnostics, Reply};
+use crate::test::keys;
 use crate::{Loaded, Overlay, Project, Stopped};
 use spec_lang_cache::{Cost, Runs, Store};
 use spec_lang_diag::Diag;
@@ -13,7 +14,7 @@ use spec_lang_ident::{Handle, Hash};
 use spec_lang_ir::Program;
 use spec_lang_ir::refs::world_reads;
 use spec_lang_syntax::SourceMap;
-use spec_lang_testing::{Check, CheckResult, Config, Status, checks};
+use spec_lang_testing::{CheckResult, Config, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
@@ -135,7 +136,7 @@ fn strange(before: &Loaded<impl Borrow<Program>>, after: &Loaded<Checked>, propo
     let d = after.index().decls.iter().find(differs)?;
     let why =
         format!("`{}` would mean something else: a word in it is a name this edit gives to another thing", d.name);
-    Some(Refused { errors: vec![error(&d.name, why)], sources: SourceMap::new(), current: Vec::new() })
+    Some(Refused::new(vec![error(&d.name, why)], SourceMap::new()))
 }
 
 impl Changes {
@@ -234,11 +235,6 @@ fn new_warnings(before: Option<&Program>, after: &Program) -> Vec<Diag> {
     spec_lang_check::lint(after).into_iter().filter(is_new).collect()
 }
 
-fn keys(loaded: &Loaded<Checked>, config: &Config) -> BTreeMap<Check, Hash> {
-    let p = &loaded.program.prog;
-    checks(p).into_iter().map(|c| (c, spec_lang_cache::key(p, loaded.index(), c, config))).collect()
-}
-
 impl Edited {
     /// The request was carried out, and the program checks.
     pub fn accepted(&self) -> bool {
@@ -283,6 +279,7 @@ impl Edited {
             Came::Refused(r) => {
                 let current: Json = r.current.iter().map(Current::json).collect();
                 let result = result.set_opt("current", (!r.current.is_empty()).then_some(current));
+                let result = result.set_opt("instead", r.instead.as_ref().map(Request::json));
                 let diagnostics = Diagnostics::of(&r.errors, &r.sources);
                 Reply { verb: "edit", ok: false, program: None, result, diagnostics }
             }
@@ -297,7 +294,7 @@ impl Edited {
                 let mut diagnostics = Diagnostics::of(&m.warnings, sources);
                 let mut red = Vec::new();
                 for c in m.rerun.affected.iter().filter(|c| c.status != Status::Pass) {
-                    let found = c.diag.as_ref().map(|d| diagnostics.push(d, sources));
+                    let found = c.diag.as_ref().map(|d| diagnostics.of_check(&c.name, d, sources));
                     let status = c.status.as_str().to_lowercase();
                     red.push(Object::new().set("check", &c.name).set("status", status).set_opt("diagnostic", found));
                 }

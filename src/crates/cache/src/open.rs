@@ -31,6 +31,16 @@ impl<'p> Open<'p> {
         Open { program, check, at, entries }
     }
 
+    pub(crate) fn none(program: &'p Program, check: Check) -> Self {
+        Open { program, check, at: Hash([0; 32]), entries: Vec::new() }
+    }
+
+    /// Another one for other cases.
+    pub(crate) fn stamp(&self) -> String {
+        let each = self.entries.iter().filter_map(|e| Some(e.get("found")?.to_string()));
+        each.map(|found| Hash(sha256(&[found.as_bytes()])).to_string()).collect::<Vec<_>>().join(" ")
+    }
+
     /// The report of the run that broke the check when all it reads was as it is now.
     pub(crate) fn shown_as_it_was(&self, key: &Key, runner: &mut Runner<'_>, config: &Config) -> Option<CheckResult> {
         let entry = self.entries.iter().find(|e| is_of(e, key))?;

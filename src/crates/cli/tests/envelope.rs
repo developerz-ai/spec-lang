@@ -134,6 +134,35 @@ fn every_diagnostic_says_its_family_and_the_first_of_a_code_teaches_it() {
     }
 }
 
+/// Every check that comes to one line ends there for one reason: one diagnostic, to which each of them points. Two
+/// claims that are false are two findings.
+#[test]
+fn one_cause_is_said_once() {
+    let dir = out("cause");
+    std::fs::create_dir_all(&dir).unwrap();
+    let program = "\
+@cases(1 -> 1, 2 -> 1)
+fn grown(n: Int) -> Int = 170_141_183_460_469_231_731_687_303_715_884_105_727 + n;
+
+test one = {
+  grown(1) -> 1;
+}
+
+@cases(1 -> 1, 2 -> 1)
+fn twice(n: Int) -> Int = n * 2;
+";
+    std::fs::write(dir.join("m.slg"), program).unwrap();
+    let (reply, _) = ask("test", dir.to_str().unwrap(), &[]);
+    let checks = list(reply.get("result").unwrap(), "checks");
+    let place = |c: &Json| (text(c, "check").to_string(), c.get("diagnostic").and_then(Json::as_int).unwrap());
+    let places: std::collections::BTreeMap<String, i128> = checks.iter().map(place).collect();
+    let (first, others) = (places["m.grown case[0]"], [places["m.grown case[1]"], places["m.one"]]);
+    assert_eq!(others, [first; 2], "{reply}");
+    assert_ne!(places["m.twice case[0]"], places["m.twice case[1]"], "{reply}");
+    let related = list(&list(&reply, "diagnostics")[usize::try_from(first).unwrap()], "related");
+    assert_eq!(related, ["m.grown case[1]", "m.one"].map(Json::from));
+}
+
 /// One app is printed and the other is not: the reply has both, and is not `ok`.
 #[test]
 fn a_build_says_what_it_wrote_and_what_it_refused() {

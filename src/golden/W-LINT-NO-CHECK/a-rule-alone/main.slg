@@ -1,0 +1,2 @@
+state n: Int = 0; //~ W-LINT-NO-CHECK
+@why("One more is counted.") @uses(n.write) pub rule up() = { n = n + 1; }

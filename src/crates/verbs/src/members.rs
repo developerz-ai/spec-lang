@@ -30,7 +30,7 @@ pub(crate) fn name_states(p: &mut Program) -> bool {
 
 /// A parameter, or a field: a value that is given by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Slot {
+pub enum Slot {
     /// Of a `fn`, a rule or a test.
     Param(DeclRef, u32),
     /// Of a record.

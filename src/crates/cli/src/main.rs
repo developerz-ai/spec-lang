@@ -11,6 +11,7 @@ mod edit_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod lir_cmd;
+mod lsp_cmd;
 mod mcp_cmd;
 mod parse_cmd;
 mod render;
@@ -27,12 +28,18 @@ A project is a directory, or one .slg file. Without one: the nearest directory u
 else the current directory.
 
   init [<dir>]                     make a directory a project: a lock file, a small green program, a guide for agents
-  test [<project>]                 run every @cases, test and law
+  test [<project>] [<name>]...     run every @cases, test and law, or those a name means: a check, a module, or a
+                                   declaration, for every check that reaches it
     --seed <n>                     base seed (default 0)
     --runs <n>                     runs per property test (default 100)
     --traces <n>                   traces per law (default 200)
     --steps <n>                    steps per trace (default 40)
     --jobs <n>                     worker threads (default: every core); output does not depend on it
+    --since <commit>               only checks that could read something different since
+    --seeds <a>..=<b>              one seed after another, up to the first that turns something red
+    --on <target>                  then the same checks as that language's code, and where the two differ
+    --mutate                       then small mistakes in what is named, or everywhere: which does no check notice?
+    --watch                        again at every change of the project's files
     --deny warnings                lint warnings fail the run
     --no-cache                     run every check and keep no result; without it a check that passed runs again only
                                    when something it reads has changed
@@ -54,6 +61,8 @@ else the current directory.
 
   mcp [<project>]                  serve view, edit, test and build as tools over standard input and output, until it ends
 
+  lsp                              a language server on standard input and output, for an editor (editors/README.md)
+
   With --json, test, view, edit and build answer with one JSON object on one line (src/README.md, The reply).
 
   build --batch [<name>=]<project>... --target <t>|all... --out <dir>   the checks of many programs for many targets
@@ -69,11 +78,29 @@ fn main() -> ExitCode {
     ExitCode::from(with_stack(|| run(&argv)))
 }
 
+/// What [`USAGE`] says of one command: its lines, and those indented below them.
+fn usage_of(command: &str) -> String {
+    let mut of = "";
+    let its = USAGE.lines().filter(|line| {
+        if let Some(head) = line.strip_prefix("  ").filter(|rest| !rest.starts_with(' ')) {
+            of = head.split(' ').next().unwrap_or("");
+        }
+        of == command && !line.is_empty()
+    });
+    its.map(|line| format!("{line}\n")).collect()
+}
+
 fn run(argv: &[String]) -> u8 {
     let Some((command, args)) = argv.split_first() else {
         eprint!("{USAGE}");
         return 2;
     };
+    if args.iter().any(|a| a == "--help") || args.first().is_some_and(|a| a == "-h") {
+        let usage = usage_of(command);
+        eprint!("{}", if usage.is_empty() { USAGE } else { "" });
+        render::emit(&usage);
+        return if usage.is_empty() { 2 } else { 0 };
+    }
     let code = match command.as_str() {
         "init" => init_cmd::run(args),
         "test" => test_cmd::run(args),
@@ -81,6 +108,7 @@ fn run(argv: &[String]) -> u8 {
         "edit" => edit_cmd::run(args),
         "build" => build_cmd::run(args),
         "mcp" => mcp_cmd::run(args),
+        "lsp" => lsp_cmd::run(args),
         "lir" => lir_cmd::run(args),
         "parse" => parse_cmd::run(args),
         "fmt" => fmt_cmd::run(args),
