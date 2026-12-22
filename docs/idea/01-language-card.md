@@ -139,6 +139,7 @@ flow InviteLife(at: Invite.status);
 
 event published(post: Id[Post]);
 
+@access(posts[id].author == by)
 rule publish(by: Id[User], id: Id[Post]) = {
   posts[id].live = true;
   published.emit(id);
@@ -209,8 +210,8 @@ app Site(rules: [deliver, sweep]);
 | Lambda | `it` for one unnested argument, else `x => ...` |
 | Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
 | Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both) |
-| Fail | `fail Err`; `x else fail Err`; a failure passes up by itself |
-| Logic | `and or not implies`; `a <= b <= c` means both; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |
+| Fail | `fail Err`; `x else fail Err`; a failure passes up by itself. What stands right of `x else` is one value or a `fail`; an operator there needs brackets: `(m[k] else 0) + 1` |
+| Logic | `and or not implies`; `a <= b <= c` means both, and a chain runs one way, without `!=`; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |
 | Modulo, bits | `mod`, `band bor bxor shl shr` (`%` is only percent) |
 | Units | `10ms 60Hz 4KiB 80°C 70% 19.99USD 5u64`; compound `9.81[m/s²]`; `5m ± 0.1m` |
 | Text | `"hi {name}"`, `date"2026-11-24"`, `re"^a+$"`, `url"..."`, `b"..."` |

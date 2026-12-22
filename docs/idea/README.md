@@ -23,7 +23,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`14-systems.md`](14-systems.md) | A kernel, a database, and the compiler in itself: what is gained, what stays by hand. |
 | [`15-domain-tour.md`](15-domain-tour.md) | One short program per domain, web to robotics. |
 | [`16-corpus.md`](16-corpus.md) | Where small ideas became large code, counted, and eight cases where a language would not help. |
-| [`17-inspirations.md`](17-inspirations.md) | Ideas taken from languages, shells, maths and the sciences, and what was left behind. |
+| [`17-inspirations.md`](17-inspirations.md) | What other languages do best and regret: each idea, what became of it here, and what was turned away. |
 | [`18-prior-art.md`](18-prior-art.md) | Who tried, what happened, and the parts nobody seems to be doing. |
 | [`19-density-and-experiments.md`](19-density-and-experiments.md) | The metric, the control arms and the kill criteria. |
 | [`20-roadmap.md`](20-roadmap.md) | Cheapest disproof first. |
@@ -39,7 +39,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`30-type-rules.md`](30-type-rules.md) | Typing, effects and evaluation, precise enough to build one checker twice. |
 | [`31-dropping-down.md`](31-dropping-down.md) | A little backend code behind a contract, as C keeps a little assembly. |
 | [`32-build-layout.md`](32-build-layout.md) | Where generated software goes, compared with TypeScript. |
-| [`33-data-structures-and-algorithms.md`](33-data-structures-and-algorithms.md) | The collection is meaning, its storage is a plan; cost as a tested claim; what is taken from Haskell. |
+| [`33-data-structures-and-algorithms.md`](33-data-structures-and-algorithms.md) | The collection is meaning, its storage is a plan; cost as a tested claim; what stands in the place of a monad. |
 | [`34-hygiene.md`](34-hygiene.md) | RAII and the other habits of healthy programs: impossible to break, checked, derived, or still yours. |
 | [`35-packages.md`](35-packages.md) | Sharing ideas: source with laws, over git, and adding one runs none of its code. |
 | [`36-extending.md`](36-extending.md) | Words, policies, worlds and targets can be added; grammar cannot. What replaces macros and code generators. |

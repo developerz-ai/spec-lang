@@ -1,6 +1,6 @@
 # Data structures and algorithms
 
-> **Design.** What of it runs: [status](README.md#what-runs). How to write algorithms, who picks the data structure, how cost is claimed, and what is taken from Haskell. The programs parse; the logic of binary search, merge sort, tree insert, shortest paths and three-way merge was checked as Python transliterations against naive versions on 4,000 random inputs each.
+> **Design.** What of it runs: [status](README.md#what-runs). How to write algorithms, who picks the data structure, how cost is claimed, and what stands in the place of a monad. The programs parse; the logic of binary search, merge sort, tree insert, shortest paths and three-way merge was checked as Python transliterations against naive versions on 4,000 random inputs each.
 
 **Say what the collection means; let the compiler pick how it is stored; write the algorithm when it is yours.** Databases have done this for decades: a query says which rows, an index decides how.
 
@@ -138,7 +138,7 @@ law no_shortcut(g: Map[Int, List[Edge]], s: Int) =
 
 The reading is the textbook one. `min` then `remove` is what lets a backend use a heap.
 
-## Monads, Haskell, and what we take
+## What stands in the place of a monad
 
 A monad is one shape for "do this, then that, with something extra carried along". Haskell makes the shape a programmable type class. Here each "something extra" that matters has a fixed form, so there is one way to write it and nothing to stack.
 
@@ -157,21 +157,7 @@ A monad is one shape for "do this, then that, with something extra carried along
 | `do` notation | sequence | a block |
 | transformer stacks | several at once | effects and failures are sets, in no order |
 
-| Taken from Haskell and its family | Form |
-|---|---|
-| purity by default | `fn` writes nothing |
-| algebraic types and exhaustive `match` | `type A = B \| C(x: T)`; a missing case is an error |
-| properties (QuickCheck) | a `test` or `law` with parameters |
-| holes that report type and scope | `?name` |
-| equational reasoning | a law may be used by the optimiser as a rewrite, because it is checked |
-| total functions | termination is a claim |
-
-| Left out | Why |
-|---|---|
-| user-defined monads, higher-kinded types | many ways to write one thing; errors far from the cause; models mix the dialects |
-| type classes with instances anywhere | the meaning of `x == y` would depend on an import. Equality, order and hashing are structural |
-| laziness by default | cost and effects become hard to see; ranges and queries are lazy where it cannot be observed |
-| point-free style, custom operators | hard to edit locally |
+What else is taken from Haskell, Elixir, Erlang, OCaml, Clojure, Koka and Lean, and what is turned away, is in [17](17-inspirations.md) with its sources. The common thread is a functional core with effects at the edge, and here it is the only shape: a `fn` is the core, a `rule` is the edge of the state, a `task` is the edge of the world.
 
 Algebraic structures are ordinary values with laws, passed by name:
 
@@ -190,28 +176,6 @@ law empty_changes_nothing(a: Int) =
 ```
 
 The second law matters: `max` with an empty of 0 looks right and fails it at the first negative number. A lawful `join` is what lets a backend split the work across cores; without the law it runs left to right.
-
-## Elixir and the rest of the family
-
-| Language | Taken | Form here | Left out |
-|---|---|---|---|
-| Elixir | pipelines read in order of work | `xs.filter(...).sort(...)`: one call syntax | a second spelling for the same call |
-| | function heads that match | `match`, with every case covered | several heads spread over a file |
-| | `with`: a chain of steps that may fail | `else fail Err` on each step, or nothing: it passes up | - |
-| | changesets: valid or a list of reasons | types with claims, guards with named errors | a separate validation object |
-| | doctests | `@cases`, `test` beside the logic | - |
-| Erlang | isolated state, messages, let it fail | module-owned state, events, tasks that resume | untyped mailboxes, hot code loading |
-| | supervision trees | `@retry`, `exhausted:`, a `flow` deadline | restart as the cure for a logic error |
-| OCaml, F# | sums with exhaustive `match`; modules with signatures | the same; `pub` is the signature | functors |
-| F# | units of measure | units on every number | - |
-| Scala | one language for objects and functions | - | implicits, many styles |
-| Elm | no runtime exceptions; model, message, update | `rule`: state + event -> new state + effects | one fixed architecture |
-| Clojure | values apart from places; generative tests | `let` and `state`; property tests | macros, no static types |
-| Koka | effects in the type, inferred | `@uses` | user-defined handlers as control flow |
-| Gleam, ReScript | a small typed language on an existing runtime | a framework as backend | - |
-| Idris, Agda, Lean | types that state theorems; holes | claims, `?holes`, laws | proof terms as daily work |
-
-The common thread is functional core, effects at the edge. spec-lang makes that the only shape: a `fn` is the core, a `rule` is the edge of the state, a `task` is the edge of the world.
 
 ## Catalogue
 
@@ -237,4 +201,4 @@ The common thread is functional core, effects at the edge. spec-lang makes that 
 - `no_shortcut` calls `dist` for every pair, which is slow as a test, and it shows no path is too long without showing every reachable node is found.
 - Leaving out type classes means generic numeric code takes its operations as values, which is longer than in Haskell.
 - `@store`, `@steps` and `log2` are proposed here; neither the card nor [28](28-standard-library.md) lists them.
-- The family tables are background knowledge, not sourced line by line; [17](17-inspirations.md) holds the ones that were looked up.
+- The table of monads is background knowledge, not sourced line by line.

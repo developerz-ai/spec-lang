@@ -12,3 +12,4 @@ One record per one-way door: what was chosen, what was rejected, when to reopen.
 - [008 Libraries ship their spec](008-libraries-ship-their-spec.md)
 - [009 One compiler, any language](009-one-compiler-any-language.md)
 - [010 A built-in prover, checked by a small kernel](010-built-in-prover.md)
+- [011 Writes name their entries](011-writes-name-their-entries.md)

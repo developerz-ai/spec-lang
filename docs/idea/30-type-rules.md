@@ -97,6 +97,7 @@ T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
 T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
           e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
+          d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
 T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches
