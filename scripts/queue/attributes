@@ -1,0 +1,2 @@
+*.md merge=rows
+*.tsv merge=rows

@@ -15,14 +15,16 @@ const CHECK = `#!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fix= quick= result=
-while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; esac; shift; done
+while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) cp "$2" ../changed; shift ;; esac; shift; done
 [ -z "$fix" ] || sed -i 's/  */ /g' *.txt
-red=()
 word() { grep -l "$1" *.txt || true; }
+[ -z "$(word STOP)" ] || { echo "no space left"; exit 1; }
+red=()
 for f in $(word UGLY); do red+=("ugly $f"); done
 if [ -z "$quick" ]; then
   echo "run" >> ../runs
   for f in $(word BAD); do red+=("bad $f"); done
+  for f in pocs/*/; do mkdir -p "$f/tmp"; echo "built" > "$f/tmp/x"; done
   [ -z "$(word ONE)" ] || [ -z "$(word TWO)" ] || red+=("one and two")
   [ -z "$(word SLOW)" ] || { sleep 300 & echo $! > ../slow; wait; }
 fi
@@ -30,7 +32,7 @@ mkdir -p tmp
 { [ \${#red[@]} -eq 0 ] || printf 'wrong: %s\\n' "\${red[@]}"; } | tee tmp/log
 failed=$( { [ \${#red[@]} -eq 0 ] || printf '"%s",' "\${red[@]}"; } | sed 's/,$//')
 [ -z "$failed" ] || { echo '{"red": [{"leg": "toy", "failed": ['"$failed"'], "log": "'"$PWD/tmp/log"'"}]}' > "$result"; exit 1; }
-echo '{"red": []}' > "$result"
+echo '{"red": [], "flaky": ['"$([ -z "$(word FLAKY)" ] || echo '"x::y a_test"')"']}' > "$result"
 `;
 
 let home = "";
@@ -89,7 +91,7 @@ beforeEach(async () => {
   home = join(all, String(n++));
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(home, "scripts/lib"), { recursive: true });
-  for (const file of ["bin/take", "bin/land", "scripts/queue", "scripts/lib/lock.ts", "scripts/lib/files.ts"])
+  for (const file of ["bin/take", "bin/land", "scripts/queue", "scripts/tidy.ts", "scripts/lib/lock.ts", "scripts/lib/files.ts"])
     cpSync(join(ROOT, file), join(home, file), { recursive: true });
   writeFileSync(join(home, "bin/check"), CHECK);
   chmodSync(join(home, "bin/check"), 0o755);
@@ -116,6 +118,30 @@ describe("a landing", () => {
     expect([git("rev-parse", "HEAD"), git("status", "--porcelain"), git("branch", "--show-current")]).toEqual([head, "", "main"]);
   });
 
+  it("tells the gate which files it changes, ends its message as the repository wants it, and says what was red once", async () => {
+    git("config", "queue.trailer", "Checked-by: the queue");
+    await take("a");
+    writeFileSync(join(copy("a"), "a.txt"), "FLAKY\n");
+    writeFileSync(join(copy("a"), "base.txt"), "1\n");
+    const { out } = await land("a");
+    expect(read(join(home, "tmp/queue/changed")).split("\n")).toEqual(["a.txt", "base.txt"]);
+    expect(git("log", "-1", "--format=%B", "queue")).toBe("from a\n\nChecked-by: the queue");
+    expect(out).toContain("red once and then green: x::y a_test");
+  });
+
+  it("finds no folder that one before it left behind with nothing but what was built there", async () => {
+    await take("a");
+    await take("b");
+    mkdirSync(join(copy("a"), "pocs/new"), { recursive: true });
+    writeFileSync(join(copy("a"), "pocs/new/a.txt"), "a\n");
+    writeFileSync(join(copy("a"), "a.txt"), "BAD\n");
+    expect((await land("a")).code).toBe(1);
+    expect(existsSync(join(home, "tmp/queue/ground/pocs/new/tmp/x"))).toBe(true);
+    writeFileSync(join(copy("b"), "b.txt"), "b\n");
+    expect((await land("b")).code).toBe(0);
+    expect(existsSync(join(home, "tmp/queue/ground/pocs/new"))).toBe(false);
+  });
+
   it("that is red changes nothing and says what is red", async () => {
     await take("a");
     writeFileSync(join(copy("a"), "a.txt"), "BAD\n");
@@ -127,6 +153,16 @@ describe("a landing", () => {
     expect(read(join(copy("a"), "a.txt"))).toBe("BAD\n");
     writeFileSync(join(copy("a"), "a.txt"), "good now\n");
     expect((await land("a")).code).toBe(0);
+  });
+
+  it("whose gate stops without an answer is not called red", async () => {
+    await take("a");
+    writeFileSync(join(copy("a"), "a.txt"), "STOP\n");
+    const { code, out } = await land("a");
+    expect(code).toBe(1);
+    expect(out).toContain("bin/check stopped before it could say what is red");
+    expect(out).toContain("no space left");
+    expect(out).not.toContain("green without it");
   });
 
   it("of nothing says so", async () => {
@@ -168,6 +204,22 @@ describe("a copy", () => {
     const { commit, conflicts } = homeOf(copy("b")).queue.merged("b", copy("b"));
     expect([conflicts, git("show", `${commit}:a.txt`), git("show", `${commit}:b.txt`)]).toEqual([[], "a2", "b2"]);
     expect(onBranch("b.txt")).toBe("b");
+  });
+
+  it("that adds a row to a table goes with one that adds another in the same place, landing and taking", async () => {
+    const table = (...rows: string[]) => ["| Name | Is |", "|---|---|", ...rows.map((r) => `| ${r} |`), "", "## Limits", ""].join("\n");
+    await together({ a: { "index.md": table("x | 1") } });
+    const answers = await together({ a: { "index.md": table("x | 1", "a | 2") }, b: { "b.txt": "b\n" } });
+    expect([answers.a?.code, answers.b?.code]).toEqual([0, 0]);
+    await take("c");
+    writeFileSync(join(copy("c"), "index.md"), table("x | 1", "a | 2", "c | 3"));
+    writeFileSync(join(copy("a"), "index.md"), table("x | 1", "a | 2", "d | 4"));
+    writeFileSync(join(copy("b"), "index.md"), table("x | 1", "a | 2", "e | 5"));
+    await land("a", "d");
+    expect((await start(copy("b"), "take").done).code).toBe(0);
+    expect(read(join(copy("b"), "index.md"))).toBe(table("x | 1", "a | 2", "d | 4", "e | 5"));
+    expect((await land("c")).code).toBe(0);
+    expect(`${onBranch("index.md")}\n`).toBe(table("x | 1", "a | 2", "d | 4", "c | 3"));
   });
 
   it("that conflicts is refused, and marked by take", async () => {

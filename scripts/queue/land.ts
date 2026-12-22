@@ -27,7 +27,7 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  const { queue, copy } = home(ROOT);
+  const { queue, copy, trailer } = home(ROOT);
   if (values.status) {
     console.log(queue.status());
     return 0;
@@ -39,7 +39,11 @@ async function main(): Promise<number> {
     return 2;
   }
   if (copy === undefined) throw new Error("this is the repository itself; bin/take <name> makes a copy to work and land in");
-  const { landed, says } = await queue.land(copy, ROOT, `${message}\n`);
+  const { landed, says } = await queue.land(
+    copy,
+    ROOT,
+    trailer && !message.includes(trailer) ? `${message}\n\n${trailer}\n` : `${message}\n`,
+  );
   console.log(says);
   return landed ? take(ROOT, []) : 1;
 }

@@ -33,11 +33,19 @@ poc_spec() {
   slg=$(../../bin/toolchain)
   [ ! -d docs ] || texts+=(docs)
   step "spec parses" ../../bin/slg-check "${texts[@]}"
-  step "spec checks, lints and tests" "$slg" test src --deny warnings
-  step "generated code is current" bin/regen --check
+  step "spec checks, lints and tests, in a minute" checks "$slg"
+  [ ! -x bin/regen ] || step "generated code is current" bin/regen --check
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
   together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
+}
+
+# Somebody waits for these checks after every change, so they get a minute of processor time.
+checks() {
+  local code=0
+  (ulimit -t 60 && exec "$1" test src --deny warnings) || code=$?
+  [ "$code" -lt 128 ] || echo "the checks were ended: they take more than 60 seconds of processor time" >&2
+  return "$code"
 }
 
 poc_assets() {

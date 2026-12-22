@@ -6,7 +6,7 @@ import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
 import { matching, Tree } from "./inputs.ts";
-import { COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
+import { asked, COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { keep, reuse } from "./target.ts";
 import { type Cache, superseded } from "./tidy.ts";
@@ -197,8 +197,12 @@ describe("a leg in parts", () => {
 const testedBy = (l: Leg): string[] => l.run.filter((r) => r.includes("nextest")).flatMap((r) => r.match(/(?<=-p spec-lang-)\S+/g) ?? []);
 
 describe("the crates", () => {
-  it("are tested by one leg each", () => {
-    expect(LEGS.flatMap(testedBy).sort()).toEqual(CRATES);
+  it("are tested by one leg each, but for the runtimes of the printers", () => {
+    expect(
+      LEGS.filter((l) => l.name !== "rust-runtimes")
+        .flatMap(testedBy)
+        .sort(),
+    ).toEqual(CRATES);
   });
 
   it("know what they are built from, of their tests too", () => {
@@ -284,6 +288,30 @@ describe("what earlier runs built", () => {
     all.push(cache(4, "target-play", 1), cache(5, "green-rust-ir", 1), cache(6, "green-rust-ir", 2), cache(7, "target-rust-ir+rust-x", 1));
     expect(superseded(all, "a").map((c) => c.id)).toEqual([2]);
     expect(superseded(all, "b")).toEqual([]);
+  });
+});
+
+describe("a leg before a landing", () => {
+  it("is asked always, never, or when the landing changes the files it names", () => {
+    const [always, never, some] = [leg({ landing: true }), leg({}), leg({ landing: ["src/crates/{a,b}/**"] })];
+    const of = (changed?: string[]) => [always, never, some].map((l) => asked(l, changed));
+    expect(of(["docs/x.md"])).toEqual([true, false, false]);
+    expect(of(["docs/x.md", "src/crates/b/src/lib.rs"])).toEqual([true, false, true]);
+    expect(of()).toEqual([true, false, true]);
+  });
+
+  it("names files that are there", () => {
+    const files = treeFiles();
+    for (const l of LEGS)
+      for (const g of Array.isArray(l.landing) ? l.landing : [])
+        expect(`${l.name} ${g} ${matching([g], files).length > 0}`).toBe(`${l.name} ${g} true`);
+  });
+
+  it("the runtimes of the printers are tested by one of the two legs that share their crates", () => {
+    const crates = treeFiles().flatMap((f) => /^src\/crates\/(emit[^/]*)\/tests\/runtime\.rs$/.exec(f)?.[1] ?? []);
+    const [run = ""] = LEGS.find((l) => l.name === "rust-runtimes")?.run ?? [];
+    for (const crate of crates) expect(run).toContain(`-p spec-lang-${crate} `);
+    expect(crates.length).toBe(run.split(" -p ").length - 1);
   });
 });
 

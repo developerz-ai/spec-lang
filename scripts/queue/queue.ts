@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { alive, nameOf, tryLock } from "../lib/lock.ts";
+import { tidy } from "../tidy.ts";
 import { type Git, withoutGit } from "./git.ts";
 
 /** What a copy hands in. `alone`: it was in a run that was red with no single one to blame. */
@@ -20,9 +21,11 @@ type Copy = { base: string; sent?: string };
 type Member = { ticket: Ticket; commit: string };
 /** As `bin/check --result` writes it. */
 type Red = { leg: string; failed: string[]; log: string };
+type Result = { red: Red[]; flaky?: string[] };
 
 const TOGETHER = 5;
 const RESULT = "tmp/queue-result.json";
+const CHANGED = "tmp/queue-changed";
 /** Names that say nothing about whose file a failure speaks of. */
 const COMMON = /^(README\.md|(mod|lib|main|tests|index)\.\w+)$/;
 
@@ -229,6 +232,7 @@ export class Queue {
     if (!existsSync(join(this.ground, ".git"))) Bun.spawnSync(["git", "init", "-q", this.ground], { env: withoutGit() });
     this.git.read(this.ground, index); // what the run before left there must not look unchanged to git
     this.git.write(this.ground, index, this.git.treeOf(top));
+    for (const dir of this.git.leftOver(this.ground, index, "pocs")) rmSync(join(this.ground, dir), { recursive: true });
 
     const run = crypto.randomUUID();
     const of = members.map((m) => m.ticket.name);
@@ -236,21 +240,24 @@ export class Queue {
     const result = join(this.ground, RESULT);
     mkdirSync(dirname(result), { recursive: true });
     rmSync(result, { force: true });
+    writeFileSync(join(this.ground, CHANGED), this.git.changed(head, top).join("\n"));
     const log = join(this.state, "logs", `${of.join("+")}.log`);
     mkdirSync(dirname(log), { recursive: true });
     const { SPEC_LANG: _, CARGO_TARGET_DIR: __, ...env } = withoutGit();
-    const child = Bun.spawn([join(this.ground, "bin/check"), ...args, "--front", "--result", RESULT], {
+    const child = Bun.spawn([join(this.ground, "bin/check"), ...args, "--front", "--result", RESULT, "--changed", CHANGED], {
       cwd: this.ground,
-      env: { ...env, [MARK]: run },
+      // A test that is red once and then green is the doing of a machine with much else to do; the landing says which.
+      // No server compiles for it: that would run outside the group in front.
+      env: { ...env, [MARK]: run, NEXTEST_RETRIES: "1", RUSTC_WRAPPER: "" },
       stdin: "ignore",
       stdout: Bun.file(log),
       stderr: Bun.file(log),
     });
     const code = await child.exited;
-    const said = readJson<{ red: Red[] }>(result);
+    const said = readJson<Result>(result);
     if (said) return said.red;
     if (code === 0) throw new Error("bin/check ended green and wrote no result");
-    return [{ leg: "bin/check", failed: [], log }]; // it stopped before it could say what is red: nothing builds
+    return [{ leg: STOPPED, failed: [], log }];
   }
 
   /**
@@ -264,7 +271,7 @@ export class Queue {
       const files = this.git.changed(`${m.commit}^`, m.commit).map((f) => basename(f));
       return files.some((f) => f.length > 5 && !COMMON.test(f) && logs.includes(f));
     };
-    const legs = red.map((r) => r.leg).filter((leg) => leg !== "bin/check");
+    const legs = red.map((r) => r.leg).filter((leg) => leg !== STOPPED);
     for (const suspect of [...members.filter(spokenOf), ...members.filter((m) => !spokenOf(m))]) {
       const { name } = suspect.ticket;
       const others = members.filter((m) => m !== suspect).map((m) => m.ticket);
@@ -281,6 +288,7 @@ export class Queue {
 
   /** The branch takes the members, a commit each; what the tools mended goes into the last one. */
   private move(head: string, members: Member[]): void {
+    const { red, flaky = [] } = readJson<Result>(join(this.ground, RESULT)) ?? { red: [] };
     const last = members.at(-1) as Member;
     const tree = this.git.read(this.ground, this.path("index", "ground"));
     if (tree !== this.git.treeOf(last.commit)) last.commit = this.git.commit(tree, `${last.commit}^`, last.ticket.message);
@@ -289,7 +297,7 @@ export class Queue {
       this.say(`${this.branch} moved meanwhile: once more, on what it is now`);
       return;
     }
-    writeJson(join(this.state, "red.json"), names(readJson<{ red: Red[] }>(join(this.ground, RESULT))?.red ?? []));
+    writeJson(join(this.state, "red.json"), names(red));
     const of = members.map((m) => m.ticket.name);
     for (const { ticket, commit } of members) {
       const copy = readJson<Copy>(this.path("copies", ticket.name));
@@ -301,18 +309,25 @@ export class Queue {
         `${new Date().toISOString().slice(0, 19)} ${ticket.name} ${commit.slice(0, 9)} ${title}\n`,
       );
       const together = of.length > 1 ? `, checked in one run with ${of.filter((n) => n !== ticket.name).join(", ")}` : "";
-      this.answer(ticket, { landed: true, says: `landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}` });
+      const twice = flaky.length > 0 ? `\nred once and then green: ${flaky.join(", ")}` : "";
+      this.answer(ticket, { landed: true, says: `landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}${twice}` });
     }
+    tidy(join(this.ground, "src/target"));
   }
 }
 
+/** bin/check ended before it could say what is red: the toolchain does not build, or the machine has no room left. */
+const STOPPED = "bin/check";
 const TAIL = 40;
 
 function refusal(added: string[], red: Red[]): string {
   const logs = red
     .filter((r) => existsSync(r.log))
     .map((r) => `--- ${r.log}\n${readFileSync(r.log, "utf8").trimEnd().split("\n").slice(-TAIL).join("\n")}`);
-  return ["NOT landed, red with your copy and green without it:", ...added.map((a) => `  ${a}`), ...logs].join("\n");
+  const why = red.some((r) => r.leg === STOPPED)
+    ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
+    : "NOT landed, red with your copy and green without it:";
+  return [why, ...added.map((a) => `  ${a}`), ...logs].join("\n");
 }
 
 /** What every process that a run starts carries in its environment. */

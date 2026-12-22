@@ -1,7 +1,7 @@
 // Git for the queue: on the repository whose branch it lands on, with a folder and an index of their own for every call.
 // Nothing here touches that repository's checkout, its index or its HEAD.
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 export type Answer = { ok: boolean; out: string; err: string };
 
@@ -10,6 +10,13 @@ export function withoutGit(env: Record<string, string | undefined> = process.env
   return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("GIT_") || /^GIT_(AUTHOR|COMMITTER)_/.test(name)));
 }
 
+/** Tables are merged by their rows (rows.ts). Said at every call, so that no repository has to be set up for it. */
+const ROWS = [
+  ["core.attributesFile", join(import.meta.dir, "attributes")],
+  ["merge.rows.name", "tables, by their rows"],
+  ["merge.rows.driver", `'${process.execPath}' '${join(import.meta.dir, "rows.ts")}' %O %A %B %P`],
+].flatMap(([name, value]) => ["-c", `${name}=${value}`]);
+
 export class Git {
   constructor(private readonly dir: string) {}
 
@@ -17,7 +24,7 @@ export class Git {
     if (more.index) mkdirSync(dirname(more.index), { recursive: true });
     const env = { ...withoutGit(), ...(more.index ? { GIT_INDEX_FILE: more.index } : {}) };
     const place = more.cwd ? [`--work-tree=${more.cwd}`] : [];
-    const r = Bun.spawnSync(["git", `--git-dir=${this.dir}`, ...place, ...args], {
+    const r = Bun.spawnSync(["git", `--git-dir=${this.dir}`, ...ROWS, ...place, ...args], {
       cwd: more.cwd ?? this.dir,
       env,
       stdin: Buffer.from(more.input ?? ""),
@@ -55,6 +62,30 @@ export class Git {
   /** Makes what `read` saw in the folder into `tree`, and touches only the files that differ. */
   write(folder: string, index: string, tree: string): void {
     this.run(["read-tree", "--reset", "-u", tree], { cwd: folder, index });
+  }
+
+  /** Folders of `within` that hold nothing of the tree, only what git ignores: something built there keeps them alive. */
+  leftOver(folder: string, index: string, within: string): string[] {
+    const known = new Set<string>();
+    for (const file of this.run(["ls-files", "-z", within], { cwd: folder, index }).split("\0"))
+      for (let dir = dirname(file); dir !== "." && !known.has(dir); dir = dirname(dir)) known.add(dir);
+    const ignored = this.run(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", within], {
+      cwd: folder,
+      index,
+    });
+    const top = (path: string): string | undefined => {
+      const parent = dirname(path);
+      if (parent === "." || known.has(parent)) return undefined;
+      return top(parent) ?? parent;
+    };
+    return [
+      ...new Set(
+        ignored
+          .split("\0")
+          .filter(Boolean)
+          .flatMap((path) => top(path.replace(/\/$/, "")) ?? []),
+      ),
+    ];
   }
 
   /** Two commits merged, three ways; where they conflict the marks stand in the files of the tree. */

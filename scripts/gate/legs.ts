@@ -30,8 +30,8 @@ export type Leg = {
   run: string[];
   /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
   fix?: string[];
-  /** The queue asks this leg before a landing (scripts/queue/); CI asks every leg. */
-  landing?: true;
+  /** The queue asks this leg before a landing (scripts/queue/), or only before one that changes these files; CI asks every leg. */
+  landing?: true | string[];
   /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
   seconds: number;
   /** CI runs the leg in so many parts at once: `<name>.1of3`, whose commands get SHARD=1/3. */
@@ -84,6 +84,8 @@ function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, s
     inputs: [...compilerWithout([...others, ...SERVERS]), "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
     tools: ["compiler", ...tools],
     run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"}`],
+    // Every program is asked again in one language when the toolchain changes, in the others when their printer does.
+    landing: target === "ts" ? true : [`src/crates/${PRINTERS[target]}/**`, `libs/*/real/${target}/**`],
     seconds,
     shards,
   };
@@ -102,6 +104,9 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
     seconds,
   };
 }
+
+/** The tests about the files a printer carries into every app, some of them under sanitizers: a binary of its own in each crate. */
+const RUNTIMES = ["emit-rust", "emit-cpp"];
 
 /** The programs that the tests of the crates read. */
 const PROGRAMS = ["src/{corpus,golden}/**", "docs/learn/*.slg", "libs/**", "pocs/{todo-app,platformer}/src/**"];
@@ -211,9 +216,22 @@ export const LEGS: Leg[] = [
   tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
   tests("lir", ["lir"], PROGRAMS, [], 80),
-  tests("proof", ["proof"], [], [], 25),
-  tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 90),
-  tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 95),
+  { ...tests("proof", ["proof"], [], [], 25), landing: ["src/crates/{proof,wire}/**"] },
+  {
+    ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 85),
+    run: [`cd src && cargo nextest run --no-fail-fast ${packages(["emit", ...Object.values(PRINTERS)])} -E 'not binary(runtime)'`],
+    fix: ["find src/crates/emit-cpp/runtime -name '*.?pp' -exec clang-format -i --style=file:pocs/todo-app/gen/cpp/.clang-format {} +"],
+  },
+  {
+    ...tests("runtimes", RUNTIMES, ["libs/**"], ["cpp"], 60),
+    about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
+    run: [`cd src && cargo nextest run --no-fail-fast ${packages(RUNTIMES)} --test runtime`],
+    landing: RUNTIMES.map((crate) => `src/crates/${crate}/**`),
+  },
+  {
+    ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 95),
+    landing: ["src/crates/{cache,ident,verbs}/**"],
+  },
   tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], PROGRAMS, ["ruby"], 95),
   {
     name: "parser-diff",
@@ -290,6 +308,11 @@ export class UsageError extends Error {}
 
 /** A leg that takes seconds: nothing is compiled for it. */
 export const isQuick = (leg: Leg): boolean => leg.seconds <= 5 && leg.tools.length === 0;
+
+/** Whether the queue asks the leg before a landing that changes these files; not knowing them, it does. */
+export const asked = ({ landing }: Leg, changed?: string[]): boolean =>
+  landing === true || (landing !== undefined && (changed === undefined || matchingAny(landing, changed)));
+const matchingAny = (globs: string[], files: string[]): boolean => globs.some((g) => files.some((f) => new Bun.Glob(g).match(f)));
 
 /** The parts CI runs a leg in, each with a name and so a verdict of its own; the leg itself when it has one part. */
 export function parts(leg: Leg): Leg[] {

@@ -17,6 +17,11 @@ export function failures(log: string): string[] {
   return [...new Set(found)].sort();
 }
 
+/** Tests that were red and then green, where nextest was told to try again (NEXTEST_RETRIES). */
+export const secondTry = (log: string): string[] => [
+  ...new Set([...log.matchAll(/^\s*FLAKY \S+ \[[^\]]*\] (?:\(\s*\d+\/\d+\) )?spec-lang-(.+)$/gm)].map(([, test = ""]) => test)),
+];
+
 export function again(leg: string, command: string, log: string): string {
   const [test] = log.matchAll(TEST);
   if (test) return `bin/test ${test[1]} ${test[3]}`;

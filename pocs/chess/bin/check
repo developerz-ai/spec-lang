@@ -7,13 +7,6 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
 source ../../scripts/lib/poc.sh
 
-poc_spec() {
-  local slg
-  slg=$(../../bin/toolchain)
-  step "spec parses" ../../bin/slg-check src README.md findings.md
-  step "spec checks, lints and tests" "$slg" test src --deny warnings
-}
-
 poc_apps() { echo "no printed program yet"; }
 
 gate "$@"

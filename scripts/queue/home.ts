@@ -15,7 +15,8 @@ function git(folder: string, ...args: string[]): string | undefined {
   return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
 }
 
-export type Home = { queue: Queue; git: Git; folder: string; copy?: string };
+/** `trailer`: what every commit of the queue ends with (git config queue.trailer). */
+export type Home = { queue: Queue; git: Git; folder: string; copy?: string; trailer?: string };
 
 /** `root` is a copy or the repository itself. */
 export function home(root: string): Home {
@@ -31,7 +32,13 @@ export function home(root: string): Home {
   }
   const checkedOut = g.run(["worktree", "list", "--porcelain"]).split("\n").includes(`branch refs/heads/${branch}`);
   if (checkedOut) throw new Error(`${branch} is checked out, and a landing would move it under that checkout: git switch another branch`);
-  return { queue: new Queue(g, join(folder, "tmp/queue"), branch), git: g, folder, copy: from ? basename(root) : undefined };
+  return {
+    queue: new Queue(g, join(folder, "tmp/queue"), branch),
+    git: g,
+    folder,
+    copy: from ? basename(root) : undefined,
+    trailer: git(folder, "config", "queue.trailer"),
+  };
 }
 
 /** Where the copy of that name is. */

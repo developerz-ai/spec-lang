@@ -46,6 +46,7 @@ src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
+bin/tidy                  # frees the disk of what cargo built and will not read again
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
@@ -66,7 +67,7 @@ bin/land --status               # who is being checked, and who waits
 ```
 
 - Land small and whole: a step with its tests and docs. Go on working in the copy while it waits; what you write then stays yours.
-- What waits together is checked in one run, with the legs that have `landing: true` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
+- What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
 - Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
 - What git does not ignore is handed in: notes and logs go under `tmp/`.
 

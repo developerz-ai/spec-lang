@@ -4,9 +4,9 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
-import { again, failures } from "./again.ts";
+import { again, failures, secondTry } from "./again.ts";
 import { reads, Tree } from "./inputs.ts";
-import { isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
+import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
@@ -24,6 +24,7 @@ the one command that repeats it. CI runs the same legs from the same table (scri
   --jobs N    legs at once (default 2; each leg already uses every core)
   --verbose   stream each leg's output (one leg at a time) instead of keeping it in tmp/gate/logs/
   --landing   the legs the queue asks before a landing (scripts/queue/), of those named
+  --changed F the files the landing changes, a line each in F: legs that are asked for some files only
   --quick     those that take seconds and build nothing, of those named
   --result F  also write what is red to F, as JSON: {"red": [{"leg": .., "failed": [..], "log": ..}]}
 
@@ -110,6 +111,7 @@ async function main(): Promise<number> {
       fix: { type: "boolean" },
       front: { type: "boolean" },
       landing: { type: "boolean" },
+      changed: { type: "string" },
       quick: { type: "boolean" },
       result: { type: "string" },
     },
@@ -126,7 +128,8 @@ async function main(): Promise<number> {
   const jobs = Number(values.jobs);
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);
 
-  const legs = select(positionals).filter((l) => (l.landing || !values.landing) && (isQuick(l) || !values.quick));
+  const changed = values.changed === undefined ? undefined : readFileSync(values.changed, "utf8").split("\n").filter(Boolean);
+  const legs = select(positionals).filter((l) => (!values.landing || asked(l, changed)) && (isQuick(l) || !values.quick));
   if (values.fix) mend(legs);
   const tree = new Tree();
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
@@ -142,11 +145,12 @@ async function main(): Promise<number> {
   if (known.length > 0) console.log(`✔ unchanged since green: ${known.map((l) => l.name).join(", ")}`);
   const red: Red[] = [];
   const reds: Result[] = [];
+  const flaky: string[] = [];
   let latest = "";
   const finish = (): number => {
     // Whoever reads the end of the log, a person or bin/try, finds there what is red, not what was green after it.
     if (values.verbose) for (const r of reds.filter((r) => r.leg.name !== latest)) console.log(report(r, false));
-    if (values.result) writeFileSync(values.result, JSON.stringify({ red }));
+    if (values.result) writeFileSync(values.result, JSON.stringify({ red, flaky }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
   };
@@ -169,6 +173,7 @@ async function main(): Promise<number> {
       latest = leg.name;
       const r = await runLeg(leg, env, values.verbose);
       progress.end(leg.name, report(r, values.verbose));
+      flaky.push(...secondTry(plain(r.log)));
       if (r.failed !== undefined) {
         reds.push(r);
         red.push({ leg: leg.name, failed: failures(plain(r.log)), log: r.log });
