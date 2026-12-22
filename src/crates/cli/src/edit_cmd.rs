@@ -143,5 +143,9 @@ fn listed(c: &Changes) -> String {
             out += &format!("{what}: {}\n", names.join(", "));
         }
     }
+    for x in &c.taken {
+        out +=
+            &format!("{} is taken by an arm that does not name it, in {}\n  {}  {}\n", x.variant, x.decl, x.at, x.arm);
+    }
     out
 }

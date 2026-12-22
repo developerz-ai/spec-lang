@@ -33,8 +33,8 @@ pub(crate) fn words(p: &Program, what: Named) -> Result<Vec<Span>, String> {
     Ok(out)
 }
 
-/// The files of the project in which something is called `to` instead, and the declarations that call a parameter or
-/// a field so.
+/// The files of the project in which something is called `to` instead, and the declarations that call a variant, a
+/// parameter or a field so.
 pub(crate) fn rename(
     project: &Project,
     loaded: &Loaded,
@@ -56,9 +56,13 @@ pub(crate) fn rename(
     };
     let decls = p.modules.iter().flat_map(|m| &m.decls);
     let follow = match what {
-        // A name is hashed by what it means.
-        Named::Name(_) => Vec::new(),
-        Named::Param(..) | Named::Field(..) => decls.filter(holds).map(|d| p.qualified(p.info(*d))).collect(),
+        // A declaration and a local are hashed by what they are, the others by their names.
+        Named::Name(NameTarget::Decl(_) | NameTarget::Local(_) | NameTarget::Module(_) | NameTarget::Op(_)) => {
+            Vec::new()
+        }
+        Named::Name(NameTarget::Variant(..)) | Named::Param(..) | Named::Field(..) => {
+            decls.filter(holds).map(|d| p.qualified(p.info(*d))).collect()
+        }
     };
     for span in words {
         new.entry(span.file).or_default().push((span, to.to_string()));

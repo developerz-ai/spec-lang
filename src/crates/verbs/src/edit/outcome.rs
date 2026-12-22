@@ -3,6 +3,7 @@
 
 use super::refused::{Current, Refused, error, written};
 use super::request::Request;
+use super::taken::{Taken, taken};
 use super::tree::{At, Tree};
 use super::{Proposal, propose};
 use crate::repair::{Among, repair};
@@ -76,6 +77,8 @@ pub struct Changes {
     pub removed: Vec<String>,
     /// Those that only follow: they call something by its new name.
     pub follow: Vec<String>,
+    /// The arms that take a new variant of a sum without naming it.
+    pub taken: Vec<Taken>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,12 +93,16 @@ pub struct Changed {
 pub fn edit(project: &Project, unwritten: &Overlay, request: &Request, config: Config, store: &Store) -> Edited {
     let (edits, came) = match accept(project, unwritten, request) {
         Err(why) => (unwritten.clone(), Came::Refused(why)),
-        Ok(Accepted { proposal, after: Err(stopped), .. }) => {
-            let changes = Changes::between(project, unwritten, &proposal, request);
+        Ok(Accepted { proposal, before, after: Err(stopped) }) => {
+            let mut changes = Changes::between(project, unwritten, &proposal, request);
+            if let Stopped::Checking { loaded, .. } = &stopped {
+                changes.taken = taken_since(&before, loaded, request);
+            }
             (proposal.edits, Came::Stopped { stopped, changes })
         }
         Ok(Accepted { proposal, before, after: Ok(loaded) }) => {
-            let changes = Changes::between(project, unwritten, &proposal, request);
+            let mut changes = Changes::between(project, unwritten, &proposal, request);
+            changes.taken = taken_since(&before, &loaded, request);
             let mut rerun = with_stack(|| Rerun::of(before.as_ref().ok(), &loaded, config, store));
             if let Ok(project) = project.with(&proposal.edits) {
                 let changed: Vec<String> = changes.changed.iter().map(|c| c.decl.clone()).collect();
@@ -194,6 +201,7 @@ impl Changes {
             .set_opt("moved", some(self.moved.iter().map(moved).collect()))
             .set_opt("removed", some((&self.removed).into()))
             .set_opt("follow", some((&self.follow).into()))
+            .set_opt("taken", some(self.taken.iter().map(Taken::json).collect()))
     }
 }
 
@@ -231,6 +239,19 @@ fn program_of(before: &Result<Loaded<Checked>, Stopped>) -> Option<&Program> {
         Ok(b) => Some(&b.program.prog),
         Err(Stopped::Checking { loaded, .. }) => Some(&loaded.program),
         Err(Stopped::Loading { .. }) => None,
+    }
+}
+
+/// The arms that take a variant the program did not have before, whether or not it checked then or does now.
+fn taken_since(
+    before: &Result<Loaded<Checked>, Stopped>,
+    after: &Loaded<impl Borrow<Program>>,
+    request: &Request,
+) -> Vec<Taken> {
+    match before {
+        Ok(b) => taken(b, after, request),
+        Err(Stopped::Checking { loaded, .. }) => taken(loaded, after, request),
+        Err(Stopped::Loading { .. }) => Vec::new(),
     }
 }
 

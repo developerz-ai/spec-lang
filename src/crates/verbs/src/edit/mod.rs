@@ -18,6 +18,7 @@ mod relocate;
 pub(crate) mod rename;
 mod request;
 mod step;
+mod taken;
 mod text;
 pub(crate) mod tree;
 mod words;
@@ -41,6 +42,7 @@ pub use outcome::{Accepted, Came, Changed, Changes, Edited, Made, Others, Rerun,
 pub(crate) use refused::written;
 pub use refused::{Current, Refused};
 pub use request::{Change, Edit, OPS, Place, Request};
+pub use taken::Taken;
 
 /// The texts a request gives a project.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,7 +53,7 @@ pub struct Proposal {
     pub targets: BTreeSet<String>,
     /// Those of them whose words it changes, and not only what they are called or where they stand.
     pub reworded: BTreeSet<String>,
-    /// Those that call a parameter or a field by the new name it gives.
+    /// Those that call a variant, a parameter or a field by the new name it gives.
     pub follow: BTreeSet<String>,
 }
 

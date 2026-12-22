@@ -22,7 +22,7 @@ pub(super) struct Called {
     pub(super) tree: Tree,
     /// The target of each edit, by the name it has now.
     pub(super) names: Vec<String>,
-    /// The declarations that call a parameter or a field by its new name, by theirs.
+    /// The declarations that call a variant, a parameter or a field by its new name, by theirs.
     pub(super) follow: BTreeSet<String>,
 }
 

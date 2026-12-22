@@ -65,7 +65,7 @@ State is one of: `runs` or `refused`, with a program of `src/corpus/`, a case of
 | a line reads one way | JavaScript refuses [`a \|\| b ?? c`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing); Python calls `x < y > z` ["perfectly legal"](https://docs.python.org/3/reference/expressions.html) | brackets after `else`; a chain runs one way | taken: [4](#4-a-line-reads-one-way) |
 | a type lists its values | Swift's [`CaseIterable`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0194-derived-collection-of-enum-cases.md), Haskell's [`Bounded` and `Enum`](https://hackage.haskell.org/package/base/docs/Prelude.html) | `Func.values` | taken: [5](#5-a-type-lists-its-values) |
 | a red assert shows what it saw | [Spock](https://spockframework.org/spock/docs/2.3/spock_primer.html), Kotlin's [power-assert](https://kotlinlang.org/docs/power-assert.html) | the values, and the item that broke an `.all` | taken: [6](#6-a-red-assert-shows-what-it-saw) |
-| a new variant is asked about where a `_` takes it | Swift's [`@unknown default`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0192-non-exhaustive-enums.md), Clippy's [`wildcard_enum_match_arm`](https://rust-lang.github.io/rust-clippy/master/index.html) | `edit` names each such arm | taken: [7](#7-a-new-variant-names-the-arms-that-take-it) |
+| a new variant is asked about where a `_` takes it | Swift's [`@unknown default`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0192-non-exhaustive-enums.md), Clippy's [`wildcard_enum_match_arm`](https://rust-lang.github.io/rust-clippy/master/index.html) | `edit` names each such arm: [7](#7-a-new-variant-names-the-arms-that-take-it) | runs: `spec-lang edit` |
 | the tool writes the missing cases | Idris' [`:casesplit`](https://idris2.readthedocs.io/en/latest/tutorial/interactive.html); [Elm](https://github.com/elm/compiler/blob/master/compiler/src/Reporting/Error/Pattern.hs) lists them | an edit adds each arm with a hole | taken: [8](#8-a-missing-arm-comes-with-its-edit) |
 | two of one kind go by name | Swift: leave labels out only [when the arguments cannot be told apart in a useful way](https://www.swift.org/documentation/api-design-guidelines/) | neighbours of one type are passed by name | taken: [9](#9-neighbours-of-one-type-go-by-name) |
 | a small set is tried in full | Alloy's small scope; Lean's [`decide`](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/) | a property over 25 cases runs 25 | taken: [10](#10-a-small-set-is-tried-in-full) |
@@ -94,7 +94,7 @@ State is one of: `runs` or `refused`, with a program of `src/corpus/`, a case of
 
 ## The ten
 
-Each was tried on programs of the corpus and `pocs/`, by hand or by a script, on 2026-12-22. None of them needs a new form of the grammar. In each fence the first half is what is written today and passes, or fails with less to say.
+Each was tried on programs of the corpus and `pocs/`, by hand or by a script, on 2026-12-22. None of them needs a new form of the grammar. In each fence the first half is what is written today and passes, or fails with less to say; 7 is built.
 
 ### 1 A write names its entry
 
@@ -178,7 +178,7 @@ fn within_lease(l: Life, at: Seconds) -> Bool = match l {
 }
 ```
 
-A `_` is no mistake: the POCs end 36 matches with one, 28 of them in the sheet, so there is no lint. The moment to ask is the edit that adds the variant. Today its reply counts the checks that were affected, all of them green, and names none of the arms that now decide about the new one. `x.is(Running(_, until))` asks for one variant by name, so it is not in question.
+A `_` is no mistake: the POCs end 36 matches with one, 28 of them in the sheet, so there is no lint. The moment to ask is the edit that adds the variant: its reply names each arm that now decides about the new one, where it stands and what it says. `x.is(Running(_, until))` asks for one variant by name, so it is not in question.
 
 ### 8 A missing arm comes with its edit
 
