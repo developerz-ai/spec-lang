@@ -195,20 +195,11 @@ impl Mover<'_> {
 
     /// Whether a word means what it means through this `use` item of its module.
     fn leans(&self, u: &UseItem, w: &Word) -> bool {
-        let offered = |library: &str| match w.to {
-            NameTarget::Decl(d @ DeclRef::Handler(h)) => {
-                self.p.is_word(d) && self.p.library(library).is_some_and(|l| self.p.library_handlers(l).any(|x| x == h))
-            }
-            NameTarget::Decl(d) => self.p.is_word(d) && self.p.declared_by(self.p.info(d)) == library,
-            _ => false,
-        };
-        match u {
-            UseItem::Module { module, .. } => {
-                let through = !w.label && w.to == NameTarget::Module(*module);
-                through || self.p.module(*module).library.as_deref().is_some_and(offered)
-            }
+        let word = declared(w.to).is_some_and(|d| self.p.comes_through(d, u));
+        word || match u {
+            UseItem::Module { module, .. } => !w.label && w.to == NameTarget::Module(*module),
             UseItem::Decl { decl, .. } => w.qualifier.is_none() && !w.label && declared(w.to) == Some(*decl),
-            UseItem::Vocabulary { name, .. } => offered(name),
+            UseItem::Vocabulary { .. } => false,
         }
     }
 

@@ -1,0 +1,11 @@
+handler mail {
+  rule send(to: Text);
+}
+
+handler Empty() = { } //~ E-LIB-FORM
+
+handler Assigned(all: mut List[Text] = []) = { all.push("x"); } //~ E-LIB-FORM
+
+handler Unborn(all: mut List[Text]) = { mail.send(to) -> all.push(to); } //~ E-LIB-FORM
+
+handler Untyped(all) = { mail.send(to) -> fail Down; } //~ E-LIB-FORM

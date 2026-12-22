@@ -1,0 +1,43 @@
+// Which pretend answers never hangs on the order they are declared in: the only one that can, or the one a test names.
+@uses(mail.write)
+handler mail {
+  @uses(mail.write)
+  rule send(to: Text);
+}
+
+handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
+
+handler Down(why: Text = "strike") = { mail.send(to) -> fail Unreachable(why); }
+
+handler post {
+  rule bring(to: Text);
+}
+
+handler Late(by: Int, brought: mut Int = by) = { post.bring(to) -> fail Unreachable(by); }
+
+@uses(mail.write)
+rule greet() = { mail.send("ana"); } //~ E-NAME-AMBIG
+
+rule carry() = { post.bring("ana"); } //~ E-NAME-AMBIG
+
+test either = {
+  greet();
+  assert true;
+}
+
+@given(Kept())
+test named = {
+  greet();
+  assert true;
+}
+
+@given(Down())
+test refused = { greet() -> fail Unreachable("strike"); }
+
+test untold = {
+  carry();
+  assert true;
+}
+
+@given(Late(by: 3))
+test told = { carry() -> fail Unreachable(3); }

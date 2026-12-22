@@ -1,0 +1,25 @@
+// One note for each type an argument may have.
+
+type Level = low | high(by: 1..=3);
+type Even = Int where self mod 2 == 0;
+
+@allows(rule)
+note room(size: 1..=9, name: Text = "hall", open: Bool = true);
+
+@allows(rule)
+note level(is: Level);
+
+@allows(rule)
+note keyed(by: Name);
+
+@allows(rule)
+note listed(first: Int, others: List[Name]);
+
+@allows(rule)
+note per(key: Expr[Int]);
+
+@allows(rule)
+note even(n: Even);
+
+@allows(on)
+note bell(times: Int);

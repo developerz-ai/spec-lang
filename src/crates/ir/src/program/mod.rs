@@ -166,6 +166,33 @@ impl Program {
         }
     }
 
+    pub(crate) fn info_mut(&mut self, d: DeclRef) -> &mut DeclInfo {
+        match d {
+            DeclRef::Type(i) => &mut self.types[i.index()].info,
+            DeclRef::Const(i) => &mut self.consts[i.index()].info,
+            DeclRef::State(i) => &mut self.states[i.index()].info,
+            DeclRef::Fn(i) => &mut self.fns[i.index()].info,
+            DeclRef::Rule(i) => &mut self.rules[i.index()].info,
+            DeclRef::Test(i) => &mut self.tests[i.index()].info,
+            DeclRef::Law(i) => &mut self.laws[i.index()].info,
+            DeclRef::App(i) => &mut self.apps[i.index()].info,
+            DeclRef::Event(i) => &mut self.events[i.index()].info,
+            DeclRef::Flow(i) => &mut self.flows[i.index()].info,
+            DeclRef::Handler(i) => &mut self.handlers[i.index()].info,
+            DeclRef::Pretend(i) => &mut self.pretends[i.index()].info,
+            DeclRef::Note(i) => &mut self.notes[i.index()].info,
+            DeclRef::Kind(i) => &mut self.kinds[i.index()].info,
+            DeclRef::Device(i) => &mut self.devices[i.index()].info,
+        }
+    }
+
+    /// Every note of a library or a program on `d`, in written order: what calls it (`@on`), then the others.
+    pub fn note_uses(&self, d: DeclRef) -> Vec<&NoteUse> {
+        let triggers = if let DeclRef::Rule(r) = d { self.rule(r).triggers.as_slice() } else { &[] };
+        let app = if let DeclRef::App(a) = d { self.app(a).notes.as_slice() } else { &[] };
+        triggers.iter().filter_map(Trigger::word).chain(app).chain(&self.info(d).words).collect()
+    }
+
     /// The kind a source declares it with: `rule`, `task`, `layout`.
     pub fn kind_of(&self, d: DeclRef) -> &'static str {
         match d {
@@ -259,14 +286,32 @@ impl Program {
 
     /// The handlers a module that uses a library may call: its own, then those it offers from others.
     pub fn library_handlers(&self, library: &Library) -> impl Iterator<Item = HandlerId> {
-        let words = self.words(library);
-        words.handlers.iter().chain(&words.offers).copied()
+        self.words(library).offered()
     }
 
-    /// Whether `d` is a word a library adds to the language, which no module has among its declarations.
+    /// Whether `d` belongs to the words a library adds to the language, which no module has among its declarations.
     pub fn is_word(&self, d: DeclRef) -> bool {
+        let module = self.module(self.info(d).module);
         let word = matches!(d, DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_) | DeclRef::Kind(_));
-        word && self.module(self.info(d).module).library.is_some()
+        module.library.is_some() && (word || module.words.decls.contains(&d))
+    }
+
+    /// Whether the word `d` goes by its bare name in a module because of its `use` item `u`.
+    pub fn comes_through(&self, d: DeclRef, u: &UseItem) -> bool {
+        let from = match u {
+            UseItem::Module { module, .. } => *module,
+            UseItem::Vocabulary { name, .. } => match self.library(name) {
+                Some(library) => library.module,
+                None => return false,
+            },
+            UseItem::Decl { .. } => return false,
+        };
+        let words = &self.module(from).words;
+        match d {
+            DeclRef::Handler(h) => words.offered().any(|x| x == h),
+            DeclRef::Note(_) | DeclRef::Pretend(_) | DeclRef::Kind(_) => self.info(d).module == from,
+            _ => words.decls.contains(&d),
+        }
     }
 
     /// Who declares a word: a library by its name, a program's own module by its.
@@ -275,7 +320,14 @@ impl Program {
         m.library.as_deref().unwrap_or(&m.name)
     }
 
-    /// The pretend the engine runs for a handler when no test installs another.
+    /// The pretends of a handler that could answer unasked: declared in its module, and with nothing to be told.
+    pub fn ready_pretends(&self, h: HandlerId) -> Vec<PretendId> {
+        let home = self.handler(h).info.module;
+        let all = (0..).map(PretendId).zip(&self.pretends).filter(|(_, p)| p.handler == h && p.info.module == home);
+        all.filter(|(_, p)| p.config.iter().all(|c| c.default.is_some())).map(|(id, _)| id).collect()
+    }
+
+    /// The pretend the engine runs for a handler when no test names one: the only one that could.
     pub fn pretend_of(&self, h: HandlerId) -> Option<&Pretend> {
         self.handler(h).pretend.map(|p| self.pretend(p))
     }
@@ -308,7 +360,7 @@ pub struct Module {
     pub decls: Vec<DeclRef>,
     /// The library this module is; `None` for the project's own.
     pub library: Option<String>,
-    /// The kinds, notes, handlers and app shape it declares. They are not among its `decls`.
+    /// The kinds, notes, handlers and app shape it declares. Those of a library are not among its `decls`.
     pub words: Words,
     /// The file as parsed: a library's is its `contract.slg`, core's its `vocab.slg`. `None` for a library without one.
     pub ast: Option<Arc<ast::File>>,
@@ -344,7 +396,18 @@ pub struct Words {
     pub handlers: Vec<HandlerId>,
     /// Handlers of other libraries it offers: `use cli.out;`.
     pub offers: Vec<HandlerId>,
+    pub pretends: Vec<PretendId>,
     pub app: Option<AppShape>,
+    /// The types and functions of a `vocab.slg`: what its words are made of, and with `pub` a name for whoever uses the
+    /// library. In the tables they stand behind the declarations of the program.
+    pub decls: Vec<DeclRef>,
+}
+
+impl Words {
+    /// The handlers it gives: its own, then those of others.
+    pub fn offered(&self) -> impl Iterator<Item = HandlerId> {
+        self.handlers.iter().chain(&self.offers).copied()
+    }
 }
 
 /// What one `use` bound.

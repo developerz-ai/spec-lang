@@ -7,6 +7,7 @@ mod support;
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{DeclRef, LibPath, NameTarget, Program, load_sources_with};
 use spec_lang_syntax::Span;
+use spec_lang_syntax::ast::{Decl, Tail};
 use std::collections::HashSet;
 use std::path::Path;
 use support::*;
@@ -190,19 +191,21 @@ fn renamed(dir: &Path, p: &Program, rename: impl Fn(&NameTarget, Span) -> Option
     }
 }
 
+/// The parameters of a declaration, and those of the operations of a handler.
+fn params_of(d: &Decl) -> Vec<Span> {
+    let operations: &[Decl] = if let Tail::Children(c) = &d.tail { c } else { &[] };
+    let own = d.params.iter().flatten().map(|x| x.name.span);
+    own.chain(operations.iter().flat_map(params_of)).collect()
+}
+
 /// Every local of a program at once, but its parameters: a caller writes those.
 #[test]
 fn renamed_locals_change_no_hash() {
     let mut words = 0;
     for (name, dir) in corpus() {
         let p = load(&dir);
-        let params: HashSet<Span> = p
-            .modules
-            .iter()
-            .flat_map(|m| &m.decls)
-            .filter_map(|d| p.ast_of(*d)?.params.as_ref())
-            .flat_map(|params| params.iter().map(|x| x.name.span))
-            .collect();
+        let decls = p.modules.iter().flat_map(|m| &m.decls);
+        let params: HashSet<Span> = decls.filter_map(|d| p.ast_of(*d)).flat_map(params_of).collect();
         let count = std::cell::Cell::new(0);
         let new = renamed(&dir, &p, |to, word| match to {
             NameTarget::Local(bound) if !params.contains(bound) && !["it", "self"].contains(&p.snippet(word)) => {

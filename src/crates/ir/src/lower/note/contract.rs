@@ -1,9 +1,11 @@
 //! What a call needs, gives and touches: `@pre`, `@post`, `@guard`, `@fails`, `@uses`.
 
-use super::{NoteSpec, note_args};
+use super::NoteSpec;
+use super::args::{Takes, clauses};
 use crate::error::IrError;
-use crate::ids::{DeclRef, ModuleId};
+use crate::ids::{DeclRef, HandlerId, ModuleId};
 use crate::lower::Lowerer;
+use crate::lower::core::CORE;
 use crate::lower::cx::R;
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
@@ -11,51 +13,77 @@ use crate::program::Module;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 pub(super) const SPECS: &[NoteSpec] = &[
-    NoteSpec { name: "pre", on: &["fn", "rule", "task"], means_on: &[], repeats: false },
-    NoteSpec { name: "post", on: &["fn", "rule", "task"], means_on: &[], repeats: false },
-    NoteSpec { name: "guard", on: &["rule", "task"], means_on: &["rule"], repeats: true },
-    NoteSpec { name: "fails", on: &["fn", "rule", "task"], means_on: &[], repeats: false },
-    NoteSpec { name: "uses", on: &["fn", "rule", "task"], means_on: &["fn", "rule"], repeats: false },
+    NoteSpec {
+        name: "pre",
+        takes: Takes::Clauses("condition"),
+        on: &["fn", "rule", "task"],
+        means_on: &[],
+        repeats: false,
+    },
+    NoteSpec {
+        name: "post",
+        takes: Takes::Clauses("condition"),
+        on: &["fn", "rule", "task"],
+        means_on: &[],
+        repeats: false,
+    },
+    NoteSpec {
+        name: "guard",
+        takes: Takes::Clauses("condition else Error"),
+        on: &["rule", "task"],
+        means_on: &["rule"],
+        repeats: true,
+    },
+    NoteSpec {
+        name: "fails",
+        takes: Takes::AnyClauses("Error"),
+        on: &["fn", "rule", "task", "operation"],
+        means_on: &["operation"],
+        repeats: false,
+    },
+    NoteSpec {
+        name: "uses",
+        takes: Takes::AnyClauses("place.read"),
+        on: &["fn", "rule", "task", "handler", "operation"],
+        means_on: &["fn", "rule", "handler", "operation"],
+        repeats: false,
+    },
 ];
 
 impl Lowerer {
-    /// `@uses(...)` as written. A label of a library's handler (`screen.write`)
-    /// needs a `use` of a library that offers the handler.
-    pub(crate) fn uses_of(&self, m: ModuleId, decl: &ast::Decl) -> R<Vec<String>> {
+    /// `@uses(...)` as written. A label is an effect of a handler, which needs a `use` of a library or a module that
+    /// offers the handler, or reads or writes a state.
+    pub(crate) fn uses_of(&self, m: ModuleId, notes: &[ast::Note]) -> R<Vec<String>> {
         let mut uses = Vec::new();
-        for (_, args) in note_args(&decl.notes, "uses") {
-            for a in args {
-                let label = self.prog.snippet(a.value.span).to_string();
-                let subject = match &a.value.kind {
-                    AK::Field(subject, _) => Some(&**subject),
-                    _ => None,
+        for e in clauses(notes, "uses") {
+            let label = self.prog.snippet(e.span).to_string();
+            let AK::Field(subject, verb) = &e.kind else {
+                let what = format!("`{label}` is no effect: one is `place.read`, `place.write` or a handler's");
+                return Err(IrError::error("E-NOTE-ARG", e.span, what));
+            };
+            let has = |h: &HandlerId| self.prog.handler(*h).labels.contains(&label);
+            if let Some(h) = self.open_handlers().find(has) {
+                let info = &self.prog.handler(h).info;
+                let Some(visible) = self.visible_handler(m, &info.name, e.span)? else {
+                    let from = self.use_of(info);
+                    return Err(IrError::error("E-NAME-UNKNOWN", e.span, format!("`{label}` comes from {from}")));
                 };
-                if let Some(h) = self.prog.handlers.iter().find(|h| h.labels.contains(&label)) {
-                    let Some(visible) = self.visible_handler(m, &h.info.name, a.span)? else {
-                        let library = self.prog.declared_by(&h.info);
-                        return Err(IrError::error(
-                            "E-NAME-UNKNOWN",
-                            a.span,
-                            format!("`{label}` comes from the `{library}` library: add `use {library};`"),
-                        ));
-                    };
-                    subject.into_iter().for_each(|s| self.record(s.span, NameTarget::Decl(DeclRef::Handler(visible))));
-                } else {
-                    subject.into_iter().for_each(|s| self.record_state(m, s));
-                }
-                uses.push(label);
+                self.record(subject.span, NameTarget::Decl(DeclRef::Handler(visible)));
+            } else if !self.prog.module(CORE).words.handlers.iter().any(has) {
+                self.state_label(m, subject, verb)?;
             }
+            uses.push(label);
         }
         Ok(uses)
     }
 
-    /// The state that a label of `m` names: `tasks`, or `board.tasks` for one of another module, called by the last
-    /// part of its name whatever a `use` binds here. Two states with one label are named by neither word.
-    fn record_state(&self, m: ModuleId, subject: &ast::Expr) {
+    /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another. A module goes by its last
+    /// name; where several have it, which one a label means is not known.
+    fn state_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<()> {
         let (module, name, word) = match &subject.kind {
             AK::Name(n) => (None, n, subject.span),
             AK::Field(module, state) => (Some(&**module), &state.name, state.span),
-            _ => return,
+            _ => return Err(self.no_place(subject)),
         };
         let meant = |x: &&Module| match module {
             None => x.id == m,
@@ -65,9 +93,33 @@ impl Lowerer {
             Some(Binding::Decl(d @ DeclRef::State(_))) => Some((x.id, d)),
             _ => None,
         });
-        if let [(owner, state)] = states.collect::<Vec<_>>()[..] {
+        let states: Vec<(ModuleId, DeclRef)> = states.collect();
+        if states.is_empty() {
+            return Err(self.no_place(subject));
+        }
+        if let [(owner, state)] = states[..] {
             module.into_iter().for_each(|e| self.record(e.span, NameTarget::Module(owner)));
             self.record(word, NameTarget::Decl(state));
+        }
+        if !matches!(verb.name.as_str(), "read" | "write") {
+            let what = format!("a state is read or written, not `{}`", verb.name);
+            return Err(IrError::error("E-NOTE-ARG", verb.span, what).with_expected("read or write", &verb.name));
+        }
+        Ok(())
+    }
+
+    /// Nothing that `subject` names has effects, or not the one that is asked for.
+    fn no_place(&self, subject: &ast::Expr) -> IrError {
+        let named = self.prog.snippet(subject.span);
+        let handlers = self.open_handlers().chain(self.prog.module(CORE).words.handlers.iter().copied());
+        let of = handlers.map(|h| self.prog.handler(h)).find(|h| h.info.name == named);
+        match of {
+            Some(h) => IrError::error("E-NOTE-ARG", subject.span, format!("handler `{named}` has no such effect"))
+                .with_expected(h.labels.join(", "), self.prog.snippet(subject.span)),
+            None => {
+                let what = format!("no state and no handler `{named}` has an effect here");
+                IrError::error("E-NAME-UNKNOWN", subject.span, what)
+            }
         }
     }
 }

@@ -1,0 +1,2 @@
+@allows(state)
+note retain(keep: Int) { fn kept() -> Int = 1; } //~ E-UNSUPPORTED

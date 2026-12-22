@@ -8,7 +8,7 @@ use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::{Config, Record};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// How one run of a test ended.
@@ -96,6 +96,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn given(&mut self, t: TestId) -> Result<Interp<'p>, Run> {
         let decl = self.prog.qualified(&self.prog.test(t).info);
         let mut it = self.interp().map_err(Run::Fail)?;
+        self.installs(&mut it, t, &mut BTreeSet::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
         for (i, g) in self.prog.test(t).given.iter().enumerate() {
             let at = format!("given[{i}]");
             let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
@@ -174,10 +175,34 @@ impl<'p> Ctx<'p> {
                     }
                 }
                 Given::Do { span, .. } => return Err(refused(*span, "a call in `@given`")),
-                Given::Install { span, .. } => return Err(refused(*span, "a handler in `@given`")),
+                // Before the rest: a parent's end is reached with the parent's own.
+                Given::Install { .. } => {}
             }
         }
         Ok(it)
+    }
+
+    /// The pretends of a test: those of the test it starts from, then its own in their place, each at its starting state.
+    /// An error comes with its place in the `@given` of `t`.
+    fn installs(&self, it: &mut Interp<'p>, t: TestId, met: &mut BTreeSet<TestId>) -> Result<(), (Diag, String)> {
+        met.insert(t);
+        let given = || self.prog.test(t).given.iter().enumerate().map(|(i, g)| (format!("given[{i}]"), g));
+        for (at, g) in given() {
+            if let Given::Test { test, .. } = g
+                && !met.contains(test)
+            {
+                self.installs(it, *test, met).map_err(|(d, _)| (d, at))?;
+            }
+        }
+        for (at, g) in given() {
+            if let Given::Install { pretend, args, span } = g {
+                let args =
+                    args.iter().map(|a| a.as_ref().map(|e| it.eval_closed(e)).transpose()).collect::<Result<_, _>>();
+                let done = args.and_then(|args| it.install(*pretend, args));
+                done.map_err(|h| (halt_diag(self.prog, h, Some(*span)), at))?;
+            }
+        }
+        Ok(())
     }
 
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.

@@ -36,12 +36,12 @@ impl Lowerer {
             }
             AK::List(args) => ExprKind::List(self.lower_positional(cx, args)?),
             AK::Field(recv, name) => {
+                if let Some(effect) = self.effect_of(cx, recv, name, false, span)? {
+                    return Ok(Expr::new(ExprKind::EffectRead(effect), span));
+                }
                 if let Some(m) = self.module_of(cx, recv) {
                     let b = self.member(m, &name.name, name.span)?;
                     return self.lower_binding(cx, b, &name.name, span);
-                }
-                if let Some(effect) = self.effect_of(cx, recv, name, false, span)? {
-                    return Ok(Expr::new(ExprKind::EffectRead(effect), span));
                 }
                 ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: name.name.clone() }
             }

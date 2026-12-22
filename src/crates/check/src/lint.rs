@@ -50,30 +50,26 @@ fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameTarget> {
         .collect()
 }
 
-/// A module or a declaration is used by a word that means it, a library also by an app of its shape.
+/// A module or a declaration is used by a word that means it, and a module by one of its words, `@audit` or `mail`; a
+/// library also by an app of its shape.
 fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
     for m in p.modules.iter().skip(1) {
         let names = names_in(p, m);
-        let library_used = |name: &str| {
-            let Some(lib) = p.library(name) else { return false };
-            let shaped = p.apps.iter().any(|a| a.info.module == m.id && a.shape.as_deref() == Some(name));
-            shaped
-                || names.iter().any(|to| match to {
-                    NameTarget::Decl(DeclRef::Note(n)) => p.declared_by(&p.note(*n).info) == name,
-                    NameTarget::Decl(DeclRef::Handler(h)) => p.library_handlers(lib).any(|x| x == *h),
-                    _ => false,
-                })
+        let shaped = |library: Option<&str>| {
+            let mut own = p.apps.iter().filter(|a| a.info.module == m.id);
+            library.is_some() && own.any(|a| a.shape.as_deref() == library)
         };
         for u in &m.uses {
+            let word = names.iter().filter_map(|to| declared(to)).any(|d| p.comes_through(d, u));
             let (is_used, span, name) = match u {
                 UseItem::Module { module, span, alias } => {
                     let named = names.iter().any(|to| **to == NameTarget::Module(*module));
-                    (named || p.module(*module).library.as_deref().is_some_and(library_used), *span, alias)
+                    (named || shaped(p.module(*module).library.as_deref()), *span, alias)
                 }
                 UseItem::Decl { decl, span, name } => (names.iter().any(|to| declared(to) == Some(*decl)), *span, name),
-                UseItem::Vocabulary { name, span } => (library_used(name), *span, name),
+                UseItem::Vocabulary { name, span } => (shaped(Some(name)), *span, name),
             };
-            if !is_used {
+            if !is_used && !word {
                 out.push(
                     Diag::warning("W-LINT-UNUSED-USE", span, format!("`{name}` is used nowhere in {}", m.name))
                         .with_decl(m.name.clone())

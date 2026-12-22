@@ -106,8 +106,8 @@ fn world_effects_and_window_come_from_use_game() {
         ("m".into(), "m.slg".into(), "@uses(keys.read)\nfn k() -> Bool = foreign c \"raylib#IsKeyDown\";\n".into()),
     ];
     assert_eq!(load_sources(two).unwrap_err().errors[0].code, "E-NAME-UNKNOWN");
-    // Nothing loads `game`: `keys.read` is no effect the program knows; the check stage refuses it.
-    assert!(load("@uses(keys.read)\nfn k() -> Bool = foreign c \"raylib#IsKeyDown\";\n").is_ok());
+    // Nothing loads `game`: `keys.read` is no effect the program knows.
+    assert_eq!(first_code("@uses(keys.read)\nfn k() -> Bool = foreign c \"raylib#IsKeyDown\";\n"), "E-NAME-UNKNOWN");
     assert_eq!(first_code("use cli;\n@window(1, 1, \"x\")\napp A(rules: []);\n"), "E-NOTE-UNKNOWN");
     // With both, the app has game's shape, and `@bin` names two notes.
     assert_eq!(first_code("use cli;\nuse game;\napp A(rules: []);\n"), "E-TYPE-ARITY");

@@ -1,0 +1,26 @@
+handler made {
+  rule send(text: Text) = { } //~ E-LIB-FORM
+}
+
+handler answering {
+  rule send(text: Text) -> Text; //~ E-LIB-FORM
+}
+
+handler unsaid {
+  @uses(unsaid.write)
+  rule send(text: Text); //~ E-LIB-FORM
+}
+
+handler losing {
+  @fails(Lost) //~ E-LIB-FORM
+  rule send(text: Text);
+}
+
+handler shown {
+  @allows(rule)
+  note seen(at: Text); //~ E-LIB-FORM
+}
+
+handler run {
+  fn attempt -> Int = foreign engine "run.attempt"; //~ E-LIB-FORM
+}

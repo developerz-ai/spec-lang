@@ -179,7 +179,7 @@ Not early: a general UI vocabulary. Presentation code is large and was not shown
 
 ## Limits
 
-- **Only part of this runs.** The toolchain loads `libs/<name>/` and checks notes on an `app`, triggers, handlers with their pretends, and an app shape. Kinds, expansion, laws and suites in a vocabulary, footprints, bridges and versions are design.
+- **Only part of this runs.** The toolchain reads notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. Kinds, expansion, laws in a vocabulary, footprints, bridges and versions are design.
 - **Footprints are coarse.** Eight aspects will produce false overlaps, and two vocabularies can still interfere through shared runtime state that no aspect names. The both-orders check catches only expansion-time interference.
 - **Bridges can multiply.** Worst case is one per pair of writers on an aspect. The mitigation is that most vocabularies only read; whether that holds is unknown until several exist.
 - **A wrong expansion is a wrong meaning** that every test agrees with. The suite is written by the same authors as the expansion; independent review of vocabularies matters more than of application code.

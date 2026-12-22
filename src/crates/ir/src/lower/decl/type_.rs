@@ -57,8 +57,9 @@ impl Lowerer {
         };
         let mut alts = Vec::new();
         flatten_bar(body, &mut alts);
-        if alts.len() == 1 {
-            return; // an alias, lowered in pass 6
+        // One name is an alias, lowered in pass 6; `file(path: Text)` is a sum of one variant, for no type is a call.
+        if alts.len() == 1 && !matches!(alts[0].kind, AK::Call(..)) {
+            return;
         }
         // No variant is written `a.b`, so one such name says that all of them are rules and rule sets.
         let dotted = |a: &&ast::Expr| matches!(a.kind, AK::Field(..));

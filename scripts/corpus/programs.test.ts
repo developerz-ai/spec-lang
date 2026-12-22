@@ -27,9 +27,10 @@ describe("refused", () => {
 });
 
 describe("the programs", () => {
-  it("are the corpus and both POCs, by name", () => {
+  it("are the corpus, the suites of the libraries and both POCs, by name", () => {
     const names = programs(["lir", "rust", "ts", "ruby", "cpp"]).map((p) => p.name);
     expect(names).toContain("f01-records");
+    expect(names).toContain("libs-text");
     expect(names).toContain("todo-app");
     expect(names).toEqual([...names].sort());
   });

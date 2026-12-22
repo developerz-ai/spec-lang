@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What an interpreter knows of the run beside its world: none of it is committed or rolled back.
 #[derive(Clone, Debug, Default)]
 pub struct Machine {
-    /// The pretend a test put in place of a handler's own.
+    /// The pretend that answers for each handler: its own, or the one a test put in its place.
     pub installed: BTreeMap<HandlerId, Installed>,
     pub faults: Faults,
     pub frame: Frame,

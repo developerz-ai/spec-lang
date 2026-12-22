@@ -13,7 +13,10 @@ use std::collections::BTreeSet;
 fn every_expression_has_a_number_below_the_count_and_no_two_share_one() {
     for p in support::programs() {
         let mut met: Vec<ExprId> = Vec::new();
-        for d in p.modules.iter().flat_map(|m| &m.decls) {
+        // Words are met below, a module's own and a library's alike.
+        let is_word = |d: &DeclRef| matches!(d, DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_));
+        let decls = p.modules.iter().flat_map(|m| m.decls.iter().chain(&m.words.decls));
+        for d in decls.filter(|d| !is_word(d)) {
             exprs_of(&p, *d).into_iter().for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
             if let DeclRef::Test(t) = d {
                 walk_block(&p, &p.test(*t).body, &mut |x| met.push(x.id));

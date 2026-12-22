@@ -7,7 +7,7 @@ use spec_lang_ir as ir;
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
 
-/// A note or a trigger as data, its texts without their escapes.
+/// A note or a trigger as data.
 pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
     Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
@@ -27,7 +27,7 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
             let value = match &a.value {
                 ir::NoteValue::Int(i) => NoteValue::Int(*i),
                 ir::NoteValue::Num { value, unit } => NoteValue::Quantity { value: *value, unit: unit.clone() },
-                ir::NoteValue::Text(raw) => NoteValue::Text(text(raw, span)?),
+                ir::NoteValue::Text(t) => NoteValue::Text(t.clone()),
                 ir::NoteValue::Variant { name, args: inner } => {
                     NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
                 }
@@ -43,12 +43,6 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
             Ok(NoteArg { param: a.param.clone(), value })
         })
         .collect()
-}
-
-/// The text a literal in a note stands for: read here and nowhere after.
-fn text(raw: &str, span: Span) -> Result<String, Diag> {
-    ir::note_text(raw)
-        .map_err(|what| Diag::error("E-UNSUPPORTED", span, format!("unsupported: {what} in a note's text")))
 }
 
 pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {

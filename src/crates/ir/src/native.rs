@@ -83,6 +83,11 @@ ops! {
 }
 
 impl Native {
+    /// Whether `foreign <lang>` names a stage of the toolchain.
+    pub fn is_stage(lang: &str) -> bool {
+        matches!(lang, "expand" | "check" | "engine")
+    }
+
     pub fn find(stage: &str, symbol: &str) -> Option<Native> {
         match stage {
             "expand" => ExpandOp::find(symbol).map(Native::Expand),

@@ -58,11 +58,23 @@ function read(name: string, path: string, flags: string[], sides: string[]): Pro
   }
 }
 
-/** Every directory of src/corpus/ and both POCs, by name. `sides` are the names a `refused` file may use. */
+/** The names of the directories in one of the repository. */
+function dirs(path: string): string[] {
+  return readdirSync(join(ROOT, path), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+}
+
+/**
+ * Every directory of src/corpus/, the suite of each library that has one (`libs/text/tests` is `libs-text`) and both
+ * POCs, by name. `sides` are the names a `refused` file may use.
+ */
 export function programs(sides: string[]): Program[] {
-  const corpus = readdirSync(join(ROOT, "src/corpus"), { withFileTypes: true }).filter((d) => d.isDirectory());
+  const strict = ["--deny", "warnings"];
+  const suites = dirs("libs").filter((name) => existsSync(join(ROOT, "libs", name, "tests")));
   return [
-    ...corpus.map((d) => read(d.name, `src/corpus/${d.name}`, ["--deny", "warnings"], sides)),
+    ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, strict, sides)),
+    ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, strict, sides)),
     ...POCS.map((name) => read(name, `pocs/${name}/src`, [], sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
 }

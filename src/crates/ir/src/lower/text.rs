@@ -80,6 +80,24 @@ pub fn note_text(raw: &str) -> Result<String, &'static str> {
     Ok(out)
 }
 
+/// `t` as a literal of the language: [`note_text`] gives it back.
+pub fn quote(t: &str) -> String {
+    let mut out = String::from("\"");
+    for c in t.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '{' => out.push_str("\\{"),
+            c if c.is_control() || c.is_whitespace() && c != ' ' => out.push_str(&format!("\\u{{{:X}}}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// One escape at the start of `s` (which starts with `\`): the character and the bytes used.
 pub fn escape(s: &str) -> Option<(char, usize)> {
     let mut it = s.chars();
@@ -97,5 +115,20 @@ pub fn escape(s: &str) -> Option<(char, usize)> {
             Some((char::from_u32(n)?, 4 + end))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{note_text, quote};
+
+    #[test]
+    fn a_quoted_text_reads_as_itself() {
+        for t in ["", "to do", "a\"b\\c", "{x}\n\t}", "\u{85}\u{a0}é\u{1F600}"] {
+            let quoted = quote(t);
+            let raw = quoted.strip_prefix('"').and_then(|q| q.strip_suffix('"')).unwrap();
+            assert_eq!(note_text(raw).as_deref(), Ok(t), "{quoted}");
+        }
+        assert_eq!(quote("a\"{\u{85}"), r#""a\"\{\u{85}""#);
     }
 }

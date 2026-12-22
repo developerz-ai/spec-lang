@@ -14,12 +14,14 @@ library_files![
     "cli/contract.slg",
     "cli/pretend.slg",
     "cli/vocab.slg",
+    "desktop/vocab.slg",
     "game/contract.slg",
     "game/pretend.slg",
     "game/vocab.slg",
     "raylib/contract.slg",
     "raylib/pretend.slg",
     "raylib/vocab.slg",
+    "text/contract.slg",
 ];
 
 /// Where a program's `use <name>;` finds its library.

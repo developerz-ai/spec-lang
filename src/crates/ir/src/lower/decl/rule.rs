@@ -6,7 +6,7 @@ use crate::expr::{Args, ErrorRef, Failure};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, R};
-use crate::lower::note::note_args;
+use crate::lower::note::clauses;
 use crate::program::*;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
 
@@ -29,28 +29,26 @@ impl Lowerer {
     pub(super) fn rule_body(&mut self, r: RuleId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let mut cx = self.params_cx(m, BodyKind::Rule, &decl.params);
         let mut guards = Vec::new();
-        for (_, args) in note_args(&decl.notes, "guard") {
-            for a in args {
-                let at = format!("guard[{}]", guards.len());
-                let AK::Else(cond, err) = &a.value.kind else {
-                    return Err(IrError::error("E-GUARD-FORM", a.span, "a guard clause is `condition else Error`")
-                        .with_at(at)
-                        .with_edit(a.span, format!("{} else Refused", self.prog.snippet(a.span))));
-                };
-                let Some(error) = err.as_name() else {
-                    return Err(
-                        IrError::error("E-GUARD-FORM", err.span, "the error of a guard clause is a name").with_at(at)
-                    );
-                };
-                let cond = self.lower_expr(&mut cx, cond).map_err(|e| e.with_at(at))?;
-                let error = ErrorRef { name: error.to_string(), ty: None, span: err.span };
-                guards.push(Guard { cond, error: Failure { error, args: Args::default() }, span: a.span });
-            }
+        for clause in clauses(&decl.notes, "guard") {
+            let at = format!("guard[{}]", guards.len());
+            let AK::Else(cond, err) = &clause.kind else {
+                return Err(IrError::error("E-GUARD-FORM", clause.span, "a guard clause is `condition else Error`")
+                    .with_at(at)
+                    .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
+            };
+            let Some(error) = err.as_name() else {
+                return Err(
+                    IrError::error("E-GUARD-FORM", err.span, "the error of a guard clause is a name").with_at(at)
+                );
+            };
+            let cond = self.lower_expr(&mut cx, cond).map_err(|e| e.with_at(at))?;
+            let error = ErrorRef { name: error.to_string(), ty: None, span: err.span };
+            guards.push(Guard { cond, error: Failure { error, args: Args::default() }, span: clause.span });
         }
-        let uses = self.uses_of(m, decl)?;
+        let uses = self.uses_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
         let body = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(lang, symbol)?,
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => {
                 let v = body_value(decl)
                     .ok_or_else(|| IrError::unsupported(decl.span, "a `rule` without a define body"))?;

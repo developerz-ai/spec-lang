@@ -1,11 +1,10 @@
 //! `libs/core`: read with every program, lowered behind it, and the only source that may write the forms and types a
 //! program is still refused ([`Lowerer::core`]).
 
-use super::Lowerer;
 use super::cx::R;
-use super::decl::body_expr;
 use super::library::form;
 use super::scope::Binding;
+use super::{Entry, Lowerer};
 use crate::core::{CoreHead, CoreIds, CoreSig, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;
@@ -16,7 +15,6 @@ use crate::ty::{Bound, Brand, Generic, Scale, Ty, TyArg};
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The module of the core library.
@@ -60,53 +58,32 @@ pub(super) fn library(hash: [u8; 32]) -> Library {
     Library { name: "core".into(), from: LibFrom::Bundled, hash, module: CORE }
 }
 
-type Entry<'t> = (DeclRef, &'t ast::Decl);
-
 impl Lowerer {
-    /// What `f` does, as `libs/core`: every form is open to it.
-    pub(super) fn as_core<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.core = true;
-        let out = f(self);
-        self.core = false;
-        out
-    }
-
-    /// Pass 2 for core: its types, functions and rules, behind the program's.
+    /// Pass 2 for core, behind everything else.
     pub(super) fn declare_core<'t>(&mut self, source: &'t CoreSource) -> Vec<Entry<'t>> {
-        let first = CoreIds {
-            first_type: TypeId(next_id(self.prog.types.len())),
-            first_fn: FnId(next_id(self.prog.fns.len())),
+        self.prog.core.ids = CoreIds {
             first_rule: RuleId(next_id(self.prog.rules.len())),
             first_handler: HandlerId(next_id(self.prog.handlers.len())),
             first_note: NoteId(next_id(self.prog.notes.len())),
             ..CoreIds::default()
         };
-        self.prog.core.ids = first;
         self.prog.core.library = library(source.hash);
         self.prog.modules[CORE.index()].ast = Some(source.vocab.clone());
-        self.as_core(|lw| lw.declare_module(CORE, &source.vocab))
+        self.core = true;
+        let entries = self.declare_module(CORE, &source.vocab);
+        self.core = false;
+        entries
     }
 
-    /// Pass 6 for core: signatures, then the members of the built-in types, which name its types.
-    pub(super) fn core_signatures(&mut self, source: &CoreSource, decls: &[Entry<'_>]) {
-        self.as_core(|lw| {
-            decls.iter().for_each(|(d, decl)| lw.lower_signature(*d, decl));
-            let done = lw.core_members(&source.members).and_then(|members| {
-                lw.prog.core.members = members;
-                lw.core_ids()
-            });
-            done.unwrap_or_else(|e| lw.err(e));
+    /// The members of the built-in types, which name core's types, and the declarations the toolchain names.
+    pub(super) fn core_members(&mut self, source: &CoreSource) {
+        self.core = true;
+        let done = self.members_of(&source.members).and_then(|members| {
+            self.prog.core.members = members;
+            self.core_ids()
         });
-    }
-
-    /// Core's words and bodies. No body of the program is left to lower, so none can meet a word of core.
-    pub(super) fn core_bodies(&mut self, source: &CoreSource, decls: &[Entry<'_>]) {
-        self.as_core(|lw| {
-            for d in source.vocab.decls.iter().filter(|d| is_word(d)) {
-                lw.register_word(CORE, d, &BTreeMap::new()).unwrap_or_else(|e| lw.err(e));
-            }
-            decls.iter().for_each(|(d, decl)| lw.lower_decl_body(*d, decl));
-        });
+        self.core = false;
+        done.unwrap_or_else(|e| self.err(e));
     }
 
     fn core_ids(&mut self) -> R<()> {
@@ -135,7 +112,7 @@ impl Lowerer {
     }
 
     /// `type List[T] { fn size -> Int; ... }`: the table [`CoreTable`].
-    fn core_members(&mut self, file: &ast::File) -> R<CoreTable> {
+    fn members_of(&mut self, file: &ast::File) -> R<CoreTable> {
         let mut table = CoreTable::default();
         for d in &file.decls {
             let head = CoreHead::named(&d.name.name).filter(|_| d.kind.dotted() == "type");
@@ -258,20 +235,6 @@ impl Lowerer {
             _ => return Ok(None),
         }))
     }
-
-    /// `note every(d: Time) = next_every;`: the function that says when it falls due.
-    pub(super) fn timer_of(&self, d: &ast::Decl) -> R<Meaning> {
-        let next = body_expr(d).and_then(|e| e.as_name()).and_then(|n| self.scopes.member(CORE, n));
-        match next {
-            Some(Binding::Decl(DeclRef::Fn(f))) => Ok(Meaning::Timer(f)),
-            _ => Err(form(d.span, "a timer names the fn that gives its next time")),
-        }
-    }
-}
-
-/// A declaration of core that adds a word, not a name of its module.
-pub(super) fn is_word(d: &ast::Decl) -> bool {
-    matches!(d.kind.dotted().as_str(), "note" | "handler")
 }
 
 /// `use core;` finds the module every program has, never the directory it was made from.

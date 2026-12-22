@@ -1,0 +1,5 @@
+// Naming a declaration of a module uses the module's name nowhere.
+use tools; //~ W-LINT-UNUSED-USE
+use tools.two;
+
+test two_is_two = { assert two() == 2; }

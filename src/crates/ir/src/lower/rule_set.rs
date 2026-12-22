@@ -3,11 +3,11 @@
 //! A set may name another, and a signature may name either before it is declared. So every set gets its rules here,
 //! before any signature is read, and who asks for one that has none yet is told so: never an empty set.
 
-use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
 use super::cycle::cycles;
 use super::decl::{body_expr, flatten_bar};
 use super::scope::Binding;
+use super::{Entry, Lowerer};
 use crate::error::IrError;
 use crate::ids::*;
 use crate::program::TypeDef;
@@ -26,9 +26,9 @@ enum Member {
 impl Lowerer {
     /// Give every declared set its rules, whatever the order of the declarations. A set that reaches itself is
     /// `E-DECL-CYCLE`.
-    pub(super) fn resolve_rule_sets(&mut self, decls: &[(DeclRef, &ast::Decl)]) {
+    pub(super) fn resolve_rule_sets(&mut self, decls: &[Entry<'_>]) {
         let mut open: BTreeMap<TypeId, Vec<Member>> = BTreeMap::new();
-        for (d, decl) in decls {
+        for Entry { d, decl } in decls {
             let DeclRef::Type(t) = *d else { continue };
             let (TypeDef::Rules(_), Some(body)) = (&self.prog.ty(t).def, body_expr(decl)) else { continue };
             match self.members(self.decl_module(*d), body) {

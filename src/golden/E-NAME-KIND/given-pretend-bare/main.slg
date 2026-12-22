@@ -1,0 +1,14 @@
+// A bare name in `@given` is a test.
+@uses(mail.write)
+handler mail {
+  @uses(mail.write)
+  rule send(to: Text);
+}
+
+handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
+
+@uses(mail.write)
+rule greet() = { mail.send("ana"); }
+
+@given(Kept) //~ E-NAME-KIND
+test kept = { greet(); }

@@ -1,0 +1,47 @@
+// The suite of `text`: what each function gives, and what an edit leaves alone.
+use text;
+
+type Count = Int where self >= 0;
+
+@cases(
+  ("smörgås", 0, 3) -> "smö",
+  ("smörgås", 5, 2) -> "ås",
+  ("smörgås", 5, 9) -> "ås",
+  ("smörgås", 7, 1) -> "",
+  ("smörgås", 9, 1) -> "",
+  ("👍👎", 1, 1) -> "👎",
+  ("", 0, 0) -> "",
+)
+test slices(t: Text, at: Count, size: Count) = {
+  return text.slice(t, at: at, size: size);
+}
+
+@cases(
+  ("hello", 1, 4, "i") -> "hi",
+  ("hello", 5, 0, "!") -> "hello!",
+  ("hello", 0, 5, "") -> "",
+  ("hello", 4, 9, "") -> "hell",
+  ("ab", 9, 1, "c") -> "abc",
+  ("👍", 0, 1, "ok") -> "ok",
+)
+test splices(t: Text, at: Count, cut: Count, add: Text) = {
+  return text.splice(t, at: at, cut: cut, add: add);
+}
+
+test an_edit_that_cuts_or_adds_only_leaves_the_rest_out = {
+  assert text.splice("abc", at: 1, add: "-") == "a-bc";
+  assert text.splice("abc", at: 1, cut: 1) == "ac";
+}
+
+@why("what an edit cut is what a slice gives, so the opposite edit puts it back")
+test an_edit_can_be_undone(t: Text, at: Count, cut: Count, add: Text) = {
+  if at > t.size { return; }
+  let edited = text.splice(t, at: at, cut: cut, add: add);
+  let gone = text.slice(t, at: at, size: cut);
+  assert text.splice(edited, at: at, cut: add.size, add: gone) == t;
+}
+
+@why("a slice is as long as asked, or as long as there is")
+test a_slice_fits(t: Text, at: Count, size: Count) = {
+  assert text.slice(t, at: at, size: size).size == size.min((t.size - at).max(0));
+}

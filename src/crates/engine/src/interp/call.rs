@@ -16,7 +16,13 @@ impl Interp<'_> {
     }
 
     /// [`Self::bind`] in the locals of a body whose type arguments are known.
-    fn bind_in(&mut self, mut env: Env, decl: &DeclInfo, params: &[Param], args: Vec<Option<Value>>) -> Halted<Env> {
+    pub(super) fn bind_in(
+        &mut self,
+        mut env: Env,
+        decl: &DeclInfo,
+        params: &[Param],
+        args: Vec<Option<Value>>,
+    ) -> Halted<Env> {
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
             let v = match (a, &p.default) {

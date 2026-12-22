@@ -2,6 +2,7 @@
 
 mod call;
 mod effect;
+mod install;
 mod rule;
 mod start;
 

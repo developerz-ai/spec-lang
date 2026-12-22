@@ -50,13 +50,7 @@ impl Interp<'_> {
                 };
                 Ok(Value::Variant(t, tag, Rc::new(vals)))
             }
-            Callee::Effect(e) => {
-                let mut args = Vec::with_capacity(vals.len());
-                for v in vals {
-                    args.push(v.ok_or_else(|| runtime(span, "an effect takes every argument"))?);
-                }
-                self.run_effect(e, args, span)
-            }
+            Callee::Effect(e) => self.run_effect(e, vals, span),
             Callee::Id => self.id_of(vals, span),
             Callee::Token => self.token_of(vals, span),
             Callee::Word(w) => self.word(w, vals, span),

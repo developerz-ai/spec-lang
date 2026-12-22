@@ -1,0 +1,21 @@
+use cli;
+
+state n: Int = 0;
+
+@uses(3) //~ E-NOTE-ARG
+rule a_number() = { n = 1; }
+
+@uses("n.write") //~ E-NOTE-ARG
+rule a_text() = { n = 1; }
+
+@uses(n) //~ E-NOTE-ARG
+rule a_state() = { n = 1; }
+
+@uses(n.wrte) //~ E-NOTE-ARG
+rule misspelt() = { n = 1; }
+
+@uses(out.read) //~ E-NOTE-ARG
+rule no_effect_of_its_handler() = { out.line("a"); }
+
+@uses(n.write, out.write)
+rule right() = { n = 1; out.line("a"); }

@@ -19,7 +19,7 @@ pub struct Handler {
     pub ops: Vec<HandlerOp>,
     /// Triggers written inside it: `http.post(path)`.
     pub triggers: Vec<NoteId>,
-    /// What the engine runs when no test installs another; `None` when the library has none for it.
+    /// What the engine runs when no test names a pretend ([`super::Program::ready_pretends`]).
     pub pretend: Option<PretendId>,
 }
 

@@ -1,17 +1,19 @@
-//! AST to IR. Eight passes, each over every module:
+//! AST to IR. The passes, each over every module:
 //!
-//! 1. parse every file, then every library they `use` (`library`), whose
-//!    contracts join the modules and whose vocabularies are registered as data;
+//! 1. parse every file, then every library they `use` (`library`): a contract joins the modules, the files of words
+//!    ([`Tree`]) go behind them;
 //! 2. declare: one table entry per declaration, names into module scopes;
 //! 3. resolve `use` items, and refuse import cycles;
 //! 4. classify `type` bodies (alias, record, sum, rule set) and declare variants;
 //! 5. give every rule set its rules (`rule_set`);
-//! 6. lower declared types: fields, parameters, states, constants;
+//! 6. lower signatures: the types first, then what words take, which is read off the types, then everything else, and
+//!    last what a note means, which can be a function;
 //! 7. lower bodies and notes;
 //! 8. check what needs every body: an app field that names a rule has the
 //!    trigger its library's shape asks for, and no declaration needs itself.
 //!
-//! `libs/core` goes through each behind the program ([`core`]).
+//! The declarations of a module come first in each pass, then those of the files of words, then `libs/core`
+//! ([`core`]), so that no id of a program depends on what it uses.
 //!
 //! No pass reads of a declaration what the same pass fills: the order of declarations means nothing.
 //!
@@ -34,7 +36,8 @@ pub(crate) mod text;
 mod ty;
 mod uses;
 
-use self::core::CoreSource;
+use self::core::{CORE, CoreSource};
+use self::library::Role;
 pub use self::names::nearest;
 pub use self::note::core_notes;
 use crate::core::{Core, CoreIds, CoreTable};
@@ -46,10 +49,24 @@ use crate::names::NameUse;
 use crate::program::*;
 use crate::ty::Generic;
 use scope::Scopes;
-use spec_lang_syntax::{FileId, SourceFile, SourceMap, ast, parse_all};
+use spec_lang_syntax::{FileId, SourceFile, SourceMap, Span, ast, parse_all};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// One file, parsed, and the module it is of. A library is one module made of several.
+pub(crate) struct Tree {
+    pub(crate) module: ModuleId,
+    pub(crate) file: Arc<ast::File>,
+    pub(crate) is: Role,
+}
+
+/// A declaration in the tables, and the tree it is read from.
+#[derive(Clone, Copy)]
+pub(crate) struct Entry<'t> {
+    pub(crate) d: DeclRef,
+    pub(crate) decl: &'t ast::Decl,
+}
 
 pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPath) -> Result<Program, LoadFailure> {
     let mut map = SourceMap::new();
@@ -93,6 +110,8 @@ pub(crate) struct Lowerer {
     pub(crate) sigs: std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>>,
     /// Where `use` looked for libraries, for its errors.
     pub(crate) lib_path: LibPath,
+    /// What each module `use`s, and where it says so.
+    pub(crate) needs: BTreeMap<ModuleId, Vec<(ModuleId, Span)>>,
     /// Whether what is being lowered is `libs/core`, which may write the forms a program is still refused.
     pub(crate) core: bool,
     /// The rules of each rule set. A signature may name a set that is declared after it, so all are known before any
@@ -141,6 +160,7 @@ impl Lowerer {
             names: RefCell::default(),
             sigs: Self::core_sigs(),
             lib_path,
+            needs: BTreeMap::new(),
             core: false,
             rule_sets: BTreeMap::new(),
             generics: Vec::new(),
@@ -156,59 +176,92 @@ impl Lowerer {
             let id = ModuleId(next_id(self.prog.modules.len()));
             self.prog.modules.push(Module::new(id, name, path, Some(Arc::new(file))));
         }
-        self.scopes.ensure(self.prog.modules.len());
-        self.register_libraries(libraries);
+        let modules = self.prog.modules.iter().filter_map(|m| Some((m.id, m.ast.clone()?)));
+        let mut trees: Vec<Tree> = modules.map(|(module, file)| Tree { module, file, is: Role::Module }).collect();
+        trees.extend(self.library_modules(libraries));
         self.scopes.ensure(self.prog.modules.len());
         if !self.errors.is_empty() {
             return;
         }
-        let trees: Vec<(ModuleId, Arc<ast::File>)> =
-            self.prog.modules.iter().filter_map(|m| Some((m.id, m.ast.clone()?))).collect();
-        let mut decls: Vec<(DeclRef, &ast::Decl)> = Vec::new();
-        for (m, tree) in &trees {
-            decls.extend(self.declare_module(*m, tree));
-        }
-        let core_decls = self.declare_core(core);
-        for (m, tree) in &trees {
-            self.resolve_uses(*m, tree);
-        }
+        let entries = self.declare_all(&trees, core);
+        trees.iter().for_each(|tree| self.resolve_uses(tree));
         self.check_use_cycles();
         if !self.errors.is_empty() {
             return;
         }
-        self.classify(&decls);
-        self.as_core(|lw| lw.classify(&core_decls));
+        self.each(&entries, |lw, e| {
+            if let DeclRef::Type(t) = e.d {
+                lw.classify_type(t, e.decl);
+            }
+        });
         self.import_variants();
         if !self.errors.is_empty() {
             return;
         }
-        self.resolve_rule_sets(&decls);
+        self.resolve_rule_sets(&entries);
         if !self.errors.is_empty() {
             return;
         }
-        for (d, decl) in &decls {
-            self.lower_signature(*d, decl);
-        }
-        self.core_signatures(core, &core_decls);
+        self.signatures(&trees, &entries, core);
         if !self.errors.is_empty() {
             return;
         }
-        for (d, decl) in &decls {
-            self.lower_decl_body(*d, decl);
-        }
+        // Core's own come last: an error of the program is told before one of the toolchain.
+        self.each(&entries, |lw, e| lw.lower_decl_body(e.d, e.decl));
         if self.errors.is_empty() {
-            self.core_bodies(core, &core_decls);
             self.check_app_triggers();
             self.check_decl_cycles();
         }
     }
 
-    fn classify(&mut self, decls: &[(DeclRef, &ast::Decl)]) {
-        for (d, decl) in decls {
-            if let DeclRef::Type(t) = d {
-                self.classify_type(*t, decl);
+    /// Pass 2: the modules, then the words, then core.
+    fn declare_all<'t>(&mut self, trees: &'t [Tree], core: &'t CoreSource) -> Vec<Entry<'t>> {
+        let (modules, words): (Vec<&Tree>, Vec<&Tree>) = trees.iter().partition(|t| t.is == Role::Module);
+        let mut out = Vec::new();
+        for tree in modules {
+            out.extend(self.declare_module(tree.module, &tree.file));
+        }
+        let (first_type, first_fn) = (next_id(self.prog.types.len()), next_id(self.prog.fns.len()));
+        for tree in words {
+            out.extend(self.declare_words(tree));
+        }
+        out.extend(self.declare_core(core));
+        let ids = &mut self.prog.core.ids;
+        (ids.first_type, ids.first_fn) = (TypeId(first_type), FnId(first_fn));
+        out
+    }
+
+    /// Pass 6.
+    fn signatures(&mut self, trees: &[Tree], entries: &[Entry<'_>], core: &CoreSource) {
+        let of = |pick: fn(DeclRef) -> bool| entries.iter().filter(move |e| pick(e.d)).copied().collect::<Vec<_>>();
+        let is_type = |d| matches!(d, DeclRef::Type(_));
+        let is_word = |d| matches!(d, DeclRef::Note(_) | DeclRef::Handler(_));
+        // First, because a default may call one.
+        self.core_members(core);
+        self.each(&of(is_type), |lw, e| lw.lower_signature(e.d, e.decl));
+        // What a word takes is read off the types, so one that is wrong is not told again for each word.
+        if self.errors.is_empty() {
+            self.each(&of(is_word), |lw, e| lw.lower_signature(e.d, e.decl));
+            for tree in trees.iter().filter(|t| t.is == Role::Vocabulary) {
+                self.check_shape(tree).unwrap_or_else(|e| self.err(e));
             }
         }
+        self.each(&of(|d| !matches!(d, DeclRef::Type(_) | DeclRef::Note(_) | DeclRef::Handler(_))), |lw, e| {
+            lw.lower_signature(e.d, e.decl)
+        });
+        if self.errors.is_empty() {
+            self.own_pretends();
+            self.each(&of(is_word), |lw, e| lw.lower_meaning(e.d, e.decl));
+        }
+    }
+
+    /// `f` for each, where one of core is lowered as core.
+    fn each<'t>(&mut self, entries: &[Entry<'t>], mut f: impl FnMut(&mut Self, &Entry<'t>)) {
+        for e in entries {
+            self.core = self.decl_module(e.d) == CORE;
+            f(self, e);
+        }
+        self.core = false;
     }
 
     fn core_sigs() -> std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>> {

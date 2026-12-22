@@ -166,6 +166,10 @@ impl<'l, 'p> Reader<'l, 'p> {
                 self.out.push(Piece::Library(p.declared_by(p.info(*d))));
             }
             Some(NameTarget::Decl(d)) => self.out.push(Piece::Decl(*d)),
+            Some(NameTarget::Variant(t, _)) if p.is_word(DeclRef::Type(*t)) => {
+                self.push(text.to_string());
+                self.out.push(Piece::Library(p.declared_by(&p.ty(*t).info)));
+            }
             Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
             Some(NameTarget::Local(bound)) => {
                 // Callers and traces name a parameter: where it is declared, its name counts.

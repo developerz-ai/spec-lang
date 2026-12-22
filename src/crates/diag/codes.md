@@ -15,18 +15,18 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | Code | Means | Enforces |
 |---|---|---|
 | `E-NAME-UNKNOWN` | a name resolves to nothing; a `use` names no module and no library on the search path; an effect or label of a library the module does not `use` | `30` section 2 |
-| `E-NAME-AMBIG` | a name is declared twice (a field of one record or variant too), is bound both here and by `use` (in an expression, a pattern or a place), or names a handler two libraries offer | `30` section 2 |
+| `E-NAME-AMBIG` | a name is declared twice (a field of one record or variant too), is bound both here and by `use` (in an expression, a pattern or a place), names a handler two libraries offer, or a handler of which no single pretend can answer and the test names none | `30` section 2 |
 | `E-NAME-SHADOW` | a local reuses a name already in scope, or a body calls a core free name its local has taken | card, Expressions: no shadowing; core free names |
 | `E-NAME-PRIVATE` | a name of another module that is not `pub` (tests and states excepted) | `30` section 2 |
 | `E-NAME-KIND` | a name is used as something it is not (a type as a value, a rule as a type, `fail(...)` as a pattern) | `30` section 2 |
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
 | `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
 | `E-KIND-UNKNOWN` | a declaration's kind is neither core nor from a used library | card, One declaration shape |
-| `E-LIB-FORM` | a library's `vocab.slg` or `pretend.slg` declares something a library cannot add, or in a form the toolchain cannot read as data (a note with a body, an operation with a body, a pretend arm that is not `handler.op(params) -> reply;`) | card, One declaration shape: a library adds notes and handlers, never grammar; `docs/idea/09-vocabularies.md` |
+| `E-LIB-FORM` | a word is declared in a form that says nothing (a note without `@allows`, an operation with a body, a pretend arm that is not `handler.op(params) -> reply;`), or stands in a file of a library that does not hold such: a `rule` in `vocab.slg` | card, One declaration shape: a word is declared with the one shape; `docs/idea/09-vocabularies.md` |
 | `E-NOTE-UNKNOWN` | a note that no core rule or used library defines | card, Core notes: an unknown note is an error |
 | `E-NOTE-AMBIG` | a note or trigger two libraries the module uses both declare | `docs/idea/09-vocabularies.md`, Notes are closed and typed: one meaning |
 | `E-NOTE-PLACE` | a known note on a kind it does not belong to | card, Core notes: a misplaced note is an error |
-| `E-NOTE-ARG` | a note's or trigger's arguments have the wrong form, or are not of the types its library declares | `30` section 9 |
+| `E-NOTE-ARG` | what stands in the parentheses of a note or a trigger: an argument that is missing, given twice, of no parameter or not of its type, claims included; a clause of a core note in another form | `30` section 9 |
 | `E-NOTE-DUP` | a note that may appear once appears twice | `30` section 9, N-Once |
 | `E-TYPE-ARITY` | a call or case gives too many, too few, unknown or repeated arguments; an item of a tuple, or an argument of a type, has a name | `30` section 4, T-Call |
 | `E-MATCH-DEAD` | an arm of a `match` never runs: the one before it is `_`, or a new name, which binds every value (a misspelt variant) | `30` section 4, T-Match |

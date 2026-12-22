@@ -1,23 +1,21 @@
 //! Libraries a program loads: what `use <name>;` adds when no module of the
 //! project has that name (decisions 008 and 009).
 //!
-//! A library is the directory `libs/<name>/`, found on the search path
-//! ([`LibPath`]). The toolchain reads three files of it and knows nothing of
-//! any library by name:
+//! A library is the directory `libs/<name>/`, found on the search path ([`LibPath`]), and one module, `<name>`. The
+//! toolchain reads three files of it, of which it has one of the first two, and knows nothing of any library by name:
 //!
-//! * `vocab.slg`: the notes (`@allows(app) note bin(name: Text);`), triggers
-//!   (`@allows(on) note cli(command: Text);`), handlers with their operations
-//!   (`handler out { rule line(text: Text); test text -> Text; }`), types for
-//!   note parameters, at most one app shape (`app Game(start: rule, ...)`),
-//!   and `use other.handler;` to offer another library's handler;
-//! * `contract.slg`: ordinary declarations, usually `foreign`, loaded as the
-//!   module `<name>` when it declares anything;
-//! * `pretend.slg`: `handler Name(state) = { op -> reply; ... }`, what the
-//!   engine runs for each operation in tests.
+//! * `vocab.slg`: its words. Notes (`@allows(app) note bin(name: Text);`), triggers (`@allows(on) note cli(command:
+//!   Text);`), handlers with their operations (`handler out { rule line(text: Text); test text -> Text; }`), at most one
+//!   app shape (`app Game(start: rule, ...)`), the types and functions these are made of, and `use other.handler;` to
+//!   offer another library's handler;
+//! * `contract.slg`: ordinary declarations, `foreign` ones among them;
+//! * `pretend.slg`: `handler Name(state) = { op -> reply; ... }`, what the engine runs for each operation in tests.
 //!
-//! What a note, trigger or app shape means beyond its form belongs to the
-//! library's runtime (`real/`), which reads the app as data. What a library
-//! declares is in the tables of the program, its words in the module it is
+//! A module of a program declares words as a library does, in its one file. Whoever `use`s a library or a module has
+//! its words by their bare names.
+//!
+//! What a note, trigger or app shape means beyond its form belongs to the library's runtime (`real/`), which reads the
+//! app as data. What a library declares is in the tables of the program, its words in the module it is
 //! ([`crate::Module::words`]).
 
 use crate::ids::ModuleId;
@@ -35,7 +33,7 @@ pub struct LibPath {
 }
 
 /// The environment variable that adds library roots: directories that hold
-/// `<name>/vocab.slg`, separated like `PATH`.
+/// `<name>/`, separated like `PATH`.
 pub const LIBS_ENV: &str = "SPEC_LANG_LIBS";
 
 impl LibPath {
@@ -73,9 +71,11 @@ impl LibPath {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs")
     }
 
-    /// The directory of library `name`: the first root holding `name/vocab.slg`.
+    /// The directory of library `name`: the first root holding its words, `name/vocab.slg`, or its declarations,
+    /// `name/contract.slg`.
     pub fn find(&self, name: &str) -> Option<PathBuf> {
-        self.dirs.iter().map(|d| d.join(name)).find(|d| self.is_file(&d.join("vocab.slg")))
+        let is_library = |dir: &PathBuf| ["vocab.slg", "contract.slg"].iter().any(|f| self.is_file(&dir.join(f)));
+        self.dirs.iter().map(|d| d.join(name)).find(is_library)
     }
 
     pub(crate) fn is_file(&self, path: &Path) -> bool {

@@ -94,7 +94,7 @@ fn a_contract_is_a_module_named_after_its_library() {
     assert_eq!(names, ["cli", "game", "raylib"]);
 }
 
-/// The words of a library are in a module of its own, behind every other, and that module declares nothing.
+/// The words of a library are in a module of its own, behind every other, and that module has no declarations.
 #[test]
 fn a_library_without_a_contract_is_a_module_of_words() {
     let p = load(&bell(), "use bell;\nrule r() = { bell.ding(2); }\n").unwrap();
@@ -103,6 +103,10 @@ fn a_library_without_a_contract_is_a_module_of_words() {
     let words = p.module(p.library("bell").unwrap().module);
     assert!(words.is_words_only() && words.decls.is_empty());
     assert_eq!((words.words.notes.len(), words.words.handlers.len()), (2, 1));
+    // What its notes are made of stands behind the program, and is no declaration of it.
+    let [pitch] = words.words.decls[..] else { panic!("{:?}", words.words.decls) };
+    assert_eq!((p.qualified(p.info(pitch)), p.is_word(pitch)), ("bell.Pitch".to_string(), true));
+    assert_eq!(pitch, DeclRef::Type(p.core.ids.first_type));
     assert!(p.find_module("bell").is_none());
     assert!(p.modules[..2].iter().all(|m| !m.is_words_only()));
 }

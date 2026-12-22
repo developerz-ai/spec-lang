@@ -29,9 +29,11 @@ pub struct CoreIds {
     pub dead: TypeId,
     pub now: FnId,
     pub crash: RuleId,
-    /// Where core's own begin in each table.
+    /// Where the types and the functions of the program end: behind them are those the words of its libraries are made
+    /// of ([`crate::Words::decls`]), then core's.
     pub first_type: TypeId,
     pub first_fn: FnId,
+    /// Where core's own begin.
     pub first_rule: RuleId,
     pub first_handler: HandlerId,
     pub first_note: NoteId,

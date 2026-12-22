@@ -67,7 +67,8 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Target {
     Decl(DeclRef),
-    /// A library handler's operation (`out.line`, `out.text`): the world outside.
+    /// A handler's operation (`out.line`, `out.text`): the world outside. A handler that the program declares is
+    /// referred to as well.
     Out,
 }
 
@@ -252,6 +253,7 @@ impl Collector<'_> {
             DeclRef::Note(id) => {
                 let n = p.note(id);
                 n.params.iter().filter_map(|x| x.ty.declared()).for_each(|t| self.ty(t));
+                n.typed_defaults().iter().for_each(|d| self.expr(d.expr));
                 match n.meaning {
                     Meaning::Timer(next) => self.to(RefKind::Calls, DeclRef::Fn(next)),
                     Meaning::Data | Meaning::Template | Meaning::Native(_) => {}
@@ -265,18 +267,51 @@ impl Collector<'_> {
         }
     }
 
+    fn effect(&mut self, kind: RefKind, e: Effect) {
+        self.push(kind, Target::Out);
+        self.word(DeclRef::Handler(e.handler));
+    }
+
+    /// What the declaration writes in each. A default is the note's to refer to.
     fn words(&mut self, words: &[NoteUse]) {
-        words.iter().flat_map(NoteUse::exprs).for_each(|e| self.expr(e));
+        for w in words {
+            self.word(DeclRef::Note(w.note));
+            let params = &self.p.note(w.note).params;
+            for a in w.args.iter().filter(|a| a.given) {
+                a.value.exprs().into_iter().for_each(|e| self.expr(e));
+                let of = params.iter().find(|p| p.name == a.param).map(|p| match &p.ty {
+                    NoteTy::List(of) => of,
+                    ty => ty,
+                });
+                if let Some(NoteTy::Choice { ty: Ty::Named(t, _), .. }) = of {
+                    self.word_as(RefKind::Constructs, DeclRef::Type(*t));
+                }
+            }
+        }
+    }
+
+    /// A word that the program declares. A library's is none of its declarations.
+    fn word(&mut self, d: DeclRef) {
+        self.word_as(RefKind::Uses, d);
+    }
+
+    fn word_as(&mut self, kind: RefKind, d: DeclRef) {
+        if !self.p.is_word(d) {
+            self.to(kind, d);
+        }
     }
 
     fn trigger(&mut self, t: &Trigger) {
         match t {
             Trigger::Event { event, .. } => self.to(RefKind::Uses, DeclRef::Event(*event)),
-            Trigger::Word { timer, .. } => {
-                timer.iter().for_each(|t| self.to(RefKind::Calls, DeclRef::Fn(t.next)));
+            Trigger::Word { word, timer } => {
+                self.words(std::slice::from_ref(word));
+                if let Some(t) = timer {
+                    self.to(RefKind::Calls, DeclRef::Fn(t.next));
+                    t.args.iter().for_each(|e| self.expr(e));
+                }
             }
         }
-        t.exprs().for_each(|e| self.expr(e));
     }
 
     fn cases(&mut self, cases: &[Case]) {
@@ -471,7 +506,7 @@ impl Collector<'_> {
             | ExprKind::Lit(_)
             | ExprKind::Generic(_) => {}
             ExprKind::Hole { ty, .. } => ty.iter().for_each(|t| self.ty(t)),
-            ExprKind::EffectRead(_) => self.push(RefKind::Reads, Target::Out),
+            ExprKind::EffectRead(e) => self.effect(RefKind::Reads, *e),
             ExprKind::Interp(parts) => {
                 for part in parts {
                     if let InterpPart::Expr(x) = part {
@@ -487,7 +522,7 @@ impl Collector<'_> {
                     Callee::Fn(id) => self.to(RefKind::Calls, DeclRef::Fn(*id)),
                     Callee::Rule(id) => self.to(RefKind::Calls, DeclRef::Rule(*id)),
                     Callee::Record(id) | Callee::Variant(id, _) => self.to(RefKind::Constructs, DeclRef::Type(*id)),
-                    Callee::Effect(_) => self.push(RefKind::Emits, Target::Out),
+                    Callee::Effect(e) => self.effect(RefKind::Emits, *e),
                     Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {}
                 }
                 targs.iter().filter_map(TyArg::ty).for_each(|t| self.ty(t));

@@ -1,2 +1,0 @@
-@allows(rule)
-note page(size: 1..=500); //~ E-UNSUPPORTED

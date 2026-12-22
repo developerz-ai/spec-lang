@@ -1,0 +1,14 @@
+@uses(mail.write)
+handler mail {
+  @uses(mail.write)
+  rule send(to: Text);
+}
+
+handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
+handler Lost() = { mail.send(to) -> fail Unreachable; }
+
+@uses(mail.write)
+rule greet() = { mail.send("ana"); }
+
+@given(Kept(), Lost()) //~ E-NOTE-ARG
+test both = { greet(); }

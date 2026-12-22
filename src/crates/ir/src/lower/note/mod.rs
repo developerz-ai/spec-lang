@@ -1,11 +1,12 @@
 //! Which notes exist, where each may stand, and which this toolchain implements.
 //! One row per note, in the file of the group that gives it meaning.
-//! A library's notes come from its `vocab.slg` ([`crate::library`]).
+//! Any other note is one a library or a module declares ([`crate::NoteSig`]).
 //!
 //! Card, Core notes: "closed set; one typed meaning; an unknown, misplaced or
 //! contradictory note is an error".
 
 mod app;
+mod args;
 mod caller;
 mod check;
 mod contract;
@@ -15,16 +16,21 @@ mod reason;
 mod trigger;
 mod vocabulary;
 
-pub(crate) use reason::why_of;
+pub(crate) use args::{NoteScope, clauses, dotted, num_of};
 
 use super::Lowerer;
+use super::cx::R;
 use crate::error::IrError;
-use crate::ids::ModuleId;
+use crate::ids::{DeclRef, ModuleId};
+use crate::program::{Meaning, NoteUse};
+use args::{Takes, text_of};
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast;
 
 /// A core note of the card.
 struct NoteSpec {
     name: &'static str,
+    takes: Takes,
     /// The kinds the card lets it stand on; `*` is any.
     on: &'static [&'static str],
     /// The kinds of `on` where this toolchain gives it meaning. On the others it is `E-UNSUPPORTED`.
@@ -54,59 +60,83 @@ fn core_note(name: &str) -> Option<&'static NoteSpec> {
     GROUPS.iter().copied().flatten().find(|s| s.name == name)
 }
 
+/// The notes of one declaration that say something about all of it. What the others mean, whoever lowers the
+/// declaration reads by their name.
+#[derive(Default)]
+struct Notes {
+    why: Option<(String, Span)>,
+    /// Those of libraries and programs, but no trigger.
+    words: Vec<NoteUse>,
+}
+
 impl Lowerer {
-    /// Check every note of a declaration of `kind`. Errors only; the meaning is
-    /// read by the declaration lowerer.
-    pub(crate) fn check_notes(&mut self, m: ModuleId, kind: &str, notes: &[ast::Note]) -> Result<(), IrError> {
+    /// The notes of `d`, a declaration of `kind`: each is one there is, stands where it may and has the arguments it
+    /// takes. Gives `d` what they say of it.
+    pub(crate) fn read_notes(&mut self, d: DeclRef, kind: &str, decl: &ast::Decl) -> R<()> {
+        let module = self.decl_module(d);
+        let Notes { why, words } = self.notes(NoteScope { module, decl: Some(decl) }, kind, &decl.notes)?;
+        if let DeclRef::App(a) = d {
+            self.prog.apps[a.index()].notes = words;
+        } else {
+            self.prog.info_mut(d).words = words;
+        }
+        let info = self.prog.info_mut(d);
+        (info.why, info.why_span) = why.unzip();
+        Ok(())
+    }
+
+    /// The notes of what is no declaration of its own, an operation of a handler: none of a library.
+    pub(crate) fn check_notes(&mut self, module: ModuleId, kind: &str, notes: &[ast::Note]) -> R<()> {
+        self.notes(NoteScope { module, decl: None }, kind, notes).map(|_| ())
+    }
+
+    fn notes(&mut self, at: NoteScope<'_>, kind: &str, notes: &[ast::Note]) -> R<Notes> {
+        let mut out = Notes { why: text_of(notes, "why")?, words: Vec::new() };
         let mut seen: Vec<String> = Vec::new();
         for n in notes {
             let name = n.path.dotted();
             let core = core_note(&name);
-            let library = match core {
-                Some(_) => None,
-                None => self.library_note(m, &name, n.path.span)?,
-            };
-            let places: Vec<&str> = match (core, library) {
-                (Some(spec), _) => spec.on.to_vec(),
-                (None, Some(note)) => self.prog.note(note).allows.iter().map(String::as_str).collect(),
+            let word = if core.is_none() { self.word_note(at.module, &name, n.path.span)? } else { None };
+            let (places, repeats): (Vec<&str>, bool) = match (core, word) {
+                (Some(spec), _) => (spec.on.to_vec(), spec.repeats),
+                (None, Some(note)) => {
+                    let sig = self.prog.note(note);
+                    (sig.allows.iter().map(String::as_str).collect(), sig.repeats)
+                }
                 (None, None) => {
-                    return Err(IrError::error(
-                        "E-NOTE-UNKNOWN",
-                        n.span,
-                        format!("no note `@{name}`{}", self.note_hint(&name)),
-                    ));
+                    let what = format!("no note `@{name}`{}", self.note_hint(&name));
+                    return Err(IrError::error("E-NOTE-UNKNOWN", n.span, what));
                 }
             };
             if !places.contains(&"*") && !places.contains(&kind) {
-                return Err(IrError::error("E-NOTE-PLACE", n.span, format!("`@{name}` does not belong on a `{kind}`"))
-                    .with_expected(places.join(", "), kind.to_string()));
+                let what = format!("`@{name}` does not belong on {} `{kind}`", article(kind));
+                let places = places.join(", ");
+                return Err(IrError::error("E-NOTE-PLACE", n.span, what).with_expected(places, kind.to_string()));
             }
-            let implemented = match core {
-                Some(spec) => spec.means_on.contains(&kind),
-                None => vocabulary::LIBRARY_KINDS.contains(&kind),
+            if let Some(spec) = core {
+                spec.takes.check(&name, n, &self.prog.sources)?;
+            }
+            let implemented = match (core, word) {
+                (Some(spec), _) => spec.means_on.contains(&kind),
+                (None, note) => note.is_some_and(|n| matches!(self.prog.note(n).meaning, Meaning::Data)),
             };
             if !implemented {
-                return Err(IrError::unsupported(n.span, format!("the note `@{name}` on a `{kind}`")));
+                return Err(IrError::unsupported(n.span, format!("the note `@{name}` on {} `{kind}`", article(kind))));
             }
-            let repeats = match (core, library) {
-                (Some(spec), _) => spec.repeats,
-                (None, note) => note.is_some_and(|n| self.prog.note(n).repeats),
-            };
             if seen.contains(&name) && !repeats {
                 return Err(IrError::error("E-NOTE-DUP", n.span, format!("`@{name}` appears twice")));
             }
             seen.push(name);
+            if let Some(note) = word {
+                out.words.push(self.note_use(at, note, n.args.as_deref().unwrap_or(&[]), n.span)?);
+            }
         }
-        Ok(())
+        Ok(out)
     }
 }
 
-/// The arguments of every note named `name`, in order.
-pub(crate) fn note_args<'a>(
-    notes: &'a [ast::Note],
-    name: &str,
-) -> impl Iterator<Item = (&'a ast::Note, &'a [ast::Arg])> {
-    notes.iter().filter(move |n| n.path.dotted() == name).map(|n| (n, n.args.as_deref().unwrap_or(&[])))
+fn article(word: &str) -> &'static str {
+    if word.starts_with(['a', 'e', 'o']) { "an" } else { "a" }
 }
 
 #[cfg(test)]

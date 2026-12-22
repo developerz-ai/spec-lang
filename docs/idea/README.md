@@ -62,7 +62,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `task`, and what only a task does: wait, `all`, `race` | refused | E-UNSUPPORTED/kind-task |
 | `event` | refused | E-UNSUPPORTED/kind-event |
 | `flow` with `@edge` | refused | E-UNSUPPORTED/kind-flow |
-| `note` `kind` `handler` declared by a program | refused | E-UNSUPPORTED/kind-note, E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/kind-handler |
+| `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
@@ -120,7 +120,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over values, or over two traces | refused | E-TYPE-MISMATCH/law-without-trace, E-TYPE-MISMATCH/law-over-two-traces |
 | `at` of a step, `t.eventually`, `t.within`, `crash` | refused | E-UNSUPPORTED/step-time, E-UNSUPPORTED/liveness, E-NAME-UNKNOWN/core-crash |
-| `@given` one entry of a map, `@given` a handler | refused | E-UNSUPPORTED/given-entry, E-UNSUPPORTED/given-handler |
+| `@given` one entry of a map, a call of a handler | refused | E-UNSUPPORTED/given-entry, E-UNSUPPORTED/given-handler |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |

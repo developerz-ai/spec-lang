@@ -159,19 +159,6 @@ app A(rules: [show]);",
     assert_eq!(spec_lang_lir::print::text::note(trigger), "cli(\"a\\tb\")", "shown as it is written");
 }
 
-#[test]
-fn a_note_whose_text_is_not_a_constant_is_refused() {
-    for (text, why) in [("{n}", "an interpolation"), ("a\\qb", "an escape"), ("\\u{110000}", "an escape")] {
-        let src = format!("use cli;\nrule show() = {{ }}\n@target(rust)\n@bin(\"{text}\")\napp A(rules: [show]);");
-        let p = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), src)])
-            .unwrap_or_else(|f| panic!("{}", f.render()));
-        let refused = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap_err();
-        assert_eq!((refused.len(), refused[0].code), (1, "E-UNSUPPORTED"), "{text}");
-        assert!(refused[0].message.contains(why), "{text}: {}", refused[0].message);
-        assert!(refused[0].span.is_some(), "{text}");
-    }
-}
-
 // ---- ends ----
 
 #[test]

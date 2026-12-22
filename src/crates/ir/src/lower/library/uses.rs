@@ -1,14 +1,13 @@
-//! What a module may use from its libraries.
+//! What words a module may use, and what one of them means there: its own, those of the libraries and modules it `use`s.
 
-use super::words::num_of;
 use crate::error::IrError;
 use crate::expr::Effect;
 use crate::ids::*;
-use crate::library::Library;
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::scope::LookupError;
+use crate::lower::names::Named;
+use crate::lower::scope::{Binding, LookupError};
 use crate::names::NameTarget;
 use crate::program::*;
 use spec_lang_syntax::Span;
@@ -16,10 +15,9 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
 
 impl Lowerer {
-    /// `out.line` (called) or `out.text` (read): an operation of a library's
-    /// handler, when `recv` is a name nothing else binds. Tests read any
-    /// loaded handler's test operations; any other use needs a `use` of a
-    /// library that offers the handler.
+    /// `out.line` (called) or `out.text` (read): an operation of a handler, when `recv` is one. A handler of a library
+    /// or of another module goes by its own name where nothing else has it. Tests read any handler's test operations;
+    /// any other use needs a `use` of who offers the handler.
     pub(crate) fn effect_of(
         &self,
         cx: &Cx,
@@ -29,73 +27,104 @@ impl Lowerer {
         span: Span,
     ) -> R<Option<Effect>> {
         let AK::Name(h) = &recv.kind else { return Ok(None) };
-        if !matches!(self.resolve(cx, h, recv.span), Err(LookupError::Unknown)) {
-            return Ok(None);
-        }
-        let visible = self.visible_handler(cx.module, h, recv.span)?;
+        let visible = match self.resolve(cx, h, recv.span) {
+            Ok(Named::Bind(Binding::Decl(DeclRef::Handler(own)))) => Some(own),
+            Err(LookupError::Unknown) => self.visible_handler(cx.module, h, recv.span)?,
+            // The module `mail` and the handler `mail` it declares: what one does not have is of the other.
+            Ok(Named::Bind(Binding::Module(m))) => {
+                let handler = self.visible_handler(cx.module, h, recv.span)?;
+                let has = |h: &HandlerId| self.prog.handler(*h).ops.iter().any(|o| o.name == op.name);
+                let Some(handler) = handler.filter(has) else { return Ok(None) };
+                if self.scopes.member(m, &op.name).is_some() {
+                    let what = format!("`{h}.{}` is of the module `{h}` and of its handler", op.name);
+                    return Err(IrError::error("E-NAME-AMBIG", span, what));
+                }
+                Some(handler)
+            }
+            _ => return Ok(None),
+        };
         let found = match visible {
             Some(h) => Some(h),
-            None => self.loaded_handler(h, recv.span)?,
+            None => self.one_handler(h, recv.span, self.open_handlers())?,
         };
         let Some(hid) = found else { return Ok(None) };
         self.record(recv.span, NameTarget::Decl(DeclRef::Handler(hid)));
         let handler = self.prog.handler(hid);
         let written = format!("{h}.{}", op.name);
-        let Some(i) = handler.ops.iter().position(|o| o.name == op.name) else {
-            return Err(IrError::error(
-                "E-NAME-UNKNOWN",
-                span,
-                format!("handler `{h}` has no operation `{}`", op.name),
-            ));
-        };
-        let effect = Effect { handler: hid, op: next_id(i) };
-        self.record(op.span, NameTarget::Op(effect));
+        let i = self.operation(hid, op).map_err(|e| e.with_span(span))?;
         let o = &handler.ops[i];
         if o.params.is_some() != called {
             let msg =
                 if called { format!("`{written}` is read, not called") } else { format!("write `{written}(...)`") };
             return Err(IrError::error("E-NAME-KIND", span, msg));
         }
-        match o.kind {
-            OpKind::Rule if cx.body != BodyKind::Rule => {
-                return Err(IrError::error(
-                    "E-EFFECT-KIND",
-                    span,
-                    format!("`{written}` is an effect: only a rule sends it"),
-                ));
-            }
-            OpKind::Test if cx.body != BodyKind::Test => {
-                return Err(IrError::error(
-                    "E-EFFECT-KIND",
-                    span,
-                    format!("`{written}` is a test handler: only tests read it"),
-                ));
-            }
-            OpKind::Rule | OpKind::Fn | OpKind::Task | OpKind::Test => {}
+        let wrong = match o.kind {
+            OpKind::Rule if cx.body != BodyKind::Rule => Some("an effect: only a rule sends it"),
+            OpKind::Test if cx.body != BodyKind::Test => Some("a test handler: only tests read it"),
+            // No body of a task is built: `kind_of` refuses the declaration.
+            OpKind::Task => Some("a call that waits for its reply: only a task makes it"),
+            OpKind::Rule | OpKind::Fn | OpKind::Test => None,
+        };
+        if let Some(what) = wrong {
+            return Err(IrError::error("E-EFFECT-KIND", span, format!("`{written}` is {what}")));
         }
         if o.kind != OpKind::Test && visible.is_none() {
-            let lib = self.prog.declared_by(&handler.info);
-            return Err(IrError::error(
-                "E-NAME-UNKNOWN",
-                span,
-                format!("`{written}` comes from the `{lib}` library: add `use {lib};`"),
-            )
-            .with_note(format!("the module has no `use {lib};`")));
+            let what = format!("`{written}` comes from {}", self.use_of(&handler.info));
+            let note = format!("the module has no `use {};`", self.prog.declared_by(&handler.info));
+            return Err(IrError::error("E-NAME-UNKNOWN", span, what).with_note(note));
         }
-        Ok(Some(effect))
+        Ok(Some(Effect { handler: hid, op: next_id(i) }))
     }
 
-    /// The libraries whose words the module may use: core its own.
-    pub(crate) fn module_libraries(&self, m: ModuleId) -> Vec<&Library> {
-        let used = self.prog.module(m).vocabularies.iter().filter_map(|v| self.prog.library(v));
-        used.chain((m == CORE).then_some(&self.prog.core.library)).collect()
+    /// Which operation of `h` the word `op` names.
+    pub(crate) fn operation(&self, h: HandlerId, op: &ast::Ident) -> R<usize> {
+        let handler = self.prog.handler(h);
+        let Some(i) = handler.ops.iter().position(|o| o.name == op.name) else {
+            let what = format!("handler `{}` has no operation `{}`", handler.info.name, op.name);
+            return Err(IrError::error("E-NAME-UNKNOWN", op.span, what));
+        };
+        self.record(op.span, NameTarget::Op(Effect { handler: h, op: next_id(i) }));
+        Ok(i)
     }
 
-    /// The note or trigger of the module's libraries that `name`, the word at `word`, is. Two libraries
-    /// with one name is `E-NOTE-AMBIG`.
-    pub(crate) fn library_note(&self, m: ModuleId, name: &str, word: Span) -> R<Option<NoteId>> {
-        let libraries = self.module_libraries(m).into_iter();
-        let found: Vec<NoteId> = libraries.filter_map(|l| self.prog.library_note(l, name)).collect();
+    /// The modules whose words `m` may use: itself, the libraries and the modules it `use`s.
+    fn word_modules(&self, m: ModuleId) -> BTreeSet<ModuleId> {
+        let module = self.prog.module(m);
+        let libraries = module.vocabularies.iter().filter_map(|v| self.prog.library(v)).map(|l| l.module);
+        let used = module.uses.iter().filter_map(|u| match u {
+            UseItem::Module { module, .. } => Some(*module),
+            UseItem::Decl { .. } | UseItem::Vocabulary { .. } => None,
+        });
+        // The words of core are open to no program yet.
+        used.chain(libraries).filter(|used| *used != CORE).chain([m]).collect()
+    }
+
+    /// The libraries whose app shape an app of `m` may have.
+    pub(crate) fn shapes_of(&self, m: ModuleId) -> Vec<AppShape> {
+        self.word_modules(m).into_iter().filter_map(|m| self.prog.module(m).words.app.clone()).collect()
+    }
+
+    /// Where to get a word that a module may not use: "the `cli` library: add `use cli;`".
+    pub(crate) fn use_of(&self, word: &DeclInfo) -> String {
+        let from = self.prog.declared_by(word);
+        let library = self.prog.module(word.module).library.is_some();
+        let what = if library { format!("the `{from}` library") } else { format!("the module `{from}`") };
+        format!("{what}: add `use {from};`")
+    }
+
+    /// The note or trigger that `name`, the word at `word`, is in `m`. Two of one name are `E-NOTE-AMBIG`.
+    pub(crate) fn word_note(&self, m: ModuleId, name: &str, word: Span) -> R<Option<NoteId>> {
+        let called = |n: &NoteId| self.prog.note(*n).info.name == name;
+        // `use cli.bin;` says which, as for any other name.
+        let alone = self.prog.module(m).uses.iter().filter_map(|u| match u {
+            UseItem::Decl { decl: DeclRef::Note(n), .. } => Some(*n),
+            _ => None,
+        });
+        let mut found: Vec<NoteId> = alone.filter(called).collect();
+        if found.is_empty() {
+            let from = self.word_modules(m).into_iter();
+            found = from.flat_map(|m| self.prog.module(m).words.notes.iter().copied()).filter(called).collect();
+        }
         match found.as_slice() {
             [] => Ok(None),
             [one] => {
@@ -111,24 +140,32 @@ impl Lowerer {
         }
     }
 
-    /// A hint for a note or trigger no used library declares: the loaded ones that do.
+    /// A hint for a note or trigger that no word of the module is: who does declare it.
     pub(crate) fn note_hint(&self, name: &str) -> String {
-        let libraries = self.prog.libraries.iter();
-        let from: Vec<String> = libraries
-            .filter(|l| self.prog.library_note(l, name).is_some())
-            .map(|l| format!("`use {};`", l.name))
+        let notes = self.prog.notes.iter().filter(|n| self.core || !self.prog.is_core(&n.info));
+        let from: BTreeSet<String> = notes
+            .filter(|n| n.info.name == name)
+            .map(|n| format!("`use {};`", self.prog.declared_by(&n.info)))
             .collect();
-        if from.is_empty() { String::new() } else { format!(" (it comes from {})", from.join(" or ")) }
+        if from.is_empty() {
+            return String::new();
+        }
+        format!(" (it comes from {})", from.into_iter().collect::<Vec<_>>().join(" or "))
     }
 
-    /// The handler `name` the module may call, from its libraries.
+    /// The handler `name` that `m` may call.
     pub(crate) fn visible_handler(&self, m: ModuleId, name: &str, span: Span) -> R<Option<HandlerId>> {
-        self.one_handler(name, span, self.module_libraries(m).into_iter().flat_map(|l| self.prog.library_handlers(l)))
+        let one = |m: ModuleId| self.scopes.imported.get(m.index())?.get(name).copied();
+        if let Some(Binding::Decl(DeclRef::Handler(h))) = one(m) {
+            return Ok(Some(h));
+        }
+        self.one_handler(name, span, self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.offered()))
     }
 
-    /// Any loaded handler named `name`.
-    fn loaded_handler(&self, name: &str, span: Span) -> R<Option<HandlerId>> {
-        self.one_handler(name, span, (0..self.prog.handlers.len()).map(|i| HandlerId(next_id(i))))
+    /// Every handler but those of core, which no program may name yet.
+    pub(crate) fn open_handlers(&self) -> impl Iterator<Item = HandlerId> {
+        let all = (0..self.prog.handlers.len()).map(|i| HandlerId(next_id(i)));
+        all.filter(|h| self.core || !self.prog.is_core(&self.prog.handler(*h).info))
     }
 
     /// The handler named `name` among `offered`. Two libraries may share one; two of one name are `E-NAME-AMBIG`.
@@ -146,71 +183,24 @@ impl Lowerer {
         Ok(found.first().copied())
     }
 
-    /// Arguments of a library note checked against its signature, in parameter order.
-    pub(crate) fn note_use(&self, note: NoteId, args: &[ast::Arg], span: Span) -> R<NoteUse> {
-        let sig = self.prog.note(note);
-        let form = || {
-            IrError::error("E-NOTE-ARG", span, format!("`{}`", sig.form()))
-                .with_expected(sig.form(), self.prog.snippet(span).to_string())
-        };
-        let args = bind_args(&sig.params.iter().map(|p| (p.name.clone(), p.ty.clone())).collect::<Vec<_>>(), args)
-            .ok_or_else(form)?;
-        let library = self.prog.declared_by(&sig.info).to_string();
-        Ok(NoteUse { note, library, name: sig.info.name.clone(), args, span })
-    }
-}
-
-/// Bind arguments to `(name, type)` parameters, positional then named; every
-/// parameter is given once and each value has its type.
-fn bind_args(params: &[(String, NoteTy)], args: &[ast::Arg]) -> Option<Vec<NoteArg>> {
-    let mut slots: Vec<Option<NoteValue>> = vec![None; params.len()];
-    for (i, a) in args.iter().enumerate() {
-        let at = match &a.name {
-            None => i,
-            Some(n) => params.iter().position(|(p, _)| *p == n.name)?,
-        };
-        let (_, ty) = params.get(at)?;
-        if slots[at].is_some() {
-            return None;
+    /// The pretend that `e` names in `m`: one of its own, or of a library or a module it `use`s.
+    pub(crate) fn pretend_named(&self, m: ModuleId, e: &ast::Expr) -> R<Option<PretendId>> {
+        if let Some(bound) = self.binding_of(&Cx::new(m, BodyKind::Value), e) {
+            return Ok(match bound? {
+                Binding::Decl(DeclRef::Pretend(h)) => Some(h),
+                _ => None,
+            });
         }
-        slots[at] = Some(note_value(ty, &a.value)?);
-    }
-    params.iter().zip(slots).map(|((p, _), v)| v.map(|value| NoteArg { param: p.clone(), value })).collect()
-}
-
-fn note_value(ty: &NoteTy, e: &ast::Expr) -> Option<NoteValue> {
-    match ty {
-        NoteTy::Text => match &e.kind {
-            AK::Text(t) if t.prefix.is_none() => Some(NoteValue::Text(t.raw.clone())),
-            _ => None,
-        },
-        NoteTy::Int => match num_of(e)? {
-            (v, None) => Some(NoteValue::Int(v)),
-            _ => None,
-        },
-        NoteTy::Range { lo, hi, unit } => {
-            let (v, u) = num_of(e)?;
-            if u != *unit || v < *lo || v > *hi {
-                return None;
-            }
-            Some(match u {
-                Some(unit) => NoteValue::Num { value: v, unit },
-                None => NoteValue::Int(v),
-            })
+        let Some(name) = e.as_name() else { return Ok(None) };
+        let words = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.pretends.iter().copied());
+        let found: Vec<PretendId> = words.filter(|h| self.prog.pretend(*h).info.name == name).collect();
+        if found.len() > 1 {
+            let from = found.iter().map(|h| format!("`{}`", self.prog.declared_by(&self.prog.pretend(*h).info)));
+            let from = from.collect::<Vec<_>>().join(" and ");
+            let what = format!("`{name}` is declared by {from}: use one of them in this module");
+            return Err(IrError::error("E-NAME-AMBIG", e.span, what));
         }
-        NoteTy::Choice { variants, .. } => {
-            let (name, args): (&str, &[ast::Arg]) = match &e.kind {
-                AK::Name(n) => (n, &[]),
-                AK::Call(c, args) => (c.as_name()?, args),
-                _ => return None,
-            };
-            let v = variants.iter().find(|v| v.name == name)?;
-            if v.params.is_empty() && matches!(e.kind, AK::Call(..)) {
-                return None;
-            }
-            Some(NoteValue::Variant { name: name.to_string(), args: bind_args(&v.params, args)? })
-        }
-        // `note_ty` gives no parameter one of these.
-        NoteTy::Bool | NoteTy::Name | NoteTy::Value(_) | NoteTy::Expr(_) | NoteTy::List(_) => None,
+        found.first().iter().for_each(|h| self.record(e.span, NameTarget::Decl(DeclRef::Pretend(**h))));
+        Ok(found.first().copied())
     }
 }

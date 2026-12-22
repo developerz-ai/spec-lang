@@ -26,9 +26,9 @@ impl Lowerer {
     }
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let uses = self.uses_of(m, decl)?;
+        let uses = self.uses_of(m, &decl.notes)?;
         let body = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(lang, symbol)?,
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => {
                 let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
                 let v = body_value(decl).ok_or_else(|| {

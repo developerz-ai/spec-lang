@@ -1,42 +1,75 @@
 //! What starts a call, and what holds when it runs late or twice: `@on`, `@retry`, `@idempotent`, `@within`.
 
-use super::{NoteSpec, note_args};
+use super::NoteSpec;
+use super::args::{NoteScope, Takes, clauses, dotted};
 use crate::error::IrError;
-use crate::ids::ModuleId;
+use crate::ids::{DeclRef, ModuleId, NoteId};
 use crate::lower::Lowerer;
 use crate::lower::cx::R;
-use crate::program::Trigger;
+use crate::names::NameTarget;
+use crate::program::{Meaning, Trigger};
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 pub(super) const SPECS: &[NoteSpec] = &[
-    NoteSpec { name: "on", on: &["rule", "task"], means_on: &["rule"], repeats: false },
-    NoteSpec { name: "retry", on: &["rule", "task"], means_on: &[], repeats: true },
-    NoteSpec { name: "idempotent", on: &["rule", "task"], means_on: &[], repeats: false },
-    NoteSpec { name: "within", on: &["fn", "rule", "task"], means_on: &[], repeats: false },
+    NoteSpec { name: "on", takes: Takes::one("a trigger"), on: &["rule", "task"], means_on: &["rule"], repeats: false },
+    NoteSpec {
+        name: "retry",
+        takes: Takes::Args { first: Some("how often"), named: &["backoff", "on", "exhausted"] },
+        on: &["rule", "task"],
+        means_on: &[],
+        repeats: true,
+    },
+    NoteSpec { name: "idempotent", takes: Takes::one("a key"), on: &["rule", "task"], means_on: &[], repeats: false },
+    NoteSpec {
+        name: "within",
+        takes: Takes::Args { first: Some("a time"), named: &["per", "over"] },
+        on: &["fn", "rule", "task"],
+        means_on: &[],
+        repeats: false,
+    },
 ];
 
 impl Lowerer {
-    /// Every `@on(trigger)`: a trigger of one of the module's libraries.
-    pub(crate) fn triggers_of(&self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
+    /// Every `@on(trigger)` of `decl`: a trigger of the words its module may use.
+    pub(crate) fn triggers_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Trigger>> {
         let mut out = Vec::new();
-        for (n, args) in note_args(&decl.notes, "on") {
-            let [a] = args else {
-                return Err(IrError::error("E-NOTE-ARG", n.span, "`@on` takes one trigger"));
+        for on in clauses(&decl.notes, "on") {
+            let (word, args): (&ast::Expr, &[ast::Arg]) = match &on.kind {
+                AK::Call(word, args) => (word, args),
+                _ => (on, &[]),
             };
-            let (word, targs): (&ast::Expr, &[ast::Arg]) = match &a.value.kind {
-                AK::Call(c, targs) => (c, targs),
-                _ => (&a.value, &[]),
+            let Some(note) = self.trigger_named(m, word)? else {
+                let hint = self.note_hint(&dotted(word).unwrap_or_default());
+                let what = format!("the trigger `{}`{hint}", self.prog.snippet(on.span));
+                return Err(IrError::unsupported(on.span, what));
             };
-            let name = word.as_name().unwrap_or_default();
-            let note = self.library_note(m, name, word.span)?.filter(|n| self.prog.note(*n).is_trigger());
-            let Some(note) = note else {
-                return Err(IrError::unsupported(
-                    a.span,
-                    format!("the trigger `{}`{}", self.prog.snippet(a.span), self.note_hint(name)),
-                ));
-            };
-            out.push(Trigger::Word { word: self.note_use(note, targs, a.span)?, timer: None });
+            if !matches!(self.prog.note(note).meaning, Meaning::Data) {
+                let what = format!("the trigger `{}`, which falls due by itself", self.prog.snippet(on.span));
+                return Err(IrError::unsupported(on.span, what));
+            }
+            let word = self.note_use(NoteScope { module: m, decl: Some(decl) }, note, args, on.span)?;
+            out.push(Trigger::Word { word, timer: None });
         }
         Ok(out)
+    }
+
+    /// `cli`, or `http.post`: a trigger that a handler declares.
+    fn trigger_named(&self, m: ModuleId, word: &ast::Expr) -> R<Option<NoteId>> {
+        let found = match &word.kind {
+            AK::Name(n) => self.word_note(m, n, word.span)?,
+            AK::Field(h, name) => {
+                let handler = h.as_name().map_or(Ok(None), |n| self.visible_handler(m, n, h.span))?;
+                let own = handler.into_iter().flat_map(|h| &self.prog.handler(h).triggers);
+                let full = dotted(word);
+                let found = own.copied().find(|n| Some(&self.prog.note(*n).info.name) == full.as_ref());
+                if let (Some(handler), Some(note)) = (handler, found) {
+                    self.record(h.span, NameTarget::Decl(DeclRef::Handler(handler)));
+                    self.record(name.span, NameTarget::Decl(DeclRef::Note(note)));
+                }
+                found
+            }
+            _ => None,
+        };
+        Ok(found.filter(|n| self.prog.note(*n).is_trigger()))
     }
 }

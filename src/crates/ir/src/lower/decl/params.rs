@@ -86,11 +86,15 @@ impl Lowerer {
         Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
     }
 
-    /// The body `foreign <lang> "<symbol>"` is: in core, what the toolchain knows by that symbol.
-    pub(crate) fn foreign_body(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Body> {
+    /// The body `foreign <lang> "<symbol>"` is. In the files of a library three languages are none of a backend but
+    /// the stages of the toolchain, which knows the meaning by its symbol.
+    pub(crate) fn foreign_body(&self, m: ModuleId, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Body> {
         let f = self.foreign(lang, symbol)?;
-        if !self.core {
+        if !Native::is_stage(&f.lang) {
             return Ok(Body::Foreign(f));
+        }
+        if self.prog.module(m).library.is_none() {
+            return Err(form(f.span, format!("`{f}`: only a library names a meaning of the toolchain")));
         }
         let native = Native::find(&f.lang, &f.symbol);
         native.map(Body::Native).ok_or_else(|| form(f.span, format!("the toolchain knows no `{f}`")))

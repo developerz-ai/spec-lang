@@ -16,7 +16,7 @@
 //!   `@target` and the notes of a library fields of [`AppDecl`];
 //! * `use <name>;` that names no module loads the library `libs/<name>/`
 //!   ([`library`]): its notes, triggers, handlers and app shape are data the
-//!   lowering checks against; the toolchain knows no library by name;
+//!   lowering checks against, as are those a module declares; the toolchain knows no library by name;
 //! * parameter, field and state types are [`Ty`]s, with claims (`T where p`)
 //!   kept as expressions over `self`.
 //!
@@ -53,7 +53,7 @@ pub use load::{
     LoadFailure, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
     load_texts, not_read, read_project,
 };
-pub use lower::text::{escape, note_text};
+pub use lower::text::{escape, note_text, quote};
 pub use lower::{core_notes, nearest};
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};

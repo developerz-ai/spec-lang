@@ -1,0 +1,4 @@
+use tide;
+
+@allows(rule)
+note low();

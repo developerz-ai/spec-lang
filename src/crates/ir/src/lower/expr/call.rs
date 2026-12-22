@@ -38,6 +38,11 @@ impl Lowerer {
                 _ => {}
             }
         }
+        if let AK::Field(recv, name) = &callee.kind
+            && let Some(effect) = self.effect_of(cx, recv, name, true, span)?
+        {
+            return self.bound_call(cx, Callee::Effect(effect), args, span);
+        }
         if let Some(b) = self.binding_of(cx, callee) {
             let c = match b? {
                 Binding::Decl(DeclRef::Fn(f)) => Callee::Fn(f),
@@ -54,9 +59,6 @@ impl Lowerer {
         let AK::Field(recv, name) = &callee.kind else {
             return Err(IrError::unsupported(span, "calling the value of an expression"));
         };
-        if let Some(effect) = self.effect_of(cx, recv, name, true, span)? {
-            return self.bound_call(cx, Callee::Effect(effect), args, span);
-        }
         match name.name.as_str() {
             "is" => self.lower_is(cx, recv, args, span),
             "with" => {

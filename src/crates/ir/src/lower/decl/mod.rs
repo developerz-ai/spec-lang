@@ -4,7 +4,9 @@
 mod app;
 mod data;
 mod func;
+mod handler;
 mod law;
+mod note;
 mod params;
 mod rule;
 mod test;
@@ -13,11 +15,9 @@ mod type_;
 pub(crate) use params::body_expr;
 pub(crate) use type_::{add_core, flatten_bar};
 
-use super::Lowerer;
-use super::core::is_word;
 use super::cx::R;
-use super::note::why_of;
 use super::scope::Binding;
+use super::{Entry, Lowerer};
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::*;
@@ -32,41 +32,50 @@ impl Lowerer {
     }
 
     /// Pass 2: a table entry per declaration and its name in the module scope. Each entry, with its tree.
-    pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<(DeclRef, &'t ast::Decl)> {
+    pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<Entry<'t>> {
         let mut declared = Vec::new();
         for decl in &file.decls {
-            if self.core && is_word(decl) {
-                continue;
-            }
-            if let Some(d) = self.declare(m, decl) {
-                let name = decl.name.name.clone();
-                if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
-                    self.err(IrError::error("E-NAME-AMBIG", decl.name.span, format!("{name} is declared twice")));
+            if let Some(d) = self.declare_in(m, decl) {
+                if !self.prog.is_word(d) {
+                    self.prog.modules[m.index()].decls.push(d);
                 }
-                self.record(decl.name.span, NameTarget::Decl(d));
-                self.prog.modules[m.index()].decls.push(d);
-                declared.push((d, decl));
+                declared.push(Entry { d, decl });
             }
         }
         declared
     }
 
+    /// [`Self::declare`] with the name in the scope of `m`, and a word among those of `m`.
+    pub(super) fn declare_in(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
+        let d = self.declare(m, decl)?;
+        let name = &decl.name;
+        let words = &mut self.prog.modules[m.index()].words;
+        match d {
+            DeclRef::Note(n) => words.notes.push(n),
+            DeclRef::Handler(h) => words.handlers.push(h),
+            DeclRef::Pretend(h) => words.pretends.push(h),
+            _ => {}
+        }
+        let twice = if let DeclRef::Note(_) = d {
+            // `@page(20)` and a call of `page` are no two meanings of one place: notes have names of their own.
+            let notes = &self.prog.module(m).words.notes;
+            notes.iter().filter(|n| self.prog.note(**n).info.name == name.name).count() > 1
+        } else {
+            self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)).is_some()
+        };
+        if twice {
+            self.err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
+        }
+        self.record(name.span, NameTarget::Decl(d));
+        Some(d)
+    }
+
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
-        let (why, why_span) = match why_of(decl) {
-            Ok(why) => why.unzip(),
-            Err(e) => {
-                self.err(e);
-                (None, None)
-            }
-        };
-        let info = DeclInfo {
-            is_pub: decl.is_pub,
-            why,
-            why_span,
-            ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span)
-        };
-        if let Tail::Children(_) = decl.tail {
+        let info = DeclInfo { is_pub: decl.is_pub, ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span) };
+        if let Tail::Children(_) = decl.tail
+            && !matches!(kind.as_str(), "note" | "handler" | "kind")
+        {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;
         }
@@ -85,7 +94,16 @@ impl Lowerer {
             "test" => self.declare_test(info),
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
-            "task" | "event" | "flow" | "note" | "kind" | "handler" => {
+            "note" => DeclRef::Note(self.declare_note(info)),
+            "handler" if matches!(decl.tail, Tail::Body(_)) => DeclRef::Pretend(self.declare_pretend(info)),
+            "handler" => match self.declare_handler(info, decl) {
+                Ok(h) => DeclRef::Handler(h),
+                Err(e) => {
+                    self.err(e.in_decl(&format!("{}.{}", self.prog.module(m).name, decl.name.name)));
+                    return None;
+                }
+            },
+            "task" | "event" | "flow" | "kind" => {
                 self.err(no_kind(decl));
                 return None;
             }
@@ -118,7 +136,7 @@ impl Lowerer {
         self.prog.qualified(self.prog.info(d))
     }
 
-    /// Pass 6: types of fields, parameters, states and results, and defaults.
+    /// Pass 6: types of fields, parameters, states, results and words, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
         let r = self.generics_of(decl).and_then(|generics| {
             self.generics = generics;
@@ -142,13 +160,24 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_signature(t, m, decl),
             DeclRef::Law(l) => self.law_signature(l, m, decl),
             DeclRef::App(a) => self.app_signature(a, m, decl),
-            DeclRef::Event(_)
-            | DeclRef::Flow(_)
-            | DeclRef::Handler(_)
-            | DeclRef::Pretend(_)
-            | DeclRef::Note(_)
-            | DeclRef::Kind(_)
-            | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Note(n) => self.note_signature(n, m, decl),
+            DeclRef::Handler(h) => self.handler_signature(h, m, decl),
+            DeclRef::Pretend(h) => self.pretend_signature(h, m, decl),
+            DeclRef::Event(_) | DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+        }
+    }
+
+    /// The end of pass 6 for a word: what gives it its meaning can be a function.
+    pub(super) fn lower_meaning(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let m = self.decl_module(d);
+        let r = match d {
+            DeclRef::Note(n) => self.note_meaning(n, m, decl),
+            DeclRef::Handler(h) => self.trigger_meanings(h, m, decl),
+            _ => Ok(()),
+        };
+        if let Err(e) = r {
+            let name = self.qualified_name(d);
+            self.err(e.in_decl(&name));
         }
     }
 
@@ -167,7 +196,7 @@ impl Lowerer {
 
     fn decl_body(&mut self, d: DeclRef, decl: &ast::Decl) -> R<()> {
         let m = self.decl_module(d);
-        self.check_notes(m, &decl.kind.dotted(), &decl.notes)?;
+        self.read_notes(d, &decl.kind.dotted(), decl)?;
         match d {
             DeclRef::Type(_) => Ok(()),
             DeclRef::State(s) => self.state_body(s, m, decl),
@@ -176,14 +205,11 @@ impl Lowerer {
             DeclRef::Rule(r) => self.rule_body(r, m, decl),
             DeclRef::Test(t) => self.test_body(t, m, decl),
             DeclRef::Law(l) => self.law_body(l, m, decl),
-            DeclRef::App(a) => self.app_notes(a, decl),
-            DeclRef::Event(_)
-            | DeclRef::Flow(_)
-            | DeclRef::Handler(_)
-            | DeclRef::Pretend(_)
-            | DeclRef::Note(_)
-            | DeclRef::Kind(_)
-            | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::App(a) => self.app_target(a, decl),
+            DeclRef::Note(_) => Ok(()),
+            DeclRef::Handler(h) => self.handler_body(h, decl),
+            DeclRef::Pretend(h) => self.pretend_body(h, m, decl),
+            DeclRef::Event(_) | DeclRef::Flow(_) | DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 }

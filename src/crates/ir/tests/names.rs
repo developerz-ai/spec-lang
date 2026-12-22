@@ -177,13 +177,16 @@ fn every_way_to_name_something_is_recorded() {
 }
 
 #[test]
-fn a_pretend_binds_words_of_its_own_file() {
+fn a_word_in_a_pretend_means_something_too() {
     let p = load(&[("yard.board", BOARD), ("yard.app", APP)]);
     let of = |n: &&NameUse| p.sources.get(n.span.file).unwrap().path.ends_with("pretend.slg");
     let rows = p.names.iter().filter(of).map(|n| (p.snippet(n.span), meaning(&p, &n.to)));
-    let (seen, at) = ("local 1:17 `seen`".to_string(), "local 1:55 `at`".to_string());
-    let words = [("seen", &seen), ("at", &at), ("seen", &seen), ("at", &at), ("seen", &seen)];
-    assert_eq!(rows.collect::<Vec<_>>(), words.map(|(word, to)| (word, to.clone())));
+    let words = rows.map(|(word, to)| format!("{word} = {to}")).collect::<Vec<_>>();
+    let seen = "seen = local 1:17 `seen`";
+    let at = "at = local 1:55 `at`";
+    let dot = ["pen = box.pen", "dot = operation pen.dot", at, seen, at];
+    let dots = ["pen = box.pen", "dots = operation pen.dots", seen];
+    assert_eq!(words, [&["Pretend = box.Pretend", seen][..], &dot, &dots].concat());
 }
 
 /// A label calls a module by the last part of its name, and never the one it stands in.

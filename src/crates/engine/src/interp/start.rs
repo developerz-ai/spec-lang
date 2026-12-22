@@ -63,16 +63,9 @@ impl<'p> Interp<'p> {
             }
         }
         it.world.states = states;
-        for h in &prog.handlers {
-            let mut state = Vec::new();
-            for p in h.pretend.into_iter().flat_map(|p| &prog.pretend(p).state) {
-                let v = match &p.default {
-                    Some(e) => it.eval(&mut Env::default(), e)?,
-                    None => it.empty_of(&p.ty).unwrap_or(Value::Unit),
-                };
-                state.push(v);
-            }
-            it.handlers.push(state);
+        it.handlers = vec![Vec::new(); prog.handlers.len()];
+        for pretend in prog.handlers.iter().filter_map(|h| h.pretend) {
+            it.install(pretend, vec![None; prog.pretend(pretend).config.len()])?;
         }
         Ok(it)
     }

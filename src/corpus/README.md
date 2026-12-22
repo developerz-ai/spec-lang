@@ -7,7 +7,7 @@ What "any program" means for the compiler of [decision 009](../../docs/decisions
 ## The judge
 
 ```bash
-src/bin/corpus                               # every program here, plus todo-app and platformer
+src/bin/corpus                               # every program here, the suites in libs/, todo-app and platformer
 src/bin/corpus f05-int-mod --target ruby     # some programs, one printer; --help has the rest
 ```
 

@@ -1,0 +1,73 @@
+use shop;
+
+state n: Int = 0;
+
+@room(10) //~ E-NOTE-ARG
+rule too_large() = { n = 1; }
+
+@room("hall") //~ E-NOTE-ARG
+rule a_text() = { n = 1; }
+
+@room() //~ E-NOTE-ARG
+rule nothing() = { n = 1; }
+
+@room //~ E-NOTE-ARG
+rule bare() = { n = 1; }
+
+@room(3, 4) //~ E-NOTE-ARG
+rule a_number_as_name() = { n = 1; }
+
+@room(3, wide: 4) //~ E-NOTE-ARG
+rule unknown_name() = { n = 1; }
+
+@room(3, size: 4) //~ E-NOTE-ARG
+rule given_twice() = { n = 1; }
+
+@room(size: 3, "hall") //~ E-NOTE-ARG
+rule place_behind_name() = { n = 1; }
+
+@room(3, open: yes) //~ E-NOTE-ARG
+rule no_bool() = { n = 1; }
+
+@room(3, "hall", true, 4) //~ E-NOTE-ARG
+rule one_too_many() = { n = 1; }
+
+@level(medium) //~ E-NOTE-ARG
+rule no_variant() = { n = 1; }
+
+@level(high) //~ E-NOTE-ARG
+rule variant_without_data() = { n = 1; }
+
+@level(low()) //~ E-NOTE-ARG
+rule variant_with_parentheses() = { n = 1; }
+
+@level(high(4)) //~ E-NOTE-ARG
+rule data_out_of_range() = { n = 1; }
+
+@level(high(to: 2)) //~ E-NOTE-ARG
+rule data_misnamed() = { n = 1; }
+
+@keyed("id") //~ E-NOTE-ARG
+rule a_text_for_a_name() = { n = 1; }
+
+@listed(1, id, "at") //~ E-NOTE-ARG
+rule one_item_wrong() = { n = 1; }
+
+@listed(1, others: id) //~ E-NOTE-ARG
+rule a_list_has_no_name() = { n = 1; }
+
+@on(bell()) //~ E-NOTE-ARG
+rule no_times() = { n = 1; }
+
+@on(bell(times: 1, times: 2)) //~ E-NOTE-ARG
+rule times_twice() = { n = 1; }
+
+// As it should be: in order, by name, by default.
+@room(name: "nook", size: 2)
+@level(high(by: 2))
+@keyed(id)
+@listed(1, id, at)
+@per(k + n)
+@even(4)
+@on(bell(2))
+rule right(k: Int) = { n = k; }

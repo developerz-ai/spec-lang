@@ -2,8 +2,8 @@
 //!
 //! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
 //!   covers the effects its body has, called rules and fns included; what is
-//!   computed outside a world reads none; every default, constant and state
-//!   initial value is of its declared type. What passes is a [`Checked`], the only program that runs or is lowered.
+//!   computed outside a world reads none; every default, constant, state
+//!   initial value and argument of a note is of its declared type. What passes is a [`Checked`], the only program that runs or is lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -16,6 +16,7 @@ mod closed;
 mod defaults;
 pub mod effects;
 mod lint;
+mod note_args;
 
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
