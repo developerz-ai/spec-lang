@@ -1,0 +1,17 @@
+{
+ "name": "ticks",
+ "about": "`tick(rate)`: the k-th time is k seconds over the rate, rounded down, so it never drifts.",
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "third", "params": [], "body": [["log", "third {now}"]], "on": [["tick", 3]]},
+  {"kind": "rule", "name": "many", "params": [], "body": [["if", ["lt", ["now"], 5000000000], [["log", "many {now}"]], []]], "on": [["tick", 7]]}
+ ],
+ "laws": [
+  {"name": "w1", "trace": ["third", "many"], "timed": true, "durations": [0, 5000000000]}
+ ],
+ "tests": [
+  {"name": "thirds_of_a_second", "given": [], "steps": [{"do": ["advance", 1000000000], "gives": null, "log": ["many 142857142", "many 285714285", "third 333333333", "many 428571428", "many 571428571", "third 666666666", "many 714285714", "many 857142857", "third 1000000000", "many 1000000000"]}, {"do": ["advance", 1000000000], "gives": null, "log": ["many 1142857142", "many 1285714285", "third 1333333333", "many 1428571428", "many 1571428571", "third 1666666666", "many 1714285714", "many 1857142857", "third 2000000000", "many 2000000000"]}]},
+  {"name": "from_the_middle", "given": [], "steps": [{"do": ["at", 333333333], "gives": null, "log": []}, {"do": ["advance", 1], "gives": null, "log": []}, {"do": ["advance", 333333333], "gives": null, "log": ["many 428571428", "many 571428571", "third 666666666"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 666666667"]}]},
+  {"name": "after_an_hour", "given": [], "steps": [{"do": ["at", 3600000000000], "gives": null, "log": []}, {"do": ["advance", 1000000000], "gives": null, "log": ["third 3600333333333", "third 3600666666666", "third 3601000000000"]}]}
+ ]
+}

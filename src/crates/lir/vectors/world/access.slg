@@ -1,0 +1,112 @@
+// `@access`: asked first, of every call; false or a failure inside gives its error, `NotFound` by default.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+type Status = A | B | C;
+type Row(status: Status);
+state rows: Map[Int, Row];
+
+rule put(n: 0..=9) = {
+  rows[n] = Row(A);
+  log.push("put {n}");
+}
+
+@access(by < 5)
+rule plain(by: 0..=9) -> Int = {
+  log.push("plain {by}");
+  return by;
+}
+
+@access(by < 8 else Closed, 2 < by)
+rule named(by: 0..=9) = {
+  log.push("named {by}");
+}
+
+@access(rows[n].status == A)
+rule row(n: 0..=9) = {
+  log.push("row {n}");
+}
+
+@access(n < 5 else Denied)
+@guard(7 < n else Low, rows[n].status == A else Gone)
+rule order(n: 0..=9) = {
+  log.push("order {n}");
+}
+
+rule inner(n: 0..=9) = {
+  let a = plain(n) else 9;
+  log.push("inner {a}");
+}
+
+rule through(n: 0..=9) = {
+  log.push("through {n}");
+  plain(n);
+}
+
+@access(now().div(1ns, floor) < 5000000000 else Late)
+rule late(n: 0..=9) = {
+  log.push("late {n}");
+}
+
+test denied_is_not_found = {
+  plain(1) -> 1;
+  log.drop(0) -> ["plain 1"];
+  plain(5) -> fail NotFound;
+  log.size -> 1;
+  rows -> Map();
+}
+
+test the_first_clause_that_says_no = {
+  named(8) -> fail Closed;
+  log.size -> 0;
+  named(1) -> fail NotFound;
+  log.size -> 0;
+  named(5) -> ();
+  log.drop(0) -> ["named 5"];
+  rows -> Map();
+}
+
+test a_missing_row_is_a_no = {
+  row(1) -> fail NotFound;
+  log.size -> 0;
+  put(1) -> ();
+  log.drop(0) -> ["put 1"];
+  row(1) -> ();
+  log.drop(1) -> ["row 1"];
+  rows -> Map(1 -> Row(A));
+}
+
+test before_the_guards = {
+  order(6) -> fail Denied;
+  log.size -> 0;
+  order(1) -> fail Low;
+  log.size -> 0;
+  rows -> Map();
+}
+
+test a_rule_inside_is_asked_too = {
+  inner(1) -> ();
+  log.drop(0) -> ["plain 1", "inner 1"];
+  inner(6) -> ();
+  log.drop(2) -> ["inner 9"];
+  through(2) -> ();
+  log.drop(3) -> ["through 2", "plain 2"];
+  through(6) -> fail NotFound;
+  log.size -> 5;
+  rows -> Map();
+}
+
+test it_reads_the_clock = {
+  late(1) -> ();
+  log.drop(0) -> ["late 1"];
+  clock.advance(5000000000ns);
+  log.size -> 1;
+  late(1) -> fail Late;
+  log.size -> 1;
+  rows -> Map();
+}
+
+law w1(t: Trace[plain | named | row | order | through | put]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[plain | named | row | order | through | put]) = t.states.size == t.steps.size + 1;

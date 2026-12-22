@@ -1,0 +1,21 @@
+{
+ "name": "chance",
+ "about": "Fresh ids, numbers and tokens: each a function of the seed and of how many came before.",
+ "decls": [
+  {"kind": "rule", "name": "new", "params": [], "body": [["let", "a", ["id"]], ["let", "b", ["id"]], ["log", "id {a} {b}"]]},
+  {"kind": "rule", "name": "roll", "params": [], "body": [["let", "a", ["int", 1, 6]], ["let", "b", ["int", -5, 5]], ["let", "c", ["int", 4, 4]], ["log", "roll {a} {b} {c}"]]},
+  {"kind": "rule", "name": "secret", "params": [], "body": [["let", "a", ["token"]], ["log", "token {a}"]]},
+  {"kind": "rule", "name": "wasted", "params": [], "body": [["let", "a", ["id"]], ["let", "b", ["int", 1, 6]], ["fail", "No"]]}
+ ],
+ "laws": [
+  {"name": "w1", "trace": ["new", "roll", "secret", "wasted"]},
+  {"name": "w2", "trace": ["new", "roll", "secret", "wasted"]}
+ ],
+ "tests": [
+  {"name": "each_is_its_own", "given": [], "steps": [{"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 5644215119 7284746654"]}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 4630310893 6270842428"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 1 -5 4"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 5 -1 4"]}, {"do": ["call", "secret", []], "gives": ["ok", null], "log": ["token c94993c9a779e91c1a178c027d678dcd"]}, {"do": ["call", "secret", []], "gives": ["ok", null], "log": ["token fd7dcd3d57c1d2a46f2cffefcc3451a4"]}]},
+  {"name": "ids_and_words_are_apart", "given": [], "steps": [{"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 5 0 4"]}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 7747692840 6107161305"]}, {"do": ["call", "secret", []], "gives": ["ok", null], "log": ["token a8b7fd2ecddbc05b1a8edb3f977622e7"]}]},
+  {"name": "a_refused_rule_drew_nothing", "given": [], "steps": [{"do": ["call", "wasted", []], "gives": ["fail", "No"], "log": []}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 8489413333 5834977572"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 3 5 4"]}]},
+  {"name": "a_seed_is_for_words", "given": [], "steps": [{"do": ["seed", 7], "gives": null, "log": []}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 1 -5 4"]}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 4544449948 7198885709"]}, {"do": ["seed", 7], "gives": null, "log": []}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 1 -5 4"]}, {"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 5558354174 8212789935"]}]},
+  {"name": "a_child_goes_on", "given": [["test", "each_is_its_own"]], "steps": [{"do": ["call", "new", []], "gives": ["ok", null], "log": ["id 7911373963 5256938202"]}, {"do": ["call", "roll", []], "gives": ["ok", null], "log": ["roll 1 3 4"]}]}
+ ]
+}

@@ -1,0 +1,130 @@
+// Events: delivered after the commit, each listener in a commit of its own, in order within one lane.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event placed(n: Int, by: Int);
+
+event noted(n: Int);
+
+rule place(n: 0..=9) -> Int = {
+  log.push("place {n}");
+  placed.emit(n, by: 7);
+  log.push("placed {n}");
+  return n + 1;
+}
+
+@on(placed)
+rule reserve(n: 0..=1000000000000000000) = {
+  log.push("reserve {n}");
+  noted.emit(n);
+}
+
+@on(placed)
+rule audit(by: 0..=1000000000000000000, n: 0..=1000000000000000000) = {
+  log.push("audit {n} by {by}");
+  if n == 3 {
+    fail Unlucky;
+  }
+}
+
+@on(noted)
+rule write(n: 0..=1000000000000000000) = {
+  log.push("write {n}");
+}
+
+rule both(n: 0..=9) = {
+  placed.emit(n, by: 1);
+  placed.emit(n + 1, by: 2);
+  noted.emit(n);
+}
+
+rule refused(n: 0..=9) = {
+  log.push("never");
+  placed.emit(n, by: 1);
+  fail No;
+}
+
+rule handled(n: 0..=9) = {
+  let a = place_or_fail(n) else 0;
+  log.push("got {a}");
+  noted.emit(a);
+}
+
+rule place_or_fail(n: 0..=9) -> Int = {
+  let a = place(n);
+  if n < 5 {
+    fail Small;
+  }
+  return a;
+}
+
+test after_the_commit = {
+  place(1) -> 2;
+  log.drop(0) -> ["place 1", "placed 1", "reserve 1", "audit 1 by 7", "write 1"];
+  place(2) -> 3;
+  log.drop(5) -> ["place 2", "placed 2", "audit 2 by 7", "reserve 2", "write 2"];
+}
+
+test in_order_within_a_lane = {
+  both(1) -> ();
+  log.drop(0) -> ["audit 1 by 1", "write 1", "reserve 1", "write 1", "reserve 2", "write 2", "audit 2 by 2"];
+  both(4) -> ();
+  log.drop(7) -> ["write 4", "audit 4 by 1", "audit 5 by 2", "reserve 4", "write 4", "reserve 5", "write 5"];
+  both(6) -> ();
+  log.drop(14) -> ["audit 6 by 1", "reserve 6", "write 6", "write 6", "audit 7 by 2", "reserve 7", "write 7"];
+}
+
+test a_refused_rule_emitted_nothing = {
+  refused(1) -> fail No;
+  log.size -> 0;
+  place(1) -> 2;
+  log.drop(0) -> ["place 1", "placed 1", "reserve 1", "audit 1 by 7", "write 1"];
+}
+
+test a_handled_failure_takes_back_its_own = {
+  handled(1) -> ();
+  log.drop(0) -> ["got 0", "write 0"];
+  handled(6) -> ();
+  log.drop(2) -> ["place 6", "placed 6", "got 7", "audit 6 by 7", "write 7", "reserve 6", "write 6"];
+}
+
+test a_listener_that_refuses_stops_nobody = {
+  place(3) -> 4;
+  log.drop(0) -> ["place 3", "placed 3", "reserve 3", "write 3"];
+  place(4) -> 5;
+  log.drop(4) -> ["place 4", "placed 4", "reserve 4", "audit 4 by 7", "write 4"];
+}
+
+test many = {
+  both(5) -> ();
+  log.drop(0) -> ["audit 5 by 1", "write 5", "audit 6 by 2", "reserve 5", "reserve 6", "write 6", "write 5"];
+  both(2) -> ();
+  log.drop(7) -> ["reserve 2", "audit 2 by 1", "write 2", "reserve 3", "write 2", "write 3"];
+  both(6) -> ();
+  log.drop(13) -> ["reserve 6", "reserve 7", "audit 6 by 1", "write 6", "audit 7 by 2", "write 6", "write 7"];
+  both(0) -> ();
+  log.drop(20) -> ["audit 0 by 1", "audit 1 by 2", "reserve 0", "write 0", "write 0", "reserve 1", "write 1"];
+}
+
+law w1(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law w5(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law w6(t: Trace[place]) = t.states.size == t.steps.size + 1;
+
+law o1(t: Trace[both | handled]) = t.states.size == t.steps.size + 1;
+
+law o2(t: Trace[both | handled]) = t.states.size == t.steps.size + 1;
+
+law o3(t: Trace[both | handled]) = t.states.size == t.steps.size + 1;
+
+law o4(t: Trace[both | handled]) = t.states.size == t.steps.size + 1;
+
+law heard(t: Trace[place | reserve | write]) = t.states.size == t.steps.size + 1;

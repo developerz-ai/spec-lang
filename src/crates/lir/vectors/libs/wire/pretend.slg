@@ -1,0 +1,8 @@
+// wire in tests: the other side answers at once and keeps what it was sent.
+
+@why("a test starts with nothing sent")
+handler PretendWire(sent: mut List[Int] = []) = {
+  wire.send(n) -> sent.push(n);
+  wire.ask(n) -> n + 1000;
+  wire.sent -> sent;
+}

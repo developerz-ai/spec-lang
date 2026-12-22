@@ -1,0 +1,27 @@
+{
+ "name": "idempotent",
+ "about": "`@idempotent(key)`: the first reply under a key is kept with its arguments; a refusal is not.",
+ "events": {"paid": ["n"]},
+ "decls": [
+  {"kind": "rule", "name": "pay", "params": [["id", [0, 3]], ["n", [0, 9]]], "body": [["log", "pay {id} {n}"], ["emit", "paid", ["n"]], ["return", ["add", ["seen"], 0]]], "key": "id", "access": [[["lt", "n", 9], null]], "guards": [[["lt", ["seen"], 6], "Full"]]},
+  {"kind": "rule", "name": "heard", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "heard {n}"]], "on": [["event", "paid"]]},
+  {"kind": "rule", "name": "never", "params": [["id", [0, 3]]], "body": [["log", "never"], ["if", ["lt", ["seen"], 3], [["fail", "Early"]], []]], "key": "id"},
+  {"kind": "rule", "name": "around", "params": [["id", [0, 3]], ["n", [0, 9]]], "body": [["let", "a", ["call", "pay", ["id", "n"]]], ["log", "around {a}"], ["if", ["eq", "n", 4], [["fail", "Four"]], []], ["return", "a"]]},
+  {"kind": "rule", "name": "sum", "params": [["a", [0, 9]], ["b", [0, 9]]], "body": [["log", "sum {a} {b}"], ["return", ["add", "a", "b"]]], "key": ["add", "a", "b"]}
+ ],
+ "laws": [
+  {"name": "w1", "trace": ["pay", "never", "around", "sum"]},
+  {"name": "w2", "trace": ["pay", "never", "around", "sum"]},
+  {"name": "w3", "trace": ["pay", "never", "around", "sum"]}
+ ],
+ "tests": [
+  {"name": "a_known_key_replays", "given": [], "steps": [{"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": []}, {"do": ["call", "pay", [2, 5]], "gives": ["ok", 3], "log": ["pay 2 5", "heard 5"]}]},
+  {"name": "other_arguments_are_refused", "given": [], "steps": [{"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "pay", [1, 6]], "gives": ["fail", "KeyReused"], "log": []}, {"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": []}]},
+  {"name": "access_comes_first", "given": [], "steps": [{"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "pay", [1, 9]], "gives": ["fail", "NotFound"], "log": []}]},
+  {"name": "before_the_guards", "given": [], "steps": [{"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "pay", [2, 5]], "gives": ["ok", 3], "log": ["pay 2 5", "heard 5"]}, {"do": ["call", "pay", [3, 5]], "gives": ["ok", 5], "log": ["pay 3 5", "heard 5"]}, {"do": ["call", "pay", [0, 5]], "gives": ["fail", "Full"], "log": []}, {"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": []}]},
+  {"name": "a_refusal_is_not_kept", "given": [], "steps": [{"do": ["call", "never", [1]], "gives": ["fail", "Early"], "log": []}, {"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "pay", [2, 5]], "gives": ["ok", 3], "log": ["pay 2 5", "heard 5"]}, {"do": ["call", "never", [1]], "gives": ["ok", null], "log": ["never"]}, {"do": ["call", "never", [1]], "gives": ["ok", null], "log": []}]},
+  {"name": "it_rolls_back_with_its_caller", "given": [], "steps": [{"do": ["call", "around", [1, 4]], "gives": ["fail", "Four"], "log": []}, {"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": ["pay 1 5", "heard 5"]}, {"do": ["call", "around", [1, 5]], "gives": ["ok", 1], "log": ["around 1"]}]},
+  {"name": "the_payload_is_every_argument", "given": [], "steps": [{"do": ["call", "sum", [1, 2]], "gives": ["ok", 3], "log": ["sum 1 2"]}, {"do": ["call", "sum", [2, 1]], "gives": ["fail", "KeyReused"], "log": []}, {"do": ["call", "sum", [1, 2]], "gives": ["ok", 3], "log": []}]},
+  {"name": "a_child_knows_the_key", "given": [["test", "a_known_key_replays"]], "steps": [{"do": ["call", "pay", [1, 5]], "gives": ["ok", 1], "log": []}]}
+ ]
+}

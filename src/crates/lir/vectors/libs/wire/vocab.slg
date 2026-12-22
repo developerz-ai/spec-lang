@@ -1,0 +1,17 @@
+// wire: two operations outside, for the vectors of the world. A call of either may be lost.
+
+@uses(wire.call)
+handler wire {
+  @why("tells the other side")
+  @uses(wire.call)
+  @fails(Unreachable)
+  task send(n: Int);
+
+  @why("asks the other side: it answers `n + 1000`")
+  @uses(wire.call)
+  @fails(Unreachable)
+  task ask(n: Int) -> Int;
+
+  @why("everything that `send` brought there in this test, in order")
+  test sent -> List[Int];
+}

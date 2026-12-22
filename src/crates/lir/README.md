@@ -256,6 +256,216 @@ each with `E-UNSUPPORTED`, and `pending.rs` refuses a program with one for every
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
 
+## The world
+
+What a program is beside its states: a clock, what waits, what falls due, runs of tasks, chance. This section is the meaning, in no language's types; [30](../../../docs/idea/30-type-rules.md) section 10 is the rule it spells out. `vectors/` holds what a second, small model says of each paragraph ("Vectors", below). A side that differs from a vector is wrong, or this text is: never a matter of taste.
+
+**Words.** A call comes from **outside** when no rule is around it: from the body of a test, from the queue, from the clock, from a step of a task, from a trace. A **commit** is such a call that ends well, with all it called. To **settle** is to run what waits until nothing does; time stands still. `pick(n)` is `0` without a draw when `n` is 1, else `below(n)` of the stream that the paragraph names.
+
+### Its parts
+
+| Part | Is | At the beginning |
+|---|---|---|
+| `now` | nanoseconds since the world began | 0 |
+| commits | how many there were | 0 |
+| queue | what waits for a turn, in the order it was asked for: a delivery of an event to one listener, or a call that a run left behind (`exhausted`), each with the number of the commit that asked | empty |
+| timers | for each `@on(every(d))` and `@on(tick(r))`, when it is due next | its first time after 0 |
+| since | for each place of a flow that has an edge with `after`: when it took its variant | 0 for a place of the initial world |
+| replies | for each `@idempotent` rule, by key: the arguments and the reply of the first call that ended well | empty |
+| runs | for each task, by key: number, arguments, attempt, tries, when the attempt began, until when it sleeps, journal, and how it ended | empty |
+| dead | runs that ended in failure, in the order they ended | empty |
+| chance | `seed`; `words`, a state of SplitMix64; how many ids, how many starts there were | `seed` = `words` = the world's seed; 0; 0 |
+
+- All of it commits and rolls back with the states, for a call from outside and for a rule inside a rule alike. A call that is refused leaves **nothing**: no event, no start, no reply, no id drawn, no commit counted.
+- None of it is a part of the world that a program sees: not of `==`, `show`, the digest, `t.states`, nor of a drawn world.
+- **The world's seed** is `seed_for(seed, "<check>#world", i)`: for a test `<check>` is its name and its arguments, `m.pays(1, "a")`: each as `show` prints it, `_` for one that takes its default, and `m.pays()` without any; `i` is 0; for a law, its name and the number of the trace. A test that starts from another goes on with that one's.
+- What belongs to a test and not to its world: the pretends, their state, the faults it asked for. A test that starts from another begins without them.
+
+In the LIR these are ordinary states of the role `Kernel` (`Kernel`, `FlowPlaces.since`, `Replay.replies`, `Task.runs` in `src/program.rs`), so what a printer has for states serves them. No program lowers to one yet.
+
+### A call of a rule
+
+"What each node means" has the prologue. In full, the first that says no ends it:
+
+| # | What | When it says no |
+|---|---|---|
+| 1 | arguments, defaults, `conform` | stops `E-CLAIM` |
+| 2 | guards of kind `Access`, in order | the clause's error; `NotFound` where none is written |
+| 3 | `replay`: the key is evaluated over the parameters. Known with equal arguments: **the kept reply is the reply, nothing else runs, nothing changes**. Known with others | fails `KeyReused` |
+| 4 | guards of kind `Edge` | fails `Forbidden` |
+| 5 | `pre` | stops `E-CLAIM-PRE` |
+| 6 | guards of kind `Guard`, in order | the clause's error |
+| 7 | `olds`, the body, `conform` of the result, `post` | as they say |
+| 8 | `replay`: key, arguments and reply are kept | |
+
+- A failure while a condition is evaluated is a no, so a `Missing` row and a denied one look alike. The data of an error is evaluated only when its clause says no.
+- Every call is asked, also one inside a rule and one a test makes; a rule inside a rule is asked with the `by` it is given.
+- "Equal arguments" are all of them, defaults filled in, `by` included.
+- A refusal is never kept: the next call with that key runs.
+- On an exposed call (a trigger with a caller, a surface of an app) a refusal `Missing` leaves as `NotFound`. A call in a test sees `Missing`.
+
+### Commits and conflicts
+
+One call from outside is one commit, however many rules it calls. `store.conflict(n)` makes the next `n` commits lose a race: a call **that would end well** is undone, conflicts still to come are one fewer, and it runs again from its arguments; the fifth loss of one call is not run again, the call fails `Contended`. Since a run again draws the same ids and numbers, only the fifth can be seen. A refused call has no commit and uses no conflict. Deliveries, starts and steps of tasks are calls; a deadline and the end of a run are not.
+
+### Events and the queue
+
+1. `e.emit(args)`: the arguments are evaluated, defaults filled, each `conform`s; then one delivery per listener goes to the end of the queue, listeners in the order of `Event.listeners`. It carries the number of the commit it is a part of. Nothing runs before that commit.
+2. A **lane** is a commit and a listener. Within a lane, deliveries keep their order; lanes overtake each other. What may run now, `ready`, is: the first of each lane, in queue order; then the runs that live and do not sleep, by number.
+3. A delivery leaves the queue and calls its listener from outside: `Listener.args` says which argument of the event each parameter takes, one without has its default. When the listener refuses, the delivery was made all the same; it is not tried again, and it fails nobody else. A stop (`E-CLAIM`, a hole, a foreign body) ends the check.
+4. A listener that is a task: the delivery starts a run ("Tasks", 1). `KeyReused` is then its refusal.
+5. To settle: while something is `ready`, `perform` number `pick(ready)`. In a test the stream is `Rng(seed_for(seed, "<check>#order", 0))`, one for the whole test, `<check>` as in the world's seed. More than 100,000 in one settle stop `E-RUNTIME`.
+6. A test settles after each call, each `t.start(..)` and each thing that falls due, before its next step looks at anything. A listener's refusal does not fail the test. So nothing but a run that sleeps is under way between two steps, and `crash()` there changes nothing.
+
+### Time
+
+| | |
+|---|---|
+| `now()` | the same during a whole rule, for time moves only between commits. A rule that falls due sees its due time |
+| `clock.at(t)` | `now = t`, also backwards. Nothing happens and nothing settles. Each timer is due next at its first time after `t`: what it jumped over is gone. A deadline and a backoff that it jumped over are overdue. `t < 0` stops `E-CLAIM` |
+| `clock.advance(d)` | `target = now + d`; while something is due at or before `target`: take the first, `now = max(now, its time)`, do it, settle. Then `now = target`. `d < 0` stops `E-CLAIM` |
+| `tasks.drain()` | settle; while a run sleeps: take the first of deadlines and sleeping runs, as above. Then each timer is due next after `now`: what passed is gone |
+
+- **Only `clock.advance` and `tasks.drain` make due things happen.** Something overdue waits for the next of them, `clock.advance(0s)` included.
+- What falls due: a timer (it calls its rule, or starts its task, and is due next at `next(due)`), a deadline of a flow, a run whose backoff is over (it stops sleeping, so the settle takes it up).
+- The first is the one with the least time; at one time, the one that stands first in the source: modules in the order of `Lir.modules`, then the position of the rule, the `@edge` or the task. Two deadlines of one edge go by place, in the value order; two runs of one task by number.
+- `every(d)`: at every multiple of `d`: `(t div d + 1) * d` after `t`. `tick(r)`: the k-th time is `floor(k * 10^9 / r)`, so it never drifts; after `t`, `k = ceil((t + 1) * r / 10^9)`.
+- A timer whose rule refuses is not tried again before its next time.
+
+That ties go by source order is the card's; [26](../../../docs/idea/26-program-structure.md) says that the order of declarations means nothing. Both stand until the docs choose: no program of `src/corpus` may hang on a tie.
+
+### Chance
+
+| | |
+|---|---|
+| `Id.fresh()` | with `n` ids so far: `2^32 + (((n xor (seed mod 2^32)) * 0x9E3779B1) mod 2^32)`. No two are equal before `2^32` of them, none is one a test writes by hand, and their order says nothing |
+| `random.int(lo..=hi)` | two words, the high one first: `lo + (high * 2^64 + low) mod (hi - lo + 1)`, also when `lo = hi`. An empty range stops `E-CLAIM` |
+| `random.token()` | two words as 32 lower-case hexadecimal digits, the high one first |
+| `random.seed(n)` | `words = n mod 2^64`. Ids go on as they were |
+
+A word is one step of SplitMix64 on `words`. All of it is for tests; a runtime takes the real clock and the system's entropy.
+
+### Flows
+
+A **place** of a flow is a record of its type inside a state, under fields, map values, `Some`, variants and tuples; it is named by the keys on the way. A record inside a `List` or a `Set` has no name of its own (after `remove(0)`, place 0 is another record): the lowering refuses a flow that has one with `E-UNSUPPORTED`.
+
+| A write by rule `r` | Is |
+|---|---|
+| to the flow's field itself | a move, also to the variant it holds |
+| to anything around it (the record, the map) | for each place there before and after: a move where the variant differs |
+| that makes a place appear | no move, any variant; `since = now` |
+| that makes a place go | no move; its `since` goes too |
+
+- A move from `A` to `B` needs an edge `A -> B` with `via: r`, where `r` is the innermost rule whose body has the write. Without one it fails `IllegalMove`. An edge's `by` that was not asked at entry (step 4 of a call) is asked at the write, of the row as it was: no is `Forbidden`.
+- Each statement is looked at by itself: a rule that writes twice makes two moves. A move sets `since = now`, so a self-move starts `after` anew.
+- **A deadline.** An edge `A -> B` with `after: d` is due at `since + d` while the place holds `A`. It is a commit of its own without a caller: it writes `B`, `since = now`, and the claims around the place are checked as at any write. A place that moved, went or began anew has no deadline of its earlier stay.
+
+### Tasks
+
+A **run** is one start of a task, with one key. An **attempt** is one pass over its steps, from the first. Its **journal** holds what each step gave.
+
+1. **To start** (`t.start(args)`, a delivery to a task, a timer on a task) is a part of the commit it stands in: arguments and defaults `conform`; the key is `@idempotent`'s, evaluated now, else `#` and the number of the start. When the key is known:
+
+   | The run under that key | The start |
+   |---|---|
+   | has other arguments | fails `KeyReused`: in a rule, that fails the rule |
+   | lives | joins it: nothing happens |
+   | ended well | is answered by its reply: nothing happens |
+   | ended in failure | is a new run under the same key |
+
+   A new run gets the next number, and its first attempt waits among the `ready`.
+2. **An attempt** evaluates the guards (`Access`, `Edge`, `pre`, `Guard`) and the body from the beginning. A yes of the guards is journalled: it is asked once per attempt.
+3. **A step** is a call of a rule, `t.start(..)`, a call to the outside, a read of core (`now()`, `Id.fresh()`, `random.*`), an `all` or a `race`. Steps of one body are numbered from 0 as they are reached; the number is their place in the journal. What a rule gives, its value or its failure, is journalled in the rule's own commit; what the outside gives, after the reply. A step in the journal is not done again: it gives what it gave.
+4. **A look** is a read of state by the body itself. It is no step and takes no number; it is journalled under a count of its own, so a body that is evaluated again takes the same branches.
+5. A task called by a task is no run: its body is a part of this one, a block with one branch (6). A task with `@retry` or `@idempotent` can only be started from a task, not called.
+6. **`all` and `race`** are one step, number `i`, of which branch `b` has steps `[i, b, 0]`, `[i, b, 1]`, ... Look at every branch in source order, each as far as it gets without a new step. Then:
+
+   | | `all` | `race` |
+   |---|---|---|
+   | first | a branch failed: the block fails as the lowest of them | a branch ended well: the value of the lowest of them |
+   | then | all ended: the tuple of their values | all failed: fails as the lowest |
+   | then | | `now >= start + d` of its `timeout(d)`: fails `Timeout` |
+   | else | branch `pick(n)` of the `n` that need a new step makes it, and the block is looked at again | the same |
+
+   `start` is journalled when the block is reached, its outcome when it has one. The branches left over make no more steps, and what they committed stays. A `timeout` is no branch.
+7. **The key of a call to the outside** is the run's key and the step's number, equal in every attempt: `<task>/<key>/<number>`, the numbers of a branch joined by dots.
+8. **The end of an attempt.** Its value, after `conform` and `post`, ends the run well. On a failure `e`, the clause of `@retry` that counts is the first with `on: e` or without `on`:
+
+   | | |
+   |---|---|
+   | there is one, and this run made fewer attempts than its number | a new attempt: the same key, an empty journal, the attempt's number one higher. It sleeps until `now + backoff`; without a backoff it does not sleep |
+   | else | the run ends in failure. In that commit the `exhausted` rule of that clause, or else of the first clause that names one, goes to the queue; its parameters take the task's arguments of the same names |
+
+   `backoff: d` is `d` each time; `exponential` is 1 s after the first attempt, then twice the one before, never above 1 h.
+9. **Attempts are numbered by key**, from 1, over all runs and direct calls of it (`run.attempt`); `@retry` counts those of the run.
+10. **What stays of a run:** with `@idempotent`, its arguments, its number of attempts and how it ended; without, nothing. `tasks.dead` lists the started runs that ended in failure: `task` by its whole name, `key` as `show` prints it, the last `attempt`, `error` as it stands after `fail`, `at`. A key is in it once, and leaves it when it ends well.
+11. A failed attempt undoes nothing: what its steps committed stays.
+12. **A direct call in a test** is one attempt, done to its end before anything else runs: access first, then the key as in 1 (a run that ended well gives its reply), then the body. It never sleeps, and it calls no `exhausted`. A call of a key whose run sleeps is refused, `E-UNSUPPORTED`.
+13. **In a test** a run that is picked goes to the end of its attempt; **in a trace** it makes one new step and all that needs none after it.
+14. **A crash** loses where evaluation stood, never the journal: the run goes on from it. A crash inside a call to the outside, after the call was made and before its reply was journalled, makes that call again, with the same key.
+15. `@within(d)` of a task counts from the beginning of the attempt. Before each new step, when `now - began > d`: `over: stop` ends the attempt well with `()`, `over: refuse` fails it with `Overrun`, `over: report` lets it go on.
+
+### Faults of the outside
+
+They hit operations of kind `Task` that say what a lost call fails with (`fails`); no other call uses one. One call uses one fault, the first there is of:
+
+| Fault | The call |
+|---|---|
+| `net.drop(n, leg: request)` | is not made, and fails |
+| `net.drop(n)` | is made; its reply is lost, and it fails |
+| `net.duplicate(n)` | is made twice; the first reply counts |
+
+### Traces
+
+A trace is a list of choices from a start. Everything is drawn from the trace's own stream (`Rng(seed_for(seed, "<law>", i))`, "Tests as data").
+
+**The start.** A drawn world has an empty queue and no run. One that calls have led to is made by `below(prefix + 1)` calls of `Law.start_rules` with drawn arguments, each followed by at most 100 of what is `ready`, `pick(ready)` each time. (`start_rules` holds no task, no rule of a timer and none that listens to an event the program emits: those run when their time or their event comes.) There, whatever is still under way is forgotten: the queue, the runs that live, the deliveries that could come again. No fault hits those calls.
+
+**A choice**, at most `steps` of them, is one kind of those that are possible, by weight, in this order:
+
+| Kind | Weight | Possible when | Does |
+|---|---|---|---|
+| call | 4 | `Law.traced` has a rule or task that no timer calls and that listens to no event which a rule of `Law.caused` emits | picks one, draws its arguments, calls it from outside; a task is started |
+| ready | 4 | something is `ready` | number `pick(ready)` |
+| advance | 2 | `Law.timed` | `clock.advance(d)`, where only traced timers fire |
+| again | 1 | a delivery may come once more | number `pick(..)` of them: the listener is called as the first time |
+| crash | 1 | `Law.crash` | loses every pass that stopped half way |
+
+One `below(sum of the weights)` chooses; where only a call is possible nothing is drawn, and where nothing is, the trace ends.
+
+- **Once more.** A delivery that was made may come once more until the next one of its lane is made; then it is forgotten. Calls that a run left behind do not come again.
+- **`d`.** With something due, `below(2) = 0` gives exactly the time until the first of it. Else at least 1 ns of a drawn length: `below(4)` says a length of `Lir.durations` (`pick`ed with `below`), that and 1 ns, that less 1 ns, or `between(0, 2 * the longest)`.
+- **Lost replies** need no name in the law. Each call to the outside draws `below(8)`: 0 to 4 it is answered, 5 its reply is lost, 6 its request, 7 it is cut off by a crash when `Law.crash`. An operation without `fails` is answered at 5 and 6.
+
+**The steps of `t`**, each with `at = now`:
+
+| What happened | Is a step |
+|---|---|
+| a rule was called from outside, whoever called it | its call and reply. A refusal too, with `before == after` |
+| a timer's rule changed no state and refused nothing | none: five minutes of `every(1s)` would be 300 steps of nothing |
+| a run ended | the task's call with its reply, `before == after`: what it changed are the steps of its rules |
+| a call or delivery of a task was answered by a kept reply, or was refused | that call and reply |
+| a start began a run or joined one; a `t.start(..)` in a rule | none |
+| an attempt failed and another follows | none |
+| a deadline | an event of its own: the flow, the edge, and the keys of the place; the reply `Ok(())`. `show` writes `m.Life(1, Open -> Expired)` |
+| a crash | `core.crash()`, `Ok(())`, `before == after` |
+
+### Not settled
+
+Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `eventually` and `within` over a trace, and the fair end they need; the clock and the `since` of a drawn start, where a law is `timed`.
+
+### Vectors
+
+`vectors/model.py` is this section again in Python, some 750 lines written from the text alone. It keeps a run as a suspended body where the toolchain evaluates from the journal, so the two do not share a mistake of that kind. `python3 vectors/write.py` writes every file below; a second run changes none.
+
+| File | Holds | Read by |
+|---|---|---|
+| `draws.tsv` | functions: a name, its arguments, its result. `word(seed, k)` the k-th of SplitMix64 · `seed_for(base, name, index)` · `between(seed, lo, hi)` · `one_of(seed, n)`, which is `pick` · `id(seed, n)` · `every(after, d)` · `tick(after, rate)` · `choice(seed, calls, ready, advance, again, crash)` · `duration(seed, lengths)` | the unit tests of every runtime |
+| `world/<paragraph>.slg` | a program and its tests, each step with the reply and the lines of `log` it must give; laws that say nothing, for their digest | the engine; every side once the lowering has the form |
+| `world/<paragraph>.json` | the same program as data, for a side that makes its LIR by hand | `lir` and the printers' tests |
+| `digests.tsv` | per check its digest at `--traces 1`, other options as they come; `fail <code>` where the check must stop | whoever runs either |
+| `libs/wire` | the library of `world/outside.slg`: `send`, kept by the pretend, and `ask`, answered `n + 1000`; a call of either may be lost | the same |
+
 ## Tests as data
 
 | Check | LIR | Run as |

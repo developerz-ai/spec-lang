@@ -1,0 +1,192 @@
+// `all` and `race`: branches step in a drawn order; the lowest index of those that failed, or passed, counts.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule one(n: 0..=1000000000000000000) -> Int = {
+  log.push("one {n}");
+  return n + 10;
+}
+
+rule bad(n: 0..=1000000000000000000) = {
+  log.push("never");
+  if n == 1 {
+    fail First;
+  }
+  fail Second;
+}
+
+task long(n: 0..=9) -> Int = {
+  one(n);
+  one(n + 1);
+  return n;
+}
+
+task fails_late(n: 0..=9) = {
+  one(n);
+  fail LongOne;
+}
+
+task no_step(n: 0..=9) = {
+  fail NoStep;
+}
+
+rule got(a: 0..=1000000000000000000, b: 0..=1000000000000000000) = {
+  log.push("got {a} {b}");
+}
+
+task both(n: 0..=9) = {
+  let all_a_b = all(a: long(n), b: one(5));
+  got(all_a_b.a, b: all_a_b.b);
+}
+
+task one_fails(n: 0..=9) = {
+  let all_a_b = all(a: long(n), b: bad(2));
+}
+
+task both_fail(n: 0..=9) = {
+  let all_a_b = all(a: fails_late(n), b: bad(1));
+}
+
+task fails_before_a_step(n: 0..=9) = {
+  let all_a_b = all(a: long(n), b: no_step(1));
+}
+
+task first(n: 0..=9) = {
+  let a = race(long(n), long(5));
+  got(a, b: 0);
+}
+
+task one_left(n: 0..=9) = {
+  let a = race(bad(1), long(n), timeout(5000000000ns));
+  got(a, b: 1);
+}
+
+task all_lost(n: 0..=9) = {
+  let a = race(bad(1), bad(2), timeout(5000000000ns));
+}
+
+task no_time(n: 0..=9) = {
+  let a = race(long(n), timeout(0ns)) else 7;
+  got(a, b: 2);
+}
+
+task nested(n: 0..=9) = {
+  let all_a_b = all(a: both(n), b: race(long(6), one(8)));
+  one(all_a_b.b);
+}
+
+test both = {
+  both(1) -> ();
+  log.drop(0) -> ["one 5", "one 1", "one 2", "got 1 15"];
+  both(3) -> ();
+  log.drop(4) -> ["one 5", "one 3", "one 4", "got 3 15"];
+}
+
+test one_fails = {
+  one_fails(1) -> fail Second;
+  log.drop(0) -> ["one 1", "one 2"];
+  one_fails(3) -> fail Second;
+  log.drop(2) -> ["one 3"];
+}
+
+test both_fail = {
+  both_fail(1) -> fail First;
+  log.size -> 0;
+  both_fail(3) -> fail First;
+  log.size -> 0;
+}
+
+test fails_before_a_step = {
+  fails_before_a_step(1) -> fail NoStep;
+  log.size -> 0;
+  fails_before_a_step(3) -> fail NoStep;
+  log.size -> 0;
+}
+
+test first = {
+  first(1) -> ();
+  log.drop(0) -> ["one 1", "one 2", "got 1 0"];
+  first(3) -> ();
+  log.drop(3) -> ["one 3", "one 5", "one 4", "got 3 0"];
+}
+
+test one_left = {
+  one_left(1) -> ();
+  log.drop(0) -> ["one 1", "one 2", "got 1 1"];
+  one_left(3) -> ();
+  log.drop(3) -> ["one 3", "one 4", "got 3 1"];
+}
+
+test all_lost = {
+  all_lost(1) -> fail First;
+  log.size -> 0;
+  all_lost(3) -> fail First;
+  log.size -> 0;
+}
+
+test no_time = {
+  no_time(1) -> ();
+  log.drop(0) -> ["got 7 2"];
+  no_time(3) -> ();
+  log.drop(1) -> ["got 7 2"];
+}
+
+test nested = {
+  nested(1) -> ();
+  log.drop(0) -> ["one 8", "one 5", "one 1", "one 2", "got 1 15", "one 18"];
+  nested(3) -> ();
+  log.drop(6) -> ["one 3", "one 5", "one 8", "one 4", "got 3 15", "one 18"];
+}
+
+test started_0 = {
+  both.start(0) -> ();
+  log.drop(0) -> ["one 5", "one 0", "one 1", "got 0 15"];
+  nested.start(0) -> ();
+  log.drop(4) -> ["one 0", "one 8", "one 1", "one 5", "got 0 15", "one 18"];
+  first.start(0) -> ();
+  log.drop(10) -> ["one 5", "one 0", "one 1", "got 0 0"];
+}
+
+test started_1 = {
+  both.start(1) -> ();
+  log.drop(0) -> ["one 1", "one 5", "one 2", "got 1 15"];
+  nested.start(1) -> ();
+  log.drop(4) -> ["one 1", "one 5", "one 2", "got 1 15", "one 6", "one 8", "one 18"];
+  first.start(1) -> ();
+  log.drop(11) -> ["one 1", "one 2", "got 1 0"];
+}
+
+test started_2 = {
+  both.start(2) -> ();
+  log.drop(0) -> ["one 2", "one 5", "one 3", "got 2 15"];
+  nested.start(2) -> ();
+  log.drop(4) -> ["one 2", "one 5", "one 8", "one 3", "got 2 15", "one 18"];
+  first.start(2) -> ();
+  log.drop(10) -> ["one 2", "one 3", "got 2 0"];
+}
+
+test started_3 = {
+  both.start(3) -> ();
+  log.drop(0) -> ["one 3", "one 4", "one 5", "got 3 15"];
+  nested.start(3) -> ();
+  log.drop(4) -> ["one 6", "one 3", "one 5", "one 4", "one 7", "got 3 15", "one 6"];
+  first.start(3) -> ();
+  log.drop(11) -> ["one 3", "one 5", "one 6", "got 5 0"];
+}
+
+law w1(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law w5(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law w6(t: Trace[both | one_left | nested]) = t.states.size == t.steps.size + 1;
+
+law c1(t: Trace[both | crash]) = t.states.size == t.steps.size + 1;
+
+law c2(t: Trace[both | crash]) = t.states.size == t.steps.size + 1;

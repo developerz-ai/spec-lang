@@ -1,0 +1,31 @@
+{
+ "name": "outside",
+ "about": "Calls to the outside: a step whose reply may be lost, though the call was made.",
+ "decls": [
+  {"kind": "rule", "name": "mark", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "mark {n}"]]},
+  {"kind": "task", "name": "asks", "params": [["n", [0, 9]]], "body": [["do", ["send", "n"]], ["let", "a", ["ask", "n"]], ["do", ["call", "got", ["a"]]], ["return", "a"]]},
+  {"kind": "rule", "name": "got", "params": [["a", [0, 1000000000000000000]]], "body": [["log", "got {a}"]]},
+  {"kind": "task", "name": "asks_twice", "params": [["n", [0, 9]]], "body": [["let", "a", ["else", ["ask", "n"], 0]], ["do", ["send", "n"]], ["do", ["call", "got", ["a"]]], ["do", ["send", ["add", "n", 1]]]]},
+  {"kind": "task", "name": "insists", "params": [["n", [0, 9]]], "body": [["do", ["send", "n"]], ["let", "a", ["ask", "n"]], ["do", ["call", "got", ["a"]]]], "retry": [{"tries": 3, "on": "Unreachable", "backoff": 1000000000}], "key": "n"}
+ ],
+ "laws": [
+  {"name": "w1", "trace": ["asks", "asks_twice"]},
+  {"name": "w2", "trace": ["asks", "asks_twice"]},
+  {"name": "w3", "trace": ["asks", "asks_twice"]},
+  {"name": "w4", "trace": ["asks", "asks_twice"]},
+  {"name": "c1", "trace": ["asks", "insists", "crash"], "timed": true, "durations": [0, 1000000000]},
+  {"name": "c2", "trace": ["asks", "insists", "crash"], "timed": true, "durations": [0, 1000000000]},
+  {"name": "c3", "trace": ["asks", "insists", "crash"], "timed": true, "durations": [0, 1000000000]},
+  {"name": "c4", "trace": ["asks", "insists", "crash"], "timed": true, "durations": [0, 1000000000]}
+ ],
+ "tests": [
+  {"name": "a_reply", "given": [], "steps": [{"do": ["call", "asks", [1]], "gives": ["ok", 1001], "log": ["got 1001"]}, {"do": ["sent"], "gives": ["ok", [1]], "log": []}]},
+  {"name": "a_lost_reply", "given": [], "steps": [{"do": ["drop", 1, "reply"], "gives": null, "log": []}, {"do": ["call", "asks", [1]], "gives": ["fail", "Unreachable"], "log": []}, {"do": ["sent"], "gives": ["ok", [1]], "log": []}, {"do": ["call", "asks", [1]], "gives": ["ok", 1001], "log": ["got 1001"]}, {"do": ["sent"], "gives": ["ok", [1, 1]], "log": []}]},
+  {"name": "a_lost_request", "given": [], "steps": [{"do": ["drop", 1, "request"], "gives": null, "log": []}, {"do": ["call", "asks", [1]], "gives": ["fail", "Unreachable"], "log": []}, {"do": ["sent"], "gives": ["ok", []], "log": []}]},
+  {"name": "made_twice", "given": [], "steps": [{"do": ["duplicate", 1], "gives": null, "log": []}, {"do": ["call", "asks", [1]], "gives": ["ok", 1001], "log": ["got 1001"]}, {"do": ["sent"], "gives": ["ok", [1, 1]], "log": []}, {"do": ["call", "asks", [2]], "gives": ["ok", 1002], "log": ["got 1002"]}, {"do": ["sent"], "gives": ["ok", [1, 1, 2]], "log": []}]},
+  {"name": "requests_before_replies", "given": [], "steps": [{"do": ["duplicate", 1], "gives": null, "log": []}, {"do": ["drop", 1, "reply"], "gives": null, "log": []}, {"do": ["drop", 1, "request"], "gives": null, "log": []}, {"do": ["call", "asks_twice", [1]], "gives": ["fail", "Unreachable"], "log": []}, {"do": ["sent"], "gives": ["ok", [1]], "log": []}, {"do": ["call", "asks_twice", [3]], "gives": ["ok", null], "log": ["got 1003"]}, {"do": ["sent"], "gives": ["ok", [1, 3, 4]], "log": []}, {"do": ["call", "asks_twice", [5]], "gives": ["ok", null], "log": ["got 1005"]}, {"do": ["sent"], "gives": ["ok", [1, 3, 4, 5, 6]], "log": []}]},
+  {"name": "again_after_a_loss", "given": [], "steps": [{"do": ["drop", 2, "reply"], "gives": null, "log": []}, {"do": ["start", "insists", [1]], "gives": ["ok", null], "log": []}, {"do": ["drain"], "gives": null, "log": ["got 1001"]}, {"do": ["sent"], "gives": ["ok", [1, 1, 1]], "log": []}]},
+  {"name": "faults_are_of_one_test", "given": [["test", "faults_left"]], "steps": [{"do": ["call", "asks", [1]], "gives": ["ok", 1001], "log": ["got 1001"]}, {"do": ["sent"], "gives": ["ok", [1]], "log": []}]},
+  {"name": "faults_left", "given": [], "steps": [{"do": ["drop", 1, "reply"], "gives": null, "log": []}, {"do": ["call", "mark", [1]], "gives": ["ok", null], "log": ["mark 1"]}]}
+ ]
+}

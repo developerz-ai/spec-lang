@@ -1,0 +1,218 @@
+// `@retry`: a new attempt with an empty journal and the same key, after its backoff; then `exhausted`.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event order(n: Int);
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule mark(n: 0..=1000000000000000000) -> Int = {
+  log.push("mark {n} {now().div(1ns, floor)}");
+  return log.size;
+}
+
+rule until(n: 0..=9) = {
+  if log.size < n {
+    fail Early;
+  }
+  log.push("enough {n}");
+}
+
+rule give_up(n: 0..=9) = {
+  log.push("give up {n} {now().div(1ns, floor)}");
+}
+
+rule order_it(n: 0..=9) = {
+  order.emit(n);
+  order.emit(n);
+}
+
+@retry(3, on: Early, backoff: 2000000000ns, exhausted: give_up)
+task tries(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@retry(5, backoff: exponential)
+task doubles(n: 0..=9) = {
+  mark(n);
+  fail Never;
+}
+
+@retry(4)
+task at_once(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@retry(3, on: Early, exhausted: give_up)
+task other(n: 0..=9) = {
+  mark(n);
+  fail Other;
+}
+
+@retry(2, on: Early, backoff: 1000000000ns)
+@retry(3, on: Late, backoff: 3000000000ns)
+task two(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Late;
+}
+
+@on(order)
+@idempotent(n)
+@retry(2, backoff: 1000000000ns, exhausted: give_up)
+task keyed(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@on(every(60000000000ns))
+rule minute() = {
+  log.push("minute");
+}
+
+test until_it_passes = {
+  tries.start(2) -> ();
+  log.drop(0) -> ["mark 2 0"];
+  clock.advance(1999999999ns);
+  log.size -> 1;
+  clock.advance(1ns);
+  log.drop(1) -> ["mark 2 2000000000", "enough 2"];
+  tell() -> ();
+  log.drop(3) -> ["now 2000000000"];
+}
+
+test then_exhausted = {
+  tries.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 2000000000", "mark 9 4000000000", "give up 9 4000000000"];
+  tell() -> ();
+  log.drop(4) -> ["now 4000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.tries #0 3 Early 4000000000"];
+  log.size -> 5;
+}
+
+test it_doubles = {
+  doubles.start(1) -> ();
+  log.drop(0) -> ["mark 1 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 1 1000000000", "mark 1 3000000000", "mark 1 7000000000", "mark 1 15000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.doubles #0 5 Never 15000000000"];
+  log.size -> 5;
+}
+
+test no_backoff_no_wait = {
+  at_once.start(4) -> ();
+  log.drop(0) -> ["mark 4 0", "mark 4 0", "mark 4 0", "mark 4 0", "enough 4"];
+  at_once.start(9) -> ();
+  log.drop(5) -> ["mark 9 0", "mark 9 0", "mark 9 0", "mark 9 0", "enough 9"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 10;
+}
+
+test another_error_ends_it = {
+  other.start(1) -> ();
+  log.drop(0) -> ["mark 1 0", "give up 1 0"];
+  tasks.drain();
+  log.size -> 2;
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.other #0 1 Other 0"];
+  log.size -> 2;
+}
+
+test two_clauses = {
+  two.start(3) -> ();
+  log.drop(0) -> ["mark 3 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 3 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.two #0 2 Early 1000000000"];
+  log.size -> 2;
+}
+
+test a_direct_call_is_one_attempt = {
+  tries(9) -> fail Early;
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.size -> 1;
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 1;
+}
+
+test one_run_for_two_deliveries = {
+  order_it(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 1000000000", "give up 9 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 9 2 Early 1000000000"];
+  log.size -> 3;
+}
+
+test a_run_again_with_its_key = {
+  keyed.start(7) -> ();
+  log.drop(0) -> ["mark 7 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 7 1000000000", "give up 7 1000000000"];
+  keyed.start(7) -> ();
+  log.drop(3) -> ["mark 7 1000000000"];
+  tasks.drain();
+  log.drop(4) -> ["mark 7 2000000000", "give up 7 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 7 4 Early 2000000000"];
+  log.size -> 6;
+  keyed(7) -> ();
+  log.drop(6) -> ["mark 7 2000000000", "enough 7"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 8;
+}
+
+test drain_fires_no_timer = {
+  doubles.start(1) -> ();
+  log.drop(0) -> ["mark 1 0"];
+  tries.start(9) -> ();
+  log.drop(1) -> ["mark 9 0"];
+  clock.at(59000000000ns);
+  log.size -> 2;
+  tasks.drain();
+  log.drop(2) -> ["mark 1 59000000000", "mark 9 59000000000", "mark 9 61000000000", "give up 9 61000000000", "mark 1 61000000000", "mark 1 65000000000", "mark 1 73000000000"];
+  tell() -> ();
+  log.drop(9) -> ["now 73000000000"];
+  clock.advance(0ns);
+  log.size -> 10;
+  clock.advance(60000000000ns);
+  log.drop(10) -> ["minute"];
+}
+
+test at_jumps_over_a_backoff = {
+  tries.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  clock.at(10000000000ns);
+  log.size -> 1;
+  tell() -> ();
+  log.drop(1) -> ["now 10000000000"];
+  clock.advance(0ns);
+  log.drop(2) -> ["mark 9 10000000000"];
+  tell() -> ();
+  log.drop(3) -> ["now 10000000000"];
+}
+
+test a_direct_call_of_a_waiting_run = {
+  keyed.start(7) -> ();
+  log.drop(0) -> ["mark 7 0"];
+  // E-UNSUPPORTED: the test ends here.
+  keyed(7);
+}
+
+law w1(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law k1(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;
+
+law k2(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;
+
+law k3(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;

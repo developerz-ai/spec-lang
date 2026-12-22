@@ -1,0 +1,209 @@
+// Tasks: each step commits alone; a start is a part of its starter's commit; a key has one run.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event came(n: Int);
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule one(n: 0..=1000000000000000000) -> Int = {
+  log.push("one {n}");
+  came.emit(n);
+  return log.size;
+}
+
+rule bad(n: 0..=1000000000000000000) = {
+  log.push("never");
+  fail Bad;
+}
+
+rule small(n: 0..=1000000000000000000) = {
+  log.push("small {n}");
+  if not (n < 4) {
+    fail Large;
+  }
+}
+
+task walk(n: 0..=9) -> Int = {
+  let a = one(n);
+  let b = log.size;
+  let t = now().div(1ns, floor);
+  let c = one(n + 1);
+  wrote(a, b: b, c: c, t: t);
+  return a + c;
+}
+
+rule wrote(a: 0..=1000000000000000000, b: 0..=1000000000000000000, c: 0..=1000000000000000000, t: 0..=1000000000000000000) = {
+  log.push("wrote {a} {b} {c} {t}");
+}
+
+task stops(n: 0..=9) = {
+  one(n);
+  bad(n);
+  log.push("never");
+}
+
+task goes_on(n: 0..=9) = {
+  let a = bad(n) else 5;
+  small(a);
+}
+
+task fills(n: 0..=9) = {
+  while log.size < n {
+    small(1);
+  }
+}
+
+@idempotent(k)
+task once(k: 0..=3, n: 0..=9) -> Int = {
+  small(n);
+  return k + n;
+}
+
+rule starts(n: 0..=9) = {
+  walk.start(n);
+  log.push("started {n}");
+}
+
+rule starts_once(k: 0..=3, n: 0..=9) = {
+  log.push("asked {k}");
+  once.start(k, n: n);
+}
+
+rule starts_and_fails(n: 0..=9) = {
+  walk.start(n);
+  fail No;
+}
+
+task nests(n: 0..=9) -> Int = {
+  let a = walk(n);
+  once.start(1, n: 2);
+  small(2);
+  return a;
+}
+
+@access(n < 3)
+@guard(1 < n else Few)
+task denied(n: 0..=9) = {
+  small(n);
+}
+
+test steps_commit_alone = {
+  walk(1) -> 3;
+  log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 0"];
+  stops(1) -> fail Bad;
+  log.drop(3) -> ["one 1"];
+  goes_on(1) -> fail Large;
+  log.size -> 4;
+}
+
+test a_start_waits_for_the_commit = {
+  starts(1) -> ();
+  log.drop(0) -> ["started 1", "one 1", "one 2", "wrote 2 2 3 0"];
+  starts_and_fails(1) -> fail No;
+  log.size -> 4;
+}
+
+test a_start_in_a_test = {
+  walk.start(1) -> ();
+  log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 0"];
+  stops.start(2) -> ();
+  log.drop(3) -> ["one 2"];
+}
+
+test it_reads_what_steps_wrote = {
+  fills(3) -> ();
+  log.drop(0) -> ["small 1", "small 1", "small 1"];
+  fills(3) -> ();
+  log.size -> 3;
+}
+
+test a_key_has_one_run = {
+  once(1, n: 2) -> 3;
+  log.drop(0) -> ["small 2"];
+  once(1, n: 2) -> 3;
+  log.size -> 1;
+  once(1, n: 3) -> fail KeyReused;
+  log.size -> 1;
+  once.start(1, n: 2) -> ();
+  log.size -> 1;
+  once.start(1, n: 3) -> fail KeyReused;
+  log.size -> 1;
+}
+
+test a_reused_key_fails_the_starter = {
+  starts_once(1, n: 2) -> ();
+  log.drop(0) -> ["asked 1", "small 2"];
+  starts_once(1, n: 2) -> ();
+  log.drop(2) -> ["asked 1"];
+  starts_once(1, n: 3) -> fail KeyReused;
+  log.size -> 3;
+}
+
+test a_failed_run_may_start_again = {
+  once(1, n: 5) -> fail Large;
+  log.size -> 0;
+  once(1, n: 5) -> fail Large;
+  log.size -> 0;
+  once.start(1, n: 5) -> ();
+  log.size -> 0;
+  once(1, n: 2) -> fail KeyReused;
+  log.size -> 0;
+}
+
+test a_task_in_a_task = {
+  nests(1) -> 3;
+  log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 0", "small 2", "small 2"];
+}
+
+test guards_of_a_task = {
+  denied(3) -> fail NotFound;
+  log.size -> 0;
+  denied(1) -> fail Few;
+  log.size -> 0;
+  denied(2) -> ();
+  log.drop(0) -> ["small 2"];
+  denied.start(1) -> ();
+  log.size -> 1;
+}
+
+test the_time_of_a_step = {
+  clock.at(5ns);
+  log.size -> 0;
+  walk(1) -> 3;
+  log.drop(0) -> ["one 1", "one 2", "wrote 1 1 2 5"];
+}
+
+test conflicts_hit_steps = {
+  store.conflict(6);
+  log.size -> 0;
+  walk(1) -> fail Contended;
+  log.size -> 0;
+  store.conflict(5);
+  log.size -> 0;
+  goes_on(1) -> fail Large;
+  log.size -> 0;
+}
+
+law w1(t: Trace[walk | stops | tell]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[walk | stops | tell]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[walk | stops | tell]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[walk | stops | tell]) = t.states.size == t.steps.size + 1;
+
+law k1(t: Trace[once | starts_once | fills]) = t.states.size == t.steps.size + 1;
+
+law k2(t: Trace[once | starts_once | fills]) = t.states.size == t.steps.size + 1;
+
+law k3(t: Trace[once | starts_once | fills]) = t.states.size == t.steps.size + 1;
+
+law k4(t: Trace[once | starts_once | fills]) = t.states.size == t.steps.size + 1;
+
+law c1(t: Trace[walk | once | crash]) = t.states.size == t.steps.size + 1;
+
+law c2(t: Trace[walk | once | crash]) = t.states.size == t.steps.size + 1;

@@ -1,0 +1,41 @@
+{
+ "name": "retry",
+ "about": "`@retry`: a new attempt with an empty journal and the same key, after its backoff; then `exhausted`.",
+ "events": {"order": ["n"]},
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "mark", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "mark {n} {now}"], ["return", ["seen"]]]},
+  {"kind": "rule", "name": "until", "params": [["n", [0, 9]]], "body": [["if", ["lt", ["seen"], "n"], [["fail", "Early"]], []], ["log", "enough {n}"]]},
+  {"kind": "rule", "name": "give_up", "params": [["n", [0, 9]]], "body": [["log", "give up {n} {now}"]]},
+  {"kind": "rule", "name": "order_it", "params": [["n", [0, 9]]], "body": [["emit", "order", ["n"]], ["emit", "order", ["n"]]]},
+  {"kind": "task", "name": "tries", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "retry": [{"tries": 3, "on": "Early", "backoff": 2000000000, "exhausted": "give_up"}]},
+  {"kind": "task", "name": "doubles", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["fail", "Never"]], "retry": [{"tries": 5, "backoff": "exponential"}]},
+  {"kind": "task", "name": "at_once", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "retry": [{"tries": 4}]},
+  {"kind": "task", "name": "other", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["fail", "Other"]], "retry": [{"tries": 3, "on": "Early", "exhausted": "give_up"}]},
+  {"kind": "task", "name": "two", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Late"]], "retry": [{"tries": 2, "on": "Early", "backoff": 1000000000}, {"tries": 3, "on": "Late", "backoff": 3000000000}]},
+  {"kind": "task", "name": "keyed", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "key": "n", "on": [["event", "order"]], "retry": [{"tries": 2, "backoff": 1000000000, "exhausted": "give_up"}]},
+  {"kind": "rule", "name": "minute", "params": [], "body": [["log", "minute"]], "on": [["every", 60000000000]]}
+ ],
+ "laws": [
+  {"name": "w1", "trace": ["tries", "mark"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]},
+  {"name": "w2", "trace": ["tries", "mark"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]},
+  {"name": "w3", "trace": ["tries", "mark"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]},
+  {"name": "k1", "trace": ["order_it", "two", "crash"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]},
+  {"name": "k2", "trace": ["order_it", "two", "crash"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]},
+  {"name": "k3", "trace": ["order_it", "two", "crash"], "timed": true, "durations": [0, 1000000000, 2000000000, 3000000000, 60000000000]}
+ ],
+ "tests": [
+  {"name": "until_it_passes", "given": [], "steps": [{"do": ["start", "tries", [2]], "gives": ["ok", null], "log": ["mark 2 0"]}, {"do": ["advance", 1999999999], "gives": null, "log": []}, {"do": ["advance", 1], "gives": null, "log": ["mark 2 2000000000", "enough 2"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 2000000000"]}]},
+  {"name": "then_exhausted", "given": [], "steps": [{"do": ["start", "tries", [9]], "gives": ["ok", null], "log": ["mark 9 0"]}, {"do": ["drain"], "gives": null, "log": ["mark 9 2000000000", "mark 9 4000000000", "give up 9 4000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 4000000000"]}, {"do": ["dead"], "gives": ["ok", ["retry.tries #0 3 Early 4000000000"]], "log": []}]},
+  {"name": "it_doubles", "given": [], "steps": [{"do": ["start", "doubles", [1]], "gives": ["ok", null], "log": ["mark 1 0"]}, {"do": ["drain"], "gives": null, "log": ["mark 1 1000000000", "mark 1 3000000000", "mark 1 7000000000", "mark 1 15000000000"]}, {"do": ["dead"], "gives": ["ok", ["retry.doubles #0 5 Never 15000000000"]], "log": []}]},
+  {"name": "no_backoff_no_wait", "given": [], "steps": [{"do": ["start", "at_once", [4]], "gives": ["ok", null], "log": ["mark 4 0", "mark 4 0", "mark 4 0", "mark 4 0", "enough 4"]}, {"do": ["start", "at_once", [9]], "gives": ["ok", null], "log": ["mark 9 0", "mark 9 0", "mark 9 0", "mark 9 0", "enough 9"]}, {"do": ["dead"], "gives": ["ok", []], "log": []}]},
+  {"name": "another_error_ends_it", "given": [], "steps": [{"do": ["start", "other", [1]], "gives": ["ok", null], "log": ["mark 1 0", "give up 1 0"]}, {"do": ["drain"], "gives": null, "log": []}, {"do": ["dead"], "gives": ["ok", ["retry.other #0 1 Other 0"]], "log": []}]},
+  {"name": "two_clauses", "given": [], "steps": [{"do": ["start", "two", [3]], "gives": ["ok", null], "log": ["mark 3 0"]}, {"do": ["drain"], "gives": null, "log": ["mark 3 1000000000"]}, {"do": ["dead"], "gives": ["ok", ["retry.two #0 2 Early 1000000000"]], "log": []}]},
+  {"name": "a_direct_call_is_one_attempt", "given": [], "steps": [{"do": ["call", "tries", [9]], "gives": ["fail", "Early"], "log": ["mark 9 0"]}, {"do": ["drain"], "gives": null, "log": []}, {"do": ["dead"], "gives": ["ok", []], "log": []}]},
+  {"name": "one_run_for_two_deliveries", "given": [], "steps": [{"do": ["call", "order_it", [9]], "gives": ["ok", null], "log": ["mark 9 0"]}, {"do": ["drain"], "gives": null, "log": ["mark 9 1000000000", "give up 9 1000000000"]}, {"do": ["dead"], "gives": ["ok", ["retry.keyed 9 2 Early 1000000000"]], "log": []}]},
+  {"name": "a_run_again_with_its_key", "given": [], "steps": [{"do": ["start", "keyed", [7]], "gives": ["ok", null], "log": ["mark 7 0"]}, {"do": ["drain"], "gives": null, "log": ["mark 7 1000000000", "give up 7 1000000000"]}, {"do": ["start", "keyed", [7]], "gives": ["ok", null], "log": ["mark 7 1000000000"]}, {"do": ["drain"], "gives": null, "log": ["mark 7 2000000000", "give up 7 2000000000"]}, {"do": ["dead"], "gives": ["ok", ["retry.keyed 7 4 Early 2000000000"]], "log": []}, {"do": ["call", "keyed", [7]], "gives": ["ok", null], "log": ["mark 7 2000000000", "enough 7"]}, {"do": ["dead"], "gives": ["ok", []], "log": []}]},
+  {"name": "drain_fires_no_timer", "given": [], "steps": [{"do": ["start", "doubles", [1]], "gives": ["ok", null], "log": ["mark 1 0"]}, {"do": ["start", "tries", [9]], "gives": ["ok", null], "log": ["mark 9 0"]}, {"do": ["at", 59000000000], "gives": null, "log": []}, {"do": ["drain"], "gives": null, "log": ["mark 1 59000000000", "mark 9 59000000000", "mark 9 61000000000", "give up 9 61000000000", "mark 1 61000000000", "mark 1 65000000000", "mark 1 73000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 73000000000"]}, {"do": ["advance", 0], "gives": null, "log": []}, {"do": ["advance", 60000000000], "gives": null, "log": ["minute"]}]},
+  {"name": "at_jumps_over_a_backoff", "given": [], "steps": [{"do": ["start", "tries", [9]], "gives": ["ok", null], "log": ["mark 9 0"]}, {"do": ["at", 10000000000], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 10000000000"]}, {"do": ["advance", 0], "gives": null, "log": ["mark 9 10000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 10000000000"]}]},
+  {"name": "a_direct_call_of_a_waiting_run", "given": [], "steps": [{"do": ["start", "keyed", [7]], "gives": ["ok", null], "log": ["mark 7 0"]}, {"do": ["call", "keyed", [7]], "gives": ["stop", "E-UNSUPPORTED"], "log": []}]}
+ ]
+}

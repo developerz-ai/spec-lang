@@ -1,0 +1,141 @@
+// Calls to the outside: a step whose reply may be lost, though the call was made.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+use wire;
+
+state log: List[Text];
+
+rule mark(n: 0..=1000000000000000000) = {
+  log.push("mark {n}");
+}
+
+task asks(n: 0..=9) -> Int = {
+  wire.send(n);
+  let a = wire.ask(n);
+  got(a);
+  return a;
+}
+
+rule got(a: 0..=1000000000000000000) = {
+  log.push("got {a}");
+}
+
+task asks_twice(n: 0..=9) = {
+  let a = wire.ask(n) else 0;
+  wire.send(n);
+  got(a);
+  wire.send(n + 1);
+}
+
+@idempotent(n)
+@retry(3, on: Unreachable, backoff: 1000000000ns)
+task insists(n: 0..=9) = {
+  wire.send(n);
+  let a = wire.ask(n);
+  got(a);
+}
+
+test a_reply = {
+  asks(1) -> 1001;
+  log.drop(0) -> ["got 1001"];
+  wire.sent -> [1];
+  log.size -> 1;
+}
+
+test a_lost_reply = {
+  net.drop(1, leg: reply);
+  log.size -> 0;
+  asks(1) -> fail Unreachable;
+  log.size -> 0;
+  wire.sent -> [1];
+  log.size -> 0;
+  asks(1) -> 1001;
+  log.drop(0) -> ["got 1001"];
+  wire.sent -> [1, 1];
+  log.size -> 1;
+}
+
+test a_lost_request = {
+  net.drop(1, leg: request);
+  log.size -> 0;
+  asks(1) -> fail Unreachable;
+  log.size -> 0;
+  wire.sent -> [];
+  log.size -> 0;
+}
+
+test made_twice = {
+  net.duplicate(1);
+  log.size -> 0;
+  asks(1) -> 1001;
+  log.drop(0) -> ["got 1001"];
+  wire.sent -> [1, 1];
+  log.size -> 1;
+  asks(2) -> 1002;
+  log.drop(1) -> ["got 1002"];
+  wire.sent -> [1, 1, 2];
+  log.size -> 2;
+}
+
+test requests_before_replies = {
+  net.duplicate(1);
+  log.size -> 0;
+  net.drop(1, leg: reply);
+  log.size -> 0;
+  net.drop(1, leg: request);
+  log.size -> 0;
+  asks_twice(1) -> fail Unreachable;
+  log.size -> 0;
+  wire.sent -> [1];
+  log.size -> 0;
+  asks_twice(3) -> ();
+  log.drop(0) -> ["got 1003"];
+  wire.sent -> [1, 3, 4];
+  log.size -> 1;
+  asks_twice(5) -> ();
+  log.drop(1) -> ["got 1005"];
+  wire.sent -> [1, 3, 4, 5, 6];
+  log.size -> 2;
+}
+
+test again_after_a_loss = {
+  net.drop(2, leg: reply);
+  log.size -> 0;
+  insists.start(1) -> ();
+  log.size -> 0;
+  tasks.drain();
+  log.drop(0) -> ["got 1001"];
+  wire.sent -> [1, 1, 1];
+  log.size -> 1;
+}
+
+@given(faults_left)
+test faults_are_of_one_test = {
+  asks(1) -> 1001;
+  log.drop(1) -> ["got 1001"];
+  wire.sent -> [1];
+  log.size -> 2;
+}
+
+test faults_left = {
+  net.drop(1, leg: reply);
+  log.size -> 0;
+  mark(1) -> ();
+  log.drop(0) -> ["mark 1"];
+}
+
+law w1(t: Trace[asks | asks_twice]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[asks | asks_twice]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[asks | asks_twice]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[asks | asks_twice]) = t.states.size == t.steps.size + 1;
+
+law c1(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
+
+law c2(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
+
+law c3(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
+
+law c4(t: Trace[asks | insists | crash]) = t.states.size == t.steps.size + 1;
