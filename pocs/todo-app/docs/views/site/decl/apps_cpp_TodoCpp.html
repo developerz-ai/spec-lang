@@ -18,7 +18,10 @@
 @target(cpp)
 @bin(&quot;todo&quot;)
 @store(file(&quot;.todo.json&quot;))
-app TodoCpp(rules: [board.add, board.list, board.done, board.reopen, board.rename, board.remove, board.clear, board.stats]);</pre>
+app TodoCpp(rules: [
+  board.add, board.list, board.done, board.reopen, board.rename, board.remove, board.clear,
+  board.stats,
+]);</pre>
 <h2>Notes</h2>
 <table>
 <tr><th><code>@target</code></th><td><code>cpp</code></td></tr>

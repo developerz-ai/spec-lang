@@ -66,6 +66,12 @@ module Libs
         end
       end
 
+      def test_windows_open_one_after_another
+        opened = 0
+        12.times { open_window { opened += 1 } }
+        assert_equal 12, opened
+      end
+
       def test_a_missing_asset_is_named
         missing = ENV.to_h.merge("#{PREFIX}_ASSETS" => "/no/such/assets")
         skip "no display: start the tests under xvfb-run" if ENV.fetch("DISPLAY", "").empty?

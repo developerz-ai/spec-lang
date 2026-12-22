@@ -19,7 +19,8 @@ bin/build
 
 # The tests that draw need a window: a virtual X server when one can be started, else they skip and say why.
 xvfb=()
-if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a); fi
+# -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
+if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 "${xvfb[@]}" bundle exec ruby -w -Itest -e 'Dir["test/**/*_test.rb"].sort.each { |file| require File.expand_path(file) }' 2>&1 | tee "$log"

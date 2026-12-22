@@ -15,10 +15,22 @@
 <p class="why">a title fits on one line of a terminal list</p>
 <h2>Source</h2>
 <pre>@why(&quot;a title fits on one line of a terminal list&quot;)
-@cases(&quot;milk&quot; -&gt; true, &quot;&quot; -&gt; false, &quot;   &quot; -&gt; false, &quot;a\tb&quot; -&gt; false, &quot;\u{3000}&quot; -&gt; false, &quot;a\u{2028}b&quot; -&gt; false, &quot;a\u{0085}b&quot; -&gt; false)
+@cases(
+  &quot;milk&quot; -&gt; true,
+  &quot;&quot; -&gt; false,
+  &quot;   &quot; -&gt; false,
+  &quot;a\tb&quot; -&gt; false,
+  &quot;\u{3000}&quot; -&gt; false,
+  &quot;a\u{2028}b&quot; -&gt; false,
+  &quot;a\u{0085}b&quot; -&gt; false,
+)
 pub fn is_title(t: Text) -&gt; Bool =
-  t.trim().size &gt;= 1 and t.size &lt;= 200 and t.bytes.all(it &gt;= 32 and it != 127)
-  and not t.contains(&quot;\u{0085}&quot;) and not t.contains(&quot;\u{2028}&quot;) and not t.contains(&quot;\u{2029}&quot;);</pre>
+  t.trim().size &gt;= 1
+  and t.size &lt;= 200
+  and t.bytes.all(it &gt;= 32 and it != 127)
+  and not t.contains(&quot;\u{0085}&quot;)
+  and not t.contains(&quot;\u{2028}&quot;)
+  and not t.contains(&quot;\u{2029}&quot;);</pre>
 <h2>Notes</h2>
 <table>
 <tr><th><code>@cases</code></th><td><code>&quot;milk&quot; -&gt; true</code></td></tr>

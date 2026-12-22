@@ -159,7 +159,8 @@ pub rule add(title: Title, priority: Priority = Normal, tags: Set[Tag] = Set()) 
 @on(cli(&quot;list&quot;))
 @uses(tasks.read, out.write)
 pub rule list(all: Bool = false, tag: Option[Tag] = none) = {
-  let shown = tasks.values.filter(t =&gt; (all or t.status == Open) and has_tag(t, tag: tag)).sort(t =&gt; rank(t));
+  let shown =
+    tasks.values.filter(t =&gt; (all or t.status == Open) and has_tag(t, tag: tag)).sort(t =&gt; rank(t));
   if shown.size == 0 {
     out.line(&quot;nothing to do&quot;);
     return;

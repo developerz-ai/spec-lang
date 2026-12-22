@@ -21,7 +21,8 @@ apps() {
   bin/raylib
   # One virtual X server for every window test: eight gates starting their own would race for a display number.
   if [ -z "${DISPLAY:-}" ]; then
-    exec xvfb-run -a bin/check apps
+    # -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
+    exec xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bin/check apps
   fi
   step "assets: models and shaders rebuild byte for byte and load in raylib" assets/bin/check
   step "gems" ruby_deps out/ruby gen/ruby
