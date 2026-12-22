@@ -151,14 +151,12 @@ T keep(Fresh&& fresh, Ok&& conforms, const char* type) {
 template <class T, class Typed, class Fresh, class Change, class Ok>
 T keep_or_take(Gen<Typed>& g, std::vector<T> Typed::* of, bool may_take, Fresh&& fresh, Change&& change, Ok&& conforms,
                const char* type) {
-  T value = keep<T>(
-      [&]() -> T {
-        std::optional<T> taken = may_take ? g.again(of) : std::nullopt;
-        if (!taken) return fresh();
-        change(*taken);
-        return std::move(*taken);
-      },
-      conforms, type);
+  T value = keep<T>([&]() -> T {
+    std::optional<T> taken = may_take ? g.again(of) : std::nullopt;
+    if (!taken) return fresh();
+    change(*taken);
+    return std::move(*taken);
+  }, conforms, type);
   (g.drawn.of.*of).push_back(value);
   return value;
 }

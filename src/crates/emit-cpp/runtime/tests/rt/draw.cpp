@@ -19,9 +19,9 @@ constexpr std::string_view kWord = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
 // Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
 // letter before them, and what a shell or a string literal reads as its own.
 constexpr std::array<char32_t, 37> kMix = {
-    U'a', U'Z',  U' ', U'\t', U'\n', U'\r', U'\0',  0xE9,   U'e',   0x301, 0xDF, 0x130, 0x3A3,
+    U'a',  U'Z',  U' ',   U'\t',   U'\n',   U'\r',  U'\0',  0xE9, U'e', 0x301,  0xDF,   0x130,  0x3A3,
     0x3C2, 0x1C5, 0x4E2D, 0x1F600, 0x1F469, 0x200D, 0x3000, 0x85, 0xA0, 0x200B, 0x2028, 0xFEFF, 0x7F,
-    0x1,  U'"',  U'\'', U'\\', U'{',  U'}',  U'#',   U'-',   U'/',   U'%',  0x663,
+    0x1,   U'"',  U'\'',  U'\\',   U'{',    U'}',   U'#',   U'-', U'/', U'%',   0x663,
 };
 
 constexpr std::array<std::string_view, 8> kSeparators = {" ", ",", "\n", "-", ".", "/", ":", ", "};
