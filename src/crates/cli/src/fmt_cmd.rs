@@ -6,8 +6,7 @@ use crate::sources::{Source, collect};
 use spec_lang_syntax::{SourceFile, SourceMap, format};
 use std::path::Path;
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &["--check"], &[])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let check = args.has("--check");
     format_all(sources(&args.words, check)?, check)
 }

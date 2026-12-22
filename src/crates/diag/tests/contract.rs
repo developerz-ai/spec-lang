@@ -73,7 +73,7 @@ fn conserved() -> (SourceMap, Diag) {
 }
 
 #[test]
-fn text_says_all_of_it() {
+fn text_says_what_somebody_can_use() {
     let (map, d) = conserved();
     let lesson = d.lesson.unwrap();
     let form: String = lesson.form.lines().map(|l| format!("       {l}\n")).collect();
@@ -85,7 +85,7 @@ failure[F-LAW]: law conserved is false
 1 | law conserved(t: Trace[transfer]) = t.steps.all(same(it));
   |                                     ^^^^^^^^^^^^^^^^^^^^^
    = input: transfer(#1, to: #1, amount: 1)
-   = counterexample, shrunk from 9 to 1 call(s), c:7d41
+   = counterexample, shrunk from 9 calls to 1 call, c:7d41
        start    bank.accounts = {{#1: 1}}
        reached  deposit(#1, amount: 1)
        with     n = 3
@@ -96,20 +96,28 @@ failure[F-LAW]: law conserved is false
            deposit(#1, amount: 1);
          }}
    = one of these is wrong: body bank.transfer, law bank.conserved
-   = fix: refuses it: insert \"@guard(from != to else Same)\\n\" at bank.slg:2:1-2:1 (strengthens; 7 checks green; no longer compile: bank.sweep)
-   = not: asks for less: delete bank.slg:1:1-1:59 (weakens; 6 checks green, 1 red)
+   = fix: refuses it: insert `@guard(from != to else Same)` at 2:1 (strengthens; 7 checks green; no longer compile: bank.sweep)
+   = not: asks for less: delete `law conserved(t: Trace[transfer]) = t.steps.all(same(it));` (weakens; 6 checks green, 1 red)
    = otherwise: land --dispute conserved
    = evidence: sampled -> refuted, trusts engine
    = who decides: the owner of conserved
    = hole: ?rest, where a = 1, b = 2
    = card: {}
 {form}   = the same cause: bank.keeps_all, bank.round_trip
-   = cost: 3 checks run, 32 from the cache, 10422 steps, 2 edits that mend nothing, 5 edits not tried
    = seed 7
 ",
         lesson.card
     );
     assert_eq!(d.human(&map), want);
+}
+
+#[test]
+fn a_search_that_found_nothing_says_how_hard_it_looked() {
+    let (map, mut d) = conserved();
+    d.fixes.clear();
+    assert!(d.human(&map).contains("   = no small change mends it: 2 were tried; 5 more were not tried\n"));
+    d.cost = Some(Cost { dropped: 0, ..d.cost.unwrap() });
+    assert!(!d.human(&map).contains("no small change"));
 }
 
 #[test]

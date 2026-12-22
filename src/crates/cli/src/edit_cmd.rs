@@ -1,6 +1,6 @@
 //! `spec-lang edit`: change a program by the names of what changes, all of a request or nothing.
 
-use crate::args::{Args, SAMPLING};
+use crate::args::Args;
 use crate::render::{self, emit};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
@@ -13,13 +13,13 @@ use std::collections::BTreeMap;
 use std::io::Read;
 
 /// The flags that say what to do to their value, the target.
-const DO: [&str; 6] = ["--replace", "--add", "--create", "--remove", "--move", "--rename"];
-const HOW: [&str; 7] = ["--at", "--before", "--after", "--to", "--with", "--base", "--reads"];
+pub const DO: [&str; 6] = ["--replace", "--add", "--create", "--remove", "--move", "--rename"];
+/// The flags that say how, where and to what.
+pub const HOW: [&str; 7] = ["--at", "--before", "--after", "--to", "--with", "--base", "--reads"];
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let from_input = args.iter().any(|a| a == "-");
-    let words: Vec<String> = args.iter().filter(|a| *a != "-").cloned().collect();
-    let args = Args::read(&words, &["--json", "--dry-run", "--no-cache"], &[&SAMPLING[..], &DO, &HOW].concat())?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
+    let mut args = args.clone();
+    let from_input = args.take("-");
     let config = args.config()?;
     let store = if args.has("--no-cache") { Store::Off } else { Store::of_user() };
     let (project, _) = args.project(0)?;
@@ -47,10 +47,10 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     if json {
         render::reply(reply);
     } else if let Some(why) = lost {
-        eprint!("{}", why.human(&SourceMap::new()));
+        render::complain(&why.human(&SourceMap::new()));
     } else {
         emit(&human(&edited, write));
-        eprint!("{}", errors(&edited));
+        render::complain(&errors(&edited));
     }
     Ok(u8::from(!ok))
 }

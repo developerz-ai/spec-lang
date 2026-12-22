@@ -1,0 +1,8 @@
+Make a directory a project: a lock file, a small green program, a guide for agents.
+
+usage: spec-lang init [<dir>]
+
+What is there already stays as it is: a directory with a program gets no example.
+
+Examples
+  spec-lang init shop                   a new project in `shop/`

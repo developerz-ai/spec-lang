@@ -1,9 +1,10 @@
 //! Which checks somebody means: by a name, or by what is different since a commit.
 
+use crate::called::{self, modules};
 use crate::{Loaded, Overlay, Project};
 use spec_lang_cache::Keys;
 use spec_lang_ident::Hash;
-use spec_lang_ir::{DeclRef, ModuleId, Program};
+use spec_lang_ir::DeclRef;
 use spec_lang_testing::{Check, Config, checks, checks_of};
 use spec_lang_types::Checked;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ pub fn named(loaded: &Loaded<Checked>, names: &[impl AsRef<str>]) -> Result<Vec<
 fn one(loaded: &Loaded<Checked>, all: &[Check], name: &str) -> Result<Vec<Check>, String> {
     let p = &loaded.program.prog;
     if let Some((decl, _)) = name.split_once(' ') {
-        let row = checks_of(p, declared(p, decl)?).into_iter().find(|c| c.name(p).ends_with(name));
+        let row = checks_of(p, called::decl(p, decl)?).into_iter().find(|c| c.name(p).ends_with(name));
         return row.map(|c| vec![c]).ok_or_else(|| format!("the program has no check `{name}`"));
     }
     let modules = modules(p, name);
@@ -33,7 +34,7 @@ fn one(loaded: &Loaded<Checked>, all: &[Check], name: &str) -> Result<Vec<Check>
         let within = all.iter().copied().filter(|c| modules.contains(&p.info(c.decl()).module)).collect();
         return some(within, || format!("`{name}` has no check"));
     }
-    let d = declared(p, name)?;
+    let d = called::decl(p, name)?;
     let reaches = |c: &Check| loaded.index().reached(&[c.decl()]).iter().any(|e| e.r == d);
     some(all.iter().copied().filter(reaches).collect(), || format!("no check reaches `{name}`"))
 }
@@ -51,31 +52,12 @@ pub fn declarations(loaded: &Loaded<Checked>, names: &[impl AsRef<str>]) -> Resu
     for name in names.iter().map(AsRef::as_ref) {
         let modules = modules(p, name);
         if modules.is_empty() {
-            chosen.insert(declared(p, name)?);
+            chosen.insert(called::decl(p, name)?);
         } else {
             chosen.extend(own().filter(|d| modules.contains(&p.info(*d).module)));
         }
     }
     Ok(own().filter(|d| names.is_empty() || chosen.contains(d)).collect())
-}
-
-/// The module of a name and those below it; else the one that ends so, when no declaration does.
-fn modules(p: &Program, name: &str) -> BTreeSet<ModuleId> {
-    let own = || (0..).map(ModuleId).zip(&p.modules).skip(1).filter(|(_, m)| m.library.is_none());
-    let ids = |of: &dyn Fn(&str) -> bool| own().filter(|(_, m)| of(&m.name)).map(|(id, _)| id).collect::<BTreeSet<_>>();
-    let below = ids(&|m| m == name || m.starts_with(&format!("{name}.")));
-    if !below.is_empty() || p.find_decl(name) != Err(Vec::new()) {
-        return below;
-    }
-    let ends = ids(&|m| m.ends_with(&format!(".{name}")));
-    if ends.len() == 1 { ends } else { BTreeSet::new() }
-}
-
-fn declared(p: &Program, name: &str) -> Result<DeclRef, String> {
-    p.find_decl(name).map_err(|candidates| match candidates.as_slice() {
-        [] => format!("`{name}` names nothing in this program"),
-        many => format!("`{name}` is not one name; candidates: {}", many.join(", ")),
-    })
 }
 
 /// The checks that could read something which is not as it is in the commit `rev`: another could only say now what it

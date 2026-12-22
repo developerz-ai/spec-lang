@@ -7,11 +7,13 @@
 mod again;
 pub mod batch;
 pub mod build;
+mod called;
 pub mod checks;
 pub mod edit;
 mod files;
 mod git;
 pub mod init;
+mod listing;
 mod members;
 pub mod names;
 mod project;

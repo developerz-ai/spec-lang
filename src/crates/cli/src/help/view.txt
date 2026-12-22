@@ -1,0 +1,18 @@
+Read the program: what it declares, one declaration and what checks it, pseudocode, a diagram.
+
+usage: spec-lang view [<project>] [<name>] [options]
+
+Without a name: every declaration, a line each. A module: those in it. A declaration: its source, what it names, what
+names it, and every check that reaches it.
+
+  --as pseudo         the program, or the module <name>, in pseudocode
+  --as diagram        a diagram; --kind says of what, <name> of which part
+  --kind <kind>       class, state, sequence, modules, effects, calls or impact
+  --format <format>   of the diagram: markdown (the default), mermaid, plantuml or json
+  --json              one JSON object on one line
+
+Examples
+  spec-lang view                        what is there
+  spec-lang view level.up               one rule, and what checks it
+  spec-lang view --as pseudo            for whoever does not read spec-lang
+  spec-lang view --as diagram --kind calls

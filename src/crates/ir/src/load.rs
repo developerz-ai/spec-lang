@@ -60,7 +60,8 @@ pub fn read_project(project: &Path) -> Result<Texts, LoadFailure> {
 /// Load the program that `texts` are, as if they were on disk in `project`.
 pub fn load_texts(project: &Path, texts: &Texts, libs: &LibPath) -> Result<Program, LoadFailure> {
     if texts.is_empty() {
-        return Err(LoadFailure::plain(IrError::load(format!("{}: no .slg files", project.display()))));
+        let none = IrError::load(format!("{}: no .slg files", project.display()));
+        return Err(LoadFailure::plain(none.with_note("`spec-lang init` begins a project here")));
     }
     let dir = if project.is_file() { project.parent().unwrap_or(project) } else { project };
     let sources = texts.iter().map(|(path, text)| {

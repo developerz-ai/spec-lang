@@ -1,5 +1,6 @@
 //! Writing the answers of the verbs: as a person reads them, or one JSON object on one line.
 
+use crate::colour;
 use spec_lang_cache::{State, Tested};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
@@ -7,7 +8,7 @@ use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
-use spec_lang_verbs::view::Card;
+use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
 use std::borrow::Borrow;
 use std::io::Write;
@@ -24,6 +25,16 @@ pub fn emit(s: &str) {
     }
 }
 
+/// [`emit`] a report, in colours on a terminal.
+pub fn tell(s: &str) {
+    emit(&colour::on(&std::io::stdout(), s));
+}
+
+/// Say on standard error what went wrong, in colours on a terminal.
+pub fn complain(s: &str) {
+    eprint!("{}", colour::on(&std::io::stderr(), s));
+}
+
 /// Whether to stop talking.
 pub fn nobody_reads() -> bool {
     GONE.load(Ordering::Relaxed)
@@ -38,7 +49,7 @@ pub fn stopped(stopped: &Stopped, verb: &'static str, json: bool) -> u8 {
     if json {
         reply(stopped.reply(verb));
     } else {
-        eprint!("{}", diags(stopped.errors(), stopped.sources()));
+        complain(&diags(stopped.errors(), stopped.sources()));
     }
     1
 }
@@ -51,6 +62,11 @@ pub fn unanswered(why: &str, loaded: &Loaded<impl Borrow<Program>>, verb: &'stat
         eprintln!("error: {why}");
     }
     1
+}
+
+/// `1 file`, `2 files`.
+pub fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
 /// `check   ok       ...`: how a stage of `test` ended.
@@ -70,7 +86,7 @@ pub fn indented(text: &str) -> String {
 pub fn report(t: &Tested, sources: &SourceMap) -> String {
     let mut out = format!("{}{}\n", t.report.human(sources), t.report.summary());
     if t.cost.cached > 0 {
-        out += &format!("{} run; {} unchanged since they passed\n", t.cost.ran, t.cost.cached);
+        out += &format!("{} run; {} unchanged since passing\n", t.cost.ran, t.cost.cached);
     }
     match t.report.checks.iter().filter(|c| c.earlier).count() {
         0 => {}
@@ -159,10 +175,26 @@ pub fn card(c: &Card) -> String {
     out
 }
 
+/// What there is, a line each, by module.
+pub fn listing(all: &[Listed]) -> String {
+    let mut out = String::new();
+    let mut module = None;
+    for d in all {
+        if module != Some(&d.module) {
+            module = Some(&d.module);
+            out += &format!("{}\n", d.module);
+        }
+        let is_pub = if d.is_pub { "pub " } else { "" };
+        let line = format!("  {:<9} {:<40}  {}", format!("{is_pub}{}", d.kind), d.form, d.why.as_deref().unwrap_or(""));
+        out += &format!("{}\n", line.trim_end());
+    }
+    out
+}
+
 pub fn output(o: &Output) -> String {
-    let what = match &o.what {
-        What::App(name) => name.clone(),
-        What::Tests(target) => format!("checks, {target}"),
-    };
-    format!("{what}  {} -> {}\n", o.written, o.dir.display())
+    let dir = o.dir.display();
+    match &o.what {
+        What::App(name) => format!("{name}  {} -> {dir}\n", o.written),
+        What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
+    }
 }

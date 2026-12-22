@@ -1,0 +1,6 @@
+Check the form alone of .slg files, and of `slg` fences in .md files.
+
+usage: spec-lang parse <path>...
+
+Examples
+  spec-lang parse .

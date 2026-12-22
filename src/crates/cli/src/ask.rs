@@ -1,6 +1,6 @@
 //! What `test` answers without running the checks: `--find` and `--replay`.
 
-use crate::render::{self, emit};
+use crate::render::{self, tell};
 use spec_lang_cache::{Replayed, Store, replay};
 use spec_lang_testing::Config;
 use spec_lang_verbs::Project;
@@ -15,8 +15,8 @@ pub fn find(project: &Project, suite: &Suite, question: &str, module: Option<&st
             match (&why, json) {
                 (_, true) => render::reply(why.reply(loaded)),
                 (NoAnswer::Asked(why), false) => eprintln!("error: {why}"),
-                (NoAnswer::Broken(stopped), false) => emit(&render::diags(stopped.errors(), stopped.sources())),
-                (NoAnswer::Stopped(at), false) => emit(&at.1.human(&at.0.program.prog.sources)),
+                (NoAnswer::Broken(stopped), false) => tell(&render::diags(stopped.errors(), stopped.sources())),
+                (NoAnswer::Stopped(at), false) => tell(&at.1.human(&at.0.program.prog.sources)),
             }
             return 1;
         }
@@ -25,7 +25,7 @@ pub fn find(project: &Project, suite: &Suite, question: &str, module: Option<&st
     if json {
         render::reply(search.reply(loaded, question));
     } else {
-        emit(&shown(&search));
+        tell(&shown(&search));
     }
     u8::from(!found)
 }
@@ -54,7 +54,7 @@ pub fn again(suite: &Suite, handle: &str, config: Config, store: &Store, json: b
     } else {
         let how = if broken.is_some() { "breaks still" } else { "does not break any more" };
         let shown = broken.as_ref().map(|d| d.human(&loaded.program.prog.sources)).unwrap_or_default();
-        emit(&format!("{handle}: {check} {how}\n{shown}"));
+        tell(&format!("{handle}: {check} {how}\n{shown}"));
     }
     u8::from(broken.is_some())
 }

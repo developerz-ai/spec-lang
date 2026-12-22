@@ -4,9 +4,7 @@ use crate::args::Args;
 use spec_lang_cache::Store;
 use std::io::{BufReader, stdin, stdout};
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    // `--stdio` is what editors add to say how they talk to a server; there is no other way here.
-    let args = Args::read(args, &["--no-cache", "--stdio"], &[])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     if let Some(extra) = args.words.first() {
         return Err(format!("unexpected argument {extra:?}: the editor says which files are open"));
     }

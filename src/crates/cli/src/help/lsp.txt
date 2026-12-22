@@ -1,0 +1,8 @@
+Serve an editor: the Language Server Protocol on standard input and output.
+
+usage: spec-lang lsp
+
+  --no-cache          run every check and keep no result
+  --stdio             what some editors add; there is no other way
+
+The set-up of VS Code, Neovim and Helix is in editors/README.md of the spec-lang repository.

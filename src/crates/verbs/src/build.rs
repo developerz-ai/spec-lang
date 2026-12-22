@@ -9,7 +9,7 @@ use crate::Loaded;
 use crate::files;
 use crate::reply::{Diagnostics, Reply};
 use spec_lang_diag::Diag;
-use spec_lang_ir::AppDecl;
+use spec_lang_ir::{AppDecl, Program};
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
@@ -96,9 +96,10 @@ pub enum What {
 /// The error is that there is no such app.
 pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Result<Built, String> {
     let p = &loaded.program.prog;
-    let apps: Vec<&AppDecl> = p.apps.iter().filter(|a| wanted.is_none_or(|n| n == a.info.name)).collect();
+    let is_wanted = |a: &&AppDecl| wanted.is_none_or(|n| n == a.info.name || n == p.qualified(&a.info));
+    let apps: Vec<&AppDecl> = p.apps.iter().filter(is_wanted).collect();
     if apps.is_empty() {
-        return Err(wanted.map_or("the program has no app".into(), |n| format!("the program has no app {n}")));
+        return Err(no_app(p, wanted));
     }
     let lir = match lower(&loaded.program) {
         Ok(lir) => lir,
@@ -111,6 +112,16 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path) -> Resul
         built.add(What::App(name.clone()), dir, print_app(&lir, app, name));
     }
     Ok(built)
+}
+
+fn no_app(p: &Program, wanted: Option<&str>) -> String {
+    let names: Vec<&str> = p.apps.iter().map(|a| a.info.name.as_str()).collect();
+    match wanted {
+        Some(n) if !names.is_empty() => format!("the program has no app {n}: it has {}", names.join(", ")),
+        _ => "the program has no app: `@target(ts) app Name(rules: [..]);` says which rules make one, and in which \
+              language"
+            .into(),
+    }
 }
 
 fn print_app(lir: &Lir, app: &AppDecl, name: String) -> Result<Vec<OutFile>, Vec<Diag>> {

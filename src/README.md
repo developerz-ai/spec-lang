@@ -22,6 +22,10 @@ target/release/spec-lang lir ../pocs/todo-app/src [--json] [--eval]  # the LIR (
 
 A command that names no project means the nearest directory upward that holds a `spec-lang.lock`, else the current one. A first word that is a directory, a path or a `.slg` file is the project. A flag a command does not have is a usage error.
 
+`spec-lang help <command>` says what one takes, with examples. One table, [`crates/cli/src/commands.rs`](crates/cli/src/commands.rs), is what the binary runs, what help lists and what `spec-lang completions bash|zsh|fish` prints; its tests hold a help text to the flags its command takes, and `crates/cli/tests/help.rs` runs every example. A command, a flag, a declaration or an app that is not there is answered with the nearest that is.
+
+On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in a file or a pipe they have none. The words are the same.
+
 `spec-lang test [<project>] [<name>]...` runs every check, or those the names mean: a check (`"todo.board.tag case[1]"`), a module or a directory of modules, or a declaration, which stands for every check that reaches it through what is named. A name that means no check is an error.
 
 | Option | Does |
@@ -166,7 +170,7 @@ One read of a diagnostic says where, what and what to do:
 | `whole`, `steps` | what an error says when it comes [again](#the-same-error-again) |
 | `notes` | the arguments that break a property, the run and its seed |
 
-Human output is rustc-style with the source line and carets. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
+Human output is rustc-style with the source line and carets; an edit says what it replaces, and where only when that is not the line shown. `spec-lang view` lists what the program declares, a line each, `spec-lang view <module>` what a module does. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
 
 ### The reply
 
@@ -198,6 +202,7 @@ With `--json`, `test`, `view`, `edit` and `build` answer with one JSON object on
 | `test --find` | `find`: the question; `found`; the `run`, in the form of a `counterexample`, or how many `traces` of how many `steps` were tried; `notCalled`: rules that only a backend runs |
 | `test --replay` | `replay`: the handle; `check`: the name of what it broke; `breaks`: whether it does still |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
+| `view`, `view <module>` | `decls`, in the order written: `decl`, `kind`, `pub`, `form` (its text up to the body, at most 80 characters and then ` ..`), `why` |
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |

@@ -5,8 +5,7 @@ use crate::render::emit;
 use spec_lang_verbs::init::init;
 use std::path::Path;
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &[], &[])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let dir = match args.words.as_slice() {
         [] => ".",
         [dir] => dir,

@@ -1,5 +1,6 @@
 //! Reading what follows a command: words, flags and their values, the same way for every command.
 
+use spec_lang_ir::nearest as nearest_word;
 use spec_lang_testing::Config;
 use spec_lang_verbs::Project;
 use std::path::{Path, PathBuf};
@@ -7,19 +8,20 @@ use std::path::{Path, PathBuf};
 /// The flags that say how much a run samples.
 pub const SAMPLING: [&str; 5] = ["--seed", "--runs", "--traces", "--steps", "--jobs"];
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Args<'a> {
     pub words: Vec<&'a str>,
     flags: Vec<(&'a str, &'a str)>,
 }
 
 impl<'a> Args<'a> {
-    /// `switches` are the flags that stand alone, `options` those a value follows. Any other flag is an error.
+    /// `switches` are the flags that stand alone, `options` those a value follows. Any other flag is an error. A `-`
+    /// alone is a word.
     pub fn read(args: &'a [String], switches: &[&str], options: &[&str]) -> Result<Args<'a>, String> {
         let mut read = Args::default();
         let mut rest = args.iter().map(String::as_str);
         while let Some(arg) = rest.next() {
-            if !arg.starts_with('-') {
+            if arg == "-" || !arg.starts_with('-') {
                 read.words.push(arg);
             } else if switches.contains(&arg) {
                 read.flags.push((arg, ""));
@@ -27,10 +29,19 @@ impl<'a> Args<'a> {
                 let value = rest.next().filter(|v| !v.starts_with("--"));
                 read.flags.push((arg, value.ok_or_else(|| format!("{arg} needs a value"))?));
             } else {
-                return Err(format!("unknown flag {arg}"));
+                let takes: Vec<String> = switches.iter().chain(options).map(|f| f.to_string()).collect();
+                let near = nearest_word(arg, takes.iter()).map(|f| format!(": did you mean {f}?"));
+                return Err(format!("unknown flag {arg}{}", near.unwrap_or_default()));
             }
         }
         Ok(read)
+    }
+
+    /// Take the word out, and say whether it was there.
+    pub fn take(&mut self, word: &str) -> bool {
+        let before = self.words.len();
+        self.words.retain(|w| *w != word);
+        self.words.len() < before
     }
 
     pub fn has(&self, flag: &str) -> bool {

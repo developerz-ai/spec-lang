@@ -2,12 +2,12 @@
   {
     "name": "view",
     "title": "Read the program",
-    "description": "With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`.",
+    "description": "Without arguments: every declaration, a line each. With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "decl": {"type": "string", "description": "`todo.board.done`, or an end of it that no other declaration has"},
+        "decl": {"type": "string", "description": "`todo.board.done`, or an end of it that no other declaration has; a module for what it declares"},
         "as": {"enum": ["pseudo", "diagram"]},
         "module": {"type": "string", "description": "with `as: pseudo`"},
         "kind": {"enum": ["class", "state", "sequence", "modules", "effects", "calls", "impact"], "description": "with `as: diagram`"},

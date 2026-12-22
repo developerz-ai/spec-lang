@@ -1,0 +1,85 @@
+//! What the help says is so: every command is listed, and every example does what it is an example of.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn run(dir: &Path, args: &[String]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(args).current_dir(dir).stdin(Stdio::null()).output().unwrap()
+}
+
+/// Standard output of a command that ends with 0.
+fn said(args: &[&str]) -> String {
+    let out = run(Path::new("."), &args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    assert_eq!((out.status.code(), out.stderr.len()), (Some(0), 0), "{args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn commands() -> Vec<String> {
+    let overview = said(&["--help"]);
+    let names = overview.lines().filter_map(|line| line.strip_prefix("  ")?.split(' ').next());
+    names.map(str::to_string).collect()
+}
+
+#[test]
+fn every_command_is_listed_and_has_a_help_of_its_own() {
+    let commands = commands();
+    assert!(commands.len() > 10, "{commands:?}");
+    assert_eq!(said(&["help"]), said(&["--help"]));
+    for command in &commands {
+        let own = said(&[command, "--help"]);
+        assert!(own.contains(&format!("\nusage: spec-lang {command}")), "{command}: {own}");
+        assert_eq!(own, said(&["help", command]));
+    }
+}
+
+/// The command lines of the examples, without what stands behind them to explain or to redirect.
+fn examples(help: &str) -> Vec<Vec<String>> {
+    let examples = help.split_once("\nExamples\n").map_or("", |(_, examples)| examples);
+    let lines = examples.lines().filter(|line| line.starts_with("  spec-lang "));
+    lines.map(|line| words(line.trim_start().split("  ").next().unwrap().split(" > ").next().unwrap())).collect()
+}
+
+/// A command line as a shell splits it, as far as the examples go.
+fn words(line: &str) -> Vec<String> {
+    let parts = line.split('\'').enumerate();
+    let words = parts.flat_map(|(i, part)| if i % 2 == 1 { vec![part] } else { part.split_whitespace().collect() });
+    words.skip(1).map(str::to_string).collect()
+}
+
+/// Each in a project as `init` makes it.
+#[test]
+fn every_example_runs() {
+    let mut tried = 0;
+    for command in commands() {
+        for (i, args) in examples(&said(&["help", &command])).iter().enumerate() {
+            let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("help-{command}-{i}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            if command != "init" {
+                assert!(run(&dir, &["init".into()]).status.success());
+            }
+            let out = run(&dir, args);
+            let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+            assert!(out.status.success(), "spec-lang {args:?}\n{}{}", text(&out.stdout), text(&out.stderr));
+            tried += 1;
+        }
+    }
+    assert!(tried > 15, "{tried}");
+}
+
+/// The app that the help of `build` shows is one.
+#[test]
+fn the_app_in_the_help_is_built() {
+    let help = said(&["help", "build"]);
+    let app: Vec<&str> = help.lines().skip_while(|l| *l != "  use cli;").take_while(|l| *l != "Examples").collect();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("help-app");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(run(&dir, &["init".into()]).status.success());
+    std::fs::write(dir.join("app.slg"), app.join("\n")).unwrap();
+    let out = run(&dir, &["build".into()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(dir.join("out/Cafe/bin/build").is_file());
+}

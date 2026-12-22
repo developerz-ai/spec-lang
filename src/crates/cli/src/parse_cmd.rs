@@ -4,8 +4,7 @@ use crate::args::Args;
 use crate::sources::collect;
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &[], &[])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     if args.words.is_empty() {
         return Err("missing <path>".into());
     }

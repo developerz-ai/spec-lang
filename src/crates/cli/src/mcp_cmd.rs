@@ -4,8 +4,7 @@ use crate::args::Args;
 use spec_lang_cache::Store;
 use std::io::{BufReader, stdin, stdout};
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &["--no-cache"], &[])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let (project, _) = args.project(0)?;
     let store = if args.has("--no-cache") { Store::Off } else { Store::of_user() };
     // The client went away, which is how it ends.

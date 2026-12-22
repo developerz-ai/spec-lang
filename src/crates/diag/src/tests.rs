@@ -33,9 +33,9 @@ error[E-NAME-UNKNOWN]: no `totl` in scope
 2 | rule add(n: Int) = { total = totl / n; }
   |                              ^^^^
    = expected a name, found totl
-   = edit: replace m.slg:2:30-2:34 with \"total\"
-   = edit: delete m.slg:2:35-2:38
-   = option: rounds: insert \".round()\" at m.slg:2:38-2:38
+   = edit: replace `totl` with `total`
+   = edit: delete `/ n`
+   = option: rounds: insert `.round()` at 2:38
    = first line
      second line
 ";
@@ -66,7 +66,7 @@ fn a_snippet_stands_under_its_line() {
     // The end of the file is a place, with no line to show.
     let end = map.get(at("fn").file).unwrap().text.len() as u32;
     assert!(head(Span::new(at("fn").file, end, end)).ends_with("--> doc.md:103:1-103:1\n"));
-    assert_eq!(Diag::load("no file").human(&map), "error[E-LOAD]: no file\n  -->\n");
+    assert_eq!(Diag::load("no file").human(&map), "error[E-LOAD]: no file\n");
 }
 
 /// Every code used in the workspace sources has its row in `codes.md`, in the

@@ -1,0 +1,29 @@
+Change the program by the names of its parts; written only when the result checks.
+
+usage: spec-lang edit [<project>] <what to do> [options]
+       spec-lang edit [<project>] -        many edits, all or none, as JSON on standard input
+
+What to do, one of
+  --replace <decl> [--at <part>] --with <text>
+  --add <module or decl> [--at <row> | --before <part> | --after <part>] --with <text>
+  --create <module> --with <text>
+  --remove <module or decl> [--at <part>]
+  --move <decl> --to <module>, or beside its like: --move <decl> [--at <part>] --before | --after <part>
+  --rename <decl> [--at <variant or local>] --to <name>
+
+A part is `guard[0]`, `case[2]`, `@why`, `body`, `body.stmt[1]`, `param[title]`, or its own words.
+
+  --dry-run           say what would come of it, write nothing
+  --base <handle>     refuse when the target is no longer the text this handle is of
+  --reads <n>=<h>     the same for another declaration the edit relies on; may come several times
+  --seed, --runs, --traces, --steps, --jobs, --no-cache: as `spec-lang test` takes them
+  --json              one JSON object on one line
+
+With `-`: {"edits": [{"op": "replace", "target": "level.up", "at": "guard[0]", "with": "level < 9 else Top"}, ..]}
+
+Examples
+  spec-lang edit --rename level.up --to raise
+                                        everywhere it is named
+  spec-lang edit --replace level.up --at 'guard[0]' --with 'level != 10 else Top' --dry-run
+                                        would every check still pass?
+  spec-lang edit --add level --with 'fn is_top() -> Bool = level == 10;'

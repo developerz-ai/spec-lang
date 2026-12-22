@@ -191,7 +191,8 @@ impl<'a> Args<'a> {
                 let format = self.text("format").map_or(Ok(Format::Markdown), Format::parse);
                 Ok(Question::Diagram { kind, format: format.map_err(|e| e.to_string())?, subject: text("subject") })
             }
-            _ => Err("say what to view: `decl`, or `as`".into()),
+            (None, None) => Ok(Question::All),
+            (Some(_), Some(_)) => Err("`decl` and `as` are two questions: say one".into()),
         }
     }
 

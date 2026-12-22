@@ -39,7 +39,7 @@ fn a_property_that_reaches_a_foreign_fn_is_blocked_and_the_run_stays_green() {
     assert!(d.message.contains("m.native"), "{}", d.message);
     assert_eq!(d.decl.as_deref(), Some("m.same"));
     assert!(r.green());
-    assert!(r.summary().starts_with("1 checks: 0 passed, 0 failed, 1 blocked"), "{}", r.summary());
+    assert!(r.summary().starts_with("1 check: 0 passed, 0 failed, 1 blocked"), "{}", r.summary());
 }
 
 #[test]

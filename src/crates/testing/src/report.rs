@@ -210,19 +210,25 @@ impl Report {
         self.checks.iter().all(|c| c.status == Status::Pass || c.blocked_by_foreign())
     }
 
-    /// The header line naming every count and the seed.
+    /// The seed, and how much was sampled of what the checks sample.
     pub fn settings(&self) -> String {
         let c = &self.config;
-        format!(
-            "seed {}; properties {} runs; laws {} traces of up to {} steps and every prefix of each, even ones from a start reached by up to {} random calls, odd ones from a random world the types and laws allow",
-            c.seed, c.runs, c.traces, c.steps, c.prefix
-        )
+        let has = |kind: Kind| self.checks.iter().any(|check| check.kind == kind);
+        let mut out = format!("seed {}", c.seed);
+        if has(Kind::Property) {
+            out += &format!("; {} runs a property", c.runs);
+        }
+        if has(Kind::Law) {
+            out += &format!("; {} traces of up to {} calls a law", c.traces, c.steps);
+        }
+        out
     }
 
     pub fn summary(&self) -> String {
         format!(
-            "{} checks: {} passed, {} failed, {} blocked in {:.2}s",
+            "{} check{}: {} passed, {} failed, {} blocked in {:.2}s",
             self.checks.len(),
+            if self.checks.len() == 1 { "" } else { "s" },
             self.count(Status::Pass),
             self.count(Status::Fail),
             self.count(Status::Blocked),

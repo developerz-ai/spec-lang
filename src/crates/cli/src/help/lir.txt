@@ -1,0 +1,13 @@
+Print the program as the compiler lowers it, or run its checks there.
+
+usage: spec-lang lir [<project>] [--json]
+       spec-lang lir [<project>] --eval [--json] [options]
+
+  --json              as JSON; with --eval one object per check
+  --eval              run every check on the evaluator of the LIR
+  --digests           with --eval --json: a hash of what each check saw
+  --seed, --runs, --traces, --steps, --jobs: with --eval, as `spec-lang test` takes them
+
+Examples
+  spec-lang lir
+  spec-lang lir --eval

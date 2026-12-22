@@ -1,8 +1,10 @@
 //! `view`: reading a program. It runs none of it (`docs/idea/07-agent-loop.md`, "Six verbs").
 
 use crate::Loaded;
+use crate::called;
 use crate::checks::{self, Check};
 use crate::edit::written;
+use crate::listing::{self, listing};
 use crate::reply::{Diagnostics, Reply};
 use spec_lang_ident::Handle;
 use spec_lang_ir::refs::decl_refs;
@@ -11,12 +13,15 @@ use spec_lang_view::{Inputs, diagram, pseudo};
 use spec_lang_wire::{Json, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use crate::listing::Listed;
 pub use spec_lang_view::{DiagramKind, Format};
 
 /// What somebody wants to see.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Question {
-    /// One declaration, by its name or the end of it.
+    /// What there is.
+    All,
+    /// One declaration, by its name or the end of it; what a module declares, when only a module is called so.
     Decl(String),
     Pseudo {
         module: Option<String>,
@@ -31,6 +36,8 @@ pub enum Question {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     Card(Card),
+    /// Declarations, a line each.
+    Listing(Vec<Listed>),
     /// The program in another notation.
     Text(String),
 }
@@ -61,7 +68,11 @@ pub struct Card {
 pub fn answer(loaded: &Loaded, question: &Question) -> Result<Answer, String> {
     let p = &loaded.program;
     match question {
-        Question::Decl(name) => card(p, name).map(Answer::Card),
+        Question::All => Ok(Answer::Listing(listing(p, None).unwrap_or_default())),
+        Question::Decl(name) => match card(p, name) {
+            Ok(card) => Ok(Answer::Card(card)),
+            Err(why) => listing(p, Some(name)).map(Answer::Listing).ok_or(why),
+        },
         Question::Pseudo { module } => pseudo(p, module.as_deref()).map(Answer::Text).map_err(|e| e.to_string()),
         Question::Diagram { kind, format, subject } => {
             let drawn = diagram(p, *kind, subject.as_deref(), *format, Inputs::default());
@@ -74,6 +85,7 @@ impl Answer {
     pub fn reply(&self, loaded: &Loaded) -> Reply {
         let result = match self {
             Answer::Card(card) => card.json(),
+            Answer::Listing(all) => Object::new().set("decls", listing::json(all)),
             Answer::Text(text) => Object::new().set("text", text),
         };
         Reply::about(loaded, "view", true, result, Diagnostics::default())
@@ -101,10 +113,7 @@ impl Card {
 
 /// The card of the declaration `name`; the error says that it is not one.
 pub fn card(p: &Program, name: &str) -> Result<Card, String> {
-    let d = p.find_decl(name).map_err(|candidates| match candidates.as_slice() {
-        [] => format!("`{name}` names nothing in this program"),
-        many => format!("`{name}` is not one name; candidates: {}", many.join(", ")),
-    })?;
+    let d = called::decl(p, name)?;
     let info = p.info(d);
     let called = |d: &DeclRef| p.qualified(p.info(*d));
     let refs = decl_refs(p);

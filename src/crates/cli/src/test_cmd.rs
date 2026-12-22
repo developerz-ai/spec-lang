@@ -1,8 +1,8 @@
 //! `spec-lang test`: parse, check, lint, test. A stage with errors is the last one; warnings are not errors.
 
-use crate::args::{Args, SAMPLING};
+use crate::args::Args;
 use crate::ask;
-use crate::render::{self, emit};
+use crate::render::{self, emit, tell};
 use spec_lang_cache::{Store, Tested};
 use spec_lang_testing::Config;
 use spec_lang_verbs::build::Target;
@@ -15,13 +15,8 @@ use std::time::Duration;
 /// How often `--watch` looks at the files.
 const LOOK: Duration = Duration::from_millis(250);
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(
-        args,
-        &["--json", "--digests", "--no-cache", "--watch", "--mutate", "--coverage"],
-        &[&SAMPLING[..], &["--deny", "--since", "--seeds", "--on", "--find", "--in", "--replay"]].concat(),
-    )?;
-    let asked = Asked::of(&args)?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
+    let asked = Asked::of(args)?;
     if !args.has("--watch") {
         return Ok(asked.answer(Project::open(&asked.root)));
     }
@@ -119,7 +114,7 @@ impl<'a> Asked<'a> {
                 if self.json {
                     render::reply(stopped.reply("test"));
                 } else {
-                    emit(&stages_to(&stopped));
+                    tell(&stages_to(&stopped));
                 }
                 return 1;
             }
@@ -140,7 +135,7 @@ impl<'a> Asked<'a> {
             Err(why) => return render::unanswered(&why, &suite.loaded, "test", self.json),
         };
         if !self.json {
-            emit(&stages_of(&suite));
+            tell(&stages_of(&suite));
         }
         let (mut tested, coverage) = match &self.seeds {
             _ if self.coverage => {
@@ -171,9 +166,9 @@ impl<'a> Asked<'a> {
             render::reply(reply);
         } else {
             self.show(&suite, &tested);
-            emit(&render::diags(&suite.warnings[before..], &suite.loaded.program.prog.sources));
+            tell(&render::diags(&suite.warnings[before..], &suite.loaded.program.prog.sources));
             if let Some((target, on)) = &on {
-                emit(&parity(&suite, *target, on));
+                tell(&parity(&suite, *target, on));
             }
             if let Some(coverage) = &coverage {
                 emit(&render::coverage(coverage, &suite.loaded.program.prog));
@@ -187,8 +182,8 @@ impl<'a> Asked<'a> {
 
     fn show(&self, suite: &Suite, tested: &Tested) {
         let status = if tested.report.green() { "ok" } else { "failure" };
-        emit(&render::stage("test", status, &tested.report.settings()));
-        emit(&render::report(tested, &suite.loaded.program.prog.sources));
+        tell(&render::stage("test", status, &tested.report.settings()));
+        tell(&render::report(tested, &suite.loaded.program.prog.sources));
         if let Some(seeds) = &self.seeds {
             let last = tested.report.config.seed;
             let how = if tested.report.green() { "green under each" } else { "red under the last" };
@@ -235,9 +230,9 @@ fn stages_to(stopped: &Stopped) -> String {
     let parsed = match stopped {
         _ if stopped.stage() == Stage::Parse => String::new(),
         Stopped::Loading { .. } => render::stage("parse", "ok", ""),
-        Stopped::Checking { loaded, .. } => render::stage("parse", "ok", &format!("{} files", loaded.files())),
+        Stopped::Checking { loaded, .. } => render::stage("parse", "ok", &render::count(loaded.files(), "file")),
     };
-    let failed = render::stage(stopped.stage().as_str(), "error", &format!("{} errors", stopped.errors().len()));
+    let failed = render::stage(stopped.stage().as_str(), "error", &render::count(stopped.errors().len(), "error"));
     parsed + &failed + &render::indented(&render::diags(stopped.errors(), stopped.sources()))
 }
 
@@ -251,9 +246,9 @@ fn stages_of(suite: &Suite) -> String {
     let not_read: Vec<String> = suite.loaded.not_read.iter().map(|dir| format!("{}/", dir.display())).collect();
     let not_read = if not_read.is_empty() { String::new() } else { format!("; not read: {}", not_read.join(", ")) };
     [
-        render::stage("parse", "ok", &format!("{} files{not_read}", suite.loaded.files())),
-        render::stage("check", "ok", "names, types, notes, guards, arity, state ownership, effects, defaults"),
-        render::stage("lint", linted, &format!("{} warnings", suite.warnings.len())),
+        render::stage("parse", "ok", &(render::count(suite.loaded.files(), "file") + &not_read)),
+        render::stage("check", "ok", "names, types, notes, effects"),
+        render::stage("lint", linted, &render::count(suite.warnings.len(), "warning")),
         render::indented(&render::diags(&suite.warnings, &suite.loaded.program.prog.sources)),
     ]
     .concat()

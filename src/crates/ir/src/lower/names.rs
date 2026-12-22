@@ -194,26 +194,48 @@ impl Lowerer {
     }
 }
 
-/// The candidate at most two edits from `name`, one when it is short, and the first of equals in the alphabet.
+/// The candidate at most two slips from `name`, one when it is short, and the first of equals in the alphabet.
 pub fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
-    let far = if name.chars().count() < 4 { 1 } else { 2 };
-    candidates
-        .map(|c| (edit_distance(c, name), c))
-        .filter(|(d, c)| *d <= far && *d < c.len())
-        .min()
-        .map(|(_, c)| c.clone())
+    let far = if name.chars().count() < 5 { 1 } else { 2 };
+    candidates.map(|c| (slips(c, name), c)).filter(|(d, c)| *d <= far && *d < c.len()).min().map(|(_, c)| c.clone())
 }
 
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut cur = vec![i + 1];
-        for (j, cb) in b.iter().enumerate() {
-            let sub = prev[j] + usize::from(ca != *cb);
-            cur.push(sub.min(prev[j + 1] + 1).min(cur[j] + 1));
+/// How many letters are wrong, missing, too many, or changed places with the next.
+fn slips(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut before: Vec<usize> = Vec::new();
+    let mut last: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut row = vec![i];
+        for j in 1..=b.len() {
+            let other = last[j - 1] + usize::from(a[i - 1] != b[j - 1]);
+            let mut least = other.min(last[j] + 1).min(row[j - 1] + 1);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                least = least.min(before[j - 2] + 1);
+            }
+            row.push(least);
         }
-        prev = cur;
+        before = std::mem::replace(&mut last, row);
     }
-    prev[b.len()]
+    last[b.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_meant_is_a_slip_or_two_away() {
+        let near = |name: &str, of: &str| {
+            let of: Vec<String> = of.split(' ').map(str::to_string).collect();
+            nearest(name, of.iter()).unwrap_or_default()
+        };
+        assert_eq!(near("tset", "test view set"), "set", "one letter too many, before two that changed places");
+        assert_eq!(near("tset", "test view"), "test");
+        assert_eq!(near("cuont", "count total"), "count");
+        assert_eq!(near("gaurd", "guard given"), "guard");
+        assert_eq!(near("nope", "one done"), "", "half of a short word is another word");
+        assert_eq!(near("x", "y"), "", "a letter for a letter is no likeness");
+        assert_eq!(slips("ünter", "unter"), 1);
+    }
 }

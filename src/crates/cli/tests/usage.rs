@@ -15,13 +15,17 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 40] = [
+    let wrong: &[(&[&str], &str)] = &[
         (&[], "usage: spec-lang <command>"),
-        (&["no-such-command"], "usage: spec-lang <command>"),
+        (&["frobnicate"], "there is no command `frobnicate`; `spec-lang --help` lists them"),
+        (&["tset"], "there is no command `tset`: did you mean `spec-lang test`?"),
+        (&["help", "tset"], "did you mean `spec-lang test`?"),
+        (&["prove"], "a verb of the language that this toolchain does not have yet"),
         (&["init", "a", "b"], "unexpected argument \"b\""),
         (&["init", "--fast"], "unknown flag --fast"),
         (&["test", "a", "--fast"], "unknown flag --fast"),
-        (&["test", "a", "--seed"], "--seed needs a value"),
+        (&["test", "a", "--sed", "3"], "unknown flag --sed: did you mean --seed?"),
+        (&["test", "a", "--seed"], "--seed needs a value\n`spec-lang help test` says what it takes"),
         (&["test", "a", "--runs", "many"], "--runs: not a number: many"),
         (&["test", "a", "--runs", "0"], "--runs: at least 1"),
         (&["test", "a", "--seeds", "3..=1"], "--seeds takes the first and the last"),
@@ -30,7 +34,6 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["test", "a", "--deny", "errors"], "--deny takes `warnings`"),
         (&["test", "a", "--digests"], "--digests needs --json"),
         (&["view", "a", "b", "c"], "unexpected argument \"c\""),
-        (&["view", "a/b"], "missing <decl>"),
         (&["view", "a/b", "c", "--fast"], "unknown flag --fast"),
         (&["view", "a/b", "--as", "diagram", "--fast"], "unknown flag --fast"),
         (&["view", "a/b", "--as", "diagram"], "--as diagram needs --kind"),
@@ -47,15 +50,18 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["edit", "a", "-"], "standard input: "),
         (&["edit", "a", "b", "--remove", "x"], "unexpected argument \"b\""),
         (&["build", "a", "--out", "o", "--fast"], "unknown flag --fast"),
-        (&["build", "a"], "--out names the directory"),
+        (&["build", "a", "--batch"], "--batch needs --out"),
+        (&["build", "a", "--target", "ts"], "an app says its own"),
         (&["build", "a", "--out", "--json"], "--out needs a value"),
-        (&["build", "a", "--out", "o", "--tests"], "--tests and one --target go together"),
+        (&["build", "a", "--out", "o", "--tests"], "--tests needs one --target"),
         (&["build", "a", "--out", "o", "--tests", "--target", "cobol"], "no printer for target \"cobol\": one of rust"),
         (&["mcp", "a", "--json"], "unknown flag --json"),
         (&["lsp", "a"], "unexpected argument \"a\""),
-        (&["lir", "a", "--seed", "1"], "unknown flag --seed"),
+        (&["lir", "a", "--seed", "1"], "--seed goes with --eval"),
         (&["lir", "a", "--eval", "--fast"], "unknown flag --fast"),
         (&["parse", "a", "--fast"], "unknown flag --fast"),
+        (&["completions"], "which shell?"),
+        (&["completions", "tcsh"], "one of bash, zsh, fish"),
     ];
     for (args, why) in wrong {
         let (code, out, err) = run(args);
@@ -72,22 +78,11 @@ fn a_program_that_is_not_there_is_an_error_of_the_parse_stage() {
 }
 
 #[test]
-fn help_is_not_an_error() {
-    let (code, out, _) = run(&["--help"]);
-    assert_eq!(code, Some(0));
-    assert!(out.starts_with("usage: spec-lang <command>"), "{out}");
-    let commands: Vec<&str> = out
-        .lines()
-        .filter_map(|line| line.strip_prefix("  ")?.split(' ').next())
-        .filter(|word| word.starts_with(|c: char| c.is_ascii_lowercase()))
-        .collect();
-    assert!(commands.len() > 9, "{commands:?}");
-    for command in commands {
-        let (code, own, err) = run(&[command, "--help"]);
-        assert_eq!((code, err.as_str()), (Some(0), ""), "{command}");
-        assert!(own.starts_with(&format!("  {command} ")) && own.len() < out.len(), "{command}: {own}");
-    }
-    assert_eq!(run(&["nothing", "--help"]).0, Some(2));
+fn a_version_is_a_line() {
+    let version = format!("spec-lang {}", env!("CARGO_PKG_VERSION"));
+    let (code, out, err) = run(&["--version"]);
+    assert_eq!((code, err.as_str(), out.lines().count()), (Some(0), "", 1));
+    assert!(out.starts_with(&version), "{out}");
 }
 
 /// Without a project a command means the nearest directory upward that has a lock file; without one of those, the

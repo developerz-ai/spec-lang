@@ -51,6 +51,12 @@ fn several_names_choose_each_check_once_in_the_order_of_the_program() {
 #[test]
 fn a_name_that_chooses_nothing_is_refused() {
     assert_eq!(why("nope"), "`nope` names nothing in this program");
+    assert_eq!(why("board.reopne"), "`board.reopne` names nothing in this program: did you mean `todo.board.reopen`?");
+    assert_eq!(why("todo.lawz"), "`todo.lawz` names nothing in this program: did you mean `todo.laws`?");
+    assert_eq!(
+        why("todo.render.tag_t"),
+        "`todo.render.tag_t` names nothing in this program: did you mean `todo.render.tag_text`?"
+    );
     assert_eq!(why("apps"), "`apps` has no check");
     assert_eq!(why("todo.render.tag_text case[9]"), "the program has no check `todo.render.tag_text case[9]`");
     assert!(chosen(&["todo.laws", "nope"]).is_err(), "one that is right does not hide one that is wrong");

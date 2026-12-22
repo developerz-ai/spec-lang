@@ -9,13 +9,11 @@ use spec_lang_syntax::SourceMap;
 use spec_lang_verbs::{Overlay, Project};
 use spec_lang_wire::Object;
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let eval = args.iter().any(|a| a == "--eval");
-    let args = if eval {
-        Args::read(args, &["--eval", "--json", "--digests"], &SAMPLING)
-    } else {
-        Args::read(args, &["--json"], &[])
-    }?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
+    let eval = args.has("--eval");
+    if let Some(flag) = SAMPLING.iter().chain(&["--digests"]).find(|f| !eval && args.has(f)) {
+        return Err(format!("{flag} goes with --eval"));
+    }
     let config = args.config()?;
     let (project, _) = args.project(0)?;
     let json = args.has("--json");

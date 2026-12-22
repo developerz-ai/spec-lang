@@ -5,10 +5,9 @@ use crate::render::{self, emit};
 use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
 use spec_lang_verbs::{Overlay, Project};
 
-pub fn run(args: &[String]) -> Result<u8, String> {
-    let args = Args::read(args, &["--json"], &["--as", "--kind", "--format"])?;
+pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let (project, words) = args.project(1)?;
-    let question = question(&args, words.first().copied())?;
+    let question = question(args, words.first().copied())?;
     let json = args.has("--json");
     let loaded = match Project::open(&project).and_then(|p| p.load(&Overlay::new())) {
         Ok(loaded) => loaded,
@@ -17,6 +16,7 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     match answer(&loaded, &question) {
         Ok(answer) if json => render::reply(answer.reply(&loaded)),
         Ok(Answer::Card(card)) => emit(&render::card(&card)),
+        Ok(Answer::Listing(all)) => emit(&render::listing(&all)),
         Ok(Answer::Text(text)) => emit(&format!("{}\n", text.strip_suffix('\n').unwrap_or(&text))),
         Err(why) => return Ok(render::unanswered(&why, &loaded, "view", json)),
     }
@@ -32,7 +32,7 @@ fn question(args: &Args<'_>, subject: Option<&str>) -> Result<Question, String> 
     }
     let subject = subject.map(str::to_string);
     match how {
-        None => subject.map(Question::Decl).ok_or_else(|| "missing <decl>".into()),
+        None => Ok(subject.map_or(Question::All, Question::Decl)),
         Some("pseudo") => Ok(Question::Pseudo { module: subject }),
         Some("diagram") => {
             let kind = args.value("--kind").ok_or("--as diagram needs --kind <kind>")?;

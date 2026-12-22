@@ -186,7 +186,7 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
         ("edit", r#"{}"#, "without a `session` there is only the change to make: `edits`"),
         ("edit", r#"{"session":"a","undo":1}"#, "there is no session `a` here"),
         ("edit", r#"{"edits":[{"op":"remove","target":"mroe"}]}"#, "the nearest is `more`"),
-        ("view", r#"{}"#, "say what to view: `decl`, or `as`"),
+        ("view", r#"{"decl":"more","as":"pseudo"}"#, "`decl` and `as` are two questions"),
         ("view", r#"{"decl":"nothing"}"#, "`nothing` names nothing in this program"),
         ("view", r#"{"as":"diagram"}"#, "needs a `kind`"),
         ("view", r#"{"handle":"o:12"}"#, "no text `o:12` here"),

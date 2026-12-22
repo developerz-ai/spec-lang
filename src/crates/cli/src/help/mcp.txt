@@ -1,0 +1,10 @@
+Serve the program to a model: tools of the Model Context Protocol on standard input and output.
+
+usage: spec-lang mcp [<project>]
+
+  --no-cache          run every check and keep no result
+
+Examples
+  claude mcp add spec-lang -- spec-lang mcp
+                                        for Claude Code, in the project's directory
+  spec-lang mcp                         what a client starts; it ends when the input does
