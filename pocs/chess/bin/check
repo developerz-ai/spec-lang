@@ -7,13 +7,11 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
 source ../../scripts/lib/poc.sh
 
-# A step of a trace asks for every legal move of a position, so the laws are sampled less here than `spec-lang test src`
-# does by itself (200 traces of 40 steps).
 poc_spec() {
   local slg
   slg=$(../../bin/toolchain)
   step "spec parses" ../../bin/slg-check src README.md findings.md
-  step "spec checks, lints and tests" "$slg" test src --deny warnings --traces 12 --steps 20 --runs 30
+  step "spec checks, lints and tests" "$slg" test src --deny warnings
 }
 
 poc_apps() { echo "no printed program yet"; }

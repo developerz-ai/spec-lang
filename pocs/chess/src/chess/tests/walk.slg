@@ -1,65 +1,59 @@
-// chess.tests.walk: how the laws come to positions worth looking at. A move drawn at random is hardly ever legal, so a
-// walk draws a number and takes the move at that place among the legal ones.
+// chess.tests.walk: where the laws look. Two squares drawn at random are hardly ever a move, and a board drawn at random
+// hardly ever a position, so a walk begins at a position where an exception is near and draws numbers for its moves.
 
 use chess.fen;
 use chess.game;
 use chess.moves;
-use chess.moves.Move;
 use chess.position.Lawful;
 use chess.position.Position;
 
 pub type Pick = 0..=255;
 
-@why("positions where the exceptions are near: castling, taking in passing, promotion, pins, few men, long quiet. What is drawn for a law or a property is often one of them, or one with a single thing changed")
-pub const known: List[Lawful] = [
-  game.opening,
-  fen.read("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"),
+@why("one exception each, and few men, so that every move of a position can be looked at: a check does it a hundred times")
+pub const near: List[Lawful] = [
   fen.read("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"),
-  fen.read("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"),
-  fen.read("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8"),
-  fen.read("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1"),
-  fen.read("r3k2r/8/8/8/4R3/8/8/4K3 b kq - 0 1"),
-  fen.read("4k3/P6p/8/8/8/8/p6P/4K3 w - - 0 1"),
+  fen.read("4k3/8/8/8/4r3/8/4K3/8 w - - 0 1"),
   fen.read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1"),
   fen.read("8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1"),
-  fen.read("8/8/8/8/8/4k3/4p3/4K3 b - - 0 70"),
-  fen.read("7k/8/5KQ1/8/8/8/8/8 w - - 146 120"),
+  fen.read("r3k3/8/8/8/8/8/5r2/4K2R w Kq - 0 1"),
+  fen.read("4k3/8/8/8/8/4r3/8/R3K2R w KQ - 0 1"),
+  fen.read("4k3/8/8/8/8/8/8/RN2K3 w Q - 0 1"),
+  fen.read("r3k3/8/8/8/8/8/8/4K2R w - - 0 1"),
+  fen.read("1n2k3/P7/8/8/8/8/p7/1N2K3 w - - 0 1"),
+  fen.read("4k3/8/8/8/4n3/8/4P3/4K3 w - - 0 1"),
+  fen.read("4k3/8/8/1N3N2/8/1N6/8/4K3 w - - 0 1"),
+  fen.read("7k/8/5KQ1/8/8/8/8/8 w - - 150 120"),
   fen.read("8/8/4k3/8/3b4/4K1N1/8/8 w - - 98 90"),
 ];
 
-@why("where these picks lead; it stops where the moves do")
-pub fn wander(from: Position, picks: List[Pick]) -> Position = picks.fold(
-  from,
-  (p, n) => {
-    let may = moves.legal(p);
-    return if may.size == 0 then p else moves.after(p, m: may[n mod may.size]);
-  },
-);
+pub type Near = 0..=12;
 
-@why("another game, a few moves into one of these positions")
-@uses(game.current.write, game.past.write, game.claimed.write)
-pub rule begin(n: 0..=12, picks: List[Pick]) = {
-  game.set_up(wander(known[n], picks: picks.take(6)));
+@why("one move on from one of these positions, or, when fewer moves are left after those passed over, that position itself")
+pub fn wander(n: Near, pick: Pick) -> Position = {
+  let p = near[n];
+  return match moves.tries(p).drop(pick mod 24).find(moves.allowed(p, m: it)) {
+    none => p;
+    Some(m) => moves.after(p, m: m);
+  }
 }
 
-@why("any move the position allows, also when the game is over; where it allows none, a move all the same. Both must be refused then")
-@uses(game.claimed.read, game.current.write, game.past.write)
+@why("whether this game has begun, and whether it has moved: that is a trace's worth, there are two hundred traces")
+state gone: 0..=2 = 0;
+
+@why("another game, from one of these positions")
+@uses(gone.write, game.current.write, game.past.write, game.claimed.write)
+@guard(gone == 0 else Begun)
+pub rule begin(n: Near) = {
+  game.set_up(near[n]);
+  gone = 1;
+}
+
+@why("a move as the men go. `play` is to refuse it when the king would be taken, and when the game is over")
+@uses(gone.write, game.claimed.read, game.current.write, game.past.write)
+@guard(gone == 1 else FarEnough)
 pub rule step(n: Pick) = {
-  let may = moves.legal(game.current);
-  game.play(if may.size == 0 then Move(n band 63, to: n shr 2) else may[n mod may.size]);
-}
-
-@why("the man moved last but one goes back where it came from, if it may: so positions come again")
-@uses(game.claimed.read, game.current.write, game.past.write)
-@guard(game.past.size >= 2 else NothingToUndo)
-pub rule retreat() = {
-  let last = game.past[game.past.size - 2].move;
-  game.play(Move(last.to, to: last.from));
-}
-
-@why("a move, taken back at once")
-@uses(game.current.write, game.past.write, game.claimed.write)
-pub rule try_out(n: Pick) = {
-  step(n);
-  game.take_back();
+  let goes = moves.tries(game.current);
+  if goes.size == 0 { fail Stuck; }
+  game.play(goes[n mod goes.size]);
+  gone = 2;
 }

@@ -11,6 +11,6 @@ The rules of chess in `src/`, printed by `spec-lang build` into `gen/<backend>/`
 | Vectors come from outside | `vectors/*.tsv` name their source; a backend never edits one to pass |
 | The shell decides nothing | `shell/` draws and passes on input; whether a move may be made is asked of the program |
 
-Sample the laws less than by default while you work: `"$(../../bin/toolchain)" test src chess.laws --traces 12 --steps 20`. A step asks for every legal move of a position.
+All of `spec-lang test src --no-cache` stays under 10 s of processor time. What needs more, a deep count or a long game, goes to `vectors/` for the printed programs.
 
 `bin/check` is the gate (`spec`, `apps` or both).

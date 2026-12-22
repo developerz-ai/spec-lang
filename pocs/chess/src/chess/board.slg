@@ -25,6 +25,11 @@ pub fn rank_of(s: Square) -> Int = s shr 3;
 @cases((4, 0) -> 4, (0, 7) -> 56)
 pub fn at(file: 0..=7, rank: 0..=7) -> Square = rank * 8 + file;
 
+@why("how often one can go on by so much before the edge: a knight's two need two squares each time")
+@cases((0, 1) -> 7, (5, 2) -> 1, (6, 2) -> 0, (2, -1) -> 2, (1, -2) -> 0, (3, 0) -> 7)
+fn room(place: 0..=7, by: -2..=2) -> Int =
+  if by == 0 then 7 else if by > 0 then (7 - place) shr (by - 1) else place shr (-by - 1);
+
 @why("the squares from one square on in one direction, nearest first, up to the edge")
 @cases(
   (0, Step(1, ranks: 1), 7) -> [9, 18, 27, 36, 45, 54, 63],
@@ -32,15 +37,8 @@ pub fn at(file: 0..=7, rank: 0..=7) -> Square = rank * 8 + file;
   (7, Step(1, ranks: 0), 7) -> [],
 )
 fn line(from: Square, by: Step, most: Int) -> List[Square] = {
-  var out: List[Square] = [];
-  var file = file_of(from) + by.files;
-  var rank = rank_of(from) + by.ranks;
-  while out.size < most and file in 0..=7 and rank in 0..=7 {
-    out.push(at(file, rank: rank));
-    file = file + by.files;
-    rank = rank + by.ranks;
-  }
-  return out;
+  let steps = room(file_of(from), by: by.files).min(room(rank_of(from), by: by.ranks)).min(most);
+  return (1..=steps).map(from + it * (by.ranks * 8 + by.files));
 }
 
 fn lines(steps: List[Step], most: Int) -> List[List[List[Square]]] =

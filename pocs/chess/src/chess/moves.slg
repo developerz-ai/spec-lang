@@ -43,6 +43,14 @@ fn promoted(from: Square, to: Square) -> List[Move] =
 fn along(p: Position, ways: List[List[Square]]) -> List[Square] =
   ways.flat_map(board.seen(p.board, way: it));
 
+@why("the king neither stands in check, nor passes an attacked square, nor ends on one")
+fn castlings(p: Position) -> List[Move] = castles
+  .filter(c => c.side == p.turn
+    and c.right in p.rights
+    and not c.empty.any(it in p.board)
+    and not c.safe.any(board.attacked(p.board, s: it, by: board.other(p.turn))))
+  .map(Move(it.king, to: it.king_to));
+
 fn tries_of(p: Position, from: Square) -> List[Move] = {
   let kind = p.board[from].kind;
   if kind == Pawn { return pawn_targets(p, from: from).flat_map(promoted(from, to: it)); }
@@ -54,16 +62,9 @@ fn tries_of(p: Position, from: Square) -> List[Move] = {
     Queen => along(p, ways: board.straights[from]) + along(p, ways: board.diagonals[from]);
     King => board.kings[from];
   }
-  return to.filter(free_or_taken(p, s: it)).map(Move(from, to: it));
+  let goes = to.filter(free_or_taken(p, s: it)).map(Move(from, to: it));
+  return if kind == King then goes + castlings(p) else goes;
 }
-
-@why("the king neither stands in check, nor passes an attacked square, nor ends on one")
-fn castlings(p: Position) -> List[Move] = castles
-  .filter(c => c.side == p.turn
-    and c.right in p.rights
-    and not c.empty.any(it in p.board)
-    and not c.safe.any(board.attacked(p.board, s: it, by: board.other(p.turn))))
-  .map(Move(it.king, to: it.king_to));
 
 @why("a pawn takes the pawn that has just passed it")
 pub fn in_passing(p: Position, m: Move) -> Bool =
@@ -93,11 +94,11 @@ fn moved(p: Position, m: Move) -> Board = {
 @why("what a move leads to; only asked of a move that `legal` lists")
 pub fn after(p: Position, m: Move) -> Position = {
   let pawn = p.board[m.from].kind == Pawn;
+  let lost = castles.filter(m.from in [it.king, it.rook] or m.to == it.rook).map(it.right);
   return Position(
     moved(p, m: m),
     turn: board.other(p.turn),
-    rights: p.rights.filter(r =>
-      castles.all(it.right != r or not (m.from in [it.king, it.rook] or m.to == it.rook))),
+    rights: p.rights.filter(r => not (r in lost)),
     passed: if pawn and (m.to - m.from).abs() == 16 then Some((m.from + m.to) shr 1) else none,
     quiet: if pawn or m.to in p.board then 0 else p.quiet + 1,
     round: if p.turn == Black then p.round + 1 else p.round,
@@ -106,10 +107,10 @@ pub fn after(p: Position, m: Move) -> Position = {
 
 @why("moves as the pieces go, before anybody asks about the king")
 pub fn tries(p: Position) -> List[Move] =
-  p.board.keys.filter(p.board[it].side == p.turn).flat_map(tries_of(p, from: it)) + castlings(p);
+  p.board.keys.filter(p.board[it].side == p.turn).flat_map(tries_of(p, from: it));
 
 @why("the rule itself: no move leaves the mover's own king attacked. Pins, checks and uncovered lines are all this")
-pub fn safe(p: Position, m: Move) -> Bool = not in_check(moved(p, m: m), side: p.turn);
+fn safe(p: Position, m: Move) -> Bool = not in_check(moved(p, m: m), side: p.turn);
 
 @why("a king not in check needs a second look only when it moves itself, what stands on a line to it does, or a pawn is taken in passing")
 pub fn legal(p: Position) -> List[Move] = match king_of(p.board, side: p.turn) {
@@ -124,7 +125,14 @@ pub fn legal(p: Position) -> List[Move] = match king_of(p.board, side: p.turn) {
   }
 }
 
-@why("whether there is no legal move, without listing them all. Castling is not asked: where it may be done, the king may also step to the square it passes")
+@why("one move asked about by itself: what `legal` would say of it, without working out the others")
+pub fn allowed(p: Position, m: Move) -> Bool =
+  m.from in p.board
+  and p.board[m.from].side == p.turn
+  and m in tries_of(p, from: m.from)
+  and safe(p, m: m);
+
+@why("whether there is no legal move, without listing them all")
 pub fn stuck(p: Position) -> Bool = not p.board.keys.any(from => p.board[from].side == p.turn
   and tries_of(p, from: from).any(safe(p, m: it)));
 

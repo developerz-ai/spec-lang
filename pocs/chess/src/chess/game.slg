@@ -39,7 +39,7 @@ pub rule set_up(p: Lawful) = {
 
 @why("one move by the side to move; the other side is next")
 @uses(claimed.read, current.write, past.write)
-@guard(verdict() == Open else GameOver, move in moves.legal(current) else Illegal)
+@guard(verdict() == Open else GameOver, moves.allowed(current, m: move) else Illegal)
 pub rule play(move: Move) = {
   past.push(Ply(current, move: move));
   current = moves.after(current, m: move);
@@ -61,7 +61,7 @@ pub rule claim_draw(before: Option[Move] = none) -> Claim = {
   var seen = line();
   if before != none {
     let move = before else fail Illegal;
-    if not (move in moves.legal(current)) { fail Illegal; }
+    if not moves.allowed(current, m: move) { fail Illegal; }
     seen.push(moves.after(current, m: move));
   }
   let claim = ending.claimable(seen) else fail NothingToClaim;

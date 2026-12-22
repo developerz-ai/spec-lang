@@ -58,6 +58,7 @@ pub fn said(p: Position, may: List[Move], m: Move) -> Text = {
   return "{who}{x}{fen.square_name(m.to)}{last}{sign}";
 }
 
-@why("either way of writing a move names one of those that may be played, or none")
-pub fn meant(p: Position, may: List[Move], t: Text) -> Option[Move] =
-  may.find(by_squares(it) == t or said(p, may: may, m: it) == t);
+@why("either way of writing a move names one of those that may be played, or none. Castling apart, both name the square it goes to")
+pub fn meant(p: Position, may: List[Move], t: Text) -> Option[Move] = may
+  .filter(t.contains(fen.square_name(it.to)) or t.starts_with("O-O"))
+  .find(by_squares(it) == t or said(p, may: may, m: it) == t);

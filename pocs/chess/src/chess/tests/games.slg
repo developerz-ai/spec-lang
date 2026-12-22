@@ -3,6 +3,7 @@
 use chess.board.Side;
 use chess.ending.Reason;
 use chess.ending.Verdict;
+use chess.fen;
 use chess.game;
 use chess.moves;
 use chess.notation;
@@ -15,16 +16,8 @@ rule play_all(score: Text) = {
   for t in score.split(" ") { game.play(move_of(t)); }
 }
 
-@cases(
-  "f3 e5 g4 Qh4#" -> Mate(Black),
-  "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#"
-    -> Mate(White),
-  "e4 e5 f4 exf4 Bc4 Qh4+ Kf1 b5 Bxb5 Nf6 Nf3 Qh6 d3 Nh5 Nh4 Qg5 Nf5 c6 g4 Nf6 Rg1 cxb5 h4 Qg6 h5 Qg5 Qf3 Ng8 Bxf4 Qf6 Nc3 Bc5 Nd5 Qxb2 Bd6 Bxg1 e5 Qxa1+ Ke2 Na6 Nxg7+ Kd8 Qf6+ Nxf6 Be7#"
-    -> Mate(White),
-  "e3 a5 Qh5 Ra6 Qxa5 h5 Qxc7 Rah6 h4 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6"
-    -> Draw(Stalemate),
-)
-@why("the fool's mate, the Opera game of 1858, the Immortal game of 1851, and Sam Loyd's stalemate in ten moves")
+@cases("f3 e5 g4 Qh4#" -> Mate(Black), "e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#" -> Mate(White))
+@why("the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs")
 test games_of_the_books(score: Text) -> Verdict = {
   play_all(score);
   return game.verdict();
@@ -32,12 +25,14 @@ test games_of_the_books(score: Text) -> Verdict = {
 
 @why("what may be claimed must be claimed; at the fifth time nobody has to")
 test the_same_position_again = {
+  game.set_up(fen.read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"));
   play_all("Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1");
   game.claim_draw() -> fail NothingToClaim;
-  game.claim_draw(Some(move_of("Nc6"))) -> fail NothingToClaim;
-  game.claim_draw(Some(move_of("Ng8"))) -> Threefold;
+  game.claim_draw(Some(move_of("Nd5"))) -> fail NothingToClaim;
+  let back = move_of("Ng8");
+  game.claim_draw(Some(back)) -> Threefold;
   assert game.verdict() == Draw(Threefold) and game.choices() == [];
-  game.play(moves.Move(1, to: 18)) -> fail GameOver;
+  game.play(back) -> fail GameOver;
   game.claim_draw() -> fail GameOver;
   game.take_back();
   play_all("Ng1 Ng8");
@@ -51,7 +46,8 @@ test the_same_position_again = {
 
 @why("the first of the four times both could still castle: that is not the same position")
 test a_right_that_was_there_once_makes_another_position = {
-  play_all("Nf3 Nf6 Rg1 Rg8 Rh1 Rh8 Rg1 Rg8 Rh1 Rh8");
+  game.set_up(fen.read("4k2r/7p/8/8/8/8/7P/4K2R w Kk - 0 1"));
+  play_all("Rg1 Rg8 Rh1 Rh8 Rg1 Rg8 Rh1 Rh8");
   game.claim_draw() -> fail NothingToClaim;
   play_all("Rg1 Rg8 Rh1 Rh8");
   game.claim_draw() -> Threefold;
@@ -59,11 +55,12 @@ test a_right_that_was_there_once_makes_another_position = {
 
 @why("a passed square nobody can use is no difference; one that can be used is")
 test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken = {
+  game.set_up(fen.read("4k1n1/8/8/8/8/8/4P3/4K1N1 w - - 0 1"));
   play_all("e4 Nf6 Nf3 Ng8 Ng1 Nf6 Nf3 Ng8 Ng1");
   game.claim_draw() -> Threefold;
-  game.set_up(game.opening);
-  play_all("e4 a6 e5 d5 Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8");
+  game.set_up(fen.read("4k1n1/3p4/8/4P3/8/8/8/4K1N1 b - - 0 1"));
+  play_all("d5 Nf3 Ne7 Ng1 Ng8 Nf3 Ne7 Ng1 Ng8");
   game.claim_draw() -> fail NothingToClaim;
-  play_all("Nf3 Nf6 Ng1 Ng8");
+  play_all("Nf3 Ne7 Ng1 Ng8");
   game.claim_draw() -> Threefold;
 }

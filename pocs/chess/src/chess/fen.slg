@@ -121,7 +121,7 @@ pub fn read(t: Text) -> Position = {
     b,
     turn: if parts[1] == "w" then White else Black,
     rights: rights,
-    passed: (0..=63).list.find(square_name(it) == parts[3]),
+    passed: if parts[3] == "-" then none else (0..=63).list.find(square_name(it) == parts[3]),
     quiet: number_of(parts[4]),
     round: round,
   );
