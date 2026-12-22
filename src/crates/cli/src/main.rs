@@ -12,6 +12,7 @@ mod colour;
 mod commands;
 mod completions_cmd;
 mod diff_cmd;
+mod doctor_cmd;
 mod edit_cmd;
 mod explain_cmd;
 mod fmt_cmd;
@@ -74,7 +75,7 @@ fn help(args: &[String]) -> Result<u8, String> {
 }
 
 /// The release, and the commit it was built from where the build says so.
-fn version() -> String {
+pub fn version() -> String {
     let commit = option_env!("SPEC_LANG_COMMIT").map(|c| format!(" ({})", c.get(..12).unwrap_or(c)));
     env!("CARGO_PKG_VERSION").to_string() + &commit.unwrap_or_default()
 }

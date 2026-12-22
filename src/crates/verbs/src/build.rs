@@ -88,6 +88,8 @@ pub struct Output {
     pub what: What,
     pub dir: PathBuf,
     pub written: Written,
+    /// The command of an app that a shell starts, in `dir`, once `bin/build` has made it: `dist/stamps`.
+    pub starts: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,9 +130,21 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path, store: &
     let mut built = Built::default();
     for (app, files) in apps.iter().zip(printed) {
         let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&app.info.name) };
-        built.add(What::App(p.qualified(&app.info)), dir, files);
+        built.add(What::App(p.qualified(&app.info)), dir, files, start_of(app));
     }
     Ok(built)
+}
+
+/// Where `bin/build` of its language puts a command.
+fn start_of(app: &AppDecl) -> Option<String> {
+    let dir = match Target::named(app.target.as_deref()?).ok()?.first_name().name {
+        "ts" => "dist",
+        "rust" => "target/release",
+        "ruby" => "exe",
+        "cpp" => "build",
+        _ => return None,
+    };
+    Some(format!("{dir}/{}", app.note("bin")?.text("name")?))
 }
 
 fn no_app(p: &Program, wanted: Option<&str>) -> String {
@@ -165,14 +179,14 @@ pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path, store: &Store
         target.meets(&plan::needs(&lir, None))?;
         target.with(&Texts(store), |printer| printer.tests(&lir, &TestsMode::default()))
     });
-    built.add(What::Tests(target.name), out.to_path_buf(), files);
+    built.add(What::Tests(target.name), out.to_path_buf(), files, None);
     built
 }
 
 impl Built {
-    fn add(&mut self, what: What, dir: PathBuf, files: Result<Vec<OutFile>, Vec<Diag>>) {
+    fn add(&mut self, what: What, dir: PathBuf, files: Result<Vec<OutFile>, Vec<Diag>>, starts: Option<String>) {
         match files.and_then(|files| files::write(&dir, &files)) {
-            Ok(written) => self.outputs.push(Output { what, dir, written }),
+            Ok(written) => self.outputs.push(Output { what, dir, written, starts }),
             Err(errors) => self.errors.extend(errors),
         }
     }
@@ -183,7 +197,8 @@ impl Built {
                 What::App(name) => Object::new().set("app", name),
                 What::Tests(target) => Object::new().set("tests", *target),
             };
-            what.set("dir", o.dir.display().to_string()).set("files", o.written.files).set("changed", o.written.changed)
+            let what = what.set("dir", o.dir.display().to_string());
+            what.set("files", o.written.files).set("changed", o.written.changed).set_opt("starts", o.starts.as_ref())
         };
         let result = Object::new().set("outputs", self.outputs.iter().map(output).collect::<Json>());
         let diagnostics = Diagnostics::of(&self.errors, &loaded.program.prog.sources);

@@ -10,6 +10,7 @@ pub mod build;
 mod called;
 pub mod checks;
 pub mod diff;
+pub mod doctor;
 pub mod edit;
 pub mod explain;
 mod files;

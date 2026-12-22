@@ -13,6 +13,6 @@ names it, and every check that reaches it.
 
 Examples
   spec-lang view                        what is there
-  spec-lang view level.up               one rule, and what checks it
+  spec-lang view cards.join             one rule, and what checks it
   spec-lang view --as pseudo            for whoever does not read spec-lang
   spec-lang view --as diagram --kind calls

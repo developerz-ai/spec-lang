@@ -188,6 +188,9 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 
 The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code and each word, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
 
+## `doctor`
+
+`spec-lang doctor` asks each compiler that printed code is built with for its version, and says whether the apps of the project can be built on this machine: exit 1 when not.
 
 ## `spec-lang parse` and `spec-lang fmt`
 
@@ -348,7 +351,9 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | Somebody else writes a file the session changed | its edits are made again on the file as it is (`rebased`) when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
 | Its end | sessions live in the process. What was not written ends with it |
 
-`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, the program of [`26-program-structure.md`](../docs/idea/26-program-structure.md) as `level.slg` unless there is a source file, `AGENTS.md`, and `out/` in `.gitignore`. What is there stays; a directory with a lock file is refused.
+`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, a small program `cards.slg` unless there is a source file, `AGENTS.md` for a model, with the names of the program that is there, and `out/` in `.gitignore`. What is there stays, and is said to; a directory with a lock file is refused. `--app cli --target ts|rust|ruby|cpp` adds an app whose commands a shell starts, called after the directory. `build` says how the printed app is built and started.
+
+What `init` prints as the next step is true: without the guard it names, the law of `cards.slg` turns red and the test stays green (`crates/cli/tests/init.rs`).
 
 ## Architecture
 

@@ -2,8 +2,8 @@
 
 use crate::args::{Args, SAMPLING};
 use crate::{
-    build_cmd, completions_cmd, diff_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd, mcp_cmd,
-    parse_cmd, test_cmd, view_cmd,
+    build_cmd, completions_cmd, diff_cmd, doctor_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd, lsp_cmd,
+    mcp_cmd, parse_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -27,7 +27,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 name: "init",
                 help: include_str!("help/init.txt"),
                 switches: &[],
-                options: &[],
+                options: &[&["--app", "--target"]],
                 run: init_cmd::run,
             },
             Command {
@@ -104,6 +104,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: lsp_cmd::run,
             },
             Command {
+                name: "doctor",
+                help: include_str!("help/doctor.txt"),
+                switches: &["--json"],
+                options: &[],
+                run: doctor_cmd::run,
+            },
+            Command {
                 name: "completions",
                 help: include_str!("help/completions.txt"),
                 switches: &[],
@@ -134,7 +141,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
 ];
 
 /// What other tools call it, and what it is called here.
-const ALSO: [(&str, &str); 19] = [
+const ALSO: [(&str, &str); 21] = [
     ("new", "init"),
     ("create", "init"),
     ("check", "test"),
@@ -154,6 +161,8 @@ const ALSO: [(&str, &str); 19] = [
     ("tutorial", "explain"),
     ("docs", "explain"),
     ("why", "explain"),
+    ("env", "doctor"),
+    ("info", "doctor"),
 ];
 
 /// Verbs of the language that this toolchain does not have.

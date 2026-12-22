@@ -19,11 +19,11 @@ A part is `guard[0]`, `case[2]`, `@why`, `body`, `body.stmt[1]`, `param[title]`,
   --seed, --runs, --traces, --steps, --jobs, --no-cache: as `spec-lang test` takes them
   --json              one JSON object on one line
 
-With `-`: {"edits": [{"op": "replace", "target": "level.up", "at": "guard[0]", "with": "level < 9 else Top"}, ..]}
+With `-`: {"edits": [{"op": "replace", "target": "cards.join", "at": "guard[0]", "with": "to != from else One"}]}
 
 Examples
-  spec-lang edit --rename level.up --to raise
+  spec-lang edit --rename cards.join --to merge
                                         everywhere it is named
-  spec-lang edit --replace level.up --at 'guard[0]' --with 'level != 10 else Top' --dry-run
+  spec-lang edit --replace cards.join --at 'guard[0]' --with 'to != from else OneCard' --dry-run
                                         would every check still pass?
-  spec-lang edit --add level --with 'fn is_top() -> Bool = level == 10;'
+  spec-lang edit --add cards --with 'fn stamps() -> Int = cards.values.sum();'

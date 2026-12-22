@@ -1,0 +1,134 @@
+//! `doctor`: whether this machine has what the printed languages need, and what the project here needs of it.
+
+use crate::Loaded;
+use crate::build::Target;
+use spec_lang_ir::Program;
+use spec_lang_wire::{Json, Object};
+use std::borrow::Borrow;
+use std::process::{Command, Stdio};
+
+/// What a printed project of one language is built and tested with.
+struct Kit {
+    target: &'static str,
+    tools: &'static [Tool],
+}
+
+struct Tool {
+    name: &'static str,
+    /// The least version, where printed code asks for one.
+    least: &'static [u32],
+    get: &'static str,
+}
+
+const KITS: &[Kit] = &[
+    Kit { target: "ts", tools: &[Tool { name: "bun", least: &[], get: "https://bun.sh" }] },
+    Kit { target: "rust", tools: &[Tool { name: "cargo", least: &[1, 85], get: "https://rustup.rs" }] },
+    Kit { target: "ruby", tools: &[Tool { name: "ruby", least: &[4, 0], get: "https://www.ruby-lang.org" }] },
+    Kit {
+        target: "cpp",
+        tools: &[
+            Tool { name: "cmake", least: &[3, 28], get: "https://cmake.org/download" },
+            Tool { name: "c++", least: &[], get: "g++ 14 or clang 18, from the packages of your system" },
+        ],
+    },
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub target: &'static str,
+    pub tool: &'static str,
+    /// The first line of what it says of itself; `None` when it is not there.
+    pub version: Option<String>,
+    /// Why it will not do, and where a better one is.
+    pub lacks: Option<String>,
+}
+
+/// Every tool of every language, asked for its version.
+pub fn tools() -> Vec<Found> {
+    let of = |kit: &'static Kit| kit.tools.iter().map(|tool| found(kit.target, tool, said(tool.name)));
+    KITS.iter().flat_map(of).collect()
+}
+
+fn found(target: &'static str, tool: &Tool, version: Option<String>) -> Found {
+    let least = tool.least.iter().map(u32::to_string).collect::<Vec<_>>().join(".");
+    let lacks = match &version {
+        None => Some(format!("not found: {}", tool.get)),
+        Some(said) if number(said).is_some_and(|n| n.as_slice() < tool.least) => {
+            Some(format!("{least} or newer is needed: {}", tool.get))
+        }
+        Some(_) => None,
+    };
+    Found { target, tool: tool.name, version, lacks }
+}
+
+fn said(tool: &str) -> Option<String> {
+    let out = Command::new(tool).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().trim().to_string();
+    out.status.success().then_some(text)
+}
+
+/// The first number with a dot in it: `cmake version 3.28.3` is 3, 28, 3.
+fn number(said: &str) -> Option<Vec<u32>> {
+    let words = said.split(|c: char| !(c.is_ascii_digit() || c == '.'));
+    let parts = words.map(|w| w.split('.').map_while(|part| part.parse().ok()).collect::<Vec<u32>>());
+    parts.into_iter().find(|parts| parts.len() > 1)
+}
+
+/// The apps of a program and the languages they are printed in, by the name a [`Found`] has.
+pub fn apps(loaded: &Loaded<impl Borrow<Program>>) -> Vec<(String, &'static str)> {
+    let p: &Program = loaded.program.borrow();
+    let target = |t: &Option<String>| Some(Target::named(t.as_deref()?).ok()?.first_name().name);
+    let named =
+        |t: &str| KITS.iter().map(|k| k.target).find(|k| Target::named(k).is_ok_and(|k| k.first_name().name == t));
+    p.apps.iter().filter_map(|a| Some((p.qualified(&a.info), named(target(&a.target)?)?))).collect()
+}
+
+/// What the apps need and is not there: these cannot be built here.
+pub fn unmet<'a>(tools: &'a [Found], apps: &'a [(String, &'static str)]) -> impl Iterator<Item = (&'a str, &'a Found)> {
+    let lacking = tools.iter().filter(|f| f.lacks.is_some());
+    lacking.flat_map(|f| apps.iter().filter(|(_, target)| *target == f.target).map(move |(app, _)| (app.as_str(), f)))
+}
+
+pub fn json(tools: &[Found], apps: &[(String, &'static str)]) -> Json {
+    let tool = |f: &Found| {
+        Object::new()
+            .set("target", f.target)
+            .set("tool", f.tool)
+            .set("ok", f.lacks.is_none())
+            .set_opt("version", f.version.as_ref())
+            .set_opt("lacks", f.lacks.as_ref())
+    };
+    let app = |(name, target): &(String, &'static str)| Object::new().set("app", name).set("target", *target);
+    Object::new()
+        .set("ok", unmet(tools, apps).next().is_none())
+        .set("tools", tools.iter().map(tool).collect::<Json>())
+        .set("apps", apps.iter().map(app).collect::<Json>())
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_has_its_tools_here() {
+        let kits: Vec<&str> = KITS.iter().map(|k| Target::named(k.target).unwrap().first_name().name).collect();
+        let mut targets: Vec<&str> = Target::all().map(|t| t.name).collect();
+        let mut kits = kits;
+        targets.sort_unstable();
+        kits.sort_unstable();
+        assert_eq!(kits, targets);
+    }
+
+    #[test]
+    fn an_old_one_and_none_are_told_apart() {
+        let cmake = &Tool { name: "cmake", least: &[3, 28], get: "there" };
+        let lacks = |said: Option<&str>| found("cpp", cmake, said.map(str::to_string)).lacks;
+        assert_eq!(lacks(Some("cmake version 3.28.3")), None);
+        assert_eq!(lacks(Some("cmake version 4.0")), None);
+        assert_eq!(lacks(Some("cmake version 3.9.6")).unwrap(), "3.28 or newer is needed: there");
+        assert_eq!(lacks(None).unwrap(), "not found: there");
+        assert_eq!(number("ruby 4.0.1 (2026-01-13 revision 2) +PRISM"), Some(vec![4, 0, 1]));
+        assert_eq!(number("a tool"), None);
+    }
+}

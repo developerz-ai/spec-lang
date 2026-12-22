@@ -1,8 +1,13 @@
 Make a directory a project: a lock file, a small green program, a guide for agents.
 
-usage: spec-lang init [<dir>]
+usage: spec-lang init [<dir>] [--app cli [--target <target>]]
 
-What is there already stays as it is: a directory with a program gets no example.
+What is there already stays as it is, and a directory with a program gets no example.
+
+  --app cli           the example is also an app: a command that a shell starts
+  --target <target>   the language it is printed in: ts (the default), rust, ruby or cpp
 
 Examples
-  spec-lang init shop                   a new project in `shop/`
+  spec-lang init hello                  a new project in `hello/`
+  spec-lang init coffee --app cli --target ruby
+                                        one whose rules are the subcommands of `coffee`

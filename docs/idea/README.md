@@ -149,7 +149,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON | yes | spec-lang diff |
 | `init`; `mcp`: `view`, `edit`, `test`, `build` and `diff` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
-| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one | yes | spec-lang explain |
+| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion | yes | spec-lang lsp |
 | `prove` `land` | refused | spec-lang prove, spec-lang land |
 

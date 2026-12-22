@@ -216,7 +216,10 @@ pub fn listing(all: &[Listed]) -> String {
 pub fn output(o: &Output) -> String {
     let dir = o.dir.display();
     match &o.what {
-        What::App(name) => format!("{name}  {} -> {dir}\n", o.written),
+        What::App(name) => {
+            let start = o.starts.as_ref().map(|s| format!("start it: {dir}/bin/build && {dir}/{s}\n"));
+            format!("{name}  {} -> {dir}\n{}", o.written, start.unwrap_or_default())
+        }
         What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
     }
 }

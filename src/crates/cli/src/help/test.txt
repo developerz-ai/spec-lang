@@ -34,8 +34,8 @@ For tools
 
 Examples
   spec-lang test                        everything
-  spec-lang test level.up               every check that reaches the rule `up` of the module `level`
-  spec-lang test --mutate level.up      which mistake in `up` would no check notice?
+  spec-lang test cards.join             every check that reaches the rule `join` of the module `cards`
+  spec-lang test --mutate cards.join    which mistake in `join` would no check notice?
   spec-lang test --seeds 0..=9          ten times other random values
-  spec-lang test --find 't.states.any(it.level == 3)'
-                                        the shortest way to level 3
+  spec-lang test --find 't.states.any(it.cards.size == 3)'
+                                        the shortest way to three cards

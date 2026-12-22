@@ -6,4 +6,4 @@ usage: spec-lang fmt [--check] <path>...
 
 Examples
   spec-lang fmt .                       every .slg file here and below
-  spec-lang fmt --check level.slg
+  spec-lang fmt --check cards.slg
