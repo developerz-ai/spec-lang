@@ -14,7 +14,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
 use spec_lang_ir::{FnId, RuleId, RuleKind};
 use spec_lang_lir::eval::{Halt, Machine};
-use spec_lang_lir::{Body, Info, Lir};
+use spec_lang_lir::{Body, Lir};
 use spec_lang_proof::{Fault, TermId};
 use spec_lang_syntax::Span;
 use spec_lang_world::outcome::Weight;
@@ -138,15 +138,41 @@ impl Tally for Reports {
     }
 }
 
-/// Every function and rule of the program with a body of its own, functions first, each in the order written. Not those
-/// of a library.
+/// Every function and rule of the program with a body of its own, functions first, each in the order written, an instance
+/// of a generic one behind them. Not those of a library, nor what the LIR adds for a program that waits.
 pub fn declarations(prog: &Program, lir: &Lir) -> Vec<Decl> {
-    let own = |info: &Info| prog.module(info.module).library.is_none();
+    let own = |d: Decl| written(prog, lir, d).is_some_and(|d| prog.module(prog.info(d).module).library.is_none());
     let has_body = |b: &Body| matches!(b, Body::Expr(_));
-    let fns = (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| own(&f.info) && has_body(&f.body));
+    let fns = (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| has_body(&f.body)).map(|(f, _)| Decl::Fn(f));
     let rules = (0..).map(RuleId).zip(&lir.rules);
-    let rules = rules.filter(|(_, r)| own(&r.info) && has_body(&r.body) && r.kind != RuleKind::Task);
-    fns.map(|(f, _)| Decl::Fn(f)).chain(rules.map(|(r, _)| Decl::Rule(r))).collect()
+    let rules = rules.filter(|(_, r)| has_body(&r.body) || r.kind == RuleKind::Task).map(|(r, _)| Decl::Rule(r));
+    fns.chain(rules).filter(|d| own(*d)).collect()
+}
+
+/// The declaration in the text: of an instance the generic one, of what the LIR adds none.
+pub fn written(prog: &Program, lir: &Lir, d: Decl) -> Option<DeclRef> {
+    // From these on, an id of the LIR and one of the program are of different things.
+    let (first_fn, first_rule) = (prog.core.ids.first_fn, prog.core.ids.first_rule);
+    match d {
+        Decl::Fn(f) if f < first_fn => Some(DeclRef::Fn(f)),
+        Decl::Rule(r) => (r < first_rule).then_some(DeclRef::Rule(r)),
+        Decl::Fn(f) => {
+            let (generic, _) = lir.func(f).info.qualified.split_once('[')?;
+            let mut own = (0..first_fn.0).map(FnId);
+            own.find(|f| prog.qualified(&prog.func(*f).info) == generic).map(DeclRef::Fn)
+        }
+    }
+}
+
+/// The body that is not where the declaration is: the LIR has it in a rule of its own, and no claim of it is asked for.
+fn elsewhere(prog: &Program, d: DeclRef) -> Option<&'static str> {
+    let DeclRef::Rule(r) = d else { return None };
+    let r = prog.rule(r);
+    if r.kind == RuleKind::Task {
+        Some("the body of a `task`")
+    } else {
+        r.idempotent.is_some().then_some("the body of a rule with `@idempotent`")
+    }
 }
 
 /// Rules on every claim of these declarations.
@@ -159,26 +185,31 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
             Halt::Pass(_) => Diag::load("the program does not start"),
         });
     }
-    let mentioned: Vec<Mentions> = decls.iter().map(|d| mentioned(prog, *d)).collect();
+    let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, *d)).collect();
     let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
     let one = |(): &mut (), i: u32| {
         let i = i as usize;
-        let done = Reports(vec![report(lir, decls[i], &mentioned[i], options)]);
+        let done = Reports(vec![report(lir, decls[i], &texts[i], options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
     Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally.0)
 }
 
-fn mentioned(prog: &Program, d: Decl) -> Mentions {
-    let (d, there) = match d {
-        Decl::Fn(f) => (DeclRef::Fn(f), f.index() < prog.fns.len()),
-        Decl::Rule(r) => (DeclRef::Rule(r), r.index() < prog.rules.len()),
-    };
-    // An instance of a generic declaration stands behind those of the program.
-    if there { mentions(prog, d) } else { Mentions::default() }
+/// What the text of a declaration says beside its LIR.
+#[derive(Default)]
+struct Written {
+    mentions: Mentions,
+    elsewhere: Option<&'static str>,
 }
 
-fn report(lir: &Lir, decl: Decl, mentions: &Mentions, options: Options) -> Report {
+impl Written {
+    fn of(prog: &Program, lir: &Lir, d: Decl) -> Written {
+        let of = |d| Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d) };
+        written(prog, lir, d).map(of).unwrap_or_default()
+    }
+}
+
+fn report(lir: &Lir, decl: Decl, text: &Written, options: Options) -> Report {
     let from = Instant::now();
     let info = decl.info(lir);
     let mut report = Report {
@@ -193,6 +224,12 @@ fn report(lir: &Lir, decl: Decl, mentions: &Mentions, options: Options) -> Repor
         refused: Vec::new(),
         took: Duration::ZERO,
     };
+    if let Some(what) = text.elsewhere {
+        report.not_seen.push(NotSeen { span: Some(info.span), what: what.into() });
+        if matches!(decl, Decl::Rule(r) if lir.rule(r).kind == RuleKind::Task) {
+            return report;
+        }
+    }
     let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, &info.qualified)) else {
         report.not_seen.push(NotSeen { span: Some(info.span), what: "a program that does not start".into() });
         return report;
@@ -214,7 +251,7 @@ fn report(lir: &Lir, decl: Decl, mentions: &Mentions, options: Options) -> Repor
         }
     };
     let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref() };
-    let (audit, seen) = auditor.run(mentions, options.seed, options.runs);
+    let (audit, seen) = auditor.run(&text.mentions, options.seed, options.runs);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
         let Entry::Claim(c) = entry else { continue };
@@ -229,7 +266,8 @@ fn report(lir: &Lir, decl: Decl, mentions: &Mentions, options: Options) -> Repor
         report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
     }
     contradicted(&mut report, &log, &audit.one_of);
-    (report.audit, report.not_seen) = (audit, enc.not_seen);
+    report.audit = audit;
+    report.not_seen.extend(enc.not_seen);
     report.took = from.elapsed();
     report
 }

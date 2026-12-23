@@ -253,3 +253,37 @@ fn a_machine_word_goes_round() {
     let result = reports(text).into_iter().flat_map(|r| r.claims).find(|c| c.key == "m.f#result");
     assert!(result.unwrap().reached > 50);
 }
+
+/// The LIR adds a type without a value where a program waits for nothing: a list of it is always empty.
+#[test]
+fn a_type_without_a_value() {
+    use spec_lang_lir::{DTy, LTy, TypeDecl, TypeDef};
+    let text = "state xs: List[Int];\npub fn f(n: 0..=9) -> 1..=10 = n + 1;";
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+    let checked = Checked::typed(loaded.unwrap()).unwrap();
+    let mut lir = spec_lang_lir::lower(&checked).unwrap();
+    let none = spec_lang_ir::TypeId(u32::try_from(lir.types.len()).unwrap());
+    let (info, def) = (lir.fns[0].info.clone(), TypeDef::Sum { variants: Vec::new() });
+    lir.types.push(TypeDecl { info, builtin: false, recursive: false, def });
+    lir.states[0].ty = LTy::list(LTy::Named(none));
+    lir.states[0].check = DTy::List(Box::new(DTy::Named(none)));
+    let done = prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), Options::default()).unwrap();
+    assert_eq!((done[0].refused.len(), done[0].count("proven")), (0, 2), "{:?}", done[0]);
+}
+
+/// What the LIR adds for a program that waits is in a module the text does not have, and nobody's declaration.
+#[test]
+fn what_the_lir_adds_is_not_asked_about() {
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), "pub fn f(n: Int) -> Int = n;".into())]);
+    let checked = Checked::typed(loaded.unwrap()).unwrap();
+    let mut lir = spec_lang_lir::lower(&checked).unwrap();
+    let kernel = spec_lang_ir::ModuleId(u32::try_from(lir.modules.len()).unwrap());
+    let module =
+        |id| spec_lang_lir::Module { id, name: "kernel".into(), path: String::new(), vocabularies: Vec::new() };
+    lir.modules.push(module(kernel));
+    let mut next = spec_lang_lir::lower(&checked).unwrap().fns.swap_remove(0);
+    (next.info.module, next.info.qualified) = (kernel, "kernel.next".into());
+    lir.fns.push(next);
+    let names: Vec<_> = declarations(&checked.prog, &lir).iter().map(|d| d.info(&lir).qualified.clone()).collect();
+    assert_eq!(names, ["m.f"]);
+}

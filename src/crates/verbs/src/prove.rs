@@ -9,7 +9,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ident::Space;
 use spec_lang_ir::{DeclRef, Program, nearest};
 use spec_lang_ledger::{Ledger, Level as Known, Row, With};
-use spec_lang_lir::{Lir, lower};
+use spec_lang_lir::{LTy, Lir, lower};
 use spec_lang_prove::draw::Decl;
 use spec_lang_prove::run;
 use spec_lang_types::Checked;
@@ -43,7 +43,7 @@ pub fn prove(loaded: &Loaded<Checked>, named: &[&str], options: Options) -> Resu
         Err(d) => return Ok(Proved { errors: vec![d], ..Proved::default() }),
     };
     let errors: Vec<Diag> = reports.iter().flat_map(Report::errors).collect();
-    let ledger = (errors.is_empty() && named.is_empty()).then(|| ledger(loaded, &reports, options));
+    let ledger = (errors.is_empty() && named.is_empty()).then(|| ledger(loaded, &lir, &reports, options));
     Ok(Proved { reports, errors, ledger })
 }
 
@@ -67,18 +67,14 @@ fn wanted(prog: &Program, lir: &Lir, named: &[&str]) -> Result<Vec<Decl>, String
     Ok(out.into_iter().collect())
 }
 
-fn ledger(loaded: &Loaded<Checked>, reports: &[Report], options: Options) -> Ledger {
+fn ledger(loaded: &Loaded<Checked>, lir: &Lir, reports: &[Report], options: Options) -> Ledger {
     let index = loaded.index();
     let with = With { kernel: KERNEL, encode: ENCODE, steps: options.steps, runs: options.runs, seed: options.seed };
     let trusts: BTreeSet<String> = [format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")].into();
     let mut rows = BTreeMap::new();
     for r in reports {
-        let decl = match r.decl {
-            Decl::Fn(f) => DeclRef::Fn(f),
-            Decl::Rule(r) => DeclRef::Rule(r),
-        };
         let mut all = Sha256::new();
-        for (id, hash) in index.closure(&[decl]) {
+        for (id, hash) in index.closure(&said(loaded, lir, r.decl)) {
             all.part(id.as_bytes());
             all.bytes(&hash.0);
         }
@@ -102,6 +98,22 @@ fn ledger(loaded: &Loaded<Checked>, reports: &[Report], options: Options) -> Led
         }
     }
     Ledger { with, rows }
+}
+
+/// What a claim of `d` hangs on in the text: the declaration and, of an instance, the types it is made for.
+fn said(loaded: &Loaded<Checked>, lir: &Lir, d: Decl) -> Vec<DeclRef> {
+    let mut out: Vec<DeclRef> = run::written(&loaded.program.prog, lir, d).into_iter().collect();
+    let mut open: Vec<&LTy> = d.info(lir).args.iter().collect();
+    while let Some(t) = open.pop() {
+        open.extend(t.inside());
+        if let LTy::Named(id) = t {
+            let info = &lir.ty(*id).info;
+            let name = info.qualified.split('[').next().unwrap_or(&info.qualified);
+            out.extend(loaded.index().by_name(name).map(|d| d.r));
+            open.extend(&info.args);
+        }
+    }
+    out
 }
 
 /// What became of the file.

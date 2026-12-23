@@ -115,6 +115,8 @@ impl<'l> Sorts<'l> {
                 match &lir.ty(*id).def {
                     TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => opaque(terms, FOREIGN)?,
                     TypeDef::Record { fields } => return self.data(terms, t, vec![of(fields)]),
+                    // Without a variant it has no value, and the kernel takes no such sort: one that has some says less.
+                    TypeDef::Sum { variants } if variants.is_empty() => opaque(terms, FOREIGN)?,
                     TypeDef::Sum { variants } => {
                         return self.data(terms, t, variants.iter().map(|v| of(&v.fields)).collect());
                     }

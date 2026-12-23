@@ -65,7 +65,7 @@ fn every_program_is_known_as_the_table_says() {
         }
         (table, wrong)
     });
-    assert!(defects.is_empty(), "{}", defects.join("\n"));
+    assert!(defects.is_empty(), "the prover is wrong here, and no row mends that:\n{}", defects.join("\n"));
     let path = here("tests/corpus.tsv");
     if std::env::var_os("BLESS").is_some_and(|v| v == "1") {
         std::fs::write(&path, &table).unwrap();
@@ -77,7 +77,8 @@ fn every_program_is_known_as_the_table_says() {
         .filter_map(|(name, now)| Some((name, now, listed.get(name).filter(|was| **was != now)?)))
         .map(|(name, now, was)| format!("{name}: {was} in {}, now {now}", path.display()))
         .collect();
-    assert!(other.is_empty(), "`BLESS=1` writes the table anew:\n{}", other.join("\n"));
+    let how = "BLESS=1 cargo test -p spec-lang-prove --test corpus";
+    assert!(other.is_empty(), "if this is as it should be, `{how}` in src/ writes the rows:\n{}", other.join("\n"));
 }
 
 #[test]
