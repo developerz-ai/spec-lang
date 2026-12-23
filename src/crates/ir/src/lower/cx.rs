@@ -49,11 +49,24 @@ pub(crate) struct Cx {
     old: Vec<(String, Span)>,
     /// The statement being lowered, where something may be put before it.
     pub(super) stmt: Option<Span>,
+    /// What may be asked here of the run of a task.
+    pub(super) of_run: OfRun,
     /// The functions and loops around this place, the outermost first, that take something of the law's trace: each by
     /// the name of what it takes.
     pub(super) visits: Vec<Visit>,
     /// In a `@post`: how many of the locals have a value before the body, those that `old(..)` may name.
     pub(super) before: Option<usize>,
+}
+
+/// What there is to ask of the run of a task: nothing where there is none, or where it may not hang on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum OfRun {
+    #[default]
+    Nothing,
+    /// In its key, which says whether there is a run: when it is due.
+    Due,
+    /// In its body.
+    All,
 }
 
 /// What a function or a loop takes one after the other.
@@ -76,6 +89,7 @@ impl Cx {
             at_once: false,
             old: Vec::new(),
             stmt: None,
+            of_run: OfRun::Nothing,
             visits: Vec::new(),
             before: None,
         }

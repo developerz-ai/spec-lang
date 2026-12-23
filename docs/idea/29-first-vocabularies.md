@@ -116,7 +116,7 @@ Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`,
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
 | `daily(at: 9h, zone: z)`, `weekly(...)`, `cron("...")` inside `@on` | a trigger with a due time | `every(d)` counts from start-up | one run per due time, even after downtime: late, never doubled |
-| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt |
+| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt. `due` is when the run was started, by a timer when it fell due; `key` is a text, as in `tasks.dead`. No other body asks them; `@idempotent(run.due)` may |
 | `@retain(d, by: field)` on an entity or a `Map` state | a private `rule purge(n)` and an `@on(every(...)) task` that calls it until nothing is due | batches of 500; period `d / 10`, clamped to 1h..=1d | nothing younger than `d` is removed; everything older goes within one period |
 | `@queue(name)`, `@concurrency(n, per: key)`, `@rate(n, per: d)` on a task | the worker pool; a run over a limit waits | queue `default`, unlimited | never more than `n` at once per key; a waiting run is never dropped |
 

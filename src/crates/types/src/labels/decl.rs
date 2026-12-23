@@ -71,6 +71,7 @@ impl<'a, 'p> Walk<'a, 'p> {
         if d.kind == RuleKind::Task {
             let key = walk.pass.settled(walk.decl, key);
             walk.pass.changed |= grow(&mut walk.pass.dead, key);
+            walk.pass.changed |= grow(&mut walk.pass.keys, key);
         }
         for m in &d.entry_moves {
             walk.keys(&m.place);

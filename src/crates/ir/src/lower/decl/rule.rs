@@ -4,7 +4,7 @@ use crate::error::IrError;
 use crate::expr::{Args, ErrorRef, Failure};
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, OfRun, R};
 use crate::lower::note::clauses;
 use crate::program::*;
 use spec_lang_syntax::Span;
@@ -39,7 +39,10 @@ impl Lowerer {
             access.push(self.access_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
             cx.pop_to(mark);
         }
+        let of_run = |what| if kind == RuleKind::Task { what } else { OfRun::Nothing };
+        cx.of_run = of_run(OfRun::Due);
         let idempotent = self.idempotent_of(&mut cx, decl)?;
+        cx.of_run = OfRun::Nothing;
         let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
         let mut guards = Vec::new();
         for clause in clauses(&decl.notes, "guard") {
@@ -59,7 +62,10 @@ impl Lowerer {
         }
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
-            _ => self.written_body(&mut cx, decl)?,
+            _ => {
+                cx.of_run = of_run(OfRun::All);
+                self.written_body(&mut cx, decl)?
+            }
         };
         let x = &mut self.prog.rules[r.index()];
         x.access = access;

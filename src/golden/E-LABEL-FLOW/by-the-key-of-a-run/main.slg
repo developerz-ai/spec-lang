@@ -1,0 +1,23 @@
+// The key of a run is made of what the task was given, so it is as secret as that, also in a task that this one calls.
+use jobs;
+
+state sent: List[Text];
+state told: List[Text];
+
+rule note_sent(key: Text) = {
+  sent.push(key); //~ E-LABEL-FLOW
+}
+
+rule note_told(key: Text) = {
+  told.push(key); //~ E-LABEL-FLOW
+}
+
+task tell() = {
+  note_told(run.key);
+}
+
+@idempotent(code)
+task send(@secret code: Text) = {
+  note_sent(run.key);
+  tell();
+}

@@ -104,6 +104,7 @@ module Spec
         when :between then type.of.kind == :time ? in_range(type.lo, type.last) { near(:times) } : number(type)
         when :word, :decimal, :exact, :float, :measured then number(type)
         when :bool then @rng.chance(1, 2)
+        when :id then @rng.between(1, 9)
         when :text, :token then text
         when :alias then draw(type.of)
         when :where then draw(type.base)

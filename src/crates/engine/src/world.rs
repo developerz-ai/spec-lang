@@ -153,6 +153,8 @@ pub enum RunId {
 pub struct Run {
     /// Its place among the starts.
     pub seq: u64,
+    /// When it was started: when it fell due, for one that a timer starts.
+    pub at: i128,
     pub args: Rc<Vec<Value>>,
     /// Which attempt of its key this is, from 1.
     pub attempt: u32,
@@ -167,9 +169,9 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn new(seq: u64, args: Rc<Vec<Value>>, attempt: u32) -> Run {
+    pub fn new(seq: u64, at: i128, args: Rc<Vec<Value>>, attempt: u32) -> Run {
         let journal = Rc::default();
-        Run { seq, args, attempt, tries: 1, began: None, due: None, journal, state: RunState::Live }
+        Run { seq, at, args, attempt, tries: 1, began: None, due: None, journal, state: RunState::Live }
     }
 
     /// It may make its next step now.

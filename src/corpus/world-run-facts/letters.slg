@@ -1,0 +1,115 @@
+// world-run-facts pins: what the body of a task may ask of its run. `run.attempt` counts the attempts with its key, from
+// 1; `run.due` is when it was started, which for a timer is when it fell due; `run.key` is what it is called by. They are
+// the same for as long as an attempt lasts, whatever the clock does.
+use jobs;
+
+type Try(attempt: Int, due: Time, at: Time, key: Text);
+
+state tries: List[Try];
+
+rule note(attempt: Int, due: Time, key: Text) = {
+  tries.push(Try(attempt, due: due, at: now(), key: key));
+}
+
+rule wait_for(t: Time) = {
+  if now() < t { fail Early; }
+}
+
+// ---- attempts ----
+
+@assume("each try is noted")
+@idempotent(n)
+@retry(3, backoff: 5s)
+task deliver(n: Int, until: Time) = {
+  note(run.attempt, due: run.due, key: run.key);
+  wait_for(until);
+}
+
+test each_try_is_an_attempt = {
+  clock.advance(2s);
+  deliver.start(7, until: 12s);
+  clock.advance(10s);
+  tries -> [
+    Try(1, due: 2s, at: 2s, key: "7"),
+    Try(2, due: 2s, at: 7s, key: "7"),
+    Try(3, due: 2s, at: 12s, key: "7"),
+  ];
+}
+
+// A direct call is one attempt, and each begins a run of its own.
+test calls_count_too = {
+  deliver(7, until: 5s) -> fail Early;
+  deliver(8, until: 5s) -> fail Early;
+  clock.advance(5s);
+  deliver(7, until: 5s);
+  tries -> [
+    Try(1, due: 0s, at: 0s, key: "7"),
+    Try(1, due: 0s, at: 0s, key: "8"),
+    Try(2, due: 5s, at: 5s, key: "7"),
+  ];
+}
+
+// One that is done is not done again.
+@given(calls_count_too)
+test a_kept_reply_is_no_attempt = {
+  deliver(7, until: 5s);
+  assert tries.size == 3;
+}
+
+// ---- names ----
+
+task nameless(until: Time) = {
+  note(run.attempt, due: run.due, key: run.key);
+  wait_for(until);
+}
+
+// Without a key each start is a run, called by its number among all starts.
+test a_run_without_a_key_has_a_number = {
+  nameless(0s);
+  nameless.start(9s);
+  assert tries.map(it.key) == ["#0", "#1"];
+  assert tries.map(it.attempt) == [1, 1];
+  assert tasks.dead.map(it.key) == ["#1"];
+}
+
+task around() = {
+  note(run.attempt, due: run.due, key: run.key);
+  nameless(0s);
+}
+
+// A task that a task calls is a part of that run, and has none of its own.
+test a_task_in_a_task_asks_of_the_same_run = {
+  nameless(0s);
+  around();
+  assert tries.map(it.key) == ["#0", "#1", "#1"];
+}
+
+// ---- when it is due ----
+
+@on(every(1h))
+@idempotent(run.due)
+task hourly() = {
+  note(run.attempt, due: run.due, key: run.key);
+}
+
+test one_run_for_each_time = {
+  clock.advance(2h);
+  tries -> [Try(1, due: 1h, at: 1h, key: "1h"), Try(1, due: 2h, at: 2h, key: "2h")];
+  // The run of two o'clock is done, whoever starts it.
+  hourly();
+  hourly.start();
+  assert tries.size == 2;
+}
+
+// ---- a step for each ----
+
+@idempotent(n)
+task both(n: 0..=3) = {
+  note(run.attempt, due: run.due, key: run.key);
+  note(run.attempt, due: run.due, key: run.key);
+}
+
+// Time passes between the two steps, and the process stops there.
+law an_attempt_stays_the_same(t: Trace[both | crash]) =
+  t.states.all(w => w.tries.size == t.states.first.tries.size
+    or w.tries.drop(t.states.first.tries.size).all(it.attempt == 1 and it.due <= it.at));

@@ -107,6 +107,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task`; C++ refuses it | yes | world-retry |
 | `@idempotent`; the printers refuse it on a `task` | yes | world-idempotent, world-retry |
+| `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |

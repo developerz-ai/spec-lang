@@ -22,6 +22,9 @@ impl Interp<'_> {
         let name = prog.effect_name(e);
         let params = prog.effect_op(e).and_then(|op| op.params.as_deref()).unwrap_or(&[]);
         let args = self.effect_args(&name, params, args, span)?;
+        if let Some(op) = prog.effect_op(e).and_then(|op| op.native).filter(|op| op.is_of_a_run()) {
+            return self.of_run(op, span);
+        }
         if let Frame::Task(_) = self.machine.frame {
             return self.step_of_task(|it| it.perform(e, args, span));
         }

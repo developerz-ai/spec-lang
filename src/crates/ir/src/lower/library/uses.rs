@@ -5,11 +5,12 @@ use crate::expr::Effect;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
-use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::cx::{BodyKind, Cx, OfRun, R};
 use crate::lower::names::{Core, Named, nearest};
 use crate::lower::note::core_notes;
 use crate::lower::scope::{Binding, LookupError};
 use crate::names::NameTarget;
+use crate::native::EngineOp;
 use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -65,7 +66,16 @@ impl Lowerer {
                 if called { format!("`{written}` is read, not called") } else { format!("write `{written}(...)`") };
             return Err(IrError::error("E-NAME-KIND", span, msg));
         }
+        let is_asked = match o.native {
+            Some(op) if op.is_of_a_run() => {
+                cx.of_run == OfRun::All || cx.of_run == OfRun::Due && op == EngineOp::RunDue
+            }
+            _ => true,
+        };
         let wrong = match o.kind {
+            _ if !is_asked => {
+                Some("a fact of a run: only the body of a task asks it, and `run.due` its `@idempotent` too")
+            }
             OpKind::Rule if !matches!(cx.body, BodyKind::Rule | BodyKind::Task) => {
                 Some("an effect: only a rule or a task sends it")
             }

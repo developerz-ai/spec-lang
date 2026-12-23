@@ -3,6 +3,7 @@
 //! does with it. A form inside a body is refused by the arm that meets it.
 
 use super::R;
+use super::handlers::is_of_the_engine;
 use super::instance::is_claimed;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
@@ -183,6 +184,9 @@ pub(super) fn handler(h: &ir::Handler) -> R<()> {
     let ir::Handler { info, labels: _, ops, triggers, pretend: _ } = h;
     declaration(info)?;
     none((!triggers.is_empty()).then_some(info.name_span), "a trigger inside a handler")?;
+    if is_of_the_engine(h) {
+        return Ok(());
+    }
     for op in ops {
         let ir::HandlerOp { name: _, kind: _, generics, params, result: _, uses: _, fails, open, native, span } = op;
         none(generics.first().map(|g| g.span), "generic parameters")?;

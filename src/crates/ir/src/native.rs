@@ -86,9 +86,17 @@ impl EngineOp {
     /// Whether the interpreter performs it. A program that names another is refused where it does.
     pub fn is_performed(self) -> bool {
         use EngineOp::*;
+        if self.is_of_a_run() {
+            return true;
+        }
         let clock = matches!(self, ClockNow | ClockAt | ClockAdvance);
         let faults = matches!(self, StoreConflict | NetDrop | NetDuplicate | Crash);
         clock || faults || matches!(self, IdFresh | RandomInt | RandomToken | RandomSeed | TasksDrain | TasksDead)
+    }
+
+    /// A fact of the run whose body asks: it is the same for as long as an attempt lasts, so reading it is no step.
+    pub fn is_of_a_run(self) -> bool {
+        matches!(self, EngineOp::RunAttempt | EngineOp::RunDue | EngineOp::RunKey)
     }
 }
 

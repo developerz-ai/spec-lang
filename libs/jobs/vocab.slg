@@ -1,6 +1,18 @@
 // jobs: when a rule or a task is due by a calendar. `task`, `every`, `@retry` and `@idempotent` are of every program.
 // The time 0 is 1970-01-01 00:00 UTC, a Thursday.
 
+@why("the run whose body asks: the same for as long as an attempt lasts, so reading it is no step")
+handler run {
+  @why("how often its key was tried, from 1: tries, starts and the calls of a test alike")
+  fn attempt -> Int = foreign engine "run.attempt";
+
+  @why("when it was started; for a timer, when it fell due")
+  fn due -> Time = foreign engine "run.due";
+
+  @why("what it is called by, as in `tasks.dead`: its `@idempotent` key, or the number of its start")
+  fn key -> Text = foreign engine "run.key";
+}
+
 @why("once a day, at this time of the day")
 @allows(on)
 note daily(at: TimeOfDay, zone: Zone = "UTC") = next_daily;

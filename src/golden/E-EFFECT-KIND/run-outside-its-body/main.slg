@@ -1,0 +1,29 @@
+// `run.attempt` is of the run whose body asks. Nothing else has one, and what decides whether there is a run cannot ask it.
+use jobs;
+
+state n: Int = 0;
+
+rule count() = {
+  n = n + run.attempt; //~ E-EFFECT-KIND
+}
+
+fn tries() -> Int = run.attempt; //~ E-EFFECT-KIND
+
+@guard(run.attempt < 3 else Enough) //~ E-EFFECT-KIND
+task guarded() = {
+  count();
+}
+
+@idempotent(run.key) //~ E-EFFECT-KIND
+task named() = {
+  count();
+}
+
+@idempotent(run.due)
+task once_a_time() = {
+  count();
+}
+
+test none_here = {
+  assert run.attempt == 1; //~ E-EFFECT-KIND
+}

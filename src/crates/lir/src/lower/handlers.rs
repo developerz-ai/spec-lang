@@ -6,6 +6,12 @@ use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 
+/// Whether the toolchain performs all of it. Like the handlers of core it has no operation here, and a use of one is
+/// refused where it stands.
+pub(super) fn is_of_the_engine(h: &ir::Handler) -> bool {
+    h.ops.iter().all(|o| o.native.is_some())
+}
+
 pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handler> {
     let prog = low.prog;
     let h = prog.handler(id);
@@ -13,7 +19,7 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
     let library = prog.declared_by(&h.info).to_string();
     let decl = format!("handler {library}.{}", h.info.name);
     let mut ops = Vec::new();
-    for o in &h.ops {
+    for o in h.ops.iter().filter(|_| !is_of_the_engine(h)) {
         let params = match &o.params {
             Some(ps) => {
                 let mut t = Code::new(low, decl.clone());

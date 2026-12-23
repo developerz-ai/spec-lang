@@ -3,6 +3,7 @@
 export * from "./bytes.ts";
 export * from "./collections.ts";
 export * from "./failure.ts";
+export * from "./identity.ts";
 export * from "./int.ts";
 export * from "./program.ts";
 export * from "./text.ts";

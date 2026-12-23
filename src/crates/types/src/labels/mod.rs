@@ -116,6 +116,8 @@ struct Pass<'p> {
     applied: Flow,
     /// What a run that failed leaves in `tasks.dead`: its key, and the data of its error.
     dead: Flow,
+    /// What the keys of runs are made of. `run.key` may be that of any: a task that a task calls asks of the same run.
+    keys: Flow,
     /// What a record or a sum holds, its fields' fields too.
     whole: BTreeMap<TypeId, LabelSet>,
     steps: Steps,
@@ -158,6 +160,7 @@ impl<'p> Pass<'p> {
             consts: vec![Flow::NONE; p.consts.len()],
             applied: Flow::NONE,
             dead: Flow::NONE,
+            keys: Flow::NONE,
             whole: BTreeMap::new(),
             steps: Steps::default(),
             changed: false,
@@ -313,7 +316,11 @@ impl<'p> Pass<'p> {
     /// What the operation of a handler gives.
     fn answer(&mut self, handler: HandlerId, op: u32) -> Flow {
         let Some(op) = self.p.handler(handler).ops.get(op as usize) else { return Flow::NONE };
-        let dead = if op.native == Some(EngineOp::TasksDead) { self.dead } else { Flow::NONE };
-        op.result.as_ref().map_or(dead, |ty| dead.join(self.typed_as(ty, op.span)))
+        let of_runs = match op.native {
+            Some(EngineOp::TasksDead) => self.dead,
+            Some(EngineOp::RunKey) => self.keys,
+            _ => Flow::NONE,
+        };
+        op.result.as_ref().map_or(of_runs, |ty| of_runs.join(self.typed_as(ty, op.span)))
     }
 }

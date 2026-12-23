@@ -260,10 +260,11 @@ impl Interp<'_> {
     }
 
     fn new_run(&mut self, key: RunKey, args: Rc<Vec<Value>>, attempt: u32) {
+        let now = self.world.now;
         let flight = Rc::make_mut(&mut self.world.flight);
         let seq = flight.drawn.starts;
         flight.drawn.starts += 1;
-        flight.runs.insert(key, Run::new(seq, args, attempt));
+        flight.runs.insert(key, Run::new(seq, now, args, attempt));
     }
 
     // ---- turns ----
@@ -408,6 +409,22 @@ impl Interp<'_> {
         }
     }
 
+    /// `run.attempt`, `run.due`, `run.key`: of the run whose body asks, and in its key when it would be due.
+    pub(crate) fn of_run(&mut self, op: EngineOp, span: Span) -> Halted<Value> {
+        let run = match &self.machine.frame {
+            Frame::Task(frame) => self.world.flight.runs.get(&frame.run).map(|run| (&frame.run, run)),
+            _ => None,
+        };
+        match (op, run) {
+            (EngineOp::RunAttempt, Some((_, run))) => Ok(Value::Int(run.attempt.into())),
+            (EngineOp::RunKey, Some((key, _))) => Ok(Value::Text(key_text(self.prog, key).into())),
+            (EngineOp::RunDue, Some((_, run))) => Ok(Value::Time(run.at)),
+            // The key of a run that is about to start.
+            (EngineOp::RunDue, None) => Ok(Value::Time(self.world.now)),
+            _ => Err(Halt::unsupported(span, format!("`{}`", op.symbol()))),
+        }
+    }
+
     /// The runs that ended in failure, each a `Dead`.
     fn dead(&mut self, span: Span) -> Halted<Value> {
         let p = self.prog;
@@ -416,10 +433,7 @@ impl Interp<'_> {
         let ty = ty.ok_or_else(|| Halt::unsupported(span, "`tasks.dead`"))?;
         let text = |s: String| Value::Text(s.into());
         let one = |dead: &crate::world::Dead| {
-            let key = match &dead.run.id {
-                RunId::Keyed(v) => crate::display::exact(p, v),
-                RunId::Fresh(n) => format!("#{n}"),
-            };
+            let key = key_text(p, &dead.run);
             let task = p.qualified(&p.rule(dead.run.task).info);
             let error = crate::display::exact(p, &Value::Failure(dead.error.clone()));
             // As it stands behind `fail`.
@@ -429,6 +443,14 @@ impl Interp<'_> {
             Value::Record(ty, Rc::new(fields))
         };
         Ok(Value::list(self.world.flight.dead.iter().map(one).collect()))
+    }
+}
+
+/// How a run is called: by its key, or by the number of its start.
+fn key_text(p: &Program, run: &RunKey) -> String {
+    match &run.id {
+        RunId::Keyed(v) => crate::display::exact(p, v),
+        RunId::Fresh(n) => format!("#{n}"),
     }
 }
 

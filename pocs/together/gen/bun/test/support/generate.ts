@@ -148,6 +148,7 @@ export class Draw implements Digits {
     const end = this.left === 0 && this.source.recursion.holds(type);
     if (type instanceof rt.UnitType) return null;
     if (type instanceof rt.BoolType) return rng.chance(1, 2);
+    if (type instanceof rt.IdType) return rng.between(1n, 9n);
     if (type instanceof rt.RangeType) return this.range(type, () => this.near("ints"));
     if (type instanceof rt.IntType) return this.int();
     if (type instanceof rt.TextType) return this.text();
