@@ -431,7 +431,7 @@ test falls_one_second = {
 
 A place is its two fields and each is moved by itself, because `+` on a record would be a second meaning of `+` that a reader has to look up ([03](03-types-and-claims.md#limits)). A thing in the world is an `Id[Entity]`, and what it is made of are the components that have a row for it, so a test gives the rows and asks for them like those of any map.
 
-`component` and `system` run ([`libs/game`](../../libs/game/README.md)); `@post`, `@within` with `per:` and `@alloc` on a system do not.
+What is noted on a system holds for each thing it is done to ([`libs/game`](../../libs/game/README.md)): `@post` and `@alloc(none)` are checked, and `@within(0.5ms, per: 10_000)` is stated: ten thousand things take no longer than that together.
 
 ## Kubernetes service
 

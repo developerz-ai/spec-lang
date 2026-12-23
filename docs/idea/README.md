@@ -112,8 +112,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
-| `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
-| `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
+| `@within(d)` on a `rule` or a `fn`, `@within(d, per: 10_000)` for so many calls together: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
+| `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
 | `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |

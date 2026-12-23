@@ -275,10 +275,11 @@ pub struct Budget {
     pub no_alloc: Option<Span>,
 }
 
-/// `@within(20us, per: frame, over: stop)`, in nanoseconds.
+/// `@within(20us)` `@within(0.5ms, per: 10_000)` `@within(30s, over: stop)`, in nanoseconds.
 #[derive(Clone, Debug)]
 pub struct Within {
     pub limit: i128,
+    /// So many calls take no longer than that together; without it each one.
     pub per: Option<i128>,
     pub over: Over,
     pub span: Span,

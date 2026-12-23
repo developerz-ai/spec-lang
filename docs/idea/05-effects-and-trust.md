@@ -44,7 +44,7 @@ rule frame(dt: Time) = {
   submit();
 }
 
-@within(4ms, per: 10_000)
+@within(4ms)
 @alloc(none)
 rule simulate(dt: Time) = ?simulate;
 ```

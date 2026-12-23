@@ -156,24 +156,20 @@ fn world(name: &str, change: impl Fn(String) -> String) -> Json {
 }
 
 #[test]
-fn a_task_that_stops_has_no_result_and_its_budget_is_per_attempt() {
-    let budget = |task: &str, per, over| {
+fn a_task_that_stops_has_no_result() {
+    let budget = |task: &str, over| {
         let (mut lir, ticks) = vectors::unexpanded(&world("tasks", |s| s)).unwrap();
         let task = lir.rules.iter_mut().find(|r| r.info.name == task).unwrap();
-        task.budget.within = Some(Within { limit: 5, per, over });
+        task.budget.within = Some(Within { limit: 5, per: None, over });
         expand(&mut lir, ticks).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
     };
-    assert!(budget("goes_on", None, Over::Stop).is_ok());
+    assert!(budget("goes_on", Over::Stop).is_ok());
     // Three tasks call `walk`. With a budget that ends it, it has a run of its own, and they are refused too.
-    for (task, per, over, why, callers) in
-        [("walk", None, Over::Stop, "a task with a result", 3), ("goes_on", Some(10), Over::Refuse, "per: ..", 0)]
-    {
-        let refused = budget(task, per, over).unwrap_err();
-        assert!(refused.iter().all(|(code, _)| *code == "E-UNSUPPORTED"), "{refused:?}");
-        let (calls, own): (Vec<_>, Vec<_>) = refused.iter().partition(|(_, why)| why.contains("a run of its own"));
-        assert_eq!((calls.len(), own.len()), (callers, 1), "{task}: {refused:?}");
-        assert!(own[0].1.contains(why), "{refused:?}");
-    }
+    let refused = budget("walk", Over::Stop).unwrap_err();
+    assert!(refused.iter().all(|(code, _)| *code == "E-UNSUPPORTED"), "{refused:?}");
+    let (calls, own): (Vec<_>, Vec<_>) = refused.iter().partition(|(_, why)| why.contains("a run of its own"));
+    assert_eq!((calls.len(), own.len()), (3, 1), "{refused:?}");
+    assert!(own[0].1.contains("a task with a result"), "{refused:?}");
 }
 
 #[test]

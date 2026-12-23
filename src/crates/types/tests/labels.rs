@@ -156,3 +156,19 @@ fn a_program_without_labels_costs_nothing() {
     let checked = Checked::typed(p).unwrap();
     assert!(checked.labels.is_empty());
 }
+
+/// Which user it is tells nothing of them.
+#[test]
+fn an_id_has_nothing_of_what_it_names() {
+    let p = program(&format!(
+        "{TYPES}
+state by_id: Map[Id[User], User];
+fn known(a: Id[User], b: Id[User]) -> Bool = a == b or a in by_id;
+fn shown(a: Id[User]) -> Text = \"{{a}}\";"
+    ));
+    let (labels, errors) = read(&p);
+    assert!(errors.is_empty(), "{errors:?}");
+    for open in ["a == b", "a in by_id", "\"{a}\""] {
+        assert_eq!(of(&p, &labels, open), "", "{open}");
+    }
+}

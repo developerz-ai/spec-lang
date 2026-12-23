@@ -685,7 +685,7 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task.
+Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result.
 
 Settled and not lowered yet, refused the same way: a call, from a task, of a task with `@retry` or `@idempotent` ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)).
 

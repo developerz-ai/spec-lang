@@ -60,7 +60,7 @@ Callers never change when the body does.
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
-| `@within(limit)` `@alloc(none)` | time and memory budgets |
+| `@within(limit)` `@alloc(none)` | time and memory budgets; `@within(0.5ms, per: 10_000)`: so many calls together |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |

@@ -23,7 +23,7 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
                     NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
                 }
                 // Of a declared type, whose claim `check` has asked: `http.post("/orders/pay")`.
-                ir::NoteValue::Value(ir::Expr { kind: ir::ExprKind::Text(t), .. }) => NoteValue::Text(t.clone()),
+                ir::NoteValue::Value(e) if let Some(value) = literal(e) => value,
                 ir::NoteValue::Bool(_)
                 | ir::NoteValue::Name(_)
                 | ir::NoteValue::Value(_)
@@ -36,6 +36,18 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
             Ok(NoteArg { param: a.param.clone(), value })
         })
         .collect()
+}
+
+/// A text, a whole number or a length of time, which is in nanoseconds.
+fn literal(e: &ir::Expr) -> Option<NoteValue> {
+    Some(match &e.kind {
+        ir::ExprKind::Text(t) => NoteValue::Text(t.clone()),
+        ir::ExprKind::Int(n) => NoteValue::Int(*n),
+        ir::ExprKind::Num(n) if matches!(n.suffix, ir::num::Suffix::Time(_)) => {
+            NoteValue::Quantity { value: n.whole().ok()?, unit: "ns".into() }
+        }
+        _ => return None,
+    })
 }
 
 pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {

@@ -196,7 +196,7 @@ impl Lowerer {
     }
 
     /// `e`, or of a constant what it stands for.
-    fn literal(&mut self, m: ModuleId, e: &ast::Expr) -> R<Expr> {
+    pub(super) fn literal(&mut self, m: ModuleId, e: &ast::Expr) -> R<Expr> {
         let value = self.lower_expr(&mut Cx::new(m, BodyKind::Value), e)?;
         Ok(if let ExprKind::Const(c) = value.kind { self.prog.constant(c).value.clone() } else { value })
     }

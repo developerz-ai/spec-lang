@@ -1,4 +1,5 @@
 seats
+game-movement
 kubernetes-service
 pid-controller
 kernel-page-allocator
@@ -8,6 +9,7 @@ feature-flag
 audit-log
 leader-lease
 web
+mobile
 desktop
 devops
 embedded

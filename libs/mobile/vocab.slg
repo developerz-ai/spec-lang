@@ -1,0 +1,25 @@
+// mobile: a program on a phone, which writes what it keeps without asking anybody and meets its other copies later.
+
+use vocab;
+use web.entity;
+
+handler location {
+  @why("the phone says where it is. How often is a wish: one that sleeps says it late, or not at all")
+  @allows(on)
+  note update(every: Time where self > 0s);
+}
+
+@why("the phone asks its owner for what the trigger needs, once and in these words; after a no the rule is never called")
+@allows(rule)
+note permission(why: Text[1..=200]);
+
+@why("each device writes the row it has, reached or not; `merge(mine, theirs)` makes one of two copies when they meet")
+@allows(entity)
+note sync(merge: Name) {
+  @why("a copy that another device of `by` sent: it may come late, twice, and in any order")
+  @access(true)
+  @uses(this[copy.id].write)
+  pub rule receive(by: Id[User], copy: this) = {
+    this[copy.id] = if copy.id in this then merge(this[copy.id], copy) else copy;
+  }
+}

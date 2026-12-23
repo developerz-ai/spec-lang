@@ -248,6 +248,10 @@ impl<'p> Pass<'p> {
 
     /// All that a value of type `t` holds: whoever prints or compares it reads every field.
     fn whole(&mut self, t: &Type) -> LabelSet {
+        // An `Id[Run]` says which run, and has nothing of it.
+        if let Type::Id(_) = t {
+            return LabelSet::NONE;
+        }
         let inside = t.inside().into_iter().fold(LabelSet::NONE, |out, x| out.join(self.whole(x)));
         let own = match t {
             Type::Named(id, _) => self.whole_type(*id),
