@@ -1,0 +1,20 @@
+state left: Int = 5;
+
+@guard(n > 0 else Nothing)
+rule take(n: Int) -> Int = {
+  if left < n {
+    return Err(TooLittle); //~ E-TYPE-MISMATCH
+  }
+  left = left - n;
+  return left;
+}
+
+rule all() -> Int = {
+  return Ok(left); //~ E-TYPE-MISMATCH
+}
+
+test too_much = {
+  take(9) -> Err(TooLittle(4)); //~ E-TYPE-MISMATCH
+}
+
+law never_nothing(t: Trace[take]) = t.steps.all(s => s.reply != Err(Nothing)); //~ E-TYPE-MISMATCH

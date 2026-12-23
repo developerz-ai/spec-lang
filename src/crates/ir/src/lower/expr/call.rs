@@ -65,6 +65,9 @@ impl Lowerer {
                 }
                 Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
                 Ok(Named::Core(Core::Id)) => return self.lower_made(cx, Callee::Id, args, span),
+                Ok(Named::Core(k @ (Core::Ok | Core::Err))) if let [ast::Arg { name: None, value, .. }] = args => {
+                    return Err(self.no_value(matches!(k, Core::Err), value, span));
+                }
                 Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
                     return self.bound_call(cx, self.core_variant(k), args, span);
                 }
@@ -259,6 +262,25 @@ impl Lowerer {
             out.push((self.lower_expr(cx, k)?, self.lower_expr(cx, v)?));
         }
         Ok(Expr::new(ExprKind::MapOf(out), span))
+    }
+
+    /// `Ok(v)` and `Err(e)`, which a pattern finds in a reply. A body and a test say the value itself, or `fail`.
+    fn no_value(&self, is_err: bool, inside: &ast::Expr, span: Span) -> IrError {
+        let before = self.prog.sources.get(span.file).and_then(|f| f.text.get(..span.lo as usize)).unwrap_or("");
+        let before = before.trim_end();
+        let (inside, whole) = (self.prog.snippet(inside.span), self.prog.snippet(span));
+        if before.ends_with("==") || before.ends_with("!=") {
+            let what = "a reply is no value that `==` compares";
+            return IrError::error("E-TYPE-MISMATCH", span, what)
+                .with_note(format!("a pattern asks what it is: `s.reply.is({whole})`"));
+        }
+        if !is_err {
+            return IrError::error("E-TYPE-MISMATCH", span, "a call gives its value as it is").with_edit(span, inside);
+        }
+        // `return Err(Short);` is `fail Short;`.
+        let lo = before.strip_suffix("return").and_then(|kept| u32::try_from(kept.len()).ok()).unwrap_or(span.lo);
+        IrError::error("E-TYPE-MISMATCH", span, "a refusal is no value: it is a `fail`")
+            .with_edit(Span { lo, ..span }, format!("fail {inside}"))
     }
 
     pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {

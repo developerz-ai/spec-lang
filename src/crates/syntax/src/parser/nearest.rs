@@ -5,6 +5,7 @@
 //! An edit is offered only after the parser has read the declaration with
 //! it and the error was gone: a guess that is not legal is never shown.
 
+use super::theirs::is_arithmetic;
 use super::{Parser, read};
 use crate::diag::Diagnostic;
 use crate::kinds::kind_meant;
@@ -16,19 +17,25 @@ use crate::token::{Punct, Token, TokenKind};
 const HELPED: usize = 32;
 
 /// One legal form that may be meant.
-struct Guess {
+pub(super) struct Guess {
     help: String,
     /// Empty when the form is known, but not what to put in it.
     edits: Vec<(Span, String)>,
 }
 
 impl Guess {
-    fn say(help: &str) -> Self {
+    pub(super) fn say(help: &str) -> Self {
         Guess { help: help.to_string(), edits: Vec::new() }
     }
 
-    fn edit(help: &str, edits: Vec<(Span, String)>) -> Self {
+    pub(super) fn edit(help: &str, edits: Vec<(Span, String)>) -> Self {
         Guess { help: help.to_string(), edits }
+    }
+
+    /// For a form that is certain: what is said of it holds too where another error keeps its edit from being enough.
+    pub(super) fn or_said(self) -> Vec<Self> {
+        let said = Guess::say(&self.help);
+        vec![self, said]
     }
 }
 
@@ -101,14 +108,20 @@ impl Parser<'_> {
         let earlier = self.errors.iter().take(nth).filter(|e| e.span.lo as usize >= lo).count();
         let next = read(self.file, &text, false).errors.into_iter().nth(earlier);
         // Counted from the end, because the edits move what follows them.
-        let rest = hi.saturating_sub(self.tok().span.hi as usize);
-        next.is_none_or(|e| text.len().saturating_sub(e.span.lo as usize) < rest)
+        let here = self.tok().span;
+        let rest = hi.saturating_sub(here.hi as usize);
+        // What begins where a word at the cursor ends is later; the end of the text is as long as nothing.
+        let later = if here.lo < here.hi { rest + 1 } else { rest };
+        next.is_none_or(|e| text.len().saturating_sub(e.span.lo as usize) < later)
     }
 
     fn guesses(&self) -> Vec<Guess> {
         let found = self.tok();
         let before = |n: usize| self.pos.checked_sub(n).map(|i| self.nth(i));
-        let Some(prev) = before(1) else { return self.foreign_character(found) };
+        let Some(prev) = before(1) else {
+            let theirs = self.of_another_language();
+            return if theirs.is_empty() { self.foreign_character(found) } else { theirs };
+        };
         let word = self.text_of(prev);
         if ["own", "ref", "mut"].contains(&word) && ends_expr(found.kind) {
             return vec![Guess::say(&format!(
@@ -118,13 +131,13 @@ impl Parser<'_> {
         if let Some(said) = self.unfinished(word, prev, found) {
             return vec![said];
         }
-        let foreign = self.foreign_kind();
-        if !foreign.is_empty() {
-            return foreign;
+        for foreign in [self.of_another_language(), self.foreign_kind()] {
+            if !foreign.is_empty() {
+                return foreign;
+            }
         }
         let is = |t: Token, p: Punct| t.kind == TokenKind::Punct(p);
         let joined = prev.span.hi == found.span.lo;
-        let increment = vec![Guess::say("there is no `+=` or `++`: write `x = x + 1;`")];
         match found.kind {
             TokenKind::Error(_) => return self.foreign_character(found),
             _ if is(prev, Punct::RBrace) && before(2).is_some_and(|t| is(t, Punct::LBrace)) => {
@@ -142,9 +155,9 @@ impl Parser<'_> {
                     vec![(prev.span.to(found.span), "=".to_string())],
                 )];
             }
-            TokenKind::Punct(Punct::Eq) if is_arithmetic(prev) && joined => return increment,
+            TokenKind::Punct(Punct::Eq) if is_arithmetic(prev) && joined => return vec![self.increment(self.pos - 1)],
             TokenKind::Punct(Punct::Semi) if is_arithmetic(prev) && before(2).is_some_and(|t| t.kind == prev.kind) => {
-                return increment;
+                return vec![self.increment(self.pos - 2)];
             }
             TokenKind::Punct(Punct::Eq) if self.is_in_given() => {
                 let edit = vec![(found.span, "->".to_string())];
@@ -244,16 +257,26 @@ impl Parser<'_> {
         }
     }
 
+    pub(super) fn begins_like_another_language(&self) -> bool {
+        kind_meant(self.text_of(self.nth(self.kind_word()))).is_some()
+    }
+
+    /// The word of the declaration that says its kind: `struct` of `pub struct Cup`.
+    pub(super) fn kind_word(&self) -> usize {
+        let start = self.trail.start;
+        start + usize::from(["pub", "export"].contains(&self.text_of(self.nth(start))))
+    }
+
     /// The declaration begins with a word that another language has for its kind.
     fn foreign_kind(&self) -> Vec<Guess> {
-        let mut at = self.trail.start;
-        if self.text_of(self.nth(at)) == "pub" {
-            at += 1;
-        }
+        let at = self.kind_word();
         let word = self.nth(at);
         let Some((ours, form)) = kind_meant(self.text_of(word)).filter(|_| at < self.pos) else { return Vec::new() };
         let help = format!("there is no `{}` here: write {form}", self.text_of(word));
-        vec![Guess::edit(&help, vec![(word.span, ours.to_string())]), Guess::say(&help)]
+        // `static mut CUPS` is one word here.
+        let is_mut = at + 1 == self.pos && self.text_of(self.tok()) == "mut";
+        let span = if is_mut { word.span.to(self.tok().span) } else { word.span };
+        Guess::edit(&help, vec![(span, ours.to_string())]).or_said()
     }
 
     /// `{}` and `[:]`, by the type that stands before it.
@@ -352,10 +375,6 @@ impl Parser<'_> {
 fn arm(found: Token) -> Guess {
     let help = "an arm is `pattern => value;`, a lambda `x => value`";
     Guess::edit(help, vec![(found.span, "=>".to_string())])
-}
-
-fn is_arithmetic(t: Token) -> bool {
-    matches!(t.kind, TokenKind::Punct(Punct::Plus | Punct::Minus | Punct::Star | Punct::Slash))
 }
 
 /// Tokens that go on after an expression, or end it: before one a name has to stand.

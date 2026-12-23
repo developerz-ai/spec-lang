@@ -1,0 +1,90 @@
+parse   error    12 errors
+  error[E-PARSE]: expected a name, found `(`
+    --> <dir>/main.slg:1:5-1:6
+    |
+  1 | test("adds up", () => {}); //~ E-PARSE
+    |     ^
+     = a test is a declaration with a name: `test adds_up = { assert total() == 11; }`
+  error[E-PARSE]: expected a name, found `:`
+    --> <dir>/main.slg:3:22-3:23
+    |
+  3 | interface Item { name: string; } //~ E-PARSE
+    |                      ^
+     = edit: replace `interface` with `type`
+     = edit: replace ` { ` with `(`
+     = edit: replace `; }` with `);`
+     = there is no `interface` here: write `type Order(cups: Int);`
+  error[E-PARSE]: expected an expression, found `]`
+    --> <dir>/main.slg:5:18-5:19
+    |
+  5 | state cart: Item[] = []; //~ E-PARSE
+    |                  ^
+     = edit: replace `Item[]` with `List[Item]`
+     = a list of them is `List[Item]`
+  error[E-PARSE]: expected `;`, `{` or `=`, found name `first`
+    --> <dir>/main.slg:7:17-7:22
+    |
+  7 | export function first(n: Int) -> Int = n; //~ E-PARSE
+    |                 ^^^^^
+     = edit: replace `export ` with `pub `
+     = edit: replace `function` with `fn`
+     = `pub` lets other modules name it
+  error[E-PARSE]: expected `;`, found name `twice`
+    --> <dir>/main.slg:10:9-10:14
+     |
+  10 |   const twice = n * 2; //~ E-PARSE
+     |         ^^^^^
+     = edit: replace `const` with `let`
+     = a name in a body is a `let`, or a `var` when it changes
+  error[E-PARSE]: expected a name, found `(`
+    --> <dir>/main.slg:16:7-16:8
+     |
+  16 |   for (const x of xs) { //~ E-PARSE
+     |       ^
+     = edit: replace `(const x of` with `x in`
+     = edit: delete `)`
+     = it is `for x in xs { .. }`
+  error[E-PARSE]: expected an expression, found `=`
+    --> <dir>/main.slg:25:8-25:9
+     |
+  25 |     n += x; //~ E-PARSE
+     |        ^
+     = edit: replace `+=` with `= n +`
+     = there is no `+=` or `++`: write `x = x + 1;`
+  error[E-PARSE]: expected an expression, found `;`
+    --> <dir>/main.slg:26:8-26:9
+     |
+  26 |     n++; //~ E-PARSE
+     |        ^
+     = edit: replace `++` with ` = n + 1`
+     = there is no `+=` or `++`: write `x = x + 1;`
+  error[E-PARSE]: expected an expression, found `=`
+    --> <dir>/main.slg:27:8-27:9
+     |
+  27 |     n -= x - 1; //~ E-PARSE
+     |        ^
+     = edit: replace `-=` with `= n -`
+     = edit: insert `(` at 27:10
+     = edit: insert `)` at 27:15
+     = there is no `+=` or `++`: write `x = x + 1;`
+  error[E-PARSE]: expected an expression, found `=`
+    --> <dir>/main.slg:32:33-32:34
+     |
+  32 | fn is_one(n: Int) -> Bool = n === 1; //~ E-PARSE
+     |                                 ^
+     = edit: replace `===` with `==`
+     = `==` and `!=` compare whole values of one type
+  error[E-PARSE]: expected `;`, found `?`
+    --> <dir>/main.slg:34:37-34:38
+     |
+  34 | fn known(n: Option[Int]) -> Int = n ?? 0; //~ E-PARSE
+     |                                     ^
+     = edit: replace `??` with `else`
+     = a value for one that is missing: `x else 0`
+  error[E-PARSE]: expected `;`, found name `Cup`
+    --> <dir>/main.slg:36:23-36:26
+     |
+  36 | fn cup() -> Cup = new Cup(1); //~ E-PARSE
+     |                       ^^^
+     = edit: delete `new `
+     = a value is made by the name of its type: `Item("tea", price: 3)`

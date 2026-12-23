@@ -1,0 +1,23 @@
+type Size = Small | Large;
+
+secret = 7; //~ E-PARSE
+
+fn sign(n: Int) -> Text = {
+  if n < 0 { return "-"; }
+  elif n > 0 { return "+"; } //~ E-PARSE
+  return "0";
+}
+
+fn word(s: Size) -> Text = {
+  match s {
+    Small: "small"; //~ E-PARSE
+    Large => return "large"; //~ E-PARSE
+  }
+}
+
+fn capped(n: Int) -> Int = {
+  if n > 9: return 9; //~ E-PARSE
+  return n;
+}
+
+fn doubled(xs: List[Int]) -> List[Int] = xs.map(lambda x: x * 2); //~ E-PARSE

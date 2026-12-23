@@ -18,6 +18,7 @@ mod nearest;
 mod part;
 mod recover;
 mod stmt;
+mod theirs;
 
 pub use part::{parse_args, parse_arms, parse_body, parse_notes, parse_params, parse_stmts};
 
@@ -226,9 +227,9 @@ impl<'a> Parser<'a> {
     fn no_name(&self) -> Diagnostic {
         let (t, e) = (self.tok(), self.expected("a name"));
         let word = self.text_of(t);
-        // `let mut x` has a nearest legal form of its own.
-        let is_let_mut =
-            || word == "mut" && self.pos.checked_sub(1).is_some_and(|i| self.text_of(self.nth(i)) == "let");
+        // `let mut x` and `static mut X` have a nearest legal form of their own.
+        let before = || self.pos.checked_sub(1).map(|i| self.text_of(self.nth(i)));
+        let is_let_mut = || word == "mut" && matches!(before(), Some("let" | "static"));
         if t.kind != TokenKind::Word || is_let_mut() {
             return e;
         }

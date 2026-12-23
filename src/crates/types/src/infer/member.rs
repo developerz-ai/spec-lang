@@ -3,12 +3,12 @@
 
 use super::Body;
 use super::expr::Goal;
-use super::say::Why;
+use super::say::{Why, in_text, receiver};
 use crate::Member;
 use crate::dim;
 use crate::offer::members_of;
 use crate::ty::{Type, TypeArg, erase};
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
     Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, ModuleId, OpKind, Param, RuleId, Scale, StateId, Ty,
@@ -53,6 +53,12 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("uniq", "distinct"),
     ("unique", "distinct"),
     ("delete", "remove"),
+    ("sortBy", "sort"),
+    ("sort_by_key", "sort"),
+    ("sorted", "sort"),
+    ("orderBy", "sort"),
+    ("order_by", "sort"),
+    ("push_back", "push"),
     ("toList", "list"),
     ("to_list", "list"),
 ];
@@ -434,6 +440,44 @@ impl<'p> Body<'_, 'p> {
         Some((head, sig))
     }
 
+    /// A member of another language that is no member here, as the text that says the same.
+    fn written_elsewhere(&self, e: &Expr, recv: &Expr, t: &Type, name: &str) -> Option<(Edit, String)> {
+        let args = if let ExprKind::Method { args, .. } = &e.kind { args.as_slice() } else { &[] };
+        let src = self.p.snippet(recv.span);
+        let before = receiver(recv, src);
+        let whole = |text: String| Edit { span: e.span, text };
+        Some(match (name, args) {
+            ("iter" | "into_iter" | "iter_mut" | "collect" | "to_vec" | "clone" | "cloned" | "copied" | "copy", []) => {
+                let member = Span { lo: recv.span.hi, ..e.span };
+                let says = format!("nobody walks or copies a value by hand here: `{name}` is left out");
+                (Edit { span: member, text: String::new() }, says)
+            }
+            ("to_string" | "toString" | "to_s" | "str", []) => {
+                (whole(format!("\"{}\"", in_text(src)?)), "a value is written into a text in braces".into())
+            }
+            ("is_empty" | "isEmpty" | "empty", []) if self.names_of(t).iter().any(|n| n == "size") => {
+                (whole(format!("{before}.size == 0")), "how many there are is `size`".into())
+            }
+            ("max_by" | "maxBy" | "min_by" | "minBy" | "max_by_key" | "min_by_key", [key])
+                if matches!(t, Type::List(_)) =>
+            {
+                let (most, end) = if name.starts_with("max") { ("greatest", "last") } else { ("least", "first") };
+                let key = self.p.snippet(key.value.span);
+                (
+                    whole(format!("{before}.sort({key}).{end}")),
+                    format!("the {most} by something is the {end} in its order"),
+                )
+            }
+            ("is_some" | "isSome", []) if matches!(t, Type::Option(_)) => {
+                (whole(format!("{before}.is(Some(_))")), "a variant is asked for by its form".into())
+            }
+            ("is_none" | "isNone", []) if matches!(t, Type::Option(_)) => {
+                (whole(format!("{before} == none")), "a value that is not there is `none`".into())
+            }
+            _ => return None,
+        })
+    }
+
     #[inline(never)]
     fn no_member(&mut self, e: &'p Expr, recv: &'p Expr, t: &Type, name: &str) -> Type {
         let text = self.text(t);
@@ -444,6 +488,9 @@ impl<'p> Body<'_, 'p> {
             Span { lo, hi: lo + u32::try_from(name.len()).unwrap_or(0), ..at }
         });
         let mut d = Diag::error("E-TYPE-MISMATCH", word, format!("{text} has no `{name}`"));
+        if let Some((edit, says)) = self.written_elsewhere(e, recv, t, name) {
+            return self.wrong(d.with_edit(edit.span, edit.text).with_note(says));
+        }
         // `s.card` of a world with the one state `cards`, which also stands for that state.
         let state = self.it.typed.only_state.get(&recv.id).map(|s| self.p.state(*s).info.name.clone());
         let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());

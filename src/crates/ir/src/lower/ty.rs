@@ -273,10 +273,39 @@ impl Lowerer {
                 Some("Token") => Ok(Ty::Token),
                 Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
                 Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
-                Some(n) => Err(self.unknown_name(&cx, n, e.span)),
+                Some(n) => {
+                    Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span)))
+                }
                 None => Err(IrError::unsupported(e.span, "this type")),
             },
         }
+    }
+}
+
+impl Lowerer {
+    /// `List` or `Trace` alone: a type of the language that has to say of what it is.
+    fn without_arguments(&self, m: ModuleId, name: &str, at: Span) -> Option<IrError> {
+        let wrong = |form: &str| IrError::error("E-TYPE-ARITY", at, format!("`{name}` says of what it is: `{form}`"));
+        Some(match name {
+            "List" | "Set" | "Option" => wrong(&format!("{name}[Int]")),
+            "Map" => wrong("Map[Text, Int]"),
+            "Id" => wrong("Id[Account]"),
+            // Of a law about whatever the module does, all of its rules.
+            "Trace" => {
+                let rules = self.prog.rules.iter().map(|r| &r.info).filter(|r| r.module == m);
+                let rules: Vec<&str> = rules.map(|r| r.name.as_str()).collect();
+                match rules.as_slice() {
+                    [] => wrong("Trace[buy]").with_note("a trace is made of calls of rules, and this module has none"),
+                    rules => {
+                        let form = format!("Trace[{}]", rules.join(" | "));
+                        wrong(&form)
+                            .with_edit(at, form.clone())
+                            .with_note("a trace is any sequence of calls of these rules")
+                    }
+                }
+            }
+            _ => return None,
+        })
     }
 }
 

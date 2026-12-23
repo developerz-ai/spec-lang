@@ -1,0 +1,58 @@
+parse   ok       1 file
+check   error    8 errors
+  error[E-TYPE-MISMATCH]: List[Account] has no `iter`
+    --> <dir>/main.slg:5:43-5:47  in main.richest body
+    |
+  5 | fn richest() -> Account = accounts.values.iter().max_by(a => a.balance); //~ E-TYPE-MISMATCH
+    |                                           ^^^^
+     = edit: delete `.iter()`
+     = nobody walks or copies a value by hand here: `iter` is left out
+  error[E-TYPE-MISMATCH]: List[Account] has no `clone`
+    --> <dir>/main.slg:7:49-7:54  in main.all body
+    |
+  7 | fn all(xs: List[Account]) -> List[Account] = xs.clone(); //~ E-TYPE-MISMATCH
+    |                                                 ^^^^^
+     = edit: delete `.clone()`
+     = nobody walks or copies a value by hand here: `clone` is left out
+  error[E-TYPE-MISMATCH]: List[Account] has no `is_empty`
+    --> <dir>/main.slg:9:43-9:51  in main.nobody body
+    |
+  9 | fn nobody(xs: List[Account]) -> Bool = xs.is_empty(); //~ E-TYPE-MISMATCH
+    |                                           ^^^^^^^^
+     = edit: replace `xs.is_empty()` with `xs.size == 0`
+     = how many there are is `size`
+  error[E-TYPE-MISMATCH]: List[Account] has no `min_by`
+    --> <dir>/main.slg:11:45-11:51  in main.first body
+     |
+  11 | fn first(xs: List[Account]) -> Account = xs.min_by(a => a.balance); //~ E-TYPE-MISMATCH
+     |                                             ^^^^^^
+     = edit: replace `xs.min_by(a => a.balance)` with `xs.sort(a => a.balance).first`
+     = the least by something is the first in its order
+  error[E-TYPE-MISMATCH]: Option[Account] has no `is_some`
+    --> <dir>/main.slg:13:42-13:49  in main.known body
+     |
+  13 | fn known(a: Option[Account]) -> Bool = a.is_some(); //~ E-TYPE-MISMATCH
+     |                                          ^^^^^^^
+     = edit: replace `a.is_some()` with `a.is(Some(_))`
+     = a variant is asked for by its form
+  error[E-TYPE-MISMATCH]: Int has no `to_string`
+    --> <dir>/main.slg:15:30-15:39  in main.shown body
+     |
+  15 | fn shown(n: Int) -> Text = n.to_string(); //~ E-TYPE-MISMATCH
+     |                              ^^^^^^^^^
+     = edit: replace `n.to_string()` with `"{n}"`
+     = a value is written into a text in braces
+  error[E-TYPE-MISMATCH]: `+` does not join Text
+    --> <dir>/main.slg:17:32-17:60  in main.label body
+     |
+  17 | fn label(a: Account) -> Text = a.balance + " of " + a.owner; //~ E-TYPE-MISMATCH
+     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = edit: replace `a.balance + " of " + a.owner` with `"{a.balance} of {a.owner}"`
+     = write "{a}{b}"
+  error[E-TYPE-MISMATCH]: `+` takes two values of one type
+    --> <dir>/main.slg:19:44-19:51  in main.named body
+     |
+  19 | fn named(a: Account) -> Text = a.balance + a.owner; //~ E-TYPE-MISMATCH
+     |                                            ^^^^^^^
+     = expected Int, found Text
+     = values and text become one text in braces: `"{a} of {b}"`

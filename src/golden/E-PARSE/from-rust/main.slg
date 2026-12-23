@@ -1,0 +1,20 @@
+use std::collections::HashMap; //~ E-PARSE
+
+type Account(owner: Text, balance: Int);
+
+fn opened() -> Account = Account { owner: "Ana", balance: 0 }; //~ E-PARSE
+
+fn owed(a: Account) -> Int = {
+  let left = 9 - a.balance;
+  left
+} //~ E-PARSE
+
+fn rich(xs: List[Account]) -> List[Account] = xs.filter(|a| a.balance > 9); //~ E-PARSE
+
+fn small() -> Size = Size::Small; //~ E-PARSE
+
+pub enum Answer { Yes, No { why: Text } } //~ E-PARSE
+
+static mut OPENED: Int = 0; //~ E-PARSE
+
+impl Account { fn twice(n: Int) -> Int { n } } //~ E-PARSE

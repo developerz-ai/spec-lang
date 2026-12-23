@@ -134,6 +134,8 @@ impl<'p> Body<'_, 'p> {
             && self.could_be(&inside, want)
         {
             d = d.with_note(self.none_there(e));
+        } else if matches!(why, Why::Operand(BinOp::Add)) && (*want == Type::Text || *found == Type::Text) {
+            d = d.with_note("values and text become one text in braces: `\"{a} of {b}\"`");
         }
         self.wrong(d)
     }

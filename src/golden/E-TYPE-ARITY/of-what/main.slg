@@ -1,0 +1,14 @@
+state sold: Int = 0;
+state open: List = []; //~ E-TYPE-ARITY
+
+rule sell(n: 1..=9) = {
+  sold = sold + n;
+}
+
+rule clear() = {
+  sold = 0;
+}
+
+fn known(a: Map) -> Bool = true; //~ E-TYPE-ARITY
+
+law never_below(t: Trace) = t.states.all(w => w.sold >= 0); //~ E-TYPE-ARITY

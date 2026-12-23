@@ -25,7 +25,10 @@ parse   error    6 errors
      |
   10 |   size: Int; //~ E-PARSE
      |       ^
-     = there is no `struct` here: write `type Order(cups: Int);`, `type Size = Small | Large;`
+     = edit: replace `struct` with `type` at 9:1
+     = edit: replace ` {` with `(` at 9:11
+     = edit: replace this with `);`
+     = there is no `struct` here: write `type Order(cups: Int);`
   error[E-PARSE]: expected a name, found `own`
     --> <dir>/main.slg:14:7-14:10
      |

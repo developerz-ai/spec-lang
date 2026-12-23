@@ -41,6 +41,13 @@ const NAMES: &[(&[&str], Option<&str>, &str)] = &[
     ),
     (&["True", "TRUE"], Some("true"), "it is `true`"),
     (&["False", "FALSE"], Some("false"), "it is `false`"),
+    (
+        &["Result", "Either", "Promise"],
+        None,
+        "a call gives its value, and `fail Short` refuses: the type says the value alone, `-> Int`",
+    ),
+    (&["expect", "assertEqual", "assertEquals", "assert_eq"], None, "a test says `assert a == b;`"),
+    (&["self"], None, "there is no object around a function: it takes the value as a parameter"),
     (&["this"], None, "there is no object around a rule: a module has its `state`"),
     (&["len", "length"], None, "how many there are is asked of the value: `xs.size`"),
     (

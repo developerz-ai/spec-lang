@@ -1,0 +1,32 @@
+parse   error    4 errors
+  error[E-PARSE-LEX]: unexpected character '#'
+    --> <dir>/main.slg:1:1-1:2
+    |
+  1 | #[derive(Debug)] //~ E-PARSE-LEX
+    | ^
+     = edit: delete this
+     = a type says nothing of this: its values compare, order and print as they are
+  error[E-PARSE-LEX]: unexpected character '`'
+    --> <dir>/main.slg:4:32-4:33
+    |
+  4 | fn label(a: Account) -> Text = `${a.owner}: ${a.balance}`; //~ E-PARSE-LEX
+    |                                ^
+     = edit: replace ``${a.owner}: ${a.balance}`` with `"{a.owner}: {a.balance}"`
+     = a text stands in double quotes, with values as `{x}`
+  error[E-PARSE-LEX]: unexpected character '!'
+    --> <dir>/main.slg:7:9-7:10
+    |
+  7 |   assert!(1 + 1 == 2); //~ E-PARSE-LEX
+    |         ^
+     = edit: replace `assert!(` with `assert `
+     = edit: delete `)`
+     = `assert` is a statement: `assert a == b;`
+  error[E-PARSE-LEX]: unexpected character '!'
+    --> <dir>/main.slg:8:12-8:13
+    |
+  8 |   assert_eq!(Account("Ana", balance: 2).balance, 1 + 1); //~ E-PARSE-LEX
+    |            ^
+     = edit: replace `assert_eq!(` with `assert `
+     = edit: replace `,` with ` ==`
+     = edit: delete `)`
+     = `assert` is a statement: `assert a == b;`

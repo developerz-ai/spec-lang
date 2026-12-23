@@ -80,7 +80,9 @@ impl Parser<'_> {
     /// the next item of the block `open`; or give `e` back when it is not
     /// this block that goes on.
     fn next_item(&mut self, e: Diagnostic, from: usize, open: usize) -> PResult<()> {
-        if self.trail.abandoned {
+        // Of `interface Cup { .. }` its first word is wrong, not each field.
+        let is_theirs = !self.trail.children.is_empty() && self.begins_like_another_language();
+        if self.trail.abandoned || is_theirs {
             return Err(e);
         }
         let Some(margin) = self.margin_of(from) else { return Err(e) };

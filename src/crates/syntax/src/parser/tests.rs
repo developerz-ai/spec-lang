@@ -196,7 +196,7 @@ fn g() = ;",
             "5:9 expected `;`, found name `bad`",
             "7:11 expected `;`, found name `worse`",
             "10:7 expected `=>`, found `=`; an arm is `pattern => value;`, a lambda `x => value`",
-            "13:9 expected `in`, found name `of`",
+            "13:9 expected `in`, found name `of`; it is `for x in xs { .. }`",
             "16:9 expected `;`, found name `baz`",
             "18:10 expected an expression, found `;`",
         ]
@@ -236,6 +236,31 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
         ("fn f() = { let mut a = 1; }", "a local that changes is a `var`", "fn f() = { var a = 1; }"),
         ("fn f() = { let a := 1; }", "`=` alone gives a name its value", "fn f() = { let a = 1; }"),
         ("fn f() = { assert a = 1; }", "`==` compares, `=` assigns", "fn f() = { assert a == 1; }"),
+        ("fn f() = { a += 1; }", "write `x = x + 1;`", "fn f() = { a = a + 1; }"),
+        ("fn f() = { a[b].c -= d - 1; }", "write `x = x + 1;`", "fn f() = { a[b].c = a[b].c - (d - 1); }"),
+        ("fn f() = { a++; }", "write `x = x + 1;`", "fn f() = { a = a + 1; }"),
+        ("fn f(a: Item[]) = 1;", "a list of them is `List[Item]`", "fn f(a: List[Item]) = 1;"),
+        ("fn f() = g(|a, b| a.c(b));", "a small function is `x => x + 1`", "fn f() = g((a, b) => a.c(b));"),
+        ("fn f() = Cup { size: 1, };", "a value of a record is", "fn f() = Cup(size: 1);"),
+        ("fn f() = Size::Small;", "a variant is named alone, `Small`", "fn f() = Small;"),
+        ("fn f() = stock::left(1);", "a module's name is followed by a dot", "fn f() = stock.left(1);"),
+        ("struct Cup { size: u8, milk: bool }", "there is no `struct` here", "type Cup(size: u8, milk: bool);"),
+        ("pub struct Cup {\n  pub size: u8,\n}", "there is no `struct` here", "pub type Cup(\n  size: u8);"),
+        ("export interface Cup { size: u8; }", "there is no `interface` here", "pub type Cup(size: u8);"),
+        (
+            "enum Size {\n  Small,\n  Large { by: u8 },\n}",
+            "`type Size = Small | Large;`",
+            "type Size =\n  Small |\n  Large(by: u8);",
+        ),
+        ("fn f() = match a { B(n): n; }", "an arm is `pattern => value;`", "fn f() = match a { B(n) => n; }"),
+        ("static mut CUPS: Int = 0;", "`state cups: Int = 0;`", "state CUPS: Int = 0;"),
+        (
+            "fn f() = { match a { B => return 1; } }",
+            "a statement in an arm",
+            "fn f() = { match a { B => { return 1; } } }",
+        ),
+        ("fn f() -> T = { a.b }", "a body gives its value with `return`", "fn f() -> T = { return a.b; }"),
+        ("fn f() = { for (let a of b) { c(); } }", "it is `for x in xs { .. }`", "fn f() = { for a in b { c(); } }"),
         ("fn f() = match a { B -> 1; }", "an arm is `pattern => value;`", "fn f() = match a { B => 1; }"),
         (
             "fn f() = match a { B => 1, C => 2; }",
@@ -255,13 +280,20 @@ fn an_edit_is_offered_though_the_text_has_another_error_further_on() {
     let (_, errors) = parse_all(FileId(0), "fn f() = a && b && c;");
     let edits: Vec<_> = errors.iter().map(|e| (e.span.lo, e.edits.len())).collect();
     assert_eq!(edits, [(11, 1)]);
+    // The next one may begin where the word ends that the parser stopped at.
+    assert_eq!(fixed("fn f() {\n  assert!(a);\n}"), "fn f() = {\n  assert!(a);\n}");
+}
+
+#[test]
+fn a_form_that_is_certain_is_said_though_its_edit_is_not_enough() {
+    let found = errors("fn f() = {\n  if a { return 1 }\n  elif b { return 2 }\n}");
+    assert!(found[1].ends_with("it is two words: `else if c { .. }`"), "{found:?}");
 }
 
 #[test]
 fn a_form_that_is_not_certain_comes_without_an_edit() {
     for (src, help) in [
-        ("fn f() = { a += 1; }", "write `x = x + 1;`"),
-        ("fn f() = { a++; }", "write `x = x + 1;`"),
+        ("fn f() = { a += 1 }", "write `x = x + 1;`"),
         ("fn f() = a ? b : c;", "a choice is `if c then a else b`"),
         ("fn f() = g(a, b = 1);", "an argument is named with `:`, and `==` compares"),
         ("type A = 1..2;", "`1..=9` has the 9, `1..<9` has not"),

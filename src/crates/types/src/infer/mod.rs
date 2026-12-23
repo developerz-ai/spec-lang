@@ -221,12 +221,14 @@ struct Body<'i, 'p> {
     locals: Vec<Local<'p>>,
     /// Of each block that is a value, the innermost last.
     returns: Vec<Returns<'p>>,
+    /// Of `a + b + c` what is added to the sum that is read, and where that whole sum stands: the innermost last.
+    sums: Vec<(&'p Expr, Span)>,
 }
 
 impl<'i, 'p> Body<'i, 'p> {
     fn new(it: &'i mut Infer<'p>, decl: &'p DeclInfo) -> Self {
         let p = it.p;
-        Body { it, p, decl, generics: &[], at: Vec::new(), locals: Vec::new(), returns: Vec::new() }
+        Body { it, p, decl, generics: &[], at: Vec::new(), locals: Vec::new(), returns: Vec::new(), sums: Vec::new() }
     }
 
     fn with_generics(self, generics: &'p [Generic]) -> Self {

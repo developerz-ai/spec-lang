@@ -119,7 +119,14 @@ impl<'p> Body<'_, 'p> {
             }
             return Type::Bool;
         }
+        let goes_on = op == BinOp::Add && matches!(l.kind, ExprKind::Binary(BinOp::Add, ..));
+        if goes_on {
+            self.sums.push((r, span));
+        }
         let t = self.synth(l);
+        if goes_on {
+            self.sums.pop();
+        }
         let t = self.held(t);
         if self.it.solver.is_open_number(&t) {
             return self.after_literal(op, l, &t, r, span);
@@ -234,6 +241,15 @@ impl<'p> Body<'_, 'p> {
     /// `l op r`, `l` being the number `a`.
     #[inline(never)]
     fn arithmetic(&mut self, op: BinOp, l: &'p Expr, a: &Type, r: &'p Expr, span: Span) -> Type {
+        // `n + "1"` lacks a number, `n + " cups"` makes a text.
+        let is_text = |x: &Expr| match &x.kind {
+            ExprKind::Text(text) => text.trim().parse::<f64>().is_err(),
+            other => matches!(other, ExprKind::Interp(_)),
+        };
+        if op == BinOp::Add && is_text(r) {
+            self.synth(r);
+            return self.joined(l, r, span);
+        }
         let why = Why::Operand(op);
         let b = match op {
             BinOp::Add | BinOp::Sub => self.beside(r, a, why),
@@ -350,7 +366,8 @@ impl<'p> Body<'_, 'p> {
         Some(texts(Diag::error("E-UNIT-ROUND", e.span, what)).with_edit(e.span, edit))
     }
 
-    /// `a + b` of two texts. A literal goes into the new text as it is written.
+    /// `a + b` where one is a text, with what is added to it in the same breath: `n + " of " + m` is one text. A literal
+    /// goes into the new one as it is written.
     #[inline(never)]
     fn joined(&mut self, l: &Expr, r: &Expr, span: Span) -> Type {
         let part = |x: &Expr| {
@@ -362,7 +379,12 @@ impl<'p> Body<'_, 'p> {
                 _ => in_text(src),
             }
         };
-        let text = part(l).zip(part(r)).map(|(a, b)| format!("\"{a}{b}\""));
+        // A sum around this one begins where it does; one in the argument of a call does not.
+        let around = self.sums.iter().rev().take_while(|(_, sum)| sum.lo == span.lo);
+        let (added, sums): (Vec<&Expr>, Vec<Span>) = around.copied().unzip();
+        let span = sums.last().copied().unwrap_or(span);
+        let parts: Option<String> = [l, r].into_iter().chain(added).map(part).collect();
+        let text = parts.map(|parts| format!("\"{parts}\""));
         let mut d = Diag::error("E-TYPE-MISMATCH", span, "`+` does not join Text").with_note("write \"{a}{b}\"");
         if let Some(text) = text {
             d = d.with_edit(span, text);
