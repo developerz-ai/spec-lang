@@ -1,2 +1,3 @@
 # A number past its range stops the program also where nothing reads it.
+W-LINT-DEAD-ELSE
 W-LINT-UNUSED-LOCAL

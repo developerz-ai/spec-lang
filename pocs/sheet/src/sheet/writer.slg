@@ -65,6 +65,7 @@ fn within(e: Expr, least: Int) -> Text = if strength(e) < least then "({text(e)}
   Two(Reckon(Power), left: Negated(Amount(Literal(2))), right: Amount(Literal(2))) -> "-2^2",
   Quote("say \"hi\"") -> "\"say \"\"hi\"\"\"",
 )
+@fails(DivByZero)
 pub fn text(e: Expr) -> Text = match e {
   Amount(n) => spelled(n);
   Quote(t) => quoted(t);

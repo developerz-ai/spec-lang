@@ -11,6 +11,7 @@ state served: Int = 0;
 state tips: Map[Text, Owed];
 
 @why("serving a customer rings the sale and counts the visit, as one move")
+@fails(Closed)
 @uses(served.write, tips[waiter].write, till.cash.write, till.sales.write, till.opened.read)
 pub rule serve(waiter: Text, price: Coin, tip: 0..=50) -> Int = {
   served = served + 1;
@@ -21,6 +22,7 @@ pub rule serve(waiter: Text, price: Coin, tip: 0..=50) -> Int = {
 @why("tips are paid from the drawer, and only what the drawer holds")
 @uses(tips[waiter].write, till.cash.write, till.opened.read)
 @guard(waiter in tips else NoTips, tips[waiter] > 0 else NoTips)
+@fails(Closed, NotEnough, NotPositive)
 pub rule cash_out(waiter: Text) -> Int = {
   let owed = tips[waiter];
   tips.remove(waiter);

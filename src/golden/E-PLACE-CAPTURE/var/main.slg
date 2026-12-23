@@ -1,0 +1,56 @@
+type Seat = Free | Held(by: Int);
+rule written(xs: List[Int]) -> Int = {
+  var sum = 0;
+  let same = xs.map(x => {
+    sum = sum + x; //~ E-PLACE-CAPTURE
+    return x;
+  });
+  return sum + same.size;
+}
+fn apply(f: (Int) -> Int, n: Int) -> Int = f(n);
+fn kept(xs: List[Int]) -> List[Int] = {
+  var sum = 0;
+  let plus = x => x + sum; //~ E-PLACE-CAPTURE
+  return xs.map(x => plus(x));
+}
+fn given_to_a_fn(n: Int) -> Int = {
+  var sum = n;
+  sum = apply(it + sum, n: 1); //~ E-PLACE-CAPTURE
+  return sum;
+}
+fn kept_inside(xs: List[Int]) -> List[Int] = xs.map(x => {
+  var mine = x;
+  let is_mine = y => Held(y).is(Held(mine)); //~ E-PLACE-CAPTURE
+  mine = mine + 1;
+  return if is_mine(x) then mine else 0;
+});
+fn asked_each_round(n: Int) -> Int = {
+  var sum = 0;
+  while apply(it + sum, n: n) < 9 { //~ E-PLACE-CAPTURE
+    sum = sum + 1;
+  }
+  return sum;
+}
+// A member of a core type runs what it is given at once, so it may read, and sees the value of that round.
+fn taken_up_to(xs: List[Int]) -> List[List[Int]] = {
+  var most = 0;
+  var out: List[List[Int]] = [];
+  while most < 3 {
+    most = most + 1;
+    out.push(xs.filter(it <= most));
+  }
+  return out;
+}
+fn inside_another(xs: List[Int]) -> List[Int] = {
+  var least = 1;
+  least = least + 1;
+  return xs.map(x => {
+    var mine = x;
+    mine = mine * 10;
+    return [1, 2, 3].filter(it >= least and it < mine).size;
+  });
+}
+test rounds = {
+  assert taken_up_to([1, 2, 3]) == [[1], [1, 2], [1, 2, 3]];
+  assert inside_another([0, 1]) == [0, 2];
+}

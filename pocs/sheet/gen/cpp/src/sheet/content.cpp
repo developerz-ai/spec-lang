@@ -117,7 +117,7 @@ rt::Text text(const slg_program::sheet::content::Content& c) {
 }
 
 // what a content that reads nothing is worth by itself
-// fn sheet.content.alone (sheet/content.slg:68)
+// fn sheet.content.alone (sheet/content.slg:69)
 slg_program::sheet::value_::Value alone(const slg_program::sheet::content::Content& c) {
   const auto result = [&]() -> slg_program::sheet::value_::Value {
     if (std::holds_alternative<slg_program::sheet::content::Content::Figure>(c.alt)) {

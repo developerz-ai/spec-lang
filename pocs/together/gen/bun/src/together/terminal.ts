@@ -42,7 +42,7 @@ export function edit(w: World, at: bigint, cut: bigint, add: string): null {
   });
 }
 
-/** rule undo (together/terminal.slg:41): one's own last step back, whatever others did since */
+/** rule undo (together/terminal.slg:42): one's own last step back, whatever others did since */
 export function undo(w: World): null {
   return rt.atomic(w, () => {
     const did = desk.undo(here(w));
@@ -53,7 +53,7 @@ export function undo(w: World): null {
   });
 }
 
-/** rule redo (together/terminal.slg:51): and forward again */
+/** rule redo (together/terminal.slg:53): and forward again */
 export function redo(w: World): null {
   return rt.atomic(w, () => {
     const did = desk.redo(here(w));
@@ -64,7 +64,7 @@ export function redo(w: World): null {
   });
 }
 
-/** rule hear (together/terminal.slg:61): what others printed, in any order and as often as one likes; one line that is no change refuses them all */
+/** rule hear (together/terminal.slg:64): what others printed, in any order and as often as one likes; one line that is no change refuses them all */
 export function hear(w: World, lines: string): null {
   return rt.atomic(w, () => {
     for (const line of rt.split(lines, "\n")) {
@@ -80,7 +80,7 @@ export function hear(w: World, lines: string): null {
   });
 }
 
-/** rule say (together/terminal.slg:74): everything heard so far, for somebody who missed it */
+/** rule say (together/terminal.slg:78): everything heard so far, for somebody who missed it */
 export function say(w: World): null {
   return rt.atomic(w, () => {
     if (w.mine.kind === "none") rt.fail("NotOpen");
@@ -91,13 +91,13 @@ export function say(w: World): null {
   });
 }
 
-/** rule show (together/terminal.slg:82): the text as this person reads it */
+/** rule show (together/terminal.slg:86): the text as this person reads it */
 export function show(w: World): null {
   w.fx.out.line(shared.text(here(w).text));
   return null;
 }
 
-/** rule play (together/terminal.slg:89): a whole history at once, by itself: how the vectors are judged */
+/** rule play (together/terminal.slg:94): a whole history at once, by itself: how the vectors are judged */
 export function play(w: World, told: string): null {
   return rt.atomic(w, () => {
     for (const line of story.play(told)) {

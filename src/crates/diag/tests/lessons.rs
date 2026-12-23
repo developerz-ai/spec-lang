@@ -130,7 +130,7 @@ fn the_form_of_a_lesson_is_correct() {
                 continue;
             }
         };
-        let mut found = spec_lang_check::lint(&program.prog);
+        let mut found = spec_lang_check::lint(&program.prog, &program.typed);
         found.retain(|d| codes.contains(&d.code));
         let report = spec_lang_testing::run_all(&program, spec_lang_testing::Config::default());
         assert!(!report.checks.is_empty(), "{name}: a form shows that it works by a check");

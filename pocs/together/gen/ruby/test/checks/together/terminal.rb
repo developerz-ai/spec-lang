@@ -6,7 +6,7 @@ module Checks
   module TogetherTerminalChecks
     SUITE = Spec::Testing.suite
 
-    # test two_people_type_at_once (together/terminal.slg:96)
+    # test two_people_type_at_once (together/terminal.slg:102)
     def self.two_people_type_at_once
       Together::Terminal.open(1)
       Together::Terminal.edit(0, 0, "milk")
@@ -23,7 +23,7 @@ module Checks
     end
     SUITE.test("together.terminal.two_people_type_at_once", method(:two_people_type_at_once))
 
-    # test nobody_types_without_a_number (together/terminal.slg:108)
+    # test nobody_types_without_a_number (together/terminal.slg:114)
     def self.nobody_types_without_a_number
       Spec::Testing.fails("NotOpen", -> { Together::Terminal.edit(0, 0, "a") })
       Spec::Testing.fails("NotOpen", -> { Together::Terminal.say })
@@ -36,7 +36,7 @@ module Checks
       method(:nobody_types_without_a_number)
     )
 
-    # test a_line_that_is_no_change_refuses_all (together/terminal.slg:115)
+    # test a_line_that_is_no_change_refuses_all (together/terminal.slg:121)
     def self.a_line_that_is_no_change_refuses_all
       Together::Terminal.open(1)
       Spec::Testing.fails("NotAChange", -> { Together::Terminal.hear("2.1 edit - - - a\nhello") })
@@ -49,7 +49,7 @@ module Checks
       method(:a_line_that_is_no_change_refuses_all)
     )
 
-    # test what_is_said_can_be_passed_on (together/terminal.slg:122)
+    # test what_is_said_can_be_passed_on (together/terminal.slg:128)
     def self.what_is_said_can_be_passed_on
       Together::Terminal.open(3)
       Together::Terminal.hear("1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n")

@@ -103,6 +103,13 @@ impl Lowerer {
     }
 
     pub(crate) fn lower_stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
+        let around = cx.stmt.replace(s.span);
+        let out = self.stmt(cx, s);
+        cx.stmt = around;
+        out
+    }
+
+    fn stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
         let kind = match &s.kind {
             SK::Let { mutable, name, ty, value } => {
                 let value = self.lower_value(cx, value)?;
@@ -135,7 +142,11 @@ impl Lowerer {
             }
             SK::While { cond, body } => {
                 let mark = cx.mark();
-                let cond = self.lower_condition(cx, cond)?;
+                // It is asked again each round, so what is put before the statement is not what it needs.
+                let around = cx.stmt.take();
+                let cond = self.lower_condition(cx, cond);
+                cx.stmt = around;
+                let cond = cond?;
                 let body = self.lower_block(cx, body);
                 cx.pop_to(mark);
                 StmtKind::While { cond, body: body? }
@@ -210,7 +221,10 @@ impl Lowerer {
         match &e.kind {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) => match cx.place_root(n, e.span) {
-                    Some(root) => Ok(Place { root, path: Vec::new(), span: e.span }),
+                    Some(root) => {
+                        cx.writes(n, e.span)?;
+                        Ok(Place { root, path: Vec::new(), span: e.span })
+                    }
                     None => Err(IrError::error(
                         "E-PLACE-ASSIGN",
                         e.span,

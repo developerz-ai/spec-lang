@@ -1,0 +1,39 @@
+// `T.values`: every value of a sum without data, in the order it is declared.
+
+type Side = Left | Right;
+type Move = Up | Down | Turn;
+
+const ALL: List[Move] = Move.values;
+
+state seen: List[Move] = Move.values.take(1);
+
+fn next(m: Move) -> Move = {
+  let at = Move.values.position(it == m) else 0;
+  return Move.values[(at + 1) mod Move.values.size];
+}
+
+fn pairs() -> List[(Side, Move)] = Side.values.flat_map(s => Move.values.map(m => (s, m)));
+
+rule see(m: Move) = {
+  seen.push(m);
+}
+
+test in_the_order_declared = {
+  assert Move.values == [Up, Down, Turn] and ALL == Move.values;
+  assert Side.values.size == 2;
+}
+
+test goes_round = {
+  assert Move.values.map(next(it)) == [Down, Turn, Up];
+}
+
+test every_pair = {
+  assert pairs().size == 6 and pairs()[3] == (Right, Up);
+}
+
+test every_move_is_one_of_them(m: Move) = {
+  assert m in Move.values;
+}
+
+law only_moves(t: Trace[see]) =
+  t.states.all(s => s.seen.all(it in Move.values));

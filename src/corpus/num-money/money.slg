@@ -51,12 +51,15 @@ pub fn reduced(price: Money[USD], off: Decimal[2]) -> Money[USD] =
   (-0.10USD, 3) -> [-0.04USD, -0.03USD, -0.03USD],
   (5USD, 1) -> [5USD],
 )
+@fails(DivByZero)
 pub fn shares(whole: Money[USD], n: 1..=20) -> List[Money[USD]] = whole.split(n);
 
 @cases((1USD, 3USD) -> 0.3333, (2USD, 3USD) -> 0.6667, (-1USD, 8USD) -> -0.1250)
+@fails(DivByZero)
 pub fn rate(a: Money[USD], b: Money[USD]) -> Decimal[4] = (a / b).round(half_even);
 
 @cases((10USD, 3USD) -> 3, (-10USD, 3USD) -> -4, (0.30USD, 0.10USD) -> 3)
+@fails(DivByZero)
 pub fn whole_times(a: Money[USD], b: Money[USD]) -> Int = a.div(b, floor);
 
 @cases((-1USD) -> 0USD, (499.99USD) -> 499.99USD, (500.01USD) -> 500USD)

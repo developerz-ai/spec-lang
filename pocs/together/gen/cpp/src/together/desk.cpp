@@ -141,7 +141,7 @@ slg_program::together::desk::Did edit(const slg_program::together::desk::Desk& d
 }
 
 // takes back the last thing this person did that still holds, whatever others did since
-// fn together.desk.undo (together/desk.slg:58)
+// fn together.desk.undo (together/desk.slg:59)
 slg_program::together::desk::Did undo(const slg_program::together::desk::Desk& d) {
   const auto result = [&]() -> slg_program::together::desk::Did {
     const auto no = rt::or_else([&] { return rt::last(d.done); }, [&] { return rt::fail("NothingToUndo"); });
@@ -171,7 +171,7 @@ slg_program::together::desk::Did undo(const slg_program::together::desk::Desk& d
 }
 
 // does again what was undone last, until something new is typed
-// fn together.desk.redo (together/desk.slg:65)
+// fn together.desk.redo (together/desk.slg:67)
 slg_program::together::desk::Did redo(const slg_program::together::desk::Desk& d) {
   const auto result = [&]() -> slg_program::together::desk::Did {
     const auto no = rt::or_else([&] { return rt::last(d.undone); }, [&] { return rt::fail("NothingToRedo"); });
@@ -201,7 +201,7 @@ slg_program::together::desk::Did redo(const slg_program::together::desk::Desk& d
 }
 
 // somebody else's change, whenever it comes and however often
-// fn together.desk.hear (together/desk.slg:75)
+// fn together.desk.hear (together/desk.slg:78)
 slg_program::together::desk::Desk hear(const slg_program::together::desk::Desk& d,
                                        const slg_program::together::model::Change& c) {
   rt::claim(valid(d), "argument `d`");
@@ -219,7 +219,7 @@ slg_program::together::desk::Desk hear(const slg_program::together::desk::Desk& 
 }
 
 // of these changes, those that have not come: neither in nor waiting for another
-// fn together.desk.lacks (together/desk.slg:78)
+// fn together.desk.lacks (together/desk.slg:82)
 rt::List<slg_program::together::model::Change> lacks(const slg_program::together::desk::Desk& d,
                                                      const rt::List<slg_program::together::model::Change>& of) {
   rt::claim(valid(d), "argument `d`");

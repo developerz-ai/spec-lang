@@ -45,6 +45,7 @@ fn worth(c: Content, sight: calc.Sight) -> Value = match c {
 }
 
 @why("first what goes in a circle, then, time after time, whatever reads only cells that are known")
+@fails(DivByZero)
 pub fn values(cells: Map[Cell, Content]) -> Map[Cell, Value] = {
   let known = reads(cells);
   var found: Map[Cell, Value] = Map();

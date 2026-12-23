@@ -5,28 +5,28 @@ import * as rt from "../../src/runtime/index.ts";
 import * as sheetCommand from "../../src/sheet/command.ts";
 import * as check from "../support/checks.ts";
 
-/** test edits_come_after_the_file (sheet/command.slg:84) */
+/** test edits_come_after_the_file (sheet/command.slg:85) */
 export function editsComeAfterTheFile(w: World): null {
   sheetCommand.run(w, "1,2\n=A1+B1\n", []);
   check.assert(w.fx.out.text() === "1,2\r\n3,\r\n");
   return null;
 }
 
-/** test every_edit_has_its_words (sheet/command.slg:89) */
+/** test every_edit_has_its_words (sheet/command.slg:90) */
 export function everyEditHasItsWords(w: World): null {
   sheetCommand.run(w, "1,2\n=A1+B1\n", ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "typed"]);
   check.assert(w.fx.out.text() === ",,\r\n,=C2*2,2\r\n,=B2+C2,\r\n");
   return null;
 }
 
-/** test a_formula_is_answered_where_it_stands (sheet/command.slg:97) */
+/** test a_formula_is_answered_where_it_stands (sheet/command.slg:98) */
 export function aFormulaIsAnsweredWhereItStands(w: World): null {
   sheetCommand.run(w, "1,2\n", ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"]);
   check.assert(w.fx.out.text() === "#ERROR!\n3\n7\n0\n");
   return null;
 }
 
-/** test what_is_no_edit_is_refused (sheet/command.slg:102) */
+/** test what_is_no_edit_is_refused (sheet/command.slg:103) */
 export function whatIsNoEditIsRefused(w: World): null {
   check.fails(
     rt.unit,

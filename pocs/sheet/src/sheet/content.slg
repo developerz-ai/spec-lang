@@ -57,6 +57,7 @@ pub fn read(typed: Text) -> Option[Content] = {
   Words("two") -> "two",
   Figure(Literal(-150, places: 2)) -> "-1.50",
 )
+@fails(DivByZero)
 pub fn text(c: Content) -> Text = match c {
   Figure(n) => number.spelled(n);
   Words(t) => if read(t) == Some(c) then t else "'{t}";

@@ -72,6 +72,7 @@ fn common(a: Int, b: Int) -> Int = {
   (1_000_000_000_000_000_001, 1) -> none,
   (2_000_000_000_000_000_000, 2) -> Some(Number(1_000_000_000_000_000_000)),
 )
+@fails(DivByZero)
 pub fn ratio(top: Int, under: Int) -> Option[Number] = {
   let shared = common(top.abs(), b: under);
   let above = if shared == 1 then top.abs() else quotient(top.abs(), b: shared);
@@ -80,21 +81,26 @@ pub fn ratio(top: Int, under: Int) -> Option[Number] = {
   return Some(Number(if top < 0 then -above else above, under: below));
 }
 
+@fails(DivByZero)
 pub fn add(a: Number, b: Number) -> Option[Number] =
   ratio(a.top * b.under + b.top * a.under, under: a.under * b.under);
 
 pub fn opposite(a: Number) -> Number = a.with(top: -a.top);
 
+@fails(DivByZero)
 pub fn subtract(a: Number, b: Number) -> Option[Number] = add(a, b: opposite(b));
 
+@fails(DivByZero)
 pub fn multiply(a: Number, b: Number) -> Option[Number] =
   ratio(a.top * b.top, under: a.under * b.under);
 
 @why("`b` is not zero: whoever divides asks first, because a sheet has an error of its own for that")
+@fails(DivByZero)
 pub fn divide(a: Number, b: Number) -> Option[Number] =
   if b.top < 0 then ratio(-a.top * b.under, under: a.under * -b.top)
   else ratio(a.top * b.under, under: a.under * b.top);
 
+@fails(DivByZero)
 pub fn percent(a: Number) -> Option[Number] = divide(a, b: hundred);
 
 pub fn less(a: Number, b: Number) -> Bool = a.top * b.under < b.top * a.under;
@@ -108,6 +114,7 @@ pub fn less(a: Number, b: Number) -> Bool = a.top * b.under < b.top * a.under;
   (Number(10), 19) -> none,
   (Number(5), 0) -> Some(Number(1)),
 )
+@fails(DivByZero)
 pub fn raise(a: Number, times: Int) -> Option[Number] = {
   if a.top.abs() <= 1 and a.under == 1 {
     return Some(if times == 0 or (a == Number(-1) and times mod 2 == 0) then one else a);
@@ -128,6 +135,7 @@ pub fn raise(a: Number, times: Int) -> Option[Number] = {
   (Number(1, under: 3), 2) -> Some(Number(33, under: 100)),
   (Number(6263, under: 10), -3) -> Some(Number(1000)),
 )
+@fails(DivByZero)
 pub fn round(a: Number, places: Int) -> Option[Number] = {
   let up = 10 ^ places.max(0);
   let down = 10 ^ (-places).max(0);
@@ -153,6 +161,7 @@ fn written(digits: Int, places: Int) -> Text = {
   return "{sign}{quotient(size, b: unit)}.{decimals}";
 }
 
+@fails(DivByZero)
 pub fn spelled(a: Literal) -> Text = written(a.digits, places: a.places);
 
 pub fn worth(a: Literal) -> Number = ratio(a.digits, under: 10 ^ a.places) else zero;
@@ -165,6 +174,7 @@ pub fn worth(a: Literal) -> Number = ratio(a.digits, under: 10 ^ a.places) else 
   Number(-7) -> "-7",
   Number(1, under: 1_000_000_000_000) -> "0",
 )
+@fails(DivByZero)
 pub fn text(a: Number) -> Text = {
   if a.under == 1 { return "{a.top}"; }
   var digits = rounded(a.top.abs() * 10 ^ decimals_shown, b: a.under);

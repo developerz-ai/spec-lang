@@ -4,7 +4,7 @@ use super::params::{body_expr, new_field};
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::R;
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::program::*;
@@ -54,6 +54,13 @@ impl Lowerer {
         };
         let mut alts = Vec::new();
         flatten_bar(body, &mut alts);
+        // The name of a rule is the set of its events, so one says that all of them are: `type Loss = tank.down;`.
+        let cx = Cx::new(m, BodyKind::Value);
+        let is_rule = |a: &&ast::Expr| matches!(self.binding_of(&cx, a), Some(Ok(Binding::Decl(DeclRef::Rule(_)))));
+        if alts.iter().any(is_rule) {
+            self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
+            return;
+        }
         // One name is an alias, lowered in pass 6; `file(path: Text)` is a sum of one variant, for no type is a call.
         if alts.len() == 1 && !matches!(alts[0].kind, AK::Call(..)) {
             return;

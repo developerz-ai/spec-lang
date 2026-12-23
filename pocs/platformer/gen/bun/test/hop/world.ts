@@ -2,77 +2,77 @@
 
 import type { World } from "../../src/machine.ts";
 
-/** test past_the_first_ledge (hop/world.slg:232): a body just past the first ledge of the meadow, still within its coyote ticks */
+/** test past_the_first_ledge (hop/world.slg:233): a body just past the first ledge of the meadow, still within its coyote ticks */
 export function pastTheFirstLedge(_w: World): null {
   return null;
 }
 
-/** test running_at_the_step (hop/world.slg:236): running at the stone step of the meadow */
+/** test running_at_the_step (hop/world.slg:237): running at the stone step of the meadow */
 export function runningAtTheStep(_w: World): null {
   return null;
 }
 
-/** test under_a_low_ceiling (hop/world.slg:243): a one-metre room whose ceiling is lower than a jump */
+/** test under_a_low_ceiling (hop/world.slg:244): a one-metre room whose ceiling is lower than a jump */
 export function underALowCeiling(_w: World): null {
   return null;
 }
 
-/** test riding_the_mover (hop/world.slg:264) */
+/** test riding_the_mover (hop/world.slg:265) */
 export function ridingTheMover(_w: World): null {
   return null;
 }
 
-/** test above_the_mover (hop/world.slg:270) */
+/** test above_the_mover (hop/world.slg:271) */
 export function aboveTheMover(_w: World): null {
   return null;
 }
 
-/** test at_the_third_gem (hop/world.slg:273) */
+/** test at_the_third_gem (hop/world.slg:274) */
 export function atTheThirdGem(_w: World): null {
   return null;
 }
 
-/** test falling_on_the_crawler (hop/world.slg:276) */
+/** test falling_on_the_crawler (hop/world.slg:277) */
 export function fallingOnTheCrawler(_w: World): null {
   return null;
 }
 
-/** test running_at_the_crawler (hop/world.slg:284) */
+/** test running_at_the_crawler (hop/world.slg:285) */
 export function runningAtTheCrawler(_w: World): null {
   return null;
 }
 
-/** test about_to_fall_out (hop/world.slg:292) */
+/** test about_to_fall_out (hop/world.slg:293) */
 export function aboutToFallOut(_w: World): null {
   return null;
 }
 
-/** test about_to_fall_out_for_the_last_time (hop/world.slg:298) */
+/** test about_to_fall_out_for_the_last_time (hop/world.slg:299) */
 export function aboutToFallOutForTheLastTime(_w: World): null {
   return null;
 }
 
-/** test beside_the_flag (hop/world.slg:305) */
+/** test beside_the_flag (hop/world.slg:306) */
 export function besideTheFlag(_w: World): null {
   return null;
 }
 
-/** test about_to_fall_out_holding_a_gem (hop/world.slg:308): a gem already taken, then a fall */
+/** test about_to_fall_out_holding_a_gem (hop/world.slg:309): a gem already taken, then a fall */
 export function aboutToFallOutHoldingAGem(_w: World): null {
   return null;
 }
 
-/** test rising_beside_the_crawler (hop/world.slg:316): rising beside a crawler, feet above its middle */
+/** test rising_beside_the_crawler (hop/world.slg:317): rising beside a crawler, feet above its middle */
 export function risingBesideTheCrawler(_w: World): null {
   return null;
 }
 
-/** test under_the_mover (hop/world.slg:325): under the mover, inside its thickness, falling */
+/** test under_the_mover (hop/world.slg:326): under the mover, inside its thickness, falling */
 export function underTheMover(_w: World): null {
   return null;
 }
 
-/** test falling_fast_onto_the_floor (hop/world.slg:329): falling as fast as anything falls, onto the first floor */
+/** test falling_fast_onto_the_floor (hop/world.slg:330): falling as fast as anything falls, onto the first floor */
 export function fallingFastOntoTheFloor(_w: World): null {
   return null;
 }

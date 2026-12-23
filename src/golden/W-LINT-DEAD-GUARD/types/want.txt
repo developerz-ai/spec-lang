@@ -1,0 +1,22 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  3 warnings
+  warning[W-LINT-DEAD-GUARD]: the types say this already, so the guard refuses nobody
+    --> <dir>/main.slg:5:8-5:37  in main.call
+    |
+  5 | @guard(1 <= to <= 9 else NoSuchFloor) //~ W-LINT-DEAD-GUARD
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  warning[W-LINT-DEAD-GUARD]: the types say that this never holds, so the guard refuses everybody
+    --> <dir>/main.slg:7:8-7:28  in main.fly
+    |
+  7 | @guard(to > TOP else TooLow) //~ W-LINT-DEAD-GUARD
+    |        ^^^^^^^^^^^^^^^^^^^^
+  warning[W-LINT-DEAD-GUARD]: the types say this already, so the guard refuses nobody
+    --> <dir>/main.slg:9:8-9:45  in main.open
+    |
+  9 | @guard(lift.doors < 3 and to >= 0 else Stuck) //~ W-LINT-DEAD-GUARD
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  main
+    pass    test     moves                 example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

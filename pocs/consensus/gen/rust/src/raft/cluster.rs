@@ -165,7 +165,7 @@ impl World {
 
 /// few, so that what one server knows and the others do not lasts for a while
 ///
-/// Type `raft.cluster.Arrivals`, `raft/cluster.slg:105`.
+/// Type `raft.cluster.Arrivals`, `raft/cluster.slg:106`.
 /// Checked against `List[Pick] where self.size <= 3` wherever a value of it is given.
 pub type Arrivals = Vec<Int>;
 
@@ -174,7 +174,7 @@ pub fn arrivals_holds(self_: &[Int]) -> R<bool> {
     Ok(rt::int::count(self_.len()) <= 3)
 }
 
-/// Constant `raft.cluster.START`, `raft/cluster.slg:101`.
+/// Constant `raft.cluster.START`, `raft/cluster.slg:102`.
 pub fn start() -> R<&'static World> {
     static KEPT: std::sync::OnceLock<World> = std::sync::OnceLock::new();
     rt::memo::once(&KEPT, || { founded(crate::raft::server::founders()?) })
@@ -324,7 +324,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
 
 /// whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
 ///
-/// Fn `raft.cluster.led`, `raft/cluster.slg:97`.
+/// Fn `raft.cluster.led`, `raft/cluster.slg:98`.
 pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<Int> {
     rt::claim(crate::conform::server_no(&near)?, "argument `near` of raft.cluster.led")?;
     let result: Int = match rt::handled(
@@ -352,7 +352,7 @@ pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<
 
 /// one thing happens, and then some of what is under way arrives: most of what happens to servers is messages
 ///
-/// Rule `raft.cluster.happens`, `raft/cluster.slg:108`.
+/// Rule `raft.cluster.happens`, `raft/cluster.slg:109`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn happens(
@@ -391,7 +391,7 @@ pub fn happens(
 
 /// the laws speak of worlds that a history leads to, so no trace starts in any other
 ///
-/// Law `raft.cluster.every_world_was_come_to`, `raft/cluster.slg:127`.
+/// Law `raft.cluster.every_world_was_come_to`, `raft/cluster.slg:129`.
 pub fn every_world_was_come_to(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,

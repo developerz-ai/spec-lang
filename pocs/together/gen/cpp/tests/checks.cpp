@@ -868,7 +868,7 @@ void steps_together_page_a_splice_gives_what_the_box_holds([[maybe_unused]] prog
 }
 
 // figure 1: two people add a line under the same one
-// test together.story.eggs_and_bread (together/story.slg:69)
+// test together.story.eggs_and_bread (together/story.slg:70)
 void steps_together_story_eggs_and_bread([[maybe_unused]] program::Machine& ctx) {
   const auto apart = "1 edits 0 0 milk\\n\n2 hears 1\n1 edits 5 0 eggs\\n\n2 edits 5 0 bread\\n\n"s;
   rt::check(slg_program::together::story::play(rt::concat({apart, "1 hears 2\n2 hears 1\n1 reads\n2 reads"})) ==
@@ -876,7 +876,7 @@ void steps_together_story_eggs_and_bread([[maybe_unused]] program::Machine& ctx)
 }
 
 // figure 2: two people put things on top of a list, and a heading above them
-// test together.story.fruit_and_bakery (together/story.slg:76)
+// test together.story.fruit_and_bakery (together/story.slg:77)
 void steps_together_story_fruit_and_bakery([[maybe_unused]] program::Machine& ctx) {
   const auto list = "1 edits 0 0 Shopping\\n\n2 hears 1\n"s;
   const auto fruit = "1 edits 9 0 * bananas\\n\n1 edits 9 0 * apples\\n\n1 edits 9 0 Fruit:\\n\n"s;
@@ -887,7 +887,7 @@ void steps_together_story_fruit_and_bakery([[maybe_unused]] program::Machine& ct
 }
 
 // figure 7: X between A and C, Y between A and B; only AXYBC keeps together what can be kept together
-// test together.story.five_letters_by_three (together/story.slg:85)
+// test together.story.five_letters_by_three (together/story.slg:86)
 void steps_together_story_five_letters_by_three([[maybe_unused]] program::Machine& ctx) {
   const auto three = "1 edits 0 0 A\n2 edits 0 0 B\n3 edits 0 0 C\n"s;
   const auto two = "3 hears 1\n3 edits 1 0 X\n3 reads\n2 hears 1\n2 edits 1 0 Y\n2 reads\n"s;
@@ -896,7 +896,7 @@ void steps_together_story_five_letters_by_three([[maybe_unused]] program::Machin
 }
 
 // appendix A.1.8: RGA makes axb of it
-// test together.story.one_types_backward (together/story.slg:93)
+// test together.story.one_types_backward (together/story.slg:94)
 void steps_together_story_one_types_backward([[maybe_unused]] program::Machine& ctx) {
   rt::check(slg_program::together::story::play(
                 "1 edits 0 0 b\n1 edits 0 0 a\n2 edits 0 0 x\n1 hears 2\n2 hears 1\n1 reads\n2 reads"s) ==
@@ -904,7 +904,7 @@ void steps_together_story_one_types_backward([[maybe_unused]] program::Machine& 
 }
 
 // appendix A.1.9: Yjs 13.6.8 makes axb of it
-// test together.story.two_type_backward (together/story.slg:99)
+// test together.story.two_type_backward (together/story.slg:100)
 void steps_together_story_two_type_backward([[maybe_unused]] program::Machine& ctx) {
   const auto apart = "3 edits 0 0 b\n1 hears 3\n1 edits 0 0 a\n2 edits 0 0 x\n"s;
   rt::check(slg_program::together::story::play(rt::concat({apart, "1 hears 2\n2 hears 1\n1 reads\n2 reads"})) ==
@@ -912,7 +912,7 @@ void steps_together_story_two_type_backward([[maybe_unused]] program::Machine& c
 }
 
 // figure 10: the algorithm of Kleppmann, Gomes, Mulligan and Beresford (PaPoC 2019) has no order for it
-// test together.story.five_letters_without_an_order (together/story.slg:105)
+// test together.story.five_letters_without_an_order (together/story.slg:106)
 void steps_together_story_five_letters_without_an_order([[maybe_unused]] program::Machine& ctx) {
   const auto e = "1 edits 0 0 a\n2 hears 1\n1 edits 1 0 e\n3 hears 1\n"s;
   const auto bcd = "2 edits 1 0 c\n1 edits 1 0 d\n2 hears 3\n2 edits 1 0 b\n"s;
@@ -920,14 +920,14 @@ void steps_together_story_five_letters_without_an_order([[maybe_unused]] program
   rt::check(rt::at(read, 0_i) == rt::at(read, 1_i));
 }
 
-// test together.story.nonsense_is_no_story (together/story.slg:113)
+// test together.story.nonsense_is_no_story (together/story.slg:114)
 rt::List<rt::Text> steps_together_story_nonsense_is_no_story([[maybe_unused]] program::Machine& ctx,
                                                              const rt::Text& tale) {
   rt::test::argument("tale", tale);
   return rt::or_else([&] { return slg_program::together::story::play(tale); }, [&] { return rt::List<rt::Text>{}; });
 }
 
-// test together.terminal.two_people_type_at_once (together/terminal.slg:96)
+// test together.terminal.two_people_type_at_once (together/terminal.slg:102)
 void steps_together_terminal_two_people_type_at_once(program::Machine& ctx) {
   slg_program::together::terminal::open(ctx, 1_i);
   slg_program::together::terminal::edit(ctx, 0_i, 0_i, "milk"s);
@@ -942,7 +942,7 @@ void steps_together_terminal_two_people_type_at_once(program::Machine& ctx) {
                                  [&] { return "1.1 edit - - - milk\nmilkeggs\n1.2 undo 1\neggs\n"s; }));
 }
 
-// test together.terminal.nobody_types_without_a_number (together/terminal.slg:108)
+// test together.terminal.nobody_types_without_a_number (together/terminal.slg:114)
 void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx) {
   rt::test::step(rt::test::refuses([&] { slg_program::together::terminal::edit(ctx, 0_i, 0_i, "a"s); },
                                    [&] { return rt::Failure{"NotOpen"}; }));
@@ -953,7 +953,7 @@ void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx
                                    [&] { return rt::Failure{"AlreadyOpen"}; }));
 }
 
-// test together.terminal.a_line_that_is_no_change_refuses_all (together/terminal.slg:115)
+// test together.terminal.a_line_that_is_no_change_refuses_all (together/terminal.slg:121)
 void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machine& ctx) {
   slg_program::together::terminal::open(ctx, 1_i);
   rt::test::step(rt::test::refuses([&] { slg_program::together::terminal::hear(ctx, "2.1 edit - - - a\nhello"s); },
@@ -962,7 +962,7 @@ void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machi
   rt::test::step(rt::test::gives([&] { return ctx.use(ctx.out).text(); }, [&] { return "\n"s; }));
 }
 
-// test together.terminal.what_is_said_can_be_passed_on (together/terminal.slg:122)
+// test together.terminal.what_is_said_can_be_passed_on (together/terminal.slg:128)
 void steps_together_terminal_what_is_said_can_be_passed_on(program::Machine& ctx) {
   slg_program::together::terminal::open(ctx, 3_i);
   slg_program::together::terminal::hear(ctx, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n"s);
@@ -1065,7 +1065,7 @@ void steps_together_tests_page_what_is_erased_still_marks_its_place(program::Mac
 }
 
 // what one program writes another reads, whatever was typed
-// test together.wire.what_is_said_is_heard (together/wire.slg:132)
+// test together.wire.what_is_said_is_heard (together/wire.slg:135)
 void steps_together_wire_what_is_said_is_heard([[maybe_unused]] program::Machine& ctx,
                                                const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
@@ -1074,7 +1074,7 @@ void steps_together_wire_what_is_said_is_heard([[maybe_unused]] program::Machine
 }
 
 // one change is one line
-// test together.wire.a_change_is_one_line (together/wire.slg:137)
+// test together.wire.a_change_is_one_line (together/wire.slg:140)
 void steps_together_wire_a_change_is_one_line([[maybe_unused]] program::Machine& ctx,
                                               const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");

@@ -168,7 +168,7 @@ pub fn bob(t: Int) -> R<Int> {
     rt::int::sub(rt::int::mul(crate::hop::geom::triangle(t, 32)?, 2)?, 32)
 }
 
-/// Fn `hop.render.block`, `hop/render.slg:53`.
+/// Fn `hop.render.block`, `hop/render.slg:54`.
 pub fn block(
     r#box: &crate::hop::geom::Box_,
     color: &crate::hop::model::Rgb,
@@ -187,7 +187,7 @@ pub fn block(
     )
 }
 
-/// Fn `hop.render.banner`, `hop/render.slg:55`.
+/// Fn `hop.render.banner`, `hop/render.slg:56`.
 pub fn banner(m_: &crate::hop::model::Mode) -> R<Vec<Label>> {
     Ok(
         match m_ {
@@ -220,7 +220,7 @@ pub fn banner(m_: &crate::hop::model::Mode) -> R<Vec<Label>> {
 
 /// solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
 ///
-/// Fn `hop.render.scene`, `hop/render.slg:61`.
+/// Fn `hop.render.scene`, `hop/render.slg:62`.
 pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
     let target: crate::hop::geom::Vec3 = crate::hop::geom::plus(
         &v.player.at,
@@ -293,12 +293,12 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
     })
 }
 
-/// Fn `hop.render.rgb_text`, `hop/render.slg:91`.
+/// Fn `hop.render.rgb_text`, `hop/render.slg:93`.
 pub fn rgb_text(c: &crate::hop::model::Rgb) -> R<String> {
     Ok(format!("{},{},{}", c.r.show(), c.g.show(), c.b.show()))
 }
 
-/// Fn `hop.render.draw_text`, `hop/render.slg:93`.
+/// Fn `hop.render.draw_text`, `hop/render.slg:95`.
 pub fn draw_text(d: &Draw) -> R<String> {
     Ok(
         match d {
@@ -332,7 +332,7 @@ pub fn draw_text(d: &Draw) -> R<String> {
 
 /// a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
 ///
-/// Fn `hop.render.frame_lines`, `hop/render.slg:104`.
+/// Fn `hop.render.frame_lines`, `hop/render.slg:106`.
 pub fn frame_lines(f: &Frame) -> R<Vec<String>> {
     Ok(
         rt::list::concat(
@@ -367,7 +367,7 @@ pub fn frame_lines(f: &Frame) -> R<Vec<String>> {
     )
 }
 
-/// Fn `hop.render.dump`, `hop/render.slg:114`.
+/// Fn `hop.render.dump`, `hop/render.slg:116`.
 pub fn dump(m: &mut Machine) -> R<Vec<String>> {
     frame_lines(&scene(&crate::hop::world::view(m)?)?)
 }

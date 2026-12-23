@@ -17,6 +17,7 @@ pub rule throw() -> Int = {
 }
 
 @why("draws, and then takes everything back")
+@fails(Dropped)
 @uses(thrown.write, random.read)
 pub rule throw_and_drop() = {
   throw();
@@ -35,6 +36,7 @@ pub rule count_and_throw() -> Int = {
 }
 
 @why("refused before it could commit")
+@fails(Never)
 @uses(count.write)
 pub rule never() = {
   count = count + 100;

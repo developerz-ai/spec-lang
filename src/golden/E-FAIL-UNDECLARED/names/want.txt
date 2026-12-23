@@ -1,0 +1,45 @@
+parse   ok       1 file
+check   error    6 errors
+  error[E-FAIL-UNDECLARED]: it can fail with DivByZero and does not say so
+    --> <dir>/main.slg:4:8-4:12  in main.left
+    |
+  4 | pub fn left(n: Int, by: Int) -> Int = n mod by; //~ E-FAIL-UNDECLARED
+    |        ^^^^
+     = expected @fails(DivByZero), found no `@fails`
+     = edit: insert `@fails(DivByZero)` at 4:1
+  error[E-FAIL-UNDECLARED]: it can fail with DivByZero and does not say so
+    --> <dir>/main.slg:5:8-5:15  in main.quarter
+    |
+  5 | pub fn quarter(n: Int) -> Int = left(n, by: 4); //~ E-FAIL-UNDECLARED
+    |        ^^^^^^^
+     = expected @fails(DivByZero), found no `@fails`
+     = edit: insert `@fails(DivByZero)` at 5:1
+     = `DivByZero` comes from `main.left`
+  error[E-FAIL-UNDECLARED]: it can fail with Negative and does not say so
+    --> <dir>/main.slg:8:8-8:12  in main.half
+    |
+  8 | pub fn half(n: Int) -> Int = { //~ E-FAIL-UNDECLARED
+    |        ^^^^
+     = expected @fails(DivByZero, Negative), found a shorter list
+     = edit: insert `, Negative` at 7:17
+  error[E-FAIL-UNDECLARED]: it can fail with DivByZero and does not say so
+    --> <dir>/main.slg:42:8-42:12  in main.each
+     |
+  42 | pub fn each(sum: Eur, n: Int) -> Eur = (sum / n).round(half_even); //~ E-FAIL-UNDECLARED
+     |        ^^^^
+     = expected @fails(DivByZero), found no `@fails`
+     = edit: insert `@fails(DivByZero)` at 42:1
+  error[E-FAIL-UNDECLARED]: it can fail with NotFinite and does not say so
+    --> <dir>/main.slg:44:8-44:18  in main.in_dollars
+     |
+  44 | pub fn in_dollars(sum: Eur, rate: Float[USD/EUR]) -> Money[USD] = (sum * rate).round(half_even); //~ E-FAIL-UNDECLARED
+     |        ^^^^^^^^^^
+     = expected @fails(NotFinite), found no `@fails`
+     = edit: insert `@fails(NotFinite)` at 44:1
+  error[E-FAIL-UNDECLARED]: it can fail with Late and does not say so
+    --> <dir>/main.slg:14:10-14:14  in main.take
+     |
+  14 | pub rule take(n: Int, who: Text) = { //~ E-FAIL-UNDECLARED
+     |          ^^^^
+     = expected @fails(Late), found no `@fails`
+     = edit: insert `@fails(Late)` at 13:1

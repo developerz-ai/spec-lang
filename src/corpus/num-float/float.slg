@@ -40,6 +40,7 @@ pub fn distance(x: Float, y: Float) -> Float = (x * x + y * y).sqrt();
 fn nearest(x: Float) -> Int = x.round(half_even);
 
 @cases((2.5) -> (2, 3, 2, 3, 3), (-2.5) -> (-3, -2, -2, -3, -3))
+@fails(NotFinite)
 pub fn other_ways(x: Float) -> (Int, Int, Int, Int, Int) =
   (x.round(floor), x.round(ceil), x.round(trunc), x.round(away), x.round(half_away));
 

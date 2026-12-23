@@ -41,6 +41,7 @@ fn record(fields: List[Text]) -> Text = {
   "a\n\"b\"c" -> fail BadCsv(2),
   "a\n\"b" -> fail BadCsv(2),
 )
+@fails(BadCsv)
 pub fn read(typed: Text) -> List[List[Text]] = {
   let pieces = typed.split("\"");
   let last = pieces.size - 1;

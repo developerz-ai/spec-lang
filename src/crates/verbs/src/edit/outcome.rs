@@ -17,7 +17,7 @@ use spec_lang_ir::Program;
 use spec_lang_ir::refs::world_reads;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{CheckResult, Config, Status, checks};
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, infer};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
 use std::borrow::Borrow;
@@ -108,7 +108,7 @@ pub fn edit(project: &Project, unwritten: &Overlay, request: &Request, config: C
                 let changed: Vec<String> = changes.changed.iter().map(|c| c.decl.clone()).collect();
                 repair(&project, &loaded, &mut rerun.affected, Among::Changed(&changed), config, store);
             }
-            let warnings = new_warnings(program_of(&before), &loaded.program.prog);
+            let warnings = new_warnings(program_of(&before), &loaded.program);
             (proposal.edits, Came::Made(Made { loaded, changes, warnings, rerun }))
         }
     };
@@ -255,10 +255,10 @@ fn taken_since(
     }
 }
 
-fn new_warnings(before: Option<&Program>, after: &Program) -> Vec<Diag> {
-    let old = before.map(spec_lang_check::lint).unwrap_or_default();
+fn new_warnings(before: Option<&Program>, after: &Checked) -> Vec<Diag> {
+    let old = before.map(|p| spec_lang_check::lint(p, &infer(p).0)).unwrap_or_default();
     let is_new = |d: &Diag| !old.iter().any(|o| (o.code, &o.message) == (d.code, &d.message));
-    spec_lang_check::lint(after).into_iter().filter(is_new).collect()
+    spec_lang_check::lint(&after.prog, &after.typed).into_iter().filter(is_new).collect()
 }
 
 impl Edited {

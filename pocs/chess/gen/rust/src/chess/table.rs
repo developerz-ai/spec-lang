@@ -21,7 +21,7 @@ pub fn position_of(t: &str) -> R<crate::chess::position::Position> {
     Ok(result)
 }
 
-/// Fn `chess.table.move_of`, `chess/table.slg:59`.
+/// Fn `chess.table.move_of`, `chess/table.slg:61`.
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
@@ -83,7 +83,7 @@ pub fn new(m: &mut Machine, from: Option<String>) -> R<()> {
 
 /// the board, whose turn it is, and the position as text to take elsewhere
 ///
-/// Rule `chess.table.show`, `chess/table.slg:40`.
+/// Rule `chess.table.show`, `chess/table.slg:41`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn show(m: &mut Machine) -> R<()> {
@@ -100,7 +100,7 @@ pub fn show(m: &mut Machine) -> R<()> {
 
 /// how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position
 ///
-/// Rule `chess.table.moves_of`, `chess/table.slg:48`.
+/// Rule `chess.table.moves_of`, `chess/table.slg:49`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn moves_of(m: &mut Machine, from: Option<Opt<String>>) -> R<()> {
@@ -148,7 +148,7 @@ pub fn moves_of(m: &mut Machine, from: Option<Opt<String>>) -> R<()> {
 
 /// a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q
 ///
-/// Rule `chess.table.play`, `chess/table.slg:62`.
+/// Rule `chess.table.play`, `chess/table.slg:64`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn play(m: &mut Machine, r#move: &str) -> R<()> {
@@ -172,7 +172,7 @@ pub fn play(m: &mut Machine, r#move: &str) -> R<()> {
 
 /// the machine moves for the side to move
 ///
-/// Rule `chess.table.answer`, `chess/table.slg:71`.
+/// Rule `chess.table.answer`, `chess/table.slg:74`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn answer(m: &mut Machine, depth: Option<Int>) -> R<()> {
@@ -205,7 +205,7 @@ pub fn answer(m: &mut Machine, depth: Option<Int>) -> R<()> {
 
 /// the last move is taken back
 ///
-/// Rule `chess.table.back`, `chess/table.slg:81`.
+/// Rule `chess.table.back`, `chess/table.slg:85`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn back(m: &mut Machine) -> R<()> {
@@ -221,7 +221,7 @@ pub fn back(m: &mut Machine) -> R<()> {
 
 /// the player to move claims a draw, for the board as it is or as a move would make it
 ///
-/// Rule `chess.table.claim`, `chess/table.slg:89`.
+/// Rule `chess.table.claim`, `chess/table.slg:94`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn claim(m: &mut Machine, before: Option<Opt<String>>) -> R<()> {
@@ -253,7 +253,7 @@ pub fn claim(m: &mut Machine, before: Option<Opt<String>>) -> R<()> {
 
 /// the game so far as players write it down
 ///
-/// Rule `chess.table.score`, `chess/table.slg:97`.
+/// Rule `chess.table.score`, `chess/table.slg:103`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn score(m: &mut Machine) -> R<()> {
@@ -284,7 +284,7 @@ pub fn score(m: &mut Machine) -> R<()> {
 
 /// how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it
 ///
-/// Rule `chess.table.count`, `chess/table.slg:108`.
+/// Rule `chess.table.count`, `chess/table.slg:114`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn count(m: &mut Machine, depth: Int, from: Option<String>) -> R<()> {
@@ -305,7 +305,7 @@ pub fn count(m: &mut Machine, depth: Int, from: Option<String>) -> R<()> {
 
 /// what the machine would play, and what it thinks that is worth to the side to move
 ///
-/// Rule `chess.table.best`, `chess/table.slg:115`.
+/// Rule `chess.table.best`, `chess/table.slg:122`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn best(m: &mut Machine, depth: Int, from: Option<String>) -> R<()> {

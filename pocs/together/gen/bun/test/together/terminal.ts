@@ -5,7 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import * as terminal from "../../src/together/terminal.ts";
 import * as check from "../support/checks.ts";
 
-/** test two_people_type_at_once (together/terminal.slg:96) */
+/** test two_people_type_at_once (together/terminal.slg:102) */
 export function twoPeopleTypeAtOnce(w: World): null {
   terminal.open(w, 1n);
   terminal.edit(w, 0n, 0n, "milk");
@@ -31,7 +31,7 @@ export function twoPeopleTypeAtOnce(w: World): null {
   return null;
 }
 
-/** test nobody_types_without_a_number (together/terminal.slg:108) */
+/** test nobody_types_without_a_number (together/terminal.slg:114) */
 export function nobodyTypesWithoutANumber(w: World): null {
   check.fails(rt.unit, () => terminal.edit(w, 0n, 0n, "a"), "NotOpen");
   check.fails(rt.unit, () => terminal.say(w), "NotOpen");
@@ -40,7 +40,7 @@ export function nobodyTypesWithoutANumber(w: World): null {
   return null;
 }
 
-/** test a_line_that_is_no_change_refuses_all (together/terminal.slg:115) */
+/** test a_line_that_is_no_change_refuses_all (together/terminal.slg:121) */
 export function aLineThatIsNoChangeRefusesAll(w: World): null {
   terminal.open(w, 1n);
   check.fails(rt.unit, () => terminal.hear(w, "2.1 edit - - - a\nhello"), "NotAChange");
@@ -53,7 +53,7 @@ export function aLineThatIsNoChangeRefusesAll(w: World): null {
   return null;
 }
 
-/** test what_is_said_can_be_passed_on (together/terminal.slg:122) */
+/** test what_is_said_can_be_passed_on (together/terminal.slg:128) */
 export function whatIsSaidCanBePassedOn(w: World): null {
   terminal.open(w, 3n);
   terminal.hear(w, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n");

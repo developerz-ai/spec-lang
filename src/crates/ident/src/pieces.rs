@@ -61,6 +61,8 @@ struct Place {
     before_dot: bool,
     before_colon: bool,
     in_hole: bool,
+    /// The name of a note of the language: `@fails` is no test called `fails`. Any other note is recorded.
+    in_note: bool,
     in_head: bool,
 }
 
@@ -95,6 +97,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 after_dot: is(at.checked_sub(1), Punct::Dot),
                 before_dot: is(Some(at + 1), Punct::Dot),
                 before_colon: is(Some(at + 1), Punct::Colon),
+                in_note: is(at.checked_sub(1), Punct::At),
                 in_hole: matches!(&toks[..at], [before @ .., mark]
                     if mark.kind == TokenKind::Punct(Punct::Question) && !self.is_whole(before)),
                 in_head,
@@ -189,7 +192,7 @@ impl<'l, 'p> Reader<'l, 'p> {
             None => {
                 self.push(text.into());
                 // `x.name`, `name:` and `?name` never name what a module declares.
-                if !place.after_dot && !place.before_colon && !place.in_hole {
+                if !place.after_dot && !place.before_colon && !place.in_hole && !place.in_note {
                     self.meanings(text);
                 }
             }

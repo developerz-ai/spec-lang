@@ -6,7 +6,7 @@ module Checks
   module HopWorldChecks
     SUITE = Spec::Testing.suite
 
-    # test past_the_first_ledge (hop/world.slg:232)
+    # test past_the_first_ledge (hop/world.slg:233)
     # @why a body just past the first ledge of the meadow, still within its coyote ticks
     def self.past_the_first_ledge = nil
     SUITE.test(
@@ -20,7 +20,7 @@ module Checks
       ]
     )
 
-    # test running_at_the_step (hop/world.slg:236)
+    # test running_at_the_step (hop/world.slg:237)
     # @why running at the stone step of the meadow
     def self.running_at_the_step = nil
     SUITE.test(
@@ -38,7 +38,7 @@ module Checks
       ]
     )
 
-    # test under_a_low_ceiling (hop/world.slg:243)
+    # test under_a_low_ceiling (hop/world.slg:244)
     # @why a one-metre room whose ceiling is lower than a jump
     def self.under_a_low_ceiling = nil
     SUITE.test(
@@ -74,7 +74,7 @@ module Checks
       ]
     )
 
-    # test riding_the_mover (hop/world.slg:264)
+    # test riding_the_mover (hop/world.slg:265)
     def self.riding_the_mover = nil
     SUITE.test(
       "hop.world.riding_the_mover",
@@ -91,7 +91,7 @@ module Checks
       ]
     )
 
-    # test above_the_mover (hop/world.slg:270)
+    # test above_the_mover (hop/world.slg:271)
     def self.above_the_mover = nil
     SUITE.test(
       "hop.world.above_the_mover",
@@ -104,7 +104,7 @@ module Checks
       ]
     )
 
-    # test at_the_third_gem (hop/world.slg:273)
+    # test at_the_third_gem (hop/world.slg:274)
     def self.at_the_third_gem = nil
     SUITE.test(
       "hop.world.at_the_third_gem",
@@ -117,7 +117,7 @@ module Checks
       ]
     )
 
-    # test falling_on_the_crawler (hop/world.slg:276)
+    # test falling_on_the_crawler (hop/world.slg:277)
     def self.falling_on_the_crawler = nil
     SUITE.test(
       "hop.world.falling_on_the_crawler",
@@ -147,7 +147,7 @@ module Checks
       ]
     )
 
-    # test running_at_the_crawler (hop/world.slg:284)
+    # test running_at_the_crawler (hop/world.slg:285)
     def self.running_at_the_crawler = nil
     SUITE.test(
       "hop.world.running_at_the_crawler",
@@ -178,7 +178,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out (hop/world.slg:292)
+    # test about_to_fall_out (hop/world.slg:293)
     def self.about_to_fall_out = nil
     SUITE.test(
       "hop.world.about_to_fall_out",
@@ -194,7 +194,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_for_the_last_time (hop/world.slg:298)
+    # test about_to_fall_out_for_the_last_time (hop/world.slg:299)
     def self.about_to_fall_out_for_the_last_time = nil
     SUITE.test(
       "hop.world.about_to_fall_out_for_the_last_time",
@@ -211,7 +211,7 @@ module Checks
       ]
     )
 
-    # test beside_the_flag (hop/world.slg:305)
+    # test beside_the_flag (hop/world.slg:306)
     def self.beside_the_flag = nil
     SUITE.test(
       "hop.world.beside_the_flag",
@@ -224,7 +224,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_holding_a_gem (hop/world.slg:308)
+    # test about_to_fall_out_holding_a_gem (hop/world.slg:309)
     # @why a gem already taken, then a fall
     def self.about_to_fall_out_holding_a_gem = nil
     SUITE.test(
@@ -242,7 +242,7 @@ module Checks
       ]
     )
 
-    # test rising_beside_the_crawler (hop/world.slg:316)
+    # test rising_beside_the_crawler (hop/world.slg:317)
     # @why rising beside a crawler, feet above its middle
     def self.rising_beside_the_crawler = nil
     SUITE.test(
@@ -273,7 +273,7 @@ module Checks
       ]
     )
 
-    # test under_the_mover (hop/world.slg:325)
+    # test under_the_mover (hop/world.slg:326)
     # @why under the mover, inside its thickness, falling
     def self.under_the_mover = nil
     SUITE.test(
@@ -287,7 +287,7 @@ module Checks
       ]
     )
 
-    # test falling_fast_onto_the_floor (hop/world.slg:329)
+    # test falling_fast_onto_the_floor (hop/world.slg:330)
     # @why falling as fast as anything falls, onto the first floor
     def self.falling_fast_onto_the_floor = nil
     SUITE.test(

@@ -23,17 +23,17 @@ bool valid(const View& value) {
          std::ranges::all_of(value.crawlers, [](const auto& item) { return valid(item); });
 }
 
-// fn hop.world.far (hop/world.slg:155)
+// fn hop.world.far (hop/world.slg:156)
 rt::Int far(const slg_program::hop::geom::Vec3& at) {
   return rt::max(rt::abs(at.x), rt::abs(at.z));
 }
 
-// fn hop.world.may_jump (hop/world.slg:162)
+// fn hop.world.may_jump (hop/world.slg:163)
 bool may_jump(const slg_program::hop::model::Player& p) {
   return (p.grounded || p.coyote > 0_i) || p.riding.has_value();
 }
 
-// fn hop.world.on_beat (hop/world.slg:170)
+// fn hop.world.on_beat (hop/world.slg:171)
 bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::model::Crawler& home) {
   rt::claim(valid(home), "argument `home`");
   return [&] {
@@ -58,7 +58,7 @@ bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::
   }();
 }
 
-// fn hop.world.mode_text (hop/world.slg:199)
+// fn hop.world.mode_text (hop/world.slg:200)
 rt::Text mode_text(slg_program::hop::model::Mode m) {
   switch (m) {
     case slg_program::hop::model::Mode::Playing: {
@@ -75,7 +75,7 @@ rt::Text mode_text(slg_program::hop::model::Mode m) {
 }
 
 // one line that sums up a run, printed after the last tick
-// fn hop.world.summary (hop/world.slg:205)
+// fn hop.world.summary (hop/world.slg:206)
 rt::Text summary(program::Machine& ctx) {
   return rt::concat({"end ", rt::str(ctx.world.ticks), " ", slg_program::hop::world::mode_text(ctx.world.mode),
                      " gems ", rt::str(rt::size(ctx.world.taken)), "/", rt::str(rt::size(ctx.world.stage.gems)),
@@ -83,7 +83,7 @@ rt::Text summary(program::Machine& ctx) {
                      slg_program::hop::geom::vec_text(ctx.world.player.at)});
 }
 
-// fn hop.world.view (hop/world.slg:220)
+// fn hop.world.view (hop/world.slg:221)
 slg_program::hop::world::View view(program::Machine& ctx) {
   const auto result = [&]() -> slg_program::hop::world::View {
     return rt::checked(slg_program::hop::world::View{.stage = ctx.world.stage,

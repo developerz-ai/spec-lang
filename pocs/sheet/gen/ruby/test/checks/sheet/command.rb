@@ -6,7 +6,7 @@ module Checks
   module SheetCommandChecks
     SUITE = Spec::Testing.suite
 
-    # test edits_come_after_the_file (sheet/command.slg:84)
+    # test edits_come_after_the_file (sheet/command.slg:85)
     def self.edits_come_after_the_file
       Sheet::Command.run("1,2\n=A1+B1\n", [])
       Spec.assert(Spec.effect("pipe.out", :text) == "1,2\r\n3,\r\n")
@@ -14,7 +14,7 @@ module Checks
     end
     SUITE.test("sheet.command.edits_come_after_the_file", method(:edits_come_after_the_file))
 
-    # test every_edit_has_its_words (sheet/command.slg:89)
+    # test every_edit_has_its_words (sheet/command.slg:90)
     def self.every_edit_has_its_words
       Sheet::Command.run(
         "1,2\n=A1+B1\n",
@@ -25,7 +25,7 @@ module Checks
     end
     SUITE.test("sheet.command.every_edit_has_its_words", method(:every_edit_has_its_words))
 
-    # test a_formula_is_answered_where_it_stands (sheet/command.slg:97)
+    # test a_formula_is_answered_where_it_stands (sheet/command.slg:98)
     def self.a_formula_is_answered_where_it_stands
       Sheet::Command.run("1,2\n", ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"])
       Spec.assert(Spec.effect("pipe.out", :text) == "#ERROR!\n3\n7\n0\n")
@@ -36,7 +36,7 @@ module Checks
       method(:a_formula_is_answered_where_it_stands)
     )
 
-    # test what_is_no_edit_is_refused (sheet/command.slg:102)
+    # test what_is_no_edit_is_refused (sheet/command.slg:103)
     def self.what_is_no_edit_is_refused
       Spec::Testing.fails("NotAnEdit", -> { Sheet::Command.run("1\n", ["sort"]) }) { ["sort"] }
       Spec::Testing.fails("NothingToUndo", -> { Sheet::Command.run("1\n", ["undo", "undo"]) })

@@ -262,7 +262,7 @@ module Sheet
       end
     end
 
-    # type Move (sheet/book.slg:170)
+    # type Move (sheet/book.slg:171)
     module Move
       extend Spec::Sum
 
@@ -272,7 +272,7 @@ module Sheet
       Again = variant("Again")
     end
 
-    # fn step_of (sheet/book.slg:172)
+    # fn step_of (sheet/book.slg:173)
     # @why what a move writes: the step it makes, the last one the other way round, or the last one taken back
     def self.step_of(m)
       case m
@@ -286,7 +286,7 @@ module Sheet
       end
     end
 
-    # fn turned (sheet/book.slg:180)
+    # fn turned (sheet/book.slg:181)
     def self.turned(step)
       found = Spec::Maps::EMPTY
       step.keys.each do |at|
@@ -299,12 +299,12 @@ module Sheet
       found
     end
 
-    # fn fits (sheet/book.slg:186)
+    # fn fits (sheet/book.slg:187)
     def self.fits(step)
       step.keys.all? { |it| Spec::Maps.get(cells, it) == Spec::Maps.at(step, it).was }
     end
 
-    # rule go (sheet/book.slg:189)
+    # rule go (sheet/book.slg:190)
     # @why the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later
     def self.go(move)
       Spec.rule do
@@ -354,7 +354,7 @@ module Sheet
       end
     end
 
-    # fn change (sheet/book.slg:224)
+    # fn change (sheet/book.slg:226)
     # @why only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again
     def self.change(now)
       step = Spec::Maps::EMPTY
@@ -364,14 +364,14 @@ module Sheet
       step
     end
 
-    # rule put (sheet/book.slg:234)
+    # rule put (sheet/book.slg:236)
     # @why one cell is typed into; typing nothing empties it
     def self.put(at, typed)
       go(Move::Do.new(step: change(Spec::Maps.of([[at, Sheet::Content.read(typed)]]))))
       nil
     end
 
-    # rule open (sheet/book.slg:240)
+    # rule open (sheet/book.slg:243)
     # @why everything goes and a table comes, from A1 on, in one step: a file is opened
     def self.open(rows)
       Spec.guard("TooLarge") do
@@ -391,7 +391,7 @@ module Sheet
       nil
     end
 
-    # fn moved (sheet/book.slg:254)
+    # fn moved (sheet/book.slg:258)
     # @why what is typed in a cell once its formula reads the lines where they are now
     def self.moved(c, how)
       case c
@@ -403,7 +403,7 @@ module Sheet
       end
     end
 
-    # fn shifted (sheet/book.slg:260)
+    # fn shifted (sheet/book.slg:264)
     def self.shifted(how)
       now = Spec::Maps::EMPTY
       cells.keys.each do |at|
@@ -422,7 +422,7 @@ module Sheet
       now
     end
 
-    # fn has_room (sheet/book.slg:273)
+    # fn has_room (sheet/book.slg:277)
     # @why nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
     def self.has_room(line)
       case line
@@ -435,7 +435,7 @@ module Sheet
       end
     end
 
-    # rule insert (sheet/book.slg:280)
+    # rule insert (sheet/book.slg:284)
     # @why an empty line comes before this one, and formulas go on reading the cells they read
     def self.insert(line)
       Spec.guard("NoRoom") { has_room(line) }
@@ -443,14 +443,14 @@ module Sheet
       nil
     end
 
-    # rule delete (sheet/book.slg:287)
+    # rule delete (sheet/book.slg:292)
     # @why a line goes with what is in it; a formula that read a cell of it says so
     def self.delete(line)
       go(Move::Do.new(step: change(shifted(Sheet::Shift::Shift::Close.new(line:)))))
       nil
     end
 
-    # rule undo (sheet/book.slg:293)
+    # rule undo (sheet/book.slg:299)
     # @why the last edit is taken back; what it changed is worked out like any other edit
     def self.undo
       Spec.guard("NothingToUndo") { past.size > 0 }
@@ -458,7 +458,7 @@ module Sheet
       nil
     end
 
-    # rule redo (sheet/book.slg:300)
+    # rule redo (sheet/book.slg:307)
     # @why the last edit that was taken back is done again
     def self.redo_
       Spec.guard("NothingToRedo") { future.size > 0 }
@@ -466,13 +466,13 @@ module Sheet
       nil
     end
 
-    # fn shown (sheet/book.slg:307)
+    # fn shown (sheet/book.slg:315)
     # @why what a person sees in a cell
     def self.shown(at)
       Sheet::Value.text(Spec.try { Spec::Maps.get(values, at) }.or { Sheet::Value::Value::Empty })
     end
 
-    # fn entry (sheet/book.slg:311)
+    # fn entry (sheet/book.slg:320)
     # @why what a person finds in it when they open it
     def self.entry(at)
       subject = Spec::Maps.get(cells, at)
@@ -485,7 +485,7 @@ module Sheet
       end
     end
 
-    # fn asked (sheet/book.slg:318)
+    # fn asked (sheet/book.slg:328)
     # @why what a formula would be worth that is asked and put nowhere
     def self.asked(typed)
       subject = Sheet::Content.read(typed)
@@ -498,11 +498,11 @@ module Sheet
       end
     end
 
-    # fn read_from (sheet/book.slg:325)
+    # fn read_from (sheet/book.slg:336)
     # @why the blocks an arrow comes from when a person looks at this cell
     def self.read_from(at) = reads(Spec::Maps.get(cells, at)).to_a
 
-    # fn table (sheet/book.slg:329)
+    # fn table (sheet/book.slg:340)
     # @why the cells in use as rows of texts: what they show, or what was typed
     def self.table(as_typed)
       if cells.size == 0

@@ -63,7 +63,7 @@ module Raft
       m
     end
 
-    # fn parsed (raft/wire.slg:73)
+    # fn parsed (raft/wire.slg:74)
     def self.parsed(words)
       Raft::Model::Message.new(
         from: server_of(Spec::Lists.at(words, 0)),
@@ -73,7 +73,7 @@ module Raft
       )
     end
 
-    # fn heard (raft/wire.slg:80)
+    # fn heard (raft/wire.slg:81)
     def self.heard(verb, rest)
       case verb
       when "ask"
@@ -97,7 +97,7 @@ module Raft
       end
     end
 
-    # fn place_of (raft/wire.slg:91)
+    # fn place_of (raft/wire.slg:92)
     def self.place_of(words)
       Raft::Model::Place.new(
         term: number_of(Spec::Lists.at(words, 0)),
@@ -105,7 +105,7 @@ module Raft
       )
     end
 
-    # fn entry_of (raft/wire.slg:93)
+    # fn entry_of (raft/wire.slg:94)
     def self.entry_of(word)
       put = Spec::Texts.split(word, ":")
       if put.size == 2
@@ -125,7 +125,7 @@ module Raft
       )
     end
 
-    # fn number_of (raft/wire.slg:102)
+    # fn number_of (raft/wire.slg:103)
     # @why every target counts exactly this far, and no cluster lives to see a term of more digits
     def self.number_of(t)
       if t.size > 30 || !t.bytes.all? { |it| 48 <= it && it <= 57 }
@@ -134,7 +134,7 @@ module Raft
       t.bytes.reduce(0) { |n, digit| Spec.int(Spec.int(Spec.int(n * 10) + digit) - 48) }
     end
 
-    # fn server_of (raft/wire.slg:108)
+    # fn server_of (raft/wire.slg:109)
     def self.server_of(t)
       n = number_of(t)
       if n < 1 || n > 5
@@ -143,7 +143,7 @@ module Raft
       Raft::Model::ServerNo.check(n, "the result")
     end
 
-    # fn value_in (raft/wire.slg:114)
+    # fn value_in (raft/wire.slg:115)
     def self.value_in(t)
       n = number_of(t)
       if n > 9

@@ -125,7 +125,7 @@ impl Splice {
 
 /// neighbours of one hand, in the text or out of it
 ///
-/// Record `together.page.Piece`, `together/page.slg:152`.
+/// Record `together.page.Piece`, `together/page.slg:157`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Piece {
     pub text: String,
@@ -320,14 +320,14 @@ pub fn key_before(
 
 /// what the box of one side holds
 ///
-/// Fn `together.page.text`, `together/page.slg:133`.
+/// Fn `together.page.text`, `together/page.slg:137`.
 pub fn text(m: &mut Machine, side: Int) -> R<String> {
     crate::together::shared::text(&pane(m, side)?.desk.text)
 }
 
 /// where the caret of one side stands: behind its character, or where that was
 ///
-/// Fn `together.page.caret_at`, `together/page.slg:136`.
+/// Fn `together.page.caret_at`, `together/page.slg:140`.
 pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
     let tmp1 = pane(m, side)?.caret;
     let result: Int = match &tmp1 {
@@ -362,14 +362,14 @@ pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
     Ok(result)
 }
 
-/// Fn `together.page.is_apart`, `together/page.slg:147`.
+/// Fn `together.page.is_apart`, `together/page.slg:152`.
 pub fn is_apart(m: &mut Machine) -> R<bool> {
     Ok(m.world.table.apart)
 }
 
 /// what waits for the wire on its way to one side, as it will go over it
 ///
-/// Fn `together.page.held_back`, `together/page.slg:149`.
+/// Fn `together.page.held_back`, `together/page.slg:154`.
 pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
     rt::list::map(
         &pane(m, side)?.coming,
@@ -381,7 +381,7 @@ pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
 
 /// who typed what, and what was erased and still marks its place
 ///
-/// Fn `together.page.pieces`, `together/page.slg:155`.
+/// Fn `together.page.pieces`, `together/page.slg:160`.
 pub fn pieces(m: &mut Machine, side: Int) -> R<Vec<Piece>> {
     let all: crate::together::shared::Shared = pane(m, side)?.desk.text;
     rt::list::fold(
@@ -400,7 +400,7 @@ pub fn pieces(m: &mut Machine, side: Int) -> R<Vec<Piece>> {
     )
 }
 
-/// Fn `together.page.joined`, `together/page.slg:167`.
+/// Fn `together.page.joined`, `together/page.slg:172`.
 pub fn joined(done: &[Piece], p: &Piece) -> R<Vec<Piece>> {
     if rt::int::count(done.len()) == 0 {
         return Ok(vec![p.to_owned()]);
@@ -442,7 +442,7 @@ pub fn typed(m: &mut Machine, side: Int, now: &str, caret: Int) -> R<()> {
 
 /// the caret went somewhere else, and nothing was typed
 ///
-/// Rule `together.page.pointed`, `together/page.slg:105`.
+/// Rule `together.page.pointed`, `together/page.slg:106`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn pointed(m: &mut Machine, side: Int, at: Int) -> R<()> {
@@ -484,7 +484,7 @@ pub fn pointed(m: &mut Machine, side: Int, at: Int) -> R<()> {
 
 /// one's own last step back, whatever the other did since
 ///
-/// Rule `together.page.undo`, `together/page.slg:113`.
+/// Rule `together.page.undo`, `together/page.slg:114`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn undo(m: &mut Machine, side: Int) -> R<()> {
@@ -498,7 +498,7 @@ pub fn undo(m: &mut Machine, side: Int) -> R<()> {
 
 /// and forward again
 ///
-/// Rule `together.page.redo`, `together/page.slg:119`.
+/// Rule `together.page.redo`, `together/page.slg:121`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn redo(m: &mut Machine, side: Int) -> R<()> {
@@ -512,7 +512,7 @@ pub fn redo(m: &mut Machine, side: Int) -> R<()> {
 
 /// cut, or joined again: then all that was held back comes at once
 ///
-/// Rule `together.page.flip`, `together/page.slg:125`.
+/// Rule `together.page.flip`, `together/page.slg:128`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn flip(m: &mut Machine) -> R<()> {

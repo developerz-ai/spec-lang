@@ -212,6 +212,19 @@ pub fn walk_stmts_in_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&
     }
 }
 
+/// Call `f` on every block under `e`, those of lambdas and of statements included.
+pub fn walk_blocks_in_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Block)) {
+    walk_expr(p, e, &mut |x| block_of(p, x).into_iter().for_each(&mut *f));
+    walk_stmts_in_expr(p, e, &mut |s| blocks_in(s).into_iter().for_each(&mut *f));
+}
+
+/// [`walk_blocks_in_expr`] for a block: itself, then those under it.
+pub fn walk_blocks<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Block)) {
+    f(b);
+    walk_block(p, b, &mut |x| block_of(p, x).into_iter().for_each(&mut *f));
+    walk_stmts_in_block(p, b, &mut |s| blocks_in(s).into_iter().for_each(&mut *f));
+}
+
 /// The block `x` is, or the one its lambda runs.
 fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
     match &x.kind {
@@ -227,24 +240,24 @@ fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
 fn stmts_shallow<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
     for s in &b.stmts {
         f(s);
-        match &s.kind {
-            StmtKind::For { body, .. } | StmtKind::While { body, .. } => stmts_shallow(body, f),
-            StmtKind::If { then, els, .. } => {
-                stmts_shallow(then, f);
-                if let Some(e) = els {
-                    stmts_shallow(e, f);
-                }
-            }
-            StmtKind::Match { arms, .. } => arms.iter().for_each(|a| stmts_shallow(&a.body, f)),
-            StmtKind::Let { .. }
-            | StmtKind::Assign { .. }
-            | StmtKind::Mutate { .. }
-            | StmtKind::MemberCall { .. }
-            | StmtKind::Expr(_)
-            | StmtKind::Return(_)
-            | StmtKind::Assert(_)
-            | StmtKind::Expect { .. } => {}
-        }
+        blocks_in(s).into_iter().for_each(|b| stmts_shallow(b, f));
+    }
+}
+
+/// The blocks that are parts of `s`, not those inside its expressions.
+fn blocks_in(s: &Stmt) -> Vec<&Block> {
+    match &s.kind {
+        StmtKind::For { body, .. } | StmtKind::While { body, .. } => vec![body],
+        StmtKind::If { then, els, .. } => [then].into_iter().chain(els).collect(),
+        StmtKind::Match { arms, .. } => arms.iter().map(|a| &a.body).collect(),
+        StmtKind::Let { .. }
+        | StmtKind::Assign { .. }
+        | StmtKind::Mutate { .. }
+        | StmtKind::MemberCall { .. }
+        | StmtKind::Expr(_)
+        | StmtKind::Return(_)
+        | StmtKind::Assert(_)
+        | StmtKind::Expect { .. } => Vec::new(),
     }
 }
 

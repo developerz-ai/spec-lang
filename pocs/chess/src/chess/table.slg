@@ -31,6 +31,7 @@ rule show_board() = {
 
 @why("a new game, from the opening or from a position in Forsyth-Edwards Notation")
 @on(cli("new"))
+@fails(NotAPosition, NotLawful)
 @uses(game.current.write, game.past.write, game.claimed.write, out.write)
 pub rule new(from: Text = fen.opening_text) = {
   game.set_up(position_of(from));
@@ -47,6 +48,7 @@ pub rule show() = {
 
 @why("how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position")
 @on(cli("moves"))
+@fails(NotAPosition, NotLawful)
 @uses(game.current.read, game.past.read, game.claimed.read, out.write)
 pub rule moves_of(from: Option[Text] = none) = {
   let p = if from == none then game.current else position_of(from else "");
@@ -63,6 +65,7 @@ fn move_of(t: Text) -> Move =
 @on(cli("play"))
 @uses(game.current.write, game.past.write, game.claimed.read, out.write)
 @guard(game.verdict() == Open else GameOver)
+@fails(Illegal)
 pub rule play(move: Text) = {
   game.play(move_of(move));
   show_board();
@@ -70,6 +73,7 @@ pub rule play(move: Text) = {
 
 @why("the machine moves for the side to move")
 @on(cli("answer"))
+@fails(GameOver, Illegal)
 @uses(game.current.write, game.past.write, game.claimed.read, out.write)
 pub rule answer(depth: Depth = 2) = {
   let before = game.current;
@@ -80,6 +84,7 @@ pub rule answer(depth: Depth = 2) = {
 
 @why("the last move is taken back")
 @on(cli("back"))
+@fails(NothingToTakeBack)
 @uses(game.current.write, game.past.write, game.claimed.write, out.write)
 pub rule back() = {
   game.take_back();
@@ -88,6 +93,7 @@ pub rule back() = {
 
 @why("the player to move claims a draw, for the board as it is or as a move would make it")
 @on(cli("claim"))
+@fails(GameOver, Illegal, NothingToClaim)
 @uses(game.current.read, game.past.read, game.claimed.write, out.write)
 pub rule claim(before: Option[Text] = none) = {
   game.claim_draw(if before == none then none else Some(move_of(before else "")));
@@ -107,6 +113,7 @@ pub rule score() = {
 
 @why("how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it")
 @on(cli("count"))
+@fails(NotAPosition, NotLawful)
 @uses(out.write)
 pub rule count(depth: 0..=9, from: Text = fen.opening_text) = {
   out.line("{moves.count(position_of(from), depth: depth)}");
@@ -114,6 +121,7 @@ pub rule count(depth: 0..=9, from: Text = fen.opening_text) = {
 
 @why("what the machine would play, and what it thinks that is worth to the side to move")
 @on(cli("best"))
+@fails(NotAPosition, NotLawful)
 @uses(out.write)
 pub rule best(depth: Depth, from: Text = fen.opening_text) = {
   let p = position_of(from);

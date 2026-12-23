@@ -58,7 +58,7 @@ void hear(program::Machine& ctx, const rt::Text& line) {
 }
 
 // a client asks for a value to be appended; whoever does not lead sends it on (§5.1)
-// rule raft.node.ask (raft/node.slg:53)
+// rule raft.node.ask (raft/node.slg:54)
 // @on(cli("ask"))
 void ask(program::Machine& ctx, slg_program::raft::model::Value value_) {
   rt::claim(slg_program::raft::model::valid_value(value_), "argument `value`");
@@ -70,7 +70,7 @@ void ask(program::Machine& ctx, slg_program::raft::model::Value value_) {
 }
 
 // somebody asks for one server more, or one less (D§4.1)
-// rule raft.node.change (raft/node.slg:61)
+// rule raft.node.change (raft/node.slg:62)
 // @on(cli("change"))
 void change(program::Machine& ctx, slg_program::raft::model::ServerNo who) {
   rt::claim(slg_program::raft::model::valid_server_no(who), "argument `who`");
@@ -83,7 +83,7 @@ void change(program::Machine& ctx, slg_program::raft::model::ServerNo who) {
 }
 
 // what this server is, for whoever looks on: its role, its term, how much is committed, and its log
-// rule raft.node.show (raft/node.slg:71)
+// rule raft.node.show (raft/node.slg:73)
 // @on(cli("show"))
 void show_(program::Machine& ctx) {
   const auto role = [&]() -> rt::Text {

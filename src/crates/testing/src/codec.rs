@@ -36,6 +36,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Bool(b) => Some((*b).into()),
         Value::Int(n) => Some((*n).into()),
         Value::Text(t) => Some((&**t).into()),
+        Value::Id(n) => one("id", (*n).into()),
         Value::Time(n) => one("time", (*n).into()),
         Value::Float(x) => one("float", x.to_string().into()),
         Value::Word(w, n) => Some(Object::default().set("word", w.name()).set("value", *n).into()),
@@ -74,13 +75,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         | Value::Step(_)
         | Value::Trace(_) => None,
         // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
-        Value::Id(_)
-        | Value::Date(_)
-        | Value::Url(_)
-        | Value::Token(_)
-        | Value::Bytes(_)
-        | Value::Regex(_)
-        | Value::Array(_) => None,
+        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Bytes(_) | Value::Regex(_) | Value::Array(_) => None,
     }
 }
 
@@ -98,6 +93,9 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         Json::Int(n) => return Some(Value::Int(*n)),
         Json::Str(t) => return Some(Value::text(t)),
         Json::Num(_) | Json::Arr(_) | Json::Obj(_) => {}
+    }
+    if let Some(Json::Int(n)) = j.get("id") {
+        return Some(Value::Id(*n));
     }
     if let Some(n) = j.get("time") {
         return n.as_int().map(Value::Time);

@@ -88,7 +88,7 @@ export function number_(t: string): bigint {
   return n;
 }
 
-/** fn counted (together/wire.slg:79): sites and changes are counted from 1 */
+/** fn counted (together/wire.slg:80): sites and changes are counted from 1 */
 export function counted(t: string): bigint {
   const n = number_(t);
   if (n < 1n) {
@@ -97,28 +97,28 @@ export function counted(t: string): bigint {
   return n;
 }
 
-/** fn name_of (together/wire.slg:87) */
+/** fn name_of (together/wire.slg:89) */
 export function nameOf(parts: readonly string[]): model.Name {
   return model.Name.make([counted(rt.at(parts, 0n)), counted(rt.at(parts, 1n))]);
 }
 
-/** fn key_of (together/wire.slg:89) */
+/** fn key_of (together/wire.slg:91) */
 export function keyOf(t: string): model.Key {
   const parts = rt.split(t, ".");
   return model.Key.make([nameOf(parts), number_(rt.at(parts, 2n))]);
 }
 
-/** fn end_of (together/wire.slg:94) */
+/** fn end_of (together/wire.slg:96) */
 export function endOf(t: string): rt.Option<model.Key> {
   return rt.check(rt.option(model.Key), t === "-" ? rt.none : rt.some(keyOf(t)));
 }
 
-/** fn keys_of (together/wire.slg:96) */
+/** fn keys_of (together/wire.slg:98) */
 export function keysOf(t: string): readonly model.Key[] {
   return rt.check(rt.list(model.Key), t === "-" ? [] : rt.split(t, ",").map((it: string) => keyOf(it)));
 }
 
-/** fn act_of (together/wire.slg:98) */
+/** fn act_of (together/wire.slg:100) */
 export function actOf(word: string, rest: readonly string[]): model.Act {
   if (word === "undo") {
     return model.Act.make("Undo", [counted(rt.at(rest, 0n))]);
@@ -137,7 +137,7 @@ export function actOf(word: string, rest: readonly string[]): model.Act {
   ]);
 }
 
-/** fn heard (together/wire.slg:110): a line that is no change, or one that `say` would have written differently, is refused whole */
+/** fn heard (together/wire.slg:112): a line that is no change, or one that `say` would have written differently, is refused whole */
 export function heard(line: string): model.Change {
   const words = rt.split(line, " ");
   const c = rt.orElse(

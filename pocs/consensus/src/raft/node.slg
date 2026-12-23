@@ -46,6 +46,7 @@ pub rule beat() = {
 @on(cli("hear"))
 @uses(me.read, here.write, out.write)
 @guard(wire.read(line).to == me else NotForMe)
+@fails(NotAMessage)
 pub rule hear(line: Text) = {
   done(server.hear(me, s: here, m: wire.read(line)));
 }
@@ -62,6 +63,7 @@ pub rule ask(value: Value) = {
 @on(cli("change"))
 @uses(me.read, here.write, out.write)
 @guard(server.leads(here) else NotLeader)
+@fails(TooSoon)
 pub rule change(who: ServerNo) = {
   let turn = server.change(me, s: here, who: who);
   if turn.now == here { fail TooSoon; }

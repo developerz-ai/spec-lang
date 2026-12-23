@@ -18,3 +18,15 @@ law never_leaks(t: Trace[tank.up | zone.Fault]) =
 type Move = tank.up | Loss;
 
 type Loss = tank.down | zone.Fault;
+
+@why("one rule is a set too, and a set of it has its events")
+law filling_only_rises(t: Trace[Filling]) =
+  t.steps.all(s => s.after.level == s.before.level + 1);
+
+@why("false: the set of one names a rule of another module")
+law one_never_falls(t: Trace[Falling | Filling]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+type Filling = tank.up;
+
+type Falling = tank.down;

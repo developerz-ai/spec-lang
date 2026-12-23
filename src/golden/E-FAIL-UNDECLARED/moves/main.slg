@@ -1,0 +1,33 @@
+// The edges say what they refuse of a rule's own moves, as its guards do. Who calls the rule owes both.
+
+type Status = Open | Shut | Gone;
+type Door(status: Status = Open);
+state doors: Map[Int, Door];
+
+fn boss(by: Int) -> Bool = by == 1;
+
+@edge(Open -> Shut, via: shut)
+@edge(Shut -> Gone, via: scrap, by: boss)
+flow Life(at: Door.status);
+
+@why("a door that is open can be shut")
+@uses(doors.write)
+@access(by > 0)
+pub rule shut(by: Int, id: Int) = {
+  doors[id].status = Shut;
+}
+
+@why("only the boss throws a door away")
+@uses(doors.write)
+@access(by > 0)
+pub rule scrap(by: Int, id: Int) = {
+  doors[id].status = Gone;
+}
+
+@why("shut, then away")
+@uses(doors.write)
+@access(by > 0)
+pub rule clear(by: Int, id: Int) = { //~ E-FAIL-UNDECLARED
+  shut(by, id: id);
+  scrap(by, id: id);
+}

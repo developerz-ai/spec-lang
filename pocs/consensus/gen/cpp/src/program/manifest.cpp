@@ -274,7 +274,7 @@ const rt::meta::Type& type_text() {
 // The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // the laws speak of worlds that a history leads to, so no trace starts in any other
-    // law raft.cluster.every_world_was_come_to (raft/cluster.slg:127)
+    // law raft.cluster.every_world_was_come_to (raft/cluster.slg:129)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) { return w.seen == rt::concat({rt::str(w.world)}); });
 },
@@ -342,17 +342,17 @@ return rt::Data{rt::unit};
 slg_program::raft::node::hear(ctx, rt::from<rt::Text>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule raft.node.ask (raft/node.slg:53)
+// rule raft.node.ask (raft/node.slg:54)
 {.qualified = "raft.node.ask", .name = "ask", .why = "a client asks for a value to be appended; whoever does not lead sends it on (§5.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("ask")}}}}, .params = {{"value", &type_value, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::raft::node::ask(ctx, rt::from<rt::Int>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule raft.node.change (raft/node.slg:61)
+// rule raft.node.change (raft/node.slg:62)
 {.qualified = "raft.node.change", .name = "change", .why = "somebody asks for one server more, or one less (D§4.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("change")}}}}, .params = {{"who", &type_server_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::raft::node::change(ctx, rt::from<rt::Int>(args.at(0)));
 return rt::Data{rt::unit};
 }},
-// rule raft.node.show (raft/node.slg:71)
+// rule raft.node.show (raft/node.slg:73)
 {.qualified = "raft.node.show", .name = "show", .why = "what this server is, for whoever looks on: its role, its term, how much is committed, and its log", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
 slg_program::raft::node::show_(ctx);
 return rt::Data{rt::unit};

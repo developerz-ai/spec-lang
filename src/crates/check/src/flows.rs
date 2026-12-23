@@ -62,6 +62,18 @@ fn writes<'p>(p: &'p Program, stands: &[Stand], rule: RuleId) -> Vec<Write<'p>> 
     out
 }
 
+/// What the edges of the flows can refuse of what each rule writes itself.
+pub(crate) fn refusals(p: &Program) -> Vec<BTreeSet<&'static str>> {
+    let stands = p.stands();
+    let of = |r: usize| {
+        let r = RuleId(next_id(r));
+        let asks = |f: FlowId| p.flow(f).edges.iter().any(|e| e.via == Some(r) && e.by.is_some());
+        let moves = writes(p, &stands, r).into_iter();
+        moves.flat_map(|w| ["IllegalMove"].into_iter().chain(asks(w.flow).then_some("Forbidden"))).collect()
+    };
+    (0..p.rules.len()).map(of).collect()
+}
+
 /// One without a name of its own has no variant before and after: after `remove(0)`, the first of a list is another.
 fn nameless(p: &Program, f: FlowId, s: StateId) -> Diag {
     let flow = p.flow(f);

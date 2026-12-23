@@ -75,6 +75,7 @@ pub fn safe_positive(xs: List[Int], i: Int) -> Bool = i < xs.size and xs[i] > 0;
 pub fn absent_or_zero(m: Map[Text, Int], k: Text) -> Bool = not (k in m) or m[k] == 0;
 
 @cases((0, 5) -> true, (2, 5) -> false, (2, 4) -> true)
+@fails(DivByZero)
 pub fn divides(d: Int, n: Int) -> Bool = d != 0 implies n mod d == 0;
 
 test the_right_side_is_not_evaluated_when_decided = {

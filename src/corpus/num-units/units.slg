@@ -37,6 +37,7 @@ fn landing(d: Drop) -> Float[m/s] = (2 * G * d.height).sqrt();
 fn energy(d: Drop) -> Float[J] = d.mass * G * d.height;
 
 @cases((2.4m) -> 2, (2.5m) -> 2, (3.5m) -> 4)
+@fails(NotFinite)
 pub fn whole_metres(x: Float[m]) -> Int = (x / 1m).round(half_even);
 
 @cases(
@@ -44,6 +45,7 @@ pub fn whole_metres(x: Float[m]) -> Int = (x / 1m).round(half_even);
   (0.01EUR, 0.5[USD/EUR]) -> 0USD,
   (-20EUR, 0.75[USD/EUR]) -> -15USD,
 )
+@fails(NotFinite)
 pub fn convert(x: Money[EUR], rate: Float[USD/EUR]) -> Money[USD] = (x * rate).round(half_even);
 
 test a_rate_of_no_number = {

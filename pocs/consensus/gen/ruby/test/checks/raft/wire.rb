@@ -6,7 +6,7 @@ module Checks
   module RaftWireChecks
     SUITE = Spec::Testing.suite
 
-    # test every_message_comes_back (raft/wire.slg:120)
+    # test every_message_comes_back (raft/wire.slg:121)
     # @why what is sent is what is heard
     def self.every_message_comes_back(m)
       Spec::Testing.gives(-> { Raft::Wire.read(Raft::Wire.written(m)) }) { m }
@@ -18,7 +18,7 @@ module Checks
       params: [SUITE.argument("m", -> { Raft::Model::Message })]
     )
 
-    # test any_line_is_answered (raft/wire.slg:125)
+    # test any_line_is_answered (raft/wire.slg:126)
     # @why a line from anywhere is a message or is refused; it never stops a server
     def self.any_line_is_answered(m, at, cut, add)
       line = Raft::Wire.written(m)

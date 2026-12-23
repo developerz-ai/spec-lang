@@ -44,6 +44,7 @@ fn next_in_line(d: Desk, after: Option[Key]) -> Option[Key] = {
   (Desk(1), 0, 1, "") -> fail PastTheEnd,
   (Desk(1), 1, 0, "a") -> fail PastTheEnd,
 )
+@fails(NotThere, NothingToDo, PastTheEnd)
 pub fn edit(d: Desk, at: Int, cut: Int, add: Text) -> Did = {
   if cut == 0 and add == "" { fail NothingToDo; }
   if at + cut > shared.shown(d.text).size { fail PastTheEnd; }
@@ -56,6 +57,7 @@ pub fn edit(d: Desk, at: Int, cut: Int, add: Text) -> Did = {
 }
 
 @why("takes back the last thing this person did that still holds, whatever others did since")
+@fails(NotThere, NothingToUndo)
 pub fn undo(d: Desk) -> Did = {
   let no = d.done.last else fail NothingToUndo;
   let did = act(d, a: Undo(no));
@@ -63,6 +65,7 @@ pub fn undo(d: Desk) -> Did = {
 }
 
 @why("does again what was undone last, until something new is typed")
+@fails(NotThere, NothingToRedo)
 pub fn redo(d: Desk) -> Did = {
   let no = d.undone.last else fail NothingToRedo;
   let did = act(d, a: Redo(no));
@@ -73,6 +76,7 @@ pub fn redo(d: Desk) -> Did = {
 }
 
 @why("somebody else's change, whenever it comes and however often")
+@fails(NotThere)
 pub fn hear(d: Desk, c: Change) -> Desk = d.with(text: shared.hear(d.text, c: c));
 
 @why("of these changes, those that have not come: neither in nor waiting for another")

@@ -1,11 +1,12 @@
 //! Stages 2 and 3 of `spec-lang test`, after name resolution in the IR:
 //!
 //! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
-//!   covers the effects its body has, called rules and fns included; what is
-//!   computed outside a world reads none; whoever may be called from outside says by whom; every move that is written out
-//!   has an edge; every default, constant, state initial value and argument of a note is of its declared type; what
-//!   `@retry` does again is safe to do again; every statement does something. What passes is a [`Checked`], the only
-//!   program that runs or is lowered.
+//!   covers the effects its body has, called rules and fns included; every `pub` declaration lists in `@fails` what it
+//!   can fail with beside its guards and `Missing`; what is computed outside a world reads none; whoever may be called
+//!   from outside says by whom; every move that is written out has an edge; every default, constant, state initial value
+//!   and argument of a note is of its declared type; what `@retry` does again is safe to do again; every statement does
+//!   something, and every condition decides something. What passes is a [`Checked`], the only program that runs or is
+//!   lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -20,16 +21,20 @@ mod defaults;
 mod dropped;
 pub mod effects;
 mod entries;
+mod fails;
 mod flows;
 mod lint;
 mod neighbours;
 mod note_args;
 mod repeat;
+mod settled;
 mod unread;
+mod vacuous;
 
+use dropped::Acts;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
-use spec_lang_types::{Checked, infer};
+use spec_lang_types::{Checked, Typed, infer};
 use spec_lang_world::stack::with_stack;
 
 /// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
@@ -43,7 +48,11 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     errors.extend(entries::check_entries(&prog, &rules));
     errors.extend(closed::check_closed(&prog, &fns));
     errors.extend(repeat::check_repeat(&prog, &typed, &rules));
-    errors.extend(dropped::check_dropped(&prog, &typed, &fns, &rules, &errors));
+    let fails = fails::Fails::of(&prog, &typed);
+    errors.extend(fails.undeclared());
+    let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
+    errors.extend(dropped::check_dropped(&acts, &errors));
+    errors.extend(vacuous::check_vacuous(&acts));
     let program = Checked { prog, typed };
     if errors.is_empty() {
         errors = with_stack(|| defaults::check_defaults(&program));
@@ -63,8 +72,10 @@ pub struct CheckFailure {
 }
 
 /// Warnings of the lint stage, in declaration order.
-pub fn lint(prog: &Program) -> Vec<Diag> {
-    lint::lint(prog)
+pub fn lint(prog: &Program, typed: &Typed) -> Vec<Diag> {
+    let mut out = lint::lint(prog);
+    settled::settled(prog, typed, &mut out);
+    out
 }
 
 /// Whether `e` names a local: a parameter, or one it binds itself.

@@ -73,7 +73,7 @@ export function edit(w: World, who: bigint, at: bigint, cut: bigint, add: string
   });
 }
 
-/** rule undo (together/room.slg:53): one's own last step back, and nobody else's */
+/** rule undo (together/room.slg:54): one's own last step back, and nobody else's */
 export function undo(w: World, who: bigint): null {
   return rt.atomic(w, () => {
     rt.check(Seat, who, "argument `who`");
@@ -85,7 +85,7 @@ export function undo(w: World, who: bigint): null {
   });
 }
 
-/** rule redo (together/room.slg:62): and forward again */
+/** rule redo (together/room.slg:64): and forward again */
 export function redo(w: World, who: bigint): null {
   return rt.atomic(w, () => {
     rt.check(Seat, who, "argument `who`");
@@ -97,7 +97,7 @@ export function redo(w: World, who: bigint): null {
   });
 }
 
-/** rule bring (together/room.slg:71): one change comes, any of those on their way */
+/** rule bring (together/room.slg:74): one change comes, any of those on their way */
 export function bring(w: World, to: bigint, nth: bigint): null {
   rt.check(Seat, to, "argument `to`");
   rt.check(Place, nth, "argument `nth`");
@@ -109,7 +109,7 @@ export function bring(w: World, to: bigint, nth: bigint): null {
   return null;
 }
 
-/** rule bring_again (together/room.slg:79): a change comes once more, to somebody who has it */
+/** rule bring_again (together/room.slg:83): a change comes once more, to somebody who has it */
 export function bringAgain(w: World, to: bigint, nth: bigint): null {
   rt.check(Seat, to, "argument `to`");
   rt.check(Place, nth, "argument `nth`");
@@ -121,7 +121,7 @@ export function bringAgain(w: World, to: bigint, nth: bigint): null {
   return null;
 }
 
-/** rule bring_all (together/room.slg:87): a line that was cut is there again: all that was held back comes, and the last of it first */
+/** rule bring_all (together/room.slg:92): a line that was cut is there again: all that was held back comes, and the last of it first */
 export function bringAll(w: World, to: bigint): null {
   rt.check(Seat, to, "argument `to`");
   const value: desk.Desk = rt.fold(coming(w, to).toReversed(), deskOf(w, to), (d: desk.Desk, c: model.Change) =>

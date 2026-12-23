@@ -59,6 +59,7 @@ pub rule lock(by: UserId, id: PaperId) = {
 }
 
 @why("a paper goes with everything its owner may do to it")
+@fails(InPerson, Locked, NoSuchUser, NotFound, Same)
 @uses(papers[id].write, users.read)
 pub rule rename_and_share(by: UserId, id: PaperId, title: Text, to: UserId) = {
   rename(by, id: id, title: title);

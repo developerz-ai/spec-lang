@@ -19,7 +19,7 @@ slg_program::raft::cluster::World play(const slg_program::raft::cluster::World& 
 }
 
 // all that is under way between two servers arrives, and all they answer to it
-// fn raft.tests.histories.talk (raft/tests/histories.slg:16)
+// fn raft.tests.histories.talk (raft/tests/histories.slg:17)
 slg_program::raft::cluster::World talk(const slg_program::raft::cluster::World& w, slg_program::raft::model::ServerNo a,
                                        slg_program::raft::model::ServerNo b) {
   rt::claim(valid(w), "argument `w`");
@@ -40,7 +40,7 @@ slg_program::raft::cluster::World talk(const slg_program::raft::cluster::World& 
   return result;
 }
 
-// fn raft.tests.histories.between (raft/tests/histories.slg:27)
+// fn raft.tests.histories.between (raft/tests/histories.slg:29)
 rt::List<rt::Int> between(const slg_program::raft::cluster::World& w, slg_program::raft::model::ServerNo a,
                           slg_program::raft::model::ServerNo b) {
   rt::claim(valid(w), "argument `w`");
@@ -51,7 +51,7 @@ rt::List<rt::Int> between(const slg_program::raft::cluster::World& w, slg_progra
 }
 
 // the server stands for election until it does so in this term, and these vote; whoever led before is cut off
-// fn raft.tests.histories.led_by (raft/tests/histories.slg:30)
+// fn raft.tests.histories.led_by (raft/tests/histories.slg:32)
 slg_program::raft::cluster::World led_by(const slg_program::raft::cluster::World& w,
                                          slg_program::raft::model::ServerNo no, slg_program::raft::model::Term term,
                                          const rt::List<slg_program::raft::model::ServerNo>& votes) {
@@ -81,7 +81,7 @@ slg_program::raft::cluster::World led_by(const slg_program::raft::cluster::World
   return result;
 }
 
-// fn raft.tests.histories.terms (raft/tests/histories.slg:37)
+// fn raft.tests.histories.terms (raft/tests/histories.slg:40)
 rt::List<slg_program::raft::model::Term> terms(const slg_program::raft::cluster::World& w,
                                                slg_program::raft::model::ServerNo no) {
   rt::claim(valid(w), "argument `w`");
@@ -95,7 +95,7 @@ rt::List<slg_program::raft::model::Term> terms(const slg_program::raft::cluster:
 }
 
 // figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another
-// fn raft.tests.histories.figure_8_b (raft/tests/histories.slg:50)
+// fn raft.tests.histories.figure_8_b (raft/tests/histories.slg:53)
 slg_program::raft::cluster::World figure_8_b() {
   const auto result = [&]() -> slg_program::raft::cluster::World {
     const auto one = slg_program::raft::tests::histories::led_by(
@@ -126,7 +126,7 @@ slg_program::raft::cluster::World figure_8_b() {
 }
 
 // figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority
-// fn raft.tests.histories.figure_8_c (raft/tests/histories.slg:59)
+// fn raft.tests.histories.figure_8_c (raft/tests/histories.slg:63)
 slg_program::raft::cluster::World figure_8_c() {
   const auto result = [&]() -> slg_program::raft::cluster::World {
     const auto again = slg_program::raft::tests::histories::led_by([&]() -> slg_program::raft::cluster::World {
@@ -150,7 +150,7 @@ slg_program::raft::cluster::World figure_8_c() {
 }
 
 // the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
-// fn raft.tests.histories.two_leaders_apart (raft/tests/histories.slg:85)
+// fn raft.tests.histories.two_leaders_apart (raft/tests/histories.slg:90)
 slg_program::raft::cluster::World two_leaders_apart() {
   const auto result = [&]() -> slg_program::raft::cluster::World {
     const auto c = slg_program::raft::tests::histories::led_by(

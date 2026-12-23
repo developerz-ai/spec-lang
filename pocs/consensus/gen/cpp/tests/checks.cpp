@@ -926,7 +926,7 @@ void steps_raft_wire_every_message_comes_back(program::Machine& ctx, const slg_p
 void steps_raft_wire_any_line_is_answered(program::Machine& ctx, const slg_program::raft::model::Message& m, rt::Int at,
                                           rt::Int cut, const rt::Text& add);
 
-// test raft.tests.histories.a_majority_makes_a_leader (raft/tests/histories.slg:39)
+// test raft.tests.histories.a_majority_makes_a_leader (raft/tests/histories.slg:42)
 void steps_raft_tests_histories_a_majority_makes_a_leader([[maybe_unused]] program::Machine& ctx) {
   const auto asked = slg_program::raft::cluster::after(
       slg_program::raft::cluster::START(),
@@ -949,7 +949,7 @@ void steps_raft_tests_histories_a_majority_makes_a_leader([[maybe_unused]] progr
   rt::check(rt::at(known.servers, 2_i).commit == 1_i && rt::size(rt::at(known.servers, 3_i).kept.log) == 1_i);
 }
 
-// test raft.tests.histories.an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:66)
+// test raft.tests.histories.an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:71)
 void steps_raft_tests_histories_an_older_entry_on_a_majority_is_not_committed([[maybe_unused]] program::Machine& ctx) {
   const auto c = slg_program::raft::tests::histories::figure_8_c();
   rt::check(slg_program::raft::server::leads(rt::at(c.servers, 1_i)) &&
@@ -975,7 +975,7 @@ void steps_raft_tests_histories_an_older_entry_on_a_majority_is_not_committed([[
   }));
 }
 
-// test raft.tests.histories.an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:78)
+// test raft.tests.histories.an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:83)
 void steps_raft_tests_histories_an_entry_of_its_own_term_commits_the_older_one([[maybe_unused]] program::Machine& ctx) {
   const auto e = rt::fold(rt::List<rt::Int>{2_i, 3_i}, [&]() -> slg_program::raft::cluster::World {
     const auto arg = slg_program::raft::tests::histories::figure_8_c();
@@ -992,7 +992,7 @@ void steps_raft_tests_histories_an_entry_of_its_own_term_commits_the_older_one([
 }
 
 // S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
-// test raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93)
+// test raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:99)
 void steps_raft_tests_histories_a_new_leader_waits_before_it_changes_the_cluster(
     [[maybe_unused]] program::Machine& ctx) {
   const auto two = slg_program::raft::tests::histories::two_leaders_apart();
@@ -1368,7 +1368,7 @@ void steps_raft_tests_turns_a_cluster_of_one([[maybe_unused]] program::Machine& 
 }
 
 // what is sent is what is heard
-// test raft.wire.every_message_comes_back (raft/wire.slg:120)
+// test raft.wire.every_message_comes_back (raft/wire.slg:121)
 void steps_raft_wire_every_message_comes_back([[maybe_unused]] program::Machine& ctx,
                                               const slg_program::raft::model::Message& m) {
   rt::claim(valid(m), "argument `m`");
@@ -1378,7 +1378,7 @@ void steps_raft_wire_every_message_comes_back([[maybe_unused]] program::Machine&
 }
 
 // a line from anywhere is a message or is refused; it never stops a server
-// test raft.wire.any_line_is_answered (raft/wire.slg:125)
+// test raft.wire.any_line_is_answered (raft/wire.slg:126)
 void steps_raft_wire_any_line_is_answered([[maybe_unused]] program::Machine& ctx,
                                           const slg_program::raft::model::Message& m, rt::Int at, rt::Int cut,
                                           const rt::Text& add) {
@@ -1444,7 +1444,7 @@ void run(const rt::test::Config& config) {
     see_3(e.args.at(1).as<rt::List<rt::Int>>(), seen);
   }};
   // the laws speak of worlds that a history leads to, so no trace starts in any other
-  // law raft.cluster.every_world_was_come_to (raft/cluster.slg:127)
+  // law raft.cluster.every_world_was_come_to (raft/cluster.slg:129)
   suite.laws.push_back({"raft.cluster.every_world_was_come_to",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {

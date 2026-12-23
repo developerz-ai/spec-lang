@@ -105,41 +105,41 @@ slg_program::hop::geom::Box crawler_box(const slg_program::hop::model::Crawler& 
 slg_program::hop::geom::Box mover_box(const slg_program::hop::model::Mover& m, rt::Int t);
 
 // a rider moves exactly as far as its mover did this tick
-// fn hop.physics.mover_shift (hop/physics.slg:55)
+// fn hop.physics.mover_shift (hop/physics.slg:56)
 slg_program::hop::geom::Vec3 mover_shift(const slg_program::hop::model::Mover& m, rt::Int t);
 
-// fn hop.physics.axis (hop/physics.slg:59)
+// fn hop.physics.axis (hop/physics.slg:61)
 rt::Int axis(bool neg, bool pos);
 
 // x runs right, z runs toward the camera, so forward is minus z
-// fn hop.physics.walk_target (hop/physics.slg:61)
+// fn hop.physics.walk_target (hop/physics.slg:63)
 slg_program::hop::geom::Vec3 walk_target(const slg_program::hop::model::Pad& pad);
 
 // the hero faces where the pad points, and keeps facing there when it lets go
-// fn hop.physics.facing (hop/physics.slg:75)
+// fn hop.physics.facing (hop/physics.slg:77)
 rt::Int facing(const slg_program::hop::model::Pad& pad, rt::Int was);
 
 // move on one axis, then stop flush against the first solid in the way
-// fn hop.physics.slide_x (hop/physics.slg:90)
+// fn hop.physics.slide_x (hop/physics.slg:92)
 slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids);
 
-// fn hop.physics.slide_z (hop/physics.slg:99)
+// fn hop.physics.slide_z (hop/physics.slg:101)
 slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids);
 
 // solids stop the body both ways; a mover's top only catches feet that were above it
-// fn hop.physics.fall (hop/physics.slg:107)
+// fn hop.physics.fall (hop/physics.slg:109)
 slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                      const rt::List<slg_program::hop::model::Solid>& solids,
                                      const rt::List<slg_program::hop::physics::Placed>& tops);
 
 // a crawler walks to the end of its beat and turns
-// fn hop.physics.patrol (hop/physics.slg:130)
+// fn hop.physics.patrol (hop/physics.slg:132)
 slg_program::hop::model::Crawler patrol(const slg_program::hop::model::Crawler& c);
 
 // from above and falling, on the upper half: a stomp; any other touch hurts
-// fn hop.physics.stomps (hop/physics.slg:144)
+// fn hop.physics.stomps (hop/physics.slg:146)
 bool stomps(rt::Int feet, rt::Int vy, const slg_program::hop::model::Crawler& c);
 
 }  // namespace slg_program::hop::physics

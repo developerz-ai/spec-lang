@@ -29,11 +29,8 @@ impl<'p> Code<'_, 'p> {
         {
             return Err(self.unsupported(f.error.span, "an error whose data has a claim"));
         }
-        let data = f.args.iter().map(|a| match a {
-            Some(x) => self.expr(x),
-            None => Err(self.unsupported(f.error.span, "an error's field that takes its default")),
-        });
-        data.collect()
+        let data: Option<Vec<Expr>> = self.args(&f.args)?.into_iter().collect();
+        data.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))
     }
 
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
@@ -71,11 +68,13 @@ impl<'p> Code<'_, 'p> {
             K::Call { targs, .. } if targs.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)) => {
                 return Err(self.unsupported(span, "a type argument with a claim"));
             }
-            K::Call { callee, args, .. } => self.call(e, *callee, args)?,
+            K::Call { callee, args, .. } => {
+                return self.as_written(|t| Ok(Expr::new(t.call(e, *callee, args)?, t.ty(e)?, span)));
+            }
             K::CallValue { callee, args } => {
                 ExprKind::CallLambda { callee: self.boxed(callee)?, args: self.exprs(args)? }
             }
-            K::Method { recv, name, args } => return self.method(e, recv, name, args),
+            K::Method { recv, name, args } => return self.as_written(|t| t.method(e, recv, name, args)),
             K::Prop { recv, name } => return self.prop(e, recv, name),
             K::Index { recv, key } => {
                 let of = self.receiver(recv)?;
@@ -137,7 +136,12 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::If { cond: self.boxed(cond)?, then: self.boxed(then)?, els: self.boxed(els)? }
             }
             K::Else { value, fallback, .. } => return self.or_else(e, value, fallback),
-            K::Fail(f) => ExprKind::Fail { name: f.error.name.clone(), ty: f.error.ty, args: self.failure(f)? },
+            K::Fail(f) => {
+                return self.as_written(|t| {
+                    let kind = ExprKind::Fail { name: f.error.name.clone(), ty: f.error.ty, args: t.failure(f)? };
+                    Ok(Expr::new(kind, t.ty(e)?, span))
+                });
+            }
             K::Match { scrutinee, arms } => {
                 let scrutinee = self.boxed(scrutinee)?;
                 let mut out = Vec::new();
@@ -247,8 +251,10 @@ impl<'p> Code<'_, 'p> {
     }
 
     /// One for each parameter, `None` for one that takes its default.
-    fn args(&mut self, args: &'p [Option<ir::Expr>]) -> R<Vec<Option<Expr>>> {
-        args.iter().map(|a| a.as_ref().map(|x| self.expr(x)).transpose()).collect()
+    fn args(&mut self, args: &'p ir::Args) -> R<Vec<Option<Expr>>> {
+        let written = args.written().iter().map(|i| *i as usize);
+        let written: Vec<(usize, &ir::Expr)> = written.filter_map(|i| Some((i, args.get(i)?.as_ref()?))).collect();
+        self.by_place(args.len(), &written)
     }
 
     /// What core declares is not in the LIR.
@@ -268,7 +274,7 @@ impl<'p> Code<'_, 'p> {
         }
     }
 
-    fn call(&mut self, e: &'p ir::Expr, callee: Callee, args: &'p [Option<ir::Expr>]) -> R<ExprKind> {
+    fn call(&mut self, e: &'p ir::Expr, callee: Callee, args: &'p ir::Args) -> R<ExprKind> {
         let (prog, span) = (self.low.prog, e.span);
         let info = match callee {
             Callee::Fn(f) => Some(&prog.func(f).info),
@@ -289,7 +295,7 @@ impl<'p> Code<'_, 'p> {
                 self.ask_call(rule, call, ty, span)?
             }
             Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
-            Callee::Variant(ty, tag) if ty == prog.option_type => match args {
+            Callee::Variant(ty, tag) if ty == prog.option_type => match &**args {
                 [Some(x)] if tag == ir::SOME_TAG => ExprKind::Some(self.boxed(x)?),
                 _ => return Err(self.unsupported(span, "an Option built other than `Some(x)` or `none`")),
             },

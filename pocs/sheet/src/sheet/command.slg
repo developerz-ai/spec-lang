@@ -64,6 +64,7 @@ const typed_word: Text = "typed";
   book.cells.write, book.values.write, book.readers.write, book.past.write, book.future.write,
   out.write,
 )
+@fails(BadCsv, DivByZero, DoesNotFit, NoRoom, NotAnEdit, NothingToRedo, NothingToUndo, TooLarge)
 pub rule run(input: Text, words: List[Text]) = {
   book.open(csv.read(input));
   let as_typed = words.size > 0 and words.last == typed_word;

@@ -140,7 +140,7 @@ pub fn mover_box(m_: &crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::B
 
 /// a rider moves exactly as far as its mover did this tick
 ///
-/// Fn `hop.physics.mover_shift`, `hop/physics.slg:55`.
+/// Fn `hop.physics.mover_shift`, `hop/physics.slg:56`.
 pub fn mover_shift(m_: &crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::Vec3> {
     crate::hop::geom::minus(
         &mover_box(m_, t)?.lo,
@@ -148,14 +148,14 @@ pub fn mover_shift(m_: &crate::hop::model::Mover, t: Int) -> R<crate::hop::geom:
     )
 }
 
-/// Fn `hop.physics.axis`, `hop/physics.slg:59`.
+/// Fn `hop.physics.axis`, `hop/physics.slg:61`.
 pub fn axis(neg: bool, pos: bool) -> R<Int> {
     Ok((if pos { 1 } else { 0 }) - (if neg { 1 } else { 0 }))
 }
 
 /// x runs right, z runs toward the camera, so forward is minus z
 ///
-/// Fn `hop.physics.walk_target`, `hop/physics.slg:61`.
+/// Fn `hop.physics.walk_target`, `hop/physics.slg:63`.
 pub fn walk_target(pad: &crate::hop::model::Pad) -> R<crate::hop::geom::Vec3> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
@@ -165,7 +165,7 @@ pub fn walk_target(pad: &crate::hop::model::Pad) -> R<crate::hop::geom::Vec3> {
 
 /// the hero faces where the pad points, and keeps facing there when it lets go
 ///
-/// Fn `hop.physics.facing`, `hop/physics.slg:75`.
+/// Fn `hop.physics.facing`, `hop/physics.slg:77`.
 pub fn facing(pad: &crate::hop::model::Pad, was: Int) -> R<Int> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
@@ -180,7 +180,7 @@ pub fn facing(pad: &crate::hop::model::Pad, was: Int) -> R<Int> {
 
 /// move on one axis, then stop flush against the first solid in the way
 ///
-/// Fn `hop.physics.slide_x`, `hop/physics.slg:90`.
+/// Fn `hop.physics.slide_x`, `hop/physics.slg:92`.
 pub fn slide_x(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -227,7 +227,7 @@ pub fn slide_x(
     })
 }
 
-/// Fn `hop.physics.slide_z`, `hop/physics.slg:99`.
+/// Fn `hop.physics.slide_z`, `hop/physics.slg:101`.
 pub fn slide_z(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -276,7 +276,7 @@ pub fn slide_z(
 
 /// solids stop the body both ways; a mover's top only catches feet that were above it
 ///
-/// Fn `hop.physics.fall`, `hop/physics.slg:107`.
+/// Fn `hop.physics.fall`, `hop/physics.slg:109`.
 pub fn fall(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -359,7 +359,7 @@ pub fn fall(
 
 /// a crawler walks to the end of its beat and turns
 ///
-/// Fn `hop.physics.patrol`, `hop/physics.slg:130`.
+/// Fn `hop.physics.patrol`, `hop/physics.slg:132`.
 pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
     let x: Int = c.at.x + (c.dir * c.speed);
     if x >= c.hi {
@@ -403,7 +403,7 @@ pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
 
 /// from above and falling, on the upper half: a stomp; any other touch hurts
 ///
-/// Fn `hop.physics.stomps`, `hop/physics.slg:144`.
+/// Fn `hop.physics.stomps`, `hop/physics.slg:146`.
 pub fn stomps(feet: Int, vy: Int, c: &crate::hop::model::Crawler) -> R<bool> {
     Ok(vy < 0 && feet >= (c.at.y + STOMP_LINE))
 }

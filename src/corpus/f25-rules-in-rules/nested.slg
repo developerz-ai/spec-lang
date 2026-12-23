@@ -33,6 +33,7 @@ pub rule give(who: Text, n: Int) -> Int = {
 }
 
 @why("a transfer is one move: both legs or neither")
+@fails(NoAccount, NotPositive, Short)
 @uses(balance[from].write, balance[to].write, ledger.write, out.write)
 pub rule transfer(from: Text, to: Text, n: Int) -> Int = {
   let left = take(from, n: n);
@@ -42,6 +43,7 @@ pub rule transfer(from: Text, to: Text, n: Int) -> Int = {
 }
 
 @why("a transfer with a fee takes three steps and still counts as one")
+@fails(CannotPayFee, NoAccount, NotPositive, Short)
 @uses(balance[from].write, balance[to].write, ledger.write, fee_pot.write, out.write)
 pub rule transfer_with_fee(from: Text, to: Text, n: Int) = {
   fee_pot = fee_pot + 1;
@@ -50,6 +52,7 @@ pub rule transfer_with_fee(from: Text, to: Text, n: Int) = {
 }
 
 @why("a sweep moves what it can and reports how many accounts it could not touch")
+@fails(NoAccount, NotPositive)
 @uses(balance.write, ledger.write, out.write)
 pub rule sweep(names: List[Text], to: Text) -> Int = {
   var skipped = 0;

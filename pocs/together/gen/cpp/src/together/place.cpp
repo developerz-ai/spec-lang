@@ -15,7 +15,7 @@ rt::Int index(const rt::List<slg_program::together::model::Cell>& line, const sl
 }
 
 // what a character was typed after; the line begins one before its first character
-// fn together.place.left_of (together/place.slg:14)
+// fn together.place.left_of (together/place.slg:15)
 rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
   rt::claim(valid(c), "argument `c`");
   if (c.after.has_value()) {
@@ -29,7 +29,7 @@ rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const 
 }
 
 // what a character was typed before; the line ends one behind its last character
-// fn together.place.right_of (together/place.slg:20)
+// fn together.place.right_of (together/place.slg:21)
 rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
                  const slg_program::together::model::Cell& c) {
   rt::claim(valid(c), "argument `c`");
@@ -44,7 +44,7 @@ rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
 }
 
 // the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it
-// fn together.place.place (together/place.slg:26)
+// fn together.place.place (together/place.slg:27)
 rt::Int place(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
   const auto left = slg_program::together::place::left_of(line, c);
   const auto right = slg_program::together::place::right_of(line, c);

@@ -123,12 +123,12 @@ rt::Int triangle(rt::Int t, rt::Int n) {
   return p <= n ? p : 2_i * n - p;
 }
 
-// fn hop.geom.approach (hop/geom.slg:73)
+// fn hop.geom.approach (hop/geom.slg:74)
 rt::Int approach(rt::Int v, rt::Int target, rt::Int step) {
   return v < target ? rt::min(v + step, target) : rt::max(v - step, target);
 }
 
-// fn hop.geom.vec_text (hop/geom.slg:77)
+// fn hop.geom.vec_text (hop/geom.slg:78)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v) {
   rt::claim(valid(v), "argument `v`");
   return rt::concat({rt::str(v.x), ",", rt::str(v.y), ",", rt::str(v.z)});

@@ -1,0 +1,7 @@
+type User(name: Text);
+const LOOSE = Id(1); //~ E-TYPE-AMBIG
+test names = {
+  let k = Id(3); //~ E-TYPE-AMBIG
+  assert k == Id(3);
+}
+test known = { let k = Id(3); let ana: Id[User] = k; assert ana == Id(3); }

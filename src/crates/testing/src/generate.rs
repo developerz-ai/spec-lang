@@ -385,6 +385,8 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
         Ty::Int => Value::Int(draw.int(prog)),
         Ty::Text => Value::text(&draw.text(prog)),
+        // Few, so that two are often one.
+        Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
         Ty::Time => Value::Time(draw.time(prog)),
         Ty::Float => Value::Float(draw.float(prog)),
         Ty::Word(w) => {
@@ -448,7 +450,6 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         | Ty::Token
         | Ty::Data
         | Ty::Param(_)
-        | Ty::Id(_)
         | Ty::Len(..)
         | Ty::Array(..) => return Err(GenError::Undrawn(show_ty(prog, ty))),
     })

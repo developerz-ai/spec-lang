@@ -94,6 +94,7 @@ fn key_before(d: Desk, at: Count) -> Option[Key] =
   if at == 0 then none else Some(shared.shown(d.text)[at - 1].key);
 
 @why("a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there")
+@fails(NotThere, NothingToDo, PastTheEnd)
 @uses(table.write)
 pub rule typed(side: Side, now: Text, caret: Count) = {
   let was = pane(side).desk;
@@ -111,18 +112,21 @@ pub rule pointed(side: Side, at: Count) = {
 }
 
 @why("one's own last step back, whatever the other did since")
+@fails(NotThere, NothingToUndo)
 @uses(table.write)
 pub rule undo(side: Side) = {
   table = told(side, d: desk.undo(pane(side).desk), stands: pane(side).caret);
 }
 
 @why("and forward again")
+@fails(NotThere, NothingToRedo)
 @uses(table.write)
 pub rule redo(side: Side) = {
   table = told(side, d: desk.redo(pane(side).desk), stands: pane(side).caret);
 }
 
 @why("cut, or joined again: then all that was held back comes at once")
+@fails(NotThere)
 @uses(table.write)
 pub rule flip() = {
   table = settled(table.with(apart: not table.apart));
@@ -134,6 +138,7 @@ pub rule flip() = {
 pub fn text(side: Side) -> Text = shared.text(pane(side).desk.text);
 
 @why("where the caret of one side stands: behind its character, or where that was")
+@fails(NotThere)
 pub fn caret_at(side: Side) -> Count = match pane(side).caret {
   none => 0;
   Some(k) => {

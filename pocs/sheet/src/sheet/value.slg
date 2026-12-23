@@ -29,6 +29,7 @@ pub fn trouble_text(t: Trouble) -> Text = match t {
 pub fn flag_text(on: Bool) -> Text = if on then "TRUE" else "FALSE";
 
 @why("what a person sees in the cell, and what `&` joins")
+@fails(DivByZero)
 pub fn text(v: Value) -> Text = match v {
   Empty => "";
   Num(n) => number.text(n);

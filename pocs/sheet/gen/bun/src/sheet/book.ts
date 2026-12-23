@@ -41,7 +41,7 @@ export const Plan: rt.RecordType<Plan> = rt.record<Plan>("sheet.book.Plan", () =
   rt.field("waits", "waits", rt.map(cell.Cell, rt.int), () => rt.OrdMap.empty<cell.Cell, bigint>(cell.Cell)),
 ]);
 
-/** type Move (sheet/book.slg:170) */
+/** type Move (sheet/book.slg:171) */
 export type Move =
   | { readonly kind: "Do"; readonly step: rt.OrdMap<cell.Cell, Change> }
   | { readonly kind: "Back" }
@@ -221,7 +221,7 @@ export function plan(w: World, changed: readonly cell.Cell[]): Plan {
   return Plan.make([feeds, waits]);
 }
 
-/** fn step_of (sheet/book.slg:172): what a move writes: the step it makes, the last one the other way round, or the last one taken back */
+/** fn step_of (sheet/book.slg:173): what a move writes: the step it makes, the last one the other way round, or the last one taken back */
 export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
   if (m.kind === "Do") {
     const step = m.step;
@@ -236,7 +236,7 @@ export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
   return rt.noMatch();
 }
 
-/** fn turned (sheet/book.slg:180) */
+/** fn turned (sheet/book.slg:181) */
 export function turned(step: rt.OrdMap<cell.Cell, Change>): rt.OrdMap<cell.Cell, Change> {
   let found: rt.OrdMap<cell.Cell, Change> = rt.check(Edit, rt.OrdMap.empty<cell.Cell, Change>(cell.Cell));
   for (const at of step.keys()) {
@@ -245,12 +245,12 @@ export function turned(step: rt.OrdMap<cell.Cell, Change>): rt.OrdMap<cell.Cell,
   return rt.check(Edit, found);
 }
 
-/** fn fits (sheet/book.slg:186) */
+/** fn fits (sheet/book.slg:187) */
 export function fits(w: World, step: rt.OrdMap<cell.Cell, Change>): boolean {
   return step.keys().every((it: cell.Cell) => rt.equal(w.cells.get(it), step.at(it).was));
 }
 
-/** fn change (sheet/book.slg:224): only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again */
+/** fn change (sheet/book.slg:226): only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again */
 export function change(w: World, now: rt.OrdMap<cell.Cell, rt.Option<content.Content>>): rt.OrdMap<cell.Cell, Change> {
   let step: rt.OrdMap<cell.Cell, Change> = rt.check(Edit, rt.OrdMap.empty<cell.Cell, Change>(cell.Cell));
   for (const at of now.keys().filter((it: cell.Cell) => !rt.equal(now.at(it), w.cells.get(it)))) {
@@ -259,7 +259,7 @@ export function change(w: World, now: rt.OrdMap<cell.Cell, rt.Option<content.Con
   return rt.check(Edit, step);
 }
 
-/** fn moved (sheet/book.slg:254): what is typed in a cell once its formula reads the lines where they are now */
+/** fn moved (sheet/book.slg:258): what is typed in a cell once its formula reads the lines where they are now */
 export function moved(c: content.Content, how: shift.Shift): content.Content {
   if (c.kind === "Formula") {
     const e = c.is;
@@ -268,7 +268,7 @@ export function moved(c: content.Content, how: shift.Shift): content.Content {
   return rt.check(content.Content, c);
 }
 
-/** fn shifted (sheet/book.slg:260) */
+/** fn shifted (sheet/book.slg:264) */
 export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Option<content.Content>> {
   let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.check(
     rt.map(cell.Cell, rt.option(content.Content)),
@@ -290,7 +290,7 @@ export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Opt
   return rt.check(rt.map(cell.Cell, rt.option(content.Content)), now);
 }
 
-/** fn has_room (sheet/book.slg:273): nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back */
+/** fn has_room (sheet/book.slg:277): nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back */
 export function hasRoom(w: World, line: cell.Line): boolean {
   if (line.kind === "Row") {
     return (
@@ -307,13 +307,13 @@ export function hasRoom(w: World, line: cell.Line): boolean {
   return rt.noMatch();
 }
 
-/** fn shown (sheet/book.slg:307): what a person sees in a cell */
+/** fn shown (sheet/book.slg:315): what a person sees in a cell */
 export function shown(w: World, at: cell.Cell): string {
   rt.check(cell.Cell, at, "argument `at`");
   return value.text(rt.someOr(w.values.get(at), () => value.Value.make("Empty")));
 }
 
-/** fn entry (sheet/book.slg:311): what a person finds in it when they open it */
+/** fn entry (sheet/book.slg:320): what a person finds in it when they open it */
 export function entry(w: World, at: cell.Cell): string {
   rt.check(cell.Cell, at, "argument `at`");
   const subject = w.cells.get(at);
@@ -327,7 +327,7 @@ export function entry(w: World, at: cell.Cell): string {
   return rt.noMatch();
 }
 
-/** fn asked (sheet/book.slg:318): what a formula would be worth that is asked and put nowhere */
+/** fn asked (sheet/book.slg:328): what a formula would be worth that is asked and put nowhere */
 export function asked(w: World, typed: string): string {
   const subject = content.read(typed);
   if (subject.kind === "Some") {
@@ -340,13 +340,13 @@ export function asked(w: World, typed: string): string {
   return rt.noMatch();
 }
 
-/** fn read_from (sheet/book.slg:325): the blocks an arrow comes from when a person looks at this cell */
+/** fn read_from (sheet/book.slg:336): the blocks an arrow comes from when a person looks at this cell */
 export function readFrom(w: World, at: cell.Cell): readonly cell.Block[] {
   rt.check(cell.Cell, at, "argument `at`");
   return rt.check(rt.list(cell.Block), reads(w.cells.get(at)).list());
 }
 
-/** fn table (sheet/book.slg:329): the cells in use as rows of texts: what they show, or what was typed */
+/** fn table (sheet/book.slg:340): the cells in use as rows of texts: what they show, or what was typed */
 export function table(w: World, asTyped: boolean): readonly (readonly string[])[] {
   if (w.cells.size === 0n) {
     return [];
@@ -437,7 +437,7 @@ export function settle(w: World, changed: rt.OrdSet<cell.Cell>): null {
   });
 }
 
-/** rule go (sheet/book.slg:189): the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later */
+/** rule go (sheet/book.slg:190): the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later */
 export function go(w: World, move: Move): null {
   return rt.atomic(w, () => {
     rt.check(Move, move, "argument `move`");
@@ -490,7 +490,7 @@ export function go(w: World, move: Move): null {
   });
 }
 
-/** rule put (sheet/book.slg:234): one cell is typed into; typing nothing empties it */
+/** rule put (sheet/book.slg:236): one cell is typed into; typing nothing empties it */
 export function put(w: World, at: cell.Cell, typed: string): null {
   rt.check(cell.Cell, at, "argument `at`");
   go(
@@ -502,7 +502,7 @@ export function put(w: World, at: cell.Cell, typed: string): null {
   return null;
 }
 
-/** rule open (sheet/book.slg:240): everything goes and a table comes, from A1 on, in one step: a file is opened */
+/** rule open (sheet/book.slg:243): everything goes and a table comes, from A1 on, in one step: a file is opened */
 export function open(w: World, rows: readonly (readonly string[])[]): null {
   if (
     !(BigInt(rows.length) <= cell.lastRow && rows.every((it: readonly string[]) => BigInt(it.length) <= cell.lastCol))
@@ -525,7 +525,7 @@ export function open(w: World, rows: readonly (readonly string[])[]): null {
   return null;
 }
 
-/** rule insert (sheet/book.slg:280): an empty line comes before this one, and formulas go on reading the cells they read */
+/** rule insert (sheet/book.slg:284): an empty line comes before this one, and formulas go on reading the cells they read */
 export function insert(w: World, line: cell.Line): null {
   rt.check(cell.Line, line, "argument `line`");
   if (!hasRoom(w, line)) rt.fail("NoRoom");
@@ -533,21 +533,21 @@ export function insert(w: World, line: cell.Line): null {
   return null;
 }
 
-/** rule delete (sheet/book.slg:287): a line goes with what is in it; a formula that read a cell of it says so */
+/** rule delete (sheet/book.slg:292): a line goes with what is in it; a formula that read a cell of it says so */
 export function delete_(w: World, line: cell.Line): null {
   rt.check(cell.Line, line, "argument `line`");
   go(w, Move.make("Do", [change(w, shifted(w, shift.Shift.make("Close", [line])))]));
   return null;
 }
 
-/** rule undo (sheet/book.slg:293): the last edit is taken back; what it changed is worked out like any other edit */
+/** rule undo (sheet/book.slg:299): the last edit is taken back; what it changed is worked out like any other edit */
 export function undo(w: World): null {
   if (!(BigInt(w.past.length) > 0n)) rt.fail("NothingToUndo");
   go(w, Move.make("Back"));
   return null;
 }
 
-/** rule redo (sheet/book.slg:300): the last edit that was taken back is done again */
+/** rule redo (sheet/book.slg:307): the last edit that was taken back is done again */
 export function redo(w: World): null {
   if (!(BigInt(w.future.length) > 0n)) rt.fail("NothingToRedo");
   go(w, Move.make("Again"));

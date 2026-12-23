@@ -217,7 +217,7 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
 }
 
 // whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
-// fn raft.cluster.led (raft/cluster.slg:97)
+// fn raft.cluster.led (raft/cluster.slg:98)
 slg_program::raft::model::ServerNo led(
     const rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>& servers,
     slg_program::raft::model::ServerNo near) {
@@ -234,7 +234,7 @@ slg_program::raft::model::ServerNo led(
 }
 
 // one thing happens, and then some of what is under way arrives: most of what happens to servers is messages
-// rule raft.cluster.happens (raft/cluster.slg:108)
+// rule raft.cluster.happens (raft/cluster.slg:109)
 rt::List<slg_program::raft::model::Message> happens(program::Machine& ctx, const slg_program::raft::cluster::Move& what,
                                                     const slg_program::raft::cluster::Arrivals& arrivals) {
   rt::claim(valid(what), "argument `what`");

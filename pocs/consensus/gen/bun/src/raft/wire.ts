@@ -71,7 +71,7 @@ export function read(line: string): model.Message {
   return rt.check(model.Message, m);
 }
 
-/** fn parsed (raft/wire.slg:73) */
+/** fn parsed (raft/wire.slg:74) */
 export function parsed(words: readonly string[]): model.Message {
   return model.Message.make([
     serverOf(rt.at(words, 0n)),
@@ -81,7 +81,7 @@ export function parsed(words: readonly string[]): model.Message {
   ]);
 }
 
-/** fn heard (raft/wire.slg:80) */
+/** fn heard (raft/wire.slg:81) */
 export function heard(verb: string, rest: readonly string[]): model.Says {
   if (verb === "ask") {
     return model.Says.make("AskVote", [placeOf(rest)]);
@@ -108,12 +108,12 @@ export function heard(verb: string, rest: readonly string[]): model.Says {
   return rt.fail("NotAMessage");
 }
 
-/** fn place_of (raft/wire.slg:91) */
+/** fn place_of (raft/wire.slg:92) */
 export function placeOf(words: readonly string[]): model.Place {
   return model.Place.make([numberOf(rt.at(words, 0n)), numberOf(rt.at(words, 1n))]);
 }
 
-/** fn entry_of (raft/wire.slg:93) */
+/** fn entry_of (raft/wire.slg:94) */
 export function entryOf(word: string): model.Entry {
   const put = rt.split(word, ":");
   if (BigInt(put.length) === 2n) {
@@ -127,7 +127,7 @@ export function entryOf(word: string): model.Entry {
   return model.Entry.make([numberOf(rt.at(parts, 0n)), model.What.make("Cluster", [of_])]);
 }
 
-/** fn number_of (raft/wire.slg:102): every target counts exactly this far, and no cluster lives to see a term of more digits */
+/** fn number_of (raft/wire.slg:103): every target counts exactly this far, and no cluster lives to see a term of more digits */
 export function numberOf(t: string): bigint {
   if (rt.textSize(t) > 30n || !rt.byteList(rt.utf8(t)).every((it: bigint) => 48n <= it && it <= 57n)) {
     rt.fail("NotAMessage");
@@ -135,7 +135,7 @@ export function numberOf(t: string): bigint {
   return rt.fold(rt.byteList(rt.utf8(t)), 0n, (n: bigint, digit: bigint) => rt.sub(rt.add(rt.mul(n, 10n), digit), 48n));
 }
 
-/** fn server_of (raft/wire.slg:108) */
+/** fn server_of (raft/wire.slg:109) */
 export function serverOf(t: string): bigint {
   const n = numberOf(t);
   if (n < 1n || n > 5n) {
@@ -144,7 +144,7 @@ export function serverOf(t: string): bigint {
   return rt.check(model.ServerNo, n);
 }
 
-/** fn value_in (raft/wire.slg:114) */
+/** fn value_in (raft/wire.slg:115) */
 export function valueIn(t: string): bigint {
   const n = numberOf(t);
   if (n > 9n) {

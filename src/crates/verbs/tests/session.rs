@@ -170,7 +170,7 @@ fn an_edit_goes_by_what_its_author_was_shown() {
     // Its own rename changes what it says, and the author knows.
     w.ask(0, RENAME, true);
     assert!(w.ask(0, r#"{"op":"replace","target":"less","at":"body.stmt[0]","with":"total = 1;"}"#, true).ok);
-    std::fs::write(w.dir.join("m.slg"), w.disk().replace("total = 1;", "total = 7;\n  total = 8;")).unwrap();
+    std::fs::write(w.dir.join("m.slg"), w.disk().replace("total = 1;", "total = 7;\n  total = total + 1;")).unwrap();
     let edit = r#"{"op":"replace","target":"less","at":"body.stmt[0]","with":"total = 2;"}"#;
     let reply = w.ask(0, edit, true);
     assert!(!reply.ok);
@@ -178,7 +178,7 @@ fn an_edit_goes_by_what_its_author_was_shown() {
     assert!(reply.contains("E-STALE") && reply.contains("total = 7;"), "{reply}");
     // Now they have read it.
     assert!(w.ask(0, edit, true).ok);
-    assert!(w.disk().contains("total = 2;\n  total = 8;"), "{}", w.disk());
+    assert!(w.disk().contains("total = 2;\n  total = total + 1;"), "{}", w.disk());
 }
 
 #[test]

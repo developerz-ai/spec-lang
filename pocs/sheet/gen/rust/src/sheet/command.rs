@@ -176,14 +176,14 @@ pub fn run(m: &mut Machine, input: &str, words: &[String]) -> R<()> {
     )
 }
 
-/// Test `sheet.command.edits_come_after_the_file`, `sheet/command.slg:84`.
+/// Test `sheet.command.edits_come_after_the_file`, `sheet/command.slg:85`.
 pub fn edits_come_after_the_file(m: &mut Machine) -> R<()> {
     run(m, "1,2\n=A1+B1\n", &Vec::<String>::new())?;
     rt::assert(crate::machine::out_text(m)? == "1,2\r\n3,\r\n")?;
     Ok(())
 }
 
-/// Test `sheet.command.every_edit_has_its_words`, `sheet/command.slg:89`.
+/// Test `sheet.command.every_edit_has_its_words`, `sheet/command.slg:90`.
 pub fn every_edit_has_its_words(m: &mut Machine) -> R<()> {
     run(
         m,
@@ -201,7 +201,7 @@ pub fn every_edit_has_its_words(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `sheet.command.a_formula_is_answered_where_it_stands`, `sheet/command.slg:97`.
+/// Test `sheet.command.a_formula_is_answered_where_it_stands`, `sheet/command.slg:98`.
 pub fn a_formula_is_answered_where_it_stands(m: &mut Machine) -> R<()> {
     run(
         m,
@@ -218,7 +218,7 @@ pub fn a_formula_is_answered_where_it_stands(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `sheet.command.what_is_no_edit_is_refused`, `sheet/command.slg:102`.
+/// Test `sheet.command.what_is_no_edit_is_refused`, `sheet/command.slg:103`.
 pub fn what_is_no_edit_is_refused(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(run(m, "1\n", &[String::from("sort")]))?;
     rt::expect_fail(tmp1, "NotAnEdit", vec![String::from("sort").show()])?;

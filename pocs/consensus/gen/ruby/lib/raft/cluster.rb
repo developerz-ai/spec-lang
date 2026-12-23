@@ -147,7 +147,7 @@ module Raft
       World.new(servers:, net: net + turn.says, elected:, applied:)
     end
 
-    # fn led (raft/cluster.slg:97)
+    # fn led (raft/cluster.slg:98)
     # @why whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
     def self.led(servers, near)
       Raft::Model::ServerNo.check(near, "argument `near`")
@@ -163,27 +163,27 @@ module Raft
       )
     end
 
-    # const START (raft/cluster.slg:101)
+    # const START (raft/cluster.slg:102)
     def self.sTART_
       return @sTART_ if defined?(@sTART_)
 
       @sTART_ = founded(Raft::Server.fOUNDERS_)
     end
 
-    # state world (raft/cluster.slg:103)
+    # state world (raft/cluster.slg:104)
     def self.world = Spec.world.world
 
     def self.world=(value)
       Spec.world = Spec.world.with(world: value)
     end
 
-    # type Arrivals (raft/cluster.slg:105)
+    # type Arrivals (raft/cluster.slg:106)
     # @why few, so that what one server knows and the others do not lasts for a while
     Arrivals = Spec::Type.alias("Arrivals") do
       Spec::Type.where(0, "self.size <= 3", -> { Spec::Type.list(Pick) }) { |this| this.size <= 3 }
     end
 
-    # rule happens (raft/cluster.slg:108)
+    # rule happens (raft/cluster.slg:109)
     # @why one thing happens, and then some of what is under way arrives: most of what happens to servers is messages
     def self.happens(what, arrivals)
       Spec.rule do
@@ -202,7 +202,7 @@ module Raft
       end
     end
 
-    # state seen (raft/cluster.slg:124)
+    # state seen (raft/cluster.slg:126)
     # @why what the last step left, written down: a world drawn at random is one that nobody has seen
     def self.seen = Spec.world.seen
 
@@ -210,7 +210,7 @@ module Raft
       Spec.world = Spec.world.with(seen: value)
     end
 
-    # law every_world_was_come_to (raft/cluster.slg:127)
+    # law every_world_was_come_to (raft/cluster.slg:129)
     # @why the laws speak of worlds that a history leads to, so no trace starts in any other
     def self.every_world_was_come_to(t) = t.states.all? { |w| w.seen == "#{Spec.show(w.world)}" }
   end

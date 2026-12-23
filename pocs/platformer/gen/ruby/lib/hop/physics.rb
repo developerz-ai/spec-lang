@@ -108,14 +108,14 @@ module Hop
       Hop::Geom.shifted(m.home, Hop::Geom.scaled(m.step, Hop::Geom.triangle(t, m.span)))
     end
 
-    # fn mover_shift (hop/physics.slg:55)
+    # fn mover_shift (hop/physics.slg:56)
     # @why a rider moves exactly as far as its mover did this tick
     def self.mover_shift(m, t) = Hop::Geom.minus(mover_box(m, t).lo, mover_box(m, Spec.int(t - 1)).lo)
 
-    # fn axis (hop/physics.slg:59)
+    # fn axis (hop/physics.slg:61)
     def self.axis(neg, pos) = (pos ? 1 : 0) - (neg ? 1 : 0)
 
-    # fn walk_target (hop/physics.slg:61)
+    # fn walk_target (hop/physics.slg:63)
     # @why x runs right, z runs toward the camera, so forward is minus z
     def self.walk_target(pad)
       dx = axis(pad.left, pad.right)
@@ -124,7 +124,7 @@ module Hop
       Hop::Geom::Vec3.new(x: Spec.int(dx * speed), y: 0, z: Spec.int(dz * speed))
     end
 
-    # fn facing (hop/physics.slg:75)
+    # fn facing (hop/physics.slg:77)
     # @why the hero faces where the pad points, and keeps facing there when it lets go
     def self.facing(pad, was)
       dx = axis(pad.left, pad.right)
@@ -150,7 +150,7 @@ module Hop
       end
     end
 
-    # fn slide_x (hop/physics.slg:90)
+    # fn slide_x (hop/physics.slg:92)
     # @why move on one axis, then stop flush against the first solid in the way
     def self.slide_x(at, v, solids)
       if v == 0
@@ -166,7 +166,7 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.x }) + body_half.x, vel: 0)
     end
 
-    # fn slide_z (hop/physics.slg:99)
+    # fn slide_z (hop/physics.slg:101)
     def self.slide_z(at, v, solids)
       if v == 0
         return Axis.new(pos: at.z, vel: 0)
@@ -181,7 +181,7 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.z }) + body_half.z, vel: 0)
     end
 
-    # fn fall (hop/physics.slg:107)
+    # fn fall (hop/physics.slg:109)
     # @why solids stop the body both ways; a mover's top only catches feet that were above it
     def self.fall(at, v, solids, tops)
       hits = solids.select { |s| Hop::Geom.overlaps(body(at.with(y: Spec.int(at.y + v))), s.box) }
@@ -216,7 +216,7 @@ module Hop
       )
     end
 
-    # fn patrol (hop/physics.slg:130)
+    # fn patrol (hop/physics.slg:132)
     # @why a crawler walks to the end of its beat and turns
     def self.patrol(c)
       x = c.at.x + c.dir * c.speed
@@ -229,7 +229,7 @@ module Hop
       c.with(at: c.at.with(x:))
     end
 
-    # fn stomps (hop/physics.slg:144)
+    # fn stomps (hop/physics.slg:146)
     # @why from above and falling, on the upper half: a stomp; any other touch hurts
     def self.stomps(feet, vy, c) = vy < 0 && feet >= c.at.y + stomp_line
   end

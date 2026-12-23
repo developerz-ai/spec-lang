@@ -68,9 +68,11 @@ fn the_main_of_an_app_that_recurses_compiles() {
     let program = r#"
 use cli;
 
+@fails(DivByZero)
 pub fn gcd(a: 0..=1000, b: 0..=1000) -> 0..=1000 = if b == 0 then a else gcd(b, a mod b);
 
 @on(cli("gcd"))
+@fails(DivByZero)
 @uses(out.write)
 pub rule show_gcd(a: 0..=1000, b: 0..=1000) = {
   out.line("{gcd(a, b)}");

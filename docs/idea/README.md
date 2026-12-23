@@ -90,7 +90,6 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@on(every(..))`, `@on(tick(..))` without a library; the engine runs them, the printers refuse them | yes | world-timers |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
-| `@fails` | refused | E-UNSUPPORTED/note-fails |
 | `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |
 | `@within` that only reports, or on a `rule` or `fn`; `@alloc` | refused | E-UNSUPPORTED/within-reports, E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
 | `@idempotent`; the engine runs it, the printers refuse it | yes | world-idempotent, world-retry |
@@ -98,8 +97,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
-| `@pii` `@secret` `@tenant`, any note on a parameter | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
+| `@fails(Err, ...)` on a `fn`, a `rule` and a `task`; what a `pub` one can fail with is in it | yes | types-fails, world-task-steps |
 | `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
+| `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
@@ -108,8 +108,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `a.div(b, floor)` of whole numbers | yes | num-rounding |
 | `entries` | refused | E-UNSUPPORTED/map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
-| `Id[T]`, `Id(1)`, `Id.fresh()` | refused | E-UNSUPPORTED/type-id, E-NAME-UNKNOWN/core-id |
 | `now()`, `clock.at`, `clock.advance`; the engine runs them, the printers refuse them | yes | world-clock |
+| `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
+| `Id.fresh()` | refused | E-UNSUPPORTED/id-fresh |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%`; Ruby prints them, the other printers refuse them | yes | num-money |

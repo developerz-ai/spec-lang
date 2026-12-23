@@ -172,7 +172,7 @@ pub fn play(m: &mut Machine, spot: &Spot, what: &Typed) -> R<()> {
 
 /// an empty line comes into the corner, or before what follows it
 ///
-/// Rule `sheet.tests.corner.insert`, `sheet/tests/corner.slg:58`.
+/// Rule `sheet.tests.corner.insert`, `sheet/tests/corner.slg:59`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn insert(m: &mut Machine, near: &Near) -> R<()> {
@@ -182,7 +182,7 @@ pub fn insert(m: &mut Machine, near: &Near) -> R<()> {
 
 /// a line of the corner goes, or the one after it
 ///
-/// Rule `sheet.tests.corner.delete`, `sheet/tests/corner.slg:66`.
+/// Rule `sheet.tests.corner.delete`, `sheet/tests/corner.slg:68`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn delete(m: &mut Machine, near: &Near) -> R<()> {

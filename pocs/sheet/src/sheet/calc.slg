@@ -261,6 +261,7 @@ fn answer(e: Expr, sight: Sight) -> Value = match e {
 }
 
 @why("a formula always shows something: of an empty cell, 0")
+@fails(DivByZero)
 pub fn worth(e: Expr, sight: Sight) -> Value = {
   let found = answer(e, sight: sight);
   return if found == Empty then Num(number.zero) else found;

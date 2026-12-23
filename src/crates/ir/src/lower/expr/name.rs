@@ -14,7 +14,10 @@ use spec_lang_syntax::Span;
 impl Lowerer {
     pub(super) fn lower_name(&mut self, cx: &mut Cx, n: &str, span: Span) -> R<Expr> {
         match self.resolve(cx, n, span) {
-            Ok(Named::Local) => Ok(Expr::new(ExprKind::Local(Name::new(n)), span)),
+            Ok(Named::Local) => {
+                cx.reads(n, span);
+                Ok(Expr::new(ExprKind::Local(Name::new(n)), span))
+            }
             Ok(Named::Bind(b)) => self.lower_binding(cx, b, n, span),
             Ok(Named::Core(Core::True)) => Ok(Expr::new(ExprKind::Bool(true), span)),
             Ok(Named::Core(Core::False)) => Ok(Expr::new(ExprKind::Bool(false), span)),

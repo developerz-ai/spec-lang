@@ -12,7 +12,7 @@ export function play(w2: cluster.World2, moves: readonly cluster.Move[]): cluste
   );
 }
 
-/** fn talk (raft/tests/histories.slg:16): all that is under way between two servers arrives, and all they answer to it */
+/** fn talk (raft/tests/histories.slg:17): all that is under way between two servers arrives, and all they answer to it */
 export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
   rt.check(model.ServerNo, b, "argument `b`");
@@ -26,7 +26,7 @@ export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
   return rt.check(cluster.World2, now);
 }
 
-/** fn between (raft/tests/histories.slg:27) */
+/** fn between (raft/tests/histories.slg:29) */
 export function between(w2: cluster.World2, a: bigint, b: bigint): readonly bigint[] {
   rt.check(cluster.World2, w2, "argument `w`");
   return rt
@@ -39,7 +39,7 @@ export function between(w2: cluster.World2, a: bigint, b: bigint): readonly bigi
     );
 }
 
-/** fn led_by (raft/tests/histories.slg:30): the server stands for election until it does so in this term, and these vote; whoever led before is cut off */
+/** fn led_by (raft/tests/histories.slg:32): the server stands for election until it does so in this term, and these vote; whoever led before is cut off */
 export function ledBy(w2: cluster.World2, no: bigint, term: bigint, votes: readonly bigint[]): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
   rt.check(model.Term, term, "argument `term`");
@@ -54,7 +54,7 @@ export function ledBy(w2: cluster.World2, no: bigint, term: bigint, votes: reado
   );
 }
 
-/** fn terms (raft/tests/histories.slg:37) */
+/** fn terms (raft/tests/histories.slg:40) */
 export function terms(w2: cluster.World2, no: bigint): readonly bigint[] {
   rt.check(cluster.World2, w2, "argument `w`");
   rt.check(model.ServerNo, no, "argument `no`");
@@ -64,7 +64,7 @@ export function terms(w2: cluster.World2, no: bigint): readonly bigint[] {
   );
 }
 
-/** fn figure_8_b (raft/tests/histories.slg:50): figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another */
+/** fn figure_8_b (raft/tests/histories.slg:53): figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another */
 export function figure8B(): cluster.World2 {
   const one = ledBy(cluster.founded(rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n, 5n])), 1n, 1n, [2n, 3n, 4n, 5n]);
   const all = rt.fold(
@@ -76,7 +76,7 @@ export function figure8B(): cluster.World2 {
   return rt.check(cluster.World2, cluster.after(ledBy(a, 5n, 3n, [3n, 4n]), cluster.Move.make("Ask", [5n, 3n])));
 }
 
-/** fn figure_8_c (raft/tests/histories.slg:59): figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority */
+/** fn figure_8_c (raft/tests/histories.slg:63): figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority */
 export function figure8C(): cluster.World2 {
   const again = ledBy(
     play(figure8B(), [cluster.Move.make("Restart", [1n]), cluster.Move.make("Restart", [5n])]),
@@ -92,7 +92,7 @@ export function figure8C(): cluster.World2 {
   );
 }
 
-/** fn two_leaders_apart (raft/tests/histories.slg:85): the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it */
+/** fn two_leaders_apart (raft/tests/histories.slg:90): the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it */
 export function twoLeadersApart(): cluster.World2 {
   const c = ledBy(cluster.founded(rt.OrdSet.of(rt.int, [1n, 2n, 3n, 4n])), 1n, 1n, [2n, 3n]);
   const settled = rt.fold(

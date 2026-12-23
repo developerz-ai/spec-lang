@@ -9,6 +9,7 @@ use together.model.Cell;
 use together.model.Key;
 
 @why("a character that is not in the line has no place in it, and whoever asks has to wait for it")
+@fails(NotThere)
 pub fn index(line: List[Cell], key: Key) -> Int = line.position(it.key == key) else fail NotThere;
 
 @why("what a character was typed after; the line begins one before its first character")
@@ -24,6 +25,7 @@ fn right_of(line: List[Cell], c: Cell) -> Int = match c.before {
 }
 
 @why("the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it")
+@fails(NotThere)
 pub fn place(line: List[Cell], c: Cell) -> Int = {
   let left = left_of(line, c: c);
   let right = right_of(line, c: c);

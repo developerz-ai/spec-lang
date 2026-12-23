@@ -1,0 +1,2 @@
+# A recursion without end stops the program also in front of an `else`.
+W-LINT-DEAD-ELSE

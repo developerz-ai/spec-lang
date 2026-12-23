@@ -25,6 +25,7 @@ pub(crate) enum Core {
     Err,
     Set,
     Map,
+    Id,
 }
 
 fn core(name: &str) -> Option<Core> {
@@ -37,6 +38,7 @@ fn core(name: &str) -> Option<Core> {
         "Err" => Core::Err,
         "Set" => Core::Set,
         "Map" => Core::Map,
+        "Id" => Core::Id,
         _ => return None,
     })
 }

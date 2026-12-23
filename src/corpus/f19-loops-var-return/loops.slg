@@ -45,6 +45,7 @@ pub fn fib(n: Int) -> Int = {
 }
 
 @cases((48, 18) -> 6, (17, 5) -> 1, (0, 9) -> 9, (9, 0) -> 9, (1071, 462) -> 21)
+@fails(DivByZero)
 pub fn gcd(a: Int, b: Int) -> Int = {
   var x = a;
   var y = b;

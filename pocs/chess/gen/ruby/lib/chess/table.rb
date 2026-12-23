@@ -35,7 +35,7 @@ module Chess
       end
     end
 
-    # rule show (chess/table.slg:40)
+    # rule show (chess/table.slg:41)
     # @why the board, whose turn it is, and the position as text to take elsewhere
     def self.show
       Spec.rule do
@@ -45,7 +45,7 @@ module Chess
       end
     end
 
-    # rule moves_of (chess/table.slg:48)
+    # rule moves_of (chess/table.slg:49)
     # @why how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position
     def self.moves_of(from: Spec::NONE)
       Spec.rule do
@@ -60,14 +60,14 @@ module Chess
       end
     end
 
-    # fn move_of (chess/table.slg:59)
+    # fn move_of (chess/table.slg:61)
     def self.move_of(t)
       Spec.try { Chess::Notation.meant(Chess::Game.current, Chess::Moves.legal(Chess::Game.current), t) }.or do
         Spec.fail!("Illegal")
       end
     end
 
-    # rule play (chess/table.slg:62)
+    # rule play (chess/table.slg:64)
     # @why a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q
     def self.play(move)
       Spec.rule do
@@ -78,7 +78,7 @@ module Chess
       end
     end
 
-    # rule answer (chess/table.slg:71)
+    # rule answer (chess/table.slg:74)
     # @why the machine moves for the side to move
     def self.answer(depth: 2)
       Spec.rule do
@@ -91,7 +91,7 @@ module Chess
       end
     end
 
-    # rule back (chess/table.slg:81)
+    # rule back (chess/table.slg:85)
     # @why the last move is taken back
     def self.back
       Spec.rule do
@@ -101,7 +101,7 @@ module Chess
       end
     end
 
-    # rule claim (chess/table.slg:89)
+    # rule claim (chess/table.slg:94)
     # @why the player to move claims a draw, for the board as it is or as a move would make it
     def self.claim(before: Spec::NONE)
       Spec.rule do
@@ -113,7 +113,7 @@ module Chess
       end
     end
 
-    # rule score (chess/table.slg:97)
+    # rule score (chess/table.slg:103)
     # @why the game so far as players write it down
     def self.score
       Spec.rule do
@@ -126,7 +126,7 @@ module Chess
       end
     end
 
-    # rule count (chess/table.slg:108)
+    # rule count (chess/table.slg:114)
     # @why how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it
     def self.count(depth, from: Chess::Fen.opening_text)
       Spec::Type.range(0, 9).check(depth, "argument `depth`")
@@ -134,7 +134,7 @@ module Chess
       nil
     end
 
-    # rule best (chess/table.slg:115)
+    # rule best (chess/table.slg:122)
     # @why what the machine would play, and what it thinks that is worth to the side to move
     def self.best(depth, from: Chess::Fen.opening_text)
       Chess::Search::Depth.check(depth, "argument `depth`")

@@ -60,7 +60,7 @@ struct Splice {
 bool valid(const Splice& value);
 
 // neighbours of one hand, in the text or out of it
-// type together.page.Piece (together/page.slg:152)
+// type together.page.Piece (together/page.slg:157)
 struct Piece {
   rt::Text text;
   slg_program::together::model::Site by;
@@ -107,25 +107,25 @@ rt::Option<slg_program::together::model::Key> key_before(const slg_program::toge
                                                          slg_program::together::shared::Count at);
 
 // what the box of one side holds
-// fn together.page.text (together/page.slg:133)
+// fn together.page.text (together/page.slg:137)
 rt::Text text(program::Machine& ctx, slg_program::together::page::Side side);
 
 // where the caret of one side stands: behind its character, or where that was
-// fn together.page.caret_at (together/page.slg:136)
+// fn together.page.caret_at (together/page.slg:140)
 slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program::together::page::Side side);
 
-// fn together.page.is_apart (together/page.slg:147)
+// fn together.page.is_apart (together/page.slg:152)
 bool is_apart(program::Machine& ctx);
 
 // what waits for the wire on its way to one side, as it will go over it
-// fn together.page.held_back (together/page.slg:149)
+// fn together.page.held_back (together/page.slg:154)
 rt::List<rt::Text> held_back(program::Machine& ctx, slg_program::together::page::Side side);
 
 // who typed what, and what was erased and still marks its place
-// fn together.page.pieces (together/page.slg:155)
+// fn together.page.pieces (together/page.slg:160)
 rt::List<slg_program::together::page::Piece> pieces(program::Machine& ctx, slg_program::together::page::Side side);
 
-// fn together.page.joined (together/page.slg:167)
+// fn together.page.joined (together/page.slg:172)
 rt::List<slg_program::together::page::Piece> joined(const rt::List<slg_program::together::page::Piece>& done,
                                                     const slg_program::together::page::Piece& p);
 
@@ -135,19 +135,19 @@ void typed(program::Machine& ctx, slg_program::together::page::Side side, const 
            slg_program::together::shared::Count caret);
 
 // the caret went somewhere else, and nothing was typed
-// rule together.page.pointed (together/page.slg:105)
+// rule together.page.pointed (together/page.slg:106)
 void pointed(program::Machine& ctx, slg_program::together::page::Side side, slg_program::together::shared::Count at);
 
 // one's own last step back, whatever the other did since
-// rule together.page.undo (together/page.slg:113)
+// rule together.page.undo (together/page.slg:114)
 void undo(program::Machine& ctx, slg_program::together::page::Side side);
 
 // and forward again
-// rule together.page.redo (together/page.slg:119)
+// rule together.page.redo (together/page.slg:121)
 void redo(program::Machine& ctx, slg_program::together::page::Side side);
 
 // cut, or joined again: then all that was held back comes at once
-// rule together.page.flip (together/page.slg:125)
+// rule together.page.flip (together/page.slg:128)
 void flip(program::Machine& ctx);
 
 }  // namespace slg_program::together::page

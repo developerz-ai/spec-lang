@@ -5,6 +5,7 @@ use hall;
 counter seats = 1;
 
 @why("one of each")
+@fails(Full)
 @uses(seats.write, hall.lamps.write)
 pub rule fill() = {
   seats.up(1);

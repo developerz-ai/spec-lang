@@ -88,7 +88,7 @@ export function text(c: Content): string {
   return rt.noMatch();
 }
 
-/** fn alone (sheet/content.slg:68): what a content that reads nothing is worth by itself */
+/** fn alone (sheet/content.slg:69): what a content that reads nothing is worth by itself */
 export function alone(c: Content): value.Value {
   if (c.kind === "Figure") {
     const n = c.is;

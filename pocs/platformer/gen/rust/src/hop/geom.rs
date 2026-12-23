@@ -141,7 +141,7 @@ pub fn triangle(t: Int, n: Int) -> R<Int> {
     Ok(if p <= n { p } else { rt::int::sub(rt::int::mul(2, n)?, p)? })
 }
 
-/// Fn `hop.geom.approach`, `hop/geom.slg:73`.
+/// Fn `hop.geom.approach`, `hop/geom.slg:74`.
 pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     Ok(
         if v < target {
@@ -152,7 +152,7 @@ pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     )
 }
 
-/// Fn `hop.geom.vec_text`, `hop/geom.slg:77`.
+/// Fn `hop.geom.vec_text`, `hop/geom.slg:78`.
 pub fn vec_text(v: &Vec3) -> R<String> {
     Ok(format!("{},{},{}", v.x.show(), v.y.show(), v.z.show()))
 }

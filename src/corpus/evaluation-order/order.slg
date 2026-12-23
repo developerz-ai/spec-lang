@@ -10,6 +10,8 @@ type Small = 0..=9;
 type Pair(a: Int, b: Int);
 type Shape = Dot(a: Small) | Line(a: Int, b: Int);
 
+type Two(a: Int, b: Int);
+
 state m: Map[Small, Int];
 state box: Pair = Pair(1, b: 2);
 
@@ -19,10 +21,24 @@ fn keyed(k: Small, x: Int) -> Int = 1;
 fn leaning(k: Small, xs: List[Int], b: Int = head(xs), c: Int = 0) -> Int = 1;
 fn after(a: Int, b: Int = a + 1, c: Int = 0) -> Int = 1;
 fn drawn(s: Shape) -> Int = 1;
+fn named(a: Int, b: Int = 0) -> Int = 1;
+fn refused(n: Int) -> Int = fail Two(b: head([]), a: LIMIT + n);
 
 fn unused(xs: List[Int]) -> Int = {
   let x = LIMIT + 1;
   return head(xs);
+}
+
+state count: Int = 0;
+
+rule next() -> Int = {
+  count = count + 1;
+  return count;
+}
+
+rule both(a: Int, b: Int, c: Int = 3) -> List[Int] = {
+  count = 0;
+  return [a, b, c];
 }
 
 @why("the value, then the key, then what each must be")
@@ -153,6 +169,42 @@ test record_first = {
 
 test record_named_first = {
   assert (Pair(b: LIMIT + 1, a: head([])).a else 1) == 1;
+}
+
+test record_named_refusal_first = {
+  assert (Pair(b: head([]), a: LIMIT + 1).a else 1) == 1;
+}
+
+test call_named_first = {
+  assert (named(b: LIMIT + 1, a: head([])) else 1) == 1;
+}
+
+test call_named_refusal_first = {
+  assert (named(b: head([]), a: LIMIT + 1) else 1) == 1;
+}
+
+test method_named_first = {
+  assert ("a".replace(new: "{LIMIT + 1}", old: "{head([])}") else "1") == "1";
+}
+
+test method_named_refusal_first = {
+  assert ("a".replace(new: "{head([])}", old: "{LIMIT + 1}") else "1") == "1";
+}
+
+test receiver_named_refusal_first = {
+  assert ("{head([])}".replace(new: "{LIMIT + 1}", old: "{LIMIT + 1}") else "1") == "1";
+}
+
+test error_named_refusal_first = {
+  assert (refused(1) else 1) == 1;
+  assert (named(b: refused(2), a: LIMIT + 1) else 1) == 1;
+}
+
+test arguments_as_they_are_written = {
+  both(next(), b: next()) -> [1, 2, 3];
+  both(b: next(), a: next()) -> [2, 1, 3];
+  both(c: next(), a: 7, b: next()) -> [7, 2, 1];
+  both(b: next() + 0, c: next(), a: next()) -> [3, 1, 2];
 }
 
 test with_first = {

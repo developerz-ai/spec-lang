@@ -34,6 +34,6 @@ law few_stay_few(t: Trace[add]) =
   t.states.all(it.shelves.values.all(s => s.items.size <= 2));
 
 test counted = {
-  assert count_by([1, 2, 12], n => if n < 10 then "one digit" else "more")
+  assert count_by([1, 2, 12], if it < 10 then "one digit" else "more")
     == Map("more" -> 1, "one digit" -> 2);
 }

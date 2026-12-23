@@ -25,3 +25,9 @@ pub rule leak() = {
 pub rule reset() = {
   level = 0;
 }
+
+type Change = up | down | reset;
+
+@why("every change of the level is one of these, a leak aside")
+law a_step_or_a_reset(t: Trace[Change]) =
+  t.steps.all(s => (s.after.level - s.before.level).abs() == 1 or s.after.level == 0);

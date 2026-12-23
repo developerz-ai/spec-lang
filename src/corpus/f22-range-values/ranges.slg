@@ -34,9 +34,11 @@ pub fn total(n: Int) -> Int = (1..=n).sum();
 pub fn product(n: Int) -> Int = (1..=n).fold(1, (acc, i) => acc * i);
 
 @cases(2 -> true, 3 -> true, 4 -> false, 97 -> true, 91 -> false, 1 -> false)
+@fails(DivByZero)
 pub fn prime(n: Int) -> Bool = n >= 2 and (2..<n).all(n mod it != 0);
 
 @cases(12 -> true, 13 -> false)
+@fails(DivByZero)
 pub fn has_divisor(n: Int) -> Bool = (2..<n).any(n mod it == 0);
 
 @cases(

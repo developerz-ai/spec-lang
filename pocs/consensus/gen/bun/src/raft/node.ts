@@ -47,7 +47,7 @@ export function hear(w: World, line: string): null {
   return null;
 }
 
-/** rule ask (raft/node.slg:53): a client asks for a value to be appended; whoever does not lead sends it on (§5.1) */
+/** rule ask (raft/node.slg:54): a client asks for a value to be appended; whoever does not lead sends it on (§5.1) */
 export function ask(w: World, value: bigint): null {
   rt.check(model.Value, value, "argument `value`");
   if (!server.leads(w.here)) rt.fail("NotLeader");
@@ -55,7 +55,7 @@ export function ask(w: World, value: bigint): null {
   return null;
 }
 
-/** rule change (raft/node.slg:61): somebody asks for one server more, or one less (D§4.1) */
+/** rule change (raft/node.slg:62): somebody asks for one server more, or one less (D§4.1) */
 export function change(w: World, who: bigint): null {
   rt.check(model.ServerNo, who, "argument `who`");
   if (!server.leads(w.here)) rt.fail("NotLeader");
@@ -67,7 +67,7 @@ export function change(w: World, who: bigint): null {
   return null;
 }
 
-/** rule show (raft/node.slg:71): what this server is, for whoever looks on: its role, its term, how much is committed, and its log */
+/** rule show (raft/node.slg:73): what this server is, for whoever looks on: its role, its term, how much is committed, and its log */
 export function show(w: World): null {
   const role =
     w.here.role.kind === "Follower"

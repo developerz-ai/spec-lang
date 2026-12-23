@@ -25,7 +25,10 @@ pub enum Type {
     /// The n-th generic parameter of the declaration.
     Param(u32),
     Named(TypeId, Vec<TypeArg>),
-    Id(Brand),
+    /// An id of what is inside: a declared type, a [`Type::Brand`] or a parameter.
+    Id(Box<Type>),
+    /// What `Id[User]` is of where no type is called `User`. It stands nowhere else.
+    Brand(String),
     Option(Box<Type>),
     List(Box<Type>),
     Set(Box<Type>),
@@ -90,6 +93,7 @@ impl Type {
         let all = |ts: &[Type]| ts.iter().map(|t| t.map(f)).collect();
         match self {
             Type::Named(id, args) => Type::Named(*id, args.iter().map(|a| a.map(f)).collect()),
+            Type::Id(t) => Type::Id(one(t)),
             Type::Option(t) => Type::Option(one(t)),
             Type::List(t) => Type::List(one(t)),
             Type::Set(t) => Type::Set(one(t)),
@@ -109,6 +113,7 @@ impl Type {
     pub fn subst(&self, args: &[TypeArg]) -> Type {
         self.map(&|t| match t {
             Type::Param(i) => args.get(*i as usize)?.ty().cloned(),
+            Type::Id(of) => Some(Type::Id(Box::new(branded(of.subst(args))))),
             _ => None,
         })
     }
@@ -133,7 +138,7 @@ impl Type {
             Type::Decimal(scale, unit) => Ty::qty(Ty::Decimal(*scale), unit.clone()),
             Type::Word(w) => Ty::Word(*w),
             Type::Param(i) => Ty::Param(*i),
-            Type::Id(brand) => Ty::Id(brand.clone()),
+            Type::Id(of) => Ty::Id(of.brand()?),
             Type::Named(id, args) => Ty::Named(*id, args.iter().map(TypeArg::written).collect::<Option<_>>()?),
             Type::Option(t) => Ty::Option(one(t)?),
             Type::List(t) => Ty::List(one(t)?),
@@ -152,9 +157,20 @@ impl Type {
             | Type::Step(_)
             | Type::Trace(_)
             | Type::World(_)
+            | Type::Brand(_)
             | Type::Never
             | Type::Var(_)
             | Type::Error => return None,
+        })
+    }
+
+    /// What an id of it is written with.
+    pub fn brand(&self) -> Option<Brand> {
+        Some(match self {
+            Type::Named(id, _) => Brand::Type(*id),
+            Type::Brand(name) => Brand::Name(name.clone()),
+            Type::Param(i) => Brand::Param(*i),
+            _ => return None,
         })
     }
 
@@ -181,7 +197,7 @@ impl Type {
             | Type::Decimal(..)
             | Type::Float(_)
             | Type::Param(_)
-            | Type::Id(_)
+            | Type::Brand(_)
             | Type::Failure
             | Type::Event(_)
             | Type::Reply(_)
@@ -192,7 +208,8 @@ impl Type {
             | Type::Var(_)
             | Type::Error => Vec::new(),
             Type::Named(_, args) => args.iter().filter_map(TypeArg::ty).collect(),
-            Type::Option(t)
+            Type::Id(t)
+            | Type::Option(t)
             | Type::List(t)
             | Type::Set(t)
             | Type::RangeOf(t)
@@ -299,11 +316,14 @@ pub fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
                 TypeDef::Record(_) | TypeDef::Sum(_) => Type::Named(*id, own),
             }
         }
-        Ty::Id(Brand::Param(i)) => match args.get(*i as usize) {
-            Some(TypeArg::Ty(Type::Named(of, _))) => Type::Id(Brand::Type(*of)),
-            _ => Type::Id(Brand::Param(*i)),
-        },
-        Ty::Id(brand) => Type::Id(brand.clone()),
+        Ty::Id(brand) => Type::Id(Box::new(match brand {
+            Brand::Type(id) => Type::Named(*id, Vec::new()),
+            Brand::Name(name) => Type::Brand(name.clone()),
+            Brand::Param(i) => match args.get(*i as usize) {
+                Some(TypeArg::Ty(t)) => branded(t.clone()),
+                _ => Type::Param(*i),
+            },
+        })),
         Ty::Option(t) => Type::Option(of(t)),
         Ty::List(t) => Type::List(of(t)),
         Ty::Set(t) => Type::Set(of(t)),
@@ -317,6 +337,11 @@ pub fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
         Ty::Atomic(t) => Type::Atomic(of(t)),
         Ty::Array(t, n) => Type::Array(of(t), n.clone()),
     }
+}
+
+/// `t` as what an id is of: a declared type says it by its name alone.
+fn branded(t: Type) -> Type {
+    if let Type::Named(id, _) = t { Type::Named(id, Vec::new()) } else { t }
 }
 
 /// The rules a trace has steps of: those it names, then those they cause.

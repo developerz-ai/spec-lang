@@ -60,6 +60,7 @@ rule lose(why: Text) = {
   out.write,
 )
 @guard(mode == Playing else Over)
+@fails(DivByZero)
 pub rule step(pad: Pad) = {
   let t = ticks + 1;
   ticks = t;

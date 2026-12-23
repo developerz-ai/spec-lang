@@ -37,26 +37,26 @@ rt::Text say(const slg_program::together::model::Change& c);
 rt::Int number(const rt::Text& t);
 
 // sites and changes are counted from 1
-// fn together.wire.counted (together/wire.slg:79)
+// fn together.wire.counted (together/wire.slg:80)
 rt::Int counted(const rt::Text& t);
 
-// fn together.wire.name_of (together/wire.slg:87)
+// fn together.wire.name_of (together/wire.slg:89)
 slg_program::together::model::Name name_of(const rt::List<rt::Text>& parts);
 
-// fn together.wire.key_of (together/wire.slg:89)
+// fn together.wire.key_of (together/wire.slg:91)
 slg_program::together::model::Key key_of(const rt::Text& t);
 
-// fn together.wire.end_of (together/wire.slg:94)
+// fn together.wire.end_of (together/wire.slg:96)
 rt::Option<slg_program::together::model::Key> end_of(const rt::Text& t);
 
-// fn together.wire.keys_of (together/wire.slg:96)
+// fn together.wire.keys_of (together/wire.slg:98)
 rt::List<slg_program::together::model::Key> keys_of(const rt::Text& t);
 
-// fn together.wire.act_of (together/wire.slg:98)
+// fn together.wire.act_of (together/wire.slg:100)
 slg_program::together::model::Act act_of(const rt::Text& word, const rt::List<rt::Text>& rest);
 
 // a line that is no change, or one that `say` would have written differently, is refused whole
-// fn together.wire.heard (together/wire.slg:110)
+// fn together.wire.heard (together/wire.slg:112)
 slg_program::together::model::Change heard(const rt::Text& line);
 
 }  // namespace slg_program::together::wire

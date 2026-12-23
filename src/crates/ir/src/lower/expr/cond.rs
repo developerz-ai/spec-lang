@@ -4,11 +4,13 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
+use spec_lang_diag::Edit;
 use spec_lang_syntax::Span;
-use spec_lang_syntax::ast::{self, ExprKind as AK};
+use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
 impl Lowerer {
     pub(super) fn lower_compare(&mut self, cx: &mut Cx, first: &ast::Expr, rest: &[(CmpOp, ast::Expr)]) -> R<ExprKind> {
+        self.one_way(first, rest)?;
         let first = Box::new(self.lower_expr(cx, first)?);
         let mut out = Vec::new();
         for (op, x) in rest {
@@ -17,7 +19,61 @@ impl Lowerer {
         Ok(ExprKind::Compare(first, out))
     }
 
+    /// `a <= b < c` reads as one order. A chain with `!=`, with `in` or of both directions says less than it seems:
+    /// `a != b != c` holds where `a == c`.
+    fn one_way(&self, first: &ast::Expr, rest: &[(CmpOp, ast::Expr)]) -> R<()> {
+        let all = |ops: [CmpOp; 3]| rest.iter().all(|(op, _)| ops.contains(op));
+        let is_order = all([CmpOp::Eq, CmpOp::Lt, CmpOp::Le]) || all([CmpOp::Eq, CmpOp::Gt, CmpOp::Ge]);
+        let Some((_, last)) = rest.last().filter(|_| rest.len() > 1 && !is_order) else { return Ok(()) };
+        let operands: Vec<&ast::Expr> = std::iter::once(first).chain(rest.iter().map(|(_, x)| x)).collect();
+        let pair = |a: usize, op: CmpOp, b: usize| {
+            let text = |i: usize| operands.get(i).map_or("", |x| self.prog.snippet(x.span));
+            format!("{} {} {}", text(a), op.text(), text(b))
+        };
+        let pairs: Vec<String> = if rest.iter().all(|(op, _)| *op == CmpOp::Ne) {
+            let all = (1..operands.len()).flat_map(|b| (0..b).map(move |a| (a, b)));
+            all.map(|(a, b)| pair(a, CmpOp::Ne, b)).collect()
+        } else {
+            rest.iter().enumerate().map(|(i, (op, _))| pair(i, *op, i + 1)).collect()
+        };
+        let span = first.span.to(last.span);
+        Err(IrError::error("E-OPEN", span, "a chain of comparisons goes one way: `==` with `<` `<=`, or with `>` `>=`")
+            .with_edit(span, format!("({})", pairs.join(" and "))))
+    }
+
+    /// `seen[w] else 0 + 1`: the count or 1, or the count or 0 with 1 more. The grammar reads the first, and whoever
+    /// writes it may mean either.
+    fn one_reading(&self, v: &ast::Expr, f: &ast::Expr) -> R<()> {
+        let mut first = f;
+        while let AK::Binary(op, l, _) = &first.kind
+            && !matches!(op, AB::RangeIncl | AB::RangeExcl | AB::Where | AB::Bar)
+        {
+            first = l;
+        }
+        if let AK::Compare(l, _) = &first.kind {
+            first = l;
+            while let AK::Binary(_, l, _) = &first.kind {
+                first = l;
+            }
+        }
+        if first.span == f.span {
+            return Ok(());
+        }
+        let text = |span| self.prog.snippet(span);
+        let edit = |span: Span, text: String| vec![Edit { span, text }];
+        Err(IrError::error("E-OPEN", f.span, "an operator behind `else` can be read in two ways")
+            .with_alternative(
+                "the operator belongs to the value behind `else`",
+                edit(f.span, format!("({})", text(f.span))),
+            )
+            .with_alternative(
+                "it takes what the `else` gives",
+                edit(v.span.to(first.span), format!("({})", text(v.span.to(first.span)))),
+            ))
+    }
+
     pub(super) fn lower_else(&mut self, cx: &mut Cx, v: &ast::Expr, f: &ast::Expr) -> R<ExprKind> {
+        self.one_reading(v, f)?;
         Ok(ExprKind::Else {
             unwrap_option: !matches!(v.kind, AK::Index(..)),
             value: Box::new(self.lower_expr(cx, v)?),

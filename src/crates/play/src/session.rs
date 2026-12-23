@@ -37,7 +37,7 @@ pub fn open(sources: &[Source]) -> (Option<Session>, Json) {
         Err(f) => return (None, opened("check", &f.prog.sources, &f.errors, Json::Arr(Vec::new()))),
     };
     let prog = &program.prog;
-    let warnings = spec_lang_check::lint(prog);
+    let warnings = spec_lang_check::lint(prog, &program.typed);
     let plan = plan(prog);
     let units = arr(&plan, |d| unit(prog, *d));
     let json = opened("ready", &prog.sources, &warnings, units);

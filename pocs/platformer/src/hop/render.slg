@@ -48,6 +48,7 @@ pub fn asset_name(a: Asset) -> Text = match a {
 
 @why("a gem bobs a quarter of a metre and turns three degrees a tick")
 @cases(0 -> -32, 16 -> 0, 32 -> 32, 48 -> 0)
+@fails(DivByZero)
 pub fn bob(t: Int) -> Int = geom.triangle(t, n: 32) * 2 - 32;
 
 fn block(box: Box, color: Rgb) -> List[Draw] = [Cube(box, color: color), Wires(box, color: edge)];
@@ -59,6 +60,7 @@ fn banner(m: Mode) -> List[Label] = match m {
 }
 
 @why("solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed")
+@fails(DivByZero)
 pub fn scene(v: View) -> Frame = {
   let target = geom.plus(v.player.at, b: Vec3(0, y: look_height, z: 0));
   var draws: List[Draw] = [];
@@ -111,4 +113,5 @@ pub fn frame_lines(f: Frame) -> List[Text] =
   + f.world.map(d => draw_text(d))
   + f.labels.map(l => "label {l.x} {l.y} {l.size} {rgb_text(l.color)} {l.text}");
 
+@fails(DivByZero)
 pub fn dump() -> List[Text] = frame_lines(scene(world.view()));

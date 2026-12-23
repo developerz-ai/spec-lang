@@ -21,7 +21,7 @@ pub fn play(
 
 /// all that is under way between two servers arrives, and all they answer to it
 ///
-/// Fn `raft.tests.histories.talk`, `raft/tests/histories.slg:16`.
+/// Fn `raft.tests.histories.talk`, `raft/tests/histories.slg:17`.
 pub fn talk(
     w: &crate::raft::cluster::World,
     a: Int,
@@ -44,7 +44,7 @@ pub fn talk(
     Ok(now.clone())
 }
 
-/// Fn `raft.tests.histories.between`, `raft/tests/histories.slg:27`.
+/// Fn `raft.tests.histories.between`, `raft/tests/histories.slg:29`.
 pub fn between(w: &crate::raft::cluster::World, a: Int, b: Int) -> R<Vec<Int>> {
     rt::list::filter(
         &(Range {
@@ -65,7 +65,7 @@ pub fn between(w: &crate::raft::cluster::World, a: Int, b: Int) -> R<Vec<Int>> {
 
 /// the server stands for election until it does so in this term, and these vote; whoever led before is cut off
 ///
-/// Fn `raft.tests.histories.led_by`, `raft/tests/histories.slg:30`.
+/// Fn `raft.tests.histories.led_by`, `raft/tests/histories.slg:32`.
 pub fn led_by(
     w: &crate::raft::cluster::World,
     no: Int,
@@ -99,7 +99,7 @@ pub fn led_by(
     )
 }
 
-/// Fn `raft.tests.histories.terms`, `raft/tests/histories.slg:37`.
+/// Fn `raft.tests.histories.terms`, `raft/tests/histories.slg:40`.
 pub fn terms(w: &crate::raft::cluster::World, no: Int) -> R<Vec<Int>> {
     rt::claim(
         crate::conform::server_no(&no)?,
@@ -118,7 +118,7 @@ pub fn terms(w: &crate::raft::cluster::World, no: Int) -> R<Vec<Int>> {
 
 /// figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another
 ///
-/// Fn `raft.tests.histories.figure_8_b`, `raft/tests/histories.slg:50`.
+/// Fn `raft.tests.histories.figure_8_b`, `raft/tests/histories.slg:53`.
 pub fn figure_8_b() -> R<crate::raft::cluster::World> {
     let one: crate::raft::cluster::World = led_by(
         &crate::raft::cluster::founded(&BTreeSet::from([1, 2, 3, 4, 5]))?,
@@ -149,7 +149,7 @@ pub fn figure_8_b() -> R<crate::raft::cluster::World> {
 
 /// figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority
 ///
-/// Fn `raft.tests.histories.figure_8_c`, `raft/tests/histories.slg:59`.
+/// Fn `raft.tests.histories.figure_8_c`, `raft/tests/histories.slg:63`.
 pub fn figure_8_c() -> R<crate::raft::cluster::World> {
     let again: crate::raft::cluster::World = led_by(
         &play(
@@ -174,7 +174,7 @@ pub fn figure_8_c() -> R<crate::raft::cluster::World> {
 
 /// the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
 ///
-/// Fn `raft.tests.histories.two_leaders_apart`, `raft/tests/histories.slg:85`.
+/// Fn `raft.tests.histories.two_leaders_apart`, `raft/tests/histories.slg:90`.
 pub fn two_leaders_apart() -> R<crate::raft::cluster::World> {
     let c: crate::raft::cluster::World = led_by(
         &crate::raft::cluster::founded(&BTreeSet::from([1, 2, 3, 4]))?,
@@ -200,7 +200,7 @@ pub fn two_leaders_apart() -> R<crate::raft::cluster::World> {
     led_by(&d, 2, 2, &[3, 4])
 }
 
-/// Test `raft.tests.histories.a_majority_makes_a_leader`, `raft/tests/histories.slg:39`.
+/// Test `raft.tests.histories.a_majority_makes_a_leader`, `raft/tests/histories.slg:42`.
 pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
     let asked: crate::raft::cluster::World = crate::raft::cluster::after(
         crate::raft::cluster::start()?,
@@ -242,7 +242,7 @@ pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.histories.an_older_entry_on_a_majority_is_not_committed`, `raft/tests/histories.slg:66`.
+/// Test `raft.tests.histories.an_older_entry_on_a_majority_is_not_committed`, `raft/tests/histories.slg:71`.
 pub fn an_older_entry_on_a_majority_is_not_committed(_m: &mut Machine) -> R<()> {
     let c: crate::raft::cluster::World = figure_8_c()?;
     rt::assert(
@@ -280,7 +280,7 @@ pub fn an_older_entry_on_a_majority_is_not_committed(_m: &mut Machine) -> R<()> 
     Ok(())
 }
 
-/// Test `raft.tests.histories.an_entry_of_its_own_term_commits_the_older_one`, `raft/tests/histories.slg:78`.
+/// Test `raft.tests.histories.an_entry_of_its_own_term_commits_the_older_one`, `raft/tests/histories.slg:83`.
 pub fn an_entry_of_its_own_term_commits_the_older_one(_m: &mut Machine) -> R<()> {
     let e: crate::raft::cluster::World = rt::list::fold(
         &[2, 3],
@@ -303,7 +303,7 @@ pub fn an_entry_of_its_own_term_commits_the_older_one(_m: &mut Machine) -> R<()>
 
 /// S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
 ///
-/// Test `raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster`, `raft/tests/histories.slg:93`.
+/// Test `raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster`, `raft/tests/histories.slg:99`.
 pub fn a_new_leader_waits_before_it_changes_the_cluster(_m: &mut Machine) -> R<()> {
     let two: crate::raft::cluster::World = two_leaders_apart()?;
     rt::assert(

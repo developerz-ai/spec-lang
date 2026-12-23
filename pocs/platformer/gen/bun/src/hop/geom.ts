@@ -100,12 +100,12 @@ export function triangle(t: bigint, n: bigint): bigint {
   return p <= n ? p : rt.sub(rt.mul(2n, n), p);
 }
 
-/** fn approach (hop/geom.slg:73) */
+/** fn approach (hop/geom.slg:74) */
 export function approach(v: bigint, target: bigint, step: bigint): bigint {
   return v < target ? rt.minInt(rt.add(v, step), target) : rt.maxInt(rt.sub(v, step), target);
 }
 
-/** fn vec_text (hop/geom.slg:77) */
+/** fn vec_text (hop/geom.slg:78) */
 export function vecText(v: Vec3): string {
   rt.check(Vec3, v, "argument `v`");
   return `${v.x},${v.y},${v.z}`;

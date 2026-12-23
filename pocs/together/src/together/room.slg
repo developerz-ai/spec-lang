@@ -41,6 +41,7 @@ fn come(to: Seat) -> List[Change] = {
 @why("what a person does shows at once, and the others hear of it when the network likes; past the end of the text the places start again, so that every call is an edit")
 @uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
+@fails(DivByZero, NotThere, NothingToDo, PastTheEnd)
 pub rule edit(who: Seat, at: Place, cut: Cut, add: Few) = {
   let d = desk_of(who);
   let size = shared.shown(d.text).size;
@@ -53,6 +54,7 @@ pub rule edit(who: Seat, at: Place, cut: Cut, add: Few) = {
 @why("one's own last step back, and nobody else's")
 @uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
+@fails(NotThere, NothingToUndo)
 pub rule undo(who: Seat) = {
   let did = desk.undo(desk_of(who));
   desks[who] = did.desk;
@@ -62,6 +64,7 @@ pub rule undo(who: Seat) = {
 @why("and forward again")
 @uses(desks[who].write, sent.write)
 @guard(sent.size < ENOUGH else Enough)
+@fails(NotThere, NothingToRedo)
 pub rule redo(who: Seat) = {
   let did = desk.redo(desk_of(who));
   desks[who] = did.desk;
@@ -71,6 +74,7 @@ pub rule redo(who: Seat) = {
 @why("one change comes, any of those on their way")
 @uses(desks[to].write, sent.read)
 @guard(coming(to).size > 0 else NothingComes)
+@fails(DivByZero, NotThere)
 pub rule bring(to: Seat, nth: Place) = {
   let some = coming(to);
   desks[to] = desk.hear(desk_of(to), c: some[nth mod some.size]);
@@ -79,12 +83,14 @@ pub rule bring(to: Seat, nth: Place) = {
 @why("a change comes once more, to somebody who has it")
 @uses(desks[to].write, sent.read)
 @guard(come(to).size > 0 else NothingCame)
+@fails(DivByZero, NotThere)
 pub rule bring_again(to: Seat, nth: Place) = {
   let some = come(to);
   desks[to] = desk.hear(desk_of(to), c: some[nth mod some.size]);
 }
 
 @why("a line that was cut is there again: all that was held back comes, and the last of it first")
+@fails(NotThere)
 @uses(desks[to].write, sent.read)
 pub rule bring_all(to: Seat) = {
   desks[to] = coming(to).reversed().fold(desk_of(to), (d, c) => desk.hear(d, c: c));

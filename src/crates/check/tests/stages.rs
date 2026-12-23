@@ -35,7 +35,7 @@ fn lint_finds_unused_names_missing_reasons_and_empty_tests() {
     let p = program(
         "state n: Int = 0;\nfn unused() -> Int = 1;\n@uses(n.write)\npub rule r() = { n = 1; }\ntest t = { r(); }",
     );
-    let codes: Vec<&str> = spec_lang_check::lint(&p).iter().map(|d| d.code).collect();
+    let codes: Vec<&str> = spec_lang_check::lint(&p, &spec_lang_types::infer(&p).0).iter().map(|d| d.code).collect();
     assert!(codes.contains(&"W-LINT-UNUSED-DECL"), "{codes:?}");
     assert!(codes.contains(&"W-LINT-WHY"), "{codes:?}");
     assert!(codes.contains(&"W-LINT-NO-EXPECT"), "{codes:?}");

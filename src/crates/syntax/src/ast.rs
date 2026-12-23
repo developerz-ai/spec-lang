@@ -253,6 +253,21 @@ pub enum CmpOp {
     In,
 }
 
+impl CmpOp {
+    /// As the formatter writes it.
+    pub fn text(self) -> &'static str {
+        match self {
+            CmpOp::Eq => "==",
+            CmpOp::Ne => "!=",
+            CmpOp::Lt => "<",
+            CmpOp::Le => "<=",
+            CmpOp::Gt => ">",
+            CmpOp::Ge => ">=",
+            CmpOp::In => "in",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LambdaBody {
     Expr(Box<Expr>),

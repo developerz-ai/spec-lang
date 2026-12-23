@@ -5,18 +5,37 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::pattern::no_item_names;
 use crate::lower::scope::{Binding, LookupError};
 use crate::name::Name;
 use crate::native::{CheckOp, Native};
 use crate::num::Word;
+use crate::shape::open;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
+    /// `Id(1)`, in tests and constants. A program asks the world for one: `Id.fresh()`.
+    fn lower_id(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if !matches!(cx.body, BodyKind::Test | BodyKind::Value) {
+            return Err(IrError::error(
+                "E-EFFECT-KIND",
+                span,
+                "`Id(..)` makes an id up: only a test or a constant may",
+            )
+            .with_note("take it as a parameter, or from a `state`"));
+        }
+        slots_of(&["n"], written(args))?;
+        let [n] = args else {
+            return Err(IrError::error("E-TYPE-ARITY", span, "`Id(..)` takes one number: `Id(1)`"));
+        };
+        let args = Args::positional(vec![self.lower_expr(cx, &n.value)?]);
+        Ok(Expr::new(ExprKind::Call { callee: Callee::Id, targs: Vec::new(), args }, span))
+    }
+
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
         if let Some(Native::Check(CheckOp::Raised)) = self.natives.get(&(callee.span.file, callee.span.lo))
             && let [ast::Arg { value, .. }] = args
@@ -45,6 +64,7 @@ impl Lowerer {
                     return Ok(Expr::new(ExprKind::SetOf(self.lower_positional(cx, args)?), span));
                 }
                 Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
+                Ok(Named::Core(Core::Id)) => return self.lower_id(cx, args, span),
                 Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
                     return self.bound_call(cx, self.core_variant(k), args, span);
                 }
@@ -131,6 +151,9 @@ impl Lowerer {
                 let takes_fn = self.prog.core.members.takes_fn(m);
                 let mut out = Vec::new();
                 for (i, a) in args.iter().enumerate() {
+                    if takes_fn && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
+                        cx.runs_the_next_lambda();
+                    }
                     let value = if let Some(choice) = self.member_choice(m, i, a) {
                         choice
                     } else if takes_fn && self.mentions_it(&a.value) {
@@ -210,12 +233,13 @@ impl Lowerer {
     /// missing parameter takes its default or is an error.
     pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Args> {
         let sig = self.sigs.get(&c).cloned().unwrap_or_default();
-        // `net.drop(1, leg: request)`: a word that core gives a meaning there.
+        // `net.drop(1, leg: request)`, `share(n, floor)`: a word that core gives a meaning there; `twice(it + 1)`: `it`.
         let asked: Vec<Ty> = match c {
             Callee::Effect(e) => {
                 let params = self.prog.effect_op(e).and_then(|op| op.params.as_ref());
                 params.into_iter().flatten().map(|p| p.ty.clone()).collect()
             }
+            Callee::Fn(f) => self.prog.func(f).params.iter().map(|p| p.ty.clone()).collect(),
             _ => Vec::new(),
         };
         self.bind_asked(cx, &sig, &asked, args, span)
@@ -237,8 +261,14 @@ impl Lowerer {
         let mut slots = Args::none(sig.len());
         let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
         for (a, idx) in args.iter().zip(slots_of(&names, written(args))?) {
-            let choice = asked.get(idx).and_then(|ty| self.core_choice(ty, &a.value));
-            slots.give(idx, choice.map_or_else(|| self.lower_expr(cx, &a.value), Ok)?);
+            let ty = asked.get(idx);
+            let is_fn = ty.is_some_and(|ty| matches!(&*open(&self.prog, ty).0, Ty::Func(of, _) if of.len() == 1));
+            let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
+                Some(choice) => choice,
+                None if is_fn && self.mentions_it(&a.value) => self.implicit_lambda(cx, &a.value)?,
+                None => self.lower_expr(cx, &a.value)?,
+            };
+            slots.give(idx, value);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
             if slot.is_none() && !has_default {

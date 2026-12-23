@@ -27,6 +27,7 @@ rule hear(request: Int) = {
 }
 
 @why("pays, and then thinks better of it")
+@fails(Full, KeyReused, Nothing, Regret)
 @uses(balance.write, paid.emit)
 pub rule pay_and_fail(request: Int) = {
   pay(request, amount: 5);
@@ -34,6 +35,7 @@ pub rule pay_and_fail(request: Int) = {
 }
 
 @why("the same request twice in one commit is one payment")
+@fails(Full, KeyReused, Nothing)
 @uses(balance.write, paid.emit)
 pub rule pay_twice(request: Int) -> Int = {
   let first = pay(request, amount: 5);

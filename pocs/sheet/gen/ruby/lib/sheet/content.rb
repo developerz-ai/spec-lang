@@ -79,7 +79,7 @@ module Sheet
       end
     end
 
-    # fn alone (sheet/content.slg:68)
+    # fn alone (sheet/content.slg:69)
     # @why what a content that reads nothing is worth by itself
     def self.alone(c)
       case c

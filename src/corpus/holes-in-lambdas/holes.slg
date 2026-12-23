@@ -5,7 +5,10 @@ pub fn kept(xs: List[Int]) -> List[Int] = xs.filter(x => ?which);
 pub fn scaled(xs: List[Int]) -> List[Int] = xs.map(x => ?how);
 pub fn sizes(xs: List[Int]) -> Int = xs.map(x => ?any).size;
 pub fn added(xs: List[Int]) -> Int = xs.fold(0, (sum, x) => ?step);
+
+@fails(Nothing)
 pub fn failed(xs: List[Int]) -> List[Int] = xs.map(x => fail Nothing);
+
 pub fn sorted(xs: List[Int]) -> List[Int] = xs.sort(x => ?key);
 pub fn grouped(xs: List[Int]) -> Int = xs.group_by(x => ?key).size;
 

@@ -58,7 +58,7 @@ Callers never change when the body does.
 | `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post` |
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
-| `@fails(Err, ...)` | errors the body can raise beyond its guards and `Missing` |
+| `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |

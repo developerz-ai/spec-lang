@@ -10,10 +10,12 @@ use raft.cluster.after;
 use raft.cluster.founded;
 use raft.server;
 
+@fails(DivByZero)
 pub fn play(w: World, moves: List[Move]) -> World =
   moves.fold(w, (now, move) => after(now, move: move));
 
 @why("all that is under way between two servers arrives, and all they answer to it")
+@fails(DivByZero)
 pub fn talk(w: World, a: ServerNo, b: ServerNo) -> World = {
   var now = w;
   var next = between(now, a: a, b: b);
@@ -28,6 +30,7 @@ fn between(w: World, a: ServerNo, b: ServerNo) -> List[Int] = (0..<w.net.size).f
   w.net[i].from == a and w.net[i].to == b or w.net[i].from == b and w.net[i].to == a);
 
 @why("the server stands for election until it does so in this term, and these vote; whoever led before is cut off")
+@fails(DivByZero)
 pub fn led_by(w: World, no: ServerNo, term: Term, votes: List[ServerNo]) -> World = {
   var now = w.with(net: []);
   while now.servers[no].kept.term < term { now = after(now.with(net: []), move: TimeOut(no)); }
@@ -48,6 +51,7 @@ test a_majority_makes_a_leader = {
 }
 
 @why("figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another")
+@fails(DivByZero)
 pub fn figure_8_b() -> World = {
   let one = led_by(founded(Set(1, 2, 3, 4, 5)), no: 1, term: 1, votes: [2, 3, 4, 5]);
   let all = [2, 3, 4, 5].fold(after(one, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));
@@ -57,6 +61,7 @@ pub fn figure_8_b() -> World = {
 }
 
 @why("figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority")
+@fails(DivByZero)
 pub fn figure_8_c() -> World = {
   let again =
     led_by(play(figure_8_b(), moves: [Restart(1), Restart(5)]), no: 1, term: 4, votes: [2, 3]);
@@ -83,6 +88,7 @@ test an_entry_of_its_own_term_commits_the_older_one = {
 }
 
 @why("the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it")
+@fails(DivByZero)
 pub fn two_leaders_apart() -> World = {
   let c = led_by(founded(Set(1, 2, 3, 4)), no: 1, term: 1, votes: [2, 3]);
   let settled = [2, 3, 4].fold(after(c, move: Ask(1, value: 1)), (w, n) => talk(w, a: 1, b: n));

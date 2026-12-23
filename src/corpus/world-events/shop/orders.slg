@@ -14,6 +14,7 @@ state counts: Map[Text, Int];
 @why("emits before it writes: a listener still sees all of its work")
 @uses(orders[order].write, placed.emit)
 @guard(order > 0 else NoOrder)
+@fails(Exists)
 pub rule place(order: Int, item: Text) = {
   placed.emit(order, item: item);
   if order in orders { fail Exists; }
@@ -21,6 +22,7 @@ pub rule place(order: Int, item: Text) = {
 }
 
 @why("many events of one commit")
+@fails(Exists, NoOrder)
 @uses(orders.write, placed.emit)
 pub rule place_all(from: Int, items: List[Text]) = {
   var order = from;
@@ -31,6 +33,7 @@ pub rule place_all(from: Int, items: List[Text]) = {
 }
 
 @why("the failure of the last call takes back what the calls before it emitted")
+@fails(Exists, NoOrder, TooLate)
 @uses(orders[order].write, placed.emit)
 pub rule place_and_fail(order: Int) = {
   place(order, item: "gone");
@@ -38,6 +41,7 @@ pub rule place_and_fail(order: Int) = {
 }
 
 @why("a handled failure takes back what was emitted inside it, and only that")
+@fails(Exists, NoOrder)
 @uses(orders.write, placed.emit)
 pub rule place_or_next(order: Int, item: Text) = {
   place(order, item: item) else place(order + 1, item: item);

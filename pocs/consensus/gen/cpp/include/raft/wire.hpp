@@ -19,26 +19,26 @@ rt::Text entry(const slg_program::raft::model::Entry& e);
 // fn raft.wire.read (raft/wire.slg:53)
 slg_program::raft::model::Message read(const rt::Text& line);
 
-// fn raft.wire.parsed (raft/wire.slg:73)
+// fn raft.wire.parsed (raft/wire.slg:74)
 slg_program::raft::model::Message parsed(const rt::List<rt::Text>& words);
 
-// fn raft.wire.heard (raft/wire.slg:80)
+// fn raft.wire.heard (raft/wire.slg:81)
 slg_program::raft::model::Says heard(const rt::Text& verb, const rt::List<rt::Text>& rest);
 
-// fn raft.wire.place_of (raft/wire.slg:91)
+// fn raft.wire.place_of (raft/wire.slg:92)
 slg_program::raft::model::Place place_of(const rt::List<rt::Text>& words);
 
-// fn raft.wire.entry_of (raft/wire.slg:93)
+// fn raft.wire.entry_of (raft/wire.slg:94)
 slg_program::raft::model::Entry entry_of(const rt::Text& word);
 
 // every target counts exactly this far, and no cluster lives to see a term of more digits
-// fn raft.wire.number_of (raft/wire.slg:102)
+// fn raft.wire.number_of (raft/wire.slg:103)
 rt::Int number_of(const rt::Text& t);
 
-// fn raft.wire.server_of (raft/wire.slg:108)
+// fn raft.wire.server_of (raft/wire.slg:109)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t);
 
-// fn raft.wire.value_in (raft/wire.slg:114)
+// fn raft.wire.value_in (raft/wire.slg:115)
 slg_program::raft::model::Value value_in(const rt::Text& t);
 
 }  // namespace slg_program::raft::wire

@@ -66,6 +66,7 @@ pub fn say(c: Change) -> Text = match c.act {
   "1a" -> fail NotAChange,
   "-1" -> fail NotAChange,
 )
+@fails(NotAChange)
 pub fn number(t: Text) -> Int = {
   var n = 0;
   if t == "" { fail NotAChange; }
@@ -78,6 +79,7 @@ pub fn number(t: Text) -> Int = {
 
 @why("sites and changes are counted from 1")
 @cases("1" -> 1, "0" -> fail NotAChange)
+@fails(NotAChange)
 pub fn counted(t: Text) -> Int = {
   let n = number(t);
   if n < 1 { fail NotAChange; }
@@ -121,6 +123,7 @@ fn act_of(word: Text, rest: List[Text]) -> Act = {
   "1.1 erase 1" -> fail NotAChange,
   "1.1.4 undo 1" -> fail NotAChange,
 )
+@fails(NotAChange)
 pub fn heard(line: Text) -> Change = {
   let words = line.split(" ");
   let c = Change(name_of(words[0].split(".")), act: act_of(words[1], rest: words.drop(2)))

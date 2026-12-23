@@ -19,6 +19,7 @@ error Never(why: Text = "nobody asks") = "this is raised nowhere: {why}";
 @why("a seat is held for ten minutes, by one person at a time")
 @uses(held[n].write, minute.read)
 @guard(minute < 60 else Closed)
+@fails(NoSuchSeat, Taken)
 pub rule hold(n: Int) -> Int = {
   if n < 1 or n > 200 { fail NoSuchSeat(n); }
   let until = held[n] else 0;

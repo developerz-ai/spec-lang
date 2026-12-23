@@ -55,7 +55,7 @@ impl Plan {
     }
 }
 
-/// Sum `sheet.book.Move`, `sheet/book.slg:170`.
+/// Sum `sheet.book.Move`, `sheet/book.slg:171`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Move {
     Do { step: BTreeMap<crate::sheet::cell::Cell, Change> },
@@ -352,7 +352,7 @@ pub fn plan(m: &mut Machine, changed: &[crate::sheet::cell::Cell]) -> R<Plan> {
 
 /// what a move writes: the step it makes, the last one the other way round, or the last one taken back
 ///
-/// Fn `sheet.book.step_of`, `sheet/book.slg:172`.
+/// Fn `sheet.book.step_of`, `sheet/book.slg:173`.
 pub fn step_of(
     m: &mut Machine,
     m_: &Move,
@@ -366,7 +366,7 @@ pub fn step_of(
     )
 }
 
-/// Fn `sheet.book.turned`, `sheet/book.slg:180`.
+/// Fn `sheet.book.turned`, `sheet/book.slg:181`.
 pub fn turned(
     step: &BTreeMap<crate::sheet::cell::Cell, Change>,
 ) -> R<BTreeMap<crate::sheet::cell::Cell, Change>> {
@@ -385,7 +385,7 @@ pub fn turned(
     Ok(found.clone())
 }
 
-/// Fn `sheet.book.fits`, `sheet/book.slg:186`.
+/// Fn `sheet.book.fits`, `sheet/book.slg:187`.
 pub fn fits(
     m: &mut Machine,
     step: &BTreeMap<crate::sheet::cell::Cell, Change>,
@@ -401,7 +401,7 @@ pub fn fits(
 
 /// only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again
 ///
-/// Fn `sheet.book.change`, `sheet/book.slg:224`.
+/// Fn `sheet.book.change`, `sheet/book.slg:226`.
 pub fn change(
     m: &mut Machine,
     now: &BTreeMap<crate::sheet::cell::Cell, Opt<crate::sheet::content::Content>>,
@@ -430,7 +430,7 @@ pub fn change(
 
 /// what is typed in a cell once its formula reads the lines where they are now
 ///
-/// Fn `sheet.book.moved`, `sheet/book.slg:254`.
+/// Fn `sheet.book.moved`, `sheet/book.slg:258`.
 pub fn moved(
     c: &crate::sheet::content::Content,
     how: &crate::sheet::shift::Shift,
@@ -447,7 +447,7 @@ pub fn moved(
     )
 }
 
-/// Fn `sheet.book.shifted`, `sheet/book.slg:260`.
+/// Fn `sheet.book.shifted`, `sheet/book.slg:264`.
 pub fn shifted(
     m: &mut Machine,
     how: &crate::sheet::shift::Shift,
@@ -478,7 +478,7 @@ pub fn shifted(
 
 /// nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
 ///
-/// Fn `sheet.book.has_room`, `sheet/book.slg:273`.
+/// Fn `sheet.book.has_room`, `sheet/book.slg:277`.
 pub fn has_room(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<bool> {
     Ok(
         match line {
@@ -516,7 +516,7 @@ pub fn has_room(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<bool> {
 
 /// what a person sees in a cell
 ///
-/// Fn `sheet.book.shown`, `sheet/book.slg:307`.
+/// Fn `sheet.book.shown`, `sheet/book.slg:315`.
 pub fn shown(m: &mut Machine, at: &crate::sheet::cell::Cell) -> R<String> {
     crate::sheet::value::text(
         &match rt::list::map_get(&m.world.values, at) {
@@ -528,7 +528,7 @@ pub fn shown(m: &mut Machine, at: &crate::sheet::cell::Cell) -> R<String> {
 
 /// what a person finds in it when they open it
 ///
-/// Fn `sheet.book.entry`, `sheet/book.slg:311`.
+/// Fn `sheet.book.entry`, `sheet/book.slg:320`.
 pub fn entry(m: &mut Machine, at: &crate::sheet::cell::Cell) -> R<String> {
     let tmp1 = rt::list::map_get(&m.world.cells, at);
     Ok(
@@ -541,7 +541,7 @@ pub fn entry(m: &mut Machine, at: &crate::sheet::cell::Cell) -> R<String> {
 
 /// what a formula would be worth that is asked and put nowhere
 ///
-/// Fn `sheet.book.asked`, `sheet/book.slg:318`.
+/// Fn `sheet.book.asked`, `sheet/book.slg:328`.
 pub fn asked(m: &mut Machine, typed: &str) -> R<String> {
     let tmp1 = crate::sheet::content::read(typed)?;
     Ok(
@@ -557,7 +557,7 @@ pub fn asked(m: &mut Machine, typed: &str) -> R<String> {
 
 /// the blocks an arrow comes from when a person looks at this cell
 ///
-/// Fn `sheet.book.read_from`, `sheet/book.slg:325`.
+/// Fn `sheet.book.read_from`, `sheet/book.slg:336`.
 pub fn read_from(
     m: &mut Machine,
     at: &crate::sheet::cell::Cell,
@@ -572,7 +572,7 @@ pub fn read_from(
 
 /// the cells in use as rows of texts: what they show, or what was typed
 ///
-/// Fn `sheet.book.table`, `sheet/book.slg:329`.
+/// Fn `sheet.book.table`, `sheet/book.slg:340`.
 pub fn table(m: &mut Machine, as_typed: bool) -> R<Vec<Vec<String>>> {
     if rt::int::count(m.world.cells.len()) == 0 {
         return Ok(Vec::<Vec<String>>::new());
@@ -708,7 +708,7 @@ pub fn settle(m: &mut Machine, changed: &BTreeSet<crate::sheet::cell::Cell>) -> 
 
 /// the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later
 ///
-/// Rule `sheet.book.go`, `sheet/book.slg:189`.
+/// Rule `sheet.book.go`, `sheet/book.slg:190`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
@@ -801,7 +801,7 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
 
 /// one cell is typed into; typing nothing empties it
 ///
-/// Rule `sheet.book.put`, `sheet/book.slg:234`.
+/// Rule `sheet.book.put`, `sheet/book.slg:236`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn put(m: &mut Machine, at: &crate::sheet::cell::Cell, typed: &str) -> R<()> {
@@ -817,7 +817,7 @@ pub fn put(m: &mut Machine, at: &crate::sheet::cell::Cell, typed: &str) -> R<()>
 
 /// everything goes and a table comes, from A1 on, in one step: a file is opened
 ///
-/// Rule `sheet.book.open`, `sheet/book.slg:240`.
+/// Rule `sheet.book.open`, `sheet/book.slg:243`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn open(m: &mut Machine, rows: &[Vec<String>]) -> R<()> {
@@ -869,7 +869,7 @@ pub fn open(m: &mut Machine, rows: &[Vec<String>]) -> R<()> {
 
 /// an empty line comes before this one, and formulas go on reading the cells they read
 ///
-/// Rule `sheet.book.insert`, `sheet/book.slg:280`.
+/// Rule `sheet.book.insert`, `sheet/book.slg:284`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn insert(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<()> {
@@ -889,7 +889,7 @@ pub fn insert(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<()> {
 
 /// a line goes with what is in it; a formula that read a cell of it says so
 ///
-/// Rule `sheet.book.delete`, `sheet/book.slg:287`.
+/// Rule `sheet.book.delete`, `sheet/book.slg:292`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn delete(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<()> {
@@ -908,7 +908,7 @@ pub fn delete(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<()> {
 
 /// the last edit is taken back; what it changed is worked out like any other edit
 ///
-/// Rule `sheet.book.undo`, `sheet/book.slg:293`.
+/// Rule `sheet.book.undo`, `sheet/book.slg:299`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn undo(m: &mut Machine) -> R<()> {
@@ -921,7 +921,7 @@ pub fn undo(m: &mut Machine) -> R<()> {
 
 /// the last edit that was taken back is done again
 ///
-/// Rule `sheet.book.redo`, `sheet/book.slg:300`.
+/// Rule `sheet.book.redo`, `sheet/book.slg:307`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn redo(m: &mut Machine) -> R<()> {

@@ -80,7 +80,7 @@ module Together
       end
     end
 
-    # rule undo (together/room.slg:53)
+    # rule undo (together/room.slg:54)
     # @why one's own last step back, and nobody else's
     def self.undo(who)
       Spec.rule do
@@ -93,7 +93,7 @@ module Together
       end
     end
 
-    # rule redo (together/room.slg:62)
+    # rule redo (together/room.slg:64)
     # @why and forward again
     def self.redo_(who)
       Spec.rule do
@@ -106,7 +106,7 @@ module Together
       end
     end
 
-    # rule bring (together/room.slg:71)
+    # rule bring (together/room.slg:74)
     # @why one change comes, any of those on their way
     def self.bring(to, nth)
       Seat.check(to, "argument `to`")
@@ -118,7 +118,7 @@ module Together
       nil
     end
 
-    # rule bring_again (together/room.slg:79)
+    # rule bring_again (together/room.slg:83)
     # @why a change comes once more, to somebody who has it
     def self.bring_again(to, nth)
       Seat.check(to, "argument `to`")
@@ -130,7 +130,7 @@ module Together
       nil
     end
 
-    # rule bring_all (together/room.slg:87)
+    # rule bring_all (together/room.slg:92)
     # @why a line that was cut is there again: all that was held back comes, and the last of it first
     def self.bring_all(to)
       Seat.check(to, "argument `to`")

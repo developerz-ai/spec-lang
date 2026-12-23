@@ -1,0 +1,10 @@
+type Task(title: Text, due: Option[Int] = none);
+fn title(t: Task) -> Text = t.title else "none"; //~ W-LINT-DEAD-ELSE
+fn due(t: Task) -> Int = t.due else 0;
+fn half(n: Int) -> Int = (n mod 2) else 0; //~ W-LINT-DEAD-ELSE
+fn part(n: Int, of: Int) -> Int = (n mod of) else 0;
+fn of_part(n: Int) -> Int = part(n, of: 0) else 0; //~ W-LINT-DEAD-ELSE
+test says_both = {
+  assert title(Task("milk")) == "milk" and due(Task("milk")) == 0;
+  assert half(5) == 1 and part(5, of: 0) == 0 and of_part(5) == 0;
+}

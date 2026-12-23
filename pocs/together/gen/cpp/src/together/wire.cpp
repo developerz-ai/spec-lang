@@ -97,7 +97,7 @@ rt::Int number(const rt::Text& t) {
 }
 
 // sites and changes are counted from 1
-// fn together.wire.counted (together/wire.slg:79)
+// fn together.wire.counted (together/wire.slg:80)
 rt::Int counted(const rt::Text& t) {
   const auto n = slg_program::together::wire::number(t);
   if (n < 1_i) {
@@ -106,7 +106,7 @@ rt::Int counted(const rt::Text& t) {
   return n;
 }
 
-// fn together.wire.name_of (together/wire.slg:87)
+// fn together.wire.name_of (together/wire.slg:89)
 slg_program::together::model::Name name_of(const rt::List<rt::Text>& parts) {
   const auto result = [&]() -> slg_program::together::model::Name {
     return rt::checked(
@@ -117,7 +117,7 @@ slg_program::together::model::Name name_of(const rt::List<rt::Text>& parts) {
   return result;
 }
 
-// fn together.wire.key_of (together/wire.slg:89)
+// fn together.wire.key_of (together/wire.slg:91)
 slg_program::together::model::Key key_of(const rt::Text& t) {
   const auto result = [&]() -> slg_program::together::model::Key {
     const auto parts = rt::split(t, "."s);
@@ -129,7 +129,7 @@ slg_program::together::model::Key key_of(const rt::Text& t) {
   return result;
 }
 
-// fn together.wire.end_of (together/wire.slg:94)
+// fn together.wire.end_of (together/wire.slg:96)
 rt::Option<slg_program::together::model::Key> end_of(const rt::Text& t) {
   const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
     return t == "-"s ? rt::Option<slg_program::together::model::Key>{}
@@ -139,7 +139,7 @@ rt::Option<slg_program::together::model::Key> end_of(const rt::Text& t) {
   return result;
 }
 
-// fn together.wire.keys_of (together/wire.slg:96)
+// fn together.wire.keys_of (together/wire.slg:98)
 rt::List<slg_program::together::model::Key> keys_of(const rt::Text& t) {
   const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
     return t == "-"s ? rt::List<slg_program::together::model::Key>{}
@@ -150,7 +150,7 @@ rt::List<slg_program::together::model::Key> keys_of(const rt::Text& t) {
   return result;
 }
 
-// fn together.wire.act_of (together/wire.slg:98)
+// fn together.wire.act_of (together/wire.slg:100)
 slg_program::together::model::Act act_of(const rt::Text& word, const rt::List<rt::Text>& rest) {
   const auto result = [&]() -> slg_program::together::model::Act {
     if (word == "undo"s) {
@@ -175,7 +175,7 @@ slg_program::together::model::Act act_of(const rt::Text& word, const rt::List<rt
 }
 
 // a line that is no change, or one that `say` would have written differently, is refused whole
-// fn together.wire.heard (together/wire.slg:110)
+// fn together.wire.heard (together/wire.slg:112)
 slg_program::together::model::Change heard(const rt::Text& line) {
   const auto result = [&]() -> slg_program::together::model::Change {
     const auto words = rt::split(line, " "s);

@@ -88,7 +88,7 @@ pub fn read(line: &str) -> R<crate::raft::model::Message> {
     Ok(m_.clone())
 }
 
-/// Fn `raft.wire.parsed`, `raft/wire.slg:73`.
+/// Fn `raft.wire.parsed`, `raft/wire.slg:74`.
 pub fn parsed(words: &[String]) -> R<crate::raft::model::Message> {
     crate::raft::model::Message::new(
         server_of(rt::list::at(words, 0)?)?,
@@ -98,7 +98,7 @@ pub fn parsed(words: &[String]) -> R<crate::raft::model::Message> {
     )
 }
 
-/// Fn `raft.wire.heard`, `raft/wire.slg:80`.
+/// Fn `raft.wire.heard`, `raft/wire.slg:81`.
 pub fn heard(verb: &str, rest: &[String]) -> R<crate::raft::model::Says> {
     Ok(
         if verb == "ask" {
@@ -134,7 +134,7 @@ pub fn heard(verb: &str, rest: &[String]) -> R<crate::raft::model::Says> {
     )
 }
 
-/// Fn `raft.wire.place_of`, `raft/wire.slg:91`.
+/// Fn `raft.wire.place_of`, `raft/wire.slg:92`.
 pub fn place_of(words: &[String]) -> R<crate::raft::model::Place> {
     crate::raft::model::Place::new(
         number_of(rt::list::at(words, 0)?)?,
@@ -142,7 +142,7 @@ pub fn place_of(words: &[String]) -> R<crate::raft::model::Place> {
     )
 }
 
-/// Fn `raft.wire.entry_of`, `raft/wire.slg:93`.
+/// Fn `raft.wire.entry_of`, `raft/wire.slg:94`.
 pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
     let put: Vec<String> = rt::text::split(word, ":")?;
     if rt::int::count(put.len()) == 2 {
@@ -167,7 +167,7 @@ pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
 
 /// every target counts exactly this far, and no cluster lives to see a term of more digits
 ///
-/// Fn `raft.wire.number_of`, `raft/wire.slg:102`.
+/// Fn `raft.wire.number_of`, `raft/wire.slg:103`.
 pub fn number_of(t: &str) -> R<Int> {
     if rt::text::size(t) > 30
         || (!rt::list::all(
@@ -186,7 +186,7 @@ pub fn number_of(t: &str) -> R<Int> {
     )
 }
 
-/// Fn `raft.wire.server_of`, `raft/wire.slg:108`.
+/// Fn `raft.wire.server_of`, `raft/wire.slg:109`.
 pub fn server_of(t: &str) -> R<Int> {
     let result: Int = {
         let n: Int = number_of(t)?;
@@ -199,7 +199,7 @@ pub fn server_of(t: &str) -> R<Int> {
     Ok(result)
 }
 
-/// Fn `raft.wire.value_in`, `raft/wire.slg:114`.
+/// Fn `raft.wire.value_in`, `raft/wire.slg:115`.
 pub fn value_in(t: &str) -> R<Int> {
     let result: Int = {
         let n: Int = number_of(t)?;
@@ -214,7 +214,7 @@ pub fn value_in(t: &str) -> R<Int> {
 
 /// what is sent is what is heard
 ///
-/// Test `raft.wire.every_message_comes_back`, `raft/wire.slg:120`.
+/// Test `raft.wire.every_message_comes_back`, `raft/wire.slg:121`.
 pub fn every_message_comes_back(
     _m: &mut Machine,
     m_: crate::raft::model::Message,
@@ -227,7 +227,7 @@ pub fn every_message_comes_back(
 
 /// a line from anywhere is a message or is refused; it never stops a server
 ///
-/// Test `raft.wire.any_line_is_answered`, `raft/wire.slg:125`.
+/// Test `raft.wire.any_line_is_answered`, `raft/wire.slg:126`.
 pub fn any_line_is_answered(
     _m: &mut Machine,
     m_: crate::raft::model::Message,

@@ -144,7 +144,7 @@ pub fn play(story: &str) -> R<Vec<String>> {
 
 /// figure 1: two people add a line under the same one
 ///
-/// Test `together.story.eggs_and_bread`, `together/story.slg:69`.
+/// Test `together.story.eggs_and_bread`, `together/story.slg:70`.
 pub fn eggs_and_bread(_m: &mut Machine) -> R<()> {
     let apart: String = String::from(
         "1 edits 0 0 milk\\n\n2 hears 1\n1 edits 5 0 eggs\\n\n2 edits 5 0 bread\\n\n",
@@ -161,7 +161,7 @@ pub fn eggs_and_bread(_m: &mut Machine) -> R<()> {
 
 /// figure 2: two people put things on top of a list, and a heading above them
 ///
-/// Test `together.story.fruit_and_bakery`, `together/story.slg:76`.
+/// Test `together.story.fruit_and_bakery`, `together/story.slg:77`.
 pub fn fruit_and_bakery(_m: &mut Machine) -> R<()> {
     let list: String = String::from("1 edits 0 0 Shopping\\n\n2 hears 1\n");
     let fruit: String = String::from(
@@ -183,7 +183,7 @@ pub fn fruit_and_bakery(_m: &mut Machine) -> R<()> {
 
 /// figure 7: X between A and C, Y between A and B; only AXYBC keeps together what can be kept together
 ///
-/// Test `together.story.five_letters_by_three`, `together/story.slg:85`.
+/// Test `together.story.five_letters_by_three`, `together/story.slg:86`.
 pub fn five_letters_by_three(_m: &mut Machine) -> R<()> {
     let three: String = String::from("1 edits 0 0 A\n2 edits 0 0 B\n3 edits 0 0 C\n");
     let two: String = String::from(
@@ -203,7 +203,7 @@ pub fn five_letters_by_three(_m: &mut Machine) -> R<()> {
 
 /// appendix A.1.8: RGA makes axb of it
 ///
-/// Test `together.story.one_types_backward`, `together/story.slg:93`.
+/// Test `together.story.one_types_backward`, `together/story.slg:94`.
 pub fn one_types_backward(_m: &mut Machine) -> R<()> {
     rt::assert(
         play(
@@ -215,7 +215,7 @@ pub fn one_types_backward(_m: &mut Machine) -> R<()> {
 
 /// appendix A.1.9: Yjs 13.6.8 makes axb of it
 ///
-/// Test `together.story.two_type_backward`, `together/story.slg:99`.
+/// Test `together.story.two_type_backward`, `together/story.slg:100`.
 pub fn two_type_backward(_m: &mut Machine) -> R<()> {
     let apart: String = String::from(
         "3 edits 0 0 b\n1 hears 3\n1 edits 0 0 a\n2 edits 0 0 x\n",
@@ -229,7 +229,7 @@ pub fn two_type_backward(_m: &mut Machine) -> R<()> {
 
 /// figure 10: the algorithm of Kleppmann, Gomes, Mulligan and Beresford (PaPoC 2019) has no order for it
 ///
-/// Test `together.story.five_letters_without_an_order`, `together/story.slg:105`.
+/// Test `together.story.five_letters_without_an_order`, `together/story.slg:106`.
 pub fn five_letters_without_an_order(_m: &mut Machine) -> R<()> {
     let e: String = String::from("1 edits 0 0 a\n2 hears 1\n1 edits 1 0 e\n3 hears 1\n");
     let bcd: String = String::from(
@@ -242,7 +242,7 @@ pub fn five_letters_without_an_order(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.story.nonsense_is_no_story`, `together/story.slg:113`.
+/// Test `together.story.nonsense_is_no_story`, `together/story.slg:114`.
 pub fn nonsense_is_no_story(_m: &mut Machine, tale: String) -> R<Vec<String>> {
     rt::digest::value("tale", &tale);
     Ok(rt::handled(play(&tale))?.unwrap_or_default())

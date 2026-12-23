@@ -6,7 +6,7 @@ state total: Int = 0;
 fn member(by: 1..=9) -> Bool = by > 9;
 
 @access(member(by))
-@guard(x > 0 else NotFound)
+@guard(x > 1 else NotFound)
 rule add(by: 1..=9, x: 1..=5) = {
   total = total + x;
 }

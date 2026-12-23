@@ -13,6 +13,7 @@ state log: List[Text];
 @why("a purse holds what it holds: nobody spends more")
 @uses(purse.write, log.write)
 @guard(n > 0 else Nothing)
+@fails(Short)
 pub rule spend(n: Int, on: Text = "bread") -> Int = {
   log.push(on);
   if n > purse { fail Short(n - purse, on); }
@@ -28,6 +29,7 @@ pub rule spend(n: Int, on: Text = "bread") -> Int = {
   (7, 0) -> fail ByZero(8),
   (9, 3) -> (3, 0),
 )
+@fails(ByZero)
 pub fn split(n: Int, by: Int) -> (Int, Int) = {
   if by == 0 { fail ByZero(n); }
   var left = n;

@@ -6,7 +6,7 @@ import * as wire from "../../src/raft/wire.ts";
 import * as rt from "../../src/runtime/index.ts";
 import * as check from "../support/checks.ts";
 
-/** test every_message_comes_back (raft/wire.slg:120): what is sent is what is heard */
+/** test every_message_comes_back (raft/wire.slg:121): what is sent is what is heard */
 export function everyMessageComesBack(_w: World, m: model.Message): null {
   check.gives(
     model.Message,
@@ -16,7 +16,7 @@ export function everyMessageComesBack(_w: World, m: model.Message): null {
   return null;
 }
 
-/** test any_line_is_answered (raft/wire.slg:125): a line from anywhere is a message or is refused; it never stops a server */
+/** test any_line_is_answered (raft/wire.slg:126): a line from anywhere is a message or is refused; it never stops a server */
 export function anyLineIsAnswered(_w: World, m: model.Message, at: bigint, cut: bigint, add: string): null {
   const line = wire.written(m);
   const changed = `${rt.takeText(line, at)}${add}${rt.dropText(line, at + cut)}`;

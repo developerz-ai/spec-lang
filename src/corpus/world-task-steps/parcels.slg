@@ -29,6 +29,7 @@ rule pack(order: Int, size: Int) = {
 }
 
 @why("two items in one parcel: the second may be sold out when the first is taken")
+@fails(SoldOut)
 @uses(shelf[first].write, shelf[second].write, log.write, packed.emit)
 pub task ship(order: Int, first: 1..=2, second: 1..=2) -> Int = {
   let a = take(first);
@@ -38,6 +39,7 @@ pub task ship(order: Int, first: 1..=2, second: 1..=2) -> Int = {
 }
 
 @why("the same as one commit: both are taken or none")
+@fails(SoldOut)
 @uses(shelf[first].write, shelf[second].write, log.write, packed.emit)
 pub rule ship_at_once(order: Int, first: 1..=2, second: 1..=2) -> Int = {
   let a = take(first);

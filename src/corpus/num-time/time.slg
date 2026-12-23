@@ -40,9 +40,11 @@ pub fn sooner(a: Time, b: Time) -> Time = a.min(b);
 state floor: Int = 100;
 
 @cases((125s, 1min) -> 2, (-1s, 1min) -> -1, (1h, 1ms) -> 3_600_000)
+@fails(DivByZero)
 pub fn times(t: Time, unit: Time) -> Int = t.div(unit, floor);
 
 @cases((7, 2) -> (3, 4, 4, 3), (-7, 2) -> (-4, -3, -4, -3), (5, 2) -> (2, 3, 2, 2))
+@fails(DivByZero)
 pub fn quotients(a: Int, b: Int) -> (Int, Int, Int, Int) =
   (a.div(b, floor), a.div(b, ceil), a.div(b, half_even), a.div(b, trunc));
 

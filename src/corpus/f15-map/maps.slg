@@ -127,7 +127,7 @@ test tally_counts_every_word(xs: List[-4..=4]) = {
   for x in xs { m[x] = (m[x] else 0) + 1; }
   assert m.values.sum() == xs.size;
   assert m.keys == xs.distinct().sort();
-  assert m.keys.all(k => m[k] == xs.filter(it == k).size);
+  for k in m.keys { assert m[k] == xs.filter(it == k).size; }
   assert m.size == m.keys.size and m.size == m.values.size;
   for k in m.keys { m.remove(k); }
   assert m == Map();

@@ -54,7 +54,7 @@ module Together
       end
     end
 
-    # rule undo (together/terminal.slg:41)
+    # rule undo (together/terminal.slg:42)
     # @why one's own last step back, whatever others did since
     def self.undo
       Spec.rule do
@@ -66,7 +66,7 @@ module Together
       end
     end
 
-    # rule redo (together/terminal.slg:51)
+    # rule redo (together/terminal.slg:53)
     # @why and forward again
     def self.redo_
       Spec.rule do
@@ -78,7 +78,7 @@ module Together
       end
     end
 
-    # rule hear (together/terminal.slg:61)
+    # rule hear (together/terminal.slg:64)
     # @why what others printed, in any order and as often as one likes; one line that is no change refuses them all
     def self.hear(lines)
       Spec.rule do
@@ -95,7 +95,7 @@ module Together
       end
     end
 
-    # rule say (together/terminal.slg:74)
+    # rule say (together/terminal.slg:78)
     # @why everything heard so far, for somebody who missed it
     def self.say
       Spec.rule do
@@ -107,14 +107,14 @@ module Together
       end
     end
 
-    # rule show (together/terminal.slg:82)
+    # rule show (together/terminal.slg:86)
     # @why the text as this person reads it
     def self.show
       Spec.effect("cli.out", :line, Together::Shared.text(here.text))
       nil
     end
 
-    # rule play (together/terminal.slg:89)
+    # rule play (together/terminal.slg:94)
     # @why a whole history at once, by itself: how the vectors are judged
     def self.play(told)
       Spec.rule do

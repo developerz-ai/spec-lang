@@ -1398,13 +1398,13 @@ void steps_sheet_cell_a_name_is_read_as_its_cell([[maybe_unused]] program::Machi
   rt::check(slg_program::sheet::cell::named(slg_program::sheet::cell::name(at)) == rt::some(at));
 }
 
-// test sheet.command.edits_come_after_the_file (sheet/command.slg:84)
+// test sheet.command.edits_come_after_the_file (sheet/command.slg:85)
 void steps_sheet_command_edits_come_after_the_file(program::Machine& ctx) {
   slg_program::sheet::command::run(ctx, "1,2\n=A1+B1\n"s, rt::List<rt::Text>{});
   rt::check(ctx.use(ctx.out).text() == "1,2\r\n3,\r\n"s);
 }
 
-// test sheet.command.every_edit_has_its_words (sheet/command.slg:89)
+// test sheet.command.every_edit_has_its_words (sheet/command.slg:90)
 void steps_sheet_command_every_edit_has_its_words(program::Machine& ctx) {
   slg_program::sheet::command::run(
       ctx, "1,2\n=A1+B1\n"s,
@@ -1412,14 +1412,14 @@ void steps_sheet_command_every_edit_has_its_words(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == ",,\r\n,=C2*2,2\r\n,=B2+C2,\r\n"s);
 }
 
-// test sheet.command.a_formula_is_answered_where_it_stands (sheet/command.slg:97)
+// test sheet.command.a_formula_is_answered_where_it_stands (sheet/command.slg:98)
 void steps_sheet_command_a_formula_is_answered_where_it_stands(program::Machine& ctx) {
   slg_program::sheet::command::run(ctx, "1,2\n"s,
                                    rt::List<rt::Text>{"=SUM(1:1)"s, "=A1+B1"s, "put A1 5"s, "=A1+B1"s, "=C9"s});
   rt::check(ctx.use(ctx.out).text() == "#ERROR!\n3\n7\n0\n"s);
 }
 
-// test sheet.command.what_is_no_edit_is_refused (sheet/command.slg:102)
+// test sheet.command.what_is_no_edit_is_refused (sheet/command.slg:103)
 void steps_sheet_command_what_is_no_edit_is_refused(program::Machine& ctx) {
   rt::test::step(rt::test::refuses([&] { slg_program::sheet::command::run(ctx, "1\n"s, rt::List<rt::Text>{"sort"s}); },
                                    [&] { return rt::Failure{"NotAnEdit", {rt::Dyn{"sort"s}}}; }));

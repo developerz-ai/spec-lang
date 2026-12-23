@@ -84,7 +84,7 @@ module Together
       n
     end
 
-    # fn counted (together/wire.slg:79)
+    # fn counted (together/wire.slg:80)
     # @why sites and changes are counted from 1
     def self.counted(t)
       n = number(t)
@@ -94,7 +94,7 @@ module Together
       n
     end
 
-    # fn name_of (together/wire.slg:87)
+    # fn name_of (together/wire.slg:89)
     def self.name_of(parts)
       Together::Model::Name.new(
         by: counted(Spec::Lists.at(parts, 0)),
@@ -102,19 +102,19 @@ module Together
       )
     end
 
-    # fn key_of (together/wire.slg:89)
+    # fn key_of (together/wire.slg:91)
     def self.key_of(t)
       parts = Spec::Texts.split(t, ".")
       Together::Model::Key.new(of: name_of(parts), nth: number(Spec::Lists.at(parts, 2)))
     end
 
-    # fn end_of (together/wire.slg:94)
+    # fn end_of (together/wire.slg:96)
     def self.end_of(t) = t == "-" ? Spec::NONE : Spec::Some.new(key_of(t))
 
-    # fn keys_of (together/wire.slg:96)
+    # fn keys_of (together/wire.slg:98)
     def self.keys_of(t) = t == "-" ? [] : Spec::Texts.split(t, ",").map { |it| key_of(it) }
 
-    # fn act_of (together/wire.slg:98)
+    # fn act_of (together/wire.slg:100)
     def self.act_of(word, rest)
       if word == "undo"
         return Together::Model::Act::Undo.new(no: counted(Spec::Lists.at(rest, 0)))
@@ -133,7 +133,7 @@ module Together
       )
     end
 
-    # fn heard (together/wire.slg:110)
+    # fn heard (together/wire.slg:112)
     # @why a line that is no change, or one that `say` would have written differently, is refused whole
     def self.heard(line)
       words = Spec::Texts.split(line, " ")

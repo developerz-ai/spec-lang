@@ -172,10 +172,10 @@ module Hop
       end
     end
 
-    # fn far (hop/world.slg:155)
+    # fn far (hop/world.slg:156)
     def self.far(at) = [Spec::Ints.abs(at.x), Spec::Ints.abs(at.z)].max
 
-    # law a_fall_ends_near (hop/world.slg:157)
+    # law a_fall_ends_near (hop/world.slg:158)
     # @why every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level
     def self.a_fall_ends_near(t)
       t.states.all? do |w|
@@ -184,10 +184,10 @@ module Hop
       end
     end
 
-    # fn may_jump (hop/world.slg:162)
+    # fn may_jump (hop/world.slg:163)
     def self.may_jump(p) = p.grounded || p.coyote > 0 || p.riding.is_a?(Spec::Some)
 
-    # law a_jump_starts_near (hop/world.slg:164)
+    # law a_jump_starts_near (hop/world.slg:165)
     # @why whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero
     def self.a_jump_starts_near(t)
       t.states.all? do |w|
@@ -197,14 +197,14 @@ module Hop
       end
     end
 
-    # fn on_beat (hop/world.slg:170)
+    # fn on_beat (hop/world.slg:171)
     def self.on_beat(c, home)
       c.with(at: home.at, dir: home.dir) == home &&
         c.at.with(x: home.at.x) == home.at &&
         (c.lo <= (link = c.at.x) && link <= c.hi)
     end
 
-    # law crawlers_keep_their_beat (hop/world.slg:175)
+    # law crawlers_keep_their_beat (hop/world.slg:176)
     # @why a crawler is one of the level's and never leaves its beat
     def self.crawlers_keep_their_beat(t)
       t.states.all? do |w|
@@ -214,7 +214,7 @@ module Hop
       end
     end
 
-    # law never_inside_a_solid (hop/world.slg:180)
+    # law never_inside_a_solid (hop/world.slg:181)
     # @why the hero is never inside a solid
     def self.never_inside_a_solid(t)
       t.states.all? do |w|
@@ -222,7 +222,7 @@ module Hop
       end
     end
 
-    # law speed_is_bounded (hop/world.slg:185)
+    # law speed_is_bounded (hop/world.slg:186)
     # @why speeds stay in bounds, so a body never passes through a solid in one tick
     def self.speed_is_bounded(t)
       t.states.all? do |w|
@@ -232,19 +232,19 @@ module Hop
       end
     end
 
-    # law lost_means_no_lives (hop/world.slg:191)
+    # law lost_means_no_lives (hop/world.slg:192)
     # @why no lives left is exactly a lost game
     def self.lost_means_no_lives(t)
       t.states.all? { |w| (w.lives == 0) == (w.mode == Hop::Model::Mode::Lost) }
     end
 
-    # law taken_are_real_gems (hop/world.slg:195)
+    # law taken_are_real_gems (hop/world.slg:196)
     # @why a taken gem is one the level has
     def self.taken_are_real_gems(t)
       t.states.all? { |w| w.taken.to_a.all? { |n| w.stage.gems.any? { |it| it.no == n } } }
     end
 
-    # fn mode_text (hop/world.slg:199)
+    # fn mode_text (hop/world.slg:200)
     def self.mode_text(m)
       case m
       when Hop::Model::Mode::Playing then "playing"
@@ -253,13 +253,13 @@ module Hop
       end
     end
 
-    # fn summary (hop/world.slg:205)
+    # fn summary (hop/world.slg:206)
     # @why one line that sums up a run, printed after the last tick
     def self.summary
       "end #{ticks} #{mode_text(mode)} gems #{taken.size}/#{stage.gems.size} lives #{lives} at #{Hop::Geom.vec_text(player.at)}"
     end
 
-    # type View (hop/world.slg:209)
+    # type View (hop/world.slg:210)
     # @why everything the screen needs, read once per frame
     View = Data.define(:stage, :ticks, :player, :taken, :crawlers, :lives, :mode) do
       extend Spec::Record
@@ -277,7 +277,7 @@ module Hop
       end
     end
 
-    # fn view (hop/world.slg:220)
+    # fn view (hop/world.slg:221)
     def self.view = View.new(stage:, ticks:, player:, taken:, crawlers: crawlers.values, lives:, mode:)
   end
 end

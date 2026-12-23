@@ -56,8 +56,18 @@ impl<'p> Code<'_, 'p> {
         let Some(Member::Core(head)) = self.low.typed.member(e) else {
             return Err(self.unsupported(span, format!("`.{name}(..)` of this value")));
         };
+        let slots = self.slots(*head, name, args)?;
         let value = self.receiver(recv)?;
-        let given = self.by_parameter(*head, name, args)?;
+        // What stands before the dot runs before the arguments, also when those are put aside.
+        let at = self.first.len();
+        let given = self.by_place(slots.0, &slots.1)?;
+        let value = if self.first.len() > at {
+            let value = self.aside(value);
+            self.first[at..].rotate_right(1);
+            value
+        } else {
+            value
+        };
         let refuse = |code: &Self| code.unsupported(span, format!("`.{name}(..)` of this value"));
         if matches!(head, CoreHead::Int | CoreHead::Word | CoreHead::Decimal | CoreHead::Float | CoreHead::Time) {
             let args = given.into_iter().collect::<Option<Vec<Expr>>>().ok_or_else(|| refuse(self))?;
@@ -88,17 +98,13 @@ impl<'p> Code<'_, 'p> {
         })
     }
 
-    /// The arguments in the order of the parameters, `None` for one that takes its default.
-    fn by_parameter(&mut self, head: CoreHead, name: &str, args: &'p [ir::Arg]) -> R<Vec<Option<Expr>>> {
+    /// How many parameters a member has, and the arguments as they are written, each with its parameter.
+    fn slots(&self, head: CoreHead, name: &str, args: &'p [ir::Arg]) -> R<(usize, Vec<(usize, &'p ir::Expr)>)> {
         let sig = self.low.prog.core.members.get(head, name);
         let names: Vec<&str> = sig.iter().flat_map(|s| s.params.iter().flatten()).map(|x| x.name.as_str()).collect();
         let slots = slots_of(&names, args.iter().map(|a| (a.name.as_deref(), a.span)))
             .map_err(|d: Diag| d.with_decl(self.decl.clone()))?;
-        let mut out: Vec<Option<Expr>> = names.iter().map(|_| None).collect();
-        for (a, slot) in args.iter().zip(slots) {
-            out[slot] = Some(self.expr(&a.value)?);
-        }
-        Ok(out)
+        Ok((names.len(), slots.into_iter().zip(args).map(|(slot, a)| (slot, &a.value)).collect()))
     }
 }
 

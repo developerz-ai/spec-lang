@@ -15,6 +15,9 @@ impl Lowerer {
     pub(super) fn lower_fields(&mut self, m: ModuleId, params: &[ast::Param]) -> R<Vec<Field>> {
         let mut out = Vec::new();
         for p in params {
+            if let Some(n) = p.notes.first() {
+                return Err(IrError::unsupported(n.span, "notes on fields"));
+            }
             let Some(ty) = &p.ty else {
                 return Err(IrError::error("E-TYPE-MISMATCH", p.span, format!("field `{}` needs a type", p.name.name)));
             };

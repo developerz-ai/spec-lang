@@ -37,7 +37,8 @@ impl Type {
                 Some(name) => (*name).to_string(),
                 None => written(p, &Ty::Param(*i)),
             },
-            Type::Id(brand) => written(p, &Ty::Id(brand.clone())),
+            Type::Id(t) => of("Id", t),
+            Type::Brand(name) => name.clone(),
             Type::Named(id, args) => {
                 let name = &p.ty(*id).info.name;
                 let arg = |a: &TypeArg| match a {

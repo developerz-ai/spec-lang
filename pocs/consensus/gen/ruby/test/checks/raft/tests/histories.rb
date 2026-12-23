@@ -6,7 +6,7 @@ module Checks
   module RaftTestsHistoriesChecks
     SUITE = Spec::Testing.suite
 
-    # test a_majority_makes_a_leader (raft/tests/histories.slg:39)
+    # test a_majority_makes_a_leader (raft/tests/histories.slg:42)
     def self.a_majority_makes_a_leader
       asked = Raft::Cluster.after(Raft::Cluster.sTART_, Raft::Cluster::Move::TimeOut.new(no: 1))
       Spec.assert(
@@ -33,7 +33,7 @@ module Checks
     end
     SUITE.test("raft.tests.histories.a_majority_makes_a_leader", method(:a_majority_makes_a_leader))
 
-    # test an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:66)
+    # test an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:71)
     def self.an_older_entry_on_a_majority_is_not_committed
       c = Raft::Tests::Histories.figure_8_c
       Spec.assert(
@@ -60,7 +60,7 @@ module Checks
       method(:an_older_entry_on_a_majority_is_not_committed)
     )
 
-    # test an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:78)
+    # test an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:83)
     def self.an_entry_of_its_own_term_commits_the_older_one
       e = [2, 3].reduce(Raft::Cluster.after(
         Raft::Tests::Histories.figure_8_c,
@@ -80,7 +80,7 @@ module Checks
       method(:an_entry_of_its_own_term_commits_the_older_one)
     )
 
-    # test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93)
+    # test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:99)
     # @why S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1
     def self.a_new_leader_waits_before_it_changes_the_cluster
       two = Raft::Tests::Histories.two_leaders_apart

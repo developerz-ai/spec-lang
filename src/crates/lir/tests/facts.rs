@@ -5,12 +5,13 @@
 #[path = "support/refused.rs"]
 mod refused;
 
-use spec_lang_ir::{FnId, RuleId, TypeId};
+use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, any_order};
 use spec_lang_lir::manifest::{Note, NoteValue};
 use spec_lang_lir::node::{Expected, Expr, ExprKind, Stmt, StmtKind};
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Lir, walk};
 use spec_lang_types::Checked;
+use std::collections::BTreeSet;
 
 struct Program {
     lir: Lir,
@@ -57,7 +58,7 @@ impl Program {
         self.facts.commit(self.rule(name))
     }
     /// The names of the states a set of ids holds.
-    fn states(&self, ids: &std::collections::BTreeSet<spec_lang_ir::StateId>) -> Vec<&str> {
+    fn states(&self, ids: &BTreeSet<spec_lang_ir::StateId>) -> Vec<&str> {
         ids.iter().map(|s| self.lir.state(*s).info.name.as_str()).collect()
     }
     fn body(&self, name: &str) -> &Expr {
@@ -79,7 +80,7 @@ fn names(fx: &Effects) -> Vec<&str> {
     fx.fails.iter().map(String::as_str).collect()
 }
 
-fn set(names: &[&str]) -> std::collections::BTreeSet<String> {
+fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_string()).collect()
 }
 
@@ -470,15 +471,16 @@ fn two_blocks_may_use_one_name_for_two_locals() {
 fn a_lambda_copies_what_it_captures() {
     let p = program(
         "fn f(xs: List[Int]) -> List[Int] = {
-  var n = 1;
-  n = 2;
+  var m = 1;
+  m = 2;
+  let n = m;
   return xs.map(x => x + n);
 }",
     );
     let body = p.statements("f");
-    assert_eq!(p.facts.stmts(&body[2..]).locals_read, set(&["n", "xs"]));
+    assert_eq!(p.facts.stmts(&body[3..]).locals_read, set(&["n", "xs"]));
     let after = p.facts.stmts(&body[1..]);
-    assert_eq!((after.locals_read, after.locals_written), (set(&["n", "xs"]), set(&["n"])));
+    assert_eq!((after.locals_read, after.locals_written), (set(&["m", "xs"]), set(&["m"])));
 }
 
 #[test]
@@ -544,4 +546,59 @@ fn every_refusal_the_corpus_expects_is_a_fact() {
         }
     }
     assert!(seen > 100, "only {seen} refusals: is src/corpus there?");
+}
+
+/// `@fails` is checked before there is a LIR, by a walk that shares nothing with the facts. So on every program, what a
+/// `pub` declaration says and what the facts find are one set, `Missing` and what an edge refuses
+/// aside: they owe nothing. Neither does what a constant could fail with: the check has worked it out, which the facts do not know.
+#[test]
+fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let folders = |of: &str| std::fs::read_dir(repo.join(of)).unwrap().map(|e| e.unwrap().path());
+    let programs = folders("src/corpus").chain(folders("pocs").map(|p| p.join("src"))).filter(|p| p.is_dir());
+    let (mut asked, mut named, mut wrong) = (0, 0, Vec::new());
+    for dir in programs.filter(|p| refused::by_the_lir(p).is_none()) {
+        let p = spec_lang_check::check(spec_lang_ir::load_project(&dir).unwrap()).unwrap();
+        let lir = spec_lang_lir::lower(&p).unwrap();
+        let (p, facts) = (&p.prog, Facts::of(&lir));
+        let settled: BTreeSet<&str> = (0..p.consts.len())
+            .flat_map(|c| facts.callee(Callee::Const(ConstId(c as u32))).fails.iter().map(String::as_str))
+            .chain(["Missing", "IllegalMove", "Forbidden"])
+            .collect();
+        for d in p.own() {
+            let (info, guards, says, can) = match d {
+                DeclRef::Fn(f) => {
+                    let of = p.func(f);
+                    (&of.info, [&of.access, &of.access], &of.fails, facts.callee(Callee::Fn(f)))
+                }
+                DeclRef::Rule(r) => {
+                    let of = p.rule(r);
+                    (&of.info, [&of.access, &of.guards], &of.fails, facts.callee(Callee::Rule(r)))
+                }
+                _ => continue,
+            };
+            // What nobody can know is not asked: a function that is handed in, the template of a generic one.
+            let is_template = matches!(d, DeclRef::Fn(f) if !p.func(f).generics.is_empty());
+            if !info.is_pub || is_template || can.fails.contains("any failure") {
+                continue;
+            }
+            let guards: BTreeSet<&str> = guards.into_iter().flatten().map(|g| g.error.error.name.as_str()).collect();
+            let says: BTreeSet<&str> = says.iter().map(|e| e.name.as_str()).collect();
+            let can: BTreeSet<&str> = can.fails.iter().map(String::as_str).collect();
+            asked += 1;
+            named += says.len();
+            let unsaid: Vec<_> =
+                can.iter().filter(|e| !settled.contains(*e) && !guards.contains(*e) && !says.contains(*e)).collect();
+            let never: Vec<_> = says.difference(&can).collect();
+            if !unsaid.is_empty() || !never.is_empty() {
+                wrong.push(format!(
+                    "{}: `{}` does not say {unsaid:?}, says without need {never:?}",
+                    dir.display(),
+                    p.qualified(info)
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(asked > 200 && named > 20, "only {asked} declarations with {named} errors: is src/corpus there?");
 }

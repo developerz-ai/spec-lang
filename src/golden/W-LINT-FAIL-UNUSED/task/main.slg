@@ -1,0 +1,17 @@
+state shelf: Map[Int, Int];
+
+rule fill(item: Int) = {
+  shelf[item] = 1;
+}
+
+@why("one more on the shelf")
+@fails(SoldOut) //~ W-LINT-FAIL-UNUSED
+@uses(shelf[item].write)
+pub task stock(item: Int) = {
+  fill(item);
+}
+
+test a_step = {
+  stock(1);
+  assert shelf[1] == 1;
+}

@@ -17,6 +17,7 @@ Port of `docs/pocs/03-invites-and-webhooks/program.md` (invites only, as the des
 | `accepted.emit(id, user: by);` | `E-NAME-UNKNOWN` no `accepted` in scope | dropped; nothing in the design listens to it |
 | `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | **a model, not the form**: a first guard with the same condition, `else NotFound` |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | the parameter without its label |
+| `@pii email`, `@secret token` on the fields of `Invite` | `E-UNSUPPORTED` unsupported: notes on fields | the fields without their labels: nothing here keeps an address or a token out of an output |
 | `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | **a model**: `resend` takes the new token as an argument, `fresh: Text` |
 | `@uses(invites.write, random.read)` | accepted; `W-LINT-EFFECT-UNUSED` once the body has no such effect | `@uses(invites.write, admins.read)` |
 | `Trace[accept \| revoke \| resend \| crash]` | `E-NAME-UNKNOWN` no `crash` in scope | `Trace[accept \| revoke \| resend]` |
@@ -26,8 +27,6 @@ Port of `docs/pocs/03-invites-and-webhooks/program.md` (invites only, as the des
 | test `a_week_passes` | rests on the clock and the flow | dropped |
 | test `resending_restarts_the_week` | rests on the clock | kept in part as `resending_kills_the_old_link`: the old token is `NotFound`, the new one is accepted |
 
-Kept as written and accepted without effect: `@pii email` and `@secret token` on the fields of `Invite`.
-
 ## Other differences
 
 - `member_means_accepted` quantifies inside (`s.members.keys.all(i => ...)`): with the parameter `i: Id[Invite]` it fails at a start world the engine calls lawful (the finding in `../p02-ledger/README.md`).
@@ -36,8 +35,7 @@ Kept as written and accepted without effect: `@pii email` and `@secret token` on
 
 ## Findings
 
-- `type Change = accept | revoke | resend;` in the module that declares those rules is `E-NAME-AMBIG` ("accept is declared twice"): the names are read as new variants. The card's example names rules of another module (`board.add | board.done`). The port writes the set inside `Trace[...]`.
-- Notes on record fields (`@pii`, `@secret`) are accepted while the same notes on a rule's parameter are `E-UNSUPPORTED`.
+- The laws write their rule set inside `Trace[...]`; `type Change = accept | revoke | resend;` is one too, also in the module that declares those rules.
 
 ## Limits
 

@@ -41,7 +41,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
 | `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses`; a write goes to another entry than `@uses(s[k].write)` names, told at the write or at the call | `30` section 8 |
+| `E-PLACE-CAPTURE` | a lambda writes a `var` around it, which would be lost, or is kept and reads one, which would be an old value | `30` section 4, St-Var |
 | `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace; a clause of `@access`, or a subject of an `@edge`, that does more than read states and the time | `30` section 8, E-Kind |
+| `E-FAIL-UNDECLARED` | a `pub` declaration can fail, by itself or by what it calls, with an error that its guards and `@fails` do not name; `Missing` owes nothing | `30` section 8 |
 | `E-WORLD` | two items of a `@given` that leave one module, one place of a state or the clock different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
 | `E-GUARD-FORM` | a `@guard` clause is not `condition else Error`, or what stands behind the `else` of a clause of `@guard` or `@access` is no name | card, Core notes: `@guard(p else Err)`, `@access(p else Err)` |
@@ -50,7 +52,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-FLOW-EDGE` | an `@edge` that is no move between two variants of the field, that nothing takes, whose `via:` is no rule or one that never writes the field, whose `by:` is no `fn` asked about the caller or stands where there is none, or that is there twice; a second `flow` of one field | card, `@edge` |
 | `E-FLOW-MOVE` | a rule that writes out a move no `@edge` of the flow lets it make, or that writes the field and has no edge at all | `30` section 5, O-Flow |
 | `E-UNSUPPORTED` | a form this toolchain does not implement yet; never a silent wrong answer | `src/README.md`, Limits |
-| `E-OPEN` | two behaviours remain; the diagnostic lists both as alternatives | card, Minimal and sufficient |
+| `E-OPEN` | two behaviours remain; the diagnostic lists both as alternatives. A chain of comparisons with `!=`, with `in` or of two directions is one | card, Minimal and sufficient |
 
 ## Lint (warnings; errors under `--deny warnings`)
 
@@ -63,6 +65,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `W-LINT-UNUSED-PARAM` | a parameter of a `fn` or a `rule` that neither its notes, nor a later default, nor its body reads. Not of a `foreign` body, nor of one with a hole | `34-hygiene.md`: nothing unused |
 | `W-LINT-UNNAMED-ARG` | two arguments side by side for parameters of one type, neither with its name: a swap would not show. Not in a record or a variant built of literals | card, Expressions: name arguments after the first |
 | `W-LINT-EFFECT-UNUSED` | `@uses` lists an effect the body never has: also every entry of a state where each write is seen to go to one that can be named (the edit is that note), or an entry that no write goes to | `30` section 8 |
+| `W-LINT-FAIL-UNUSED` | `@fails` names an error the body never gives | `30` section 8 |
+| `W-LINT-DEAD-ELSE` | an `else` behind what cannot fail and is no `Option` | `30` T-Else |
+| `W-LINT-DEAD-GUARD` | a guard that the written types settle: it refuses nobody, or everybody | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
 | `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law; only `spec-lang test` says it | card, Tests |
 | `W-LINT-LAW-INERT` | a law's trace names a rule that writes no state the law reads | `06-logic-and-tests.md`: a law checks what rules change |
@@ -79,7 +84,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
-| `E-VACUOUS` | what a passing test or law waited for in vain in all its runs: a rule of its trace that refused every call, the left of an `implies`, an `assert` to be reached; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
+| `E-VACUOUS` | what a passing test or law waited for in vain in all its runs: a rule of its trace that refused every call, the left of an `implies`, an `assert` to be reached, a warning of `spec-lang test`; an `if` whose two sides are one, a write of what is there already, and one that the next write replaces before anything reads it: errors of the check | `08-approval-and-anti-cheating.md` |
 | `E-PENDING` | a started task that waits for its next try when a test ends which neither calls `tasks.drain()` nor reads `tasks`; a warning of `spec-lang test` | `29-first-vocabularies.md`, Jobs and schedules |
 
 ## Blocked (counted apart; not a failure)
@@ -111,20 +116,17 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 
 | Code | Means | Owner |
 |---|---|---|
-| `E-FAIL-UNDECLARED` | a `pub` declaration can fail with an error its guards and `@fails` do not name | types |
 | `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
 | `E-CLAIM-PRE` | a caller broke a `@pre` | types |
 | `E-CLAIM-POST` | a body broke its own `@post` | types |
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
-| `W-LINT-FAIL-UNUSED` | `@fails` names an error the body cannot give | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
 | `E-ALTITUDE` | `own ref mut`, an atomic or a device outside a body that may use it | machine |
 | `E-PLACE-MOVED` | a use after a move | machine |
 | `E-PLACE-LEAK` | an owned value that a `machine` body neither moves nor consumes on every path | machine |
 | `E-PLACE-ALIAS` | two arguments that may be one place, one of them `mut` | machine |
 | `E-PLACE-ESCAPE` | a borrow or an owned type where it outlives the call | machine |
-| `E-PLACE-CAPTURE` | a lambda that captures a `var` or a borrow | types |
 | `E-PLACE-UNDO` | a rule that can fail after it touched a device | machine |
 | `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
 | `E-LAYOUT` | bytes that overlap, leave a gap, or miss the size | machine |

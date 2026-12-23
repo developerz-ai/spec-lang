@@ -58,7 +58,7 @@ export const World2: rt.RecordType<World2> = rt.record<World2>("raft.cluster.Wor
   rt.field("applied", "applied", rt.set(Applied), () => rt.OrdSet.empty(Applied)),
 ]);
 
-/** type Arrivals (raft/cluster.slg:105): few, so that what one server knows and the others do not lasts for a while */
+/** type Arrivals (raft/cluster.slg:106): few, so that what one server knows and the others do not lasts for a while */
 export type Arrivals = readonly Pick[];
 export const Arrivals: rt.AliasType<readonly Pick[]> = rt.alias<readonly Pick[]>("raft.cluster.Arrivals", () =>
   rt.where(
@@ -67,7 +67,7 @@ export const Arrivals: rt.AliasType<readonly Pick[]> = rt.alias<readonly Pick[]>
   ),
 );
 
-/** const START (raft/cluster.slg:101) */
+/** const START (raft/cluster.slg:102) */
 export const start = rt.lazy((): World2 => founded(server.founders()));
 
 /** fn founded (raft/cluster.slg:40) */
@@ -156,7 +156,7 @@ export function after(w2: World2, move: Move): World2 {
   return World2.make([servers, [...net, ...turn.says], elected, applied]);
 }
 
-/** fn led (raft/cluster.slg:97): whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds */
+/** fn led (raft/cluster.slg:98): whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds */
 export function led(servers: rt.OrdMap<bigint, model.Server>, near: bigint): bigint {
   rt.check(model.ServerNo, near, "argument `near`");
   return rt.check(
@@ -175,7 +175,7 @@ export function led(servers: rt.OrdMap<bigint, model.Server>, near: bigint): big
   );
 }
 
-/** rule happens (raft/cluster.slg:108): one thing happens, and then some of what is under way arrives: most of what happens to servers is messages */
+/** rule happens (raft/cluster.slg:109): one thing happens, and then some of what is under way arrives: most of what happens to servers is messages */
 export function happens(w: World, what: Move, arrivals: readonly bigint[]): readonly model.Message[] {
   return rt.atomic(w, () => {
     rt.check(Move, what, "argument `what`");
@@ -194,7 +194,7 @@ export function happens(w: World, what: Move, arrivals: readonly bigint[]): read
   });
 }
 
-/** law every_world_was_come_to (raft/cluster.slg:127): the laws speak of worlds that a history leads to, so no trace starts in any other */
+/** law every_world_was_come_to (raft/cluster.slg:129): the laws speak of worlds that a history leads to, so no trace starts in any other */
 export function everyWorldWasComeTo(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => w2.seen === `${World2.show(w2.world)}`);
 }

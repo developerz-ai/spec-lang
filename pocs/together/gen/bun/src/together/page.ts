@@ -50,7 +50,7 @@ export const Splice: rt.RecordType<Splice> = rt.record<Splice>("together.page.Sp
   rt.field("add", "add", rt.text),
 ]);
 
-/** type Piece (together/page.slg:152): neighbours of one hand, in the text or out of it */
+/** type Piece (together/page.slg:157): neighbours of one hand, in the text or out of it */
 export interface Piece {
   readonly text: string;
   readonly by: bigint;
@@ -138,12 +138,12 @@ export function keyBefore(d: desk.Desk, at: bigint): rt.Option<model.Key> {
   return rt.check(rt.option(model.Key), at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key));
 }
 
-/** fn text (together/page.slg:133): what the box of one side holds */
+/** fn text (together/page.slg:137): what the box of one side holds */
 export function text(w: World, side: bigint): string {
   return shared.text(pane(w, side).desk.text);
 }
 
-/** fn caret_at (together/page.slg:136): where the caret of one side stands: behind its character, or where that was */
+/** fn caret_at (together/page.slg:140): where the caret of one side stands: behind its character, or where that was */
 export function caretAt(w: World, side: bigint): bigint {
   const subject = pane(w, side).caret;
   if (subject.kind === "none") {
@@ -165,17 +165,17 @@ export function caretAt(w: World, side: bigint): bigint {
   return rt.noMatch();
 }
 
-/** fn is_apart (together/page.slg:147) */
+/** fn is_apart (together/page.slg:152) */
 export function isApart(w: World): boolean {
   return w.table.apart;
 }
 
-/** fn held_back (together/page.slg:149): what waits for the wire on its way to one side, as it will go over it */
+/** fn held_back (together/page.slg:154): what waits for the wire on its way to one side, as it will go over it */
 export function heldBack(w: World, side: bigint): readonly string[] {
   return pane(w, side).coming.map((it: model.Change) => wire.say(it));
 }
 
-/** fn pieces (together/page.slg:155): who typed what, and what was erased and still marks its place */
+/** fn pieces (together/page.slg:160): who typed what, and what was erased and still marks its place */
 export function pieces(w: World, side: bigint): readonly Piece[] {
   const all = pane(w, side).desk.text;
   return rt.check(
@@ -186,7 +186,7 @@ export function pieces(w: World, side: bigint): readonly Piece[] {
   );
 }
 
-/** fn joined (together/page.slg:167) */
+/** fn joined (together/page.slg:172) */
 export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
   rt.check(rt.list(Piece), done, "argument `done`");
   if (BigInt(done.length) === 0n) {
@@ -213,7 +213,7 @@ export function typed(w: World, side: bigint, now: string, caret: bigint): null 
   return null;
 }
 
-/** rule pointed (together/page.slg:105): the caret went somewhere else, and nothing was typed */
+/** rule pointed (together/page.slg:106): the caret went somewhere else, and nothing was typed */
 export function pointed(w: World, side: bigint, at: bigint): null {
   rt.check(Side, side, "argument `side`");
   rt.check(shared.Count, at, "argument `at`");
@@ -223,21 +223,21 @@ export function pointed(w: World, side: bigint, at: bigint): null {
   return null;
 }
 
-/** rule undo (together/page.slg:113): one's own last step back, whatever the other did since */
+/** rule undo (together/page.slg:114): one's own last step back, whatever the other did since */
 export function undo(w: World, side: bigint): null {
   rt.check(Side, side, "argument `side`");
   w.table = rt.check(Table, told(w, side, desk.undo(pane(w, side).desk), pane(w, side).caret));
   return null;
 }
 
-/** rule redo (together/page.slg:119): and forward again */
+/** rule redo (together/page.slg:121): and forward again */
 export function redo(w: World, side: bigint): null {
   rt.check(Side, side, "argument `side`");
   w.table = rt.check(Table, told(w, side, desk.redo(pane(w, side).desk), pane(w, side).caret));
   return null;
 }
 
-/** rule flip (together/page.slg:125): cut, or joined again: then all that was held back comes at once */
+/** rule flip (together/page.slg:128): cut, or joined again: then all that was held back comes at once */
 export function flip(w: World): null {
   w.table = rt.check(Table, settled(Table.with(w.table, { apart: !w.table.apart })));
   return null;

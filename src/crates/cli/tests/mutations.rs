@@ -77,7 +77,8 @@ const MUTANTS: &[Mutant] = &[
         name: "rename keeps the old title",
         file: "todo/board.slg",
         from: "tasks[no].title = title;",
-        to: "tasks[no].title = tasks[no].title;",
+        // `tasks[no].title = tasks[no].title;` is refused before any check runs.
+        to: "tasks[no].title = \"{tasks[no].title}\";",
         survives: None,
     },
     Mutant {

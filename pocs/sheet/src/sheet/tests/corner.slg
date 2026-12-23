@@ -51,6 +51,7 @@ pub fn line(n: Near) -> Line = match n {
 @uses(
   book.cells.write, book.values.write, book.readers.write, book.past.write, book.future.write,
 )
+@fails(DivByZero, DoesNotFit)
 pub rule play(spot: Spot, what: Typed) = {
   book.put(at(spot), typed: typed(what));
 }
@@ -59,6 +60,7 @@ pub rule play(spot: Spot, what: Typed) = {
 @uses(
   book.cells.write, book.values.write, book.readers.write, book.past.write, book.future.write,
 )
+@fails(DivByZero, DoesNotFit, NoRoom)
 pub rule insert(near: Near) = {
   book.insert(line(near));
 }
@@ -67,6 +69,7 @@ pub rule insert(near: Near) = {
 @uses(
   book.cells.write, book.values.write, book.readers.write, book.past.write, book.future.write,
 )
+@fails(DivByZero, DoesNotFit)
 pub rule delete(near: Near) = {
   book.delete(line(near));
 }

@@ -172,14 +172,14 @@ void play(program::Machine& ctx, const slg_program::sheet::tests::corner::Spot& 
 }
 
 // an empty line comes into the corner, or before what follows it
-// rule sheet.tests.corner.insert (sheet/tests/corner.slg:58)
+// rule sheet.tests.corner.insert (sheet/tests/corner.slg:59)
 void insert(program::Machine& ctx, const slg_program::sheet::tests::corner::Near& near) {
   rt::claim(valid(near), "argument `near`");
   slg_program::sheet::book::insert(ctx, slg_program::sheet::tests::corner::line(near));
 }
 
 // a line of the corner goes, or the one after it
-// rule sheet.tests.corner.delete (sheet/tests/corner.slg:66)
+// rule sheet.tests.corner.delete (sheet/tests/corner.slg:68)
 void delete_(program::Machine& ctx, const slg_program::sheet::tests::corner::Near& near) {
   rt::claim(valid(near), "argument `near`");
   slg_program::sheet::book::delete_(ctx, slg_program::sheet::tests::corner::line(near));

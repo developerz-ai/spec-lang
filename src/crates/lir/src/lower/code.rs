@@ -3,6 +3,7 @@
 use super::Lowerer;
 use super::entries::Names;
 use super::number::{decimal, with_unit};
+use crate::node::{Block, Expr, ExprKind, Stmt, StmtKind};
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
@@ -26,6 +27,8 @@ pub(crate) struct Code<'l, 'p> {
     pub(crate) decl: String,
     scopes: Vec<(String, LTy)>,
     frames: Vec<Frame>,
+    /// What runs before the expression being lowered: arguments written before one of an earlier parameter.
+    pub(super) first: Vec<Stmt>,
     /// What a `return` gives, innermost block last.
     pub(crate) returns: Vec<LTy>,
     /// How many locals no source names.
@@ -44,6 +47,7 @@ impl<'l, 'p> Code<'l, 'p> {
             decl,
             scopes: Vec::new(),
             frames: Vec::new(),
+            first: Vec::new(),
             returns: Vec::new(),
             made: 0,
             names: Names::default(),
@@ -77,6 +81,44 @@ impl<'l, 'p> Code<'l, 'p> {
             LTy::Func(params, result) => Ok((params, *result)),
             _ => Err(self.unsupported(e.span, "a function known only when it runs")),
         }
+    }
+
+    // ---- the order of arguments ----
+
+    /// `call` and what has to run before it, which `lower` adds.
+    pub(crate) fn as_written(&mut self, lower: impl FnOnce(&mut Self) -> R<Expr>) -> R<Expr> {
+        let outer = std::mem::take(&mut self.first);
+        let call = lower(self);
+        let mut stmts = std::mem::replace(&mut self.first, outer);
+        let call = call?;
+        if stmts.is_empty() {
+            return Ok(call);
+        }
+        let (ty, span) = (call.ty.clone(), call.span);
+        stmts.push(Stmt::new(StmtKind::Return(Some(call)), span));
+        Ok(Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span))
+    }
+
+    /// `x` as it stands, once what it gives has been put aside.
+    pub(crate) fn aside(&mut self, x: Expr) -> Expr {
+        let name = self.name("arg");
+        let (ty, span) = (x.ty.clone(), x.span);
+        let kind = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check: None, value: x };
+        self.first.push(Stmt::new(kind, span));
+        Expr::new(ExprKind::Local(name), ty, span)
+    }
+
+    /// Arguments in the order they are written, each with its parameter, as a list by parameter. The LIR runs them by
+    /// parameter: where that is another order and it can be told, they are put aside first.
+    pub(crate) fn by_place(&mut self, n: usize, written: &[(usize, &'p ir::Expr)]) -> R<Vec<Option<Expr>>> {
+        let told: Vec<usize> = written.iter().filter(|(_, x)| !is_quiet(x)).map(|(i, _)| *i).collect();
+        let aside = !told.is_sorted();
+        let mut out: Vec<Option<Expr>> = (0..n).map(|_| None).collect();
+        for (i, x) in written {
+            let value = self.expr(x)?;
+            out[*i] = Some(if aside && !is_quiet(x) { self.aside(value) } else { value });
+        }
+        Ok(out)
     }
 
     // ---- locals ----
@@ -131,6 +173,14 @@ impl Lowerer<'_> {
             Type::Bool => LTy::Bool,
             Type::Int(unit) if *unit == ir::num::Dim::NONE => LTy::Int,
             Type::Text => LTy::Text,
+            Type::Id(of) => {
+                let known = if let Type::Param(i) = &**of {
+                    self.targs.get(*i as usize)?.ty()?.clone()
+                } else {
+                    (**of).clone()
+                };
+                LTy::Id(known.brand()?)
+            }
             Type::Named(id, args) => {
                 let args = self.closed(args);
                 LTy::Named(self.type_instance(*id, args))
@@ -165,12 +215,23 @@ impl Lowerer<'_> {
             | Type::Date
             | Type::Token
             | Type::Data
-            | Type::Id(_)
+            | Type::Brand(_)
             | Type::Group(_)
             | Type::Atomic(_)
             | Type::Array(..)
             | Type::Var(_)
             | Type::Error => return None,
         })
+    }
+}
+
+/// Whether nobody can tell when `x` runs: it ends no other way than with its value, and nothing changes that. A
+/// constant is no such thing: what it says runs where it is read, and may stop there.
+fn is_quiet(x: &ir::Expr) -> bool {
+    use ir::ExprKind as K;
+    match &x.kind {
+        K::Unit | K::Bool(_) | K::Int(_) | K::Text(_) | K::Local(_) | K::Variant { .. } | K::Lambda(_) => true,
+        K::Tuple(items) | K::List(items) => items.iter().all(is_quiet),
+        _ => false,
     }
 }

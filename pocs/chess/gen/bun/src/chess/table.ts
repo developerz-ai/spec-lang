@@ -21,7 +21,7 @@ export function positionOf(t: string): chessPosition.Position {
   return rt.check(chessPosition.Lawful, p);
 }
 
-/** fn move_of (chess/table.slg:59) */
+/** fn move_of (chess/table.slg:61) */
 export function moveOf(w: World, t: string): moves.Move {
   return rt.check(
     moves.Move,
@@ -52,7 +52,7 @@ export function new_(w: World, from: string = fen.openingText): null {
   });
 }
 
-/** rule show (chess/table.slg:40): the board, whose turn it is, and the position as text to take elsewhere */
+/** rule show (chess/table.slg:41): the board, whose turn it is, and the position as text to take elsewhere */
 export function show(w: World): null {
   return rt.atomic(w, () => {
     showBoard(w);
@@ -61,7 +61,7 @@ export function show(w: World): null {
   });
 }
 
-/** rule moves_of (chess/table.slg:48): how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position */
+/** rule moves_of (chess/table.slg:49): how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position */
 export function movesOf(w: World, from: rt.Option<string> = rt.none): null {
   return rt.atomic(w, () => {
     const p = from.kind === "none" ? w.current : positionOf(rt.someOr(from, () => ""));
@@ -75,7 +75,7 @@ export function movesOf(w: World, from: rt.Option<string> = rt.none): null {
   });
 }
 
-/** rule play (chess/table.slg:62): a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q */
+/** rule play (chess/table.slg:64): a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q */
 export function play(w: World, move: string): null {
   return rt.atomic(w, () => {
     if (!rt.holds(() => game.verdict(w).kind === "Open")) rt.fail("GameOver");
@@ -85,7 +85,7 @@ export function play(w: World, move: string): null {
   });
 }
 
-/** rule answer (chess/table.slg:71): the machine moves for the side to move */
+/** rule answer (chess/table.slg:74): the machine moves for the side to move */
 export function answer(w: World, depth: bigint = 2n): null {
   return rt.atomic(w, () => {
     rt.check(search.Depth, depth, "argument `depth`");
@@ -97,7 +97,7 @@ export function answer(w: World, depth: bigint = 2n): null {
   });
 }
 
-/** rule back (chess/table.slg:81): the last move is taken back */
+/** rule back (chess/table.slg:85): the last move is taken back */
 export function back(w: World): null {
   return rt.atomic(w, () => {
     game.takeBack(w);
@@ -106,7 +106,7 @@ export function back(w: World): null {
   });
 }
 
-/** rule claim (chess/table.slg:89): the player to move claims a draw, for the board as it is or as a move would make it */
+/** rule claim (chess/table.slg:94): the player to move claims a draw, for the board as it is or as a move would make it */
 export function claim(w: World, before: rt.Option<string> = rt.none): null {
   return rt.atomic(w, () => {
     game.claimDraw(
@@ -125,7 +125,7 @@ export function claim(w: World, before: rt.Option<string> = rt.none): null {
   });
 }
 
-/** rule score (chess/table.slg:97): the game so far as players write it down */
+/** rule score (chess/table.slg:103): the game so far as players write it down */
 export function score(w: World): null {
   return rt.atomic(w, () => {
     for (const ply of w.past) {
@@ -137,14 +137,14 @@ export function score(w: World): null {
   });
 }
 
-/** rule count (chess/table.slg:108): how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it */
+/** rule count (chess/table.slg:114): how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it */
 export function count(w: World, depth: bigint, from: string = fen.openingText): null {
   rt.check(rt.inRange(0n, 9n, true), depth, "argument `depth`");
   w.fx.out.line(`${moves.count(positionOf(from), depth)}`);
   return null;
 }
 
-/** rule best (chess/table.slg:115): what the machine would play, and what it thinks that is worth to the side to move */
+/** rule best (chess/table.slg:122): what the machine would play, and what it thinks that is worth to the side to move */
 export function best(w: World, depth: bigint, from: string = fen.openingText): null {
   rt.check(search.Depth, depth, "argument `depth`");
   const p = positionOf(from);

@@ -239,7 +239,7 @@ state n: Int = 0;
 rule reads() -> Int = n;
 rule sets(k: Int) = { n = k; }
 rule refuses(k: Int) = { n = k; if k > 9 { fail Full; } }
-rule forever() = { while n < 9 { n = n; } }
+rule forever() = { while n < 9 { n = 0; } }
 pub fn down(k: Int) -> Int = if k > 0 then down(k - 1) else 0;
 ";
 
@@ -258,14 +258,15 @@ fn a_step_costs_what_its_writes_can_need() {
 
 #[test]
 fn a_function_that_only_fails_returns_its_failure() {
-    let printed = module(&source("demo", "pub fn no(n: Int) -> Int = fail No;\n"), "demo");
+    let printed = module(&source("demo", "@fails(No)\npub fn no(n: Int) -> Int = fail No;\n"), "demo");
     let body = function(&printed, "no");
     assert!(body.trim_end().ends_with("Err(rt::fail(\"No\", vec![]))") && !body.contains("return"), "{body}");
 }
 
 #[test]
 fn a_literal_that_nothing_types_is_shown_as_an_int() {
-    let shown = "pub fn pair() -> Text = \"{(2, [3])}\";\npub fn full(n: Int) -> Int = fail Full(5, n + 6);\n";
+    let shown =
+        "pub fn pair() -> Text = \"{(2, [3])}\";\n@fails(Full)\npub fn full(n: Int) -> Int = fail Full(5, n + 6);\n";
     let printed = module(&source("demo", shown), "demo");
     assert!(function(&printed, "pair").contains("(2_i128, vec![3_i128]).show()"), "{printed}");
     let full = function(&printed, "full");
@@ -462,6 +463,7 @@ pub fn how(a: Int, b: Int) -> Text = {
 }
 
 @cases(1 -> 1, 0 -> fail Absent)
+@fails(Absent)
 pub fn some_of(n: Int) -> Int = {
   if n > 0 { return n; }
   fail Absent;

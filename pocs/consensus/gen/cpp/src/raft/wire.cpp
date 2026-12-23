@@ -77,7 +77,7 @@ slg_program::raft::model::Message read(const rt::Text& line) {
   return result;
 }
 
-// fn raft.wire.parsed (raft/wire.slg:73)
+// fn raft.wire.parsed (raft/wire.slg:74)
 slg_program::raft::model::Message parsed(const rt::List<rt::Text>& words) {
   const auto result = [&]() -> slg_program::raft::model::Message {
     return rt::checked(slg_program::raft::model::Message{
@@ -90,7 +90,7 @@ slg_program::raft::model::Message parsed(const rt::List<rt::Text>& words) {
   return result;
 }
 
-// fn raft.wire.heard (raft/wire.slg:80)
+// fn raft.wire.heard (raft/wire.slg:81)
 slg_program::raft::model::Says heard(const rt::Text& verb, const rt::List<rt::Text>& rest) {
   const auto result = [&]() -> slg_program::raft::model::Says {
     if (verb == "ask"s) {
@@ -123,7 +123,7 @@ slg_program::raft::model::Says heard(const rt::Text& verb, const rt::List<rt::Te
   return result;
 }
 
-// fn raft.wire.place_of (raft/wire.slg:91)
+// fn raft.wire.place_of (raft/wire.slg:92)
 slg_program::raft::model::Place place_of(const rt::List<rt::Text>& words) {
   const auto result = [&]() -> slg_program::raft::model::Place {
     return rt::checked(
@@ -134,7 +134,7 @@ slg_program::raft::model::Place place_of(const rt::List<rt::Text>& words) {
   return result;
 }
 
-// fn raft.wire.entry_of (raft/wire.slg:93)
+// fn raft.wire.entry_of (raft/wire.slg:94)
 slg_program::raft::model::Entry entry_of(const rt::Text& word) {
   const auto result = [&]() -> slg_program::raft::model::Entry {
     const auto put = rt::split(word, ":"s);
@@ -163,7 +163,7 @@ slg_program::raft::model::Entry entry_of(const rt::Text& word) {
 }
 
 // every target counts exactly this far, and no cluster lives to see a term of more digits
-// fn raft.wire.number_of (raft/wire.slg:102)
+// fn raft.wire.number_of (raft/wire.slg:103)
 rt::Int number_of(const rt::Text& t) {
   if (rt::size(t) > 30_i || !rt::all(rt::bytes(t), [&](rt::Int it) { return 48_i <= it && it <= 57_i; })) {
     rt::fail("NotAMessage");
@@ -171,7 +171,7 @@ rt::Int number_of(const rt::Text& t) {
   return rt::fold(rt::bytes(t), 0_i, [&](rt::Int n, rt::Int digit) { return n * 10_i + digit - 48_i; });
 }
 
-// fn raft.wire.server_of (raft/wire.slg:108)
+// fn raft.wire.server_of (raft/wire.slg:109)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
   const auto result = [&]() -> rt::Int {
     const auto n = slg_program::raft::wire::number_of(t);
@@ -184,7 +184,7 @@ slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
   return result;
 }
 
-// fn raft.wire.value_in (raft/wire.slg:114)
+// fn raft.wire.value_in (raft/wire.slg:115)
 slg_program::raft::model::Value value_in(const rt::Text& t) {
   const auto result = [&]() -> rt::Int {
     const auto n = slg_program::raft::wire::number_of(t);

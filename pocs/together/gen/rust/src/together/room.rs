@@ -118,7 +118,7 @@ pub fn edit(m: &mut Machine, who: Int, at: Int, cut: Int, add: &str) -> R<()> {
 
 /// one's own last step back, and nobody else's
 ///
-/// Rule `together.room.undo`, `together/room.slg:53`.
+/// Rule `together.room.undo`, `together/room.slg:54`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn undo(m: &mut Machine, who: Int) -> R<()> {
@@ -147,7 +147,7 @@ pub fn undo(m: &mut Machine, who: Int) -> R<()> {
 
 /// and forward again
 ///
-/// Rule `together.room.redo`, `together/room.slg:62`.
+/// Rule `together.room.redo`, `together/room.slg:64`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn redo(m: &mut Machine, who: Int) -> R<()> {
@@ -176,7 +176,7 @@ pub fn redo(m: &mut Machine, who: Int) -> R<()> {
 
 /// one change comes, any of those on their way
 ///
-/// Rule `together.room.bring`, `together/room.slg:71`.
+/// Rule `together.room.bring`, `together/room.slg:74`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn bring(m: &mut Machine, to: Int, nth: Int) -> R<()> {
@@ -198,7 +198,7 @@ pub fn bring(m: &mut Machine, to: Int, nth: Int) -> R<()> {
 
 /// a change comes once more, to somebody who has it
 ///
-/// Rule `together.room.bring_again`, `together/room.slg:79`.
+/// Rule `together.room.bring_again`, `together/room.slg:83`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn bring_again(m: &mut Machine, to: Int, nth: Int) -> R<()> {
@@ -220,7 +220,7 @@ pub fn bring_again(m: &mut Machine, to: Int, nth: Int) -> R<()> {
 
 /// a line that was cut is there again: all that was held back comes, and the last of it first
 ///
-/// Rule `together.room.bring_all`, `together/room.slg:87`.
+/// Rule `together.room.bring_all`, `together/room.slg:92`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn bring_all(m: &mut Machine, to: Int) -> R<()> {

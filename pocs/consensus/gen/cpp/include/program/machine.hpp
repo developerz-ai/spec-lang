@@ -22,9 +22,9 @@ inline constexpr int raft_node_show = 8;
 
 // Every state of the program at one moment.
 struct World {
-  // state raft.cluster.world (raft/cluster.slg:103)
+  // state raft.cluster.world (raft/cluster.slg:104)
   slg_program::raft::cluster::World world;
-  // state raft.cluster.seen (raft/cluster.slg:124)
+  // state raft.cluster.seen (raft/cluster.slg:126)
   rt::Text seen;
   // state raft.node.me (raft/node.slg:15)
   slg_program::raft::model::ServerNo me;

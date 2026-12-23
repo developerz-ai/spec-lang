@@ -6,6 +6,7 @@ use chess.search;
 use chess.search.Depth;
 
 @why("the machine's move, under the same rule as everybody's")
+@fails(GameOver, Illegal)
 @uses(game.claimed.read, game.current.write, game.past.write)
 pub rule answer(depth: Depth = 2) -> Move = {
   let move = search.best(game.current, depth: depth) else fail GameOver;

@@ -59,6 +59,7 @@ pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
         written: Vec::new(),
         errors_named: None,
         instances: Vec::new(),
+        ids: Vec::new(),
         matches: Vec::new(),
     };
     it.declarations();
@@ -81,6 +82,8 @@ struct Infer<'p> {
     errors_named: Option<BTreeSet<String>>,
     /// Every use of a generic declaration. What its parameters stand for is known at the end.
     instances: Vec<Instance<'p>>,
+    /// Each `Id(1)`, what it is of, and the declaration it stands in.
+    ids: Vec<(Span, Type, String)>,
     /// Every `match`. Whether its arms are enough is known when its value's type is.
     matches: Vec<Arms<'p>>,
 }
@@ -88,8 +91,22 @@ struct Infer<'p> {
 impl<'p> Infer<'p> {
     /// Every unknown is what it was found to be.
     fn finish(self) -> (Typed, Vec<Diag>) {
-        let Infer { p, solver, mut typed, mut errors, written, instances, matches, .. } = self;
+        let Infer { p, solver, mut typed, mut errors, written, instances, ids, matches, .. } = self;
         errors.extend(instances.iter().filter_map(|used| used.mistake(p, &solver)));
+        // Once for ids that are of one thing, and not where a mistake left it open.
+        let mut told: Vec<Type> = Vec::new();
+        for (span, of, decl) in ids {
+            let of = solver.known(&of);
+            let is_new = matches!(of, Type::Var(_)) && !told.contains(&of);
+            if is_new && !errors.iter().any(|d: &Diag| d.decl.as_ref() == Some(&decl)) {
+                errors.push(
+                    Diag::error("E-TYPE-AMBIG", span, "nothing here says what this is an id of")
+                        .with_note("write its type: `let ana: Id[User] = Id(1);`")
+                        .with_decl(decl),
+                );
+            }
+            told.push(of);
+        }
         errors.extend(matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver)));
         let args = typed.insts.values_mut().flatten().filter_map(TypeArg::ty_mut);
         for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
@@ -111,6 +128,12 @@ impl<'p> Infer<'p> {
                 if let DeclRef::Rule(r) = d {
                     out.extend(p.rule(*r).clauses().map(|(_, g)| g.error.error.name.clone()));
                 }
+                let said = match d {
+                    DeclRef::Fn(f) => p.func(*f).fails.as_slice(),
+                    DeclRef::Rule(r) => p.rule(*r).fails.as_slice(),
+                    _ => &[],
+                };
+                out.extend(said.iter().map(|e| e.name.clone()));
                 for e in exprs_of(p, *d) {
                     walk_expr(p, e, &mut |x| {
                         if let ExprKind::Fail(f) = &x.kind {

@@ -77,7 +77,7 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
   );
 }
 
-/** fn undo (together/desk.slg:58): takes back the last thing this person did that still holds, whatever others did since */
+/** fn undo (together/desk.slg:59): takes back the last thing this person did that still holds, whatever others did since */
 export function undo(d: Desk): Did {
   const no = rt.orElse(
     () => rt.last(d.done),
@@ -92,7 +92,7 @@ export function undo(d: Desk): Did {
   );
 }
 
-/** fn redo (together/desk.slg:65): does again what was undone last, until something new is typed */
+/** fn redo (together/desk.slg:67): does again what was undone last, until something new is typed */
 export function redo(d: Desk): Did {
   const no = rt.orElse(
     () => rt.last(d.undone),
@@ -110,14 +110,14 @@ export function redo(d: Desk): Did {
   );
 }
 
-/** fn hear (together/desk.slg:75): somebody else's change, whenever it comes and however often */
+/** fn hear (together/desk.slg:78): somebody else's change, whenever it comes and however often */
 export function hear(d: Desk, c: model.Change): Desk {
   rt.check(Desk, d, "argument `d`");
   rt.check(model.Change, c, "argument `c`");
   return rt.check(Desk, Desk.with(d, { text: shared.hear(d.text, c) }));
 }
 
-/** fn lacks (together/desk.slg:78): of these changes, those that have not come: neither in nor waiting for another */
+/** fn lacks (together/desk.slg:82): of these changes, those that have not come: neither in nor waiting for another */
 export function lacks(d: Desk, of_: readonly model.Change[]): readonly model.Change[] {
   rt.check(Desk, d, "argument `d`");
   rt.check(rt.list(model.Change), of_, "argument `of`");

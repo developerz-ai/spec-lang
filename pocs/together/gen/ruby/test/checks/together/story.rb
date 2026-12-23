@@ -6,7 +6,7 @@ module Checks
   module TogetherStoryChecks
     SUITE = Spec::Testing.suite
 
-    # test eggs_and_bread (together/story.slg:69)
+    # test eggs_and_bread (together/story.slg:70)
     # @why figure 1: two people add a line under the same one
     def self.eggs_and_bread
       apart = "1 edits 0 0 milk\\n\n2 hears 1\n1 edits 5 0 eggs\\n\n2 edits 5 0 bread\\n\n"
@@ -17,7 +17,7 @@ module Checks
     end
     SUITE.test("together.story.eggs_and_bread", method(:eggs_and_bread))
 
-    # test fruit_and_bakery (together/story.slg:76)
+    # test fruit_and_bakery (together/story.slg:77)
     # @why figure 2: two people put things on top of a list, and a heading above them
     def self.fruit_and_bakery
       list = "1 edits 0 0 Shopping\\n\n2 hears 1\n"
@@ -31,7 +31,7 @@ module Checks
     end
     SUITE.test("together.story.fruit_and_bakery", method(:fruit_and_bakery))
 
-    # test five_letters_by_three (together/story.slg:85)
+    # test five_letters_by_three (together/story.slg:86)
     # @why figure 7: X between A and C, Y between A and B; only AXYBC keeps together what can be kept together
     def self.five_letters_by_three
       three = "1 edits 0 0 A\n2 edits 0 0 B\n3 edits 0 0 C\n"
@@ -43,7 +43,7 @@ module Checks
     end
     SUITE.test("together.story.five_letters_by_three", method(:five_letters_by_three))
 
-    # test one_types_backward (together/story.slg:93)
+    # test one_types_backward (together/story.slg:94)
     # @why appendix A.1.8: RGA makes axb of it
     def self.one_types_backward
       Spec.assert(
@@ -55,7 +55,7 @@ module Checks
     end
     SUITE.test("together.story.one_types_backward", method(:one_types_backward))
 
-    # test two_type_backward (together/story.slg:99)
+    # test two_type_backward (together/story.slg:100)
     # @why appendix A.1.9: Yjs 13.6.8 makes axb of it
     def self.two_type_backward
       apart = "3 edits 0 0 b\n1 hears 3\n1 edits 0 0 a\n2 edits 0 0 x\n"
@@ -66,7 +66,7 @@ module Checks
     end
     SUITE.test("together.story.two_type_backward", method(:two_type_backward))
 
-    # test five_letters_without_an_order (together/story.slg:105)
+    # test five_letters_without_an_order (together/story.slg:106)
     # @why figure 10: the algorithm of Kleppmann, Gomes, Mulligan and Beresford (PaPoC 2019) has no order for it
     def self.five_letters_without_an_order
       e = "1 edits 0 0 a\n2 hears 1\n1 edits 1 0 e\n3 hears 1\n"
@@ -77,7 +77,7 @@ module Checks
     end
     SUITE.test("together.story.five_letters_without_an_order", method(:five_letters_without_an_order))
 
-    # test nonsense_is_no_story (together/story.slg:113)
+    # test nonsense_is_no_story (together/story.slg:114)
     def self.nonsense_is_no_story(tale)
       begin
         Together::Story.play(tale)

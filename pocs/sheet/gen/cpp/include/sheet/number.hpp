@@ -71,63 +71,63 @@ rt::Int common(rt::Int a, rt::Int b);
 // fn sheet.number.ratio (sheet/number.slg:67)
 rt::Option<slg_program::sheet::number::Number> ratio(rt::Int top, rt::Int under);
 
-// fn sheet.number.add (sheet/number.slg:83)
+// fn sheet.number.add (sheet/number.slg:84)
 rt::Option<slg_program::sheet::number::Number> add(const slg_program::sheet::number::Number& a,
                                                    const slg_program::sheet::number::Number& b);
 
-// fn sheet.number.opposite (sheet/number.slg:86)
+// fn sheet.number.opposite (sheet/number.slg:88)
 slg_program::sheet::number::Number opposite(const slg_program::sheet::number::Number& a);
 
-// fn sheet.number.subtract (sheet/number.slg:88)
+// fn sheet.number.subtract (sheet/number.slg:90)
 rt::Option<slg_program::sheet::number::Number> subtract(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b);
 
-// fn sheet.number.multiply (sheet/number.slg:90)
+// fn sheet.number.multiply (sheet/number.slg:93)
 rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b);
 
 // `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that
-// fn sheet.number.divide (sheet/number.slg:93)
+// fn sheet.number.divide (sheet/number.slg:97)
 rt::Option<slg_program::sheet::number::Number> divide(const slg_program::sheet::number::Number& a,
                                                       const slg_program::sheet::number::Number& b);
 
-// fn sheet.number.percent (sheet/number.slg:98)
+// fn sheet.number.percent (sheet/number.slg:103)
 rt::Option<slg_program::sheet::number::Number> percent(const slg_program::sheet::number::Number& a);
 
-// fn sheet.number.less (sheet/number.slg:100)
+// fn sheet.number.less (sheet/number.slg:106)
 bool less(const slg_program::sheet::number::Number& a, const slg_program::sheet::number::Number& b);
 
 // a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
-// fn sheet.number.raise (sheet/number.slg:102)
+// fn sheet.number.raise (sheet/number.slg:108)
 rt::Option<slg_program::sheet::number::Number> raise(const slg_program::sheet::number::Number& a, rt::Int times);
 
 // to so many decimals, a half away from zero; fewer than none counts tens and hundreds
-// fn sheet.number.round (sheet/number.slg:124)
+// fn sheet.number.round (sheet/number.slg:131)
 rt::Option<slg_program::sheet::number::Number> round(const slg_program::sheet::number::Number& a, rt::Int places);
 
 // the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`
-// fn sheet.number.rounded (sheet/number.slg:138)
+// fn sheet.number.rounded (sheet/number.slg:146)
 rt::Int rounded(rt::Int a, rt::Int b);
 
-// fn sheet.number.written (sheet/number.slg:141)
+// fn sheet.number.written (sheet/number.slg:149)
 rt::Text written(rt::Int digits, rt::Int places);
 
-// fn sheet.number.spelled (sheet/number.slg:156)
+// fn sheet.number.spelled (sheet/number.slg:164)
 rt::Text spelled(const slg_program::sheet::number::Literal& a);
 
-// fn sheet.number.worth (sheet/number.slg:158)
+// fn sheet.number.worth (sheet/number.slg:167)
 slg_program::sheet::number::Number worth(const slg_program::sheet::number::Literal& a);
 
 // as a person reads it: whole, or with at most ten decimals and none that say nothing
-// fn sheet.number.text (sheet/number.slg:160)
+// fn sheet.number.text (sheet/number.slg:169)
 rt::Text text(const slg_program::sheet::number::Number& a);
 
 // digits, with a point somewhere if there is one; zeros in front count for nothing
-// fn sheet.number.unsigned (sheet/number.slg:179)
+// fn sheet.number.unsigned (sheet/number.slg:189)
 rt::Option<slg_program::sheet::number::Unsigned> unsigned_(const rt::Text& typed);
 
 // a number typed into a cell or found in a text: a sign before it, a percent sign behind it
-// fn sheet.number.read (sheet/number.slg:203)
+// fn sheet.number.read (sheet/number.slg:213)
 rt::Option<slg_program::sheet::number::Literal> read(const rt::Text& typed);
 
 }  // namespace slg_program::sheet::number

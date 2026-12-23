@@ -45,7 +45,7 @@ struct Plan {
 // Whether a value conforms to Plan: its claims and its fields'.
 bool valid(const Plan& value);
 
-// type sheet.book.Move (sheet/book.slg:170)
+// type sheet.book.Move (sheet/book.slg:171)
 struct Move {
   struct Do {
     slg_program::sheet::book::Edit step;
@@ -111,52 +111,52 @@ rt::Map<slg_program::sheet::cell::Cell, rt::List<slg_program::sheet::cell::Cell>
 slg_program::sheet::book::Plan plan(program::Machine& ctx, const rt::List<slg_program::sheet::cell::Cell>& changed);
 
 // what a move writes: the step it makes, the last one the other way round, or the last one taken back
-// fn sheet.book.step_of (sheet/book.slg:172)
+// fn sheet.book.step_of (sheet/book.slg:173)
 slg_program::sheet::book::Edit step_of(program::Machine& ctx, const slg_program::sheet::book::Move& m);
 
-// fn sheet.book.turned (sheet/book.slg:180)
+// fn sheet.book.turned (sheet/book.slg:181)
 slg_program::sheet::book::Edit turned(const slg_program::sheet::book::Edit& step);
 
-// fn sheet.book.fits (sheet/book.slg:186)
+// fn sheet.book.fits (sheet/book.slg:187)
 bool fits(program::Machine& ctx, const slg_program::sheet::book::Edit& step);
 
 // only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again
-// fn sheet.book.change (sheet/book.slg:224)
+// fn sheet.book.change (sheet/book.slg:226)
 slg_program::sheet::book::Edit change(
     program::Machine& ctx,
     const rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>>& now);
 
 // what is typed in a cell once its formula reads the lines where they are now
-// fn sheet.book.moved (sheet/book.slg:254)
+// fn sheet.book.moved (sheet/book.slg:258)
 slg_program::sheet::content::Content moved(const slg_program::sheet::content::Content& c,
                                            const slg_program::sheet::shift::Shift& how);
 
-// fn sheet.book.shifted (sheet/book.slg:260)
+// fn sheet.book.shifted (sheet/book.slg:264)
 rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> shifted(
     program::Machine& ctx, const slg_program::sheet::shift::Shift& how);
 
 // nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
-// fn sheet.book.has_room (sheet/book.slg:273)
+// fn sheet.book.has_room (sheet/book.slg:277)
 bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // what a person sees in a cell
-// fn sheet.book.shown (sheet/book.slg:307)
+// fn sheet.book.shown (sheet/book.slg:315)
 rt::Text shown(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
 // what a person finds in it when they open it
-// fn sheet.book.entry (sheet/book.slg:311)
+// fn sheet.book.entry (sheet/book.slg:320)
 rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
 // what a formula would be worth that is asked and put nowhere
-// fn sheet.book.asked (sheet/book.slg:318)
+// fn sheet.book.asked (sheet/book.slg:328)
 rt::Text asked(program::Machine& ctx, const rt::Text& typed);
 
 // the blocks an arrow comes from when a person looks at this cell
-// fn sheet.book.read_from (sheet/book.slg:325)
+// fn sheet.book.read_from (sheet/book.slg:336)
 rt::List<slg_program::sheet::cell::Block> read_from(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
 // the cells in use as rows of texts: what they show, or what was typed
-// fn sheet.book.table (sheet/book.slg:329)
+// fn sheet.book.table (sheet/book.slg:340)
 rt::List<rt::List<rt::Text>> table(program::Machine& ctx, bool as_typed);
 
 // works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it
@@ -164,31 +164,31 @@ rt::List<rt::List<rt::Text>> table(program::Machine& ctx, bool as_typed);
 void settle(program::Machine& ctx, const rt::Set<slg_program::sheet::cell::Cell>& changed);
 
 // the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later
-// rule sheet.book.go (sheet/book.slg:189)
+// rule sheet.book.go (sheet/book.slg:190)
 void go(program::Machine& ctx, const slg_program::sheet::book::Move& move);
 
 // one cell is typed into; typing nothing empties it
-// rule sheet.book.put (sheet/book.slg:234)
+// rule sheet.book.put (sheet/book.slg:236)
 void put(program::Machine& ctx, const slg_program::sheet::cell::Cell& at, const rt::Text& typed);
 
 // everything goes and a table comes, from A1 on, in one step: a file is opened
-// rule sheet.book.open (sheet/book.slg:240)
+// rule sheet.book.open (sheet/book.slg:243)
 void open(program::Machine& ctx, const rt::List<rt::List<rt::Text>>& rows);
 
 // an empty line comes before this one, and formulas go on reading the cells they read
-// rule sheet.book.insert (sheet/book.slg:280)
+// rule sheet.book.insert (sheet/book.slg:284)
 void insert(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // a line goes with what is in it; a formula that read a cell of it says so
-// rule sheet.book.delete (sheet/book.slg:287)
+// rule sheet.book.delete (sheet/book.slg:292)
 void delete_(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // the last edit is taken back; what it changed is worked out like any other edit
-// rule sheet.book.undo (sheet/book.slg:293)
+// rule sheet.book.undo (sheet/book.slg:299)
 void undo(program::Machine& ctx);
 
 // the last edit that was taken back is done again
-// rule sheet.book.redo (sheet/book.slg:300)
+// rule sheet.book.redo (sheet/book.slg:307)
 void redo(program::Machine& ctx);
 
 }  // namespace slg_program::sheet::book

@@ -58,23 +58,23 @@ void edit(program::Machine& ctx, slg_program::together::room::Seat who, slg_prog
           slg_program::together::room::Cut cut, const slg_program::together::room::Few& add);
 
 // one's own last step back, and nobody else's
-// rule together.room.undo (together/room.slg:53)
+// rule together.room.undo (together/room.slg:54)
 void undo(program::Machine& ctx, slg_program::together::room::Seat who);
 
 // and forward again
-// rule together.room.redo (together/room.slg:62)
+// rule together.room.redo (together/room.slg:64)
 void redo(program::Machine& ctx, slg_program::together::room::Seat who);
 
 // one change comes, any of those on their way
-// rule together.room.bring (together/room.slg:71)
+// rule together.room.bring (together/room.slg:74)
 void bring(program::Machine& ctx, slg_program::together::room::Seat to, slg_program::together::room::Place nth);
 
 // a change comes once more, to somebody who has it
-// rule together.room.bring_again (together/room.slg:79)
+// rule together.room.bring_again (together/room.slg:83)
 void bring_again(program::Machine& ctx, slg_program::together::room::Seat to, slg_program::together::room::Place nth);
 
 // a line that was cut is there again: all that was held back comes, and the last of it first
-// rule together.room.bring_all (together/room.slg:87)
+// rule together.room.bring_all (together/room.slg:92)
 void bring_all(program::Machine& ctx, slg_program::together::room::Seat to);
 
 }  // namespace slg_program::together::room

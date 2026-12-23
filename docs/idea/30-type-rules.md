@@ -65,7 +65,8 @@ T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Toke
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
 a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
                      over percents the base Float
-Id[N]            N is a brand: it need not name a declared type
+Id[N]            N is a brand, a name with a capital letter: it need not name a declared type.
+                 `Id(1)` takes its brand from its place; one that no place says is E-TYPE-AMBIG
 ```
 
 ```text
@@ -98,10 +99,13 @@ T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
 T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
           e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
+          any other e with F = ∅ needs no `else`                              W-LINT-DEAD-ELSE
           d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
+T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
-T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches
+T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches ;  a and b are not
+          one text, nor are the place and the value of `n = n;`: either says nothing            E-VACUOUS
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
 T-Match   every arm p_i ⇐ T ; arms exhaustive and none dead (§6) ; result is the join
 T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda
@@ -111,7 +115,9 @@ A join needs equal bases and keeps only claims both sides carry. Generic paramet
 
 ```text
 St-Let      e ⇒ T                         Γ' = Γ, x : T @ val          x already in Γ: E-NAME-SHADOW
-St-Var      as St-Let with @ var ;  a var is not captured by a lambda  (E-PLACE-CAPTURE)
+St-Var      as St-Let with @ var ;  a lambda writes no var around it, and reads one only as an argument of
+            a member of a core type, which runs it at once and keeps nothing. A member that a program or a
+            library declares counts as a fn: a lambda given to it reads no var          (E-PLACE-CAPTURE)
             var x : T = e  keeps T: every later write to x checks against it
 St-Assign   place ⇒ T ,  e ⇐ T ,  place is a var, or state inside a rule, or reached through mut
 St-IfFail   if c { ... fail E }  with no else                          Φ' = Φ ∧ ¬c
@@ -217,9 +223,11 @@ E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, o
 
 An entry is named in [011](../decisions/011-writes-name-their-entries.md): which keys are seen to be the same, what a called rule writes, and when a wide note is a warning.
 
-**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
+**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, what the edges of a flow refuse of its own moves (`IllegalMove`, `Forbidden`), `@fails`, and `Missing` if an index obligation is open. `Missing` owes nothing in `@fails`, since the index in the body says it, and neither does `mod` by a constant that is not 0. A constant is worked out by the check, so reading one cannot fail. An error in `@fails` that the body never gives is `W-LINT-FAIL-UNUSED`. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
 
-**Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
+**Guards.** A clause whose comparisons the written types settle refuses nobody, or everybody: `W-LINT-DEAD-GUARD`.
+
+**Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. A write that a later statement of its block replaces, with nothing between that reads the place or calls what could, is `E-VACUOUS`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
 
 ## 9. Notes, holes and `pub`
 
@@ -257,6 +265,8 @@ World  W = (σ, now, Q, J, out, tr)
   σ    state of every module          Q    pending deliveries, task runs and due deadlines
   J    task journals                  out  sends awaiting dispatch          tr   the trace so far
 ```
+
+**Arguments.** They run in the order they are written, named or not. Then each that is absent takes its default, in the order of the parameters, and every value is held against the claim of its parameter. What stands before a dot runs before what stands in the parentheses behind it.
 
 **Rules.** A call `r(v...)` is one step of the world.
 

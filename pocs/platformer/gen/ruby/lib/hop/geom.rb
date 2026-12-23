@@ -95,12 +95,12 @@ module Hop
       p <= n ? p : Spec.int(Spec.int(2 * n) - p)
     end
 
-    # fn approach (hop/geom.slg:73)
+    # fn approach (hop/geom.slg:74)
     def self.approach(v, target, step)
       v < target ? [Spec.int(v + step), target].min : [Spec.int(v - step), target].max
     end
 
-    # fn vec_text (hop/geom.slg:77)
+    # fn vec_text (hop/geom.slg:78)
     def self.vec_text(v) = "#{v.x},#{v.y},#{v.z}"
   end
 end

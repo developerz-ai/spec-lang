@@ -44,6 +44,7 @@ pub fn founded(by: Members) -> World = {
 }
 
 @why("a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied")
+@fails(DivByZero)
 pub fn after(w: World, move: Move) -> World = {
   var net = w.net;
   var no: ServerNo = 1;
@@ -106,6 +107,7 @@ state world: World = START;
 type Arrivals = List[Pick] where self.size <= 3;
 
 @why("one thing happens, and then some of what is under way arrives: most of what happens to servers is messages")
+@fails(DivByZero)
 @uses(world.write, seen.write)
 pub rule happens(what: Move, arrivals: Arrivals) -> List[Message] = {
   var heard: List[Message] = [];

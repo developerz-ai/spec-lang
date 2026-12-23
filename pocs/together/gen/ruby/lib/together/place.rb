@@ -10,7 +10,7 @@ module Together
       Spec.try { Spec::Lists.position(line) { |it| it.key == key } }.or { Spec.fail!("NotThere") }
     end
 
-    # fn left_of (together/place.slg:14)
+    # fn left_of (together/place.slg:15)
     # @why what a character was typed after; the line begins one before its first character
     def self.left_of(line, c)
       subject = c.after
@@ -23,7 +23,7 @@ module Together
       end
     end
 
-    # fn right_of (together/place.slg:20)
+    # fn right_of (together/place.slg:21)
     # @why what a character was typed before; the line ends one behind its last character
     def self.right_of(line, c)
       subject = c.before
@@ -36,7 +36,7 @@ module Together
       end
     end
 
-    # fn place (together/place.slg:26)
+    # fn place (together/place.slg:27)
     # @why the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it
     def self.place(line, c)
       left = left_of(line, c)

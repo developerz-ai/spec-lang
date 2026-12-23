@@ -186,7 +186,7 @@ pub fn edit(d: &Desk, at: Int, cut: Int, add: &str) -> R<Did> {
 
 /// takes back the last thing this person did that still holds, whatever others did since
 ///
-/// Fn `together.desk.undo`, `together/desk.slg:58`.
+/// Fn `together.desk.undo`, `together/desk.slg:59`.
 pub fn undo(d: &Desk) -> R<Did> {
     let no: Int = match rt::handled(rt::catch(|| Ok(*rt::list::last(&d.done)?)))? {
         Some(x) => x,
@@ -209,7 +209,7 @@ pub fn undo(d: &Desk) -> R<Did> {
 
 /// does again what was undone last, until something new is typed
 ///
-/// Fn `together.desk.redo`, `together/desk.slg:65`.
+/// Fn `together.desk.redo`, `together/desk.slg:67`.
 pub fn redo(d: &Desk) -> R<Did> {
     let no: Int = match rt::handled(rt::catch(|| Ok(*rt::list::last(&d.undone)?)))? {
         Some(x) => x,
@@ -232,7 +232,7 @@ pub fn redo(d: &Desk) -> R<Did> {
 
 /// somebody else's change, whenever it comes and however often
 ///
-/// Fn `together.desk.hear`, `together/desk.slg:75`.
+/// Fn `together.desk.hear`, `together/desk.slg:78`.
 pub fn hear(d: &Desk, c: &crate::together::model::Change) -> R<Desk> {
     let mut tmp1 = d.to_owned();
     let tmp2 = crate::together::shared::hear(&d.text, c)?;
@@ -242,7 +242,7 @@ pub fn hear(d: &Desk, c: &crate::together::model::Change) -> R<Desk> {
 
 /// of these changes, those that have not come: neither in nor waiting for another
 ///
-/// Fn `together.desk.lacks`, `together/desk.slg:78`.
+/// Fn `together.desk.lacks`, `together/desk.slg:82`.
 pub fn lacks(
     d: &Desk,
     of: &[crate::together::model::Change],

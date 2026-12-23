@@ -4,11 +4,11 @@ use super::NoteSpec;
 use super::args::{Takes, clauses, dotted};
 use crate::entries::Named;
 use crate::error::IrError;
-use crate::expr::{Place, PlaceRoot, PlaceStep};
+use crate::expr::{ErrorRef, Place, PlaceRoot, PlaceStep};
 use crate::ids::{DeclRef, HandlerId, ModuleId};
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
-use crate::lower::cx::{Cx, R};
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::name::Name;
 use crate::names::NameTarget;
@@ -42,7 +42,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "fails",
         takes: Takes::AnyClauses("Error"),
         on: &["fn", "rule", "task", "operation"],
-        means_on: &["operation"],
+        means_on: &["fn", "rule", "task", "operation"],
         repeats: false,
     },
     NoteSpec {
@@ -116,6 +116,22 @@ impl Lowerer {
             });
         }
         Ok(Place { root: PlaceRoot::State(s), path, span })
+    }
+
+    /// `@fails(NoSeat, Late)`: the errors a body can raise beyond its guards and `Missing`.
+    pub(crate) fn errors_of(&self, m: ModuleId, notes: &[ast::Note]) -> R<Vec<ErrorRef>> {
+        let cx = Cx::new(m, BodyKind::Value);
+        let mut out: Vec<ErrorRef> = Vec::new();
+        for e in clauses(notes, "fails") {
+            let Some(name) = e.as_name() else {
+                return Err(IrError::error("E-NOTE-ARG", e.span, "`@fails` lists errors by name: `@fails(Late)`"));
+            };
+            if out.iter().any(|x| x.name == name) {
+                return Err(IrError::error("E-NOTE-ARG", e.span, format!("`{name}` is given twice")));
+            }
+            out.push(self.error_named(&cx, name, e.span)?);
+        }
+        Ok(out)
     }
 
     /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another, `placed.emit` of an event. A

@@ -47,6 +47,7 @@ pub rule begin(n: Near) = {
 @why("a move as the men go. `play` is to refuse it when the king would be taken, and when the game is over")
 @uses(game.claimed.read, game.current.write, game.past.write)
 @guard(game.past.size == 0 else FarEnough)
+@fails(DivByZero, GameOver, Illegal, Stuck)
 pub rule step(n: Pick) = {
   let goes = moves.tries(game.current);
   if goes.size == 0 { fail Stuck; }

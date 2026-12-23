@@ -24,7 +24,7 @@ pub fn index(
 
 /// what a character was typed after; the line begins one before its first character
 ///
-/// Fn `together.place.left_of`, `together/place.slg:14`.
+/// Fn `together.place.left_of`, `together/place.slg:15`.
 pub fn left_of(
     line: &[crate::together::model::Cell],
     c: &crate::together::model::Cell,
@@ -39,7 +39,7 @@ pub fn left_of(
 
 /// what a character was typed before; the line ends one behind its last character
 ///
-/// Fn `together.place.right_of`, `together/place.slg:20`.
+/// Fn `together.place.right_of`, `together/place.slg:21`.
 pub fn right_of(
     line: &[crate::together::model::Cell],
     c: &crate::together::model::Cell,
@@ -54,7 +54,7 @@ pub fn right_of(
 
 /// the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it
 ///
-/// Fn `together.place.place`, `together/place.slg:26`.
+/// Fn `together.place.place`, `together/place.slg:27`.
 pub fn place(
     line: &[crate::together::model::Cell],
     c: &crate::together::model::Cell,

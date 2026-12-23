@@ -120,14 +120,14 @@ export function play(w: World, spot: Spot, what: Typed): null {
   return null;
 }
 
-/** rule insert (sheet/tests/corner.slg:58): an empty line comes into the corner, or before what follows it */
+/** rule insert (sheet/tests/corner.slg:59): an empty line comes into the corner, or before what follows it */
 export function insert(w: World, near: Near): null {
   rt.check(Near, near, "argument `near`");
   book.insert(w, line(near));
   return null;
 }
 
-/** rule delete (sheet/tests/corner.slg:66): a line of the corner goes, or the one after it */
+/** rule delete (sheet/tests/corner.slg:68): a line of the corner goes, or the one after it */
 export function delete_(w: World, near: Near): null {
   rt.check(Near, near, "argument `near`");
   book.delete_(w, line(near));

@@ -65,7 +65,7 @@ pub fn edit(m: &mut Machine, at: Int, cut: Int, add: &str) -> R<()> {
 
 /// one's own last step back, whatever others did since
 ///
-/// Rule `together.terminal.undo`, `together/terminal.slg:41`.
+/// Rule `together.terminal.undo`, `together/terminal.slg:42`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn undo(m: &mut Machine) -> R<()> {
@@ -86,7 +86,7 @@ pub fn undo(m: &mut Machine) -> R<()> {
 
 /// and forward again
 ///
-/// Rule `together.terminal.redo`, `together/terminal.slg:51`.
+/// Rule `together.terminal.redo`, `together/terminal.slg:53`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn redo(m: &mut Machine) -> R<()> {
@@ -107,7 +107,7 @@ pub fn redo(m: &mut Machine) -> R<()> {
 
 /// what others printed, in any order and as often as one likes; one line that is no change refuses them all
 ///
-/// Rule `together.terminal.hear`, `together/terminal.slg:61`.
+/// Rule `together.terminal.hear`, `together/terminal.slg:64`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn hear(m: &mut Machine, lines: &str) -> R<()> {
@@ -141,7 +141,7 @@ pub fn hear(m: &mut Machine, lines: &str) -> R<()> {
 
 /// everything heard so far, for somebody who missed it
 ///
-/// Rule `together.terminal.say`, `together/terminal.slg:74`.
+/// Rule `together.terminal.say`, `together/terminal.slg:78`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn say(m: &mut Machine) -> R<()> {
@@ -161,7 +161,7 @@ pub fn say(m: &mut Machine) -> R<()> {
 
 /// the text as this person reads it
 ///
-/// Rule `together.terminal.show`, `together/terminal.slg:82`.
+/// Rule `together.terminal.show`, `together/terminal.slg:86`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn show(m: &mut Machine) -> R<()> {
@@ -172,7 +172,7 @@ pub fn show(m: &mut Machine) -> R<()> {
 
 /// a whole history at once, by itself: how the vectors are judged
 ///
-/// Rule `together.terminal.play`, `together/terminal.slg:89`.
+/// Rule `together.terminal.play`, `together/terminal.slg:94`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn play(m: &mut Machine, told: &str) -> R<()> {
@@ -187,7 +187,7 @@ pub fn play(m: &mut Machine, told: &str) -> R<()> {
     )
 }
 
-/// Test `together.terminal.two_people_type_at_once`, `together/terminal.slg:96`.
+/// Test `together.terminal.two_people_type_at_once`, `together/terminal.slg:102`.
 pub fn two_people_type_at_once(m: &mut Machine) -> R<()> {
     open(m, 1)?;
     edit(m, 0, 0, "milk")?;
@@ -207,7 +207,7 @@ pub fn two_people_type_at_once(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.nobody_types_without_a_number`, `together/terminal.slg:108`.
+/// Test `together.terminal.nobody_types_without_a_number`, `together/terminal.slg:114`.
 pub fn nobody_types_without_a_number(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(edit(m, 0, 0, "a"))?;
     rt::expect_fail(tmp1, "NotOpen", vec![])?;
@@ -219,7 +219,7 @@ pub fn nobody_types_without_a_number(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.a_line_that_is_no_change_refuses_all`, `together/terminal.slg:115`.
+/// Test `together.terminal.a_line_that_is_no_change_refuses_all`, `together/terminal.slg:121`.
 pub fn a_line_that_is_no_change_refuses_all(m: &mut Machine) -> R<()> {
     open(m, 1)?;
     let tmp1 = rt::settle(hear(m, "2.1 edit - - - a\nhello"))?;
@@ -230,7 +230,7 @@ pub fn a_line_that_is_no_change_refuses_all(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.what_is_said_can_be_passed_on`, `together/terminal.slg:122`.
+/// Test `together.terminal.what_is_said_can_be_passed_on`, `together/terminal.slg:128`.
 pub fn what_is_said_can_be_passed_on(m: &mut Machine) -> R<()> {
     open(m, 3)?;
     hear(m, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n")?;

@@ -91,7 +91,7 @@ module Together
       did.with(desk: did.desk.with(done: d.done + [did.change.name.no], undone: []))
     end
 
-    # fn undo (together/desk.slg:58)
+    # fn undo (together/desk.slg:59)
     # @why takes back the last thing this person did that still holds, whatever others did since
     def self.undo(d)
       no =
@@ -106,7 +106,7 @@ module Together
       )
     end
 
-    # fn redo (together/desk.slg:65)
+    # fn redo (together/desk.slg:67)
     # @why does again what was undone last, until something new is typed
     def self.redo_(d)
       no =
@@ -121,11 +121,11 @@ module Together
       )
     end
 
-    # fn hear (together/desk.slg:75)
+    # fn hear (together/desk.slg:78)
     # @why somebody else's change, whenever it comes and however often
     def self.hear(d, c) = d.with(text: Together::Shared.hear(d.text, c))
 
-    # fn lacks (together/desk.slg:78)
+    # fn lacks (together/desk.slg:82)
     # @why of these changes, those that have not come: neither in nor waiting for another
     def self.lacks(d, of)
       heard = d.text.heard

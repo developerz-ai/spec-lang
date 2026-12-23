@@ -148,7 +148,13 @@ impl<'p> Code<'_, 'p> {
     pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {
         Ok(match e {
             ir::Expect::Value(x) => Expected::Value(self.expr(x)?),
-            ir::Expect::Fail(f) => Expected::Fail { name: f.error.name.clone(), args: self.failure(f)? },
+            ir::Expect::Fail(f) => {
+                let args = self.failure(f)?;
+                if !self.first.is_empty() {
+                    return Err(self.unsupported(f.error.span, "computed data of an expected error out of order"));
+                }
+                Expected::Fail { name: f.error.name.clone(), args }
+            }
         })
     }
 

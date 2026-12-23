@@ -133,6 +133,7 @@ fn plan(changed: List[Cell]) -> Plan = {
 }
 
 @why("works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it")
+@fails(DivByZero)
 @uses(cells.read, readers.read, values.write)
 pub rule settle(changed: Set[Cell]) = {
   let order = plan(changed.list);
@@ -189,6 +190,7 @@ fn fits(step: Edit) -> Bool = step.keys.all(cells.get(it) == step[it].was);
 @why("the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later")
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 @guard(fits(step_of(move)) else DoesNotFit)
+@fails(DivByZero)
 pub rule go(move: Move) = {
   let step = step_of(move);
   match move {
@@ -232,6 +234,7 @@ fn change(now: Map[Cell, Option[Content]]) -> Edit = {
 }
 
 @why("one cell is typed into; typing nothing empties it")
+@fails(DivByZero, DoesNotFit)
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 pub rule put(at: Cell, typed: Text) = {
   go(Do(change(Map(at -> content.read(typed)))));
@@ -240,6 +243,7 @@ pub rule put(at: Cell, typed: Text) = {
 @why("everything goes and a table comes, from A1 on, in one step: a file is opened")
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 @guard(rows.size <= cell.last_row and rows.all(it.size <= cell.last_col) else TooLarge)
+@fails(DivByZero, DoesNotFit)
 pub rule open(rows: List[List[Text]]) = {
   var now: Map[Cell, Option[Content]] = Map();
   for at in cells.keys { now[at] = none; }
@@ -280,11 +284,13 @@ fn has_room(line: Line) -> Bool = match line {
 @why("an empty line comes before this one, and formulas go on reading the cells they read")
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 @guard(has_room(line) else NoRoom)
+@fails(DivByZero, DoesNotFit)
 pub rule insert(line: Line) = {
   go(Do(change(shifted(Open(line)))));
 }
 
 @why("a line goes with what is in it; a formula that read a cell of it says so")
+@fails(DivByZero, DoesNotFit)
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 pub rule delete(line: Line) = {
   go(Do(change(shifted(Close(line)))));
@@ -293,6 +299,7 @@ pub rule delete(line: Line) = {
 @why("the last edit is taken back; what it changed is worked out like any other edit")
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 @guard(past.size > 0 else NothingToUndo)
+@fails(DivByZero, DoesNotFit)
 pub rule undo() = {
   go(Back);
 }
@@ -300,15 +307,18 @@ pub rule undo() = {
 @why("the last edit that was taken back is done again")
 @uses(cells.write, values.write, readers.write, past.write, future.write)
 @guard(future.size > 0 else NothingToRedo)
+@fails(DivByZero, DoesNotFit)
 pub rule redo() = {
   go(Again);
 }
 
 @why("what a person sees in a cell")
+@fails(DivByZero)
 @uses(values.read)
 pub fn shown(at: Cell) -> Text = value.text(values.get(at) else Empty);
 
 @why("what a person finds in it when they open it")
+@fails(DivByZero)
 @uses(cells.read)
 pub fn entry(at: Cell) -> Text = match cells.get(at) {
   Some(c) => content.text(c);
@@ -316,6 +326,7 @@ pub fn entry(at: Cell) -> Text = match cells.get(at) {
 }
 
 @why("what a formula would be worth that is asked and put nowhere")
+@fails(DivByZero)
 @uses(cells.read, values.read)
 pub fn asked(typed: Text) -> Text = match content.read(typed) {
   Some(c) => value.text(worth(c, used: extent()));
@@ -327,6 +338,7 @@ pub fn asked(typed: Text) -> Text = match content.read(typed) {
 pub fn read_from(at: Cell) -> List[Block] = reads(cells.get(at)).list;
 
 @why("the cells in use as rows of texts: what they show, or what was typed")
+@fails(DivByZero)
 @uses(cells.read, values.read)
 pub fn table(as_typed: Bool) -> List[List[Text]] = {
   if cells.size == 0 { return []; }

@@ -18,6 +18,9 @@ order.map_first	fail	E-RUNTIME
 order.map_key_first	fail	E-RUNTIME
 order.tuple_first	fail	E-RUNTIME
 order.record_first	fail	E-RUNTIME
+order.record_named_first	fail	E-RUNTIME
+order.call_named_first	fail	E-RUNTIME
+order.method_named_first	fail	E-RUNTIME
 order.with_first	fail	E-RUNTIME
 order.variant_first	fail	E-RUNTIME
 order.text_first	fail	E-RUNTIME

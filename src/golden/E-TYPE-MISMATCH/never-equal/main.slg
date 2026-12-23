@@ -6,4 +6,4 @@ rule enter(no: Int) = { who = Some(no); seats[no] = "x"; }
 law guests(t: Trace[enter]) = t.states.all(s => s.who == None implies false); //~ E-TYPE-MISMATCH
 law taken(t: Trace[enter]) = t.states.all(s => not ("1" in s.seats)); //~ E-TYPE-MISMATCH
 law first(t: Trace[enter]) = t.states.all(s => s.seats.get(1) == "x" implies false); //~ E-TYPE-MISMATCH
-test chain = { assert not (1 in [1] == 2 in [2]); } //~ E-TYPE-MISMATCH
+test sides = { assert not (1 == 2 == false); } //~ E-TYPE-MISMATCH

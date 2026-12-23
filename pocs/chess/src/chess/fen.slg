@@ -100,6 +100,7 @@ fn number_of(t: Text) -> Int = letters(t).fold(0, (n, c) => 10 * n + digit(c));
   "8/8/8/8/8/8/8/8 w - i9 0 1" -> fail NotAPosition,
   "8/8/8/8/8/8/8/8 w -" -> fail NotAPosition,
 )
+@fails(NotAPosition)
 pub fn read(t: Text) -> Position = {
   let parts = t.split(" ");
   if parts.size != 6 { fail NotAPosition; }

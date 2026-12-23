@@ -62,7 +62,7 @@ module Raft
       nil
     end
 
-    # rule ask (raft/node.slg:53)
+    # rule ask (raft/node.slg:54)
     # @why a client asks for a value to be appended; whoever does not lead sends it on (§5.1)
     def self.ask(value)
       Raft::Model::Value.check(value, "argument `value`")
@@ -71,7 +71,7 @@ module Raft
       nil
     end
 
-    # rule change (raft/node.slg:61)
+    # rule change (raft/node.slg:62)
     # @why somebody asks for one server more, or one less (D§4.1)
     def self.change(who)
       Raft::Model::ServerNo.check(who, "argument `who`")
@@ -84,7 +84,7 @@ module Raft
       nil
     end
 
-    # rule show (raft/node.slg:71)
+    # rule show (raft/node.slg:73)
     # @why what this server is, for whoever looks on: its role, its term, how much is committed, and its log
     def self.show
       role =

@@ -3,6 +3,7 @@
        (0) -> fail Zero,
        (0) -> fail Nought, //~ F-CASE
        (2) -> fail Zero) //~ F-CASE
+@fails(Zero)
 pub fn positive(n: Int) -> Int = {
   if n == 0 { fail Zero; }
   return n;

@@ -7,8 +7,11 @@ use spec_lang_syntax::Span;
 
 impl Interp<'_> {
     /// `Id(1)`.
-    pub(crate) fn id_of(&mut self, _args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`Id(..)`"))
+    pub(crate) fn id_of(&mut self, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
+        match args.as_slice() {
+            [Some(Value::Int(n))] => Ok(Value::Id(*n)),
+            _ => Err(Halt::unsupported(span, "`Id(..)` of this value")),
+        }
     }
 
     /// `Token("t1")`.

@@ -103,14 +103,14 @@ module Sheet
         nil
       end
 
-      # rule insert (sheet/tests/corner.slg:58)
+      # rule insert (sheet/tests/corner.slg:59)
       # @why an empty line comes into the corner, or before what follows it
       def self.insert(near)
         Sheet::Book.insert(line(near))
         nil
       end
 
-      # rule delete (sheet/tests/corner.slg:66)
+      # rule delete (sheet/tests/corner.slg:68)
       # @why a line of the corner goes, or the one after it
       def self.delete(near)
         Sheet::Book.delete(line(near))

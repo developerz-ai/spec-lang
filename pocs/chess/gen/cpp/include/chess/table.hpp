@@ -18,7 +18,7 @@ namespace slg_program::chess::table {
 // fn chess.table.position_of (chess/table.slg:19)
 slg_program::chess::position::Lawful position_of(const rt::Text& t);
 
-// fn chess.table.move_of (chess/table.slg:59)
+// fn chess.table.move_of (chess/table.slg:61)
 slg_program::chess::moves::Move move_of(program::Machine& ctx, const rt::Text& t);
 
 // rule chess.table.show_board (chess/table.slg:26)
@@ -30,47 +30,47 @@ void show_board(program::Machine& ctx);
 void new_(program::Machine& ctx, const rt::Text& from = slg_program::chess::fen::opening_text);
 
 // the board, whose turn it is, and the position as text to take elsewhere
-// rule chess.table.show (chess/table.slg:40)
+// rule chess.table.show (chess/table.slg:41)
 // @on(cli("show"))
 void show_(program::Machine& ctx);
 
 // how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position
-// rule chess.table.moves_of (chess/table.slg:48)
+// rule chess.table.moves_of (chess/table.slg:49)
 // @on(cli("moves"))
 void moves_of(program::Machine& ctx, const rt::Option<rt::Text>& from = {});
 
 // a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q
-// rule chess.table.play (chess/table.slg:62)
+// rule chess.table.play (chess/table.slg:64)
 // @on(cli("play"))
 void play(program::Machine& ctx, const rt::Text& move);
 
 // the machine moves for the side to move
-// rule chess.table.answer (chess/table.slg:71)
+// rule chess.table.answer (chess/table.slg:74)
 // @on(cli("answer"))
 void answer(program::Machine& ctx, slg_program::chess::search::Depth depth = 2_i);
 
 // the last move is taken back
-// rule chess.table.back (chess/table.slg:81)
+// rule chess.table.back (chess/table.slg:85)
 // @on(cli("back"))
 void back(program::Machine& ctx);
 
 // the player to move claims a draw, for the board as it is or as a move would make it
-// rule chess.table.claim (chess/table.slg:89)
+// rule chess.table.claim (chess/table.slg:94)
 // @on(cli("claim"))
 void claim(program::Machine& ctx, const rt::Option<rt::Text>& before = {});
 
 // the game so far as players write it down
-// rule chess.table.score (chess/table.slg:97)
+// rule chess.table.score (chess/table.slg:103)
 // @on(cli("score"))
 void score(program::Machine& ctx);
 
 // how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it
-// rule chess.table.count (chess/table.slg:108)
+// rule chess.table.count (chess/table.slg:114)
 // @on(cli("count"))
 void count(program::Machine& ctx, rt::Int depth, const rt::Text& from = slg_program::chess::fen::opening_text);
 
 // what the machine would play, and what it thinks that is worth to the side to move
-// rule chess.table.best (chess/table.slg:115)
+// rule chess.table.best (chess/table.slg:122)
 // @on(cli("best"))
 void best(program::Machine& ctx, slg_program::chess::search::Depth depth,
           const rt::Text& from = slg_program::chess::fen::opening_text);

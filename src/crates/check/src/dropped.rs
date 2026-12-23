@@ -1,43 +1,28 @@
 //! `E-TYPE-MISMATCH` for a statement that does nothing: it gives a value, nobody takes it, and nobody can tell that it
 //! ran. It writes nothing, has no effect in the world and does not end in a failure.
 
-use crate::effects::{Effects, checked, direct};
+use crate::effects::{Effects, direct};
+use crate::fails::Fails;
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::{exprs_of, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
-use spec_lang_ir::{
-    BinOp, Body, Callee, CmpOp, DeclInfo, DeclRef, Expr, ExprKind, Param, PlaceRoot, Program, Stmt, StmtKind,
-};
+use spec_lang_ir::visit::{exprs_of, walk_stmts_in_block, walk_stmts_in_expr};
+use spec_lang_ir::{CmpOp, DeclInfo, DeclRef, Expr, ExprKind, PlaceRoot, Program, Stmt, StmtKind};
 use spec_lang_syntax::Span;
-use spec_lang_types::{Member, Type, Typed};
+use spec_lang_types::{Type, Typed};
 use std::collections::BTreeSet;
 
 /// What the fns and the rules of a program do that somebody can tell.
-struct Acts<'p> {
-    p: &'p Program,
-    typed: &'p Typed,
-    fns: &'p [Effects],
-    rules: &'p [Effects],
-    /// Whether a call can end in a failure, or in a hole: the fns, then the rules.
-    ends: Vec<bool>,
-}
-
-/// How expressions can end beside their value, by themselves; and the calls whose failures nothing in them handles.
-#[derive(Default)]
-struct Ends {
-    fails: bool,
-    calls: Vec<usize>,
+pub(crate) struct Acts<'p> {
+    pub(crate) p: &'p Program,
+    pub(crate) typed: &'p Typed,
+    pub(crate) fns: &'p [Effects],
+    pub(crate) rules: &'p [Effects],
+    pub(crate) fails: &'p Fails<'p>,
 }
 
 /// Every statement that does nothing, but in the declarations that `told` has an error for: their types are not sure.
-pub(crate) fn check_dropped(
-    p: &Program,
-    typed: &Typed,
-    fns: &[Effects],
-    rules: &[Effects],
-    told: &[Diag],
-) -> Vec<Diag> {
+pub(crate) fn check_dropped(acts: &Acts<'_>, told: &[Diag]) -> Vec<Diag> {
+    let p = acts.p;
     let told: BTreeSet<&str> = told.iter().filter_map(|d| d.decl.as_deref()).collect();
-    let acts = Acts::of(p, typed, fns, rules);
     let mut out = Vec::new();
     for d in p.own() {
         let decl = p.qualified(p.info(d));
@@ -63,84 +48,9 @@ pub(crate) fn check_dropped(
 }
 
 impl<'p> Acts<'p> {
-    fn of(p: &'p Program, typed: &'p Typed, fns: &'p [Effects], rules: &'p [Effects]) -> Self {
-        let mut acts = Acts { p, typed, fns, rules, ends: Vec::new() };
-        let body = |body: &Body, fails: bool| match body {
-            Body::Foreign(_) | Body::Native(_) => fails,
-            Body::Declared => true,
-            Body::Define(_) | Body::Machine(_) => false,
-        };
-        let fns = p.fns.iter().map(|f| {
-            let mut ends = acts.look(&run(&f.params, &f.body, checked(&[], &f.access, &f.pre, &f.post)));
-            ends.fails |= body(&f.body, !f.fails.is_empty()) || !f.access.is_empty();
-            ends
-        });
-        let rules = p.rules.iter().map(|r| {
-            let mut ends = acts.look(&run(&r.params, &r.body, checked(&[], &[], &r.pre, &r.post)));
-            let refuses = !r.access.is_empty() || !r.guards.is_empty() || !r.entry_moves.is_empty();
-            ends.fails |= body(&r.body, !r.fails.is_empty()) || refuses || r.idempotent.is_some();
-            ends
-        });
-        let all: Vec<Ends> = fns.chain(rules).collect();
-        let mut callers = vec![Vec::new(); all.len()];
-        for (i, e) in all.iter().enumerate() {
-            e.calls.iter().for_each(|c| callers[*c].push(i));
-        }
-        let mut ends: Vec<bool> = all.iter().map(|e| e.fails).collect();
-        let mut todo: Vec<usize> = (0..all.len()).filter(|i| ends[*i]).collect();
-        while let Some(i) = todo.pop() {
-            for c in &callers[i] {
-                if !std::mem::replace(&mut ends[*c], true) {
-                    todo.push(*c);
-                }
-            }
-        }
-        acts.ends = ends;
-        acts
-    }
-
-    fn look(&self, exprs: &[&Expr]) -> Ends {
-        let mut out = Ends::default();
-        for x in exprs {
-            // The walk comes by the parts of an expression right behind it, so one span is enough to know them by.
-            let mut handled: Option<Span> = None;
-            walk_expr(self.p, x, &mut |x| {
-                if let ExprKind::Hole { .. } = x.kind {
-                    out.fails = true;
-                }
-                if handled.is_some_and(|h| h.file == x.span.file && h.lo <= x.span.lo && x.span.hi <= h.hi) {
-                    return;
-                }
-                match &x.kind {
-                    ExprKind::Else { value, .. } | ExprKind::TryCall(value) => handled = Some(value.span),
-                    ExprKind::Call { callee: Callee::Fn(f), .. } => out.calls.push(f.index()),
-                    ExprKind::Call { callee: Callee::Rule(r), .. } => out.calls.push(self.p.fns.len() + r.index()),
-                    _ => out.fails |= self.can_fail(x),
-                }
-            });
-        }
-        out
-    }
-
-    /// Whether `x` can end in a failure by itself.
-    fn can_fail(&self, x: &Expr) -> bool {
-        match &x.kind {
-            ExprKind::Fail(_) | ExprKind::Index { .. } => true,
-            // Which function it is, nobody knows.
-            ExprKind::CallValue { .. } | ExprKind::Call { callee: Callee::OnType(..), .. } => true,
-            ExprKind::Binary(BinOp::Div | BinOp::Mod, _, by) => !matches!(by.kind, ExprKind::Int(n) if n != 0),
-            ExprKind::Method { name, .. } | ExprKind::Prop { name, .. } => {
-                let Some(Member::Core(head)) = self.typed.member(x) else { return false };
-                self.p.core.members.get(*head, name).is_some_and(|sig| !sig.fails.is_empty())
-            }
-            _ => false,
-        }
-    }
-
     /// Whether somebody can tell that `e` ran.
-    fn acts(&self, e: &Expr) -> bool {
+    pub(crate) fn acts(&self, e: &'p Expr) -> bool {
         let own = direct(self.p, &[e]);
-        let ends = self.look(&[e]);
         let (mut set, mut own_locals, mut asks) = (BTreeSet::new(), BTreeSet::new(), false);
         walk_stmts_in_expr(self.p, e, &mut |s| match &s.kind {
             StmtKind::Let { name, .. } => _ = own_locals.insert(name),
@@ -151,8 +61,7 @@ impl<'p> Acts<'p> {
             _ => {}
         });
         asks || !set.is_subset(&own_locals)
-            || ends.fails
-            || ends.calls.iter().any(|c| self.ends[*c])
+            || self.fails.can(&self.fails.look(&[e]))
             || changes(&own)
             || own.fns.iter().any(|f| changes(&self.fns[f.index()]))
             || own.rules.iter().any(|r| changes(&self.rules[r.index()]))
@@ -258,12 +167,7 @@ fn of_arm<'p>(value: &'p Expr, arm: Span, out: &mut Vec<Given<'p>>) {
     }
 }
 
-/// What a call of a declaration runs.
-fn run<'a>(params: &'a [Param], body: &'a Body, checked: Vec<&'a Expr>) -> Vec<&'a Expr> {
-    params.iter().filter_map(|x| x.default.as_ref()).chain(body.expr()).chain(checked).collect()
-}
-
-fn changes(e: &Effects) -> bool {
+pub(crate) fn changes(e: &Effects) -> bool {
     !e.writes.is_empty()
         || !e.emits.is_empty()
         || !e.unknown.is_empty()

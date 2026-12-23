@@ -57,7 +57,15 @@ impl<'p> Body<'_, 'p> {
                 }
                 Type::Word(word)
             }
-            Callee::Id | Callee::Token | Callee::OnType(..) => self.unsupported(span, callee.form()),
+            Callee::Token | Callee::OnType(..) => self.unsupported(span, callee.form()),
+            Callee::Id => {
+                args.iter()
+                    .flatten()
+                    .for_each(|n| _ = self.check(n, &Type::int(), Why::Argument { name: "n", of: "Id" }));
+                let of = self.fresh();
+                self.it.ids.push((span, of.clone(), p.qualified(self.decl)));
+                Type::Id(Box::new(of))
+            }
         }
     }
 

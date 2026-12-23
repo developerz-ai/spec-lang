@@ -76,7 +76,7 @@ test options_compare_by_content = {
 test the_right_side_runs_only_when_needed = {
   assert (Some(1) else [].first) == 1;
   assert ([1].first else [].first) == 1;
-  assert (Some(5) else 1 mod 0) == 5;
+  assert (Some(5) else (1 mod 0)) == 5;
 }
 
 test else_handles_a_failure_anywhere_inside = {
@@ -105,7 +105,7 @@ test else_agrees_with_match(o: Option[Int], d: Int) = {
   }
   assert (o else d) == by_match;
   assert present(o) == (o != none);
-  assert (bumped(o) else d + 1) == (o else d) + 1;
+  assert (bumped(o) else (d + 1)) == (o else d) + 1;
 }
 
 test get_else_agrees_with_index_else(xs: List[Int], i: -2..=10, d: Int) = {

@@ -16,6 +16,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::name::Name;
+use crate::program::{TypeDef, Variant};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
@@ -54,6 +55,12 @@ impl Lowerer {
                 }
                 if let Some(b) = self.binding_of(cx, e) {
                     return self.lower_binding(cx, b?, &name.name, span);
+                }
+                if name.name == "values"
+                    && let Some(Ok(Binding::Decl(DeclRef::Type(t)))) = self.binding_of(cx, recv)
+                    && let TypeDef::Sum(variants) = &self.prog.ty(t).def
+                {
+                    return self.every_variant(t, variants, span);
                 }
                 ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: Name::new(&name.name) }
             }
@@ -141,6 +148,17 @@ impl Lowerer {
             AK::Fail(x) => ExprKind::Fail(self.lower_failure(cx, x)?),
         };
         Ok(Expr::new(kind, span))
+    }
+
+    /// `Seat.values`: every value of a sum whose variants have no data, in the order they are declared.
+    fn every_variant(&self, ty: TypeId, variants: &[Variant], span: Span) -> R<Expr> {
+        if let Some(v) = variants.iter().find(|v| !v.fields.is_empty()) {
+            let name = &self.prog.ty(ty).info.name;
+            let what = format!("`{name}` has no `values`: `{}` holds data, so it is many values", v.name);
+            return Err(IrError::error("E-NAME-KIND", span, what));
+        }
+        let one = |tag| Expr::new(ExprKind::Variant { ty, tag: next_id(tag) }, span);
+        Ok(Expr::new(ExprKind::List((0..variants.len()).map(one).collect()), span))
     }
 
     pub(crate) fn lower_positional(&mut self, cx: &mut Cx, args: &[ast::Arg]) -> R<Vec<Expr>> {

@@ -448,7 +448,7 @@ impl Before {
         let moves = request.edits.iter().any(|e| matches!(e.change, Change::Move { .. } | Change::Rename { .. }));
         if moves {
             let unused = |l: &Loaded<Checked>| {
-                lint(&l.program.prog)
+                lint(&l.program.prog, &l.program.typed)
                     .into_iter()
                     .filter(|d| d.code == "W-LINT-UNUSED-USE")
                     .map(|d| d.message)

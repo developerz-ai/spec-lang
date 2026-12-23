@@ -3,7 +3,6 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_check::lint;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Program, load_sources};
 
@@ -12,6 +11,10 @@ fn program(src: &str) -> Program {
         Ok(p) => p,
         Err(f) => panic!("{}", f.render()),
     }
+}
+
+fn lint(p: &Program) -> Vec<Diag> {
+    spec_lang_check::lint(p, &spec_lang_types::infer(p).0)
 }
 
 const KEYS: &str = "@uses(keys.read)\nfn key_down(key: Int) -> Bool = foreign c \"raylib#IsKeyDown\";\n";

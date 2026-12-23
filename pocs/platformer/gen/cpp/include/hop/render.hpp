@@ -104,28 +104,28 @@ rt::Text asset_name(slg_program::hop::render::Asset a);
 // fn hop.render.bob (hop/render.slg:49)
 rt::Int bob(rt::Int t);
 
-// fn hop.render.block (hop/render.slg:53)
+// fn hop.render.block (hop/render.slg:54)
 rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box& box,
                                                const slg_program::hop::model::Rgb& color);
 
-// fn hop.render.banner (hop/render.slg:55)
+// fn hop.render.banner (hop/render.slg:56)
 rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m);
 
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
-// fn hop.render.scene (hop/render.slg:61)
+// fn hop.render.scene (hop/render.slg:62)
 slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v);
 
-// fn hop.render.rgb_text (hop/render.slg:91)
+// fn hop.render.rgb_text (hop/render.slg:93)
 rt::Text rgb_text(const slg_program::hop::model::Rgb& c);
 
-// fn hop.render.draw_text (hop/render.slg:93)
+// fn hop.render.draw_text (hop/render.slg:95)
 rt::Text draw_text(const slg_program::hop::render::Draw& d);
 
 // a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
-// fn hop.render.frame_lines (hop/render.slg:104)
+// fn hop.render.frame_lines (hop/render.slg:106)
 rt::List<rt::Text> frame_lines(const slg_program::hop::render::Frame& f);
 
-// fn hop.render.dump (hop/render.slg:114)
+// fn hop.render.dump (hop/render.slg:116)
 rt::List<rt::Text> dump(program::Machine& ctx);
 
 }  // namespace slg_program::hop::render

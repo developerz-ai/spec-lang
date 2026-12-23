@@ -70,6 +70,7 @@ pub fn read_pad() -> Pad = Pad(
   screen.write, world.stage.read, world.ticks.read, world.player.read, world.taken.read,
   world.crawlers.read, world.lives.read, world.mode.read,
 )
+@fails(DivByZero)
 pub rule present() = {
   let f = render.scene(world.view());
   clear_background(f.sky);

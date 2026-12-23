@@ -98,6 +98,7 @@ fn take_in(s: Shared, c: Change) -> Shared = {
 }
 
 @why("a change may come twice, and before what it needs: then it waits, and every change that comes may let others in")
+@fails(NotThere)
 pub fn hear(s: Shared, c: Change) -> Shared = {
   if has(s.heard, name: c.name) { return s; }
   var now = s.with(waiting: s.waiting + Set(c));

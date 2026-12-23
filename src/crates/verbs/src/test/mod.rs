@@ -47,7 +47,7 @@ pub struct Suite {
 impl Suite {
     pub fn of(loaded: Loaded<Checked>, deny_warnings: bool) -> Suite {
         let p = &loaded.program.prog;
-        let mut warnings = spec_lang_check::lint(p);
+        let mut warnings = spec_lang_check::lint(p, &loaded.program.typed);
         if let (true, Some(first)) =
             (checks(p).is_empty(), p.own().find(|d| p.module(p.info(*d).module).library.is_none()))
         {

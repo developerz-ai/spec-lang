@@ -233,6 +233,7 @@ fn reference(word: Text) -> Option[Ref] = {
   "1+é" -> fail Unreadable,
   "a1(2)" -> fail Unreadable,
 )
+@fails(Unreadable)
 pub fn read(typed: Text) -> Expr = {
   let ws = words(typed);
   let found = joined(ws, at: 0, least: 1);

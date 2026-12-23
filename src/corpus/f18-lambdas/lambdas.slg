@@ -71,11 +71,12 @@ test it_belongs_to_the_nearest_call = {
 }
 
 test a_lambda_reads_the_local_it_was_written_under = {
-  var bonus = 1;
-  let ys = [1, 2].map(it + bonus);
-  bonus = 100;
-  let zs = [1, 2].map(it + bonus);
-  assert ys == [2, 3] and zs == [101, 102];
+  var sums: List[Int] = [];
+  for bonus in [1, 100] {
+    let add = [1, 2].map(it + bonus);
+    sums = sums + add;
+  }
+  assert sums == [2, 3, 101, 102];
   let table = [10, 20, 30];
   assert [2, 0, 1].map(i => table[i]) == [30, 10, 20];
   assert [0, 1, 2].filter(i => table[i] > 15).map(i => table[i] + i) == [21, 32];

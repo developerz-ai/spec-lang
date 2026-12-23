@@ -45,6 +45,7 @@ fn step(p: Person, verb: Text, rest: List[Text], people: Map[Site, Person]) -> P
 }
 
 @why("what was read, each time somebody read")
+@fails(NotAChange, NotAStory, NotThere, NothingToDo, NothingToRedo, NothingToUndo, PastTheEnd)
 pub fn play(story: Text) -> List[Text] = {
   var people: Map[Site, Person] = Map();
   var read: List[Text] = [];

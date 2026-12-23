@@ -255,7 +255,7 @@ impl Workspace {
         match project.check(&unwritten) {
             Ok(loaded) => {
                 let p = &loaded.program.prog;
-                state.found = see(&spec_lang_check::lint(p), &p.sources);
+                state.found = see(&spec_lang_check::lint(p, &loaded.program.typed), &p.sources);
                 let loaded = Arc::new(loaded);
                 if std::mem::take(&mut state.test) {
                     let all = checks(&loaded.program.prog);

@@ -39,11 +39,20 @@ pub(crate) struct Cx {
     pub(crate) module: ModuleId,
     pub(crate) body: BodyKind,
     pub(super) locals: Vec<Local>,
+    /// Where the locals of the innermost lambda begin; those before it are around the lambda.
+    inner: usize,
+    /// The same of the innermost lambda that is kept: in a `let`, in data, or given to a `fn`.
+    kept: usize,
+    at_once: bool,
+    /// Every read of a `var` around the innermost lambda that is kept.
+    old: Vec<(String, Span)>,
+    /// The statement being lowered, where something may be put before it.
+    pub(super) stmt: Option<Span>,
 }
 
 impl Cx {
     pub(crate) fn new(module: ModuleId, body: BodyKind) -> Self {
-        Cx { module, body, locals: Vec::new() }
+        Cx { module, body, locals: Vec::new(), inner: 0, kept: 0, at_once: false, old: Vec::new(), stmt: None }
     }
 
     pub(crate) fn mark(&self) -> usize {
@@ -54,6 +63,47 @@ impl Cx {
         self.locals.truncate(mark);
     }
 
+    /// Runs `f` for the body of a lambda, and forgets the locals it adds. Gives with it each read of a `var` around a
+    /// lambda that is kept: it holds the value the `var` has where it is made.
+    pub(super) fn in_lambda<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<(String, Span)>) {
+        let mark = self.mark();
+        let at_once = std::mem::take(&mut self.at_once);
+        let kept = if at_once { self.kept } else { mark };
+        let around = (std::mem::replace(&mut self.inner, mark), std::mem::replace(&mut self.kept, kept));
+        // What the lambda reads that is run at once, the one around it reads.
+        let old = if at_once { Vec::new() } else { std::mem::take(&mut self.old) };
+        let out = f(self);
+        let found = if at_once { Vec::new() } else { std::mem::replace(&mut self.old, old) };
+        (self.inner, self.kept) = around;
+        self.pop_to(mark);
+        (out, found)
+    }
+
+    /// The next lambda is an argument of a member of core, which has run it before anything else happens.
+    pub(super) fn runs_the_next_lambda(&mut self) {
+        self.at_once = true;
+    }
+
+    /// `name` is read at `at`.
+    pub(super) fn reads(&mut self, name: &str, at: Span) {
+        if self.is_var_before(name, at, self.kept) {
+            self.old.push((name.to_string(), at));
+        }
+    }
+
+    /// Refuses a lambda that writes a `var` around it: what it writes would be lost.
+    pub(super) fn writes(&self, name: &str, at: Span) -> R<()> {
+        if self.is_var_before(name, at, self.inner) {
+            let what = format!("a lambda writes `{name}`, a `var` around it");
+            return Err(IrError::error("E-PLACE-CAPTURE", at, what).with_note("a `for` loop may read and write it"));
+        }
+        Ok(())
+    }
+
+    fn is_var_before(&self, name: &str, word: Span, end: usize) -> bool {
+        self.nth(name, word).is_some_and(|i| i < end && self.locals.get(i).is_some_and(|l| l.mutable))
+    }
+
     /// `it` of an argument, or `self` of a claim.
     pub(super) fn push_implicit(&mut self, name: &str, stands_in: Span) {
         self.locals.push(Local { name: name.to_string(), mutable: false, ty: None, bound: stands_in });
@@ -62,7 +112,11 @@ impl Cx {
     /// The local that `name`, the word at `word`, means: one of the same file, since a kind's template and a use of it
     /// do not see each other's.
     pub(super) fn local(&self, name: &str, word: Span) -> Option<&Local> {
-        self.locals.iter().rev().find(|l| l.name == name && l.bound.file == word.file)
+        self.nth(name, word).and_then(|i| self.locals.get(i))
+    }
+
+    fn nth(&self, name: &str, word: Span) -> Option<usize> {
+        self.locals.iter().rposition(|l| l.name == name && l.bound.file == word.file)
     }
 
     pub(crate) fn is_local(&self, name: &str, word: Span) -> bool {

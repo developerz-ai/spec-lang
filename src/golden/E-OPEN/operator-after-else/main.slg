@@ -1,0 +1,9 @@
+// Without brackets this reads two ways: the count or 1, and the count or 0 with 1 more.
+state seen: Map[Text, Int] = Map();
+rule see(w: Text) = { seen[w] = seen[w] else 0 + 1; } //~ E-OPEN
+fn many(w: Text) -> Bool = seen[w] else 0 > 3; //~ E-OPEN
+fn most(w: Text) -> Int = seen[w] else 2 * 3 + 1; //~ E-OPEN
+rule look(w: Text) = { seen[w] = (seen[w] else 0) + 1; }
+rule start(w: Text) = { seen[w] = seen[w] else (0 + 1); }
+fn or_less(w: Text) -> Int = seen[w] else -1;
+fn or_first(w: Text) -> Int = seen[w] else seen["{w}s"] else [1, 2].sum();

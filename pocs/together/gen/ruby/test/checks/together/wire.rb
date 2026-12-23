@@ -6,7 +6,7 @@ module Checks
   module TogetherWireChecks
     SUITE = Spec::Testing.suite
 
-    # test what_is_said_is_heard (together/wire.slg:132)
+    # test what_is_said_is_heard (together/wire.slg:135)
     # @why what one program writes another reads, whatever was typed
     def self.what_is_said_is_heard(c)
       Spec.assert(Together::Wire.heard(Together::Wire.say(c)) == c)
@@ -18,7 +18,7 @@ module Checks
       params: [SUITE.argument("c", -> { Together::Model::Change })]
     )
 
-    # test a_change_is_one_line (together/wire.slg:137)
+    # test a_change_is_one_line (together/wire.slg:140)
     # @why one change is one line
     def self.a_change_is_one_line(c)
       Spec.assert(!Together::Wire.say(c).include?("\n") && !Together::Wire.say(c).include?("\r"))

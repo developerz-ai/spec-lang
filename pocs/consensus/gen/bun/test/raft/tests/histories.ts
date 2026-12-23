@@ -8,7 +8,7 @@ import * as histories from "../../../src/raft/tests/histories.ts";
 import * as rt from "../../../src/runtime/index.ts";
 import * as check from "../../support/checks.ts";
 
-/** test a_majority_makes_a_leader (raft/tests/histories.slg:39) */
+/** test a_majority_makes_a_leader (raft/tests/histories.slg:42) */
 export function aMajorityMakesALeader(_w: World): null {
   const asked = cluster.after(cluster.start(), cluster.Move.make("TimeOut", [1n]));
   check.assert(
@@ -29,7 +29,7 @@ export function aMajorityMakesALeader(_w: World): null {
   return null;
 }
 
-/** test an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:66) */
+/** test an_older_entry_on_a_majority_is_not_committed (raft/tests/histories.slg:71) */
 export function anOlderEntryOnAMajorityIsNotCommitted(_w: World): null {
   const c = histories.figure8C();
   check.assert(
@@ -50,7 +50,7 @@ export function anOlderEntryOnAMajorityIsNotCommitted(_w: World): null {
   return null;
 }
 
-/** test an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:78) */
+/** test an_entry_of_its_own_term_commits_the_older_one (raft/tests/histories.slg:83) */
 export function anEntryOfItsOwnTermCommitsTheOlderOne(_w: World): null {
   const e = rt.fold(
     [2n, 3n],
@@ -63,7 +63,7 @@ export function anEntryOfItsOwnTermCommitsTheOlderOne(_w: World): null {
   return null;
 }
 
-/** test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:93): S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1 */
+/** test a_new_leader_waits_before_it_changes_the_cluster (raft/tests/histories.slg:99): S2 may not remove S1 before it has committed something itself, since S1 may still be adding S5: the correction of D§4.1 */
 export function aNewLeaderWaitsBeforeItChangesTheCluster(_w: World): null {
   const two = histories.twoLeadersApart();
   check.assert(

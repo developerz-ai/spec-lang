@@ -64,6 +64,7 @@ pub fn entry(e: Entry) -> Text = match e.what {
   "1 2 3 append 0 0 0 1" -> fail NotAMessage,
   "1 2 99999999999999999999999999999999999999999 yes" -> fail NotAMessage,
 )
+@fails(NotAMessage)
 pub fn read(line: Text) -> Message = {
   let m = parsed(line.split(" ")) else fail NotAMessage;
   if written(m) != line { fail NotAMessage; }

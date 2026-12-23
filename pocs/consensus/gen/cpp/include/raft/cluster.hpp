@@ -94,12 +94,12 @@ struct World {
 bool valid(const World& value);
 
 // few, so that what one server knows and the others do not lasts for a while
-// type raft.cluster.Arrivals (raft/cluster.slg:105)
+// type raft.cluster.Arrivals (raft/cluster.slg:106)
 using Arrivals = rt::List<slg_program::raft::cluster::Pick>;
 // Whether a value conforms to Arrivals: its claims and its fields'.
 bool valid_arrivals(const Arrivals& value);
 
-// const raft.cluster.START (raft/cluster.slg:101)
+// const raft.cluster.START (raft/cluster.slg:102)
 const slg_program::raft::cluster::World& START();
 
 // fn raft.cluster.founded (raft/cluster.slg:40)
@@ -111,13 +111,13 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
                                         const slg_program::raft::cluster::Move& move);
 
 // whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
-// fn raft.cluster.led (raft/cluster.slg:97)
+// fn raft.cluster.led (raft/cluster.slg:98)
 slg_program::raft::model::ServerNo led(
     const rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>& servers,
     slg_program::raft::model::ServerNo near);
 
 // one thing happens, and then some of what is under way arrives: most of what happens to servers is messages
-// rule raft.cluster.happens (raft/cluster.slg:108)
+// rule raft.cluster.happens (raft/cluster.slg:109)
 rt::List<slg_program::raft::model::Message> happens(program::Machine& ctx, const slg_program::raft::cluster::Move& what,
                                                     const slg_program::raft::cluster::Arrivals& arrivals);
 

@@ -10,7 +10,7 @@ use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
-use crate::ty::{Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
+use crate::ty::{Brand, Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -56,6 +56,12 @@ impl Lowerer {
                         ));
                     };
                     return Ok(Ty::Trace(TraceSet { rules: self.rule_set(m, &arg.value)?, writers: Vec::new() }));
+                }
+                if name == "Id" && !self.is_declared(m, base) {
+                    let [ast::Arg { name: None, value, .. }] = args.as_slice() else {
+                        return Err(IrError::error("E-TYPE-ARITY", e.span, "`Id[...]` takes what it is an id of"));
+                    };
+                    return Ok(Ty::Id(self.brand(m, value)?));
                 }
                 if let Some(n) = args.iter().find_map(|a| a.name.as_ref()) {
                     let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
@@ -220,6 +226,29 @@ impl Lowerer {
     }
 
     /// The type called `e`, which takes no type arguments.
+    fn is_declared(&self, m: ModuleId, e: &ast::Expr) -> bool {
+        self.binding_of(&Cx::new(m, BodyKind::Value), e).is_some()
+    }
+
+    /// What `Id[..]` is an id of: a type parameter, a declared type, or a name that no type has.
+    fn brand(&mut self, m: ModuleId, e: &ast::Expr) -> R<Brand> {
+        if let Some(i) = e.as_name().and_then(|n| self.generics.iter().position(|g| g.name == n)) {
+            self.record(e.span, NameTarget::Local(self.generics[i].span));
+            return Ok(Brand::Param(next_id(i)));
+        }
+        let kind = || {
+            let text = self.prog.snippet(e.span);
+            IrError::error("E-NAME-KIND", e.span, format!("`{text}` names nothing that has ids"))
+                .with_expected("the name of a type, or a new one: `Id[User]`", text)
+        };
+        match (self.binding_of(&Cx::new(m, BodyKind::Value), e), e.as_name()) {
+            (Some(Ok(Binding::Decl(DeclRef::Type(t)))), _) => Ok(Brand::Type(t)),
+            (Some(Err(d)), _) => Err(d),
+            (None, Some(n)) if n.starts_with(char::is_uppercase) && !is_built_in(n) => Ok(Brand::Name(n.to_string())),
+            _ => Err(kind()),
+        }
+    }
+
     fn whole_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let ty = self.named_ty(m, e)?;
         if let Ty::Named(t, _) = &ty {
@@ -247,6 +276,10 @@ impl Lowerer {
             },
         }
     }
+}
+
+fn is_built_in(name: &str) -> bool {
+    CoreHead::named(name).is_some() || matches!(name, "Bool" | "Option" | "Result" | "Trace" | "Money")
 }
 
 /// A literal and the type it bounds: a whole number, a length of time in nanoseconds, an amount of money, a quantity in

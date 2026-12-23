@@ -49,10 +49,12 @@ pub fn body(at: Vec3) -> Box = geom.around_feet(at, half: body_half);
 
 pub fn crawler_box(c: Crawler) -> Box = geom.around_feet(c.at, half: crawler_half);
 
+@fails(DivByZero)
 pub fn mover_box(m: Mover, t: Int) -> Box =
   geom.shifted(m.home, by: geom.scaled(m.step, k: geom.triangle(t, n: m.span)));
 
 @why("a rider moves exactly as far as its mover did this tick")
+@fails(DivByZero)
 pub fn mover_shift(m: Mover, t: Int) -> Vec3 =
   geom.minus(mover_box(m, t: t).lo, b: mover_box(m, t: t - 1).lo);
 

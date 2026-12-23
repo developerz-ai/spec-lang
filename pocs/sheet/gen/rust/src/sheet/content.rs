@@ -118,7 +118,7 @@ pub fn text(c: &Content) -> R<String> {
 
 /// what a content that reads nothing is worth by itself
 ///
-/// Fn `sheet.content.alone`, `sheet/content.slg:68`.
+/// Fn `sheet.content.alone`, `sheet/content.slg:69`.
 pub fn alone(c: &Content) -> R<crate::sheet::value::Value> {
     Ok(
         match c {

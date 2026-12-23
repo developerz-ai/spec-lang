@@ -184,11 +184,15 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::FloatPow
         | Prim::ArrayIndex => fx.stops = true,
         Prim::IntDivRound | Prim::ExactDiv => {
-            fx.fail("DivByZero");
+            if int(0).is_none_or(|by| by == 0) {
+                fx.fail("DivByZero");
+            }
             fx.stops = true;
         }
         Prim::IntSplit => {
-            fx.fail("DivByZero");
+            if int(0).is_none_or(|by| by == 0) {
+                fx.fail("DivByZero");
+            }
             (fx.stops, fx.allocates) = (true, true);
         }
         Prim::FloatRound | Prim::FloatExact => {

@@ -137,7 +137,7 @@ pub fn number(t: &str) -> R<Int> {
 
 /// sites and changes are counted from 1
 ///
-/// Fn `together.wire.counted`, `together/wire.slg:79`.
+/// Fn `together.wire.counted`, `together/wire.slg:80`.
 pub fn counted(t: &str) -> R<Int> {
     let n: Int = number(t)?;
     if n < 1 {
@@ -146,7 +146,7 @@ pub fn counted(t: &str) -> R<Int> {
     Ok(n)
 }
 
-/// Fn `together.wire.name_of`, `together/wire.slg:87`.
+/// Fn `together.wire.name_of`, `together/wire.slg:89`.
 pub fn name_of(parts: &[String]) -> R<crate::together::model::Name> {
     crate::together::model::Name::new(
         counted(rt::list::at(parts, 0)?)?,
@@ -154,18 +154,18 @@ pub fn name_of(parts: &[String]) -> R<crate::together::model::Name> {
     )
 }
 
-/// Fn `together.wire.key_of`, `together/wire.slg:89`.
+/// Fn `together.wire.key_of`, `together/wire.slg:91`.
 pub fn key_of(t: &str) -> R<crate::together::model::Key> {
     let parts: Vec<String> = rt::text::split(t, ".")?;
     crate::together::model::Key::new(name_of(&parts)?, number(rt::list::at(&parts, 2)?)?)
 }
 
-/// Fn `together.wire.end_of`, `together/wire.slg:94`.
+/// Fn `together.wire.end_of`, `together/wire.slg:96`.
 pub fn end_of(t: &str) -> R<Opt<crate::together::model::Key>> {
     Ok(if t == "-" { Opt::None } else { Opt::Some(key_of(t)?) })
 }
 
-/// Fn `together.wire.keys_of`, `together/wire.slg:96`.
+/// Fn `together.wire.keys_of`, `together/wire.slg:98`.
 pub fn keys_of(t: &str) -> R<Vec<crate::together::model::Key>> {
     Ok(
         if t == "-" {
@@ -179,7 +179,7 @@ pub fn keys_of(t: &str) -> R<Vec<crate::together::model::Key>> {
     )
 }
 
-/// Fn `together.wire.act_of`, `together/wire.slg:98`.
+/// Fn `together.wire.act_of`, `together/wire.slg:100`.
 pub fn act_of(word: &str, rest: &[String]) -> R<crate::together::model::Act> {
     if word == "undo" {
         return crate::together::model::Act::new_undo(counted(rt::list::at(rest, 0)?)?);
@@ -200,7 +200,7 @@ pub fn act_of(word: &str, rest: &[String]) -> R<crate::together::model::Act> {
 
 /// a line that is no change, or one that `say` would have written differently, is refused whole
 ///
-/// Fn `together.wire.heard`, `together/wire.slg:110`.
+/// Fn `together.wire.heard`, `together/wire.slg:112`.
 pub fn heard(line: &str) -> R<crate::together::model::Change> {
     let words: Vec<String> = rt::text::split(line, " ")?;
     let c: crate::together::model::Change = match rt::handled(
@@ -220,7 +220,7 @@ pub fn heard(line: &str) -> R<crate::together::model::Change> {
 
 /// what one program writes another reads, whatever was typed
 ///
-/// Test `together.wire.what_is_said_is_heard`, `together/wire.slg:132`.
+/// Test `together.wire.what_is_said_is_heard`, `together/wire.slg:135`.
 pub fn what_is_said_is_heard(
     _m: &mut Machine,
     c: crate::together::model::Change,
@@ -232,7 +232,7 @@ pub fn what_is_said_is_heard(
 
 /// one change is one line
 ///
-/// Test `together.wire.a_change_is_one_line`, `together/wire.slg:137`.
+/// Test `together.wire.a_change_is_one_line`, `together/wire.slg:140`.
 pub fn a_change_is_one_line(
     _m: &mut Machine,
     c: crate::together::model::Change,

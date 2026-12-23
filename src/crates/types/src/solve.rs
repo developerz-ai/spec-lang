@@ -170,7 +170,8 @@ impl Solver {
                 Some(found) => self.make_one(&found, other),
                 None => self.solve(*v, other),
             },
-            (Type::Option(x), Type::Option(y))
+            (Type::Id(x), Type::Id(y))
+            | (Type::Option(x), Type::Option(y))
             | (Type::List(x), Type::List(y))
             | (Type::Set(x), Type::Set(y))
             | (Type::RangeOf(x), Type::RangeOf(y))

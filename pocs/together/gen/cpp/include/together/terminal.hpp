@@ -28,32 +28,32 @@ void edit(program::Machine& ctx, slg_program::together::shared::Count at, slg_pr
           const rt::Text& add);
 
 // one's own last step back, whatever others did since
-// rule together.terminal.undo (together/terminal.slg:41)
+// rule together.terminal.undo (together/terminal.slg:42)
 // @on(cli("undo"))
 void undo(program::Machine& ctx);
 
 // and forward again
-// rule together.terminal.redo (together/terminal.slg:51)
+// rule together.terminal.redo (together/terminal.slg:53)
 // @on(cli("redo"))
 void redo(program::Machine& ctx);
 
 // what others printed, in any order and as often as one likes; one line that is no change refuses them all
-// rule together.terminal.hear (together/terminal.slg:61)
+// rule together.terminal.hear (together/terminal.slg:64)
 // @on(cli("hear"))
 void hear(program::Machine& ctx, const rt::Text& lines);
 
 // everything heard so far, for somebody who missed it
-// rule together.terminal.say (together/terminal.slg:74)
+// rule together.terminal.say (together/terminal.slg:78)
 // @on(cli("say"))
 void say(program::Machine& ctx);
 
 // the text as this person reads it
-// rule together.terminal.show (together/terminal.slg:82)
+// rule together.terminal.show (together/terminal.slg:86)
 // @on(cli("show"))
 void show_(program::Machine& ctx);
 
 // a whole history at once, by itself: how the vectors are judged
-// rule together.terminal.play (together/terminal.slg:89)
+// rule together.terminal.play (together/terminal.slg:94)
 // @on(cli("play"))
 void play(program::Machine& ctx, const rt::Text& told);
 

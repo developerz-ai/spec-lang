@@ -17,7 +17,7 @@ impl Interp<'_> {
         e: &Expr,
         callee: Callee,
         targs: &[TyArg],
-        args: &[Option<Expr>],
+        args: &Args,
     ) -> Halted<Value> {
         let span = e.span;
         let targs = match callee {
@@ -25,13 +25,7 @@ impl Interp<'_> {
             Callee::Record(_) | Callee::Variant(..) => self.parts_of(env, e),
             _ => env.found(self.typed.inst(e)),
         };
-        let mut vals = Vec::with_capacity(args.len());
-        for a in args {
-            vals.push(match a {
-                Some(x) => Some(self.eval(env, x)?),
-                None => None,
-            });
-        }
+        let vals = self.eval_args(env, args)?;
         match callee {
             Callee::Fn(f) => self.call_fn(f, &targs, vals),
             Callee::Rule(r) => {
@@ -65,6 +59,17 @@ impl Interp<'_> {
             Callee::Word(w) => self.word(w, vals, span),
             Callee::OnType(w, op) => self.on_type(w, op, vals, span),
         }
+    }
+
+    /// The arguments by parameter, `None` for one that takes its default. They run in the order they are written.
+    pub(crate) fn eval_args(&mut self, env: &mut Env, args: &Args) -> Halted<Vec<Option<Value>>> {
+        let mut out = vec![None; args.len()];
+        for i in args.written().iter().map(|i| *i as usize) {
+            if let (Some(slot), Some(Some(x))) = (out.get_mut(i), args.get(i)) {
+                *slot = Some(self.eval(env, x)?);
+            }
+        }
+        Ok(out)
     }
 
     /// The type arguments of the declared type that `e` gives.

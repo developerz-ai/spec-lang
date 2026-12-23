@@ -144,7 +144,7 @@ module Together
       nil
     end
 
-    # rule pointed (together/page.slg:105)
+    # rule pointed (together/page.slg:106)
     # @why the caret went somewhere else, and nothing was typed
     def self.pointed(side, at)
       Side.check(side, "argument `side`")
@@ -155,7 +155,7 @@ module Together
       nil
     end
 
-    # rule undo (together/page.slg:113)
+    # rule undo (together/page.slg:114)
     # @why one's own last step back, whatever the other did since
     def self.undo(side)
       Side.check(side, "argument `side`")
@@ -163,7 +163,7 @@ module Together
       nil
     end
 
-    # rule redo (together/page.slg:119)
+    # rule redo (together/page.slg:121)
     # @why and forward again
     def self.redo_(side)
       Side.check(side, "argument `side`")
@@ -171,18 +171,18 @@ module Together
       nil
     end
 
-    # rule flip (together/page.slg:125)
+    # rule flip (together/page.slg:128)
     # @why cut, or joined again: then all that was held back comes at once
     def self.flip
       self.table = settled(table.with(apart: !table.apart))
       nil
     end
 
-    # fn text (together/page.slg:133)
+    # fn text (together/page.slg:137)
     # @why what the box of one side holds
     def self.text(side) = Together::Shared.text(pane(side).desk.text)
 
-    # fn caret_at (together/page.slg:136)
+    # fn caret_at (together/page.slg:140)
     # @why where the caret of one side stands: behind its character, or where that was
     def self.caret_at(side)
       Together::Shared::Count.check(
@@ -203,14 +203,14 @@ module Together
       )
     end
 
-    # fn is_apart (together/page.slg:147)
+    # fn is_apart (together/page.slg:152)
     def self.is_apart = table.apart
 
-    # fn held_back (together/page.slg:149)
+    # fn held_back (together/page.slg:154)
     # @why what waits for the wire on its way to one side, as it will go over it
     def self.held_back(side) = pane(side).coming.map { |it| Together::Wire.say(it) }
 
-    # type Piece (together/page.slg:152)
+    # type Piece (together/page.slg:157)
     # @why neighbours of one hand, in the text or out of it
     Piece = Data.define(:text, :by, :gone) do
       extend Spec::Record
@@ -223,7 +223,7 @@ module Together
       end
     end
 
-    # fn pieces (together/page.slg:155)
+    # fn pieces (together/page.slg:160)
     # @why who typed what, and what was erased and still marks its place
     def self.pieces(side)
       all = pane(side).desk.text
@@ -235,7 +235,7 @@ module Together
       end
     end
 
-    # fn joined (together/page.slg:167)
+    # fn joined (together/page.slg:172)
     def self.joined(done, p)
       if done.size == 0
         return [p]

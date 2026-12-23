@@ -47,6 +47,7 @@ impl Lowerer {
             guards.push(self.guard_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
         }
         let (uses, entries) = self.uses_of(m, &mut cx, &decl.notes)?;
+        let fails = self.errors_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
         let retry = self.retries_of(r, m, decl)?;
         let within = self.within_of(m, decl)?;
@@ -71,6 +72,7 @@ impl Lowerer {
         x.guards = guards;
         x.uses = uses;
         x.entries = entries;
+        x.fails = fails;
         x.triggers = triggers;
         x.retry = retry;
         x.budget.within = within;

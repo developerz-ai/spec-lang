@@ -111,11 +111,11 @@ void play(program::Machine& ctx, const slg_program::sheet::tests::corner::Spot& 
           const slg_program::sheet::tests::corner::Typed& what);
 
 // an empty line comes into the corner, or before what follows it
-// rule sheet.tests.corner.insert (sheet/tests/corner.slg:58)
+// rule sheet.tests.corner.insert (sheet/tests/corner.slg:59)
 void insert(program::Machine& ctx, const slg_program::sheet::tests::corner::Near& near);
 
 // a line of the corner goes, or the one after it
-// rule sheet.tests.corner.delete (sheet/tests/corner.slg:66)
+// rule sheet.tests.corner.delete (sheet/tests/corner.slg:68)
 void delete_(program::Machine& ctx, const slg_program::sheet::tests::corner::Near& near);
 
 }  // namespace slg_program::sheet::tests::corner

@@ -1,2 +1,3 @@
 rule open(@secret token: Text) = { } //~ E-UNSUPPORTED
+type Invite(@pii email: Text); //~ E-UNSUPPORTED
 app Door(@secret rules: [open]); //~ E-UNSUPPORTED

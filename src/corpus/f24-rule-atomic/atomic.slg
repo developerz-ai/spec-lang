@@ -19,6 +19,7 @@ pub rule receive(item: Text, qty: Int) = {
 }
 
 @why("an order ships whole or not at all: no half-picked shelves, no notice for a parcel that never left")
+@fails(OutOfStock, Unknown)
 @uses(stock.write, shipped.write, orders.write, out.write)
 pub rule ship(items: List[Text]) -> Int = {
   orders = orders + 1;
@@ -35,6 +36,7 @@ pub rule ship(items: List[Text]) -> Int = {
 }
 
 @why("shares are whole numbers; a split that cannot be made changes nothing")
+@fails(DivByZero)
 @uses(stock.write, out.write)
 pub rule split(item: Text, ways: Int) -> Int = {
   let have = stock[item];
@@ -46,6 +48,7 @@ pub rule split(item: Text, ways: Int) -> Int = {
 }
 
 @why("an audit that writes its mark first and then finds the fault leaves no mark")
+@fails(OverLimit)
 @uses(stock["audited"].write, orders.write, out.write)
 pub rule audit(limit: Int) = {
   orders = 0;

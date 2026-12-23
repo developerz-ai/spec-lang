@@ -87,7 +87,7 @@ pub fn hear(m: &mut Machine, line: &str) -> R<()> {
 
 /// a client asks for a value to be appended; whoever does not lead sends it on (§5.1)
 ///
-/// Rule `raft.node.ask`, `raft/node.slg:53`.
+/// Rule `raft.node.ask`, `raft/node.slg:54`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn ask(m: &mut Machine, value: Int) -> R<()> {
@@ -104,7 +104,7 @@ pub fn ask(m: &mut Machine, value: Int) -> R<()> {
 
 /// somebody asks for one server more, or one less (D§4.1)
 ///
-/// Rule `raft.node.change`, `raft/node.slg:61`.
+/// Rule `raft.node.change`, `raft/node.slg:62`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn change(m: &mut Machine, who: Int) -> R<()> {
@@ -124,7 +124,7 @@ pub fn change(m: &mut Machine, who: Int) -> R<()> {
 
 /// what this server is, for whoever looks on: its role, its term, how much is committed, and its log
 ///
-/// Rule `raft.node.show`, `raft/node.slg:71`.
+/// Rule `raft.node.show`, `raft/node.slg:73`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn show(m: &mut Machine) -> R<()> {

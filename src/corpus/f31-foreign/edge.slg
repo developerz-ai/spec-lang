@@ -31,6 +31,7 @@ pub rule store(n: Int) -> Int = foreign c "driver#store";
 @why("adds in the program, then tells the device: the telling is the foreign part")
 @uses(total.write, marks.write)
 @guard(n != 0 else Nothing)
+@fails(Negative, TooBig)
 pub rule add(n: -50..=150) -> Int = {
   total = total + n;
   if n > 100 { marks.push(store(n)); }

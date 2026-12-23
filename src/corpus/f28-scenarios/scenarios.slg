@@ -21,6 +21,7 @@ pub rule book() -> Ticket = {
 }
 
 @why("a ticket is paid once, and only a real one")
+@fails(AlreadyPaid, NoTicket)
 @uses(tickets[no].write)
 pub rule pay(no: Int) -> Bool = {
   let t = tickets[no] else fail NoTicket;

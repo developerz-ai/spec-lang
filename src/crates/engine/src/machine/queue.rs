@@ -27,7 +27,7 @@ impl Interp<'_> {
     /// that fails takes back what it asked for.
     pub(crate) fn emit(&mut self, env: &mut Env, event: EventId, args: &Args, _span: Span) -> Halted<Value> {
         let e = self.prog.event(event);
-        let given = args.iter().map(|a| a.as_ref().map(|a| self.eval(env, a)).transpose()).collect::<Halted<_>>()?;
+        let given = self.eval_args(env, args)?;
         let args = Rc::new(self.bind(&e.info, &e.params, given)?.values());
         if e.listeners.is_empty() {
             return Ok(Value::Unit);

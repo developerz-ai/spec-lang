@@ -1,0 +1,2 @@
+type User(name: Text);
+rule open() = { let id: Id[User] = Id.fresh(); } //~ E-UNSUPPORTED

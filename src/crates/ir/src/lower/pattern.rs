@@ -19,7 +19,10 @@ impl Lowerer {
         match &e.kind {
             AK::Name(n) if n == "_" => Ok(Pattern::Wild),
             AK::Name(n) => match self.resolve(cx, n, e.span) {
-                Ok(Named::Local) => Ok(Pattern::Value(Expr::new(ExprKind::Local(Name::new(n)), e.span))),
+                Ok(Named::Local) => {
+                    cx.reads(n, e.span);
+                    Ok(Pattern::Value(Expr::new(ExprKind::Local(Name::new(n)), e.span)))
+                }
                 Ok(Named::Bind(Binding::Variant(ty, tag))) => {
                     Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span })
                 }

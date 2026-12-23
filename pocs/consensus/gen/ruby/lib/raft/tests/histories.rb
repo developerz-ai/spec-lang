@@ -8,7 +8,7 @@ module Raft
       # fn play (raft/tests/histories.slg:13)
       def self.play(w, moves) = moves.reduce(w) { |now, move| Raft::Cluster.after(now, move) }
 
-      # fn talk (raft/tests/histories.slg:16)
+      # fn talk (raft/tests/histories.slg:17)
       # @why all that is under way between two servers arrives, and all they answer to it
       def self.talk(w, a, b)
         Raft::Model::ServerNo.check(b, "argument `b`")
@@ -22,7 +22,7 @@ module Raft
         now
       end
 
-      # fn between (raft/tests/histories.slg:27)
+      # fn between (raft/tests/histories.slg:29)
       def self.between(w, a, b)
         Spec::Ranges.list((0...w.net.size)).select do |i|
           Spec::Lists.at(w.net, i).from == a && Spec::Lists.at(w.net, i).to == b ||
@@ -30,7 +30,7 @@ module Raft
         end
       end
 
-      # fn led_by (raft/tests/histories.slg:30)
+      # fn led_by (raft/tests/histories.slg:32)
       # @why the server stands for election until it does so in this term, and these vote; whoever led before is cut off
       def self.led_by(w, no, term, votes)
         Raft::Model::Term.check(term, "argument `term`")
@@ -42,7 +42,7 @@ module Raft
         votes.reduce(now) { |all, n| talk(all, no, n) }
       end
 
-      # fn terms (raft/tests/histories.slg:37)
+      # fn terms (raft/tests/histories.slg:40)
       def self.terms(w, no)
         Raft::Model::ServerNo.check(no, "argument `no`")
         Spec::Type.list(Raft::Model::Term).check(
@@ -51,7 +51,7 @@ module Raft
         )
       end
 
-      # fn figure_8_b (raft/tests/histories.slg:50)
+      # fn figure_8_b (raft/tests/histories.slg:53)
       # @why figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another
       def self.figure_8_b
         one = led_by(Raft::Cluster.founded(Spec::Sets.of([1, 2, 3, 4, 5])), 1, 1, [2, 3, 4, 5])
@@ -66,7 +66,7 @@ module Raft
         Raft::Cluster.after(led_by(a, 5, 3, [3, 4]), Raft::Cluster::Move::Ask.new(at: 5, value: 3))
       end
 
-      # fn figure_8_c (raft/tests/histories.slg:59)
+      # fn figure_8_c (raft/tests/histories.slg:63)
       # @why figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority
       def self.figure_8_c
         again = led_by(
@@ -80,7 +80,7 @@ module Raft
         end
       end
 
-      # fn two_leaders_apart (raft/tests/histories.slg:85)
+      # fn two_leaders_apart (raft/tests/histories.slg:90)
       # @why the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
       def self.two_leaders_apart
         c = led_by(Raft::Cluster.founded(Spec::Sets.of([1, 2, 3, 4])), 1, 1, [2, 3])

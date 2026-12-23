@@ -12,7 +12,7 @@ export function index(line: readonly model.Cell[], key: model.Key): bigint {
   );
 }
 
-/** fn left_of (together/place.slg:14): what a character was typed after; the line begins one before its first character */
+/** fn left_of (together/place.slg:15): what a character was typed after; the line begins one before its first character */
 export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
   rt.check(model.Cell, c, "argument `c`");
   const subject = c.after;
@@ -26,7 +26,7 @@ export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
   return rt.noMatch();
 }
 
-/** fn right_of (together/place.slg:20): what a character was typed before; the line ends one behind its last character */
+/** fn right_of (together/place.slg:21): what a character was typed before; the line ends one behind its last character */
 export function rightOf(line: readonly model.Cell[], c: model.Cell): bigint {
   rt.check(model.Cell, c, "argument `c`");
   const subject = c.before;
@@ -40,7 +40,7 @@ export function rightOf(line: readonly model.Cell[], c: model.Cell): bigint {
   return rt.noMatch();
 }
 
-/** fn place (together/place.slg:26): the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it */
+/** fn place (together/place.slg:27): the first of the characters it was typed between that it must not stand behind; the paper proves that this keeps apart what two people typed at one place, whichever way they typed it */
 export function place(line: readonly model.Cell[], c: model.Cell): bigint {
   const left = leftOf(line, c);
   const right = rightOf(line, c);

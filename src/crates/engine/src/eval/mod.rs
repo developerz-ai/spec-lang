@@ -232,13 +232,7 @@ impl Interp<'_> {
 
     /// The failure `f` makes: its error, and the data it holds.
     pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
-        let mut data = Vec::with_capacity(f.args.len());
-        for a in f.args.iter() {
-            data.push(match a {
-                Some(x) => Some(self.eval(env, x)?),
-                None => None,
-            });
-        }
+        let data = self.eval_args(env, &f.args)?;
         let data = match f.error.ty.map(|t| &self.prog.ty(t).def) {
             Some(spec_lang_ir::TypeDef::Record(fields)) => self.fields_of(fields, &[], data, f.error.span)?,
             _ => data.into_iter().flatten().collect(),
