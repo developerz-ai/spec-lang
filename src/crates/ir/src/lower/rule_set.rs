@@ -23,6 +23,12 @@ enum Member {
     Set(TypeId, Span),
 }
 
+/// What stands between the bars: rules and sets of them, and states, which only a trace takes.
+struct Members {
+    rules: Vec<Member>,
+    states: Vec<(StateId, Span)>,
+}
+
 impl Lowerer {
     /// Give every declared set its rules, whatever the order of the declarations. A set that reaches itself is
     /// `E-DECL-CYCLE`.
@@ -31,7 +37,11 @@ impl Lowerer {
         for Entry { d, decl, .. } in decls {
             let DeclRef::Type(t) = *d else { continue };
             let (TypeDef::Rules(_), Some(body)) = (&self.prog.ty(t).def, body_expr(decl)) else { continue };
-            match self.members(self.decl_module(*d), body) {
+            let read = self.members(self.decl_module(*d), body).and_then(|x| match x.states.first() {
+                Some((_, at)) => Err(IrError::unsupported(*at, "a state in a set of rules: `Trace[lines]` takes one")),
+                None => Ok(x.rules),
+            });
+            match read {
                 Ok(members) => {
                     open.insert(t, members);
                 }
@@ -69,9 +79,15 @@ impl Lowerer {
         }
     }
 
-    /// `a | b.c | Change`: rules, and those of the sets it names; each rule once, where it is first named.
-    pub(super) fn rule_set(&self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
-        self.rules_of(&self.members(m, e)?)
+    /// `Trace[a | b.c | Change | lines]`: rules, and those of the sets it names; each rule once, where it is first named.
+    /// The rules that write a state are found when every body is read ([`Lowerer::find_writers`]).
+    pub(super) fn trace_set(&self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<TraceSet> {
+        let [arg] = args else {
+            let what = "`Trace[...]` takes one rule set: `Trace[a | b]`";
+            return Err(IrError::error("E-TYPE-ARITY", e.span, what));
+        };
+        let Members { rules, states } = self.members(m, &arg.value)?;
+        Ok(TraceSet { writers: states.into_iter().map(|(s, _)| s).collect(), rules: self.rules_of(&rules)? })
     }
 
     fn rules_of(&self, members: &[Member]) -> R<Vec<RuleId>> {
@@ -95,25 +111,41 @@ impl Lowerer {
         Ok(out)
     }
 
-    fn members(&self, m: ModuleId, e: &ast::Expr) -> R<Vec<Member>> {
+    fn members(&self, m: ModuleId, e: &ast::Expr) -> R<Members> {
         let cx = Cx::new(m, BodyKind::Value);
         let mut alts = Vec::new();
         flatten_bar(e, &mut alts);
-        let one = |a: &ast::Expr| match self.binding_of(&cx, a) {
-            Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => Ok(Member::Rule(r)),
-            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => match &self.prog.ty(t).def {
-                TypeDef::Rules(_) => Ok(Member::Set(t, a.span)),
-                _ => {
-                    Err(IrError::error("E-NAME-KIND", a.span, "a trace names rules or rule sets, not a type of values"))
-                }
-            },
-            Some(Ok(_)) => Err(IrError::error("E-NAME-KIND", a.span, "not a rule")),
-            Some(Err(d)) => Err(d),
-            None => match a.as_name() {
-                Some(n) => Err(self.unknown_name(&cx, n, a.span)),
-                None => Err(IrError::unsupported(a.span, "this member of a rule set")),
-            },
+        let state = |b| match self.scopes.as_value(b) {
+            Binding::Decl(DeclRef::State(s)) => Some(s),
+            _ => None,
         };
-        alts.into_iter().map(one).collect()
+        let mut out = Members { rules: Vec::new(), states: Vec::new() };
+        for a in alts {
+            let bound = match self.binding_of(&cx, a) {
+                Some(bound) => bound?,
+                None => {
+                    return Err(match a.as_name() {
+                        Some(n) => self.unknown_name(&cx, n, a.span),
+                        None => IrError::unsupported(a.span, "this member of a rule set"),
+                    });
+                }
+            };
+            match bound {
+                Binding::Decl(DeclRef::Rule(r)) => out.rules.push(Member::Rule(r)),
+                Binding::Decl(DeclRef::Type(t)) if matches!(self.prog.ty(t).def, TypeDef::Rules(_)) => {
+                    out.rules.push(Member::Set(t, a.span));
+                }
+                // A state, or `Trace[Seat]`, the name of a use that is a type and a state.
+                bound => match (state(bound), bound) {
+                    (Some(s), _) => out.states.push((s, a.span)),
+                    (None, Binding::Decl(DeclRef::Type(_))) => {
+                        let what = "a trace names rules, rule sets or states, not a type of values";
+                        return Err(IrError::error("E-NAME-KIND", a.span, what));
+                    }
+                    (None, _) => return Err(IrError::error("E-NAME-KIND", a.span, "neither a rule nor a state")),
+                },
+            }
+        }
+        Ok(out)
     }
 }

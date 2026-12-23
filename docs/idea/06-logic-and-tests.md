@@ -81,6 +81,8 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 **A law without a trace speaks of values.** `law undo_restores(t: Text, e: Edit) = ...` is a property in one claim: it holds of every value its parameters may have, and it is drawn, shrunk and reported as a `test` with parameters is. It reads no state. One without a parameter says something of constants, and is asked once.
 
+**A law about a state asks of whoever writes it.** `Trace[lines]` is the trace of every rule that writes the state `lines`: itself, or through what it calls, starts or emits. A private rule that others call counts through them. So the law holds the rule that is written next month to the same, and its author need not know the law ([014](../decisions/014-a-trace-of-a-state.md)). A state that no rule writes is `E-VACUOUS`.
+
 **A law over two traces compares two runs.** `law isolated(a: Trace[bill | open], b: Trace[bill | open], o: Org) = ... implies ...` says what holds of any two runs of the same rules from one start. `a` is a trace like any other, and `b` is `a` with one to four of its choices left out, changed or added, because two traces drawn apart look alike to nobody. The report counts in how many pairs the left side of `implies` held, and the counterexample is the two side by side ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). It narrows no start and binds no stored world.
 
 **A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.

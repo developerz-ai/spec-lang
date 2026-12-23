@@ -15,3 +15,4 @@ One record per one-way door: what was chosen, what was rejected, when to reopen.
 - [011 Writes name their entries](011-writes-name-their-entries.md)
 - [012 A kind is a template](012-a-kind-is-a-template.md)
 - [013 A law over two traces is searched](013-a-law-over-two-traces-is-searched.md)
+- [014 A trace of a state is every rule that writes it](014-a-trace-of-a-state.md)

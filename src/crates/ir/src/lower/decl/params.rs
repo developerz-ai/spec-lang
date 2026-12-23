@@ -49,7 +49,15 @@ impl Lowerer {
             };
             let (mode, ty) = mode_of(ty);
             may_be(decl, p, mode)?;
-            let ty = self.lower_ty(m, ty)?;
+            let ty = match &ty.kind {
+                // `t: Trace[lines]`: here a trace may name a state too.
+                ast::ExprKind::Index(of, args)
+                    if of.as_name() == Some("Trace") && matches!(decl.kind.dotted().as_str(), "law" | "fn") =>
+                {
+                    Ty::Trace(self.trace_set(m, ty, args)?)
+                }
+                _ => self.lower_ty(m, ty)?,
+            };
             if mode == Mode::Own {
                 ownable(&ty, p.span)?;
             }

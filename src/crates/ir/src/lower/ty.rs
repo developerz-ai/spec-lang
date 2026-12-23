@@ -10,7 +10,7 @@ use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
-use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
+use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Ty, TyArg, dim_text};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -48,14 +48,12 @@ impl Lowerer {
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
                 if name == "Trace" {
-                    let [arg] = args.as_slice() else {
-                        return Err(IrError::error(
-                            "E-TYPE-ARITY",
-                            e.span,
-                            "`Trace[...]` takes one rule set: `Trace[a | b]`",
-                        ));
-                    };
-                    return Ok(Ty::Trace(TraceSet { rules: self.rule_set(m, &arg.value)?, writers: Vec::new() }));
+                    let set = self.trace_set(m, e, args)?;
+                    if !set.writers.is_empty() {
+                        let what = "a trace of a state that is no parameter of a law or a `fn`";
+                        return Err(IrError::unsupported(e.span, what));
+                    }
+                    return Ok(Ty::Trace(set));
                 }
                 if name == "Id" && !self.is_declared(m, base) {
                     let [ast::Arg { name: None, value, .. }] = args.as_slice() else {

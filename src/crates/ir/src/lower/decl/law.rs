@@ -29,32 +29,14 @@ impl Lowerer {
             return Err(IrError::error("E-TYPE-MISMATCH", third.span, what)
                 .with_expected("at most 2 trace parameters", traces.len().to_string()));
         }
-        if let [(a, first), (b, second)] = traces[..] {
-            self.same_rules(m, (a, first), (b, second))?;
+        // Which rules write a state is known when every body is read: such a pair is compared then.
+        if let [a, b] = traces[..]
+            && traces.iter().all(|(_, set)| set.writers.is_empty())
+        {
+            self.same_rules(m, a, b)?;
         }
         self.prog.laws[l.index()].params = params;
         Ok(())
-    }
-
-    /// A law over two traces compares two runs of one thing: both name the same rules, in any order.
-    fn same_rules(&self, m: ModuleId, (a, first): (&Param, &TraceSet), (b, second): (&Param, &TraceSet)) -> R<()> {
-        let lone = |set: &TraceSet, other: &TraceSet| set.rules.iter().copied().find(|r| !other.rules.contains(r));
-        let (has, lacks, rule) = match (lone(first, second), lone(second, first)) {
-            (Some(rule), _) => (a, b, rule),
-            (None, Some(rule)) => (b, a, rule),
-            (None, None) => return Ok(()),
-        };
-        let rule = self
-            .prog
-            .name_in(m, DeclRef::Rule(rule))
-            .unwrap_or_else(|| self.prog.qualified(&self.prog.rule(rule).info));
-        let what = format!("`{}` traces `{rule}` and `{}` does not", has.name, lacks.name);
-        // The first as the second would say it.
-        let (written, wanted) =
-            (self.prog.snippet(b.span), self.prog.snippet(a.span).trim_start_matches(a.name.as_str()));
-        Err(IrError::error("E-TYPE-MISMATCH", b.span, what)
-            .with_expected(format!("{}{wanted}", b.name), written)
-            .with_note("a law over two traces compares two runs of the same rules"))
     }
 
     pub(super) fn law_body(&mut self, l: LawId, m: ModuleId, decl: &ast::Decl) -> R<()> {

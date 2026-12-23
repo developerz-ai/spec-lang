@@ -1,0 +1,38 @@
+use shelves;
+
+@unique(row, place)
+@unique(name)
+pub table Seat(no: 1..=9, row: 1..=3, place: 1..=3, name: Text);
+
+@why("one seat, and nobody on it yet")
+@uses(Seat[no].write)
+@guard(not (no in Seat) else Taken)
+@guard(Seat.values.all(s => s.name != name and (s.row != row or s.place != place)) else Alike)
+pub rule put(no: 1..=9, row: 1..=3, place: 1..=3, name: Text) = {
+  Seat[no] = Seat(no, row: row, place: place, name: name);
+}
+
+@why("a seat may be called otherwise")
+@uses(Seat[no].write)
+@guard(no in Seat else NoSuchSeat)
+@guard(Seat.values.all(s => s.name != name) else Alike)
+pub rule call(no: 1..=9, name: Text) = {
+  Seat[no].name = name;
+}
+
+@why("a seat goes, and its name is free again")
+@uses(Seat[no].write)
+pub rule take_away(no: 1..=9) = {
+  Seat.remove(no);
+}
+
+test seats_are_told_apart = {
+  put(1, row: 1, place: 1, name: "a");
+  put(2, row: 1, place: 1, name: "b") -> fail Alike;
+  put(2, row: 1, place: 2, name: "a") -> fail Alike;
+  put(2, row: 1, place: 2, name: "b");
+  call(2, name: "a") -> fail Alike;
+  take_away(1);
+  call(2, name: "a");
+  assert Seat.values.map(it.name) == ["a"];
+}

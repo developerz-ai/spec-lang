@@ -4,6 +4,7 @@
 
 mod support;
 
+use spec_lang_ir::laws::from_outside;
 use spec_lang_ir::refs::{RefKind, Target, decl_refs, refs_of, world_reads};
 use spec_lang_ir::*;
 use std::collections::BTreeSet;
@@ -61,11 +62,19 @@ fn the_graph_is_what_the_words_say() {
             let use_of = |to: &DeclRef| {
                 p.expansion(*to).and_then(Expansion::decl).filter(|d| p.info(*d).name == p.info(*to).name)
             };
+            // `Trace[lines]` of a state stands for rules that no word of the law names.
+            let of_state = matches!(d, DeclRef::Law(_)) && named.iter().any(|to| matches!(to, DeclRef::State(_)));
+            let outside = if of_state { from_outside(&p) } else { BTreeSet::new() };
             for to in &graph {
+                let is_traced = matches!(to, DeclRef::Rule(r) if outside.contains(r));
                 let is_named = named.contains(to) || use_of(to).is_some_and(|d| named.contains(&d));
                 // Which member `x.f()` calls only a type tells, so each of that name is in the graph.
                 let is_member = p.info(*to).owner.is_some();
-                assert!(is_named || is_member || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
+                assert!(
+                    is_named || is_member || is_traced || rules.contains(to),
+                    "{name}: no word names {}",
+                    p.info(*to).name
+                );
             }
             // A rule set is gone from the IR of a trace, and an effect of `@uses` is not in the IR of a body.
             // A word may be named in a note alone, `@store(file("x"))`, which is data.

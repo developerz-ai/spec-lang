@@ -42,6 +42,7 @@ mod theirs;
 mod ty;
 mod uses;
 mod walk;
+mod writers;
 
 use self::core::{CORE, CoreSource};
 pub use self::decl::variant_written;
@@ -289,6 +290,7 @@ impl Lowerer {
             self.check_app_triggers();
             self.check_decl_cycles();
             self.find_entry_moves();
+            self.find_writers();
         }
         if self.errors.is_empty() {
             self.start_states();

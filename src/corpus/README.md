@@ -62,6 +62,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `laws-with-a-premise-that-fails` | 14 (5 fail, 1 blocked) | in a law what stands left of `implies` and fails is false, with the names it binds; not in a test, not on the right side, not a hole |
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
 | `laws-where-they-start` | 14 (4 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of; a rule that only rules call leads to no start, and is no writer that a law has to trace |
+| `laws-of-a-state` | 3 | `Trace[lines]` of a state: a rule that writes it, one that does so through a private rule, one that emits what a listener writes, and the listener |
 | `map-entries` | 12 | `m.entries`: records of the core in key order, sorted, looped over, after `group_by` |
 | `laws-given-a-world` | 11 (5 fail) | a `@given` on a law: every trace starts there and none elsewhere, with the clock it sets and the runs it left waiting; false there without a step; it keeps no trace of another law from starting where it is false |
 | `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |
@@ -172,6 +173,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-remembers` | 2 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
 | `vocab-systems` | 2 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have |
 | `vocab-lent` | 3 | the same, and the rows that the use says are `mut` are lent to that part; the LIR and the printers refuse it |
+| `vocab-table` | 4 | a kind whose laws ask of every rule that writes its rows: each under its own number, and no two alike in what `@unique` names |
 | `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
 | `vocab-ml-hash` | 13 | which of 10,000 parts a key is in, and on which side of a share: `ml.bucket` and `ml.is_for_training`, held to values of another program |

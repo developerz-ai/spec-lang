@@ -168,6 +168,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Tests** | | |
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
+| a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
+| `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | a `law` over two traces of the same rules; the engine and the evaluator run it, the printers refuse it; where more happens than calls the evaluator refuses it too | yes | laws-over-two-traces |
 | `tasks.drain`, `tasks.dead`; C++ refuses them | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate`; the engine runs them, the printers refuse them | yes | world-crash |

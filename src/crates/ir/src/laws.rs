@@ -7,7 +7,7 @@ use crate::program::*;
 use crate::refs::{RefKind, Refs, Target};
 use crate::ty::TraceSet;
 use crate::visit::{reaches_foreign, walk_expr};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether a law that holds of a trace holds of every prefix of it.
 ///
@@ -122,6 +122,22 @@ pub fn beside(p: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
 /// The rules that may be called from outside and write a state of `states`, themselves or through what they call.
 pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
     rules(p).zip(all_writes(&Refs::of(p))).filter(|(_, w)| !w.is_disjoint(states)).map(|(r, _)| r).collect()
+}
+
+/// For each of `states` the rules that `Trace[lines]` calls: those from outside that write it themselves, or through what
+/// they call, start or emit.
+pub(crate) fn traced_writers(p: &Program, states: &BTreeSet<StateId>) -> BTreeMap<StateId, Vec<RuleId>> {
+    let mut out: BTreeMap<StateId, Vec<RuleId>> = BTreeMap::new();
+    if states.is_empty() {
+        return out;
+    }
+    let refs = Refs::of(p);
+    for r in outside(&refs) {
+        let caused = p.caused_by(&TraceSet { rules: vec![r], writers: Vec::new() });
+        let written: BTreeSet<StateId> = caused.into_iter().flat_map(|r| writes(&refs, r)).collect();
+        written.intersection(states).for_each(|s| out.entry(*s).or_default().push(r));
+    }
+    out
 }
 
 /// What a call of each rule writes, by rule. Nothing for one that only others call: what it writes they write, and each

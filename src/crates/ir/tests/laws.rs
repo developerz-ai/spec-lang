@@ -361,3 +361,54 @@ fn a_rule_that_only_rules_call_builds_no_start() {
         assert_eq!(got, want, "{rules} with {traced}");
     }
 }
+
+/// The rules that the trace of the law `l` calls, by name.
+fn traced(p: &Program) -> Vec<String> {
+    let (_, set) = p.law(law(p, "m.l")).trace().unwrap();
+    assert!(set.writers.is_empty(), "a finished program has rules only");
+    set.rules.iter().map(|r| p.info(DeclRef::Rule(*r)).name.clone()).collect()
+}
+
+#[test]
+fn a_trace_of_a_state_is_every_rule_from_outside_that_writes_it() {
+    let rows = [
+        ("rule a() = { n = 1; } rule b() = { k = 1; } fn c() -> Int = n; rule d() = { if n > 1 { k = 2; } }", "a"),
+        // One that is only called counts through its callers, one nobody calls by itself.
+        ("rule a() = { n = 1; } rule b() = { a(); } rule c() = { b(); } rule d() = { n = 2; }", "c d"),
+        ("@why(\"-\") @uses(n.write) pub rule a() = { n = 1; } rule b() = { a(); }", "a b"),
+        ("rule a() = { n = 1; } rule b() = { a(); } app Out(rules: [a]);", "a b"),
+        // Whoever emits what a listener writes, and the listener, which has a trigger.
+        ("event e(); @on(e) rule a() = { n = 1; } rule b() = { e.emit(); }", "a b"),
+        ("rule a() = { n = 1; } task ship() = { a(); } rule b() = { ship.start(); } rule c() = { k = 1; }", "b"),
+    ];
+    for (rules, want) in rows {
+        let text = format!("state n: Int = 0; state k: Int = 0; {rules} law l(t: Trace[n]) = t.states.all(it.n < 9);");
+        assert_eq!(traced(&program(&[("m", &text)])).join(" "), want, "{rules}");
+    }
+    // Rules that call each other end, and a circle that nobody enters has no step.
+    let circle =
+        "state n: Int = 0; rule a(k: Int) = { n = k; if k > 0 { b(k - 1); } } rule b(k: Int) = { n = n + 1; a(k); }";
+    let asks = "law l(t: Trace[n]) = t.states.all(it.n < 9);";
+    let p = program(&[("m", &format!("{circle} rule c() = {{ b(3); }} {asks}"))]);
+    assert_eq!(traced(&p), ["c"]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "m.l"))), ["m.l"]);
+    assert!(!mentions(&p, DeclRef::Law(law(&p, "m.l"))).ints.is_empty());
+    let texts = vec![("m".to_string(), "m.slg".to_string(), format!("{circle} {asks}"))];
+    let e = load_sources(texts).unwrap_err();
+    assert!(e.render().contains("E-VACUOUS"), "{}", e.render());
+    // Beside rules each is there once, and a state may be of another module.
+    let away = "use m; law l(t: Trace[m.add | m.n]) = t.steps.size >= 0;";
+    let add = "@why(\"-\") @uses(n.write) pub rule add() = { n = 1; } rule less() = { n = 0; }";
+    let p = program(&[("m", &format!("pub state n: Int = 0; {add}")), ("far", away)]);
+    let (_, set) = p.law(law(&p, "far.l")).trace().unwrap();
+    assert_eq!(set.rules.len(), 2);
+}
+
+#[test]
+fn a_law_over_the_trace_of_what_it_reads_narrows_every_other() {
+    let text = "state n: Int = 0; rule a() = { n = 1; } rule b() = { a(); } rule c() = { n = 2; }
+        law l(t: Trace[n]) = t.states.all(it.n < 9);
+        law other(t: Trace[c]) = t.steps.all(s => s.after.n > 0);";
+    let p = program(&[("m", text)]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "m.other"))), ["m.l"]);
+}

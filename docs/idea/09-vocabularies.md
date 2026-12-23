@@ -154,7 +154,7 @@ note twice[T]() -> T {
 
 ## Not built: a slice of `web`
 
-What describes a vocabulary to others (`@reads` `@writes` `@explain`) is design. So is `Trace[this]` of a state, every rule that writes it:
+What describes a vocabulary to others (`@reads` `@writes` `@explain`) is design, and so is the kind `entity` itself. Its law runs in a kind like it ([`vocab-table`](../../src/corpus/vocab-table/shelves.slg)): `Trace[this]` is every rule that writes the rows of this use, whoever wrote it.
 
 ```slg
 use vocab;

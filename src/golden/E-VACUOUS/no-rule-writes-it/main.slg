@@ -1,0 +1,12 @@
+// A trace of a state that no rule writes has no step: the law would hold of nothing.
+state limit: Int = 3;
+state held: Int = 0;
+
+@guard(held < limit else Full)
+rule hold() = { held = held + 1; }
+
+law never_over(t: Trace[held]) = t.states.all(w => w.held <= w.limit);
+
+law limit_stays(t: Trace[limit]) = t.steps.all(s => s.after.limit == s.before.limit); //~ E-VACUOUS
+
+test holds = { hold(); assert held == 1; }
