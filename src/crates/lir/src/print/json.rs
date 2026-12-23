@@ -548,7 +548,15 @@ fn kernel(k: &Kernel) -> Object {
         .set("take", k.take.0)
         .set("due", k.due.0)
         .set("falls", arr(&k.falls, fall))
-        .set("timers", arr(&k.timers, |t| Object::new().set("rule", t.rule.0).set("fired", t.fired.0)))
+        .set(
+            "timers",
+            arr(&k.timers, |t| {
+                Object::new()
+                    .set("rule", t.rule.0)
+                    .set("fired", t.fired.0)
+                    .set_opt("timeless", t.timeless.then_some(true))
+            }),
+        )
         .set("set", k.set.0)
         .set("runs", arr(&k.runs, runs))
         .set("entry", k.entry.0)
@@ -815,7 +823,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("calls_out", some(&l.calls_out, |r| r.0))
                     .set_opt("timed", l.timed.then_some(true))
                     .set_opt("horizon", l.horizon)
-                    .set_opt("eventually", l.eventually.then_some(true))
+                    .set_opt("ahead", l.ahead.then_some(true))
                     .set("mentions", mentions(&l.mentions))
             }),
         )

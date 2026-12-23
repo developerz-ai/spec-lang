@@ -7,7 +7,7 @@ use super::pair::{Chances, Pair};
 use super::reach::Around;
 use super::run::{Ctx, halt_diag};
 use super::task::Outside;
-use super::value::{Event, Value};
+use super::value::{Event, Tail, Value};
 use crate::node::ExprKind;
 use crate::program::{Given, Law, StateRole};
 use spec_lang_diag::{Diag, Severity};
@@ -34,7 +34,11 @@ pub(super) struct TraceRun<'l> {
     pub(super) lawful_start: bool,
     /// The world it started from.
     pub(super) start: Vec<Value<'l>>,
+    /// When that was, in nanoseconds since the world began.
+    pub(super) begins: i128,
     pub(super) steps: Vec<Happened<'l>>,
+    /// What comes after the last step, where the law asks for it.
+    pub(super) tail: Tail<'l>,
     /// Why what came after the last step has no reply. The steps before it are a trace all the same.
     pub(super) stopped: Option<Diag>,
 }
@@ -42,12 +46,17 @@ pub(super) struct TraceRun<'l> {
 impl<'l> TraceRun<'l> {
     /// A trace without steps, from a drawn world.
     pub(super) fn at(start: Vec<Value<'l>>) -> Self {
-        TraceRun { lawful_start: true, start, steps: Vec::new(), stopped: None }
+        TraceRun { lawful_start: true, ..Self::from(start, 0) }
     }
 
-    /// The start world, then the world after each step.
-    pub(super) fn worlds(&self) -> impl Iterator<Item = &Vec<Value<'l>>> {
-        std::iter::once(&self.start).chain(self.steps.iter().map(|s| &s.world))
+    /// A trace without steps, from a world that calls led to.
+    pub(super) fn from(start: Vec<Value<'l>>, begins: i128) -> Self {
+        TraceRun { lawful_start: false, start, begins, steps: Vec::new(), tail: Tail::default(), stopped: None }
+    }
+
+    /// The start world, then the world after each step, each with its time.
+    pub(super) fn worlds(&self) -> impl Iterator<Item = (&Vec<Value<'l>>, i128)> {
+        std::iter::once((&self.start, self.begins)).chain(self.steps.iter().map(|s| (&s.world, s.at)))
     }
 }
 
@@ -71,9 +80,11 @@ pub(super) fn generate<'l>(
     }
     let outside = Some(Outside::Drawn { crash: law.crash });
     m.around.traced = Some(Traced { fires: law.fires.clone(), outside, ..Traced::default() });
-    let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };
+    let mut run = TraceRun { lawful_start, ..TraceRun::from(m.seen(), m.now()) };
     let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
-    for _ in 0..ctx.cfg.steps {
+    // What a law asks of the time after a trace is asked of a short one too.
+    let steps = u64::from(ctx.cfg.steps);
+    for _ in 0..if law.ahead { rng.below(steps + 1) } else { steps } {
         match next(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
             Ok(true) => {}
             Ok(false) => break,
@@ -84,6 +95,7 @@ pub(super) fn generate<'l>(
         }
     }
     run.steps = m.around.traced.take().unwrap_or_default().log;
+    run.look_ahead(ctx, &mut m, law);
     let pair = compared.map(|(m, chances)| Pair::draw(ctx, rng, law, &run, m, chances)).transpose()?;
     Ok((run, pair))
 }

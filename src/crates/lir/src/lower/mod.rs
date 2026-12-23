@@ -21,9 +21,10 @@ mod worlds;
 use crate::eval::value::Value;
 use crate::eval::{Env, Machine};
 use crate::expand::{Tick, expand};
-use crate::node::Via;
+use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
+use crate::walk::exprs;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
@@ -174,6 +175,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     if lir.laws.iter().any(|l| l.timed) {
         lir.durations = durations(prog, &lir);
     }
+    horizons(&mut lir);
     crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
     for a in &prog.apps {
@@ -228,6 +230,29 @@ fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
         _ => None,
     }));
     all.into_iter().collect()
+}
+
+/// Which laws ask what comes after their trace, and for how long at most (`README.md`, The fair end).
+fn horizons(lir: &mut Lir) {
+    let mut asked = Vec::new();
+    for l in &lir.laws {
+        let mut limits: Vec<Option<&Expr>> = Vec::new();
+        exprs(&l.body, &mut |x| {
+            if let ExprKind::Liveness { within, .. } = &x.kind {
+                limits.push(within.as_deref());
+            }
+        });
+        let mut m = Machine::nowhere(lir);
+        let ahead = !limits.is_empty();
+        let times = limits.into_iter().map(|d| match m.eval(&mut Env::default(), d?) {
+            Ok(Value::Time(d)) => Some(d),
+            _ => None,
+        });
+        asked.push((ahead, times.collect::<Option<Vec<i128>>>().and_then(|all| all.into_iter().max())));
+    }
+    for (l, (ahead, horizon)) in lir.laws.iter_mut().zip(asked) {
+        (l.ahead, l.horizon) = (ahead, horizon);
+    }
 }
 
 /// The program's files again, for [`Lir::sources`].

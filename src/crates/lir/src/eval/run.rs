@@ -168,6 +168,7 @@ pub(crate) fn halt_diag(h: Halt<'_>, lir: &Lir) -> Diag {
     match h {
         Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => *d,
         Halt::Pass(end) => end.outside(),
+        Halt::Open => super::machine::open(),
         Halt::Fail(f) => {
             Diag::new(Severity::Failure, "F-TEST", format!("failed with {}", show(lir, &Value::Failure(f))))
         }

@@ -117,3 +117,33 @@ law who_asks_gets_an_answer(t: Trace[ask | crash]) =
 // False: three tries are over 10s after the first, and before 20s it is too early for each.
 law who_asks_gets_it_done(t: Trace[ask], n: 0..=2) =
   t.steps.all(s => s.event.is(ask(n)) implies t.eventually(n in it.done));
+
+// ---- a deadline of a flow ----
+
+type Offer = Sent | Taken | Expired;
+
+type Deal(offer: Offer = Sent);
+
+state deals: Map[0..=2, Deal];
+
+@edge(Sent -> Taken, via: take)
+@edge(Sent -> Expired, after: 24h)
+flow OfferLife(at: Deal.offer);
+
+@guard(not (n in deals) else Known)
+rule send(n: 0..=2) = {
+  deals[n] = Deal();
+}
+
+@guard(deals[n].offer == Sent else Closed)
+rule take(n: 0..=2) = {
+  deals[n].offer = Taken;
+}
+
+// Nothing is on the way but the deadline, and no timer that this law traces rings.
+law no_offer_stays_open(t: Trace[send | take]) =
+  t.states.all(w => t.within(24h, x => w.deals.keys.all(n => x.deals[n].offer != Sent)));
+
+// False.
+law no_offer_stays_open_for_long(t: Trace[send]) =
+  t.states.all(w => t.within(12h, x => w.deals.keys.all(n => x.deals[n].offer != Sent)));

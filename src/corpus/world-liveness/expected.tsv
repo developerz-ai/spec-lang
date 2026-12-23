@@ -3,3 +3,4 @@ lamp.it_goes_out_by_itself	fail	F-LAW
 lamp.it_shines_again	fail	F-LAW
 lamp.it_is_shut_in_five	fail	F-LAW
 lamp.who_asks_gets_it_done	fail	F-LAW
+lamp.no_offer_stays_open_for_long	fail	F-LAW

@@ -219,8 +219,8 @@ fn a_node_is_named_by_its_form() {
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
     let has = |e: &Expr| {
-        use ExprKind::{Bytes, Cast, Float, Look, Project, TryCall};
-        matches!(e.kind, Bytes(_) | Cast(_) | Float(_) | Project { .. } | Look { .. } | TryCall(_))
+        use ExprKind::{Bytes, Cast, Float, Liveness, Look, Project, TryCall};
+        matches!(e.kind, Bytes(_) | Cast(_) | Float(_) | Liveness { .. } | Project { .. } | Look { .. } | TryCall(_))
     };
     for e in nodes().into_iter().filter(|e| !has(e)) {
         let what = pending::name(&e.kind);
@@ -348,8 +348,8 @@ fn plain() -> Lir {
         crash: false,
         calls_out: Vec::new(),
         timed: false,
+        ahead: false,
         horizon: None,
-        eventually: false,
         mentions: Mentions::default(),
         body: *one(),
     });

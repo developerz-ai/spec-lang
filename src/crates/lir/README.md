@@ -68,7 +68,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
 | `Lir` | `flows` · `rows`, `queries` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
-| `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, `eventually` |
+| `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, one that looks `ahead` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
 
@@ -275,7 +275,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, dates, patterns over text, arrays, data and the time of a step. Of these the lowering makes only `bytes.*` and `date.*`; the evaluator runs these and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, dates, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -302,6 +302,7 @@ The last ones are for `Bytes`, dates, patterns over text, arrays, data and the t
 | `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
+| `world.at` | `(World) -> Time` | when a world of a trace came to be |
 
 ### Numbers
 
@@ -571,6 +572,20 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 2. The scene is followed once with every call answered. For each of its first eight calls to the outside, in this order: its reply is lost; its request is; the replies to it and to every later one are; with `Law.crash` it is cut off. The first three only where the operation has `fails`. Last, if there was any call: all is answered, and what started the run comes twice, the call of a task again, else the last delivery that may come once more, followed to its end as before.
 3. The law's other parameters are drawn as for a drawn trace, from `Rng(seed_for(seed, "<law>#asked", i))`, `i` being the number of the trace: the drawn ones are counted first. Then the first set takes the arguments of the scene's call, each for the first parameter that is left and that it is a value of.
 
+**The fair end.** A law that says `t.eventually(p)` or `t.within(d, p)`, `Law.ahead`, asks what comes after the last step of its trace, when nobody calls any more and nothing goes wrong. The engine (`crates/testing/src/tail.rs`) and the evaluator (`src/eval/live.rs`) have it; a printer refuses such a law by the form `liveness`.
+
+1. A drawn trace of such a law has `below(steps + 1)` choices at most in place of `steps`, a number drawn once the start is there. The law is asked of the whole trace and of no prefix: what comes after a prefix was not watched. Of a planned trace it is asked too.
+2. Behind the last choice comes the **tail**, for which nothing is drawn: of several things the first happens, every call to the outside is answered, nothing comes twice and nothing crashes; only traced timers ring. In turn, 1000 times at most, or 10,000 where `Law.horizon` says how far the law looks:
+   - What is `ready` runs, the first first, until nothing is. After 1000 of them, with something still `ready`, the tail ends.
+   - Of what falls due the first counts. The tail is at **rest**, and ends, when nothing falls due but **idle** timers. A timer is idle that rang since the last change and changed nothing itself, with nothing `ready` after it, and that is `Timer.timeless`: at another time it would change nothing either.
+   - `end` is the time of that first thing. When it is later than `Law.horizon` after the time at which the tail began, the tail ends; else the thing happens.
+
+   A change is a step, by the table below, whose world is another than the one before it. What stops in the tail stops the trace.
+3. `Liveness{trace, here, within, pred}` goes over the worlds from `here` on: of a step the one after it, of a state itself, by their place in the trace and not by what they are equal to; without `here` from the start. Then come those of the tail, one after each step in it. The first of which `pred` is true makes it true. With `within`, a world later than `d` after the first one makes it false; a `d` below nothing stops `E-CLAIM`.
+4. Where no world is left it is false when the tail is at rest, or when `end` is later than `within` reaches. Else it is **open**, and with it all of the law: no `else` and no `or` sees that. An open law is not broken. When no set of its other parameters breaks it and the trace did not stop, the check is `F-BLOCKED`.
+
+`world.at` is the time of the step that a state of a trace came of; of the first state, the time the trace began.
+
 **The steps of `t`**, each with `at = now`, which is `0s` in a program without a kernel: nothing in it asks for the time, and nothing moves it.
 
 | What happened | Is a step |
@@ -641,7 +656,7 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
+Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task.
 
 Settled and not lowered yet, refused the same way: a call, from a task, of a task with `@retry` or `@idempotent` ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)).
 

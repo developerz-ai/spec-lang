@@ -37,6 +37,7 @@ impl GenError<'_> {
             GenError::Exhausted(ty) => Diag::error("E-GEN", span, format!("no value of `{ty}` found in {TRIES} tries")),
             GenError::Halt(Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d)) => *d,
             GenError::Halt(Halt::Pass(end)) => end.outside(),
+            GenError::Halt(Halt::Open) => super::machine::open(),
             GenError::Halt(Halt::Fail(f)) => {
                 Diag::error("E-GEN", span, format!("a claim failed with {} while generating", f.name))
             }

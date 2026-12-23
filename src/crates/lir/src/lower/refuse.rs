@@ -180,9 +180,9 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
 }
 
 pub(super) fn handler(h: &ir::Handler) -> R<()> {
-    let ir::Handler { info, labels: _, ops, triggers, pretend: _ } = h;
+    // Its triggers are words: a rule that has one says so itself.
+    let ir::Handler { info, labels: _, ops, triggers: _, pretend: _ } = h;
     declaration(info)?;
-    none((!triggers.is_empty()).then_some(info.name_span), "a trigger inside a handler")?;
     if is_of_the_engine(h) {
         return Ok(());
     }

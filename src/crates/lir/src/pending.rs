@@ -195,9 +195,11 @@ pub fn engine(lir: &Lir) -> Vec<Diag> {
     nodes(lir, |e| matches!(e, ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. }))
 }
 
-/// `eventually` and `within`.
+/// `eventually` and `within`, and the time of a state of a trace.
 pub fn liveness(lir: &Lir) -> Vec<Diag> {
-    nodes(lir, |e| matches!(e, ExprKind::Liveness { .. }))
+    let mut all = nodes(lir, |e| matches!(e, ExprKind::Liveness { .. }));
+    all.extend(prims(lir, |p| matches!(p, Prim::WorldAt)));
+    all
 }
 
 /// `ToData` and `FromData`.

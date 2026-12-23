@@ -103,7 +103,8 @@ impl<'l> Machine<'l> {
             | Prim::StepReply
             | Prim::StepBefore
             | Prim::StepAfter
-            | Prim::StepAt => self.general(op, a, span),
+            | Prim::StepAt
+            | Prim::WorldAt => self.general(op, a, span),
             Prim::IntAdd
             | Prim::IntSub
             | Prim::IntMul
@@ -278,6 +279,7 @@ impl<'l> Machine<'l> {
             (Prim::StepBefore, [V::Step(s)]) => s.before.clone(),
             (Prim::StepAfter, [V::Step(s)]) => s.after.clone(),
             (Prim::StepAt, [V::Step(s)]) => V::Time(s.at),
+            (Prim::WorldAt, [V::World(w)]) => V::Time(w.at),
             _ => return Err(no_fit(op, span)),
         })
     }

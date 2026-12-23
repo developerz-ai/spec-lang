@@ -240,12 +240,19 @@ impl<'p> Code<'_, 'p> {
                 branches: self.branches(branches)?,
                 timeout: timeout.as_ref().map(|t| self.boxed(t)).transpose()?,
             },
+            K::Liveness { trace, here, within, pred } => {
+                let mut named = |n: &ir::Name| -> R<Box<Expr>> {
+                    Ok(Box::new(Expr::new(ExprKind::Local(n.to_string()), self.local(n, span)?, span)))
+                };
+                let (trace, here) = (named(trace)?, here.as_ref().map(named).transpose()?);
+                let within = within.as_ref().map(|d| self.boxed(d)).transpose()?;
+                ExprKind::Liveness { trace, here, within, pred: self.boxed(pred)? }
+            }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
-            | K::Liveness { .. }
             | K::Borrow { .. }
             | K::Take { .. }
             | K::Mint { .. }

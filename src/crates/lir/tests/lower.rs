@@ -5,6 +5,7 @@
 
 use spec_lang_ir::{Brand, LibPath, RuleId};
 use spec_lang_lir::eval::{self, Config, Status};
+use spec_lang_lir::manifest::NoteValue;
 use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
@@ -465,6 +466,20 @@ test u = { let tag: Tag[Int] = Tag(Id(4)); assert tag.of == Id(4); }";
     let tag = l.types.iter().find(|t| !t.info.args.is_empty()).unwrap();
     let TypeDef::Record { fields } = &tag.def else { panic!("{tag:?}") };
     assert_eq!(fields[0].check, DTy::Id(named("Int")));
+}
+
+/// The words of a library: a handler that only declares a trigger, whose argument has a type with a claim.
+#[test]
+fn a_rule_says_the_path_it_answers_to() {
+    let vocab = "pub type Path = Text where self.starts_with(\"/\");\nhandler web {\n  @allows(on)\n  note post(path: Path);\n}";
+    let src =
+        "use web;\nstate paid: Int = 0;\n@on(web.post(\"/pay\"))\n@uses(paid.write)\npub rule pay() = { paid = 1; }
+test t = { pay(); assert paid == 1; }";
+    let l = spec_lang_lir::lower(&with_held(&[("web", vocab)], &[("m", src)])).unwrap_or_else(|ds| panic!("{ds:?}"));
+    green(&l);
+    let said: Vec<_> = l.rules.iter().flat_map(|r| &r.triggers).collect();
+    let [path] = &said[..] else { panic!("{said:?}") };
+    assert!(path.name == "web.post" && matches!(&path.args[0].value, NoteValue::Text(t) if t == "/pay"), "{path:?}");
 }
 
 #[test]

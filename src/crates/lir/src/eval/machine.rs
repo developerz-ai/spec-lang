@@ -4,7 +4,7 @@ use super::asked::Notes;
 use super::conform::Found;
 use super::heard::{Callee, Heard};
 use super::kernel::Around;
-use super::value::{Failure, Value};
+use super::value::{Failure, Value, World};
 use crate::node::Expr;
 use crate::program::*;
 use crate::ty::LTy;
@@ -34,6 +34,8 @@ pub enum Halt<'l> {
     Blocked(Box<Diag>),
     /// Of the body of a task: this pass over it ends here. Never handled inside of it.
     Pass(PassEnd),
+    /// What a law asks of the time after a trace is neither shown nor ruled out. Only the judge of the law handles it.
+    Open,
 }
 
 /// Why a pass over a task ended before its body did.
@@ -52,6 +54,11 @@ impl PassEnd {
     pub(super) fn outside(self) -> Diag {
         Diag::new(Severity::Error, "E-RUNTIME", "a step of a task outside of a run")
     }
+}
+
+/// [`Halt::Open`] where no law is judged.
+pub(super) fn open() -> Diag {
+    Diag::new(Severity::Error, "E-RUNTIME", "a question about the time after a trace outside of a law over one")
 }
 
 pub type Halted<'l, T> = Result<T, Halt<'l>>;
@@ -580,6 +587,6 @@ impl<'l> Machine<'l> {
 
     /// The current world as a value.
     pub fn world_value(&self) -> Value<'l> {
-        Value::World(Rc::new(self.seen()))
+        Value::World(Rc::new(World { states: self.seen(), at: self.now(), index: 0 }))
     }
 }

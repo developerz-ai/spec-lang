@@ -106,7 +106,7 @@ pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
         Ok(v) => Ended::Gives(v),
         Err(Halt::Fail(f)) => Ended::Fails(f),
         Err(Halt::Fatal(d)) if says_something(&d) => Ended::Stops(d),
-        Err(Halt::Fatal(_) | Halt::Check(_) | Halt::Blocked(_) | Halt::Pass(_)) => Ended::Undecided,
+        Err(Halt::Fatal(_) | Halt::Check(_) | Halt::Blocked(_) | Halt::Pass(_) | Halt::Open) => Ended::Undecided,
     };
     let steps = STEPS - m.steps_left();
     let mut past = m.past.unwrap_or_default();

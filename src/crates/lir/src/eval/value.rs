@@ -48,8 +48,7 @@ pub enum Value<'l> {
     Func(Rc<Closure<'l>>),
     Failure(Rc<Failure<'l>>),
     Event(Rc<Event<'l>>),
-    /// Every state, by `StateId`.
-    World(Rc<Vec<Value<'l>>>),
+    World(Rc<World<'l>>),
     Step(Rc<Step<'l>>),
     Trace(Rc<Trace<'l>>),
 }
@@ -92,6 +91,17 @@ pub struct Event<'l> {
     pub args: Vec<Value<'l>>,
 }
 
+/// Two are equal, and ordered, by their states: when each came to be is not a part of it.
+#[derive(Clone, Debug)]
+pub struct World<'l> {
+    /// Every state, by `StateId`.
+    pub states: Vec<Value<'l>>,
+    /// Nanoseconds since the world began.
+    pub at: i128,
+    /// Its place among the worlds of its trace; 0 is the start.
+    pub index: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct Step<'l> {
     pub event: Value<'l>,
@@ -100,12 +110,27 @@ pub struct Step<'l> {
     pub after: Value<'l>,
     /// Nanoseconds since the world began.
     pub at: i128,
+    /// Its place in the trace; the first is 0.
+    pub index: usize,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Trace<'l> {
     pub steps: Vec<Value<'l>>,
     pub states: Vec<Value<'l>>,
+    pub tail: Tail<'l>,
+}
+
+/// What comes after the last step of a trace when nobody calls any more and nothing goes wrong. Only `eventually` and
+/// `within` see it. The default says that nobody looked.
+#[derive(Clone, Debug, Default)]
+pub struct Tail<'l> {
+    /// The world after each thing that happened.
+    pub worlds: Vec<Value<'l>>,
+    /// All that happens before this time is in `worlds`.
+    pub end: i128,
+    /// Nothing happens any more that would change anything.
+    pub rest: bool,
 }
 
 impl<'l> Value<'l> {
@@ -193,7 +218,8 @@ impl Ord for Value<'_> {
             (Qty(a, _), Qty(b, _)) => a.cmp(b),
             (Text(a), Text(b)) | (Url(a), Url(b)) | (Token(a), Token(b)) => a.cmp(b),
             (Bytes(a), Bytes(b)) => a.cmp(b),
-            (List(a), List(b)) | (Tuple(a), Tuple(b)) | (World(a), World(b)) => a.cmp(b),
+            (List(a), List(b)) | (Tuple(a), Tuple(b)) => a.cmp(b),
+            (World(a), World(b)) => a.states.cmp(&b.states),
             (Set(a), Set(b)) => a.cmp(b),
             (Map(a), Map(b)) => a.cmp(b),
             (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| a.cmp(b)),

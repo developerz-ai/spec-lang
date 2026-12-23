@@ -347,7 +347,8 @@ impl<'j> Reader<'j> {
                 let n = args.first()?.as_int()?;
                 let (next, arg) =
                     if what == "every" { (self.next_every(), time(n)) } else { (self.next_tick(), int(n)) };
-                self.ticks.push(Tick { rule, next, args: vec![arg] });
+                // Only a law that looks ahead asks, and none of these does.
+                self.ticks.push(Tick { rule, next, args: vec![arg], timeless: false });
             }
             _ => return None,
         }
@@ -903,8 +904,8 @@ impl<'j> Reader<'j> {
                 calls_out: Vec::new(),
                 timed,
                 mentions: Mentions { ints, ..Mentions::default() },
+                ahead: false,
                 horizon: None,
-                eventually: false,
                 body,
             });
             self.check(name, CheckKind::Law, CheckWhat::Law(LawId(id32(i))));

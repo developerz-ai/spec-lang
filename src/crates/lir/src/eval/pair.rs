@@ -128,7 +128,8 @@ impl<'l> Pair<'l> {
         }
         let Second { mut m, stopped, ends, parted, .. } = run;
         let steps = m.around.traced.take().unwrap_or_default().log;
-        let second = TraceRun { lawful_start: first.lawful_start, start: first.start.clone(), steps, stopped };
+        let begun = TraceRun::from(first.start.clone(), first.begins);
+        let second = TraceRun { lawful_start: first.lawful_start, steps, stopped, ..begun };
         Ok(Pair { second, parted: parted.unwrap_or(ends.len()), ends })
     }
 }

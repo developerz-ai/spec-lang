@@ -227,8 +227,8 @@ fn a_step_of_a_trace_shows_its_reply_as_the_rule_declares_it() {
         crash: false,
         calls_out: Vec::new(),
         timed: false,
+        ahead: false,
         horizon: None,
-        eventually: false,
         body: node(ExprKind::Bool(true), LTy::Bool),
         mentions: Mentions::default(),
     });

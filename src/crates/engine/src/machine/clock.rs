@@ -100,7 +100,7 @@ impl<'p> Interp<'p> {
     /// the deadlines on the way. The timers that it jumps over are gone.
     pub(super) fn drain(&mut self) -> Halted<()> {
         self.settle()?;
-        while self.world.flight.runs.values().any(|run| run.due.is_some()) {
+        while self.is_a_run_asleep() {
             let due = self.first_of(&[])?;
             self.fall_due(&due, 0)?;
             self.settle()?;
@@ -115,10 +115,15 @@ impl<'p> Interp<'p> {
         self.fall_due(&due, n)
     }
 
+    /// Whether a run goes on at a time that is still to come.
+    pub fn is_a_run_asleep(&self) -> bool {
+        self.world.flight.runs.values().any(|run| run.due.is_some())
+    }
+
     /// Whether nothing is still to come but timers, each of them one that `is_idle`, by its rule and its place there.
     pub fn only_rings(&self, is_idle: impl Fn(RuleId, u32) -> bool) -> bool {
-        let sleeps = self.world.flight.runs.values().any(|run| run.due.is_some());
-        !sleeps && self.timers().iter().all(|(rule, n, _)| is_idle(*rule, *n))
+        let is_still = !self.is_a_run_asleep() && self.deadlines().is_empty();
+        is_still && self.timers().iter().all(|(rule, n, _)| is_idle(*rule, *n))
     }
 
     /// The timers that fire here, in the order of the source.

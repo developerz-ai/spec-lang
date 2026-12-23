@@ -164,7 +164,7 @@ impl Shown<'_> {
             }
             Value::World(w) => {
                 // A kernel's states are no part of it.
-                let own = lir.states.iter().zip(w.iter()).filter(|(s, _)| s.role != StateRole::Kernel);
+                let own = lir.states.iter().zip(&w.states).filter(|(s, _)| s.role != StateRole::Kernel);
                 let items = own.map(|(s, x)| {
                     let info = &s.info;
                     let text = self.hole(&info.labels).map_or_else(|| self.text(x), str::to_string);

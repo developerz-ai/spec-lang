@@ -212,6 +212,7 @@ prims! {
     RangeHasOf = "range.has_of", "(Range[T], T) -> Bool", "`x in lo..=hi` over any ordered type but Int, by the value order";
     DataField = "data.field", "(Data, Text) -> Data", "the field or named argument; absent fails Missing";
     StepAt = "step.at", "(Step[R]) -> Time", "the time of the step";
+    WorldAt = "world.at", "(World) -> Time", "when a world of a trace came to be";
     MapEntries = "map.entries", "(Map[K, V]) -> List[Entry[K, V]]", "each key with its value, in ascending key order";
 }
 

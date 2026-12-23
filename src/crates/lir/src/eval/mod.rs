@@ -15,6 +15,7 @@ mod heard;
 mod judge;
 mod kernel;
 mod law;
+mod live;
 mod machine;
 mod numbers;
 mod pair;

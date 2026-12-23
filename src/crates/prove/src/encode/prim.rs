@@ -156,6 +156,7 @@ impl<'l> Encoder<'l> {
             | Prim::StepBefore
             | Prim::StepAfter
             | Prim::StepAt
+            | Prim::WorldAt
             | Prim::MapEntries
             | Prim::IntDivRound
             | Prim::IntWrap

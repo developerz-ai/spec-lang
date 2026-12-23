@@ -134,6 +134,7 @@ fn property(of: &LTy, name: &str) -> Option<Prim> {
         (LTy::Step(_), "before") => Prim::StepBefore,
         (LTy::Step(_), "after") => Prim::StepAfter,
         (LTy::Step(_), "at") => Prim::StepAt,
+        (LTy::World, "at") => Prim::WorldAt,
         (LTy::Trace(_), "steps") => Prim::TraceSteps,
         (LTy::Trace(_), "states") => Prim::TraceStates,
         (LTy::Text, "size") => Prim::TextSize,

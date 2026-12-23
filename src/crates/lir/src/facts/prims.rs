@@ -172,7 +172,8 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::BytesGt
         | Prim::BytesGe
         | Prim::RangeHasOf
-        | Prim::StepAt => {}
+        | Prim::StepAt
+        | Prim::WorldAt => {}
         Prim::IntWrapPow
         | Prim::IntWrapShl
         | Prim::IntWrapShr

@@ -325,7 +325,8 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
             ir::Trigger::Word { timer: Some(timer), .. } => {
                 let next = t.low.fn_instance(timer.next, Vec::new());
                 let args = t.exprs(&timer.args)?;
-                t.low.ticks.push(Tick { rule: id, next, args });
+                let timeless = t.low.prog.is_the_same_at_any_time(id);
+                t.low.ticks.push(Tick { rule: id, next, args, timeless });
             }
         }
     }
