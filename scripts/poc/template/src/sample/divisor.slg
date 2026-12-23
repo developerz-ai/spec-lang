@@ -7,9 +7,9 @@ pub type Size = Int where self >= 0;
 
 state asked: Size = 0;
 
-@why("Euclid: what divides both also divides the remainder; remainders shrink to 0, and by 0 there is none")
+@why("Euclid: what divides both also divides the remainder, and remainders shrink to 0")
 @cases((1071, 462) -> 21, (7, 0) -> 7, (0, 0) -> 0)
-pub fn gcd(a: Size, b: Size) -> Size = gcd(a: b, b: a mod b) else a;
+pub fn gcd(a: Size, b: Size) -> Size = if b == 0 then a else gcd(a: b, b: a mod b);
 
 @why("the answer on one line, and one more question counted")
 @on(cli("gcd"))
