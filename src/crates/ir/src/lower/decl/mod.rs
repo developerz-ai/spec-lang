@@ -220,6 +220,7 @@ impl Lowerer {
         };
         if let Some(c) = callee {
             self.sigs.insert(c, sig);
+            self.written.insert(c, decl.params.iter().flatten().map(|p| p.span).collect());
         }
         Some(r)
     }

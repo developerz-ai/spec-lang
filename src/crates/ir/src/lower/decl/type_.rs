@@ -100,6 +100,9 @@ impl Lowerer {
             }
             let tag = next_id(variants.len());
             self.sigs.insert(crate::expr::Callee::Variant(t, tag), sig);
+            if let AK::Call(_, args) = &alt.kind {
+                self.written.insert(crate::expr::Callee::Variant(t, tag), args.iter().map(|a| a.span).collect());
+            }
             if self.scopes.own[m.index()].insert(name.clone(), Binding::Variant(t, tag)).is_some() {
                 self.err(IrError::error("E-NAME-AMBIG", span, format!("{name} is declared twice")));
             }

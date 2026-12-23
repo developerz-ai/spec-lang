@@ -1,0 +1,28 @@
+parse   ok       
+check   error    4 errors
+  error[E-TYPE-ARITY]: missing argument `milk`
+    --> <dir>/main.slg:9:27-9:33  in main.small
+    |
+  9 | fn small() -> Int = price(Cup(1)); //~ E-TYPE-ARITY
+    |                           ^^^^^^
+     = it takes `size: 1..=3, milk: Bool`
+  error[E-TYPE-ARITY]: missing argument `cup`
+    --> <dir>/main.slg:10:20-10:27  in main.none
+     |
+  10 | fn none() -> Int = price(); //~ E-TYPE-ARITY
+     |                    ^^^^^^^
+     = it takes `cup: Cup, count: Int = 1`
+  error[E-TYPE-ARITY]: no parameter `coutn`
+    --> <dir>/main.slg:11:39-11:44  in main.slip
+     |
+  11 | fn slip(cup: Cup) -> Int = price(cup, coutn: 2); //~ E-TYPE-ARITY
+     |                                       ^^^^^
+     = expected one of cup, count, found coutn
+     = edit: replace `coutn` with `count`
+     = it takes `cup: Cup, count: Int = 1`
+  error[E-TYPE-ARITY]: missing argument `until`
+    --> <dir>/main.slg:12:21-12:32  in main.held
+     |
+  12 | fn held() -> Seat = Held("ana"); //~ E-TYPE-ARITY
+     |                     ^^^^^^^^^^^
+     = it takes `by: Text, until: Int`

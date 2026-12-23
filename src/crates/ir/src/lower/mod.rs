@@ -151,6 +151,8 @@ pub(crate) struct Lowerer {
     /// Parameter names, and whether each has a default, of everything that
     /// can be called: known from the syntax, before any type is lowered.
     pub(crate) sigs: std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>>,
+    /// Where each parameter of a declared one is written: a wrong call is told them.
+    pub(crate) written: std::collections::HashMap<crate::expr::Callee, Vec<Span>>,
     /// Where `use` looked for libraries, for its errors.
     pub(crate) lib_path: LibPath,
     /// What each module `use`s, and where it says so.
@@ -214,6 +216,7 @@ impl Lowerer {
             errors: Vec::new(),
             names: RefCell::default(),
             sigs: Self::core_sigs(),
+            written: std::collections::HashMap::new(),
             lib_path,
             needs: BTreeMap::new(),
             core: false,

@@ -54,6 +54,7 @@ impl Lowerer {
             self.record(c.name.span, NameTarget::Op(op));
             let names = c.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
             self.sigs.insert(Callee::Effect(op), names);
+            self.written.insert(Callee::Effect(op), c.params.iter().flatten().map(|p| p.span).collect());
             handler.ops.push(HandlerOp {
                 name: c.name.name.clone(),
                 kind,

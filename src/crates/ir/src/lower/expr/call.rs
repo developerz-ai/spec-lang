@@ -6,12 +6,13 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::names::{Core, Named};
+use crate::lower::names::{Core, Named, nearest};
 use crate::lower::pattern::no_item_names;
 use crate::lower::scope::{Binding, LookupError};
 use crate::name::Name;
 use crate::native::{CheckOp, Native};
 use crate::num::Word;
+use crate::program::Program;
 use crate::shape::open;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -279,25 +280,34 @@ impl Lowerer {
             Callee::Fn(f) => self.prog.func(f).params.iter().map(|p| p.ty.clone()).collect(),
             _ => Vec::new(),
         };
-        self.bind_asked(cx, &sig, &asked, args, span)
+        let params = self.written.get(&c).cloned().unwrap_or_default();
+        self.bind_asked(cx, &sig, &asked, args, (span, &params))
     }
 
     /// [`Self::bind_args`] against an explicit parameter list.
     pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
-        self.bind_asked(cx, sig, &[], args, span)
+        self.bind_asked(cx, sig, &[], args, (span, &[]))
     }
 
+    /// `span` is where the call stands, `params` where each parameter it gives a value to is written.
     fn bind_asked(
         &mut self,
         cx: &mut Cx,
         sig: &[(String, bool)],
         asked: &[Ty],
         args: &[ast::Arg],
-        span: Span,
+        (span, params): (Span, &[Span]),
     ) -> R<Args> {
+        let takes = |p: &Program, d: IrError| match params {
+            [] => d,
+            _ => {
+                let each: Vec<String> = params.iter().map(|at| one_line(p.snippet(*at))).collect();
+                d.with_note(format!("it takes `{}`", each.join(", ")))
+            }
+        };
         let mut slots = Args::none(sig.len());
         let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
-        for (a, idx) in args.iter().zip(slots_of(&names, written(args))?) {
+        for (a, idx) in args.iter().zip(slots_of(&names, written(args)).map_err(|d| takes(&self.prog, d))?) {
             let ty = asked.get(idx);
             let is_fn = ty.is_some_and(|ty| matches!(&*open(&self.prog, ty).0, Ty::Func(of, _) if of.len() == 1));
             let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
@@ -309,11 +319,17 @@ impl Lowerer {
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
             if slot.is_none() && !has_default {
-                return Err(IrError::error("E-TYPE-ARITY", span, format!("missing argument `{name}`")));
+                let d = IrError::error("E-TYPE-ARITY", span, format!("missing argument `{name}`"));
+                return Err(takes(&self.prog, d));
             }
         }
         Ok(slots)
     }
+}
+
+/// Text that may be written over several lines, on one.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// An argument as [`slots_of`] reads it.
@@ -345,8 +361,13 @@ pub fn slots_of<'a>(
                 named = true;
                 names.iter().position(|n| *n == name).ok_or_else(|| {
                     let word = Span { hi: span.lo + next_id(name.len()), ..span };
-                    wrong(word, format!("no parameter `{name}`"))
-                        .with_expected(format!("one of {}", names.join(", ")), name.to_string())
+                    let d = wrong(word, format!("no parameter `{name}`"))
+                        .with_expected(format!("one of {}", names.join(", ")), name.to_string());
+                    let names: Vec<String> = names.iter().map(ToString::to_string).collect();
+                    match nearest(name, names.iter()) {
+                        Some(meant) => d.with_edit(word, meant),
+                        None => d,
+                    }
                 })?
             }
         };
