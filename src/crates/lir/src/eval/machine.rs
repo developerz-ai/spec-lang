@@ -13,6 +13,9 @@ use spec_lang_world::{Record, stack};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+/// What the message of a check begins with that no printed program makes: `tests/agree.rs` looks for it.
+pub(crate) const TRUSTED: &str = "trusted";
+
 /// Evaluation steps a machine may take before `E-RUNTIME`.
 pub const BUDGET: u64 = 20_000_000;
 
@@ -354,8 +357,7 @@ impl<'l> Machine<'l> {
         }
         for (p, v) in params.iter().zip(&vals) {
             if let Some(reason) = self.conform(v, &p.check)? {
-                // A printed program has no check here: `tests/agree.rs` looks for these words.
-                let what = if p.trusted { "trusted argument" } else { "argument" };
+                let what = if p.trusted { format!("{TRUSTED} argument") } else { "argument".into() };
                 return Err(Diag::error("E-CLAIM", span, format!("{what} `{}`: {reason}", p.name))
                     .with_decl(decl)
                     .into());
@@ -376,13 +378,24 @@ impl<'l> Machine<'l> {
         Ok(())
     }
 
-    pub(crate) fn epilogue(&mut self, decl: &Info, check: &Option<crate::ty::DTy>, v: &Value<'l>) -> Halted<'l, ()> {
+    /// `trusted`: a printer leaves this check out.
+    pub(crate) fn epilogue(
+        &mut self,
+        decl: &Info,
+        check: &Option<crate::ty::DTy>,
+        trusted: bool,
+        v: &Value<'l>,
+    ) -> Halted<'l, ()> {
         if let Some(ty) = check
             && let Some(reason) = self.conform(v, ty)?
         {
-            return Err(Diag::error("E-CLAIM", decl.span, format!("the result: {reason}"))
-                .with_decl(decl.qualified.clone())
-                .into());
+            return Err(Diag::error(
+                "E-CLAIM",
+                decl.span,
+                format!("the {}result: {reason}", if trusted { format!("{TRUSTED} ") } else { String::new() }),
+            )
+            .with_decl(decl.qualified.clone())
+            .into());
         }
         Ok(())
     }
@@ -411,7 +424,7 @@ impl<'l> Machine<'l> {
         }
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
-        self.epilogue(&d.info, &d.result_check, &v)?;
+        self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         Ok(v)
     }
 
@@ -449,7 +462,7 @@ impl<'l> Machine<'l> {
         contracts(&d.pre, &d.post)?;
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
-        self.epilogue(&d.info, &d.result_check, &v)?;
+        self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         Ok(v)
     }
 

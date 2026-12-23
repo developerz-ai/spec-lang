@@ -39,7 +39,6 @@ rt::Text reason_name(slg_program::chess::ending::Reason r) {
 // one sentence for whoever looks at the board
 // fn chess.render.sentence (chess/render.slg:22)
 rt::Text sentence(const slg_program::chess::position::Position& p, const slg_program::chess::ending::Verdict& v) {
-  rt::claim(valid(p), "argument `p`");
   if (std::holds_alternative<slg_program::chess::ending::Verdict::Open>(v.alt)) {
     return slg_program::chess::position::in_check(p.board, p.turn)
                ? rt::concat({slg_program::chess::render::side_name(p.turn), " is in check"})
@@ -58,7 +57,6 @@ rt::Text sentence(const slg_program::chess::position::Position& p, const slg_pro
 
 // fn chess.render.row (chess/render.slg:31)
 rt::Text row(const slg_program::chess::position::Position& p, rt::Int rank) {
-  rt::claim((rank >= 0_i && rank <= 7_i), "argument `rank`");
   return rt::join(rt::map(rt::list(rt::Range{0_i, 7_i, true}),
                           [&](rt::Int file) -> rt::Text {
     return [&]() -> rt::Text {

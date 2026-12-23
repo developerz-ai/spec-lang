@@ -332,6 +332,7 @@ impl<'l, 'p> Code<'l, 'p> {
             path: Vec::new(),
             ty: LTy::Bool,
             check: None,
+            trusted: false,
             key: None,
             around: Vec::new(),
         };

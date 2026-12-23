@@ -8,14 +8,10 @@ namespace slg_program::raft::tests::histories {
 // fn raft.tests.histories.play (raft/tests/histories.slg:13)
 slg_program::raft::cluster::World play(const slg_program::raft::cluster::World& w,
                                        const rt::List<slg_program::raft::cluster::Move>& moves) {
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    return rt::fold(moves, w,
-                    [&](const slg_program::raft::cluster::World& now, const slg_program::raft::cluster::Move& move) {
-      return slg_program::raft::cluster::after(now, move);
-    });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::fold(moves, w,
+                  [&](const slg_program::raft::cluster::World& now, const slg_program::raft::cluster::Move& move) {
+    return slg_program::raft::cluster::after(now, move);
+  });
 }
 
 // all that is under way between two servers arrives, and all they answer to it
@@ -23,7 +19,6 @@ slg_program::raft::cluster::World play(const slg_program::raft::cluster::World& 
 slg_program::raft::cluster::World talk(const slg_program::raft::cluster::World& w, slg_program::raft::model::ServerNo a,
                                        slg_program::raft::model::ServerNo b) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(slg_program::raft::model::valid_server_no(b), "argument `b`");
   const auto result = [&]() -> slg_program::raft::cluster::World {
     slg_program::raft::cluster::World now = w;
     rt::List<rt::Int> next = slg_program::raft::tests::histories::between(now, a, b);
@@ -85,93 +80,72 @@ slg_program::raft::cluster::World led_by(const slg_program::raft::cluster::World
 rt::List<slg_program::raft::model::Term> terms(const slg_program::raft::cluster::World& w,
                                                slg_program::raft::model::ServerNo no) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(slg_program::raft::model::valid_server_no(no), "argument `no`");
-  const auto result = [&]() -> rt::List<rt::Int> {
-    return rt::map(rt::at(w.servers, no).kept.log, [&](const slg_program::raft::model::Entry& e) { return e.term; });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return slg_program::raft::model::valid_term(item); }),
-            "the result");
-  return result;
+  return rt::map(rt::at(w.servers, no).kept.log, [&](const slg_program::raft::model::Entry& e) { return e.term; });
 }
 
 // figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another
 // fn raft.tests.histories.figure_8_b (raft/tests/histories.slg:53)
 slg_program::raft::cluster::World figure_8_b() {
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    const auto one = slg_program::raft::tests::histories::led_by(
-        slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i, 5_i}), 1_i, 1_i,
-        rt::List<rt::Int>{2_i, 3_i, 4_i, 5_i});
-    const auto all = rt::fold(
-        rt::List<rt::Int>{2_i, 3_i, 4_i, 5_i},
-        slg_program::raft::cluster::after(one, rt::checked(slg_program::raft::cluster::Move{
-                                                   slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
-        [&](const slg_program::raft::cluster::World& w, rt::Int n) {
-      return slg_program::raft::tests::histories::talk(w, 1_i, n);
-    });
-    const auto a = slg_program::raft::tests::histories::talk([&]() -> slg_program::raft::cluster::World {
-      const auto arg = slg_program::raft::tests::histories::led_by(all, 1_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
-      return slg_program::raft::cluster::after(
-          arg, rt::checked(
-                   slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 2_i}}));
-    }(), 1_i, 2_i);
-    return [&]() -> slg_program::raft::cluster::World {
-      const auto arg = slg_program::raft::tests::histories::led_by(a, 5_i, 3_i, rt::List<rt::Int>{3_i, 4_i});
-      return slg_program::raft::cluster::after(
-          arg, rt::checked(
-                   slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 5_i, .value_ = 3_i}}));
-    }();
+  const auto one = slg_program::raft::tests::histories::led_by(
+      slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i, 5_i}), 1_i, 1_i,
+      rt::List<rt::Int>{2_i, 3_i, 4_i, 5_i});
+  const auto all = rt::fold(
+      rt::List<rt::Int>{2_i, 3_i, 4_i, 5_i},
+      slg_program::raft::cluster::after(one, rt::checked(slg_program::raft::cluster::Move{
+                                                 slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
+      [&](const slg_program::raft::cluster::World& w, rt::Int n) {
+    return slg_program::raft::tests::histories::talk(w, 1_i, n);
+  });
+  const auto a = slg_program::raft::tests::histories::talk([&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::histories::led_by(all, 1_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
+    return slg_program::raft::cluster::after(
+        arg,
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 2_i}}));
+  }(), 1_i, 2_i);
+  return [&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::histories::led_by(a, 5_i, 3_i, rt::List<rt::Int>{3_i, 4_i});
+    return slg_program::raft::cluster::after(
+        arg,
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 5_i, .value_ = 3_i}}));
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority
 // fn raft.tests.histories.figure_8_c (raft/tests/histories.slg:63)
 slg_program::raft::cluster::World figure_8_c() {
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    const auto again = slg_program::raft::tests::histories::led_by([&]() -> slg_program::raft::cluster::World {
-      const auto arg = slg_program::raft::tests::histories::figure_8_b();
-      return slg_program::raft::tests::histories::play(
-          arg,
-          rt::List<slg_program::raft::cluster::Move>{
-              rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 1_i}}),
-              rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 5_i}})});
-    }(), 1_i, 4_i, rt::List<rt::Int>{2_i, 3_i});
-    return rt::fold(
-        rt::List<rt::Int>{2_i, 3_i},
-        slg_program::raft::cluster::after(
-            again, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Beat{.at = 1_i}})),
-        [&](const slg_program::raft::cluster::World& w, rt::Int n) {
-      return slg_program::raft::tests::histories::talk(w, 1_i, n);
-    });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto again = slg_program::raft::tests::histories::led_by([&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::histories::figure_8_b();
+    return slg_program::raft::tests::histories::play(
+        arg, rt::List<slg_program::raft::cluster::Move>{
+                 rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 1_i}}),
+                 rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 5_i}})});
+  }(), 1_i, 4_i, rt::List<rt::Int>{2_i, 3_i});
+  return rt::fold(
+      rt::List<rt::Int>{2_i, 3_i},
+      slg_program::raft::cluster::after(
+          again, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Beat{.at = 1_i}})),
+      [&](const slg_program::raft::cluster::World& w, rt::Int n) {
+    return slg_program::raft::tests::histories::talk(w, 1_i, n);
+  });
 }
 
 // the author's own example, as far as S2: S1 has added S5 and told S5 alone, then S2 leads without knowing it
 // fn raft.tests.histories.two_leaders_apart (raft/tests/histories.slg:90)
 slg_program::raft::cluster::World two_leaders_apart() {
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    const auto c = slg_program::raft::tests::histories::led_by(
-        slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i}), 1_i, 1_i,
-        rt::List<rt::Int>{2_i, 3_i});
-    const auto settled = rt::fold(
-        rt::List<rt::Int>{2_i, 3_i, 4_i},
-        slg_program::raft::cluster::after(c, rt::checked(slg_program::raft::cluster::Move{
-                                                 slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
-        [&](const slg_program::raft::cluster::World& w, rt::Int n) {
-      return slg_program::raft::tests::histories::talk(w, 1_i, n);
-    });
-    const auto d = slg_program::raft::tests::histories::talk(
-        slg_program::raft::cluster::after(settled,
-                                          rt::checked(slg_program::raft::cluster::Move{
-                                              slg_program::raft::cluster::Move::Change{.at = 1_i, .who = 5_i}})),
-        1_i, 5_i);
-    return slg_program::raft::tests::histories::led_by(d, 2_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto c = slg_program::raft::tests::histories::led_by(
+      slg_program::raft::cluster::founded(rt::Set<rt::Int>{1_i, 2_i, 3_i, 4_i}), 1_i, 1_i, rt::List<rt::Int>{2_i, 3_i});
+  const auto settled = rt::fold(
+      rt::List<rt::Int>{2_i, 3_i, 4_i},
+      slg_program::raft::cluster::after(c, rt::checked(slg_program::raft::cluster::Move{
+                                               slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 1_i}})),
+      [&](const slg_program::raft::cluster::World& w, rt::Int n) {
+    return slg_program::raft::tests::histories::talk(w, 1_i, n);
+  });
+  const auto d = slg_program::raft::tests::histories::talk(
+      slg_program::raft::cluster::after(settled, rt::checked(slg_program::raft::cluster::Move{
+                                                     slg_program::raft::cluster::Move::Change{.at = 1_i, .who = 5_i}})),
+      1_i, 5_i);
+  return slg_program::raft::tests::histories::led_by(d, 2_i, 2_i, rt::List<rt::Int>{3_i, 4_i});
 }
 
 }  // namespace slg_program::raft::tests::histories

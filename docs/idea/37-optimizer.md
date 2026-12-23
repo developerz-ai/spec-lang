@@ -30,7 +30,7 @@ Four rules keep it honest.
 | Technique | Borrowed from | Licensed here by | In the todo POC |
 |---|---|---|---|
 | **Common subexpression elimination**: one lookup serves both guards and the write | gcc, LLVM GVN | `tasks[no]` is pure within a rule | generated Rust, hand-written |
-| **Range analysis, check elimination**: `no + 1 >= 1` needs no runtime check | LLVM range analysis | the claim `TaskNo = Int where self >= 1` | **runs**, for the arguments of a `fn`: one that every call takes from a place held to the same type is not checked again ([`trust.rs`](../../src/crates/lir/src/trust.rs)) |
+| **Range analysis, check elimination**: `no + 1 >= 1` needs no runtime check | LLVM range analysis | the claim `TaskNo = Int where self >= 1` | **runs**, for the arguments of a `fn`, for results and for assignments: what comes from a place held to the same type, or is a number whose interval lies inside the range, is not checked again ([`trust.rs`](../../src/crates/lir/src/trust.rs)) |
 | **Integer narrowing**: a machine word instead of a big integer | LLVM, JIT type specialisation | a claim or a refusal bounds the value; the bound must be stated, never assumed | hand-written, all four (2^53 store limit) |
 | **Read-only specialisation**: a shared lock, no writer reached | effect systems, database read-only transactions | `@uses(tasks.read)` and a body that assigns nothing | all, hand and generated |
 | **Projection pushdown, fused read**: count statuses while parsing, never build the world | SQL planners, stream fusion | the rule's read set is one field | hand-written Rust, C++, Bun; **missing in generated code: 2.3× to 4.4× slower on 100,000 tasks** |

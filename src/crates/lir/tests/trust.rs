@@ -1,8 +1,9 @@
-//! Which parameters are trusted. That none is trusted wrongly shows in `agree.rs`: the evaluator keeps the check.
+//! Which parameters, results and writes are trusted. That none is trusted wrongly shows in `agree.rs`: the evaluator keeps the check.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_lir::{Lir, lower};
+use spec_lang_lir::node::StmtKind;
+use spec_lang_lir::{Lir, lower, walk};
 use spec_lang_types::Checked;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +20,27 @@ fn trusted(text: &str) -> Vec<String> {
         f.params.iter().filter(|p| p.trusted).map(move |p| format!("{name}.{}", p.name)).collect::<Vec<_>>()
     };
     lir.fns.iter().flat_map(of).collect()
+}
+
+/// The functions and rules whose result is trusted.
+fn trusted_results(text: &str) -> Vec<String> {
+    let lir = lowered(text);
+    let fns = lir.fns.iter().filter(|f| f.result_trusted).map(|f| &f.info);
+    fns.chain(lir.rules.iter().filter(|r| r.result_trusted).map(|r| &r.info)).map(|i| i.name.clone()).collect()
+}
+
+/// Of each assignment in a rule, whether it is trusted.
+fn trusted_writes(text: &str) -> Vec<bool> {
+    let lir = lowered(text);
+    let mut out = Vec::new();
+    for body in lir.rules.iter().filter_map(|r| r.body.expr()) {
+        walk::stmts(body, &mut |s| {
+            if let StmtKind::Assign { place, .. } = &s.kind {
+                out.push(place.trusted);
+            }
+        });
+    }
+    out
 }
 
 const TYPES: &str = "
@@ -46,8 +68,12 @@ fn an_argument_is_known_by_where_it_comes_from() {
         "if i > 0 then n else 0",
         "same(n)",
         "p.with(y: 2).x",
+        "9 - n",
+        "if n < 9 then n + 1 else 0",
+        "ns.max(x => 0 - x)",
+        "ns[0] else 3",
     ];
-    let unknown = ["i", "p.y", "10", "-1", "n + 1", "if i > 0 then n else i", "plain(n)", "n else i"];
+    let unknown = ["i", "p.y", "10", "-1", "n + 1", "if i > 0 then n else i", "plain(n)", "n else i", "ns.sum()"];
     for (gives, all) in [(true, &known[..]), (false, &unknown[..])] {
         for e in all {
             let text = format!(
@@ -59,6 +85,71 @@ fn an_argument_is_known_by_where_it_comes_from() {
     }
 }
 
+/// What a function gives, and whether that says enough: a `Small`, a `Point`, a `Kept`, a list of `Small`, one or none.
+#[test]
+fn a_result_is_known_by_where_it_comes_from() {
+    let known = [
+        ("Small", "n"),
+        ("Small", "{ let a = n; let b = a; return b; }"),
+        ("Small", "{ var a: Small = n; a = 3; return a; }"),
+        ("Small", "{ for x in ns { if x > i { return x; } } return 0; }"),
+        ("Small", "m.get(i) else 0"),
+        ("Small", "ns.fold(n, (a, x) => x)"),
+        ("Point", "Point(n, y: i)"),
+        ("Point", "{ let q = p.with(y: i); return q; }"),
+        ("Kept", "k"),
+        ("List[Small]", "ns.filter(it > 3)"),
+        ("List[Small]", "ns.sort().take(2) + [n, 4]"),
+        ("List[Small]", "ns.map(same(it))"),
+        ("List[Small]", "ns.map(x => x)"),
+        ("List[Small]", "[1, 2].flat_map(x => ns)"),
+        ("List[Small]", "m.values"),
+        ("Option[Small]", "ns.find(it > 3)"),
+        ("Option[Small]", "if i > 0 then Some(n) else none"),
+    ];
+    let unknown = [
+        ("Small", "i"),
+        ("Small", "{ var a = n; a = i; return a; }"),
+        ("Small", "{ if i > 0 { return i; } return n; }"),
+        ("Small", "{ let a = i; return a; }"),
+        ("Small", "m.get(i) else i"),
+        ("Small", "ns.fold(n, (a, x) => a + x)"),
+        ("Kept", "p"),
+        ("Kept", "Point(1, y: 2)"),
+        ("List[Small]", "ns.map(it + 1)"),
+        ("List[Small]", "ns + [i]"),
+        ("List[Small]", "[1, 2].flat_map(x => [i])"),
+        ("Option[Small]", "Some(i)"),
+    ];
+    for (gives, all) in [(true, &known[..]), (false, &unknown[..])] {
+        for (ty, body) in all {
+            let end = if body.starts_with('{') { "" } else { ";" };
+            let text = format!(
+                "{TYPES} type Kept = Point where self.y >= self.x;\nfn same(n: Small) -> Small = n;\n\
+                 fn f(n: Small, i: Int, p: Point, k: Kept, ns: List[Small], m: Map[Int, Small]) -> {ty} = {body}{end}"
+            );
+            assert_eq!(trusted_results(&text).contains(&"f".to_string()), gives, "{ty}: {body}");
+        }
+    }
+}
+
+#[test]
+fn a_write_is_known_by_what_is_written() {
+    let writes = [
+        ("small = n;", true),
+        ("small = five;", true),
+        ("many[i] = n;", true),
+        ("many[i] = small;", true),
+        ("small = i;", false),
+        ("many[i] = i;", false),
+        ("small = n + 1;", false),
+    ];
+    for (statement, is_known) in writes {
+        let text = format!("{TYPES} rule r(n: Small, i: Int) = {{ {statement} }}");
+        assert_eq!(trusted_writes(&text), [is_known], "{statement}");
+    }
+}
+
 /// One call that says too little is enough, wherever it stands.
 #[test]
 fn every_call_counts() {
@@ -67,11 +158,11 @@ fn every_call_counts() {
     for other in [
         "test t(i: Int) = { assert use_it(i) == i; }",
         "rule r() = {} law l(t: Trace[r], i: Int) = use_it(i) == i;",
-        "const c: Int = use_it(2 + 3);",
-        "type T(a: Int = use_it(2 + 3));",
-        "fn d(a: Int = use_it(2 + 3)) -> Int = a;",
+        "const c: Int = use_it(20 + 3);",
+        "type T(a: Int = use_it(20 + 3));",
+        "fn d(a: Int = use_it(20 + 3)) -> Int = a;",
         "type C = Int where use_it(self) > 0;",
-        "state s: Int = use_it(2 + 3);",
+        "state s: Int = use_it(20 + 3);",
         "fn e(i: Int) -> List[Int] = [i].map(use_it(it));",
     ] {
         assert!(!trusted(&format!("{TYPES} {good} {other}")).contains(&"use_it.n".to_string()), "{other}");
@@ -92,14 +183,14 @@ fn what_is_called_from_outside_keeps_its_check() {
 /// Two locals of one name in blocks beside each other: the one that says less decides.
 #[test]
 fn a_name_is_of_both_blocks_that_bind_it() {
-    let body = |first: &str| {
+    let body = |first: &str, is: &str| {
         format!(
-            "{TYPES} fn f(i: Int) -> Int = {{ match i {{ 0 => {{ let a: {first} = 1; return use_it(a); }} _ => {{ let a: \
+            "{TYPES} fn f(i: Int) -> Int = {{ match i {{ 0 => {{ let a: {first} = {is}; return use_it(a); }} _ => {{ let a: \
              Small = 2; return use_it(a); }} }} }}"
         )
     };
-    assert!(trusted(&body("Small")).contains(&"use_it.n".to_string()));
-    assert!(!trusted(&body("Int")).contains(&"use_it.n".to_string()));
+    assert!(trusted(&body("Small", "1")).contains(&"use_it.n".to_string()));
+    assert!(!trusted(&body("Int", "i + 20")).contains(&"use_it.n".to_string()));
 }
 
 fn projects() -> Vec<PathBuf> {

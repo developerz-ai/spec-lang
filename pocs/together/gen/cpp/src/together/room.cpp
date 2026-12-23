@@ -25,34 +25,22 @@ bool valid_few(const Few& value) {
 // somebody who has done nothing and heard nothing yet
 // fn together.room.desk_of (together/room.slg:29)
 slg_program::together::desk::Desk desk_of(program::Machine& ctx, slg_program::together::room::Seat who) {
-  const auto result = [&]() -> slg_program::together::desk::Desk {
-    return rt::or_else([&] { return rt::at(ctx.world.desks, who); },
-                       [&] { return rt::checked(slg_program::together::desk::Desk{.site = who}); });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::or_else([&] { return rt::at(ctx.world.desks, who); },
+                     [&] { return rt::checked(slg_program::together::desk::Desk{.site = who}); });
 }
 
 // on their way to somebody: made by others, and not there yet
 // fn together.room.coming (together/room.slg:32)
 rt::List<slg_program::together::model::Change> coming(program::Machine& ctx, slg_program::together::room::Seat to) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Change> {
-    return slg_program::together::desk::lacks(slg_program::together::room::desk_of(ctx, to), ctx.world.sent);
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return slg_program::together::desk::lacks(slg_program::together::room::desk_of(ctx, to), ctx.world.sent);
 }
 
 // made by anybody, and there already
 // fn together.room.come (together/room.slg:35)
 rt::List<slg_program::together::model::Change> come(program::Machine& ctx, slg_program::together::room::Seat to) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Change> {
-    const auto left = slg_program::together::room::coming(ctx, to);
-    return rt::filter(ctx.world.sent,
-                      [&](const slg_program::together::model::Change& it) { return !rt::contains(left, it); });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto left = slg_program::together::room::coming(ctx, to);
+  return rt::filter(ctx.world.sent,
+                    [&](const slg_program::together::model::Change& it) { return !rt::contains(left, it); });
 }
 
 // what a person does shows at once, and the others hear of it when the network likes; past the end of the text the places start again, so that every call is an edit
@@ -70,7 +58,6 @@ void edit(program::Machine& ctx, slg_program::together::room::Seat who, slg_prog
   const auto from = rt::mod(at, size + 1_i);
   const auto did = slg_program::together::desk::edit(d, from, rt::min(cut, size - from), add);
   slg_program::together::desk::Desk value = did.desk;
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(who), "a write to together.room.desks");
   ctx.put(ctx.world.desks, who, std::move(value));
   ctx.push(ctx.world.sent, did.change);
@@ -86,7 +73,6 @@ void undo(program::Machine& ctx, slg_program::together::room::Seat who) {
   const auto rule = ctx.atomic();
   const auto did = slg_program::together::desk::undo(slg_program::together::room::desk_of(ctx, who));
   slg_program::together::desk::Desk value = did.desk;
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(who), "a write to together.room.desks");
   ctx.put(ctx.world.desks, who, std::move(value));
   ctx.push(ctx.world.sent, did.change);
@@ -102,7 +88,6 @@ void redo(program::Machine& ctx, slg_program::together::room::Seat who) {
   const auto rule = ctx.atomic();
   const auto did = slg_program::together::desk::redo(slg_program::together::room::desk_of(ctx, who));
   slg_program::together::desk::Desk value = did.desk;
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(who), "a write to together.room.desks");
   ctx.put(ctx.world.desks, who, std::move(value));
   ctx.push(ctx.world.sent, did.change);
@@ -121,7 +106,6 @@ void bring(program::Machine& ctx, slg_program::together::room::Seat to, slg_prog
     const auto arg = slg_program::together::room::desk_of(ctx, to);
     return slg_program::together::desk::hear(arg, rt::at(some, rt::mod(nth, rt::size(some))));
   }();
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(to), "a write to together.room.desks");
   ctx.put(ctx.world.desks, to, std::move(value));
 }
@@ -137,7 +121,6 @@ void bring_again(program::Machine& ctx, slg_program::together::room::Seat to, sl
     const auto arg = slg_program::together::room::desk_of(ctx, to);
     return slg_program::together::desk::hear(arg, rt::at(some, rt::mod(nth, rt::size(some))));
   }();
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(to), "a write to together.room.desks");
   ctx.put(ctx.world.desks, to, std::move(value));
 }
@@ -151,7 +134,6 @@ void bring_all(program::Machine& ctx, slg_program::together::room::Seat to) {
       [&](const slg_program::together::desk::Desk& d, const slg_program::together::model::Change& c) {
     return slg_program::together::desk::hear(d, c);
   });
-  rt::claim(valid(value), "a write to together.room.desks");
   rt::claim(slg_program::together::room::valid_seat(to), "a write to together.room.desks");
   ctx.put(ctx.world.desks, to, std::move(value));
 }

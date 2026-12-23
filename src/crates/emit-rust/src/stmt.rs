@@ -288,12 +288,12 @@ impl Fx<'_, '_> {
     }
 
     fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
-        if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(&place.check)) {
+        if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(place.asks())) {
             out.extend(v.pre.iter().cloned());
             out.push(assigned(&ident(n), &v.text));
             return;
         }
-        let value = if place.path.is_empty() && self.unchecked(&place.check) && !borrows_machine(&v.text) {
+        let value = if place.path.is_empty() && self.unchecked(place.asks()) && !borrows_machine(&v.text) {
             out.extend(v.pre.iter().cloned());
             v.text
         } else {
@@ -303,8 +303,8 @@ impl Fx<'_, '_> {
         self.store(place, &keys, &value, out);
     }
 
-    fn unchecked(&self, d: &Option<DTy>) -> bool {
-        d.as_ref().is_none_or(|d| self.cx.trivial(d))
+    fn unchecked(&self, d: Option<&DTy>) -> bool {
+        d.is_none_or(|d| self.cx.trivial(d))
     }
 
     /// An operation on the collection at a place: in place when nothing but the item it adds needs a check, else on
@@ -387,7 +387,7 @@ impl Fx<'_, '_> {
     /// and stored whole; else the value is written in place.
     fn store(&mut self, place: &Place, keys: &[String], value: &str, out: &mut Vec<String>) {
         let what = format!("a write to {}", self.place_name(place));
-        if let Some(d) = &place.check {
+        if let Some(d) = place.asks() {
             out.extend(self.check(d, value, &what));
         }
         if let (Some(d), Some(k)) = (&place.key, keys.last()) {

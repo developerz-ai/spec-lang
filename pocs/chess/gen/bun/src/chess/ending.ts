@@ -51,7 +51,6 @@ export function passing(p: chessPosition.Position): boolean {
 
 /** fn same (chess/ending.slg:25): 9.2.2: the same player to move, the same men on the same squares, and the same moves open to both */
 export function same(a: chessPosition.Position, b: chessPosition.Position): boolean {
-  rt.check(chessPosition.Position, a, "argument `a`");
   return (
     rt.equal(a.turn, b.turn) && rt.equal(a.board, b.board) && rt.equal(a.rights, b.rights) && passing(a) === passing(b)
   );
@@ -59,7 +58,6 @@ export function same(a: chessPosition.Position, b: chessPosition.Position): bool
 
 /** fn times (chess/ending.slg:29) */
 export function times(line: readonly chessPosition.Position[], p: chessPosition.Position): bigint {
-  rt.check(chessPosition.Position, p, "argument `p`");
   return BigInt(line.filter((it: chessPosition.Position) => same(it, p)).length);
 }
 
@@ -81,7 +79,6 @@ export function dead(b: rt.OrdMap<bigint, board.Piece>): boolean {
 
 /** fn judge (chess/ending.slg:40): of a game by the positions it went through. Mate comes first: 9.6.2 says that a mating move wins though it is the last of the seventy-five */
 export function judge(line: readonly chessPosition.Position[]): Verdict {
-  rt.check(rt.list(chessPosition.Position), line, "argument `line`");
   const p = rt.last(line);
   if (moves.stuck(p)) {
     return chessPosition.inCheck(p.board, p.turn)

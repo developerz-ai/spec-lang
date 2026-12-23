@@ -31,7 +31,7 @@ impl Interval {
         (hull.unwrap_or(Interval::ALL), hull.is_some())
     }
 
-    fn or(self, o: Interval) -> Interval {
+    pub(super) fn or(self, o: Interval) -> Interval {
         Interval { lo: self.lo.min(o.lo), hi: self.hi.max(o.hi) }
     }
 

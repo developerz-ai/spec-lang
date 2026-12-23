@@ -34,7 +34,6 @@ rt::Text key_text(const slg_program::together::model::Key& k) {
 
 // fn together.wire.end_text (together/wire.slg:32)
 rt::Text end_text(const rt::Option<slg_program::together::model::Key>& k) {
-  rt::claim((!k.has_value() || valid((*k))), "argument `k`");
   if (k.has_value()) {
     const auto key = *k;
     return slg_program::together::wire::key_text(key);
@@ -47,7 +46,6 @@ rt::Text end_text(const rt::Option<slg_program::together::model::Key>& k) {
 
 // fn together.wire.keys_text (together/wire.slg:37)
 rt::Text keys_text(const rt::List<slg_program::together::model::Key>& ks) {
-  rt::claim(std::ranges::all_of(ks, [](const auto& item) { return valid(item); }), "argument `ks`");
   return rt::size(ks) == 0_i ? "-"s
                              : rt::join(rt::map(ks,
                                                 [&](const slg_program::together::model::Key& it) {
@@ -108,89 +106,63 @@ rt::Int counted(const rt::Text& t) {
 
 // fn together.wire.name_of (together/wire.slg:89)
 slg_program::together::model::Name name_of(const rt::List<rt::Text>& parts) {
-  const auto result = [&]() -> slg_program::together::model::Name {
-    return rt::checked(
-        slg_program::together::model::Name{.by = slg_program::together::wire::counted(rt::at(parts, 0_i)),
-                                           .no = slg_program::together::wire::counted(rt::at(parts, 1_i))});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(
+      slg_program::together::model::Name{.by = slg_program::together::wire::counted(rt::at(parts, 0_i)),
+                                         .no = slg_program::together::wire::counted(rt::at(parts, 1_i))});
 }
 
 // fn together.wire.key_of (together/wire.slg:91)
 slg_program::together::model::Key key_of(const rt::Text& t) {
-  const auto result = [&]() -> slg_program::together::model::Key {
-    const auto parts = rt::split(t, "."s);
-    return rt::checked(
-        slg_program::together::model::Key{.of = slg_program::together::wire::name_of(parts),
-                                          .nth = slg_program::together::wire::number(rt::at(parts, 2_i))});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto parts = rt::split(t, "."s);
+  return rt::checked(slg_program::together::model::Key{.of = slg_program::together::wire::name_of(parts),
+                                                       .nth = slg_program::together::wire::number(rt::at(parts, 2_i))});
 }
 
 // fn together.wire.end_of (together/wire.slg:96)
 rt::Option<slg_program::together::model::Key> end_of(const rt::Text& t) {
-  const auto result = [&]() -> rt::Option<slg_program::together::model::Key> {
-    return t == "-"s ? rt::Option<slg_program::together::model::Key>{}
-                     : rt::some(slg_program::together::wire::key_of(t));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return t == "-"s ? rt::Option<slg_program::together::model::Key>{} : rt::some(slg_program::together::wire::key_of(t));
 }
 
 // fn together.wire.keys_of (together/wire.slg:98)
 rt::List<slg_program::together::model::Key> keys_of(const rt::Text& t) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
-    return t == "-"s ? rt::List<slg_program::together::model::Key>{}
-                     : rt::map(rt::split(t, ","s),
-                               [&](const rt::Text& it) { return slg_program::together::wire::key_of(it); });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return t == "-"s
+             ? rt::List<slg_program::together::model::Key>{}
+             : rt::map(rt::split(t, ","s), [&](const rt::Text& it) { return slg_program::together::wire::key_of(it); });
 }
 
 // fn together.wire.act_of (together/wire.slg:100)
 slg_program::together::model::Act act_of(const rt::Text& word, const rt::List<rt::Text>& rest) {
-  const auto result = [&]() -> slg_program::together::model::Act {
-    if (word == "undo"s) {
-      return rt::checked(slg_program::together::model::Act{
-          slg_program::together::model::Act::Undo{.no = slg_program::together::wire::counted(rt::at(rest, 0_i))}});
-    }
-    if (word == "redo"s) {
-      return rt::checked(slg_program::together::model::Act{
-          slg_program::together::model::Act::Redo{.no = slg_program::together::wire::counted(rt::at(rest, 0_i))}});
-    }
-    if (word != "edit"s) {
-      rt::fail("NotAChange");
-    }
-    return rt::checked(slg_program::together::model::Act{slg_program::together::model::Act::Edit{
-        .erased = slg_program::together::wire::keys_of(rt::at(rest, 2_i)),
-        .typed = slg_program::together::wire::as_typed(rt::join(rt::drop(rest, 3_i), " "s)),
-        .after = slg_program::together::wire::end_of(rt::at(rest, 0_i)),
-        .before = slg_program::together::wire::end_of(rt::at(rest, 1_i))}});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (word == "undo"s) {
+    return rt::checked(slg_program::together::model::Act{
+        slg_program::together::model::Act::Undo{.no = slg_program::together::wire::counted(rt::at(rest, 0_i))}});
+  }
+  if (word == "redo"s) {
+    return rt::checked(slg_program::together::model::Act{
+        slg_program::together::model::Act::Redo{.no = slg_program::together::wire::counted(rt::at(rest, 0_i))}});
+  }
+  if (word != "edit"s) {
+    rt::fail("NotAChange");
+  }
+  return rt::checked(slg_program::together::model::Act{slg_program::together::model::Act::Edit{
+      .erased = slg_program::together::wire::keys_of(rt::at(rest, 2_i)),
+      .typed = slg_program::together::wire::as_typed(rt::join(rt::drop(rest, 3_i), " "s)),
+      .after = slg_program::together::wire::end_of(rt::at(rest, 0_i)),
+      .before = slg_program::together::wire::end_of(rt::at(rest, 1_i))}});
 }
 
 // a line that is no change, or one that `say` would have written differently, is refused whole
 // fn together.wire.heard (together/wire.slg:112)
 slg_program::together::model::Change heard(const rt::Text& line) {
-  const auto result = [&]() -> slg_program::together::model::Change {
-    const auto words = rt::split(line, " "s);
-    const auto c = rt::or_else([&] {
-      return rt::checked(slg_program::together::model::Change{
-          .name = slg_program::together::wire::name_of(rt::split(rt::at(words, 0_i), "."s)),
-          .act = slg_program::together::wire::act_of(rt::at(words, 1_i), rt::drop(words, 2_i))});
-    }, [&] { return rt::fail("NotAChange"); });
-    if (slg_program::together::wire::say(c) != line) {
-      rt::fail("NotAChange");
-    }
-    return c;
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto words = rt::split(line, " "s);
+  const auto c = rt::or_else([&] {
+    return rt::checked(slg_program::together::model::Change{
+        .name = slg_program::together::wire::name_of(rt::split(rt::at(words, 0_i), "."s)),
+        .act = slg_program::together::wire::act_of(rt::at(words, 1_i), rt::drop(words, 2_i))});
+  }, [&] { return rt::fail("NotAChange"); });
+  if (slg_program::together::wire::say(c) != line) {
+    rt::fail("NotAChange");
+  }
+  return c;
 }
 
 }  // namespace slg_program::together::wire

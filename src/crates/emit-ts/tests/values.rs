@@ -132,6 +132,7 @@ fn a_list_of_a_size_stays_one() {
         path: Vec::new(),
         ty: ints(),
         check: Some(sized()),
+        trusted: false,
         key: None,
         around: Vec::new(),
     };

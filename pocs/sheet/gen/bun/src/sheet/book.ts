@@ -54,21 +54,20 @@ export const Move: rt.SumType<Move> = rt.oneOf<Move>("sheet.book.Move", () => [
 
 /** fn reads (sheet/book.slg:32): what a formula reads; anything else reads nothing */
 export function reads(c: rt.Option<content.Content>): rt.OrdSet<cell.Block> {
-  rt.check(rt.option(content.Content), c, "argument `c`");
   let found: rt.OrdSet<cell.Block> = rt.check(rt.set(cell.Block), rt.OrdSet.empty(cell.Block));
   for (const b of blocks(c)) {
     found = found.insert(b);
   }
-  return rt.check(rt.set(cell.Block), found);
+  return found;
 }
 
 /** fn blocks (sheet/book.slg:39) */
 export function blocks(c: rt.Option<content.Content>): readonly cell.Block[] {
   if (c.kind === "Some" && c.value.kind === "Formula") {
     const e = c.value.is;
-    return rt.check(rt.list(cell.Block), sheetFormula.reads(e));
+    return sheetFormula.reads(e);
   }
-  return rt.check(rt.list(cell.Block), []);
+  return [];
 }
 
 /** fn extent (sheet/book.slg:44): from A1 to the last row and the last column where anything is */
@@ -84,18 +83,14 @@ export function extent(w: World): cell.Block {
 export function within(b: cell.Block, used: cell.Block): cell.Block {
   rt.check(cell.Block, b, "argument `b`");
   rt.check(cell.Block, used, "argument `used`");
-  return rt.check(
-    cell.Block,
-    cell.Block.with(b, {
-      bottom: rt.maxInt(rt.minInt(b.bottom, used.bottom), b.top),
-      right: rt.maxInt(rt.minInt(b.right, used.right), b.left),
-    }),
-  );
+  return cell.Block.with(b, {
+    bottom: rt.maxInt(rt.minInt(b.bottom, used.bottom), b.top),
+    right: rt.maxInt(rt.minInt(b.right, used.right), b.left),
+  });
 }
 
 /** fn sight (sheet/book.slg:62): goes through the block or through what the sheet holds, whichever is shorter */
 export function sight(w: World, e: sheetFormula.Expr, used: cell.Block): rt.OrdMap<cell.Cell, value.Value> {
-  rt.check(sheetFormula.Expr, e, "argument `e`");
   let found: rt.OrdMap<cell.Cell, value.Value> = rt.check(
     calc.Sight,
     rt.OrdMap.empty<cell.Cell, value.Value>(cell.Cell),
@@ -110,18 +105,17 @@ export function sight(w: World, e: sheetFormula.Expr, used: cell.Block): rt.OrdM
       found = found.set(at, w.values.at(at));
     }
   }
-  return rt.check(calc.Sight, found);
+  return found;
 }
 
 /** fn worth (sheet/book.slg:76) */
 export function worth(w: World, c: content.Content, used: cell.Block): value.Value {
   rt.check(content.Content, c, "argument `c`");
-  rt.check(cell.Block, used, "argument `used`");
   if (c.kind === "Formula") {
     const e = c.is;
-    return rt.check(value.Value, calc.worth(e, sight(w, e, used)));
+    return calc.worth(e, sight(w, e, used));
   }
-  return rt.check(value.Value, content.alone(c));
+  return content.alone(c);
 }
 
 /** fn read_by (sheet/book.slg:82): who reads a cell: the formulas that name it, and those with a block around it */
@@ -142,7 +136,7 @@ export function setOf(those: readonly cell.Cell[]): rt.OrdSet<cell.Cell> {
   for (const at of those) {
     found = found.insert(at);
   }
-  return rt.check(rt.set(cell.Cell), found);
+  return found;
 }
 
 /** fn circles (sheet/book.slg:96): of the cells that wait for one another, those that wait for themselves; the others only read one that does */
@@ -150,7 +144,6 @@ export function circles(
   waiting: rt.OrdSet<cell.Cell>,
   feeds: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>>,
 ): rt.OrdMap<cell.Cell, readonly cell.Cell[]> {
-  rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), feeds, "argument `feeds`");
   let readsOf: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
     rt.map(cell.Cell, rt.set(cell.Cell)),
     rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
@@ -176,7 +169,7 @@ export function circles(
       found = found.set(at, way);
     }
   }
-  return rt.check(rt.map(cell.Cell, rt.list(cell.Cell)), found);
+  return found;
 }
 
 /** fn plan (sheet/book.slg:115) */
@@ -225,13 +218,13 @@ export function plan(w: World, changed: readonly cell.Cell[]): Plan {
 export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
   if (m.kind === "Do") {
     const step = m.step;
-    return rt.check(Edit, step);
+    return step;
   }
   if (m.kind === "Back") {
-    return rt.check(Edit, turned(rt.last(w.past)));
+    return turned(rt.last(w.past));
   }
   if (m.kind === "Again") {
-    return rt.check(Edit, rt.last(w.future));
+    return rt.last(w.future);
   }
   return rt.noMatch();
 }
@@ -242,7 +235,7 @@ export function turned(step: rt.OrdMap<cell.Cell, Change>): rt.OrdMap<cell.Cell,
   for (const at of step.keys()) {
     found = found.set(at, Change.make([step.at(at).now, step.at(at).was]));
   }
-  return rt.check(Edit, found);
+  return found;
 }
 
 /** fn fits (sheet/book.slg:187) */
@@ -256,7 +249,7 @@ export function change(w: World, now: rt.OrdMap<cell.Cell, rt.Option<content.Con
   for (const at of now.keys().filter((it: cell.Cell) => !rt.equal(now.at(it), w.cells.get(it)))) {
     step = step.set(at, Change.make([w.cells.get(at), now.at(at)]));
   }
-  return rt.check(Edit, step);
+  return step;
 }
 
 /** fn moved (sheet/book.slg:258): what is typed in a cell once its formula reads the lines where they are now */
@@ -265,7 +258,7 @@ export function moved(c: content.Content, how: shift.Shift): content.Content {
     const e = c.is;
     return content.Content.make("Formula", [shift.after(e, how)]);
   }
-  return rt.check(content.Content, c);
+  return c;
 }
 
 /** fn shifted (sheet/book.slg:264) */
@@ -287,7 +280,7 @@ export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Opt
       rt.noMatch();
     }
   }
-  return rt.check(rt.map(cell.Cell, rt.option(content.Content)), now);
+  return now;
 }
 
 /** fn has_room (sheet/book.slg:277): nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back */
@@ -309,13 +302,11 @@ export function hasRoom(w: World, line: cell.Line): boolean {
 
 /** fn shown (sheet/book.slg:315): what a person sees in a cell */
 export function shown(w: World, at: cell.Cell): string {
-  rt.check(cell.Cell, at, "argument `at`");
   return value.text(rt.someOr(w.values.get(at), () => value.Value.make("Empty")));
 }
 
 /** fn entry (sheet/book.slg:320): what a person finds in it when they open it */
 export function entry(w: World, at: cell.Cell): string {
-  rt.check(cell.Cell, at, "argument `at`");
   const subject = w.cells.get(at);
   if (subject.kind === "Some") {
     const c = subject.value;
@@ -405,12 +396,7 @@ export function settle(w: World, changed: rt.OrdSet<cell.Cell>): null {
           const c = subject.value;
           w.values = w.values.set(
             at,
-            rt.check(
-              value.Value,
-              rings.has(at)
-                ? value.Value.make("Bad", [value.Trouble.make("Circle", [rings.at(at)])])
-                : worth(w, c, used),
-            ),
+            rings.has(at) ? value.Value.make("Bad", [value.Trouble.make("Circle", [rings.at(at)])]) : worth(w, c, used),
           );
         } else {
           rt.noMatch();
@@ -446,7 +432,7 @@ export function go(w: World, move: Move): null {
     if (move.kind === "Do") {
       if (step.size > 0n) {
         w.past = [...w.past, rt.check(Edit, step)];
-        w.future = rt.check(rt.list(Edit), []);
+        w.future = [];
       }
     } else if (move.kind === "Back") {
       w.future = [...w.future, rt.check(Edit, rt.last(w.past))];

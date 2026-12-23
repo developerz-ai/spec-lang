@@ -3,7 +3,7 @@
 import type { World } from "../machine.ts";
 import * as rt from "../runtime/index.ts";
 import * as game from "./game.ts";
-import * as moves from "./moves.ts";
+import type * as moves from "./moves.ts";
 import * as search from "./search.ts";
 
 /** rule answer (chess/opponent.slg:8): the machine's move, under the same rule as everybody's */
@@ -15,6 +15,6 @@ export function answer(w: World, depth: bigint = 2n): moves.Move {
       () => rt.fail("GameOver"),
     );
     game.play(w, move);
-    return rt.check(moves.Move, move);
+    return move;
   });
 }

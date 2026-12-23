@@ -188,15 +188,11 @@ pub fn number_of(t: &str) -> R<Int> {
 
 /// Fn `raft.wire.server_of`, `raft/wire.slg:109`.
 pub fn server_of(t: &str) -> R<Int> {
-    let result: Int = {
-        let n: Int = number_of(t)?;
-        if !(1..=5).contains(&n) {
-            return Err(rt::fail("NotAMessage", vec![]));
-        }
-        n
-    };
-    rt::claim(crate::conform::server_no(&result)?, "the result of raft.wire.server_of")?;
-    Ok(result)
+    let n: Int = number_of(t)?;
+    if !(1..=5).contains(&n) {
+        return Err(rt::fail("NotAMessage", vec![]));
+    }
+    Ok(n)
 }
 
 /// Fn `raft.wire.value_in`, `raft/wire.slg:115`.

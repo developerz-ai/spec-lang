@@ -49,62 +49,56 @@ bool valid(const Command& value) {
 // a number is a row, letters are a column
 // fn sheet.command.line_named (sheet/command.slg:13)
 rt::Option<slg_program::sheet::cell::Line> line_named(const rt::Text& word) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Line> {
-    const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
-        slg_program::sheet::cell::row_named(word), slg_program::sheet::cell::col_named(word)};
-    if (std::get<0>(subject).has_value()) {
-      const auto n = *std::get<0>(subject);
-      return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = n}}));
-    }
-    if (std::get<1>(subject).has_value()) {
-      const auto n = *std::get<1>(subject);
-      return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = n}}));
-    }
-    return rt::Option<slg_program::sheet::cell::Line>{};
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{slg_program::sheet::cell::row_named(word),
+                                                                            slg_program::sheet::cell::col_named(word)};
+  if (std::get<0>(subject).has_value()) {
+    const auto n = *std::get<0>(subject);
+    return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = n}}));
+  }
+  if (std::get<1>(subject).has_value()) {
+    const auto n = *std::get<1>(subject);
+    return rt::some(rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = n}}));
+  }
+  return rt::Option<slg_program::sheet::cell::Line>{};
 }
 
 // one word of the command line; all that comes after the cell of a `put` is typed into it, spaces too
 // fn sheet.command.command (sheet/command.slg:29)
 slg_program::sheet::command::Command command(const rt::Text& word) {
-  const auto result = [&]() -> slg_program::sheet::command::Command {
-    if (rt::starts_with(word, "="s)) {
-      return rt::checked(
-          slg_program::sheet::command::Command{slg_program::sheet::command::Command::Ask{.formula = word}});
+  if (rt::starts_with(word, "="s)) {
+    return rt::checked(
+        slg_program::sheet::command::Command{slg_program::sheet::command::Command::Ask{.formula = word}});
+  }
+  const auto parts = rt::split(word, " "s);
+  const auto place = rt::get(parts, 1_i).value_or(""s);
+  return [&]() -> slg_program::sheet::command::Command {
+    const auto subject = std::tuple<rt::Text, rt::Int>{rt::first(parts), rt::size(parts)};
+    if (std::get<0>(subject) == "put"s) {
+      return rt::checked(slg_program::sheet::command::Command{slg_program::sheet::command::Command::Put{
+          .at = rt::unwrap_or([&] { return slg_program::sheet::cell::named(place); },
+                              [&] { return rt::fail("NotAnEdit", word); }),
+          .typed = rt::join(rt::drop(parts, 2_i), " "s)}});
     }
-    const auto parts = rt::split(word, " "s);
-    const auto place = rt::get(parts, 1_i).value_or(""s);
-    return [&]() -> slg_program::sheet::command::Command {
-      const auto subject = std::tuple<rt::Text, rt::Int>{rt::first(parts), rt::size(parts)};
-      if (std::get<0>(subject) == "put"s) {
-        return rt::checked(slg_program::sheet::command::Command{slg_program::sheet::command::Command::Put{
-            .at = rt::unwrap_or([&] { return slg_program::sheet::cell::named(place); },
-                                [&] { return rt::fail("NotAnEdit", word); }),
-            .typed = rt::join(rt::drop(parts, 2_i), " "s)}});
-      }
-      if (std::get<0>(subject) == "insert"s && std::get<1>(subject) == 2_i) {
-        return rt::checked(slg_program::sheet::command::Command{slg_program::sheet::command::Command::Insert{
-            .line = rt::unwrap_or([&] { return slg_program::sheet::command::line_named(place); },
-                                  [&] { return rt::fail("NotAnEdit", word); })}});
-      }
-      if (std::get<0>(subject) == "delete"s && std::get<1>(subject) == 2_i) {
-        return rt::checked(slg_program::sheet::command::Command{slg_program::sheet::command::Command::Delete{
-            .line = rt::unwrap_or([&] { return slg_program::sheet::command::line_named(place); },
-                                  [&] { return rt::fail("NotAnEdit", word); })}});
-      }
-      if (std::get<0>(subject) == "undo"s && std::get<1>(subject) == 1_i) {
-        return slg_program::sheet::command::Command{slg_program::sheet::command::Command::Undo{}};
-      }
-      if (std::get<0>(subject) == "redo"s && std::get<1>(subject) == 1_i) {
-        return slg_program::sheet::command::Command{slg_program::sheet::command::Command::Redo{}};
-      }
-      return rt::fail("NotAnEdit", word);
-    }();
+    if (std::get<0>(subject) == "insert"s && std::get<1>(subject) == 2_i) {
+      return rt::checked(
+          slg_program::sheet::command::Command{slg_program::sheet::command::Command::Insert{.line = rt::unwrap_or([&] {
+        return slg_program::sheet::command::line_named(place);
+      }, [&] { return rt::fail("NotAnEdit", word); })}});
+    }
+    if (std::get<0>(subject) == "delete"s && std::get<1>(subject) == 2_i) {
+      return rt::checked(
+          slg_program::sheet::command::Command{slg_program::sheet::command::Command::Delete{.line = rt::unwrap_or([&] {
+        return slg_program::sheet::command::line_named(place);
+      }, [&] { return rt::fail("NotAnEdit", word); })}});
+    }
+    if (std::get<0>(subject) == "undo"s && std::get<1>(subject) == 1_i) {
+      return slg_program::sheet::command::Command{slg_program::sheet::command::Command::Undo{}};
+    }
+    if (std::get<0>(subject) == "redo"s && std::get<1>(subject) == 1_i) {
+      return slg_program::sheet::command::Command{slg_program::sheet::command::Command::Redo{}};
+    }
+    return rt::fail("NotAnEdit", word);
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each

@@ -17,7 +17,6 @@ rt::Int index(const rt::List<slg_program::together::model::Cell>& line, const sl
 // what a character was typed after; the line begins one before its first character
 // fn together.place.left_of (together/place.slg:15)
 rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c) {
-  rt::claim(valid(c), "argument `c`");
   if (c.after.has_value()) {
     const auto key = *c.after;
     return slg_program::together::place::index(line, key);
@@ -32,7 +31,6 @@ rt::Int left_of(const rt::List<slg_program::together::model::Cell>& line, const 
 // fn together.place.right_of (together/place.slg:21)
 rt::Int right_of(const rt::List<slg_program::together::model::Cell>& line,
                  const slg_program::together::model::Cell& c) {
-  rt::claim(valid(c), "argument `c`");
   if (c.before.has_value()) {
     const auto key = *c.before;
     return slg_program::together::place::index(line, key);

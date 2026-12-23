@@ -53,35 +53,30 @@ slg_program::sheet::laws::Told told(const slg_program::sheet::laws::Told& so_far
                                     const slg_program::sheet::laws::Sheet& before,
                                     const slg_program::sheet::laws::Sheet& after, bool undone, bool redone) {
   rt::claim(valid(so_far), "argument `so_far`");
-  const auto result = [&]() -> slg_program::sheet::laws::Told {
-    if (undone) {
-      return rt::checked(slg_program::sheet::laws::Told{
-          .past = rt::take(so_far.past, rt::max(rt::size(so_far.past) - 1_i, 0_i)),
-          .future = rt::concat(
-              so_far.future,
-              rt::List<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>{before}),
-          .right = so_far.right && (rt::size(so_far.past) == 0_i || rt::last(so_far.past) == after)});
-    }
-    if (redone) {
-      return rt::checked(slg_program::sheet::laws::Told{
-          .past = rt::concat(
-              so_far.past,
-              rt::List<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>{before}),
-          .future = rt::take(so_far.future, rt::max(rt::size(so_far.future) - 1_i, 0_i)),
-          .right = so_far.right && (rt::size(so_far.future) == 0_i || rt::last(so_far.future) == after)});
-    }
-    if (before == after) {
-      return so_far;
-    }
+  if (undone) {
+    return rt::checked(slg_program::sheet::laws::Told{
+        .past = rt::take(so_far.past, rt::max(rt::size(so_far.past) - 1_i, 0_i)),
+        .future =
+            rt::concat(so_far.future,
+                       rt::List<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>{before}),
+        .right = so_far.right && (rt::size(so_far.past) == 0_i || rt::last(so_far.past) == after)});
+  }
+  if (redone) {
     return rt::checked(slg_program::sheet::laws::Told{
         .past =
             rt::concat(so_far.past,
                        rt::List<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>{before}),
-        .future = {},
-        .right = so_far.right});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+        .future = rt::take(so_far.future, rt::max(rt::size(so_far.future) - 1_i, 0_i)),
+        .right = so_far.right && (rt::size(so_far.future) == 0_i || rt::last(so_far.future) == after)});
+  }
+  if (before == after) {
+    return so_far;
+  }
+  return rt::checked(slg_program::sheet::laws::Told{
+      .past = rt::concat(
+          so_far.past, rt::List<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>{before}),
+      .future = {},
+      .right = so_far.right});
 }
 
 // who reads what, with every cell where it is after the change; a cell that went reads nothing and is read by nobody
@@ -89,40 +84,31 @@ slg_program::sheet::laws::Told told(const slg_program::sheet::laws::Told& so_far
 rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> moved(
     const rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>& reads,
     const slg_program::sheet::shift::Shift& how) {
-  const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> {
-    rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> found =
-        rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>{};
-    rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
-               std::ranges::all_of(found,
-                                   [](const auto& entry) {
-      return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
-    })),
-              "`found`");
-    for (const auto& at : rt::keys(reads)) {
-      for (const auto& read : rt::list(rt::at(reads, at))) {
-        const auto subject =
-            std::tuple<rt::Option<slg_program::sheet::cell::Cell>, rt::Option<slg_program::sheet::cell::Cell>>{
-                slg_program::sheet::shift::cell_after(at, how), slg_program::sheet::shift::cell_after(read, how)};
-        if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
-          const auto from = *std::get<0>(subject);
-          const auto to = *std::get<1>(subject);
-          found.insert_or_assign(from,
-                                 rt::set_union(rt::unwrap_or([&] { return rt::get(found, from); },
-                                                             [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
-                                               rt::Set<slg_program::sheet::cell::Cell>{to}));
-        } else {
-        }
-      }
-    }
-    return found;
-  }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(result,
+  rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> found =
+      rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>{};
+  rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
+             std::ranges::all_of(found,
                                  [](const auto& entry) {
     return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
-            "the result");
-  return result;
+            "`found`");
+  for (const auto& at : rt::keys(reads)) {
+    for (const auto& read : rt::list(rt::at(reads, at))) {
+      const auto subject =
+          std::tuple<rt::Option<slg_program::sheet::cell::Cell>, rt::Option<slg_program::sheet::cell::Cell>>{
+              slg_program::sheet::shift::cell_after(at, how), slg_program::sheet::shift::cell_after(read, how)};
+      if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
+        const auto from = *std::get<0>(subject);
+        const auto to = *std::get<1>(subject);
+        found.insert_or_assign(from,
+                               rt::set_union(rt::unwrap_or([&] { return rt::get(found, from); },
+                                                           [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
+                                             rt::Set<slg_program::sheet::cell::Cell>{to}));
+      } else {
+      }
+    }
+  }
+  return found;
 }
 
 // fn sheet.laws.read_on (sheet/laws.slg:112)

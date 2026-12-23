@@ -86,27 +86,26 @@ export function founded(by: rt.OrdSet<bigint>): World2 {
 /** fn after (raft/cluster.slg:46): a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied */
 export function after(w2: World2, move: Move): World2 {
   rt.check(World2, w2, "argument `w`");
-  rt.check(Move, move, "argument `move`");
   let net: readonly model.Message[] = w2.net;
   let no: bigint = rt.check(model.ServerNo, 1n);
   let turn: server.Turn = server.Turn.make([w2.servers.at(no)]);
   if (move.kind === "TimeOut") {
     const n = move.no;
-    no = rt.check(model.ServerNo, n);
+    no = n;
     turn = server.timeOut(no, w2.servers.at(no));
   } else if (move.kind === "Ask") {
     const at = move.at;
     const value = move.value;
-    no = rt.check(model.ServerNo, led(w2.servers, at));
+    no = led(w2.servers, at);
     turn = server.append(no, w2.servers.at(no), model.What.make("Put", [value]));
   } else if (move.kind === "Change") {
     const at = move.at;
     const who = move.who;
-    no = rt.check(model.ServerNo, led(w2.servers, at));
+    no = led(w2.servers, at);
     turn = server.change(no, w2.servers.at(no), who);
   } else if (move.kind === "Beat") {
     const at = move.at;
-    no = rt.check(model.ServerNo, led(w2.servers, at));
+    no = led(w2.servers, at);
     turn = server.Turn.make([w2.servers.at(no), server.beat(no, w2.servers.at(no))]);
   } else if (move.kind === "Deliver") {
     const n = move.n;
@@ -117,7 +116,7 @@ export function after(w2: World2, move: Move): World2 {
         const item: bigint = rt.mod(n, BigInt(net.length));
         net = rt.removeAt(net, item);
       }
-      no = rt.check(model.ServerNo, m.to);
+      no = m.to;
       turn = server.hear(no, w2.servers.at(no), m);
     }
   } else if (move.kind === "Lose") {
@@ -128,7 +127,7 @@ export function after(w2: World2, move: Move): World2 {
     }
   } else if (move.kind === "Restart") {
     const n = move.no;
-    no = rt.check(model.ServerNo, n);
+    no = n;
     turn = server.Turn.make([server.restart(w2.servers.at(no))]);
   } else {
     rt.noMatch();
@@ -158,20 +157,16 @@ export function after(w2: World2, move: Move): World2 {
 
 /** fn led (raft/cluster.slg:98): whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds */
 export function led(servers: rt.OrdMap<bigint, model.Server>, near: bigint): bigint {
-  rt.check(model.ServerNo, near, "argument `near`");
-  return rt.check(
-    model.ServerNo,
-    rt.someOrElse(
-      () =>
-        rt.find(
-          rt
-            .range(0n, 4n, true)
-            .list()
-            .map((i: bigint) => rt.mod(near - 1n + i, 5n) + 1n),
-          (no: bigint) => server.leads(servers.at(no)),
-        ),
-      () => near,
-    ),
+  return rt.someOrElse(
+    () =>
+      rt.find(
+        rt
+          .range(0n, 4n, true)
+          .list()
+          .map((i: bigint) => rt.mod(near - 1n + i, 5n) + 1n),
+        (no: bigint) => server.leads(servers.at(no)),
+      ),
+    () => near,
   );
 }
 
@@ -190,7 +185,7 @@ export function happens(w: World, what: Move, arrivals: readonly bigint[]): read
     }
     w.world = rt.check(World2, now);
     w.seen = `${World2.show(now)}`;
-    return rt.check(rt.list(model.Message), heard);
+    return heard;
   });
 }
 

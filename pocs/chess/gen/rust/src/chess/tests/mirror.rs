@@ -5,13 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Fn `chess.tests.mirror.square`, `chess/tests/mirror.slg:11`.
 pub fn square(s: Int) -> R<Int> {
-    rt::claim(crate::conform::square(&s)?, "argument `s` of chess.tests.mirror.square")?;
-    let result: Int = rt::int::bxor(s, 56)?;
-    rt::claim(
-        crate::conform::square(&result)?,
-        "the result of chess.tests.mirror.square",
-    )?;
-    Ok(result)
+    rt::int::bxor(s, 56)
 }
 
 /// Fn `chess.tests.mirror.right`, `chess/tests/mirror.slg:13`.

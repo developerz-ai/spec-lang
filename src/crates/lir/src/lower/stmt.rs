@@ -220,7 +220,7 @@ impl<'p> Code<'_, 'p> {
         let check = decl.filter(|d| is_state || ir::is_refined(prog, d)).map(|d| self.low.dty(&d));
         let key = key.filter(|k| ir::is_refined(prog, k)).map(|k| self.low.dty(&k));
         let around = around.into_iter().rev().flatten().collect();
-        Ok(Place { root, path, ty, check, key, around })
+        Ok(Place { root, path, ty, check, trusted: false, key, around })
     }
 }
 

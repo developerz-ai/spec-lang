@@ -32,7 +32,6 @@ export function restart(s: model.Server): model.Server {
 
 /** fn leads (raft/server.slg:33) */
 export function leads(s: model.Server): boolean {
-  rt.check(model.Server, s, "argument `s`");
   return s.role.kind === "Leader";
 }
 
@@ -45,12 +44,11 @@ export function timeOut(me: bigint, s: model.Server): Turn {
   const ask = model.Says.make("AskVote", [model.end(kept.log)]);
   const asked = others(me, kept).map((n: bigint) => model.Message.make([me, n, kept.term, ask]));
   const turn = counted(me, model.Server.with(s, { kept }), rt.OrdSet.of(rt.int, [me]));
-  return rt.check(Turn, Turn.with(turn, { says: [...asked, ...turn.says] }));
+  return Turn.with(turn, { says: [...asked, ...turn.says] });
 }
 
 /** fn others (raft/server.slg:45) */
 export function others(me: bigint, kept: model.Kept): readonly bigint[] {
-  rt.check(model.Kept, kept, "argument `kept`");
   return rt.check(
     rt.list(model.ServerNo),
     model
@@ -84,37 +82,30 @@ export function newLeader(log: readonly model.Entry[]): model.Role {
 
 /** fn beat (raft/server.slg:61): a leader keeps telling every other member what it lacks, or that it lacks nothing (§5.2, §5.3) */
 export function beat(me: bigint, s: model.Server): readonly model.Message[] {
-  rt.check(model.Server, s, "argument `s`");
-  return rt.check(
-    rt.list(model.Message),
-    others(me, s.kept).flatMap((n: bigint) => shown(me, s, n)),
-  );
+  return others(me, s.kept).flatMap((n: bigint) => shown(me, s, n));
 }
 
 /** fn shown (raft/server.slg:65) */
 export function shown(me: bigint, s: model.Server, to: bigint): readonly model.Message[] {
-  rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, to, "argument `to`");
   const subject = s.role;
   if (subject.kind === "Leader") {
     const next = subject.next;
     const log = s.kept.log;
     const after = model.Place.make([rt.at(log, rt.sub(next.at(to), 1n)).term, rt.sub(next.at(to), 1n)]);
-    return rt.check(rt.list(model.Message), [
+    return [
       model.Message.make([
         me,
         to,
         s.kept.term,
         model.Says.make("Append", [after, rt.drop(log, next.at(to)), s.commit]),
       ]),
-    ]);
+    ];
   }
-  return rt.check(rt.list(model.Message), []);
+  return [];
 }
 
 /** fn append (raft/server.slg:81): a leader appends to its own log and shows the others (§5.3) */
 export function append(me: bigint, s: model.Server, what: model.What): Turn {
-  rt.check(model.Server, s, "argument `s`");
   if (!leads(s)) {
     return Turn.make([s]);
   }
@@ -125,15 +116,12 @@ export function append(me: bigint, s: model.Server, what: model.What): Turn {
 
 /** fn caught_up (raft/server.slg:89): a message of a later term ends whatever this server was doing in its own (§5.1) */
 export function caughtUp(s: model.Server, term: bigint): model.Server {
-  return rt.check(
-    model.Server,
-    term > s.kept.term
-      ? model.Server.with(s, {
-          kept: model.Kept.with(s.kept, { term, vote: rt.none }),
-          role: model.Role.make("Follower"),
-        })
-      : s,
-  );
+  return term > s.kept.term
+    ? model.Server.with(s, {
+        kept: model.Kept.with(s.kept, { term, vote: rt.none }),
+        role: model.Role.make("Follower"),
+      })
+    : s;
 }
 
 /** fn hear (raft/server.slg:94): a request of a past term is refused with the present one, an answer of a past term says nothing (§5.1) */
@@ -145,52 +133,45 @@ export function hear(me: bigint, s: model.Server, m: model.Message): Turn {
   const subject = m.says;
   if (subject.kind === "AskVote") {
     const last = subject.last;
-    return rt.check(Turn, vote(me, now, m.from, last, timely));
+    return vote(me, now, m.from, last, timely);
   }
   if (subject.kind === "Vote") {
     const yes = subject.yes;
-    return rt.check(Turn, timely && yes ? voted(me, now, m.from) : Turn.make([now]));
+    return timely && yes ? voted(me, now, m.from) : Turn.make([now]);
   }
   if (subject.kind === "Append") {
     const after = subject.after;
     const entries = subject.entries;
     const commit = subject.commit;
-    return rt.check(
-      Turn,
-      timely
-        ? follow(me, now, m.from, after, entries, commit)
-        : answer(me, now, m.from, model.Says.make("Appended", [rt.none])),
-    );
+    return timely
+      ? follow(me, now, m.from, after, entries, commit)
+      : answer(me, now, m.from, model.Says.make("Appended", [rt.none]));
   }
   if (subject.kind === "Appended") {
     const upto = subject.upto;
-    return rt.check(Turn, timely ? told(me, now, m.from, upto) : Turn.make([now]));
+    return timely ? told(me, now, m.from, upto) : Turn.make([now]);
   }
   return rt.noMatch();
 }
 
 /** fn answer (raft/server.slg:109) */
 export function answer(me: bigint, s: model.Server, to: bigint, says: model.Says): Turn {
-  rt.check(model.Server, s, "argument `s`");
   return Turn.make([s, [model.Message.make([me, to, s.kept.term, says])]]);
 }
 
 /** fn vote (raft/server.slg:112): one vote in a term, first come, first served (§5.2), and only for a log at least as up to date as mine (§5.4.1) */
 export function vote(me: bigint, s: model.Server, asks: bigint, last: model.Place, timely: boolean): Turn {
-  rt.check(model.Server, s, "argument `s`");
-  rt.check(model.Place, last, "argument `last`");
   const yes = timely && rt.someOr(s.kept.vote, () => asks) === asks && model.upToDate(last, model.end(s.kept.log));
   const now = yes ? model.Server.with(s, { kept: model.Kept.with(s.kept, { vote: rt.some(asks) }) }) : s;
-  return rt.check(Turn, answer(me, now, asks, model.Says.make("Vote", [yes])));
+  return answer(me, now, asks, model.Says.make("Vote", [yes]));
 }
 
 /** fn voted (raft/server.slg:119) */
 export function voted(me: bigint, s: model.Server, by: bigint): Turn {
-  rt.check(model.Server, s, "argument `s`");
   const subject = s.role;
   if (subject.kind === "Candidate") {
     const votes = subject.votes;
-    return rt.check(Turn, counted(me, s, votes.union(rt.OrdSet.of(rt.int, [by]))));
+    return counted(me, s, votes.union(rt.OrdSet.of(rt.int, [by])));
   }
   return Turn.make([s]);
 }
@@ -204,19 +185,12 @@ export function follow(
   entries: readonly model.Entry[],
   commit: bigint,
 ): Turn {
-  rt.check(model.Server, s, "argument `s`");
-  rt.check(model.Place, after, "argument `after`");
-  rt.check(rt.list(model.Entry), entries, "argument `entries`");
-  rt.check(model.Index, commit, "argument `commit`");
   if (!model.agrees(s.kept.log, after)) {
-    return rt.check(
-      Turn,
-      answer(
-        me,
-        model.Server.with(s, { role: model.Role.make("Follower") }),
-        leader,
-        model.Says.make("Appended", [rt.none]),
-      ),
+    return answer(
+      me,
+      model.Server.with(s, { role: model.Role.make("Follower") }),
+      leader,
+      model.Says.make("Appended", [rt.none]),
     );
   }
   const upto = rt.add(after.index, BigInt(entries.length));
@@ -226,7 +200,7 @@ export function follow(
     undefined,
     rt.maxInt(s.commit, rt.minInt(commit, upto)),
   ]);
-  return rt.check(Turn, answer(me, now, leader, model.Says.make("Appended", [rt.some(upto)])));
+  return answer(me, now, leader, model.Says.make("Appended", [rt.some(upto)]));
 }
 
 /** fn merged (raft/server.slg:142): only an entry of another term goes, and all after it; a late message that shows less takes nothing back (§5.3) */
@@ -240,18 +214,13 @@ export function merged(
     .range(0n, BigInt(entries.length), false)
     .list()
     .filter((i: bigint) => !model.agrees(log, model.Place.make([rt.at(entries, i).term, rt.add(from, i)])));
-  return rt.check(
-    rt.list(model.Entry),
-    BigInt(clash.length) === 0n
-      ? log
-      : [...rt.take(log, rt.add(from, rt.at(clash, 0n))), ...rt.drop(entries, rt.at(clash, 0n))],
-  );
+  return BigInt(clash.length) === 0n
+    ? log
+    : [...rt.take(log, rt.add(from, rt.at(clash, 0n))), ...rt.drop(entries, rt.at(clash, 0n))];
 }
 
 /** fn told (raft/server.slg:149): a follower's answer says how much of the leader's log it holds, or that it must be shown one entry more (§5.3) */
 export function told(me: bigint, s: model.Server, by: bigint, upto: rt.Option<bigint>): Turn {
-  rt.check(model.Server, s, "argument `s`");
-  rt.check(rt.option(model.Index), upto, "argument `upto`");
   const subject = s.role;
   if (subject.kind === "Leader") {
     const next = subject.next;
@@ -312,23 +281,19 @@ export function settled(me: bigint, s: model.Server): model.Server {
             ),
           ),
       );
-    return rt.check(
-      model.Server,
-      model.Server.with(s, {
-        commit: rt.orElse(
-          () => rt.max(there, rt.int),
-          () => s.commit,
-        ),
-      }),
-    );
+    return model.Server.with(s, {
+      commit: rt.orElse(
+        () => rt.max(there, rt.int),
+        () => s.commit,
+      ),
+    });
   }
-  return rt.check(model.Server, s);
+  return s;
 }
 
 /** fn change (raft/server.slg:181): one server joins, or leaves when it is a member (D§4.1) */
 export function change(me: bigint, s: model.Server, who: bigint): Turn {
   rt.check(model.Server, s, "argument `s`");
-  rt.check(model.ServerNo, who, "argument `who`");
   const all = model.members(s.kept.log);
   const next = all.has(who)
     ? rt.OrdSet.of(
@@ -336,10 +301,7 @@ export function change(me: bigint, s: model.Server, who: bigint): Turn {
         all.list().filter((it: bigint) => it !== who),
       )
     : all.union(rt.OrdSet.of(rt.int, [who]));
-  return rt.check(
-    Turn,
-    next.size > 0n && mayChange(s) ? append(me, s, model.What.make("Cluster", [next])) : Turn.make([s]),
-  );
+  return next.size > 0n && mayChange(s) ? append(me, s, model.What.make("Cluster", [next])) : Turn.make([s]);
 }
 
 /** fn may_change (raft/server.slg:188): one change at a time (D§4.1), and none before the leader has committed an entry of its own term, which is the correction that came after D§4.1 was printed: until then a change of an earlier leader may still be under way */

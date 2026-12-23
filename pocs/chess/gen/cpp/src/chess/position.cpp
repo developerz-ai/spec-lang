@@ -107,7 +107,6 @@ bool pawns_on_the_way(const slg_program::chess::board::Board& b) {
 
 // fn chess.position.at_home (chess/position.slg:94)
 bool at_home(const slg_program::chess::board::Board& b, const slg_program::chess::position::Castle& c) {
-  rt::claim(valid(c), "argument `c`");
   return rt::get(b, c.king) == rt::some(slg_program::chess::board::Piece{
                                    .side = c.side, .kind = slg_program::chess::board::Kind::King}) &&
          rt::get(b, c.rook) ==
@@ -117,7 +116,6 @@ bool at_home(const slg_program::chess::board::Board& b, const slg_program::chess
 // a pawn of the other side has just come from behind the passed square to the one before it
 // fn chess.position.just_passed (chess/position.slg:98)
 bool just_passed(const slg_program::chess::position::Position& p, slg_program::chess::board::Square s) {
-  rt::claim(slg_program::chess::board::valid_square(s), "argument `s`");
   const auto up = 8_i * slg_program::chess::board::ahead(p.turn);
   return slg_program::chess::board::rank_of(s) == (p.turn == slg_program::chess::board::Side::White ? 5_i : 2_i) &&
          !rt::contains(p.board, s) && !rt::contains(p.board, s + up) &&

@@ -69,11 +69,8 @@ export function said(p: chessPosition.Position, may: readonly moves.Move[], m: m
 
 /** fn meant (chess/notation.slg:61): either way of writing a move names one of those that may be played, or none. Castling apart, both name the square it goes to */
 export function meant(p: chessPosition.Position, may: readonly moves.Move[], t: string): rt.Option<moves.Move> {
-  return rt.check(
-    rt.option(moves.Move),
-    rt.find(
-      may.filter((it: moves.Move) => t.includes(fen.squareName(it.to)) || t.startsWith("O-O")),
-      (it: moves.Move) => bySquares(it) === t || said(p, may, it) === t,
-    ),
+  return rt.find(
+    may.filter((it: moves.Move) => t.includes(fen.squareName(it.to)) || t.startsWith("O-O")),
+    (it: moves.Move) => bySquares(it) === t || said(p, may, it) === t,
   );
 }

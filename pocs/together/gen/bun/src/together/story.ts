@@ -34,32 +34,25 @@ export function told(p: Person, news: readonly model.Change[]): Person {
 
 /** fn step (together/story.slg:31) */
 export function step(p: Person, verb: string, rest: readonly string[], people: rt.OrdMap<bigint, Person>): Person {
-  rt.check(Person, p, "argument `p`");
   if (verb === "edits") {
-    return rt.check(
-      Person,
-      did(
-        p,
-        desk.edit(
-          p.desk,
-          wire.number_(rt.at(rest, 0n)),
-          wire.number_(rt.at(rest, 1n)),
-          wire.asTyped(rt.drop(rest, 2n).join(" ")),
-        ),
+    return did(
+      p,
+      desk.edit(
+        p.desk,
+        wire.number_(rt.at(rest, 0n)),
+        wire.number_(rt.at(rest, 1n)),
+        wire.asTyped(rt.drop(rest, 2n).join(" ")),
       ),
     );
   }
   if (verb === "hears") {
-    return rt.check(
-      Person,
-      rt.fold(rest, p, (q: Person, from: string) => told(q, people.at(wire.counted(from)).log)),
-    );
+    return rt.fold(rest, p, (q: Person, from: string) => told(q, people.at(wire.counted(from)).log));
   }
   if (verb === "undoes") {
-    return rt.check(Person, did(p, desk.undo(p.desk)));
+    return did(p, desk.undo(p.desk));
   }
   if (verb === "redoes") {
-    return rt.check(Person, did(p, desk.redo(p.desk)));
+    return did(p, desk.redo(p.desk));
   }
   return rt.fail("NotAStory");
 }

@@ -325,7 +325,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// The value, then the keys, then `conform` of both, then the write, then the claims around it.
     fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
         let keys: Vec<&Expr> = walk::keys(p).collect();
-        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let checked = p.asks().filter(|c| self.g.checks(c));
         let key_checked = p.key.as_ref().filter(|c| self.g.checks(c));
         let what = string_literal(&format!("a write to {}", self.place_name(p)));
         let then = Self::finding(p);
@@ -384,7 +384,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
         let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
         let mut key_codes = codes.split_off(args.len());
-        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let checked = p.asks().filter(|c| self.g.checks(c));
         let is_state = matches!(p.root, PlaceRoot::State(_));
         let in_place = prims::in_place(op);
         if checked.is_some() || !p.around.is_empty() || in_place.is_none() {

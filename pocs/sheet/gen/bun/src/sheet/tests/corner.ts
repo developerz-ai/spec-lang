@@ -55,7 +55,6 @@ export function at(s: Spot): cell.Cell {
 
 /** fn name (sheet/tests/corner.slg:26) */
 export function name(s: Spot): string {
-  rt.check(Spot, s, "argument `s`");
   return cell.name(at(s));
 }
 

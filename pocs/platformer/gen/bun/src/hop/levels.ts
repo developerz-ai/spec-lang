@@ -91,6 +91,5 @@ export function slab(from: geom.Vec3, to: geom.Vec3, color: model.Rgb): model.So
 
 /** fn level (hop/levels.slg:76) */
 export function level(n: bigint): model.Level {
-  rt.check(LevelNo, n, "argument `n`");
-  return rt.check(model.Level, n === 1n ? meadow() : ridge());
+  return n === 1n ? meadow() : ridge();
 }

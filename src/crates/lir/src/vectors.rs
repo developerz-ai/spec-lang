@@ -290,6 +290,7 @@ impl<'j> Reader<'j> {
             path: Vec::new(),
             ty: sent.clone(),
             check: None,
+            trusted: false,
             key: None,
             around: Vec::new(),
         };
@@ -499,7 +500,15 @@ impl<'j> Reader<'j> {
             1 => (LTy::Named(self.types.row), DTy::Named(self.types.row)),
             _ => (LTy::Named(self.types.status), DTy::Named(self.types.status)),
         };
-        Place { root: PlaceRoot::State(ROWS), path, ty, check: Some(check), key: None, around: Vec::new() }
+        Place {
+            root: PlaceRoot::State(ROWS),
+            path,
+            ty,
+            check: Some(check),
+            trusted: false,
+            key: None,
+            around: Vec::new(),
+        }
     }
 
     fn statement(&mut self, op: &Json, out: &mut Vec<Stmt>) -> Option<()> {
@@ -509,7 +518,15 @@ impl<'j> Reader<'j> {
                 let line = self.template(args.first()?.as_str()?)?;
                 let State { ty, check, .. } = self.lir.state(LOG);
                 let (ty, check, key) = (ty.clone(), Some(check.clone()), None);
-                let place = Place { root: PlaceRoot::State(LOG), path: Vec::new(), ty, check, key, around: Vec::new() };
+                let place = Place {
+                    root: PlaceRoot::State(LOG),
+                    path: Vec::new(),
+                    ty,
+                    check,
+                    trusted: false,
+                    key,
+                    around: Vec::new(),
+                };
                 out.push(s(StmtKind::Mutate { place, op: Prim::ListPush, args: vec![line] }));
             }
             "fail" => {

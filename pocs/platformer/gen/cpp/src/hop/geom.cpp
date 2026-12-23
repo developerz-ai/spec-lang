@@ -30,39 +30,23 @@ bool valid(const Box& value) {
 slg_program::hop::geom::Vec3 plus(const slg_program::hop::geom::Vec3& a, const slg_program::hop::geom::Vec3& b) {
   rt::claim(valid(a), "argument `a`");
   rt::claim(valid(b), "argument `b`");
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    return rt::checked(slg_program::hop::geom::Vec3{.x = a.x + b.x, .y = a.y + b.y, .z = a.z + b.z});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Vec3{.x = a.x + b.x, .y = a.y + b.y, .z = a.z + b.z});
 }
 
 // fn hop.geom.minus (hop/geom.slg:17)
 slg_program::hop::geom::Vec3 minus(const slg_program::hop::geom::Vec3& a, const slg_program::hop::geom::Vec3& b) {
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    return rt::checked(slg_program::hop::geom::Vec3{.x = a.x - b.x, .y = a.y - b.y, .z = a.z - b.z});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Vec3{.x = a.x - b.x, .y = a.y - b.y, .z = a.z - b.z});
 }
 
 // fn hop.geom.scaled (hop/geom.slg:19)
 slg_program::hop::geom::Vec3 scaled(const slg_program::hop::geom::Vec3& v, rt::Int k) {
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    return rt::checked(slg_program::hop::geom::Vec3{.x = v.x * k, .y = v.y * k, .z = v.z * k});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Vec3{.x = v.x * k, .y = v.y * k, .z = v.z * k});
 }
 
 // fn hop.geom.shifted (hop/geom.slg:21)
 slg_program::hop::geom::Box shifted(const slg_program::hop::geom::Box& b, const slg_program::hop::geom::Vec3& by) {
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return rt::checked(slg_program::hop::geom::Box{.lo = slg_program::hop::geom::plus(b.lo, by),
-                                                   .hi = slg_program::hop::geom::plus(b.hi, by)});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Box{.lo = slg_program::hop::geom::plus(b.lo, by),
+                                                 .hi = slg_program::hop::geom::plus(b.hi, by)});
 }
 
 // a body is placed by the centre of its base: its feet
@@ -71,26 +55,18 @@ slg_program::hop::geom::Box around_feet(const slg_program::hop::geom::Vec3& feet
                                         const slg_program::hop::geom::Vec3& half) {
   rt::claim(valid(feet), "argument `feet`");
   rt::claim(valid(half), "argument `half`");
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return rt::checked(slg_program::hop::geom::Box{
-        .lo = rt::checked(slg_program::hop::geom::Vec3{.x = feet.x - half.x, .y = feet.y, .z = feet.z - half.z}),
-        .hi = rt::checked(
-            slg_program::hop::geom::Vec3{.x = feet.x + half.x, .y = feet.y + half.y, .z = feet.z + half.z})});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Box{
+      .lo = rt::checked(slg_program::hop::geom::Vec3{.x = feet.x - half.x, .y = feet.y, .z = feet.z - half.z}),
+      .hi =
+          rt::checked(slg_program::hop::geom::Vec3{.x = feet.x + half.x, .y = feet.y + half.y, .z = feet.z + half.z})});
 }
 
 // a gem is placed by its centre
 // fn hop.geom.around_centre (hop/geom.slg:30)
 slg_program::hop::geom::Box around_centre(const slg_program::hop::geom::Vec3& c, rt::Int half) {
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return rt::checked(slg_program::hop::geom::Box{
-        .lo = rt::checked(slg_program::hop::geom::Vec3{.x = c.x - half, .y = c.y - half, .z = c.z - half}),
-        .hi = rt::checked(slg_program::hop::geom::Vec3{.x = c.x + half, .y = c.y + half, .z = c.z + half})});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Box{
+      .lo = rt::checked(slg_program::hop::geom::Vec3{.x = c.x - half, .y = c.y - half, .z = c.z - half}),
+      .hi = rt::checked(slg_program::hop::geom::Vec3{.x = c.x + half, .y = c.y + half, .z = c.z + half})});
 }
 
 // solids block only when they share volume: a body standing on a floor touches it and is not inside it

@@ -321,10 +321,6 @@ pub fn at_home(b: &BTreeMap<Int, crate::chess::board::Piece>, c: &Castle) -> R<b
 ///
 /// Fn `chess.position.just_passed`, `chess/position.slg:98`.
 pub fn just_passed(p: &Position, s: Int) -> R<bool> {
-    rt::claim(
-        crate::conform::square(&s)?,
-        "argument `s` of chess.position.just_passed",
-    )?;
     let up: Int = rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?;
     Ok(
         (((crate::chess::board::rank_of(s)?

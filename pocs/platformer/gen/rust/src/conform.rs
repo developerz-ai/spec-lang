@@ -7,11 +7,6 @@ pub fn sub(v: &Int) -> R<bool> {
     range_minus1048576_1048576(v)
 }
 
-/// Whether a value is of `LevelNo`.
-pub fn level_no(v: &Int) -> R<bool> {
-    range_1_2(v)
-}
-
 /// Whether a value is of `0..=255`.
 pub fn range_0_255(v: &Int) -> R<bool> {
     Ok((0..=255).contains(v))
@@ -45,6 +40,11 @@ pub fn range_0_359(v: &Int) -> R<bool> {
 /// Whether a value is of `1..=10000`.
 pub fn range_1_10000(v: &Int) -> R<bool> {
     Ok((1..=10000).contains(v))
+}
+
+/// Whether a value is of `LevelNo`.
+pub fn level_no(v: &Int) -> R<bool> {
+    range_1_2(v)
 }
 
 /// Whether a value is of `0..=3`.

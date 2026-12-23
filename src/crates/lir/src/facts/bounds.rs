@@ -18,12 +18,30 @@ use known::{Interval, Known, compared, int_op, of_items};
 use spec_lang_ir::{RuleKind, StateId, TypeId};
 use std::collections::BTreeMap;
 
-/// Sets `fits` of every arithmetic of the program whose result stays inside 128 bits.
-pub(crate) fn mark(lir: &mut Lir) {
-    run(lir, None);
+/// How far each `Int` expression goes, by where it stands in the program: good until the program is changed.
+#[derive(Debug, Default)]
+pub(crate) struct Intervals(BTreeMap<*const Expr, Interval>);
+
+impl Intervals {
+    /// `None`: nobody has looked at `e`, or it is no `Int`.
+    pub(crate) fn of(&self, e: &Expr) -> Option<Interval> {
+        self.0.get(&std::ptr::from_ref(e)).copied()
+    }
 }
 
-/// Told of each expression that is an `Int`, after its parts, and of where its value is: how the test looks in.
+/// Sets `fits` of every arithmetic of the program whose result stays inside 128 bits, and says how far everything goes.
+pub(crate) fn mark(lir: &mut Lir) -> Intervals {
+    let mut found = Intervals::default();
+    run(
+        lir,
+        Some(&mut |e, now| {
+            found.0.entry(std::ptr::from_ref(e)).and_modify(|before| *before = before.or(now)).or_insert(now);
+        }),
+    );
+    found
+}
+
+/// Told of each expression that is an `Int`, after its parts, and of where its value is: how others look in.
 type Seen<'a> = &'a mut dyn FnMut(&mut Expr, Interval);
 
 fn run(lir: &mut Lir, seen: Option<Seen<'_>>) {

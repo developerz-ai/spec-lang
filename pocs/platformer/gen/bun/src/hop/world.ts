@@ -78,15 +78,15 @@ export function start(w: World, level: bigint): null {
   return rt.atomic(w, () => {
     rt.check(levels.LevelNo, level, "argument `level`");
     const l = levels.level(level);
-    w.stage = rt.check(model.Level, l);
+    w.stage = l;
     w.ticks = 0n;
     w.player = model.Player.make([l.start]);
     w.taken = rt.OrdSet.empty(rt.int);
-    w.crawlers = rt.check(rt.map(rt.int, model.Crawler), rt.OrdMap.empty<bigint, model.Crawler>(rt.int));
+    w.crawlers = rt.OrdMap.empty<bigint, model.Crawler>(rt.int);
     for (const c of l.crawlers) {
-      w.crawlers = w.crawlers.set(c.no, rt.check(model.Crawler, c));
+      w.crawlers = w.crawlers.set(c.no, c);
     }
-    w.lives = rt.check(rt.inRange(0n, 3n, true), 3n);
+    w.lives = 3n;
     w.mode = model.Mode.make("Playing");
     w.fx.out.line(`0 level ${l.name}`);
     return null;
@@ -154,7 +154,7 @@ export function step(w: World, pad: model.Pad): null {
       physics.facing(pad, was.yaw),
     ]);
     for (const c of w.crawlers.values()) {
-      w.crawlers = w.crawlers.set(c.no, rt.check(model.Crawler, physics.patrol(c)));
+      w.crawlers = w.crawlers.set(c.no, physics.patrol(c));
     }
     for (const g of w.stage.gems) {
       if (!w.taken.has(g.no) && geom.touches(physics.body(at), geom.aroundCentre(g.at, physics.gemHalf))) {
@@ -167,14 +167,11 @@ export function step(w: World, pad: model.Pad): null {
       if (alive && geom.touches(physics.body(at), physics.crawlerBox(c))) {
         if (physics.stomps(at.y, vy, c)) {
           w.crawlers = w.crawlers.remove(c.no);
-          w.player = rt.check(
-            model.Player,
-            model.Player.with(w.player, {
-              vel: geom.Vec3.with(w.player.vel, { y: physics.stompBounce }),
-              grounded: false,
-              riding: rt.none,
-            }),
-          );
+          w.player = model.Player.with(w.player, {
+            vel: geom.Vec3.with(w.player.vel, { y: physics.stompBounce }),
+            grounded: false,
+            riding: rt.none,
+          });
           w.fx.out.line(`${t} stomp ${c.no}`);
         } else {
           lose(w, "hit");

@@ -46,7 +46,6 @@ module Chess
 
     # fn row (chess/render.slg:31)
     def self.row(p, rank)
-      Spec::Type.range(0, 7).check(rank, "argument `rank`")
       Spec::Ranges.list((0..7)).map do |file|
         subject = Spec::Maps.get(p.board, Chess::Board.at(file, rank))
         case subject

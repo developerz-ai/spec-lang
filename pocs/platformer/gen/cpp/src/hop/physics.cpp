@@ -29,46 +29,27 @@ bool valid(const Placed& value) {
 // fn hop.physics.body (hop/physics.slg:48)
 slg_program::hop::geom::Box body(const slg_program::hop::geom::Vec3& at) {
   rt::claim(valid(at), "argument `at`");
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return slg_program::hop::geom::around_feet(at, slg_program::hop::physics::body_half);
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return slg_program::hop::geom::around_feet(at, slg_program::hop::physics::body_half);
 }
 
 // fn hop.physics.crawler_box (hop/physics.slg:50)
 slg_program::hop::geom::Box crawler_box(const slg_program::hop::model::Crawler& c) {
-  rt::claim(valid(c), "argument `c`");
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return slg_program::hop::geom::around_feet(c.at, slg_program::hop::physics::crawler_half);
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return slg_program::hop::geom::around_feet(c.at, slg_program::hop::physics::crawler_half);
 }
 
 // fn hop.physics.mover_box (hop/physics.slg:52)
 slg_program::hop::geom::Box mover_box(const slg_program::hop::model::Mover& m, rt::Int t) {
-  rt::claim(valid(m), "argument `m`");
-  const auto result = [&]() -> slg_program::hop::geom::Box {
-    return slg_program::hop::geom::shifted(
-        m.home, slg_program::hop::geom::scaled(m.step, slg_program::hop::geom::triangle(t, m.span)));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return slg_program::hop::geom::shifted(
+      m.home, slg_program::hop::geom::scaled(m.step, slg_program::hop::geom::triangle(t, m.span)));
 }
 
 // a rider moves exactly as far as its mover did this tick
 // fn hop.physics.mover_shift (hop/physics.slg:56)
 slg_program::hop::geom::Vec3 mover_shift(const slg_program::hop::model::Mover& m, rt::Int t) {
-  rt::claim(valid(m), "argument `m`");
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    return [&]() -> slg_program::hop::geom::Vec3 {
-      const auto arg = slg_program::hop::physics::mover_box(m, t).lo;
-      return slg_program::hop::geom::minus(arg, slg_program::hop::physics::mover_box(m, t - 1_i).lo);
-    }();
+  return [&]() -> slg_program::hop::geom::Vec3 {
+    const auto arg = slg_program::hop::physics::mover_box(m, t).lo;
+    return slg_program::hop::geom::minus(arg, slg_program::hop::physics::mover_box(m, t - 1_i).lo);
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // fn hop.physics.axis (hop/physics.slg:61)
@@ -79,15 +60,11 @@ rt::Int axis(bool neg, bool pos) {
 // x runs right, z runs toward the camera, so forward is minus z
 // fn hop.physics.walk_target (hop/physics.slg:63)
 slg_program::hop::geom::Vec3 walk_target(const slg_program::hop::model::Pad& pad) {
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    const auto dx = slg_program::hop::physics::axis(pad.left, pad.right);
-    const auto dz = slg_program::hop::physics::axis(pad.forward, pad.back);
-    const auto speed =
-        dx != 0_i && dz != 0_i ? slg_program::hop::physics::diagonal_speed : slg_program::hop::physics::run_speed;
-    return rt::checked(slg_program::hop::geom::Vec3{.x = dx * speed, .y = 0_i, .z = dz * speed});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto dx = slg_program::hop::physics::axis(pad.left, pad.right);
+  const auto dz = slg_program::hop::physics::axis(pad.forward, pad.back);
+  const auto speed =
+      dx != 0_i && dz != 0_i ? slg_program::hop::physics::diagonal_speed : slg_program::hop::physics::run_speed;
+  return rt::checked(slg_program::hop::geom::Vec3{.x = dx * speed, .y = 0_i, .z = dz * speed});
 }
 
 // the hero faces where the pad points, and keeps facing there when it lets go
@@ -173,7 +150,6 @@ slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt:
                                      const rt::List<slg_program::hop::model::Solid>& solids,
                                      const rt::List<slg_program::hop::physics::Placed>& tops) {
   rt::claim(valid(at), "argument `at`");
-  rt::claim(std::ranges::all_of(tops, [](const auto& item) { return valid(item); }), "argument `tops`");
   const auto hits = rt::filter(solids, [&](const slg_program::hop::model::Solid& s) {
     return slg_program::hop::geom::overlaps(slg_program::hop::physics::body([&] {
       auto changed = at;
@@ -217,58 +193,53 @@ slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt:
 // fn hop.physics.patrol (hop/physics.slg:132)
 slg_program::hop::model::Crawler patrol(const slg_program::hop::model::Crawler& c) {
   rt::claim(valid(c), "argument `c`");
-  const auto result = [&]() -> slg_program::hop::model::Crawler {
-    const auto x = c.at.x + c.dir * c.speed;
-    if (x >= c.hi) {
-      return [&] {
-        auto changed = c;
-        changed.at = [&] {
-          auto changed_2 = c.at;
-          changed_2.x = c.hi;
-          rt::claim(slg_program::hop::geom::valid_sub(changed_2.x), "field `x`");
-          return changed_2;
-        }();
-        changed.dir = -1_i;
-        rt::claim(valid(changed.at), "field `at`");
-        rt::claim((changed.dir >= -1_i && changed.dir <= 1_i), "field `dir`");
-        return changed;
-      }();
-    }
-    if (x <= c.lo) {
-      return [&] {
-        auto changed = c;
-        changed.at = [&] {
-          auto changed_2 = c.at;
-          changed_2.x = c.lo;
-          rt::claim(slg_program::hop::geom::valid_sub(changed_2.x), "field `x`");
-          return changed_2;
-        }();
-        changed.dir = 1_i;
-        rt::claim(valid(changed.at), "field `at`");
-        rt::claim((changed.dir >= -1_i && changed.dir <= 1_i), "field `dir`");
-        return changed;
-      }();
-    }
+  const auto x = c.at.x + c.dir * c.speed;
+  if (x >= c.hi) {
     return [&] {
       auto changed = c;
       changed.at = [&] {
         auto changed_2 = c.at;
-        changed_2.x = x;
+        changed_2.x = c.hi;
         rt::claim(slg_program::hop::geom::valid_sub(changed_2.x), "field `x`");
         return changed_2;
       }();
+      changed.dir = -1_i;
       rt::claim(valid(changed.at), "field `at`");
+      rt::claim((changed.dir >= -1_i && changed.dir <= 1_i), "field `dir`");
       return changed;
     }();
+  }
+  if (x <= c.lo) {
+    return [&] {
+      auto changed = c;
+      changed.at = [&] {
+        auto changed_2 = c.at;
+        changed_2.x = c.lo;
+        rt::claim(slg_program::hop::geom::valid_sub(changed_2.x), "field `x`");
+        return changed_2;
+      }();
+      changed.dir = 1_i;
+      rt::claim(valid(changed.at), "field `at`");
+      rt::claim((changed.dir >= -1_i && changed.dir <= 1_i), "field `dir`");
+      return changed;
+    }();
+  }
+  return [&] {
+    auto changed = c;
+    changed.at = [&] {
+      auto changed_2 = c.at;
+      changed_2.x = x;
+      rt::claim(slg_program::hop::geom::valid_sub(changed_2.x), "field `x`");
+      return changed_2;
+    }();
+    rt::claim(valid(changed.at), "field `at`");
+    return changed;
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // from above and falling, on the upper half: a stomp; any other touch hurts
 // fn hop.physics.stomps (hop/physics.slg:146)
 bool stomps(rt::Int feet, rt::Int vy, const slg_program::hop::model::Crawler& c) {
-  rt::claim(valid(c), "argument `c`");
   return vy < 0_i && feet >= c.at.y + slg_program::hop::physics::stomp_line;
 }
 

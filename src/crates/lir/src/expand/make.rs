@@ -234,7 +234,7 @@ pub(super) fn all_of(mut ts: Vec<LTy>) -> LTy {
 
 /// A place of a kernel's state or of a local: what is written there has nothing to be checked against.
 pub(super) fn place(root: PlaceRoot, path: Vec<PlaceStep>, ty: LTy) -> Place {
-    Place { root, path, ty, check: None, key: None, around: Vec::new() }
+    Place { root, path, ty, check: None, trusted: false, key: None, around: Vec::new() }
 }
 
 pub(super) fn step(of: &Shape, name: &str) -> PlaceStep {
@@ -369,6 +369,7 @@ impl Making<'_> {
             params: Self::params(params),
             result: body.ty.clone(),
             result_check: None,
+            result_trusted: false,
             guards: Vec::new(),
             pre: Vec::new(),
             body: Body::Expr(body),
@@ -389,6 +390,7 @@ impl Making<'_> {
             params: Self::params(params),
             result: body.ty.clone(),
             result_check: None,
+            result_trusted: false,
             kind: RuleKind::Rule,
             guards: Vec::new(),
             replay: None,

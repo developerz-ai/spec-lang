@@ -48,7 +48,6 @@ rt::Int middle(slg_program::chess::board::Square s) {
 // fn chess.search.place (chess/search.slg:33)
 rt::Int place(slg_program::chess::board::Kind k, slg_program::chess::board::Square s,
               slg_program::chess::board::Side side) {
-  rt::claim(slg_program::chess::board::valid_square(s), "argument `s`");
   switch (k) {
     case slg_program::chess::board::Kind::Pawn: {
       return 6_i * (side == slg_program::chess::board::Side::White ? slg_program::chess::board::rank_of(s)
@@ -88,7 +87,6 @@ rt::Int weigh(const slg_program::chess::position::Position& p) {
 
 // fn chess.search.gain (chess/search.slg:50)
 rt::Int gain(const slg_program::chess::position::Position& p, const slg_program::chess::moves::Move& m) {
-  rt::claim(valid(m), "argument `m`");
   const auto taken = [&]() -> rt::Int {
     const auto subject = rt::get(p.board, m.to);
     if (!subject.has_value()) {
@@ -119,14 +117,8 @@ rt::Int gain(const slg_program::chess::position::Position& p, const slg_program:
 // fn chess.search.eager (chess/search.slg:61)
 rt::List<slg_program::chess::moves::Move> eager(const slg_program::chess::position::Position& p,
                                                 const rt::List<slg_program::chess::moves::Move>& choices) {
-  rt::claim(std::ranges::all_of(choices, [](const auto& item) { return valid(item); }), "argument `choices`");
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    return rt::sort_by(choices, [&](const slg_program::chess::moves::Move& m) {
-      return slg_program::chess::search::gain(p, m);
-    }, true);
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
-  return result;
+  return rt::sort_by(
+      choices, [&](const slg_program::chess::moves::Move& m) { return slg_program::chess::search::gain(p, m); }, true);
 }
 
 // weighs only when nobody is about to take something: a queen that is taken next move is not a queen up
@@ -187,25 +179,20 @@ rt::Int worth(const slg_program::chess::position::Position& p, rt::Int depth) {
 rt::Option<slg_program::chess::moves::Move> best(const slg_program::chess::position::Position& p,
                                                  slg_program::chess::search::Depth depth) {
   rt::claim(valid(p), "argument `p`");
-  rt::claim(slg_program::chess::search::valid_depth(depth), "argument `depth`");
-  const auto result = [&]() -> rt::Option<slg_program::chess::moves::Move> {
-    rt::Option<slg_program::chess::moves::Move> chosen = rt::Option<slg_program::chess::moves::Move>{};
-    rt::claim((!chosen.has_value() || valid((*chosen))), "`chosen`");
-    rt::Int most = 2_i * slg_program::chess::search::lost;
-    for (const auto& m : slg_program::chess::search::eager(p, slg_program::chess::moves::legal(p))) {
-      const auto v = -[&]() -> rt::Int {
-        const auto arg = slg_program::chess::moves::after(p, m);
-        return slg_program::chess::search::value_(arg, depth - 1_i, 2_i * slg_program::chess::search::lost, -most);
-      }();
-      if (v > most) {
-        most = v;
-        chosen = rt::some(m);
-      }
+  rt::Option<slg_program::chess::moves::Move> chosen = rt::Option<slg_program::chess::moves::Move>{};
+  rt::claim((!chosen.has_value() || valid((*chosen))), "`chosen`");
+  rt::Int most = 2_i * slg_program::chess::search::lost;
+  for (const auto& m : slg_program::chess::search::eager(p, slg_program::chess::moves::legal(p))) {
+    const auto v = -[&]() -> rt::Int {
+      const auto arg = slg_program::chess::moves::after(p, m);
+      return slg_program::chess::search::value_(arg, depth - 1_i, 2_i * slg_program::chess::search::lost, -most);
+    }();
+    if (v > most) {
+      most = v;
+      chosen = rt::some(m);
     }
-    return chosen;
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  }
+  return chosen;
 }
 
 }  // namespace slg_program::chess::search

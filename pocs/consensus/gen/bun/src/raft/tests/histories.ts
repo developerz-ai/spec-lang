@@ -6,16 +6,12 @@ import * as model from "../model.ts";
 
 /** fn play (raft/tests/histories.slg:13) */
 export function play(w2: cluster.World2, moves: readonly cluster.Move[]): cluster.World2 {
-  return rt.check(
-    cluster.World2,
-    rt.fold(moves, w2, (now: cluster.World2, move: cluster.Move) => cluster.after(now, move)),
-  );
+  return rt.fold(moves, w2, (now: cluster.World2, move: cluster.Move) => cluster.after(now, move));
 }
 
 /** fn talk (raft/tests/histories.slg:17): all that is under way between two servers arrives, and all they answer to it */
 export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(model.ServerNo, b, "argument `b`");
   let now: cluster.World2 = w2;
   let next: readonly bigint[] = between(now, a, b);
   while (BigInt(next.length) > 0n) {
@@ -57,11 +53,7 @@ export function ledBy(w2: cluster.World2, no: bigint, term: bigint, votes: reado
 /** fn terms (raft/tests/histories.slg:40) */
 export function terms(w2: cluster.World2, no: bigint): readonly bigint[] {
   rt.check(cluster.World2, w2, "argument `w`");
-  rt.check(model.ServerNo, no, "argument `no`");
-  return rt.check(
-    rt.list(model.Term),
-    w2.servers.at(no).kept.log.map((e: model.Entry) => e.term),
-  );
+  return w2.servers.at(no).kept.log.map((e: model.Entry) => e.term);
 }
 
 /** fn figure_8_b (raft/tests/histories.slg:53): figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another */
@@ -73,7 +65,7 @@ export function figure8B(): cluster.World2 {
     (w2: cluster.World2, n: bigint) => talk(w2, 1n, n),
   );
   const a = talk(cluster.after(ledBy(all, 1n, 2n, [3n, 4n]), cluster.Move.make("Ask", [1n, 2n])), 1n, 2n);
-  return rt.check(cluster.World2, cluster.after(ledBy(a, 5n, 3n, [3n, 4n]), cluster.Move.make("Ask", [5n, 3n])));
+  return cluster.after(ledBy(a, 5n, 3n, [3n, 4n]), cluster.Move.make("Ask", [5n, 3n]));
 }
 
 /** fn figure_8_c (raft/tests/histories.slg:63): figure 8 (c): S1 leads again, in term 4, and its entry of term 2 comes to a majority */
@@ -84,11 +76,8 @@ export function figure8C(): cluster.World2 {
     4n,
     [2n, 3n],
   );
-  return rt.check(
-    cluster.World2,
-    rt.fold([2n, 3n], cluster.after(again, cluster.Move.make("Beat", [1n])), (w2: cluster.World2, n: bigint) =>
-      talk(w2, 1n, n),
-    ),
+  return rt.fold([2n, 3n], cluster.after(again, cluster.Move.make("Beat", [1n])), (w2: cluster.World2, n: bigint) =>
+    talk(w2, 1n, n),
   );
 }
 
@@ -101,5 +90,5 @@ export function twoLeadersApart(): cluster.World2 {
     (w2: cluster.World2, n: bigint) => talk(w2, 1n, n),
   );
   const d = talk(cluster.after(settled, cluster.Move.make("Change", [1n, 5n])), 1n, 5n);
-  return rt.check(cluster.World2, ledBy(d, 2n, 2n, [3n, 4n]));
+  return ledBy(d, 2n, 2n, [3n, 4n]);
 }

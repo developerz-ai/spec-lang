@@ -20,8 +20,6 @@ module Chess
       # fn takes_on (chess/tests/reach.slg:17)
       def self.takes_on(b, from, to)
         Chess::Board::Board.check(b, "argument `b`")
-        Chess::Board::Square.check(from, "argument `from`")
-        Chess::Board::Square.check(to, "argument `to`")
         files = Spec::Ints.abs(Spec.int(Chess::Board.file_of(to) - Chess::Board.file_of(from)))
         ranks = Spec::Ints.abs(Spec.int(Chess::Board.rank_of(to) - Chess::Board.rank_of(from)))
         ahead = Spec.int(Chess::Board.rank_of(to) - Chess::Board.rank_of(from)) == Chess::Board.ahead(Spec::Maps.at(b, from).side)

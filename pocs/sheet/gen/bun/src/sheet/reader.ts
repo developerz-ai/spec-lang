@@ -143,7 +143,7 @@ export function words(typed: string): readonly Word[] {
       i = rt.add(i, rt.textSize(mark));
     }
   }
-  return rt.check(rt.list(Word), found);
+  return found;
 }
 
 /** fn marked (sheet/reader.slg:92) */
@@ -163,7 +163,6 @@ export function operator(ws: readonly Word[], at: bigint): rt.Option<sheetFormul
 
 /** fn joined (sheet/reader.slg:99): signs that bind at least as tightly as `least`, grouped from the left */
 export function joined(ws: readonly Word[], at: bigint, least: bigint): Read {
-  rt.check(rt.list(Word), ws, "argument `ws`");
   let left: Read = hundredths(ws, at);
   let op: rt.Option<sheetFormula.Op> = operator(ws, left.next);
   while (op.kind !== "none") {
@@ -193,10 +192,10 @@ export function hundredths(ws: readonly Word[], at: bigint): Read {
 /** fn signed (sheet/reader.slg:122): a minus belongs to what follows it before anything else does; a plus says nothing */
 export function signed(ws: readonly Word[], at: bigint): Read {
   if (marked(ws, at, "+")) {
-    return rt.check(Read, signed(ws, rt.add(at, 1n)));
+    return signed(ws, rt.add(at, 1n));
   }
   if (!marked(ws, at, "-")) {
-    return rt.check(Read, leaf(ws, at));
+    return leaf(ws, at);
   }
   const found = signed(ws, rt.add(at, 1n));
   return Read.make([sheetFormula.Expr.make("Negated", [found.expr]), found.next]);
@@ -226,14 +225,11 @@ export function leaf(ws: readonly Word[], at: bigint): Read {
   }
   if (subject.kind === "Some" && subject.value.kind === "Letters") {
     const word = subject.value.is;
-    return rt.check(
-      Read,
-      marked(ws, rt.add(at, 1n), "(")
-        ? call(ws, at, word)
-        : marked(ws, rt.add(at, 1n), ":")
-          ? area(ws, at)
-          : Read.make([lone(word), rt.add(at, 1n)]),
-    );
+    return marked(ws, rt.add(at, 1n), "(")
+      ? call(ws, at, word)
+      : marked(ws, rt.add(at, 1n), ":")
+        ? area(ws, at)
+        : Read.make([lone(word), rt.add(at, 1n)]);
   }
   return rt.fail("Unreadable");
 }
@@ -305,10 +301,7 @@ export function lone(word: string): sheetFormula.Expr {
     const on = subject[1].value;
     return sheetFormula.Expr.make("Truth", [on]);
   }
-  return rt.check(
-    sheetFormula.Expr,
-    sheetFormula.isName(word) ? sheetFormula.Expr.make("Named", [word]) : rt.fail("Unreadable"),
-  );
+  return sheetFormula.isName(word) ? sheetFormula.Expr.make("Named", [word]) : rt.fail("Unreadable");
 }
 
 /** fn reference (sheet/reader.slg:186): a cell's name, with a `$` before the letters, before the digits, before both or before neither */
@@ -328,9 +321,9 @@ export function reference(word: string): rt.Option<sheetFormula.Ref> {
   if (subject[0].kind === "Some" && subject[1].kind === "Some") {
     const row = subject[0].value;
     const col = subject[1].value;
-    return rt.check(rt.option(sheetFormula.Ref), rt.some(sheetFormula.Ref.make([row, col, rowFixed, colFixed])));
+    return rt.some(sheetFormula.Ref.make([row, col, rowFixed, colFixed]));
   }
-  return rt.check(rt.option(sheetFormula.Ref), rt.none);
+  return rt.none;
 }
 
 /** fn read (sheet/reader.slg:211): the text after the `=` */
@@ -340,5 +333,5 @@ export function read(typed: string): sheetFormula.Expr {
   if (found.next !== BigInt(ws.length)) {
     rt.fail("Unreadable");
   }
-  return rt.check(sheetFormula.Expr, found.expr);
+  return found.expr;
 }

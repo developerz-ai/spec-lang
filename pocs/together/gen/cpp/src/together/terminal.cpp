@@ -29,10 +29,7 @@ slg_program::together::desk::Desk here(program::Machine& ctx) {
 void open(program::Machine& ctx, slg_program::together::model::Site site) {
   rt::claim(slg_program::together::model::valid_site(site), "argument `site`");
   rt::guard(ctx.world.mine == rt::Option<slg_program::together::desk::Desk>{}, "AlreadyOpen");
-  rt::Option<slg_program::together::desk::Desk> value =
-      rt::some(rt::checked(slg_program::together::desk::Desk{.site = site}));
-  rt::claim((!value.has_value() || valid((*value))), "a write to together.terminal.mine");
-  ctx.assign(ctx.world.mine, std::move(value));
+  ctx.assign(ctx.world.mine, rt::some(rt::checked(slg_program::together::desk::Desk{.site = site})));
 }
 
 // the one thing an editor says: at this place so many characters go, and these come
@@ -44,9 +41,7 @@ void edit(program::Machine& ctx, slg_program::together::shared::Count at, slg_pr
   rt::claim(slg_program::together::shared::valid_count(cut), "argument `cut`");
   const auto rule = ctx.atomic();
   const auto did = slg_program::together::desk::edit(slg_program::together::terminal::here(ctx), at, cut, add);
-  rt::Option<slg_program::together::desk::Desk> value = rt::some(did.desk);
-  rt::claim((!value.has_value() || valid((*value))), "a write to together.terminal.mine");
-  ctx.assign(ctx.world.mine, std::move(value));
+  ctx.assign(ctx.world.mine, rt::some(did.desk));
   ctx.push(ctx.world.log, did.change);
   rt::claim(std::ranges::all_of(ctx.world.log, [](const auto& item) { return valid(item); }),
             "a write to together.terminal.log");
@@ -59,9 +54,7 @@ void edit(program::Machine& ctx, slg_program::together::shared::Count at, slg_pr
 void undo(program::Machine& ctx) {
   const auto rule = ctx.atomic();
   const auto did = slg_program::together::desk::undo(slg_program::together::terminal::here(ctx));
-  rt::Option<slg_program::together::desk::Desk> value = rt::some(did.desk);
-  rt::claim((!value.has_value() || valid((*value))), "a write to together.terminal.mine");
-  ctx.assign(ctx.world.mine, std::move(value));
+  ctx.assign(ctx.world.mine, rt::some(did.desk));
   ctx.push(ctx.world.log, did.change);
   rt::claim(std::ranges::all_of(ctx.world.log, [](const auto& item) { return valid(item); }),
             "a write to together.terminal.log");
@@ -74,9 +67,7 @@ void undo(program::Machine& ctx) {
 void redo(program::Machine& ctx) {
   const auto rule = ctx.atomic();
   const auto did = slg_program::together::desk::redo(slg_program::together::terminal::here(ctx));
-  rt::Option<slg_program::together::desk::Desk> value = rt::some(did.desk);
-  rt::claim((!value.has_value() || valid((*value))), "a write to together.terminal.mine");
-  ctx.assign(ctx.world.mine, std::move(value));
+  ctx.assign(ctx.world.mine, rt::some(did.desk));
   ctx.push(ctx.world.log, did.change);
   rt::claim(std::ranges::all_of(ctx.world.log, [](const auto& item) { return valid(item); }),
             "a write to together.terminal.log");
@@ -97,10 +88,8 @@ void hear(program::Machine& ctx, const rt::Text& lines) {
         rt::claim(std::ranges::all_of(ctx.world.log, [](const auto& item) { return valid(item); }),
                   "a write to together.terminal.log");
       }
-      rt::Option<slg_program::together::desk::Desk> value =
-          rt::some(slg_program::together::desk::hear(slg_program::together::terminal::here(ctx), c));
-      rt::claim((!value.has_value() || valid((*value))), "a write to together.terminal.mine");
-      ctx.assign(ctx.world.mine, std::move(value));
+      ctx.assign(ctx.world.mine,
+                 rt::some(slg_program::together::desk::hear(slg_program::together::terminal::here(ctx), c)));
     }
   }
 }

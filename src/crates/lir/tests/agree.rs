@@ -105,7 +105,7 @@ fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, Str
         eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
     );
     for c in &checks {
-        let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted argument"));
+        let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted"));
         assert!(wrong.is_none(), "{}: no printed program would see this: {wrong:?}", c.name);
     }
     let said = checks.iter().filter_map(|c| Some((c.name.clone(), saw(c.diag.as_ref()?)?))).collect();

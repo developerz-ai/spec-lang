@@ -49,7 +49,6 @@ rt::Text said(const slg_program::raft::model::Says& says) {
 
 // fn raft.wire.entry (raft/wire.slg:45)
 rt::Text entry(const slg_program::raft::model::Entry& e) {
-  rt::claim(valid(e), "argument `e`");
   if (std::holds_alternative<slg_program::raft::model::What::Put>(e.what.alt)) {
     const auto value_ = std::get<slg_program::raft::model::What::Put>(e.what.alt).value_;
     return rt::concat({rt::str(e.term), ":", rt::str(value_)});
@@ -65,101 +64,80 @@ rt::Text entry(const slg_program::raft::model::Entry& e) {
 // only a line that `written` makes is a message: whatever else is read here would be written another way
 // fn raft.wire.read (raft/wire.slg:53)
 slg_program::raft::model::Message read(const rt::Text& line) {
-  const auto result = [&]() -> slg_program::raft::model::Message {
-    const auto m = rt::or_else([&] { return slg_program::raft::wire::parsed(rt::split(line, " "s)); },
-                               [&] { return rt::fail("NotAMessage"); });
-    if (slg_program::raft::wire::written(m) != line) {
-      rt::fail("NotAMessage");
-    }
-    return m;
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto m = rt::or_else([&] { return slg_program::raft::wire::parsed(rt::split(line, " "s)); },
+                             [&] { return rt::fail("NotAMessage"); });
+  if (slg_program::raft::wire::written(m) != line) {
+    rt::fail("NotAMessage");
+  }
+  return m;
 }
 
 // fn raft.wire.parsed (raft/wire.slg:74)
 slg_program::raft::model::Message parsed(const rt::List<rt::Text>& words) {
-  const auto result = [&]() -> slg_program::raft::model::Message {
-    return rt::checked(slg_program::raft::model::Message{
-        .from = slg_program::raft::wire::server_of(rt::at(words, 0_i)),
-        .to = slg_program::raft::wire::server_of(rt::at(words, 1_i)),
-        .term = slg_program::raft::wire::number_of(rt::at(words, 2_i)),
-        .says = slg_program::raft::wire::heard(rt::at(words, 3_i), rt::drop(words, 4_i))});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::raft::model::Message{
+      .from = slg_program::raft::wire::server_of(rt::at(words, 0_i)),
+      .to = slg_program::raft::wire::server_of(rt::at(words, 1_i)),
+      .term = slg_program::raft::wire::number_of(rt::at(words, 2_i)),
+      .says = slg_program::raft::wire::heard(rt::at(words, 3_i), rt::drop(words, 4_i))});
 }
 
 // fn raft.wire.heard (raft/wire.slg:81)
 slg_program::raft::model::Says heard(const rt::Text& verb, const rt::List<rt::Text>& rest) {
-  const auto result = [&]() -> slg_program::raft::model::Says {
-    if (verb == "ask"s) {
-      return rt::checked(slg_program::raft::model::Says{
-          slg_program::raft::model::Says::AskVote{.last = slg_program::raft::wire::place_of(rest)}});
-    }
-    if (verb == "yes"s) {
-      return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{.yes = true}});
-    }
-    if (verb == "no"s) {
-      return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{.yes = false}});
-    }
-    if (verb == "append"s) {
-      return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Append{
-          .after = slg_program::raft::wire::place_of(rest),
-          .entries =
-              rt::map(rt::drop(rest, 3_i), [&](const rt::Text& it) { return slg_program::raft::wire::entry_of(it); }),
-          .commit = slg_program::raft::wire::number_of(rt::at(rest, 2_i))}});
-    }
-    if (verb == "upto"s) {
-      return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{
-          .upto = rt::some(slg_program::raft::wire::number_of(rt::at(rest, 0_i)))}});
-    }
-    if (verb == "lacks"s) {
-      return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{.upto = {}}});
-    }
-    return rt::fail("NotAMessage");
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (verb == "ask"s) {
+    return rt::checked(slg_program::raft::model::Says{
+        slg_program::raft::model::Says::AskVote{.last = slg_program::raft::wire::place_of(rest)}});
+  }
+  if (verb == "yes"s) {
+    return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{.yes = true}});
+  }
+  if (verb == "no"s) {
+    return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Vote{.yes = false}});
+  }
+  if (verb == "append"s) {
+    return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Append{
+        .after = slg_program::raft::wire::place_of(rest),
+        .entries =
+            rt::map(rt::drop(rest, 3_i), [&](const rt::Text& it) { return slg_program::raft::wire::entry_of(it); }),
+        .commit = slg_program::raft::wire::number_of(rt::at(rest, 2_i))}});
+  }
+  if (verb == "upto"s) {
+    return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{
+        .upto = rt::some(slg_program::raft::wire::number_of(rt::at(rest, 0_i)))}});
+  }
+  if (verb == "lacks"s) {
+    return rt::checked(slg_program::raft::model::Says{slg_program::raft::model::Says::Appended{.upto = {}}});
+  }
+  return rt::fail("NotAMessage");
 }
 
 // fn raft.wire.place_of (raft/wire.slg:92)
 slg_program::raft::model::Place place_of(const rt::List<rt::Text>& words) {
-  const auto result = [&]() -> slg_program::raft::model::Place {
-    return rt::checked(
-        slg_program::raft::model::Place{.term = slg_program::raft::wire::number_of(rt::at(words, 0_i)),
-                                        .index = slg_program::raft::wire::number_of(rt::at(words, 1_i))});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::raft::model::Place{.term = slg_program::raft::wire::number_of(rt::at(words, 0_i)),
+                                                     .index = slg_program::raft::wire::number_of(rt::at(words, 1_i))});
 }
 
 // fn raft.wire.entry_of (raft/wire.slg:94)
 slg_program::raft::model::Entry entry_of(const rt::Text& word) {
-  const auto result = [&]() -> slg_program::raft::model::Entry {
-    const auto put = rt::split(word, ":"s);
-    if (rt::size(put) == 2_i) {
-      return rt::checked(slg_program::raft::model::Entry{
-          .term = slg_program::raft::wire::number_of(rt::at(put, 0_i)),
-          .what = rt::checked(slg_program::raft::model::What{
-              slg_program::raft::model::What::Put{.value_ = slg_program::raft::wire::value_in(rt::at(put, 1_i))}})});
-    }
-    const auto parts = rt::split(word, "="s);
-    rt::Set<rt::Int> of = rt::Set<rt::Int>{};
-    rt::claim(std::ranges::all_of(of, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); }),
-              "`of`");
-    for (const auto& one : rt::split(rt::at(parts, 1_i), ","s)) {
-      of.insert(slg_program::raft::wire::server_of(one));
-      rt::claim(
-          std::ranges::all_of(of, [](const auto& item_2) { return slg_program::raft::model::valid_server_no(item_2); }),
-          "a write to of");
-    }
+  const auto put = rt::split(word, ":"s);
+  if (rt::size(put) == 2_i) {
     return rt::checked(slg_program::raft::model::Entry{
-        .term = slg_program::raft::wire::number_of(rt::at(parts, 0_i)),
-        .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Cluster{.of = of}})});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+        .term = slg_program::raft::wire::number_of(rt::at(put, 0_i)),
+        .what = rt::checked(slg_program::raft::model::What{
+            slg_program::raft::model::What::Put{.value_ = slg_program::raft::wire::value_in(rt::at(put, 1_i))}})});
+  }
+  const auto parts = rt::split(word, "="s);
+  rt::Set<rt::Int> of = rt::Set<rt::Int>{};
+  rt::claim(std::ranges::all_of(of, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); }),
+            "`of`");
+  for (const auto& one : rt::split(rt::at(parts, 1_i), ","s)) {
+    of.insert(slg_program::raft::wire::server_of(one));
+    rt::claim(
+        std::ranges::all_of(of, [](const auto& item_2) { return slg_program::raft::model::valid_server_no(item_2); }),
+        "a write to of");
+  }
+  return rt::checked(slg_program::raft::model::Entry{
+      .term = slg_program::raft::wire::number_of(rt::at(parts, 0_i)),
+      .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Cluster{.of = of}})});
 }
 
 // every target counts exactly this far, and no cluster lives to see a term of more digits
@@ -173,15 +151,11 @@ rt::Int number_of(const rt::Text& t) {
 
 // fn raft.wire.server_of (raft/wire.slg:109)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
-  const auto result = [&]() -> rt::Int {
-    const auto n = slg_program::raft::wire::number_of(t);
-    if (n < 1_i || n > 5_i) {
-      rt::fail("NotAMessage");
-    }
-    return n;
-  }();
-  rt::claim(slg_program::raft::model::valid_server_no(result), "the result");
-  return result;
+  const auto n = slg_program::raft::wire::number_of(t);
+  if (n < 1_i || n > 5_i) {
+    rt::fail("NotAMessage");
+  }
+  return n;
 }
 
 // fn raft.wire.value_in (raft/wire.slg:115)

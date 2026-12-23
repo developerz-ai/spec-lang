@@ -74,65 +74,44 @@ rt::Int common(rt::Int a, rt::Int b) {
 // lowest terms, and the sign above the line: equal numbers are then the same value
 // fn sheet.number.ratio (sheet/number.slg:67)
 rt::Option<slg_program::sheet::number::Number> ratio(rt::Int top, rt::Int under) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    const auto shared = slg_program::sheet::number::common(rt::abs(top), under);
-    const auto above = shared == 1_i ? rt::abs(top) : slg_program::sheet::number::quotient(rt::abs(top), shared);
-    const auto below = shared == 1_i ? under : slg_program::sheet::number::quotient(under, shared);
-    if (above > slg_program::sheet::number::limit || below > slg_program::sheet::number::limit) {
-      return rt::Option<slg_program::sheet::number::Number>{};
-    }
-    return rt::some(rt::checked(slg_program::sheet::number::Number{.top = top < 0_i ? -above : above, .under = below}));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  const auto shared = slg_program::sheet::number::common(rt::abs(top), under);
+  const auto above = shared == 1_i ? rt::abs(top) : slg_program::sheet::number::quotient(rt::abs(top), shared);
+  const auto below = shared == 1_i ? under : slg_program::sheet::number::quotient(under, shared);
+  if (above > slg_program::sheet::number::limit || below > slg_program::sheet::number::limit) {
+    return rt::Option<slg_program::sheet::number::Number>{};
+  }
+  return rt::some(rt::checked(slg_program::sheet::number::Number{.top = top < 0_i ? -above : above, .under = below}));
 }
 
 // fn sheet.number.add (sheet/number.slg:84)
 rt::Option<slg_program::sheet::number::Number> add(const slg_program::sheet::number::Number& a,
                                                    const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
-  rt::claim(valid(b), "argument `b`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    return slg_program::sheet::number::ratio(a.top * b.under + b.top * a.under, a.under * b.under);
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return slg_program::sheet::number::ratio(a.top * b.under + b.top * a.under, a.under * b.under);
 }
 
 // fn sheet.number.opposite (sheet/number.slg:88)
 slg_program::sheet::number::Number opposite(const slg_program::sheet::number::Number& a) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> slg_program::sheet::number::Number {
-    return [&] {
-      auto changed = a;
-      changed.top = -a.top;
-      rt::claim(slg_program::sheet::number::valid_top(changed.top), "field `top`");
-      return changed;
-    }();
+  return [&] {
+    auto changed = a;
+    changed.top = -a.top;
+    rt::claim(slg_program::sheet::number::valid_top(changed.top), "field `top`");
+    return changed;
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // fn sheet.number.subtract (sheet/number.slg:90)
 rt::Option<slg_program::sheet::number::Number> subtract(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    return slg_program::sheet::number::add(a, slg_program::sheet::number::opposite(b));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return slg_program::sheet::number::add(a, slg_program::sheet::number::opposite(b));
 }
 
 // fn sheet.number.multiply (sheet/number.slg:93)
 rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    return slg_program::sheet::number::ratio(a.top * b.top, a.under * b.under);
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return slg_program::sheet::number::ratio(a.top * b.top, a.under * b.under);
 }
 
 // `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that
@@ -140,22 +119,14 @@ rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet
 rt::Option<slg_program::sheet::number::Number> divide(const slg_program::sheet::number::Number& a,
                                                       const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    return b.top < 0_i ? slg_program::sheet::number::ratio(-a.top * b.under, a.under * -b.top)
-                       : slg_program::sheet::number::ratio(a.top * b.under, a.under * b.top);
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return b.top < 0_i ? slg_program::sheet::number::ratio(-a.top * b.under, a.under * -b.top)
+                     : slg_program::sheet::number::ratio(a.top * b.under, a.under * b.top);
 }
 
 // fn sheet.number.percent (sheet/number.slg:103)
 rt::Option<slg_program::sheet::number::Number> percent(const slg_program::sheet::number::Number& a) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    return slg_program::sheet::number::divide(a, slg_program::sheet::number::hundred);
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return slg_program::sheet::number::divide(a, slg_program::sheet::number::hundred);
 }
 
 // fn sheet.number.less (sheet/number.slg:106)
@@ -194,14 +165,10 @@ rt::Option<slg_program::sheet::number::Number> raise(const slg_program::sheet::n
 // fn sheet.number.round (sheet/number.slg:131)
 rt::Option<slg_program::sheet::number::Number> round(const slg_program::sheet::number::Number& a, rt::Int places) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
-    const auto up = rt::pow(10_i, rt::max(places, 0_i));
-    const auto down = rt::pow(10_i, rt::max(-places, 0_i));
-    const auto whole = slg_program::sheet::number::rounded(rt::abs(a.top) * up, a.under * down) * down;
-    return slg_program::sheet::number::ratio(a.top < 0_i ? -whole : whole, up);
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  const auto up = rt::pow(10_i, rt::max(places, 0_i));
+  const auto down = rt::pow(10_i, rt::max(-places, 0_i));
+  const auto whole = slg_program::sheet::number::rounded(rt::abs(a.top) * up, a.under * down) * down;
+  return slg_program::sheet::number::ratio(a.top < 0_i ? -whole : whole, up);
 }
 
 // the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`
@@ -224,19 +191,14 @@ rt::Text written(rt::Int digits, rt::Int places) {
 
 // fn sheet.number.spelled (sheet/number.slg:164)
 rt::Text spelled(const slg_program::sheet::number::Literal& a) {
-  rt::claim(valid(a), "argument `a`");
   return slg_program::sheet::number::written(a.digits, a.places);
 }
 
 // fn sheet.number.worth (sheet/number.slg:167)
 slg_program::sheet::number::Number worth(const slg_program::sheet::number::Literal& a) {
   rt::claim(valid(a), "argument `a`");
-  const auto result = [&]() -> slg_program::sheet::number::Number {
-    return rt::unwrap_or([&] { return slg_program::sheet::number::ratio(a.digits, rt::pow(10_i, a.places)); },
-                         [&] { return slg_program::sheet::number::zero; });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::unwrap_or([&] { return slg_program::sheet::number::ratio(a.digits, rt::pow(10_i, a.places)); },
+                       [&] { return slg_program::sheet::number::zero; });
 }
 
 // as a person reads it: whole, or with at most ten decimals and none that say nothing
@@ -284,30 +246,26 @@ rt::Option<slg_program::sheet::number::Unsigned> unsigned_(const rt::Text& typed
 // a number typed into a cell or found in a text: a sign before it, a percent sign behind it
 // fn sheet.number.read (sheet/number.slg:213)
 rt::Option<slg_program::sheet::number::Literal> read(const rt::Text& typed) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::number::Literal> {
-    const auto bare = rt::trim(typed);
-    const auto signed_ = rt::starts_with(bare, "-"s) || rt::starts_with(bare, "+"s);
-    const auto rest = signed_ ? rt::drop(bare, 1_i) : bare;
-    const auto hundredths = rt::size(rest) > 0_i && rt::drop(rest, rt::size(rest) - 1_i) == "%"s;
-    const auto size = hundredths ? rt::size(rest) - 1_i : rt::size(rest);
-    return [&]() -> rt::Option<slg_program::sheet::number::Literal> {
-      const auto subject = slg_program::sheet::number::unsigned_(rt::take(rest, size));
-      if (!subject.has_value()) {
-        return rt::Option<slg_program::sheet::number::Literal>{};
-      }
-      if (subject.has_value()) {
-        const auto it_is = *subject;
-        const auto digits = rt::starts_with(bare, "-"s) ? -it_is.digits : it_is.digits;
-        const auto places = hundredths ? it_is.places + 2_i : it_is.places;
-        return places > 18_i
-                   ? rt::Option<slg_program::sheet::number::Literal>{}
-                   : rt::some(rt::checked(slg_program::sheet::number::Literal{.digits = digits, .places = places}));
-      }
-      rt::no_arm(rt::str(subject));
-    }();
+  const auto bare = rt::trim(typed);
+  const auto signed_ = rt::starts_with(bare, "-"s) || rt::starts_with(bare, "+"s);
+  const auto rest = signed_ ? rt::drop(bare, 1_i) : bare;
+  const auto hundredths = rt::size(rest) > 0_i && rt::drop(rest, rt::size(rest) - 1_i) == "%"s;
+  const auto size = hundredths ? rt::size(rest) - 1_i : rt::size(rest);
+  return [&]() -> rt::Option<slg_program::sheet::number::Literal> {
+    const auto subject = slg_program::sheet::number::unsigned_(rt::take(rest, size));
+    if (!subject.has_value()) {
+      return rt::Option<slg_program::sheet::number::Literal>{};
+    }
+    if (subject.has_value()) {
+      const auto it_is = *subject;
+      const auto digits = rt::starts_with(bare, "-"s) ? -it_is.digits : it_is.digits;
+      const auto places = hundredths ? it_is.places + 2_i : it_is.places;
+      return places > 18_i
+                 ? rt::Option<slg_program::sheet::number::Literal>{}
+                 : rt::some(rt::checked(slg_program::sheet::number::Literal{.digits = digits, .places = places}));
+    }
+    rt::no_arm(rt::str(subject));
   }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
 }
 
 }  // namespace slg_program::sheet::number

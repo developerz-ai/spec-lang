@@ -161,12 +161,12 @@ module Raft
         case subject
         when What::Cluster
           of = subject.of
-          latest = Spec::Type.set(ServerNo).check(of, "`latest`")
+          latest = of
         when What::Put
 
         end
       end
-      Spec::Type.set(ServerNo).check(latest, "the result")
+      latest
     end
 
     # fn majority (raft/model.slg:73)

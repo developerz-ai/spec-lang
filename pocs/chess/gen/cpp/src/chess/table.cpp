@@ -27,14 +27,10 @@ slg_program::chess::position::Lawful position_of(const rt::Text& t) {
 
 // fn chess.table.move_of (chess/table.slg:61)
 slg_program::chess::moves::Move move_of(program::Machine& ctx, const rt::Text& t) {
-  const auto result = [&]() -> slg_program::chess::moves::Move {
-    return rt::unwrap_or([&] {
-      return slg_program::chess::notation::meant(ctx.world.current, slg_program::chess::moves::legal(ctx.world.current),
-                                                 t);
-    }, [&] { return rt::fail("Illegal"); });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::unwrap_or([&] {
+    return slg_program::chess::notation::meant(ctx.world.current, slg_program::chess::moves::legal(ctx.world.current),
+                                               t);
+  }, [&] { return rt::fail("Illegal"); });
 }
 
 // rule chess.table.show_board (chess/table.slg:26)

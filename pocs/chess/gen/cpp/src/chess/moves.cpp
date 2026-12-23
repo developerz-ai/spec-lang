@@ -20,7 +20,6 @@ bool valid(const Move& value) {
 
 // fn chess.moves.free_or_taken (chess/moves.slg:20)
 bool free_or_taken(const slg_program::chess::position::Position& p, slg_program::chess::board::Square s) {
-  rt::claim(slg_program::chess::board::valid_square(s), "argument `s`");
   const auto subject = rt::get(p.board, s);
   if (!subject.has_value()) {
     return true;
@@ -35,133 +34,108 @@ bool free_or_taken(const slg_program::chess::position::Position& p, slg_program:
 // fn chess.moves.pawn_targets (chess/moves.slg:25)
 rt::List<slg_program::chess::board::Square> pawn_targets(const slg_program::chess::position::Position& p,
                                                          slg_program::chess::board::Square from) {
-  const auto result = [&]() -> rt::List<rt::Int> {
-    const auto up = 8_i * slg_program::chess::board::ahead(p.turn);
-    const auto first = p.turn == slg_program::chess::board::Side::White ? 1_i : 6_i;
-    rt::List<rt::Int> to = rt::List<rt::Int>{};
-    rt::claim(std::ranges::all_of(to, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
-              "`to`");
-    if (!rt::contains(p.board, from + up)) {
-      rt::push(to, from + up);
+  const auto up = 8_i * slg_program::chess::board::ahead(p.turn);
+  const auto first = p.turn == slg_program::chess::board::Side::White ? 1_i : 6_i;
+  rt::List<rt::Int> to = rt::List<rt::Int>{};
+  rt::claim(std::ranges::all_of(to, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
+            "`to`");
+  if (!rt::contains(p.board, from + up)) {
+    rt::push(to, from + up);
+    rt::claim(
+        std::ranges::all_of(to, [](const auto& item_2) { return slg_program::chess::board::valid_square(item_2); }),
+        "a write to to");
+    if (slg_program::chess::board::rank_of(from) == first && !rt::contains(p.board, from + 2_i * up)) {
+      rt::push(to, from + 2_i * up);
+      rt::claim(
+          std::ranges::all_of(to, [](const auto& item_3) { return slg_program::chess::board::valid_square(item_3); }),
+          "a write to to");
+    }
+  }
+  for (const auto& s : slg_program::chess::board::pawn_takes(from, p.turn)) {
+    if ((rt::contains(p.board, s) && rt::at(p.board, s).side != p.turn) || rt::some(s) == p.passed) {
+      rt::push(to, s);
       rt::claim(
           std::ranges::all_of(to, [](const auto& item_2) { return slg_program::chess::board::valid_square(item_2); }),
           "a write to to");
-      if (slg_program::chess::board::rank_of(from) == first && !rt::contains(p.board, from + 2_i * up)) {
-        rt::push(to, from + 2_i * up);
-        rt::claim(
-            std::ranges::all_of(to, [](const auto& item_3) { return slg_program::chess::board::valid_square(item_3); }),
-            "a write to to");
-      }
     }
-    for (const auto& s : slg_program::chess::board::pawn_takes(from, p.turn)) {
-      if ((rt::contains(p.board, s) && rt::at(p.board, s).side != p.turn) || rt::some(s) == p.passed) {
-        rt::push(to, s);
-        rt::claim(
-            std::ranges::all_of(to, [](const auto& item_2) { return slg_program::chess::board::valid_square(item_2); }),
-            "a write to to");
-      }
-    }
-    return to;
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
-            "the result");
-  return result;
+  }
+  return to;
 }
 
 // fn chess.moves.promoted (chess/moves.slg:39)
 rt::List<slg_program::chess::moves::Move> promoted(slg_program::chess::board::Square from,
                                                    slg_program::chess::board::Square to) {
-  rt::claim(slg_program::chess::board::valid_square(to), "argument `to`");
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    return rt::contains(rt::List<rt::Int>{0_i, 7_i}, slg_program::chess::board::rank_of(to))
-               ? rt::map(slg_program::chess::moves::officers,
-                         [&](slg_program::chess::board::Kind it) {
-      return rt::checked(slg_program::chess::moves::Move{.from = from, .to = to, .promotion = rt::some(it)});
-    })
-               : rt::List<slg_program::chess::moves::Move>{
-                     rt::checked(slg_program::chess::moves::Move{.from = from, .to = to})};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::contains(rt::List<rt::Int>{0_i, 7_i}, slg_program::chess::board::rank_of(to))
+             ? rt::map(slg_program::chess::moves::officers,
+                       [&](slg_program::chess::board::Kind it) {
+    return rt::checked(slg_program::chess::moves::Move{.from = from, .to = to, .promotion = rt::some(it)});
+  })
+             : rt::List<slg_program::chess::moves::Move>{
+                   rt::checked(slg_program::chess::moves::Move{.from = from, .to = to})};
 }
 
 // fn chess.moves.along (chess/moves.slg:43)
 rt::List<slg_program::chess::board::Square> along(const slg_program::chess::position::Position& p,
                                                   const rt::List<rt::List<slg_program::chess::board::Square>>& ways) {
-  const auto result = [&]() -> rt::List<rt::Int> {
-    return rt::flat_map(ways,
-                        [&](const rt::List<rt::Int>& it) { return slg_program::chess::board::seen(p.board, it); });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
-            "the result");
-  return result;
+  return rt::flat_map(ways, [&](const rt::List<rt::Int>& it) { return slg_program::chess::board::seen(p.board, it); });
 }
 
 // the king neither stands in check, nor passes an attacked square, nor ends on one
 // fn chess.moves.castlings (chess/moves.slg:46)
 rt::List<slg_program::chess::moves::Move> castlings(const slg_program::chess::position::Position& p) {
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    return rt::map(rt::filter(slg_program::chess::position::castles,
-                              [&](const slg_program::chess::position::Castle& c) {
-      return c.side == p.turn && rt::contains(p.rights, c.right) &&
-             !rt::any(c.empty, [&](rt::Int it) { return rt::contains(p.board, it); }) &&
-             !rt::any(c.safe, [&](rt::Int it) {
-        return slg_program::chess::board::attacked(p.board, it, slg_program::chess::board::other(p.turn));
-      });
-    }),
-                   [&](const slg_program::chess::position::Castle& it) {
-      return rt::checked(slg_program::chess::moves::Move{.from = it.king, .to = it.king_to});
+  return rt::map(rt::filter(slg_program::chess::position::castles,
+                            [&](const slg_program::chess::position::Castle& c) {
+    return c.side == p.turn && rt::contains(p.rights, c.right) &&
+           !rt::any(c.empty, [&](rt::Int it) { return rt::contains(p.board, it); }) &&
+           !rt::any(c.safe, [&](rt::Int it) {
+      return slg_program::chess::board::attacked(p.board, it, slg_program::chess::board::other(p.turn));
     });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  }),
+                 [&](const slg_program::chess::position::Castle& it) {
+    return rt::checked(slg_program::chess::moves::Move{.from = it.king, .to = it.king_to});
+  });
 }
 
 // fn chess.moves.tries_of (chess/moves.slg:54)
 rt::List<slg_program::chess::moves::Move> tries_of(const slg_program::chess::position::Position& p,
                                                    slg_program::chess::board::Square from) {
-  rt::claim(slg_program::chess::board::valid_square(from), "argument `from`");
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    const auto kind = rt::at(p.board, from).kind;
-    if (kind == slg_program::chess::board::Kind::Pawn) {
-      return rt::flat_map(slg_program::chess::moves::pawn_targets(p, from),
-                          [&](rt::Int it) { return slg_program::chess::moves::promoted(from, it); });
-    }
-    const auto to = [&]() -> rt::List<rt::Int> {
-      switch (kind) {
-        case slg_program::chess::board::Kind::Pawn: {
-          return rt::List<rt::Int>{};
-        }
-        case slg_program::chess::board::Kind::Knight: {
-          return rt::at(slg_program::chess::board::knights(), from);
-        }
-        case slg_program::chess::board::Kind::Bishop: {
-          return slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::diagonals(), from));
-        }
-        case slg_program::chess::board::Kind::Rook: {
-          return slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::straights(), from));
-        }
-        case slg_program::chess::board::Kind::Queen: {
-          return [&]() -> rt::List<rt::Int> {
-            const auto arg = slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::straights(), from));
-            return rt::concat(
-                arg, slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::diagonals(), from)));
-          }();
-        }
-        case slg_program::chess::board::Kind::King: {
-          return rt::at(slg_program::chess::board::kings(), from);
-        }
+  const auto kind = rt::at(p.board, from).kind;
+  if (kind == slg_program::chess::board::Kind::Pawn) {
+    return rt::flat_map(slg_program::chess::moves::pawn_targets(p, from),
+                        [&](rt::Int it) { return slg_program::chess::moves::promoted(from, it); });
+  }
+  const auto to = [&]() -> rt::List<rt::Int> {
+    switch (kind) {
+      case slg_program::chess::board::Kind::Pawn: {
+        return rt::List<rt::Int>{};
       }
-      rt::no_arm(rt::str(kind));
-    }();
-    const auto goes =
-        rt::map(rt::filter(to, [&](rt::Int it) { return slg_program::chess::moves::free_or_taken(p, it); }),
-                [&](rt::Int it) { return rt::checked(slg_program::chess::moves::Move{.from = from, .to = it}); });
-    return kind == slg_program::chess::board::Kind::King ? rt::concat(goes, slg_program::chess::moves::castlings(p))
-                                                         : goes;
+      case slg_program::chess::board::Kind::Knight: {
+        return rt::at(slg_program::chess::board::knights(), from);
+      }
+      case slg_program::chess::board::Kind::Bishop: {
+        return slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::diagonals(), from));
+      }
+      case slg_program::chess::board::Kind::Rook: {
+        return slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::straights(), from));
+      }
+      case slg_program::chess::board::Kind::Queen: {
+        return [&]() -> rt::List<rt::Int> {
+          const auto arg = slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::straights(), from));
+          return rt::concat(arg,
+                            slg_program::chess::moves::along(p, rt::at(slg_program::chess::board::diagonals(), from)));
+        }();
+      }
+      case slg_program::chess::board::Kind::King: {
+        return rt::at(slg_program::chess::board::kings(), from);
+      }
+    }
+    rt::no_arm(rt::str(kind));
   }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto goes =
+      rt::map(rt::filter(to, [&](rt::Int it) { return slg_program::chess::moves::free_or_taken(p, it); }),
+              [&](rt::Int it) { return rt::checked(slg_program::chess::moves::Move{.from = from, .to = it}); });
+  return kind == slg_program::chess::board::Kind::King ? rt::concat(goes, slg_program::chess::moves::castlings(p))
+                                                       : goes;
 }
 
 // a pawn takes the pawn that has just passed it
@@ -214,43 +188,33 @@ slg_program::chess::position::Position after(const slg_program::chess::position:
                                              const slg_program::chess::moves::Move& m) {
   rt::claim(valid(p), "argument `p`");
   rt::claim(valid(m), "argument `m`");
-  const auto result = [&]() -> slg_program::chess::position::Position {
-    const auto pawn = rt::at(p.board, m.from).kind == slg_program::chess::board::Kind::Pawn;
-    const auto lost = rt::map(rt::filter(slg_program::chess::position::castles,
-                                         [&](const slg_program::chess::position::Castle& it) {
-      return rt::contains(rt::List<rt::Int>{it.king, it.rook}, m.from) || m.to == it.rook;
-    }),
-                              [&](const slg_program::chess::position::Castle& it) { return it.right; });
-    return rt::checked(slg_program::chess::position::Position{
-        .board = slg_program::chess::moves::moved(p, m),
-        .turn = slg_program::chess::board::other(p.turn),
-        .rights = rt::set_of(rt::filter(rt::list(p.rights),
-                                        [&](slg_program::chess::position::Right r) { return !rt::contains(lost, r); })),
-        .passed =
-            pawn && rt::abs(m.to - m.from) == 16_i ? rt::some(rt::shr(m.from + m.to, 1_i)) : rt::Option<rt::Int>{},
-        .quiet = pawn || rt::contains(p.board, m.to) ? 0_i : p.quiet + 1_i,
-        .round = p.turn == slg_program::chess::board::Side::Black ? p.round + 1_i : p.round});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto pawn = rt::at(p.board, m.from).kind == slg_program::chess::board::Kind::Pawn;
+  const auto lost = rt::map(rt::filter(slg_program::chess::position::castles,
+                                       [&](const slg_program::chess::position::Castle& it) {
+    return rt::contains(rt::List<rt::Int>{it.king, it.rook}, m.from) || m.to == it.rook;
+  }),
+                            [&](const slg_program::chess::position::Castle& it) { return it.right; });
+  return rt::checked(slg_program::chess::position::Position{
+      .board = slg_program::chess::moves::moved(p, m),
+      .turn = slg_program::chess::board::other(p.turn),
+      .rights = rt::set_of(rt::filter(rt::list(p.rights),
+                                      [&](slg_program::chess::position::Right r) { return !rt::contains(lost, r); })),
+      .passed = pawn && rt::abs(m.to - m.from) == 16_i ? rt::some(rt::shr(m.from + m.to, 1_i)) : rt::Option<rt::Int>{},
+      .quiet = pawn || rt::contains(p.board, m.to) ? 0_i : p.quiet + 1_i,
+      .round = p.turn == slg_program::chess::board::Side::Black ? p.round + 1_i : p.round});
 }
 
 // moves as the pieces go, before anybody asks about the king
 // fn chess.moves.tries (chess/moves.slg:108)
 rt::List<slg_program::chess::moves::Move> tries(const slg_program::chess::position::Position& p) {
   rt::claim(valid(p), "argument `p`");
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    return rt::flat_map(rt::filter(rt::keys(p.board), [&](rt::Int it) { return rt::at(p.board, it).side == p.turn; }),
-                        [&](rt::Int it) { return slg_program::chess::moves::tries_of(p, it); });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::flat_map(rt::filter(rt::keys(p.board), [&](rt::Int it) { return rt::at(p.board, it).side == p.turn; }),
+                      [&](rt::Int it) { return slg_program::chess::moves::tries_of(p, it); });
 }
 
 // the rule itself: no move leaves the mover's own king attacked. Pins, checks and uncovered lines are all this
 // fn chess.moves.safe (chess/moves.slg:112)
 bool safe(const slg_program::chess::position::Position& p, const slg_program::chess::moves::Move& m) {
-  rt::claim(valid(m), "argument `m`");
   return !slg_program::chess::position::in_check(slg_program::chess::moves::moved(p, m), p.turn);
 }
 
@@ -258,30 +222,26 @@ bool safe(const slg_program::chess::position::Position& p, const slg_program::ch
 // fn chess.moves.legal (chess/moves.slg:115)
 rt::List<slg_program::chess::moves::Move> legal(const slg_program::chess::position::Position& p) {
   rt::claim(valid(p), "argument `p`");
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    const auto subject = slg_program::chess::position::king_of(p.board, p.turn);
-    if (!subject.has_value()) {
-      return slg_program::chess::moves::tries(p);
-    }
-    if (subject.has_value()) {
-      const auto king = *subject;
-      const auto checked = slg_program::chess::board::attacked(p.board, king, slg_program::chess::board::other(p.turn));
-      const auto shields = rt::map([&]() -> rt::List<rt::List<rt::Int>> {
-        const auto arg = rt::at(slg_program::chess::board::straights(), king);
-        return rt::concat(arg, rt::at(slg_program::chess::board::diagonals(), king));
-      }(), [&](const rt::List<rt::Int>& way) {
-        return rt::find(way, [&](rt::Int it) { return rt::contains(p.board, it); });
-      });
-      return rt::filter(slg_program::chess::moves::tries(p), [&](const slg_program::chess::moves::Move& m) {
-        return !(((checked || m.from == king) || rt::contains(shields, rt::some(m.from))) ||
-                 rt::some(m.to) == p.passed) ||
-               slg_program::chess::moves::safe(p, m);
-      });
-    }
-    rt::no_arm(rt::str(subject));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto subject = slg_program::chess::position::king_of(p.board, p.turn);
+  if (!subject.has_value()) {
+    return slg_program::chess::moves::tries(p);
+  }
+  if (subject.has_value()) {
+    const auto king = *subject;
+    const auto checked = slg_program::chess::board::attacked(p.board, king, slg_program::chess::board::other(p.turn));
+    const auto shields = rt::map([&]() -> rt::List<rt::List<rt::Int>> {
+      const auto arg = rt::at(slg_program::chess::board::straights(), king);
+      return rt::concat(arg, rt::at(slg_program::chess::board::diagonals(), king));
+    }(), [&](const rt::List<rt::Int>& way) {
+      return rt::find(way, [&](rt::Int it) { return rt::contains(p.board, it); });
+    });
+    return rt::filter(slg_program::chess::moves::tries(p), [&](const slg_program::chess::moves::Move& m) {
+      return !(((checked || m.from == king) || rt::contains(shields, rt::some(m.from))) ||
+               rt::some(m.to) == p.passed) ||
+             slg_program::chess::moves::safe(p, m);
+    });
+  }
+  rt::no_arm(rt::str(subject));
 }
 
 // one move asked about by itself: what `legal` would say of it, without working out the others

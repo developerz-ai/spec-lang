@@ -18,8 +18,6 @@ export function clear(b: rt.OrdMap<bigint, board.Piece>, from: bigint, to: bigin
 /** fn takes_on (chess/tests/reach.slg:17) */
 export function takesOn(b: rt.OrdMap<bigint, board.Piece>, from: bigint, to: bigint): boolean {
   rt.check(board.Board, b, "argument `b`");
-  rt.check(board.Square, from, "argument `from`");
-  rt.check(board.Square, to, "argument `to`");
   const files = rt.abs(rt.sub(board.fileOf(to), board.fileOf(from)));
   const ranks = rt.abs(rt.sub(board.rankOf(to), board.rankOf(from)));
   const ahead = rt.sub(board.rankOf(to), board.rankOf(from)) === board.ahead(b.at(from).side);

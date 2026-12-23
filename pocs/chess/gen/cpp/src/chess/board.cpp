@@ -127,11 +127,7 @@ rt::Int rank_of(slg_program::chess::board::Square s) {
 slg_program::chess::board::Square at(rt::Int file, rt::Int rank) {
   rt::claim((file >= 0_i && file <= 7_i), "argument `file`");
   rt::claim((rank >= 0_i && rank <= 7_i), "argument `rank`");
-  const auto result = [&]() -> rt::Int {
-    return rank * 8_i + file;
-  }();
-  rt::claim(slg_program::chess::board::valid_square(result), "the result");
-  return result;
+  return rank * 8_i + file;
 }
 
 // how often one can go on by so much before the edge: a knight's two need two squares each time
@@ -164,25 +160,13 @@ rt::List<slg_program::chess::board::Square> line(slg_program::chess::board::Squa
 // fn chess.board.lines (chess/board.slg:44)
 rt::List<rt::List<rt::List<slg_program::chess::board::Square>>> lines(
     const rt::List<slg_program::chess::board::Step>& steps, rt::Int most) {
-  rt::claim(std::ranges::all_of(steps, [](const auto& item) { return valid(item); }), "argument `steps`");
-  const auto result = [&]() -> rt::List<rt::List<rt::List<rt::Int>>> {
-    return rt::map(rt::list(rt::Range{0_i, 63_i, true}), [&](rt::Int s) {
-      return rt::filter(rt::map(steps,
-                                [&](const slg_program::chess::board::Step& it) {
-        return slg_program::chess::board::line(s, it, most);
-      }),
-                        [&](const rt::List<rt::Int>& it) { return rt::size(it) > 0_i; });
-    });
-  }();
-  rt::claim(std::ranges::all_of(result,
-                                [](const auto& item_2) {
-    return std::ranges::all_of(item_2, [](const auto& item_3) {
-      return std::ranges::all_of(item_3,
-                                 [](const auto& item_4) { return slg_program::chess::board::valid_square(item_4); });
-    });
-  }),
-            "the result");
-  return result;
+  return rt::map(rt::list(rt::Range{0_i, 63_i, true}), [&](rt::Int s) {
+    return rt::filter(rt::map(steps,
+                              [&](const slg_program::chess::board::Step& it) {
+      return slg_program::chess::board::line(s, it, most);
+    }),
+                      [&](const rt::List<rt::Int>& it) { return rt::size(it) > 0_i; });
+  });
 }
 
 // up the board for white, down for black
@@ -193,13 +177,9 @@ rt::Int ahead(slg_program::chess::board::Side s) {
 
 // fn chess.board.pawn_steps (chess/board.slg:76)
 rt::List<slg_program::chess::board::Step> pawn_steps(slg_program::chess::board::Side s) {
-  const auto result = [&]() -> rt::List<slg_program::chess::board::Step> {
-    return rt::List<slg_program::chess::board::Step>{
-        rt::checked(slg_program::chess::board::Step{.files = -1_i, .ranks = slg_program::chess::board::ahead(s)}),
-        rt::checked(slg_program::chess::board::Step{.files = 1_i, .ranks = slg_program::chess::board::ahead(s)})};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::List<slg_program::chess::board::Step>{
+      rt::checked(slg_program::chess::board::Step{.files = -1_i, .ranks = slg_program::chess::board::ahead(s)}),
+      rt::checked(slg_program::chess::board::Step{.files = 1_i, .ranks = slg_program::chess::board::ahead(s)})};
 }
 
 // where a pawn takes
@@ -207,36 +187,23 @@ rt::List<slg_program::chess::board::Step> pawn_steps(slg_program::chess::board::
 rt::List<slg_program::chess::board::Square> pawn_takes(slg_program::chess::board::Square from,
                                                        slg_program::chess::board::Side side) {
   rt::claim(slg_program::chess::board::valid_square(from), "argument `from`");
-  const auto result = [&]() -> rt::List<rt::Int> {
-    return side == slg_program::chess::board::Side::White ? rt::at(slg_program::chess::board::white_pawns(), from)
-                                                          : rt::at(slg_program::chess::board::black_pawns(), from);
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
-            "the result");
-  return result;
+  return side == slg_program::chess::board::Side::White ? rt::at(slg_program::chess::board::white_pawns(), from)
+                                                        : rt::at(slg_program::chess::board::black_pawns(), from);
 }
 
 // of a line, what a piece sees: up to the first piece, that one included
 // fn chess.board.seen (chess/board.slg:89)
 rt::List<slg_program::chess::board::Square> seen(const slg_program::chess::board::Board& b,
                                                  const rt::List<slg_program::chess::board::Square>& way) {
-  rt::claim(std::ranges::all_of(way, [](const auto& item) { return slg_program::chess::board::valid_square(item); }),
-            "argument `way`");
-  const auto result = [&]() -> rt::List<rt::Int> {
-    const auto subject = rt::position(way, [&](rt::Int it) { return rt::contains(b, it); });
-    if (!subject.has_value()) {
-      return way;
-    }
-    if (subject.has_value()) {
-      const auto i = *subject;
-      return rt::take(way, i + 1_i);
-    }
-    rt::no_arm(rt::str(subject));
-  }();
-  rt::claim(
-      std::ranges::all_of(result, [](const auto& item_2) { return slg_program::chess::board::valid_square(item_2); }),
-      "the result");
-  return result;
+  const auto subject = rt::position(way, [&](rt::Int it) { return rt::contains(b, it); });
+  if (!subject.has_value()) {
+    return way;
+  }
+  if (subject.has_value()) {
+    const auto i = *subject;
+    return rt::take(way, i + 1_i);
+  }
+  rt::no_arm(rt::str(subject));
 }
 
 // fn chess.board.meets (chess/board.slg:95)
@@ -262,7 +229,6 @@ bool meets(const slg_program::chess::board::Board& b, const rt::List<slg_program
 bool attacked(const slg_program::chess::board::Board& b, slg_program::chess::board::Square s,
               slg_program::chess::board::Side by) {
   rt::claim(slg_program::chess::board::valid_board(b), "argument `b`");
-  rt::claim(slg_program::chess::board::valid_square(s), "argument `s`");
   return (((rt::any(rt::at(slg_program::chess::board::knights(), s), [&](rt::Int it) {
     return rt::get(b, it) ==
            rt::some(slg_program::chess::board::Piece{.side = by, .kind = slg_program::chess::board::Kind::Knight});

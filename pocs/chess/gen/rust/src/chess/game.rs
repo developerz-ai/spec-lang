@@ -84,24 +84,13 @@ pub fn choices(m: &mut Machine) -> R<Vec<crate::chess::moves::Move>> {
 ///
 /// Rule `chess.game.set_up`, `chess/game.slg:32`.
 ///
-/// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
+/// One atomic step: nothing can end it after its first write.
 pub fn set_up(m: &mut Machine, p: &crate::chess::position::Position) -> R<()> {
-    rt::undo::atomic(
-        m,
-        |m| {
-            rt::claim(crate::conform::lawful(p)?, "argument `p` of chess.game.set_up")?;
-            let tmp1 = p.to_owned();
-            rt::claim(crate::conform::lawful(&tmp1)?, "a write to chess.game.current")?;
-            m.set_current(tmp1);
-            m.set_past(Vec::<Ply>::new());
-            rt::claim(
-                crate::conform::option_claim(&Opt::None)?,
-                "a write to chess.game.claimed",
-            )?;
-            m.set_claimed(Opt::None);
-            Ok(())
-        },
-    )
+    rt::claim(crate::conform::lawful(p)?, "argument `p` of chess.game.set_up")?;
+    m.set_current(p.to_owned());
+    m.set_past(Vec::<Ply>::new());
+    m.set_claimed(Opt::None);
+    Ok(())
 }
 
 /// one move by the side to move; the other side is next
@@ -143,17 +132,11 @@ pub fn take_back(m: &mut Machine) -> R<()> {
             if rt::int::count(m.world.past.len()) <= 0 {
                 return Err(rt::fail("NothingToTakeBack", vec![]));
             }
-            let tmp1 = rt::list::last(&m.world.past)?.before.clone();
-            rt::claim(crate::conform::lawful(&tmp1)?, "a write to chess.game.current")?;
-            m.set_current(tmp1);
-            let tmp2 = rt::int::count(m.world.past.len()) - 1;
-            let tmp3 = m.world.past.clone();
-            let tmp4 = rt::list::remove(&tmp3, tmp2)?;
-            m.set_past(tmp4);
-            rt::claim(
-                crate::conform::option_claim(&Opt::None)?,
-                "a write to chess.game.claimed",
-            )?;
+            m.set_current(rt::list::last(&m.world.past)?.before.clone());
+            let tmp1 = rt::int::count(m.world.past.len()) - 1;
+            let tmp2 = m.world.past.clone();
+            let tmp3 = rt::list::remove(&tmp2, tmp1)?;
+            m.set_past(tmp3);
             m.set_claimed(Opt::None);
             Ok(())
         },
@@ -177,38 +160,26 @@ pub fn claim_draw(
                 rt::catch(|| Ok(verdict(m)? == crate::chess::ending::Verdict::Open)),
                 "GameOver",
             )?;
-            let result: crate::chess::ending::Reason = {
-                let mut seen: Vec<crate::chess::position::Position> = line(m)?;
-                if before != Opt::None {
-                    let r#move: crate::chess::moves::Move = match before.clone() {
-                        Opt::Some(x) => x,
-                        Opt::None => return Err(rt::fail("Illegal", vec![])),
-                    };
-                    if !crate::chess::moves::allowed(&m.world.current, &r#move)? {
-                        return Err(rt::fail("Illegal", vec![]));
-                    }
-                    let tmp1 = crate::chess::moves::after(&m.world.current, &r#move)?;
-                    seen.push(tmp1);
-                }
-                let claim: crate::chess::ending::Reason = match rt::handled(
-                    crate::chess::ending::claimable(&seen),
-                )? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NothingToClaim", vec![])),
+            let mut seen: Vec<crate::chess::position::Position> = line(m)?;
+            if before != Opt::None {
+                let r#move: crate::chess::moves::Move = match before.clone() {
+                    Opt::Some(x) => x,
+                    Opt::None => return Err(rt::fail("Illegal", vec![])),
                 };
-                let tmp2 = Opt::Some(claim.clone());
-                rt::claim(
-                    crate::conform::option_claim(&tmp2)?,
-                    "a write to chess.game.claimed",
-                )?;
-                m.set_claimed(tmp2);
-                claim.clone()
+                if !crate::chess::moves::allowed(&m.world.current, &r#move)? {
+                    return Err(rt::fail("Illegal", vec![]));
+                }
+                let tmp1 = crate::chess::moves::after(&m.world.current, &r#move)?;
+                seen.push(tmp1);
+            }
+            let claim: crate::chess::ending::Reason = match rt::handled(
+                crate::chess::ending::claimable(&seen),
+            )? {
+                Some(Opt::Some(x)) => x,
+                _ => return Err(rt::fail("NothingToClaim", vec![])),
             };
-            rt::claim(
-                crate::conform::claim(&result)?,
-                "the result of chess.game.claim_draw",
-            )?;
-            Ok(result)
+            m.set_claimed(Opt::Some(claim.clone()));
+            Ok(claim.clone())
         },
     )
 }

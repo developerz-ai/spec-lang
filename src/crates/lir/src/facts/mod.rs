@@ -8,7 +8,7 @@
 pub(crate) mod bounds;
 mod commit;
 #[cfg(test)]
-mod drawn;
+pub(crate) mod drawn;
 mod effects;
 mod last;
 mod prims;
@@ -133,12 +133,12 @@ impl Facts {
         }
         for (i, d) in lir.fns.iter().enumerate() {
             let contracts = Contracts { pre: &d.pre, olds: &d.olds, post: &d.post };
-            let new = self.callable(&d.params, &d.guards, contracts, &d.body, d.result_check.as_ref());
+            let new = self.callable(&d.params, &d.guards, contracts, &d.body, d.asks());
             set(&mut self.fns[i], recursive(new, Callee::Fn(FnId(id32(i)))));
         }
         for (i, d) in lir.rules.iter().enumerate() {
             let contracts = Contracts { pre: &d.pre, olds: &d.olds, post: &d.post };
-            let mut new = self.callable(&d.params, &d.guards, contracts, &d.body, d.result_check.as_ref());
+            let mut new = self.callable(&d.params, &d.guards, contracts, &d.body, d.asks());
             if d.replay.is_some() || d.kind == RuleKind::Task {
                 new.add(&self.anything);
             }
@@ -596,7 +596,7 @@ impl Facts {
                 PlaceStep::ArrayIndex(_) => fx.stops = true,
             }
         }
-        p.check.iter().chain(&p.key).for_each(|d| fx.add(&self.check(d)));
+        p.asks().into_iter().chain(&p.key).for_each(|d| fx.add(&self.check(d)));
         p.around.iter().for_each(|(_, c)| fx.add(&self.claim(*c)));
         fx
     }

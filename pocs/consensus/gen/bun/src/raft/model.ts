@@ -167,19 +167,18 @@ export function agrees(log: readonly Entry[], at: Place): boolean {
 
 /** fn members (raft/model.slg:61): the latest configuration in the log counts, committed or not (D§4.1) */
 export function members(log: readonly Entry[]): rt.OrdSet<bigint> {
-  rt.check(rt.list(Entry), log, "argument `log`");
   let latest: rt.OrdSet<bigint> = rt.check(rt.set(ServerNo), rt.OrdSet.empty(rt.int));
   for (const e of log) {
     const subject = e.what;
     if (subject.kind === "Cluster") {
       const of_ = subject.of_;
-      latest = rt.check(rt.set(ServerNo), of_);
+      latest = of_;
     } else if (subject.kind === "Put") {
     } else {
       rt.noMatch();
     }
   }
-  return rt.check(rt.set(ServerNo), latest);
+  return latest;
 }
 
 /** fn majority (raft/model.slg:73): any two majorities of one configuration share a server */

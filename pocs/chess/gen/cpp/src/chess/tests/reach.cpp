@@ -22,8 +22,6 @@ bool clear(const slg_program::chess::board::Board& b, slg_program::chess::board:
 bool takes_on(const slg_program::chess::board::Board& b, slg_program::chess::board::Square from,
               slg_program::chess::board::Square to) {
   rt::claim(slg_program::chess::board::valid_board(b), "argument `b`");
-  rt::claim(slg_program::chess::board::valid_square(from), "argument `from`");
-  rt::claim(slg_program::chess::board::valid_square(to), "argument `to`");
   const auto files = rt::abs(slg_program::chess::board::file_of(to) - slg_program::chess::board::file_of(from));
   const auto ranks = rt::abs(slg_program::chess::board::rank_of(to) - slg_program::chess::board::rank_of(from));
   const auto ahead = [&]() -> bool {

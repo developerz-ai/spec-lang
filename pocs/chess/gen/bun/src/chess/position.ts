@@ -137,7 +137,6 @@ export function pawnsOnTheWay(b: rt.OrdMap<bigint, board.Piece>): boolean {
 
 /** fn at_home (chess/position.slg:94) */
 export function atHome(b: rt.OrdMap<bigint, board.Piece>, c: Castle): boolean {
-  rt.check(Castle, c, "argument `c`");
   return (
     rt.equal(b.get(c.king), rt.some(board.Piece.make([c.side, board.Kind.make("King")]))) &&
     rt.equal(b.get(c.rook), rt.some(board.Piece.make([c.side, board.Kind.make("Rook")])))
@@ -146,7 +145,6 @@ export function atHome(b: rt.OrdMap<bigint, board.Piece>, c: Castle): boolean {
 
 /** fn just_passed (chess/position.slg:98): a pawn of the other side has just come from behind the passed square to the one before it */
 export function justPassed(p: Position, s: bigint): boolean {
-  rt.check(board.Square, s, "argument `s`");
   const up = rt.mul(8n, board.ahead(p.turn));
   return (
     board.rankOf(s) === (p.turn.kind === "White" ? 5n : 2n) &&

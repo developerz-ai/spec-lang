@@ -11,143 +11,110 @@ namespace slg_program::sheet::plain {
 // fn sheet.plain.readers (sheet/plain.slg:15)
 rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> readers(
     const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>& cells) {
-  const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> {
-    rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> found =
-        rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>{};
-    rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
-               std::ranges::all_of(found,
-                                   [](const auto& entry) {
-      return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
-    })),
-              "`found`");
-    for (const auto& at : rt::keys(cells)) {
-      for (const auto& b : slg_program::sheet::plain::blocks_of(rt::at(cells, at))) {
-        found.insert_or_assign(b,
-                               rt::set_union(rt::unwrap_or([&] { return rt::get(found, b); },
-                                                           [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
-                                             rt::Set<slg_program::sheet::cell::Cell>{at}));
-      }
-    }
-    return found;
-  }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(result,
+  rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> found =
+      rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>{};
+  rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
+             std::ranges::all_of(found,
                                  [](const auto& entry) {
     return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
-            "the result");
-  return result;
+            "`found`");
+  for (const auto& at : rt::keys(cells)) {
+    for (const auto& b : slg_program::sheet::plain::blocks_of(rt::at(cells, at))) {
+      found.insert_or_assign(b, rt::set_union(rt::unwrap_or([&] { return rt::get(found, b); },
+                                                            [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }),
+                                              rt::Set<slg_program::sheet::cell::Cell>{at}));
+    }
+  }
+  return found;
 }
 
 // which cells each cell reads, of those that hold anything
 // fn sheet.plain.reads (sheet/plain.slg:24)
 rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> reads(
     const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>& cells) {
-  const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> {
-    rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> found =
-        rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>{};
-    rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
-               std::ranges::all_of(found,
-                                   [](const auto& entry) {
-      return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
-    })),
-              "`found`");
-    for (const auto& at : rt::keys(cells)) {
-      rt::Set<slg_program::sheet::cell::Cell> those = rt::Set<slg_program::sheet::cell::Cell>{};
-      rt::claim(std::ranges::all_of(those, [](const auto& item_2) { return valid(item_2); }), "`those`");
-      for (const auto& b : slg_program::sheet::plain::blocks_of(rt::at(cells, at))) {
-        for (const auto& to : rt::filter(rt::keys(cells), [&](const slg_program::sheet::cell::Cell& it) {
-          return slg_program::sheet::cell::holds(b, it);
-        })) {
-          those.insert(to);
-        }
-      }
-      if (rt::size(those) > 0_i) {
-        found.insert_or_assign(at, those);
-      }
-    }
-    return found;
-  }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(result,
+  rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>> found =
+      rt::Map<slg_program::sheet::cell::Cell, rt::Set<slg_program::sheet::cell::Cell>>{};
+  rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
+             std::ranges::all_of(found,
                                  [](const auto& entry) {
     return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
-            "the result");
-  return result;
+            "`found`");
+  for (const auto& at : rt::keys(cells)) {
+    rt::Set<slg_program::sheet::cell::Cell> those = rt::Set<slg_program::sheet::cell::Cell>{};
+    rt::claim(std::ranges::all_of(those, [](const auto& item_2) { return valid(item_2); }), "`those`");
+    for (const auto& b : slg_program::sheet::plain::blocks_of(rt::at(cells, at))) {
+      for (const auto& to : rt::filter(rt::keys(cells), [&](const slg_program::sheet::cell::Cell& it) {
+        return slg_program::sheet::cell::holds(b, it);
+      })) {
+        those.insert(to);
+      }
+    }
+    if (rt::size(those) > 0_i) {
+      found.insert_or_assign(at, those);
+    }
+  }
+  return found;
 }
 
 // fn sheet.plain.blocks_of (sheet/plain.slg:37)
 rt::List<slg_program::sheet::cell::Block> blocks_of(const slg_program::sheet::content::Content& c) {
-  const auto result = [&]() -> rt::List<slg_program::sheet::cell::Block> {
-    if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
-      const auto e = std::get<slg_program::sheet::content::Content::Formula>(c.alt).is;
-      return slg_program::sheet::formula::reads(e);
-    }
-    return rt::List<slg_program::sheet::cell::Block>{};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
+    const auto e = std::get<slg_program::sheet::content::Content::Formula>(c.alt).is;
+    return slg_program::sheet::formula::reads(e);
+  }
+  return rt::List<slg_program::sheet::cell::Block>{};
 }
 
 // fn sheet.plain.worth (sheet/plain.slg:42)
 slg_program::sheet::value_::Value worth(const slg_program::sheet::content::Content& c,
                                         const slg_program::sheet::calc::Sight& sight) {
-  const auto result = [&]() -> slg_program::sheet::value_::Value {
-    if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
-      const auto e = std::get<slg_program::sheet::content::Content::Formula>(c.alt).is;
-      return slg_program::sheet::calc::worth(e, sight);
-    }
-    return slg_program::sheet::content::alone(c);
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
+    const auto e = std::get<slg_program::sheet::content::Content::Formula>(c.alt).is;
+    return slg_program::sheet::calc::worth(e, sight);
+  }
+  return slg_program::sheet::content::alone(c);
 }
 
 // first what goes in a circle, then, time after time, whatever reads only cells that are known
 // fn sheet.plain.values (sheet/plain.slg:47)
 rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> values(
     const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>& cells) {
-  const auto result = [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> {
-    const auto known = slg_program::sheet::plain::reads(cells);
-    rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> found =
-        rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{};
-    rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
-               std::ranges::all_of(found, [](const auto& entry) { return valid(entry.second); })),
-              "`found`");
-    for (const auto& at : rt::keys(cells)) {
-      const auto way = slg_program::sheet::circle::through(at, known);
-      if (rt::size(way) > 0_i) {
-        const auto value = rt::checked(slg_program::sheet::value_::Value{
-            slg_program::sheet::value_::Value::Bad{.is = rt::checked(slg_program::sheet::value_::Trouble{
-                                                       slg_program::sheet::value_::Trouble::Circle{.through = way}})}});
+  const auto known = slg_program::sheet::plain::reads(cells);
+  rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> found =
+      rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{};
+  rt::claim((std::ranges::all_of(found, [](const auto& entry) { return valid(entry.first); }) &&
+             std::ranges::all_of(found, [](const auto& entry) { return valid(entry.second); })),
+            "`found`");
+  for (const auto& at : rt::keys(cells)) {
+    const auto way = slg_program::sheet::circle::through(at, known);
+    if (rt::size(way) > 0_i) {
+      const auto value = rt::checked(slg_program::sheet::value_::Value{
+          slg_program::sheet::value_::Value::Bad{.is = rt::checked(slg_program::sheet::value_::Trouble{
+                                                     slg_program::sheet::value_::Trouble::Circle{.through = way}})}});
+      found.insert_or_assign(at, value);
+    }
+  }
+  while (rt::size(found) < rt::size(cells)) {
+    rt::tick();
+    for (const auto& at : rt::filter(
+             rt::keys(cells), [&](const slg_program::sheet::cell::Cell& it) { return !rt::contains(found, it); })) {
+      const auto needed = rt::list(
+          rt::unwrap_or([&] { return rt::get(known, at); }, [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }));
+      if (rt::all(needed, [&](const slg_program::sheet::cell::Cell& it) { return rt::contains(found, it); })) {
+        rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> sight =
+            rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{};
+        rt::claim(slg_program::sheet::calc::valid_sight(sight), "`sight`");
+        for (const auto& c : needed) {
+          sight.insert_or_assign(c, rt::at(found, c));
+        }
+        const auto value = slg_program::sheet::plain::worth(rt::at(cells, at), sight);
         found.insert_or_assign(at, value);
       }
     }
-    while (rt::size(found) < rt::size(cells)) {
-      rt::tick();
-      for (const auto& at : rt::filter(
-               rt::keys(cells), [&](const slg_program::sheet::cell::Cell& it) { return !rt::contains(found, it); })) {
-        const auto needed = rt::list(rt::unwrap_or([&] { return rt::get(known, at); },
-                                                   [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }));
-        if (rt::all(needed, [&](const slg_program::sheet::cell::Cell& it) { return rt::contains(found, it); })) {
-          rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> sight =
-              rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{};
-          rt::claim(slg_program::sheet::calc::valid_sight(sight), "`sight`");
-          for (const auto& c : needed) {
-            sight.insert_or_assign(c, rt::at(found, c));
-          }
-          const auto value = slg_program::sheet::plain::worth(rt::at(cells, at), sight);
-          found.insert_or_assign(at, value);
-        }
-      }
-    }
-    return found;
-  }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(result, [](const auto& entry) { return valid(entry.second); })),
-            "the result");
-  return result;
+  }
+  return found;
 }
 
 }  // namespace slg_program::sheet::plain

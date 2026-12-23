@@ -158,8 +158,8 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     if !errors.is_empty() {
         return Err(errors);
     }
-    crate::facts::bounds::mark(&mut lir);
-    crate::trust::trust(&mut lir);
+    let intervals = crate::facts::bounds::mark(&mut lir);
+    crate::trust::trust(&mut lir, &intervals);
     Ok(lir)
 }
 

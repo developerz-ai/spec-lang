@@ -36,7 +36,6 @@ export function reasonName(r: ending.Reason): string {
 
 /** fn sentence (chess/render.slg:22): one sentence for whoever looks at the board */
 export function sentence(p: chessPosition.Position, v: ending.Verdict): string {
-  rt.check(chessPosition.Position, p, "argument `p`");
   if (v.kind === "Open") {
     return chessPosition.inCheck(p.board, p.turn) ? `${sideName(p.turn)} is in check` : `${sideName(p.turn)} to move`;
   }
@@ -53,7 +52,6 @@ export function sentence(p: chessPosition.Position, v: ending.Verdict): string {
 
 /** fn row (chess/render.slg:31) */
 export function row(p: chessPosition.Position, rank: bigint): string {
-  rt.check(rt.inRange(0n, 7n, true), rank, "argument `rank`");
   return rt
     .range(0n, 7n, true)
     .list()

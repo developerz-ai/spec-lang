@@ -36,8 +36,6 @@ module Chess
       # fn wander (chess/tests/walk.slg:31)
       # @why one of these positions, and now and then one move on from it: few have more than twenty moves, so most picks pass them all over
       def self.wander(n, pick)
-        Near.check(n, "argument `n`")
-        Pick.check(pick, "argument `pick`")
         p = Spec::Lists.at(near, n)
         subject = Spec::Lists.find(Spec::Lists.drop(Chess::Moves.tries(p), Spec::Ints.band(pick, 63))) do |it|
           Chess::Moves.allowed(p, it)

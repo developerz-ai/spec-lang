@@ -37,7 +37,6 @@ module Chess
 
     # fn free_or_taken (chess/moves.slg:20)
     def self.free_or_taken(p, s)
-      Chess::Board::Square.check(s, "argument `s`")
       subject = Spec::Maps.get(p.board, s)
       case subject
       when Spec::NONE
@@ -64,12 +63,11 @@ module Chess
           to = Spec::Type.list(Chess::Board::Square).check(to + [s], "`to`")
         end
       end
-      Spec::Type.list(Chess::Board::Square).check(to, "the result")
+      to
     end
 
     # fn promoted (chess/moves.slg:39)
     def self.promoted(from, to)
-      Chess::Board::Square.check(to, "argument `to`")
       if [0, 7].include?(Chess::Board.rank_of(to))
         officers.map { |it| Move.new(from:, to:, promotion: Spec::Some.new(it)) }
       else
@@ -78,12 +76,7 @@ module Chess
     end
 
     # fn along (chess/moves.slg:43)
-    def self.along(p, ways)
-      Spec::Type.list(Chess::Board::Square).check(
-        ways.flat_map { |it| Chess::Board.seen(p.board, it) },
-        "the result"
-      )
-    end
+    def self.along(p, ways) = ways.flat_map { |it| Chess::Board.seen(p.board, it) }
 
     # fn castlings (chess/moves.slg:46)
     # @why the king neither stands in check, nor passes an attacked square, nor ends on one
@@ -100,7 +93,6 @@ module Chess
 
     # fn tries_of (chess/moves.slg:54)
     def self.tries_of(p, from)
-      Chess::Board::Square.check(from, "argument `from`")
       kind = Spec::Maps.at(p.board, from).kind
       if kind == Chess::Board::Kind::Pawn
         return pawn_targets(p, from).flat_map { |it| promoted(from, it) }

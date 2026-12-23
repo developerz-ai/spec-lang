@@ -140,7 +140,7 @@ export function rankOf(s: bigint): bigint {
 export function at(file: bigint, rank: bigint): bigint {
   rt.check(rt.inRange(0n, 7n, true), file, "argument `file`");
   rt.check(rt.inRange(0n, 7n, true), rank, "argument `rank`");
-  return rt.check(Square, rank * 8n + file);
+  return rank * 8n + file;
 }
 
 /** fn room (chess/board.slg:28): how often one can go on by so much before the edge: a knight's two need two squares each time */
@@ -166,16 +166,12 @@ export function line(from: bigint, by: Step, most: bigint): readonly bigint[] {
 
 /** fn lines (chess/board.slg:44) */
 export function lines(steps: readonly Step[], most: bigint): readonly (readonly (readonly bigint[])[])[] {
-  rt.check(rt.list(Step), steps, "argument `steps`");
-  return rt.check(
-    rt.list(rt.list(rt.list(Square))),
-    rt
-      .range(0n, 63n, true)
-      .list()
-      .map((s: bigint) =>
-        steps.map((it: Step) => line(s, it, most)).filter((it: readonly bigint[]) => BigInt(it.length) > 0n),
-      ),
-  );
+  return rt
+    .range(0n, 63n, true)
+    .list()
+    .map((s: bigint) =>
+      steps.map((it: Step) => line(s, it, most)).filter((it: readonly bigint[]) => BigInt(it.length) > 0n),
+    );
 }
 
 /** fn ahead (chess/board.slg:73): up the board for white, down for black */
@@ -185,25 +181,24 @@ export function ahead(s: Side): bigint {
 
 /** fn pawn_steps (chess/board.slg:76) */
 export function pawnSteps(s: Side): readonly Step[] {
-  return rt.check(rt.list(Step), [Step.make([-1n, ahead(s)]), Step.make([1n, ahead(s)])]);
+  return [Step.make([-1n, ahead(s)]), Step.make([1n, ahead(s)])];
 }
 
 /** fn pawn_takes (chess/board.slg:84): where a pawn takes */
 export function pawnTakes(from: bigint, side: Side): readonly bigint[] {
   rt.check(Square, from, "argument `from`");
-  return rt.check(rt.list(Square), side.kind === "White" ? rt.at(whitePawns(), from) : rt.at(blackPawns(), from));
+  return side.kind === "White" ? rt.at(whitePawns(), from) : rt.at(blackPawns(), from);
 }
 
 /** fn seen (chess/board.slg:89): of a line, what a piece sees: up to the first piece, that one included */
 export function seen(b: rt.OrdMap<bigint, Piece>, way: readonly bigint[]): readonly bigint[] {
-  rt.check(rt.list(Square), way, "argument `way`");
   const subject = rt.position(way, (it: bigint) => b.has(it));
   if (subject.kind === "none") {
-    return rt.check(rt.list(Square), way);
+    return way;
   }
   if (subject.kind === "Some") {
     const i = subject.value;
-    return rt.check(rt.list(Square), rt.take(way, i + 1n));
+    return rt.take(way, i + 1n);
   }
   return rt.noMatch();
 }
@@ -225,7 +220,6 @@ export function meets(b: rt.OrdMap<bigint, Piece>, way: readonly bigint[], side:
 /** fn attacked (chess/board.slg:100): looks from the square outwards, as a piece standing there would: what it meets that moves the same way meets it */
 export function attacked(b: rt.OrdMap<bigint, Piece>, s: bigint, by: Side): boolean {
   rt.check(Board, b, "argument `b`");
-  rt.check(Square, s, "argument `s`");
   return (
     rt.at(knights(), s).some((it: bigint) => rt.equal(b.get(it), rt.some(Piece.make([by, Kind.make("Knight")])))) ||
     rt.at(kings(), s).some((it: bigint) => rt.equal(b.get(it), rt.some(Piece.make([by, Kind.make("King")])))) ||

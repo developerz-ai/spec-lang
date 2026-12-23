@@ -53,14 +53,6 @@ pub fn takes_on(
     to: Int,
 ) -> R<bool> {
     rt::claim(crate::conform::board(b)?, "argument `b` of chess.tests.reach.takes_on")?;
-    rt::claim(
-        crate::conform::square(&from)?,
-        "argument `from` of chess.tests.reach.takes_on",
-    )?;
-    rt::claim(
-        crate::conform::square(&to)?,
-        "argument `to` of chess.tests.reach.takes_on",
-    )?;
     let files: Int = rt::int::abs(
         rt::int::sub(
             crate::chess::board::file_of(to)?,

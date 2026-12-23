@@ -557,7 +557,7 @@ fn held(cond: &Code) -> Code {
 }
 
 /// The body after the prologue: its value, checked against the declared result when that has claims.
-pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Option<DTy>, out: &mut String) {
+pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: Option<&DTy>, out: &mut String) {
     let g = fx.g;
     let ret = if *res == LTy::Unit { Ret::Void } else { Ret::Value };
     let mut inner = String::new();
@@ -570,7 +570,7 @@ pub fn body(fx: &mut Fx<'_, '_>, b: &Body, ps: &[Param], res: &LTy, check: &Opti
             let _ = writeln!(inner, "{}{call};", if ret == Ret::Value { "return " } else { "" });
         }
     }
-    match check.as_ref().filter(|c| g.checks(c) && ret == Ret::Value) {
+    match check.filter(|c| g.checks(c) && ret == Ret::Value) {
         Some(c) => {
             let name = fx.fresh("result");
             let _ = writeln!(out, "const auto {name} = [&]() -> {} {{\n{inner}}}();", g.ty(res));
@@ -606,7 +606,7 @@ fn print_fn(g: &Gen<'_>, i: usize) -> Printed {
     prologue(&mut fx, &d.params, &mut out);
     guards(&mut fx, &d.guards, GuardKind::Access, &mut out);
     let memo = d.memo.map(|size| memo(&mut fx, d, size, &mut out));
-    body(&mut fx, &d.body, &d.params, &d.result, &d.result_check, &mut out);
+    body(&mut fx, &d.body, &d.params, &d.result, d.asks(), &mut out);
     out.push_str(memo.unwrap_or(""));
     let head = origin(g, "fn", &d.info);
     Printed {
@@ -665,7 +665,7 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     if undo && !early {
         atomic(&mut fx, &mut out);
     }
-    body(&mut fx, &d.body, &d.params, &d.result, &d.result_check, &mut out);
+    body(&mut fx, &d.body, &d.params, &d.result, d.asks(), &mut out);
     let mut head = origin(g, "rule", &d.info);
     for t in &d.triggers {
         head.push_str(&comment(&format!("@on({})", note(t))));

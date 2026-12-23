@@ -186,7 +186,6 @@ pub fn shown(
     s: &crate::raft::model::Server,
     to: Int,
 ) -> R<Vec<crate::raft::model::Message>> {
-    rt::claim(crate::conform::server_no(&to)?, "argument `to` of raft.server.shown")?;
     Ok(
         match &s.role {
             crate::raft::model::Role::Leader { next, .. } => {
@@ -395,10 +394,6 @@ pub fn follow(
     entries: &[crate::raft::model::Entry],
     commit: Int,
 ) -> R<Turn> {
-    rt::claim(
-        crate::conform::index(&commit)?,
-        "argument `commit` of raft.server.follow",
-    )?;
     if !crate::raft::model::agrees(&s.kept.log, after)? {
         let mut tmp1 = s.to_owned();
         let tmp2 = crate::raft::model::Role::Follower;
@@ -476,10 +471,6 @@ pub fn told(
     by: Int,
     upto: &Opt<Int>,
 ) -> R<Turn> {
-    rt::claim(
-        crate::conform::option_index(upto)?,
-        "argument `upto` of raft.server.told",
-    )?;
     Ok(
         match &s.role {
             crate::raft::model::Role::Leader { next, held, .. } => {
@@ -577,7 +568,6 @@ pub fn settled(
 ///
 /// Fn `raft.server.change`, `raft/server.slg:181`.
 pub fn change(me: Int, s: &crate::raft::model::Server, who: Int) -> R<Turn> {
-    rt::claim(crate::conform::server_no(&who)?, "argument `who` of raft.server.change")?;
     let all: BTreeSet<Int> = crate::raft::model::members(&s.kept.log)?;
     let next: BTreeSet<Int> = if all.contains(&who) {
         rt::list::filter(

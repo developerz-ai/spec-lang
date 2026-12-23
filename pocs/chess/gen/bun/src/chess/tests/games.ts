@@ -3,17 +3,14 @@
 import type { World } from "../../machine.ts";
 import * as rt from "../../runtime/index.ts";
 import * as game from "../game.ts";
-import * as moves from "../moves.ts";
+import type * as moves from "../moves.ts";
 import * as notation from "../notation.ts";
 
 /** fn move_of (chess/tests/games.slg:11) */
 export function moveOf(w: World, t: string): moves.Move {
-  return rt.check(
-    moves.Move,
-    rt.someOrElse(
-      () => notation.meant(w.current, game.choices(w), t),
-      () => rt.fail("Illegal"),
-    ),
+  return rt.someOrElse(
+    () => notation.meant(w.current, game.choices(w), t),
+    () => rt.fail("Illegal"),
   );
 }
 

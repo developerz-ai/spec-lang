@@ -14,7 +14,6 @@ export function index(line: readonly model.Cell[], key: model.Key): bigint {
 
 /** fn left_of (together/place.slg:15): what a character was typed after; the line begins one before its first character */
 export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
-  rt.check(model.Cell, c, "argument `c`");
   const subject = c.after;
   if (subject.kind === "Some") {
     const key = subject.value;
@@ -28,7 +27,6 @@ export function leftOf(line: readonly model.Cell[], c: model.Cell): bigint {
 
 /** fn right_of (together/place.slg:21): what a character was typed before; the line ends one behind its last character */
 export function rightOf(line: readonly model.Cell[], c: model.Cell): bigint {
-  rt.check(model.Cell, c, "argument `c`");
   const subject = c.before;
   if (subject.kind === "Some") {
     const key = subject.value;

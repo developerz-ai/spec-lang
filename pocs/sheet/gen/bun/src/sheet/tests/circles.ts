@@ -32,7 +32,7 @@ export function needs(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<ce
       known = known.union(rt.someOr(reads.get(c), () => rt.OrdSet.empty(cell.Cell)));
     }
   }
-  return rt.check(rt.set(cell.Cell), known);
+  return known;
 }
 
 /** fn as_cells (sheet/tests/circles.slg:24) */
@@ -51,14 +51,14 @@ export function asCells(
     }
     found = found.set(corner.at(s), those);
   }
-  return rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), found);
+  return found;
 }
 
 /** fn ring (sheet/tests/circles.slg:46): the way round that a value names */
 export function ring(v: value.Value): readonly cell.Cell[] {
   if (v.kind === "Bad" && v.is.kind === "Circle") {
     const way = v.is.through;
-    return rt.check(rt.list(cell.Cell), way);
+    return way;
   }
-  return rt.check(rt.list(cell.Cell), []);
+  return [];
 }

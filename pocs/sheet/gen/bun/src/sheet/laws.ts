@@ -81,7 +81,7 @@ export function told(
     ]);
   }
   if (rt.equal(before, after)) {
-    return rt.check(Told, soFar);
+    return soFar;
   }
   return Told.make([[...soFar.past, ...[before]], undefined, soFar.right]);
 }
@@ -109,7 +109,7 @@ export function moved(
       }
     }
   }
-  return rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), found);
+  return found;
 }
 
 /** fn read_on (sheet/laws.slg:112) */

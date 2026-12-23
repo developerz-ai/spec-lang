@@ -8,7 +8,6 @@ namespace slg_program::todo::board {
 
 // fn todo.board.has_tag (todo/board.slg:16)
 bool has_tag(const slg_program::todo::model::Task& t, const rt::Option<slg_program::todo::model::Tag>& tag) {
-  rt::claim(valid(t), "argument `t`");
   if (!tag.has_value()) {
     return true;
   }
@@ -29,21 +28,16 @@ slg_program::todo::model::TaskNo add(program::Machine& ctx, const slg_program::t
   rt::claim(std::ranges::all_of(tags, [](const auto& item) { return slg_program::todo::model::valid_tag(item); }),
             "argument `tags`");
   const auto rule = ctx.atomic();
-  const auto result = [&]() -> rt::Int {
-    const auto no = ctx.world.next_no;
-    slg_program::todo::model::Task value =
-        rt::checked(slg_program::todo::model::Task{.no = no, .title = title, .priority = priority, .tags = tags});
-    rt::claim(valid(value), "a write to todo.board.tasks");
-    rt::claim(slg_program::todo::model::valid_task_no(no), "a write to todo.board.tasks");
-    ctx.put(ctx.world.tasks, no, std::move(value));
-    rt::Int value_2 = no + 1_i;
-    rt::claim(slg_program::todo::model::valid_task_no(value_2), "a write to todo.board.next_no");
-    ctx.assign(ctx.world.next_no, std::move(value_2));
-    ctx.use(ctx.out).line(rt::concat({"added ", rt::str(no)}));
-    return no;
-  }();
-  rt::claim(slg_program::todo::model::valid_task_no(result), "the result");
-  return result;
+  const auto no = ctx.world.next_no;
+  slg_program::todo::model::Task value =
+      rt::checked(slg_program::todo::model::Task{.no = no, .title = title, .priority = priority, .tags = tags});
+  rt::claim(slg_program::todo::model::valid_task_no(no), "a write to todo.board.tasks");
+  ctx.put(ctx.world.tasks, no, std::move(value));
+  rt::Int value_2 = no + 1_i;
+  rt::claim(slg_program::todo::model::valid_task_no(value_2), "a write to todo.board.next_no");
+  ctx.assign(ctx.world.next_no, std::move(value_2));
+  ctx.use(ctx.out).line(rt::concat({"added ", rt::str(no)}));
+  return no;
 }
 
 // open work first; finished work only when asked for
@@ -104,11 +98,9 @@ void rename(program::Machine& ctx, slg_program::todo::model::TaskNo no, const sl
   rt::claim(slg_program::todo::model::valid_title(title), "argument `title`");
   rt::guard(rt::contains(ctx.world.tasks, no), "NoTask");
   const auto rule = ctx.atomic();
-  rt::Text value = title;
-  rt::claim(slg_program::todo::model::valid_title(value), "a write to todo.board.tasks");
   ctx.assign(
       rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).title); }},
-      std::move(value));
+      title);
   ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
 }
 

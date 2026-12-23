@@ -436,6 +436,9 @@ pub struct Func {
     pub params: Vec<Param>,
     pub result: LTy,
     pub result_check: Option<DTy>,
+    /// Whatever the body gives comes from where it was held to `result_check` already, so a printer leaves the check out
+    /// ([`Func::asks`]). The evaluator keeps it.
+    pub result_trusted: bool,
     /// Of a `query`: who may ask.
     pub guards: Vec<Guard>,
     pub pre: Vec<Contract>,
@@ -450,6 +453,20 @@ pub struct Func {
     pub memo: Option<u64>,
 }
 
+impl Func {
+    /// What a result has to be checked against.
+    pub fn asks(&self) -> Option<&DTy> {
+        self.result_check.as_ref().filter(|_| !self.result_trusted)
+    }
+}
+
+impl Rule {
+    /// As [`Func::asks`].
+    pub fn asks(&self) -> Option<&DTy> {
+        self.result_check.as_ref().filter(|_| !self.result_trusted)
+    }
+}
+
 /// A rule: a world transition. Prologue: defaults and `conform` as a `fn`; the guards of kind `Access`; `replay`; those
 /// of kind `Edge`; `pre`; the guards of kind `Guard`; `olds`. A guard that is false, or fails while it is evaluated,
 /// fails with its error. Then the body, `conform` of the result, and `post`. Called from outside a rule it
@@ -462,6 +479,8 @@ pub struct Rule {
     pub params: Vec<Param>,
     pub result: LTy,
     pub result_check: Option<DTy>,
+    /// As [`Func::result_trusted`].
+    pub result_trusted: bool,
     pub kind: RuleKind,
     /// In the order they run.
     pub guards: Vec<Guard>,

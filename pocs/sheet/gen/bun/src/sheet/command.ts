@@ -40,13 +40,13 @@ export function lineNamed(word: string): rt.Option<cell.Line> {
   const subject = [cell.rowNamed(word), cell.colNamed(word)] as const;
   if (subject[0].kind === "Some") {
     const n = subject[0].value;
-    return rt.check(rt.option(cell.Line), rt.some(cell.Line.make("Row", [n])));
+    return rt.some(cell.Line.make("Row", [n]));
   }
   if (subject[1].kind === "Some") {
     const n = subject[1].value;
-    return rt.check(rt.option(cell.Line), rt.some(cell.Line.make("Col", [n])));
+    return rt.some(cell.Line.make("Col", [n]));
   }
-  return rt.check(rt.option(cell.Line), rt.none);
+  return rt.none;
 }
 
 /** fn command (sheet/command.slg:29): one word of the command line; all that comes after the cell of a `put` is typed into it, spaces too */
@@ -70,10 +70,10 @@ export function command(word: string): Command {
     return Command.make("Delete", [rt.someOr(lineNamed(place), () => rt.fail("NotAnEdit", [word], [rt.text]))]);
   }
   if (subject[0] === "undo" && subject[1] === 1n) {
-    return rt.check(Command, Command.make("Undo"));
+    return Command.make("Undo");
   }
   if (subject[0] === "redo" && subject[1] === 1n) {
-    return rt.check(Command, Command.make("Redo"));
+    return Command.make("Redo");
   }
   return rt.fail("NotAnEdit", [word], [rt.text]);
 }

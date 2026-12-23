@@ -73,7 +73,6 @@ rt::Text area_text(const slg_program::sheet::formula::Area& a) {
 // fn sheet.writer.call_text (sheet/writer.slg:45)
 rt::Text call_text(const rt::Text& name, const rt::List<slg_program::sheet::formula::Expr>& args) {
   const rt::Call call;
-  rt::claim(std::ranges::all_of(args, [](const auto& item) { return valid(item); }), "argument `args`");
   const auto inside = rt::join(
       rt::map(args, [&](const slg_program::sheet::formula::Expr& it) { return slg_program::sheet::writer::text(it); }),
       ","s);

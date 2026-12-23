@@ -81,21 +81,21 @@ module Raft
       case move
       when Move::TimeOut
         n = move.no
-        no = Raft::Model::ServerNo.check(n, "`no`")
+        no = n
         turn = Raft::Server.time_out(no, Spec::Maps.at(w.servers, no))
       when Move::Ask
         at = move.at
         value = move.value
-        no = Raft::Model::ServerNo.check(led(w.servers, at), "`no`")
+        no = led(w.servers, at)
         turn = Raft::Server.append(no, Spec::Maps.at(w.servers, no), Raft::Model::What::Put.new(value:))
       when Move::Change
         at2 = move.at
         who = move.who
-        no = Raft::Model::ServerNo.check(led(w.servers, at2), "`no`")
+        no = led(w.servers, at2)
         turn = Raft::Server.change(no, Spec::Maps.at(w.servers, no), who)
       when Move::Beat
         at3 = move.at
-        no = Raft::Model::ServerNo.check(led(w.servers, at3), "`no`")
+        no = led(w.servers, at3)
         turn = Raft::Server::Turn.new(
           now: Spec::Maps.at(w.servers, no),
           says: Raft::Server.beat(no, Spec::Maps.at(w.servers, no))
@@ -108,7 +108,7 @@ module Raft
           if !keep
             net = Spec::Lists.remove(net, Spec::Ints.mod(n2, net.size))
           end
-          no = Raft::Model::ServerNo.check(m.to, "`no`")
+          no = m.to
           turn = Raft::Server.hear(no, Spec::Maps.at(w.servers, no), m)
         end
       when Move::Lose
@@ -118,7 +118,7 @@ module Raft
         end
       when Move::Restart
         n4 = move.no
-        no = Raft::Model::ServerNo.check(n4, "`no`")
+        no = n4
         turn = Raft::Server::Turn.new(now: Raft::Server.restart(Spec::Maps.at(w.servers, no)))
       end
       now = turn.now
@@ -153,17 +153,13 @@ module Raft
     # fn led (raft/cluster.slg:98)
     # @why whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
     def self.led(servers, near)
-      Raft::Model::ServerNo.check(near, "argument `near`")
-      Raft::Model::ServerNo.check(
-        Spec.try do
-          Spec::Lists.find(Spec::Ranges.list((0..4)).map { |i| (near - 1 + i) % 5 + 1 }) do |no|
-            Raft::Server.leads(Spec::Maps.at(servers, no))
-          end
-        end.or do
-          near
-        end,
-        "the result"
-      )
+      Spec.try do
+        Spec::Lists.find(Spec::Ranges.list((0..4)).map { |i| (near - 1 + i) % 5 + 1 }) do |no|
+          Raft::Server.leads(Spec::Maps.at(servers, no))
+        end
+      end.or do
+        near
+      end
     end
 
     # const START (raft/cluster.slg:102)

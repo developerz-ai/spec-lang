@@ -155,7 +155,6 @@ module Chess
     # fn just_passed (chess/position.slg:98)
     # @why a pawn of the other side has just come from behind the passed square to the one before it
     def self.just_passed(p, s)
-      Chess::Board::Square.check(s, "argument `s`")
       up = Spec.int(8 * Chess::Board.ahead(p.turn))
       Chess::Board.rank_of(s) == (p.turn == Chess::Board::Side::White ? 5 : 2) &&
         !p.board.key?(s) &&

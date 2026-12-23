@@ -11,7 +11,6 @@ module Raft
       # fn talk (raft/tests/histories.slg:17)
       # @why all that is under way between two servers arrives, and all they answer to it
       def self.talk(w, a, b)
-        Raft::Model::ServerNo.check(b, "argument `b`")
         now = w
         next_ = between(now, a, b)
         while next_.size > 0
@@ -43,13 +42,7 @@ module Raft
       end
 
       # fn terms (raft/tests/histories.slg:40)
-      def self.terms(w, no)
-        Raft::Model::ServerNo.check(no, "argument `no`")
-        Spec::Type.list(Raft::Model::Term).check(
-          Spec::Maps.at(w.servers, no).kept.log.map { |e| e.term },
-          "the result"
-        )
-      end
+      def self.terms(w, no) = Spec::Maps.at(w.servers, no).kept.log.map { |e| e.term }
 
       # fn figure_8_b (raft/tests/histories.slg:53)
       # @why figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another

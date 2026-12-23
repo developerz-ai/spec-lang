@@ -4,7 +4,7 @@
 
 use crate::build::*;
 use crate::eval::value::Value;
-use crate::eval::{CheckOutcome, Config, Halt, Machine};
+use crate::eval::{CheckOutcome, Config, Halt, Machine, TRUSTED};
 use crate::node::*;
 use crate::program::*;
 use crate::{DTy, LTy, Lir, Prim, lower, walk};
@@ -14,7 +14,7 @@ use spec_lang_world::Rng;
 use std::path::Path;
 
 /// Every program of `src/corpus` that lowers, and those of two POCs, with its name.
-pub(super) fn corpus() -> impl Iterator<Item = (String, Lir)> {
+pub(crate) fn corpus() -> impl Iterator<Item = (String, Lir)> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut dirs: Vec<_> = std::fs::read_dir(src.join("corpus")).unwrap().map(|e| e.unwrap().path()).collect();
     dirs.retain(|d| d.is_dir());
@@ -26,19 +26,19 @@ pub(super) fn corpus() -> impl Iterator<Item = (String, Lir)> {
 }
 
 /// Fewer runs than a judge makes: what is compared is one program with itself.
-pub(super) fn runs() -> Config {
+pub(crate) fn runs() -> Config {
     Config { runs: 5, traces: 5, ..Config::default() }
 }
 
 /// How each check ended.
-pub(super) fn ends(all: Vec<CheckOutcome>) -> Vec<String> {
+pub(crate) fn ends(all: Vec<CheckOutcome>) -> Vec<String> {
     let why = |c: &CheckOutcome| c.diag.as_ref().map_or(String::new(), |d| format!("{}: {}", d.code, d.message));
     all.iter().map(|c| format!("{} {:?} {}", c.name, c.status, why(c))).collect()
 }
 
 /// `state small: 0..=100`, `state wide: Int`, `rule bump(k: Int)`, `fn near(k: Int) -> 0..=7`, and a function `f` of
 /// drawn statements.
-pub(super) struct Draw {
+pub(crate) struct Draw {
     rng: Rng,
     /// The locals in scope; of a `var`, the declared type that every write checks.
     scope: Vec<(String, Option<Option<DTy>>)>,
@@ -55,7 +55,7 @@ fn range(lo: i128, hi: i128) -> DTy {
 }
 
 fn assign(root: PlaceRoot, check: Option<DTy>, value: Expr) -> Stmt {
-    let place = Place { root, path: Vec::new(), ty: LTy::Int, check, key: None, around: Vec::new() };
+    let place = Place { root, path: Vec::new(), ty: LTy::Int, check, trusted: false, key: None, around: Vec::new() };
     stmt(StmtKind::Assign { place, value })
 }
 
@@ -341,13 +341,13 @@ impl Draw {
         self.scope.push((y, None));
     }
 
-    pub(super) fn program(seed: u64) -> Lir {
+    pub(crate) fn program(seed: u64) -> Lir {
         let scope = ["a", "b", "c"].map(|n| (n.to_string(), None)).to_vec();
         Draw { rng: Rng::new(seed), scope, names: 0, wide: seed.is_multiple_of(2) }.lir()
     }
 
     /// What `f` gives and how it stops, four times in one world.
-    pub(super) fn run(m: &mut Machine<'_>, seed: u64) -> [Result<String, &'static str>; 4] {
+    pub(crate) fn run(m: &mut Machine<'_>, seed: u64) -> [Result<String, &'static str>; 4] {
         let mut rng = Rng::new(seed);
         [0; 4].map(|_| {
             let bytes = (0..rng.below(4)).map(|_| Value::Int(rng.between(0, 255))).collect();
@@ -359,6 +359,7 @@ impl Draw {
             let [a, c] = [(-5, 5), (0, 1000)].map(|(lo, hi)| Value::Int(rng.between(lo, hi)));
             match m.call_fn(FnId(1), [a, Value::Int(b), c, Value::list(bytes)].map(Some).to_vec()) {
                 Ok(v) => Ok(format!("{v:?}")),
+                Err(Halt::Fatal(d)) if d.message.contains(TRUSTED) => Err(TRUSTED),
                 Err(Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d)) => Err(d.code),
                 Err(_) => Err("a failure"),
             }

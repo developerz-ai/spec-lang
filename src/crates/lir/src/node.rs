@@ -454,6 +454,9 @@ pub struct Place {
     /// has one; a local's only when the type leaves something to check: the
     /// type written on the `var`, or on the record field it ends in.
     pub check: Option<DTy>,
+    /// What this statement writes comes from where it was held to `check` already, so a printer leaves the check out
+    /// ([`Place::asks`]). The evaluator keeps it.
+    pub trusted: bool,
     /// The declared type the key must meet when the path ends in a map key,
     /// which the write may add. `None`: nothing to check.
     pub key: Option<DTy>,
@@ -554,6 +557,11 @@ pub enum PathStep {
 }
 
 impl Place {
+    /// What a write has to be checked against.
+    pub fn asks(&self) -> Option<&DTy> {
+        self.check.as_ref().filter(|_| !self.trusted)
+    }
+
     /// The state, when the place is a whole one.
     pub fn whole_state(&self) -> Option<StateId> {
         match &self.root {

@@ -12,14 +12,10 @@ namespace slg_program::chess::opponent {
 slg_program::chess::moves::Move answer(program::Machine& ctx, slg_program::chess::search::Depth depth) {
   rt::claim(slg_program::chess::search::valid_depth(depth), "argument `depth`");
   const auto rule = ctx.atomic();
-  const auto result = [&]() -> slg_program::chess::moves::Move {
-    const auto move = rt::unwrap_or([&] { return slg_program::chess::search::best(ctx.world.current, depth); },
-                                    [&] { return rt::fail("GameOver"); });
-    slg_program::chess::game::play(ctx, move);
-    return move;
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto move = rt::unwrap_or([&] { return slg_program::chess::search::best(ctx.world.current, depth); },
+                                  [&] { return rt::fail("GameOver"); });
+  slg_program::chess::game::play(ctx, move);
+  return move;
 }
 
 }  // namespace slg_program::chess::opponent

@@ -42,7 +42,6 @@ export function said(says: model.Says): string {
 
 /** fn entry (raft/wire.slg:45) */
 export function entry(e: model.Entry): string {
-  rt.check(model.Entry, e, "argument `e`");
   const subject = e.what;
   if (subject.kind === "Put") {
     const value = subject.value;
@@ -68,7 +67,7 @@ export function read(line: string): model.Message {
   if (written(m) !== line) {
     rt.fail("NotAMessage");
   }
-  return rt.check(model.Message, m);
+  return m;
 }
 
 /** fn parsed (raft/wire.slg:74) */
@@ -141,7 +140,7 @@ export function serverOf(t: string): bigint {
   if (n < 1n || n > 5n) {
     rt.fail("NotAMessage");
   }
-  return rt.check(model.ServerNo, n);
+  return n;
 }
 
 /** fn value_in (raft/wire.slg:115) */

@@ -7,8 +7,7 @@ import * as chessPosition from "../position.ts";
 
 /** fn square (chess/tests/mirror.slg:11) */
 export function square(s: bigint): bigint {
-  rt.check(board.Square, s, "argument `s`");
-  return rt.check(board.Square, rt.bxor(s, 56n));
+  return rt.bxor(s, 56n);
 }
 
 /** fn right (chess/tests/mirror.slg:13) */
@@ -45,16 +44,13 @@ export function position(p: chessPosition.Position): chessPosition.Position {
     const piece = p.board.at(s);
     turned = turned.set(square(s), board.Piece.make([board.other(piece.side), piece.kind]));
   }
-  return rt.check(
-    chessPosition.Position,
-    chessPosition.Position.with(p, {
-      board: turned,
-      turn: board.other(p.turn),
-      rights: rt.OrdSet.of(
-        chessPosition.Right,
-        p.rights.list().map((it: chessPosition.Right) => right(it)),
-      ),
-      passed: p.passed.kind === "none" ? rt.none : rt.some(square(rt.someOr(p.passed, () => 0n))),
-    }),
-  );
+  return chessPosition.Position.with(p, {
+    board: turned,
+    turn: board.other(p.turn),
+    rights: rt.OrdSet.of(
+      chessPosition.Right,
+      p.rights.list().map((it: chessPosition.Right) => right(it)),
+    ),
+    passed: p.passed.kind === "none" ? rt.none : rt.some(square(rt.someOr(p.passed, () => 0n))),
+  });
 }

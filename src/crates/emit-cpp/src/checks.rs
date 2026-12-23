@@ -386,7 +386,7 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
         let _ = writeln!(out, "rt::test::argument({}, {});", string_literal(&p.name), fx.local(&p.name));
     }
     let steps = Body::Expr(Expr::new(ExprKind::Block(d.body.clone()), d.result.clone(), d.info.span));
-    body(&mut fx, &steps, &d.params, &d.result, &d.result_check, &mut out);
+    body(&mut fx, &steps, &d.params, &d.result, d.result_check.as_ref(), &mut out);
     decl.push_str(&fx.resolve(&format!("{res} steps_{name}({defaulted});\n")).replace("[[maybe_unused]] ", ""));
     let _ = writeln!(def, "{}", fx.resolve(&format!("{res} steps_{name}({plain}) {{\n{out}}}\n")));
     (decl, g.marked("test", &d.info, &def))

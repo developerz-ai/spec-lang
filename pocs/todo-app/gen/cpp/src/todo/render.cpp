@@ -60,7 +60,6 @@ rt::Int urgency(slg_program::todo::model::Priority p) {
 // most urgent first, then oldest first
 // fn todo.render.rank (todo/render.slg:28)
 std::tuple<rt::Int, rt::Int> rank(const slg_program::todo::model::Task& t) {
-  rt::claim(valid(t), "argument `t`");
   return std::tuple<rt::Int, rt::Int>{slg_program::todo::render::urgency(t.priority), t.no};
 }
 

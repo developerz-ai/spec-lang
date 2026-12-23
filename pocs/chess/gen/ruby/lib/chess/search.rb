@@ -32,7 +32,6 @@ module Chess
     # fn place (chess/search.slg:33)
     # @why pieces want the middle, pawns want the last rank, and the king wants neither while there is a queen to fear
     def self.place(k, s, side)
-      Chess::Board::Square.check(s, "argument `s`")
       case k
       when Chess::Board::Kind::Pawn
         Spec.int(
@@ -144,7 +143,6 @@ module Chess
     # fn best (chess/search.slg:99)
     # @why the first of the best moves, in the order they are looked at; none when there is no move
     def self.best(p, depth)
-      Depth.check(depth, "argument `depth`")
       chosen = Spec::NONE
       most = 2 * lost
       eager(p, Chess::Moves.legal(p)).each do |m|

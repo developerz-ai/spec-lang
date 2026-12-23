@@ -87,7 +87,6 @@ export function squareName(s: bigint): string {
 
 /** fn row_text (chess/fen.slg:47): a run of empty squares is one digit */
 export function rowText(b: rt.OrdMap<bigint, board.Piece>, rank: bigint): string {
-  rt.check(rt.inRange(0n, 7n, true), rank, "argument `rank`");
   const ones = rt
     .range(0n, 7n, true)
     .list()
@@ -216,5 +215,5 @@ export function read(t: string): chessPosition.Position {
   if (write(p) !== t) {
     rt.fail("NotAPosition");
   }
-  return rt.check(chessPosition.Position, p);
+  return p;
 }

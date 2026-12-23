@@ -36,6 +36,7 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                     path: Vec::new(),
                     ty: low.erase(&prog.state(*state).ty),
                     check: Some(low.dty(&prog.state(*state).ty)),
+                    trusted: false,
                     key: None,
                     around: Vec::new(),
                 };

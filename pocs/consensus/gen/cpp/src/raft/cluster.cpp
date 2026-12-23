@@ -110,21 +110,17 @@ const slg_program::raft::cluster::World& START() {
 // fn raft.cluster.founded (raft/cluster.slg:40)
 slg_program::raft::cluster::World founded(const slg_program::raft::model::Members& by) {
   rt::claim(slg_program::raft::model::valid_members(by), "argument `by`");
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    rt::Map<rt::Int, slg_program::raft::model::Server> servers = rt::Map<rt::Int, slg_program::raft::model::Server>{};
-    rt::claim((std::ranges::all_of(
-                   servers, [](const auto& entry) { return slg_program::raft::model::valid_server_no(entry.first); }) &&
-               std::ranges::all_of(servers, [](const auto& entry) { return valid(entry.second); })),
-              "`servers`");
-    for (const auto& n : rt::list(rt::Range{1_i, 5_i, true})) {
-      slg_program::raft::model::Server value = slg_program::raft::server::fresh(by);
-      rt::claim(slg_program::raft::model::valid_server_no(n), "a write to servers");
-      servers.insert_or_assign(n, std::move(value));
-    }
-    return rt::checked(slg_program::raft::cluster::World{.servers = servers});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  rt::Map<rt::Int, slg_program::raft::model::Server> servers = rt::Map<rt::Int, slg_program::raft::model::Server>{};
+  rt::claim((std::ranges::all_of(
+                 servers, [](const auto& entry) { return slg_program::raft::model::valid_server_no(entry.first); }) &&
+             std::ranges::all_of(servers, [](const auto& entry) { return valid(entry.second); })),
+            "`servers`");
+  for (const auto& n : rt::list(rt::Range{1_i, 5_i, true})) {
+    slg_program::raft::model::Server value = slg_program::raft::server::fresh(by);
+    rt::claim(slg_program::raft::model::valid_server_no(n), "a write to servers");
+    servers.insert_or_assign(n, std::move(value));
+  }
+  return rt::checked(slg_program::raft::cluster::World{.servers = servers});
 }
 
 // a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied
@@ -132,92 +128,74 @@ slg_program::raft::cluster::World founded(const slg_program::raft::model::Member
 slg_program::raft::cluster::World after(const slg_program::raft::cluster::World& w,
                                         const slg_program::raft::cluster::Move& move) {
   rt::claim(valid(w), "argument `w`");
-  rt::claim(valid(move), "argument `move`");
-  const auto result = [&]() -> slg_program::raft::cluster::World {
-    rt::List<slg_program::raft::model::Message> net = w.net;
-    rt::Int no = 1_i;
-    rt::claim(slg_program::raft::model::valid_server_no(no), "`no`");
-    slg_program::raft::server::Turn turn = rt::checked(slg_program::raft::server::Turn{.now = rt::at(w.servers, no)});
-    if (std::holds_alternative<slg_program::raft::cluster::Move::TimeOut>(move.alt)) {
-      const auto n = std::get<slg_program::raft::cluster::Move::TimeOut>(move.alt).no;
-      rt::Int value = n;
-      rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-      no = std::move(value);
-      turn = slg_program::raft::server::time_out(no, rt::at(w.servers, no));
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Ask>(move.alt)) {
-      const auto at = std::get<slg_program::raft::cluster::Move::Ask>(move.alt).at;
-      const auto value_ = std::get<slg_program::raft::cluster::Move::Ask>(move.alt).value_;
-      rt::Int value = slg_program::raft::cluster::led(w.servers, at);
-      rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-      no = std::move(value);
-      turn = [&]() -> slg_program::raft::server::Turn {
-        const auto arg = rt::at(w.servers, no);
-        return slg_program::raft::server::append(
-            no, arg,
-            rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = value_}}));
-      }();
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Change>(move.alt)) {
-      const auto at = std::get<slg_program::raft::cluster::Move::Change>(move.alt).at;
-      const auto who = std::get<slg_program::raft::cluster::Move::Change>(move.alt).who;
-      rt::Int value = slg_program::raft::cluster::led(w.servers, at);
-      rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-      no = std::move(value);
-      turn = slg_program::raft::server::change(no, rt::at(w.servers, no), who);
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Beat>(move.alt)) {
-      const auto at = std::get<slg_program::raft::cluster::Move::Beat>(move.alt).at;
-      rt::Int value = slg_program::raft::cluster::led(w.servers, at);
-      rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-      no = std::move(value);
-      turn = rt::checked(slg_program::raft::server::Turn{
-          .now = rt::at(w.servers, no), .says = slg_program::raft::server::beat(no, rt::at(w.servers, no))});
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Deliver>(move.alt)) {
-      const auto n = std::get<slg_program::raft::cluster::Move::Deliver>(move.alt).n;
-      const auto keep = std::get<slg_program::raft::cluster::Move::Deliver>(move.alt).keep;
-      if (rt::size(net) > 0_i) {
-        const auto m = rt::at(net, rt::mod(n, rt::size(net)));
-        if (!keep) {
-          rt::remove_at(net, rt::mod(n, rt::size(net)));
-        }
-        rt::Int value = m.to;
-        rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-        no = std::move(value);
-        turn = slg_program::raft::server::hear(no, rt::at(w.servers, no), m);
-      }
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Lose>(move.alt)) {
-      const auto n = std::get<slg_program::raft::cluster::Move::Lose>(move.alt).n;
-      if (rt::size(net) > 0_i) {
+  rt::List<slg_program::raft::model::Message> net = w.net;
+  rt::Int no = 1_i;
+  rt::claim(slg_program::raft::model::valid_server_no(no), "`no`");
+  slg_program::raft::server::Turn turn = rt::checked(slg_program::raft::server::Turn{.now = rt::at(w.servers, no)});
+  if (std::holds_alternative<slg_program::raft::cluster::Move::TimeOut>(move.alt)) {
+    const auto n = std::get<slg_program::raft::cluster::Move::TimeOut>(move.alt).no;
+    no = n;
+    turn = slg_program::raft::server::time_out(no, rt::at(w.servers, no));
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Ask>(move.alt)) {
+    const auto at = std::get<slg_program::raft::cluster::Move::Ask>(move.alt).at;
+    const auto value_ = std::get<slg_program::raft::cluster::Move::Ask>(move.alt).value_;
+    no = slg_program::raft::cluster::led(w.servers, at);
+    turn = [&]() -> slg_program::raft::server::Turn {
+      const auto arg = rt::at(w.servers, no);
+      return slg_program::raft::server::append(
+          no, arg, rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = value_}}));
+    }();
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Change>(move.alt)) {
+    const auto at = std::get<slg_program::raft::cluster::Move::Change>(move.alt).at;
+    const auto who = std::get<slg_program::raft::cluster::Move::Change>(move.alt).who;
+    no = slg_program::raft::cluster::led(w.servers, at);
+    turn = slg_program::raft::server::change(no, rt::at(w.servers, no), who);
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Beat>(move.alt)) {
+    const auto at = std::get<slg_program::raft::cluster::Move::Beat>(move.alt).at;
+    no = slg_program::raft::cluster::led(w.servers, at);
+    turn = rt::checked(slg_program::raft::server::Turn{
+        .now = rt::at(w.servers, no), .says = slg_program::raft::server::beat(no, rt::at(w.servers, no))});
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Deliver>(move.alt)) {
+    const auto n = std::get<slg_program::raft::cluster::Move::Deliver>(move.alt).n;
+    const auto keep = std::get<slg_program::raft::cluster::Move::Deliver>(move.alt).keep;
+    if (rt::size(net) > 0_i) {
+      const auto m = rt::at(net, rt::mod(n, rt::size(net)));
+      if (!keep) {
         rt::remove_at(net, rt::mod(n, rt::size(net)));
       }
-    } else if (std::holds_alternative<slg_program::raft::cluster::Move::Restart>(move.alt)) {
-      const auto n = std::get<slg_program::raft::cluster::Move::Restart>(move.alt).no;
-      rt::Int value = n;
-      rt::claim(slg_program::raft::model::valid_server_no(value), "a write to no");
-      no = std::move(value);
-      turn = rt::checked(
-          slg_program::raft::server::Turn{.now = slg_program::raft::server::restart(rt::at(w.servers, no))});
-    } else {
-      rt::no_arm(rt::str(move));
+      no = m.to;
+      turn = slg_program::raft::server::hear(no, rt::at(w.servers, no), m);
     }
-    const auto now = turn.now;
-    const auto term = now.kept.term;
-    rt::Map<rt::Int, slg_program::raft::model::Server> servers = w.servers;
-    servers.insert_or_assign(no, now);
-    rt::Map<rt::Int, rt::Set<rt::Int>> elected = w.elected;
-    if (slg_program::raft::server::leads(now)) {
-      elected.insert_or_assign(
-          term, rt::set_union(rt::or_else([&] { return rt::at(elected, term); }, [&] { return rt::Set<rt::Int>{}; }),
-                              rt::Set<rt::Int>{no}));
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Lose>(move.alt)) {
+    const auto n = std::get<slg_program::raft::cluster::Move::Lose>(move.alt).n;
+    if (rt::size(net) > 0_i) {
+      rt::remove_at(net, rt::mod(n, rt::size(net)));
     }
-    rt::Set<slg_program::raft::cluster::Applied> applied = w.applied;
-    for (const auto& i : rt::list(rt::Range{rt::at(w.servers, no).commit + 1_i, now.commit, true})) {
-      applied.insert(rt::checked(
-          slg_program::raft::cluster::Applied{.index = i, .entry = rt::at(now.kept.log, i), .in_term = term}));
-    }
-    return rt::checked(slg_program::raft::cluster::World{
-        .servers = servers, .net = rt::concat(net, turn.says), .elected = elected, .applied = applied});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  } else if (std::holds_alternative<slg_program::raft::cluster::Move::Restart>(move.alt)) {
+    const auto n = std::get<slg_program::raft::cluster::Move::Restart>(move.alt).no;
+    no = n;
+    turn =
+        rt::checked(slg_program::raft::server::Turn{.now = slg_program::raft::server::restart(rt::at(w.servers, no))});
+  } else {
+    rt::no_arm(rt::str(move));
+  }
+  const auto now = turn.now;
+  const auto term = now.kept.term;
+  rt::Map<rt::Int, slg_program::raft::model::Server> servers = w.servers;
+  servers.insert_or_assign(no, now);
+  rt::Map<rt::Int, rt::Set<rt::Int>> elected = w.elected;
+  if (slg_program::raft::server::leads(now)) {
+    elected.insert_or_assign(
+        term, rt::set_union(rt::or_else([&] { return rt::at(elected, term); }, [&] { return rt::Set<rt::Int>{}; }),
+                            rt::Set<rt::Int>{no}));
+  }
+  rt::Set<slg_program::raft::cluster::Applied> applied = w.applied;
+  for (const auto& i : rt::list(rt::Range{rt::at(w.servers, no).commit + 1_i, now.commit, true})) {
+    applied.insert(rt::checked(
+        slg_program::raft::cluster::Applied{.index = i, .entry = rt::at(now.kept.log, i), .in_term = term}));
+  }
+  return rt::checked(slg_program::raft::cluster::World{
+      .servers = servers, .net = rt::concat(net, turn.says), .elected = elected, .applied = applied});
 }
 
 // whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds
@@ -225,16 +203,11 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
 slg_program::raft::model::ServerNo led(
     const rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Server>& servers,
     slg_program::raft::model::ServerNo near) {
-  rt::claim(slg_program::raft::model::valid_server_no(near), "argument `near`");
-  const auto result = [&]() -> rt::Int {
-    return rt::unwrap_or([&] {
-      return rt::find(
-          rt::map(rt::list(rt::Range{0_i, 4_i, true}), [&](rt::Int i) { return rt::mod(near - 1_i + i, 5_i) + 1_i; }),
-          [&](rt::Int no) { return slg_program::raft::server::leads(rt::at(servers, no)); });
-    }, [&] { return near; });
-  }();
-  rt::claim(slg_program::raft::model::valid_server_no(result), "the result");
-  return result;
+  return rt::unwrap_or([&] {
+    return rt::find(
+        rt::map(rt::list(rt::Range{0_i, 4_i, true}), [&](rt::Int i) { return rt::mod(near - 1_i + i, 5_i) + 1_i; }),
+        [&](rt::Int no) { return slg_program::raft::server::leads(rt::at(servers, no)); });
+  }, [&] { return near; });
 }
 
 // one thing happens, and then some of what is under way arrives: most of what happens to servers is messages
@@ -244,26 +217,22 @@ rt::List<slg_program::raft::model::Message> happens(program::Machine& ctx, const
   rt::claim(valid(what), "argument `what`");
   rt::claim(slg_program::raft::cluster::valid_arrivals(arrivals), "argument `arrivals`");
   const auto rule = ctx.atomic();
-  const auto result = [&]() -> rt::List<slg_program::raft::model::Message> {
-    rt::List<slg_program::raft::model::Message> heard = rt::List<slg_program::raft::model::Message>{};
-    rt::claim(std::ranges::all_of(heard, [](const auto& item) { return valid(item); }), "`heard`");
-    slg_program::raft::cluster::World now = slg_program::raft::cluster::after(ctx.world.world, what);
-    for (const auto& n : arrivals) {
-      if (rt::size(now.net) > 0_i) {
-        rt::push(heard, rt::at(now.net, rt::mod(n, rt::size(now.net))));
-        now = slg_program::raft::cluster::after(now,
-                                                rt::checked(slg_program::raft::cluster::Move{
-                                                    slg_program::raft::cluster::Move::Deliver{.n = n, .keep = false}}));
-      }
+  rt::List<slg_program::raft::model::Message> heard = rt::List<slg_program::raft::model::Message>{};
+  rt::claim(std::ranges::all_of(heard, [](const auto& item) { return valid(item); }), "`heard`");
+  slg_program::raft::cluster::World now = slg_program::raft::cluster::after(ctx.world.world, what);
+  for (const auto& n : arrivals) {
+    if (rt::size(now.net) > 0_i) {
+      rt::push(heard, rt::at(now.net, rt::mod(n, rt::size(now.net))));
+      now = slg_program::raft::cluster::after(
+          now, rt::checked(
+                   slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Deliver{.n = n, .keep = false}}));
     }
-    slg_program::raft::cluster::World value = now;
-    rt::claim(valid(value), "a write to raft.cluster.world");
-    ctx.assign(ctx.world.world, std::move(value));
-    ctx.assign(ctx.world.seen, rt::concat({rt::str(now)}));
-    return heard;
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  }
+  slg_program::raft::cluster::World value = now;
+  rt::claim(valid(value), "a write to raft.cluster.world");
+  ctx.assign(ctx.world.world, std::move(value));
+  ctx.assign(ctx.world.seen, rt::concat({rt::str(now)}));
+  return heard;
 }
 
 }  // namespace slg_program::raft::cluster

@@ -114,16 +114,6 @@ pub fn list_server_no(v: &[Int]) -> R<bool> {
     Ok(true)
 }
 
-/// Whether a value is of `List[Term]`.
-pub fn list_term(v: &[Int]) -> R<bool> {
-    for x in v {
-        if !term(x)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 /// Whether a value is of `List[Pick]`.
 pub fn list_pick(v: &[Int]) -> R<bool> {
     for x in v {

@@ -33,7 +33,6 @@ export function keyText(k: model.Key): string {
 
 /** fn end_text (together/wire.slg:32) */
 export function endText(k: rt.Option<model.Key>): string {
-  rt.check(rt.option(model.Key), k, "argument `k`");
   if (k.kind === "Some") {
     const key = k.value;
     return keyText(key);
@@ -46,7 +45,6 @@ export function endText(k: rt.Option<model.Key>): string {
 
 /** fn keys_text (together/wire.slg:37) */
 export function keysText(ks: readonly model.Key[]): string {
-  rt.check(rt.list(model.Key), ks, "argument `ks`");
   return BigInt(ks.length) === 0n ? "-" : ks.map((it: model.Key) => keyText(it)).join(",");
 }
 
@@ -110,12 +108,12 @@ export function keyOf(t: string): model.Key {
 
 /** fn end_of (together/wire.slg:96) */
 export function endOf(t: string): rt.Option<model.Key> {
-  return rt.check(rt.option(model.Key), t === "-" ? rt.none : rt.some(keyOf(t)));
+  return t === "-" ? rt.none : rt.some(keyOf(t));
 }
 
 /** fn keys_of (together/wire.slg:98) */
 export function keysOf(t: string): readonly model.Key[] {
-  return rt.check(rt.list(model.Key), t === "-" ? [] : rt.split(t, ",").map((it: string) => keyOf(it)));
+  return t === "-" ? [] : rt.split(t, ",").map((it: string) => keyOf(it));
 }
 
 /** fn act_of (together/wire.slg:100) */
@@ -147,5 +145,5 @@ export function heard(line: string): model.Change {
   if (say(c) !== line) {
     rt.fail("NotAChange");
   }
-  return rt.check(model.Change, c);
+  return c;
 }

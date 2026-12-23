@@ -72,7 +72,6 @@ export function areaText(a: sheetFormula.Corners): string {
 
 /** fn call_text (sheet/writer.slg:45) */
 export function callText(name: string, args: readonly sheetFormula.Expr[]): string {
-  rt.check(rt.list(sheetFormula.Expr), args, "argument `args`");
   const inside = args.map((it: sheetFormula.Expr) => text(it)).join(",");
   return `${name}(${inside})`;
 }

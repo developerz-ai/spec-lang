@@ -27,7 +27,7 @@ impl Code<'_, '_, '_> {
     /// `place = value`.
     pub fn assign(&mut self, p: &Place, value: &Expr, span: Span) {
         let facts = &self.out.plan.facts;
-        let check = p.check.as_ref().filter(|c| !facts.check_is_trivial(c));
+        let check = p.asks().filter(|c| !facts.check_is_trivial(c));
         let key_check = p.key.as_ref().filter(|c| !facts.check_is_trivial(c));
         let mut way = self.way(p, inner_keys(p) > 0);
         key_check.iter().for_each(|c| way.add(&facts.check(c)));
@@ -198,7 +198,7 @@ impl Code<'_, '_, '_> {
     fn changed(&mut self, p: &Place, now: &str, op: Prim, mut args: Vec<Text>) -> String {
         let lir = self.out.plan.lir;
         let facts = &self.out.plan.facts;
-        let check = p.check.as_ref().filter(|c| !facts.check_is_trivial(c));
+        let check = p.asks().filter(|c| !facts.check_is_trivial(c));
         let Some(check) = check else { return self.applied(now, op, args) };
         let (claims, base) = changed_claims(lir, check);
         let item = match base {

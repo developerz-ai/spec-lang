@@ -215,7 +215,6 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     )?;
     match r#move {
         Move::TimeOut { no: n, .. } => {
-            rt::claim(crate::conform::server_no(n)?, "a write to no")?;
             no = *n;
             turn = crate::raft::server::time_out(
                 no,
@@ -223,9 +222,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
             )?;
         }
         Move::Ask { at, value, .. } => {
-            let tmp4 = led(&w.servers, *at)?;
-            rt::claim(crate::conform::server_no(&tmp4)?, "a write to no")?;
-            no = tmp4;
+            no = led(&w.servers, *at)?;
             turn = crate::raft::server::append(
                 no,
                 rt::list::map_at(&w.servers, &no)?,
@@ -233,9 +230,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
             )?;
         }
         Move::Change { at, who, .. } => {
-            let tmp7 = led(&w.servers, *at)?;
-            rt::claim(crate::conform::server_no(&tmp7)?, "a write to no")?;
-            no = tmp7;
+            no = led(&w.servers, *at)?;
             turn = crate::raft::server::change(
                 no,
                 rt::list::map_at(&w.servers, &no)?,
@@ -243,9 +238,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
             )?;
         }
         Move::Beat { at, .. } => {
-            let tmp9 = led(&w.servers, *at)?;
-            rt::claim(crate::conform::server_no(&tmp9)?, "a write to no")?;
-            no = tmp9;
+            no = led(&w.servers, *at)?;
             turn = crate::raft::server::Turn::new(
                 rt::list::map_at(&w.servers, &no)?.to_owned(),
                 Some(crate::raft::server::beat(no, rt::list::map_at(&w.servers, &no)?)?),
@@ -259,12 +252,11 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
                     )?
                     .to_owned();
                 if !*keep {
-                    let tmp12 = rt::int::modulo(*n, rt::int::count(net.len()))?;
-                    let tmp13 = net.clone();
-                    let tmp14 = rt::list::remove(&tmp13, tmp12)?;
-                    net = tmp14;
+                    let tmp9 = rt::int::modulo(*n, rt::int::count(net.len()))?;
+                    let tmp10 = net.clone();
+                    let tmp11 = rt::list::remove(&tmp10, tmp9)?;
+                    net = tmp11;
                 }
-                rt::claim(crate::conform::server_no(&m_.to)?, "a write to no")?;
                 no = m_.to;
                 turn = crate::raft::server::hear(
                     no,
@@ -275,14 +267,13 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
         }
         Move::Lose { n, .. } => {
             if rt::int::count(net.len()) > 0 {
-                let tmp16 = rt::int::modulo(*n, rt::int::count(net.len()))?;
-                let tmp17 = net.clone();
-                let tmp18 = rt::list::remove(&tmp17, tmp16)?;
-                net = tmp18;
+                let tmp13 = rt::int::modulo(*n, rt::int::count(net.len()))?;
+                let tmp14 = net.clone();
+                let tmp15 = rt::list::remove(&tmp14, tmp13)?;
+                net = tmp15;
             }
         }
         Move::Restart { no: n, .. } => {
-            rt::claim(crate::conform::server_no(n)?, "a write to no")?;
             no = *n;
             turn = crate::raft::server::Turn::new(
                 crate::raft::server::restart(rt::list::map_at(&w.servers, &no)?)?,
@@ -293,15 +284,15 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     let now: crate::raft::model::Server = turn.now.clone();
     let term: Int = now.kept.term;
     let mut servers: BTreeMap<Int, crate::raft::model::Server> = w.servers.clone();
-    let tmp20 = now.clone();
-    servers.insert(no, tmp20);
+    let tmp17 = now.clone();
+    servers.insert(no, tmp17);
     let mut elected: BTreeMap<Int, BTreeSet<Int>> = w.elected.clone();
     if crate::raft::server::leads(&now)? {
-        let tmp21 = rt::list::union(
+        let tmp18 = rt::list::union(
             &elected.get(&term).cloned().unwrap_or_default(),
             &BTreeSet::from([no]),
         );
-        elected.insert(term, tmp21);
+        elected.insert(term, tmp18);
     }
     let mut applied: BTreeSet<Applied> = w.applied.clone();
     for i in (Range {
@@ -311,8 +302,8 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     })
         .list()?
     {
-        let tmp22 = Applied::new(i, rt::list::at(&now.kept.log, i)?.to_owned(), term)?;
-        applied.insert(tmp22);
+        let tmp19 = Applied::new(i, rt::list::at(&now.kept.log, i)?.to_owned(), term)?;
+        applied.insert(tmp19);
     }
     World::new(
         servers.clone(),
@@ -326,28 +317,27 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
 ///
 /// Fn `raft.cluster.led`, `raft/cluster.slg:98`.
 pub fn led(servers: &BTreeMap<Int, crate::raft::model::Server>, near: Int) -> R<Int> {
-    rt::claim(crate::conform::server_no(&near)?, "argument `near` of raft.cluster.led")?;
-    let result: Int = match rt::handled(
-        rt::catch(|| rt::list::find(
-            &rt::list::map(
-                &(Range {
-                    lo: 0,
-                    hi: 4,
-                    inclusive: true,
-                })
-                    .list()?,
-                |&i: &Int| -> R<Int> { Ok(rt::int::modulo((near - 1) + i, 5)? + 1) },
-            )?,
-            |&no: &Int| -> R<bool> {
-                crate::raft::server::leads(rt::list::map_at(servers, &no)?)
-            },
-        )),
-    )? {
-        Some(Opt::Some(x)) => x,
-        _ => near,
-    };
-    rt::claim(crate::conform::server_no(&result)?, "the result of raft.cluster.led")?;
-    Ok(result)
+    Ok(
+        match rt::handled(
+            rt::catch(|| rt::list::find(
+                &rt::list::map(
+                    &(Range {
+                        lo: 0,
+                        hi: 4,
+                        inclusive: true,
+                    })
+                        .list()?,
+                    |&i: &Int| -> R<Int> { Ok(rt::int::modulo((near - 1) + i, 5)? + 1) },
+                )?,
+                |&no: &Int| -> R<bool> {
+                    crate::raft::server::leads(rt::list::map_at(servers, &no)?)
+                },
+            )),
+        )? {
+            Some(Opt::Some(x)) => x,
+            _ => near,
+        },
+    )
 }
 
 /// one thing happens, and then some of what is under way arrives: most of what happens to servers is messages

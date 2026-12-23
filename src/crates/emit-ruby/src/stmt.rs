@@ -325,7 +325,7 @@ impl Fx<'_> {
         // A parameter the prologue checked against this very type needs no second check.
         let proved = matches!(&value.kind, ExprKind::Local(n) if !self.changes(n) && self.proved.iter().any(|(p, t)| p == n && Some(t) == place.check.as_ref()));
         let what = self.written(place);
-        if let Some(t) = place.check.as_ref().filter(|_| !proved) {
+        if let Some(t) = place.asks().filter(|_| !proved) {
             v = self.checked(t, v, &what)?;
         }
         if let (Some(t), Some(k)) = (&place.key, steps.last_mut()) {

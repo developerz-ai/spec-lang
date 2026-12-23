@@ -22,7 +22,7 @@ export function readers(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap
       );
     }
   }
-  return rt.check(rt.map(cell.Block, rt.set(cell.Cell)), found);
+  return found;
 }
 
 /** fn reads (sheet/plain.slg:24): which cells each cell reads, of those that hold anything */
@@ -42,25 +42,25 @@ export function reads(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<c
       found = found.set(at, those);
     }
   }
-  return rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), found);
+  return found;
 }
 
 /** fn blocks_of (sheet/plain.slg:37) */
 export function blocksOf(c: content.Content): readonly cell.Block[] {
   if (c.kind === "Formula") {
     const e = c.is;
-    return rt.check(rt.list(cell.Block), sheetFormula.reads(e));
+    return sheetFormula.reads(e);
   }
-  return rt.check(rt.list(cell.Block), []);
+  return [];
 }
 
 /** fn worth (sheet/plain.slg:42) */
 export function worth(c: content.Content, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
   if (c.kind === "Formula") {
     const e = c.is;
-    return rt.check(value.Value, calc.worth(e, sight));
+    return calc.worth(e, sight);
   }
-  return rt.check(value.Value, content.alone(c));
+  return content.alone(c);
 }
 
 /** fn values (sheet/plain.slg:47): first what goes in a circle, then, time after time, whatever reads only cells that are known */
@@ -104,5 +104,5 @@ export function values(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<
       }
     }
   }
-  return rt.check(rt.map(cell.Cell, value.Value), found);
+  return found;
 }

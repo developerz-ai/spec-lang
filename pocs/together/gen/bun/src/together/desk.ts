@@ -44,18 +44,14 @@ export function act(d: Desk, a: model.Act): Did {
 
 /** fn seen_before (together/desk.slg:28): the character a new one is typed after: the one a person sees there, not an erased one behind it */
 export function seenBefore(d: Desk, at: bigint): rt.Option<model.Key> {
-  return rt.check(rt.option(model.Key), at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key));
+  return at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key);
 }
 
 /** fn next_in_line (together/desk.slg:32): the character a new one is typed before: the next in the line, erased or not */
 export function nextInLine(d: Desk, after: rt.Option<model.Key>): rt.Option<model.Key> {
-  rt.check(rt.option(model.Key), after, "argument `after`");
   const at =
     after.kind === "Some" ? togetherPlace.index(d.text.line, after.value) : after.kind === "none" ? -1n : rt.noMatch();
-  return rt.check(
-    rt.option(model.Key),
-    rt.add(at, 1n) < BigInt(d.text.line.length) ? rt.some(rt.at(d.text.line, rt.add(at, 1n)).key) : rt.none,
-  );
+  return rt.add(at, 1n) < BigInt(d.text.line.length) ? rt.some(rt.at(d.text.line, rt.add(at, 1n)).key) : rt.none;
 }
 
 /** fn edit (together/desk.slg:41): the one thing an editor says: at this place so many characters go, and these come */
@@ -71,10 +67,7 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
   const before = add === "" ? rt.none : nextInLine(d, after);
   const erased = rt.take(rt.drop(shared.shown(d.text), at), cut).map((it: model.Cell) => it.key);
   const did = act(d, model.Act.make("Edit", [erased, add, add === "" ? rt.none : after, before]));
-  return rt.check(
-    Did,
-    Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, ...[did.change.name.no]], undone: [] }) }),
-  );
+  return Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, ...[did.change.name.no]], undone: [] }) });
 }
 
 /** fn undo (together/desk.slg:59): takes back the last thing this person did that still holds, whatever others did since */
@@ -84,12 +77,9 @@ export function undo(d: Desk): Did {
     () => rt.fail("NothingToUndo"),
   );
   const did = act(d, model.Act.make("Undo", [no]));
-  return rt.check(
-    Did,
-    Did.with(did, {
-      desk: Desk.with(did.desk, { done: rt.take(d.done, BigInt(d.done.length) - 1n), undone: [...d.undone, ...[no]] }),
-    }),
-  );
+  return Did.with(did, {
+    desk: Desk.with(did.desk, { done: rt.take(d.done, BigInt(d.done.length) - 1n), undone: [...d.undone, ...[no]] }),
+  });
 }
 
 /** fn redo (together/desk.slg:67): does again what was undone last, until something new is typed */
@@ -99,32 +89,21 @@ export function redo(d: Desk): Did {
     () => rt.fail("NothingToRedo"),
   );
   const did = act(d, model.Act.make("Redo", [no]));
-  return rt.check(
-    Did,
-    Did.with(did, {
-      desk: Desk.with(did.desk, {
-        done: [...d.done, ...[no]],
-        undone: rt.take(d.undone, BigInt(d.undone.length) - 1n),
-      }),
-    }),
-  );
+  return Did.with(did, {
+    desk: Desk.with(did.desk, { done: [...d.done, ...[no]], undone: rt.take(d.undone, BigInt(d.undone.length) - 1n) }),
+  });
 }
 
 /** fn hear (together/desk.slg:78): somebody else's change, whenever it comes and however often */
 export function hear(d: Desk, c: model.Change): Desk {
   rt.check(Desk, d, "argument `d`");
-  rt.check(model.Change, c, "argument `c`");
-  return rt.check(Desk, Desk.with(d, { text: shared.hear(d.text, c) }));
+  return Desk.with(d, { text: shared.hear(d.text, c) });
 }
 
 /** fn lacks (together/desk.slg:82): of these changes, those that have not come: neither in nor waiting for another */
 export function lacks(d: Desk, of_: readonly model.Change[]): readonly model.Change[] {
   rt.check(Desk, d, "argument `d`");
-  rt.check(rt.list(model.Change), of_, "argument `of`");
   const heard = d.text.heard;
   const waiting = d.text.waiting;
-  return rt.check(
-    rt.list(model.Change),
-    of_.filter((it: model.Change) => !shared.has(heard, it.name) && !waiting.has(it)),
-  );
+  return of_.filter((it: model.Change) => !shared.has(heard, it.name) && !waiting.has(it));
 }

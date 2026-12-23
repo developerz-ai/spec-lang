@@ -23,7 +23,7 @@ export const opening = rt.lazy((): chessPosition.Position => fen.read(fen.openin
 
 /** fn line (chess/game.slg:21): every position of the game, the one on the board last */
 export function line(w: World): readonly chessPosition.Position[] {
-  return rt.check(rt.list(chessPosition.Position), [...w.past.map((it: Ply) => it.before), ...[w.current]]);
+  return [...w.past.map((it: Ply) => it.before), ...[w.current]];
 }
 
 /** fn verdict (chess/game.slg:24) */
@@ -41,18 +41,16 @@ export function verdict(w: World): ending.Verdict {
 
 /** fn choices (chess/game.slg:29): what the side to move may play; nothing once the game is over */
 export function choices(w: World): readonly moves.Move[] {
-  return rt.check(rt.list(moves.Move), verdict(w).kind === "Open" ? moves.legal(w.current) : []);
+  return verdict(w).kind === "Open" ? moves.legal(w.current) : [];
 }
 
 /** rule set_up (chess/game.slg:32): a game may start anywhere the rules make sense */
 export function setUp(w: World, p: chessPosition.Position): null {
-  return rt.atomic(w, () => {
-    rt.check(chessPosition.Lawful, p, "argument `p`");
-    w.current = rt.check(chessPosition.Lawful, p);
-    w.past = rt.check(rt.list(Ply), []);
-    w.claimed = rt.check(rt.option(ending.Claim), rt.none);
-    return null;
-  });
+  rt.check(chessPosition.Lawful, p, "argument `p`");
+  w.current = p;
+  w.past = [];
+  w.claimed = rt.none;
+  return null;
 }
 
 /** rule play (chess/game.slg:40): one move by the side to move; the other side is next */
@@ -71,10 +69,10 @@ export function play(w: World, move: moves.Move): null {
 export function takeBack(w: World): null {
   return rt.atomic(w, () => {
     if (!(BigInt(w.past.length) > 0n)) rt.fail("NothingToTakeBack");
-    w.current = rt.check(chessPosition.Lawful, rt.last(w.past).before);
+    w.current = rt.last(w.past).before;
     const item: bigint = BigInt(w.past.length) - 1n;
     w.past = rt.removeAt(w.past, item);
-    w.claimed = rt.check(rt.option(ending.Claim), rt.none);
+    w.claimed = rt.none;
     return null;
   });
 }
@@ -96,7 +94,7 @@ export function claimDraw(w: World, before: rt.Option<moves.Move> = rt.none): en
       () => ending.claimable(seen),
       () => rt.fail("NothingToClaim"),
     );
-    w.claimed = rt.check(rt.option(ending.Claim), rt.some(claim));
-    return rt.check(ending.Claim, claim);
+    w.claimed = rt.some(claim);
+    return claim;
   });
 }

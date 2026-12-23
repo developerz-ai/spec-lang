@@ -68,7 +68,7 @@ fn call(f: u32, args: Vec<Expr>, ty: LTy) -> Expr {
 }
 
 fn place(root: PlaceRoot, path: Vec<PlaceStep>, ty: LTy, check: Option<DTy>) -> Place {
-    Place { root, path, ty, check, key: None, around: Vec::new() }
+    Place { root, path, ty, check, trusted: false, key: None, around: Vec::new() }
 }
 
 fn assign(place: Place, value: Expr) -> Stmt {

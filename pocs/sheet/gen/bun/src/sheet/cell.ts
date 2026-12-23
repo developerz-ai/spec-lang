@@ -115,9 +115,9 @@ export function named(typed: string): rt.Option<Cell> {
   if (subject[0].kind === "Some" && subject[1].kind === "Some") {
     const row = subject[0].value;
     const col = subject[1].value;
-    return rt.check(rt.option(Cell), rt.some(Cell.make([row, col])));
+    return rt.some(Cell.make([row, col]));
   }
-  return rt.check(rt.option(Cell), rt.none);
+  return rt.none;
 }
 
 /** fn just (sheet/cell.slg:85) */
@@ -127,7 +127,6 @@ export function just(at: Cell): Block {
 
 /** fn holds (sheet/cell.slg:87) */
 export function holds(b: Block, at: Cell): boolean {
-  rt.check(Block, b, "argument `b`");
   rt.check(Cell, at, "argument `at`");
   return b.top <= at.row && at.row <= b.bottom && b.left <= at.col && at.col <= b.right;
 }
@@ -140,17 +139,13 @@ export function sizeOf(b: Block): bigint {
 
 /** fn cells_of (sheet/cell.slg:92): row by row, as a person reads */
 export function cellsOf(b: Block): readonly Cell[] {
-  rt.check(Block, b, "argument `b`");
-  return rt.check(
-    rt.list(Cell),
-    rt
-      .range(b.top, b.bottom, true)
-      .list()
-      .flatMap((row: bigint) =>
-        rt
-          .range(b.left, b.right, true)
-          .list()
-          .map((col: bigint) => Cell.make([row, col])),
-      ),
-  );
+  return rt
+    .range(b.top, b.bottom, true)
+    .list()
+    .flatMap((row: bigint) =>
+      rt
+        .range(b.left, b.right, true)
+        .list()
+        .map((col: bigint) => Cell.make([row, col])),
+    );
 }

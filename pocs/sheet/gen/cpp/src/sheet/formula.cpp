@@ -564,33 +564,19 @@ slg_program::sheet::formula::Area between(const slg_program::sheet::formula::Ref
 
 // fn sheet.formula.cell_of (sheet/formula.slg:147)
 slg_program::sheet::cell::Cell cell_of(const slg_program::sheet::formula::Ref& r) {
-  rt::claim(valid(r), "argument `r`");
-  const auto result = [&]() -> slg_program::sheet::cell::Cell {
-    return rt::checked(slg_program::sheet::cell::Cell{.row = r.row, .col = r.col});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::sheet::cell::Cell{.row = r.row, .col = r.col});
 }
 
 // fn sheet.formula.just (sheet/formula.slg:149)
 slg_program::sheet::cell::Block just(const slg_program::sheet::formula::Ref& r) {
-  rt::claim(valid(r), "argument `r`");
-  const auto result = [&]() -> slg_program::sheet::cell::Block {
-    return rt::checked(slg_program::sheet::cell::Block{.top = r.row, .left = r.col, .bottom = r.row, .right = r.col});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::sheet::cell::Block{.top = r.row, .left = r.col, .bottom = r.row, .right = r.col});
 }
 
 // fn sheet.formula.block_of (sheet/formula.slg:151)
 slg_program::sheet::cell::Block block_of(const slg_program::sheet::formula::Area& a) {
   rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
-  const auto result = [&]() -> slg_program::sheet::cell::Block {
-    return rt::checked(
-        slg_program::sheet::cell::Block{.top = a.from.row, .left = a.from.col, .bottom = a.to.row, .right = a.to.col});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(
+      slg_program::sheet::cell::Block{.top = a.from.row, .left = a.from.col, .bottom = a.to.row, .right = a.to.col});
 }
 
 // the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today
@@ -598,57 +584,53 @@ slg_program::sheet::cell::Block block_of(const slg_program::sheet::formula::Area
 rt::List<slg_program::sheet::cell::Block> reads(const slg_program::sheet::formula::Expr& e) {
   const rt::Call call;
   rt::claim(valid(e), "argument `e`");
-  const auto result = [&]() -> rt::List<slg_program::sheet::cell::Block> {
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::At>(e.alt)) {
-      const auto r = std::get<slg_program::sheet::formula::Expr::At>(e.alt).cell;
-      return rt::List<slg_program::sheet::cell::Block>{slg_program::sheet::formula::just(r)};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Many>(e.alt)) {
-      const auto a = std::get<slg_program::sheet::formula::Expr::Many>(e.alt).area;
-      return rt::List<slg_program::sheet::cell::Block>{slg_program::sheet::formula::block_of(a)};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Negated>(e.alt)) {
-      const auto x = (*std::get<slg_program::sheet::formula::Expr::Negated>(e.alt).of);
-      return slg_program::sheet::formula::reads(x);
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Percent>(e.alt)) {
-      const auto x = (*std::get<slg_program::sheet::formula::Expr::Percent>(e.alt).of);
-      return slg_program::sheet::formula::reads(x);
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Two>(e.alt)) {
-      const auto a = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).left);
-      const auto b = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).right);
-      return rt::concat(slg_program::sheet::formula::reads(a), slg_program::sheet::formula::reads(b));
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Call>(e.alt)) {
-      const auto xs = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).args;
-      return rt::flat_map(
-          xs, [&](const slg_program::sheet::formula::Expr& it) { return slg_program::sheet::formula::reads(it); });
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Unknown>(e.alt)) {
-      const auto xs = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).args;
-      return rt::flat_map(
-          xs, [&](const slg_program::sheet::formula::Expr& it) { return slg_program::sheet::formula::reads(it); });
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Amount>(e.alt)) {
-      return rt::List<slg_program::sheet::cell::Block>{};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Quote>(e.alt)) {
-      return rt::List<slg_program::sheet::cell::Block>{};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Truth>(e.alt)) {
-      return rt::List<slg_program::sheet::cell::Block>{};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Fault>(e.alt)) {
-      return rt::List<slg_program::sheet::cell::Block>{};
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
-      return rt::List<slg_program::sheet::cell::Block>{};
-    }
-    rt::no_arm(rt::str(e));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::At>(e.alt)) {
+    const auto r = std::get<slg_program::sheet::formula::Expr::At>(e.alt).cell;
+    return rt::List<slg_program::sheet::cell::Block>{slg_program::sheet::formula::just(r)};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Many>(e.alt)) {
+    const auto a = std::get<slg_program::sheet::formula::Expr::Many>(e.alt).area;
+    return rt::List<slg_program::sheet::cell::Block>{slg_program::sheet::formula::block_of(a)};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Negated>(e.alt)) {
+    const auto x = (*std::get<slg_program::sheet::formula::Expr::Negated>(e.alt).of);
+    return slg_program::sheet::formula::reads(x);
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Percent>(e.alt)) {
+    const auto x = (*std::get<slg_program::sheet::formula::Expr::Percent>(e.alt).of);
+    return slg_program::sheet::formula::reads(x);
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Two>(e.alt)) {
+    const auto a = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).left);
+    const auto b = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).right);
+    return rt::concat(slg_program::sheet::formula::reads(a), slg_program::sheet::formula::reads(b));
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Call>(e.alt)) {
+    const auto xs = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).args;
+    return rt::flat_map(
+        xs, [&](const slg_program::sheet::formula::Expr& it) { return slg_program::sheet::formula::reads(it); });
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Unknown>(e.alt)) {
+    const auto xs = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).args;
+    return rt::flat_map(
+        xs, [&](const slg_program::sheet::formula::Expr& it) { return slg_program::sheet::formula::reads(it); });
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Amount>(e.alt)) {
+    return rt::List<slg_program::sheet::cell::Block>{};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Quote>(e.alt)) {
+    return rt::List<slg_program::sheet::cell::Block>{};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Truth>(e.alt)) {
+    return rt::List<slg_program::sheet::cell::Block>{};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Fault>(e.alt)) {
+    return rt::List<slg_program::sheet::cell::Block>{};
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
+    return rt::List<slg_program::sheet::cell::Block>{};
+  }
+  rt::no_arm(rt::str(e));
 }
 
 }  // namespace slg_program::sheet::formula

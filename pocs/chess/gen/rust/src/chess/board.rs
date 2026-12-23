@@ -271,9 +271,7 @@ pub fn rank_of(s: Int) -> R<Int> {
 pub fn at(file: Int, rank: Int) -> R<Int> {
     rt::claim(crate::conform::range_0_7(&file)?, "argument `file` of chess.board.at")?;
     rt::claim(crate::conform::range_0_7(&rank)?, "argument `rank` of chess.board.at")?;
-    let result: Int = (rank * 8) + file;
-    rt::claim(crate::conform::square(&result)?, "the result of chess.board.at")?;
-    Ok(result)
+    Ok((rank * 8) + file)
 }
 
 /// how often one can go on by so much before the edge: a knight's two need two squares each time
@@ -328,7 +326,7 @@ pub fn line(from: Int, by: &Step, most: Int) -> R<Vec<Int>> {
 
 /// Fn `chess.board.lines`, `chess/board.slg:44`.
 pub fn lines(steps: &[Step], most: Int) -> R<Vec<Vec<Vec<Int>>>> {
-    let result: Vec<Vec<Vec<Int>>> = rt::list::map(
+    rt::list::map(
         &(Range {
             lo: 0,
             hi: 63,
@@ -341,12 +339,7 @@ pub fn lines(steps: &[Step], most: Int) -> R<Vec<Vec<Vec<Int>>>> {
                 |it: &Vec<Int>| -> R<bool> { Ok(rt::int::count(it.len()) > 0) },
             )
         },
-    )?;
-    rt::claim(
-        crate::conform::list_list_list_square(&result)?,
-        "the result of chess.board.lines",
-    )?;
-    Ok(result)
+    )
 }
 
 /// up the board for white, down for black
@@ -369,33 +362,29 @@ pub fn pawn_takes(from: Int, side: &Side) -> R<Vec<Int>> {
         crate::conform::square(&from)?,
         "argument `from` of chess.board.pawn_takes",
     )?;
-    let result: Vec<Int> = if *side == Side::White {
-        rt::list::at(white_pawns()?, from)?.to_owned()
-    } else {
-        rt::list::at(black_pawns()?, from)?.to_owned()
-    };
-    rt::claim(
-        crate::conform::list_square(&result)?,
-        "the result of chess.board.pawn_takes",
-    )?;
-    Ok(result)
+    Ok(
+        if *side == Side::White {
+            rt::list::at(white_pawns()?, from)?.to_owned()
+        } else {
+            rt::list::at(black_pawns()?, from)?.to_owned()
+        },
+    )
 }
 
 /// of a line, what a piece sees: up to the first piece, that one included
 ///
 /// Fn `chess.board.seen`, `chess/board.slg:89`.
 pub fn seen(b: &BTreeMap<Int, Piece>, way: &[Int]) -> R<Vec<Int>> {
-    rt::claim(crate::conform::list_square(way)?, "argument `way` of chess.board.seen")?;
     let tmp1 = rt::list::position(
         way,
         |&it: &Int| -> R<bool> { Ok(b.contains_key(&it)) },
     )?;
-    let result: Vec<Int> = match &tmp1 {
-        Opt::None => way.to_owned(),
-        Opt::Some(i) => rt::list::take(way, *i + 1)?,
-    };
-    rt::claim(crate::conform::list_square(&result)?, "the result of chess.board.seen")?;
-    Ok(result)
+    Ok(
+        match &tmp1 {
+            Opt::None => way.to_owned(),
+            Opt::Some(i) => rt::list::take(way, *i + 1)?,
+        },
+    )
 }
 
 /// Fn `chess.board.meets`, `chess/board.slg:95`.
@@ -431,7 +420,6 @@ pub fn meets(
 /// Fn `chess.board.attacked`, `chess/board.slg:100`.
 pub fn attacked(b: &BTreeMap<Int, Piece>, s: Int, by: &Side) -> R<bool> {
     rt::claim(crate::conform::board(b)?, "argument `b` of chess.board.attacked")?;
-    rt::claim(crate::conform::square(&s)?, "argument `s` of chess.board.attacked")?;
     Ok(
         (((rt::list::any(
             rt::list::at(knights()?, s)?,

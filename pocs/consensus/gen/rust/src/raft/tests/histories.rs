@@ -27,10 +27,6 @@ pub fn talk(
     a: Int,
     b: Int,
 ) -> R<crate::raft::cluster::World> {
-    rt::claim(
-        crate::conform::server_no(&b)?,
-        "argument `b` of raft.tests.histories.talk",
-    )?;
     let mut now: crate::raft::cluster::World = w.to_owned();
     let mut next: Vec<Int> = between(&now, a, b)?;
     while rt::int::count(next.len()) > 0 {
@@ -101,19 +97,10 @@ pub fn led_by(
 
 /// Fn `raft.tests.histories.terms`, `raft/tests/histories.slg:40`.
 pub fn terms(w: &crate::raft::cluster::World, no: Int) -> R<Vec<Int>> {
-    rt::claim(
-        crate::conform::server_no(&no)?,
-        "argument `no` of raft.tests.histories.terms",
-    )?;
-    let result: Vec<Int> = rt::list::map(
+    rt::list::map(
         &rt::list::map_at(&w.servers, &no)?.kept.log,
         |e: &crate::raft::model::Entry| -> R<Int> { Ok(e.term) },
-    )?;
-    rt::claim(
-        crate::conform::list_term(&result)?,
-        "the result of raft.tests.histories.terms",
-    )?;
-    Ok(result)
+    )
 }
 
 /// figure 8: S1 leads in term 2 and shows its entry to S2 alone; S5 leads in term 3 and takes another

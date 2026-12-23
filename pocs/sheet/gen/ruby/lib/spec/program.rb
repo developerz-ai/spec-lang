@@ -63,7 +63,8 @@ module Spec
 
     def param_types = @param_types ||= params.map(&:type)
 
-    # `board.add`: the last part of its module, then its name, as a trace shows a call.
+    # `board.add`: the last part of its module, then its name, as a trace shows a call. Of a member, `board.Board.put`,
+    # the program says it.
     def short = @short ||= name.split(".").last(2).join(".")
 
     def trigger(name) = triggers.find { |note| note.name == name }

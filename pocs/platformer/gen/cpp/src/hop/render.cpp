@@ -105,101 +105,88 @@ rt::Int bob(rt::Int t) {
 // fn hop.render.block (hop/render.slg:54)
 rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box& box,
                                                const slg_program::hop::model::Rgb& color) {
-  const auto result = [&]() -> rt::List<slg_program::hop::render::Draw> {
-    return rt::List<slg_program::hop::render::Draw>{
-        rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Cube{.box = box, .color = color}}),
-        rt::checked(slg_program::hop::render::Draw{
-            slg_program::hop::render::Draw::Wires{.box = box, .color = slg_program::hop::render::edge}})};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::List<slg_program::hop::render::Draw>{
+      rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Cube{.box = box, .color = color}}),
+      rt::checked(slg_program::hop::render::Draw{
+          slg_program::hop::render::Draw::Wires{.box = box, .color = slg_program::hop::render::edge}})};
 }
 
 // fn hop.render.banner (hop/render.slg:56)
 rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m) {
-  const auto result = [&]() -> rt::List<slg_program::hop::render::Label> {
-    switch (m) {
-      case slg_program::hop::model::Mode::Playing: {
-        return rt::List<slg_program::hop::render::Label>{};
-      }
-      case slg_program::hop::model::Mode::Won: {
-        return rt::List<slg_program::hop::render::Label>{rt::checked(slg_program::hop::render::Label{
-            .x = 380_i, .y = 250_i, .size = 40_i, .text = "level clear"s, .color = slg_program::hop::render::ink})};
-      }
-      case slg_program::hop::model::Mode::Lost: {
-        return rt::List<slg_program::hop::render::Label>{rt::checked(slg_program::hop::render::Label{
-            .x = 400_i, .y = 250_i, .size = 40_i, .text = "game over"s, .color = slg_program::hop::render::ink})};
-      }
+  switch (m) {
+    case slg_program::hop::model::Mode::Playing: {
+      return rt::List<slg_program::hop::render::Label>{};
     }
-    rt::no_arm(rt::str(m));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+    case slg_program::hop::model::Mode::Won: {
+      return rt::List<slg_program::hop::render::Label>{rt::checked(slg_program::hop::render::Label{
+          .x = 380_i, .y = 250_i, .size = 40_i, .text = "level clear"s, .color = slg_program::hop::render::ink})};
+    }
+    case slg_program::hop::model::Mode::Lost: {
+      return rt::List<slg_program::hop::render::Label>{rt::checked(slg_program::hop::render::Label{
+          .x = 400_i, .y = 250_i, .size = 40_i, .text = "game over"s, .color = slg_program::hop::render::ink})};
+    }
+  }
+  rt::no_arm(rt::str(m));
 }
 
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
 // fn hop.render.scene (hop/render.slg:62)
 slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v) {
-  const auto result = [&]() -> slg_program::hop::render::Frame {
-    const auto target = slg_program::hop::geom::plus(
-        v.player.at,
-        rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = slg_program::hop::render::look_height, .z = 0_i}));
-    rt::List<slg_program::hop::render::Draw> draws = rt::List<slg_program::hop::render::Draw>{};
-    rt::claim(std::ranges::all_of(draws, [](const auto& item) { return valid(item); }), "`draws`");
-    for (const auto& s : v.stage.solids) {
-      draws = rt::concat(draws, slg_program::hop::render::block(s.box, s.color));
-    }
-    for (const auto& m : v.stage.movers) {
-      draws =
-          rt::concat(draws, slg_program::hop::render::block(slg_program::hop::physics::mover_box(m, v.ticks), m.color));
-    }
-    for (const auto& g : rt::filter(
-             v.stage.gems, [&](const slg_program::hop::model::Gem& g) { return !rt::contains(v.taken, g.no); })) {
-      rt::push(draws, rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
-                          .asset = slg_program::hop::render::Asset::GemMesh, .at = [&] {
-        auto changed = g.at;
-        changed.y = g.at.y + slg_program::hop::render::bob(v.ticks);
-        rt::claim(slg_program::hop::geom::valid_sub(changed.y), "field `y`");
-        return changed;
-      }(), .yaw = rt::mod(v.ticks * 3_i, 360_i)}}));
-    }
-    for (const auto& c : v.crawlers) {
-      rt::push(
-          draws,
-          rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
-              .asset = slg_program::hop::render::Asset::CrawlerMesh, .at = c.at, .yaw = c.dir < 0_i ? 180_i : 0_i}}));
-    }
+  const auto target = slg_program::hop::geom::plus(
+      v.player.at,
+      rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = slg_program::hop::render::look_height, .z = 0_i}));
+  rt::List<slg_program::hop::render::Draw> draws = rt::List<slg_program::hop::render::Draw>{};
+  rt::claim(std::ranges::all_of(draws, [](const auto& item) { return valid(item); }), "`draws`");
+  for (const auto& s : v.stage.solids) {
+    draws = rt::concat(draws, slg_program::hop::render::block(s.box, s.color));
+  }
+  for (const auto& m : v.stage.movers) {
+    draws =
+        rt::concat(draws, slg_program::hop::render::block(slg_program::hop::physics::mover_box(m, v.ticks), m.color));
+  }
+  for (const auto& g :
+       rt::filter(v.stage.gems, [&](const slg_program::hop::model::Gem& g) { return !rt::contains(v.taken, g.no); })) {
     rt::push(draws, rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
-                        .asset = slg_program::hop::render::Asset::FlagMesh, .at = v.stage.goal, .yaw = 0_i}}));
-    rt::push(draws, rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
-                        .asset = slg_program::hop::render::Asset::PipMesh, .at = v.player.at, .yaw = v.player.yaw}}));
-    const auto hud = rt::List<slg_program::hop::render::Label>{
-        rt::checked(slg_program::hop::render::Label{
-            .x = 16_i,
-            .y = 12_i,
-            .size = 20_i,
-            .text = rt::concat({"gems ", rt::str(rt::size(v.taken)), "/", rt::str(rt::size(v.stage.gems))}),
-            .color = slg_program::hop::render::ink}),
-        rt::checked(slg_program::hop::render::Label{.x = 16_i,
-                                                    .y = 38_i,
-                                                    .size = 20_i,
-                                                    .text = rt::concat({"lives ", rt::str(v.lives)}),
-                                                    .color = slg_program::hop::render::ink})};
-    return rt::checked(slg_program::hop::render::Frame{
-        .sky = slg_program::hop::render::sky,
-        .eye = slg_program::hop::geom::plus(target, slg_program::hop::render::eye_offset),
-        .target = target,
-        .time = v.ticks,
-        .world = draws,
-        .labels = rt::concat(hud, slg_program::hop::render::banner(v.mode))});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+                        .asset = slg_program::hop::render::Asset::GemMesh, .at = [&] {
+      auto changed = g.at;
+      changed.y = g.at.y + slg_program::hop::render::bob(v.ticks);
+      rt::claim(slg_program::hop::geom::valid_sub(changed.y), "field `y`");
+      return changed;
+    }(), .yaw = rt::mod(v.ticks * 3_i, 360_i)}}));
+  }
+  for (const auto& c : v.crawlers) {
+    rt::push(
+        draws,
+        rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
+            .asset = slg_program::hop::render::Asset::CrawlerMesh, .at = c.at, .yaw = c.dir < 0_i ? 180_i : 0_i}}));
+  }
+  rt::push(draws, rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
+                      .asset = slg_program::hop::render::Asset::FlagMesh, .at = v.stage.goal, .yaw = 0_i}}));
+  rt::push(draws, rt::checked(slg_program::hop::render::Draw{slg_program::hop::render::Draw::Mesh{
+                      .asset = slg_program::hop::render::Asset::PipMesh, .at = v.player.at, .yaw = v.player.yaw}}));
+  const auto hud = rt::List<slg_program::hop::render::Label>{
+      rt::checked(slg_program::hop::render::Label{
+          .x = 16_i,
+          .y = 12_i,
+          .size = 20_i,
+          .text = rt::concat({"gems ", rt::str(rt::size(v.taken)), "/", rt::str(rt::size(v.stage.gems))}),
+          .color = slg_program::hop::render::ink}),
+      rt::checked(slg_program::hop::render::Label{.x = 16_i,
+                                                  .y = 38_i,
+                                                  .size = 20_i,
+                                                  .text = rt::concat({"lives ", rt::str(v.lives)}),
+                                                  .color = slg_program::hop::render::ink})};
+  return rt::checked(
+      slg_program::hop::render::Frame{.sky = slg_program::hop::render::sky,
+                                      .eye = slg_program::hop::geom::plus(target, slg_program::hop::render::eye_offset),
+                                      .target = target,
+                                      .time = v.ticks,
+                                      .world = draws,
+                                      .labels = rt::concat(hud, slg_program::hop::render::banner(v.mode))});
 }
 
 // fn hop.render.rgb_text (hop/render.slg:93)
 rt::Text rgb_text(const slg_program::hop::model::Rgb& c) {
-  rt::claim(valid(c), "argument `c`");
   return rt::concat({rt::str(c.r), ",", rt::str(c.g), ",", rt::str(c.b)});
 }
 

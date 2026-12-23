@@ -23,12 +23,8 @@ const slg_program::chess::position::Lawful& opening() {
 // every position of the game, the one on the board last
 // fn chess.game.line (chess/game.slg:21)
 rt::List<slg_program::chess::position::Position> line(program::Machine& ctx) {
-  const auto result = [&]() -> rt::List<slg_program::chess::position::Position> {
-    return rt::concat(rt::map(ctx.world.past, [&](const slg_program::chess::game::Ply& it) { return it.before; }),
-                      rt::List<slg_program::chess::position::Position>{ctx.world.current});
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::concat(rt::map(ctx.world.past, [&](const slg_program::chess::game::Ply& it) { return it.before; }),
+                    rt::List<slg_program::chess::position::Position>{ctx.world.current});
 }
 
 // fn chess.game.verdict (chess/game.slg:24)
@@ -46,31 +42,19 @@ slg_program::chess::ending::Verdict verdict(program::Machine& ctx) {
 // what the side to move may play; nothing once the game is over
 // fn chess.game.choices (chess/game.slg:29)
 rt::List<slg_program::chess::moves::Move> choices(program::Machine& ctx) {
-  const auto result = [&]() -> rt::List<slg_program::chess::moves::Move> {
-    return slg_program::chess::game::verdict(ctx) ==
-                   slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Open{}}
-               ? slg_program::chess::moves::legal(ctx.world.current)
-               : rt::List<slg_program::chess::moves::Move>{};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return slg_program::chess::game::verdict(ctx) ==
+                 slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Open{}}
+             ? slg_program::chess::moves::legal(ctx.world.current)
+             : rt::List<slg_program::chess::moves::Move>{};
 }
 
 // a game may start anywhere the rules make sense
 // rule chess.game.set_up (chess/game.slg:32)
 void set_up(program::Machine& ctx, const slg_program::chess::position::Lawful& p) {
   rt::claim(slg_program::chess::position::valid_lawful(p), "argument `p`");
-  const auto rule = ctx.atomic();
-  slg_program::chess::position::Position value = p;
-  rt::claim(slg_program::chess::position::valid_lawful(value), "a write to chess.game.current");
-  ctx.assign(ctx.world.current, std::move(value));
-  rt::List<slg_program::chess::game::Ply> value_2 = {};
-  rt::claim(std::ranges::all_of(value_2, [](const auto& item) { return valid(item); }), "a write to chess.game.past");
-  ctx.assign(ctx.world.past, std::move(value_2));
-  rt::Option<slg_program::chess::ending::Reason> value_3 = {};
-  rt::claim((!value_3.has_value() || slg_program::chess::ending::valid_claim((*value_3))),
-            "a write to chess.game.claimed");
-  ctx.assign(ctx.world.claimed, std::move(value_3));
+  ctx.assign(ctx.world.current, p);
+  ctx.assign(ctx.world.past, rt::List<slg_program::chess::game::Ply>{});
+  ctx.assign(ctx.world.claimed, rt::Option<slg_program::chess::ending::Reason>{});
 }
 
 // one move by the side to move; the other side is next
@@ -96,16 +80,11 @@ void play(program::Machine& ctx, const slg_program::chess::moves::Move& move) {
 void take_back(program::Machine& ctx) {
   rt::guard(rt::size(ctx.world.past) > 0_i, "NothingToTakeBack");
   const auto rule = ctx.atomic();
-  slg_program::chess::position::Position value = rt::last(ctx.world.past).before;
-  rt::claim(slg_program::chess::position::valid_lawful(value), "a write to chess.game.current");
-  ctx.assign(ctx.world.current, std::move(value));
+  ctx.assign(ctx.world.current, rt::last(ctx.world.past).before);
   ctx.remove_at(ctx.world.past, rt::size(ctx.world.past) - 1_i);
   rt::claim(std::ranges::all_of(ctx.world.past, [](const auto& item) { return valid(item); }),
             "a write to chess.game.past");
-  rt::Option<slg_program::chess::ending::Reason> value_2 = {};
-  rt::claim((!value_2.has_value() || slg_program::chess::ending::valid_claim((*value_2))),
-            "a write to chess.game.claimed");
-  ctx.assign(ctx.world.claimed, std::move(value_2));
+  ctx.assign(ctx.world.claimed, rt::Option<slg_program::chess::ending::Reason>{});
 }
 
 // 9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played
@@ -118,25 +97,18 @@ slg_program::chess::ending::Claim claim_draw(program::Machine& ctx,
            slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Open{}};
   }, "GameOver");
   const auto rule = ctx.atomic();
-  const auto result = [&]() -> slg_program::chess::ending::Reason {
-    rt::List<slg_program::chess::position::Position> seen = slg_program::chess::game::line(ctx);
-    if (before != rt::Option<slg_program::chess::moves::Move>{}) {
-      const auto move = rt::unwrap_or([&] { return before; }, [&] { return rt::fail("Illegal"); });
-      if (!slg_program::chess::moves::allowed(ctx.world.current, move)) {
-        rt::fail("Illegal");
-      }
-      rt::push(seen, slg_program::chess::moves::after(ctx.world.current, move));
+  rt::List<slg_program::chess::position::Position> seen = slg_program::chess::game::line(ctx);
+  if (before != rt::Option<slg_program::chess::moves::Move>{}) {
+    const auto move = rt::unwrap_or([&] { return before; }, [&] { return rt::fail("Illegal"); });
+    if (!slg_program::chess::moves::allowed(ctx.world.current, move)) {
+      rt::fail("Illegal");
     }
-    const auto claim = rt::unwrap_or([&] { return slg_program::chess::ending::claimable(seen); },
-                                     [&] { return rt::fail("NothingToClaim"); });
-    rt::Option<slg_program::chess::ending::Reason> value = rt::some(claim);
-    rt::claim((!value.has_value() || slg_program::chess::ending::valid_claim((*value))),
-              "a write to chess.game.claimed");
-    ctx.assign(ctx.world.claimed, std::move(value));
-    return claim;
-  }();
-  rt::claim(slg_program::chess::ending::valid_claim(result), "the result");
-  return result;
+    rt::push(seen, slg_program::chess::moves::after(ctx.world.current, move));
+  }
+  const auto claim = rt::unwrap_or([&] { return slg_program::chess::ending::claimable(seen); },
+                                   [&] { return rt::fail("NothingToClaim"); });
+  ctx.assign(ctx.world.claimed, rt::some(claim));
+  return claim;
 }
 
 }  // namespace slg_program::chess::game

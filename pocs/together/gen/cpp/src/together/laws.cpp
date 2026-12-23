@@ -8,7 +8,6 @@ namespace slg_program::together::laws {
 
 // fn together.laws.follows (together/laws.slg:23)
 bool follows(const rt::List<slg_program::together::model::Change>& log, const slg_program::together::model::Change& c) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
   const auto mine =
       rt::filter(log, [&](const slg_program::together::model::Change& it) { return it.name.by == c.name.by; });
   return c.name.no == rt::size(mine) + 1_i && slg_program::together::laws::match_act(log, mine, c.act);
@@ -17,7 +16,6 @@ bool follows(const rt::List<slg_program::together::model::Change>& log, const sl
 // fn together.laws.match_act (together/laws.slg:28)
 bool match_act(const rt::List<slg_program::together::model::Change>& log,
                const rt::List<slg_program::together::model::Change>& mine, const slg_program::together::model::Act& a) {
-  rt::claim(std::ranges::all_of(mine, [](const auto& item) { return valid(item); }), "argument `mine`");
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
     const auto erased = std::get<slg_program::together::model::Act::Edit>(a.alt).erased;
     const auto after = std::get<slg_program::together::model::Act::Edit>(a.alt).after;
@@ -47,8 +45,6 @@ bool match_act(const rt::List<slg_program::together::model::Change>& log,
 
 // fn together.laws.typed_it (together/laws.slg:35)
 bool typed_it(const slg_program::together::model::Change& c, const slg_program::together::model::Key& key) {
-  rt::claim(valid(c), "argument `c`");
-  rt::claim(valid(key), "argument `key`");
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
     const auto typed = std::get<slg_program::together::model::Act::Edit>(c.act.alt).typed;
     return c.name == key.of && key.nth < rt::size(typed);
@@ -108,89 +104,67 @@ bool is_from(const slg_program::together::model::Cell& c, const slg_program::tog
 rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>> erasers(
     const rt::List<slg_program::together::model::Change>& log) {
   rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  const auto result = [&]() -> rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>> {
-    rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>> by =
-        rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>>{};
-    rt::claim((std::ranges::all_of(by, [](const auto& entry) { return valid(entry.first); }) &&
-               std::ranges::all_of(by,
-                                   [](const auto& entry) {
-      return std::ranges::all_of(entry.second, [](const auto& item_2) { return valid(item_2); });
-    })),
-              "`by`");
-    for (const auto& c : log) {
-      for (const auto& key : slg_program::together::laws::erased_in(c)) {
-        by.insert_or_assign(key,
-                            rt::set_union(rt::or_else([&] { return rt::at(by, key); },
-                                                      [&] { return rt::Set<slg_program::together::model::Name>{}; }),
-                                          rt::Set<slg_program::together::model::Name>{c.name}));
-      }
-    }
-    return by;
-  }();
-  rt::claim((std::ranges::all_of(result, [](const auto& entry) { return valid(entry.first); }) &&
-             std::ranges::all_of(result,
+  rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>> by =
+      rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>>{};
+  rt::claim((std::ranges::all_of(by, [](const auto& entry) { return valid(entry.first); }) &&
+             std::ranges::all_of(by,
                                  [](const auto& entry) {
     return std::ranges::all_of(entry.second, [](const auto& item_2) { return valid(item_2); });
   })),
-            "the result");
-  return result;
+            "`by`");
+  for (const auto& c : log) {
+    for (const auto& key : slg_program::together::laws::erased_in(c)) {
+      by.insert_or_assign(key, rt::set_union(rt::or_else([&] { return rt::at(by, key); },
+                                                         [&] { return rt::Set<slg_program::together::model::Name>{}; }),
+                                             rt::Set<slg_program::together::model::Name>{c.name}));
+    }
+  }
+  return by;
 }
 
 // fn together.laws.erased_in (together/laws.slg:92)
 rt::List<slg_program::together::model::Key> erased_in(const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
-  const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
-    if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
-      const auto erased = std::get<slg_program::together::model::Act::Edit>(c.act.alt).erased;
-      return erased;
-    }
-    if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
-      return rt::List<slg_program::together::model::Key>{};
-    }
-    if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
-      return rt::List<slg_program::together::model::Key>{};
-    }
-    rt::no_arm(rt::str(c.act));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
+    const auto erased = std::get<slg_program::together::model::Act::Edit>(c.act.alt).erased;
+    return erased;
+  }
+  if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
+    return rt::List<slg_program::together::model::Key>{};
+  }
+  if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
+    return rt::List<slg_program::together::model::Key>{};
+  }
+  rt::no_arm(rt::str(c.act));
 }
 
 // the edits whose last word is that they are undone
 // fn together.laws.undone (together/laws.slg:98)
 rt::Set<slg_program::together::model::Name> undone(const rt::List<slg_program::together::model::Change>& log) {
   rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  const auto result = [&]() -> rt::Set<slg_program::together::model::Name> {
-    rt::Set<slg_program::together::model::Name> gone = rt::Set<slg_program::together::model::Name>{};
-    rt::claim(std::ranges::all_of(gone, [](const auto& item_2) { return valid(item_2); }), "`gone`");
-    for (const auto& c : log) {
-      if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
-      } else if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
-        const auto no = std::get<slg_program::together::model::Act::Undo>(c.act.alt).no;
-        gone.insert(rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no}));
-      } else if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
-        const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
-        gone.erase(rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no}));
-      } else {
-        rt::no_arm(rt::str(c.act));
-      }
+  rt::Set<slg_program::together::model::Name> gone = rt::Set<slg_program::together::model::Name>{};
+  rt::claim(std::ranges::all_of(gone, [](const auto& item_2) { return valid(item_2); }), "`gone`");
+  for (const auto& c : log) {
+    if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
+    } else if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
+      const auto no = std::get<slg_program::together::model::Act::Undo>(c.act.alt).no;
+      gone.insert(rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no}));
+    } else if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
+      const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
+      gone.erase(rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no}));
+    } else {
+      rt::no_arm(rt::str(c.act));
     }
-    return gone;
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
-  return result;
+  }
+  return gone;
 }
 
 // fn together.laws.common (together/laws.slg:124)
 rt::List<slg_program::together::model::Key> common(const rt::List<slg_program::together::model::Cell>& a,
                                                    const rt::List<slg_program::together::model::Cell>& b) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
-    const auto there = rt::map(b, [&](const slg_program::together::model::Cell& it) { return it.key; });
-    return rt::filter(rt::map(a, [&](const slg_program::together::model::Cell& it) { return it.key; }),
-                      [&](const slg_program::together::model::Key& it) { return rt::contains(there, it); });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto there = rt::map(b, [&](const slg_program::together::model::Cell& it) { return it.key; });
+  return rt::filter(rt::map(a, [&](const slg_program::together::model::Cell& it) { return it.key; }),
+                    [&](const slg_program::together::model::Key& it) { return rt::contains(there, it); });
 }
 
 // fn together.laws.still_coming (together/laws.slg:142)

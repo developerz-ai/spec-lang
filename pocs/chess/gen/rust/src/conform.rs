@@ -28,16 +28,6 @@ pub fn list_square(v: &[Int]) -> R<bool> {
     Ok(true)
 }
 
-/// Whether a value is of `List[List[List[Square]]]`.
-pub fn list_list_list_square(v: &[Vec<Vec<Int>>]) -> R<bool> {
-    for x in v {
-        if !list_list_square(x)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 /// Whether a value is of `Board`.
 pub fn board(v: &BTreeMap<Int, crate::chess::board::Piece>) -> R<bool> {
     map_square_piece(v)
@@ -54,11 +44,6 @@ pub fn option_claim(v: &Opt<crate::chess::ending::Reason>) -> R<bool> {
 /// Whether a value is of `Lawful`.
 pub fn lawful(v: &crate::chess::position::Position) -> R<bool> {
     position_where4(v)
-}
-
-/// Whether a value is of `Claim`.
-pub fn claim(v: &crate::chess::ending::Reason) -> R<bool> {
-    reason_where0(v)
 }
 
 /// Whether a value is of `(Int, List[Square])`.
@@ -142,6 +127,11 @@ pub fn position_where4(v: &crate::chess::position::Position) -> R<bool> {
     rt::holds(crate::chess::position::lawful_holds(v))
 }
 
+/// Whether a value is of `Claim`.
+pub fn claim(v: &crate::chess::ending::Reason) -> R<bool> {
+    reason_where0(v)
+}
+
 /// Whether a value is of `0..=63`.
 pub fn range_0_63(v: &Int) -> R<bool> {
     Ok((0..=63).contains(v))
@@ -160,16 +150,6 @@ pub fn reason_where0(v: &crate::chess::ending::Reason) -> R<bool> {
 /// Whether a value is of `Kind where self != Pawn and self != King`.
 pub fn kind_where1(v: &crate::chess::board::Kind) -> R<bool> {
     rt::holds(crate::chess::moves::officer_holds(v))
-}
-
-/// Whether a value is of `List[List[Square]]`.
-pub fn list_list_square(v: &[Vec<Int>]) -> R<bool> {
-    for x in v {
-        if !list_square(x)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 /// Whether a value is of `1..=6`.

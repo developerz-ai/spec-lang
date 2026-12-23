@@ -84,7 +84,6 @@ rt::Text flag_text(bool on) {
 // what a person sees in the cell, and what `&` joins
 // fn sheet.value.text (sheet/value.slg:31)
 rt::Text text(const slg_program::sheet::value_::Value& v) {
-  rt::claim(valid(v), "argument `v`");
   if (std::holds_alternative<slg_program::sheet::value_::Value::Empty>(v.alt)) {
     return ""s;
   }

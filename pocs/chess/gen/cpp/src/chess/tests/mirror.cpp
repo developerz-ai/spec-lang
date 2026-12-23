@@ -7,12 +7,7 @@ namespace slg_program::chess::tests::mirror {
 
 // fn chess.tests.mirror.square (chess/tests/mirror.slg:11)
 slg_program::chess::board::Square square(slg_program::chess::board::Square s) {
-  rt::claim(slg_program::chess::board::valid_square(s), "argument `s`");
-  const auto result = [&]() -> rt::Int {
-    return rt::bxor(s, 56_i);
-  }();
-  rt::claim(slg_program::chess::board::valid_square(result), "the result");
-  return result;
+  return rt::bxor(s, 56_i);
 }
 
 // fn chess.tests.mirror.right (chess/tests/mirror.slg:13)
@@ -37,47 +32,39 @@ slg_program::chess::position::Right right(slg_program::chess::position::Right r)
 // fn chess.tests.mirror.move (chess/tests/mirror.slg:20)
 slg_program::chess::moves::Move move(const slg_program::chess::moves::Move& m) {
   rt::claim(valid(m), "argument `m`");
-  const auto result = [&]() -> slg_program::chess::moves::Move {
-    return rt::checked(slg_program::chess::moves::Move{.from = slg_program::chess::tests::mirror::square(m.from),
-                                                       .to = slg_program::chess::tests::mirror::square(m.to),
-                                                       .promotion = m.promotion});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::chess::moves::Move{.from = slg_program::chess::tests::mirror::square(m.from),
+                                                     .to = slg_program::chess::tests::mirror::square(m.to),
+                                                     .promotion = m.promotion});
 }
 
 // fn chess.tests.mirror.position (chess/tests/mirror.slg:22)
 slg_program::chess::position::Position position(const slg_program::chess::position::Position& p) {
   rt::claim(valid(p), "argument `p`");
-  const auto result = [&]() -> slg_program::chess::position::Position {
-    rt::Map<rt::Int, slg_program::chess::board::Piece> turned = p.board;
-    for (const auto& s : rt::keys(p.board)) {
-      turned.erase(s);
-    }
-    for (const auto& s : rt::keys(p.board)) {
-      const auto piece = rt::at(p.board, s);
-      const auto value = slg_program::chess::tests::mirror::square(s);
-      turned.insert_or_assign(value, slg_program::chess::board::Piece{
-                                         .side = slg_program::chess::board::other(piece.side), .kind = piece.kind});
-    }
-    return [&] {
-      auto changed = p;
-      changed.board = turned;
-      changed.turn = slg_program::chess::board::other(p.turn);
-      changed.rights = rt::set_of(rt::map(rt::list(p.rights), [&](slg_program::chess::position::Right it) {
-        return slg_program::chess::tests::mirror::right(it);
-      }));
-      changed.passed = p.passed == rt::Option<rt::Int>{}
-                           ? rt::Option<rt::Int>{}
-                           : rt::some(slg_program::chess::tests::mirror::square(p.passed.value_or(0_i)));
-      rt::claim(slg_program::chess::board::valid_board(changed.board), "field `board`");
-      rt::claim((!changed.passed.has_value() || slg_program::chess::board::valid_square((*changed.passed))),
-                "field `passed`");
-      return changed;
-    }();
+  rt::Map<rt::Int, slg_program::chess::board::Piece> turned = p.board;
+  for (const auto& s : rt::keys(p.board)) {
+    turned.erase(s);
+  }
+  for (const auto& s : rt::keys(p.board)) {
+    const auto piece = rt::at(p.board, s);
+    const auto value = slg_program::chess::tests::mirror::square(s);
+    turned.insert_or_assign(value, slg_program::chess::board::Piece{
+                                       .side = slg_program::chess::board::other(piece.side), .kind = piece.kind});
+  }
+  return [&] {
+    auto changed = p;
+    changed.board = turned;
+    changed.turn = slg_program::chess::board::other(p.turn);
+    changed.rights = rt::set_of(rt::map(rt::list(p.rights), [&](slg_program::chess::position::Right it) {
+      return slg_program::chess::tests::mirror::right(it);
+    }));
+    changed.passed = p.passed == rt::Option<rt::Int>{}
+                         ? rt::Option<rt::Int>{}
+                         : rt::some(slg_program::chess::tests::mirror::square(p.passed.value_or(0_i)));
+    rt::claim(slg_program::chess::board::valid_board(changed.board), "field `board`");
+    rt::claim((!changed.passed.has_value() || slg_program::chess::board::valid_square((*changed.passed))),
+              "field `passed`");
+    return changed;
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 }  // namespace slg_program::chess::tests::mirror

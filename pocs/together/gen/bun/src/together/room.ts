@@ -32,27 +32,21 @@ export const enough: bigint = 7n;
 
 /** fn desk_of (together/room.slg:29): somebody who has done nothing and heard nothing yet */
 export function deskOf(w: World, who: bigint): desk.Desk {
-  return rt.check(
-    desk.Desk,
-    rt.orElse(
-      () => w.desks.at(who),
-      () => desk.Desk.make([who]),
-    ),
+  return rt.orElse(
+    () => w.desks.at(who),
+    () => desk.Desk.make([who]),
   );
 }
 
 /** fn coming (together/room.slg:32): on their way to somebody: made by others, and not there yet */
 export function coming(w: World, to: bigint): readonly model.Change[] {
-  return rt.check(rt.list(model.Change), desk.lacks(deskOf(w, to), w.sent));
+  return desk.lacks(deskOf(w, to), w.sent);
 }
 
 /** fn come (together/room.slg:35): made by anybody, and there already */
 export function come(w: World, to: bigint): readonly model.Change[] {
   const left = coming(w, to);
-  return rt.check(
-    rt.list(model.Change),
-    w.sent.filter((it: model.Change) => !rt.contains(left, it)),
-  );
+  return w.sent.filter((it: model.Change) => !rt.contains(left, it));
 }
 
 /** rule edit (together/room.slg:41): what a person does shows at once, and the others hear of it when the network likes; past the end of the text the places start again, so that every call is an edit */
@@ -67,7 +61,7 @@ export function edit(w: World, who: bigint, at: bigint, cut: bigint, add: string
     const size = BigInt(shared.shown(d.text).length);
     const from = rt.mod(at, size + 1n);
     const did = desk.edit(d, from, rt.minInt(cut, size - from), add);
-    w.desks = w.desks.set(rt.check(Seat, who), rt.check(desk.Desk, did.desk));
+    w.desks = w.desks.set(rt.check(Seat, who), did.desk);
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
     return null;
   });
@@ -79,7 +73,7 @@ export function undo(w: World, who: bigint): null {
     rt.check(Seat, who, "argument `who`");
     if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
     const did = desk.undo(deskOf(w, who));
-    w.desks = w.desks.set(rt.check(Seat, who), rt.check(desk.Desk, did.desk));
+    w.desks = w.desks.set(rt.check(Seat, who), did.desk);
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
     return null;
   });
@@ -91,7 +85,7 @@ export function redo(w: World, who: bigint): null {
     rt.check(Seat, who, "argument `who`");
     if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
     const did = desk.redo(deskOf(w, who));
-    w.desks = w.desks.set(rt.check(Seat, who), rt.check(desk.Desk, did.desk));
+    w.desks = w.desks.set(rt.check(Seat, who), did.desk);
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
     return null;
   });
@@ -104,7 +98,6 @@ export function bring(w: World, to: bigint, nth: bigint): null {
   if (!(BigInt(coming(w, to).length) > 0n)) rt.fail("NothingComes");
   const some = coming(w, to);
   const value: desk.Desk = desk.hear(deskOf(w, to), rt.at(some, rt.mod(nth, BigInt(some.length))));
-  rt.check(desk.Desk, value);
   w.desks = w.desks.set(rt.check(Seat, to), value);
   return null;
 }
@@ -116,7 +109,6 @@ export function bringAgain(w: World, to: bigint, nth: bigint): null {
   if (!(BigInt(come(w, to).length) > 0n)) rt.fail("NothingCame");
   const some = come(w, to);
   const value: desk.Desk = desk.hear(deskOf(w, to), rt.at(some, rt.mod(nth, BigInt(some.length))));
-  rt.check(desk.Desk, value);
   w.desks = w.desks.set(rt.check(Seat, to), value);
   return null;
 }
@@ -127,7 +119,6 @@ export function bringAll(w: World, to: bigint): null {
   const value: desk.Desk = rt.fold(coming(w, to).toReversed(), deskOf(w, to), (d: desk.Desk, c: model.Change) =>
     desk.hear(d, c),
   );
-  rt.check(desk.Desk, value);
   w.desks = w.desks.set(rt.check(Seat, to), value);
   return null;
 }

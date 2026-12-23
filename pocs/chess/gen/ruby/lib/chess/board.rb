@@ -72,7 +72,7 @@ module Chess
     def self.at(file, rank)
       Spec::Type.range(0, 7).check(file, "argument `file`")
       Spec::Type.range(0, 7).check(rank, "argument `rank`")
-      Square.check(rank * 8 + file, "the result")
+      rank * 8 + file
     end
 
     # fn room (chess/board.slg:28)
@@ -102,12 +102,9 @@ module Chess
 
     # fn lines (chess/board.slg:44)
     def self.lines(steps, most)
-      Spec::Type.list(Spec::Type.list(Spec::Type.list(Square))).check(
-        Spec::Ranges.list((0..63)).map do |s|
-          steps.map { |it| line(s, it, most) }.select { |it| it.size > 0 }
-        end,
-        "the result"
-      )
+      Spec::Ranges.list((0..63)).map do |s|
+        steps.map { |it| line(s, it, most) }.select { |it| it.size > 0 }
+      end
     end
 
     # const straight_steps (chess/board.slg:47)
@@ -207,29 +204,20 @@ module Chess
     # @why where a pawn takes
     def self.pawn_takes(from, side)
       Square.check(from, "argument `from`")
-      Spec::Type.list(Square).check(
-        side == Side::White ? Spec::Lists.at(white_pawns, from) : Spec::Lists.at(black_pawns, from),
-        "the result"
-      )
+      side == Side::White ? Spec::Lists.at(white_pawns, from) : Spec::Lists.at(black_pawns, from)
     end
 
     # fn seen (chess/board.slg:89)
     # @why of a line, what a piece sees: up to the first piece, that one included
     def self.seen(b, way)
-      Spec::Type.list(Square).check(way, "argument `way`")
-      Spec::Type.list(Square).check(
-        begin
-          subject = Spec::Lists.position(way) { |it| b.key?(it) }
-          case subject
-          when Spec::NONE
-            way
-          when Spec::Some
-            i = subject.value
-            Spec::Lists.take(way, i + 1)
-          end
-        end,
-        "the result"
-      )
+      subject = Spec::Lists.position(way) { |it| b.key?(it) }
+      case subject
+      when Spec::NONE
+        way
+      when Spec::Some
+        i = subject.value
+        Spec::Lists.take(way, i + 1)
+      end
     end
 
     # fn meets (chess/board.slg:95)
@@ -250,7 +238,6 @@ module Chess
     # @why looks from the square outwards, as a piece standing there would: what it meets that moves the same way meets it
     def self.attacked(b, s, by)
       Board.check(b, "argument `b`")
-      Square.check(s, "argument `s`")
       Spec::Lists.at(knights, s).any? do |it|
         Spec::Maps.get(b, it) == Spec::Some.new(Piece.new(side: by, kind: Kind::Knight))
       end ||

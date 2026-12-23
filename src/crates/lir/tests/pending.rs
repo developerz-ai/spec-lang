@@ -290,6 +290,7 @@ fn a_statement_or_a_pattern_is_named_by_its_form() {
         path: vec![PlaceStep::ArrayIndex(*one())],
         ty: LTy::Int,
         check: None,
+        trusted: false,
         key: None,
         around: Vec::new(),
     };
@@ -377,6 +378,7 @@ fn whole() -> Place {
         path: Vec::new(),
         ty: LTy::Int,
         check: Some(DTy::Int),
+        trusted: false,
         key: None,
         around: Vec::new(),
     }

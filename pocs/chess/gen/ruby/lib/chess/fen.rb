@@ -76,7 +76,6 @@ module Chess
     # fn row_text (chess/fen.slg:47)
     # @why a run of empty squares is one digit
     def self.row_text(b, rank)
-      Spec::Type.range(0, 7).check(rank, "argument `rank`")
       ones = Spec::Ranges.list((0..7)).map do |file|
         subject = Spec::Maps.get(b, Chess::Board.at(file, rank))
         case subject

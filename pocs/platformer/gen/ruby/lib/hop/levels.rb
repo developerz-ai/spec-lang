@@ -101,9 +101,6 @@ module Hop
     end
 
     # fn level (hop/levels.slg:76)
-    def self.level(n)
-      LevelNo.check(n, "argument `n`")
-      n == 1 ? meadow : ridge
-    end
+    def self.level(n) = n == 1 ? meadow : ridge
   end
 end

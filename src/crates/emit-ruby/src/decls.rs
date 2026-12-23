@@ -51,7 +51,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m && !f.is_generic()) {
         let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
         let does = Prologue { params: &f.params, guards: &f.guards, turn, atomic: false, task: false };
-        let mut text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
+        let mut text = callable(g, &f.info, &does, &f.body, f.asks())?;
         if let Some(size) = f.memo {
             text.push_str(&format!("\nSpec.memo(self, :{}, {size})", g.names.method(&f.info)));
         }
@@ -63,7 +63,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         let atomic = !task && facts.commit(id) == Commit::Undo;
         let turn = facts.is_recursive(Callee::Rule(id));
         let does = Prologue { params: &r.params, guards: &r.guards, turn, atomic, task };
-        let text = callable(g, &r.info, &does, &r.body, r.result_check.as_ref())?;
+        let text = callable(g, &r.info, &does, &r.body, r.asks())?;
         decls.push((r.info.span.lo, file.declared("rule", &r.info, &text)));
     }
     for l in lir.laws.iter().filter(|l| l.info.module == m) {

@@ -20,7 +20,7 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
         )
         .list()) {
         if (rt.equal(to, start)) {
-          return rt.check(rt.list(cell.Cell), way);
+          return way;
         }
         if (!met.has(to)) {
           met = met.insert(to);
@@ -30,5 +30,5 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
     }
     ways = longer;
   }
-  return rt.check(rt.list(cell.Cell), []);
+  return [];
 }

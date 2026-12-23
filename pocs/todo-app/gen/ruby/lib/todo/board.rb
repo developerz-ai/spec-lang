@@ -43,7 +43,7 @@ module Todo
         )
         self.next_no = Todo::Model::TaskNo.check(Spec.int(no + 1), "a write to todo.board.next_no")
         Spec.effect("cli.out", :line, "added #{no}")
-        Todo::Model::TaskNo.check(no, "the result")
+        no
       end
     end
 

@@ -90,17 +90,13 @@ rt::Text said(const slg_program::chess::position::Position& p, const rt::List<sl
 rt::Option<slg_program::chess::moves::Move> meant(const slg_program::chess::position::Position& p,
                                                   const rt::List<slg_program::chess::moves::Move>& may,
                                                   const rt::Text& t) {
-  const auto result = [&]() -> rt::Option<slg_program::chess::moves::Move> {
-    return rt::find(rt::filter(may,
-                               [&](const slg_program::chess::moves::Move& it) {
-      return rt::contains(t, slg_program::chess::fen::square_name(it.to)) || rt::starts_with(t, "O-O"s);
-    }),
-                    [&](const slg_program::chess::moves::Move& it) {
-      return slg_program::chess::notation::by_squares(it) == t || slg_program::chess::notation::said(p, may, it) == t;
-    });
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  return rt::find(rt::filter(may,
+                             [&](const slg_program::chess::moves::Move& it) {
+    return rt::contains(t, slg_program::chess::fen::square_name(it.to)) || rt::starts_with(t, "O-O"s);
+  }),
+                  [&](const slg_program::chess::moves::Move& it) {
+    return slg_program::chess::notation::by_squares(it) == t || slg_program::chess::notation::said(p, may, it) == t;
+  });
 }
 
 }  // namespace slg_program::chess::notation

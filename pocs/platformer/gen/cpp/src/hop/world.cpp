@@ -85,17 +85,13 @@ rt::Text summary(program::Machine& ctx) {
 
 // fn hop.world.view (hop/world.slg:221)
 slg_program::hop::world::View view(program::Machine& ctx) {
-  const auto result = [&]() -> slg_program::hop::world::View {
-    return rt::checked(slg_program::hop::world::View{.stage = ctx.world.stage,
-                                                     .ticks = ctx.world.ticks,
-                                                     .player = ctx.world.player,
-                                                     .taken = ctx.world.taken,
-                                                     .crawlers = rt::values(ctx.world.crawlers),
-                                                     .lives = ctx.world.lives,
-                                                     .mode = ctx.world.mode});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::world::View{.stage = ctx.world.stage,
+                                                   .ticks = ctx.world.ticks,
+                                                   .player = ctx.world.player,
+                                                   .taken = ctx.world.taken,
+                                                   .crawlers = rt::values(ctx.world.crawlers),
+                                                   .lives = ctx.world.lives,
+                                                   .mode = ctx.world.mode});
 }
 
 // every level starts the same way: three lives, nothing taken, every crawler home
@@ -104,27 +100,15 @@ void start(program::Machine& ctx, slg_program::hop::levels::LevelNo level) {
   rt::claim(slg_program::hop::levels::valid_level_no(level), "argument `level`");
   const auto rule = ctx.atomic();
   const auto l = slg_program::hop::levels::level(level);
-  slg_program::hop::model::Level value = l;
-  rt::claim(valid(value), "a write to hop.world.stage");
-  ctx.assign(ctx.world.stage, std::move(value));
+  ctx.assign(ctx.world.stage, l);
   ctx.assign(ctx.world.ticks, 0_i);
-  slg_program::hop::model::Player value_2 = rt::checked(slg_program::hop::model::Player{.at = l.start});
-  rt::claim(valid(value_2), "a write to hop.world.player");
-  ctx.assign(ctx.world.player, std::move(value_2));
+  ctx.assign(ctx.world.player, rt::checked(slg_program::hop::model::Player{.at = l.start}));
   ctx.assign(ctx.world.taken, rt::Set<rt::Int>{});
-  rt::Map<rt::Int, slg_program::hop::model::Crawler> value_3 = {};
-  rt::claim((std::ranges::all_of(value_3, [](const auto& entry) { return valid(entry.second); })),
-            "a write to hop.world.crawlers");
-  ctx.assign(ctx.world.crawlers, std::move(value_3));
+  ctx.assign(ctx.world.crawlers, rt::Map<rt::Int, slg_program::hop::model::Crawler>{});
   for (const auto& c : l.crawlers) {
-    slg_program::hop::model::Crawler value_4 = c;
-    const auto key = c.no;
-    rt::claim(valid(value_4), "a write to hop.world.crawlers");
-    ctx.put(ctx.world.crawlers, key, std::move(value_4));
+    ctx.put(ctx.world.crawlers, c.no, c);
   }
-  rt::Int value_4 = 3_i;
-  rt::claim((value_4 >= 0_i && value_4 <= 3_i), "a write to hop.world.lives");
-  ctx.assign(ctx.world.lives, std::move(value_4));
+  ctx.assign(ctx.world.lives, 3_i);
   ctx.assign(ctx.world.mode, slg_program::hop::model::Mode::Playing);
   ctx.use(ctx.out).line(rt::concat({"0 level ", l.name}));
 }
@@ -138,9 +122,7 @@ void lose(program::Machine& ctx, const rt::Text& why) {
   rt::Int value = ctx.world.lives - 1_i;
   rt::claim((value >= 0_i && value <= 3_i), "a write to hop.world.lives");
   ctx.assign(ctx.world.lives, std::move(value));
-  slg_program::hop::model::Player value_2 = rt::checked(slg_program::hop::model::Player{.at = ctx.world.stage.start});
-  rt::claim(valid(value_2), "a write to hop.world.player");
-  ctx.assign(ctx.world.player, std::move(value_2));
+  ctx.assign(ctx.world.player, rt::checked(slg_program::hop::model::Player{.at = ctx.world.stage.start}));
   if (ctx.world.lives == 0_i) {
     ctx.assign(ctx.world.mode, slg_program::hop::model::Mode::Lost);
     ctx.use(ctx.out).line(rt::concat({rt::str(ctx.world.ticks), " lost"}));
@@ -206,21 +188,17 @@ void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
   if (f.grounded && !was.grounded) {
     ctx.use(ctx.out).line(rt::concat({rt::str(t), " land"}));
   }
-  slg_program::hop::model::Player value = rt::checked(slg_program::hop::model::Player{
-      .at = at,
-      .vel = rt::checked(slg_program::hop::geom::Vec3{.x = sx.vel, .y = f.vel, .z = sz.vel}),
-      .grounded = f.grounded,
-      .coyote = f.grounded ? slg_program::hop::physics::coyote_ticks : rt::max(coyote - 1_i, 0_i),
-      .jump_held = pad.jump,
-      .riding = f.riding,
-      .yaw = slg_program::hop::physics::facing(pad, was.yaw)});
-  rt::claim(valid(value), "a write to hop.world.player");
-  ctx.assign(ctx.world.player, std::move(value));
+  ctx.assign(ctx.world.player,
+             rt::checked(slg_program::hop::model::Player{
+                 .at = at,
+                 .vel = rt::checked(slg_program::hop::geom::Vec3{.x = sx.vel, .y = f.vel, .z = sz.vel}),
+                 .grounded = f.grounded,
+                 .coyote = f.grounded ? slg_program::hop::physics::coyote_ticks : rt::max(coyote - 1_i, 0_i),
+                 .jump_held = pad.jump,
+                 .riding = f.riding,
+                 .yaw = slg_program::hop::physics::facing(pad, was.yaw)}));
   for (const auto& c : rt::values(ctx.world.crawlers)) {
-    slg_program::hop::model::Crawler value_2 = slg_program::hop::physics::patrol(c);
-    const auto key = c.no;
-    rt::claim(valid(value_2), "a write to hop.world.crawlers");
-    ctx.put(ctx.world.crawlers, key, std::move(value_2));
+    ctx.put(ctx.world.crawlers, c.no, slg_program::hop::physics::patrol(c));
   }
   for (const auto& g : ctx.world.stage.gems) {
     if (!rt::contains(ctx.world.taken, g.no) &&
@@ -239,7 +217,7 @@ void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
         ctx.erase(ctx.world.crawlers, c.no);
         rt::claim((std::ranges::all_of(ctx.world.crawlers, [](const auto& entry) { return valid(entry.second); })),
                   "a write to hop.world.crawlers");
-        slg_program::hop::model::Player value_2 = [&] {
+        ctx.assign(ctx.world.player, [&] {
           auto changed = ctx.world.player;
           changed.vel = [&] {
             auto changed_2 = ctx.world.player.vel;
@@ -251,9 +229,7 @@ void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
           changed.riding = {};
           rt::claim(valid(changed.vel), "field `vel`");
           return changed;
-        }();
-        rt::claim(valid(value_2), "a write to hop.world.player");
-        ctx.assign(ctx.world.player, std::move(value_2));
+        }());
         ctx.use(ctx.out).line(rt::concat({rt::str(t), " stomp ", rt::str(c.no)}));
       } else {
         slg_program::hop::world::lose(ctx, "hit"s);

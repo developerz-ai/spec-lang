@@ -19,18 +19,14 @@ bool valid(const Step& value) {
 // fn raft.tests.middle.moves (raft/tests/middle.slg:13)
 rt::List<slg_program::raft::cluster::Move> moves(
     const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps) {
-  const auto result = [&]() -> rt::List<slg_program::raft::cluster::Move> {
-    return rt::flat_map(steps, [&](const rt::List<slg_program::raft::tests::middle::Step>& some) {
-      return rt::flat_map(some, [&](const slg_program::raft::tests::middle::Step& s) {
-        return rt::concat(rt::List<slg_program::raft::cluster::Move>{s.what}, rt::map(s.arrivals, [&](rt::Int n) {
-          return rt::checked(
-              slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Deliver{.n = n, .keep = false}});
-        }));
-      });
+  return rt::flat_map(steps, [&](const rt::List<slg_program::raft::tests::middle::Step>& some) {
+    return rt::flat_map(some, [&](const slg_program::raft::tests::middle::Step& s) {
+      return rt::concat(rt::List<slg_program::raft::cluster::Move>{s.what}, rt::map(s.arrivals, [&](rt::Int n) {
+        return rt::checked(
+            slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Deliver{.n = n, .keep = false}});
+      }));
     });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  });
 }
 
 // figure 3, asked after every move

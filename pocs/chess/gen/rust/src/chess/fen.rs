@@ -110,10 +110,6 @@ pub fn square_name(s: Int) -> R<String> {
 ///
 /// Fn `chess.fen.row_text`, `chess/fen.slg:47`.
 pub fn row_text(b: &BTreeMap<Int, crate::chess::board::Piece>, rank: Int) -> R<String> {
-    rt::claim(
-        crate::conform::range_0_7(&rank)?,
-        "argument `rank` of chess.fen.row_text",
-    )?;
     let ones: String = rt::list::map(
             &(Range {
                 lo: 0,

@@ -45,7 +45,6 @@ export function middle(s: bigint): bigint {
 
 /** fn place (chess/search.slg:33): pieces want the middle, pawns want the last rank, and the king wants neither while there is a queen to fear */
 export function place(k: board.Kind, s: bigint, side: board.Side): bigint {
-  rt.check(board.Square, s, "argument `s`");
   if (k.kind === "Pawn") {
     return rt.add(
       rt.mul(6n, side.kind === "White" ? board.rankOf(s) : rt.sub(7n, board.rankOf(s))),
@@ -82,7 +81,6 @@ export function weigh(p: chessPosition.Position): bigint {
 
 /** fn gain (chess/search.slg:50) */
 export function gain(p: chessPosition.Position, m: moves.Move): bigint {
-  rt.check(moves.Move, m, "argument `m`");
   let taken: bigint;
   const subject = p.board.get(m.to);
   if (subject.kind === "none") {
@@ -106,11 +104,7 @@ export function gain(p: chessPosition.Position, m: moves.Move): bigint {
 
 /** fn eager (chess/search.slg:61): the dearest prize for the cheapest man first: the sooner a good move is seen, the more can be left out */
 export function eager(p: chessPosition.Position, choices: readonly moves.Move[]): readonly moves.Move[] {
-  rt.check(rt.list(moves.Move), choices, "argument `choices`");
-  return rt.check(
-    rt.list(moves.Move),
-    rt.sortBy(choices, (m: moves.Move) => gain(p, m), rt.int, true),
-  );
+  return rt.sortBy(choices, (m: moves.Move) => gain(p, m), rt.int, true);
 }
 
 /** fn quiet_value (chess/search.slg:68): weighs only when nobody is about to take something: a queen that is taken next move is not a queen up */
@@ -158,7 +152,6 @@ export function worth(p: chessPosition.Position, depth: bigint): bigint {
 /** fn best (chess/search.slg:99): the first of the best moves, in the order they are looked at; none when there is no move */
 export function best(p: chessPosition.Position, depth: bigint): rt.Option<moves.Move> {
   rt.check(chessPosition.Position, p, "argument `p`");
-  rt.check(Depth, depth, "argument `depth`");
   let chosen: rt.Option<moves.Move> = rt.check(rt.option(moves.Move), rt.none);
   let most: bigint = 2n * lost;
   for (const m of eager(p, moves.legal(p))) {
@@ -168,5 +161,5 @@ export function best(p: chessPosition.Position, depth: bigint): rt.Option<moves.
       chosen = rt.some(m);
     }
   }
-  return rt.check(rt.option(moves.Move), chosen);
+  return chosen;
 }

@@ -65,7 +65,6 @@ pub fn sentence(
 
 /// Fn `chess.render.row`, `chess/render.slg:31`.
 pub fn row(p: &crate::chess::position::Position, rank: Int) -> R<String> {
-    rt::claim(crate::conform::range_0_7(&rank)?, "argument `rank` of chess.render.row")?;
     Ok(
         rt::list::map(
                 &(Range {

@@ -58,7 +58,6 @@ bool has(const rt::Map<slg_program::together::model::Site, slg_program::together
 // none or one
 // fn together.shared.listed (together/shared.slg:31)
 rt::List<slg_program::together::model::Key> listed(const rt::Option<slg_program::together::model::Key>& key) {
-  rt::claim((!key.has_value() || valid((*key))), "argument `key`");
   const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
     if (key.has_value()) {
       const auto k = *key;
@@ -76,24 +75,20 @@ rt::List<slg_program::together::model::Key> listed(const rt::Option<slg_program:
 // the characters a change speaks of
 // fn together.shared.names (together/shared.slg:37)
 rt::List<slg_program::together::model::Key> names(const slg_program::together::model::Act& a) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Key> {
-    if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
-      const auto erased = std::get<slg_program::together::model::Act::Edit>(a.alt).erased;
-      const auto after = std::get<slg_program::together::model::Act::Edit>(a.alt).after;
-      const auto before = std::get<slg_program::together::model::Act::Edit>(a.alt).before;
-      return rt::concat(rt::concat(erased, slg_program::together::shared::listed(after)),
-                        slg_program::together::shared::listed(before));
-    }
-    if (std::holds_alternative<slg_program::together::model::Act::Undo>(a.alt)) {
-      return rt::List<slg_program::together::model::Key>{};
-    }
-    if (std::holds_alternative<slg_program::together::model::Act::Redo>(a.alt)) {
-      return rt::List<slg_program::together::model::Key>{};
-    }
-    rt::no_arm(rt::str(a));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
+    const auto erased = std::get<slg_program::together::model::Act::Edit>(a.alt).erased;
+    const auto after = std::get<slg_program::together::model::Act::Edit>(a.alt).after;
+    const auto before = std::get<slg_program::together::model::Act::Edit>(a.alt).before;
+    return rt::concat(rt::concat(erased, slg_program::together::shared::listed(after)),
+                      slg_program::together::shared::listed(before));
+  }
+  if (std::holds_alternative<slg_program::together::model::Act::Undo>(a.alt)) {
+    return rt::List<slg_program::together::model::Key>{};
+  }
+  if (std::holds_alternative<slg_program::together::model::Act::Redo>(a.alt)) {
+    return rt::List<slg_program::together::model::Key>{};
+  }
+  rt::no_arm(rt::str(a));
 }
 
 // a change can be taken in when what it speaks of is there, and the change before it by the same hand
@@ -111,8 +106,6 @@ bool is_next(const rt::Map<slg_program::together::model::Site, slg_program::toge
 // fn together.shared.is_shown (together/shared.slg:48)
 bool is_shown(const rt::Set<slg_program::together::model::Name>& taken_back,
               const slg_program::together::model::Cell& c) {
-  rt::claim(std::ranges::all_of(taken_back, [](const auto& item) { return valid(item); }), "argument `taken_back`");
-  rt::claim(valid(c), "argument `c`");
   return !rt::contains(taken_back, c.key.of) &&
          rt::all(rt::list(c.erased_by),
                  [&](const slg_program::together::model::Name& it) { return rt::contains(taken_back, it); });
@@ -121,14 +114,10 @@ bool is_shown(const rt::Set<slg_program::together::model::Name>& taken_back,
 // what a person reads
 // fn together.shared.shown (together/shared.slg:52)
 rt::List<slg_program::together::model::Cell> shown(const slg_program::together::shared::Shared& s) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
-    const auto taken_back = s.taken_back;
-    return rt::filter(s.line, [&](const slg_program::together::model::Cell& it) {
-      return slg_program::together::shared::is_shown(taken_back, it);
-    });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto taken_back = s.taken_back;
+  return rt::filter(s.line, [&](const slg_program::together::model::Cell& it) {
+    return slg_program::together::shared::is_shown(taken_back, it);
+  });
 }
 
 // what a person reads, as one text
@@ -152,56 +141,41 @@ rt::List<slg_program::together::model::Cell> cells(const slg_program::together::
                                                    const rt::Text& typed,
                                                    const rt::Option<slg_program::together::model::Key>& after,
                                                    const rt::Option<slg_program::together::model::Key>& before) {
-  rt::claim((!after.has_value() || valid((*after))), "argument `after`");
-  rt::claim((!before.has_value() || valid((*before))), "argument `before`");
-  const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
-    const auto letters = slg_program::together::shared::chars(typed);
-    return rt::map(rt::list(rt::Range{0_i, rt::size(letters), false}), [&](rt::Int i) {
-      return rt::checked(slg_program::together::model::Cell{
-          .key = rt::checked(slg_program::together::model::Key{.of = name, .nth = i}),
-          .char_ = rt::at(letters, i),
-          .after =
-              i == 0_i ? after : rt::some(rt::checked(slg_program::together::model::Key{.of = name, .nth = i - 1_i})),
-          .before = before});
-    });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  const auto letters = slg_program::together::shared::chars(typed);
+  return rt::map(rt::list(rt::Range{0_i, rt::size(letters), false}), [&](rt::Int i) {
+    return rt::checked(slg_program::together::model::Cell{
+        .key = rt::checked(slg_program::together::model::Key{.of = name, .nth = i}),
+        .char_ = rt::at(letters, i),
+        .after =
+            i == 0_i ? after : rt::some(rt::checked(slg_program::together::model::Key{.of = name, .nth = i - 1_i})),
+        .before = before});
+  });
 }
 
 // nobody can have typed inside a run before it came, so it goes in as one piece
 // fn together.shared.insert (together/shared.slg:75)
 rt::List<slg_program::together::model::Cell> insert(const rt::List<slg_program::together::model::Cell>& line,
                                                     const rt::List<slg_program::together::model::Cell>& run) {
-  const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
-    if (rt::size(run) == 0_i) {
-      return line;
-    }
-    const auto at = slg_program::together::place::place(line, rt::first(run));
-    return rt::concat(rt::concat(rt::take(line, at), run), rt::drop(line, at));
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  if (rt::size(run) == 0_i) {
+    return line;
+  }
+  const auto at = slg_program::together::place::place(line, rt::first(run));
+  return rt::concat(rt::concat(rt::take(line, at), run), rt::drop(line, at));
 }
 
 // fn together.shared.erase (together/shared.slg:82)
 rt::List<slg_program::together::model::Cell> erase(const rt::List<slg_program::together::model::Cell>& line,
                                                    const rt::List<slg_program::together::model::Key>& keys,
                                                    const slg_program::together::model::Name& by) {
-  rt::claim(std::ranges::all_of(keys, [](const auto& item) { return valid(item); }), "argument `keys`");
-  const auto result = [&]() -> rt::List<slg_program::together::model::Cell> {
-    return rt::size(keys) == 0_i ? line : rt::map(line, [&](const slg_program::together::model::Cell& c) {
-      return rt::contains(keys, c.key) ? [&] {
-        auto changed = c;
-        changed.erased_by = rt::set_union(c.erased_by, rt::Set<slg_program::together::model::Name>{by});
-        rt::claim(std::ranges::all_of(changed.erased_by, [](const auto& item_2) { return valid(item_2); }),
-                  "field `erased_by`");
-        return changed;
-      }() : c;
-    });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
-  return result;
+  return rt::size(keys) == 0_i ? line : rt::map(line, [&](const slg_program::together::model::Cell& c) {
+    return rt::contains(keys, c.key) ? [&] {
+      auto changed = c;
+      changed.erased_by = rt::set_union(c.erased_by, rt::Set<slg_program::together::model::Name>{by});
+      rt::claim(std::ranges::all_of(changed.erased_by, [](const auto& item) { return valid(item); }),
+                "field `erased_by`");
+      return changed;
+    }() : c;
+  });
 }
 
 // fn together.shared.take_in (together/shared.slg:86)
@@ -209,75 +183,68 @@ slg_program::together::shared::Shared take_in(const slg_program::together::share
                                               const slg_program::together::model::Change& c) {
   rt::claim(valid(s), "argument `s`");
   rt::claim(valid(c), "argument `c`");
-  const auto result = [&]() -> slg_program::together::shared::Shared {
-    rt::Map<rt::Int, rt::Int> heard = s.heard;
-    heard.insert_or_assign(c.name.by, c.name.no);
-    const auto next = [&] {
-      auto changed = s;
-      changed.heard = heard;
-      rt::claim((std::ranges::all_of(changed.heard,
-                                     [](const auto& entry) {
-        return slg_program::together::model::valid_site(entry.first);
-      }) && std::ranges::all_of(changed.heard,
-                                [](const auto& entry) {
-        return slg_program::together::model::valid_no(entry.second);
-      })),
-                "field `heard`");
-      return changed;
-    }();
-    return [&]() -> slg_program::together::shared::Shared {
-      if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
-        const auto erased = std::get<slg_program::together::model::Act::Edit>(c.act.alt).erased;
-        const auto typed = std::get<slg_program::together::model::Act::Edit>(c.act.alt).typed;
-        const auto after = std::get<slg_program::together::model::Act::Edit>(c.act.alt).after;
-        const auto before = std::get<slg_program::together::model::Act::Edit>(c.act.alt).before;
-        return [&] {
-          auto changed = next;
-          changed.line = [&]() -> rt::List<slg_program::together::model::Cell> {
-            const auto arg = slg_program::together::shared::erase(s.line, erased, c.name);
-            return slg_program::together::shared::insert(
-                arg, slg_program::together::shared::cells(c.name, typed, after, before));
-          }();
-          rt::claim(std::ranges::all_of(changed.line, [](const auto& item) { return valid(item); }), "field `line`");
-          return changed;
-        }();
-      }
-      if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
-        const auto no = std::get<slg_program::together::model::Act::Undo>(c.act.alt).no;
-        return [&] {
-          auto changed = next;
-          changed.taken_back = rt::set_union(
-              s.taken_back, rt::Set<slg_program::together::model::Name>{
-                                rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no})});
-          rt::claim(std::ranges::all_of(changed.taken_back, [](const auto& item) { return valid(item); }),
-                    "field `taken_back`");
-          return changed;
-        }();
-      }
-      if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
-        const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
-        return [&] {
-          auto changed = next;
-          changed.taken_back = rt::difference(
-              s.taken_back, rt::Set<slg_program::together::model::Name>{
-                                rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no})});
-          rt::claim(std::ranges::all_of(changed.taken_back, [](const auto& item) { return valid(item); }),
-                    "field `taken_back`");
-          return changed;
-        }();
-      }
-      rt::no_arm(rt::str(c.act));
-    }();
+  rt::Map<rt::Int, rt::Int> heard = s.heard;
+  heard.insert_or_assign(c.name.by, c.name.no);
+  const auto next = [&] {
+    auto changed = s;
+    changed.heard = heard;
+    rt::claim((std::ranges::all_of(changed.heard,
+                                   [](const auto& entry) {
+      return slg_program::together::model::valid_site(entry.first);
+    }) && std::ranges::all_of(changed.heard,
+                              [](const auto& entry) { return slg_program::together::model::valid_no(entry.second); })),
+              "field `heard`");
+    return changed;
   }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return [&]() -> slg_program::together::shared::Shared {
+    if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
+      const auto erased = std::get<slg_program::together::model::Act::Edit>(c.act.alt).erased;
+      const auto typed = std::get<slg_program::together::model::Act::Edit>(c.act.alt).typed;
+      const auto after = std::get<slg_program::together::model::Act::Edit>(c.act.alt).after;
+      const auto before = std::get<slg_program::together::model::Act::Edit>(c.act.alt).before;
+      return [&] {
+        auto changed = next;
+        changed.line = [&]() -> rt::List<slg_program::together::model::Cell> {
+          const auto arg = slg_program::together::shared::erase(s.line, erased, c.name);
+          return slg_program::together::shared::insert(
+              arg, slg_program::together::shared::cells(c.name, typed, after, before));
+        }();
+        rt::claim(std::ranges::all_of(changed.line, [](const auto& item) { return valid(item); }), "field `line`");
+        return changed;
+      }();
+    }
+    if (std::holds_alternative<slg_program::together::model::Act::Undo>(c.act.alt)) {
+      const auto no = std::get<slg_program::together::model::Act::Undo>(c.act.alt).no;
+      return [&] {
+        auto changed = next;
+        changed.taken_back = rt::set_union(
+            s.taken_back, rt::Set<slg_program::together::model::Name>{
+                              rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no})});
+        rt::claim(std::ranges::all_of(changed.taken_back, [](const auto& item) { return valid(item); }),
+                  "field `taken_back`");
+        return changed;
+      }();
+    }
+    if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
+      const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
+      return [&] {
+        auto changed = next;
+        changed.taken_back = rt::difference(
+            s.taken_back, rt::Set<slg_program::together::model::Name>{
+                              rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no})});
+        rt::claim(std::ranges::all_of(changed.taken_back, [](const auto& item) { return valid(item); }),
+                  "field `taken_back`");
+        return changed;
+      }();
+    }
+    rt::no_arm(rt::str(c.act));
+  }();
 }
 
 // a change may come twice, and before what it needs: then it waits, and every change that comes may let others in
 // fn together.shared.hear (together/shared.slg:100)
 slg_program::together::shared::Shared hear(const slg_program::together::shared::Shared& s,
                                            const slg_program::together::model::Change& c) {
-  rt::claim(valid(c), "argument `c`");
   const auto result = [&]() -> slg_program::together::shared::Shared {
     if (slg_program::together::shared::has(s.heard, c.name)) {
       return s;

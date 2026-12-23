@@ -10,7 +10,7 @@ import * as wire from "./wire.ts";
 export function done(w: World, turn: server.Turn): null {
   return rt.atomic(w, () => {
     rt.check(server.Turn, turn, "argument `turn`");
-    w.here = rt.check(model.Server, turn.now);
+    w.here = turn.now;
     for (const m of turn.says) {
       w.fx.out.line(wire.written(m));
     }
@@ -22,8 +22,8 @@ export function done(w: World, turn: server.Turn): null {
 export function start(w: World, no: bigint): null {
   return rt.atomic(w, () => {
     rt.check(model.ServerNo, no, "argument `no`");
-    w.me = rt.check(model.ServerNo, no);
-    w.here = rt.check(model.Server, server.restart(w.here));
+    w.me = no;
+    w.here = server.restart(w.here);
     return null;
   });
 }

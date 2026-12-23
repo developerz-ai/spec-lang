@@ -9,14 +9,12 @@ import * as shared from "./shared.ts";
 
 /** fn follows (together/laws.slg:23) */
 export function follows(log: readonly model.Change[], c: model.Change): boolean {
-  rt.check(rt.list(model.Change), log, "argument `log`");
   const mine = log.filter((it: model.Change) => it.name.by === c.name.by);
   return c.name.no === BigInt(mine.length) + 1n && matchAct(log, mine, c.act);
 }
 
 /** fn match_act (together/laws.slg:28) */
 export function matchAct(log: readonly model.Change[], mine: readonly model.Change[], a: model.Act): boolean {
-  rt.check(rt.list(model.Change), mine, "argument `mine`");
   if (a.kind === "Edit") {
     const erased = a.erased;
     const after = a.after;
@@ -38,8 +36,6 @@ export function matchAct(log: readonly model.Change[], mine: readonly model.Chan
 
 /** fn typed_it (together/laws.slg:35) */
 export function typedIt(c: model.Change, key: model.Key): boolean {
-  rt.check(model.Change, c, "argument `c`");
-  rt.check(model.Key, key, "argument `key`");
   const subject = c.act;
   if (subject.kind === "Edit") {
     const typed = subject.typed;
@@ -116,7 +112,7 @@ export function erasers(log: readonly model.Change[]): rt.OrdMap<model.Key, rt.O
       );
     }
   }
-  return rt.check(rt.map(model.Key, rt.set(model.Name)), by);
+  return by;
 }
 
 /** fn erased_in (together/laws.slg:92) */
@@ -125,13 +121,13 @@ export function erasedIn(c: model.Change): readonly model.Key[] {
   const subject = c.act;
   if (subject.kind === "Edit") {
     const erased = subject.erased;
-    return rt.check(rt.list(model.Key), erased);
+    return erased;
   }
   if (subject.kind === "Undo") {
-    return rt.check(rt.list(model.Key), []);
+    return [];
   }
   if (subject.kind === "Redo") {
-    return rt.check(rt.list(model.Key), []);
+    return [];
   }
   return rt.noMatch();
 }
@@ -153,16 +149,13 @@ export function undone(log: readonly model.Change[]): rt.OrdSet<model.Name> {
       rt.noMatch();
     }
   }
-  return rt.check(rt.set(model.Name), gone);
+  return gone;
 }
 
 /** fn common (together/laws.slg:124) */
 export function common(a: readonly model.Cell[], b: readonly model.Cell[]): readonly model.Key[] {
   const there = b.map((it: model.Cell) => it.key);
-  return rt.check(
-    rt.list(model.Key),
-    a.map((it: model.Cell) => it.key).filter((it: model.Key) => rt.contains(there, it)),
-  );
+  return a.map((it: model.Cell) => it.key).filter((it: model.Key) => rt.contains(there, it));
 }
 
 /** fn still_coming (together/laws.slg:142) */

@@ -477,7 +477,7 @@ fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &f.params, &f.body, &f.info.qualified));
     lines.extend(f.guards.iter().map(|g| guard(&mut fx, g)));
-    let steps = body(&mut fx, &f.info, &f.params, &f.body, &f.result, f.result_check.as_ref());
+    let steps = body(&mut fx, &f.info, &f.params, &f.body, &f.result, f.asks());
     lines.extend(match f.memo {
         Some(size) => memo(&mut fx, &f.info, &f.params, &f.result, size, &steps.join(" ")),
         None => steps,
@@ -505,7 +505,7 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     for kind in [GuardKind::Access, GuardKind::Edge, GuardKind::Guard] {
         lines.extend(r.guards.iter().filter(|g| g.kind == kind).map(|g| guard(&mut fx, g)));
     }
-    lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.result_check.as_ref()));
+    lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.asks()));
     let (says, text) = match is_task {
         true => ("A pass over a run of it: each step it makes is one atomic step (`rt::task`).", lines.join(" ")),
         false => step(commit, &lines.join(" ")),

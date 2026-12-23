@@ -84,16 +84,11 @@ bool valid(const Near& value) {
 // fn sheet.tests.corner.at (sheet/tests/corner.slg:24)
 slg_program::sheet::cell::Cell at(const slg_program::sheet::tests::corner::Spot& s) {
   rt::claim(valid(s), "argument `s`");
-  const auto result = [&]() -> slg_program::sheet::cell::Cell {
-    return rt::checked(slg_program::sheet::cell::Cell{.row = s.row, .col = s.col});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::sheet::cell::Cell{.row = s.row, .col = s.col});
 }
 
 // fn sheet.tests.corner.name (sheet/tests/corner.slg:26)
 rt::Text name(const slg_program::sheet::tests::corner::Spot& s) {
-  rt::claim(valid(s), "argument `s`");
   return slg_program::sheet::cell::name(slg_program::sheet::tests::corner::at(s));
 }
 
@@ -144,19 +139,15 @@ rt::Text typed(const slg_program::sheet::tests::corner::Typed& what) {
 // fn sheet.tests.corner.line (sheet/tests/corner.slg:45)
 slg_program::sheet::cell::Line line(const slg_program::sheet::tests::corner::Near& n) {
   rt::claim(valid(n), "argument `n`");
-  const auto result = [&]() -> slg_program::sheet::cell::Line {
-    if (std::holds_alternative<slg_program::sheet::tests::corner::Near::Down>(n.alt)) {
-      const auto row = std::get<slg_program::sheet::tests::corner::Near::Down>(n.alt).row;
-      return rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = row}});
-    }
-    if (std::holds_alternative<slg_program::sheet::tests::corner::Near::Across>(n.alt)) {
-      const auto col = std::get<slg_program::sheet::tests::corner::Near::Across>(n.alt).col;
-      return rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = col}});
-    }
-    rt::no_arm(rt::str(n));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::tests::corner::Near::Down>(n.alt)) {
+    const auto row = std::get<slg_program::sheet::tests::corner::Near::Down>(n.alt).row;
+    return rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = row}});
+  }
+  if (std::holds_alternative<slg_program::sheet::tests::corner::Near::Across>(n.alt)) {
+    const auto col = std::get<slg_program::sheet::tests::corner::Near::Across>(n.alt).col;
+    return rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = col}});
+  }
+  rt::no_arm(rt::str(n));
 }
 
 // something is typed into a cell of the corner

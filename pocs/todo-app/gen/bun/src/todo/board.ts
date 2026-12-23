@@ -7,7 +7,6 @@ import * as render from "./render.ts";
 
 /** fn has_tag (todo/board.slg:16) */
 export function hasTag(t: model.Task, tag: rt.Option<string>): boolean {
-  rt.check(model.Task, t, "argument `t`");
   if (tag.kind === "none") {
     return true;
   }
@@ -32,7 +31,7 @@ export function add(
     w.tasks = w.tasks.set(rt.check(model.TaskNo, no), model.Task.make([no, title, undefined, priority, tags]));
     w.nextNo = rt.check(model.TaskNo, rt.add(no, 1n));
     w.fx.out.line(`added ${no}`);
-    return rt.check(model.TaskNo, no);
+    return no;
   });
 }
 
@@ -86,7 +85,6 @@ export function rename(w: World, no: bigint, title: string): null {
     rt.check(model.TaskNo, no, "argument `no`");
     rt.check(model.Title, title, "argument `title`");
     if (!w.tasks.has(no)) rt.fail("NoTask");
-    rt.check(model.Title, title);
     w.tasks = w.tasks.update(no, (task) => ({ ...task, title }));
     w.fx.out.line(render.line(w.tasks.at(no)));
     return null;

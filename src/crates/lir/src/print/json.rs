@@ -334,6 +334,7 @@ fn place(p: &Place) -> Object {
         )
         .set("ty", lty(&p.ty))
         .set("check", p.check.as_ref().map(dty))
+        .set_opt("trusted", p.trusted.then_some(true))
         .set("key", p.key.as_ref().map(dty))
         .set("around", arr(&p.around, |(depth, claim)| Object::new().set("depth", *depth).set("claim", claim.0)))
 }
@@ -726,6 +727,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("params", params(&f.params))
                     .set("result", lty(&f.result))
                     .set("result_check", f.result_check.as_ref().map(dty))
+                    .set_opt("result_trusted", f.result_trusted.then_some(true))
                     .set("uses", &f.uses)
                     .set("body", body(&f.body))
                     .set_opt("guards", some(&f.guards, guard))
@@ -744,6 +746,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("params", params(&r.params))
                     .set("result", lty(&r.result))
                     .set("result_check", r.result_check.as_ref().map(dty))
+                    .set_opt("result_trusted", r.result_trusted.then_some(true))
                     .set("guards", arr(&r.guards, guard))
                     .set("uses", &r.uses)
                     .set("triggers", arr(&r.triggers, note))

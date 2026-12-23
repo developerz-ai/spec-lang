@@ -72,7 +72,6 @@ rt::Text square_name(slg_program::chess::board::Square s) {
 // a run of empty squares is one digit
 // fn chess.fen.row_text (chess/fen.slg:47)
 rt::Text row_text(const slg_program::chess::board::Board& b, rt::Int rank) {
-  rt::claim((rank >= 0_i && rank <= 7_i), "argument `rank`");
   const auto ones = rt::join(rt::map(rt::list(rt::Range{0_i, 7_i, true}),
                                      [&](rt::Int file) -> rt::Text {
     return [&]() -> rt::Text {
@@ -165,62 +164,58 @@ rt::Int number_of(const rt::Text& t) {
 // reads what it can and then asks `write`: a text it would not write itself is refused, so there is one text for a position
 // fn chess.fen.read (chess/fen.slg:85)
 slg_program::chess::position::Position read(const rt::Text& t) {
-  const auto result = [&]() -> slg_program::chess::position::Position {
-    const auto parts = rt::split(t, " "s);
-    if (rt::size(parts) != 6_i) {
-      rt::fail("NotAPosition");
+  const auto parts = rt::split(t, " "s);
+  if (rt::size(parts) != 6_i) {
+    rt::fail("NotAPosition");
+  }
+  const auto squares = rt::flat_map(rt::reversed(rt::split(rt::at(parts, 0_i), "/"s)),
+                                    [&](const rt::Text& it) { return slg_program::chess::fen::squares_of(it); });
+  if (rt::size(squares) != 64_i) {
+    rt::fail("NotAPosition");
+  }
+  rt::Map<rt::Int, slg_program::chess::board::Piece> b = rt::Map<rt::Int, slg_program::chess::board::Piece>{};
+  rt::claim(slg_program::chess::board::valid_board(b), "`b`");
+  for (const auto& s : rt::list(rt::Range{0_i, 63_i, true})) {
+    const auto subject = rt::at(squares, s);
+    if (!subject.has_value()) {
+    } else if (subject.has_value()) {
+      const auto piece = *subject;
+      slg_program::chess::board::Piece value = piece;
+      rt::claim(slg_program::chess::board::valid_square(s), "a write to b");
+      b.insert_or_assign(s, std::move(value));
+    } else {
+      rt::no_arm(rt::str(subject));
     }
-    const auto squares = rt::flat_map(rt::reversed(rt::split(rt::at(parts, 0_i), "/"s)),
-                                      [&](const rt::Text& it) { return slg_program::chess::fen::squares_of(it); });
-    if (rt::size(squares) != 64_i) {
-      rt::fail("NotAPosition");
+  }
+  rt::Set<slg_program::chess::position::Right> rights = rt::Set<slg_program::chess::position::Right>{};
+  for (const auto& r : slg_program::chess::fen::every_right) {
+    if (rt::contains(rt::at(parts, 2_i), slg_program::chess::fen::right_letter(r))) {
+      rights.insert(r);
     }
-    rt::Map<rt::Int, slg_program::chess::board::Piece> b = rt::Map<rt::Int, slg_program::chess::board::Piece>{};
-    rt::claim(slg_program::chess::board::valid_board(b), "`b`");
-    for (const auto& s : rt::list(rt::Range{0_i, 63_i, true})) {
-      const auto subject = rt::at(squares, s);
-      if (!subject.has_value()) {
-      } else if (subject.has_value()) {
-        const auto piece = *subject;
-        slg_program::chess::board::Piece value = piece;
-        rt::claim(slg_program::chess::board::valid_square(s), "a write to b");
-        b.insert_or_assign(s, std::move(value));
-      } else {
-        rt::no_arm(rt::str(subject));
-      }
-    }
-    rt::Set<slg_program::chess::position::Right> rights = rt::Set<slg_program::chess::position::Right>{};
-    for (const auto& r : slg_program::chess::fen::every_right) {
-      if (rt::contains(rt::at(parts, 2_i), slg_program::chess::fen::right_letter(r))) {
-        rights.insert(r);
-      }
-    }
-    const auto round = slg_program::chess::fen::number_of(rt::at(parts, 5_i));
-    if (round == 0_i) {
-      rt::fail("NotAPosition");
-    }
-    const auto p = rt::checked(slg_program::chess::position::Position{
-        .board = b,
-        .turn = rt::at(parts, 1_i) == "w"s ? slg_program::chess::board::Side::White
-                                           : slg_program::chess::board::Side::Black,
-        .rights = rights,
-        .passed = rt::at(parts, 3_i) == "-"s ? rt::Option<rt::Int>{}
-                                             : rt::find(rt::list(rt::Range{0_i, 63_i, true}),
-                                                        [&](rt::Int it) {
-      return [&]() -> bool {
-        const auto arg = slg_program::chess::fen::square_name(it);
-        return arg == rt::at(parts, 3_i);
-      }();
-    }),
-        .quiet = slg_program::chess::fen::number_of(rt::at(parts, 4_i)),
-        .round = round});
-    if (slg_program::chess::fen::write(p) != t) {
-      rt::fail("NotAPosition");
-    }
-    return p;
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  }
+  const auto round = slg_program::chess::fen::number_of(rt::at(parts, 5_i));
+  if (round == 0_i) {
+    rt::fail("NotAPosition");
+  }
+  const auto p = rt::checked(slg_program::chess::position::Position{
+      .board = b,
+      .turn =
+          rt::at(parts, 1_i) == "w"s ? slg_program::chess::board::Side::White : slg_program::chess::board::Side::Black,
+      .rights = rights,
+      .passed = rt::at(parts, 3_i) == "-"s ? rt::Option<rt::Int>{}
+                                           : rt::find(rt::list(rt::Range{0_i, 63_i, true}),
+                                                      [&](rt::Int it) {
+    return [&]() -> bool {
+      const auto arg = slg_program::chess::fen::square_name(it);
+      return arg == rt::at(parts, 3_i);
+    }();
+  }),
+      .quiet = slg_program::chess::fen::number_of(rt::at(parts, 4_i)),
+      .round = round});
+  if (slg_program::chess::fen::write(p) != t) {
+    rt::fail("NotAPosition");
+  }
+  return p;
 }
 
 }  // namespace slg_program::chess::fen

@@ -38,27 +38,21 @@ const rt::List<slg_program::chess::position::Lawful>& near() {
 // fn chess.tests.walk.wander (chess/tests/walk.slg:31)
 slg_program::chess::position::Position wander(slg_program::chess::tests::walk::Near n,
                                               slg_program::chess::tests::walk::Pick pick) {
-  rt::claim(slg_program::chess::tests::walk::valid_near(n), "argument `n`");
-  rt::claim(slg_program::chess::tests::walk::valid_pick(pick), "argument `pick`");
-  const auto result = [&]() -> slg_program::chess::position::Position {
-    const auto p = rt::at(slg_program::chess::tests::walk::near(), n);
-    return [&]() -> slg_program::chess::position::Position {
-      const auto subject = rt::find([&]() -> rt::List<slg_program::chess::moves::Move> {
-        const auto arg = slg_program::chess::moves::tries(p);
-        return rt::drop(arg, rt::band(pick, 63_i));
-      }(), [&](const slg_program::chess::moves::Move& it) { return slg_program::chess::moves::allowed(p, it); });
-      if (!subject.has_value()) {
-        return p;
-      }
-      if (subject.has_value()) {
-        const auto m = *subject;
-        return slg_program::chess::moves::after(p, m);
-      }
-      rt::no_arm(rt::str(subject));
-    }();
+  const auto p = rt::at(slg_program::chess::tests::walk::near(), n);
+  return [&]() -> slg_program::chess::position::Position {
+    const auto subject = rt::find([&]() -> rt::List<slg_program::chess::moves::Move> {
+      const auto arg = slg_program::chess::moves::tries(p);
+      return rt::drop(arg, rt::band(pick, 63_i));
+    }(), [&](const slg_program::chess::moves::Move& it) { return slg_program::chess::moves::allowed(p, it); });
+    if (!subject.has_value()) {
+      return p;
+    }
+    if (subject.has_value()) {
+      const auto m = *subject;
+      return slg_program::chess::moves::after(p, m);
+    }
+    rt::no_arm(rt::str(subject));
   }();
-  rt::claim(valid(result), "the result");
-  return result;
 }
 
 // another game, from one of these positions, as long as this one has not moved: a beginning and a move are a trace's worth, there are two hundred traces

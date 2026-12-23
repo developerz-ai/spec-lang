@@ -29,7 +29,7 @@
 {"file":"lib/hop/levels.rb","start":38,"end":41,"level":"decl","kind":"fn","decl":"hop.levels.slab","origin":"hop/levels.slg:24"},
 {"file":"lib/hop/levels.rb","start":43,"end":65,"level":"decl","kind":"const","decl":"hop.levels.meadow","origin":"hop/levels.slg:26"},
 {"file":"lib/hop/levels.rb","start":67,"end":101,"level":"decl","kind":"const","decl":"hop.levels.ridge","origin":"hop/levels.slg:45"},
-{"file":"lib/hop/levels.rb","start":103,"end":107,"level":"decl","kind":"fn","decl":"hop.levels.level","origin":"hop/levels.slg:76"},
+{"file":"lib/hop/levels.rb","start":103,"end":104,"level":"decl","kind":"fn","decl":"hop.levels.level","origin":"hop/levels.slg:76"},
 {"file":"lib/hop/model.rb","start":7,"end":19,"level":"decl","kind":"type","decl":"hop.model.Pad","origin":"hop/model.slg:7"},
 {"file":"lib/hop/model.rb","start":21,"end":31,"level":"decl","kind":"type","decl":"hop.model.Rgb","origin":"hop/model.slg:16"},
 {"file":"lib/hop/model.rb","start":33,"end":38,"level":"decl","kind":"type","decl":"hop.model.Solid","origin":"hop/model.slg:18"},

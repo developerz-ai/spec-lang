@@ -24,6 +24,8 @@ mod trace;
 pub mod value;
 
 pub use generate::{Draw, GenError, value as draw};
+#[cfg(test)]
+pub(crate) use machine::TRUSTED;
 pub use machine::{Env, Flow, Halt, Halted, Machine};
 pub use reach::Around;
 #[cfg(test)]

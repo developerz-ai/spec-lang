@@ -23,12 +23,9 @@ export function positionOf(t: string): chessPosition.Position {
 
 /** fn move_of (chess/table.slg:61) */
 export function moveOf(w: World, t: string): moves.Move {
-  return rt.check(
-    moves.Move,
-    rt.someOrElse(
-      () => notation.meant(w.current, moves.legal(w.current), t),
-      () => rt.fail("Illegal"),
-    ),
+  return rt.someOrElse(
+    () => notation.meant(w.current, moves.legal(w.current), t),
+    () => rt.fail("Illegal"),
   );
 }
 

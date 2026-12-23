@@ -47,221 +47,190 @@ rt::Option<std::tuple<rt::Int, rt::Int>> stretched(rt::Int from, rt::Int to, rt:
 rt::Option<slg_program::sheet::cell::Cell> cell_after(const slg_program::sheet::cell::Cell& at,
                                                       const slg_program::sheet::shift::Shift& how) {
   rt::claim(valid(at), "argument `at`");
-  const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Row>(
-            std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Row>(
-                         std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
-                         .row;
-      return slg_program::sheet::shift::with_row(at, slg_program::sheet::shift::moved(at.row, n, true));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Row>(
-            std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Row>(
-                         std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
-                         .row;
-      return slg_program::sheet::shift::with_row(at, slg_program::sheet::shift::moved(at.row, n, false));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Col>(
-            std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Col>(
-                         std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
-                         .col;
-      return slg_program::sheet::shift::with_col(at, slg_program::sheet::shift::moved(at.col, n, true));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Col>(
-            std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Col>(
-                         std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
-                         .col;
-      return slg_program::sheet::shift::with_col(at, slg_program::sheet::shift::moved(at.col, n, false));
-    }
-    rt::no_arm(rt::str(how));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Row>(
+          std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Row>(
+                       std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
+                       .row;
+    return slg_program::sheet::shift::with_row(at, slg_program::sheet::shift::moved(at.row, n, true));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Row>(
+          std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Row>(
+                       std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
+                       .row;
+    return slg_program::sheet::shift::with_row(at, slg_program::sheet::shift::moved(at.row, n, false));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Col>(
+          std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Col>(
+                       std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
+                       .col;
+    return slg_program::sheet::shift::with_col(at, slg_program::sheet::shift::moved(at.col, n, true));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Col>(
+          std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Col>(
+                       std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
+                       .col;
+    return slg_program::sheet::shift::with_col(at, slg_program::sheet::shift::moved(at.col, n, false));
+  }
+  rt::no_arm(rt::str(how));
 }
 
 // fn sheet.shift.with_row (sheet/shift.slg:52)
 rt::Option<slg_program::sheet::cell::Cell> with_row(const slg_program::sheet::cell::Cell& at,
                                                     const rt::Option<rt::Int>& row) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
-    if (row.has_value()) {
-      const auto n = *row;
-      return rt::some([&] {
-        auto changed = at;
-        changed.row = n;
-        rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
-        return changed;
-      }());
-    }
-    if (!row.has_value()) {
-      return rt::Option<slg_program::sheet::cell::Cell>{};
-    }
-    rt::no_arm(rt::str(row));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  if (row.has_value()) {
+    const auto n = *row;
+    return rt::some([&] {
+      auto changed = at;
+      changed.row = n;
+      rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
+      return changed;
+    }());
+  }
+  if (!row.has_value()) {
+    return rt::Option<slg_program::sheet::cell::Cell>{};
+  }
+  rt::no_arm(rt::str(row));
 }
 
 // fn sheet.shift.with_col (sheet/shift.slg:57)
 rt::Option<slg_program::sheet::cell::Cell> with_col(const slg_program::sheet::cell::Cell& at,
                                                     const rt::Option<rt::Int>& col) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
-    if (col.has_value()) {
-      const auto n = *col;
-      return rt::some([&] {
-        auto changed = at;
-        changed.col = n;
-        rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
-        return changed;
-      }());
-    }
-    if (!col.has_value()) {
-      return rt::Option<slg_program::sheet::cell::Cell>{};
-    }
-    rt::no_arm(rt::str(col));
-  }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
+  if (col.has_value()) {
+    const auto n = *col;
+    return rt::some([&] {
+      auto changed = at;
+      changed.col = n;
+      rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
+      return changed;
+    }());
+  }
+  if (!col.has_value()) {
+    return rt::Option<slg_program::sheet::cell::Cell>{};
+  }
+  rt::no_arm(rt::str(col));
 }
 
 // fn sheet.shift.ref_after (sheet/shift.slg:62)
 slg_program::sheet::formula::Expr ref_after(const slg_program::sheet::formula::Ref& r,
                                             const slg_program::sheet::shift::Shift& how) {
-  rt::claim(valid(r), "argument `r`");
-  const auto result = [&]() -> slg_program::sheet::formula::Expr {
-    const auto subject = slg_program::sheet::shift::cell_after(slg_program::sheet::formula::cell_of(r), how);
-    if (subject.has_value()) {
-      const auto to = *subject;
-      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{.cell = [&] {
-        auto changed = r;
-        changed.row = to.row;
-        changed.col = to.col;
-        rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
-        rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
-        return changed;
-      }()}});
-    }
-    if (!subject.has_value()) {
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
-    }
-    rt::no_arm(rt::str(subject));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  const auto subject = slg_program::sheet::shift::cell_after(slg_program::sheet::formula::cell_of(r), how);
+  if (subject.has_value()) {
+    const auto to = *subject;
+    return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{.cell = [&] {
+      auto changed = r;
+      changed.row = to.row;
+      changed.col = to.col;
+      rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
+      rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
+      return changed;
+    }()}});
+  }
+  if (!subject.has_value()) {
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
+  }
+  rt::no_arm(rt::str(subject));
 }
 
 // fn sheet.shift.area_after (sheet/shift.slg:67)
 slg_program::sheet::formula::Expr area_after(const slg_program::sheet::formula::Area& a,
                                              const slg_program::sheet::shift::Shift& how) {
   rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
-  const auto result = [&]() -> slg_program::sheet::formula::Expr {
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Row>(
-            std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Row>(
-                         std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
-                         .row;
-      return slg_program::sheet::shift::with_rows(a,
-                                                  slg_program::sheet::shift::stretched(a.from.row, a.to.row, n, true));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Row>(
-            std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Row>(
-                         std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
-                         .row;
-      return slg_program::sheet::shift::with_rows(a,
-                                                  slg_program::sheet::shift::stretched(a.from.row, a.to.row, n, false));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Col>(
-            std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Col>(
-                         std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
-                         .col;
-      return slg_program::sheet::shift::with_cols(a,
-                                                  slg_program::sheet::shift::stretched(a.from.col, a.to.col, n, true));
-    }
-    if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
-        std::holds_alternative<slg_program::sheet::cell::Line::Col>(
-            std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
-      const auto n = std::get<slg_program::sheet::cell::Line::Col>(
-                         std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
-                         .col;
-      return slg_program::sheet::shift::with_cols(a,
-                                                  slg_program::sheet::shift::stretched(a.from.col, a.to.col, n, false));
-    }
-    rt::no_arm(rt::str(how));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Row>(
+          std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Row>(
+                       std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
+                       .row;
+    return slg_program::sheet::shift::with_rows(a, slg_program::sheet::shift::stretched(a.from.row, a.to.row, n, true));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Row>(
+          std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Row>(
+                       std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
+                       .row;
+    return slg_program::sheet::shift::with_rows(a,
+                                                slg_program::sheet::shift::stretched(a.from.row, a.to.row, n, false));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Open>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Col>(
+          std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Col>(
+                       std::get<slg_program::sheet::shift::Shift::Open>(how.alt).line.alt)
+                       .col;
+    return slg_program::sheet::shift::with_cols(a, slg_program::sheet::shift::stretched(a.from.col, a.to.col, n, true));
+  }
+  if (std::holds_alternative<slg_program::sheet::shift::Shift::Close>(how.alt) &&
+      std::holds_alternative<slg_program::sheet::cell::Line::Col>(
+          std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)) {
+    const auto n = std::get<slg_program::sheet::cell::Line::Col>(
+                       std::get<slg_program::sheet::shift::Shift::Close>(how.alt).line.alt)
+                       .col;
+    return slg_program::sheet::shift::with_cols(a,
+                                                slg_program::sheet::shift::stretched(a.from.col, a.to.col, n, false));
+  }
+  rt::no_arm(rt::str(how));
 }
 
 // fn sheet.shift.with_rows (sheet/shift.slg:74)
 slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::Area& a,
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& rows) {
-  const auto result = [&]() -> slg_program::sheet::formula::Expr {
-    if (rows.has_value()) {
-      const auto from = std::get<0>(*rows);
-      const auto to = std::get<1>(*rows);
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
-        auto changed = a.from;
-        changed.row = from;
-        rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
-        return changed;
-      }(), .to = [&] {
-        auto changed = a.to;
-        changed.row = to;
-        rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
-        return changed;
-      }()})}});
-    }
-    if (!rows.has_value()) {
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
-    }
-    rt::no_arm(rt::str(rows));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (rows.has_value()) {
+    const auto from = std::get<0>(*rows);
+    const auto to = std::get<1>(*rows);
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
+      auto changed = a.from;
+      changed.row = from;
+      rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
+      return changed;
+    }(), .to = [&] {
+      auto changed = a.to;
+      changed.row = to;
+      rt::claim(slg_program::sheet::cell::valid_row_no(changed.row), "field `row`");
+      return changed;
+    }()})}});
+  }
+  if (!rows.has_value()) {
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
+  }
+  rt::no_arm(rt::str(rows));
 }
 
 // fn sheet.shift.with_cols (sheet/shift.slg:79)
 slg_program::sheet::formula::Expr with_cols(const slg_program::sheet::formula::Area& a,
                                             const rt::Option<std::tuple<rt::Int, rt::Int>>& cols) {
-  const auto result = [&]() -> slg_program::sheet::formula::Expr {
-    if (cols.has_value()) {
-      const auto from = std::get<0>(*cols);
-      const auto to = std::get<1>(*cols);
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
-        auto changed = a.from;
-        changed.col = from;
-        rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
-        return changed;
-      }(), .to = [&] {
-        auto changed = a.to;
-        changed.col = to;
-        rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
-        return changed;
-      }()})}});
-    }
-    if (!cols.has_value()) {
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
-    }
-    rt::no_arm(rt::str(cols));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (cols.has_value()) {
+    const auto from = std::get<0>(*cols);
+    const auto to = std::get<1>(*cols);
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Many{.area = rt::checked(slg_program::sheet::formula::Corners{.from = [&] {
+      auto changed = a.from;
+      changed.col = from;
+      rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
+      return changed;
+    }(), .to = [&] {
+      auto changed = a.to;
+      changed.col = to;
+      rt::claim(slg_program::sheet::cell::valid_col_no(changed.col), "field `col`");
+      return changed;
+    }()})}});
+  }
+  if (!cols.has_value()) {
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
+  }
+  rt::no_arm(rt::str(cols));
 }
 
 // a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left
@@ -271,69 +240,65 @@ slg_program::sheet::formula::Expr after(const slg_program::sheet::formula::Expr&
   const rt::Call call;
   rt::claim(valid(e), "argument `e`");
   rt::claim(valid(how), "argument `how`");
-  const auto result = [&]() -> slg_program::sheet::formula::Expr {
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::At>(e.alt)) {
-      const auto r = std::get<slg_program::sheet::formula::Expr::At>(e.alt).cell;
-      return slg_program::sheet::shift::ref_after(r, how);
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Many>(e.alt)) {
-      const auto a = std::get<slg_program::sheet::formula::Expr::Many>(e.alt).area;
-      return slg_program::sheet::shift::area_after(a, how);
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Negated>(e.alt)) {
-      const auto x = (*std::get<slg_program::sheet::formula::Expr::Negated>(e.alt).of);
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Negated{.of = slg_program::sheet::shift::after(x, how)}});
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Percent>(e.alt)) {
-      const auto x = (*std::get<slg_program::sheet::formula::Expr::Percent>(e.alt).of);
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Percent{.of = slg_program::sheet::shift::after(x, how)}});
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Two>(e.alt)) {
-      const auto op = std::get<slg_program::sheet::formula::Expr::Two>(e.alt).op;
-      const auto a = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).left);
-      const auto b = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).right);
-      return rt::checked(slg_program::sheet::formula::Expr{
-          slg_program::sheet::formula::Expr::Two{.op = op,
-                                                 .left = slg_program::sheet::shift::after(a, how),
-                                                 .right = slg_program::sheet::shift::after(b, how)}});
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Call>(e.alt)) {
-      const auto f = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).func;
-      const auto args = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).args;
-      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Call{
-          .func = f, .args = rt::map(args, [&](const slg_program::sheet::formula::Expr& it) {
-        return slg_program::sheet::shift::after(it, how);
-      })}});
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Unknown>(e.alt)) {
-      const auto name = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).name;
-      const auto args = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).args;
-      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Unknown{
-          .name = name, .args = rt::map(args, [&](const slg_program::sheet::formula::Expr& it) {
-        return slg_program::sheet::shift::after(it, how);
-      })}});
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Amount>(e.alt)) {
-      return e;
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Quote>(e.alt)) {
-      return e;
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Truth>(e.alt)) {
-      return e;
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Fault>(e.alt)) {
-      return e;
-    }
-    if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
-      return e;
-    }
-    rt::no_arm(rt::str(e));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::At>(e.alt)) {
+    const auto r = std::get<slg_program::sheet::formula::Expr::At>(e.alt).cell;
+    return slg_program::sheet::shift::ref_after(r, how);
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Many>(e.alt)) {
+    const auto a = std::get<slg_program::sheet::formula::Expr::Many>(e.alt).area;
+    return slg_program::sheet::shift::area_after(a, how);
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Negated>(e.alt)) {
+    const auto x = (*std::get<slg_program::sheet::formula::Expr::Negated>(e.alt).of);
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Negated{.of = slg_program::sheet::shift::after(x, how)}});
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Percent>(e.alt)) {
+    const auto x = (*std::get<slg_program::sheet::formula::Expr::Percent>(e.alt).of);
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Percent{.of = slg_program::sheet::shift::after(x, how)}});
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Two>(e.alt)) {
+    const auto op = std::get<slg_program::sheet::formula::Expr::Two>(e.alt).op;
+    const auto a = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).left);
+    const auto b = (*std::get<slg_program::sheet::formula::Expr::Two>(e.alt).right);
+    return rt::checked(slg_program::sheet::formula::Expr{
+        slg_program::sheet::formula::Expr::Two{.op = op,
+                                               .left = slg_program::sheet::shift::after(a, how),
+                                               .right = slg_program::sheet::shift::after(b, how)}});
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Call>(e.alt)) {
+    const auto f = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).func;
+    const auto args = std::get<slg_program::sheet::formula::Expr::Call>(e.alt).args;
+    return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Call{
+        .func = f, .args = rt::map(args, [&](const slg_program::sheet::formula::Expr& it) {
+      return slg_program::sheet::shift::after(it, how);
+    })}});
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Unknown>(e.alt)) {
+    const auto name = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).name;
+    const auto args = std::get<slg_program::sheet::formula::Expr::Unknown>(e.alt).args;
+    return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Unknown{
+        .name = name, .args = rt::map(args, [&](const slg_program::sheet::formula::Expr& it) {
+      return slg_program::sheet::shift::after(it, how);
+    })}});
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Amount>(e.alt)) {
+    return e;
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Quote>(e.alt)) {
+    return e;
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Truth>(e.alt)) {
+    return e;
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Fault>(e.alt)) {
+    return e;
+  }
+  if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
+    return e;
+  }
+  rt::no_arm(rt::str(e));
 }
 
 }  // namespace slg_program::sheet::shift

@@ -159,11 +159,7 @@ bool valid(const Message& value) {
 
 // fn raft.model.end (raft/model.slg:43)
 slg_program::raft::model::Place end(const rt::List<slg_program::raft::model::Entry>& log) {
-  const auto result = [&]() -> slg_program::raft::model::Place {
-    return rt::checked(slg_program::raft::model::Place{.term = rt::last(log).term, .index = rt::size(log) - 1_i});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::raft::model::Place{.term = rt::last(log).term, .index = rt::size(log) - 1_i});
 }
 
 // of two logs the one with the later last term is more up to date; with the same last term, the longer one (§5.4.1)
@@ -191,31 +187,20 @@ bool agrees(const rt::List<slg_program::raft::model::Entry>& log, const slg_prog
 // the latest configuration in the log counts, committed or not (D§4.1)
 // fn raft.model.members (raft/model.slg:61)
 rt::Set<slg_program::raft::model::ServerNo> members(const rt::List<slg_program::raft::model::Entry>& log) {
-  rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
-  const auto result = [&]() -> rt::Set<rt::Int> {
-    rt::Set<rt::Int> latest = rt::Set<rt::Int>{};
-    rt::claim(std::ranges::all_of(latest,
-                                  [](const auto& item_2) { return slg_program::raft::model::valid_server_no(item_2); }),
-              "`latest`");
-    for (const auto& e : log) {
-      if (std::holds_alternative<slg_program::raft::model::What::Cluster>(e.what.alt)) {
-        const auto of = std::get<slg_program::raft::model::What::Cluster>(e.what.alt).of;
-        rt::Set<rt::Int> value = of;
-        rt::claim(std::ranges::all_of(
-                      value, [](const auto& item_3) { return slg_program::raft::model::valid_server_no(item_3); }),
-                  "a write to latest");
-        latest = std::move(value);
-      } else if (std::holds_alternative<slg_program::raft::model::What::Put>(e.what.alt)) {
-      } else {
-        rt::no_arm(rt::str(e.what));
-      }
-    }
-    return latest;
-  }();
+  rt::Set<rt::Int> latest = rt::Set<rt::Int>{};
   rt::claim(
-      std::ranges::all_of(result, [](const auto& item_2) { return slg_program::raft::model::valid_server_no(item_2); }),
-      "the result");
-  return result;
+      std::ranges::all_of(latest, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); }),
+      "`latest`");
+  for (const auto& e : log) {
+    if (std::holds_alternative<slg_program::raft::model::What::Cluster>(e.what.alt)) {
+      const auto of = std::get<slg_program::raft::model::What::Cluster>(e.what.alt).of;
+      latest = of;
+    } else if (std::holds_alternative<slg_program::raft::model::What::Put>(e.what.alt)) {
+    } else {
+      rt::no_arm(rt::str(e.what));
+    }
+  }
+  return latest;
 }
 
 // any two majorities of one configuration share a server

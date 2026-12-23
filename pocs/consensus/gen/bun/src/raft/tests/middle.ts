@@ -17,14 +17,11 @@ export const Step: rt.RecordType<Step> = rt.record<Step>("raft.tests.middle.Step
 
 /** fn moves (raft/tests/middle.slg:13) */
 export function moves(steps: readonly (readonly Step[])[]): readonly cluster.Move[] {
-  return rt.check(
-    rt.list(cluster.Move),
-    steps.flatMap((some: readonly Step[]) =>
-      some.flatMap((s: Step) => [
-        ...[s.what],
-        ...s.arrivals.map((n: bigint) => cluster.Move.make("Deliver", [n, false])),
-      ]),
-    ),
+  return steps.flatMap((some: readonly Step[]) =>
+    some.flatMap((s: Step) => [
+      ...[s.what],
+      ...s.arrivals.map((n: bigint) => cluster.Move.make("Deliver", [n, false])),
+    ]),
   );
 }
 

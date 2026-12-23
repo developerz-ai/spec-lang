@@ -25,7 +25,7 @@ export function here(w: World): desk.Desk {
 export function open(w: World, site: bigint): null {
   rt.check(model.Site, site, "argument `site`");
   if (w.mine.kind !== "none") rt.fail("AlreadyOpen");
-  w.mine = rt.check(rt.option(desk.Desk), rt.some(desk.Desk.make([site])));
+  w.mine = rt.some(desk.Desk.make([site]));
   return null;
 }
 
@@ -35,7 +35,7 @@ export function edit(w: World, at: bigint, cut: bigint, add: string): null {
     rt.check(shared.Count, at, "argument `at`");
     rt.check(shared.Count, cut, "argument `cut`");
     const did = desk.edit(here(w), at, cut, add);
-    w.mine = rt.check(rt.option(desk.Desk), rt.some(did.desk));
+    w.mine = rt.some(did.desk);
     w.log = [...w.log, rt.check(model.Change, did.change)];
     w.fx.out.line(wire.say(did.change));
     return null;
@@ -46,7 +46,7 @@ export function edit(w: World, at: bigint, cut: bigint, add: string): null {
 export function undo(w: World): null {
   return rt.atomic(w, () => {
     const did = desk.undo(here(w));
-    w.mine = rt.check(rt.option(desk.Desk), rt.some(did.desk));
+    w.mine = rt.some(did.desk);
     w.log = [...w.log, rt.check(model.Change, did.change)];
     w.fx.out.line(wire.say(did.change));
     return null;
@@ -57,7 +57,7 @@ export function undo(w: World): null {
 export function redo(w: World): null {
   return rt.atomic(w, () => {
     const did = desk.redo(here(w));
-    w.mine = rt.check(rt.option(desk.Desk), rt.some(did.desk));
+    w.mine = rt.some(did.desk);
     w.log = [...w.log, rt.check(model.Change, did.change)];
     w.fx.out.line(wire.say(did.change));
     return null;
@@ -73,7 +73,7 @@ export function hear(w: World, lines: string): null {
         if (BigInt(desk.lacks(here(w), [c]).length) > 0n) {
           w.log = [...w.log, rt.check(model.Change, c)];
         }
-        w.mine = rt.check(rt.option(desk.Desk), rt.some(desk.hear(here(w), c)));
+        w.mine = rt.some(desk.hear(here(w), c));
       }
     }
     return null;

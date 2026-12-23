@@ -6,10 +6,7 @@ module Chess
   module Tests
     module Mirror
       # fn square (chess/tests/mirror.slg:11)
-      def self.square(s)
-        Chess::Board::Square.check(s, "argument `s`")
-        Chess::Board::Square.check(Spec::Ints.bxor(s, 56), "the result")
-      end
+      def self.square(s) = Spec::Ints.bxor(s, 56)
 
       # fn right (chess/tests/mirror.slg:13)
       def self.right(r)

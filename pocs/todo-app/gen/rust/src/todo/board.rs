@@ -38,31 +38,21 @@ pub fn add(
                 crate::conform::set_tag(&tags)?,
                 "argument `tags` of todo.board.add",
             )?;
-            let result: Int = {
-                let no: Int = m.world.next_no;
-                let tmp1 = crate::todo::model::Task::new(
-                    no,
-                    title.to_owned(),
-                    None,
-                    Some(priority.clone()),
-                    Some(tags.clone()),
-                )?;
-                rt::claim(crate::conform::task_no(&no)?, "a write to todo.board.tasks")?;
-                m.set_tasks_at(no, tmp1);
-                let tmp2 = rt::int::add(no, 1)?;
-                rt::claim(
-                    crate::conform::task_no(&tmp2)?,
-                    "a write to todo.board.next_no",
-                )?;
-                m.set_next_no(tmp2);
-                crate::machine::out_line(m, format!("added {}", no.show()))?;
-                no
-            };
-            rt::claim(
-                crate::conform::task_no(&result)?,
-                "the result of todo.board.add",
+            let no: Int = m.world.next_no;
+            let tmp1 = crate::todo::model::Task::new(
+                no,
+                title.to_owned(),
+                None,
+                Some(priority.clone()),
+                Some(tags.clone()),
             )?;
-            Ok(result)
+            rt::claim(crate::conform::task_no(&no)?, "a write to todo.board.tasks")?;
+            m.set_tasks_at(no, tmp1);
+            let tmp2 = rt::int::add(no, 1)?;
+            rt::claim(crate::conform::task_no(&tmp2)?, "a write to todo.board.next_no")?;
+            m.set_next_no(tmp2);
+            crate::machine::out_line(m, format!("added {}", no.show()))?;
+            Ok(no)
         },
     )
 }
@@ -196,7 +186,6 @@ pub fn rename(m: &mut Machine, no: Int, title: &str) -> R<()> {
                 return Err(rt::fail("NoTask", vec![]));
             }
             let tmp1 = title.to_owned();
-            rt::claim(crate::conform::title(&tmp1)?, "a write to todo.board.tasks")?;
             m.set_tasks_at_title(no, tmp1)?;
             let tmp2 = crate::todo::render::line(
                 rt::list::map_at(&m.world.tasks, &no)?,

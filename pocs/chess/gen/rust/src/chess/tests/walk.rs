@@ -46,11 +46,6 @@ pub fn near() -> R<&'static Vec<crate::chess::position::Position>> {
 ///
 /// Fn `chess.tests.walk.wander`, `chess/tests/walk.slg:31`.
 pub fn wander(n: Int, pick: Int) -> R<crate::chess::position::Position> {
-    rt::claim(crate::conform::near(&n)?, "argument `n` of chess.tests.walk.wander")?;
-    rt::claim(
-        crate::conform::pick(&pick)?,
-        "argument `pick` of chess.tests.walk.wander",
-    )?;
     let p: crate::chess::position::Position = rt::list::at(near()?, n)?.to_owned();
     let tmp1 = rt::list::find(
         &rt::list::drop(&crate::chess::moves::tries(&p)?, rt::int::band(pick, 63)?)?,

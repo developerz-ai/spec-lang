@@ -45,7 +45,6 @@ pub fn place(
     s: Int,
     side: &crate::chess::board::Side,
 ) -> R<Int> {
-    rt::claim(crate::conform::square(&s)?, "argument `s` of chess.search.place")?;
     Ok(
         match k {
             crate::chess::board::Kind::Pawn => {
@@ -216,7 +215,6 @@ pub fn best(
     p: &crate::chess::position::Position,
     depth: Int,
 ) -> R<Opt<crate::chess::moves::Move>> {
-    rt::claim(crate::conform::depth(&depth)?, "argument `depth` of chess.search.best")?;
     let mut chosen: Opt<crate::chess::moves::Move> = Opt::None;
     let mut most: Int = 2 * LOST;
     for m_ in eager(p, &crate::chess::moves::legal(p)?)? {

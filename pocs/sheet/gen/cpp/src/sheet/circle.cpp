@@ -17,42 +17,38 @@ rt::List<slg_program::sheet::cell::Cell> through(
     return std::ranges::all_of(entry.second, [](const auto& item) { return valid(item); });
   })),
             "argument `reads`");
-  const auto result = [&]() -> rt::List<slg_program::sheet::cell::Cell> {
-    rt::List<rt::List<slg_program::sheet::cell::Cell>> ways =
-        rt::List<rt::List<slg_program::sheet::cell::Cell>>{rt::List<slg_program::sheet::cell::Cell>{start}};
-    rt::claim(std::ranges::all_of(ways,
-                                  [](const auto& item_2) {
-      return std::ranges::all_of(item_2, [](const auto& item_3) { return valid(item_3); });
+  rt::List<rt::List<slg_program::sheet::cell::Cell>> ways =
+      rt::List<rt::List<slg_program::sheet::cell::Cell>>{rt::List<slg_program::sheet::cell::Cell>{start}};
+  rt::claim(std::ranges::all_of(ways,
+                                [](const auto& item_2) {
+    return std::ranges::all_of(item_2, [](const auto& item_3) { return valid(item_3); });
+  }),
+            "`ways`");
+  rt::Set<slg_program::sheet::cell::Cell> met = rt::Set<slg_program::sheet::cell::Cell>{};
+  rt::claim(std::ranges::all_of(met, [](const auto& item_4) { return valid(item_4); }), "`met`");
+  while (rt::size(ways) > 0_i) {
+    rt::tick();
+    rt::List<rt::List<slg_program::sheet::cell::Cell>> longer = rt::List<rt::List<slg_program::sheet::cell::Cell>>{};
+    rt::claim(std::ranges::all_of(longer,
+                                  [](const auto& item_5) {
+      return std::ranges::all_of(item_5, [](const auto& item_6) { return valid(item_6); });
     }),
-              "`ways`");
-    rt::Set<slg_program::sheet::cell::Cell> met = rt::Set<slg_program::sheet::cell::Cell>{};
-    rt::claim(std::ranges::all_of(met, [](const auto& item_4) { return valid(item_4); }), "`met`");
-    while (rt::size(ways) > 0_i) {
-      rt::tick();
-      rt::List<rt::List<slg_program::sheet::cell::Cell>> longer = rt::List<rt::List<slg_program::sheet::cell::Cell>>{};
-      rt::claim(std::ranges::all_of(longer,
-                                    [](const auto& item_5) {
-        return std::ranges::all_of(item_5, [](const auto& item_6) { return valid(item_6); });
-      }),
-                "`longer`");
-      for (const auto& way : ways) {
-        for (const auto& to : rt::list(rt::unwrap_or([&] { return rt::get(reads, rt::last(way)); },
-                                                     [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }))) {
-          if (to == start) {
-            return way;
-          }
-          if (!rt::contains(met, to)) {
-            met.insert(to);
-            rt::push(longer, rt::concat(way, rt::List<slg_program::sheet::cell::Cell>{to}));
-          }
+              "`longer`");
+    for (const auto& way : ways) {
+      for (const auto& to : rt::list(rt::unwrap_or([&] { return rt::get(reads, rt::last(way)); },
+                                                   [&] { return rt::Set<slg_program::sheet::cell::Cell>{}; }))) {
+        if (to == start) {
+          return way;
+        }
+        if (!rt::contains(met, to)) {
+          met.insert(to);
+          rt::push(longer, rt::concat(way, rt::List<slg_program::sheet::cell::Cell>{to}));
         }
       }
-      ways = longer;
     }
-    return rt::List<slg_program::sheet::cell::Cell>{};
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item_2) { return valid(item_2); }), "the result");
-  return result;
+    ways = longer;
+  }
+  return rt::List<slg_program::sheet::cell::Cell>{};
 }
 
 }  // namespace slg_program::sheet::circle

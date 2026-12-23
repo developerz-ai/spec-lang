@@ -345,29 +345,17 @@ pub fn agrees(log: &[Entry], at: &Place) -> R<bool> {
 ///
 /// Fn `raft.model.members`, `raft/model.slg:61`.
 pub fn members(log: &[Entry]) -> R<BTreeSet<Int>> {
-    let result: BTreeSet<Int> = {
-        let mut latest: BTreeSet<Int> = BTreeSet::<Int>::new();
-        rt::claim(crate::conform::set_server_no(&latest)?, "`latest`")?;
-        for e in log {
-            match &e.what {
-                What::Cluster { of, .. } => {
-                    let tmp2 = of.to_owned();
-                    rt::claim(
-                        crate::conform::set_server_no(&tmp2)?,
-                        "a write to latest",
-                    )?;
-                    latest = tmp2;
-                }
-                What::Put { .. } => {}
-            };
-        }
-        latest.clone()
-    };
-    rt::claim(
-        crate::conform::set_server_no(&result)?,
-        "the result of raft.model.members",
-    )?;
-    Ok(result)
+    let mut latest: BTreeSet<Int> = BTreeSet::<Int>::new();
+    rt::claim(crate::conform::set_server_no(&latest)?, "`latest`")?;
+    for e in log {
+        match &e.what {
+            What::Cluster { of, .. } => {
+                latest = of.to_owned();
+            }
+            What::Put { .. } => {}
+        };
+    }
+    Ok(latest.clone())
 }
 
 /// any two majorities of one configuration share a server

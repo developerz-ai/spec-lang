@@ -18,12 +18,8 @@ bool valid(const Person& value) {
 // fn together.story.did (together/story.slg:20)
 slg_program::together::story::Person did(const slg_program::together::story::Person& p,
                                          const slg_program::together::desk::Did& d) {
-  const auto result = [&]() -> slg_program::together::story::Person {
-    return rt::checked(slg_program::together::story::Person{
-        .desk = d.desk, .log = rt::concat(p.log, rt::List<slg_program::together::model::Change>{d.change})});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::together::story::Person{
+      .desk = d.desk, .log = rt::concat(p.log, rt::List<slg_program::together::model::Change>{d.change})});
 }
 
 // told all that somebody else has heard, and that is new here
@@ -48,31 +44,26 @@ slg_program::together::story::Person told(const slg_program::together::story::Pe
 slg_program::together::story::Person step(
     const slg_program::together::story::Person& p, const rt::Text& verb, const rt::List<rt::Text>& rest,
     const rt::Map<slg_program::together::model::Site, slg_program::together::story::Person>& people) {
-  rt::claim(valid(p), "argument `p`");
-  const auto result = [&]() -> slg_program::together::story::Person {
-    if (verb == "edits"s) {
-      return slg_program::together::story::did(p, [&]() -> slg_program::together::desk::Did {
-        const auto arg = slg_program::together::wire::number(rt::at(rest, 0_i));
-        return slg_program::together::desk::edit(
-            p.desk, arg, slg_program::together::wire::number(rt::at(rest, 1_i)),
-            slg_program::together::wire::as_typed(rt::join(rt::drop(rest, 2_i), " "s)));
-      }());
-    }
-    if (verb == "hears"s) {
-      return rt::fold(rest, p, [&](const slg_program::together::story::Person& q, const rt::Text& from) {
-        return slg_program::together::story::told(q, rt::at(people, slg_program::together::wire::counted(from)).log);
-      });
-    }
-    if (verb == "undoes"s) {
-      return slg_program::together::story::did(p, slg_program::together::desk::undo(p.desk));
-    }
-    if (verb == "redoes"s) {
-      return slg_program::together::story::did(p, slg_program::together::desk::redo(p.desk));
-    }
-    return rt::fail("NotAStory");
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (verb == "edits"s) {
+    return slg_program::together::story::did(p, [&]() -> slg_program::together::desk::Did {
+      const auto arg = slg_program::together::wire::number(rt::at(rest, 0_i));
+      return slg_program::together::desk::edit(
+          p.desk, arg, slg_program::together::wire::number(rt::at(rest, 1_i)),
+          slg_program::together::wire::as_typed(rt::join(rt::drop(rest, 2_i), " "s)));
+    }());
+  }
+  if (verb == "hears"s) {
+    return rt::fold(rest, p, [&](const slg_program::together::story::Person& q, const rt::Text& from) {
+      return slg_program::together::story::told(q, rt::at(people, slg_program::together::wire::counted(from)).log);
+    });
+  }
+  if (verb == "undoes"s) {
+    return slg_program::together::story::did(p, slg_program::together::desk::undo(p.desk));
+  }
+  if (verb == "redoes"s) {
+    return slg_program::together::story::did(p, slg_program::together::desk::redo(p.desk));
+  }
+  return rt::fail("NotAStory");
 }
 
 // what was read, each time somebody read

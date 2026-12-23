@@ -409,7 +409,7 @@ fn run_body<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) ->
             Err(h) => return stopped(h, s.span),
         }
     }
-    match m.epilogue(&test.info, &test.result_check, &value) {
+    match m.epilogue(&test.info, &test.result_check, false, &value) {
         Ok(()) => Run::Pass { world: m.world.clone(), value },
         Err(h) => stopped(h, test.info.span),
     }

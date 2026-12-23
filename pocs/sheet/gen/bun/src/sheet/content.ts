@@ -27,39 +27,36 @@ export const longest: bigint = 1000n;
 
 /** fn formula (sheet/content.slg:24) */
 export function formula(typed: string): Content {
-  return rt.check(
-    Content,
-    rt.orElse(
-      () =>
-        rt.textSize(typed) > longest
-          ? Content.make("Unread", [typed])
-          : Content.make("Formula", [reader.read(rt.dropText(typed, 1n))]),
-      () => Content.make("Unread", [typed]),
-    ),
+  return rt.orElse(
+    () =>
+      rt.textSize(typed) > longest
+        ? Content.make("Unread", [typed])
+        : Content.make("Formula", [reader.read(rt.dropText(typed, 1n))]),
+    () => Content.make("Unread", [typed]),
   );
 }
 
 /** fn read (sheet/content.slg:27): nothing typed is nothing there; an apostrophe in front says that the rest is a text, whatever it looks like */
 export function read(typed: string): rt.Option<Content> {
   if (typed === "") {
-    return rt.check(rt.option(Content), rt.none);
+    return rt.none;
   }
   if (typed.startsWith("'")) {
-    return rt.check(rt.option(Content), rt.some(Content.make("Words", [rt.dropText(typed, 1n)])));
+    return rt.some(Content.make("Words", [rt.dropText(typed, 1n)]));
   }
   if (typed.startsWith("=")) {
-    return rt.check(rt.option(Content), rt.some(formula(typed)));
+    return rt.some(formula(typed));
   }
   const subject = [number_.read(typed), sheetFormula.truthNamed(typed)] as const;
   if (subject[0].kind === "Some") {
     const n = subject[0].value;
-    return rt.check(rt.option(Content), rt.some(Content.make("Figure", [n])));
+    return rt.some(Content.make("Figure", [n]));
   }
   if (subject[1].kind === "Some") {
     const on = subject[1].value;
-    return rt.check(rt.option(Content), rt.some(Content.make("Answer", [on])));
+    return rt.some(Content.make("Answer", [on]));
   }
-  return rt.check(rt.option(Content), rt.some(Content.make("Words", [typed])));
+  return rt.some(Content.make("Words", [typed]));
 }
 
 /** fn text (sheet/content.slg:52): what the formula bar shows: typed again, it is the same content, so a text that reads as something else gets its apostrophe */

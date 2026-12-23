@@ -120,39 +120,29 @@ rt::Text name(const slg_program::sheet::cell::Cell& at) {
 // the letters end where the digits begin
 // fn sheet.cell.named (sheet/cell.slg:67)
 rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
-    const auto split = rt::unwrap_or([&] {
-      return rt::position(rt::bytes(typed), [&](rt::Int it) { return 48_i <= it && it <= 57_i; });
-    }, [&] { return rt::size(typed); });
-    return [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
-      const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
-          slg_program::sheet::cell::row_named(rt::drop(typed, split)),
-          slg_program::sheet::cell::col_named(rt::take(typed, split))};
-      if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
-        const auto row = *std::get<0>(subject);
-        const auto col = *std::get<1>(subject);
-        return rt::some(rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}));
-      }
-      return rt::Option<slg_program::sheet::cell::Cell>{};
-    }();
+  const auto split = rt::unwrap_or([&] {
+    return rt::position(rt::bytes(typed), [&](rt::Int it) { return 48_i <= it && it <= 57_i; });
+  }, [&] { return rt::size(typed); });
+  return [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
+    const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{
+        slg_program::sheet::cell::row_named(rt::drop(typed, split)),
+        slg_program::sheet::cell::col_named(rt::take(typed, split))};
+    if (std::get<0>(subject).has_value() && std::get<1>(subject).has_value()) {
+      const auto row = *std::get<0>(subject);
+      const auto col = *std::get<1>(subject);
+      return rt::some(rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}));
+    }
+    return rt::Option<slg_program::sheet::cell::Cell>{};
   }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
 }
 
 // fn sheet.cell.just (sheet/cell.slg:85)
 slg_program::sheet::cell::Block just(const slg_program::sheet::cell::Cell& at) {
-  const auto result = [&]() -> slg_program::sheet::cell::Block {
-    return rt::checked(
-        slg_program::sheet::cell::Block{.top = at.row, .left = at.col, .bottom = at.row, .right = at.col});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::sheet::cell::Block{.top = at.row, .left = at.col, .bottom = at.row, .right = at.col});
 }
 
 // fn sheet.cell.holds (sheet/cell.slg:87)
 bool holds(const slg_program::sheet::cell::Block& b, const slg_program::sheet::cell::Cell& at) {
-  rt::claim(valid(b), "argument `b`");
   rt::claim(valid(at), "argument `at`");
   return [&]() -> bool {
     const auto left = b.top;
@@ -180,15 +170,10 @@ rt::Int size_of(const slg_program::sheet::cell::Block& b) {
 // row by row, as a person reads
 // fn sheet.cell.cells_of (sheet/cell.slg:92)
 rt::List<slg_program::sheet::cell::Cell> cells_of(const slg_program::sheet::cell::Block& b) {
-  rt::claim(valid(b), "argument `b`");
-  const auto result = [&]() -> rt::List<slg_program::sheet::cell::Cell> {
-    return rt::flat_map(rt::list(rt::Range{b.top, b.bottom, true}), [&](rt::Int row) {
-      return rt::map(rt::list(rt::Range{b.left, b.right, true}),
-                     [&](rt::Int col) { return rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}); });
-    });
-  }();
-  rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
-  return result;
+  return rt::flat_map(rt::list(rt::Range{b.top, b.bottom, true}), [&](rt::Int row) {
+    return rt::map(rt::list(rt::Range{b.left, b.right, true}),
+                   [&](rt::Int col) { return rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col}); });
+  });
 }
 
 }  // namespace slg_program::sheet::cell

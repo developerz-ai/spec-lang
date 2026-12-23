@@ -140,7 +140,7 @@ module Raft
       if n < 1 || n > 5
         Spec.fail!("NotAMessage")
       end
-      Raft::Model::ServerNo.check(n, "the result")
+      n
     end
 
     # fn value_in (raft/wire.slg:115)

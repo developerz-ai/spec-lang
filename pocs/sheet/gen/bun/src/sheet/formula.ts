@@ -388,13 +388,11 @@ export function between(a: Ref, b: Ref): Corners {
 
 /** fn cell_of (sheet/formula.slg:147) */
 export function cellOf(r: Ref): cell.Cell {
-  rt.check(Ref, r, "argument `r`");
   return cell.Cell.make([r.row, r.col]);
 }
 
 /** fn just (sheet/formula.slg:149) */
 export function just(r: Ref): cell.Block {
-  rt.check(Ref, r, "argument `r`");
   return cell.Block.make([r.row, r.col, r.row, r.col]);
 }
 
@@ -409,53 +407,47 @@ export function reads(e: Expr): readonly cell.Block[] {
   rt.check(Expr, e, "argument `e`");
   if (e.kind === "At") {
     const r = e.cell;
-    return rt.check(rt.list(cell.Block), [just(r)]);
+    return [just(r)];
   }
   if (e.kind === "Many") {
     const a = e.area;
-    return rt.check(rt.list(cell.Block), [blockOf(a)]);
+    return [blockOf(a)];
   }
   if (e.kind === "Negated") {
     const x = e.of_;
-    return rt.check(rt.list(cell.Block), reads(x));
+    return reads(x);
   }
   if (e.kind === "Percent") {
     const x = e.of_;
-    return rt.check(rt.list(cell.Block), reads(x));
+    return reads(x);
   }
   if (e.kind === "Two") {
     const a = e.left;
     const b = e.right;
-    return rt.check(rt.list(cell.Block), [...reads(a), ...reads(b)]);
+    return [...reads(a), ...reads(b)];
   }
   if (e.kind === "Call") {
     const xs = e.args;
-    return rt.check(
-      rt.list(cell.Block),
-      xs.flatMap((it: Expr) => reads(it)),
-    );
+    return xs.flatMap((it: Expr) => reads(it));
   }
   if (e.kind === "Unknown") {
     const xs = e.args;
-    return rt.check(
-      rt.list(cell.Block),
-      xs.flatMap((it: Expr) => reads(it)),
-    );
+    return xs.flatMap((it: Expr) => reads(it));
   }
   if (e.kind === "Amount") {
-    return rt.check(rt.list(cell.Block), []);
+    return [];
   }
   if (e.kind === "Quote") {
-    return rt.check(rt.list(cell.Block), []);
+    return [];
   }
   if (e.kind === "Truth") {
-    return rt.check(rt.list(cell.Block), []);
+    return [];
   }
   if (e.kind === "Fault") {
-    return rt.check(rt.list(cell.Block), []);
+    return [];
   }
   if (e.kind === "Named") {
-    return rt.check(rt.list(cell.Block), []);
+    return [];
   }
   return rt.noMatch();
 }

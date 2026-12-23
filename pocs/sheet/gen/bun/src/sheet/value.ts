@@ -56,7 +56,6 @@ export function flagText(on: boolean): string {
 
 /** fn text (sheet/value.slg:31): what a person sees in the cell, and what `&` joins */
 export function text(v: Value): string {
-  rt.check(Value, v, "argument `v`");
   if (v.kind === "Empty") {
     return "";
   }

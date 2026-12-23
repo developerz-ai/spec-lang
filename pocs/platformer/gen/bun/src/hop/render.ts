@@ -110,19 +110,19 @@ export function bob(t: bigint): bigint {
 
 /** fn block (hop/render.slg:54) */
 export function block(box: geom.Box, color: model.Rgb): readonly Draw[] {
-  return rt.check(rt.list(Draw), [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])]);
+  return [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])];
 }
 
 /** fn banner (hop/render.slg:56) */
 export function banner(m: model.Mode): readonly Label[] {
   if (m.kind === "Playing") {
-    return rt.check(rt.list(Label), []);
+    return [];
   }
   if (m.kind === "Won") {
-    return rt.check(rt.list(Label), [Label.make([380n, 250n, 40n, "level clear", ink()])]);
+    return [Label.make([380n, 250n, 40n, "level clear", ink()])];
   }
   if (m.kind === "Lost") {
-    return rt.check(rt.list(Label), [Label.make([400n, 250n, 40n, "game over", ink()])]);
+    return [Label.make([400n, 250n, 40n, "game over", ink()])];
   }
   return rt.noMatch();
 }
@@ -161,7 +161,6 @@ export function scene(v: world.View): Frame {
 
 /** fn rgb_text (hop/render.slg:93) */
 export function rgbText(c: model.Rgb): string {
-  rt.check(model.Rgb, c, "argument `c`");
   return `${c.r},${c.g},${c.b}`;
 }
 

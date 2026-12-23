@@ -5,7 +5,7 @@ import * as rt from "../../runtime/index.ts";
 import * as fen from "../fen.ts";
 import * as game from "../game.ts";
 import * as moves from "../moves.ts";
-import * as chessPosition from "../position.ts";
+import type * as chessPosition from "../position.ts";
 
 /** type Pick (chess/tests/walk.slg:10) */
 export type Pick = bigint;
@@ -34,16 +34,14 @@ export const near = rt.lazy((): readonly chessPosition.Position[] => [
 
 /** fn wander (chess/tests/walk.slg:31): one of these positions, and now and then one move on from it: few have more than twenty moves, so most picks pass them all over */
 export function wander(n: bigint, pick: bigint): chessPosition.Position {
-  rt.check(Near, n, "argument `n`");
-  rt.check(Pick, pick, "argument `pick`");
   const p = rt.at(near(), n);
   const subject = rt.find(rt.drop(moves.tries(p), rt.band(pick, 63n)), (it: moves.Move) => moves.allowed(p, it));
   if (subject.kind === "none") {
-    return rt.check(chessPosition.Position, p);
+    return p;
   }
   if (subject.kind === "Some") {
     const m = subject.value;
-    return rt.check(chessPosition.Position, moves.after(p, m));
+    return moves.after(p, m);
   }
   return rt.noMatch();
 }

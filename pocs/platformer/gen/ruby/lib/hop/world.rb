@@ -67,7 +67,7 @@ module Hop
         l.crawlers.each do |c|
           self.crawlers = Spec::Maps.put(crawlers, c.no, c)
         end
-        self.lives = Spec::Type.range(0, 3).check(3, "a write to hop.world.lives")
+        self.lives = 3
         self.mode = Hop::Model::Mode::Playing
         Spec.effect("cli.out", :line, "0 level #{l.name}")
         nil

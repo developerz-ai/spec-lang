@@ -154,7 +154,7 @@ impl<'l> Out<'_, 'l> {
                 caller: Caller::Rule,
                 commit: Commit::ReadOnly,
                 result: &f.result,
-                result_check: f.result_check.as_ref(),
+                result_check: f.asks(),
                 body,
             });
         });
@@ -196,7 +196,7 @@ impl<'l> Out<'_, 'l> {
                 caller: if task { Caller::Task } else { Caller::Rule },
                 commit,
                 result: &r.result,
-                result_check: r.result_check.as_ref(),
+                result_check: r.asks(),
                 body,
             });
         });

@@ -32,7 +32,6 @@ pub fn start(m: &mut Machine, no: Int) -> R<()> {
                 crate::conform::server_no(&no)?,
                 "argument `no` of raft.node.start",
             )?;
-            rt::claim(crate::conform::server_no(&no)?, "a write to raft.node.me")?;
             m.set_me(no);
             m.set_here(crate::raft::server::restart(&m.world.here)?);
             Ok(())

@@ -38,55 +38,47 @@ bool valid(const Content& value) {
 
 // fn sheet.content.formula (sheet/content.slg:24)
 slg_program::sheet::content::Content formula(const rt::Text& typed) {
-  const auto result = [&]() -> slg_program::sheet::content::Content {
-    return rt::or_else([&] {
-      return rt::size(typed) > slg_program::sheet::content::longest
-                 ? rt::checked(slg_program::sheet::content::Content{
-                       slg_program::sheet::content::Content::Unread{.typed = typed}})
-                 : rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Formula{
-                       .is = slg_program::sheet::reader::read(rt::drop(typed, 1_i))}});
-    }, [&] {
-      return rt::checked(
-          slg_program::sheet::content::Content{slg_program::sheet::content::Content::Unread{.typed = typed}});
-    });
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::or_else([&] {
+    return rt::size(typed) > slg_program::sheet::content::longest
+               ? rt::checked(
+                     slg_program::sheet::content::Content{slg_program::sheet::content::Content::Unread{.typed = typed}})
+               : rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Formula{
+                     .is = slg_program::sheet::reader::read(rt::drop(typed, 1_i))}});
+  }, [&] {
+    return rt::checked(
+        slg_program::sheet::content::Content{slg_program::sheet::content::Content::Unread{.typed = typed}});
+  });
 }
 
 // nothing typed is nothing there; an apostrophe in front says that the rest is a text, whatever it looks like
 // fn sheet.content.read (sheet/content.slg:27)
 rt::Option<slg_program::sheet::content::Content> read(const rt::Text& typed) {
-  const auto result = [&]() -> rt::Option<slg_program::sheet::content::Content> {
-    if (typed == ""s) {
-      return rt::Option<slg_program::sheet::content::Content>{};
-    }
-    if (rt::starts_with(typed, "'"s)) {
-      return rt::some(rt::checked(slg_program::sheet::content::Content{
-          slg_program::sheet::content::Content::Words{.is = rt::drop(typed, 1_i)}}));
-    }
-    if (rt::starts_with(typed, "="s)) {
-      return rt::some(slg_program::sheet::content::formula(typed));
-    }
-    return [&]() -> rt::Option<slg_program::sheet::content::Content> {
-      const auto subject = std::tuple<rt::Option<slg_program::sheet::number::Literal>, rt::Option<bool>>{
-          slg_program::sheet::number::read(typed), slg_program::sheet::formula::truth_named(typed)};
-      if (std::get<0>(subject).has_value()) {
-        const auto n = *std::get<0>(subject);
-        return rt::some(
-            rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Figure{.is = n}}));
-      }
-      if (std::get<1>(subject).has_value()) {
-        const auto on = *std::get<1>(subject);
-        return rt::some(
-            rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Answer{.is = on}}));
-      }
+  if (typed == ""s) {
+    return rt::Option<slg_program::sheet::content::Content>{};
+  }
+  if (rt::starts_with(typed, "'"s)) {
+    return rt::some(rt::checked(
+        slg_program::sheet::content::Content{slg_program::sheet::content::Content::Words{.is = rt::drop(typed, 1_i)}}));
+  }
+  if (rt::starts_with(typed, "="s)) {
+    return rt::some(slg_program::sheet::content::formula(typed));
+  }
+  return [&]() -> rt::Option<slg_program::sheet::content::Content> {
+    const auto subject = std::tuple<rt::Option<slg_program::sheet::number::Literal>, rt::Option<bool>>{
+        slg_program::sheet::number::read(typed), slg_program::sheet::formula::truth_named(typed)};
+    if (std::get<0>(subject).has_value()) {
+      const auto n = *std::get<0>(subject);
       return rt::some(
-          rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Words{.is = typed}}));
-    }();
+          rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Figure{.is = n}}));
+    }
+    if (std::get<1>(subject).has_value()) {
+      const auto on = *std::get<1>(subject);
+      return rt::some(
+          rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Answer{.is = on}}));
+    }
+    return rt::some(
+        rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Words{.is = typed}}));
   }();
-  rt::claim((!result.has_value() || valid((*result))), "the result");
-  return result;
 }
 
 // what the formula bar shows: typed again, it is the same content, so a text that reads as something else gets its apostrophe
@@ -119,32 +111,28 @@ rt::Text text(const slg_program::sheet::content::Content& c) {
 // what a content that reads nothing is worth by itself
 // fn sheet.content.alone (sheet/content.slg:69)
 slg_program::sheet::value_::Value alone(const slg_program::sheet::content::Content& c) {
-  const auto result = [&]() -> slg_program::sheet::value_::Value {
-    if (std::holds_alternative<slg_program::sheet::content::Content::Figure>(c.alt)) {
-      const auto n = std::get<slg_program::sheet::content::Content::Figure>(c.alt).is;
-      return rt::checked(slg_program::sheet::value_::Value{
-          slg_program::sheet::value_::Value::Num{.is = slg_program::sheet::number::worth(n)}});
-    }
-    if (std::holds_alternative<slg_program::sheet::content::Content::Words>(c.alt)) {
-      const auto t = std::get<slg_program::sheet::content::Content::Words>(c.alt).is;
-      return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Str{.is = t}});
-    }
-    if (std::holds_alternative<slg_program::sheet::content::Content::Answer>(c.alt)) {
-      const auto on = std::get<slg_program::sheet::content::Content::Answer>(c.alt).is;
-      return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Flag{.is = on}});
-    }
-    if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
-      return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
-          .is = slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}}}});
-    }
-    if (std::holds_alternative<slg_program::sheet::content::Content::Unread>(c.alt)) {
-      return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
-          .is = slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}}}});
-    }
-    rt::no_arm(rt::str(c));
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  if (std::holds_alternative<slg_program::sheet::content::Content::Figure>(c.alt)) {
+    const auto n = std::get<slg_program::sheet::content::Content::Figure>(c.alt).is;
+    return rt::checked(slg_program::sheet::value_::Value{
+        slg_program::sheet::value_::Value::Num{.is = slg_program::sheet::number::worth(n)}});
+  }
+  if (std::holds_alternative<slg_program::sheet::content::Content::Words>(c.alt)) {
+    const auto t = std::get<slg_program::sheet::content::Content::Words>(c.alt).is;
+    return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Str{.is = t}});
+  }
+  if (std::holds_alternative<slg_program::sheet::content::Content::Answer>(c.alt)) {
+    const auto on = std::get<slg_program::sheet::content::Content::Answer>(c.alt).is;
+    return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Flag{.is = on}});
+  }
+  if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
+    return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
+        .is = slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}}}});
+  }
+  if (std::holds_alternative<slg_program::sheet::content::Content::Unread>(c.alt)) {
+    return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
+        .is = slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}}}});
+  }
+  rt::no_arm(rt::str(c));
 }
 
 }  // namespace slg_program::sheet::content

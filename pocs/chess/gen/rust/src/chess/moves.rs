@@ -71,7 +71,6 @@ pub fn officers() -> R<&'static Vec<crate::chess::board::Kind>> {
 
 /// Fn `chess.moves.free_or_taken`, `chess/moves.slg:20`.
 pub fn free_or_taken(p: &crate::chess::position::Position, s: Int) -> R<bool> {
-    rt::claim(crate::conform::square(&s)?, "argument `s` of chess.moves.free_or_taken")?;
     let tmp1 = rt::list::map_get(&p.board, &s);
     Ok(
         match &tmp1 {
@@ -83,44 +82,35 @@ pub fn free_or_taken(p: &crate::chess::position::Position, s: Int) -> R<bool> {
 
 /// Fn `chess.moves.pawn_targets`, `chess/moves.slg:25`.
 pub fn pawn_targets(p: &crate::chess::position::Position, from: Int) -> R<Vec<Int>> {
-    let result: Vec<Int> = {
-        let up: Int = rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?;
-        let first: Int = if p.turn == crate::chess::board::Side::White { 1 } else { 6 };
-        let mut to: Vec<Int> = Vec::<Int>::new();
-        rt::claim(crate::conform::list_square(&to)?, "`to`")?;
-        if !p.board.contains_key(&rt::int::add(from, up)?) {
-            let tmp1 = rt::int::add(from, up)?;
-            rt::claim(crate::conform::square(&tmp1)?, "a write to to")?;
-            to.push(tmp1);
-            if crate::chess::board::rank_of(from)? == first
-                && !p.board.contains_key(&rt::int::add(from, rt::int::mul(2, up)?)?)
-            {
-                let tmp2 = rt::int::add(from, rt::int::mul(2, up)?)?;
-                rt::claim(crate::conform::square(&tmp2)?, "a write to to")?;
-                to.push(tmp2);
-            }
+    let up: Int = rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?;
+    let first: Int = if p.turn == crate::chess::board::Side::White { 1 } else { 6 };
+    let mut to: Vec<Int> = Vec::<Int>::new();
+    rt::claim(crate::conform::list_square(&to)?, "`to`")?;
+    if !p.board.contains_key(&rt::int::add(from, up)?) {
+        let tmp1 = rt::int::add(from, up)?;
+        rt::claim(crate::conform::square(&tmp1)?, "a write to to")?;
+        to.push(tmp1);
+        if crate::chess::board::rank_of(from)? == first
+            && !p.board.contains_key(&rt::int::add(from, rt::int::mul(2, up)?)?)
+        {
+            let tmp2 = rt::int::add(from, rt::int::mul(2, up)?)?;
+            rt::claim(crate::conform::square(&tmp2)?, "a write to to")?;
+            to.push(tmp2);
         }
-        for s in crate::chess::board::pawn_takes(from, &p.turn)? {
-            if (p.board.contains_key(&s)
-                && rt::list::map_at(&p.board, &s)?.side != p.turn)
-                || Opt::Some(s) == p.passed
-            {
-                rt::claim(crate::conform::square(&s)?, "a write to to")?;
-                to.push(s);
-            }
+    }
+    for s in crate::chess::board::pawn_takes(from, &p.turn)? {
+        if (p.board.contains_key(&s) && rt::list::map_at(&p.board, &s)?.side != p.turn)
+            || Opt::Some(s) == p.passed
+        {
+            rt::claim(crate::conform::square(&s)?, "a write to to")?;
+            to.push(s);
         }
-        to.clone()
-    };
-    rt::claim(
-        crate::conform::list_square(&result)?,
-        "the result of chess.moves.pawn_targets",
-    )?;
-    Ok(result)
+    }
+    Ok(to.clone())
 }
 
 /// Fn `chess.moves.promoted`, `chess/moves.slg:39`.
 pub fn promoted(from: Int, to: Int) -> R<Vec<Move>> {
-    rt::claim(crate::conform::square(&to)?, "argument `to` of chess.moves.promoted")?;
     Ok(
         if [0, 7].contains(&crate::chess::board::rank_of(to)?) {
             rt::list::map(
@@ -137,12 +127,10 @@ pub fn promoted(from: Int, to: Int) -> R<Vec<Move>> {
 
 /// Fn `chess.moves.along`, `chess/moves.slg:43`.
 pub fn along(p: &crate::chess::position::Position, ways: &[Vec<Int>]) -> R<Vec<Int>> {
-    let result: Vec<Int> = rt::list::flat_map(
+    rt::list::flat_map(
         ways,
         |it: &Vec<Int>| -> R<Vec<Int>> { crate::chess::board::seen(&p.board, it) },
-    )?;
-    rt::claim(crate::conform::list_square(&result)?, "the result of chess.moves.along")?;
-    Ok(result)
+    )
 }
 
 /// the king neither stands in check, nor passes an attacked square, nor ends on one
@@ -180,10 +168,6 @@ pub fn castlings(p: &crate::chess::position::Position) -> R<Vec<Move>> {
 
 /// Fn `chess.moves.tries_of`, `chess/moves.slg:54`.
 pub fn tries_of(p: &crate::chess::position::Position, from: Int) -> R<Vec<Move>> {
-    rt::claim(
-        crate::conform::square(&from)?,
-        "argument `from` of chess.moves.tries_of",
-    )?;
     let kind: crate::chess::board::Kind = rt::list::map_at(&p.board, &from)?
         .kind
         .clone();

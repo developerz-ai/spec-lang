@@ -178,6 +178,5 @@ pub fn slab(
 
 /// Fn `hop.levels.level`, `hop/levels.slg:76`.
 pub fn level(n: Int) -> R<crate::hop::model::Level> {
-    rt::claim(crate::conform::level_no(&n)?, "argument `n` of hop.levels.level")?;
     Ok(if n == 1 { meadow()?.to_owned() } else { ridge()?.to_owned() })
 }

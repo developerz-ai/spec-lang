@@ -92,25 +92,22 @@ export const killY: bigint = -2048n;
 /** fn body (hop/physics.slg:48) */
 export function body(at: geom.Vec3): geom.Box {
   rt.check(geom.Vec3, at, "argument `at`");
-  return rt.check(geom.Box, geom.aroundFeet(at, bodyHalf()));
+  return geom.aroundFeet(at, bodyHalf());
 }
 
 /** fn crawler_box (hop/physics.slg:50) */
 export function crawlerBox(c: model.Crawler): geom.Box {
-  rt.check(model.Crawler, c, "argument `c`");
-  return rt.check(geom.Box, geom.aroundFeet(c.at, crawlerHalf()));
+  return geom.aroundFeet(c.at, crawlerHalf());
 }
 
 /** fn mover_box (hop/physics.slg:52) */
 export function moverBox(m: model.Mover, t: bigint): geom.Box {
-  rt.check(model.Mover, m, "argument `m`");
-  return rt.check(geom.Box, geom.shifted(m.home, geom.scaled(m.step, geom.triangle(t, m.span))));
+  return geom.shifted(m.home, geom.scaled(m.step, geom.triangle(t, m.span)));
 }
 
 /** fn mover_shift (hop/physics.slg:56): a rider moves exactly as far as its mover did this tick */
 export function moverShift(m: model.Mover, t: bigint): geom.Vec3 {
-  rt.check(model.Mover, m, "argument `m`");
-  return rt.check(geom.Vec3, geom.minus(moverBox(m, t).lo, moverBox(m, rt.sub(t, 1n)).lo));
+  return geom.minus(moverBox(m, t).lo, moverBox(m, rt.sub(t, 1n)).lo);
 }
 
 /** fn axis (hop/physics.slg:61) */
@@ -202,7 +199,6 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
 /** fn fall (hop/physics.slg:109): solids stop the body both ways; a mover's top only catches feet that were above it */
 export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], tops: readonly Placed[]): Fall {
   rt.check(geom.Vec3, at, "argument `at`");
-  rt.check(rt.list(Placed), tops, "argument `tops`");
   const hits = solids.filter((s: model.Solid) =>
     geom.overlaps(body(geom.Vec3.with(at, { y: rt.add(at.y, v) })), s.box),
   );
@@ -256,16 +252,15 @@ export function patrol(c: model.Crawler): model.Crawler {
   rt.check(model.Crawler, c, "argument `c`");
   const x = c.at.x + c.dir * c.speed;
   if (x >= c.hi) {
-    return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.hi }), dir: -1n }));
+    return model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.hi }), dir: -1n });
   }
   if (x <= c.lo) {
-    return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.lo }), dir: 1n }));
+    return model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.lo }), dir: 1n });
   }
-  return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x }) }));
+  return model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x }) });
 }
 
 /** fn stomps (hop/physics.slg:146): from above and falling, on the upper half: a stomp; any other touch hurts */
 export function stomps(feet: bigint, vy: bigint, c: model.Crawler): boolean {
-  rt.check(model.Crawler, c, "argument `c`");
   return vy < 0n && feet >= c.at.y + stompLine;
 }

@@ -93,7 +93,6 @@ module Raft
 
     # fn shown (raft/server.slg:65)
     def self.shown(me, s, to)
-      Raft::Model::ServerNo.check(to, "argument `to`")
       subject = s.role
       case subject
       when Raft::Model::Role::Leader
@@ -199,7 +198,6 @@ module Raft
     # fn follow (raft/server.slg:124)
     # @why a follower's log becomes the leader's as far as the leader has shown it (§5.3); a candidate has lost (§5.2)
     def self.follow(me, s, leader, after, entries, commit)
-      Raft::Model::Index.check(commit, "argument `commit`")
       if !Raft::Model.agrees(s.kept.log, after)
         return (answer(
           me,
@@ -234,7 +232,6 @@ module Raft
     # fn told (raft/server.slg:149)
     # @why a follower's answer says how much of the leader's log it holds, or that it must be shown one entry more (§5.3)
     def self.told(me, s, by, upto)
-      Spec::Type.option(Raft::Model::Index).check(upto, "argument `upto`")
       subject = s.role
       case subject
       when Raft::Model::Role::Leader
@@ -307,7 +304,6 @@ module Raft
     # fn change (raft/server.slg:181)
     # @why one server joins, or leaves when it is a member (D§4.1)
     def self.change(me, s, who)
-      Raft::Model::ServerNo.check(who, "argument `who`")
       all = Raft::Model.members_(s.kept.log)
       next_ =
         if all.include?(who)

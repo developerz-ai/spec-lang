@@ -13,7 +13,6 @@ export function oneLeaderATerm(w2: cluster.World2): boolean {
 /** fn leaders_only_append (raft/laws.slg:17) */
 export function leadersOnlyAppend(was: cluster.World2, now: cluster.World2): boolean {
   rt.check(cluster.World2, was, "argument `was`");
-  rt.check(cluster.World2, now, "argument `now`");
   return was.servers.keys().every((n: bigint) => {
     const one = was.servers.at(n);
     const two = now.servers.at(n);
@@ -63,7 +62,6 @@ export function machinesAgree(w2: cluster.World2): boolean {
 
 /** fn agreed (raft/laws.slg:54): what figure 3 says of one world */
 export function agreed(w2: cluster.World2): boolean {
-  rt.check(cluster.World2, w2, "argument `w`");
   return oneLeaderATerm(w2) && logsMatch(w2) && leadersAreComplete(w2) && machinesAgree(w2);
 }
 

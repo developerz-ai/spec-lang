@@ -68,13 +68,11 @@ module Chess
     # rule set_up (chess/game.slg:32)
     # @why a game may start anywhere the rules make sense
     def self.set_up(p)
-      Spec.rule do
-        Chess::Position::Lawful.check(p, "argument `p`")
-        self.current = p
-        self.past = []
-        self.claimed = Spec::Type.option(Chess::Ending::Claim).check(Spec::NONE, "a write to chess.game.claimed")
-        nil
-      end
+      Chess::Position::Lawful.check(p, "argument `p`")
+      self.current = p
+      self.past = []
+      self.claimed = Spec::NONE
+      nil
     end
 
     # rule play (chess/game.slg:40)
@@ -94,9 +92,9 @@ module Chess
     def self.take_back
       Spec.rule do
         Spec.guard("NothingToTakeBack") { past.size > 0 }
-        self.current = Chess::Position::Lawful.check(Spec::Lists.last(past).before, "a write to chess.game.current")
+        self.current = Spec::Lists.last(past).before
         self.past = Spec::Lists.remove(past, past.size - 1)
-        self.claimed = Spec::Type.option(Chess::Ending::Claim).check(Spec::NONE, "a write to chess.game.claimed")
+        self.claimed = Spec::NONE
         nil
       end
     end
@@ -115,11 +113,8 @@ module Chess
           seen = seen + [Chess::Moves.after(current, move)]
         end
         claim = Spec.try { Chess::Ending.claimable(seen) }.or { Spec.fail!("NothingToClaim") }
-        self.claimed = Spec::Type.option(Chess::Ending::Claim).check(
-          Spec::Some.new(claim),
-          "a write to chess.game.claimed"
-        )
-        Chess::Ending::Claim.check(claim, "the result")
+        self.claimed = Spec::Some.new(claim)
+        claim
       end
     end
   end

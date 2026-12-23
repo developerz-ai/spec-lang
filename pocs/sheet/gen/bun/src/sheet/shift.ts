@@ -33,19 +33,19 @@ export function cellAfter(at: cell.Cell, how: Shift): rt.Option<cell.Cell> {
   rt.check(cell.Cell, at, "argument `at`");
   if (how.kind === "Open" && how.line.kind === "Row") {
     const n = how.line.row;
-    return rt.check(rt.option(cell.Cell), withRow(at, moved(at.row, n, true)));
+    return withRow(at, moved(at.row, n, true));
   }
   if (how.kind === "Close" && how.line.kind === "Row") {
     const n = how.line.row;
-    return rt.check(rt.option(cell.Cell), withRow(at, moved(at.row, n, false)));
+    return withRow(at, moved(at.row, n, false));
   }
   if (how.kind === "Open" && how.line.kind === "Col") {
     const n = how.line.col;
-    return rt.check(rt.option(cell.Cell), withCol(at, moved(at.col, n, true)));
+    return withCol(at, moved(at.col, n, true));
   }
   if (how.kind === "Close" && how.line.kind === "Col") {
     const n = how.line.col;
-    return rt.check(rt.option(cell.Cell), withCol(at, moved(at.col, n, false)));
+    return withCol(at, moved(at.col, n, false));
   }
   return rt.noMatch();
 }
@@ -54,10 +54,10 @@ export function cellAfter(at: cell.Cell, how: Shift): rt.Option<cell.Cell> {
 export function withRow(at: cell.Cell, row: rt.Option<bigint>): rt.Option<cell.Cell> {
   if (row.kind === "Some") {
     const n = row.value;
-    return rt.check(rt.option(cell.Cell), rt.some(cell.Cell.with(at, { row: n })));
+    return rt.some(cell.Cell.with(at, { row: n }));
   }
   if (row.kind === "none") {
-    return rt.check(rt.option(cell.Cell), rt.none);
+    return rt.none;
   }
   return rt.noMatch();
 }
@@ -66,17 +66,16 @@ export function withRow(at: cell.Cell, row: rt.Option<bigint>): rt.Option<cell.C
 export function withCol(at: cell.Cell, col: rt.Option<bigint>): rt.Option<cell.Cell> {
   if (col.kind === "Some") {
     const n = col.value;
-    return rt.check(rt.option(cell.Cell), rt.some(cell.Cell.with(at, { col: n })));
+    return rt.some(cell.Cell.with(at, { col: n }));
   }
   if (col.kind === "none") {
-    return rt.check(rt.option(cell.Cell), rt.none);
+    return rt.none;
   }
   return rt.noMatch();
 }
 
 /** fn ref_after (sheet/shift.slg:62) */
 export function refAfter(r: sheetFormula.Ref, how: Shift): sheetFormula.Expr {
-  rt.check(sheetFormula.Ref, r, "argument `r`");
   const subject = cellAfter(sheetFormula.cellOf(r), how);
   if (subject.kind === "Some") {
     const to = subject.value;
@@ -93,19 +92,19 @@ export function areaAfter(a: sheetFormula.Corners, how: Shift): sheetFormula.Exp
   rt.check(sheetFormula.Area, a, "argument `a`");
   if (how.kind === "Open" && how.line.kind === "Row") {
     const n = how.line.row;
-    return rt.check(sheetFormula.Expr, withRows(a, stretched(a.from.row, a.to.row, n, true)));
+    return withRows(a, stretched(a.from.row, a.to.row, n, true));
   }
   if (how.kind === "Close" && how.line.kind === "Row") {
     const n = how.line.row;
-    return rt.check(sheetFormula.Expr, withRows(a, stretched(a.from.row, a.to.row, n, false)));
+    return withRows(a, stretched(a.from.row, a.to.row, n, false));
   }
   if (how.kind === "Open" && how.line.kind === "Col") {
     const n = how.line.col;
-    return rt.check(sheetFormula.Expr, withCols(a, stretched(a.from.col, a.to.col, n, true)));
+    return withCols(a, stretched(a.from.col, a.to.col, n, true));
   }
   if (how.kind === "Close" && how.line.kind === "Col") {
     const n = how.line.col;
-    return rt.check(sheetFormula.Expr, withCols(a, stretched(a.from.col, a.to.col, n, false)));
+    return withCols(a, stretched(a.from.col, a.to.col, n, false));
   }
   return rt.noMatch();
 }
@@ -152,11 +151,11 @@ export function after(e: sheetFormula.Expr, how: Shift): sheetFormula.Expr {
   rt.check(Shift, how, "argument `how`");
   if (e.kind === "At") {
     const r = e.cell;
-    return rt.check(sheetFormula.Expr, refAfter(r, how));
+    return refAfter(r, how);
   }
   if (e.kind === "Many") {
     const a = e.area;
-    return rt.check(sheetFormula.Expr, areaAfter(a, how));
+    return areaAfter(a, how);
   }
   if (e.kind === "Negated") {
     const x = e.of_;
@@ -183,19 +182,19 @@ export function after(e: sheetFormula.Expr, how: Shift): sheetFormula.Expr {
     return sheetFormula.Expr.make("Unknown", [name, args.map((it: sheetFormula.Expr) => after(it, how))]);
   }
   if (e.kind === "Amount") {
-    return rt.check(sheetFormula.Expr, e);
+    return e;
   }
   if (e.kind === "Quote") {
-    return rt.check(sheetFormula.Expr, e);
+    return e;
   }
   if (e.kind === "Truth") {
-    return rt.check(sheetFormula.Expr, e);
+    return e;
   }
   if (e.kind === "Fault") {
-    return rt.check(sheetFormula.Expr, e);
+    return e;
   }
   if (e.kind === "Named") {
-    return rt.check(sheetFormula.Expr, e);
+    return e;
   }
   return rt.noMatch();
 }

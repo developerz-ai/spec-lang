@@ -228,6 +228,7 @@ pub fn arrays() -> (Lir, Vec<End<'static>>) {
         path: vec![PlaceStep::ArrayIndex(local("i", LTy::Int))],
         ty: LTy::Word(Word::U16),
         check: None,
+        trusted: false,
         key: None,
         around: Vec::new(),
     };

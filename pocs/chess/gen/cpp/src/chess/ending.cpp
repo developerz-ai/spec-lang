@@ -55,7 +55,6 @@ bool passing(const slg_program::chess::position::Position& p) {
 // 9.2.2: the same player to move, the same men on the same squares, and the same moves open to both
 // fn chess.ending.same (chess/ending.slg:25)
 bool same(const slg_program::chess::position::Position& a, const slg_program::chess::position::Position& b) {
-  rt::claim(valid(a), "argument `a`");
   return a.turn == b.turn && a.board == b.board && a.rights == b.rights && [&]() -> bool {
     const auto arg = slg_program::chess::ending::passing(a);
     return arg == slg_program::chess::ending::passing(b);
@@ -65,7 +64,6 @@ bool same(const slg_program::chess::position::Position& a, const slg_program::ch
 // fn chess.ending.times (chess/ending.slg:29)
 rt::Int times(const rt::List<slg_program::chess::position::Position>& line,
               const slg_program::chess::position::Position& p) {
-  rt::claim(valid(p), "argument `p`");
   return rt::size(rt::filter(
       line, [&](const slg_program::chess::position::Position& it) { return slg_program::chess::ending::same(it, p); }));
 }
@@ -89,7 +87,6 @@ bool dead(const slg_program::chess::board::Board& b) {
 // of a game by the positions it went through. Mate comes first: 9.6.2 says that a mating move wins though it is the last of the seventy-five
 // fn chess.ending.judge (chess/ending.slg:40)
 slg_program::chess::ending::Verdict judge(const rt::List<slg_program::chess::position::Position>& line) {
-  rt::claim(std::ranges::all_of(line, [](const auto& item) { return valid(item); }), "argument `line`");
   const auto p = rt::last(line);
   if (slg_program::chess::moves::stuck(p)) {
     return slg_program::chess::position::in_check(p.board, p.turn)

@@ -153,7 +153,6 @@ pub fn start(m: &mut Machine, level: Int) -> R<()> {
                 let tmp1 = c.to_owned();
                 m.set_crawlers_at(c.no, tmp1);
             }
-            rt::claim(crate::conform::range_0_3(&3)?, "a write to hop.world.lives")?;
             m.set_lives(3);
             m.set_mode(crate::hop::model::Mode::Playing);
             crate::machine::out_line(m, format!("0 level {}", l.name))?;

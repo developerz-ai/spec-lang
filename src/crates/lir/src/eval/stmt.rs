@@ -1,6 +1,6 @@
 //! Statements, places and test steps.
 
-use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
+use super::machine::{Env, Flow, Halt, Halted, Machine, TRUSTED, mismatch, runtime};
 use super::show::show;
 use super::value::{Failure, Value};
 use crate::node::*;
@@ -206,6 +206,7 @@ impl<'l> Machine<'l> {
         if let Some(ty) = &p.check
             && let Some(reason) = self.conform(&v, ty)?
         {
+            let reason = if p.trusted { format!("{TRUSTED}: {reason}") } else { reason };
             return Err(self.broken(p, &reason, span));
         }
         if let (Some(ty), Some(Key::Map(k))) = (&p.key, keys.last())

@@ -563,6 +563,7 @@ fn checked(lir: &Lir, state: StateId, path: Vec<PlaceStep>, ty: LTy) -> Place {
         path,
         ty,
         check: Some(decl),
+        trusted: false,
         key,
         around: around.into_iter().rev().flatten().collect(),
     }

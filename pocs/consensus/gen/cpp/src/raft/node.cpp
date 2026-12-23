@@ -10,9 +10,7 @@ namespace slg_program::raft::node {
 void done(program::Machine& ctx, const slg_program::raft::server::Turn& turn) {
   rt::claim(valid(turn), "argument `turn`");
   const auto rule = ctx.atomic();
-  slg_program::raft::model::Server value = turn.now;
-  rt::claim(valid(value), "a write to raft.node.here");
-  ctx.assign(ctx.world.here, std::move(value));
+  ctx.assign(ctx.world.here, turn.now);
   for (const auto& m : turn.says) {
     ctx.use(ctx.out).line(slg_program::raft::wire::written(m));
   }
@@ -24,12 +22,8 @@ void done(program::Machine& ctx, const slg_program::raft::server::Turn& turn) {
 void start(program::Machine& ctx, slg_program::raft::model::ServerNo no) {
   rt::claim(slg_program::raft::model::valid_server_no(no), "argument `no`");
   const auto rule = ctx.atomic();
-  rt::Int value = no;
-  rt::claim(slg_program::raft::model::valid_server_no(value), "a write to raft.node.me");
-  ctx.assign(ctx.world.me, std::move(value));
-  slg_program::raft::model::Server value_2 = slg_program::raft::server::restart(ctx.world.here);
-  rt::claim(valid(value_2), "a write to raft.node.here");
-  ctx.assign(ctx.world.here, std::move(value_2));
+  ctx.assign(ctx.world.me, no);
+  ctx.assign(ctx.world.here, slg_program::raft::server::restart(ctx.world.here));
 }
 
 // the clock says that no word came from a leader for too long (§5.2)
