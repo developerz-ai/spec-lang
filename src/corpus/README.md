@@ -190,7 +190,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-infra-drill` | 7 | `database` of `libs/infra`: a backup that the clock takes holds what was there then, one that is spoilt is found when it is read back, every one that is kept can be, and no copy stays when calls get lost |
 | `vocab-infra-cluster` | 8 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, what one that is retired may still end, and which ways lead to the database |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
-| `vocab-web-order` | 6 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
+| `vocab-web-order` | 7 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
+| `vocab-web-todo` | 6 | `entity`, `query` and `page` of `libs/web`: a page is a value and so is what is pressed on it; what a page offers can be done by whoever sees it, and what it hides is refused by the rule |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

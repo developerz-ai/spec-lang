@@ -99,7 +99,7 @@ fn empty(name: &str) -> PathBuf {
     dir
 }
 
-/// The words that the page of a library lists.
+/// The words that the page of a library lists, a note with its `@`.
 fn words_of(library: &str) -> Vec<String> {
     let says = page(library).says;
     let lines = says.lines().filter(|l| l.starts_with("  ") && !l.starts_with("  offers "));
@@ -108,7 +108,7 @@ fn words_of(library: &str) -> Vec<String> {
         match (parts.next(), parts.next()) {
             // The members of a type in one line: `of List size first ..`.
             (Some("of"), Some(ty)) => parts.map(|member| format!("{ty}.{member}")).collect(),
-            (_, name) => vec![name.unwrap().trim_start_matches('@').to_string()],
+            (_, name) => vec![name.unwrap().to_string()],
         }
     };
     lines.flat_map(words).collect()
@@ -127,7 +127,9 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
         let words = words_of(&library);
         assert!(!words.is_empty(), "{library}");
         for word in words {
-            let full = if word.starts_with(&format!("{library}.")) { word } else { format!("{library}.{word}") };
+            let (sign, name) = word.strip_prefix('@').map_or(("", &word[..]), |name| ("@", name));
+            let of = if name.starts_with(&format!("{library}.")) { String::new() } else { format!("{library}.") };
+            let full = format!("{sign}{of}{name}");
             let page = page(&full);
             assert_eq!(page.programs[0].title, "its form", "{full}");
             let (_, errors) = parse_all(FileId(0), &page.programs[0].source);
@@ -177,6 +179,16 @@ fn a_word_of_a_library_comes_with_what_a_use_of_it_stands_for() {
     assert_eq!(page("game.out.line").programs, line.programs);
     assert!(line.more.contains(&"`use cli;` brings it, and so does `use game;`".to_string()), "{:?}", line.more);
     assert!(page("slice").programs[0].source.contains("fn slice(t: Text, at: Count, size: Count) -> Text;"));
+}
+
+#[test]
+fn where_a_name_is_a_note_too_the_sign_says_which_is_meant() {
+    let (kind, note) = (page("page"), page("@page"));
+    assert!(kind.says.starts_with("what somebody sees") && note.says.starts_with("a long answer in pieces"));
+    assert!(kind.more.contains(&"`@page` is a note of web: `spec-lang explain @page`".to_string()), "{:?}", kind.more);
+    assert_eq!(page("@web.page").programs, note.programs);
+    // Where it is only one of them, both ways of writing it are heard.
+    assert_eq!(page("index").programs, page("@index").programs);
 }
 
 #[test]

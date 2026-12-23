@@ -16,7 +16,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`science`](science/README.md) | what moves by a law of motion: `science.solve` with a step of `verlet` or `rk4`, and `sin` and `cos` |
 | [`fs`](fs/README.md) | the files of whoever runs the program: handler `fs`, pretends `Files` `Locked` |
 | [`storage`](storage/README.md) | the kind `log`: what is written, what is on the disk, and what a power cut leaves |
-| [`web`](web/README.md) | the kind `entity`: rows of one shape, each under an id |
+| [`web`](web/README.md) | the kinds `entity`, rows of one shape, `query`, a question about them, and `page`, what is seen and can be pressed |
 | [`http`](http/README.md) | what is asked for from outside: trigger `http.post` |
 | [`payments`](payments/README.md) | money from a card, once for a key, through a provider that may not answer |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |

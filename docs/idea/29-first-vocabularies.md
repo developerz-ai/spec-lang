@@ -2,7 +2,7 @@
 
 > **Design.** What of it runs: [status](README.md#what-runs). The exact kinds and notes of the first five vocabularies, what each expands to, its default, what it derives and what it leaves outside.
 
-These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, with [`libs/http`](../../libs/http/README.md) and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
+These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, `query` and `page`, with [`libs/http`](../../libs/http/README.md) and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
 
 **Rule: a word earns its place only if it expands to core declarations, has one default, and comes with a law a backend can be tested against.** The machinery is in [09-vocabularies](09-vocabularies.md). The order is the corpus ranking in [16-corpus](16-corpus.md): `web`, `errors`, `jobs`, then `game` and `storage` from the roadmap. Every module below parses. Nothing else about them is checked.
 
@@ -10,7 +10,7 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
-| `entity Name(fields)` in a module | a record `type`, `state Name: Map[Id[Name], Name]`, owned by the module; `Name.insert(row)` is the statement that adds a row under its own id | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
+| `entity Name(fields)` in a module | a record `type` with a field `id: Id[Name]` before its own, and `state Name: Map[Id[Name], Name]`, owned by the module; `Name.add(fields)` puts a row under an id that nothing has or had, and gives it back | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
 | `@access(owner -> all, admin -> read)` on an entity | the same Bool on every derived read and write | absent: denied | every surface evaluates the same predicate |
 | `@tenant(field)` on an entity | that field added to every filter and every insert | none; cross-tenant reads need a listed declassification ([05](05-effects-and-trust.md)) | no reply carries a row of another tenant |
 | `@unique(fields)` on an entity | a law, and an insert that fails `Taken` | none | no two rows agree on the fields, in any interleaving |
@@ -18,9 +18,9 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 | `@cascade` on an `Id[X]` field | removing the `X` removes these rows in the same commit | none: a rule that removes a referenced `X` is `E-OPEN` (cascade, keep or refuse) | no dangling id after any commit |
 | `@index(fields)` on an entity | nothing: meaning is unchanged | derived from the filters and sorts of the module's queries | none; it is a cost pin, shown in `view --as policy` |
 | `query name(params) -> T = expr` in a module | a `fn` with `@uses(X.read)` over committed state | private; `pub` plus `@access` to expose | it never sees half a commit |
-| `@live` on a query | result type `Live[T]`; each commit that changes the answer is pushed | not live | once changes stop, the client's value equals the query; `@access` is re-evaluated per subscriber |
+| `@live` on a query | the answer is the same; a page that shows it is sent every change | not live | once changes stop, the client's value equals the query; `@access` is re-evaluated per subscriber |
 | `@page(size, by: keyset)` on a query or rule returning a `List` | a cursor parameter and a page type at every surface; a direct call, in a test or a rule, gives the plain list | every exposed list is paged at 50 by keyset | concatenated pages equal the whole answer when it is stable |
-| `page Name(params) = view` with `@at(path)` | a pure `fn` from its parameters to a view tree, plus a route. A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
+| `page Name(params) -> View[Act] = view` with `@at(path)` | a pure `fn` from its parameters to a value, plus a route; `Act` is what can be pressed, a type of the program, and one rule does it ([015](../decisions/015-a-page-is-a-value.md)). A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
 | `@reveals(field)` on a rule | lets one `@secret` field leave in that rule's reply | a `@secret` in a reply is a type error | the field appears in no other reply, log or task journal |
 | surfaces: `http:`, `tools:`, `pages:` lists on `app` | which exposed rules and queries each door offers | a `pub` rule listed nowhere is callable only from other modules | a rule behaves the same through every door |
 
@@ -31,27 +31,38 @@ use web;
 
 @tenant(owner)
 @access(owner -> all)
-entity Note(id: Id[Note], owner: Id[User], @pii text: Text[1..=500], at: Instant);
+entity Note(owner: Id[User], @pii text: Text[1..=500], at: Time);
 
 @access(by in User)
-@uses(Note.write, clock.read)
-pub rule write(by: Id[User], text: Text[1..=500]) -> Id[Note] = {
-  let id = Id.fresh();
-  Note.insert(Note(id, owner: by, text: text, at: clock.instant()));
-  return id;
-}
+@uses(Note[Id.fresh()].write, clock.read, random.read)
+pub rule write(by: Id[User], text: Text[1..=500]) -> Id[Note] = Note.add(by, text: text, at: now());
 
 @access(by in User)
 @live
 @page(20)
-pub query mine(by: Id[User]) -> List[Note] = Note.filter(it.owner == by).sort(it.at).reversed();
+pub query mine(by: Id[User]) -> List[Note] =
+  Note.values.filter(it.owner == by).sort(it.at).reversed();
+
+type Act = Write(text: Text);
+
+@access(by in User)
+@fails(NoText)
+@uses(Note.write, clock.read, random.read)
+pub rule press(by: Id[User], act: Act) = {
+  match act {
+    Write(text) => {
+      if not (text.size in 1..=500) { fail NoText; }
+      write(by, text: text);
+    }
+  }
+}
 
 @at("/notes")
 @access(by in User)
-page Notes(by: Id[User], notes: Live[List[Note]] = mine(by)) = column(
-  form(write, fields: (text)),
-  list(notes, empty: text("No notes yet"), row: text(it.text)),
-);
+page Notes(by: Id[User], notes: List[Note] = mine(by)) -> View[Act] = Column([
+  Form("Write", press: Write("")),
+  if notes == [] then Words("No notes yet") else Column(notes.map(Words(it.text))),
+]);
 
 @given(User -> [ana, bob])
 test only_mine = {
@@ -61,7 +72,7 @@ test only_mine = {
 }
 
 @target(ultimate)
-app Site(rules: [write], http: [write, mine], tools: [mine], pages: [Notes]);
+app Site(rules: [press], http: [write, mine], tools: [mine], pages: [Notes]);
 ```
 
 **Outside `web`:** visual design and motion; the view tree names parts (`column`, `form`, `list`) and a target's design system draws them. Sign-in: `User` and `by` come from an auth vocabulary. Search, file storage and mail are separate vocabularies.

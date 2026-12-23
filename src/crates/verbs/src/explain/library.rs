@@ -104,6 +104,7 @@ impl Shelf {
         if found.is_empty() {
             return self.members_of(topic);
         }
+        let is_of_a_note = found.iter().any(|w| w.role == Role::Note);
         let mut page = Page::new(topic, says.join("\n"));
         for word in found {
             let form = self.form(word);
@@ -129,6 +130,8 @@ impl Shelf {
         let note = format!("@{topic}");
         if spec_lang_diag::word(&note).is_some() {
             page = page.and(format!("`{note}` is a note of the language: `spec-lang explain {note}`"));
+        } else if !is_of_a_note && let Some(also) = self.find(&note).iter().find(|w| w.role == Role::Note) {
+            page = page.and(format!("`{note}` is a note of {}: `spec-lang explain {note}`", also.library));
         }
         Some(page)
     }
@@ -161,6 +164,7 @@ impl Shelf {
 
     /// The words that `topic` means: by the whole name, else by its last part, `slice` for `text.slice`.
     pub(super) fn find(&self, topic: &str) -> Vec<&Word> {
+        let asks_a_note = topic.starts_with('@');
         let topic = topic.trim_start_matches('@').trim_end_matches("()");
         let all = || self.libraries.iter().flat_map(|l| &l.words);
         // `game.out` is `cli.out`, which game offers.
@@ -172,7 +176,12 @@ impl Shelf {
         if let Some(word) = offered {
             return vec![word];
         }
-        let named: Vec<&Word> = all().filter(|w| w.name == topic || w.full() == topic).collect();
+        let mut named: Vec<&Word> = all().filter(|w| w.name == topic || w.full() == topic).collect();
+        // `page` of web is a kind and `@page` a note: where a name is both, the sign says which.
+        let is_meant = |w: &&Word| (w.role == Role::Note) == asks_a_note;
+        if named.iter().any(is_meant) {
+            named.retain(is_meant);
+        }
         if !named.is_empty() {
             return named;
         }

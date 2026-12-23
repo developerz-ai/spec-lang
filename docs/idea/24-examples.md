@@ -81,42 +81,90 @@ use web;
 @index(owner, done, due)
 @access(owner -> all)
 entity Task(
-  id: Id[Task],
   owner: Id[User],
   @pii title: Text[1..=200],
   due: Option[Date] = none,
   done: Bool = false,
 );
 
-@uses(Task[id].write)
+@access(by in User)
+@uses(Task[Id.fresh()].write, random.read)
+pub rule create(by: Id[User], title: Text[1..=200], due: Option[Date] = none) -> Id[Task] =
+  Task.add(by, title: title, due: due);
+
 @access(Task[id].owner == by)
+@uses(Task[id].write)
 @post(result.done)
 pub rule complete(by: Id[User], id: Id[Task]) -> Task = {
   Task[id].done = true;
   return Task[id];
 }
 
-@uses(Task.read)
 @live
 @page(20)
 pub query mine(by: Id[User]) -> List[Task] =
-  Task.filter(it.owner == by and not it.done).sort(it.due);
+  Task.values.filter(it.owner == by and not it.done).sort(it.due);
+
+@why("what can be pressed; who pressed it is never a part of it")
+type Act = Create(title: Text, due: Option[Date]) | Complete(id: Id[Task]);
+
+@why("does what was pressed, for whoever the session says it was")
+@access(by in User)
+@fails(NoTitle)
+@uses(Task.write, random.read)
+pub rule press(by: Id[User], act: Act) = {
+  match act {
+    Create(title, due) => {
+      if not (title.size in 1..=200) { fail NoTitle; }
+      create(by, title: title, due: due);
+    }
+    Complete(id) => { complete(by, id: id); }
+  }
+}
 
 @at("/")
 @access(by in User)
-page Dashboard(by: Id[User], tasks: Live[List[Task]] = mine(by)) = column(
-  heading("Today"),
-  form(create, fields: (title, due)),
-  list(tasks, empty: text("Nothing due"), row: check(it.title, on: it.done, toggle: complete(by, it.id))),
-);
+page Dashboard(by: Id[User], tasks: List[Task] = mine(by)) -> View[Act] = Column([
+  Heading("Today"),
+  Form("Add", press: Create("", due: none)),
+  if tasks == [] then Words("Nothing due")
+    else Column(tasks.map(Check(it.title, on: it.done, press: Complete(it.id)))),
+]);
 
 const ana: Id[User] = Id(1);
 
-test no_such_task = { complete(ana, id: Id(9)) -> fail NotFound; }
+const bob: Id[User] = Id(2);
+
+test ana_works_through_her_page = {
+  press(ana, act: Create("milk", due: none));
+  let milk = mine(ana).first.id;
+  assert web.acts(Dashboard(ana)) == [Create("", due: none), Complete(milk)];
+  press(ana, act: Complete(milk));
+  assert mine(ana) == [];
+}
+
+@why("bob's page does not show it, and that protects nothing: the rule does")
+test nobody_presses_for_another = {
+  let milk = create(ana, title: "milk");
+  assert not (Complete(milk) in web.acts(Dashboard(bob)));
+  press(bob, act: Complete(milk)) -> fail NotFound;
+  assert not Task[milk].done;
+}
+
+test what_is_gone_is_refused_by_name = {
+  press(ana, act: Complete(Id(9))) -> fail NotFound;
+  press(ana, act: Create("", due: none)) -> fail NoTitle;
+}
 
 @target(ultimate)
-app Todo(rules: [complete], pages: [Dashboard]);
+app Todo(rules: [press], pages: [Dashboard]);
 ```
+
+A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what is pressed on it. A page that hides a button protects nothing: a client can send any `Act`. So `press` is given who pressed by the session, and the rule it calls asks for itself.
+
+What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
+
+Refused today: `@tenant`, the types `Date` and `Text[1..=200]`, and `User`, which the program does not declare. With `Time`, a `where` and `@access(true)` in their places its tests and laws pass in the engine. No target prints `@post`; without it the program runs as Rust, TypeScript and Ruby too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
@@ -137,7 +185,6 @@ const HOOK: Url = url"https://hooks.example.com/postly/1";
 @tenant(org)
 @index(org, created)
 entity Endpoint(
-  id: Id[Endpoint],
   org: Id[orgs.Org],
   url: Url,
   @secret secret: Token,
@@ -151,7 +198,6 @@ entity Endpoint(
 @unique(endpoint, seq)
 @index(org, endpoint, seq)
 entity Delivery(
-  id: Id[Delivery],
   org: Id[orgs.Org],
   @cascade endpoint: Id[Endpoint],
   seq: Int where self >= 1,
@@ -202,14 +248,13 @@ fn screen(url: Url, local: Bool) -> Url = {
 @why("the secret is answered here once and never readable again, so no agent surface")
 @uses(Endpoint.write, random.read, clock.read, env.read)
 @access(administers(by, org) else Forbidden)
-@guard(Endpoint.filter(it.org == org).size < CAP else LimitReached(org, CAP))
+@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, CAP))
 @fails(UrlRefused)
 @reveals(secret)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
   let ok = screen(url, local: env.local);
-  let id = Id.fresh();
   let secret = random.token();
-  Endpoint.insert(Endpoint(id, org: org, url: ok, secret: secret, created: clock.instant()));
+  let id = Endpoint.add(org, url: ok, secret: secret, created: clock.instant());
   return Issued(id, url: ok, secret: secret);
 }
 
@@ -223,7 +268,7 @@ pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[
 }
 
 query live(org: Id[orgs.Org]) -> List[Id[Endpoint]] =
-  Endpoint.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
+  Endpoint.values.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
 
 @why("announced in the publisher's own commit: a rolled-back publish tells nobody")
 @on(posts.published)
@@ -266,15 +311,15 @@ task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
 rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Outcome, took: Time) -> Int = {
   if not (endpoint in Endpoint) { return 0; }
   let e = Endpoint[endpoint];
-  let mine = Delivery.filter(it.endpoint == e.id).sort(it.seq);
+  let mine = Delivery.values.filter(it.endpoint == e.id).sort(it.seq);
   let streak = if delivered(out) then 0 else (mine.last.streak else 0) + 1;
   let status = match out { Answered(n) => Some(n); Failed(_) => none; }
   let error = match out { Answered(_) => none; Failed(text) => Some(text.take(500)); }
-  Delivery.insert(Delivery(
-    Id.fresh(), org: e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
+  Delivery.add(
+    e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
     topic: TOPIC, attempt: attempt, ok: delivered(out), status: status, took: took, error: error,
     streak: streak, at: clock.instant(),
-  ));
+  );
   if streak >= DISABLE_AFTER and e.disabled == none {
     Endpoint[e.id].disabled = Some("{streak} consecutive failures");
   }
@@ -282,10 +327,10 @@ rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Out
 }
 
 law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
-  t.states.all(s => s.Endpoint.filter(it.org == org).size <= CAP);
+  t.states.all(s => s.Endpoint.values.filter(it.org == org).size <= CAP);
 
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
-  t.states.all(s => s.Delivery.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.filter(it.endpoint == e).size).list);
+  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
 
 @given(orgs.seeded)
 test refuses_unroutable = {
@@ -323,7 +368,7 @@ test streak_counts_then_resets = {
   for i in 1..=2 { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
   http.reply(200);
   deliver(posts.hello, endpoint: e.id);
-  assert Delivery.sort(it.seq).map(it.streak) == [1, 2, 0];
+  assert Delivery.values.sort(it.seq).map(it.streak) == [1, 2, 0];
 }
 
 @given(orgs.seeded, posts.one_published, http.reply(503))

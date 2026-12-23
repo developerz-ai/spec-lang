@@ -13,23 +13,56 @@ rule drop(id: Id[Note]) = {
   Note.remove(id);
 }
 
-law one_more_as_it_was_given(t: Trace[Note.add | pin | drop], row: Note) =
-  t.steps.all(s => s.event.is(Note.add(row)) implies
-    s.after.Note.values.any(it == row) and s.after.Note.size == s.before.Note.size + 1);
+query on_top() -> List[Note] = Note.values.filter(it.pinned);
+
+query like(text: Text, most: Int = 2) -> List[Note] =
+  Note.values.filter(it.text == text).take(most);
+
+law one_more_as_it_was_given(t: Trace[Note.add | pin | drop], text: Text) =
+  t.steps.all(s => s.event.is(Note.add(text, pinned: false)) implies
+    s.after.Note.values.any(it.text == text and not it.pinned)
+    and s.after.Note.size == s.before.Note.size + 1);
 
 test each_under_its_own = {
-  let a = Note.add(Note("a"));
-  let b = Note.add(Note("a"));
+  let a = Note.add("a");
+  let b = Note.add("a");
   assert a != b;
   pin(a);
-  assert Note == Map(a -> Note("a", pinned: true), b -> Note("a"));
+  assert Note == Map(a -> Note(a, text: "a", pinned: true), b -> Note(b, text: "a", pinned: false));
+}
+
+test what_is_asked = {
+  let a = Note.add("a");
+  for n in 1..=3 { Note.add("b", pinned: true); }
+  assert like("a").map(it.id) == [a] and like("b").size == 2 and like("b", most: 9).size == 3;
+  assert on_top().size == 3 and like("c") == [];
+}
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+@access(owner -> all)
+entity Letter(owner: Id[User], sent: Bool = false);
+
+@uses(Letter[id].write)
+rule send(by: Id[User], id: Id[Letter]) = {
+  Letter[id].sent = true;
+}
+
+test only_the_owner_of_a_row_writes_it = {
+  let id = Letter.add(ana);
+  send(bob, id: id) -> fail Missing;
+  assert not Letter[id].sent;
+  send(ana, id: id);
+  assert Letter[id].sent;
 }
 
 @why("a letter to the old one must not reach the new one")
 test an_id_is_not_given_again(times: 1..=20) = {
   var had: Set[Id[Note]] = Set();
   for n in 1..=times {
-    let id = Note.add(Note("{n}"));
+    let id = Note.add("{n}");
     assert not (id in had);
     had.insert(id);
     drop(id);

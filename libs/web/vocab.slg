@@ -1,19 +1,19 @@
-// web: what is kept, one row of a shape under an id. `entity Order(owner: Id[User], ..)` is the type of a row and the rows.
+// web: what is kept, `entity`; what is asked of it, `query`; and what somebody sees and can press, `page`.
 
 use vocab;
 
-@why("rows of one shape, each under an id; only the rules of the module that declares it write them")
+@why("rows of one shape, each with an id; only the rules of the module that declares it write them")
 @allows(module)
 kind entity(data: List[Field]) {
-  pub type this(data);
+  pub type this(id: Id[this], data);
 
   state this: Map[Id[this], this];
 
-  @why("a new row, under an id that nothing has or had")
+  @why("a new row, with an id that nothing has or had")
   @uses(this[Id.fresh()].write, random.read)
-  rule add(row: this) -> Id[this] = {
+  rule add(data) -> Id[this] = {
     let id = Id.fresh();
-    this[id] = row;
+    this[id] = this(id, data);
     return id;
   }
 
@@ -21,4 +21,52 @@ kind entity(data: List[Field]) {
   law a_new_row_is_one_more(t: Trace[this.add]) =
     t.steps.all(s => s.after.this.size == s.before.this.size + 1
       and s.before.this.keys.all(k => s.after.this[k] == s.before.this[k]));
+
+  @why("a row that is handed on says where it stands")
+  law a_row_has_the_id_it_stands_under(t: Trace[this.add]) =
+    t.states.all(w => w.this.keys.all(k => w.this[k].id == k));
 }
+
+@why("a question about what is kept; it changes nothing")
+@allows(module)
+kind query[T](data: List[Field]) -> T {
+  pub fn this(data) -> T = body;
+
+  @why("the whole answer, cut into its pieces")
+  @when(given(page))
+  pub fn pages(data) -> List[T] = pieces(this(data), of: page.size);
+}
+
+@why("said for the store behind it: rows are looked for by these; what a query answers is the same without it")
+@allows(entity)
+note index(first: Name, second: Name = none, third: Name = none);
+
+@why("said for the page that shows it: it wants to hear of every change; what it answers is the same without it")
+@allows(query)
+note live();
+
+@why("a long answer in pieces of `size`, for whoever asks from outside; a call from the program has it whole")
+@allows(query)
+note page(size: 1..=500 = 50);
+
+@why("what a page shows, and what can be pressed on it: `A` is the program's own list of that")
+pub type View[A] =
+  Heading(text: Text)
+  | Words(text: Text)
+  | Column(parts: List[View[A]])
+  | Button(label: Text, press: A)
+  | Check(label: Text, on: Bool, press: A)
+  | Form(label: Text, press: A);
+
+@why("what somebody sees who asks for it; it changes nothing, and what it hides it does not protect")
+@allows(module)
+kind page[V](data: List[Field]) -> V {
+  pub fn this(data) -> V = body;
+}
+
+@why("the path that a browser asks for")
+@allows(page)
+note at(path: Text);
+
+@why("what a browser may ask for, and the rules that do what is pressed there")
+app Web(pages: [page] = []);

@@ -176,18 +176,18 @@ test race(t: Trace[accept | revoke | resend | crash]) = {
 ```slg
 use files;
 
-entity Notice(id: Id[Notice], at: Time);
-entity Export(id: Id[Export], file: Blob, at: Time);
+entity Notice(at: Time);
+entity Export(file: Blob, at: Time);
 
 rule purge(n: Int) = {
-  for x in Notice.filter(it.at + 90d <= now()).take(n) { Notice.remove(x.id); }
+  for x in Notice.values.filter(it.at + 90d <= now()).take(n) { Notice.remove(x.id); }
 }
 
 @why("read within weeks or never")
 @on(every(6h))
 @within(30s, over: stop)
 task sweep_notices() = {
-  while Notice.any(it.at + 90d <= now()) { purge(500); }
+  while Notice.values.any(it.at + 90d <= now()) { purge(500); }
 }
 
 rule forget(id: Id[Export]) = { Export.remove(id); }
@@ -197,7 +197,7 @@ rule forget(id: Id[Export]) = { Export.remove(id); }
 @within(30s, over: stop)
 @uses(blob.delete)
 task sweep_exports() = {
-  for x in Export.filter(it.at + 1d <= now()).take(500) {
+  for x in Export.values.filter(it.at + 1d <= now()).take(500) {
     blob.delete(x.file) else fail Unreachable;
     forget(x.id);
   }

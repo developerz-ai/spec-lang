@@ -66,7 +66,7 @@ const ana: Id[User] = Id(1);
 const bob: Id[User] = Id(2);
 
 test paid_once_though_the_answer_is_lost = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   net.drop(2);
   pay(bob, id: lamp) -> fail NotFound;
   pay(ana, id: lamp);
@@ -76,7 +76,7 @@ test paid_once_though_the_answer_is_lost = {
 }
 
 test nobody_answers = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   net.drop(5);
   pay(ana, id: lamp);
   tasks.drain();

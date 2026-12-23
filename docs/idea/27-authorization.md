@@ -166,7 +166,6 @@ fn agent(by: Id[User], d: Doc) -> Bool = acts_for(by, d.owner);
 @tenant(org)
 @access(owner -> all, agent -> update, shared -> read, admin -> (read, update))
 entity Doc(
-  id: Id[Doc],
   org: Id[Org],
   owner: Id[User],
   readers: Set[Id[User]],
@@ -198,7 +197,7 @@ pub rule share(by: Id[User], id: Id[Doc], to: Id[User]) = { Doc[id].readers.inse
 
 @uses(Doc.read)
 @access(member(by))
-pub query visible(by: Id[User]) -> List[Doc] = Doc.filter(it.status != Archived).sort(it.title);
+pub query visible(by: Id[User]) -> List[Doc] = Doc.values.filter(it.status != Archived).sort(it.title);
 
 const ana: Id[User] = Id(1);
 const bot: Id[User] = Id(2);

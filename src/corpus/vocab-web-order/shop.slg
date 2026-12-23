@@ -75,7 +75,7 @@ const bob: Id[User] = Id(2);
 
 @why("paid is said only of money that was taken, and refused only where none was; unsettled says that nobody knows")
 test what_is_said_is_true(lost: 0..=12, heard: Bool, twice: 0..=3) = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   if heard { net.drop(lost); } else { net.drop(lost, leg: request); }
   net.duplicate(twice);
   pay(ana, id: lamp);
@@ -88,7 +88,7 @@ test what_is_said_is_true(lost: 0..=12, heard: Bool, twice: 0..=3) = {
 @why("the receipt fails after the order is settled, so the next try settles it again")
 @given(Post(needs: 3))
 test a_receipt_that_takes_three_tries = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   pay(ana, id: lamp);
   tasks.drain();
   assert tasks.dead == [] and Order[lamp].status == Paid;
@@ -97,22 +97,22 @@ test a_receipt_that_takes_three_tries = {
 
 @given(Bank(refuses: true))
 test a_card_is_refused = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   pay(ana, id: lamp);
   assert Order[lamp].status == Refused and payments.taken == Map();
 }
 
 @why("two orders are two payments, though the sums are alike")
 test each_order_has_its_own_key = {
-  let lamp = Order.add(Order(ana, total: 20USD));
-  let chair = Order.add(Order(bob, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
+  let chair = Order.add(bob, total: 20USD);
   pay(ana, id: lamp);
   pay(bob, id: chair);
   assert payments.taken == Map("{lamp}" -> 20USD, "{chair}" -> 20USD);
 }
 
 test only_the_owner_and_once = {
-  let lamp = Order.add(Order(ana, total: 20USD));
+  let lamp = Order.add(ana, total: 20USD);
   pay(bob, id: lamp) -> fail NotFound;
   assert payments.taken == Map();
   pay(ana, id: lamp);

@@ -1,0 +1,13 @@
+@why("everything that can be pressed on a page, from top to bottom")
+pub fn acts[A](of: View[A]) -> List[A] = match of {
+  Heading(_) => [];
+  Words(_) => [];
+  Column(parts) => parts.flat_map(p => acts(p));
+  Button(_, press) => [press];
+  Check(_, _, press) => [press];
+  Form(_, press) => [press];
+}
+
+@why("one after the other they are all of it; only the last may be shorter")
+pub fn pieces[A](all: List[A], of: 1..=500) -> List[List[A]] =
+  if all == [] then [] else [all.take(of)] + pieces(all.drop(of), of: of);

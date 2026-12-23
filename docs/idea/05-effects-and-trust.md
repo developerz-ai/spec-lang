@@ -78,11 +78,11 @@ use web;
 
 @tenant(org)
 @access(member -> read, admin -> all)
-entity Invoice(id: Id[Invoice], org: Id[Org], total: Money[USD], @pii memo: Text[0..=500]);
+entity Invoice(org: Id[Org], total: Money[USD], @pii memo: Text[0..=500]);
 
 @uses(Invoice.read)
 @access(member(by))
-pub query unpaid(by: Id[User]) -> List[Invoice] = Invoice.filter(it.total > 0USD).sort(it.id);
+pub query unpaid(by: Id[User]) -> List[Invoice] = Invoice.values.filter(it.total > 0USD).sort(it.id);
 
 fn seen(t: Trace[bill | unpaid], o: Id[Org]) -> List[Step] =
   t.steps.filter(it.before.users[it.event.by].org == o);
