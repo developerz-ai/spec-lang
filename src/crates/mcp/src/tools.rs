@@ -68,7 +68,7 @@ impl Tools {
         }
         // The language is the same whatever the program is, also when it has errors.
         if let Some(topic) = args.text("explain") {
-            let result = explain(Some(topic))?.json();
+            let result = explain(Some(topic), &self.dir)?.json();
             let reply = Reply { verb: "view", ok: true, program: None, result, diagnostics: Diagnostics::default() };
             return Ok((brief(reply, false, &mut self.long), false));
         }

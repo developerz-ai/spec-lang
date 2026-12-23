@@ -276,15 +276,19 @@ Each statement is shown with its answer, the entries of the states it changed, a
 
 ## `explain` and the lessons
 
-`spec-lang explain` lists what there is: the ten lessons of [`docs/learn/`](../docs/learn/README.md), the words of the language and the codes.
+`spec-lang explain` lists what there is: the ten lessons of [`docs/learn/`](../docs/learn/README.md), the words of the language, the libraries and the codes.
 
 | It is asked | It gives |
 |---|---|
 | `7`, `language` | a lesson, or all ten in one go, which is what a model reads first; `--write` puts the programs of a lesson into the current directory |
 | `E-NAME-PRIVATE`, `E-NAME-PRIVATE/<case>` | what the code means, a program of [`golden/`](golden/README.md) that gets it, what the toolchain says of that program now, and a right one from [`lessons.md`](crates/diag/lessons.md) |
 | `law`, `@guard`, `..=` | a program that uses the word, from [`words.md`](crates/diag/words.md), the lines of the card about it, and the lessons that have it. A form this toolchain refuses is said to be missing |
+| `errors` | a library: what its first comment says, and its words, each with its `@why` |
+| `error`, `@status`, `cli.out`, `slice` | a word of a library: its `@why`, its declaration without what is behind it, the smallest program that uses it, and the `use` that brings it. A word that two libraries have is answered for both |
 
-The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code and each word, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
+Of a library nothing is written down for this: its `vocab.slg` and `contract.slg` are read, and its suite in `tests/` for the program. So a library in the `libs/` of a project is explained like one of the toolchain.
+
+The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code, each word and each word of every library, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
 
 ## `doctor`
 

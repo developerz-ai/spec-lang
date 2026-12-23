@@ -4,6 +4,7 @@ use crate::args::Args;
 use crate::render::{self, emit, tell};
 use spec_lang_verbs::explain::{explain, lesson_file};
 use std::io::Write;
+use std::path::Path;
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let topic = match args.words.as_slice() {
@@ -24,7 +25,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
             }
         });
     }
-    match explain(topic) {
+    match explain(topic, Path::new(".")) {
         Ok(page) if args.has("--json") => emit(&format!("{}\n", page.json())),
         Ok(page) => tell(&render::page(&page)),
         Err(why) => {

@@ -21,7 +21,8 @@ use std::sync::Arc;
 /// The module of the core library.
 pub(super) const CORE: ModuleId = ModuleId(0);
 
-const FILES: [(&str, &str); 2] = [
+/// The files of `libs/core`, with their texts.
+pub(crate) const FILES: [(&str, &str); 2] = [
     ("vocab.slg", include_str!("../../../../../libs/core/vocab.slg")),
     ("members.slg", include_str!("../../../../../libs/core/members.slg")),
 ];

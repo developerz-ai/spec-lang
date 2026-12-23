@@ -1,4 +1,5 @@
-//! Puts the programs of `src/golden/` into the toolchain: `explain` shows what it says of them.
+//! Puts programs into the toolchain that `explain` shows: those of `src/golden/`, with what is said of them, and those
+//! that use the words of a library, its suite and what of `src/corpus/` says `use` of one.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,40 @@ fn main() -> std::io::Result<()> {
     }
     table.push_str("];\n");
     let out = std::env::var_os("OUT_DIR").ok_or_else(|| std::io::Error::other("cargo sets OUT_DIR"))?;
-    std::fs::write(Path::new(&out).join("golden.rs"), table)
+    std::fs::write(Path::new(&out).join("golden.rs"), table)?;
+    std::fs::write(Path::new(&out).join("library_programs.rs"), library_programs()?)
+}
+
+/// The programs that use a library: `const PROGRAMS`, each with its path in the repository and its text.
+fn library_programs() -> std::io::Result<String> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize()?;
+    let (libs, corpus) = (repo.join("libs"), repo.join("src/corpus"));
+    let mut programs = Vec::new();
+    let mut names = Vec::new();
+    for library in directories(&libs)? {
+        println!("cargo::rerun-if-changed={}", library.display());
+        names.push(below(&libs, &library)?);
+        if library.join("tests").is_dir() {
+            walk(&library.join("tests"), &mut programs)?;
+        }
+    }
+    println!("cargo::rerun-if-changed={}", corpus.display());
+    let mut all = Vec::new();
+    walk(&corpus, &mut all)?;
+    for program in all {
+        let text = std::fs::read_to_string(&program)?;
+        let uses = |name: &String| text.lines().any(|l| l == format!("use {name};"));
+        if names.iter().any(uses) {
+            programs.push(program);
+        }
+    }
+    let mut table = String::from("const PROGRAMS: &[(&str, &str)] = &[\n");
+    for program in programs {
+        writeln!(table, "    ({:?}, include_str!({program:?})),", below(&repo, &program)?)
+            .map_err(std::io::Error::other)?;
+    }
+    table.push_str("];\n");
+    Ok(table)
 }
 
 fn entries(dir: &Path) -> std::io::Result<Vec<PathBuf>> {

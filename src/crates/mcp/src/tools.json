@@ -13,7 +13,7 @@
         "kind": {"enum": ["class", "state", "sequence", "modules", "effects", "calls", "impact"], "description": "with `as: diagram`"},
         "format": {"enum": ["markdown", "mermaid", "plantuml", "json"], "description": "of the diagram; markdown when absent"},
         "subject": {"type": "string", "description": "what the diagram is of: a type, a rule, a scenario"},
-        "explain": {"type": "string", "description": "`language`: all of it in ten small programs; a word (`law`, `@guard`, `Map`); a code (`E-NAME-UNKNOWN`)"},
+        "explain": {"type": "string", "description": "`language`: all of it in ten small programs; a word (`law`, `@guard`, `Map`); a library or a word of one (`errors`, `error`, `cli.out`); a code (`E-NAME-UNKNOWN`)"},
         "handle": {"type": "string", "description": "`o:..`: go on reading a text that was too long for a reply"},
         "from": {"type": "integer", "minimum": 0, "description": "with `handle`: the byte to go on at"},
         "session": {"type": "string", "description": "read what this session has, unwritten edits included"}

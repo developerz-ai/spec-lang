@@ -92,13 +92,37 @@ impl LibPath {
         held.map_or_else(|| crate::load::read(&path), |text| Ok(text.to_string()))
     }
 
-    /// The names of the libraries here, by the alphabet.
+    /// The text of `file` of library `name`, also of `core`, which no `use` names.
+    pub fn text_of(&self, name: &str, file: &str) -> Option<String> {
+        if name == "core" {
+            return crate::lower::core::FILES.iter().find(|(f, _)| *f == file).map(|(_, text)| text.to_string());
+        }
+        let from = self.find(name)?;
+        self.has(&from, name, file).then(|| self.read(&from, name, file).ok())?
+    }
+
+    /// The programs in `tests/` of library `name`, by their paths from where the libraries are. One of the toolchain
+    /// has none here: they are no part of what a `use` reads.
+    pub fn suite_of(&self, name: &str) -> Vec<(String, String)> {
+        let Some(LibFrom::Dir(dir)) = self.find(name) else { return Vec::new() };
+        let files = std::fs::read_dir(dir.join("tests")).into_iter().flatten().flatten().map(|entry| entry.path());
+        let programs = files.filter(|path| path.extension().is_some_and(|x| x == "slg"));
+        let named = programs.filter_map(|path| {
+            let file = path.file_name()?.to_string_lossy().into_owned();
+            Some((format!("libs/{name}/tests/{file}"), std::fs::read_to_string(path).ok()?))
+        });
+        let mut suite: Vec<(String, String)> = named.collect();
+        suite.sort();
+        suite
+    }
+
+    /// The names of the libraries that a `use` finds here, by the alphabet. `core` is had without one.
     pub fn names(&self) -> Vec<String> {
         let own = if self.bundled { libfiles::names() } else { Vec::new() };
         let found = self.dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flatten().flatten();
         let found = found.map(|entry| entry.file_name().to_string_lossy().into_owned());
         let all: std::collections::BTreeSet<String> = own.into_iter().map(str::to_string).chain(found).collect();
-        all.into_iter().filter(|name| self.find(name).is_some()).collect()
+        all.into_iter().filter(|name| name != "core" && self.find(name).is_some()).collect()
     }
 
     /// The places, for a `use` that found nothing.

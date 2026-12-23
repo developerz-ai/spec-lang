@@ -31,7 +31,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | `real/` | one runtime per language, over the app manifest ([`real/README.md`](cli/real/README.md)) | by a build |
 | `README.md` | what it adds, ending with Limits | people and agents |
 
-A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. A program needs no library to add words: a module of it declares kinds, notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
+A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. `spec-lang explain <name>` and `spec-lang explain <word>` answer from these files: the first comment says what the library is for, each `@why` what a word means, and `tests/` shows a program that uses it. A program needs no library to add words: a module of it declares kinds, notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
 
 ## What an app shape asks for
 

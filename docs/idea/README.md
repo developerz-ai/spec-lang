@@ -175,7 +175,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON | yes | spec-lang diff |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
-| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
+| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one, each word of a library with its form and the `use` that brings it; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
 | `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |

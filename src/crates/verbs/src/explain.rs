@@ -1,6 +1,9 @@
 //! `explain`: a code, a word of the language or a lesson, each shown by programs the gate runs. What the toolchain says
 //! of a wrong program is not written down here: the program of `src/golden/` is checked and tested on the spot.
 
+mod library;
+
+use self::library::Shelf;
 use crate::test::{self, Suite};
 use crate::{Overlay, Project, prove};
 use spec_lang_cache::Store;
@@ -60,9 +63,12 @@ pub struct Shown {
     pub answer: Option<String>,
 }
 
-/// The page of `topic`, or of what there is to ask for.
-pub fn explain(topic: Option<&str>) -> Result<Page, String> {
-    let Some(topic) = topic else { return Ok(contents()) };
+/// The page of `topic`, or of what there is to ask for. The words of libraries are those that a program in `dir`, or in
+/// a directory of it, can `use`.
+pub fn explain(topic: Option<&str>, dir: &Path) -> Result<Page, String> {
+    let mut libs = LibPath::for_project(dir);
+    libs.dirs.splice(..0, Some(dir.join("libs")).filter(|libs| libs.is_dir()));
+    let Some(topic) = topic else { return Ok(contents(&Shelf::of(&libs))) };
     if topic == LANGUAGE {
         return Ok(language());
     }
@@ -79,8 +85,14 @@ pub fn explain(topic: Option<&str>) -> Result<Page, String> {
     if let Some(row) = rows().find(|r| r.code == code) {
         return of_code(&row, case);
     }
-    of_word(topic).ok_or_else(|| {
-        let known: Vec<String> = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).collect();
+    let shelf = Shelf::of(&libs);
+    let of_language = of_word(topic).map(|page| match shelf.find(topic).first() {
+        Some(word) => page.and(format!("how it is declared: `spec-lang explain {}`", word.full())),
+        None => page,
+    });
+    of_language.or_else(|| shelf.page(topic, &libs)).or_else(|| refused(topic)).ok_or_else(|| {
+        let known = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).chain(shelf.names());
+        let known: Vec<String> = known.collect();
         // Codes are written in capitals, words in small letters.
         let near = nearest(topic, known.iter()).or_else(|| nearest(&topic.to_uppercase(), known.iter()));
         match near {
@@ -117,13 +129,15 @@ impl Page {
     }
 }
 
-fn contents() -> Page {
+fn contents(shelf: &Shelf) -> Page {
     let titles: String = (1..=LESSONS.len()).map(|n| format!("{n:>4}  {}\n", title(n))).collect();
     let of: Vec<&str> = words().collect();
+    let libraries: Vec<&str> = shelf.libraries().collect();
     let says = format!(
         "Ten lessons, each a small program that runs: `spec-lang explain 1`\n\n{titles}\nWords of the language: \
-         `spec-lang explain law`\n\n{}\n",
-        lines_of(&of)
+         `spec-lang explain law`\n\n{}\n\nLibraries, each with its words: `spec-lang explain errors`\n\n{}\n",
+        lines_of(&of),
+        lines_of(&libraries)
     );
     Page::new("spec-lang", says)
         .and("`explain E-NAME-UNKNOWN`: a code of a message; `explain codes` lists them")
@@ -246,7 +260,11 @@ fn of_word(topic: &str) -> Option<Page> {
         }
         return Some(page);
     }
-    // What the card has and the toolchain refuses has a program that shows so.
+    None
+}
+
+/// What the card has and the toolchain refuses has a program that shows so.
+fn refused(topic: &str) -> Option<Page> {
     let bare = topic.trim_start_matches('@').trim_end_matches("()");
     let refused =
         ["kind", "note", "type", "core", "trigger", "body"].map(|form| format!("/{form}-{}", bare.to_lowercase()));
@@ -258,8 +276,11 @@ fn of_word(topic: &str) -> Option<Page> {
 
 /// The words of a program, its comments left out.
 fn code_of(text: &str) -> impl Iterator<Item = &str> {
-    let lines = text.lines().map(|l| l.split("//").next().unwrap_or(""));
-    lines.flat_map(|l| l.split(|c: char| !(c.is_alphanumeric() || c == '_')))
+    lines_of_code(text).flat_map(|l| l.split(|c: char| !(c.is_alphanumeric() || c == '_')))
+}
+
+fn lines_of_code(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().map(|l| l.split("//").next().unwrap_or(""))
 }
 
 impl Case {
