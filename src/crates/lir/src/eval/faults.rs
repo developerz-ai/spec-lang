@@ -3,6 +3,7 @@
 
 use super::kernel::Traced;
 use super::machine::{Halted, Machine};
+use super::owned;
 use super::run::{Ctx, halt_diag};
 use super::task::{Answer, Outside, Planned};
 use super::trace::{TraceRun, begun, drawing, lead, random_event};
@@ -78,6 +79,7 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
     m.around.traced = Some(Traced { fires: law.fires.clone(), outside: Some(outside), ..Traced::default() });
     let mut run = TraceRun::from(m.seen(), m.now());
     let calls: Vec<RuleId> = law.traced.iter().copied().filter(|r| law.calls_out.contains(r)).collect();
+    let calls = owned::callable(ctx.lir, &calls, &m.world);
     // Where only time starts the run nobody calls.
     let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut m, &mut rng, &calls, &law.mentions)?) };
     let end = drawing(&mut m, &mut rng, |m| m.scene(call.as_ref(), point.twice));

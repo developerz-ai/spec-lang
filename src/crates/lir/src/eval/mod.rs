@@ -18,6 +18,7 @@ mod law;
 mod live;
 mod machine;
 mod numbers;
+mod owned;
 mod pair;
 mod prims;
 mod reach;

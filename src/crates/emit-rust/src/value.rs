@@ -330,7 +330,7 @@ impl Fx<'_, '_> {
                 return self.method(name, &args);
             }
         }
-        if let ExprKind::Int(n) = x.kind {
+        if let Some(n) = literal(x) {
             return self.int(w.wrap(n), &LTy::Word(w));
         }
         let (pre, items) = self.bare_args(&[x]);
@@ -365,6 +365,18 @@ impl Fx<'_, '_> {
 /// Whether each is a machine word of this width and sign.
 fn is_word(args: &[&Expr], w: Word) -> bool {
     args.iter().all(|a| a.ty == LTy::Word(w))
+}
+
+/// `n` or `-n`, as it is written.
+fn literal(x: &Expr) -> Option<i128> {
+    match &x.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Prim { op: Prim::IntNeg, args, .. } => match &args[..] {
+            [Expr { kind: ExprKind::Int(n), .. }] => n.checked_neg(),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Its low bits, as Rust's `as` takes them.

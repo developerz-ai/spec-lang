@@ -26,7 +26,6 @@ A thing in the world is an `Id[Entity]`, and what it is made of are the componen
 - A `pub` system lists in `@uses` what it reads and writes, its components too.
 - `@post` on a system does not see its parameters: write it as a law over `Trace[..]`.
 - `@alloc(none)` on a system is refused (`E-BUDGET`): it makes a list of the ids each time it is called.
-- The LIR and the printers refuse a system with a `mut` component (`E-UNSUPPORTED`): it runs in the engine alone.
 - One POC wrote it. Sound, several players, menus and saving are not here.
 - `1000Hz` and `16384` are bounds chosen here, not measured needs; the platformer uses `60Hz` and `960 x 540`.
 - What `play`, `run`, `draw` and `shot` do with the six fields is the runtime's (`real/<lang>/`), not stated here.

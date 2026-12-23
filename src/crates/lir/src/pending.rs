@@ -412,13 +412,6 @@ pub fn kernel(lir: &Lir) -> Vec<Diag> {
     }
 }
 
-/// `machine { }`.
-pub fn machine_bodies(lir: &Lir) -> Vec<Diag> {
-    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
-    let machine = |b: &Body| if let Body::Machine(e) = b { Some(e.span) } else { None };
-    bodies.filter_map(machine).map(|at| refused(at, "a `machine` body")).collect()
-}
-
 /// `@mmio`, and the owned values of a type.
 pub fn devices(lir: &Lir) -> Vec<Diag> {
     let what = |s: &State| match s.role {

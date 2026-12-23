@@ -405,6 +405,8 @@ pub struct Param {
     pub labels: Vec<LabelKind>,
     /// The optimiser showed that every caller gives a value that conforms: no check at entry.
     pub trusted: bool,
+    /// Of `own T`: the ledger of `T`. A trace takes the argument from there, for nobody hands on what nobody owns.
+    pub owned: Option<StateId>,
 }
 
 /// The body of a `fn` or rule.

@@ -383,7 +383,8 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, l: LawId, rng: &mut Rng) -> Result<Option<Dra
         let mut states = Vec::new();
         let mut draw = Draw::new(rng, Around::world(&initial), &lir.law(l).mentions);
         for (s, at_first) in lir.states.iter().zip(&initial) {
-            let keeps = s.role == StateRole::Kernel || attempt > 0 && draw.keeps();
+            // Nobody owns anything in a world that no call has led to.
+            let keeps = s.role != StateRole::Program || attempt > 0 && draw.keeps();
             let drawn = if keeps {
                 at_first.clone()
             } else {

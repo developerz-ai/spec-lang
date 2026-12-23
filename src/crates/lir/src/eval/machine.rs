@@ -537,9 +537,8 @@ impl<'l> Machine<'l> {
     /// What runs of a declaration's body.
     fn body(decl: &Info, body: &'l Body) -> Halted<'l, &'l Expr> {
         match body {
-            Body::Expr(e) => Ok(e),
+            Body::Expr(e) | Body::Machine(e) => Ok(e),
             Body::Extern(x) => Err(Self::foreign(decl, x)),
-            Body::Machine(e) => Err(Diag::unsupported(e.span, "a `machine` body").into()),
             Body::Template => Err(runtime(decl.span, "a generic declaration has no body of its own")),
         }
     }

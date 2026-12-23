@@ -198,8 +198,7 @@ impl Facts {
         }
         contracts.olds.iter().for_each(|(_, e)| fx.add(&self.effects(e)));
         match body {
-            Body::Expr(e) => fx.add(&self.effects(e)),
-            Body::Machine(_) => fx.add(&self.anything),
+            Body::Expr(e) | Body::Machine(e) => fx.add(&self.effects(e)),
             Body::Template => {}
             // An app stops when the library gives a value of another type.
             Body::Extern(_) => fx.add(&Effects { blocks: true, outside: true, stops: true, ..Effects::default() }),

@@ -19,7 +19,6 @@ pub const PENDING: &[Form] = &[
     law_starts,
     limits,
     liveness,
-    machine_bodies,
     note_values,
     notes,
     odd_operations,

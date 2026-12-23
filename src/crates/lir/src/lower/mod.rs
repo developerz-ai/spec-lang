@@ -11,8 +11,10 @@ mod expr;
 mod flows;
 mod handlers;
 mod instance;
+mod lent;
 mod member;
 mod number;
+mod owned;
 mod pattern;
 mod refuse;
 mod stmt;
@@ -53,12 +55,14 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         instances: Instances::default(),
         targs: Vec::new(),
         flat: flat_names(prog),
+        owned: owned::types(prog),
         ticks: Vec::new(),
     };
     let own = prog.core.ids;
     let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
     let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
-    let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    let mut states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    states.append(&mut low.ledgers());
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
     let mut rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
     if prog.laws.iter().any(|l| checks::traces_crash(prog, l)) {
@@ -306,6 +310,8 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
     pub(crate) targs: Vec<TypeArg>,
+    /// The types with a ledger.
+    owned: Vec<ir::TypeId>,
     /// The triggers met so far that fall due by themselves.
     pub(crate) ticks: Vec<Tick>,
     /// What a part of a use of a kind, `Taken.status`, or a member of a type is called as one word: `Taken_status`.

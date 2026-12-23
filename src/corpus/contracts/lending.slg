@@ -1,0 +1,34 @@
+// lending pins: the contract of a rule that changes a place it is lent. `n` is the place as it was before the body in
+// `@pre` and in `old(..)`, and as the body left it in `@post`, beside `result`.
+
+@pre(by > 0)
+@post(n == old(n) + by, result == old(n))
+rule raise(n: mut Int, by: Int) -> Int = {
+  let was = n;
+  n = n + by;
+  return was;
+}
+
+@post(n <= 9)
+rule double(n: mut Int) = {
+  n = n * 2;
+}
+
+test both_are_asked = {
+  var level = 1;
+  raise(mut level, by: 4) -> 1;
+  double(mut level);
+  assert level == 10;
+}
+
+test what_is_left_is_asked = {
+  var level = 1;
+  raise(mut level, by: 3) -> 1;
+  double(mut level);
+  assert level == 8;
+}
+
+test nothing_is_lent_for_nothing = {
+  var level = 1;
+  raise(mut level, by: 0) -> 1;
+}

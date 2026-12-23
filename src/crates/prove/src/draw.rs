@@ -88,8 +88,10 @@ pub fn start<'l>(
         }
     }
     let mut new = Draw::new(&mut rng, Around::world(&world), mentions);
-    let args =
-        decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.labels, &p.check).ok()).collect::<Option<Vec<_>>>();
+    // Nobody makes up a value that somebody owns, and in the worlds here nobody owns one.
+    let mut arg =
+        |p: &'l Param| if p.owned.is_some() { None } else { draw(&mut m, &mut new, &p.labels, &p.check).ok() };
+    let args = decl.params(lir).iter().map(&mut arg).collect::<Option<Vec<_>>>();
     (args.map(|args| Start { world, args }), from - m.steps_left())
 }
 

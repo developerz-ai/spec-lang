@@ -22,8 +22,8 @@ Lir      modules · types · claims · consts · states · fns · rules · handl
 TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants: name, fields, height} | RuleSet{rules}, and recursive: Bool
          field = name, LTy, check DTy, default Expr?
 Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where points at it)
-State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none)
-Func     params (name, LTy, check DTy, default Expr?), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
+State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none), role: of the program, the kernel's, a ledger
+Func     params (name, LTy, check DTy, default Expr?, the ledger of an owned one), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
 Rule     as Func, plus guards [(cond, Error)] in order, triggers (library notes as data), replay{key}, task{retry}
 Handler  the operations of a library or of a module (out.line, out.text), and the pretend that answers when a test names none
 Pretend  configuration, state, one arm per operation
@@ -56,6 +56,26 @@ A generic declaration is `TypeDef::Template` or `Body::Template` under its id, a
 
 An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
 
+### Places that are lent, values that are owned
+
+`mut`, `ref` and `own` are gone when a program is lowered: the checker has asked what they are for (`check/src/{places,own}.rs`), and nobody but the caller and the called sees a lent place while the call runs. What they mean is ordinary code, so a printer has nothing to do for them (`lower/{lent,owned}.rs`).
+
+| Written | Is here |
+|---|---|
+| `rule next(n: mut Int) -> Int` | a rule that takes the value of `n` and gives the tuple `(Int, Int)`: its reply, then what it leaves in each `mut` parameter, in their order. A reply `()` is left out, and one part alone is itself: `rule add(n: mut Int, by: Int)` gives an `Int`. The body begins with `var $n1 = n`, writes that, and every `return` of it has the reply first, then the places. `result_check` holds each part to what is declared; without a declared reply there is none |
+| `add(mut counts[i], by: 2)` | `counts[i] = add(counts[i], by: 2)`: an `Assign`, with the checks, the claims, the named entries, the rows and the flows of any other. With a reply, `let $gave2 = next(..)`, then one `Assign` for each place in the order of the parameters, and the reply is `$gave2.0`. They stand before the statement the call is in, where nothing of it runs earlier; else in a `Block` in the place of the call. A call that fails writes nothing |
+| its arguments | run as they are written: the value of a lent place is read at its turn, and the keys on the way to it are worked out once, before the call, each in a local where the call could change what it gives. What stands beside such a call is put aside where the order can be told |
+| `@post(n == old(n) + 1)` | `n` is what the rule left there, `old(n)` what it was given, `result` the reply alone |
+| `ref place` | its value |
+| `own T`, of a parameter or a result | a `T`. `Param.owned` names the **ledger** of `T`: a state behind those of the program, `StateRole::Ledger`, one for each type of which a rule takes or gives an owned value or a law asks `s.live(T)`. It is a `List[T]`, ascending, equal ones each for itself, empty where a program begins. It commits and rolls back like any state, so a refused call gives back what it was handed |
+| `return x` in a rule that gives `own T` | `x` enters the ledger. Handing on an owned value, as an argument or a reply, changes nothing |
+| what reads an owned local in a `machine` body | takes one equal value out of the ledger, then gives it. Were none there, the claim of an ordinary `let` stops the run, `E-CLAIM`; the engine says `E-RUNTIME`. The checker lets no program come to it |
+| `s.live(T)` | the `WorldState` of the ledger |
+
+A ledger is a part of a world for `==`, and nowhere else: it is not in the digest, no draw leans on what it holds, and a drawn world has it empty. How a trace uses it: [a choice](#traces). `@given` of two tests: [given worlds](#given-worlds).
+
+Refused, `E-UNSUPPORTED`: a `foreign` body with a `mut` parameter, for nothing says what the library leaves there. A program that has a ledger is refused by every printer, by the form `devices`.
+
 ### In the tree, not made by the lowering
 
 The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator runs those of "The world", `Project`, `Bytes` and the types but `Regex` and `Data`, and answers any other with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
@@ -70,7 +90,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Lir` | `flows` · `rows`, `queries` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, one that looks `ahead` |
 
-`plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
+`plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. A source lowers to the first two so far, an owned value among the first, and a refusal is `E-UNSUPPORTED`; `E-PLAN-REFUSED` stays reserved in `codes.md` for a claim, a place or a budget that a target cannot keep.
 
 ## What each node means
 
@@ -537,6 +557,7 @@ The items of a `@given` are put together from left to right, each into the world
 
 - A module that the test left other than it began is written, all its states and their `since`. When an item before it gave that module too and it stands otherwise, the rule fails.
 - The replies that rules have kept are added; two replies for one key have to be the same.
+- A ledger takes from the other what it has not as often: equal values are the same ones, as the two agree on the states that say so.
 - The clock is set when the test moved it. When an item before it set the clock to another time, the rule fails.
 - What waits at the end of that test stays behind; the number of the next commit is the larger of the two.
 
@@ -552,7 +573,7 @@ A trace is a list of choices from a start. Everything is drawn from the trace's 
 
 | Kind | Weight | Possible when | Does |
 |---|---|---|---|
-| call | 4 | `Law.traced` has a rule or task that no timer calls and that listens to no event which a rule of `Law.caused` emits | picks one, draws its arguments, calls it from outside; a task is started |
+| call | 4 | `Law.traced` has a rule or task that no timer calls and that listens to no event which a rule of `Law.caused` emits, and for whose owned parameters there are values, below | picks one of these, draws its arguments, calls it from outside; a task is started |
 | ready | 4 | something is `ready` | number `pick(ready)` |
 | advance | 2 | `Law.timed`, below | one thing that is due, or `clock.advance(d)`; only traced timers fire |
 | again | 1 | a delivery may come once more | number `pick(..)` of them: the listener is called as the first time |
@@ -560,6 +581,7 @@ A trace is a list of choices from a start. Everything is drawn from the trace's 
 
 One `below(sum of the weights)` chooses; where only a call is possible nothing is drawn, and where nothing is, the trace ends.
 
+- **Owned arguments.** A rule whose parameters take more values of a ledger than it holds is not among those that can be called; so on the way to a start, too, which ends there when none is left. Of the one that is picked the owned parameters come first, in their order: `below(n)` of the `n` values that are left in the ledger, and none is taken twice. Then the others are drawn. A call that another run made, and that hands on what nobody owns in this one, is not made and is no step.
 - **Once more.** A delivery that was made may come once more until the next one of its lane is made; then it is forgotten. Calls that a run left behind do not come again.
 - **Whether time passes.** `Law.timed`: the law traces a rule or task that a timer calls; or a rule or task of `Law.caused`, or a `fn` it reaches, reads `now()`, in a note or a default too; or a rule of `Law.caused` writes a state that holds a record of a flow with an `after`; or a task is in `Law.caused`. In any other law time would change nothing.
 - **Lengths.** `Lir.durations`, ascending, each once: 0; every `Time` literal as it is written in the program's own declarations, their notes included, but not in a `test` and not in a library; every constant of the program of type `Time`, by value. A test's lengths say nothing about the program, and what is due needs no length to be reached: the next line.
@@ -844,7 +866,7 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 
 1. **The first run** is a trace as above, start and steps.
 2. **The second run** begins in the world where the first began, what the kernel and the pretends hold included. It is the first with a few of its calls left out, changed, or others added between them (`crates/world/src/beside.rs`). Of `n` calls of the first, `below(4) + 1` times: the place `below(n + 1)`, then `below(4)`: 0 or 1 leave out the call there, 2 changes it, 3 adds one before it. At place `n`, behind the last, it is always one more. A call that is left out is not changed as well, and to change it twice is to change it once.
-3. Then place after place, while the second run does not stop: for each call that is added, `pick` a traced rule and draw its arguments in the world of the second run, then take one number, for the order in which what a call causes would come; make it. Then the call of the first run: the same; or none; or, changed, another call of its rule drawn in the world of the second run (one number for the `pick` of the one rule, then the arguments), `below(arguments)` saying which one of them the call takes from it. A call without arguments that is changed is left out, and nothing is drawn.
+3. Then place after place, while the second run does not stop: for each call that is added, `pick` a traced rule and draw its arguments in the world of the second run, then take one number, for the order in which what a call causes would come; make it. Then the call of the first run: the same; or none; or, changed, another call of its rule drawn in the world of the second run (one number for the `pick` of the one rule, then the arguments), `below(arguments)` saying which one of them the call takes from it. A call without arguments that is changed is left out, and nothing is drawn; so is one for which nobody owns what it takes, and a call that would be added where none can be made.
 4. **The law's other parameters**, as above, from the worlds and the calls of the first run.
 
 A **turn** is a call of the first run with what the second does there, or a call that only the second makes. The law is asked at the start and after each turn, of the two as far as they had come: never `whole_decides`. What is asked before the turn at which the two part first counts for no premise, for a run is always like itself. A second run that stopped ends the check as a first one does.
@@ -895,7 +917,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; the machine-only operators `own`, `ref`, `mut`. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body arrays, value parameters, layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

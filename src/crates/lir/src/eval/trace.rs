@@ -3,6 +3,7 @@
 use super::generate::{Draw, value};
 use super::kernel::{Happened, Traced};
 use super::machine::{Halted, Machine};
+use super::owned;
 use super::pair::{Chances, Pair};
 use super::reach::Around;
 use super::run::{Ctx, halt_diag};
@@ -116,7 +117,11 @@ pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &
     let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
     // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
     for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
-        let event = random_event(ctx, m, rng, &law.start_rules, &law.mentions)?;
+        let rules = owned::callable(ctx.lir, &law.start_rules, &m.world);
+        if rules.is_empty() {
+            break;
+        }
+        let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
         drawing(m, rng, |m| {
             m.happens(&event)?;
             for _ in 0..SETTLED {
@@ -159,8 +164,9 @@ fn next<'l>(
     let stopped = |h| halt_diag(h, ctx.lir);
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let ready = m.ready().map_err(stopped)?;
+    let rules = owned::callable(ctx.lir, &law.traced, &m.world);
     let view = View {
-        calls: !law.traced.is_empty(),
+        calls: !rules.is_empty(),
         ready: count(ready.len()),
         timed: law.timed,
         again: count(m.again().len()),
@@ -168,7 +174,7 @@ fn next<'l>(
     };
     let Some(kind) = choice::draw(rng, &view) else { return Ok(false) };
     if kind == Kind::Call {
-        let event = random_event(ctx, m, rng, &law.traced, &law.mentions)?;
+        let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
         match chances {
             Some(chances) => chances.call(m, &event)?,
             None => drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?,
@@ -200,7 +206,8 @@ fn next<'l>(
     Ok(true)
 }
 
-/// A call of one of the rules, its arguments drawn among what the world holds.
+/// A call of one of the rules, each of which can be called in the world as it is ([`owned::callable`]), its arguments
+/// drawn among what the world holds.
 pub(super) fn random_event<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
@@ -212,18 +219,25 @@ pub(super) fn random_event<'l>(
         return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
     let world = m.seen();
+    let mut owned = owned::draw(ctx.lir, rule, &world, rng);
     let mut draw = Draw::new(rng, Around::world(&world), mentions);
     let mut args = Vec::new();
-    for p in &ctx.lir.rule(rule).params {
-        args.push(value(m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?);
+    for (i, p) in ctx.lir.rule(rule).params.iter().enumerate() {
+        args.push(match owned.remove(&i) {
+            Some(v) => v,
+            None => value(m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?,
+        });
     }
     Ok(Event { rule, args })
 }
 
 impl<'l> Machine<'l> {
     /// A call of a trace: of a rule from outside, or the start of a task. Whoever draws it is its caller, and does not
-    /// make one that the rule's own `@pre` rules out.
+    /// make one that the rule's own `@pre` rules out, nor one that hands on what nobody owns here.
     pub(super) fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
+        if !owned::are_owned(self.lir, e.rule, &e.args, &self.world) {
+            return Ok(());
+        }
         let args = e.args.iter().cloned().map(Some).collect();
         let made = match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
             Some(t) => self.begin(t, args),

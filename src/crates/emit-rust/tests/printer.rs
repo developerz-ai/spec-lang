@@ -273,6 +273,24 @@ fn a_literal_that_nothing_types_is_shown_as_an_int() {
     assert!(full.contains("5_i128.show(), rt::int::add(n, 6)?.show()"), "{full}");
 }
 
+/// `-1 as u64` is no Rust.
+#[test]
+fn the_low_bits_of_a_literal_are_written_out() {
+    let lir = source("demo", "pub fn full() -> u8 = u8.wrap(-1);\npub fn low() -> i8 = i8.wrap(200);\n");
+    let printed = module(&lir, "demo");
+    assert!(function(&printed, "full").contains("Ok(255_u8)"), "{printed}");
+    assert!(function(&printed, "low").contains("Ok(-56_i8)"), "{printed}");
+}
+
+/// What a call leaves in a place is an item of a tuple, which is read where it stands.
+#[test]
+fn a_place_that_is_lent_is_written_from_an_item_of_a_tuple() {
+    let text = "rule next(n: mut Int) -> Int = { let was = n; n = n + 1; return was; }
+        test counts = { var n = 1; assert next(mut n) == 1 and n == 2; }\n";
+    let printed = module(&source("demo", text), "demo");
+    assert!(printed.contains("n = tmp_gave1.1;") && !printed.contains("{ tmp"), "{printed}");
+}
+
 #[test]
 fn a_program_has_no_file_for_values_it_does_not_use() {
     let files = PRINTER.tests(&source("demo", STEPS), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));

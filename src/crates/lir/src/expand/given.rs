@@ -1,7 +1,7 @@
 //! `@given(a, b)`: a test behind another item. A rule puts the end of that test over the world that stands there
 //! (`README.md`, Given worlds), so a runtime only runs the test and calls it.
 
-use super::make::{At, Making, Named, id32, place};
+use super::make::{At, Making, Named, id32, named, place};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Lir, Prim};
@@ -133,12 +133,13 @@ impl Over<'_> {
 fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Expr, Vec<(String, StateId)>) {
     let end = m.unused("end");
     let key = (m.unused("key"), LTy::Never);
+    let (one, other) = (m.unused("one"), m.unused("other"));
     let mut o = Over { at, lir: m.lir, params: Vec::new(), takes: Vec::new(), end };
     let mut body = Vec::new();
 
     // Every module that the test left other than it began.
     let mut modules: BTreeMap<ModuleId, Vec<StateId>> = BTreeMap::new();
-    for (i, s) in o.lir.states.iter().enumerate().filter(|(_, s)| s.role != StateRole::Kernel) {
+    for (i, s) in o.lir.states.iter().enumerate().filter(|(_, s)| s.role == StateRole::Program) {
         modules.entry(s.info.module).or_default().push(StateId(id32(i)));
     }
     for (module, own) in modules {
@@ -156,6 +157,12 @@ fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Ex
             then.push(o.write(s, end));
         }
         body.push(at.when(o.differ(began), then));
+    }
+
+    // Two that own equal values own the same ones, as they agree on the states that say so.
+    let ledgers = (0..).map(StateId).zip(&o.lir.states).filter(|(_, s)| matches!(s.role, StateRole::Ledger(_)));
+    for (s, _) in ledgers.collect::<Vec<_>>() {
+        body.extend(owned(&mut o, s, &one, &other));
     }
 
     // The replies that a rule has kept go with what its calls did.
@@ -190,6 +197,26 @@ fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Ex
     let rule = m.rule(at, "joined", &params, at.value(body, LTy::Unit));
     let names = params.iter().map(|(name, _)| name.clone());
     (at.call_rule(rule, at.locals(&params), LTy::Unit), names.zip(takes).collect())
+}
+
+/// Each value enters the ledger `s` until it stands there as often as at the end of the test.
+fn owned(o: &mut Over<'_>, s: StateId, one: &str, other: &str) -> Option<Stmt> {
+    let LTy::List(of) = o.lir.state(s).ty.clone() else { return None };
+    let (at, end, stands) = (o.at, o.end(s), o.stands(s));
+    let (one, other) = (named(one, (*of).clone()), named(other, (*of).clone()));
+    let times = |all: Expr| {
+        let same = LambdaBody::Expr(at.eq(at.local(&other), at.local(&one)));
+        let same = Lambda { params: vec![other.clone()], captures: vec![one.clone()], result: LTy::Bool, body: same };
+        let same = at.e(ExprKind::Lambda(Box::new(same)), LTy::func(vec![(*of).clone()], LTy::Bool));
+        let ty = all.ty.clone();
+        at.prim(Prim::ListSize, vec![at.prim(Prim::ListFilter, vec![all, same], ty)], LTy::Int)
+    };
+    let fewer = at.prim(Prim::IntLt, vec![times(stands.clone()), times(end.clone())], LTy::Bool);
+    let list = stands.ty.clone();
+    let more = at.e(ExprKind::List(vec![at.local(&one)]), list.clone());
+    let more = at.prim(Prim::ListConcat, vec![stands, more], list.clone());
+    let more = at.prim(Prim::ListSort, vec![more, at.bool(false)], list);
+    Some(at.for_(&one, end, vec![at.when(fewer, vec![o.write(s, more)])]))
 }
 
 /// The number of the next commit is the larger one.

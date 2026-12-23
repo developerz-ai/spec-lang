@@ -478,7 +478,8 @@ impl<'l> Printer<'l> {
         ps.iter()
             .map(|p| {
                 let d = p.default.as_ref().map(|e| format!(" = {}", self.expr(e, 1))).unwrap_or_default();
-                format!("{}: {} check {}{d}", p.name, self.lty(&p.ty), self.dty(&p.check))
+                let own = if p.owned.is_some() { "own " } else { "" };
+                format!("{}: {own}{} check {}{d}", p.name, self.lty(&p.ty), self.dty(&p.check))
             })
             .collect::<Vec<_>>()
             .join(", ")

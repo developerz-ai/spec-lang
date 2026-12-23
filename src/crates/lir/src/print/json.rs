@@ -414,6 +414,7 @@ fn params(ps: &[Param]) -> Json {
             .set("default", opt(&p.default))
             .set_opt("labels", labels(&p.labels))
             .set_opt("trusted", p.trusted.then_some(true))
+            .set_opt("owned", p.owned.map(|s| s.0))
     })
 }
 

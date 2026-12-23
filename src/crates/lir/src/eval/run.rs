@@ -405,9 +405,9 @@ pub(crate) fn seen<'l>(lir: &Lir, states: &[Value<'l>]) -> Vec<Value<'l>> {
     lir.states.iter().zip(states).map(of).collect()
 }
 
-/// A world as a record has it: every state that a program can see, in the LIR's order.
+/// A world as a record has it: every state of the program, in the LIR's order.
 pub(crate) fn world(lir: &Lir, states: &[Value<'_>], record: &mut Record) {
-    for (state, v) in lir.states.iter().zip(states).filter(|(s, _)| s.role != StateRole::Kernel) {
+    for (state, v) in lir.states.iter().zip(states).filter(|(s, _)| s.role == StateRole::Program) {
         record.value(&state.info.qualified, &exact(lir, v));
     }
 }

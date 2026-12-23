@@ -91,7 +91,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
 | `foreign`: a check that reaches one is blocked | yes | f31-foreign |
 | `?hole`: runs until reached | yes | F-BLOCKED/hole |
-| `machine`; the engine runs it, the printers refuse it | yes | machine-members |
+| `machine`; an app that comes to one is refused | yes | machine-members |
 | declared only | refused | E-UNSUPPORTED/body-declared |
 | **Notes** | | |
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
@@ -169,8 +169,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
-| `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body; the engine runs them, the printers refuse them | yes | machine-members |
-| `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine runs them, the printers refuse them | yes | machine-own |
+| `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
+| `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine and the LIR run them, the printers refuse them | yes | machine-own |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |

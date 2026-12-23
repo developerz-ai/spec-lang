@@ -108,8 +108,7 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Interp(out)
             }
             K::Local(n) => {
-                let held = self.stands_for.iter().find(|(of, _)| of == n);
-                let n = held.map_or_else(|| n.to_string(), |(_, local)| local.clone());
+                let n = self.stand_in(n).to_string();
                 self.local(&n, span)?;
                 ExprKind::Local(n)
             }
@@ -130,8 +129,23 @@ impl<'p> Code<'_, 'p> {
                 return Err(self.unsupported(span, "a type argument with a claim"));
             }
             K::Call { callee, args, .. } => {
+                if let Some(call) = self.lending_expr(e)? {
+                    return Ok(call);
+                }
                 return self.as_written(|t| Ok(Expr::new(t.call(e, *callee, args)?, t.ty(e)?, span)));
             }
+            K::Borrow { mutable: false, place } => {
+                let place = self.place(place)?;
+                return self.read(&place, span);
+            }
+            K::Take { name, how: ir::Take::Move } => {
+                let n = self.stand_in(name).to_string();
+                self.local(&n, span)?;
+                ExprKind::Local(n)
+            }
+            K::Take { name, how: ir::Take::Consume(ty) } => return self.end(name, *ty, span),
+            K::Mint { ty, value } => return self.mint(*ty, value, span),
+            K::LiveValues { world, ty } => return self.live(world, *ty, span),
             K::CallValue { callee, args } => {
                 ExprKind::CallLambda { callee: self.boxed(callee)?, args: self.exprs(args)? }
             }
@@ -254,12 +268,9 @@ impl<'p> Code<'_, 'p> {
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Borrow { .. }
-            | K::Take { .. }
-            | K::Mint { .. }
             | K::Atomic { .. }
             | K::Device { .. }
-            | K::DeviceWrites(_)
-            | K::LiveValues { .. } => return Err(self.unsupported(span, e.kind.form())),
+            | K::DeviceWrites(_) => return Err(self.unsupported(span, e.kind.form())),
         };
         Ok(Expr::new(kind, self.ty(e)?, span))
     }
