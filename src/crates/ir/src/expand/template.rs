@@ -16,6 +16,8 @@ pub(super) struct Template<'t> {
     pub(super) data: Option<&'t str>,
     pub(super) body: UseBody<'t>,
     pub(super) children: &'t [ast::Decl],
+    /// `note retain(keep: Time) { .. }`: it is of what a note stands on, not of a use of a kind.
+    pub(super) is_note: bool,
 }
 
 /// What stands behind the `=` of a use.
@@ -57,14 +59,7 @@ impl<'t> Template<'t> {
                 return Err(form(at, "a kind takes the data of a use as one list: `(data: List[Field])`"));
             }
         };
-        let own = match decl.generics.as_deref() {
-            None => None,
-            Some([one]) if one.ty.is_none() => Some(one.name.name.as_str()),
-            Some(many) => {
-                let at = many.last().map_or(decl.name.span, |p| p.span);
-                return Err(form(at, "a kind has at most one type of a use: `kind query[T](data: List[Field]) -> T`"));
-            }
-        };
+        let own = own_type(decl)?;
         let body = match (&decl.result, own) {
             (None, None) => UseBody::None,
             (Some(r), _) if r.sep == ResultSep::Colon => {
@@ -77,7 +72,39 @@ impl<'t> Template<'t> {
                 return Err(form(decl.name.span, what));
             }
         };
-        Ok(Template { module, decl, data, body, children })
+        Ok(Template { module, decl, data, body, children, is_note: false })
+    }
+
+    /// `note retain(keep: Time, by: Name) { rule purge(..) = ..; }`; `None` for a note without children.
+    pub(super) fn of_note(module: ModuleId, decl: &'t ast::Decl) -> R<Option<Self>> {
+        let Tail::Children(children) = &decl.tail else { return Ok(None) };
+        if children.is_empty() {
+            return Err(form(
+                decl.name.span,
+                "a note that stands for no declaration has no braces: `note page(size: Int);`",
+            ));
+        }
+        if let Some(on) = clauses(&decl.notes, "allows").find(|e| e.as_name() == Some("on")) {
+            return Err(form(on.span, "a trigger says when a rule runs, and stands for no declaration"));
+        }
+        let mut names = decl.params.iter().flatten().map(|p| &p.name);
+        let own = own_type(decl)?;
+        let taken =
+            |n: &&ast::Ident| ["this", "data", "body"].contains(&n.name.as_str()) || own == Some(n.name.as_str());
+        if let Some(taken) = names.find(taken) {
+            let what =
+                format!("`{}` is of the declaration that the note stands on: call this one otherwise", taken.name);
+            return Err(form(taken.span, what));
+        }
+        let body = match (&decl.result, own) {
+            (None, None) => UseBody::Of,
+            (Some(r), Some(own)) if r.sep == ResultSep::Arrow && r.ty.as_name() == Some(own) => UseBody::Own(own),
+            _ => {
+                let what = "a note gives the type of what it stands on a name: `note page[T](size: Int) -> T { .. }`";
+                return Err(form(decl.name.span, what));
+            }
+        };
+        Ok(Some(Template { module, decl, data: Some("data"), body, children, is_note: true }))
     }
 
     pub(super) fn name(&self) -> &'t str {
@@ -126,6 +153,18 @@ impl<'t> Template<'t> {
             UseBody::Own(_) => " -> T = value;",
         };
         format!("{} Name{data}{body}", self.name())
+    }
+}
+
+/// `[T]`: what the template calls the type that the use writes.
+fn own_type(decl: &ast::Decl) -> R<Option<&str>> {
+    match decl.generics.as_deref() {
+        None => Ok(None),
+        Some([one]) if one.ty.is_none() => Ok(Some(&one.name.name)),
+        Some(many) => {
+            let at = many.last().map_or(decl.name.span, |p| p.span);
+            Err(form(at, "a use writes at most one type: `kind query[T](data: List[Field]) -> T`"))
+        }
     }
 }
 

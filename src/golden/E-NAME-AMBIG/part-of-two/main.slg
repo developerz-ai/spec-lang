@@ -1,0 +1,6 @@
+// Two words give one declaration a part of one name.
+use house;
+
+@one
+@two
+state seats: Int = 0; //~ E-NAME-AMBIG

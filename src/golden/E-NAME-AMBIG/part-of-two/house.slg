@@ -1,0 +1,5 @@
+@allows(state)
+note one() { const limit: Int = 1; }
+
+@allows(state)
+note two() { const limit: Int = 2; }

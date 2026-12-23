@@ -1,0 +1,6 @@
+// The template of a kind holds kinds of the modules it uses, not of its own.
+@allows(module)
+kind flag { state this: Bool = false; }
+
+@allows(module)
+kind room { flag lamp; } //~ E-KIND-LOCAL

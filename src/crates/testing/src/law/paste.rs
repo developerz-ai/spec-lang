@@ -18,7 +18,8 @@ use std::rc::Rc;
 /// The test, or one for each of two runs. No test compares two of them, so both hold as the program is, and the law says
 /// that one of them should not.
 pub(super) fn tests(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs, others: &Others) -> String {
-    let name = format!("{}_counterexample", law.decl.info.name);
+    // `Seat.kept` is a law of `Seat`.
+    let name = format!("{}_counterexample", law.decl.info.name.replace('.', "_"));
     match runs {
         Runs::One(run) => test(ctx, law, run, run, others, &name),
         Runs::Two(pair) => {
@@ -60,7 +61,9 @@ fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: 
             && (beside.wrong.is_empty() || dropped.is_some())
     };
     let by_calls = waits == 0 && run.after.turns().all(is_said);
-    let asks = asks_each(p, law.decl).map(|asked| home.asked(&asked).filter(|_| by_calls));
+    // A law of a kind is written with the names its template has.
+    let is_ours = by_calls && info.origin.is_none();
+    let asks = asks_each(p, law.decl).map(|asked| if is_ours { home.asked(&asked) } else { None });
     let last = steps.len().saturating_sub(1);
     for (i, step) in steps.into_iter().enumerate() {
         if let (Some(Some(asks)), true) = (&asks, i == last) {

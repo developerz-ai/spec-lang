@@ -1,7 +1,7 @@
 //! Kinds a library or a module declares, and what each use of a word became (`docs/idea/09-vocabularies.md`).
 
 use super::{DeclInfo, NoteUse, Program};
-use crate::ids::{DeclRef, ModuleId};
+use crate::ids::{DeclRef, KindId, ModuleId};
 use crate::ty::Ty;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
@@ -25,17 +25,16 @@ pub enum BodyRule {
     Own,
 }
 
-/// One use of a kind, or of a note with a template.
+/// One declaration of the source that stands for more than itself: a use of a kind, or one with a note that has a template.
 #[derive(Debug)]
 pub struct Expansion {
-    /// The kind or the note it is a use of.
-    pub of: DeclRef,
-    /// Who declares that: a library, or a module of the program.
-    pub library: String,
+    /// The kind it is a use of; `None` for a declaration of a kind of the language.
+    pub of: Option<KindId>,
+    /// The word it is declared with: `error`, `state`.
     pub word: String,
     /// Where it is used.
     pub module: ModuleId,
-    /// What the use declares: `Taken`.
+    /// What it declares: `Taken`.
     pub name: String,
     pub site: Span,
     pub name_span: Span,
@@ -59,6 +58,13 @@ impl Program {
         self.expansions.get(self.info(d).origin.as_ref()?.expansion.index())
     }
 
+    /// The notes that a kind reads and leaves on none of the parts of a use, asked of one of these: the use's own, or the
+    /// first.
+    pub fn notes_read(&self, d: DeclRef) -> &[NoteUse] {
+        let of = |x: &&Expansion| x.decl().or(x.parts.first().map(|(_, part)| *part)) == Some(d);
+        self.expansion(d).filter(of).map_or(&[], |x| &x.notes)
+    }
+
     /// Whether one use of a kind stands for both.
     pub(crate) fn one_use(&self, a: DeclRef, b: DeclRef) -> bool {
         let of = |d| self.info(d).origin.as_ref().map(|o| o.expansion);
@@ -76,6 +82,15 @@ impl Program {
         self.expansion(d).map_or(self.kind_of(d), |x| &x.word)
     }
 
+    /// What a part came of, as the source has it: `error Taken`, or `@retain on lines` for one that a note stands for.
+    pub fn part_of(&self, d: DeclRef) -> Option<String> {
+        let (x, origin) = (self.expansion(d).filter(|_| self.is_part(d))?, self.info(d).origin.as_ref()?);
+        Some(match origin.word.starts_with('@') {
+            true => format!("{} on {}", origin.word, x.name),
+            false => format!("{} {}", x.word, x.name),
+        })
+    }
+
     /// The declaration that a use of a kind has in this role.
     pub fn role(&self, d: DeclRef, role: &str) -> Option<DeclRef> {
         self.expansion(d)?.parts.iter().find(|(r, _)| r == role).map(|(_, d)| *d)
@@ -85,13 +100,12 @@ impl Program {
     /// goes to the name of the use, and a note says which line of the template it is.
     pub fn blame(&self, e: &mut Diag) {
         let (Some(at), Some(name)) = (e.span, &e.decl) else { return };
-        let of = self.expansions.iter().find(|x| {
-            let mut parts = x.parts.iter().map(|(_, d)| self.qualified(self.info(*d)));
-            x.site.file != at.file && parts.any(|part| part == *name)
+        let of = self.expansions.iter().filter(|x| x.site.file != at.file).find_map(|x| {
+            let part = x.parts.iter().map(|(_, d)| *d).find(|d| self.qualified(self.info(*d)) == *name)?;
+            Some((x, self.part_of(part).unwrap_or_else(|| format!("{} {}", x.word, x.name))))
         });
-        let Some(of) = of else { return };
-        let (word, line) = (&of.word, self.location(at));
-        e.notes.push(format!("`{word} {}` stands for `{}` at {line}", of.name, self.snippet(at)));
+        let Some((of, words)) = of else { return };
+        e.notes.push(format!("`{words}` stands for `{}` at {}", self.snippet(at), self.location(at)));
         e.span = Some(of.name_span);
     }
 }

@@ -169,9 +169,10 @@ impl Lowerer {
             return None;
         }
         parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
-        // Those of a kind stand for types of a use: its template has been read.
+        // Those of a template stand for types of a use: it has been read.
+        let template = kind == "kind" || kind == "note" && matches!(decl.tail, Tail::Children(_));
         let generics = match self.declared_generics(decl) {
-            _ if kind == "kind" => Vec::new(),
+            _ if template => Vec::new(),
             Ok(generics) => generics,
             Err(e) => {
                 self.err(e);

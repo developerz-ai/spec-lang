@@ -29,7 +29,16 @@ pub(crate) fn name_states(p: &mut Program) -> (Typed, Vec<Diag>) {
                 let state = DeclRef::State(*state);
                 // The word of a use of a kind means its type, also where it is the state.
                 let of = p.expansion(state).and_then(Expansion::decl).unwrap_or(state);
-                found.push(NameUse { span, to: NameTarget::Decl(of) });
+                // `s.Orders.kept`: the use, and its parts behind the dots.
+                let (mut lo, mut role) = (span.lo, String::new());
+                for (i, word) in name.split('.').enumerate() {
+                    let hi = lo + u32::try_from(word.len()).unwrap_or(0);
+                    role = if i < 2 { word.to_string() } else { format!("{role}.{word}") };
+                    let to = if i == 0 { Some(of) } else { p.role(of, &role) };
+                    let use_of = |to| NameUse { span: Span { lo, hi, ..span }, to: NameTarget::Decl(to) };
+                    found.extend(to.map(use_of));
+                    lo = hi + 1;
+                }
             }
         }
     }

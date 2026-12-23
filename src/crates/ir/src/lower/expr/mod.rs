@@ -65,6 +65,12 @@ impl Lowerer {
                 {
                     return self.every_variant(t, variants, span);
                 }
+                if let Some((world, state)) = self.state_in_world(recv, name) {
+                    return Ok(Expr::new(
+                        ExprKind::Prop { recv: Box::new(self.lower_expr(cx, world)?), name: Name::new(&state) },
+                        span,
+                    ));
+                }
                 ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: Name::new(&name.name) }
             }
             AK::Call(callee, args) => return self.lower_call(cx, callee, args, span),

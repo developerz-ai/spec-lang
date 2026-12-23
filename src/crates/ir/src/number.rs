@@ -111,6 +111,7 @@ pub fn change(p: &mut Program, by: &mut dyn Change) {
     }
     p.kinds.iter_mut().for_each(|k| n.info(&mut k.info));
     p.devices.iter_mut().for_each(|d| n.info(&mut d.info));
+    p.expansions.iter_mut().for_each(|x| n.words(&mut x.notes));
     p.claims.iter_mut().for_each(|c| n.expr(&mut c.expr));
     for l in &mut p.lambdas {
         match &mut l.body {

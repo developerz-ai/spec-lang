@@ -575,6 +575,8 @@ pub struct Origin {
     pub expansion: ExpansionId,
     /// `status`; empty for the declaration named as the use, `this`.
     pub role: String,
+    /// The word whose template has it: `error`, or `@retain` for a note. Empty for what the source declares itself.
+    pub word: String,
 }
 
 /// `@assume("reason")`: what the declaration claims is taken as true.

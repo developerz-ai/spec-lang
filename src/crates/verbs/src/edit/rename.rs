@@ -116,8 +116,8 @@ fn owned(p: &Program, what: NameTarget) -> Result<(), String> {
         NameTarget::Op(_) => return Err("an operation is its handler's".into()),
     };
     let info = p.info(decl);
-    if let Some(of) = p.expansion(decl).filter(|_| p.is_part(decl)) {
-        return Err(format!("`{}` is a part that every `{}` has", info.name, of.word));
+    if let Some(of) = p.part_of(decl) {
+        return Err(format!("`{}` is what `{of}` stands for: change that, or the word", info.name));
     }
     match &p.module(info.module).library {
         Some(library) => Err(format!("`{}` belongs to the library `{library}`", info.name)),

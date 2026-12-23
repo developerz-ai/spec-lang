@@ -12,14 +12,23 @@ use std::collections::BTreeSet;
 
 impl Lowerer {
     /// The words of the templates that `tree` declares. What is of the use stays without a meaning: `this`, its data and
-    /// body, and what the template binds itself.
+    /// body, the arguments of a note, and what the template binds itself.
     pub(super) fn read_templates(&mut self, tree: &Tree) {
-        for decl in tree.file.decls.iter().filter(|d| d.kind.dotted() == "kind") {
+        for decl in &tree.file.decls {
+            let of_all: &[&str] = match decl.kind.dotted().as_str() {
+                "kind" => &["this", "body"],
+                "note" => &["this", "body", "data"],
+                _ => continue,
+            };
             let Tail::Children(children) = &decl.tail else { continue };
-            let data = decl.params.iter().flatten().map(|p| p.name.name.as_str());
-            let own = decl.generics.iter().flatten().map(|g| g.name.name.as_str());
-            let of_use: Vec<&str> = ["this", "body"].into_iter().chain(data).chain(own).collect();
+            let own = decl.params.iter().flatten().map(|p| p.name.name.as_str());
+            let own = own.chain(decl.generics.iter().flatten().map(|g| g.name.name.as_str()));
+            let of_use: Vec<&str> = of_all.iter().copied().chain(own).collect();
             for child in children {
+                let word = child.kind.dotted();
+                if let Some(kind) = self.kinds_near(tree.module).find(|k| self.prog.kind(*k).info.name == word) {
+                    self.record(child.kind.span, NameTarget::Decl(DeclRef::Kind(kind)));
+                }
                 for n in &child.notes {
                     // An unknown one is told where the kind is used.
                     let _ = self.word_note(tree.module, &n.path.dotted(), n.path.span);

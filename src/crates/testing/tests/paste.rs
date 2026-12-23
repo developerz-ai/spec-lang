@@ -15,9 +15,27 @@ pub rule hold(n: Int) = { held = held + n; }
 rule lose() = { held = 0; }
 ";
 
-/// Every check of a module `m` that may use a module `shop.stock`, in source order.
+/// Kinds and notes for `m`, and a law of each.
+const WORDS: &str = "use vocab;
+
+@allows(module)
+kind meter {
+  pub state this: Int = 0;
+  pub rule up(by: 1..=9) = { this = this + by; }
+  law low(t: Trace[this.up]) = t.states.all(w => w.this < 5);
+}
+
+@allows(state)
+note counted(most: Int) {
+  pub rule more() = { this = this + 1; }
+  law still(t: Trace[this.more]) = t.steps.all(s => s.after.this <= s.before.this + most);
+}
+";
+
+/// Every check of a module `m` that may use the modules `shop.stock` and `words`, in source order.
 fn checks(text: &str) -> Vec<CheckResult> {
-    let files = [("shop.stock", STOCK), ("m", text)].map(|(m, text)| (m.into(), format!("{m}.slg"), text.into()));
+    let files = [("shop.stock", STOCK), ("words", WORDS), ("m", text)]
+        .map(|(m, text)| (m.into(), format!("{m}.slg"), text.into()));
     let p = load_sources(files.to_vec()).unwrap_or_else(|f| panic!("{}\n{text}", f.render()));
     run_all(&Checked::typed(p).unwrap(), Config { jobs: 1, ..Config::default() }).checks
 }
@@ -104,5 +122,10 @@ fn what_a_test_cannot_say_is_a_comment() {
 rule take() = { hold(1); }
 law none(t: Trace[take]) = t.states.all(w => w.held == 0);";
     green(unnamed, no_form);
+    // Neither has it the names of a template.
+    let (test, _) = pasted("use words;\nmeter Hall;\n");
+    assert!(test.contains("test Hall_low_counterexample = {"), "{test}");
+    green("use words;\nmeter Hall;\n", no_form);
+    green("use words;\n@counted(0) state n: Int = 0;\n", no_form);
     green(&format!("{COUNT}law short(t: Trace[up]) = t.steps.size < 2;"), "  up(1) -> ");
 }

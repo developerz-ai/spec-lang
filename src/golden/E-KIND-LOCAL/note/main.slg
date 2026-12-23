@@ -1,0 +1,12 @@
+// A note that stands for declarations is for those who `use` its module, as a kind is. One that stands for none is not.
+@allows(state)
+note counted() { const limit: Int = 3; }
+
+@allows(state)
+note plain();
+
+@counted //~ E-KIND-LOCAL
+state n: Int = 0;
+
+@plain
+state m: Int = 0;

@@ -1,0 +1,2 @@
+@allows(state)
+note old(by: Name) { rule purge(n: Int) = { for k in this.keys.filter(k => this[k].by > n) { this.remove(k); } } }

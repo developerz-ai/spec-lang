@@ -117,9 +117,38 @@ With `@unique(row, number) table Seat(row: Int, number: Int);` the name `Seat` i
 
 A module of a program declares kinds in the same way, for the modules that `use` it; in its own it is `E-KIND-LOCAL`.
 
+**A note with children** stands for declarations beside the one it is on, which stays what it is:
+
+```slg
+use vocab;
+
+@allows(state)
+note retain(keep: Time, by: Name) {
+  @uses(this.write, clock.read)
+  pub rule purge(n: 1..=10_000) = {
+    for k in this.keys.filter(k => this[k].by + keep <= now()).take(n) { this.remove(k); }
+  }
+}
+
+@allows(rule)
+note capped(by: Name, most: Int) {
+  @guard(by <= most else TooMuch)
+  rule this;
+}
+
+@allows(fn)
+note twice[T]() -> T {
+  pub fn twice(data) -> List[T] = [this(data), body];
+}
+```
+
+`@retain(30days, by: at) state lines: Map[Int, Line];` has the rule `lines.purge` too. In such a template `this`, `data` and `body` are of the declaration it stands on, `[T] .. -> T` names its type, and the arguments of the note go by the names of its parameters. A child `rule this;` is no part: its notes go to the declaration. Two notes, or a kind and a note, that give one declaration a part of one name are `E-NAME-AMBIG`. A note like this is for those who `use` its module, as a kind is.
+
+**Words made of words.** A template may use the kinds and the notes of the modules that its own module uses, so a part has parts: with `kind room { switch lamp; }` and `room Kitchen;` there is `Kitchen.lamp.flip()`. Never those of its own module (`E-KIND-LOCAL`), and `use` has no cycle, so the depth is that of the `use` items. More than 4096 declarations from one use are refused.
+
 ## Not built: a slice of `web`
 
-Notes with children, and what describes a vocabulary to others, are design. So is `Trace[this]` of a state, every rule that writes it:
+What describes a vocabulary to others (`@reads` `@writes` `@explain`) is design. So is `Trace[this]` of a state, every rule that writes it:
 
 ```slg
 use vocab;
@@ -136,14 +165,6 @@ kind entity(fields: List[Field]) {
   @each(u in unique)
   law unique(t: Trace[this]) =
     t.states.all(s => s.this.values.all(a => s.this.values.all(b => a.id == b.id or not u.by.all(f => a.f == b.f))));
-}
-
-@allows(state)
-@writes(lifecycle)
-note retain(keep: Time, by: Name) {
-  rule purge(n: 1..=10_000) = {
-    for k in this.keys.filter(this[it].by + keep <= now()).take(n) { this.remove(k); }
-  }
 }
 
 @allows(rule, query)
@@ -276,7 +297,7 @@ Not early: a general UI vocabulary. Presentation code is large and was not shown
 
 ## Limits
 
-- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: notes with children, kinds of other libraries, a `handler`, type parameters of a part, `@each` on a child that has one already, and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
+- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: a `handler`, type parameters of a part, `@each` on a child that has one already, and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
 - **A template is not checked before it is used.** A mistake in a kind that no program uses is found by its library's suite, or not at all.
 - **Footprints are coarse.** Eight aspects will produce false overlaps, and two vocabularies can still interfere through shared runtime state that no aspect names. The both-orders check catches only expansion-time interference.
 - **Bridges can multiply.** Worst case is one per pair of writers on an aspect. The mitigation is that most vocabularies only read; whether that holds is unknown until several exist.

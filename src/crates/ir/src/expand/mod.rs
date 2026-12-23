@@ -8,19 +8,26 @@
 //! use what it means in the program: neither sees the other's. Each part keeps its span, which has the file.
 //!
 //! A child named `this` is what the use declares, `Taken`. Any other has a role, and is `Taken.status`.
+//!
+//! A note may have children as well: `@retain(30days) state lines: ..` is the state, and a rule `lines.purge` beside it. And
+//! a template may use the words of others ([`stand`]).
 
 mod fold;
 mod list;
 mod reach;
+mod stand;
 mod template;
 
-use self::fold::Opening;
+use self::fold::stands_on;
 use self::reach::Reach;
+pub(crate) use self::stand::Piece;
+use self::stand::{Inner, Standing};
 use self::template::Template;
 pub(crate) use self::template::article;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::cx::R;
+use crate::lower::note::core_places;
 use crate::lower::{Tree, nearest};
 use crate::native::Native;
 use crate::program::*;
@@ -32,19 +39,19 @@ use std::collections::BTreeMap;
 pub const CORE_KINDS: [&str; 14] =
     ["type", "const", "state", "fn", "rule", "task", "event", "flow", "test", "law", "app", "note", "kind", "handler"];
 
-/// The declarations that one use stands for.
+/// The declarations that one stands for: a use of a kind, or a declaration with a note that has a template.
 #[derive(Debug)]
 pub(crate) struct Opened {
     pub(crate) expansion: ExpansionId,
-    /// The module that declares its kind.
-    pub(crate) by: ModuleId,
-    /// Each with its role, `""` for the one named as the use.
-    pub(crate) parts: Vec<(String, ast::Decl)>,
-    /// Which notes of the use its kind reads, by their places. The others are on the part named as the use.
-    pub(crate) read: Vec<usize>,
+    /// Of a use of a kind: the module that declares it, and which notes of the use it reads, by their places. The others
+    /// are on the part named as the use.
+    pub(crate) kind: Option<(ModuleId, Vec<usize>)>,
+    pub(crate) pieces: Vec<Piece>,
+    /// The uses of kinds inside the templates.
+    pub(crate) inner: Vec<Inner>,
 }
 
-/// Every use of a kind in `trees`, by the tree and by its place in it.
+/// Every use of a word that stands for declarations in `trees`, by the tree and by its place in it.
 #[derive(Debug, Default)]
 pub(crate) struct Openings {
     pub(crate) opened: BTreeMap<(usize, usize), Opened>,
@@ -59,8 +66,12 @@ pub(crate) struct Words<'t> {
     modules: &'t [Module],
     sources: &'t SourceMap,
     reach: Reach<'t>,
+    /// Which module a file is of.
+    homes: BTreeMap<FileId, ModuleId>,
     kinds: Named<'t, Template<'t>>,
     notes: Named<'t, &'t ast::Decl>,
+    /// Those of the notes that stand for declarations.
+    noted: Named<'t, Template<'t>>,
     /// What is `foreign expand "given"` or `foreign check "raised"`, a note or a function.
     natives: Named<'t, Native>,
 }
@@ -78,22 +89,20 @@ impl<'t, T> Named<'t, T> {
     }
 }
 
-/// Open every use of a kind.
+/// Open every use of a kind, and every declaration with a note that stands for more.
 pub(crate) fn open(trees: &[Tree], modules: &[Module], sources: &SourceMap) -> Openings {
     let mut out = Openings::default();
     let words = Words::read(trees, modules, sources, &mut out.errors);
     for (t, tree) in trees.iter().enumerate() {
         for (i, decl) in tree.file.decls.iter().enumerate() {
-            match words.open(tree.module, decl) {
+            match Standing::of(&words, tree.module, decl) {
                 Ok(None) => {}
-                Ok(Some((template, opening))) => {
+                Ok(Some(stood)) => {
                     let expansion = ExpansionId(next_id(out.expansions.len()));
-                    let by = &modules[template.module.index()];
                     out.expansions.push(Expansion {
                         // Its place in the table is known when it is declared.
-                        of: DeclRef::Kind(KindId(0)),
-                        library: by.library.clone().unwrap_or_else(|| by.name.clone()),
-                        word: template.name().to_string(),
+                        of: None,
+                        word: decl.kind.dotted(),
                         module: tree.module,
                         name: decl.name.name.clone(),
                         site: decl.span,
@@ -101,11 +110,9 @@ pub(crate) fn open(trees: &[Tree], modules: &[Module], sources: &SourceMap) -> O
                         parts: Vec::new(),
                         notes: Vec::new(),
                     });
-                    out.natives.extend(opening.natives.into_iter().map(|(at, native)| ((at.file, at.lo), native)));
-                    out.opened.insert(
-                        (t, i),
-                        Opened { expansion, by: template.module, parts: opening.parts, read: opening.read },
-                    );
+                    out.natives.extend(stood.natives.into_iter().map(|(at, native)| ((at.file, at.lo), native)));
+                    let opened = Opened { expansion, kind: stood.kind, pieces: stood.pieces, inner: stood.inner };
+                    out.opened.insert((t, i), opened);
                 }
                 Err(e) => {
                     let name = format!("{}.{}", modules[tree.module.index()].name, decl.name.name);
@@ -117,21 +124,16 @@ pub(crate) fn open(trees: &[Tree], modules: &[Module], sources: &SourceMap) -> O
     out
 }
 
-/// What [`Words::open`] makes of one use.
-struct Parts {
-    parts: Vec<(String, ast::Decl)>,
-    read: Vec<usize>,
-    natives: Vec<(Span, Native)>,
-}
-
 impl<'t> Words<'t> {
     fn read(trees: &'t [Tree], modules: &'t [Module], sources: &'t SourceMap, errors: &mut Vec<IrError>) -> Self {
         let mut words = Words {
             modules,
             sources,
             reach: Reach::of(trees, modules),
+            homes: trees.iter().map(|t| (t.file.span.file, t.module)).collect(),
             kinds: Named(BTreeMap::new()),
             notes: Named(BTreeMap::new()),
+            noted: Named(BTreeMap::new()),
             natives: Named(BTreeMap::new()),
         };
         for tree in trees {
@@ -142,7 +144,14 @@ impl<'t> Words<'t> {
                         Ok(template) => words.kinds.insert(tree.module, name, template),
                         Err(e) => errors.push(e),
                     },
-                    "note" => words.notes.insert(tree.module, name, decl),
+                    "note" => {
+                        words.notes.insert(tree.module, name, decl);
+                        match Template::of_note(tree.module, decl) {
+                            Ok(None) => {}
+                            Ok(Some(template)) => words.noted.insert(tree.module, name, template),
+                            Err(e) => errors.push(e),
+                        }
+                    }
                     _ => {}
                 }
                 if let Some(native) = native_of(decl) {
@@ -153,17 +162,26 @@ impl<'t> Words<'t> {
         words
     }
 
-    /// What `decl`, in module `m`, stands for; `None` when its kind is of the language, or is no kind.
-    fn open(&self, m: ModuleId, decl: &'t ast::Decl) -> R<Option<(&Template<'t>, Parts)>> {
-        let kind = decl.kind.dotted();
-        if CORE_KINDS.contains(&kind.as_str()) {
+    /// The module of the file that the text at `at` is in.
+    fn home(&self, at: Span) -> Option<ModuleId> {
+        self.homes.get(&at.file).copied()
+    }
+
+    /// The template of `n`, a note that a file of `m` writes on `decl`; `None` when it has none, or may not stand there,
+    /// which whoever reads the notes says.
+    fn template_of(&self, m: ModuleId, n: &ast::Note, decl: &ast::Decl) -> R<Option<&Template<'t>>> {
+        let name = n.path.dotted();
+        let Some((by, note)) = self.note(m, &name).filter(|_| core_places(&name).is_none()) else { return Ok(None) };
+        let Some(template) = self.noted.get(by, &name).filter(|_| stands_on(note, &decl.kind.dotted())) else {
             return Ok(None);
+        };
+        if by == m {
+            let what = format!(
+                "`@{name}` is declared in this module and stands for declarations: a word like this is for those who `use` its module"
+            );
+            return Err(IrError::error("E-KIND-LOCAL", n.span, what));
         }
-        let Some(template) = self.kind(m, &kind, decl.kind.span)? else { return Ok(None) };
-        template.fits(decl)?;
-        let opening = Opening::new(self, template, m, decl);
-        let parts = opening.parts()?;
-        Ok(Some((template, parts)))
+        Ok(Some(template))
     }
 
     /// The kind that `name`, the word at `at`, is in `m`.

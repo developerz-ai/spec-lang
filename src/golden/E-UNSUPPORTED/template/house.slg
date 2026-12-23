@@ -2,12 +2,6 @@
 use vocab;
 
 @allows(module)
-kind flag { state this: Bool = false; }
-
-@allows(module)
-kind of_another { flag inner; } //~ E-UNSUPPORTED
-
-@allows(module)
 kind generic { fn this[T](x: T) -> T = x; } //~ E-UNSUPPORTED
 
 @allows(module)

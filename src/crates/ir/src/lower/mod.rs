@@ -52,7 +52,7 @@ use self::raise::Raise;
 use crate::core::{Core, CoreIds, CoreTable};
 use crate::entries;
 use crate::error::IrError;
-use crate::expand::{self, Opened};
+use crate::expand::{self, Opened, Piece};
 use crate::ids::*;
 use crate::library::LibPath;
 use crate::load::LoadFailure;
@@ -72,7 +72,7 @@ pub(crate) struct Tree {
     pub(crate) module: ModuleId,
     pub(crate) file: Arc<ast::File>,
     pub(crate) is: Role,
-    /// Its declarations of a kind that is a word, by their places: what each stands for.
+    /// Its declarations that stand for more than themselves, by their places.
     pub(crate) opened: BTreeMap<usize, Opened>,
 }
 
@@ -81,12 +81,13 @@ impl Tree {
         Tree { module, file, is, opened: BTreeMap::new() }
     }
 
-    /// What it declares. In the place of a use of a kind, what that stands for, each with where in the use it is.
+    /// What it declares. In the place of one that stands for more, that, each with where in it it is.
     fn decls(&self) -> impl Iterator<Item = (&ast::Decl, Option<Origin>)> {
         self.file.decls.iter().enumerate().flat_map(|(i, decl)| {
             let opened = self.opened.get(&i);
             let parts = opened.into_iter().flat_map(|o| {
-                o.parts.iter().map(|(role, d)| (d, Some(Origin { expansion: o.expansion, role: role.clone() })))
+                let origin = |p: &Piece| Origin { expansion: o.expansion, role: p.role.clone(), word: p.word.clone() };
+                o.pieces.iter().map(move |p| (&p.decl, Some(origin(p))))
             });
             opened.is_none().then_some((decl, None)).into_iter().chain(parts)
         })
@@ -301,18 +302,28 @@ impl Lowerer {
     /// itself, a word of the use.
     fn read_uses_of_kinds(&mut self, tree: &Tree) {
         for (i, opened) in &tree.opened {
-            let decl = &tree.file.decls[*i];
             let x = &self.prog.expansions[opened.expansion.index()];
-            let (word, name) = (x.word.clone(), format!("{}.{}", self.prog.module(x.module).name, x.name));
-            let read: Vec<ast::Note> = opened.read.iter().map(|n| decl.notes[*n].clone()).collect();
-            match self.notes_of_use(tree.module, &word, decl, &read) {
-                Ok(notes) => self.prog.expansions[opened.expansion.index()].notes = notes,
-                Err(e) => self.err(e.in_decl(&name)),
-            }
-            let mut kinds = self.prog.module(opened.by).words.kinds.iter().copied();
-            if let Some(k) = kinds.find(|k| self.prog.kind(*k).info.name == word) {
-                self.prog.expansions[opened.expansion.index()].of = DeclRef::Kind(k);
-                self.record(decl.kind.span, NameTarget::Decl(DeclRef::Kind(k)));
+            let name = format!("{}.{}", self.prog.module(x.module).name, x.name);
+            let decl = &tree.file.decls[*i];
+            let of = opened.kind.as_ref().map(|(by, read)| (tree.module, *by, decl, read));
+            let inner = opened.inner.iter().map(|x| (x.module, x.by, &x.decl, &x.read));
+            for (at, (module, by, decl, read)) in of.into_iter().chain(inner).enumerate() {
+                let word = decl.kind.dotted();
+                let read: Vec<ast::Note> = read.iter().map(|n| decl.notes[*n].clone()).collect();
+                let notes = self.notes_of_use(module, &word, decl, &read);
+                let mut kinds = self.prog.module(by).words.kinds.iter().copied();
+                let kind = kinds.find(|k| self.prog.kind(*k).info.name == word);
+                let x = &mut self.prog.expansions[opened.expansion.index()];
+                match notes {
+                    // What a template writes on a use of its own is the same in every use of it.
+                    Ok(notes) if at == 0 && opened.kind.is_some() => {
+                        x.notes = notes;
+                        x.of = kind;
+                        kind.into_iter().for_each(|k| self.record(decl.kind.span, NameTarget::Decl(DeclRef::Kind(k))));
+                    }
+                    Ok(_) => {}
+                    Err(e) => self.err(e.in_decl(&name)),
+                }
             }
         }
     }

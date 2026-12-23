@@ -141,7 +141,7 @@ impl Lowerer {
             let implemented = match (core, word) {
                 (Some(spec), _) => spec.means_on.contains(&kind),
                 (None, note) => note.is_some_and(|n| match self.prog.note(n).meaning {
-                    Meaning::Data => true,
+                    Meaning::Data | Meaning::Template => true,
                     Meaning::Native(Native::Expand(ExpandOp::Repeats)) => kind == "note",
                     _ => false,
                 }),

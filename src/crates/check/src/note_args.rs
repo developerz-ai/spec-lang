@@ -36,8 +36,9 @@ pub(crate) fn check_note_args(program: &Checked, it: &mut Interp<'_>) -> Vec<Dia
     out
 }
 
-/// The values that the notes on `d` are given.
+/// The values that the notes on `d` are given, those that its kind reads too.
 pub(crate) fn given(p: &Program, d: DeclRef) -> Vec<TypedArg<'_>> {
-    let args = p.note_uses(d).into_iter().flat_map(|word| word.typed_given(p.note(word.note)));
+    let words = p.note_uses(d).into_iter().chain(p.notes_read(d));
+    let args = words.flat_map(|word| word.typed_given(p.note(word.note)));
     args.filter(|arg| arg.constant && arg.ty.is_some()).collect()
 }

@@ -1,0 +1,37 @@
+// Notes that stand for declarations: rules, functions, constants and a law beside the declaration they are on.
+use vocab;
+
+@why("what is older goes, a few at a time")
+@allows(state)
+note retain[T](by: Name, most: 1..=100 = 2) -> T {
+  @why("the first ones first")
+  @uses(this.write)
+  pub rule purge(before: Int) -> Int = {
+    let due = this.keys.filter(k => this[k].by < before).take(most);
+    for k in due { this.remove(k); }
+    return due.size;
+  }
+
+  pub fn young(rows: T, than: Int) -> Bool = rows.values.all(row => row.by >= than);
+
+  law a_few_at_a_time(t: Trace[this.purge]) =
+    t.steps.all(s => s.after.this.size >= s.before.this.size - most);
+}
+
+@why("asked again with the same, it says the same twice")
+@allows(fn)
+note twice[T](even: Bool = false) -> T {
+  pub fn twice(data) -> List[T] = [this(data), body];
+
+  @when(even)
+  pub fn alike(data) -> Bool = this(data) == this(data);
+}
+
+@why("a call with more is refused")
+@allows(rule)
+note capped(by: Name, most: Int) {
+  @guard(by <= most else TooMuch)
+  rule this;
+
+  pub const most: Int = most;
+}

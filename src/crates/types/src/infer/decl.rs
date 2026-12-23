@@ -194,10 +194,12 @@ impl<'p> Infer<'p> {
     /// The arguments of the notes on `d`.
     fn notes(&mut self, d: DeclRef) {
         let p = self.p;
-        for word in p.note_uses(d) {
+        let on = p.note_uses(d).into_iter().map(|word| (word, false));
+        for (word, read) in on.chain(p.notes_read(d).iter().map(|word| (word, true))) {
             let sig = p.note(word.note);
             let given: Vec<ExprId> = word.typed_given(sig).iter().map(|arg| arg.expr.id).collect();
-            for arg in word.typed(sig) {
+            // What a kind reads and is no constant means what it says in the part where the kind puts it.
+            for arg in word.typed(sig).into_iter().filter(|arg| arg.constant || !read) {
                 let said = self.errors.len();
                 let mut b = self.body(p.info(d));
                 // A constant has a value where it is written, so it sees no parameter.

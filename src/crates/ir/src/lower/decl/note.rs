@@ -30,7 +30,8 @@ impl Lowerer {
     /// Where it may stand and what it takes. What it means names functions, which have no signature yet
     /// ([`Self::note_meaning`]).
     pub(super) fn note_signature(&mut self, id: NoteId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        if let Some(r) = &decl.result {
+        // Of one with a template it is the type of what the note stands on.
+        if let Some(r) = decl.result.as_ref().filter(|_| !matches!(decl.tail, Tail::Children(_))) {
             return Err(form(r.ty.span, "a note has no result"));
         }
         let allows = self.places_of(m, decl)?;
@@ -179,9 +180,8 @@ impl Lowerer {
         let trigger = self.prog.note(id).is_trigger();
         let meaning = match &decl.tail {
             Tail::Semi => Meaning::Data,
-            Tail::Children(_) => {
-                return Err(IrError::unsupported(decl.kind.span, "a note that stands for declarations"));
-            }
+            // What they are is lowered where the note stands ([`crate::expand`]).
+            Tail::Children(_) => Meaning::Template,
             Tail::Body(ast::Body::Foreign { lang, symbol }) => match self.foreign_body(m, lang, symbol)? {
                 Body::Native(op) => Meaning::Native(op),
                 _ => return Err(form(lang.span, "no other language gives a note its meaning")),

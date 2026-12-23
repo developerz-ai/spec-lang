@@ -1,0 +1,2 @@
+@allows(module)
+kind room { lamp ceiling; } //~ E-KIND-UNKNOWN

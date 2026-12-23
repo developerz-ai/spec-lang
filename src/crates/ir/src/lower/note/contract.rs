@@ -12,7 +12,7 @@ use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::name::Name;
 use crate::names::NameTarget;
-use crate::program::{Expansion, Module};
+use crate::program::Module;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -139,26 +139,21 @@ impl Lowerer {
     /// where several have it, which one a label means is not known.
     /// Gives the one that is meant, where it is known.
     fn place_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<Option<DeclRef>> {
-        let (module, of_use, last) = match &subject.kind {
-            AK::Name(n) => (None, None, ast::Ident { name: n.clone(), span: subject.span }),
-            AK::Field(of, last) => match &of.kind {
-                // `Orders.kept`, where `Orders` is a use of a kind and has that part.
-                AK::Name(u) if self.scopes.member(m, &format!("{u}.{}", last.name)).is_some() => {
-                    (None, Some(ast::Ident { name: u.clone(), span: of.span }), last.clone())
-                }
-                AK::Field(module, u) => (Some(&**module), Some(u.clone()), last.clone()),
-                _ => (Some(&**of), None, last.clone()),
-            },
-            _ => return Err(self.no_place(subject)),
+        let Some(words) = words_of(subject) else { return Err(self.no_place(subject)) };
+        let joined = |words: &[ast::Ident]| words.iter().map(|w| w.name.as_str()).collect::<Vec<_>>().join(".");
+        let own = joined(&words);
+        // `Orders.kept`, where `Orders` is a use of a kind and has that part, before a state of a module `Orders`.
+        let (module, words) = match words.as_slice() {
+            [module, rest @ ..] if !rest.is_empty() && self.scopes.member(m, &own).is_none() => (Some(module), rest),
+            all => (None, all),
         };
-        let word = last.span;
-        let name = &of_use.as_ref().map_or_else(|| last.name.clone(), |u| format!("{}.{}", u.name, last.name));
+        let name = joined(words);
         let meant = |x: &&Module| match module {
             None => x.id == m,
-            Some(e) => x.id != m && e.as_name() == x.name.rsplit('.').next(),
+            Some(e) => x.id != m && Some(e.name.as_str()) == x.name.rsplit('.').next(),
         };
         let named = self.prog.modules.iter().filter(meant).filter_map(|x| {
-            match self.scopes.as_value(self.scopes.member(x.id, name)?) {
+            match self.scopes.as_value(self.scopes.member(x.id, &name)?) {
                 Binding::Decl(d @ (DeclRef::State(_) | DeclRef::Event(_))) => Some((x.id, d)),
                 _ => None,
             }
@@ -167,15 +162,12 @@ impl Lowerer {
         if named.is_empty() {
             return Err(self.no_place(subject));
         }
-        if let [(owner, decl)] = named[..] {
+        if let [(owner, _)] = named[..] {
             module.into_iter().for_each(|e| self.record(e.span, NameTarget::Module(owner)));
-            // The word of a use of a kind means its type, also where it is the state.
-            let named = self.prog.expansion(decl).and_then(Expansion::decl).unwrap_or(decl);
-            match &of_use {
-                None => self.record(word, NameTarget::Decl(named)),
-                Some(u) => {
-                    self.record(u.span, NameTarget::Decl(named));
-                    self.record(word, NameTarget::Decl(decl));
+            for (i, word) in words.iter().enumerate() {
+                // The word of a use of a kind means its type, also where it is the state.
+                if let Some(b) = self.scopes.member(owner, &joined(&words[..=i])) {
+                    self.record(word.span, b.into());
                 }
             }
         }
@@ -206,6 +198,19 @@ impl Lowerer {
                 IrError::error("E-NAME-UNKNOWN", subject.span, what)
             }
         }
+    }
+}
+
+/// `board.Orders.kept` as its words; `None` for what is no name.
+fn words_of(e: &ast::Expr) -> Option<Vec<ast::Ident>> {
+    match &e.kind {
+        AK::Name(name) => Some(vec![ast::Ident { name: name.clone(), span: e.span }]),
+        AK::Field(of, name) => {
+            let mut out = words_of(of)?;
+            out.push(name.clone());
+            Some(out)
+        }
+        _ => None,
     }
 }
 

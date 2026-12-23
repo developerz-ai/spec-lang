@@ -5,7 +5,7 @@
 mod support;
 
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr};
-use spec_lang_ir::{DeclRef, ExprId, HandlerId, NoteId, PretendId};
+use spec_lang_ir::{DeclRef, ExprId, HandlerId, NoteId, NoteUse, PretendId};
 use std::collections::BTreeSet;
 
 /// The two walks of the crate, the one that numbers and the one that reads, meet the same expressions.
@@ -32,6 +32,9 @@ fn every_expression_has_a_number_below_the_count_and_no_two_share_one() {
         }
         let members = p.core.members.sigs.values().flat_map(|s| s.params.iter().flatten());
         members.filter_map(|x| x.default.as_ref()).for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
+        // Those that a kind reads are on no declaration.
+        let read = p.expansions.iter().flat_map(|x| &x.notes).flat_map(NoteUse::exprs);
+        read.for_each(|e| walk_expr(&p, e, &mut |x| met.push(x.id)));
         let numbers: BTreeSet<ExprId> = met.iter().copied().collect();
         assert_eq!(numbers.len(), met.len(), "two expressions have one number");
         assert_eq!(numbers, (0..p.expr_count).map(ExprId).collect(), "a number nobody has, or one past the count");

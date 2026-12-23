@@ -111,7 +111,7 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
             is_edge: sides.at.is_some(),
         }
     };
-    let part_of = p.expansion(d).filter(|_| p.is_part(d)).map(|x| format!("{} {}", x.word, x.name));
+    let part_of = p.part_of(d);
     let rows = if part_of.is_some() { Vec::new() } else { rows_of(&shown, &sides) };
     let (table, out_of_reach) = table::of(p, d, params, &rows, &|case| look.world(case));
     Ok(Edges {

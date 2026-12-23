@@ -1,0 +1,27 @@
+// A kind made of the kinds and the notes of others: `Kitchen.lamp` is a use of `switch` with parts of its own.
+use wires;
+
+@why("a room with a lamp, a night light and a shelf for so many things of one shape")
+@allows(module)
+kind room(data: List[Field]) -> Int {
+  switch lamp;
+
+  @on_at_first
+  pub switch night;
+
+  pub limited this(data) = body;
+
+  @emptied
+  pub state shelf: List[this];
+
+  @why("a thing goes on the shelf while the lamp is on")
+  @uses(this.shelf.write, this.lamp.read)
+  @guard(this.lamp else Dark, this.shelf.size < this.most else Full)
+  pub rule put(thing: this) = {
+    this.shelf.push(thing);
+  }
+
+  @why("the lamp of this room")
+  @uses(this.lamp.write, this.lamp.used.write)
+  pub rule light() -> Bool = this.lamp.flip();
+}

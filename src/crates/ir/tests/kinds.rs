@@ -46,12 +46,12 @@ fn a_use_becomes_its_parts_in_the_place_where_it_stands() {
     let all: Vec<&str> = ["state a"].into_iter().chain(parts).chain(["state b"]).collect();
     assert_eq!(declared(&p, "hall"), all);
     let [x] = &p.expansions[..] else { panic!("{:?}", p.expansions) };
-    assert_eq!((x.word.as_str(), x.library.as_str(), x.name.as_str()), ("counter", "house", "seats"));
+    assert_eq!((x.word.as_str(), x.name.as_str()), ("counter", "seats"));
     let roles: Vec<&str> = x.parts.iter().map(|(role, _)| role.as_str()).collect();
     assert_eq!(roles, ["", "start", "limit", "up"]);
     assert_eq!(x.notes.iter().map(NoteUse::to_string).collect::<Vec<_>>(), ["most(9)"]);
-    let DeclRef::Kind(k) = x.of else { panic!("{:?}", x.of) };
-    assert_eq!((p.kind(k).info.name.as_str(), p.kind(k).data), ("counter", false));
+    let kind = p.kind(x.of.unwrap());
+    assert_eq!((kind.info.name.as_str(), p.declared_by(&kind.info), kind.data), ("counter", "house", false));
     let seats = p.find_decl("seats").unwrap();
     assert_eq!(p.role(seats, "up"), Some(p.find_decl("seats.up").unwrap()));
     assert_eq!(p.find_decl("up"), Err(Vec::new()), "a part is called with its use");
@@ -239,6 +239,66 @@ fn a_child_is_copied_for_each_item_of_a_list() {
     };
     assert_eq!(["Seat.width", "Seat.alike_row_n", "Seat.alike_who"].map(size), [Some(3), Some(2), Some(1)]);
     assert_eq!(roles(&load_hall("table Seat;")).len(), 4, "without fields and notes no copy");
+}
+
+const KEEP: &str = "\
+use vocab;
+@allows(state)
+note old[T](by: Name, most: Int = 2, loud: Bool = false) -> T {
+  @uses(this.write) pub rule purge(n: Int) = { for k in this.keys.filter(k => this[k].by > n).take(most) { this.remove(k); } }
+  fn first(rows: T) -> Bool = rows.size > 0;
+  @when(loud) const shout: Int = most;
+}
+@allows(rule, fn) note least[T](of: Name, n: T) -> T {
+  @guard(of >= n else TooLow) rule this;
+  @guard(of >= n else TooLow) fn this;
+  pub fn least(data) -> T = n;
+}
+";
+
+/// A note with children: they stand beside what the note is on, which stays what it is.
+#[test]
+fn a_note_may_stand_for_declarations() {
+    let src = "use keep;\ntype Row(at: Int);\n@old(at, loud: true) state rows: Map[Int, Row];\n\
+        @old(at) pub state others: Map[Int, Row];\n@least(a, 1) @why(\"up\") pub rule up(a: Int) -> Int = a + 1;\n\
+        @least(a, 1) @least(a, 2) fn twice(a: Int) -> Int = a + 2;\n";
+    let failure = try_load(&[("keep", KEEP), ("hall", src)]).map(|_| ()).unwrap_err();
+    assert!(failure.errors.iter().any(|e| e.code == "E-NAME-AMBIG"), "{}", failure.render());
+    let p = load(&[("keep", KEEP), ("hall", src.split_once("@least(a, 1) @least(a, 2)").unwrap().0)]);
+    let all = declared(&p, "hall");
+    let rows = ["type Row", "state rows", "rule rows.purge", "fn rows.first", "const rows.shout"];
+    let rest = ["state others", "rule others.purge", "fn others.first", "rule up", "fn up.least"];
+    assert_eq!(all, [rows, rest].concat());
+    let find = |name: &str| p.find_decl(name).unwrap();
+    assert_eq!((p.written_kind(find("rows")), p.is_part(find("rows"))), ("state", false));
+    assert_eq!(p.part_of(find("rows.purge")).as_deref(), Some("@old on rows"));
+    assert_eq!(p.role(find("up"), "least"), Some(find("up.least")));
+    assert!(
+        p.info(find("others.purge")).is_pub && !p.info(find("rows.purge")).is_pub,
+        "`pub` goes as far as the state"
+    );
+    let DeclRef::Rule(up) = find("up") else { panic!() };
+    assert_eq!(p.rule(up).guards.len(), 1, "a child `rule this;` gives it its notes");
+    // The note is on it all the same.
+    assert_eq!(p.info(find("rows")).words.iter().map(NoteUse::to_string).collect::<Vec<_>>(), ["old(at, 2, true)"]);
+}
+
+#[test]
+fn an_error_of_a_note_is_told_where_it_stands() {
+    let bad = [
+        "@old state rows: Map[Int, Row];",
+        "@old(at, most: \"2\") state rows: Map[Int, Row];",
+        "@old(at) fn rows() -> Int = 0;",
+        "@old(at) @old(at) state rows: Map[Int, Row];",
+    ];
+    for src in bad {
+        let hall = format!("use keep;\ntype Row(at: Int);\n{src}\n");
+        let failure = try_load(&[("keep", KEEP), ("hall", &hall)]).map(|_| ()).unwrap_err();
+        for e in &failure.errors {
+            let at = e.span.map(|s| failure.sources.location(s).path);
+            assert_eq!(at.as_deref(), Some("hall.slg"), "{src}\n{}", failure.render());
+        }
+    }
 }
 
 /// The library `errors`, whose default status asks where the program raises an error.

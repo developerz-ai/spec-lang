@@ -8,6 +8,9 @@
 //! | the type parameter, `T` | the result it writes |
 //! | `status.code` | the argument `code` of the use's note `@status`, a note that `@allows` the kind |
 //!
+//! In the template of a note, `note page[T](size: Int) -> T { .. }`, these are of the declaration that the note stands on,
+//! `data` is the name of its parameters or fields, and the arguments of the note go by the names of its own parameters.
+//!
 //! `given(status)` and `path(this)` are known, and so is what `if`, `and`, `or`, `not`, `implies`, `==` and `!=` make of
 //! known values: an `if` on one keeps the branch that counts. The fields of a use, the uses of a note on it and the names
 //! a note lists are lists that are known too ([`super::list`]). That is all there is to compute. The rest of a template
@@ -37,13 +40,30 @@ pub(super) struct Opening<'a, 't> {
     template: &'a Template<'t>,
     /// The module of the use.
     module: ModuleId,
-    of: &'t Decl,
+    of: &'a Decl,
+    /// How the use is called where it stands: `seats`, or `seats.lamp` for one inside a template.
+    this: &'a Expr,
     /// Its notes that the kind reads, by who declares the note and its name.
     notes: BTreeMap<(ModuleId, &'t str), Vec<usize>>,
     read: Vec<usize>,
     natives: RefCell<Vec<(Span, Native)>>,
     /// What the copies of a child and the questions about a list call the item they are at, innermost last.
     items: RefCell<Vec<(String, Part)>>,
+}
+
+/// The children of a template as one use has them.
+pub(super) struct Opened {
+    /// Each with its role, `""` for the one named as the use, and where the template has its name.
+    pub(super) parts: Vec<(String, Span, Decl)>,
+    /// Which notes of the use its kind reads, by their places. The others are on the part named as the use.
+    pub(super) read: Vec<usize>,
+    pub(super) natives: Vec<(Span, Native)>,
+}
+
+/// Whether both cannot have one name. `pub type this(data); state this: Map[Int, this];`: a type and a state of one use may.
+pub(super) fn declares_twice(a: &Decl, b: &Decl) -> bool {
+    let kinds = [a.kind.dotted(), b.kind.dotted()];
+    !["type", "state"].iter().all(|k| kinds.iter().any(|kind| kind == k))
 }
 
 /// What an expression of a template is once it is opened.
@@ -81,17 +101,29 @@ impl Part {
 }
 
 impl<'a, 't> Opening<'a, 't> {
-    pub(super) fn new(words: &'a Words<'t>, template: &'a Template<'t>, module: ModuleId, of: &'t Decl) -> Self {
-        let mut opening = Opening {
+    fn new(words: &'a Words<'t>, template: &'a Template<'t>, module: ModuleId, of: &'a Decl, this: &'a Expr) -> Self {
+        Opening {
             words,
             template,
             module,
             of,
+            this,
             notes: BTreeMap::new(),
             read: Vec::new(),
             natives: RefCell::default(),
             items: RefCell::default(),
-        };
+        }
+    }
+
+    /// `of`, a use of the kind.
+    pub(super) fn of_kind(
+        words: &'a Words<'t>,
+        template: &'a Template<'t>,
+        module: ModuleId,
+        of: &'a Decl,
+        this: &'a Expr,
+    ) -> Self {
+        let mut opening = Opening::new(words, template, module, of, this);
         for (i, n) in of.notes.iter().enumerate() {
             if let Some((by, note)) =
                 words.note(module, &n.path.dotted()).filter(|_| core_places(&n.path.dotted()).is_none())
@@ -104,23 +136,36 @@ impl<'a, 't> Opening<'a, 't> {
         opening
     }
 
+    /// `n`, which stands on `of`: a note whose template calls its arguments by their names.
+    pub(super) fn of_note(
+        words: &'a Words<'t>,
+        template: &'a Template<'t>,
+        module: ModuleId,
+        of: &'a Decl,
+        this: &'a Expr,
+        n: &Note,
+    ) -> R<Self> {
+        let mut opening = Opening::new(words, template, module, of, this);
+        // None of the others is one that this template reads.
+        opening.read = (0..of.notes.len()).collect();
+        for param in template.decl.params.iter().flatten() {
+            let item = opening.argument(n, &param.name)?;
+            opening.items.borrow_mut().push((param.name.name.clone(), item));
+        }
+        Ok(opening)
+    }
+
     /// The children of the template, opened, with the notes of the use that are not the kind's on the one named `this`.
-    pub(super) fn parts(self) -> R<super::Parts> {
-        let mut parts: Vec<(String, Decl)> = Vec::new();
+    pub(super) fn parts(self) -> R<Opened> {
+        let mut parts: Vec<(String, Span, Decl)> = Vec::new();
         for (child, role, decl) in self.children()? {
-            // `pub type this(data); state this: Map[Int, this];`: a type and a state of one use may be called alike.
-            let kinds = |d: &Decl| [d.kind.dotted(), decl.kind.dotted()];
-            let alike = |d: &Decl| {
-                let both = kinds(d);
-                role.is_empty() && ["type", "state"].iter().all(|k| both.iter().any(|b| b == k))
-            };
-            if parts.iter().any(|(r, d)| *r == role && !alike(d)) {
+            if parts.iter().any(|(r, _, d)| *r == role && declares_twice(d, &decl)) {
                 return Err(form(
                     child.name.span,
                     format!("two declarations of this kind are called `{}`", child.name.name),
                 ));
             }
-            parts.push((role, decl));
+            parts.push((role, child.name.span, decl));
         }
         for (_, n) in self.of.notes.iter().enumerate().filter(|(i, _)| !self.read.contains(i)) {
             let name = n.path.dotted();
@@ -134,7 +179,7 @@ impl<'a, 't> Opening<'a, 't> {
                 (None, None) => vec!["*".into()],
             };
             let fits = |d: &Decl| places.iter().any(|p| p == "*" || *p == d.kind.dotted());
-            let Some((_, part)) = parts.iter_mut().find(|(role, d)| role.is_empty() && fits(d)) else {
+            let Some((_, _, part)) = parts.iter_mut().find(|(role, _, d)| role.is_empty() && fits(d)) else {
                 let kind = self.template.name();
                 let what = format!("`@{name}` does not belong on {} `{kind}`", article(kind));
                 let e = IrError::error("E-NOTE-PLACE", n.span, what);
@@ -144,7 +189,7 @@ impl<'a, 't> Opening<'a, 't> {
             part.notes.retain(|own| own.path.dotted() != name || name != "why");
             part.notes.push(n.clone());
         }
-        Ok(super::Parts { parts, read: self.read, natives: self.natives.into_inner() })
+        Ok(Opened { parts, read: self.read, natives: self.natives.into_inner() })
     }
 
     /// Every child with its role, in the order of the template: `@each` copies one, `@when` leaves one out.
@@ -208,13 +253,15 @@ impl<'a, 't> Opening<'a, 't> {
     /// A child with its role, of the copy `of`; `None` when `@when` leaves it out.
     fn child(&self, d: &Decl, of: &str) -> R<Option<(String, Decl)>> {
         let kind = d.kind.dotted();
-        if !CORE_KINDS.contains(&kind.as_str()) {
-            return Err(IrError::unsupported(d.kind.span, format!("the kind `{kind}` in the template of another")));
+        let core = CORE_KINDS.contains(&kind.as_str());
+        if self.template.is_note && d.name.name == "this" && !is_bare(d) {
+            let what = format!("a note adds notes to what it stands on, nothing else: `@post(p) {kind} this;`");
+            return Err(form(d.name.span, what));
         }
         if kind == "handler" {
             return Err(IrError::unsupported(d.kind.span, "a `handler` in a template"));
         }
-        if !CHILDREN.contains(&kind.as_str()) {
+        if core && !CHILDREN.contains(&kind.as_str()) {
             let what = format!("no use of a kind stands for {} `{kind}`", article(&kind));
             return Err(form(d.kind.span, what).with_expected(CHILDREN.join(", "), kind));
         }
@@ -264,7 +311,9 @@ impl<'a, 't> Opening<'a, 't> {
             tail: self.tail(d)?,
             span: self.of.span,
         };
-        Ok(Some((role, opened)))
+        // `rule this; task this;`: the one that is of the kind of what the note stands on.
+        let other = self.template.is_note && role.is_empty() && kind != self.of.kind.dotted();
+        Ok((!other).then_some((role, opened)))
     }
 
     fn tail(&self, d: &Decl) -> R<Tail> {
@@ -344,7 +393,7 @@ impl<'a, 't> Opening<'a, 't> {
         }
     }
 
-    pub(super) fn field(&self, i: usize) -> Option<&'t Param> {
+    pub(super) fn field(&self, i: usize) -> Option<&'a Param> {
         self.of.params.as_deref()?.get(i)
     }
 
@@ -366,7 +415,11 @@ impl<'a, 't> Opening<'a, 't> {
                 if let Some(known) = self.known_member(of, name)? {
                     return Ok(known);
                 }
-                ExprKind::Field(self.boxed(of)?, self.member(name))
+                let of = self.boxed(of)?;
+                if name.name == "this" {
+                    return Ok(Part::Code(grafted(*of, self.this)));
+                }
+                ExprKind::Field(of, self.member(name))
             }
             ExprKind::Call(callee, args) => {
                 if let Some(answer) = self.of_list(callee, args, span)? {
@@ -425,12 +478,8 @@ impl<'a, 't> Opening<'a, 't> {
         Ok(Part::Code(Expr::new(kind, span)))
     }
 
-    /// The word after a dot: `s.this` is the state that the use declares, read from a world, and `row.f` the field that
-    /// the item `f` names.
+    /// The word after a dot: `row.f` is the field that the item `f` names.
     fn member(&self, name: &Ident) -> Ident {
-        if name.name == "this" {
-            return self.of.name.clone();
-        }
         let named = |e: Expr| Some(Ident { name: e.as_name()?.to_string(), span: e.span });
         let item = self.item(&name.name).and_then(|item| match item {
             Part::Code(e) => named(e),
@@ -443,7 +492,7 @@ impl<'a, 't> Opening<'a, 't> {
     fn name(&self, name: &str, span: Span) -> R<Part> {
         let of = self.of;
         if name == "this" {
-            return Ok(Part::Code(Expr::new(ExprKind::Name(of.name.name.clone()), of.name.span)));
+            return Ok(Part::Code(self.this.clone()));
         }
         if let Some(item) = self.item(name) {
             return Ok(item);
@@ -502,7 +551,7 @@ impl<'a, 't> Opening<'a, 't> {
         self.template.data == Some(name)
     }
 
-    pub(super) fn note(&self, i: usize) -> &'t Note {
+    pub(super) fn note(&self, i: usize) -> &'a Note {
         &self.of.notes[i]
     }
 
@@ -522,7 +571,7 @@ impl<'a, 't> Opening<'a, 't> {
     pub(super) fn known_member(&self, of: &Expr, name: &Ident) -> R<Option<Part>> {
         let Some(word) = of.as_name() else { return Ok(None) };
         match self.item(word) {
-            Some(Part::Note(i)) => return self.argument(i, name).map(Some),
+            Some(Part::Note(i)) => return self.argument(self.note(i), name).map(Some),
             Some(Part::Field(i)) => return self.of_field(i, name).map(Some),
             Some(_) => return Ok(None),
             None => {}
@@ -531,7 +580,7 @@ impl<'a, 't> Opening<'a, 't> {
             None => Ok(None),
             // A second one that may not be there is refused with the types of its arguments.
             Some([Part::Note(i), rest @ ..]) if rest.is_empty() || !self.repeats(word) => {
-                self.argument(*i, name).map(Some)
+                self.argument(self.note(*i), name).map(Some)
             }
             Some([]) => {
                 let has = self
@@ -556,9 +605,8 @@ impl<'a, 't> Opening<'a, 't> {
         })
     }
 
-    /// The argument `param` of the note at this place of the use. One that is a list has the items the use writes.
-    fn argument(&self, i: usize, param: &Ident) -> R<Part> {
-        let given = &self.of.notes[i];
+    /// The argument `param` of a note of the use. One that is a list has the items the use writes.
+    fn argument(&self, given: &Note, param: &Ident) -> R<Part> {
         let word = self.words.note(self.module, &given.path.dotted());
         let Some((_, note)) = word else { return Ok(Part::List(Vec::new())) };
         let params = note.params.as_deref().unwrap_or(&[]);
@@ -575,7 +623,12 @@ impl<'a, 't> Opening<'a, 't> {
         let arg = slots.iter().position(|slot| *slot == at).map(|i| args[i].value.clone());
         // An argument that is missing or stands nowhere is refused where the notes of the use are read.
         let hole = || Expr::new(ExprKind::Hole(param.clone()), given.span);
-        Ok(Part::Code(arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole)))
+        let arg = arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole);
+        Ok(match arg.as_name() {
+            Some("true") => Part::bool(true, arg.span),
+            Some("false") => Part::bool(false, arg.span),
+            _ => Part::Code(arg),
+        })
     }
 
     /// `f.name`, a text; `f.type` and `f.default`, as the use has them; `f.given`, whether it has a default.
@@ -612,7 +665,9 @@ impl<'a, 't> Opening<'a, 't> {
                 if one != Some("this") {
                     return takes("`this`");
                 }
-                let path = format!("{}.{}", self.words.modules[self.module.index()].name, self.of.name.name);
+                // Of the use in the program, also for one inside a template.
+                let module = self.words.home(self.of.span).unwrap_or(self.module);
+                let path = format!("{}.{}", self.words.modules[module.index()].name, self.of.name.name);
                 Ok(Part::text(&path, span))
             }
             Native::Check(CheckOp::Raised) => {
@@ -728,8 +783,25 @@ impl<'a, 't> Opening<'a, 't> {
     }
 }
 
+/// `rule this;`: no part of its own, only notes.
+fn is_bare(d: &Decl) -> bool {
+    matches!(d.tail, Tail::Semi) && d.params.is_none() && d.result.is_none() && d.generics.is_none()
+}
+
+/// `path` after the dot of `of`: `s.seats`, or `s.seats.lamp` for a use inside a template.
+fn grafted(of: Expr, path: &Expr) -> Expr {
+    let after = |of: Expr, name: Ident| Expr::new(ExprKind::Field(Box::new(of), name), path.span);
+    match &path.kind {
+        ExprKind::Field(before, name) => after(grafted(of, before), name.clone()),
+        kind => {
+            let name = if let ExprKind::Name(name) = kind { name.clone() } else { String::new() };
+            after(of, Ident { name, span: path.span })
+        }
+    }
+}
+
 /// Whether `note` says that it may stand on a declaration of `kind`.
-fn stands_on(note: &Decl, kind: &str) -> bool {
+pub(super) fn stands_on(note: &Decl, kind: &str) -> bool {
     clauses(&note.notes, "allows").any(|e| e.as_name() == Some(kind))
 }
 

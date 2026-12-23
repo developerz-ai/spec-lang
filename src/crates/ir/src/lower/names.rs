@@ -261,6 +261,24 @@ impl Lowerer {
         }
     }
 
+    /// `s.before.Orders.kept`: what stands before a state that is a part of a use, and the whole name of that. Nothing else
+    /// has a name with a dot.
+    pub(crate) fn state_in_world<'a>(&self, recv: &'a ast::Expr, last: &ast::Ident) -> Option<(&'a ast::Expr, String)> {
+        let is_state = |name: &str| {
+            let mut found = self.scopes.own.iter().filter_map(|names| names.get(name));
+            found.any(|b| matches!(b, Binding::Decl(DeclRef::State(_))))
+        };
+        let (mut at, mut name) = (recv, last.name.clone());
+        while let AK::Field(of, word) = &at.kind {
+            name = format!("{}.{name}", word.name);
+            if is_state(&name) {
+                return Some((of, name));
+            }
+            at = of;
+        }
+        None
+    }
+
     /// `Taken.status`: the part of a use of a kind that has this role, if `recv` is a use and has one.
     pub(crate) fn part_of(&self, cx: &Cx, recv: &ast::Expr, role: &ast::Ident) -> Option<R<Binding>> {
         let of = match self.binding_of(cx, recv)? {

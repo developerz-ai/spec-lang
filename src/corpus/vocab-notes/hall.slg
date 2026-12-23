@@ -1,0 +1,57 @@
+use keep;
+
+pub type Row(text: Text, year: Int);
+
+@why("what was said in the last years")
+@retain(year)
+pub state lines: Map[Int, Row];
+
+@retain(since, most: 1)
+state guests: Map[Text, Guest];
+
+type Guest(since: Int, seat: 1..=9 = 1);
+
+@uses(lines[no].write)
+rule say(no: 1..=9, text: Text, year: Int) = {
+  lines[no] = Row(text, year: year);
+}
+
+@capped(no, 3)
+@guard(no > 0 else NoSuchRow)
+@uses(lines[no].write)
+rule forget(no: Int) = {
+  lines.remove(no);
+}
+
+@twice(true)
+pub fn larger(a: Int, b: Int = 1) -> Int = if a > b then a else b;
+
+@twice
+fn hello(who: Text) -> Text = "hello {who}";
+
+test a_note_adds_a_guard = {
+  say(2, text: "a", year: 1);
+  forget(4) -> fail TooMuch;
+  forget(0) -> fail NoSuchRow;
+  forget(2);
+  assert lines.size == 0 and forget.most == 3;
+}
+
+test what_is_old_goes_two_at_a_time = {
+  for no in 1..=3 { say(no, text: "a", year: 1990); }
+  say(4, text: "b", year: 2020);
+  assert lines.purge(1990) == 0 and lines.young(lines, than: 1990);
+  assert not lines.young(lines, than: 2000);
+  assert lines.purge(2000) == 2;
+  assert lines.purge(2000) == 1 and lines.keys == [4];
+}
+
+@given(guests -> Map("ana" -> Guest(1), "bo" -> Guest(1, seat: 2)))
+test another_use_has_its_own = {
+  assert guests.purge(9) == 1 and guests.size == 1;
+}
+
+test what_stands_beside_a_function = {
+  assert larger.twice(3, b: 4) == [4, 4] and larger.twice(2) == [2, 2];
+  assert larger.alike(7) and hello.twice("ana") == ["hello ana", "hello ana"];
+}
