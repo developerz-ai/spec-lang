@@ -81,3 +81,32 @@ describe("two sides of a table", () => {
     expect(merge(["x\t1"], ["x\t1", "a\t2"], ["x\t1", "b\t3"], "x.md")).toBe(1);
   });
 });
+
+describe("a printer's list of what it does not print yet", () => {
+  const path = "src/crates/emit-ts/src/pending.rs";
+  const listOf = (text: string): string[] => [...text.matchAll(/^ {4}(\w+),$/gm)].map(([, name = ""]) => name);
+
+  /** The names after a merge, of lists between an import and a function that all sides have. */
+  function names(...sides: [string[], string[], string[]]): string[] | number {
+    const files = sides.map((side, i) => {
+      const file = join(dir, `list${i}`);
+      const list = side.map((name) => `    ${name},\n`).join("");
+      writeFileSync(file, `use pending::*;\n\npub const PENDING: &[Form] = &[\n${list}];\n\nfn f() {}\n`);
+      return file;
+    }) as [string, string, string];
+    const { text, conflicts } = mergeFiles(...files, path);
+    if (conflicts > 0) return conflicts;
+    expect(text.replace(/^ {4}\w+,\n/gm, "")).toBe("use pending::*;\n\npub const PENDING: &[Form] = &[\n];\n\nfn f() {}\n");
+    return listOf(text);
+  }
+
+  it("loses what either side prints now, neighbours too, and stays in order", () => {
+    expect(names(["a", "b", "c", "d"], ["a", "c", "d"], ["a", "b", "d"])).toEqual(["a", "d"]);
+    expect(names(["a", "d"], ["a", "c", "d"], ["a", "b", "d"])).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("is merged by its names when one side has put it in another order", () => {
+    expect(names(["d", "b", "a", "c"], ["a", "b", "c", "d"], ["d", "a", "c", "e"])).toEqual(["a", "c", "d", "e"]);
+    expect(names(["a", "b", "c", "d"], ["d", "b", "a", "c"], ["b", "c", "d"])).toEqual(["d", "b", "c"]);
+  });
+});

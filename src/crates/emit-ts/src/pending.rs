@@ -3,27 +3,24 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_lir::node::ExprKind;
-use spec_lang_lir::pending::{
-    Form, contracts, conversions, data, data_field, devices, liveness, note_values, notes, pairs, passes, places,
-    replicated,
-};
+use spec_lang_lir::pending::*;
 use spec_lang_lir::{Lir, walk};
 use spec_lang_syntax::Span;
 
 pub const PENDING: &[Form] = &[
-    data,
-    liveness,
-    conversions,
-    passes,
-    data_field,
-    places,
-    notes,
     contracts,
-    operations,
+    conversions,
+    data,
+    data_field,
     devices,
-    replicated,
-    pairs,
+    liveness,
     note_values,
+    notes,
+    operations,
+    pairs,
+    passes,
+    places,
+    replicated,
 ];
 
 fn refused(span: Span, what: &str) -> Diag {

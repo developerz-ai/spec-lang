@@ -109,11 +109,13 @@ async function until(what: () => boolean): Promise<void> {
 }
 
 /** Runs a command of the toy repository, or of a copy of it. */
-function start(folder: string, command: string, ...args: string[]) {
-  const child = Bun.spawn([join(folder, "bin", command), ...args], { cwd: folder, env, stdout: "pipe", stderr: "pipe" });
+const start = (folder: string, command: string, ...args: string[]) => startIn(folder, folder, command, ...args);
+function startIn(cwd: string, folder: string, command: string, ...args: string[]) {
+  const child = Bun.spawn([join(folder, "bin", command), ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
   const answer = Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
   return { child, done: answer.then(([code, out, err]) => ({ code, out: out + err })) };
 }
+type Started = ReturnType<typeof startIn>;
 const take = (name: string) => start(home, "take", name).done;
 const land = (name: string, message = `from ${name}`) => start(copy(name), "land", message).done;
 
@@ -127,12 +129,8 @@ const write = (name: string, files: Record<string, string>) => {
 /** What the gate was asked in each run, by the names of the legs; an empty line is all of them. */
 const runs = (): string[] => read(join(home, "tmp/queue/runs")).split("\n").slice(0, -1);
 
-/** Copies with files of their own, handed in one after the other while a lock of our own holds the queue, so that they meet in one run. */
-async function together(files: Record<string, Record<string, string>>) {
-  for (const [name, own] of Object.entries(files)) {
-    if (!existsSync(copy(name))) await take(name);
-    write(name, own);
-  }
+/** Holds the queue by a lock of our own, so that who hands in waits; gives what lets go. */
+async function hold(): Promise<() => void> {
   const lock = join(home, "tmp/queue/lock");
   mkdirSync(join(home, "tmp/queue"), { recursive: true });
   const holder = Bun.spawn([
@@ -142,12 +140,26 @@ async function together(files: Record<string, Record<string, string>>) {
     lock,
   ]);
   await until(() => existsSync(lock));
+  return () => holder.kill();
+}
+
+/**
+ * Copies with files of their own, handed in one after the other while the queue is held, so that they meet in one run.
+ * `from` is the folder they are all started in, if it is not each its own, and is gone by then.
+ */
+async function together(files: Record<string, Record<string, string>>, from?: string) {
+  for (const [name, own] of Object.entries(files)) {
+    if (!existsSync(copy(name))) await take(name);
+    write(name, own);
+  }
+  const release = await hold();
   const answers = [];
   for (const name of Object.keys(files)) {
-    answers.push(land(name).then((a) => ({ name, ...a })));
+    answers.push(startIn(from ?? copy(name), copy(name), "land", `from ${name}`).done.then((a) => ({ name, ...a })));
     await waits(name);
   }
-  holder.kill();
+  if (from) rmSync(from, { recursive: true });
+  release();
   return Object.fromEntries((await Promise.all(answers)).map((a) => [a.name, a]));
 }
 const says = (answers: Record<string, { out: string }>): string =>
@@ -374,6 +386,17 @@ describe("a copy", () => {
     expect(await start(second, "land", "of nobody knows what").done).toMatchObject({ code: 1, out: expect.stringContaining("is no copy") });
   });
 
+  it("that lacks hundreds of files is refused at once; --undo means it", async () => {
+    await take("a");
+    write("a", Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`many/${i}`, `${i}\n`])));
+    expect((await land("a")).code).toBe(0);
+    rmSync(join(copy("a"), "many"), { recursive: true });
+    const refused = await land("a");
+    expect([refused.code, refused.out]).toEqual([1, expect.stringContaining("201 files are missing in the copy")]);
+    expect((await start(copy("a"), "land", "--undo", "away").done).code).toBe(0);
+    expect(titles()).toEqual(["away", "from a", "start"]);
+  });
+
   it("with old files in it is refused, by what each of them would take back; --undo means it", async () => {
     const files = (text: string) => Object.fromEntries([1, 2, 3, 4].map((i) => [`${i}.txt`, `${text} ${i}\n`]));
     await together({ a: files("old") });
@@ -569,6 +592,34 @@ describe("a reservation", () => {
 });
 
 describe("one run", () => {
+  it("goes on when the folder its leader was started in is gone", async () => {
+    const from = join(all, `gone-${n}`);
+    mkdirSync(from);
+    const answers = await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" } }, from);
+    expect([says(answers), answers.a?.code, answers.b?.code]).toEqual([expect.stringContaining("in one run: a, b"), 0, 0]);
+  });
+
+  it("that cannot merge is over, with a word, and who waits has lost nothing", async () => {
+    for (const name of ["a", "b"]) {
+      await take(name);
+      write(name, { [`${name}.txt`]: `${name}\n` });
+    }
+    const release = await hold();
+    const [a, b] = ["a", "b"].map((name) => start(copy(name), "land", `from ${name}`)) as [Started, Started];
+    for (const name of ["a", "b"]) await waits(name);
+    b.child.kill("SIGSTOP"); // so that a leads
+    rmSync(join(copy("a"), "scripts"), { recursive: true });
+    release();
+    const over = await a.done;
+    expect([over.code, over.out, titles()]).toEqual([
+      1,
+      expect.stringContaining("copies/a/scripts/queue, which this runs from, is gone"),
+      ["start"],
+    ]);
+    b.child.kill("SIGCONT");
+    expect([(await b.done).code, titles()]).toEqual([0, ["from b", "start"]]);
+  });
+
   it("lands those that wait together, a commit each", async () => {
     const answers = await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" }, c: { "c.txt": "c\n" } });
     expect(Object.values(answers).map((a) => a.code)).toEqual([0, 0, 0]);

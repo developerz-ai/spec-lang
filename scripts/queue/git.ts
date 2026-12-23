@@ -1,18 +1,27 @@
 // Git for the queue: on the repository whose branch it lands on, with a folder and an index of their own for every call.
 // Nothing here touches that repository's checkout, its index or its HEAD.
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-export type Answer = { ok: boolean; out: string; err: string };
+export type Answer = { ok: boolean; code: number | null; out: string; err: string };
 
 /** Where git finds things is said call by call: what the caller's environment says would send it elsewhere. */
 export function withoutGit(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("GIT_") || /^GIT_(AUTHOR|COMMITTER)_/.test(name)));
 }
 
+/** Makes a folder a repository, if it is none. */
+export function makeRepository(folder: string): void {
+  if (existsSync(join(folder, ".git"))) return;
+  // Said where: the folder this process was started in may be gone by now.
+  const { exitCode, stderr } = Bun.spawnSync(["git", "init", "-q"], { cwd: folder, env: withoutGit() });
+  if (exitCode !== 0) throw new Error(`git init in ${folder}: ${stderr.toString().trim()}`);
+}
+
+const ATTRIBUTES = join(import.meta.dir, "attributes");
 /** Tables are merged by their rows (rows.ts). Said at every call, so that no repository has to be set up for it. */
 const ROWS = [
-  ["core.attributesFile", join(import.meta.dir, "attributes")],
+  ["core.attributesFile", ATTRIBUTES],
   ["merge.rows.name", "tables, by their rows"],
   ["merge.rows.driver", `'${process.execPath}' '${join(import.meta.dir, "rows.ts")}' %O %A %B %P`],
 ].flatMap(([name, value]) => ["-c", `${name}=${value}`]);
@@ -29,7 +38,7 @@ export class Git {
       env,
       stdin: Buffer.from(more.input ?? ""),
     });
-    return { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
+    return { ok: r.exitCode === 0, code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString().trim() };
   }
 
   /** The answer of a command that has no reason to fail. */
@@ -88,12 +97,18 @@ export class Git {
     ];
   }
 
-  /** Two commits merged, three ways; where they conflict the marks stand in the files of the tree. */
+  /**
+   * Two commits merged, three ways; where they conflict the marks stand in the files of the tree. A merge that could not be
+   * done is no conflict, and nobody is told of one: it throws, which ends a run and leaves the others that wait where they are.
+   */
   merge(one: string, other: string, base?: string): { tree: string; conflicts: string[] } {
     const from = base ? [`--merge-base=${base}`] : [];
-    const { ok, out, err } = this.ask(["merge-tree", "--write-tree", "--name-only", "--no-messages", ...from, one, other]);
+    // Git says nothing when they are missing, and calls each new row of a table a conflict.
+    if (!existsSync(ATTRIBUTES)) throw new Error(`${import.meta.dir}, which this runs from, is gone`);
+    const { ok, code, out, err } = this.ask(["merge-tree", "--write-tree", "--name-only", "--no-messages", ...from, one, other]);
     const [tree = "", ...conflicts] = out.trim().split("\n");
-    if (!/^[0-9a-f]{40,}$/.test(tree)) throw new Error(`git merge-tree: ${err || out}`);
+    if (!/^[0-9a-f]{40,}$/.test(tree) || (code !== 0 && (code !== 1 || conflicts.length === 0)))
+      throw new Error(`git merge-tree ended with ${code}: ${err || out}`);
     return { tree, conflicts: ok ? [] : [...new Set(conflicts.filter(Boolean))] };
   }
 
@@ -113,6 +128,11 @@ export class Git {
       for (const { old, file = "" } of changes(entry))
         if (old === set.get(file) && !undone.has(file)) undone.set(file, entry.split("\n")[0] as string);
     return [...undone].map(([file, by]) => ({ file, by }));
+  }
+
+  /** How many files a commit no longer has, not counting those it has under another name. */
+  gone(one: string, other: string): number {
+    return this.run(["diff", "--name-only", "--find-renames", "--diff-filter=D", one, other]).split("\n").filter(Boolean).length;
   }
 
   /** The files that differ between two commits. */

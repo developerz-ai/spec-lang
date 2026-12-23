@@ -4,29 +4,26 @@
 use spec_lang_diag::Diag;
 use spec_lang_ir::EngineOp;
 use spec_lang_lir::node::ExprKind;
-use spec_lang_lir::pending::{
-    Form, contracts, conversions, data, data_field, devices, given_joins, given_places, liveness, map_entries,
-    note_values, notes, pairs, passes, replays,
-};
+use spec_lang_lir::pending::*;
 use spec_lang_lir::{Given, Info, Lir, walk};
 
 pub const PENDING: &[Form] = &[
-    data,
-    liveness,
     contracts,
     conversions,
-    passes,
+    data,
     data_field,
-    map_entries,
-    notes,
-    replays,
     devices,
-    given_places,
-    given_joins,
     given_calls,
+    given_joins,
+    given_places,
+    liveness,
+    map_entries,
+    note_values,
+    notes,
     operations,
     pairs,
-    note_values,
+    passes,
+    replays,
 ];
 
 fn of(info: &Info, what: &str) -> Diag {

@@ -12,7 +12,7 @@ import { readJson, writeJson } from "../lib/json.ts";
 import { alive, lock, nameOf, tryLock } from "../lib/lock.ts";
 import { tidy } from "../tidy.ts";
 import { type Copy, readCopy, writeCopy } from "./copy.ts";
-import { type Git, withoutGit } from "./git.ts";
+import { type Git, makeRepository, withoutGit } from "./git.ts";
 import { farness, isGreenIn, type Known, legOf, names, type Result, refusal, STOPPED } from "./red.ts";
 
 /**
@@ -41,6 +41,8 @@ export const RESERVED_MIN = 15;
 const READS = 3;
 /** So many files may go back to what they were before others changed them: that happens. More of them are an old copy's. */
 const UNDONE = 3;
+/** So many files a landing may take away without a word: more is a folder that was copied by halves, or is empty. */
+const GONE = 200;
 const RESULT = "tmp/queue-result.json";
 const CHANGED = "tmp/queue-changed";
 const KNOWN = "tmp/queue-known.json";
@@ -199,6 +201,12 @@ export class Queue {
     const { commit, copy } = this.snapshot(name, folder);
     if (this.git.treeOf(commit) === this.git.treeOf(copy.base))
       return { landed: false, says: "nothing to land: the copy is what it stands on" };
+    const gone = undo ? 0 : this.git.gone(copy.base, commit);
+    if (gone > GONE)
+      return {
+        landed: false,
+        says: `NOT landed: ${gone} files are missing in the copy. Hand in with --undo when you mean to take them away.`,
+      };
     let on: string | undefined | null = null; // the commit it was last held against
     const verdict = this.path("verdicts", name);
     rmSync(verdict, { force: true });
@@ -400,7 +408,7 @@ export class Queue {
     const top = members.at(-1)?.commit ?? head;
     mkdirSync(this.ground, { recursive: true });
     // The gate asks git for its files, so the ground is a repository of its own.
-    if (!existsSync(join(this.ground, ".git"))) Bun.spawnSync(["git", "init", "-q", this.ground], { env: withoutGit() });
+    makeRepository(this.ground);
     this.git.read(this.ground, index); // what the run before left there must not look unchanged to git
     this.git.write(this.ground, index, this.git.treeOf(top));
     for (const dir of this.git.leftOver(this.ground, index, "pocs")) rmSync(join(this.ground, dir), { recursive: true });

@@ -8,7 +8,7 @@ import { take } from "./take.ts";
 
 const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
        bin/land -F <file>        the message from a file
-       bin/land --undo ..        it means to take back what others landed: without, more than a few such files are refused
+       bin/land --undo ..        it means to take back what others landed, or hundreds of files away: refused without
        bin/land --status         who is being checked, who waits, and who has a reservation
        bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
                                  what would conflict with it; everybody else goes on
@@ -63,6 +63,7 @@ async function main(): Promise<number> {
     console.error(HELP);
     return 2;
   }
+  process.chdir(ROOT); // the folder this was started in may go while it waits
   const { landed, says } = await queue.land(
     copy,
     ROOT,
