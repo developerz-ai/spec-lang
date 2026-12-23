@@ -13,14 +13,14 @@ fn module(text: &str) -> Program {
     load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()))
 }
 
-/// The declarations that the text of `d` names, its own name and the words of libraries apart; a variant names its
-/// type.
+/// The declarations that the text of `d` names, its own name apart; a variant names its type. Of the words of libraries
+/// the types and functions: a note, a trigger and a handler are in no table of the graph.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let span = p.info(d).span;
     let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
     let decls = within.filter_map(|n| match n.to {
-        NameTarget::Decl(to) => (!p.is_word(to)).then_some(to),
-        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)).filter(|t| !p.is_word(*t)),
+        NameTarget::Decl(to) => (matches!(to, DeclRef::Type(_) | DeclRef::Fn(_)) || !p.is_word(to)).then_some(to),
+        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
         _ => None,
     });
     decls.filter(|to| *to != d).collect()
@@ -58,7 +58,8 @@ fn the_graph_is_what_the_words_say() {
                 assert!(named.contains(to) || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
             }
             // A rule set is gone from the IR of a trace, and an effect of `@uses` is not in the IR of a body.
-            for to in named.difference(&graph).filter(|to| own(to)) {
+            // A word may be named in a note alone, `@store(file("x"))`, which is data.
+            for to in named.difference(&graph).filter(|to| own(to) && !p.is_word(**to)) {
                 let set = matches!(to, DeclRef::Type(t) if matches!(p.ty(*t).def, TypeDef::Rules(_)));
                 let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_));
                 // `Taken.status` names the use too, and leans on that part.

@@ -226,17 +226,21 @@ type Label = Good | Bad;
 @split(by: user, train: 80%, test: 20%)
 dataset Reviews(user: Id[User], @pii text: Text, label: Label);
 
-@uses(gpu)
-task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py#fit";
-
+state reviews: List[Reviews];
 state live: Option[Model[Text, Label]];
 
-@uses(live.write)
-@guard(live.is(none) or accuracy(m, on: Reviews.test) >= accuracy(live else m, on: Reviews.test) + 1% else NotBetter)
+@uses(gpu.run)
+task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py#fit";
+
+fn score(m: Model[Text, Label]) -> Decimal =
+  accuracy(m, on: Reviews.test(reviews).map(r => Example(r.text, label: r.label)));
+
+@uses(live.write, reviews.read)
+@guard(live.is(none) or score(m) >= score(live else m) + 1% else NotBetter)
 pub rule promote(m: Model[Text, Label]) = { live = Some(m); }
 
-law no_user_in_both =
-  Reviews.train.all(a => Reviews.test.all(b => a.user != b.user));
+law no_user_in_both(rows: List[Reviews]) =
+  Reviews.train(rows).rows.all(a => Reviews.test(rows).all(b => a.user != b.user));
 ```
 
 | | |

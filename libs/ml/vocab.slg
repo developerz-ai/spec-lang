@@ -1,0 +1,51 @@
+// ml: data a model learns from and data it is judged on, kept apart by their types. `dataset Reviews(user: Int, ..)`
+// with `@split(by: user, ..)` is a row, `Reviews.train(rows)` and `Reviews.test(rows)`; `accuracy(m, on: ..)` judges.
+// The training itself is `foreign`.
+
+use vocab;
+
+@why("rows a model may learn from; no judge takes them, since only a data set's `train` and an author's own word make one")
+pub type Data[T](rows: List[T]);
+
+@why("a model as far as a program can tell: what it answers for each input it was asked")
+pub type Model[I, L](answers: Map[I, L]);
+
+@why("an input and the answer it should get")
+pub type Example[I, L](input: I, label: L);
+
+@why("runs on an accelerator; only foreign declarations perform it")
+@uses(gpu.run)
+handler gpu;
+
+@why("two parts that share no key: rows with one value of `by` are on one side, whatever else is in them")
+@allows(dataset)
+note split(by: Expr, train: Share, test: Share);
+
+@why("rows of one shape that a model learns from and is judged on")
+@allows(module)
+kind dataset(data: List[Field]) {
+  pub type this(data);
+
+  @when(given(split))
+  const shares: Shares = Parts(split.train, test: split.test);
+
+  @when(given(split))
+  fn learns(row: this) -> Bool = match row {
+    this(data) => is_for_training(as_text(split.by), train: this.shares.train);
+  }
+
+  @when(given(split))
+  pub fn train(rows: List[this]) -> Data[this] = Data(rows.filter(this.learns(it)));
+
+  @when(given(split))
+  pub fn test(rows: List[this]) -> List[this] = rows.filter(not this.learns(it));
+}
+
+@why("the share of the examples that a model answers right; one it has no answer for counts as wrong")
+@fails(NoExamples)
+pub fn accuracy[I, L](m: Model[I, L], on: List[Example[I, L]]) -> Decimal = {
+  let right = on.filter(e => m.answers.get(e.input) == Some(e.label)).size;
+  return right * 1.0 / (on.size * 1.0) else fail NoExamples;
+}
+
+fn as_text[T](of: T) -> Text = "{of}";

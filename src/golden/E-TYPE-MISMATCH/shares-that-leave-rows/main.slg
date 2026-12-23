@@ -1,0 +1,7 @@
+// The two sides of a split are all of it.
+use ml;
+
+@split(by: user, train: 80%, test: 10%)
+dataset Reviews(user: Int, good: Bool); //~ E-TYPE-MISMATCH
+
+test none = { assert Reviews.test([]) == []; }

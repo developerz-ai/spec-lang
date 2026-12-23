@@ -1,0 +1,6 @@
+# The words of a library are not lowered, and neither ts nor cpp prints a decimal that nobody rounds.
+lir E-UNSUPPORTED
+rust E-UNSUPPORTED
+ts E-UNSUPPORTED
+ruby E-UNSUPPORTED
+cpp E-UNSUPPORTED

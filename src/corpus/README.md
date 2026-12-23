@@ -136,6 +136,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
 | `vocab-own-kind` | 9 | kinds that a module declares: a state with rules and a law, a function of the use's own result type; notes that decide which parts a use has, names that template and use both have, parts reached from another module |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
+| `vocab-ml-hash` | 13 | which of 10,000 parts a key is in, and on which side of a share: `ml.bucket` and `ml.is_for_training`, held to values of another program |
+| `vocab-ml-gate` | 6 | `dataset` of `libs/ml`: sides by a field and by a computed key, one without `@split`, `accuracy` in a guard that lets a model in only if it is better, and a law that nothing worse goes live |
+| `vocab-ml-train` | 2 (1 blocked) | a task that trains on `Data`, which `foreign python` performs with the effect `gpu` |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

@@ -1,0 +1,37 @@
+// vocab-ml-hash pins: which of 10,000 parts a key is in, in every language. A model that one of them trains and another
+// one judges was never shown a key it is judged on.
+use ml;
+
+// By a program in Python that shares nothing with this one.
+@cases(
+  ("1") -> 7868,
+  ("2") -> 2501,
+  ("6") -> 9657,
+  ("") -> 6037,
+  ("(\"ana\", 1)") -> 2565,
+  ("é") -> 7617,
+  ("日本語") -> 9911,
+)
+test a_part_of_a_key(key: Text) = {
+  return ml.bucket(key);
+}
+
+@why("a part is on one side up to its end")
+@cases(
+  ("1", 78.68%) -> false,
+  ("1", 78.69%) -> true,
+  ("日本語", 99.11%) -> false,
+  ("日本語", 99.12%) -> true,
+)
+test a_side_of_a_key(key: Text, train: ml.Share) = {
+  return ml.is_for_training(key, train: train);
+}
+
+law there_are_ten_thousand(key: Text) =
+  0 <= ml.bucket(key) < 10_000;
+
+test every_part_is_as_large = {
+  let sizes =
+    (1..=2000).map(n => ml.bucket("{n}").div(1000, floor)).group_by(it).values.map(it.size);
+  assert sizes == [198, 189, 193, 206, 196, 201, 201, 212, 192, 212];
+}
