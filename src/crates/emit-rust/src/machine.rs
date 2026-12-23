@@ -1,20 +1,18 @@
 //! `machine.rs`: the world (every state), the machine that holds it with the handlers' state, its writes and what
 //! undoes them, each handler operation, and what traces are made of (events, replies, draws).
 
-use crate::code::{Code, Fx, declared, params};
+use crate::code::{Fx, declared, params};
 use crate::cx::Cx;
 use crate::decls::VALUE;
 use crate::dty::draw;
 use crate::kernel::is_event;
 use crate::names::ident;
-use crate::undo::{Change, Root, Writes};
-use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::{HandlerId, RuleId, RuleKind, StateId};
-use spec_lang_lir::{LTy, State, StateRole, walk};
+use spec_lang_lir::{LTy, State, StateRole};
 use std::collections::BTreeSet;
 
 /// Types `machine.rs` names without a path: a handler's state has another name.
-const OWN: &[&str] = &[
+pub const OWN: &[&str] = &[
     "BTreeMap", "BTreeSet", "Box", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
     "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String", "TestDecl",
     "Trace", "Typed", "Undo", "Vec", "World",
@@ -39,13 +37,13 @@ fn matched(on: &str, arms: &[String]) -> String {
 
 pub fn file(cx: &mut Cx<'_>) -> String {
     let mut out = world(cx);
-    let (handlers, inits) = handlers(cx);
+    let (handlers, inits) = crate::pretend::handlers(cx);
     out.extend(handlers);
     // The operations write the handlers' state: they come before what every write needs.
     let mut ops = Vec::new();
     for (hi, h) in cx.lir.handlers.iter().enumerate() {
         for (oi, op) in h.ops.iter().enumerate() {
-            ops.push(op_item(cx, hi, oi, &op.name));
+            ops.push(crate::pretend::op_item(cx, HandlerId(hi as u32), oi as u32, op));
         }
     }
     let (undo, methods, put_back) = crate::undo::items(cx);
@@ -122,43 +120,6 @@ fn world(cx: &Cx<'_>) -> Vec<String> {
     ];
     out.extend(kernel);
     out
-}
-
-/// The handlers' pretend state, and each field's initial value.
-fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
-    let lir = cx.lir;
-    let (mut out, mut fields, mut inits) = (Vec::new(), Vec::new(), Vec::new());
-    let mut types = Unique::new("");
-    OWN.iter().for_each(|n| types.reserve(*n));
-    for (i, h) in (0..).zip(&lir.handlers) {
-        let Some(p) = lir.pretend_of(h) else { continue };
-        let name = types.take(&pascal(&p.name));
-        let field = cx.names.handler(HandlerId(i)).to_string();
-        let own: Vec<String> =
-            p.state.iter().map(|s| format!("pub {}: {},", ident(&s.name), cx.ty(&s.ty, None))).collect();
-        out.push(format!(
-            "/// The state of `{}`, what tests run for `{}`.\n#[derive(Clone, Debug)]\npub struct {name} {{ {} }}",
-            p.name,
-            h.name,
-            own.join(" ")
-        ));
-        let mut fx = Fx::new(cx, None, false);
-        let mut values = Vec::new();
-        for s in &p.state {
-            let v = match &s.default {
-                Some(e) => fx.value(e).seal(),
-                None => empty_of(&s.ty).unwrap_or_else(|| "Default::default()".into()),
-            };
-            values.push(format!("{}: {v}", ident(&s.name)));
-        }
-        fields.push(format!("pub {}: {name},", field));
-        inits.push(format!("{}: {name} {{ {} }}", field, values.join(", ")));
-    }
-    out.push(format!(
-        "/// Every handler's pretend state.\n#[derive(Clone, Debug)]\npub struct Handlers {{ {} }}",
-        fields.join(" ")
-    ));
-    (out, inits)
 }
 
 /// The machine at the initial world: every state's initial value, then each checked against its type.
@@ -319,7 +280,7 @@ fn draws(cx: &mut Cx<'_>) -> String {
 }
 
 /// The value a state or handler state starts with when none is written.
-fn empty_of(t: &LTy) -> Option<String> {
+pub fn empty_of(t: &LTy) -> Option<String> {
     match t {
         LTy::Map(..) => Some("BTreeMap::new()".into()),
         LTy::Set(_) => Some("BTreeSet::new()".into()),
@@ -327,55 +288,4 @@ fn empty_of(t: &LTy) -> Option<String> {
         LTy::Option(_) => Some("Opt::None".into()),
         _ => None,
     }
-}
-
-fn op_item(cx: &mut Cx<'_>, hi: usize, oi: usize, name: &str) -> String {
-    let lir = cx.lir;
-    let h = &lir.handlers[hi];
-    let op = &h.ops[oi];
-    let f = cx.names.op(HandlerId(hi as u32), oi as u32).to_string();
-    let ret = cx.ty(&op.result, None);
-    let arm = lir.pretend_of(h).and_then(|p| p.arms.get(oi).and_then(Option::as_ref).map(|a| (p, a)));
-    let doc = format!("/// `{}.{name}` of library `{}`: in checks, its pretend runs.", h.name, h.library);
-    let Some((pretend, arm)) = arm else {
-        let list: Vec<String> =
-            op.params.iter().flatten().map(|p| format!("_{}: {}", ident(&p.name), cx.ty(&p.ty, None))).collect();
-        return format!(
-            "{doc}\npub fn {f}(_m: &mut Machine, {}) -> R<{ret}> {{ Err(rt::stop(\"E-UNSUPPORTED\", \"`{}.{name}`: library `{}` has no pretend for it\")) }}",
-            list.join(", "),
-            h.name,
-            h.library
-        );
-    };
-    let mut list = vec!["m: &mut Machine".to_string()];
-    list.extend(arm.params.iter().map(|(n, t)| format!("{}: {}", ident(n), cx.ty(t, None))));
-    let field = cx.names.handler(HandlerId(hi as u32)).to_string();
-    let own = walk::locals(&arm.body);
-    let mut fx = Fx::new(cx, None, true);
-    let mut lines = Vec::new();
-    for ((n, _), p) in arm.params.iter().zip(op.params.iter().flatten()) {
-        lines.extend(fx.check(&p.check, &ident(n), &format!("argument `{}` of `{}.{name}`", p.name, h.name)));
-    }
-    for s in pretend.state.iter().filter(|s| own.read.contains(&s.name) || own.written.contains(&s.name)) {
-        let mt = if own.written.contains(&s.name) { "mut " } else { "" };
-        let clone = if fx.cx.copy(&s.ty) { "" } else { ".clone()" };
-        lines.push(format!("let {mt}{} = m.handlers.{field}.{}{clone};", ident(&s.name), ident(&s.name)));
-    }
-    let v: Code = fx.value(&arm.body);
-    lines.extend(v.pre.iter().cloned());
-    if arm.body.ty == op.result {
-        lines.push(format!("let reply: {ret} = {};", v.text));
-    } else {
-        // A rule operation's body runs for its effect on the state; its reply is `()`.
-        lines.push(format!("let _ = {};", v.text));
-        lines.push(format!("let reply: {ret} = Default::default();"));
-    }
-    for s in pretend.state.iter().filter(|s| own.written.contains(&s.name)) {
-        let root = Root::Handler { handler: field.clone(), field: ident(&s.name), ty: s.ty.clone() };
-        let (method, _) = Writes::method(cx, root, Vec::new(), Change::Set);
-        lines.push(format!("m.{method}({});", ident(&s.name)));
-    }
-    lines.push("Ok(reply)".into());
-    let text = lines.join(" ");
-    format!("{doc}\npub fn {f}({}) -> R<{ret}> {{ {text} }}", params(&list, &text))
 }

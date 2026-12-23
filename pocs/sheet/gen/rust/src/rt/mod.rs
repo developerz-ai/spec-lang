@@ -48,18 +48,18 @@ pub struct Failure {
 
 impl Failure {
     pub fn new(name: &'static str, data: Vec<String>) -> Self {
-        Failure { name, data, values: Values(None) }
+        Failure { name, data, values: Values(Vec::new()) }
     }
 
-    /// The data as the values they are, `T` being the tuple of them, of an error that some pattern takes apart.
-    pub fn values<T: 'static>(&self) -> Option<&T> {
-        self.values.0.as_ref()?.downcast_ref()
+    /// The value at this place of the data, of an error that some pattern takes apart; `None` where it is no `T`.
+    pub fn datum<T: 'static>(&self, at: usize) -> Option<&T> {
+        self.values.0.get(at)?.downcast_ref()
     }
 }
 
 /// What a pattern reads of a failure. It says nothing that the data does not show, so it makes no difference.
 #[derive(Clone, Debug)]
-struct Values(Option<Rc<dyn Any>>);
+struct Values(Vec<Rc<dyn Any>>);
 
 impl PartialEq for Values {
     fn eq(&self, _: &Self) -> bool {
@@ -140,9 +140,21 @@ pub fn fail(name: &'static str, data: Vec<String>) -> Halt {
     Halt::new(Why::Fail(Failure::new(name, data)))
 }
 
-/// `fail Name(data)` of an error whose data some pattern reads: the tuple of the values too.
-pub fn fail_with<T: 'static>(name: &'static str, data: Vec<String>, values: T) -> Halt {
-    Halt::new(Why::Fail(Failure { values: Values(Some(Rc::new(values))), ..Failure::new(name, data) }))
+/// A value that a failure carries, and how it shows.
+#[derive(Clone, Debug)]
+pub struct Datum {
+    shown: String,
+    value: Rc<dyn Any>,
+}
+
+pub fn datum<T: Show + 'static>(value: T) -> Datum {
+    Datum { shown: value.show(), value: Rc::new(value) }
+}
+
+/// `fail Name(data)` of an error whose data some pattern reads: with the values themselves.
+pub fn fail_with(name: &'static str, data: Vec<Datum>) -> Halt {
+    let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
+    Halt::new(Why::Fail(Failure { values: Values(values), ..Failure::new(name, shown) }))
 }
 
 /// An absent key or index, an empty `first` or `min`.

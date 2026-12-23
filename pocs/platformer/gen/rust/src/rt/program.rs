@@ -102,6 +102,8 @@ pub enum Given<P> {
     State(fn(&mut P) -> R<()>),
     /// The end world of another test, by its number.
     Test(usize),
+    /// Has a pretend answer for its handler, from its start on.
+    Answer(fn(&mut P) -> R<()>),
 }
 
 #[derive(Debug)]

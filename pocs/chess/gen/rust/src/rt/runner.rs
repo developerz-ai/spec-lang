@@ -5,7 +5,7 @@ use super::draw::{Draw, Mentions, Seen};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
 use super::{Halt, R, Why, budget, digest};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// Counts and the base seed, as `spec-lang test` takes them.
@@ -162,6 +162,18 @@ struct Runner<P: Program> {
     open: Vec<usize>,
 }
 
+/// The pretends that answer in test `t`: those of the tests it starts from, then its own in their place.
+fn install<P: Program>(m: &mut P, t: usize, met: &mut BTreeSet<usize>) -> R<()> {
+    if !met.insert(t) {
+        return Ok(());
+    }
+    let given = P::tests()[t].given;
+    for parent in given.iter().filter_map(|g| if let Given::Test(t) = g { Some(*t) } else { None }) {
+        install(m, parent, met)?;
+    }
+    given.iter().try_for_each(|g| if let Given::Answer(begin) = g { begin(m) } else { Ok(()) })
+}
+
 impl<P: Program> Runner<P> {
     fn end_of(&mut self, t: usize) -> Run<P> {
         if let Some(r) = self.ends.get(&t) {
@@ -176,8 +188,10 @@ impl<P: Program> Runner<P> {
     fn given(&mut self, t: usize) -> Result<P, Note> {
         let mut m = self.start.machine()?;
         m.prepare(self.cfg.seed, None);
+        install(&mut m, t, &mut BTreeSet::new()).map_err(|h| Note::of(&h))?;
         for g in P::tests()[t].given {
             match g {
+                Given::Answer(_) => {}
                 Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
                 Given::Test(parent) => m.go_on(&*self.parent(t, *parent)?),
             }

@@ -159,7 +159,14 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
                 items.push(function(&format!("A call in `@given` of `{}`.", t.info.qualified), &f, "()", &lines));
                 given.push(format!("Given::State({f})"));
             }
-            Given::Install { .. } => given.push(UNPRINTED.into()),
+            Given::Install { pretend, args } => {
+                let f = format!("given_{}_{k}", id.index());
+                let pretend = &cx.lir.pretends[pretend.index()];
+                let lines = crate::pretend::install(cx, pretend, args);
+                let doc = format!("`@given({}(..))` of `{}`.", pretend.name, t.info.qualified);
+                items.push(function(&doc, &f, "()", &lines));
+                given.push(format!("Given::Answer({f})"));
+            }
         }
     }
     let path = cx.names.path(None, t.info.module, &ident(&t.info.name));

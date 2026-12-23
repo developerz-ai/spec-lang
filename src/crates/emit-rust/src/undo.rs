@@ -4,7 +4,7 @@
 use crate::cx::Cx;
 use crate::names::{bare, ident};
 use spec_lang_emit::names::pascal;
-use spec_lang_ir::{StateId, TypeId};
+use spec_lang_ir::{HandlerId, StateId, TypeId};
 use spec_lang_lir::node::PlaceStep;
 use spec_lang_lir::{LTy, Prim, TypeDef};
 
@@ -18,6 +18,8 @@ pub enum Root {
         field: String,
         ty: LTy,
     },
+    /// The pretend that answers for a handler, where there are several.
+    Answer(HandlerId),
 }
 
 /// A step into a value, its key apart.
@@ -143,6 +145,7 @@ impl Writes {
         words.push(match &write.root {
             Root::State(s) => bare(cx.names.state(*s)).to_string(),
             Root::Handler { handler, field, .. } => format!("{}_{}", bare(handler), bare(field)),
+            Root::Answer(h) => bare(cx.names.handler(*h)).to_string(),
         });
         words.extend(write.path.iter().map(|s| match s {
             Step::Field(ty, i) => bare(&field_name(cx, *ty, *i)).to_string(),
@@ -172,6 +175,7 @@ fn types(cx: &Cx<'_>, w: &Write) -> (LTy, Vec<LTy>) {
     let mut at = match &w.root {
         Root::State(s) => cx.lir.state(*s).ty.clone(),
         Root::Handler { ty, .. } => ty.clone(),
+        Root::Answer(_) => LTy::Unit,
     };
     let mut keys = Vec::new();
     for step in &w.path {
@@ -199,12 +203,22 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
     let (mut variants, mut methods, mut arms) = (Vec::new(), Vec::new(), Vec::new());
     for (w, name) in &cx.writes.items {
         let variant = pascal(name);
+        if let Root::Answer(h) = w.root {
+            let (t, field) = (crate::pretend::answer_type(cx, h), cx.names.handler(h));
+            variants.push(format!("{variant}(Box<{t}>),"));
+            methods.push(format!(
+                "/// What the pretend of `{field}` keeps.\npub fn {name}(&mut self, value: {t}) {{ let old = std::mem::replace(&mut self.handlers.{field}, value); self.log.push(Undo::{variant}(Box::new(old))); }}"
+            ));
+            arms.push(format!("Undo::{variant}(old) => {{ self.handlers.{field} = *old; }}"));
+            continue;
+        }
         let (at, key_tys) = types(cx, w);
         let keys: Vec<String> = (0..key_tys.len()).map(|i| format!("k{i}")).collect();
         let owned = |k: usize| if cx.copy(&key_tys[k]) { keys[k].clone() } else { format!("{}.clone()", keys[k]) };
         let root = match &w.root {
             Root::State(s) => format!("self.{}", cx.state(*s)),
             Root::Handler { handler, field, .. } => format!("self.handlers.{handler}.{field}"),
+            Root::Answer(h) => format!("self.handlers.{}", cx.names.handler(*h)),
         };
         let (value_ty, old_ty, change, back) = match w.change {
             Change::Set if adds_key(w) => {
@@ -302,6 +316,7 @@ fn describe(cx: &Cx<'_>, w: &Write) -> String {
     let mut at = match &w.root {
         Root::State(s) => cx.lir.state(*s).info.qualified.clone(),
         Root::Handler { handler, field, .. } => format!("{handler}.{field}"),
+        Root::Answer(h) => cx.names.handler(*h).to_string(),
     };
     for step in &w.path {
         match step {

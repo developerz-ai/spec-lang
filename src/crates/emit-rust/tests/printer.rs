@@ -683,3 +683,95 @@ fn numbers_are_moved_and_drawn_by_what_they_are() {
     let has = |name: &str| files.iter().any(|f| f.path == format!("src/rt/{name}.rs"));
     assert!(has("draw_time") && !has("draw_amount") && !has("draw_float"));
 }
+
+const SENT: &str = r#"
+@uses(post.write, post.read)
+handler post {
+  @uses(post.write)
+  rule send(to: Text);
+
+  @uses(post.write)
+  rule lose(to: Text);
+
+  test sent -> List[Text];
+}
+
+handler Kept(sent: mut List[Text] = []) = {
+  post.send(to) -> sent.push(to);
+  post.lose(to) -> fail Lost(to);
+  post.sent -> sent;
+}
+
+handler Late(by: Int, sent: mut List[Text] = []) = {
+  post.send(to) -> sent.push("{to} {by}");
+  post.sent -> sent;
+}
+
+@uses(post.write)
+rule both(to: Text) = {
+  post.lose(to) else ();
+  post.send(to);
+}
+
+test nothing_is_kept_of_a_failure = {
+  both("ana");
+  assert post.sent == ["ana"];
+}
+
+@given(Late(by: 3))
+test another_answers = {
+  both("ana");
+  assert post.sent == ["ana 3"];
+}
+"#;
+
+#[test]
+fn a_pretend_answers_with_what_it_is_told() {
+    let lir = source("demo", SENT);
+    let machine = module(&lir, "machine");
+    // Its own name is nobody else's: this one is told a `by`.
+    let send = function(&machine, "post_send");
+    assert!(send.contains("Post::Late(by_2) => {") && send.contains("let by = by_2.by;"), "{send}");
+    assert!(send.contains("m.set_post(Post::Late(Late { sent, ..by_2 }));"), "{send}");
+    // An arm has its statements as they are, then writes what it changed.
+    let kept = "sent.push(tmp1);\n            m.set_post(Post::Kept(Kept { sent }));";
+    assert!(send.contains(kept), "{send}");
+    assert!(module(&lir, "checks").contains("Given::Answer(given_1_0)"));
+}
+
+const BANK: &str = r"
+type Refused(by: Option[Int]);
+
+fn take(n: Int) -> Int = if n > 0 then n else fail Refused(if n == 0 then none else Some(n));
+
+pub fn who(n: Int) -> Int = match try_call(take(n)) {
+  Ok(m) => m;
+  Err(Refused(Some(by))) => by * 10;
+  Err(_) => 100;
+}
+";
+
+const GATE: &str = r#"
+type Refused(n: Int, at: (Int, Text));
+
+fn pass(n: Int) -> Int = if n > 0 then n else fail Refused(n, (n, "gate"));
+
+pub fn asked(n: Int) -> Int = match try_call(pass(n)) {
+  Ok(_) => 0;
+  Err(Refused(_, (-1, _))) => 50;
+  Err(Refused(m, _)) => m;
+  Err(_) => 100;
+}
+"#;
+
+#[test]
+fn a_pattern_reads_each_datum_by_its_own_type() {
+    let two = [("bank", BANK), ("gate", GATE)].map(|(m, text)| (m.into(), format!("{m}.slg"), text.to_string()));
+    let lir = sources(two.to_vec(), &LibPath::from_env());
+    // Each module has a record of this name, and a pattern goes by its own.
+    let (bank, gate) = (module(&lir, "bank"), module(&lir, "gate"));
+    assert!(function(&bank, "who").contains(".datum::<Opt<Int>>(0)"), "{bank}");
+    let asked = function(&gate, "asked");
+    assert!(asked.contains(".datum::<(Int, String)>(1)") && asked.contains(".datum::<Int>(0)"), "{asked}");
+    assert!(gate.contains("rt::datum::<Int>(n)") && gate.contains("rt::datum::<(Int, String)>("), "{gate}");
+}

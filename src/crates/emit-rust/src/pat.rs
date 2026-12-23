@@ -2,11 +2,11 @@
 
 use crate::code::{As, Code, Fx, uses};
 use crate::cx::given_anew;
-use crate::expr::tuple_text;
 use crate::names::ident;
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, LambdaBody, Pat, PatStep, PathStep, Stmt, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{LTy, Lir, TypeDef, walk};
+use spec_lang_lir::{Field, LTy, Lir, TypeDecl, TypeDef, walk};
+use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A value inside the scrutinee: an expression of type `&T`, and one on which `.field` works.
@@ -87,6 +87,8 @@ struct Chain {
     nodes: BTreeMap<String, Node>,
     m: bool,
     fail: bool,
+    /// What the pattern is asked of.
+    span: Span,
 }
 
 impl Chain {
@@ -170,8 +172,8 @@ fn data_index(s: &PatStep, of: &[PathStep]) -> Option<u32> {
     }
 }
 
-/// The errors whose data a pattern of the program reads, each with the types of its data: those of the record of its name.
-pub fn errors_read(lir: &Lir) -> BTreeMap<String, Vec<LTy>> {
+/// The errors whose data a pattern of the program reads.
+pub fn errors_read(lir: &Lir) -> BTreeSet<String> {
     let mut read = BTreeSet::new();
     let mut look = |p: &Pat| {
         for s in &p.steps {
@@ -195,13 +197,52 @@ pub fn errors_read(lir: &Lir) -> BTreeMap<String, Vec<LTy>> {
     };
     walk::program_exprs(lir, &mut |e| blocks(e, &mut look));
     lir.tests.iter().for_each(|t| arms_of(&t.body.stmts, &mut look));
-    let data = |name: &String| {
-        lir.types.iter().find_map(|t| match &t.def {
-            TypeDef::Record { fields } if t.info.name == *name => Some(fields.iter().map(|f| f.ty.clone()).collect()),
+    read
+}
+
+/// The part of a value of type `of` that a step of a path leads to.
+fn part(lir: &Lir, of: &LTy, step: &PathStep) -> Option<LTy> {
+    let of_field = |f: &Field| f.ty.clone();
+    match (step, of) {
+        (PathStep::VariantField { ty, .. }, LTy::Option(x)) if *ty == lir.option_type => Some((**x).clone()),
+        (PathStep::VariantField { ty, tag, .. }, LTy::Outcome(x)) if *ty == lir.result_type => {
+            Some(if *tag == spec_lang_ir::OK_TAG { (**x).clone() } else { LTy::Failure })
+        }
+        (PathStep::VariantField { ty, tag, index }, LTy::Named(t)) if ty == t => match &lir.ty(*t).def {
+            TypeDef::Sum { variants } => variants.get(*tag as usize)?.fields.get(*index as usize).map(of_field),
             _ => None,
-        })
-    };
-    read.iter().filter_map(|name| Some((name.clone(), data(name)?))).collect()
+        },
+        (PathStep::Field { ty, index }, LTy::Named(t)) if ty == t => match &lir.ty(*t).def {
+            TypeDef::Record { fields } => fields.get(*index as usize).map(of_field),
+            _ => None,
+        },
+        (PathStep::TupleItem(i), LTy::Tuple(xs)) => xs.get(*i as usize).cloned(),
+        _ => None,
+    }
+}
+
+/// The type a step finds at its own path, when it says one.
+fn found_there(lir: &Lir, s: &PatStep) -> Option<LTy> {
+    match s {
+        PatStep::Bind { ty, .. } => Some(ty.clone()),
+        PatStep::Equals { value, .. } => Some(value.ty.clone()),
+        PatStep::Within { lo, .. } => Some(lo.ty.clone()),
+        PatStep::Tag { ty, .. } if *ty != lir.option_type && *ty != lir.result_type => Some(LTy::Named(*ty)),
+        PatStep::Error { .. } => Some(LTy::Failure),
+        PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Never => None,
+    }
+}
+
+/// Whether the step finds what it asks for in a value of type `ty` that is at `at`.
+fn fits(lir: &Lir, s: &PatStep, at: &[PathStep], ty: &LTy) -> bool {
+    let Some(rest) = path_of(s).and_then(|p| p.strip_prefix(at)) else { return true };
+    let Some(there) = rest.iter().try_fold(ty.clone(), |of, step| part(lir, &of, step)) else { return false };
+    match (s, found_there(lir, s)) {
+        (_, Some(ty)) => ty == there,
+        (PatStep::Tag { ty, .. }, None) if *ty == lir.option_type => matches!(there, LTy::Option(_)),
+        (PatStep::Tag { .. }, None) => matches!(there, LTy::Outcome(_)),
+        (_, None) => true,
+    }
 }
 
 /// The patterns of the `match` statements among these.
@@ -228,7 +269,15 @@ impl Fx<'_, '_> {
                 let parent = self.node(ch, root, prefix, wanted.as_ref());
                 let p = self.tmp();
                 match step {
-                    PathStep::ErrorData(_) => Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None },
+                    PathStep::ErrorData(i) => {
+                        // Only what is wanted here says the type: a pattern that names the error has said it before.
+                        let Some(ty) = want.cloned() else {
+                            self.cx.unsupported(ch.span, "a part of an error's data, whose type nothing says here");
+                            return Node { refx: UNPRINTED.into(), base: UNPRINTED.into(), ty: None };
+                        };
+                        ch.links.push(self.datum(&parent, *i, &ty, &p));
+                        Node { refx: p.clone(), base: p, ty: Some(ty) }
+                    }
                     PathStep::Field { ty, index } => {
                         let field = match &lir.ty(*ty).def {
                             TypeDef::Record { fields } => fields.get(*index as usize),
@@ -331,8 +380,16 @@ impl Fx<'_, '_> {
     }
 
     /// What follows the pattern `reads` these names: a part that nobody reads is not bound. It is lent those in `lent`.
-    fn chain(&mut self, root: &Node, pat: &Pat, reads: &BTreeSet<String>, lent: &BTreeSet<String>) -> Chain {
-        let mut ch = Chain { links: Vec::new(), binds: Vec::new(), nodes: BTreeMap::new(), m: false, fail: false };
+    fn chain(
+        &mut self,
+        root: &Node,
+        pat: &Pat,
+        reads: &BTreeSet<String>,
+        lent: &BTreeSet<String>,
+        span: Span,
+    ) -> Chain {
+        let mut ch =
+            Chain { links: Vec::new(), binds: Vec::new(), nodes: BTreeMap::new(), m: false, fail: false, span };
         let lir = self.cx.lir;
         // The parts whose names a later test of the pattern reads: `(n, n)`.
         let mut named: BTreeMap<&str, String> = BTreeMap::new();
@@ -445,29 +502,51 @@ impl Fx<'_, '_> {
         ch
     }
 
-    /// The data of the failure `n`, which has this name, as far as the pattern asks for it: `Some((x, _))`.
+    /// The data of the failure `n`, which has this name, as far as the pattern asks for it: `Some(x) = n.datum::<Int>(0)`.
     fn error_data(&mut self, ch: &mut Chain, pat: &Pat, of: &[PathStep], name: &str, n: &Node) {
-        let Some(tys) = self.cx.errors.get(name).cloned() else { return };
         let read: BTreeSet<u32> = pat.steps.iter().filter_map(|s| data_index(s, of)).collect();
-        if read.is_empty() {
-            return;
-        }
-        let mut parts = Vec::new();
-        for (i, ty) in (0..).zip(&tys) {
-            if !read.contains(&i) {
-                parts.push("_".to_string());
-                continue;
-            }
-            let p = self.tmp();
+        for i in read {
             let path: Vec<PathStep> = of.iter().cloned().chain([PathStep::ErrorData(i)]).collect();
-            ch.nodes.insert(format!("{path:?}"), Node { refx: p.clone(), base: p.clone(), ty: Some(ty.clone()) });
-            parts.push(p);
+            let Some(ty) = self.datum_ty(pat, &path, name, i) else {
+                let what = format!("a pattern into `{name}`, whose data two declarations type differently");
+                self.cx.unsupported(ch.span, what);
+                return;
+            };
+            let p = self.tmp();
+            ch.links.push(self.datum(n, i, &ty, &p));
+            ch.nodes.insert(format!("{path:?}"), Node { refx: p.clone(), base: p, ty: Some(ty) });
         }
-        let values = self.cx.tuple_ty(&tys, self.module);
-        ch.links.push(Link::Let {
-            pat: format!("Some({})", tuple_text(parts)),
-            of: format!("{}.values::<{values}>()", n.base),
-        });
+    }
+
+    /// Datum `i` of the failure `n` under the name `p`, where it is a `ty`.
+    fn datum(&self, n: &Node, i: u32, ty: &LTy, p: &str) -> Link {
+        Link::Let { pat: format!("Some({p})"), of: format!("{}.datum::<{}>({i})", n.base, self.ty(ty)) }
+    }
+
+    /// The type of datum `i` of the error `name`, which is at `path`: what the pattern says of it, or a record so called.
+    /// Two modules may each declare one: this module's comes first, then the only one in which the pattern finds what it
+    /// asks for.
+    fn datum_ty(&self, pat: &Pat, path: &[PathStep], name: &str, i: u32) -> Option<LTy> {
+        let lir = self.cx.lir;
+        let whole = pat.steps.iter().filter(|s| path_of(s) == Some(path)).find_map(|s| found_there(lir, s));
+        if whole.is_some() {
+            return whole;
+        }
+        let one = |t: &TypeDecl| match &t.def {
+            TypeDef::Record { fields } if t.info.name == name => {
+                let ty = fields.get(i as usize)?.ty.clone();
+                Some((Some(t.info.module) == self.module, ty))
+            }
+            _ => None,
+        };
+        let known = lir.types.iter().filter_map(one);
+        let known: Vec<(bool, LTy)> =
+            known.filter(|(_, ty)| pat.steps.iter().all(|s| fits(lir, s, path, ty))).collect();
+        if let Some((_, ty)) = known.iter().find(|(own, _)| *own) {
+            return Some(ty.clone());
+        }
+        let (_, first) = known.first()?;
+        known.iter().all(|(_, ty)| ty == first).then(|| first.clone())
     }
 
     /// The scrutinee as a root node: a local is read in place, anything else is evaluated once into a temporary.
@@ -490,7 +569,7 @@ impl Fx<'_, '_> {
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {
         let mut pre = Vec::new();
         let (root, m, fail) = self.root(value, &mut pre);
-        let mut ch = self.chain(&root, pat, &BTreeSet::new(), &BTreeSet::new());
+        let mut ch = self.chain(&root, pat, &BTreeSet::new(), &BTreeSet::new(), value.span);
         ch.links = ch.links.iter().map(asked).collect();
         let text = match ch.links.as_slice() {
             [] => "true".to_string(),
@@ -537,7 +616,7 @@ impl Fx<'_, '_> {
             let bound =
                 pat.steps.iter().filter_map(|s| if let PatStep::Bind { name, .. } = s { Some(name) } else { None });
             let lent: BTreeSet<String> = bound.filter(|n| stays && !own.contains(*n)).cloned().collect();
-            let ch = self.chain(&root, pat, &does.reads(), &lent);
+            let ch = self.chain(&root, pat, &does.reads(), &lent, scrutinee.span);
             let around = self.lent.clone();
             self.lent.extend(lent.iter().map(|n| (ident(n), As::Whole)));
             let v = match does {

@@ -17,7 +17,8 @@
 | `decls.rs` | a module's file |
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
 | `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
-| `machine.rs` `undo.rs` `checks.rs` | the world, handlers and traces; what a write leaves to undo; every check as data |
+| `machine.rs` `undo.rs` `checks.rs` | the world and traces; what a write leaves to undo; every check as data |
+| `pretend.rs` | handlers as checks run them: which pretend answers, and what each operation does then |
 | `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
 | `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
@@ -41,7 +42,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A pattern over text | its tables, in `patterns.rs`: `re"a+"` is a `&'static` one of them, and a text is read once |
 | A literal that is shown | says its type when nothing around it does, `(2_i128, true).show()`: Rust takes a bare one for an `i32` |
 | `Option` | `rt::Opt`, not Rust's: the language's order is `Some(x) < none` |
-| A refusal | `rt::fail("Full", vec![n.show()])`. Where some pattern reads what `Full` carries, `rt::fail_with` keeps the values too, and the pattern is `Some((n, _)) = f.values::<(Int, Int)>()` |
+| A refusal | `rt::fail("Full", vec![n.show()])`. Where some pattern reads what a `Full` carries, `rt::fail_with("Full", vec![rt::datum(n)])` keeps the values too, and the pattern is `Some(n) = f.datum::<Int>(0)` |
 | Names | the program's own, in the case it wrote them. One the printer or its runtime uses gets a `_` at its end, a keyword is `r#x`; two that would meet get `_2` |
 | The runtime | generic over `rt::program::Program`, which `machine.rs` implements for each program: a batch compiles `rt` once, and `tests/runtime.rs` runs it with no printer |
 | A parameter | lent, `&str`, `&[T]`, `&Row`, unless it is `Copy`, has a default, or the body gives the name another value. So is an item that a loop, `all` or `map` is at, and what a claim is about. Who keeps a value copies it: `x.to_owned()` of what is lent, `x.clone()` of one's own |
@@ -61,6 +62,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
 | A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
+| A handler in a check | a struct with what its pretend is told and what it keeps. Where a test may name another, `Handlers` has an enum of those that may answer, and an operation asks which it is; with none that answers unasked it is an `Option`, and `None` stops `E-NAME-AMBIG`. `@given(Late(by: 3))` is `Given::Answer`: every pretend begins before the rest of the world is set, a parent's first |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |
 | A foreign body | in `tests` it blocks; in an app it calls `crate::libs::<library>::call(symbol, data)`, and its result is checked. The app's own checks run it: the platformer's `touch_matches_raylib` is `pass` there and `blocked` in `tests` |
 | What waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a module `kernel`; those states are `Machine.kernel`, apart from the `World` that a law sees. `rt/world.rs` holds what no function says: what is one commit, and what comes next. `waits.rs` tells it which function has which part |

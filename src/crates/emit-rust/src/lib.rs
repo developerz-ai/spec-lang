@@ -21,6 +21,7 @@ mod machine;
 mod names;
 mod pat;
 mod pending;
+mod pretend;
 mod prim;
 mod project;
 mod seen;

@@ -38,7 +38,7 @@ fn heading(cx: &Cx<'_>, info: &Info, what: &str) -> String {
 }
 
 /// Every local name a body may declare or read, as Rust names.
-fn locals(params: &[Param], exprs: &[&Expr]) -> BTreeSet<String> {
+pub fn locals(params: &[Param], exprs: &[&Expr]) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = params.iter().map(|p| ident(&p.name)).collect();
     for e in exprs {
         walk::exprs(e, &mut |x| match &x.kind {
@@ -157,14 +157,18 @@ fn body(
             out.extend(fx.check(check, "result", &format!("the result of {}", info.qualified)));
             out.push("Ok(result)".into());
         }
-        (ExprKind::Block(b), None) => out.extend(fx.fn_body(b, result)),
-        _ => {
-            let v = fx.value(e);
-            out.extend(v.pre.iter().cloned());
-            out.push(crate::code::given(&v.text, &e.ty));
-        }
+        _ => out.extend(value_lines(fx, e, result)),
     }
     out
+}
+
+/// What a function has that gives the value of `e`, a `result`.
+pub fn value_lines(fx: &mut Fx<'_, '_>, e: &Expr, result: &LTy) -> Vec<String> {
+    if let ExprKind::Block(b) = &e.kind {
+        return fx.fn_body(b, result);
+    }
+    let v = fx.value(e);
+    v.pre.into_iter().chain([crate::code::given(&v.text, &e.ty)]).collect()
 }
 
 fn fx_for<'c, 'a>(cx: &'c mut Cx<'a>, module: ModuleId, has_m: bool, params: &[Param], exprs: &[&Expr]) -> Fx<'c, 'a> {

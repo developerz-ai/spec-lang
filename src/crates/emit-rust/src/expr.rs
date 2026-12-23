@@ -63,11 +63,20 @@ impl Fx<'_, '_> {
     pub fn refusal(&mut self, name: &str, args: &[Expr]) -> Code {
         let items = args.iter().map(|a| self.shown_value(a)).collect();
         let (mut pre, mut items) = self.args(items, false);
-        let is_read = self.cx.errors.contains_key(name);
-        // What is shown and kept is computed once, and `none` shows only where its type is said.
+        if self.cx.errors.contains(name) {
+            let one = |(c, a): (&Code, &Expr)| {
+                // `none`, `[]` and a number say no type by themselves.
+                let plain = c.place || a.ty == LTy::Text || a.ty == LTy::Int && !c.simple;
+                let ty = if plain { String::new() } else { format!("::<{}>", self.ty(&a.ty)) };
+                format!("rt::datum{ty}({})", c.taken())
+            };
+            let data: Vec<String> = items.iter().zip(args).map(one).collect();
+            let text = format!("rt::fail_with({name:?}, vec![{}])", data.join(", "));
+            return Code { pre, ..Code::val(text) }.with(&items.iter().collect::<Vec<_>>());
+        }
+        // What is shown is computed once, and `none` shows only where its type is said.
         for (c, a) in items.iter_mut().zip(args).filter(|(c, _)| !c.place) {
-            let plain = matches!(a.ty, LTy::Int | LTy::Text | LTy::Bool);
-            if plain && (c.simple || !is_read) {
+            if matches!(a.ty, LTy::Int | LTy::Text | LTy::Bool) {
                 continue;
             }
             let once = self.tmp();
@@ -75,13 +84,7 @@ impl Fx<'_, '_> {
             *c = Code { place: true, copy: self.cx.copy(&a.ty), m: c.m, ..Code::val(once) };
         }
         let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
-        let data = format!("vec![{}]", data.join(", "));
-        let text = if is_read {
-            let values = tuple_text(items.iter().map(Code::taken).collect());
-            format!("rt::fail_with({name:?}, {data}, {values})")
-        } else {
-            format!("rt::fail({name:?}, {data})")
-        };
+        let text = format!("rt::fail({name:?}, vec![{}])", data.join(", "));
         Code { pre, ..Code::val(text) }.m(items.iter().any(|c| c.m))
     }
 

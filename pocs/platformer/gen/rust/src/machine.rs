@@ -413,23 +413,19 @@ impl Program for Machine {
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
     let mut sent = m.handlers.out.sent.clone();
-    let reply: () = {
-        let tmp1 = text.clone();
-        sent.push(tmp1);
-    };
+    let tmp1 = text.clone();
+    sent.push(tmp1);
     m.set_out_sent(sent);
-    Ok(reply)
+    Ok(())
 }
 
 /// `out.text` of library `cli`: in checks, its pretend runs.
 pub fn out_text(m: &mut Machine) -> R<String> {
     let sent = m.handlers.out.sent.clone();
-    let reply: String = rt::list::map(
-            &sent,
-            |line: &String| -> R<String> { Ok(format!("{}\n", line)) },
-        )?
-        .join("");
-    Ok(reply)
+    Ok(
+        rt::list::map(&sent, |line: &String| -> R<String> { Ok(format!("{}\n", line)) })?
+            .join(""),
+    )
 }
 
 /// A call of a rule with its arguments, as a trace records it.

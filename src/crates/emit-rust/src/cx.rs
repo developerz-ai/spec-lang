@@ -14,7 +14,7 @@ use spec_lang_lir::node::{Expr, ExprKind, Lambda, Pat, PatStep, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::walk::Piece;
 use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Lir, Param, StateRole, TypeDef, walk};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// The declared types a file has a function for, each with the function's name.
 #[derive(Debug)]
@@ -63,14 +63,15 @@ pub struct Cx<'a> {
     pub lir: &'a Lir,
     pub facts: Facts,
     pub names: Names,
+    pub pretends: crate::pretend::Types,
     /// The names the program gives, and the units it counts in.
     pub spoken: BTreeSet<String>,
     pub units: Units,
     pub mode: Mode,
     pub conforms: Registry,
     pub gens: Registry,
-    /// The errors whose data some pattern reads, each with the types of that data.
-    pub errors: BTreeMap<String, Vec<LTy>>,
+    /// The errors whose data some pattern reads.
+    pub errors: BTreeSet<String>,
     /// The types in whose values something is seen (`seen.rs`).
     pub sees: Registry,
     pub writes: Writes,
@@ -90,6 +91,7 @@ impl<'a> Cx<'a> {
             lir,
             facts: Facts::of(lir),
             names: Names::new(lir),
+            pretends: crate::pretend::Types::of(lir),
             spoken: crate::value::spoken(lir),
             units: Units::of(lir),
             mode,
