@@ -16,7 +16,8 @@ afterAll(() => rmSync(all, { recursive: true, force: true }));
 /**
  * Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; EARLY is red as a
  * lint is, by the file's name in the log alone; WRONG is red in the program of the corpus it is of. SLOW takes for ever, STOP
- * ends without an answer. Leg far is asked for changes of far.txt only, or when nobody says what changes.
+ * ends without an answer. Leg far is asked for changes of far.txt only, or when nobody says what changes. A number in the
+ * queue's file `hold` keeps that run, counted from 1, and all after it from going on.
  */
 const CHECK = `
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -39,7 +40,8 @@ const changed = values.changed && readFileSync(values.changed, "utf8").split("\\
 if (values.changed) copyFileSync(values.changed, "../changed");
 if (!values.quick) {
   appendFileSync("../runs", positionals.join(" ") + "\\n");
-  while (existsSync("../hold")) await Bun.sleep(10);
+  const nth = readFileSync("../runs", "utf8").split("\\n").length - 1;
+  while (existsSync("../hold") && nth >= Number(readFileSync("../hold", "utf8"))) await Bun.sleep(10);
   for (const f of list("pocs")) {
     mkdirSync(\`pocs/\${f}/tmp\`, { recursive: true });
     writeFileSync(\`pocs/\${f}/tmp/x\`, "built");
@@ -601,6 +603,7 @@ describe("one run", () => {
   it("tells the one whose files alone ask for the leg that is red", async () => {
     const answers = await together({ a: { "a.txt": "a\n" }, b: { "far.txt": "FAR\n" } });
     expect([answers.a?.code, answers.b?.code]).toEqual([0, 1]);
+    expect(says(answers)).not.toContain("each runs alone");
   });
 
   it("asks first the one whose program the judge names", async () => {
@@ -629,6 +632,36 @@ describe("one run", () => {
     expect([a?.code, guilty?.code, c?.code]).toEqual([0, 1, 0]);
     expect(guilty?.out).toContain("toy: bad g.txt");
     expect((await land("guilty")).code).toBe(0);
+  });
+
+  it("does not blame one for what goes with another whose team ends its landing meanwhile", async () => {
+    mkdirSync(join(home, "tmp/queue"), { recursive: true });
+    await together({ first: { "first.txt": "first\n" } }); // what the branch itself has is known then
+    for (const name of ["a", "b", "e"]) await take(name);
+    write("a", { "a.txt": "a\n" });
+    write("b", { "b.txt": "BAD\n" });
+    write("e", { "e.txt": "e\n" });
+    const before = runs().length;
+    writeFileSync(join(home, "tmp/queue/hold"), String(before + 1));
+    const c = together({ c: { "c.txt": "c\n" } });
+    await until(() => runs().length > before);
+    const a = land("a");
+    await waits("a");
+    const e = land("e");
+    await waits("e");
+    const b = start(copy("b"), "land", "from b");
+    await waits("b");
+    writeFileSync(join(home, "tmp/queue/hold"), String(before + 2));
+    await c;
+    await until(() => runs().length > before + 1); // a, e and b in one run
+    b.child.kill("SIGKILL");
+    await take("d");
+    write("d", { "d.txt": "d\n" });
+    const d = land("d"); // which takes the ticket of a dead one away
+    await until(() => !existsSync(join(home, "tmp/queue/tickets/b.json")));
+    rmSync(join(home, "tmp/queue/hold"));
+    expect([(await a).code, (await e).code, (await d).code]).toEqual([0, 0, 0]);
+    expect(titles()).toEqual(["from d", "from e", "from a", "from c", "from first", "start"]);
   });
 
   it("begins with the one that has waited longest, whoever leads it", async () => {

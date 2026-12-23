@@ -324,7 +324,7 @@ export class Queue {
   private async stack(head: string, tickets: Ticket[], ask: boolean): Promise<Member[]> {
     const members: Member[] = [];
     for (const ticket of tickets) {
-      if (!this.waits(ticket)) continue;
+      if (ask && !this.waits(ticket)) continue;
       const top = members.at(-1)?.commit ?? head;
       const { tree, conflicts } = this.git.merge(top, ticket.commit);
       if (conflicts.length > 0) {
@@ -460,7 +460,8 @@ export class Queue {
       const { name } = suspect.ticket;
       const others = members.filter((m) => m !== suspect).map((m) => m.ticket);
       const rest = await this.stack(head, others, false);
-      if (rest.length === 0) continue;
+      // Whoever is in a run stays in it while it is searched: with two left out, what is green says nothing about one of them.
+      if (rest.length < others.length) continue;
       this.say(`without ${name}?`);
       const now = await this.check(rest, head, [...legs, "--landing", "--fix"]);
       if (now.red.some((r) => r.leg === STOPPED)) continue;

@@ -99,9 +99,12 @@ export function codesOf(jsonl: string): string[] {
 /** What a side that prints nothing says: the codes of its diagnostics, and their text. */
 export type Refusal = { codes: string[]; why: string };
 
+/** How a side is said to run what it must refuse. */
+export const takes = (code: string): string => `must refuse this program with ${code}, and takes it`;
+
 /** Where a side that must refuse the program with `code` does something else; empty when it refuses as it must. */
 export function refusalProblems(code: string, refusal: Refusal | undefined): string[] {
-  if (refusal === undefined) return [`must refuse this program with ${code}, and takes it`];
+  if (refusal === undefined) return [takes(code)];
   if (refusal.codes.length === 1 && refusal.codes[0] === code) return [];
   return [
     `must refuse this program with ${code}, and refuses it with ${refusal.codes.join(", ") || "no code"}`,

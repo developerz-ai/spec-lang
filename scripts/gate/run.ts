@@ -167,7 +167,7 @@ async function main(): Promise<number> {
   }
 
   mkdirSync(LOGS, { recursive: true });
-  const env: Env = { ...process.env };
+  const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
   if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
 
   const progress = new Progress(due.length, values.verbose);

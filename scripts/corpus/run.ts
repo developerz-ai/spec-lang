@@ -11,6 +11,7 @@ import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { keep } from "./files.ts";
 import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { overtaken, takeOut } from "./overtaken.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
 import { type Program, part, programs, STRICT } from "./programs.ts";
@@ -18,7 +19,7 @@ import { replyOf, stoppedBy } from "./reply.ts";
 import { against, type Engine, judgeTarget, type Side, TARGETS, toolchainOf, unjudged } from "./target.ts";
 import { Times } from "./times.ts";
 
-const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--shard I/N] [--table] [--times] [--force] [--jobs N]
+const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--shard I/N] [--table] [--times] [--fix] [--force] [--jobs N]
 
 Runs every check of every program on the engine, the LIR evaluator and each target's printed code, and compares them.
 A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or a POC by its folder in
@@ -28,6 +29,7 @@ pocs/; none named: all of them.
   --shard I/N  part I, from 1, of N parts of about the same work: every program is in one of them
   --table      one row per program, also when everything agrees
   --times      CPU seconds per side: printing, building, running, and the longest runs
+  --fix        when nothing is wrong but that sides run what \`refused\` says they refuse: take those lines out, judge again
   --force      ask every side again, also where the answer is already known
   --jobs N     check runs at once (default: every core; a build is parallel itself)
 
@@ -123,6 +125,7 @@ async function main(): Promise<number> {
       target: { type: "string", multiple: true, default: Object.keys(TARGETS) },
       table: { type: "boolean" },
       times: { type: "boolean" },
+      fix: { type: "boolean" },
       force: { type: "boolean", default: false },
       shard: { type: "string", default: "1/1" },
       jobs: { type: "string", default: String(availableParallelism()) },
@@ -231,6 +234,14 @@ async function main(): Promise<number> {
   const names = ["lir", ...targets];
   for (const side of ["engine", ...names]) costs[side] = { ...costs[side], ...Object.fromEntries(times.runs(side)) };
   keep(COSTS, JSON.stringify(costs));
+  const lines = values.fix ? overtaken(verdicts) : [];
+  if (lines.length > 0) {
+    await takeOut(lines);
+    console.log(`no longer refused, and judged now: ${lines.map((l) => `${l.program} on ${l.side}`).join(", ")}`);
+    const freed = [...new Set(lines.map((l) => l.program))];
+    const again = [process.execPath, import.meta.path, ...freed, ...targets.flatMap((t) => ["--target", t]), "--jobs", String(jobs)];
+    return Bun.spawnSync(again, { stdio: ["ignore", "inherit", "inherit"] }).exitCode ?? 1;
+  }
   if (values.table) console.log(table(verdicts));
   console.log(report(verdicts, names));
   if (values.times) console.log(`\n${times.report(["engine", ...names], (performance.now() - began) / 1000)}`);

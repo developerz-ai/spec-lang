@@ -29,7 +29,7 @@ Four files beside its source, all optional, blank lines and `#` comments left ou
 | `warns` | `<code>` | the program carries this warning because of what it pins, as a value nobody reads where only its evaluation counts. Any other warning, and a line whose warning is gone, stops it |
 | `runs.txt` | below | what its app does at a shell, in every target that takes the program |
 
-A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors.
+A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors. `--fix` takes such a line of `refused` out when nothing else is wrong, and judges that side.
 
 ## What an app does
 

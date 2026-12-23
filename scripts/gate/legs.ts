@@ -26,7 +26,7 @@ export type Leg = {
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
   inputs: string[];
   tools: Tool[];
-  /** Shell commands, run in order from the repository root; the first failure ends the leg. */
+  /** Shell commands, run in order from the repository root; the first failure ends the leg. FIX is set under `bin/check --fix`. */
   run: string[];
   /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
   fix?: string[];
@@ -87,7 +87,7 @@ function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, s
     about: `every corpus program and POC: ${target} output agrees with the engine, check by check`,
     inputs: [...compilerWithout([...others, ...SERVERS]), "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
     tools: ["compiler", ...tools],
-    run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"}`],
+    run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"} \${FIX:+--fix}`],
     fix: [WITHOUT_EMPTY_REFUSED],
     // A program whose text is printed as before is not run again, so this costs what the landing has changed.
     landing: true,
