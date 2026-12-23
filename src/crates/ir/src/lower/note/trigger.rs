@@ -39,7 +39,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "within",
         takes: Takes::Args { first: Some("a time"), named: &["per", "over"] },
         on: &["fn", "rule", "task"],
-        means_on: &["task"],
+        means_on: &["fn", "rule", "task"],
         repeats: false,
     },
 ];

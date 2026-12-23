@@ -30,6 +30,7 @@ impl Lowerer {
         let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let fails = self.errors_of(m, &decl.notes)?;
         let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
+        let budget = self.budget_of(m, decl)?;
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => self.written_body(&mut cx, decl)?,
@@ -43,6 +44,7 @@ impl Lowerer {
         x.cases = cases;
         x.uses = uses;
         x.fails = fails;
+        x.budget = budget;
         Ok(())
     }
 }

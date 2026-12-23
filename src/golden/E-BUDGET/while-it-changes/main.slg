@@ -1,0 +1,47 @@
+state names: List[Text] = ["Ann", "Bo"];
+state other: List[Text] = ["Cy"];
+state count: Int = 0;
+
+// Who looks at a list for as long as nobody writes it looks at the one that is there.
+@alloc(none)
+rule look() = {
+  let all = other;
+  for x in all { count = count + x.size; }
+}
+
+// Else there have to be two: the old one, and the new one.
+@alloc(none)
+rule swap() -> Int = {
+  let all = names; //~ E-BUDGET
+  names.remove(0);
+  return all.size;
+}
+
+@alloc(none)
+rule each() = {
+  for x in names { //~ E-BUDGET
+    names.remove(0);
+    count = count + x.size;
+  }
+}
+
+rule first_out(of: List[Text]) = {
+  names.remove(0);
+  count = of.size;
+}
+
+@alloc(none)
+rule out() = {
+  first_out(names); //~ E-BUDGET
+  first_out(other);
+}
+
+test the_old_one_is_still_seen = {
+  look();
+  assert count == 2;
+  swap() -> 2;
+  out();
+  assert count == 1 and names == [];
+  each();
+  assert count == 1;
+}

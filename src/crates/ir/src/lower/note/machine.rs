@@ -8,7 +8,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "alloc",
         takes: Takes::Word("`none`"),
         on: &["fn", "rule", "task"],
-        means_on: &[],
+        means_on: &["fn", "rule"],
         repeats: false,
     },
     NoteSpec { name: "mmio", takes: Takes::one("an address"), on: &["layout"], means_on: &[], repeats: false },

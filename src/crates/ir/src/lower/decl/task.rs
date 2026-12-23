@@ -165,37 +165,13 @@ impl Lowerer {
     }
 
     /// The nanoseconds of a time that is written out, or of a constant that is one. Any other says `else_`.
-    fn time_of(&mut self, m: ModuleId, e: &ast::Expr, else_: &str) -> R<i128> {
+    pub(super) fn time_of(&mut self, m: ModuleId, e: &ast::Expr, else_: &str) -> R<i128> {
         match &self.literal(m, e)?.kind {
             ExprKind::Num(n) if matches!(n.suffix, Suffix::Time(_)) => {
                 n.whole().map_err(|_| IrError::error("E-UNIT-ROUND", e.span, "a time is a whole number of nanoseconds"))
             }
             _ => Err(IrError::error("E-NOTE-ARG", e.span, else_)),
         }
-    }
-
-    /// `@within(30s, over: stop)` of a task: no step begins later than that after the attempt did. Without `over:` nothing
-    /// ends and nothing fails: it is stated ([`Program::stated`]).
-    pub(super) fn within_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Within>> {
-        let Some(note) = notes_named(&decl.notes, "within").next() else { return Ok(None) };
-        let form = |span, what: &str| IrError::error("E-NOTE-ARG", span, what);
-        let (mut limit, mut over) = (None, Over::Report);
-        for a in note.args.iter().flatten() {
-            match a.name.as_ref().map(|n| n.name.as_str()) {
-                None => limit = Some(self.time_of(m, &a.value, "`@within` takes a time, as `30s`")?),
-                Some("over") => {
-                    over = match a.value.as_name() {
-                        Some("report") => Over::Report,
-                        Some("stop") => Over::Stop,
-                        Some("refuse") => Over::Refuse,
-                        _ => return Err(form(a.span, "`over:` is `report`, `stop` or `refuse`")),
-                    }
-                }
-                Some(_) => return Err(IrError::unsupported(a.span, "`per:` of `@within` on a task")),
-            }
-        }
-        let limit = limit.filter(|d| *d > 0).ok_or_else(|| form(note.span, "`@within` takes a time above `0s`"))?;
-        Ok(Some(Within { limit, per: None, over, span: note.span }))
     }
 
     /// `e`, or of a constant what it stands for.

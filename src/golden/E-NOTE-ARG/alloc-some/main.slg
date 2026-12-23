@@ -1,0 +1,6 @@
+@alloc(some) //~ E-NOTE-ARG
+fn one() -> Int = 1;
+
+test it_is = {
+  assert one() == 1;
+}

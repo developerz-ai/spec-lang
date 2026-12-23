@@ -16,6 +16,7 @@
 //! loader itself; this crate adds what needs the whole program.
 
 mod access;
+mod budget;
 mod closed;
 mod defaults;
 mod dropped;
@@ -62,6 +63,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     if is_typed {
         errors.extend(unowned);
         settle_owned(&mut prog, &mut typed, owned);
+        errors.extend(budget::check_budgets(&prog, &typed, &rules));
     }
     errors.extend(closed::check_closed(&prog, &fns));
     errors.extend(repeat::check_repeat(&prog, &typed, &rules));

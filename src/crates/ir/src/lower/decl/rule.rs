@@ -51,7 +51,7 @@ impl Lowerer {
         let fails = self.errors_of(m, &decl.notes)?;
         let triggers = self.triggers_of(m, decl)?;
         let retry = self.retries_of(r, m, decl)?;
-        let within = self.within_of(m, decl)?;
+        let budget = self.budget_of(m, decl)?;
         for t in &triggers {
             if let Trigger::Event { event, span } = t {
                 self.listen(r, *event, *span)?;
@@ -71,7 +71,7 @@ impl Lowerer {
         x.fails = fails;
         x.triggers = triggers;
         x.retry = retry;
-        x.budget.within = within;
+        x.budget = budget;
         x.body = body;
         x.post = post;
         Ok(())

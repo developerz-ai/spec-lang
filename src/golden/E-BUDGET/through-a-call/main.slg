@@ -1,0 +1,18 @@
+state last: Int = 0;
+
+fn line(n: Int) -> Text = "{n}";
+fn width(n: Int) -> Int = line(n).size;
+fn twice(n: Int) -> Int = n * 2;
+
+@alloc(none)
+fn safe(n: Int) -> Int = twice(n) + 1;
+
+@alloc(none)
+rule set(to: Int) = {
+  last = safe(to) + width(to); //~ E-BUDGET
+}
+
+test it_is_as_wide = {
+  set(10);
+  assert last == 23;
+}

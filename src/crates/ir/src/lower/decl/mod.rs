@@ -2,6 +2,7 @@
 //! Here is which function does each step for which kind; the functions are in one file per kind.
 
 mod app;
+mod budget;
 mod data;
 mod event;
 mod flow;

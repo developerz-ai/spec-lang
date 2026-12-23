@@ -214,13 +214,21 @@ impl Program {
         infos.filter_map(|info| Some((self.qualified(info), info.assume.as_ref()?.reason.as_str())))
     }
 
-    /// The limits of time that are written and that nothing here can judge, each with its declaration: `@within(30s)` of a
-    /// task without `over:`. In a test no time passes within an attempt, and in a trace any does.
+    /// What is written of a call's cost and nothing here can judge, each with its declaration: `@within(20us)` of a `fn` or
+    /// a rule, that of a task without `over:`, and `@alloc(none)` of a body that is not here. In a test no time passes
+    /// within a call, and in a trace any does.
     pub fn stated(&self) -> impl Iterator<Item = (String, &str)> {
-        let rules = self.own().filter_map(|d| if let DeclRef::Rule(r) = d { Some(self.rule(r)) } else { None });
-        let reports = rules.filter_map(|r| Some((&r.info, r.budget.within.as_ref()?)));
-        let reports = reports.filter(|(_, w)| w.over == Over::Report);
-        reports.map(|(info, w)| (self.qualified(info), self.snippet(w.span)))
+        let budgets = self.own().filter_map(|d| match d {
+            DeclRef::Fn(f) => Some((&self.func(f).info, &self.func(f).budget, &self.func(f).body)),
+            DeclRef::Rule(r) => Some((&self.rule(r).info, &self.rule(r).budget, &self.rule(r).body)),
+            _ => None,
+        });
+        budgets.flat_map(|(info, budget, body)| {
+            let within = budget.within.as_ref().filter(|w| w.over == Over::Report).map(|w| w.span);
+            let no_alloc = budget.no_alloc.filter(|_| body.expr().is_none());
+            let notes = within.into_iter().chain(no_alloc);
+            notes.map(|note| (self.qualified(info), self.snippet(note)))
+        })
     }
 
     /// The state of a module that has one: a world seen from there stands for it (`s.before[k]`).

@@ -46,6 +46,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-PLACE-CAPTURE` | a lambda writes a `var` around it or lends it to a call that does, which would be lost, or is kept and reads one, which would be an old value; or it ends an owned value, which ends once | `30` section 4, St-Var; section 7 |
 | `E-PLACE-MOVED` | an owned value is used after it was handed on, given back or read to its end; or is handed on in a loop that may run again | `30` section 7, M-Move |
 | `E-PLACE-LEAK` | in a `machine` body an owned value has an owner still where the body, a block or one of several ways ends, or never had one | `30` section 7, M-Leak |
+| `E-BUDGET` | a body under `@alloc(none)` makes, grows or copies a value of any size, a text or a collection, or calls what does or what nobody can look into | `30` section 5, O-Budget; card, Core notes |
 | `E-ALTITUDE` | `own` or `ref` on a parameter of a body that is neither `machine` nor `foreign`; `own` as an expression | card, Machine altitude |
 | `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace; a clause of `@access`, or a subject of an `@edge`, that does more than read states and the time | `30` section 8, E-Kind |
 | `E-FAIL-UNDECLARED` | a `pub` declaration can fail, by itself or by what it calls, with an error that its guards and `@fails` do not name; `Missing` owes nothing | `30` section 8 |
@@ -130,7 +131,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-PLACE-UNDO` | a rule that can fail after it touched a device | machine |
 | `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
 | `E-LAYOUT` | bytes that overlap, leave a gap, or miss the size | machine |
-| `E-BUDGET` | something that allocates under `@alloc(none)` | machine |
 | `W-LINT-WITHIN` | the limits of the callees add up to more than the caller's | machine |
 | `E-PLAN-REFUSED` | the target cannot keep a claim, a place or a budget; one per need | LIR |
 | `E-VOCAB-OVERLAP` | two libraries that give one declaration two meanings | vocab |

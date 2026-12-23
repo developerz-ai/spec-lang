@@ -102,7 +102,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |
 | `@idempotent`; C++ refuses it, and all printers do on a `task` | yes | world-idempotent, world-retry |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time; the printers refuse it | yes | world-crash |
-| `@within` on a `rule` or `fn`, `per:` on a `task`; `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/within-per, E-UNSUPPORTED/note-alloc |
+| `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
+| `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task`; the engine runs it, the printers refuse it | yes | world-retry |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |

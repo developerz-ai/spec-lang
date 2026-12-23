@@ -40,3 +40,16 @@ fn lint_finds_unused_names_missing_reasons_and_empty_tests() {
     assert!(codes.contains(&"W-LINT-WHY"), "{codes:?}");
     assert!(codes.contains(&"W-LINT-NO-EXPECT"), "{codes:?}");
 }
+
+/// Nobody here can look into a body that is not here, or measure a time: both are said to whoever asks what is known.
+#[test]
+fn what_nothing_here_can_judge_is_stated() {
+    let text = "@alloc(none)\nfn fast(n: Int) -> Int = foreign c \"fast\";\n\
+                @alloc(none)\n@within(20us)\nfn slow(n: Int) -> Int = n + 1;\n\
+                @within(1ms, over: report)\nrule poll() = { }\n";
+    let p = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap();
+    let p = spec_lang_check::check(p).unwrap();
+    let stated: Vec<(String, &str)> = p.prog.stated().collect();
+    let wanted = [("m.fast", "@alloc(none)"), ("m.slow", "@within(20us)"), ("m.poll", "@within(1ms, over: report)")];
+    assert_eq!(stated, wanted.map(|(decl, note)| (decl.to_string(), note)));
+}
