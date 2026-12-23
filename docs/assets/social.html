@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The picture that a link to the repository shows, 1280x640. What it says is what `spec-lang test play/examples/ledger.slg`
+     finds. After a change, in this folder:
+     google-chrome --headless=new --hide-scrollbars --window-size=1280,640 --screenshot=social.png social.html -->
+<html lang="en">
+<meta charset="utf-8">
+<title>spec-lang</title>
+<style>
+  @font-face { font-family: Mono; src: url("../../play/fonts/mono.woff2"); font-weight: 400; }
+  @font-face { font-family: Mono; src: url("../../play/fonts/mono-bold.woff2"); font-weight: 650; }
+  @font-face { font-family: Sans; src: url("../../play/fonts/sans.woff2"); }
+  @font-face { font-family: Hand; src: url("../../play/fonts/hand.woff2"); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; height: 640px; padding: 56px 72px; background: #1f2b28; color: #ece8da; font-family: Sans; display: flex; flex-direction: column; justify-content: space-between; }
+  h1 { font: 650 40px Mono; color: #a5b3ab; }
+  h2 { font: 58px/1.2 Hand; margin-top: 10px; }
+  .board { background: #1a2421; border: 2px solid #3a4a45; border-radius: 14px; padding: 26px 32px; font: 27px/1.62 Mono; white-space: pre; }
+  .row { display: flex; justify-content: space-between; }
+  .good { color: #97d8a6; } .bad { color: #ff9888; } .soft { color: #a5b3ab; } b { font-weight: 650; }
+  mark { background: #6b5a1f; color: inherit; padding: 0 8px; border-radius: 4px; }
+  p { font-size: 27.5px; color: #a5b3ab; } p b { color: #ece8da; font-weight: 400; }
+</style>
+<body>
+<div><h1>spec-lang</h1><h2>Errors caught before anything is built</h2></div>
+<div class="board"><div class="row"><span>rule <b>transfer</b></span><span class="good">3 tests pass</span></div><div class="row"><span>law <b>money_is_conserved</b></span><span class="bad"><b>false after 2 calls</b></span></div><div class="row"><span class="soft">  open(Bob, amount: 1)</span></div><div class="row"><span class="soft">  transfer(Bob, to: Bob, amount: 1)</span><span>balance[Bob]  1 <span class="soft">-></span> <mark>2</mark></span></div></div>
+<p>A programming language for AI authors. It prints <b>Rust, TypeScript, Ruby and C++</b>.</p>
+</body>
+</html>

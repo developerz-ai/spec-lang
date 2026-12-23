@@ -200,7 +200,7 @@ export const LEGS: Leg[] = [
   {
     name: "docs",
     area: "docs",
-    about: "every slg fence parses; links, Limits, nothing private",
+    about: "every slg fence parses; links, Limits, llms.txt, nothing private",
     inputs: ["**"],
     tools: [],
     run: [
@@ -208,7 +208,9 @@ export const LEGS: Leg[] = [
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
+      "bun scripts/docs/llms.ts",
     ],
+    fix: ["bun scripts/docs/llms.ts --write"],
     landing: true,
     seconds: 4,
   },

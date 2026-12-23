@@ -1,0 +1,16 @@
+# No version here: it stands in src/Cargo.toml, and a citation names the release or the commit it means.
+cff-version: 1.2.0
+message: "If you use or discuss spec-lang, please cite it as below, with the release or the commit you mean."
+type: software
+title: spec-lang
+abstract: "A programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software."
+authors:
+  - name: "The spec-lang authors, developerz.ai"
+    website: "https://developerz.ai"
+repository-code: "https://github.com/developerz-ai/spec-lang"
+license: MIT
+keywords:
+  - programming language
+  - executable specification
+  - property-based testing
+  - code generation

@@ -20,9 +20,9 @@
 
 <p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with every step and the balance before and after"></p>
 
-> **If you are a coding agent**, start with [AGENTS.md](AGENTS.md) to work on this repository, or with the [language card](docs/idea/01-language-card.md) to write a program.
+> **If you are a coding agent**, read the [language card](docs/idea/01-language-card.md) to write a program, or [AGENTS.md](CLAUDE.md) to work on this repository. [llms.txt](llms.txt) lists what to read, in order, with sizes.
 
-## Errors before anything is built
+## Errors caught before anything is built
 
 This program moves money. Three tests of it pass, and it reads fine:
 
@@ -302,14 +302,7 @@ Design choices that are hard to take back are [decision records](docs/decisions/
 
 ## Taking part
 
-```bash
-git clone https://github.com/developerz-ai/spec-lang && cd spec-lang
-bin/setup          # which tools are missing
-bin/check docs     # one area of the gate; `bin/check --list` names them
-bin/help           # every command
-```
-
-A program that gets a wrong answer is the most useful thing you can [report](https://github.com/developerz-ai/spec-lang/issues).
+[CONTRIBUTING.md](CONTRIBUTING.md) goes from a clone to a merged change, in the commands of the project. The most useful thing you can send is a small program that gets [a wrong answer](https://github.com/developerz-ai/spec-lang/issues/new?template=wrong-answer.yml). A way out of the interpreter, a printed app that lets something through or a false `proven` is [a vulnerability](SECURITY.md), and is reported privately. What a version promises: [stability](docs/STABILITY.md).
 
 ## Maintained by developerz.ai
 

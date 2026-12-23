@@ -1,0 +1,57 @@
+name: A wrong answer
+description: The checks, a printed program or a proof say something that is not so, or the tool crashes
+labels: [bug]
+body:
+  - type: textarea
+    id: program
+    attributes:
+      label: Program
+      description: The smallest one that shows it, whole, so that it can be pasted into a file. `spec-lang explain <word>` has small programs to start from.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      placeholder: spec-lang test program.slg
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What it should say, and where that is written if you know, as in the language card.
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: Got
+      description: What it says, whole. For a law or a property the seed is in the report.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `spec-lang --version` says; the commit, if you built it from one.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - the interpreter (test, run, repl)
+        - prove
+        - printed Rust
+        - printed TypeScript
+        - printed Ruby
+        - printed C++
+        - edit, diff, story, ask, edges, view
+        - an editor or MCP
+        - the playground
